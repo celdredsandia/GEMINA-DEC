@@ -64,7 +64,8 @@ struct ViscousRegularization::Ops {
 
     // Frozen by prepare().
     std::vector<Real> u, T, k, Lmom;   // per cell (u: n per cell)
-    std::unique_ptr<declib::Form> dmu, Tface, Wmass, Went, gsu; // faces, faces, faces, faces, cells x n^2
+    std::vector<Real> ftmp;            // per face scratch
+    std::unique_ptr<declib::Form> dmu, Tface, Tgeo, Wmass, Went, Wmom, gsu; // faces (Tface: mean T, Tgeo: geometric mean), cells x n^2
 
     // Scratch.
     std::unique_ptr<declib::Form> c1, c2, f1, f2, gm, gm2, t1;
@@ -94,7 +95,7 @@ struct ViscousRegularization::Ops {
 ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "coefficient", "mass", "momentum", "entropy"});
+    block.expect_keys({"type", "coefficient", "mass", "momentum", "entropy", "stress"});
     const Config c = block.child_or_empty("coefficient");
     if (!c.is_null()) c.expect_keys({"type", "c_max", "c_E", "residual", "value"});
     const auto type = c.is_null() ? std::string("wavespeed") : c.get<std::string>("type", "wavespeed");
@@ -114,6 +115,12 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
         const auto residual = c.get<std::string>("residual", "energy");
         if (residual != "energy") throw ConfigError(c.child("residual").path(), "unknown residual '" + residual + "' (known: energy)");
     }
+    const auto stress = block.get<std::string>("stress", "velocity-jump");
+    if (stress == "velocity-jump") stress_ = Stress::VelocityJump;
+    else if (stress == "symmetric-gradient") stress_ = Stress::SymmetricGradient;
+    else
+        throw ConfigError(block.child("stress").path(),
+                          "unknown stress '" + stress + "' (known: velocity-jump, symmetric-gradient)");
     w_mass_ = positive_or_zero(block, "mass", 1.0);
     w_momentum_ = positive_or_zero(block, "momentum", 1.0);
     w_entropy_ = positive_or_zero(block, "entropy", 1.0);
@@ -159,6 +166,7 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         o.avg->apply(vol, *o.avg_den);
     }
     o.faces = local_size(*o.avg_den);
+    o.ftmp.assign(static_cast<std::size_t>(o.faces), 0.0);
     // Faces inside the domain (diffusive fluxes vanish on the boundary).
     o.mask = std::make_unique<declib::Form>(o.F->zeros());
     o.mask->fill(1);
@@ -182,7 +190,7 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     }
     o.sign_m = declib::TopologicalPairing::signs(*vars.space("m"));
     o.sign_rho = declib::TopologicalPairing::signs(*o.C);
-    for (auto* f : {&o.dmu, &o.Tface, &o.Wmass, &o.Went, &o.f1, &o.f2}) *f = std::make_unique<declib::Form>(o.F->zeros());
+    for (auto* f : {&o.dmu, &o.Tface, &o.Tgeo, &o.Wmass, &o.Went, &o.Wmom, &o.f1, &o.f2}) *f = std::make_unique<declib::Form>(o.F->zeros());
     for (auto* f : {&o.c1, &o.c2}) *f = std::make_unique<declib::Form>(o.C->zeros());
     for (auto* f : {&o.gm, &o.gm2}) *f = std::make_unique<declib::Form>(o.M->zeros());
     o.gsu = std::make_unique<declib::Form>(o.grad->range()->zeros());
@@ -230,6 +238,16 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
     {
         declib::Form Tc = o.c2->copy();
         o.mean(Tc, *o.Tface);
+    }
+    {
+        {
+            Write t(*o.c2);
+            for (PetscInt c = 0; c < N; ++c) t.a[c] = std::log(o.T[c]);
+        }
+        declib::Form lc = o.c2->copy();
+        o.mean(lc, *o.Tgeo);
+        Write t(*o.Tgeo);
+        for (PetscInt f = 0; f < o.faces; ++f) t.a[f] = std::exp(PetscRealPart(t.a[f]));
     }
     // grad^s u at the cell centers.
     {
@@ -302,12 +320,35 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
     face_mean([&](PetscInt c) { return th.density[c]; }, rhof);
     face_mean([&](PetscInt c) { return th.sound_speed2[c]; }, c2f);
     face_mean([&](PetscInt c) { return th.heat_capacity[c]; }, Cf);
+    // The mass channel's force for G = dS, X = [-|u|^2/(2T)] - [mu] / mean(T), and the density jump.
+    // The weight makes the mass flux W X equal to -kappa [rho] (Guermond-Popov), capped by the
+    // weight rho T / c^2 that gives that flux for isentropic variations; it is zero where X and
+    // [rho] have the same sign.
+    declib::Form X = o.F->zeros(), jrho = o.F->zeros();
     {
-        Read m(*o.mask), w(*o.wface), nf(nuf), rf(rhof), cf(c2f), hc(Cf), Tf(*o.Tface);
-        Write wm(*o.Wmass), we(*o.Went);
+        {
+            Write a(*o.c2);
+            for (PetscInt c = 0; c < N; ++c) a.a[c] = -o.k[c];
+        }
+        o.d->apply_transpose(*o.c2, X);
+        Write x(X);
+        Read tf(*o.Tface), dmu(*o.dmu);
+        for (PetscInt f = 0; f < o.faces; ++f) x.a[f] -= dmu.a[f] / tf.a[f];
+    }
+    {
+        Write a(*o.c2);
+        for (PetscInt c = 0; c < N; ++c) a.a[c] = th.density[c];
+    }
+    o.d->apply_transpose(*o.c2, jrho);
+    {
+        Read m(*o.mask), w(*o.wface), nf(nuf), rf(rhof), cf(c2f), hc(Cf), Tf(*o.Tface), x(X), jr(jrho);
+        Write wm(*o.Wmass), we(*o.Went), wv(*o.Wmom);
         for (PetscInt f = 0; f < o.faces; ++f) {
             const PetscScalar base = m.a[f] * w.a[f] * nf.a[f];
-            wm.a[f] = w_mass_ * base * rf.a[f] * Tf.a[f] / cf.a[f];
+            wv.a[f] = w_momentum_ * base * rf.a[f] * Tf.a[f];
+            const Real cap = PetscRealPart(rf.a[f] * Tf.a[f] / cf.a[f]);
+            const Real xf = PetscRealPart(x.a[f]), ratio = -PetscRealPart(jr.a[f]) * xf / (xf * xf + 1e-300);
+            wm.a[f] = w_mass_ * base * std::clamp<Real>(ratio, 0, cap);
             we.a[f] = w_entropy_ * base * hc.a[f];
         }
     }
@@ -342,9 +383,11 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
             }
         }
         o.d->apply_transpose(*o.c1, *o.f1); // [phi]
+        // avg(a_s / T) = mean(a_s) / mean(T): a temperature-weighted mean of a_s / T, which keeps
+        // the entropy carried by the mass flux bounded across temperature jumps.
         {
             Write th(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) th.a[c] = gs[c] / o.T[c];
+            for (PetscInt c = 0; c < N; ++c) th.a[c] = gs[c];
         }
         declib::Form theta = o.F->zeros();
         {
@@ -353,8 +396,8 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
         }
         {
             Write y(*o.f1);
-            Read t(theta), dmu(*o.dmu), w(*o.Wmass);
-            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = w.a[f] * (y.a[f] - t.a[f] * dmu.a[f]);
+            Read t(theta), tf(*o.Tface), dmu(*o.dmu), w(*o.Wmass);
+            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = w.a[f] * (y.a[f] - t.a[f] / tf.a[f] * dmu.a[f]);
         }
         o.d->apply(*o.f1, *o.c1); // d Y
         {
@@ -368,18 +411,66 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
         }
         {
             Write y(*o.f1);
-            Read dmu(*o.dmu);
-            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] *= dmu.a[f];
+            Read dmu(*o.dmu), tf(*o.Tface);
+            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] *= dmu.a[f] / tf.a[f];
         }
         o.mean_transpose(*o.f1, *o.c1);
         {
             Read z(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) ds[c] -= PetscRealPart(z.a[c]) / o.T[c];
+            for (PetscInt c = 0; c < N; ++c) ds[c] -= PetscRealPart(z.a[c]);
         }
     }
 
-    // Momentum channel.
-    if (w_momentum_ > 0) {
+    // Momentum channel, velocity jumps: Phi_k = [a_m,k] - mean(a_s) / mean(T) [u_k] on every face.
+    if (w_momentum_ > 0 && stress_ == Stress::VelocityJump) {
+        std::fill(o.ftmp.begin(), o.ftmp.end(), 0.0);
+        for (int a = 0; a < n; ++a) {
+            {
+                Write g(*o.c1);
+                for (PetscInt c = 0; c < N; ++c) g.a[c] = gm[c * n + a];
+            }
+            o.d->apply_transpose(*o.c1, *o.f1); // [a_m,a]
+            {
+                Write g(*o.c1);
+                for (PetscInt c = 0; c < N; ++c) g.a[c] = o.u[c * n + a];
+            }
+            o.d->apply_transpose(*o.c1, *o.f2); // [u_a]
+            {
+                Write g(*o.c1);
+                for (PetscInt c = 0; c < N; ++c) g.a[c] = gs[c];
+            }
+            declib::Form theta = o.F->zeros();
+            {
+                declib::Form tc = o.c1->copy();
+                o.mean(tc, theta);
+            }
+            {
+                Write y(*o.f1);
+                Read ju(*o.f2), t(theta), tf(*o.Tface), w(*o.Wmom);
+                for (PetscInt f = 0; f < o.faces; ++f) {
+                    y.a[f] = w.a[f] * (y.a[f] - t.a[f] / tf.a[f] * ju.a[f]);
+                    o.ftmp[f] += PetscRealPart(y.a[f] * ju.a[f] / tf.a[f]);
+                }
+            }
+            o.d->apply(*o.f1, *o.c1);
+            {
+                Read z(*o.c1);
+                for (PetscInt c = 0; c < N; ++c) dm[c * n + a] += PetscRealPart(z.a[c]);
+            }
+        }
+        {
+            Write y(*o.f1);
+            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = o.ftmp[f];
+        }
+        o.mean_transpose(*o.f1, *o.c1);
+        {
+            Read z(*o.c1);
+            for (PetscInt c = 0; c < N; ++c) ds[c] -= PetscRealPart(z.a[c]);
+        }
+    }
+
+    // Momentum channel, symmetric gradient.
+    if (w_momentum_ > 0 && stress_ == Stress::SymmetricGradient) {
         {
             Write g(*o.gm2);
             for (PetscInt i = 0; i < N * n; ++i) g.a[i] = gm[i];
@@ -421,7 +512,7 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
         o.d->apply_transpose(*o.c1, *o.f1);
         {
             Write y(*o.f1);
-            Read t(*o.Tface), w(*o.Went);
+            Read t(*o.Tgeo), w(*o.Went); // Tgeo^2 [1/T] = -[T] across a face
             for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = t.a[f] * w.a[f] * t.a[f] * y.a[f];
         }
         o.d->apply(*o.f1, *o.c1);

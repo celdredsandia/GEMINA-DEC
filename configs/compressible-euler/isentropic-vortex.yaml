@@ -1,0 +1,28 @@
+# The isentropic vortex of Yee, Sandham and Djomehri, advected diagonally across a doubly periodic box.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [10.0, 10.0]
+  origin: [-5.0, -5.0]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno5}
+  hamiltonian: {type: compressible-euler, gamma: 1.4}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: isentropic-vortex
+  params: {gamma: 1.4, beta: 5.0, center: [0.0, 0.0], velocity: [1.0, 1.0]}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 10.0
+
+output:
+  directory: runs/isentropic-vortex
+  stats_every: 50

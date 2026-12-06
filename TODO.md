@@ -8,29 +8,38 @@
       and composition coefficients chosen for the energy-conserving base
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] `gemina-run --print-schema` generated from the registries
-- [ ] Boundary conditions beyond ghosted zero data (transmissive, inflow)
+- [ ] Time-dependent inflow data (inflow ghosts are the initial condition, fixed in time), and
+      characteristic (non-reflecting) open boundaries
 - [ ] Tracers of intermediate degree
-- [ ] Doxygen/Breathe C++ API pages in the docs, and a docs CI job that publishes them
 
 ## Models
 
 - [ ] Born–Infeld (nonlinear) electrodynamics Hamiltonian for the `born-infeld` bracket
 - [ ] Maxwell in 1D and 2D (TE and TM reductions)
 - [ ] Maxwell boundary conditions beyond conducting walls (absorbing or transmissive)
-- [ ] Boundary data for the Lie–Poisson bracket on bounded meshes (walls, inflow and outflow states):
-      the bracket runs there, but the exterior is empty, so a fluid drains through the boundary
+- [ ] Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on
+      the momentum fiber term is a heuristic, not derived from the closed bracket
 - [ ] Shallow water gravity-wave initial condition, and a convergence study of the shallow water
       models (in CI)
 - [ ] Rotating 3D Lie–Poisson models (the bracket takes `coriolis: [2 Omega]` in 3D, but no 3D
       Hamiltonian uses it yet)
-- [ ] Compressible Euler and the viscous regularization, with open boundaries
+- [ ] Compressible Euler with strong temperature jumps: Toro's tests 3 and 4, the stationary contact and
+      LeBlanc's tube fail in the first step (heat conducted into a cold cell changes its entropy density
+      by an amount whose exponential overflows); options are an implicit or IMEX treatment of the entropy
+      channel, or limiting the entropy update
+- [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors);
+      an entropy-viscosity residual that sees it, or higher-order transport with limiting
+- [ ] Compressible Euler with gravity (a geopotential in the Hamiltonian), and the thermal shallow water
+      model with the viscous regularization
+- [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about
+      60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
 - [ ] Curl-form (CF) versions, once DecLib++ provides the PV and KE wedge products
 
 ## Workflows
 
-- [ ] Convergence-rate and comparison helpers on top of `collect`, reading fields with `declib.post`
-      (the exact 1D Riemann solutions in `gemina_workflows.riemann` are ready for them)
+- [ ] Convergence-rate and comparison helpers on top of `collect` (`gemina_workflows.euler` reads
+      compressible Euler fields with h5py; a general reader via `declib.post`)
 - [ ] The `riemann-1d` initial condition takes its problems from `tools/riemann/problems.toml`, so runs
       and reference data share one definition
 - [ ] `variants` that switch whole model components in the example sweeps

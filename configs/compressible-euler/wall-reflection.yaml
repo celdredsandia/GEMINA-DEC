@@ -1,10 +1,11 @@
-# Sod's shock tube with the Guermond-Popov viscous regularization, transmissive ends.
+# Uniform gas flowing into a slip wall: a shock reflects off the wall at x = 1 while the inflow
+# boundary at x = 0 keeps supplying the initial state.
 mesh:
   dim: 1
   cells: [200]
   lengths: [1.0]
   periodic: false
-  boundaries: {default: transmissive}
+  boundaries: {x-low: inflow, x-high: slip-wall}
   grid_mapping: twisted-on-primal
 
 model:
@@ -13,7 +14,7 @@ model:
       transport: {reconstruction: centered}
   metric_brackets:
     - type: viscous-regularization
-      coefficient: {type: wavespeed, c_max: 0.5}
+      coefficient: {type: entropy-viscosity}
   hamiltonian: {type: compressible-euler, gamma: 1.4}
   entropy: {type: total-entropy}
 
@@ -21,15 +22,14 @@ initial-conditions:
   name: riemann
   params:
     x0: 0.5
-    left: {rho: 1.0, u: 0.0, p: 1.0}
-    right: {rho: 0.125, u: 0.0, p: 0.1}
+    left: {rho: 1.0, u: 1.0, p: 0.7142857142857143}
+    right: {rho: 1.0, u: 1.0, p: 0.7142857142857143}
 
 timestepping:
   method: ssprk3
-  cfl: 0.4
-  final_time: 0.2
+  cfl: 0.3
+  final_time: 0.5
 
 output:
-  directory: runs/sod
-  stats_every: 50
-  fields_every: 0
+  directory: runs/wall-reflection
+  stats_every: 20

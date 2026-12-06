@@ -109,7 +109,8 @@ std::vector<std::string> metric_variants()
     return {"[{type: viscous-regularization}]",
             "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity}}]",
-            "[{type: viscous-regularization, mass: 2.0, momentum: 0.5, entropy: 0.0}]"};
+            "[{type: viscous-regularization, mass: 2.0, momentum: 0.5, entropy: 0.0}]",
+            "[{type: viscous-regularization, stress: symmetric-gradient}]"};
 }
 
 } // namespace
@@ -171,6 +172,39 @@ TEST_F(CompressibleEuler, MetricBracketIsSymmetricPositiveAndDegenerate)
                 EXPECT_LT(std::abs(ah), 1e-13 * std::sqrt(aa * metric_bilinear(sys, x, dH, dH) + aa * aa) + 1e-300) << what;
                 EXPECT_LT(std::abs(hh), 1e-13 * aa) << what;
             }
+}
+
+TEST_F(CompressibleEuler, VelocityJumpStressDampsOddEvenModes)
+{
+    // A uniform gas with an odd-even velocity u = +-0.1: the compact velocity-jump stress
+    // dissipates it, the centered symmetric gradient does not see it.
+    Real production[2];
+    int i = 0;
+    for (const char* stress : {"velocity-jump", "symmetric-gradient"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, mass: 0, entropy: 0, stress: ") +
+                                           stress + ", coefficient: {type: constant, value: 0.01}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const Real vol = cell_volume(c);
+        State x = vars.make_state();
+        x[vars.index("rho")].fill(vol);
+        x[vars.index("s")].fill(0.5 * vol);
+        Vec m = x[vars.index("m")].global_vec();
+        PetscInt lo, hi;
+        VecGetOwnershipRange(m, &lo, &hi);
+        PetscScalar* a;
+        VecGetArray(m, &a);
+        for (PetscInt k = lo; k < hi; ++k) a[k - lo] = (k % 2 ? 0.1 : -0.1) * vol;
+        VecRestoreArray(m, &a);
+        Gradient gs = vars.make_gradient();
+        sys.entropy_gradient(x, gs);
+        production[i++] = metric_bilinear(sys, x, gs, gs);
+    }
+    EXPECT_GT(production[0], 1.0);
+    EXPECT_LT(std::abs(production[1]), 1e-12 * production[0]);
 }
 
 TEST_F(CompressibleEuler, RightHandSideConservesEnergyAndProducesEntropy)
@@ -293,6 +327,7 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, mass: -1}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: bogus}]");
     fails("model.hamiltonian", "{type: compressible-euler, gamma: 1.0}");
     fails("mesh.boundaries", "{x-low: outflow}");
     fails("mesh.boundaries", "{y-low: inflow}");

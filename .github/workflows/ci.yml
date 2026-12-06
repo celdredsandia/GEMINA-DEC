@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python packages
-        run: pip install pyyaml pytest
+        run: pip install pyyaml pytest numpy h5py
 
       - name: Install prebuilt PETSc
         run: |

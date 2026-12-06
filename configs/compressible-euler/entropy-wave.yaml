@@ -1,0 +1,27 @@
+# A density (entropy) wave advected at constant velocity and pressure: smooth, with an exact solution.
+mesh:
+  dim: 1
+  cells: [64]
+  lengths: [1.0]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: centered}
+  hamiltonian: {type: compressible-euler, gamma: 1.4}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: entropy-wave
+  params: {rho0: 1.0, p0: 1.0, amplitude: 0.2, velocity: [1.0], wavenumber: [1]}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 1.0
+
+output:
+  directory: runs/entropy-wave
+  stats_every: 20

@@ -10,8 +10,8 @@
 | models | `include/gemina/models/` | concrete systems that are not assembled from brackets |
 | system (metriplectic) | `include/gemina/system/{bracket,functional,metriplectic}.hpp` | `PoissonBracket`, `MetricBracket`, `Hamiltonian`, `Entropy` and their registries; `MetriplecticSystem`, which assembles a model from them and exposes the partitioned structure (`PartitionedSystem`) that staggered integrators use |
 | system (forcings) | `include/gemina/system/forcing.hpp` | `Forcing`: physics outside the brackets, added to the tendency as a term of its own; `MetriplecticSystem::rhs_terms` evaluates any subset of the terms, and `TermSubsystem` is a view of one subset that split integrators advance |
-| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`) |
-| functionals | `include/gemina/functionals/` | concrete Hamiltonians and entropies (`maxwell`, `thermal-shallow-water`) |
+| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, and the metric bracket `viscous-regularization`) |
+| functionals | `include/gemina/functionals/` | concrete Hamiltonians and entropies (`maxwell`, `thermal-shallow-water`, `compressible-euler`, `total-entropy`); `FluidHamiltonian` gives metric brackets the thermodynamic state |
 | forcings | `include/gemina/forcings/` | concrete forcings (`three-way-physics`) |
 | time | `include/gemina/time/` | tableaux, `ButcherRK`, the staggered integrators, the energy-conserving collocation methods, quadrature and collocation polynomials, the `Integrator` interface and registry |
 | io | `include/gemina/io/` | statistics CSV, field output, run metadata |
@@ -27,7 +27,14 @@ linearizations in `PoissonBracket::prepare(x, frozen)` before every
 argument, so $\langle a, J b\rangle = -\langle b, J a\rangle$ holds exactly
 for any pair of gradients. A Hamiltonian may declare the variables it owns
 (`Functional::variables()`, such as $h$ and $S$), and the system adds them
-after those of the brackets. Components
+after those of the brackets. Metric brackets freeze their coefficients in
+`MetricBracket::prepare(x, dH, poisson)`, which also sees the Poisson
+tendency (the entropy-viscosity residual uses it), so symmetry, positivity and
+degeneracy hold exactly for the frozen operator. Boundary types live in
+`DecContext` (`mesh.boundaries`); a Poisson bracket closes its fluxes at slip
+walls itself and returns the flux through open faces from
+`PoissonBracket::open_boundary`, which the system adds to the tendency outside
+the bracket and reports in its energy and mass budgets. Components
 register explicitly in `register_builtin_components()` (no static
 initializers), and each registry entry carries a one-line description that
 `gemina-run --list-components` prints.
