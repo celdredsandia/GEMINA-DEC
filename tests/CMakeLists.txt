@@ -11,6 +11,7 @@ add_executable(gemina-tests
   test_integrators.cpp
   test_scalar_fields.cpp
   test_gate.cpp
+  test_maxwell.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -65,3 +66,21 @@ if(Python3_FOUND)
     message(STATUS "pytest or PyYAML not found: the workflow tests are not registered")
   endif()
 endif()
+
+# Maxwell through the driver: the dielectric cavity conserves energy to the
+# solver tolerance and keeps dB and the interior charge at round-off.
+foreach(np IN ITEMS 1 2 4)
+  set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/dielectric-cavity-np${np})
+  add_test(NAME gemina-run-dielectric-cavity-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/maxwell/dielectric-cavity.yaml
+                   --set timestepping.num_steps=20 --output-dir ${_dir})
+  set_tests_properties(gemina-run-dielectric-cavity-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP dielectric-np${np})
+  if(Python3_FOUND)
+    add_test(NAME check-dielectric-cavity-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
+                     --conserved energy --rtol 1e-12 --max max_divB=1e-13 --max charge_drift=1e-13)
+    set_tests_properties(check-dielectric-cavity-np${np} PROPERTIES FIXTURES_REQUIRED dielectric-np${np} LABELS "driver")
+  endif()
+endforeach()

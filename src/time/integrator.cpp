@@ -1,6 +1,8 @@
 #include "gemina/time/integrator.hpp"
 
 #include "gemina/time/butcher_rk.hpp"
+#include "gemina/time/energy_conserving.hpp"
+#include "gemina/time/staggered.hpp"
 
 namespace gemina {
 
@@ -28,6 +30,8 @@ void register_builtin_integrators()
             return std::make_unique<ButcherRK>(tableau("kinnmark-gray-s" + std::to_string(s) + "-p" + std::to_string(p)));
         },
         "Kinnmark-Gray family; block keys stages (3..5) and order (linear order 2 or 3)");
+    register_staggered_integrators();
+    register_energy_conserving_integrators();
 }
 
 } // namespace gemina

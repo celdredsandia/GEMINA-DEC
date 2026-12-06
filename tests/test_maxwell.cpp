@@ -1,0 +1,437 @@
+// Maxwell's equations through the metriplectic stack: the Born-Infeld bracket,
+// the Maxwell Hamiltonian, and the staggered and energy-conserving integrators.
+// CTest runs this file on 1, 2 and 4 ranks.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <petscvec.h>
+
+#include "gemina/core/config.hpp"
+#include "gemina/system/components.hpp"
+#include "gemina/system/metriplectic.hpp"
+#include "gemina/system/simulation.hpp"
+#include "gemina/time/collocation.hpp"
+#include "gemina/time/energy_conserving.hpp"
+#include "gemina/time/staggered.hpp"
+
+using namespace gemina;
+
+namespace {
+
+const char* kPlaneWave = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}
+timestepping: {method: rk4, dt: 0.01, num_steps: 10}
+)";
+
+const char* kCavity = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: false, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 1], polarization: [1, -2, 1]}
+timestepping: {method: rk4, dt: 0.01, num_steps: 10}
+)";
+
+/// A heterogeneous medium: epsilon and mu vary smoothly in space.
+void make_material(Config& c)
+{
+    c.set("model.hamiltonian.epsilon", "{shape: gaussian, center: [0.5, 0.5, 0.5], width: 0.2, amplitude: 1.0, background: 1.0}");
+    c.set("model.hamiltonian.mu", "{shape: sine, wavenumbers: [1, 0, 1], amplitude: 0.3, background: 1.5}");
+}
+
+Config block(const std::string& yaml) { return Config::load_string(yaml); }
+
+std::unique_ptr<Integrator> make_integrator(const std::string& method, const std::string& yaml = "{}")
+{
+    return IntegratorRegistry::instance().create(method, "timestepping.method", block(yaml));
+}
+
+const MetriplecticSystem& metriplectic(const Simulation& sim) { return dynamic_cast<const MetriplecticSystem&>(sim.system()); }
+
+void randomize(declib::MultiForm& f, unsigned seed)
+{
+    PetscRandom r;
+    PetscRandomCreate(PETSC_COMM_WORLD, &r);
+    PetscRandomSetSeed(r, seed);
+    PetscRandomSeed(r);
+    PetscRandomSetInterval(r, -1.0, 1.0);
+    VecSetRandom(f.global_vec(), r);
+    PetscRandomDestroy(&r);
+}
+
+/// Relative 2-norm distance between two states.
+Real distance(const State& a, const State& b)
+{
+    State d = a.copy();
+    d.axpy(-1, b);
+    return d.norm2() / b.norm2();
+}
+
+class Maxwell : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+// ---------------------------------------------------------------- bracket and Hamiltonian
+
+TEST_F(Maxwell, BracketIsSkewAndConservesEnergyOnEveryGeometry)
+{
+    for (const char* base : {kPlaneWave, kCavity}) {
+        for (bool material : {false, true}) {
+            Config c = Config::load_string(base);
+            if (material) make_material(c);
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            Gradient a = vars.make_gradient(), b = vars.make_gradient();
+            randomize(a, 1);
+            randomize(b, 2);
+            State x = vars.make_state();
+            randomize(x, 3);
+            const Real ab = sys.poisson_bilinear(x, a, b), ba = sys.poisson_bilinear(x, b, a);
+            const Real aa = sys.poisson_bilinear(x, a, a);
+            const Real scale = std::abs(ab) + 1;
+            EXPECT_LT(std::abs(ab + ba), 1e-12 * scale) << base << " material " << material;
+            EXPECT_LT(std::abs(aa), 1e-12 * scale);
+            // dH/dt = <rhs, grad H> = 0 for any state.
+            State xdot = vars.make_state();
+            Gradient g = vars.make_gradient();
+            sys.rhs(0, x, xdot);
+            sys.energy_gradient(x, g);
+            EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1));
+        }
+    }
+}
+
+TEST_F(Maxwell, GradientIsExactForTheQuadraticHamiltonian)
+{
+    for (const char* base : {kPlaneWave, kCavity}) {
+        Config c = Config::load_string(base);
+        make_material(c);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State x = sys.variables().make_state(), v = sys.variables().make_state();
+        randomize(x, 4);
+        randomize(v, 5);
+        Gradient g = sys.variables().make_gradient();
+        sys.energy_gradient(x, g);
+        // H quadratic: H(x + e v) = H(x) + e <v, grad H(x)> + e^2 H(v), exactly.
+        for (Real e : {1.0, 1e-3}) {
+            State xe = x.copy();
+            xe.axpy(e, v);
+            const Real lhs = sys.energy(xe);
+            const Real rhs = sys.energy(x) + e * sys.pair(v, g) + e * e * sys.energy(v);
+            EXPECT_LT(std::abs(lhs - rhs), 1e-12 * std::abs(lhs)) << base << " e = " << e;
+        }
+    }
+}
+
+TEST_F(Maxwell, InitialStatesAreDivergenceFree)
+{
+    for (const char* base : {kPlaneWave, kCavity}) {
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(base));
+        StatsRow row;
+        sim.system().statistics(0, sim.state(), row);
+        EXPECT_LT(row.get("max_divB"), 1e-13) << base;
+    }
+}
+
+// ---------------------------------------------------------------- tables
+
+TEST(MaxwellTables, CollocationAndQuadrature)
+{
+    for (int q = 1; q <= 8; ++q) {
+        const auto r = gauss_legendre(q);
+        for (int k = 0; k + 1 < q; ++k) EXPECT_LT(r.nodes[k], r.nodes[k + 1]);
+        for (int m = 0; m <= 2 * q - 1; ++m) {
+            Real s = 0;
+            for (int i = 0; i < q; ++i) s += r.weights[i] * std::pow(r.nodes[i], m);
+            EXPECT_NEAR(s, 1.0 / (m + 1), 1e-14) << "q = " << q << ", degree " << m;
+        }
+    }
+    for (int q = 2; q <= 5; ++q) {
+        const auto r = gauss_lobatto(q);
+        for (int m = 0; m <= 2 * q - 3; ++m) {
+            Real s = 0;
+            for (int i = 0; i < q; ++i) s += r.weights[i] * std::pow(r.nodes[i], m);
+            EXPECT_NEAR(s, 1.0 / (m + 1), 1e-14) << "lobatto q = " << q << ", degree " << m;
+        }
+    }
+    const LagrangeBasis l(gauss_legendre(3).nodes);
+    for (std::size_t j = 0; j < 3; ++j)
+        for (std::size_t m = 0; m < 3; ++m) EXPECT_NEAR(l.value(j, l.nodes()[m]), j == m ? 1.0 : 0.0, 1e-14);
+    // Collocation weights b_j = int l_j = the Gauss weights.
+    const auto r3 = gauss_legendre(3);
+    for (std::size_t j = 0; j < 3; ++j) EXPECT_NEAR(l.integral(j, 1.0), r3.weights[j], 1e-14);
+}
+
+TEST(MaxwellTables, StaggeredCoefficientsAndStability)
+{
+    const StaggeredAdamsBashforth ab3(3), ab4(4);
+    const std::vector<Real> b3{25.0 / 24, -1.0 / 12, 1.0 / 24}, b4{26.0 / 24, -5.0 / 24, 4.0 / 24, -1.0 / 24};
+    for (int k = 0; k < 3; ++k) EXPECT_NEAR(ab3.beta()[k], b3[k], 1e-14);
+    for (int k = 0; k < 4; ++k) EXPECT_NEAR(ab4.beta()[k], b4[k], 1e-14);
+    EXPECT_NEAR(splitting_scheme("stormer-verlet").stability, 2.0, 1e-9);
+    for (const auto& name : composition_table_names()) {
+        Real sum = 0;
+        for (Real w : composition_table(name).weights) sum += w;
+        EXPECT_NEAR(sum, 1.0, 1e-14) << name;
+    }
+    for (const auto& name : splitting_scheme_names()) {
+        Real kick = 0, drift = 0;
+        for (const auto& [g, c] : splitting_scheme(name).substeps) (g == 0 ? kick : drift) += c;
+        EXPECT_NEAR(kick, 1.0, 1e-14) << name;
+        EXPECT_NEAR(drift, 1.0, 1e-14) << name;
+        EXPECT_GT(splitting_scheme(name).stability, 0.1) << name;
+    }
+}
+
+// ---------------------------------------------------------------- temporal order
+
+namespace {
+
+struct OrderCase {
+    std::string label, method, block;
+    int order;
+    int steps; ///< coarse number of steps over the interval
+};
+
+std::ostream& operator<<(std::ostream& os, const OrderCase& c) { return os << c.label; }
+
+class TemporalOrder : public ::testing::TestWithParam<OrderCase> {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+/// Error at time T after n steps against x(t) = cos(w t) x0 + sin(w t)/w A x0, the semi-discrete solution
+/// for a single discrete plane-wave mode (A^2 x0 = -w^2 x0).
+Real temporal_error(const OrderCase& oc, int n)
+{
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
+    const auto& sys = sim.system();
+    State x = sim.state().copy();
+    const State x0 = x.copy();
+    State ax = x.copy(), a2x = x.copy();
+    sys.rhs(0, x0, ax);
+    sys.rhs(0, ax, a2x);
+    const Real w2 = -PetscRealPart(a2x.dot(x0)) / PetscRealPart(x0.dot(x0));
+    a2x.axpy(w2, x0);
+    EXPECT_LT(a2x.norm2(), 1e-10 * w2 * x0.norm2()) << "the initial state is not a single discrete mode";
+    const Real w = std::sqrt(w2), T = 0.25;
+    auto integ = make_integrator(oc.method, oc.block);
+    integ->check(sys, "timestepping.method");
+    const Real dt = T / n;
+    for (int k = 0; k < n; ++k) integ->step(sys, x, k * dt, dt);
+    State ref = x0.copy();
+    ref.scale(std::cos(w * T));
+    ref.axpy(std::sin(w * T) / w, ax);
+    return distance(x, ref);
+}
+
+} // namespace
+
+TEST_P(TemporalOrder, MatchesTheDesignOrder)
+{
+    const auto& oc = GetParam();
+    const Real e1 = temporal_error(oc, oc.steps), e2 = temporal_error(oc, 2 * oc.steps);
+    const Real p = std::log2(e1 / e2);
+    PetscPrintf(PETSC_COMM_WORLD, "  %-20s errors %.3e %.3e  order %.2f (design %d)\n", oc.label.c_str(), e1, e2, p,
+                oc.order);
+    EXPECT_NEAR(p, oc.order, 0.3) << oc.label << ": errors " << e1 << ", " << e2;
+    EXPECT_GT(e2, 1e-12) << "the finer error is at round-off; the order is not measured";
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Staggered, TemporalOrder,
+    ::testing::Values(OrderCase{"stormer_verlet", "stormer-verlet", "{}", 2, 32},
+                      OrderCase{"yoshida4", "composition", "{table: yoshida4}", 4, 16},
+                      OrderCase{"suzuki4", "composition", "{table: suzuki4}", 4, 16},
+                      OrderCase{"yoshida6", "composition", "{table: yoshida6}", 6, 16},
+                      OrderCase{"kahan_li6", "composition", "{table: kahan-li6}", 6, 16},
+                      OrderCase{"kahan_li8", "composition", "{table: kahan-li8}", 8, 6},
+                      OrderCase{"blanes_moan_prk4", "composition", "{table: blanes-moan-prk4}", 4, 16},
+                      OrderCase{"blanes_moan_prk6", "composition", "{table: blanes-moan-prk6}", 6, 8},
+                      OrderCase{"staggered_ab3", "staggered-ab", "{order: 3}", 3, 32},
+                      OrderCase{"staggered_ab4", "staggered-ab", "{order: 4}", 4, 32},
+                      OrderCase{"leapfrog_me4", "leapfrog-me4", "{}", 4, 16}),
+    [](const auto& info) { return info.param.label; });
+
+INSTANTIATE_TEST_SUITE_P(
+    EnergyConserving, TemporalOrder,
+    ::testing::Values(OrderCase{"gauss1", "energy-conserving", "{stages: 1}", 2, 32},
+                      OrderCase{"gauss2", "energy-conserving", "{stages: 2}", 4, 16},
+                      OrderCase{"gauss3", "energy-conserving", "{stages: 3}", 6, 8},
+                      OrderCase{"lobatto2", "energy-conserving", "{stages: 2, nodes: lobatto}", 2, 32},
+                      OrderCase{"lobatto3", "energy-conserving", "{stages: 3, nodes: lobatto}", 4, 16},
+                      OrderCase{"gauss1_picard", "energy-conserving", "{stages: 1, solver: picard}", 2, 32},
+                      OrderCase{"yoshida4_of_gauss1", "composition", "{table: yoshida4, base: energy-conserving}", 4,
+                                16}),
+    [](const auto& info) { return info.param.label; });
+
+// ---------------------------------------------------------------- discrete invariants
+
+namespace {
+
+class EveryMaxwellIntegrator : public ::testing::TestWithParam<OrderCase> {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+TEST_P(EveryMaxwellIntegrator, KeepsDivergencesAtRoundOffWithWallsAndMaterials)
+{
+    const auto& oc = GetParam();
+    Config c = Config::load_string(kCavity);
+    make_material(c);
+    c.set("timestepping.method", oc.method);
+    c.set("timestepping." + oc.method, oc.block);
+    c.set("timestepping.dt", "null");
+    c.set("timestepping.cfl", "0.25");
+    c.set("timestepping.num_steps", "20");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    for (const auto& row : sim.history()) {
+        EXPECT_LT(row.get("max_divB"), 1e-13) << oc.label;
+        EXPECT_LT(row.get("charge_drift"), 1e-13) << oc.label;
+    }
+}
+
+TEST_P(EveryMaxwellIntegrator, RestartsWhenTheStateChangesBehindItsBack)
+{
+    // After someone else rescales the state, the next step must be the step a
+    // fresh integrator takes from the rescaled state (the system is linear).
+    const auto& oc = GetParam();
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
+    const auto& sys = sim.system();
+    State x = sim.state().copy();
+    auto a = make_integrator(oc.method, oc.block);
+    const Real dt = 0.01;
+    for (int k = 0; k < 3; ++k) a->step(sys, x, k * dt, dt);
+    x.scale(0.5);
+    State y = x.copy();
+    a->step(sys, x, 3 * dt, dt);
+    auto b = make_integrator(oc.method, oc.block);
+    b->step(sys, y, 3 * dt, dt);
+    EXPECT_LT(distance(x, y), 1e-12) << oc.label;
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    All, EveryMaxwellIntegrator,
+    ::testing::Values(OrderCase{"rk4", "rk4", "{}", 4, 0}, OrderCase{"stormer_verlet", "stormer-verlet", "{}", 2, 0},
+                      OrderCase{"kahan_li8", "composition", "{table: kahan-li8}", 8, 0},
+                      OrderCase{"blanes_moan_prk6", "composition", "{table: blanes-moan-prk6}", 6, 0},
+                      OrderCase{"staggered_ab4", "staggered-ab", "{order: 4}", 4, 0},
+                      OrderCase{"leapfrog_me4", "leapfrog-me4", "{}", 4, 0},
+                      OrderCase{"gauss2", "energy-conserving", "{stages: 2}", 4, 0},
+                      OrderCase{"lobatto3_picard", "energy-conserving", "{stages: 3, nodes: lobatto, solver: picard}", 4,
+                                0}),
+    [](const auto& info) { return info.param.label; });
+
+TEST_F(Maxwell, EnergyConservingDriftIsAtSolverTolerance)
+{
+    // Picard contracts by about omega_max dt / 2 per iteration, so it gets a smaller step.
+    for (const auto& [blk, cfl] : std::vector<std::pair<std::string, std::string>>{
+             {"{stages: 1, rtol: 1e-13}", "0.5"},
+             {"{stages: 2, rtol: 1e-13}", "0.5"},
+             {"{stages: 1, solver: picard, rtol: 1e-13, max_iterations: 100}", "0.2"}}) {
+        Config c = Config::load_string(kCavity);
+        make_material(c);
+        c.set("timestepping.method", "energy-conserving");
+        c.set("timestepping.energy-conserving", blk);
+        c.set("timestepping.dt", "null");
+        c.set("timestepping.cfl", cfl);
+        c.set("timestepping.num_steps", "100");
+        c.set("output.stats_every", "10");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        for (const auto& row : sim.history()) EXPECT_LT(std::abs(row.get("energy_change")), 1e-12) << blk;
+        EXPECT_GT(sim.history().back().get("solver_iterations"), 0) << blk;
+    }
+}
+
+TEST_F(Maxwell, StaggeredMethodsKeepEnergyBounded)
+{
+    // Symplectic methods do not conserve the discrete energy exactly but keep
+    // its error bounded and small over long times.
+    Config c = Config::load_string(kCavity);
+    make_material(c);
+    c.set("timestepping.method", "stormer-verlet");
+    c.set("timestepping.dt", "null");
+    c.set("timestepping.cfl", "0.4");
+    c.set("timestepping.num_steps", "400");
+    c.set("output.stats_every", "20");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    for (const auto& row : sim.history()) EXPECT_LT(std::abs(row.get("energy_change")), 0.05);
+}
+
+// ---------------------------------------------------------------- spatial order
+
+TEST_F(Maxwell, SpatialOrderIsTwoForThePlaneWaveAndTheCavity)
+{
+    for (const char* base : {kPlaneWave, kCavity}) {
+        std::vector<Real> errors;
+        for (int n : {8, 16}) {
+            Config c = Config::load_string(base);
+            const std::string cells = "[" + std::to_string(n) + ", " + std::to_string(n) + ", " + std::to_string(n) + "]";
+            c.set("mesh.cells", cells);
+            c.set("timestepping.method", "composition");
+            c.set("timestepping.composition", "{table: kahan-li8}");
+            c.set("timestepping.dt", "null");
+            c.set("timestepping.cfl", "0.2");
+            c.set("timestepping.num_steps", "null");
+            c.set("timestepping.final_time", "0.2");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            sim.run();
+            const auto& last = sim.history().back();
+            errors.push_back(std::max(last.get("error_D"), last.get("error_B")));
+        }
+        const Real p = std::log2(errors[0] / errors[1]);
+        EXPECT_NEAR(p, 2.0, 0.25) << base << ": errors " << errors[0] << ", " << errors[1];
+    }
+}
+
+// ---------------------------------------------------------------- configuration errors
+
+TEST_F(Maxwell, UnsupportedCombinationsFailAtConstruction)
+{
+    const char* tracer = R"(
+mesh: {dim: 2, cells: [16, 16], lengths: [1.0, 1.0], periodic: true}
+model:
+  type: prescribed-advection
+  velocity: {type: uniform, value: [1.0, 0.5]}
+  variables: {tracers: [{name: q}]}
+initial-conditions: {name: tracer-fields, params: {q: {shape: gaussian, center: [0.5, 0.5], width: 0.1}}}
+timestepping: {method: stormer-verlet, dt: 0.01, num_steps: 1}
+)";
+    for (const char* m : {"stormer-verlet", "staggered-ab", "leapfrog-me4", "composition", "energy-conserving"}) {
+        Config c = Config::load_string(tracer);
+        c.set("timestepping.method", m);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << m;
+    }
+    for (const auto& [method, blk] : std::vector<std::pair<std::string, std::string>>{
+             {"composition", "{table: nope}"},
+             {"composition", "{table: blanes-moan-prk4, base: energy-conserving}"},
+             {"composition", "{base: rk4}"},
+             {"staggered-ab", "{order: 2}"},
+             {"energy-conserving", "{stages: 1, nodes: lobatto}"},
+             {"energy-conserving", "{solver: gmres}"},
+             {"energy-conserving", "{quadrature_points: 0}"},
+             {"energy-conserving", "{stagse: 2}"}}) {
+        Config c = Config::load_string(kPlaneWave);
+        c.set("timestepping.method", method);
+        c.set("timestepping." + method, blk);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << method << " " << blk;
+    }
+}

@@ -32,7 +32,9 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
     ctx_ = DecContext::create(comm_, config_.child("mesh"));
 
     const Config model = config_.child("model");
-    system_ = SystemRegistry::instance().create(model.get<std::string>("type"), model.child("type").path(), ctx_, model);
+    const std::string type = model.get<std::string>("type", "metriplectic");
+    system_ = SystemRegistry::instance().create(type, model.has("type") ? model.child("type").path() : model.path(), ctx_,
+                                                model);
 
     const Config icc = config_.child("initial-conditions");
     icc.expect_keys({"name", "params"});
@@ -49,6 +51,7 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
     std::vector<std::string> allowed{"method", "dt", "cfl", "num_steps", "final_time", method};
     ts.expect_keys(allowed);
     integrator_ = IntegratorRegistry::instance().create(method, ts.child("method").path(), ts.child_or_empty(method));
+    integrator_->check(*system_, ts.child("method").path());
 
     // A null value counts as absent, so a sweep can switch from cfl to dt with "cfl: null".
     auto given = [&ts](const char* key) { return ts.has(key) && !ts.child(key).is_null(); };
@@ -84,6 +87,7 @@ StatsRow Simulation::collect(long step) const
     row.add("time", t_);
     row.add("dt", dt_);
     system_->statistics(t_, *state_, row);
+    integrator_->statistics(row);
     if (has_exact_) {
         for (std::size_t i = 0; i < system_->variables().size(); ++i) {
             declib::Form diff = (*state_)[i].copy();

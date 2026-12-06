@@ -28,12 +28,22 @@ public:
     [[nodiscard]] virtual std::string name() const = 0;
     /// @brief Largest stable dt * (wavespeed / h) for pure transport, if known (0 = unknown); used to warn.
     [[nodiscard]] virtual Real stability_hint() const { return 0; }
+
+    /**
+     * @brief Check that the integrator can step @p system.
+     * @throws ConfigError (naming @p path) for an unsupported system, so a bad
+     *         combination fails when the run is built, not at its first step.
+     */
+    virtual void check(const System& system, const std::string& path) const { (void)system, (void)path; }
+
+    /// @brief Append the integrator's diagnostics of its last step (solver iterations, residuals) to @p row.
+    virtual void statistics(StatsRow& row) const { (void)row; }
 };
 
 /// @brief Registry of integrators, keyed by `timestepping.method`; factories get the method's own block.
 using IntegratorRegistry = Registry<Integrator, const Config&>;
 
-/// @brief Register ButcherRK under every tableau name, and `kinnmark-gray` (stages and order in its block).
+/// @brief Register ButcherRK under every tableau name, `kinnmark-gray`, the staggered integrators and `energy-conserving`.
 void register_builtin_integrators();
 
 } // namespace gemina

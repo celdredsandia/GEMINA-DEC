@@ -1,0 +1,30 @@
+# A cavity mode launched into an inhomogeneous medium (a dielectric lens and
+# a varying permeability), advanced with the fourth-order energy-conserving
+# collocation method: the energy is conserved to the solver tolerance.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian:
+    type: maxwell
+    epsilon: {shape: gaussian, center: [0.5, 0.5, 0.5], width: 0.2, amplitude: 3.0, background: 1.0}
+    mu: {shape: sine, wavenumbers: [1, 0, 1], amplitude: 0.3, background: 1.5}
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 0], polarization: [0, 0, 1]}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 2, rtol: 1e-13}
+  cfl: 0.5
+  num_steps: 100
+
+output:
+  directory: runs/maxwell-dielectric-cavity
+  stats_every: 5

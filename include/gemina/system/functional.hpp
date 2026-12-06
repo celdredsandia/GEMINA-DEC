@@ -1,0 +1,104 @@
+/**
+ * @file functional.hpp
+ * @brief Functionals of the state: Hamiltonians and entropies.
+ */
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "gemina/core/types.hpp"
+#include "gemina/ic/initial_condition.hpp"
+#include "gemina/io/statistics.hpp"
+#include "gemina/variables/variable_set.hpp"
+
+namespace gemina {
+
+/**
+ * @brief A functional F(x) of the state with its gradient in the dual spaces.
+ *
+ * The gradient g satisfies F(x + e d) = F(x) + e <d, g> + O(e^2), with <., .>
+ * DecLib++'s topological pairing of each variable with its dual space, so a
+ * bracket pairs gradients without a mass matrix.
+ */
+class Functional {
+public:
+    virtual ~Functional() = default;
+
+    /// @brief Names of the state variables the functional reads.
+    [[nodiscard]] virtual std::vector<std::string> required_variables() const = 0;
+
+    /// @brief Look up variable indices and build operators once the variable set is complete.
+    virtual void bind(const VariableSet& vars) = 0;
+
+    /// @brief F(x), reduced over all ranks.
+    [[nodiscard]] virtual Real value(const State& x) const = 0;
+
+    /// @brief Overwrite @p g with the gradient of F at @p x (zero in the components F does not read).
+    virtual void gradient(const State& x, Gradient& g) const = 0;
+
+    /// @brief Polynomial degree of F in the state, or -1 if F is not polynomial.
+    [[nodiscard]] virtual int polynomial_degree() const { return -1; }
+
+    /// @brief Extra statistics (for example the parts of the energy).
+    virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
+};
+
+/**
+ * @brief The energy of a model.
+ */
+class Hamiltonian : public Functional {
+public:
+    /// @brief Largest characteristic speed, for CFL-based time steps.
+    [[nodiscard]] virtual Real max_wavespeed(const State& x) const = 0;
+
+    /**
+     * @brief True when the gradient components of the variables in @p group
+     *        depend only on those variables (H = H_1(group) + H_2(rest)).
+     */
+    [[nodiscard]] virtual bool separable(const std::vector<std::size_t>& group) const
+    {
+        (void)group;
+        return false;
+    }
+
+    /**
+     * @brief Overwrite the components of @p g listed in @p vars with the
+     *        gradient of H at @p x. Other components are left unspecified.
+     * The default computes the whole gradient.
+     */
+    virtual void partial_gradient(const State& x, const std::vector<std::size_t>& vars, Gradient& g) const
+    {
+        (void)vars;
+        gradient(x, g);
+    }
+
+    /**
+     * @brief Discretize state variable @p var from the physical fields of @p ic at time @p t.
+     *
+     * A Hamiltonian that owns a constitutive relation (D = epsilon E) turns the
+     * IC's physical fields into its variables. Returns false for variables it
+     * does not handle.
+     */
+    virtual bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const
+    {
+        (void)var, (void)ic, (void)t, (void)out;
+        return false;
+    }
+
+    /**
+     * @brief Project the components of @p v listed in @p vars onto the
+     *        constrained subspace of a boundary condition the Hamiltonian owns.
+     *
+     * @p v is a state, a tendency or a gradient (the constraint zeroes the
+     * same degrees of freedom of a variable and of its gradient). The system
+     * applies it to the initial state and to every tendency and gradient, so
+     * the bracket acts as P J P and stays skew. The default does nothing.
+     */
+    virtual void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const { (void)v, (void)vars; }
+};
+
+/// @brief The entropy of a model with metric brackets.
+class Entropy : public Functional {};
+
+} // namespace gemina
