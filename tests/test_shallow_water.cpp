@@ -180,35 +180,77 @@ TEST_F(ShallowWater, DiamondTermsArePairingAdjointsOfTheTransport)
     }
 }
 
-TEST_F(ShallowWater, AdjointFiberMatchesDecLibLieDerivative)
+TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
 {
-    for (const char* rec : {"centered", "upwind", "weno3"}) {
+    // With w = u = dH/dm the bracket's transport is DecLib++'s L_u a, and with the
+    // adjoint fiber its momentum advection is L_u m with LieFiber::Adjoint.
+    for (bool periodic : {true, false})
+        for (const char* rec : {"centered", "upwind", "weno3"}) {
+            Config c = Config::load_string(kUnitBox);
+            c.set("mesh.periodic", periodic ? "true" : "false");
+            c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec + "}}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const auto& br = lie_poisson(sys);
+            const State x = random_state(sys, 11);
+            Gradient g = vars.make_gradient();
+            sys.energy_gradient(x, g);
+            br.prepare(x, g);
+            const auto scheme = make_transport_scheme(Config::load_string(std::string("{reconstruction: ") + rec + "}"));
+            for (const char* name : {"h", "S"}) {
+                const std::size_t i = vars.index(name);
+                declib::Form t = vars.space(name)->zeros(), ref = vars.space(name)->zeros();
+                br.transport(i, g[0], t);
+                declib::LieDerivative::create(g[0], vars.space(name), scheme)->apply(x[i], ref);
+                const Real nref = ref.norm2();
+                ref.axpy(-1, t);
+                EXPECT_LT(ref.norm2(), 1e-12 * nref) << rec << " " << name << " periodic " << periodic;
+            }
+            // Only the momentum block: zero B_h and B_S.
+            Gradient w = g.copy();
+            w[vars.index("h")].fill(0);
+            w[vars.index("S")].fill(0);
+            State xdot = vars.make_state();
+            br.apply(x, w, xdot);
+            auto L = declib::LieDerivative::create(g[0], vars.space("m"), scheme,
+                                                   declib::LieOptions{.fiber = declib::LieFiber::Adjoint});
+            declib::Form ref = vars.space("m")->zeros();
+            L->apply(x[0], ref);
+            ref.scale(-1);
+            const Real nref = ref.norm2();
+            ref.axpy(-1, xdot[0]);
+            EXPECT_LT(ref.norm2(), 1e-12 * nref) << rec << " periodic " << periodic;
+        }
+}
+
+TEST_F(ShallowWater, BracketIsSkewOnBoundedMeshes)
+{
+    for (const auto& brackets : bracket_variants()) {
+        if (brackets.find("weno5") != std::string::npos) continue; // needs a wider stencil than the default
         Config c = Config::load_string(kUnitBox);
-        c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec + "}}]");
+        c.set("mesh.periodic", "[false, true]");
+        c.set("model.poisson_brackets", brackets);
         Simulation sim(PETSC_COMM_WORLD, c);
         const auto& sys = metriplectic(sim);
         const auto& vars = sys.variables();
-        const auto& br = lie_poisson(sys);
-        const State x = random_state(sys, 11);
-        Gradient g = vars.make_gradient();
-        sys.energy_gradient(x, g);
-        br.prepare(x, g);
-        // Only the momentum block: zero B_h and B_S.
-        Gradient w = g.copy();
-        w[vars.index("h")].fill(0);
-        w[vars.index("S")].fill(0);
+        const State x = random_state(sys, 31);
+        Gradient a = vars.make_gradient(), b = vars.make_gradient();
+        randomize(a, 32);
+        randomize(b, 33);
+        const Real ab = sys.poisson_bilinear(x, a, b), ba = sys.poisson_bilinear(x, b, a);
+        EXPECT_LT(std::abs(ab + ba), 1e-12 * (std::abs(ab) + 1)) << brackets;
         State xdot = vars.make_state();
-        br.apply(x, w, xdot);
-        Config t = Config::load_string(std::string("{reconstruction: ") + rec + "}");
-        auto L = declib::LieDerivative::create(g[0], vars.space("m"), make_transport_scheme(t),
-                                               declib::LieOptions{.fiber = declib::LieFiber::Adjoint});
-        declib::Form ref = vars.space("m")->zeros();
-        L->apply(x[0], ref);
-        ref.scale(-1);
-        const Real nref = ref.norm2();
-        ref.axpy(-1, xdot[0]);
-        EXPECT_LT(ref.norm2(), 1e-12 * nref) << rec;
+        Gradient g = vars.make_gradient();
+        sys.rhs(0, x, xdot);
+        sys.energy_gradient(x, g);
+        EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1)) << brackets;
     }
+    // The adjoint fiber term needs second-order velocity interpolation on a bounded mesh.
+    Config c = Config::load_string(kUnitBox);
+    c.set("mesh.periodic", "false");
+    c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {velocity_order: 4}}]");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
 }
 
 TEST_F(ShallowWater, MomentumOptionsAgreeOnSmoothFields)

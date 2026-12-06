@@ -131,7 +131,7 @@ medium).
 ## Thermal shallow water (Lie–Poisson)
 
 The `lie-poisson` bracket with the `thermal-shallow-water` Hamiltonian
-(1D or 2D, periodic):
+(1D or 2D):
 
 $$
 H = \int \frac{|m|^2}{2h} + \frac{hS}{2} + S\,b,\qquad
@@ -148,18 +148,20 @@ are point values at the cell centres. For a gradient $(w, B_a)$ the bracket
 gives
 
 $$
-m_t = -\big(K_m w - K_m^\dagger w\big) + \sum_a T_a^\dagger B_a - \rho f\times w,\qquad
+m_t = -A w + \sum_a T_a^\dagger B_a - \rho f\times w,\qquad
 a_t = -T_a w,
 $$
 
-where $T_a w = d\,i_w a + i_w\,d a$ is the Lie derivative of the advected
-form $a$ in the direction $w$, $K_m w = d\,i_w m$ (fiber by fiber), and
-$^\dagger$ is DecLib++'s pairing adjoint. Every linearization freezes its
-upwind sides and WENO weights at the current state and $u$, so every block
-appears with its exact negative adjoint: the bracket is skew for every
-reconstruction, energy is conserved by the spatial discretization exactly,
-and the diamond terms $T_a^\dagger B_a$ cancel the transport in the energy
-budget to round-off. Every scalar form of the model other than $m$ is
+where $T_a w = L_w a$ and $A w = L_w m$ are DecLib++'s Lie derivatives
+(`declib::LieDerivative`) linearized in the direction $w$
+(`LieDerivative::vector_field_jacobian`), and $^\dagger$ is DecLib++'s
+pairing adjoint. Every linearization freezes its upwind sides and WENO
+weights at the current state and $u$, so every block appears with its exact
+negative adjoint: the bracket is skew for every reconstruction, energy is
+conserved by the spatial discretization exactly, and the diamond terms
+$T_a^\dagger B_a$ cancel the transport in the energy budget to round-off. At
+$w = u$ the blocks are exactly the Lie derivatives $L_u a$ and $L_u m$ that
+DecLib++ applies. Every scalar form of the model other than $m$ is
 advected: $h$, $S$, the water densities of the moist model, and passive
 tracers from `model.variables.tracers`. Densities conserve mass to round-off.
 
@@ -182,17 +184,24 @@ model:
 
 Momentum advection:
 
-- `adjoint-fiber` (default): $L_w m \approx K_m w - K_m^\dagger w$. In the
+- `adjoint-fiber` (default): DecLib++'s `LieFiber::Adjoint`,
+  $A = K_m - K_m^\dagger$ with $K_m w = d\,i_w m$ (fiber by fiber). In the
   continuum $K_m^\dagger = -(\nabla w)^T m$, so this replaces the fiber term
-  of the covector Lie derivative by the adjoint of the transport. It is
-  DecLib++'s `LieFiber::Adjoint`, and the test suite checks that the bracket
-  reproduces it to round-off.
-- `velocity-gradient`: $K w = K_m w + (\nabla w)^T m$ with DecLib++'s
-  `VelocityGradient`, applied as $\tfrac12(K - K^\dagger)$, which is skew
-  too.
+  of the covector Lie derivative by the adjoint of the transport. $A$ is
+  skew already.
+- `velocity-gradient`: DecLib++'s `LieFiber::Gradient`,
+  $A = K_m + (\nabla w)^T m$ with the velocity gradient at the cell centres,
+  applied as its skew part $\tfrac12(A - A^\dagger)$.
 
 On smooth fields the two differ by a second-order amount (the measured
 ratio of their difference from $16^2$ to $32^2$ cells is 4.25).
+
+Bounded meshes work too, with the forms on the primal cells
+(`twisted-on-primal`) and, for `adjoint-fiber`, `velocity_order: 2`. No
+boundary data are set yet, so the exterior acts as empty (zero depth and
+pressure): the bracket stays exactly skew and conserves energy, but the
+fluid drains through the boundary. Walls and inflow/outflow data are future
+work, so physical runs use periodic meshes for now.
 
 `moist-thermal-shallow-water` adds the passive densities `Qv`, `Qc` and `Qr`
 (vapour, cloud and rain water, $Q = h q$). The `three-way-physics` forcing

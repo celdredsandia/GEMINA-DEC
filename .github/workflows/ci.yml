@@ -16,7 +16,8 @@ concurrency:
 
 env:
   # DecLib++ commit to build against. Bump it when GEMINA-DEC needs newer DecLib++ features.
-  DECLIB_REF: e84479719060d207e46601accca61ee2fb309330
+  # The branch of DecLib++ PR 48 (LieDerivative::vector_field_jacobian); move to main once it merges.
+  DECLIB_REF: 0b102e6ae571d4d6597f3d3fd49c1803bfd3ef5b
   # DecLib++'s prebuilt PETSc 3.26 + Kokkos (OpenMP) + HDF5, rebuilt twice a month.
   PETSC_TARBALL: https://github.com/celdredsandia/DecLib/releases/download/petsc-cache/petsc-kokkos-openmp-py3.13-ubuntu24.04-x86_64.tar.gz
 

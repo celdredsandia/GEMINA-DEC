@@ -1,6 +1,7 @@
 #include "gemina/brackets/lie_poisson.hpp"
 
 #include <petscvec.h>
+#include <tuple>
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
@@ -44,13 +45,11 @@ PetscInt local_size(const declib::Form& f)
 struct LiePoissonBracket::Quantity {
     std::size_t index = 0;
     std::string name;
-    int degree = 0;
-    bool density = false; // twisted scalar n-form
-    std::unique_ptr<declib::Form> frozen, dfrozen;
-    declib::OpPtr J1, d1, J1T, d1T; // k >= 1: w -> d (J1 w)
-    declib::OpPtr J2, J2T;          // k < n:  w -> J2 w = i_w da
-    declib::OpPtr dk;               // d on the quantity
-    std::unique_ptr<declib::Form> lower, lower_dual, range_tmp, dual_tmp;
+    bool density = false;                     // twisted scalar n-form
+    std::unique_ptr<declib::Form> frozen;     // the form the linearizations hold
+    std::shared_ptr<const declib::LieDerivative> L;
+    declib::OpPtr T, TT;                      // w -> L_w a (frozen) and its pairing adjoint
+    std::unique_ptr<declib::Form> range_tmp;
 };
 
 LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, const Config& block)
@@ -70,9 +69,6 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         throw ConfigError(block.child("momentum_advection").path(), "must be adjoint-fiber or velocity-gradient");
 
     const int n = ctx_->dim();
-    for (int a = 0; a < n; ++a)
-        if (!ctx_->periodic()[a])
-            throw ConfigError(path_, "lie-poisson needs a periodic mesh (walls and open boundaries are not supported yet)");
     if (block.has("coriolis") && !block.child("coriolis").is_null()) {
         const Config c = block.child("coriolis");
         if (n == 1) throw ConfigError(c.path(), "the Coriolis force needs dim 2 or 3");
@@ -104,7 +100,6 @@ std::vector<StateVariable> LiePoissonBracket::variables() const
 
 void LiePoissonBracket::bind(const VariableSet& vars)
 {
-    const int n = ctx_->dim();
     im_ = vars.index("m");
     M_ = vars.space("m");
     U_ = vars.dual_space("m");
@@ -117,47 +112,24 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         if (!per_variable_.is_null() && per_variable_.has(name)) return make_transport_scheme(per_variable_.child(name));
         return make_transport_scheme(transport_);
     };
-    auto wrap = [this](auto&& build, const std::string& what) {
+    // DecLib++'s Lie derivative L_u on a space, and its derivative in the vector field at the frozen form.
+    auto lie = [this](const declib::SpacePtr& space, const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
+                      declib::LieOptions options, const declib::Form& frozen, const std::string& what) {
         try {
-            return build();
+            auto L = declib::LieDerivative::create(*u_frozen_, space, scheme, options);
+            auto T = L->vector_field_jacobian(frozen);
+            return std::make_pair(L, T);
         } catch (const declib::Error& e) {
             throw ConfigError(path_, what + ": " + e.what());
         }
     };
 
-    // Momentum: K_m w = d i_w m with the weights frozen at (u, m).
-    const auto mscheme = scheme_for("m");
-    wrap(
-        [&] {
-            auto ip = declib::InteriorProduct::create(U_, M_, mscheme);
-            auto J = ip->approximate_jacobian_left(*u_frozen_, *m_frozen_);
-            auto lower = ctx_->space(declib::FormType{n - 1, declib::Orientation::Twisted,
-                                                      declib::Bundle::cotangent(n, declib::Orientation::Straight)});
-            auto d = declib::CovariantExteriorDerivative::create(lower);
-            Km_ = J;
-            KmT_ = J->pairing_adjoint();
-            Quantity q; // reuse the chain storage for the momentum's d
-            q.d1 = d;
-            q.d1T = d->pairing_adjoint();
-            q.lower = std::make_unique<declib::Form>(lower->zeros());
-            q.lower_dual = std::make_unique<declib::Form>(lower->dual_space()->zeros());
-            q.index = im_;
-            q.name = "m";
-            q.degree = n;
-            quantities_.insert(quantities_.begin(), std::move(q));
-            return 0;
-        },
-        "momentum advection");
-    if (velocity_gradient_) {
-        wrap(
-            [&] {
-                auto G = declib::VelocityGradient::create(U_, M_);
-                G_ = G;
-                gradw_ = std::make_unique<declib::Form>(G->range()->zeros());
-                return 0;
-            },
-            "momentum_advection: velocity-gradient");
-    }
+    // Momentum: A w = L_w m with the chosen fiber term, frozen at (u, m).
+    declib::LieOptions mopt;
+    mopt.fiber = velocity_gradient_ ? declib::LieFiber::Gradient : declib::LieFiber::Adjoint;
+    std::tie(Lm_, A_) = lie(M_, scheme_for("m"), mopt, *m_frozen_,
+                            velocity_gradient_ ? "momentum_advection: velocity-gradient" : "momentum advection");
+    AT_ = A_->pairing_adjoint();
 
     // Advected quantities: every scalar form other than m.
     for (std::size_t i = 0; i < vars.size(); ++i) {
@@ -168,40 +140,17 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         Quantity q;
         q.index = i;
         q.name = v.name;
-        q.degree = v.type.degree;
-        q.density = v.type.degree == n && v.type.orientation == declib::Orientation::Twisted;
+        q.density = v.type.degree == ctx_->dim() && v.type.orientation == declib::Orientation::Twisted;
         auto space = vars.space(v.name);
-        auto scheme = scheme_for(v.name);
         q.frozen = std::make_unique<declib::Form>(space->zeros());
         q.range_tmp = std::make_unique<declib::Form>(space->zeros());
-        q.dual_tmp = std::make_unique<declib::Form>(space->dual_space()->zeros());
-        wrap(
-            [&] {
-                if (q.degree >= 1) {
-                    auto ip = declib::InteriorProduct::create(U_, space, scheme);
-                    q.J1 = ip->approximate_jacobian_left(*u_frozen_, *q.frozen);
-                    q.J1T = q.J1->pairing_adjoint();
-                    auto lower = ctx_->space(declib::FormType{q.degree - 1, v.type.orientation, declib::Bundle::scalar()});
-                    q.d1 = declib::ExteriorDerivative::create(lower);
-                    q.d1T = q.d1->pairing_adjoint();
-                    q.lower = std::make_unique<declib::Form>(lower->zeros());
-                    q.lower_dual = std::make_unique<declib::Form>(lower->dual_space()->zeros());
-                }
-                if (q.degree < n) {
-                    q.dk = declib::ExteriorDerivative::create(space);
-                    auto upper = q.dk->range();
-                    q.dfrozen = std::make_unique<declib::Form>(upper->zeros());
-                    auto ip = declib::InteriorProduct::create(U_, upper, scheme);
-                    q.J2 = ip->approximate_jacobian_left(*u_frozen_, *q.dfrozen);
-                    q.J2T = q.J2->pairing_adjoint();
-                }
-                return 0;
-            },
-            "transport of '" + v.name + "'");
+        std::tie(q.L, q.T) = lie(space, scheme_for(v.name), {}, *q.frozen, "transport of '" + v.name + "'");
+        q.TT = q.T->pairing_adjoint();
         quantities_.push_back(std::move(q));
     }
 
     if (coriolis_kind_) {
+        const int n = ctx_->dim();
         std::string rho = density_name_;
         if (rho.empty()) rho = vars.contains("h") ? "h" : "rho";
         if (!vars.contains(rho))
@@ -227,74 +176,35 @@ void LiePoissonBracket::prepare(const State& x, const Gradient& frozen) const
 {
     VecCopy(frozen[im_].global_vec(), u_frozen_->global_vec());
     VecCopy(x[im_].global_vec(), m_frozen_->global_vec());
-    for (const auto& q : quantities_) {
-        if (q.index == im_) continue;
-        VecCopy(x[q.index].global_vec(), q.frozen->global_vec());
-        if (q.dk) q.dk->apply(*q.frozen, *q.dfrozen);
-    }
+    for (const auto& q : quantities_) VecCopy(x[q.index].global_vec(), q.frozen->global_vec());
+}
+
+const LiePoissonBracket::Quantity& LiePoissonBracket::quantity(std::size_t var) const
+{
+    for (const auto& q : quantities_)
+        if (q.index == var) return q;
+    throw Error("lie-poisson: variable " + std::to_string(var) + " is not advected");
 }
 
 void LiePoissonBracket::transport(std::size_t var, const declib::Form& w, declib::Form& out) const
 {
-    for (const auto& q : quantities_) {
-        if (q.index != var || q.index == im_) continue;
-        out.fill(0);
-        if (q.J1) {
-            q.J1->apply(w, *q.lower);
-            q.d1->apply_add(*q.lower, out, 1.0);
-        }
-        if (q.J2) q.J2->apply_add(w, out, 1.0);
-        return;
-    }
-    throw Error("lie-poisson: '" + std::to_string(var) + "' is not an advected variable");
+    quantity(var).T->apply(w, out);
 }
 
 void LiePoissonBracket::diamond(std::size_t var, const declib::Form& B, declib::Form& out) const
 {
-    for (const auto& q : quantities_) {
-        if (q.index != var || q.index == im_) continue;
-        out.fill(0);
-        if (q.J1) {
-            q.d1T->apply(B, *q.lower_dual);
-            q.J1T->apply_add(*q.lower_dual, out, 1.0);
-        }
-        if (q.J2) q.J2T->apply_add(B, out, 1.0);
-        return;
-    }
-    throw Error("lie-poisson: '" + std::to_string(var) + "' is not an advected variable");
+    quantity(var).TT->apply(B, out);
 }
 
-void LiePoissonBracket::fiber_gradient(const declib::Form& w, declib::Form& out) const
+void LiePoissonBracket::momentum_advection(const declib::Form& w, declib::Form& out) const
 {
-    // (F w)_a = sum_b G(w)[b n + a] m_b, cell by cell.
-    const int n = ctx_->dim();
-    G_->apply(w, *gradw_);
-    ReadArray g(*gradw_), m(*m_frozen_);
-    WriteArray o(out);
-    const PetscInt cells = local_size(out) / n;
-    for (PetscInt c = 0; c < cells; ++c)
-        for (int a = 0; a < n; ++a) {
-            PetscScalar s = 0;
-            for (int b = 0; b < n; ++b) s += g.a[c * n * n + b * n + a] * m.a[c * n + b];
-            o.a[c * n + a] = s;
-        }
-}
-
-void LiePoissonBracket::fiber_gradient_adjoint(const declib::Form& v, declib::Form& out) const
-{
-    // y[b n + a] = m_b v_a, then G^T y; U and M share their layout.
-    const int n = ctx_->dim();
-    {
-        ReadArray vv(v), m(*m_frozen_);
-        WriteArray y(*gradw_);
-        const PetscInt cells = local_size(v) / n;
-        for (PetscInt c = 0; c < cells; ++c)
-            for (int a = 0; a < n; ++a)
-                for (int b = 0; b < n; ++b) y.a[c * n * n + b * n + a] = m.a[c * n + b] * vv.a[c * n + a];
+    A_->apply(w, out);
+    if (velocity_gradient_) {
+        // 1/2 (A - A^+): the skew part of the Lie derivative with the velocity-gradient fiber term.
+        AT_->apply(w, *tmpM2_);
+        out.scale(0.5).axpy(-0.5, *tmpM2_);
     }
-    declib::Form tmp = U_->zeros();
-    G_->apply_transpose(*gradw_, tmp);
-    VecCopy(tmp.global_vec(), out.global_vec());
+    // With the adjoint fiber term A = K_m - K_m^+ is skew already.
 }
 
 void LiePoissonBracket::coriolis(const State& x, const declib::Form& w, declib::Form& mdot) const
@@ -326,31 +236,12 @@ void LiePoissonBracket::apply(const State& x, const Gradient& a, State& xdot) co
 {
     const declib::Form& w = a[im_];
     declib::Form& mdot = xdot[im_];
-    const Quantity& mq = quantities_.front();
-    // Momentum self-advection: -(K w - K^+ w), K w = d (J w).
-    Km_->apply(w, *mq.lower);
-    mq.d1->apply(*mq.lower, *tmpM_);
-    mq.d1T->apply(w, *mq.lower_dual);
-    KmT_->apply(*mq.lower_dual, *tmpM2_);
-    if (velocity_gradient_) {
-        // K = K_m + F with the fiber term F w = G(w)^T m, applied as 1/2 (K - K^+).
-        declib::Form f = M_->zeros();
-        fiber_gradient(w, f);
-        tmpM_->axpy(1, f);
-        fiber_gradient_adjoint(w, f);
-        tmpM2_->axpy(1, f);
-        mdot.axpy(-0.5, *tmpM_);
-        mdot.axpy(0.5, *tmpM2_);
-    } else {
-        mdot.axpy(-1, *tmpM_);
-        mdot.axpy(1, *tmpM2_);
-    }
-    // Transport and diamond terms.
-    for (std::size_t k = 1; k < quantities_.size(); ++k) {
-        const Quantity& q = quantities_[k];
-        transport(q.index, w, *q.range_tmp);
+    momentum_advection(w, *tmpM_);
+    mdot.axpy(-1, *tmpM_);
+    for (const auto& q : quantities_) {
+        q.T->apply(w, *q.range_tmp);
         xdot[q.index].axpy(-1, *q.range_tmp);
-        diamond(q.index, a[q.index], *tmpM_);
+        q.TT->apply(a[q.index], *tmpM_);
         mdot.axpy(1, *tmpM_);
     }
     if (coriolis_kind_) coriolis(x, w, mdot);
@@ -358,8 +249,7 @@ void LiePoissonBracket::apply(const State& x, const Gradient& a, State& xdot) co
 
 void LiePoissonBracket::statistics(const State& x, StatsRow& row) const
 {
-    for (std::size_t k = 1; k < quantities_.size(); ++k) {
-        const Quantity& q = quantities_[k];
+    for (const auto& q : quantities_) {
         if (!q.density) continue;
         PetscScalar s;
         VecSum(x[q.index].global_vec(), &s);

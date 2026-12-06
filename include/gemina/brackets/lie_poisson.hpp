@@ -12,6 +12,10 @@
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
 
+namespace declib {
+class LieDerivative;
+}
+
 namespace gemina {
 
 /**
@@ -22,21 +26,24 @@ namespace gemina {
  * on the primal cells under `twisted-on-primal`), and u = dH/dm a straight
  * vector-valued 0-form collocated with it. For a gradient (w, B_a) the action is
  *
- *     m_t = -(K_m w - K_m^+ w) + sum_a T_a^+ B_a - rho f x w,
+ *     m_t = -A w + sum_a T_a^+ B_a - rho f x w,
  *     a_t = -T_a w,
  *
- * where T_a w = d i_w a + i_w d a is the Lie derivative of a in the direction
- * w and K_m w = d i_w m, both linear in w with their upwind sides and WENO
- * weights frozen at the prepared state and gradient (prepare()), and ^+ is
- * the pairing adjoint. Every block appears with its negative adjoint, so
+ * where T_a w = L_w a and A w = L_w m are DecLib++'s Lie derivatives
+ * (declib::LieDerivative), linearized in the direction w with their upwind
+ * sides and WENO weights frozen at the prepared state and gradient
+ * (LieDerivative::vector_field_jacobian(), see prepare()), and ^+ is the
+ * pairing adjoint. Every block appears with its negative adjoint, so
  * <a, J b> = -<b, J a> exactly for every reconstruction, and the transport
  * of each quantity is exactly cancelled in the energy budget by its diamond
- * term T_a^+ B_a.
+ * term T_a^+ B_a. At w = u, T_a u = L_u a and A u = L_u m, the Lie
+ * derivatives DecLib++ applies.
  *
  * Momentum advection (`momentum_advection`):
- * - `adjoint-fiber` (default): L_w m = K_m w - K_m^+ w, DecLib++'s LieFiber::Adjoint.
- * - `velocity-gradient`: the Lie derivative with the velocity-gradient fiber
- *   term, K w = K_m w + G(w)^T m, applied as 1/2 (K - K^+), which is skew too.
+ * - `adjoint-fiber` (default): LieFiber::Adjoint, A = K_m - K_m^+ with
+ *   K_m w = d i_w m, which is skew already.
+ * - `velocity-gradient`: LieFiber::Gradient, A = K_m + (grad w)^T m, applied
+ *   as its skew part 1/2 (A - A^+).
  *
  * Every variable of the model other than m that is a scalar k-form is
  * advected: the Hamiltonian's active quantities and the passive tracers.
@@ -47,7 +54,12 @@ namespace gemina {
  * the vector 2 Omega), `density` (the variable whose density multiplies the
  * Coriolis force; default h, else rho).
  *
- * Needs a periodic mesh.
+ * Periodic and bounded meshes. On a bounded mesh the forms must live on the
+ * primal cells (`twisted-on-primal`) and the adjoint fiber term needs
+ * `velocity_order: 2`. No boundary data are set yet, so the exterior acts as
+ * empty (zero density and zero B_a): the bracket is still exactly skew and
+ * conserves energy, but a fluid drains through the boundary. Walls and
+ * inflow/outflow data are future work.
  *
  * Statistics: `mass_<a>` (the total of every advected density).
  */
@@ -70,9 +82,9 @@ public:
 
 private:
     struct Quantity;
+    [[nodiscard]] const Quantity& quantity(std::size_t var) const;
+    void momentum_advection(const declib::Form& w, declib::Form& out) const;
     void coriolis(const State& x, const declib::Form& w, declib::Form& mdot) const;
-    void fiber_gradient(const declib::Form& w, declib::Form& out) const;
-    void fiber_gradient_adjoint(const declib::Form& v, declib::Form& out) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -87,12 +99,12 @@ private:
     std::size_t im_ = 0, irho_ = 0;
     declib::SpacePtr U_, M_;
     std::vector<Quantity> quantities_;
-    // Frozen copies the linearizations hold by reference.
+    // Frozen copies the Lie derivatives and their linearizations hold by reference.
     std::unique_ptr<declib::Form> u_frozen_, m_frozen_;
-    declib::OpPtr Km_, KmT_;           // K_m and its pairing adjoint
-    declib::OpPtr G_;                  // velocity gradient (velocity-gradient option)
-    std::unique_ptr<declib::Form> f_;  // Coriolis parameter at the cell centers (2D)
-    mutable std::unique_ptr<declib::Form> tmpM_, tmpM2_, gradw_;
+    std::shared_ptr<const declib::LieDerivative> Lm_; // L_u on m, with the chosen fiber term
+    declib::OpPtr A_, AT_;                            // w -> L_w m (frozen) and its pairing adjoint
+    std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)
+    mutable std::unique_ptr<declib::Form> tmpM_, tmpM2_;
 };
 
 } // namespace gemina
