@@ -32,10 +32,10 @@ from typing import Sequence
 DATA_DIR = Path(__file__).resolve().parent / "data" / "riemann_1d"
 
 FIELDS = ("rho", "u", "p", "e")
-"""Primitive fields of a profile: density, velocity, pressure, specific internal energy."""
+"""Primitive fields of a profile (density, velocity, pressure, specific internal energy)."""
 
 CONSERVED = ("rho", "m", "E")
-"""Conserved fields: density, momentum density, total energy density."""
+"""Conserved fields (density, momentum density, total energy density)."""
 
 # Gauss-Legendre nodes and weights on [-1, 1], 5 points: exact for polynomials of degree 9, which
 # covers every field inside a rarefaction fan when 2 / (gamma - 1) is an integer up to 5 (gamma = 1.4).
@@ -82,7 +82,7 @@ class RiemannSolution:
     tail_speed_right: float
     head_speed_right: float
     profile: dict[str, list[float]] = field(default_factory=dict, repr=False)
-    """The stored samples: ``x`` and :data:`FIELDS` at time ``t``."""
+    """The stored samples, ``x`` and :data:`FIELDS` at time ``t``."""
 
     # ------------------------------------------------------------------ pointwise solution
 
@@ -163,7 +163,7 @@ class RiemannSolution:
 
     def l1_error(self, name: str, values: Sequence[float], edges: Sequence[float], t: float | None = None,
                  average: bool = True) -> float:
-        """Discrete L1 error sum |values - exact| dx of field ``name`` over the cells in ``edges``.
+        """Discrete L1 error ``sum |values - exact| dx`` of field ``name`` over the cells in ``edges``.
 
         ``average`` compares with cell averages; otherwise with point values at cell centres.
         """

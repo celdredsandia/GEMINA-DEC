@@ -10,7 +10,6 @@
 - [ ] `gemina-run --print-schema` generated from the registries
 - [ ] Boundary conditions beyond ghosted zero data (transmissive, inflow)
 - [ ] Tracers of intermediate degree
-- [ ] Doxygen/Breathe C++ API pages in the docs, and a docs CI job that publishes them
 
 ## Models
 
