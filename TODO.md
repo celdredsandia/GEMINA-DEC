@@ -2,7 +2,6 @@
 
 ## Framework
 
-- [ ] Move `DECLIB_REF` in CI to DecLib++ main once its PR 48 (`LieDerivative::vector_field_jacobian`) merges
 - [ ] Blanes–Moan RKN splittings (they need the second group's tendency to be linear in the first)
 - [ ] Energy-conserving methods: an assembled frozen-bracket Jacobian (the Lie–Poisson bracket's frozen
       blocks are assembled matrices already) and a preconditioner for Newton,
