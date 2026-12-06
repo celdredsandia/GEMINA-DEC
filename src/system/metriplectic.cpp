@@ -2,10 +2,63 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <span>
 
 #include "gemina/core/errors.hpp"
 
 namespace gemina {
+
+namespace {
+
+/// A scalar profile read at x + offset.
+class ShiftedField final : public ScalarField {
+public:
+    ShiftedField(const ScalarField& f, std::vector<Real> offset) : f_(f), offset_(std::move(offset)) {}
+    [[nodiscard]] Real operator()(std::span<const Real> x) const override
+    {
+        Real y[3] = {0, 0, 0};
+        for (std::size_t a = 0; a < x.size(); ++a) y[a] = x[a] + (a < offset_.size() ? offset_[a] : 0);
+        return f_(std::span<const Real>(y, x.size()));
+    }
+
+private:
+    const ScalarField& f_;
+    std::vector<Real> offset_;
+};
+
+/// An initial condition read at x + offset: the fields one cell beyond an inflow face.
+class ShiftedIC final : public InitialCondition {
+public:
+    ShiftedIC(const InitialCondition& ic, std::vector<Real> offset) : ic_(ic), offset_(std::move(offset)) {}
+    [[nodiscard]] const ScalarField* scalar(const std::string& name) const override
+    {
+        const auto it = cache_.find(name);
+        if (it != cache_.end()) return it->second.get();
+        const ScalarField* f = ic_.scalar(name);
+        if (!f) return nullptr;
+        return (cache_[name] = std::make_unique<ShiftedField>(*f, offset_)).get();
+    }
+    bool vector_field(const std::string& name, Real t, VectorFunction& f) const override
+    {
+        VectorFunction g;
+        if (!ic_.vector_field(name, t, g)) return false;
+        f = [g, off = offset_](std::span<const Real> x, std::span<Scalar> v) {
+            Real y[3] = {0, 0, 0};
+            for (std::size_t a = 0; a < x.size(); ++a) y[a] = x[a] + (a < off.size() ? off[a] : 0);
+            g(std::span<const Real>(y, x.size()), v);
+        };
+        return true;
+    }
+    [[nodiscard]] bool has_exact_solution() const override { return false; }
+
+private:
+    const InitialCondition& ic_;
+    std::vector<Real> offset_;
+    mutable std::map<std::string, std::unique_ptr<ScalarField>> cache_;
+};
+
+} // namespace
 
 MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, const Config& model)
     : ctx_(std::move(ctx)), vars_(ctx_)
@@ -99,8 +152,8 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
     if (!metric_.empty() && !S_) throw ConfigError(model.path(), "metric brackets need an entropy");
 
     for (auto& b : poisson_) b->bind(vars_);
-    for (auto& b : metric_) b->bind(vars_);
     H_->bind(vars_);
+    for (auto& b : metric_) b->bind(vars_, *H_);
     if (S_) S_->bind(vars_);
     for (auto& f : forcings_) f->bind(vars_, *H_);
     (void)vars_.state_space();
@@ -125,7 +178,7 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
     linear_ = partitioned_ && poisson_[0]->state_independent() && H_->polynomial_degree() == 2;
 }
 
-void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
+void MetriplecticSystem::discretize_state(const InitialCondition& ic, State& x) const
 {
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         if (H_->discretize(i, ic, 0.0, x[i])) continue;
@@ -134,6 +187,25 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
         discretize_scalar(*f, x[i], "initial-conditions");
     }
     H_->constrain(x, all_);
+}
+
+void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
+{
+    discretize_state(ic, x);
+    // Inflow faces: the initial condition one cell beyond each face.
+    if (ctx_->has_inflow())
+        for (int a = 0; a < ctx_->dim(); ++a)
+            for (int side = 0; side < 2; ++side) {
+                if (ctx_->boundary(a, side) != BoundaryType::Inflow) continue;
+                std::vector<Real> offset(ctx_->dim(), 0.0);
+                offset[a] = (side == 0 ? -1 : 1) * ctx_->spacing(a);
+                ShiftedIC shifted(ic, offset);
+                State g = vars_.make_state();
+                discretize_state(shifted, g);
+                Gradient dg = vars_.make_gradient();
+                H_->gradient(g, dg);
+                for (const auto& b : poisson_) b->set_inflow_state(a, side, g, dg);
+            }
     for (const auto& b : poisson_) b->initialized(x);
     H0_ = H_->value(x);
     have_H0_ = true;
@@ -178,8 +250,10 @@ void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const st
         }
         if (!metric_.empty()) {
             S_->gradient(x, *scratch_dS_);
+            for (const auto& b : metric_) b->prepare(x, *scratch_dH_, xdot);
             for (const auto& b : metric_) b->apply(x, *scratch_dH_, *scratch_dS_, xdot);
         }
+        for (const auto& b : poisson_) b->open_boundary(x, *scratch_dH_, xdot);
     }
     for (std::size_t i = 0; i < forcings_.size(); ++i)
         if (terms.at(i + 1)) forcings_[i]->apply(t, x, xdot);
@@ -195,9 +269,21 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
     }
     if (!metric_.empty()) {
         if (!sigma) throw Error("rhs_frozen: metric brackets need the entropy gradient");
+        for (const auto& b : metric_) b->prepare(Y, g, xdot);
         for (const auto& b : metric_) b->apply(Y, g, *sigma, xdot);
     }
+    for (const auto& b : poisson_) b->open_boundary(Y, g, xdot);
     H_->constrain(xdot, all_);
+}
+
+bool MetriplecticSystem::boundary_term(const State& x, State& beta) const
+{
+    beta.fill(0);
+    H_->gradient(x, *scratch_dH_);
+    bool any = false;
+    for (const auto& b : poisson_) any = b->open_boundary(x, *scratch_dH_, beta) || any;
+    H_->constrain(beta, all_);
+    return any;
 }
 
 Real MetriplecticSystem::energy(const State& x) const { return H_->value(x); }
@@ -261,6 +347,23 @@ void MetriplecticSystem::statistics(Real, const State& x, StatsRow& row) const
     if (S_) S_->statistics(x, row);
     for (const auto& b : poisson_) b->statistics(x, row);
     for (const auto& b : metric_) b->statistics(x, row);
+    if (ctx_->has_open_boundaries()) {
+        State beta = vars_.make_state();
+        if (boundary_term(x, beta)) {
+            H_->gradient(x, *scratch_dH_);
+            row.add("boundary_energy_rate", pair(beta, *scratch_dH_));
+            const int n = ctx_->dim();
+            for (std::size_t i = 0; i < vars_.size(); ++i) {
+                const auto& t = vars_[i].type;
+                if (t.degree != n || t.orientation != declib::Orientation::Twisted ||
+                    t.bundle.kind() != declib::BundleKind::Scalar)
+                    continue;
+                PetscScalar sum;
+                VecSum(beta[i].global_vec(), &sum);
+                row.add("boundary_mass_rate_" + vars_[i].name, PetscRealPart(sum));
+            }
+        }
+    }
     for (const auto& f : forcings_) f->statistics(x, row);
 }
 

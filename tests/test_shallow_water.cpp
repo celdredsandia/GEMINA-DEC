@@ -183,7 +183,11 @@ TEST_F(ShallowWater, DiamondTermsArePairingAdjointsOfTheTransport)
 TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
 {
     // With w = u = dH/dm the bracket's transport is DecLib++'s L_u a, and with the
-    // adjoint fiber its momentum advection is L_u m with LieFiber::Adjoint.
+    // adjoint fiber its momentum advection is L_u m with LieFiber::Adjoint. On a
+    // bounded mesh the bracket closes the boundary faces: the transport is
+    // L_u a - d Q i_u a, Q the projection onto the boundary faces, and the
+    // momentum term is built from that closed transport K_c = d P K the same way,
+    // K_c - K_c^+.
     for (bool periodic : {true, false})
         for (const char* rec : {"centered", "upwind", "weno3"}) {
             Config c = Config::load_string(kUnitBox);
@@ -198,11 +202,35 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
             sys.energy_gradient(x, g);
             br.prepare(x, g);
             const auto scheme = make_transport_scheme(Config::load_string(std::string("{reconstruction: ") + rec + "}"));
+            std::vector<declib::BoundaryRegion> regions;
+            if (!periodic)
+                for (int a = 0; a < 2; ++a)
+                    for (auto side : {declib::Side::Low, declib::Side::High})
+                        regions.push_back(declib::BoundaryRegion::face(a, side));
+            // d Q i_u a, the flux through the boundary faces, for a form a.
+            auto boundary_flux = [&](const declib::Form& a, declib::Form& out, declib::OpPtr* K = nullptr,
+                                     declib::OpPtr* dQ = nullptr) {
+                const auto ik = declib::InteriorProduct::create(g[0].space_ptr(), a.space_ptr(), scheme);
+                const auto& F = ik->range();
+                const declib::OpPtr d = F->type().bundle.is_trivial()
+                                            ? declib::OpPtr(declib::ExteriorDerivative::create(F))
+                                            : declib::OpPtr(declib::CovariantExteriorDerivative::create(F));
+                const auto k = ik->approximate_jacobian_left(g[0], a);
+                const auto q = declib::identity(F) - declib::boundary_projection(F, regions);
+                (d * q * k)->apply(g[0], out);
+                if (K) *K = k;
+                if (dQ) *dQ = d * q;
+            };
             for (const char* name : {"h", "S"}) {
                 const std::size_t i = vars.index(name);
                 declib::Form t = vars.space(name)->zeros(), ref = vars.space(name)->zeros();
                 br.transport(i, g[0], t);
                 declib::LieDerivative::create(g[0], vars.space(name), scheme)->apply(x[i], ref);
+                if (!periodic) {
+                    declib::Form b = vars.space(name)->zeros();
+                    boundary_flux(x[i], b);
+                    ref.axpy(-1, b);
+                }
                 const Real nref = ref.norm2();
                 ref.axpy(-1, t);
                 EXPECT_LT(ref.norm2(), 1e-12 * nref) << rec << " " << name << " periodic " << periodic;
@@ -217,6 +245,14 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
                                                    declib::LieOptions{.fiber = declib::LieFiber::Adjoint});
             declib::Form ref = vars.space("m")->zeros();
             L->apply(x[0], ref);
+            if (!periodic) {
+                // L_u m = K u - K^+ u; the closed version replaces K by K - d Q K.
+                declib::Form b = vars.space("m")->zeros(), bt = vars.space("m")->zeros();
+                declib::OpPtr K, dQ;
+                boundary_flux(x[0], b, &K, &dQ);
+                (dQ * K)->pairing_adjoint()->apply(g[0], bt);
+                ref.axpy(-1, b).axpy(1, bt);
+            }
             ref.scale(-1);
             const Real nref = ref.norm2();
             ref.axpy(-1, xdot[0]);

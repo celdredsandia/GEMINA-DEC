@@ -29,6 +29,8 @@ class InitialCondition {
 public:
     /// @brief A vector field: fills the components at a point.
     using VectorFunction = std::function<void(std::span<const Real> x, std::span<Scalar> v)>;
+    /// @brief A scalar field: the value at a point.
+    using ScalarFunction = std::function<Real(std::span<const Real> x)>;
 
     virtual ~InitialCondition() = default;
 
@@ -48,6 +50,22 @@ public:
     {
         (void)name, (void)t, (void)f;
         return false;
+    }
+
+    /**
+     * @brief The scalar field @p name at time @p t.
+     *
+     * The default gives scalar() at t = 0 and nothing later; initial
+     * conditions with an exact solution override it.
+     * @return False if the field is not defined at @p t.
+     */
+    virtual bool scalar_at(const std::string& name, Real t, ScalarFunction& f) const
+    {
+        if (t > 0) return false;
+        const ScalarField* s = scalar(name);
+        if (!s) return false;
+        f = [s](std::span<const Real> x) { return (*s)(x); };
+        return true;
     }
 
     /// @brief True when the fields at t > 0 are the exact solution of the model.

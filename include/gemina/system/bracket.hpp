@@ -76,9 +76,38 @@ public:
     /// @brief Called once with the initial state (for example to record initial constraints).
     virtual void initialized(const State& x) { (void)x; }
 
+    /**
+     * @brief @p xdot += the boundary term of the open faces of the domain
+     *        (`transmissive` and `inflow` in `mesh.boundaries`), at the state
+     *        @p x with energy gradient @p dH.
+     *
+     * The term is not part of J: it is the flux through the open faces,
+     * which the bracket keeps closed. Returns false (and adds nothing) when
+     * the bracket has no open faces. The default has none.
+     */
+    virtual bool open_boundary(const State& x, const Gradient& dH, State& xdot) const
+    {
+        (void)x, (void)dH, (void)xdot;
+        return false;
+    }
+
+    /**
+     * @brief The exterior state of the `inflow` face @p side (0 low, 1 high)
+     *        of @p axis: @p g, the state discretized one cell beyond that face
+     *        (so the boundary cells of @p g hold the exterior cells), and its
+     *        energy gradient @p dg. The default ignores it.
+     */
+    virtual void set_inflow_state(int axis, int side, const State& g, const Gradient& dg)
+    {
+        (void)axis, (void)side, (void)g, (void)dg;
+    }
+
     /// @brief Extra statistics (for example constraint residuals).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };
+
+class Hamiltonian;
+class Entropy;
 
 /**
  * @brief A metric bracket (A, G) = <dA, M(x; dH) dG>, symmetric, positive and degenerate on H.
@@ -88,16 +117,24 @@ public:
     virtual ~MetricBracket() = default;
     /// @brief YAML type name.
     [[nodiscard]] virtual std::string name() const = 0;
-    /// @brief Look up variable indices and build operators once the variable set is complete.
-    virtual void bind(const VariableSet& vars) = 0;
-    /// @brief @p xdot += M(x; dH) @p dS.
+    /// @brief Look up variable indices and build operators once the variable set is complete; @p H is the model's energy.
+    virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
+    /**
+     * @brief Freeze the state-dependent coefficients of M before apply():
+     *        @p x the state, @p dH the energy gradient M is degenerate on, and
+     *        @p poisson the Poisson part of the tendency at @p x (for
+     *        residual-based coefficients). The system calls it before every
+     *        apply(); the default does nothing.
+     */
+    virtual void prepare(const State& x, const Gradient& dH, const State& poisson) const
+    {
+        (void)x, (void)dH, (void)poisson;
+    }
+    /// @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare().
     virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const = 0;
     /// @brief Extra statistics.
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };
-
-class Hamiltonian;
-class Entropy;
 
 /// @brief Poisson brackets by `model.poisson_brackets[i].type`.
 using PoissonBracketRegistry = Registry<PoissonBracket, std::shared_ptr<const DecContext>, const Config&>;

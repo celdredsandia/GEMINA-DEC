@@ -4,9 +4,12 @@
 
 #include "gemina/brackets/born_infeld.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
+#include "gemina/brackets/viscous_regularization.hpp"
+#include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/forcings/three_way_physics.hpp"
 #include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/maxwell.hpp"
+#include "gemina/ic/euler_fields.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/ic/maxwell_fields.hpp"
 #include "gemina/ic/shallow_water_fields.hpp"
@@ -83,6 +86,22 @@ void register_builtin_components()
             return std::make_unique<ThermalShallowWaterHamiltonian>(std::move(ctx), b, true);
         },
         "thermal-shallow-water plus passive water densities Qv, Qc, Qr");
+    HamiltonianRegistry::instance().add(
+        "compressible-euler",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<CompressibleEulerHamiltonian>(std::move(ctx), b);
+        },
+        "ideal gas |m|^2/(2 rho) + p/(gamma - 1) in rho and the entropy density s (with lie-poisson)");
+    EntropyRegistry::instance().add(
+        "total-entropy",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) { return std::make_unique<TotalEntropy>(std::move(ctx), b); },
+        "S = integral s, the total of an entropy density");
+    MetricBracketRegistry::instance().add(
+        "viscous-regularization",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<ViscousRegularization>(std::move(ctx), b);
+        },
+        "Guermond-Popov viscous regularization in mass, momentum and entropy channels (symmetric, positive, degenerate)");
     ForcingRegistry::instance().add(
         "three-way-physics",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
@@ -107,6 +126,36 @@ void register_builtin_components()
             return std::make_unique<ShallowWaterGaussian>(std::move(ctx), params);
         },
         "fluid at rest with a Gaussian bump in depth and buoyancy (1D or 2D shallow water)");
+    InitialConditionRegistry::instance().add(
+        "riemann",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<RiemannProblem>(std::move(ctx), params);
+        },
+        "planar Riemann problem: left and right states {rho, u, p} split at x0 (compressible Euler)");
+    InitialConditionRegistry::instance().add(
+        "riemann-2d",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<RiemannProblem2D>(std::move(ctx), params);
+        },
+        "four constant quadrants ne, nw, sw, se {rho, u, v, p}: the Lax-Liu configurations (compressible Euler, 2D)");
+    InitialConditionRegistry::instance().add(
+        "entropy-wave",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<EntropyWave>(std::move(ctx), params);
+        },
+        "density wave advected at constant pressure and velocity (compressible Euler, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "acoustic-wave",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<AcousticWave>(std::move(ctx), params);
+        },
+        "small right-going sound wave (compressible Euler, linear solution)");
+    InitialConditionRegistry::instance().add(
+        "isentropic-vortex",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<IsentropicVortex>(std::move(ctx), params);
+        },
+        "translating isentropic vortex in a doubly periodic box (compressible Euler, 2D, exact solution)");
     register_builtin_integrators();
 }
 
@@ -119,7 +168,9 @@ std::string describe_components()
     };
     section("model.type", SystemRegistry::instance().entries());
     section("model.poisson_brackets[].type", PoissonBracketRegistry::instance().entries());
+    section("model.metric_brackets[].type", MetricBracketRegistry::instance().entries());
     section("model.hamiltonian.type", HamiltonianRegistry::instance().entries());
+    section("model.entropy.type", EntropyRegistry::instance().entries());
     section("model.forcings[].type", ForcingRegistry::instance().entries());
     section("initial-conditions.name", InitialConditionRegistry::instance().entries());
     section("timestepping.method", IntegratorRegistry::instance().entries());

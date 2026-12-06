@@ -52,8 +52,9 @@ public:
  * ones; every component then checks the variables it reads and binds to the
  * assembled VariableSet.
  *
- * The right-hand side is a sum of terms: `model` (the brackets) and one per
- * forcing, named by its type. rhs_terms() evaluates a subset, which is what
+ * The right-hand side is a sum of terms: `model` (the brackets, and the
+ * boundary term of open faces, see boundary_term()) and one per forcing,
+ * named by its type. rhs_terms() evaluates a subset, which is what
  * split integrators advance separately.
  */
 class MetriplecticSystem final : public System, public PartitionedSystem {
@@ -82,6 +83,15 @@ public:
     /// @brief xdot = sum_i J_i(Y) g + sum_j M_j(Y; g) sigma, the bracket part with frozen gradients.
     void rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const;
 
+    /**
+     * @brief Overwrite @p beta with the boundary term of the open faces
+     *        (`transmissive`, `inflow`), the part of the tendency outside the
+     *        brackets. Returns false when the model has none.
+     */
+    bool boundary_term(const State& x, State& beta) const;
+    /// @brief Discretize every variable from the fields of @p ic at time 0 (no side effects).
+    void discretize_state(const InitialCondition& ic, State& x) const;
+
     /// @brief H(x).
     [[nodiscard]] Real energy(const State& x) const;
     /// @brief S(x), or 0 without an entropy.
@@ -96,6 +106,10 @@ public:
     [[nodiscard]] int functional_degree() const;
     /// @brief The Hamiltonian.
     [[nodiscard]] const Hamiltonian& hamiltonian() const noexcept { return *H_; }
+    /// @brief The metric brackets, in the order of `model.metric_brackets`.
+    [[nodiscard]] const std::vector<std::unique_ptr<MetricBracket>>& metric_brackets() const noexcept { return metric_; }
+    /// @brief The entropy, or null.
+    [[nodiscard]] const Entropy* entropy_functional() const noexcept { return S_.get(); }
     /// @brief The Poisson brackets, in the order of `model.poisson_brackets`.
     [[nodiscard]] const std::vector<std::unique_ptr<PoissonBracket>>& poisson_brackets() const noexcept { return poisson_; }
 
