@@ -11,7 +11,7 @@ GEMINA-DEC uses it to generate the 1D Riemann reference data in
 ## Provenance
 
 - Upstream: <https://github.com/ryarazi/ExactRiemannProblemSolver>, by Roy Arazi.
-- Forked from commit `207f917c6c5cac15f1fdd77d86f96a4bdabaac5a` (master).
+- Forked from commit `207f917efb6a3ee2cf6da4e494e08e1b8bbb49bd` (master).
 - License: MIT, see `LICENSE` (kept unchanged). The modifications are under the same license.
 
 ## Files

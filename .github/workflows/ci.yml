@@ -107,6 +107,12 @@ jobs:
           path: ${{ runner.temp }}/riemann_1d
       - name: Compare with the committed data
         run: python tools/riemann/compare_reference.py "$RUNNER_TEMP/riemann_1d"
+      - name: Print the generated files (base64 tar.gz) on a mismatch
+        if: failure()
+        run: |
+          echo "Decode with: base64 -d | tar xz"
+          tar czf - -C "$RUNNER_TEMP/riemann_1d" . | base64 -w 0
+          echo
 
   docs:
     name: Docs (warnings are errors)

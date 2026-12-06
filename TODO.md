@@ -21,4 +21,7 @@
 ## Workflows
 
 - [ ] Convergence-rate and comparison helpers on top of `collect`, reading fields with `declib.post`
+      (the exact 1D Riemann solutions in `gemina_workflows.riemann` are ready for them)
+- [ ] The `riemann-1d` initial condition takes its problems from `tools/riemann/problems.toml`, so runs
+      and reference data share one definition
 - [ ] `variants` that switch whole model components in the example sweeps
