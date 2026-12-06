@@ -64,7 +64,7 @@ const ScalarField* EulerFields::scalar(const std::string& name) const
     return it == at0_.end() ? nullptr : it->second.get();
 }
 
-bool EulerFields::scalar_at(const std::string& name, Real t, ScalarFunction& f) const
+bool EulerFields::scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const
 {
     if (t > 0 && !exact_) return false;
     if (name == "rho") f = [r = rho_, t](std::span<const Real> x) { return r(x, t); };
