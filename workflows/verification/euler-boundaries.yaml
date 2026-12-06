@@ -1,0 +1,22 @@
+# Boundary budgets: slip walls conserve mass and the entropy never decreases; open faces exchange mass.
+template: ../../configs/compressible-euler/riemann-sod.yaml
+run_name_template: "{variant}"
+variants:
+  sod-walls: {mesh.boundaries: {default: slip-wall}, timestepping.final_time: 0.6}
+  sod-transmissive: {}
+  wall-reflection-inflow:
+    mesh.boundaries: {x-low: inflow, x-high: slip-wall}
+    initial-conditions.params: {x0: 0.5, left: {rho: 1.0, u: 1.0, p: 0.7142857142857143}, right: {rho: 1.0, u: 1.0, p: 0.7142857142857143}}
+    timestepping.final_time: 0.5
+  quadrant-walls:
+    mesh: {dim: 2, cells: [32, 32], lengths: [1.0, 1.0], periodic: false, boundaries: {default: slip-wall}, grid_mapping: twisted-on-primal}
+    initial-conditions:
+      name: riemann-2d
+      params:
+        ne: {rho: 1.0, u: 0.0, v: 0.0, p: 1.0}
+        nw: {rho: 0.125, u: 0.0, v: 0.0, p: 0.1}
+        sw: {rho: 0.125, u: 0.0, v: 0.0, p: 0.1}
+        se: {rho: 0.125, u: 0.0, v: 0.0, p: 0.1}
+    timestepping.final_time: 0.5
+fixed:
+  output.stats_every: 1

@@ -40,8 +40,9 @@ PRIMITIVES = ("rho", "u", "v", "p")
 
 DATA_DIR = Path(__file__).resolve().parent / "data" / "lax_liu"
 
-#: Lax-Liu configurations: output time and the (rho, u, v, p) state of each quadrant. Quadrant ne is
-#: x >= 1/2, y >= 1/2; nw is x < 1/2, y >= 1/2; sw is x < 1/2, y < 1/2; se is x >= 1/2, y < 1/2.
+#: The Lax-Liu configurations, each with its output time and the (rho, u, v, p) state of each quadrant.
+#: Quadrant ne is x >= 1/2, y >= 1/2; nw is x < 1/2, y >= 1/2; sw is x < 1/2, y < 1/2; se is x >= 1/2,
+#: y < 1/2.
 LAX_LIU: dict[int, dict[str, Any]] = {
     1: dict(t=0.2, ne=(1.0, 0.0, 0.0, 1.0), nw=(0.5197, -0.7259, 0.0, 0.4),
             sw=(0.1072, -0.7259, -1.4045, 0.0439), se=(0.2579, 0.0, -1.4045, 0.15)),
@@ -348,7 +349,7 @@ def exact_solution(run: EulerRun) -> dict | None:
 
 
 def exact_errors(run: str | os.PathLike) -> dict[str, float]:
-    """L1 errors (sum |run - exact| times cell volume) of the final output against :func:`exact_solution`."""
+    """L1 errors (the sum of ``abs(run - exact)`` times the cell volume) of the final output against :func:`exact_solution`."""
     np, _ = _numpy()
     r = read_run(run)
     ex = exact_solution(r)
@@ -398,7 +399,7 @@ def write_reference(run: str | os.PathLike, out: str | os.PathLike, cells: int |
 
 def compare(run: str | os.PathLike, reference: str | os.PathLike,
             fields: Sequence[str] | None = None) -> dict[str, float]:
-    """L1 differences (sum |run - ref| times cell volume) between a run's final output and a reference."""
+    """L1 differences (the sum of ``abs(run - ref)`` times the cell volume) between a run's final output and a reference."""
     np, _ = _numpy()
     r = read_run(run)
     with np.load(reference) as ref:

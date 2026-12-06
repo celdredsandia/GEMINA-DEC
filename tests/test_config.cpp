@@ -41,6 +41,9 @@ TEST(Config, ExpectKeysRejectsUnknownKeys)
     const auto c = Config::load_string("dim: 2\ncels: [4, 4]\n");
     EXPECT_THROW(c.expect_keys({"dim", "cells"}), ConfigError);
     EXPECT_NO_THROW(c.expect_keys({"dim", "cels"}));
+    // A null value counts as absent, so a sweep can drop a block it does not need.
+    const auto n = Config::load_string("dim: 2\nenergy-conserving: null\n");
+    EXPECT_NO_THROW(n.expect_keys({"dim"}));
 }
 
 TEST(Config, SetOverridesAndCreatesNestedKeys)

@@ -1,0 +1,17 @@
+run,status,drift:energy,drift:mass_h,drift:mass_S
+"ssprk3, reconstruction=upwind, momentum_advection=adjoint-fiber",completed,2.8289277170128603e-06,1.2805997098296222e-15,2.254029583515772e-15
+"ssprk3, reconstruction=upwind, momentum_advection=velocity-gradient",completed,2.6307705607581057e-06,1.2805997098296222e-15,1.7338689103967478e-15
+"ssprk3, reconstruction=centered, momentum_advection=adjoint-fiber",completed,3.481601670750579e-06,1.0671664248580184e-15,1.9072558014364227e-15
+"ssprk3, reconstruction=centered, momentum_advection=velocity-gradient",completed,3.0193927161866823e-06,1.2805997098296222e-15,1.9072558014364227e-15
+"ssprk3, reconstruction=weno3, momentum_advection=adjoint-fiber",completed,3.0659870519715236e-06,1.0671664248580184e-15,1.3870951283173982e-15
+"ssprk3, reconstruction=weno3, momentum_advection=velocity-gradient",completed,2.6968591142386605e-06,1.2805997098296222e-15,1.7338689103967478e-15
+"ssprk3, reconstruction=weno5, momentum_advection=adjoint-fiber",completed,3.4332995371084165e-06,1.2805997098296222e-15,1.5604820193570731e-15
+"ssprk3, reconstruction=weno5, momentum_advection=velocity-gradient",completed,3.0098540406026397e-06,1.0671664248580184e-15,1.9072558014364227e-15
+"energy-conserving, reconstruction=upwind, momentum_advection=adjoint-fiber",completed,1.5335130387984548e-15,8.537331398864148e-16,1.2137082372777235e-15
+"energy-conserving, reconstruction=upwind, momentum_advection=velocity-gradient",completed,1.1796254144603498e-15,8.537331398864148e-16,1.0403213462380488e-15
+"energy-conserving, reconstruction=centered, momentum_advection=adjoint-fiber",completed,1.0616628730143149e-15,1.2805997098296222e-15,1.7338689103967478e-15
+"energy-conserving, reconstruction=centered, momentum_advection=velocity-gradient",completed,1.7694381216905247e-15,6.402998549148111e-16,1.2137082372777235e-15
+"energy-conserving, reconstruction=weno3, momentum_advection=adjoint-fiber",completed,1.7694381216905247e-15,1.2805997098296222e-15,1.2137082372777235e-15
+"energy-conserving, reconstruction=weno3, momentum_advection=velocity-gradient",completed,1.5335130387984548e-15,8.537331398864148e-16,1.2137082372777235e-15
+"energy-conserving, reconstruction=weno5, momentum_advection=adjoint-fiber",completed,1.4155504973524197e-15,8.537331398864148e-16,1.3870951283173982e-15
+"energy-conserving, reconstruction=weno5, momentum_advection=velocity-gradient",completed,1.2975879559063848e-15,1.2805997098296222e-15,1.2137082372777235e-15

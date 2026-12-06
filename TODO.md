@@ -27,8 +27,15 @@
       LeBlanc's tube fail in the first step (heat conducted into a cold cell changes its entropy density
       by an amount whose exponential overflows); options are an implicit or IMEX treatment of the entropy
       channel, or limiting the entropy update
-- [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors);
-      an entropy-viscosity residual that sees it, or higher-order transport with limiting
+- [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)
+      and grid-scale ripples behind the waves of the 2D Lax–Liu problems; an entropy-viscosity residual
+      that sees them, or higher-order transport with limiting
+- [ ] Compressible Euler: slow convergence on Lax's tube and the modified Sod problem (L1 orders 0.1 to
+      0.4 at 100 to 400 cells, against about 0.6 on Sod); the contact and the sonic rarefaction are
+      smeared more than the viscous regularization's h scaling suggests
+- [ ] Compressible Euler positivity near vacuum: Lax–Liu configuration 3 in a closed box stops with a
+      nonpositive temperature (the corner state expands away from both walls); a density and
+      temperature limiter, or a positivity-preserving step size
 - [ ] Compressible Euler with gravity (a geopotential in the Hamiltonian), and the thermal shallow water
       model with the viscous regularization
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about
@@ -42,4 +49,3 @@
       compressible Euler fields with h5py; a general reader via `declib.post`)
 - [ ] The `riemann-1d` initial condition takes its problems from `tools/riemann/problems.toml`, so runs
       and reference data share one definition
-- [ ] `variants` that switch whole model components in the example sweeps

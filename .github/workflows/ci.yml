@@ -6,6 +6,12 @@ on:
     branches: [main, "claude/**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      report_level:
+        description: "Verification report level (ci or full)"
+        default: ci
+        type: choice
+        options: [ci, full]
 
 permissions:
   contents: read
@@ -43,7 +49,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Python packages
-        run: pip install pyyaml pytest numpy h5py
+        run: pip install pyyaml pytest numpy h5py matplotlib
 
       - name: Install prebuilt PETSc
         run: |
@@ -87,6 +93,46 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      # On main (and on demand) rebuild the verification report and publish it with the docs.
+      - name: Verification report
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        working-directory: workflows
+        run: |
+          python -m gemina_workflows.report verification/suite.yaml -o ../docs/verification/generated \
+            --work "$RUNNER_TEMP/verification-runs" --level "${{ inputs.report_level || 'ci' }}" \
+            --jobs 4 --gemina-run ../build/gemina-run
+          cat ../docs/verification/generated/index.md >> "$GITHUB_STEP_SUMMARY"
+          # The generated pages as a base64 tar.gz, to refresh the committed snapshot from the log.
+          tar -C ../docs/verification -czf - generated | base64 -w 0 > "$RUNNER_TEMP/report.b64"
+          echo "report-tar-gz-base64-begin"; cat "$RUNNER_TEMP/report.b64"; echo; echo "report-tar-gz-base64-end"
+
+      - name: Build the docs with the new report
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        run: |
+          sudo apt-get install -y --no-install-recommends doxygen graphviz
+          pip install -r docs/requirements.txt
+          sphinx-build -W --keep-going -b html docs docs/_build/html
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: docs/_build/html
+
+  deploy-docs:
+    name: Publish the docs to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
 
   riemann-reference:
     name: Riemann reference data (exact solver)

@@ -1,0 +1,132 @@
+# Maxwell: temporal order of the integrators
+
+Every integrator that applies to the plane wave (16^3 cells, one period), with 16 to 64 steps,
+compared with the same method at 256 steps (relative L2 difference of the final D and B). The
+staggered methods (Störmer–Verlet, compositions, staggered Adams–Bashforth, modified-equation
+leapfrog) use the partitioned structure; the Cohen–Hairer energy-conserving methods and the
+Runge–Kutta methods treat the bracket as a general skew system.
+
+![temporal order of the integrators](maxwell-temporal.png)
+
+
+**stormer-verlet** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 3.988e-02 | – | 4.026e-02 | – |
+| 0.0220971 | 9.866e-03 | 2.02 | 9.674e-03 | 2.06 |
+| 0.0110485 | 2.350e-03 | 2.07 | 2.288e-03 | 2.08 |
+
+`B`: last observed order 2.07 (expected ≥ 1.9) ✓
+
+`D`: last observed order 2.08 (expected ≥ 1.9) ✓
+
+**yoshida4** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 1.000e-02 | – | 9.885e-03 | – |
+| 0.0220971 | 6.003e-04 | 4.06 | 6.013e-04 | 4.04 |
+| 0.0110485 | 3.720e-05 | 4.01 | 3.727e-05 | 4.01 |
+
+`B`: last observed order 4.01 (expected ≥ 3.8) ✓
+
+`D`: last observed order 4.01 (expected ≥ 3.8) ✓
+
+**kahan-li6** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 9.000e-06 | – | 9.015e-06 | – |
+| 0.0220971 | 1.401e-07 | 6.01 | 1.403e-07 | 6.01 |
+| 0.0110485 | 2.186e-09 | 6.00 | 2.190e-09 | 6.00 |
+
+`B`: last observed order 6.00 (expected ≥ 5.5) ✓
+
+`D`: last observed order 6.00 (expected ≥ 5.5) ✓
+
+**staggered-ab3** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 1.380e-02 | – | 1.527e-02 | – |
+| 0.0220971 | 1.829e-03 | 2.92 | 1.923e-03 | 2.99 |
+| 0.0110485 | 2.317e-04 | 2.98 | 2.375e-04 | 3.02 |
+
+`B`: last observed order 2.98 (expected ≥ 2.8) ✓
+
+`D`: last observed order 3.02 (expected ≥ 2.8) ✓
+
+**staggered-ab4** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 4.996e-03 | – | 5.514e-03 | – |
+| 0.0220971 | 3.314e-04 | 3.91 | 3.496e-04 | 3.98 |
+| 0.0110485 | 2.116e-05 | 3.97 | 2.184e-05 | 4.00 |
+
+`B`: last observed order 3.97 (expected ≥ 3.8) ✓
+
+`D`: last observed order 4.00 (expected ≥ 3.8) ✓
+
+**leapfrog-me4** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 3.663e-04 | – | 7.447e-05 | – |
+| 0.0220971 | 2.300e-05 | 3.99 | 4.591e-06 | 4.02 |
+| 0.0110485 | 1.436e-06 | 4.00 | 2.849e-07 | 4.01 |
+
+`B`: last observed order 4.00 (expected ≥ 3.8) ✓
+
+`D`: last observed order 4.01 (expected ≥ 3.8) ✓
+
+**energy-conserving-s1** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 7.662e-02 | – | 7.734e-02 | – |
+| 0.0220971 | 1.925e-02 | 1.99 | 1.944e-02 | 1.99 |
+| 0.0110485 | 4.604e-03 | 2.06 | 4.647e-03 | 2.06 |
+
+`B`: last observed order 2.06 (expected ≥ 1.9) ✓
+
+`D`: last observed order 2.06 (expected ≥ 1.9) ✓
+
+**energy-conserving-s2** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 1.979e-04 | – | 1.997e-04 | – |
+| 0.0220971 | 1.245e-05 | 3.99 | 1.257e-05 | 3.99 |
+| 0.0110485 | 7.765e-07 | 4.00 | 7.838e-07 | 4.00 |
+
+`B`: last observed order 4.00 (expected ≥ 3.8) ✓
+
+`D`: last observed order 4.00 (expected ≥ 3.8) ✓
+
+**rk4** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 1.197e-03 | – | 1.207e-03 | – |
+| 0.0220971 | 7.485e-05 | 4.00 | 7.553e-05 | 4.00 |
+| 0.0110485 | 4.662e-06 | 4.01 | 4.705e-06 | 4.00 |
+
+`B`: last observed order 4.01 (expected ≥ 3.8) ✓
+
+`D`: last observed order 4.00 (expected ≥ 3.8) ✓
+
+**ssprk3** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 1.530e-02 | – | 1.532e-02 | – |
+| 0.0220971 | 1.925e-03 | 2.99 | 1.925e-03 | 2.99 |
+| 0.0110485 | 2.376e-04 | 3.02 | 2.376e-04 | 3.02 |
+
+`B`: last observed order 3.02 (expected ≥ 2.8) ✓
+
+`D`: last observed order 3.02 (expected ≥ 2.8) ✓
+
+Data: [maxwell-temporal.csv](maxwell-temporal.csv); sweep spec `workflows/verification/maxwell-temporal.yaml`.

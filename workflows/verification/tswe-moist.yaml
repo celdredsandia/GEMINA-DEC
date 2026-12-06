@@ -1,0 +1,14 @@
+# Water budget of the moist double vortex through the split integrator (32^2 cells, 20 steps of 400 s):
+# Lie and Strang splitting with two explicit methods for the brackets.
+template: ../../configs/shallow-water/double-vortex-moist.yaml
+run_name_template: "{timestepping.split.scheme}__{variant}"
+variants:
+  rk4: {}
+  ssprk3: {timestepping.split.groups: [{terms: [model], method: ssprk3, subcycles: 2}, {terms: [three-way-physics], method: euler}]}
+parameters:
+  timestepping.split.scheme: [lie, strang]
+fixed:
+  mesh.cells: [32, 32]
+  timestepping.final_time: null
+  timestepping.num_steps: 20
+  output.stats_every: 1

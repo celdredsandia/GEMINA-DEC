@@ -1,0 +1,22 @@
+# Temporal self-convergence of the explicit and energy-conserving integrators on the thermal shallow
+# water double vortex (32^2 cells, centered transport, 6 hours).
+template: ../../configs/shallow-water/double-vortex-ec.yaml
+run_name_template: "{variant}__steps{timestepping.num_steps}"
+variants:
+  ssprk3: {timestepping.method: ssprk3}
+  ssprk43: {timestepping.method: ssprk43}
+  rk4: {timestepping.method: rk4}
+  kinnmark-gray-s4-p3: {timestepping.method: kinnmark-gray-s4-p3}
+  energy-conserving-s1: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 1, quadrature_points: 6, rtol: 1e-13, atol: 1e-30}}
+  energy-conserving-s2: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-12, atol: 1.0e-3}}
+tied_parameter_sets:
+  - {timestepping.num_steps: 24, timestepping.dt: 900.0}
+  - {timestepping.num_steps: 48, timestepping.dt: 450.0}
+  - {timestepping.num_steps: 96, timestepping.dt: 225.0}
+  - {timestepping.num_steps: 384, timestepping.dt: 56.25}
+fixed:
+  timestepping.energy-conserving: null
+  model.poisson_brackets.0.transport.reconstruction: centered
+  timestepping.final_time: null
+  output.stats_every: 1000
+  output.fields_every: 0

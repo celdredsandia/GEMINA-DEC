@@ -1,0 +1,158 @@
+# The 19 Lax-Liu 2D Riemann problems (64^2 cells, centered transport, entropy viscosity).
+# Variants generated from gemina_workflows.euler.lax_liu_config.
+template: ../../configs/compressible-euler/lax-liu-3.yaml
+run_name_template: '{variant}'
+variants:
+  config-1:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: 0.0, p: 1.0}
+      nw: {rho: 0.5197, u: -0.7259, v: 0.0, p: 0.4}
+      sw: {rho: 0.1072, u: -0.7259, v: -1.4045, p: 0.0439}
+      se: {rho: 0.2579, u: 0.0, v: -1.4045, p: 0.15}
+    timestepping.final_time: 0.2
+  config-2:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: 0.0, p: 1.0}
+      nw: {rho: 0.5197, u: -0.7259, v: 0.0, p: 0.4}
+      sw: {rho: 1.0, u: -0.7259, v: -0.7259, p: 1.0}
+      se: {rho: 0.5197, u: 0.0, v: -0.7259, p: 0.4}
+    timestepping.final_time: 0.2
+  config-3:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.5, u: 0.0, v: 0.0, p: 1.5}
+      nw: {rho: 0.5323, u: 1.206, v: 0.0, p: 0.3}
+      sw: {rho: 0.138, u: 1.206, v: 1.206, p: 0.029}
+      se: {rho: 0.5323, u: 0.0, v: 1.206, p: 0.3}
+    timestepping.final_time: 0.3
+  config-4:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.1, u: 0.0, v: 0.0, p: 1.1}
+      nw: {rho: 0.5065, u: 0.8939, v: 0.0, p: 0.35}
+      sw: {rho: 1.1, u: 0.8939, v: 0.8939, p: 1.1}
+      se: {rho: 0.5065, u: 0.0, v: 0.8939, p: 0.35}
+    timestepping.final_time: 0.25
+  config-5:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: -0.75, v: -0.5, p: 1.0}
+      nw: {rho: 2.0, u: -0.75, v: 0.5, p: 1.0}
+      sw: {rho: 1.0, u: 0.75, v: 0.5, p: 1.0}
+      se: {rho: 3.0, u: 0.75, v: -0.5, p: 1.0}
+    timestepping.final_time: 0.23
+  config-6:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.75, v: -0.5, p: 1.0}
+      nw: {rho: 2.0, u: 0.75, v: 0.5, p: 1.0}
+      sw: {rho: 1.0, u: -0.75, v: 0.5, p: 1.0}
+      se: {rho: 3.0, u: -0.75, v: -0.5, p: 1.0}
+    timestepping.final_time: 0.3
+  config-7:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.1, v: 0.1, p: 1.0}
+      nw: {rho: 0.5197, u: -0.6259, v: 0.1, p: 0.4}
+      sw: {rho: 0.8, u: 0.1, v: 0.1, p: 0.4}
+      se: {rho: 0.5197, u: 0.1, v: -0.6259, p: 0.4}
+    timestepping.final_time: 0.25
+  config-8:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 0.5197, u: 0.1, v: 0.1, p: 0.4}
+      nw: {rho: 1.0, u: -0.6259, v: 0.1, p: 1.0}
+      sw: {rho: 0.8, u: 0.1, v: 0.1, p: 1.0}
+      se: {rho: 1.0, u: 0.1, v: -0.6259, p: 1.0}
+    timestepping.final_time: 0.25
+  config-9:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: 0.3, p: 1.0}
+      nw: {rho: 2.0, u: 0.0, v: -0.3, p: 1.0}
+      sw: {rho: 1.039, u: 0.0, v: -0.8133, p: 0.4}
+      se: {rho: 0.5197, u: 0.0, v: -0.4259, p: 0.4}
+    timestepping.final_time: 0.3
+  config-10:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: 0.4297, p: 1.0}
+      nw: {rho: 0.5, u: 0.0, v: 0.6076, p: 1.0}
+      sw: {rho: 0.2281, u: 0.0, v: -0.6076, p: 0.3333}
+      se: {rho: 0.4562, u: 0.0, v: -0.4297, p: 0.3333}
+    timestepping.final_time: 0.15
+  config-11:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.1, v: 0.0, p: 1.0}
+      nw: {rho: 0.5313, u: 0.8276, v: 0.0, p: 0.4}
+      sw: {rho: 0.8, u: 0.1, v: 0.0, p: 0.4}
+      se: {rho: 0.5313, u: 0.1, v: 0.7276, p: 0.4}
+    timestepping.final_time: 0.3
+  config-12:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 0.5313, u: 0.0, v: 0.0, p: 0.4}
+      nw: {rho: 1.0, u: 0.7276, v: 0.0, p: 1.0}
+      sw: {rho: 0.8, u: 0.0, v: 0.0, p: 1.0}
+      se: {rho: 1.0, u: 0.0, v: 0.7276, p: 1.0}
+    timestepping.final_time: 0.25
+  config-13:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: -0.3, p: 1.0}
+      nw: {rho: 2.0, u: 0.0, v: 0.3, p: 1.0}
+      sw: {rho: 1.0625, u: 0.0, v: 0.8145, p: 0.4}
+      se: {rho: 0.5313, u: 0.0, v: 0.4276, p: 0.4}
+    timestepping.final_time: 0.3
+  config-14:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 2.0, u: 0.0, v: -0.5606, p: 8.0}
+      nw: {rho: 1.0, u: 0.0, v: -1.2172, p: 8.0}
+      sw: {rho: 0.4736, u: 0.0, v: 1.2172, p: 2.6667}
+      se: {rho: 0.9474, u: 0.0, v: 1.1606, p: 2.6667}
+    timestepping.final_time: 0.1
+  config-15:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.1, v: -0.3, p: 1.0}
+      nw: {rho: 0.5197, u: -0.6259, v: -0.3, p: 0.4}
+      sw: {rho: 0.8, u: 0.1, v: -0.3, p: 0.4}
+      se: {rho: 0.5313, u: 0.1, v: 0.4276, p: 0.4}
+    timestepping.final_time: 0.2
+  config-16:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 0.5313, u: 0.1, v: 0.1, p: 0.4}
+      nw: {rho: 1.0222, u: -0.6179, v: 0.1, p: 1.0}
+      sw: {rho: 0.8, u: 0.1, v: 0.1, p: 1.0}
+      se: {rho: 1.0, u: 0.1, v: 0.8276, p: 1.0}
+    timestepping.final_time: 0.2
+  config-17:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: -0.4, p: 1.0}
+      nw: {rho: 2.0, u: 0.0, v: -0.3, p: 1.0}
+      sw: {rho: 1.0625, u: 0.0, v: 0.2145, p: 0.4}
+      se: {rho: 0.5197, u: 0.0, v: -1.1259, p: 0.4}
+    timestepping.final_time: 0.3
+  config-18:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: 1.0, p: 1.0}
+      nw: {rho: 2.0, u: 0.0, v: -0.3, p: 1.0}
+      sw: {rho: 1.0625, u: 0.0, v: 0.2145, p: 0.4}
+      se: {rho: 0.5197, u: 0.0, v: 0.2741, p: 0.4}
+    timestepping.final_time: 0.2
+  config-19:
+    initial-conditions.params:
+      center: [0.5, 0.5]
+      ne: {rho: 1.0, u: 0.0, v: 0.3, p: 1.0}
+      nw: {rho: 2.0, u: 0.0, v: -0.3, p: 1.0}
+      sw: {rho: 1.0625, u: 0.0, v: 0.2145, p: 0.4}
+      se: {rho: 0.5197, u: 0.0, v: -0.4259, p: 0.4}
+    timestepping.final_time: 0.3
+fixed: {output.stats_every: 1000}

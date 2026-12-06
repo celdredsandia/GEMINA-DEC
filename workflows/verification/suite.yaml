@@ -1,0 +1,190 @@
+# The verification report of the Maxwell and Lie-Poisson models.
+#   python -m gemina_workflows.report workflows/verification/suite.yaml -o docs/verification/generated --jobs 4
+# Level `ci` (default) uses the sizes in the sweep specs; level `full` refines further.
+title: Verification report
+
+sections:
+  - title: Maxwell
+    studies:
+      - name: maxwell-spatial
+        title: spatial convergence
+        sweep: maxwell-spatial.yaml
+        text: |
+          The `born-infeld` bracket with the linear `maxwell` Hamiltonian on the Yee grid, against the exact
+          solutions of an oblique plane wave (periodic box, one period) and a cavity mode (conducting walls,
+          t = 1), at cfl 0.5. `error_D` and `error_B` are relative L2 errors of the final state. The
+          discretization is second order in space; Störmer–Verlet is second order and the
+          modified-equation leapfrog fourth order in time, so both converge at second order overall.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [8, 8, 8]}, {mesh.cells: [16, 16, 16]}, {mesh.cells: [32, 32, 32]}, {mesh.cells: [64, 64, 64]}]
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_D, error_B], min_order: 1.8}
+
+      - name: maxwell-temporal
+        title: temporal order of the integrators
+        sweep: maxwell-temporal.yaml
+        text: |
+          Every integrator that applies to the plane wave (16^3 cells, one period), with 16 to 64 steps,
+          compared with the same method at 256 steps (relative L2 difference of the final D and B). The
+          staggered methods (Störmer–Verlet, compositions, staggered Adams–Bashforth, modified-equation
+          leapfrog) use the partitioned structure; the Cohen–Hairer energy-conserving methods and the
+          Runge–Kutta methods treat the bracket as a general skew system.
+        analysis:
+          type: self-convergence
+          resolution: timestepping.dt
+          min_order: {stormer-verlet: 1.9, yoshida4: 3.8, kahan-li6: 5.5, staggered-ab3: 2.8, staggered-ab4: 3.8,
+                      leapfrog-me4: 3.8, energy-conserving-s1: 1.9, energy-conserving-s2: 3.8, rk4: 3.8, ssprk3: 2.8}
+
+      - name: maxwell-conservation
+        title: invariants per integrator
+        sweep: maxwell-conservation.yaml
+        text: |
+          The dielectric cavity (conducting walls, a Gaussian dielectric lens and a varying permeability,
+          16^3 cells, 40 steps at cfl 0.3, inside every method's stability limit). `drift:energy` is the largest relative change of the energy
+          over the run; `max_divB` and `charge_drift` are the largest |dB| and the change of the interior
+          charge dD at the last step. Every method keeps dB and the charge at round-off, because each
+          update of B is d of something and each update of D is d of something away from the walls; only
+          the energy-conserving methods conserve the energy (to the Newton tolerance).
+        analysis:
+          type: table
+          values: [drift:energy, max_divB, charge_drift]
+          max:
+            max_divB: 1.0e-13
+            charge_drift: 1.0e-13
+            drift:energy: {energy-conserving-s1: 1.0e-11, energy-conserving-s2: 1.0e-11}
+
+  - title: Lie–Poisson shallow water
+    studies:
+      - name: tswe-energy
+        title: energy and mass per scheme
+        sweep: tswe-energy.yaml
+        text: |
+          The thermal shallow water double vortex (16^2 cells, 8 steps of 1800 s) for every transport
+          reconstruction and both momentum advection options. The bracket is skew for every scheme, so the
+          energy-conserving integrator conserves energy to its Newton tolerance whatever the
+          reconstruction; SSPRK3 changes the energy by its truncation error. Mass and the entropy density
+          are conserved to round-off by both.
+        analysis:
+          type: table
+          values: [drift:energy, drift:mass_h, drift:mass_S]
+          max:
+            drift:mass_h: 1.0e-12
+            drift:mass_S: 1.0e-12
+            drift:energy: {energy-conserving: 1.0e-12}
+
+      - name: tswe-temporal
+        title: temporal order of the integrators
+        sweep: tswe-temporal.yaml
+        text: |
+          The double vortex (32^2 cells, centered transport, 6 hours) with 24 to 96 steps, compared with the
+          same method at 384 steps. The Kinnmark–Gray methods are second order on nonlinear problems
+          (their third order holds for linear ones only).
+        analysis:
+          type: self-convergence
+          resolution: timestepping.dt
+          min_order: {ssprk3: 2.8, ssprk43: 2.8, rk4: 3.8, kinnmark-gray-s4-p3: 1.9,
+                      energy-conserving-s1: 1.9, energy-conserving-s2: 3.8}
+
+      - name: tswe-moist
+        title: water budget of the moist model
+        sweep: tswe-moist.yaml
+        text: |
+          The moist double vortex (32^2 cells, 20 steps of 400 s) through the `split` integrator, with the
+          brackets advanced by RK4 or SSPRK3 and the `three-way-physics` forcing by forward Euler. The
+          forcing moves water between vapour, cloud and rain cell by cell, so total water and depth are
+          conserved to round-off with either splitting.
+        analysis:
+          type: table
+          values: [drift:total_water, drift:mass_h]
+          max: {drift:total_water: 1.0e-12, drift:mass_h: 1.0e-12}
+
+  - title: Lie–Poisson compressible Euler
+    studies:
+      - name: euler-smooth
+        title: convergence on a smooth wave
+        sweep: euler-smooth.yaml
+        text: |
+          The entropy wave (a density wave carried at constant velocity and pressure, periodic, t = 1)
+          without the metric bracket, at cfl 0.4 with SSPRK3, for every reconstruction and both momentum
+          advection options. Values are L1 errors of the final density, velocity and pressure against the
+          exact solution (cell-centre values). WENO5 converges at second order, like the centered scheme:
+          the reconstruction only sets the face values of the transported densities, while the velocity
+          that carries them (the Lie–Poisson flux uses the momentum Hamiltonian derivative interpolated
+          to faces) and the cell-to-cell geometry are second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32]}, {mesh.cells: [64]}, {mesh.cells: [128]}, {mesh.cells: [256]}, {mesh.cells: [512]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+          min_order: {reconstruction=upwind: 0.8, reconstruction=centered: 1.8, reconstruction=weno3: 1.8, reconstruction=weno5: 1.8}
+
+      - name: euler-vortex
+        title: convergence on the isentropic vortex
+        sweep: euler-vortex.yaml
+        text: |
+          The isentropic vortex (2D, doubly periodic, advected diagonally to t = 1) without the metric
+          bracket, against its exact solution.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+          min_order: {reconstruction=centered: 1.8, reconstruction=weno5: 1.8}
+
+      - name: euler-riemann
+        title: 1D Riemann problems
+        sweep: euler-riemann.yaml
+        text: |
+          Every 1D Riemann problem of the reference data (centered transport, the viscous regularization
+          with the `wavespeed` or `entropy-viscosity` coefficient, transmissive ends, cfl 0.3). Values are
+          L1 errors against the exact cell averages. Solutions with shocks and contacts converge at first
+          order at best; Sod, Toro test 1 and the double rarefaction (Toro test 2) reach order 0.5 to 0.7 in
+          every variable. Lax's tube and the modified Sod problem (sonic rarefaction) converge slowly
+          (orders 0.1 to 0.4), Toro test 5 and the slow shock do not converge at these resolutions, and
+          problems with pressure ratios of 10^5 or more across the initial jump (Toro tests 3 and 4, the
+          stationary contact, LeBlanc) fail in the first steps. These are listed in TODO.md; only the
+          converging problems carry an expected order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+          min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
+
+      - name: euler-lax-liu
+        title: 2D Riemann problems (Lax–Liu)
+        sweep: euler-lax-liu.yaml
+        text: |
+          Lax–Liu configurations on the unit square (64^2 cells at level `ci`, 128^2 at `full`;
+          centered transport, entropy viscosity, transmissive boundaries). The panels show the final
+          density. There is no exact solution; the CTest gate compares configuration 3 with a 256^2 run.
+          The centered transport leaves grid-scale ripples behind the waves that the viscous
+          regularization does not remove at this resolution (see TODO.md).
+        levels:
+          ci:
+            variants: [config-3, config-4, config-6, config-12]
+          full:
+            fixed: {output.stats_every: 1000, mesh.cells: [128, 128]}
+        analysis: {type: table, values: [min_rho, max_mach, entropy], figure: rho}
+
+      - name: euler-boundaries
+        title: boundary budgets
+        sweep: euler-boundaries.yaml
+        text: |
+          Slip walls close the bracket's fluxes, so mass is conserved to round-off and the entropy never
+          decreases (Sod reflecting off both walls to t = 0.6, and a 2D quadrant problem at rest in a closed box to t = 0.5).
+          Sod with transmissive ends conserves mass until a wave reaches an end (not before t = 0.2); the
+          wall-reflection run takes in mass through its inflow face, which `boundary_mass_rate_rho`
+          reports.
+        analysis:
+          type: table
+          values: [drift:mass_rho, decrease:entropy, boundary_mass_rate_rho]
+          max:
+            drift:mass_rho: {sod-walls: 1.0e-13, quadrant-walls: 1.0e-13, sod-transmissive: 1.0e-13}
+            decrease:entropy: {sod-walls: 1.0e-13, quadrant-walls: 1.0e-13, sod-transmissive: 1.0e-13}

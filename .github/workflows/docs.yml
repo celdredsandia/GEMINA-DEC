@@ -1,5 +1,7 @@
 name: Docs
 
+# Checks that the docs build on every pull request, with the committed verification report. The
+# published site comes from CI on main, which regenerates the report first.
 on:
   push:
     branches: [main]
@@ -31,21 +33,3 @@ jobs:
       - name: Doxygen warnings
         if: always()
         run: cat docs/_build/doxygen/warnings.log 2>/dev/null || true
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs/_build/html
-
-  deploy:
-    name: Publish to GitHub Pages
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

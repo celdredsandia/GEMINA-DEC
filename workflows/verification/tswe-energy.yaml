@@ -1,0 +1,16 @@
+# Energy and mass of the thermal shallow water double vortex (16^2 cells, 8 steps of 1800 s) for every
+# reconstruction and both momentum advection options, with SSPRK3 and the energy-conserving method.
+template: ../../configs/shallow-water/double-vortex-ec.yaml
+run_name_template: "{variant}__{model.poisson_brackets.0.transport.reconstruction}__{model.poisson_brackets.0.momentum_advection}"
+variants:
+  ssprk3: {timestepping.method: ssprk3}
+  energy-conserving: {timestepping.energy-conserving: {stages: 1, quadrature_points: 6, rtol: 1e-13, atol: 1e-30}}
+parameters:
+  model.poisson_brackets.0.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.poisson_brackets.0.momentum_advection: [adjoint-fiber, velocity-gradient]
+fixed:
+  timestepping.energy-conserving: null
+  mesh.cells: [16, 16]
+  timestepping.final_time: null
+  timestepping.num_steps: 8
+  output.stats_every: 1

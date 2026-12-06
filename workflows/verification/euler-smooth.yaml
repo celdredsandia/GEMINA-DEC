@@ -1,0 +1,14 @@
+# Convergence of the compressible Euler Lie-Poisson discretization (no metric bracket) on the entropy
+# wave, for every reconstruction and both momentum advection options, at cfl 0.4 with SSPRK3.
+template: ../../configs/compressible-euler/entropy-wave.yaml
+run_name_template: "{model.poisson_brackets.0.transport.reconstruction}__{model.poisson_brackets.0.momentum_advection}__n{mesh.cells.0}"
+parameters:
+  model.poisson_brackets.0.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.poisson_brackets.0.momentum_advection: [adjoint-fiber, velocity-gradient]
+tied_parameter_sets:
+  - {mesh.cells: [32]}
+  - {mesh.cells: [64]}
+  - {mesh.cells: [128]}
+  - {mesh.cells: [256]}
+fixed:
+  output.stats_every: 1000

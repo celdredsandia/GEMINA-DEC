@@ -1,0 +1,13 @@
+# Convergence on the isentropic vortex (2D, t = 1) with centered and WENO5 transport.
+template: ../../configs/compressible-euler/isentropic-vortex.yaml
+run_name_template: "{model.poisson_brackets.0.transport.reconstruction}__n{mesh.cells.0}"
+parameters:
+  model.poisson_brackets.0.transport.reconstruction: [centered, weno5]
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  timestepping.final_time: 1.0
+  output.stats_every: 1000
