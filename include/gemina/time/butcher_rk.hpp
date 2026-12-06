@@ -1,0 +1,44 @@
+/**
+ * @file butcher_rk.hpp
+ * @brief Explicit Runge-Kutta methods from a tableau.
+ */
+#pragma once
+
+#include <vector>
+
+#include "gemina/time/integrator.hpp"
+#include "gemina/time/tableaux.hpp"
+
+namespace gemina {
+
+/**
+ * @brief An explicit Runge-Kutta method.
+ *
+ * Methods with a Shu-Osher form (the SSP methods) step in that form, so each
+ * stage is a convex combination of forward Euler steps and inherits their
+ * positivity and TVD properties. The others step in Butcher form, one rhs
+ * evaluation per stage plus axpy on the MultiForm. DEC tendencies are
+ * explicit with diagonal stars, so no stage needs a linear solve.
+ */
+class ButcherRK final : public Integrator {
+public:
+    /// @brief Integrator for @p tableau.
+    explicit ButcherRK(Tableau tableau);
+    void step(const System& system, State& x, Real t, Real dt) override;
+    [[nodiscard]] std::string name() const override { return tableau_.name; }
+    [[nodiscard]] Real stability_hint() const override { return tableau_.imaginary_stability; }
+    /// @brief The tableau.
+    [[nodiscard]] const Tableau& tableau() const noexcept { return tableau_; }
+
+private:
+    void allocate(const State& x);
+    void step_butcher(const System& system, State& x, Real t, Real dt);
+    void step_shu_osher(const System& system, State& x, Real t, Real dt);
+
+    Tableau tableau_;
+    std::vector<State> k_;  // stage derivatives F(u^(j))
+    std::vector<State> u_;  // Shu-Osher stage values
+    std::unique_ptr<State> y_;
+};
+
+} // namespace gemina

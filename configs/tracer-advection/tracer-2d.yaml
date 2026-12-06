@@ -1,0 +1,38 @@
+# P0 gate case: a twisted 2-form tracer carried by a prescribed uniform flux on a
+# doubly periodic square. The total tracer (sum of the 2-form's cell integrals)
+# must be conserved to round-off for every reconstruction and every rank count.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  lengths: [1.0, 1.0]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity:
+    type: uniform
+    value: [1.0, 0.5]
+  transport:
+    reconstruction: weno5
+  variables:
+    tracers:
+      - name: q
+        degree: 2
+
+initial-conditions:
+  name: tracer-fields
+  params:
+    q:
+      shape: gaussian
+      center: [0.5, 0.5]
+      width: 0.1
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 1.0
+
+output:
+  directory: runs/tracer-2d
+  stats_every: 1
+  fields_every: 0

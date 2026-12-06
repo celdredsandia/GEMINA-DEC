@@ -1,0 +1,73 @@
+# AGENTS.md
+
+Guidance for coding agents working on GEMINA-DEC. Read `README.md` for what
+the code does and `docs/developer/architecture.md` for how it fits together.
+Conventions follow DecLib++'s `AGENTS.md` unless this file says otherwise.
+
+## Project at a glance
+
+- C++20 library plus one driver (`gemina-run`), built on DecLib++
+  (`find_package(DecLib)` brings PETSc, Kokkos and MPI), with yaml-cpp for
+  configuration and a Python workflow layer that only writes YAML and runs
+  the driver.
+- Operators come from DecLib++. If a model needs an operator DecLib++ lacks,
+  record it in `TODO.md` rather than writing DEC kernels here.
+- `TODO.md` lists the remaining work. Update it in the same pull request when
+  you finish, start or discover an item.
+
+## Build and test
+
+```bash
+export PKG_CONFIG_PATH=$PETSC_PREFIX/lib/pkgconfig
+export Kokkos_DIR=$PETSC_PREFIX/lib/cmake/Kokkos
+cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH=$DECLIB_PREFIX \
+      -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe
+cmake --build build -j
+ctest --test-dir build --output-on-failure      # GoogleTest on 1, 2, 4 ranks, driver checks, pytest
+sphinx-build -W --keep-going docs docs/_build/html
+```
+
+- In a fresh Ubuntu 24.04 container: run DecLib++'s `tools/cloud-setup.sh`
+  (prebuilt PETSc in `/opt/petsc`), install `libyaml-cpp-dev`, then build and
+  install DecLib++ with `-DDECLIB_BUILD_TESTS=OFF -DDECLIB_BUILD_EXAMPLES=OFF
+  -DDECLIB_ENABLE_HDF5=ON -DCMAKE_INSTALL_PREFIX=/opt/declib`.
+- Set `OMP_NUM_THREADS=1` when running several ranks. As root, OpenMPI needs
+  `OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1`.
+- One C++ test: `./build/tests/gemina-tests --gtest_filter='Gate*'`.
+  Python: `python -m pytest workflows/tests`.
+- CI (`.github/workflows/ci.yml`) builds DecLib++ at the commit pinned in
+  `DECLIB_REF` there; bump it when GEMINA-DEC needs newer DecLib++ features.
+
+## Conventions
+
+- **Configuration errors name the key.** Every component checks its block
+  with `Config::expect_keys` and throws `ConfigError(path, message)` with the
+  dotted path. A bad config must fail at construction (and so under
+  `gemina-run --validate`), never mid-run.
+- **Registration is explicit**, in `src/system/components.cpp`, with a
+  one-line description for `--list-components`. No static initializers.
+- **Models see `Form`s, integrators see vectors.** The state is a
+  `declib::MultiForm`; integrators use only whole-state vector operations so
+  they work for every model.
+- **Documentation is part of the change.** Public headers get Doxygen
+  comments; a new component gets a section in the user guide (keys, defaults,
+  accuracy with measured rates where known) and an example in `configs/`.
+- Describe what the code does now. Do not refer to development phases in the
+  README, docs or code comments; remaining work belongs in `TODO.md`.
+- Style: 4-space indent, braces on the next line for functions, `snake_case`
+  functions, `PascalCase` types; Python follows PEP 8 with 120 columns.
+
+## Tests
+
+- Every change comes with tests. Prefer exact discrete properties (mass
+  conserved to round-off, order conditions) over comparing numbers.
+- C++ tests run on 1, 2 and 4 ranks: use grids with at least 4 cells per
+  axis per rank.
+- Never weaken, skip or delete a test to make CI pass.
+
+## Git
+
+- Work on a new branch per pull request (for example `claude/maxwell-yee`),
+  created from the current `main`; never reuse a branch name.
+- Long runs (convergence studies, full sweeps) go to GitHub CI from a pushed
+  branch, not to an interactive session.

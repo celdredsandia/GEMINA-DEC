@@ -1,0 +1,64 @@
+cmake_minimum_required(VERSION 3.24)
+project(GEMINA_DEC VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(GEMINA_BUILD_TESTS "Build the GoogleTest suite and register CTest tests" ON)
+
+# DecLib++ brings PETSc, Kokkos and MPI through its imported target.
+find_package(DecLib 0.1 REQUIRED)
+find_package(yaml-cpp 0.7 REQUIRED)
+find_package(MPI REQUIRED COMPONENTS CXX)
+
+# Provenance: the git hash of this checkout, written into run-metadata.yaml.
+execute_process(
+  COMMAND git rev-parse --short=12 HEAD
+  WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+  OUTPUT_VARIABLE GEMINA_GIT_HASH
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  ERROR_QUIET)
+if(NOT GEMINA_GIT_HASH)
+  set(GEMINA_GIT_HASH "unknown")
+endif()
+# DecLib++ installs no commit hash, so the build is told it (CI passes the pinned commit).
+set(GEMINA_DECLIB_GIT_HASH "unknown" CACHE STRING "DecLib++ commit recorded in run-metadata.yaml")
+configure_file(include/gemina/core/version.hpp.in ${PROJECT_BINARY_DIR}/include/gemina/core/version.hpp @ONLY)
+
+add_library(gemina
+  src/core/config.cpp
+  src/core/logging.cpp
+  src/core/petsc_options.cpp
+  src/discrete/dec_context.cpp
+  src/variables/variable_set.cpp
+  src/ic/initial_condition.cpp
+  src/ic/scalar_fields.cpp
+  src/time/tableaux.cpp
+  src/time/butcher_rk.cpp
+  src/time/integrator.cpp
+  src/models/prescribed_advection.cpp
+  src/io/statistics.cpp
+  src/io/field_writer.cpp
+  src/io/metadata.cpp
+  src/system/components.cpp
+  src/system/simulation.cpp
+)
+add_library(GEMINA::gemina ALIAS gemina)
+target_include_directories(gemina PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>)
+target_link_libraries(gemina PUBLIC DecLib::declib yaml-cpp::yaml-cpp MPI::MPI_CXX)
+target_compile_definitions(gemina PUBLIC OMPI_SKIP_MPICXX MPICH_SKIP_MPICXX)
+target_compile_options(gemina PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra>)
+
+add_executable(gemina-run apps/gemina_run.cpp)
+target_link_libraries(gemina-run PRIVATE gemina)
+
+if(GEMINA_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+
+install(TARGETS gemina gemina-run)

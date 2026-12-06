@@ -1,0 +1,35 @@
+# 3D uniform translation, a small smoke test for the 3D complex.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity:
+    type: uniform
+    value: [1.0, 1.0, 1.0]
+  transport:
+    reconstruction: upwind
+  variables:
+    tracers:
+      - name: q
+        degree: 3
+
+initial-conditions:
+  name: tracer-fields
+  params:
+    q:
+      shape: gaussian
+      center: [0.5, 0.5, 0.5]
+      width: 0.15
+
+timestepping:
+  method: ssprk2
+  cfl: 0.5
+  num_steps: 20
+
+output:
+  directory: runs/tracer-3d
+  stats_every: 5
