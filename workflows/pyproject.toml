@@ -20,5 +20,8 @@ gemina-collect = "gemina_workflows.collect:main"
 [tool.setuptools]
 packages = ["gemina_workflows"]
 
+[tool.setuptools.package-data]
+gemina_workflows = ["data/riemann_1d/*.csv"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

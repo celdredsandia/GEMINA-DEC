@@ -28,6 +28,7 @@ user-guide/models
 user-guide/time-integration
 user-guide/output
 user-guide/workflows
+user-guide/reference-solutions
 ```
 
 ```{toctree}
