@@ -8,7 +8,7 @@
 | `gemina-run-tracer-2d-npN`, `check-tracer-2d-npN` | the 2D tracer example through the driver, then `tools/check_stats.py` on its statistics (mass drift below 1e-13, final error below 0.08) |
 | `gemina-run-dielectric-cavity-npN`, `check-dielectric-cavity-npN` | the dielectric cavity (fourth-order energy-conserving method, walls, inhomogeneous medium) through the driver: energy drift below 1e-12, `max_divB` and `charge_drift` below 1e-13 |
 | `validate-*` | `gemina-run --validate` on every file in `configs/` |
-| `workflows-pytest` | the Python workflow tests, including a real refinement sweep through `gemina-run` |
+| `workflows-pytest` | the Python workflow tests, including a real refinement sweep through `gemina-run` and the checks of the Riemann reference data |
 
 GoogleTest files:
 
@@ -27,3 +27,7 @@ uses `$GEMINA_RUN` or `build/gemina-run`, and is skipped when neither exists).
 
 Tests must pass on 1, 2 and 4 ranks; use grids with at least 4 cells per
 axis per rank.
+
+CI also runs the job `riemann-reference`, which regenerates the 1D Riemann
+reference data with Julia and compares it with the committed files (see
+{doc}`../user-guide/reference-solutions`).

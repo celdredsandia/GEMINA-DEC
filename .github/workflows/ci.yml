@@ -88,6 +88,32 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  riemann-reference:
+    name: Riemann reference data (exact solver)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.11"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate
+        run: julia --startup-file=no tools/riemann/generate_reference.jl --out "$RUNNER_TEMP/riemann_1d"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: riemann-1d-reference
+          path: ${{ runner.temp }}/riemann_1d
+      - name: Compare with the committed data
+        run: python tools/riemann/compare_reference.py "$RUNNER_TEMP/riemann_1d"
+      - name: Print the generated files (base64 tar.gz) on a mismatch
+        if: failure()
+        run: |
+          echo "Decode with: base64 -d | tar xz"
+          tar czf - -C "$RUNNER_TEMP/riemann_1d" . | base64 -w 0
+          echo
+
   docs:
     name: Docs (warnings are errors)
     runs-on: ubuntu-24.04

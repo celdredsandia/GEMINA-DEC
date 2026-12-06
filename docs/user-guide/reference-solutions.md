@@ -1,0 +1,88 @@
+# Reference solutions
+
+## 1D Riemann problems for the Euler equations
+
+`workflows/gemina_workflows/data/riemann_1d/` holds the exact solutions of the
+one-dimensional Riemann problems used to verify compressible Euler runs. They
+come from the exact solver in `third_party/ExactRiemannProblemSolver` (a fork
+of [ExactRiemannProblemSolver](https://github.com/ryarazi/ExactRiemannProblemSolver)
+by Roy Arazi, MIT license, implementing Toro's algorithm), run by
+`tools/riemann/generate_reference.jl` on the problems in
+`tools/riemann/problems.toml`.
+
+| Name | Problem | $\gamma$ | Domain, $x_0$ | $t$ | Waves (left, right) |
+|---|---|---|---|---|---|
+| `sod` | Sod shock tube | 1.4 | $[0, 1]$, 0.5 | 0.2 | rarefaction, shock |
+| `lax` | Lax shock tube | 1.4 | $[0, 1]$, 0.5 | 0.14 | rarefaction, shock |
+| `modified-sod` | Sod with a sonic rarefaction (Toro Table 6.2, test 1) | 1.4 | $[0, 1]$, 0.3 | 0.2 | rarefaction, shock |
+| `toro-1` | Toro Table 4.1, test 1 | 1.4 | $[0, 1]$, 0.5 | 0.25 | rarefaction, shock |
+| `toro-2` | 123 problem, near-vacuum star region | 1.4 | $[0, 1]$, 0.5 | 0.15 | rarefaction, rarefaction |
+| `toro-3` | left half of the blast wave | 1.4 | $[0, 1]$, 0.5 | 0.012 | rarefaction, shock |
+| `toro-4` | right half of the blast wave | 1.4 | $[0, 1]$, 0.5 | 0.035 | shock, rarefaction |
+| `toro-5` | collision of two strong shocks | 1.4 | $[0, 1]$, 0.5 | 0.035 | shock, shock |
+| `leblanc` | LeBlanc tube, energy ratio $10^6$ | 5/3 | $[0, 9]$, 3 | 6 | rarefaction, shock |
+| `slow-shock` | slowly moving shock | 1.4 | $[0, 1]$, 0.5 | 2 | (negligible), shock |
+| `stationary-contact` | stationary contact (Toro Table 6.2, test 5) | 1.4 | $[0, 1]$, 0.8 | 0.012 | rarefaction, shock |
+
+Sources: Sod (1978); Lax (1954); Toro, *Riemann Solvers and Numerical Methods
+for Fluid Dynamics*, 3rd ed. (2009); Kamm et al., SAND2008-7813 (LeBlanc and
+the slow shock). Every wave of non-negligible strength stays inside the domain
+up to $t$, so runs with transmissive boundaries can be compared over the whole
+domain. In `slow-shock` the left state is the post-shock state rounded to
+seven digits, which launches left-moving waves with relative jumps below
+$10^{-5}$.
+
+Each file starts with `# key = value` lines (the problem, the star state
+`p_star`, `u_star`, `rho_star_left`, `rho_star_right`, the wave types and the
+head and tail speed of each wave), followed by columns `x, rho, u, p, e`
+($e = p / ((\gamma - 1)\rho)$, the specific internal energy) at the centres of
+1000 equal cells.
+
+### Comparing a run
+
+`gemina_workflows.riemann` evaluates the exact solution from the stored
+wave structure, so it serves any grid and any time, not only the stored
+samples:
+
+```python
+from gemina_workflows import riemann
+
+sod = riemann.load("sod")
+edges = sod.uniform_edges(400)
+exact = sod.cell_averages(edges)              # rho, u, p, e and conserved m, E
+err = sod.l1_error("rho", rho_run, edges)     # sum |rho_run - exact| dx
+point = sod.sample([0.5, 0.75], t=0.1)        # point values at another time
+```
+
+Cell averages split each cell at the wave fronts and integrate each piece with
+5-point Gauss quadrature, so they are exact to round-off for $\gamma = 1.4$
+and $5/3$ (the fan profiles are polynomials in $x$). From the command line:
+
+```bash
+cd workflows
+python -m gemina_workflows.riemann list
+python -m gemina_workflows.riemann show toro-3
+python -m gemina_workflows.riemann sample sod --cells 400 --average -o sod-400.csv
+```
+
+### Regenerating the data
+
+```bash
+julia tools/riemann/generate_reference.jl                      # all problems, into the package data
+julia tools/riemann/generate_reference.jl --out DIR --cells 4000 sod lax
+python tools/riemann/compare_reference.py DIR                  # against the committed files
+```
+
+The driver needs only Julia's standard library (CI uses Julia 1.11). To add a
+problem, add a table to `problems.toml`, regenerate, and commit the new file.
+The CI job `riemann-reference` regenerates every file and fails if any number
+differs from the committed data by more than a relative $10^{-12}$; it also
+uploads the generated files as the artifact `riemann-1d-reference`.
+
+The workflow tests (`workflows/tests/test_riemann.py`) check the data without
+Julia: the files match `problems.toml`; the star pressure solves Toro's
+pressure equation to $10^{-13}$; the Rankine–Hugoniot conditions hold across
+each shock, and entropy and the Riemann invariant across each fan; mass,
+momentum and energy change only by the boundary fluxes, to $10^{-12}$; the
+Python evaluator reproduces the stored samples to $10^{-13}$; and the star
+states of Toro's tests 1–5 match his Table 4.2.

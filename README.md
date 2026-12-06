@@ -52,5 +52,6 @@ the integrators, output files and the workflow tools.
 | `configs/` | example configs |
 | `tests/` | GoogleTest suite and CTest driver checks, on 1, 2 and 4 ranks |
 | `workflows/` | Python package `gemina_workflows` and its pytest suite |
-| `tools/` | `check_stats.py`, `kinnmark_gray.py` |
+| `tools/` | `check_stats.py`, `kinnmark_gray.py`, `riemann/` (exact 1D Riemann reference data generator) |
+| `third_party/` | `ExactRiemannProblemSolver`, a fork of Roy Arazi's exact Riemann solver (MIT) |
 | `docs/` | Sphinx + MyST documentation |
