@@ -65,6 +65,16 @@ python -m gemina_workflows.riemann show toro-3
 python -m gemina_workflows.riemann sample sod --cells 400 --average -o sod-400.csv
 ```
 
+Runs of the `compressible-euler` model are compared by
+`gemina_workflows.euler` (needs numpy and h5py), which reads a run directory
+and matches its initial conditions and final time to a problem:
+
+```bash
+python -m gemina_workflows.euler configs -o ../configs/compressible-euler   # riemann-<name>.yaml, lax-liu-<n>.yaml
+gemina-run ../configs/compressible-euler/riemann-sod.yaml --output-dir runs/sod
+python -m gemina_workflows.euler error runs/sod --max rho=6e-3
+```
+
 ### Regenerating the data
 
 ```bash
@@ -86,3 +96,26 @@ each shock, and entropy and the Riemann invariant across each fan; mass,
 momentum and energy change only by the boundary fluxes, to $10^{-12}$; the
 Python evaluator reproduces the stored samples to $10^{-13}$; and the star
 states of Toro's tests 1–5 match his Table 4.2.
+
+## 2D Riemann problems (Lax–Liu)
+
+The 19 configurations of Lax and Liu (SIAM J. Sci. Comput. 19, 1998) are
+`configs/compressible-euler/lax-liu-<n>.yaml`, with the quadrant states and
+times of Kurganov and Tadmor (Numer. Methods PDEs 18, 2002) on the unit
+square, quadrants meeting at its centre, transmissive boundaries. They have no
+exact solution, so a fine run serves as the reference:
+
+```bash
+gemina-run ../configs/compressible-euler/lax-liu-3.yaml --set mesh.cells=[256,256] --output-dir runs/ll3-256
+python -m gemina_workflows.euler reference runs/ll3-256 --cells 64 -o ll3-64.npz
+python -m gemina_workflows.euler compare runs/ll3-64 --reference ll3-64.npz --max rho=0.02
+```
+
+`reference` averages density, momentum and pressure over blocks of fine
+cells (velocity is averaged momentum over averaged density) and stores them
+with the time and mesh in a compressed `.npz` file.
+`workflows/gemina_workflows/data/lax_liu/config-3-64.npz` is configuration 3
+from a $256^2$ run of `lax-liu-3.yaml`, used by the CTest gate. It measures
+the coarse run's distance from the same scheme at four times the resolution,
+so it guards against regressions rather than measuring the error against the
+true solution.

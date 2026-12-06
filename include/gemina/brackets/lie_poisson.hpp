@@ -56,10 +56,35 @@ namespace gemina {
  *
  * Periodic and bounded meshes. On a bounded mesh the forms must live on the
  * primal cells (`twisted-on-primal`) and the adjoint fiber term needs
- * `velocity_order: 2`. No boundary data are set yet, so the exterior acts as
- * empty (zero density and zero B_a): the bracket is still exactly skew and
- * conserves energy, but a fluid drains through the boundary. Walls and
- * inflow/outflow data are future work.
+ * `velocity_order: 2`. Inside the bracket every boundary face is closed:
+ * the fluxes of the transport are projected onto the faces inside the
+ * domain (DecLib++'s boundary_projection()), T_a w = d P i_w a, so no
+ * quantity crosses the boundary through J and J stays exactly skew. That is
+ * the `slip-wall` boundary. The other boundary types of `mesh.boundaries`
+ * add a boundary term outside the bracket (see open_boundary()):
+ *
+ * - `transmissive`: the exterior state is the zero-gradient extrapolation of
+ *   the interior (a copy of the boundary cell);
+ * - `inflow`: the exterior state is the initial condition evaluated one
+ *   cell beyond the boundary (set_inflow_state()).
+ *
+ * On an open face f of the boundary cell c, with outward normal n, area
+ * |f|, the exterior (ghost) state g and the normal velocity
+ * u_f = (u_c + u_g) . n / 2, the term adds what the bracket would give
+ * with g as a neighbouring cell, with first-order upwind values (c where
+ * u_f >= 0, g otherwise):
+ *
+ *     a_c   -= |f| a_up u_f                                  (every density a),
+ *     m_c   -= |f| m_up u_f
+ *              + n |f| / 2 sum_a a_up (B_a,c - B_a,g)        (diamond terms)
+ *              + w n |f| / 2 sum_k m_up,k (u_c,k - u_g,k),   (fiber term)
+ *
+ * with densities per unit volume, w = 1 for `adjoint-fiber` and 1/2 for
+ * `velocity-gradient` (whose skew part carries half of the fiber term in
+ * its adjoint form). The energy then changes by <dH, term>, which the
+ * statistics record. Open boundaries need a Hamiltonian whose gradient is
+ * pointwise (each cell's gradient reads only that cell), as for shallow
+ * water and compressible Euler, and only densities as advected quantities.
  *
  * Statistics: `mass_<a>` (the total of every advected density).
  */
@@ -73,6 +98,8 @@ public:
     void bind(const VariableSet& vars) override;
     void prepare(const State& x, const Gradient& frozen) const override;
     void apply(const State& x, const Gradient& a, State& xdot) const override;
+    bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
+    void set_inflow_state(int axis, int side, const State& g, const Gradient& dg) override;
     void statistics(const State& x, StatsRow& row) const override;
 
     /// @brief The transport T_a w of variable @p var in direction @p w, with the prepared weights (for tests).
@@ -82,6 +109,9 @@ public:
 
 private:
     struct Quantity;
+    struct OpenFace;
+    struct OpenScratch;
+    void build_open_boundaries(const VariableSet& vars);
     [[nodiscard]] const Quantity& quantity(std::size_t var) const;
     void momentum_advection(const declib::Form& w, declib::Form& out) const;
     void coriolis(const State& x, const declib::Form& w, declib::Form& mdot) const;
@@ -105,6 +135,16 @@ private:
     declib::OpPtr A_, AT_;                            // w -> L_w m (frozen) and its pairing adjoint
     std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)
     mutable std::unique_ptr<declib::Form> tmpM_, tmpM2_;
+    // Open boundaries: one entry per transmissive or inflow face of the domain.
+    std::vector<OpenFace> open_;
+    declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities
+    declib::OpPtr dF_;     // d : F -> densities
+    std::unique_ptr<declib::Form> orient_;          // d^T 1: the incidence of each boundary face with its cell
+    std::vector<std::unique_ptr<declib::Form>> area_; // per axis: |f| n_b on boundary faces (outward)
+    Vec sign_m_ = nullptr;                            // pairing signs of m (u = sign * dH/dm)
+    std::vector<Vec> sign_q_;                         // pairing signs of each quantity
+    Real cell_volume_ = 1;
+    std::unique_ptr<OpenScratch> open_scratch_;
 };
 
 } // namespace gemina

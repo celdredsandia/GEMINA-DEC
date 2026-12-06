@@ -11,6 +11,7 @@ dependencies = ["PyYAML>=5.4"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+euler = ["numpy>=1.20", "h5py>=3"]
 
 [project.scripts]
 gemina-generate-cfgs = "gemina_workflows.generate_cfgs:main"
@@ -21,7 +22,7 @@ gemina-collect = "gemina_workflows.collect:main"
 packages = ["gemina_workflows"]
 
 [tool.setuptools.package-data]
-gemina_workflows = ["data/riemann_1d/*.csv"]
+gemina_workflows = ["data/riemann_1d/*.csv", "data/lax_liu/*.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

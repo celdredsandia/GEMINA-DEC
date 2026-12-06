@@ -54,6 +54,11 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
     std::vector<declib::BoundaryRegion> walls;
     for (int a = 0; a < 3; ++a)
         if (!ctx_->periodic()[a]) {
+            for (int side = 0; side < 2; ++side)
+                if (ctx_->boundary(a, side) != BoundaryType::SlipWall)
+                    throw ConfigError("mesh.boundaries." + DecContext::face_name(a, side),
+                                      "Maxwell supports only slip-wall (perfectly conducting) boundaries, not " +
+                                          to_string(ctx_->boundary(a, side)));
             walls.push_back(declib::BoundaryRegion::face(a, declib::Side::Low));
             walls.push_back(declib::BoundaryRegion::face(a, declib::Side::High));
         }

@@ -197,11 +197,8 @@ On smooth fields the two differ by a second-order amount (the measured
 ratio of their difference from $16^2$ to $32^2$ cells is 4.25).
 
 Bounded meshes work too, with the forms on the primal cells
-(`twisted-on-primal`) and, for `adjoint-fiber`, `velocity_order: 2`. No
-boundary data are set yet, so the exterior acts as empty (zero depth and
-pressure): the bracket stays exactly skew and conserves energy, but the
-fluid drains through the boundary. Walls and inflow/outflow data are future
-work, so physical runs use periodic meshes for now.
+(`twisted-on-primal`) and, for `adjoint-fiber`, `velocity_order: 2`; see
+{ref}`lp-boundaries` for the boundary types.
 
 `moist-thermal-shallow-water` adds the passive densities `Qv`, `Qc` and `Qr`
 (vapour, cloud and rain water, $Q = h q$). The `three-way-physics` forcing
@@ -268,3 +265,167 @@ and the energy-conserving method by $8\times10^{-16}$. Examples:
 `configs/shallow-water/double-vortex.yaml`, `double-vortex-ec.yaml`,
 `double-vortex-moist.yaml` (split), `density-wave.yaml`
 (`velocity-gradient`, WENO5) and `gaussian-1d.yaml`.
+
+(lp-boundaries)=
+## Boundaries of the Lie–Poisson bracket
+
+`mesh.boundaries` sets the type of every face of a non-periodic axis:
+
+```yaml
+mesh:
+  periodic: [false, true]
+  boundaries: {default: slip-wall, x-low: inflow, x-high: transmissive}
+```
+
+Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
+`z-low`, `z-high`; naming a face of a periodic axis is an error. Types:
+
+- `slip-wall` (default): no flux through the face. The bracket closes its
+  transport at the boundary: densities use $T_a = d\,P\,K_a$ with
+  $K_a w = i_w a$ and $P$ DecLib++'s boundary projection (no flux through
+  boundary faces), and the momentum blocks are closed the same way. Every
+  block keeps its exact negative adjoint, so the bracket stays skew, energy
+  and mass are conserved to round-off, and the wall pressure acts on the
+  momentum.
+- `transmissive`: the exterior state is a copy of the boundary cell.
+- `inflow`: the exterior state is the initial condition evaluated one cell
+  beyond the face (fixed in time).
+
+Open faces (`transmissive`, `inflow`) add a boundary term outside the
+bracket, $x_t = J\nabla H + M\nabla S + \beta(x)$: with the ghost state $g$,
+the face velocity $u_f = \tfrac12(u_c + u_g)\cdot n$ and first-order upwind
+values $\hat{\cdot}$,
+
+$$
+\begin{aligned}
+a_c &\mathrel{-}= |f|\,\hat a\,u_f,\\
+m_c &\mathrel{-}= |f|\,\hat m\,u_f + \tfrac{|f|}{2} n \sum_a \hat a\,(B_{a,c} - B_{a,g})
+      + w\,\tfrac{|f|}{2} n \sum_k \hat m_k\,(u_{c,k} - u_{g,k}),
+\end{aligned}
+$$
+
+with $w = 1$ for `adjoint-fiber` and $\tfrac12$ for `velocity-gradient`. For a
+copied ghost only the advective fluxes remain. The energy and mass budgets
+close exactly: $dH/dt = \langle \nabla H, \beta\rangle$, reported as the
+statistics `boundary_energy_rate` and `boundary_mass_rate_<a>` (one per
+advected density). Open faces need every advected quantity to be a density.
+Metric brackets carry no diffusive flux through any boundary face.
+
+## Compressible Euler (Lie–Poisson with a viscous regularization)
+
+The `lie-poisson` bracket with the `compressible-euler` Hamiltonian (1D, 2D
+or 3D) evolves the mass density $\rho$, the momentum density $m$ and the
+entropy density $s$ of an ideal gas:
+
+$$
+H = \int \frac{|m|^2}{2\rho} + U(\rho, s),\qquad
+p = \rho^\gamma e^{s/(\rho c_v)},\quad U = \frac{p}{\gamma - 1},\quad
+c_v = \frac{R}{\gamma - 1},
+$$
+
+so $T = \partial U/\partial s = p/(\rho R)$, $B_\rho = -|u|^2/2 + (c_p - \eta)T$
+($\eta = s/\rho$) and $B_s = T$. The entropy functional is
+`total-entropy`, $S = \int s$.
+
+```yaml
+mesh: {dim: 1, cells: [400], lengths: [1.0], periodic: false, boundaries: {default: transmissive}}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}}]
+  metric_brackets:
+    - type: viscous-regularization
+      coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
+      stress: velocity-jump                    # default; or symmetric-gradient
+      mass: 1.0                                # channel multipliers (0 switches a channel off)
+      momentum: 1.0
+      entropy: 1.0
+  hamiltonian: {type: compressible-euler, gamma: 1.4, gas_constant: 1.0}
+  entropy: {type: total-entropy}
+```
+
+### Viscous regularization
+
+`viscous-regularization` is a metric bracket in Onsager form,
+$(A, G) = \sum_k \sum \Phi_k(\nabla A)\,W_k\,\Phi_k(\nabla G)$, with
+forces $\Phi_k$ that vanish on $\nabla H$ and weights $W_k \ge 0$, so the
+bracket is symmetric and positive, energy is conserved exactly and the
+entropy production $(S, S)$ is nonnegative whatever the coefficients. With
+$[\cdot]$ a jump across a face, $\bar\cdot$ the mean of its two cells, and the
+test gradient $(a_\rho, a_m, a_s)$:
+
+| Channel | Force $\Phi$ | Weight | Effect |
+|---|---|---|---|
+| mass | $[a_\rho + u\cdot a_m - \tfrac{|u|^2}{2T}a_s] - \tfrac{\bar a_s}{\bar T}[\mu]$ per face | $\tfrac{|f|}{h}\kappa\,\theta$ | Guermond–Popov's mass flux $-\kappa\nabla\rho$, carrying $u$ |
+| momentum (`velocity-jump`) | $[a_{m,k}] - \tfrac{\bar a_s}{\bar T}[u_k]$ per face and component | $\tfrac{|f|}{h}\rho\nu\bar T$ | $\nabla\cdot(\rho\nu\nabla u)$ |
+| momentum (`symmetric-gradient`) | $\nabla^s a_m - \tfrac{a_s}{T}\nabla^s u$ per cell | $|c|\rho\nu T$ | $\nabla\cdot(\rho\nu\nabla^s u)$ |
+| entropy | $T_g[a_s/T]$ per face, $T_g = \sqrt{T_1T_2}$ | $\tfrac{|f|}{h}\epsilon\rho c_v$ | heat conduction $\nabla\cdot(\epsilon\rho c_v\nabla T)$ |
+
+Here $\mu = B_\rho + |u|^2 - |u|^2/2$ is the mass-channel potential at
+$\nabla H$, and $\theta = \min(\rho T/c^2, \max(0, -[\rho]/\Phi(\nabla S)))$
+makes the mass flux exactly $-\kappa[\rho]/h$ (capped at the weight that gives
+this flux for isentropic variations). The mean $\bar a_s/\bar T$ of $a_s/T$
+and the geometric mean $T_g$ keep the fluxes bounded across strong
+temperature jumps. `velocity-jump` has a compact stencil and damps the
+odd–even modes of centered transport; `symmetric-gradient` uses DecLib++'s
+`VelocityGradient`, which is rotation invariant but centered, and leaves
+odd–even velocity modes undamped (on Toro's test 5 they grow until the run
+fails). Boundary faces carry no diffusive flux.
+
+One viscosity $\nu$ per cell sets $\kappa = $ `mass` $\nu$, the momentum
+viscosity `momentum` $\nu$ and $\epsilon = $ `entropy` $\nu$. The coefficients
+are computed once per stage and frozen, so the bracket properties hold
+exactly. `coefficient.type`:
+
+- `wavespeed`: $\nu = c_{max} h (|u| + c)$, `c_max` (0.5). First order.
+- `entropy-viscosity`: $\nu = \min(c_{max} h(|u| + c), c_E h^2 R/n)$ with the
+  residual of total energy conservation $R = |\partial_t E + \nabla\cdot((E+p)u)|$
+  ($\partial_t E$ from the Poisson tendency, a centered flux divergence) and
+  $n = \max|E - \bar E|$; `c_E` (8, chosen on Sod's problem), `residual`
+  (`energy`, the only one so far).
+- `constant`: $\nu = $ `value`.
+
+Statistics: `max_viscosity`; from the Hamiltonian `kinetic_energy`,
+`internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
+the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
+
+Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
+`upwind` transport). Measured L1 errors at 400 cells with centered transport
+and `entropy-viscosity` (`configs/compressible-euler/riemann-*.yaml`):
+
+| Problem | $\rho$ | $u$ | $p$ |
+|---|---|---|---|
+| `sod` | 5.3e-3 | 1.4e-2 | 5.1e-3 |
+| `toro-1` | 5.9e-3 | 1.5e-2 | 5.7e-3 |
+| `toro-2` | 4.4e-3 | 3.2e-2 | 2.6e-3 |
+| `lax` | 2.9e-2 | 6.7e-2 | 9.0e-2 |
+| `modified-sod` | 1.7e-2 | 3.1e-2 | 2.2e-2 |
+
+On Sod's problem the error in $\rho$ falls from 0.026 (100 cells) to 0.0082
+(800 cells) with `wavespeed`, and to 0.0036 (800 cells) with
+`entropy-viscosity`. Problems with temperature ratios of $10^3$ or more across
+a discontinuity (`toro-3`, `toro-4`, `stationary-contact`, `leblanc`) fail in
+the first step: heat conducted into the cold cell changes its entropy density
+by an amount whose exponential overflows. `toro-5` and `slow-shock` run, but
+with large errors from noise upstream of slow shocks. Smooth problems
+converge at second order without the metric bracket: the entropy wave's
+$\rho$ error falls by 4.0 per refinement (`entropy-wave.yaml`), and the
+isentropic vortex's by 4.3 from $16^2$ to $32^2$ (`isentropic-vortex.yaml`).
+
+Initial conditions supply `rho`, `p` and the velocity `u` (exact ones also
+at later times):
+
+- `riemann`: `axis` (0), `x0` (the domain centre), `left` and `right`
+  states `{rho, u, p}`.
+- `riemann-2d`: `center`, and the states `ne`, `nw`, `sw`, `se`
+  `{rho, u, v, p}` of the four quadrants (`ne` is $x \ge x_c, y \ge y_c$).
+  The 19 configurations of Lax and Liu are `configs/compressible-euler/lax-liu-<n>.yaml`.
+- `entropy-wave` (exact): `rho0`, `p0`, `amplitude` (0.2), `velocity`,
+  `wavenumber` (one per axis; periodic axes along the wave).
+- `acoustic-wave` (exact solution of the linearization): `axis`, `rho0`,
+  `p0`, `gamma`, `amplitude` (1e-4), `wavenumber`.
+- `isentropic-vortex` (exact, 2D doubly periodic): `gamma`, `beta` (5),
+  `center`, `velocity` ((1, 1)).
+
+Examples: `riemann-<problem>.yaml` (every problem of
+[Reference solutions](reference-solutions.md)), `lax-liu-<n>.yaml`,
+`entropy-wave.yaml`, `isentropic-vortex.yaml` and `wall-reflection.yaml`
+(inflow at one end, a slip wall at the other).

@@ -44,7 +44,7 @@ std::vector<T> per_axis(const Config& mesh, const std::string& key, int dim, con
 
 std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config& mesh)
 {
-    mesh.expect_keys({"dim", "cells", "lengths", "origin", "periodic", "grid_mapping", "stencil_width"});
+    mesh.expect_keys({"dim", "cells", "lengths", "origin", "periodic", "grid_mapping", "stencil_width", "boundaries"});
     auto ctx = std::shared_ptr<DecContext>(new DecContext());
     ctx->comm_ = comm;
     ctx->dim_ = mesh.get<int>("dim");
@@ -70,6 +70,35 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
     } else {
         ctx->periodic_.assign(n, true);
     }
+    // Boundary types per face.
+    {
+        const Config bc = mesh.child_or_empty("boundaries");
+        std::vector<std::string> keys{"default"};
+        for (int a = 0; a < n; ++a)
+            for (int side = 0; side < 2; ++side) keys.push_back(face_name(a, side));
+        if (!bc.is_null() && !bc.is_map()) throw ConfigError(bc.path(), "expected a map from faces to boundary types");
+        if (!bc.is_null()) bc.expect_keys(keys);
+        auto parse = [](const Config& c) {
+            const auto s = c.as<std::string>();
+            if (s == "slip-wall") return BoundaryType::SlipWall;
+            if (s == "transmissive") return BoundaryType::Transmissive;
+            if (s == "inflow") return BoundaryType::Inflow;
+            throw ConfigError(c.path(), "unknown boundary type '" + s + "' (known: slip-wall, transmissive, inflow)");
+        };
+        const BoundaryType fallback =
+            !bc.is_null() && bc.has("default") ? parse(bc.child("default")) : BoundaryType::SlipWall;
+        for (int a = 0; a < n; ++a)
+            for (int side = 0; side < 2; ++side) {
+                const std::string key = face_name(a, side);
+                if (ctx->periodic_[a]) {
+                    if (!bc.is_null() && bc.has(key))
+                        throw ConfigError(bc.child(key).path(), "axis " + std::to_string(a) + " is periodic");
+                    ctx->boundaries_.push_back(BoundaryType::Periodic);
+                } else {
+                    ctx->boundaries_.push_back(!bc.is_null() && bc.has(key) ? parse(bc.child(key)) : fallback);
+                }
+            }
+    }
     const int width = mesh.get<int>("stencil_width", 3);
     if (width < 1) throw ConfigError(mesh.child("stencil_width").path(), "must be at least 1");
     ctx->mapping_name_ = mesh.get<std::string>("grid_mapping", "twisted-on-primal");
@@ -88,6 +117,54 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
         throw ConfigError(mesh.path().empty() ? "mesh" : mesh.path(), e.what());
     }
     return ctx;
+}
+
+std::string to_string(BoundaryType t)
+{
+    switch (t) {
+    case BoundaryType::Periodic: return "periodic";
+    case BoundaryType::SlipWall: return "slip-wall";
+    case BoundaryType::Transmissive: return "transmissive";
+    case BoundaryType::Inflow: return "inflow";
+    }
+    return "?";
+}
+
+std::string DecContext::face_name(int axis, int side)
+{
+    static const char* names[] = {"x", "y", "z"};
+    return std::string(names[axis]) + (side == 0 ? "-low" : "-high");
+}
+
+bool DecContext::has_open_boundaries() const noexcept
+{
+    return std::any_of(boundaries_.begin(), boundaries_.end(),
+                       [](BoundaryType t) { return t == BoundaryType::Transmissive || t == BoundaryType::Inflow; });
+}
+
+bool DecContext::has_inflow() const noexcept
+{
+    return std::any_of(boundaries_.begin(), boundaries_.end(), [](BoundaryType t) { return t == BoundaryType::Inflow; });
+}
+
+std::vector<declib::BoundaryRegion> DecContext::regions(BoundaryType t) const
+{
+    std::vector<declib::BoundaryRegion> out;
+    for (int a = 0; a < dim_; ++a)
+        for (int side = 0; side < 2; ++side)
+            if (boundaries_[2 * a + side] == t)
+                out.push_back(declib::BoundaryRegion::face(a, side == 0 ? declib::Side::Low : declib::Side::High));
+    return out;
+}
+
+std::vector<declib::BoundaryRegion> DecContext::boundary_regions() const
+{
+    std::vector<declib::BoundaryRegion> out;
+    for (int a = 0; a < dim_; ++a)
+        if (!periodic_[a])
+            for (int side = 0; side < 2; ++side)
+                out.push_back(declib::BoundaryRegion::face(a, side == 0 ? declib::Side::Low : declib::Side::High));
+    return out;
 }
 
 Real DecContext::min_spacing() const

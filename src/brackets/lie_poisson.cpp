@@ -1,5 +1,7 @@
 #include "gemina/brackets/lie_poisson.hpp"
 
+#include <cmath>
+#include <deque>
 #include <petscvec.h>
 #include <tuple>
 
@@ -52,6 +54,19 @@ struct LiePoissonBracket::Quantity {
     std::unique_ptr<declib::Form> range_tmp;
 };
 
+struct LiePoissonBracket::OpenScratch {
+    std::vector<declib::Form> cin, fin, cg, fg, dep;
+    std::unique_ptr<declib::Form> cell;
+};
+
+struct LiePoissonBracket::OpenFace {
+    int axis = 0, side = 0;
+    bool inflow = false;
+    std::unique_ptr<declib::Form> mask;            // 1 on the faces of this side, 0 elsewhere (flux space)
+    std::unique_ptr<State> ghost;                  // inflow: the exterior state (in the boundary cells)
+    std::unique_ptr<Gradient> ghost_dH;            // and its energy gradient
+};
+
 LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
@@ -85,7 +100,12 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     density_name_ = block.get<std::string>("density", "");
 }
 
-LiePoissonBracket::~LiePoissonBracket() = default;
+LiePoissonBracket::~LiePoissonBracket()
+{
+    if (sign_m_) VecDestroy(&sign_m_);
+    for (auto& v : sign_q_)
+        if (v) VecDestroy(&v);
+}
 
 std::vector<StateVariable> LiePoissonBracket::variables() const
 {
@@ -112,6 +132,11 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         if (!per_variable_.is_null() && per_variable_.has(name)) return make_transport_scheme(per_variable_.child(name));
         return make_transport_scheme(transport_);
     };
+    // On a bounded mesh every boundary face is closed: the transport fluxes
+    // are projected onto the faces inside the domain.
+    const auto regions = ctx_->boundary_regions();
+    const bool bounded = !regions.empty();
+
     // DecLib++'s Lie derivative L_u on a space, and its derivative in the vector field at the frozen form.
     auto lie = [this](const declib::SpacePtr& space, const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
                       declib::LieOptions options, const declib::Form& frozen, const std::string& what) {
@@ -123,12 +148,34 @@ void LiePoissonBracket::bind(const VariableSet& vars)
             throw ConfigError(path_, what + ": " + e.what());
         }
     };
+    // The closed transport w -> d P i_w a, frozen at (u, a), for a form a of degree n.
+    auto closed = [this, &regions](const declib::SpacePtr& space,
+                                   const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
+                                   const declib::Form& frozen, const std::string& what) {
+        try {
+            const auto ik = declib::InteriorProduct::create(U_, space, scheme);
+            const auto K = ik->approximate_jacobian_left(*u_frozen_, frozen);
+            const auto P = declib::boundary_projection(ik->range(), regions);
+            const auto& F = ik->range();
+            const declib::OpPtr d = F->type().bundle.is_trivial()
+                                        ? declib::OpPtr(declib::ExteriorDerivative::create(F))
+                                        : declib::OpPtr(declib::CovariantExteriorDerivative::create(F));
+            return std::make_pair(d * P * K, d * K);
+        } catch (const declib::Error& e) {
+            throw ConfigError(path_, what + ": " + e.what());
+        }
+    };
 
     // Momentum: A w = L_w m with the chosen fiber term, frozen at (u, m).
     declib::LieOptions mopt;
     mopt.fiber = velocity_gradient_ ? declib::LieFiber::Gradient : declib::LieFiber::Adjoint;
-    std::tie(Lm_, A_) = lie(M_, scheme_for("m"), mopt, *m_frozen_,
-                            velocity_gradient_ ? "momentum_advection: velocity-gradient" : "momentum advection");
+    const std::string mwhat = velocity_gradient_ ? "momentum_advection: velocity-gradient" : "momentum advection";
+    std::tie(Lm_, A_) = lie(M_, scheme_for("m"), mopt, *m_frozen_, mwhat);
+    if (bounded) {
+        const auto [Kc, K] = closed(M_, scheme_for("m"), *m_frozen_, mwhat);
+        if (velocity_gradient_) A_ = A_ - K + Kc; // DecLib's fiber term, with the closed transport
+        else A_ = Kc - Kc->pairing_adjoint();
+    }
     AT_ = A_->pairing_adjoint();
 
     // Advected quantities: every scalar form other than m.
@@ -145,9 +192,11 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         q.frozen = std::make_unique<declib::Form>(space->zeros());
         q.range_tmp = std::make_unique<declib::Form>(space->zeros());
         std::tie(q.L, q.T) = lie(space, scheme_for(v.name), {}, *q.frozen, "transport of '" + v.name + "'");
+        if (bounded && q.density) q.T = closed(space, scheme_for(v.name), *q.frozen, "transport of '" + v.name + "'").first;
         q.TT = q.T->pairing_adjoint();
         quantities_.push_back(std::move(q));
     }
+    if (ctx_->has_open_boundaries()) build_open_boundaries(vars);
 
     if (coriolis_kind_) {
         const int n = ctx_->dim();
@@ -245,6 +294,204 @@ void LiePoissonBracket::apply(const State& x, const Gradient& a, State& xdot) co
         mdot.axpy(1, *tmpM_);
     }
     if (coriolis_kind_) coriolis(x, w, mdot);
+}
+
+void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
+{
+    const int n = ctx_->dim();
+    std::string first_density;
+    for (const auto& q : quantities_) {
+        if (!q.density)
+            throw ConfigError(path_, "open boundaries (mesh.boundaries transmissive or inflow) need every advected "
+                                     "quantity to be a density; '" + q.name + "' is not");
+        if (first_density.empty()) first_density = q.name;
+    }
+    if (first_density.empty()) throw ConfigError(path_, "open boundaries need at least one advected density");
+    const auto C = vars.space(first_density);
+    if (static_cast<std::size_t>(local_size(C->zeros())) * static_cast<std::size_t>(n) != M_->local_size())
+        throw ConfigError(path_, "open boundaries need the densities and m to share their cells (twisted-on-primal)");
+    // Fluxes of the densities: the range of i_w on the density space.
+    F_ = declib::InteriorProduct::create(U_, C, declib::ExtrusionScheme::upwind())->range();
+    dF_ = declib::ExteriorDerivative::create(F_);
+    {
+        declib::Form ones = C->zeros();
+        ones.fill(1);
+        orient_ = std::make_unique<declib::Form>(F_->zeros());
+        dF_->apply_transpose(ones, *orient_);
+    }
+    for (int b = 0; b < n; ++b) {
+        // |f| nu_b on the faces (nu the face orientation), times the incidence: |f| n_b outward.
+        auto e = F_->from_function(
+            [b](std::span<const Real>, std::span<Scalar> v) {
+                for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b) ? 1 : 0;
+            },
+            declib::FieldKind::NMinusOneForm);
+        VecPointwiseMult(e.global_vec(), e.global_vec(), orient_->global_vec());
+        area_.push_back(std::make_unique<declib::Form>(std::move(e)));
+    }
+    cell_volume_ = 1;
+    for (int a = 0; a < n; ++a) cell_volume_ *= ctx_->spacing(a);
+    for (int a = 0; a < n; ++a)
+        for (int side = 0; side < 2; ++side) {
+            const BoundaryType t = ctx_->boundary(a, side);
+            if (t != BoundaryType::Transmissive && t != BoundaryType::Inflow) continue;
+            OpenFace f;
+            f.axis = a;
+            f.side = side;
+            f.inflow = t == BoundaryType::Inflow;
+            const auto P = declib::boundary_projection(
+                F_, {declib::BoundaryRegion::face(a, side == 0 ? declib::Side::Low : declib::Side::High)});
+            declib::Form ones = F_->zeros();
+            ones.fill(1);
+            f.mask = std::make_unique<declib::Form>(F_->zeros());
+            P->apply(ones, *f.mask);
+            VecAYPX(f.mask->global_vec(), -1.0, ones.global_vec()); // 1 - P 1
+            open_.push_back(std::move(f));
+        }
+    open_scratch_ = std::make_unique<OpenScratch>();
+    sign_m_ = declib::TopologicalPairing::signs(*M_);
+    for (const auto& q : quantities_) sign_q_.push_back(declib::TopologicalPairing::signs(*vars.space(q.name)));
+}
+
+void LiePoissonBracket::set_inflow_state(int axis, int side, const State& g, const Gradient& dg)
+{
+    for (auto& f : open_)
+        if (f.axis == axis && f.side == side && f.inflow) {
+            f.ghost = std::make_unique<State>(g.copy());
+            f.ghost_dH = std::make_unique<Gradient>(dg.copy());
+        }
+}
+
+bool LiePoissonBracket::open_boundary(const State& x, const Gradient& dH, State& xdot) const
+{
+    if (open_.empty()) return false;
+    const int n = ctx_->dim();
+    const std::size_t nq = quantities_.size();
+    const Real V = cell_volume_;
+    const Real fiber_weight = velocity_gradient_ ? 0.5 : 1.0;
+    const PetscInt nf = local_size(*orient_);
+
+    // Cell values brought to the boundary faces: phi_f = o_f (d^T phi)_f on a boundary face.
+    // Per side: interior values (from x, dH) and exterior values (ghost, or the same for transmissive).
+    // Layout of the cell arrays: densities [nq], m [n], u [n], B [nq].
+    const std::size_t nv = 2 * nq + 2 * static_cast<std::size_t>(n);
+    auto cell_fields = [&](const State& X, const Gradient& G, std::vector<declib::Form>& out) {
+        const auto& C = X[quantities_[0].index].space_ptr();
+        if (out.size() != nv) {
+            out.clear();
+            for (std::size_t k = 0; k < nv; ++k) out.push_back(C->zeros());
+        }
+        const PetscInt cells = local_size(out[0]);
+        std::deque<WriteArray> w;
+        for (auto& f : out) w.emplace_back(f);
+        ReadArray m(X[im_]), u(G[im_]);
+        const PetscScalar* sm = nullptr;
+        VecGetArrayRead(sign_m_, &sm);
+        for (PetscInt c = 0; c < cells; ++c)
+            for (int k = 0; k < n; ++k) {
+                w[nq + k].a[c] = m.a[c * n + k];
+                w[nq + n + k].a[c] = sm[c * n + k] * u.a[c * n + k];
+            }
+        VecRestoreArrayRead(sign_m_, &sm);
+        for (std::size_t i = 0; i < nq; ++i) {
+            ReadArray a(X[quantities_[i].index]), B(G[quantities_[i].index]);
+            const PetscScalar* sq = nullptr;
+            VecGetArrayRead(sign_q_[i], &sq);
+            for (PetscInt c = 0; c < cells; ++c) {
+                w[i].a[c] = a.a[c];
+                w[nq + 2 * n + i].a[c] = sq[c] * B.a[c];
+            }
+            VecRestoreArrayRead(sign_q_[i], &sq);
+        }
+    };
+    auto to_faces = [&](const std::vector<declib::Form>& cells, std::vector<declib::Form>& faces) {
+        if (faces.size() != cells.size()) {
+            faces.clear();
+            for (std::size_t k = 0; k < cells.size(); ++k) faces.push_back(F_->zeros());
+        }
+        for (std::size_t k = 0; k < cells.size(); ++k) {
+            dF_->apply_transpose(cells[k], faces[k]);
+            VecPointwiseMult(faces[k].global_vec(), faces[k].global_vec(), orient_->global_vec());
+        }
+    };
+
+    auto& sc = *open_scratch_;
+    auto& cin = sc.cin;
+    auto& fin = sc.fin;
+    auto& cg = sc.cg;
+    auto& fg = sc.fg;
+    auto& dep = sc.dep;
+    cell_fields(x, dH, cin);
+    to_faces(cin, fin);
+
+    // Face tendencies, deposited on the boundary cells by d(o * value).
+    if (dep.empty())
+        for (std::size_t k = 0; k < nq + static_cast<std::size_t>(n); ++k) dep.push_back(F_->zeros());
+    for (auto& f : dep) f.fill(0);
+    for (const auto& face : open_) {
+        const std::vector<declib::Form>* fext = &fin;
+        if (face.inflow) {
+            if (!face.ghost)
+                throw Error("lie-poisson: no inflow state for the face " + DecContext::face_name(face.axis, face.side));
+            cell_fields(*face.ghost, *face.ghost_dH, cg);
+            to_faces(cg, fg);
+            fext = &fg;
+        }
+        ReadArray mask(*face.mask);
+        std::deque<ReadArray> ri, re, ar;
+        for (const auto& f : fin) ri.emplace_back(f);
+        for (const auto& f : *fext) re.emplace_back(f);
+        for (int b = 0; b < n; ++b) ar.emplace_back(*area_[b]);
+        std::deque<WriteArray> wd;
+        for (auto& f : dep) wd.emplace_back(f);
+        for (PetscInt f = 0; f < nf; ++f) {
+            if (PetscRealPart(mask.a[f]) == 0) continue;
+            PetscScalar area = 0;
+            for (int b = 0; b < n; ++b) area += std::abs(PetscRealPart(ar[b].a[f]));
+            if (area == PetscScalar(0)) continue;
+            PetscScalar nrm[3] = {0, 0, 0};
+            for (int b = 0; b < n; ++b) nrm[b] = ar[b].a[f] / area;
+            PetscScalar uci = 0, uge = 0;
+            for (int b = 0; b < n; ++b) {
+                uci += nrm[b] * ri[nq + n + b].a[f];
+                uge += nrm[b] * re[nq + n + b].a[f];
+            }
+            const PetscScalar uf = 0.5 * (uci + uge);
+            const bool out = PetscRealPart(uf) >= 0;
+            const auto& up = out ? ri : re;
+            PetscScalar diamond = 0;
+            for (std::size_t i = 0; i < nq; ++i) {
+                const PetscScalar a_up = up[i].a[f] / V;
+                wd[i].a[f] -= area * a_up * uf;
+                diamond += a_up * (ri[nq + 2 * n + i].a[f] - re[nq + 2 * n + i].a[f]);
+            }
+            PetscScalar fib = 0;
+            for (int k = 0; k < n; ++k) {
+                const PetscScalar m_up = up[nq + k].a[f] / V;
+                wd[nq + k].a[f] -= area * m_up * uf;
+                fib += m_up * (ri[nq + n + k].a[f] - re[nq + n + k].a[f]);
+            }
+            for (int k = 0; k < n; ++k)
+                wd[nq + k].a[f] += nrm[k] * area * 0.5 * (diamond + fiber_weight * fib);
+        }
+    }
+    // Deposit: d(o * v) puts v_f on the cell of each boundary face.
+    if (!sc.cell) sc.cell = std::make_unique<declib::Form>(dF_->range()->zeros());
+    declib::Form& cell = *sc.cell;
+    for (std::size_t k = 0; k < dep.size(); ++k) {
+        VecPointwiseMult(dep[k].global_vec(), dep[k].global_vec(), orient_->global_vec());
+        dF_->apply(dep[k], cell);
+        if (k < nq) {
+            xdot[quantities_[k].index].axpy(1, cell);
+        } else {
+            const int comp = static_cast<int>(k - nq);
+            ReadArray c(cell);
+            WriteArray md(xdot[im_]);
+            const PetscInt cells = local_size(cell);
+            for (PetscInt i = 0; i < cells; ++i) md.a[i * n + comp] += c.a[i];
+        }
+    }
+    return true;
 }
 
 void LiePoissonBracket::statistics(const State& x, StatsRow& row) const

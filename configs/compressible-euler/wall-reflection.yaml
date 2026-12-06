@@ -1,0 +1,35 @@
+# Uniform gas flowing into a slip wall: a shock reflects off the wall at x = 1 while the inflow
+# boundary at x = 0 keeps supplying the initial state.
+mesh:
+  dim: 1
+  cells: [200]
+  lengths: [1.0]
+  periodic: false
+  boundaries: {x-low: inflow, x-high: slip-wall}
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: centered}
+  metric_brackets:
+    - type: viscous-regularization
+      coefficient: {type: entropy-viscosity}
+  hamiltonian: {type: compressible-euler, gamma: 1.4}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: riemann
+  params:
+    x0: 0.5
+    left: {rho: 1.0, u: 1.0, p: 0.7142857142857143}
+    right: {rho: 1.0, u: 1.0, p: 0.7142857142857143}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.3
+  final_time: 0.5
+
+output:
+  directory: runs/wall-reflection
+  stats_every: 20

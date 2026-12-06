@@ -13,6 +13,7 @@ add_executable(gemina-tests
   test_gate.cpp
   test_maxwell.cpp
   test_shallow_water.cpp
+  test_compressible_euler.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -118,3 +119,52 @@ foreach(np IN ITEMS 1 2 4)
                          LABELS "driver")
   endif()
 endforeach()
+
+# Compressible Euler through the driver, against stored baselines (measured errors plus about 10%).
+# Sod's shock tube at 400 cells: L1 errors against the exact solution (measured rho 5.30e-3,
+# u 1.36e-2, p 5.10e-3); the entropy never decreases and mass is conserved, since no wave reaches
+# the transmissive ends by t = 0.2. Lax-Liu configuration 3 at 64^2: L1 differences from a
+# 256^2 run of the same config averaged down to 64^2 (workflows/gemina_workflows/data/lax_liu;
+# measured rho 4.85e-2, u and v 3.91e-2, p 5.48e-2).
+if(Python3_FOUND)
+  execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
+                  RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)
+endif()
+foreach(np IN ITEMS 1 2 4)
+  set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/riemann-sod-np${np})
+  add_test(NAME gemina-run-riemann-sod-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/compressible-euler/riemann-sod.yaml
+                   --set output.stats_every=1 --output-dir ${_dir})
+  set_tests_properties(gemina-run-riemann-sod-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP riemann-sod-np${np})
+  set(_ldir ${CMAKE_CURRENT_BINARY_DIR}/runs/lax-liu-3-np${np})
+  add_test(NAME gemina-run-lax-liu-3-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/compressible-euler/lax-liu-3.yaml
+                   --output-dir ${_ldir})
+  set_tests_properties(gemina-run-lax-liu-3-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP lax-liu-3-np${np})
+  if(Python3_FOUND)
+    add_test(NAME check-riemann-sod-stats-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
+                     --nondecreasing entropy --conserved mass_rho --rtol 1e-13)
+    set_tests_properties(check-riemann-sod-stats-np${np} PROPERTIES FIXTURES_REQUIRED riemann-sod-np${np} LABELS "driver")
+  endif()
+  if(Python3_FOUND AND _gemina_numpy_missing EQUAL 0)
+    add_test(NAME check-riemann-sod-error-np${np}
+             COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_dir}
+                     --max rho=5.8e-3 --max u=1.5e-2 --max p=5.6e-3
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
+    set_tests_properties(check-riemann-sod-error-np${np} PROPERTIES FIXTURES_REQUIRED riemann-sod-np${np} LABELS "driver")
+    add_test(NAME check-lax-liu-3-np${np}
+             COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler compare ${_ldir}
+                     --reference gemina_workflows/data/lax_liu/config-3-64.npz
+                     --max rho=5.3e-2 --max u=4.3e-2 --max v=4.3e-2 --max p=6.0e-2
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
+    set_tests_properties(check-lax-liu-3-np${np} PROPERTIES FIXTURES_REQUIRED lax-liu-3-np${np} LABELS "driver")
+  endif()
+endforeach()
+if(NOT _gemina_numpy_missing EQUAL 0)
+  message(STATUS "numpy or h5py not found: the compressible Euler error checks are not registered")
+endif()

@@ -4,6 +4,7 @@
 Examples:
     check_stats.py runs/tracer-2d/statistics.csv --conserved mass_q --rtol 1e-13
     check_stats.py statistics.csv --max error_q=0.08
+    check_stats.py statistics.csv --nondecreasing entropy
 """
 import argparse
 import csv
@@ -19,6 +20,8 @@ def main(argv=None):
     p.add_argument("--rtol", type=float, default=1e-13, help="relative drift tolerance (default 1e-13)")
     p.add_argument("--max", action="append", default=[], metavar="COLUMN=VALUE",
                    help="the final value of COLUMN must not exceed VALUE")
+    p.add_argument("--nondecreasing", action="append", default=[], metavar="COLUMN",
+                   help="column that must never decrease by more than --rtol times its size between rows")
     args = p.parse_args(argv)
 
     with open(args.csv, newline="") as f:
@@ -39,6 +42,20 @@ def main(argv=None):
         status = "ok" if drift <= args.rtol else "FAIL"
         print(f"{name}: max relative drift {drift:.3e} (tolerance {args.rtol:.1e}) {status}")
         ok &= drift <= args.rtol
+
+    for name in args.nondecreasing:
+        if name not in rows[0]:
+            print(f"missing column {name}", file=sys.stderr)
+            ok = False
+            continue
+        vals = [float(r[name]) for r in rows]
+        worst = 0.0
+        for a, b in zip(vals, vals[1:]):
+            worst = max(worst, (a - b) / max(abs(a), abs(b), 1e-300))
+        good = all(math.isfinite(v) for v in vals) and worst <= args.rtol
+        print(f"{name}: largest relative decrease {worst:.3e} over {len(vals)} rows (tolerance {args.rtol:.1e}) "
+              f"{'ok' if good else 'FAIL'}")
+        ok &= good
 
     for spec in args.max:
         name, _, limit = spec.partition("=")
