@@ -1,0 +1,55 @@
+/**
+ * @file system.hpp
+ * @brief The semi-discrete system that integrators advance.
+ */
+#pragma once
+
+#include <memory>
+
+#include "gemina/core/registry.hpp"
+#include "gemina/core/types.hpp"
+#include "gemina/discrete/dec_context.hpp"
+#include "gemina/ic/initial_condition.hpp"
+#include "gemina/io/statistics.hpp"
+#include "gemina/variables/variable_set.hpp"
+
+namespace gemina {
+
+/**
+ * @brief A semi-discrete system x_t = f(t, x) on a VariableSet.
+ *
+ * Every model implements it (the prescribed-velocity tracer model now, and the
+ * metriplectic systems built from brackets, Hamiltonians, entropies and forcings).
+ * Integrators see only this interface.
+ */
+class System {
+public:
+    virtual ~System() = default;
+
+    /// @brief The prognostic variables.
+    [[nodiscard]] virtual const VariableSet& variables() const = 0;
+
+    /// @brief Set @p x from the fields of @p ic. @throws ConfigError if @p ic lacks a needed field.
+    virtual void initialize(const InitialCondition& ic, State& x) const = 0;
+
+    /// @brief Fill @p x with the exact solution at time @p t, if known. Returns false if not.
+    virtual bool exact_state(const InitialCondition& ic, Real t, State& x) const
+    {
+        (void)ic, (void)t, (void)x;
+        return false;
+    }
+
+    /// @brief Overwrite @p xdot with the tendency f(t, x).
+    virtual void rhs(Real t, const State& x, State& xdot) const = 0;
+
+    /// @brief A bound on the fastest signal speed (sum over axes of |u_a|), for CFL-based steps.
+    [[nodiscard]] virtual Real max_wavespeed(Real t, const State& x) const = 0;
+
+    /// @brief Append this system's diagnostics of @p x to @p row.
+    virtual void statistics(Real t, const State& x, StatsRow& row) const = 0;
+};
+
+/// @brief Registry of models, keyed by `model.type`; factories get the context and the `model` block.
+using SystemRegistry = Registry<System, std::shared_ptr<const DecContext>, const Config&>;
+
+} // namespace gemina

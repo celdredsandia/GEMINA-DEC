@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Check a gemina-run statistics.csv: conserved columns and bounds on others.
+
+Examples:
+    check_stats.py runs/tracer-2d/statistics.csv --conserved mass_q --rtol 1e-13
+    check_stats.py statistics.csv --max error_q=0.08
+"""
+import argparse
+import csv
+import math
+import sys
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("csv", help="statistics.csv written by gemina-run")
+    p.add_argument("--conserved", action="append", default=[], metavar="COLUMN",
+                   help="column whose relative drift from the first row must stay below --rtol")
+    p.add_argument("--rtol", type=float, default=1e-13, help="relative drift tolerance (default 1e-13)")
+    p.add_argument("--max", action="append", default=[], metavar="COLUMN=VALUE",
+                   help="the final value of COLUMN must not exceed VALUE")
+    args = p.parse_args(argv)
+
+    with open(args.csv, newline="") as f:
+        rows = list(csv.DictReader(f))
+    if not rows:
+        print(f"{args.csv}: no rows", file=sys.stderr)
+        return 1
+
+    ok = True
+    for name in args.conserved:
+        if name not in rows[0]:
+            print(f"missing column {name}", file=sys.stderr)
+            ok = False
+            continue
+        v0 = float(rows[0][name])
+        scale = abs(v0) if v0 != 0 else 1.0
+        drift = max(abs(float(r[name]) - v0) / scale for r in rows)
+        status = "ok" if drift <= args.rtol else "FAIL"
+        print(f"{name}: max relative drift {drift:.3e} (tolerance {args.rtol:.1e}) {status}")
+        ok &= drift <= args.rtol
+
+    for spec in args.max:
+        name, _, limit = spec.partition("=")
+        if name not in rows[-1]:
+            print(f"missing column {name}", file=sys.stderr)
+            ok = False
+            continue
+        value = float(rows[-1][name])
+        good = math.isfinite(value) and value <= float(limit)
+        print(f"{name}: final {value:.6e} (limit {float(limit):.3e}) {'ok' if good else 'FAIL'}")
+        ok &= good
+
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

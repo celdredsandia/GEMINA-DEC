@@ -1,0 +1,38 @@
+# 1D translation of a cosine bell with Kinnmark-Gray low-storage RK.
+mesh:
+  dim: 1
+  cells: [128]
+  lengths: [1.0]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity:
+    type: uniform
+    value: [1.0]
+  transport:
+    reconstruction: weno3
+  variables:
+    tracers:
+      - name: q
+        degree: 1
+
+initial-conditions:
+  name: tracer-fields
+  params:
+    q:
+      shape: cosine-bell
+      center: [0.5]
+      radius: 0.2
+
+timestepping:
+  method: kinnmark-gray
+  kinnmark-gray:
+    stages: 5
+    order: 3
+  cfl: 1.0
+  final_time: 1.0
+
+output:
+  directory: runs/tracer-1d
+  stats_every: 10

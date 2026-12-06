@@ -1,0 +1,79 @@
+/**
+ * @file simulation.hpp
+ * @brief A run assembled from a configuration: context, model, initial state, integrator and output.
+ */
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "gemina/core/config.hpp"
+#include "gemina/io/field_writer.hpp"
+#include "gemina/io/statistics.hpp"
+#include "gemina/system/system.hpp"
+#include "gemina/time/integrator.hpp"
+
+namespace gemina {
+
+/**
+ * @brief Everything gemina-run does, as a class that tests can drive directly.
+ *
+ * Top-level sections: `mesh`, `model`, `initial-conditions`, `timestepping`,
+ * `output`, `petsc`. Construction builds and validates every component (so
+ * `--validate` is construction without run()); run() advances the state and
+ * writes statistics, fields and provenance.
+ *
+ * `timestepping` keys: `method`, an optional block named after the method,
+ * `dt` or `cfl` (dt = cfl h / wavespeed), and `num_steps` or `final_time`
+ * (with `final_time`, dt is shortened so that the steps end on it).
+ *
+ * `output` keys: `directory` (empty or absent: nothing written), `stats_every`
+ * (default 1), `fields_every` (default 0: initial and final state only),
+ * `log_level`.
+ */
+class Simulation {
+public:
+    /// @brief Assemble a run. @throws ConfigError for any problem in @p config.
+    Simulation(MPI_Comm comm, const Config& config, std::string config_path = "");
+    ~Simulation();
+
+    /// @brief Run to the end and write all output. @throws Error if the state stops being finite.
+    void run();
+
+    /// @brief The model.
+    [[nodiscard]] const System& system() const noexcept { return *system_; }
+    /// @brief The current state.
+    [[nodiscard]] State& state() noexcept { return *state_; }
+    /// @brief The time step.
+    [[nodiscard]] Real dt() const noexcept { return dt_; }
+    /// @brief Number of steps run() takes.
+    [[nodiscard]] long num_steps() const noexcept { return num_steps_; }
+    /// @brief Model time.
+    [[nodiscard]] Real time() const noexcept { return t_; }
+    /// @brief Statistics rows written so far (kept in memory as well).
+    [[nodiscard]] const std::vector<StatsRow>& history() const noexcept { return history_; }
+    /// @brief The resolved configuration.
+    [[nodiscard]] const Config& config() const noexcept { return config_; }
+
+private:
+    StatsRow collect(long step) const;
+
+    MPI_Comm comm_;
+    Config config_;
+    std::string config_path_;
+    std::shared_ptr<const DecContext> ctx_;
+    std::unique_ptr<System> system_;
+    std::unique_ptr<InitialCondition> ic_;
+    std::unique_ptr<Integrator> integrator_;
+    std::unique_ptr<State> state_;
+    std::unique_ptr<State> exact_;
+    bool has_exact_ = false;
+    Real dt_ = 0, t_ = 0;
+    long num_steps_ = 0;
+    int stats_every_ = 1, fields_every_ = 0;
+    std::string directory_;
+    std::vector<StatsRow> history_;
+};
+
+} // namespace gemina

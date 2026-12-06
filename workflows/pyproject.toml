@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemina-workflows"
+version = "0.1.0"
+description = "Sweep generation, batch runs and result collection for gemina-run"
+requires-python = ">=3.9"
+dependencies = ["PyYAML>=5.4"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+gemina-generate-cfgs = "gemina_workflows.generate_cfgs:main"
+gemina-run-batch = "gemina_workflows.run_batch:main"
+gemina-collect = "gemina_workflows.collect:main"
+
+[tool.setuptools]
+packages = ["gemina_workflows"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
