@@ -54,7 +54,9 @@ public:
 
     /**
      * @brief Build the component registered as @p name.
+     * @param name Registered name (the value of the `type` key).
      * @param path Dotted config path of the `type` key, for the error message.
+     * @param args Arguments forwarded to the factory.
      * @throws ConfigError if @p name is unknown; the message lists the known names.
      */
     [[nodiscard]] std::unique_ptr<Base> create(const std::string& name, const std::string& path, Args... args) const

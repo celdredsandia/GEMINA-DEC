@@ -52,8 +52,8 @@ ctest --test-dir build --output-on-failure
 mpiexec -n 4 build/gemina-run configs/tracer-advection/tracer-2d.yaml --output-dir runs/tracer-2d
 ```
 
-See `docs/` (Sphinx, `sphinx-build -W docs docs/_build/html`) for installation, configuration,
-the integrators, output files and the workflow tools.
+See `docs/` (Sphinx, `sphinx-build -W docs docs/_build/html`, needs Doxygen) for installation, configuration,
+the integrators, output files, the workflow tools and the C++ and Python API reference.
 
 ## Layout
 
