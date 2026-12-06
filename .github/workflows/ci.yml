@@ -27,7 +27,6 @@ jobs:
     env:
       OMP_NUM_THREADS: "1"
       OMP_PROC_BIND: "false"
-      PKG_CONFIG_PATH: /opt/petsc/lib/pkgconfig
       Kokkos_DIR: /opt/petsc/lib/cmake/Kokkos
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +50,8 @@ jobs:
           curl -fsSL --retry 4 "$PETSC_TARBALL" | sudo tar -xz -C /
           cat /opt/petsc/declib-petsc-cache.txt
           echo "PETSC_CACHE_ID=$(sha256sum /opt/petsc/declib-petsc-cache.txt | cut -c1-16)" >> "$GITHUB_ENV"
+          # setup-python writes its own PKG_CONFIG_PATH to GITHUB_ENV, which overrides a job-level value.
+          echo "PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
 
       - name: Restore DecLib++
         id: declib-cache
