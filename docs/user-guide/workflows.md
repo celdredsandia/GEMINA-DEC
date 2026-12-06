@@ -45,3 +45,44 @@ wall time.
 
 `collect` writes one CSV row per run: name, variant, status, the run's
 overrides, wall time, ranks, and the last row of its `statistics.csv`.
+
+## Verification report
+
+`gemina_workflows.report` runs a suite of studies and writes Markdown pages
+(see {doc}`../verification/index`). A suite lists sections and studies. Each
+study names a sweep spec, its analysis, its text, and optional replacements
+of top-level spec keys per level (`variants` given as a list selects a subset
+of the spec's variants by name):
+
+```yaml
+sections:
+  - title: Maxwell
+    studies:
+      - name: maxwell-spatial
+        title: spatial convergence
+        sweep: maxwell-spatial.yaml
+        text: Markdown shown above the results.
+        levels: {full: {tied_parameter_sets: [...]}}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_D, error_B], min_order: 1.8}
+```
+
+Analyses:
+
+- `convergence`: one table per group of runs (grouped by every swept key
+  other than the resolution and by variant), with the values and the observed
+  order between successive resolutions, a log-log plot, and a check of the
+  last order against `min_order` (a number, or a map from a variant name or
+  `key=value` label to a number).
+- `self-convergence`: the same, with each run compared with the finest run of
+  its group (relative L2 difference of every form's final values), for
+  studies without an exact solution, such as temporal orders.
+- `table`: one row per run, with optional `max` limits per value (a number or
+  a map by label) and `figure: rho` for a grid of the final 2D field of a
+  compressible Euler run.
+
+Values: a statistics column of the final row (`error_D`), the largest
+relative drift of a column over the run (`drift:energy`), its largest
+relative decrease between rows (`decrease:entropy`), and L1 errors of
+compressible Euler fields against an exact Riemann solution (`riemann:rho`)
+or a smooth exact solution (`exact:rho`). Runs reuse completed results
+(`--skip-existing`), so a rerun only repeats new or failed runs.

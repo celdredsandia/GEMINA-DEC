@@ -1,0 +1,81 @@
+# Time integration
+
+The integrators act on the whole state vector, so they work for every model.
+[Time integration](../user-guide/time-integration.md) in the user guide
+lists their keys, orders and stability limits. This page explains what each
+family preserves.
+
+## Explicit Runge–Kutta methods
+
+The SSPRK methods (Shu–Osher form) are convex combinations of forward Euler
+steps. They keep any convex property of forward Euler, such as positivity or
+a maximum principle, under a reduced step. The Kinnmark–Gray methods are
+low-storage methods with maximal intervals on the imaginary axis, which suits
+the oscillatory spectra of Poisson systems. They have linear order 2 or 3 and
+nonlinear order 2. Every Runge–Kutta method conserves linear invariants
+(mass, $dB$, $dD$) exactly, because each stage is a linear combination of
+tendencies. Quadratic invariants such as the energy change by the truncation
+error.
+
+## Staggered methods for partitioned systems
+
+Maxwell's system is partitioned: $D_t = f_0(B)$, $B_t = f_1(D)$.
+**Störmer–Verlet** (the Yee leapfrog) applies half a kick to one group, a
+drift to the other, and a second half kick. It is symplectic and
+time-reversible, so the energy error stays bounded over long times. Every
+update of $B$ is $-\Delta t\,dE$ and every update of $D$ is
+$\Delta t\,d\mathsf H$, so $dB$ and $dD$ are conserved exactly.
+
+The higher-order staggered methods keep this structure:
+
+- **Symmetric compositions** (Yoshida, Suzuki, Kahan–Li) chain Störmer–Verlet
+  steps with tuned step fractions. They raise the order to 4, 6 or 8 and stay
+  symplectic.
+- **Partitioned RK splittings** (Blanes–Moan) are symplectic with optimized
+  error constants.
+- **Staggered Adams–Bashforth** of order 3 or 4 combines past tendencies of
+  the other group. It costs one evaluation per group per step, but it is not
+  symplectic.
+- **Modified-equation leapfrog** of order 4 corrects leapfrog with the third
+  time derivative from the equation. It works for linear systems only.
+
+All of them update each group by $\Delta t$ times a combination of
+tendencies of the other group, so $dB$ and $dD$ stay at round-off. The
+verification report measures each method's temporal order and invariants.
+
+## Energy-conserving collocation
+
+For a Poisson system $x_t = J(x)\nabla H(x)$, the average vector field
+method
+
+$$
+x^{n+1} = x^n + \Delta t\,J(\bar x)\int_0^1 \nabla H\big(x^n + \tau(x^{n+1} - x^n)\big)\,d\tau
+$$
+
+conserves $H$ exactly for any skew $J$ (with $J$ frozen at some
+$\bar x$). Write $\bar g$ for the integral. Then
+
+$$
+H(x^{n+1}) - H(x^n) = \int_0^1\langle\nabla H(x^n + \tau\delta), \delta\rangle\,d\tau
+ = \langle \bar g, \Delta t\,J\bar g\rangle = 0 .
+$$
+
+Cohen and Hairer's collocation family generalizes this to $s$ stages. It
+has order $2s$ with Gauss nodes and conserves the energy by the same
+argument applied to the stage polynomial. For a metriplectic system the
+metric part $M(x; \bar g)\bar\sigma$, frozen at the averaged energy
+gradient, annihilates $\bar g$, so the energy is still conserved exactly and
+the entropy is produced. The integrals are computed with Gauss–Legendre
+quadrature. For polynomial Hamiltonians, such as Maxwell's quadratic one,
+they are exact. For the rational kinetic energy of the fluids they converge
+quickly with the number of points. The stage equations are solved by
+matrix-free Newton–Krylov to a set tolerance, which sets the energy error
+in practice.
+
+## Splitting
+
+A model with forcings is advanced by Lie or Strang splitting over groups of
+terms, each with its own method and substeps. The bracket group can use the
+energy-conserving method, so its energy change is exact, while the forcing
+group changes the energy and entropy by its physics. Strang splitting is
+second order.

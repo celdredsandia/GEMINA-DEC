@@ -1,0 +1,5 @@
+run,status,drift:total_water,drift:mass_h
+"rk4, scheme=lie",completed,1.7560548181621704e-15,2.1343328497141673e-15
+"rk4, scheme=strang",completed,1.9755616704324415e-15,1.9208995647427507e-15
+"ssprk3, scheme=lie",completed,2.853589079513527e-15,4.055232414456918e-15
+"ssprk3, scheme=strang",completed,5.04865760221624e-15,4.482098984399751e-15

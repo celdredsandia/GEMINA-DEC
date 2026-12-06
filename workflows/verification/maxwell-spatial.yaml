@@ -1,0 +1,18 @@
+# Spatial convergence of Maxwell's equations on the Yee grid against exact solutions: an oblique
+# plane wave in a periodic box and a cavity mode between conducting walls, at fixed cfl.
+template: ../../configs/maxwell/plane-wave.yaml
+run_name_template: "{variant}__{timestepping.method}__n{mesh.cells.0}"
+variants:
+  plane-wave: {}
+  cavity:
+    mesh.periodic: false
+    initial-conditions: {name: cavity-mode, params: {modes: [1, 1, 1], polarization: [1, -2, 1]}}
+    timestepping.final_time: 1.0
+parameters:
+  timestepping.method: [stormer-verlet, leapfrog-me4]
+tied_parameter_sets:
+  - {mesh.cells: [8, 8, 8]}
+  - {mesh.cells: [16, 16, 16]}
+  - {mesh.cells: [32, 32, 32]}
+fixed:
+  output.stats_every: 1000

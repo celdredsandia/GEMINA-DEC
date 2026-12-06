@@ -82,6 +82,7 @@ void Config::expect_keys(const std::vector<std::string>& allowed) const
     if (is_null()) return;
     if (!node_.IsMap()) throw ConfigError(path_, "expected a map");
     for (const auto& key : keys()) {
+        if (node_[key].IsNull()) continue; // a null value counts as absent
         if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
             std::string list;
             for (const auto& a : allowed) list += (list.empty() ? "" : ", ") + a;

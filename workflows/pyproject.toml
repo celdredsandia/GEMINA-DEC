@@ -12,11 +12,13 @@ dependencies = ["PyYAML>=5.4"]
 [project.optional-dependencies]
 test = ["pytest>=7"]
 euler = ["numpy>=1.20", "h5py>=3"]
+report = ["numpy>=1.20", "h5py>=3", "matplotlib>=3.5"]
 
 [project.scripts]
 gemina-generate-cfgs = "gemina_workflows.generate_cfgs:main"
 gemina-run-batch = "gemina_workflows.run_batch:main"
 gemina-collect = "gemina_workflows.collect:main"
+gemina-report = "gemina_workflows.report:main"
 
 [tool.setuptools]
 packages = ["gemina_workflows"]
