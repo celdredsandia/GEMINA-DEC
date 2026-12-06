@@ -1,5 +1,7 @@
 """Run a sweep manifest, or a list of config files, through gemina-run.
 
+Usage::
+
     run_batch.py runs/tracer-weno-refinement/manifest.yaml --ranks 4
     run_batch.py configs/tracer-advection/*.yaml --backend local-parallel --jobs 2 --ranks 2
 

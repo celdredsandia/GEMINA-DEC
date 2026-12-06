@@ -39,3 +39,20 @@ axis per rank.
 CI also runs the job `riemann-reference`, which regenerates the 1D Riemann
 reference data with Julia and compares it with the committed files (see
 {doc}`../user-guide/reference-solutions`).
+
+## Documentation
+
+The `Docs` workflow (`.github/workflows/docs.yml`) builds this site on every
+pull request with warnings as errors and publishes it to GitHub Pages from
+`main`. The C++ API pages come from the Doxygen comments in `include/` (Doxygen
+XML, then Breathe and Exhale), and the Python API pages from the docstrings of
+`gemina_workflows`. Build it locally with
+
+```
+pip install -r docs/requirements.txt   # and Doxygen
+sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+`GEMINA_SKIP_DOXYGEN=1` reuses the XML of an earlier run. Doxygen's warnings go
+to `docs/_build/doxygen/warnings.log`; an undocumented parameter of a public
+header shows up there.

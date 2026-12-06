@@ -80,3 +80,6 @@ docs/_build/
 # Build trees
 /build*/
 *.egg-info/
+# Generated API pages (Exhale, autosummary)
+docs/api/cpp/
+docs/api/generated/
