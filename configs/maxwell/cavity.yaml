@@ -1,0 +1,25 @@
+# A standing wave in a box with perfectly conducting walls, with the
+# fourth-order modified-equation leapfrog. Exact solution: error_D, error_B.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false                    # walls on every face
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 1], polarization: [1, -2, 1]}
+
+timestepping:
+  method: leapfrog-me4
+  cfl: 0.5
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-cavity
+  stats_every: 10

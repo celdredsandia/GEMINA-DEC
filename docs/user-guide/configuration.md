@@ -37,4 +37,9 @@ Exit code 2 means a configuration error, 1 any other failure.
 | `step` | `low`, `high` (box corners), `inside` (1), `outside` (0) |
 
 Distances use the nearest periodic image on periodic axes. A 0-form takes
-the profile's vertex values; an n-form takes its cell integrals.
+the profile's vertex values; an n-form takes its cell integrals. The same
+profiles describe spatially varying coefficients, such as Maxwell's
+`epsilon` and `mu`.
+
+`plane-wave` and `cavity-mode` give the electromagnetic fields $E$ and $H$;
+see [Models](models.md).

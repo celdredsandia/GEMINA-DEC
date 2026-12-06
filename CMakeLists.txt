@@ -38,12 +38,19 @@ add_library(gemina
   src/time/tableaux.cpp
   src/time/butcher_rk.cpp
   src/time/integrator.cpp
+  src/time/collocation.cpp
+  src/time/staggered.cpp
+  src/time/energy_conserving.cpp
   src/models/prescribed_advection.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp
   src/system/components.cpp
   src/system/simulation.cpp
+  src/system/metriplectic.cpp
+  src/brackets/born_infeld.cpp
+  src/functionals/maxwell.cpp
+  src/ic/maxwell_fields.cpp
 )
 add_library(GEMINA::gemina ALIAS gemina)
 target_include_directories(gemina PUBLIC

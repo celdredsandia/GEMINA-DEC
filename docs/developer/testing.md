@@ -6,6 +6,7 @@
 |---|---|
 | `unit-np1`, `unit-np2`, `unit-np4` | the GoogleTest suite (`tests/gemina-tests`) on 1, 2 and 4 ranks |
 | `gemina-run-tracer-2d-npN`, `check-tracer-2d-npN` | the 2D tracer example through the driver, then `tools/check_stats.py` on its statistics (mass drift below 1e-13, final error below 0.08) |
+| `gemina-run-dielectric-cavity-npN`, `check-dielectric-cavity-npN` | the dielectric cavity (fourth-order energy-conserving method, walls, inhomogeneous medium) through the driver: energy drift below 1e-12, `max_divB` and `charge_drift` below 1e-13 |
 | `validate-*` | `gemina-run --validate` on every file in `configs/` |
 | `workflows-pytest` | the Python workflow tests, including a real refinement sweep through `gemina-run` and the checks of the Riemann reference data |
 
@@ -17,6 +18,7 @@ GoogleTest files:
 | `test_tableaux.cpp` | every tableau: explicitness, row sums, order conditions up to 4 (and that the next order fails), linear order of the stability polynomial, the imaginary-axis bound and its sharpness, SSPRK(10,4) against Ketcheson's Butcher form, Shu–Osher/Butcher consistency |
 | `test_integrators.cpp` | observed temporal order of every integrator on $y' = -y$ (linear order) and $y' = -y^3$ (nonlinear order) |
 | `test_scalar_fields.cpp` | profiles, periodic images, n-form discretization integrates exactly |
+| `test_maxwell.cpp` | Born–Infeld bracket skew and energy rate zero for random states (periodic, walls, inhomogeneous media); the Maxwell gradient exact; quadrature and collocation tables; staggered coefficients, stability limits; observed temporal order of every staggered and energy-conserving method against the exact semi-discrete plane-wave solution; $dB$ and the interior $dD$ at round-off for every method with walls and media; restart when the state changes between steps; energy drift at solver tolerance; second-order spatial convergence of the plane wave and the cavity; configuration errors |
 | `test_gate.cpp` | tracer mass conserved to round-off for every reconstruction, uniform and rotating flows, in 1, 2 and 3 dimensions; fifth-order WENO convergence; configuration mistakes are `ConfigError`s |
 
 Run one test with `./build/tests/gemina-tests --gtest_filter='Gate*'`, and

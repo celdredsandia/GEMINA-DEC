@@ -1,0 +1,24 @@
+# Oblique electromagnetic plane wave in a periodic box (vacuum), one period.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+  grid_mapping: straight-on-primal   # the Yee layout
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}
+
+timestepping:
+  method: stormer-verlet             # the Yee scheme; stable for cfl < 1/sqrt(3) in 3D
+  cfl: 0.5
+  final_time: 0.7071067811865476   # one period: 2 pi / (2 pi sqrt(2))
+
+output:
+  directory: runs/maxwell-plane-wave
+  stats_every: 10

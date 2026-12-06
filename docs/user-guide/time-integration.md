@@ -36,4 +36,113 @@ imaginary axis:
 recomputes them.
 
 With `cfl: C`, the step is $C\, h_{\min} / s$ where $s$ is the model's maximum
-wave speed (for advection, $\sum_a |u_a|$).
+wave speed (for advection, $\sum_a |u_a|$; for Maxwell, the largest light
+speed $1/\sqrt{\varepsilon\mu}$).
+
+## Staggered methods
+
+Models whose variables split into two groups, each driven only by the other
+($x_0' = f_0(x_1)$, $x_1' = f_1(x_0)$), can use staggered (Yee-type) methods.
+A *kick* advances group 0 with $f_0$ and a *drift* advances group 1 with
+$f_1$. For Maxwell group 0 is $B$ and group 1 is $D$. A metriplectic model
+has this structure when it has one Poisson bracket that declares two groups,
+no metric brackets, and a Hamiltonian separable between the groups; other
+models get a configuration error naming what is missing. Every method keeps
+the run's state synchronized (both groups at the same time). Methods that
+hold a half-step-offset group internally restart themselves if the time, the
+step or the state changes between steps.
+
+| Method | Block | Order | Evaluations per step | Stable for $\omega\,\Delta t <$ |
+|---|---|---|---|---|
+| `stormer-verlet` (alias `leapfrog`) | none | 2 | 2 | 2 |
+| `composition` | `table: yoshida4` | 4 | 6 | 1.574 |
+| | `table: suzuki4` | 4 | 10 | 2.721 |
+| | `table: blanes-moan-prk4` | 4 | 12 | 3.133 |
+| | `table: yoshida6` | 6 | 14 | 2.270 |
+| | `table: kahan-li6` | 6 | 18 | 2.533 |
+| | `table: blanes-moan-prk6` | 6 | 20 | 3.135 |
+| | `table: kahan-li8` | 8 | 30 | 3.394 |
+| `staggered-ab` | `order: 3` | 3 | 2 | 12/7 |
+| | `order: 4` | 4 | 2 | 4/3 |
+| `leapfrog-me4` | none | 4 | 6 | 5.69 (accuracy is lost well before) |
+
+$\omega$ is the largest frequency of the semi-discrete system; on the Yee
+grid with spacing $h$ and light speed $c$ in 3D it is $2c\sqrt 3/h$, so with
+`cfl` (relative to $c$) Störmer–Verlet is stable for `cfl` below
+$1/\sqrt 3$. The limits are those of the harmonic oscillator
+($|{\rm trace}| < 2$ of the one-step matrix; for `staggered-ab`, the roots of
+$(z-1)^2 + (\omega\Delta t)^2 z\beta(z)^2$). For a fair comparison divide the
+limit by the evaluations per step: Störmer–Verlet is the most efficient
+per evaluation, and among the fourth-order methods `yoshida4`,
+`blanes-moan-prk4` and `suzuki4` all give about 0.26 per evaluation.
+
+- **Störmer–Verlet**: half kick, drift, half kick. The last kick of a step and
+  the first of the next use the same $x_1$, so the tendency is reused and a
+  step costs one evaluation of each group.
+- **`composition`**: the symmetric compositions of Störmer–Verlet by Yoshida
+  (1990), Suzuki (1990) and Kahan and Li (1997, `s9odr6a` and `s15odr8`),
+  with adjacent kicks fused; and the partitioned Runge–Kutta splittings of
+  Blanes and Moan (2002). `base: energy-conserving` composes the
+  energy-conserving method below instead (with its options in an
+  `energy-conserving` sub-block); the Blanes–Moan tables are splittings, not
+  compositions, and need `base: stormer-verlet`.
+- **`staggered-ab`**: staggered Adams–Bashforth (Ghrist, Fornberg and
+  Driscoll 2000). $x_1$ lives at integer and $x_0$ at half-integer times,
+  each update uses the last 3 or 4 tendencies of the other group, and the
+  run's $x_0$ is extrapolated back to the integer time from the same history.
+  The history is started with half-steps of `yoshida6`, backward and forward
+  from the initial time. Not symplectic, so the energy error grows slowly.
+- **`leapfrog-me4`**: leapfrog with the third time derivatives taken from the
+  equation (modified equation / Lax–Wendroff),
+  $x_1^{n+1} = x_1^n + \Delta t\,(1 + \tfrac{\Delta t^2}{24} A_1 A_0)\,A_1 x_0^{n+1/2}$
+  and likewise for $x_0$. Linear systems only (state-independent bracket,
+  quadratic Hamiltonian).
+
+Measured orders on a discrete plane wave against the exact semi-discrete
+solution ($8^3$ cells, $t = 0.25$, $N$ and $2N$ steps): every method above
+gives its design order to within 0.03.
+
+## Energy-conserving methods
+
+`energy-conserving` is the collocation family of Cohen and Hairer (2011) for
+metriplectic models. With nodes $c_1, \dots, c_s$, Lagrange basis $l_j$,
+$b_j = \int_0^1 l_j$ and the stage polynomial
+$u(\tau) = x + \Delta t \sum_j \big(\int_0^\tau l_j\big) K_j$, the stages solve
+
+$$
+K_i = J(Y_i)\,g_i + M(Y_i; g_i)\,\sigma_i,\qquad
+Y_i = u(c_i),\qquad
+g_i = \frac{1}{b_i}\int_0^1 l_i(\tau)\,\nabla H(u(\tau))\,d\tau
+$$
+
+($\sigma_i$ likewise with $\nabla S$), and $x \leftarrow u(1)$. Because $J$
+is skew and the metric brackets annihilate $\nabla H$,
+$H(u(1)) = H(x)$ exactly whenever the integrals are exact, so the energy
+changes only by the nonlinear solver's tolerance. $s = 1$ with a Gauss node
+is the average vector field method.
+
+```yaml
+timestepping:
+  method: energy-conserving
+  energy-conserving:
+    stages: 2               # s (default 1)
+    nodes: gauss            # gauss (order 2s, s = 1..8) | lobatto (order 2s - 2, s = 2..5)
+    quadrature_points: auto # Gauss-Legendre points for the integrals; auto = ceil(p s / 2), exact for degree-p functionals
+    solver: newton          # newton (matrix-free Newton-Krylov, PETSc prefix ec_) | picard
+    rtol: 1.0e-12
+    atol: 1.0e-14
+    max_iterations: 50
+```
+
+`quadrature_points: auto` needs polynomial functionals (Maxwell's is
+quadratic); otherwise give a number. `newton` runs PETSc SNES with a
+finite-difference Jacobian action and unpreconditioned GMRES; any `-ec_snes_*`
+or `-ec_ksp_*` option changes it. `picard` iterates the stage equations; it
+contracts by about $\omega\Delta t/2$, so it needs smaller steps. The next
+step's initial guess extrapolates the previous stage polynomial. Statistics
+add `solver_iterations` and `solver_residual` of the last step.
+
+Measured on the discrete plane wave as above: Gauss $s = 1, 2, 3$ give
+orders 2.00, 4.00, 6.00; Lobatto $s = 2, 3$ give 2.00 and 4.00; `yoshida4`
+composed with $s = 1$ gives 3.98. On a cavity in an inhomogeneous medium the
+relative energy change stays below $10^{-12}$ over 100 steps at CFL 0.5.
