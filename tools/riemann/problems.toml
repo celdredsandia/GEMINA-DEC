@@ -1,0 +1,116 @@
+# One-dimensional Riemann problems for the compressible Euler equations of an ideal gas.
+#
+# generate_reference.jl solves each problem exactly and writes
+# workflows/gemina_workflows/data/riemann_1d/<name>.csv. Each problem gives the ratio of
+# specific heats `gamma`, the sampled `domain`, the initial discontinuity `x0`, the output
+# time `t`, and the left and right states (density rho, velocity u, pressure p). Every
+# wave of non-negligible strength stays inside `domain` up to time `t` (checked by the
+# workflow tests); in slow-shock, the rounded input data also launch left-moving waves
+# with relative jumps below 1e-5 that leave the domain.
+#
+# Sources:
+#   [Sod]   G. A. Sod, J. Comput. Phys. 27 (1978) 1-31.
+#   [Lax]   P. D. Lax, Comm. Pure Appl. Math. 7 (1954) 159-193.
+#   [Toro]  E. F. Toro, Riemann Solvers and Numerical Methods for Fluid Dynamics, 3rd ed.,
+#           Springer (2009): Table 4.1 (tests 1-5) and Table 6.2 (modified Sod, stationary contact).
+#   [Kamm]  J. R. Kamm et al., Enhanced verification test suite for physics simulation codes,
+#           Sandia report SAND2008-7813 (2008): LeBlanc and slow shock.
+
+[sod]
+description = "Sod shock tube [Sod]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.2
+left = { rho = 1.0, u = 0.0, p = 1.0 }
+right = { rho = 0.125, u = 0.0, p = 0.1 }
+
+[lax]
+description = "Lax shock tube [Lax]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.14
+left = { rho = 0.445, u = 0.698, p = 3.528 }
+right = { rho = 0.5, u = 0.0, p = 0.571 }
+
+[modified-sod]
+description = "Modified Sod with a sonic point in the left rarefaction [Toro, Table 6.2 test 1]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.3
+t = 0.2
+left = { rho = 1.0, u = 0.75, p = 1.0 }
+right = { rho = 0.125, u = 0.0, p = 0.1 }
+
+[toro-1]
+description = "Sod-type shock tube [Toro, Table 4.1 test 1]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.25
+left = { rho = 1.0, u = 0.0, p = 1.0 }
+right = { rho = 0.125, u = 0.0, p = 0.1 }
+
+[toro-2]
+description = "123 problem: two strong rarefactions and a near-vacuum star region [Toro, Table 4.1 test 2]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.15
+left = { rho = 1.0, u = -2.0, p = 0.4 }
+right = { rho = 1.0, u = 2.0, p = 0.4 }
+
+[toro-3]
+description = "Left half of the Woodward-Colella blast wave [Toro, Table 4.1 test 3]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.012
+left = { rho = 1.0, u = 0.0, p = 1000.0 }
+right = { rho = 1.0, u = 0.0, p = 0.01 }
+
+[toro-4]
+description = "Right half of the Woodward-Colella blast wave [Toro, Table 4.1 test 4]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.035
+left = { rho = 1.0, u = 0.0, p = 0.01 }
+right = { rho = 1.0, u = 0.0, p = 100.0 }
+
+[toro-5]
+description = "Collision of the shocks from tests 3 and 4 [Toro, Table 4.1 test 5]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.035
+left = { rho = 5.99924, u = 19.5975, p = 460.894 }
+right = { rho = 5.99242, u = -6.19633, p = 46.0950 }
+
+[leblanc]
+description = "LeBlanc shock tube: specific internal energies 0.1 and 1e-7 [Kamm]"
+gamma = 1.6666666666666667
+domain = [0.0, 9.0]
+x0 = 3.0
+t = 6.0
+left = { rho = 1.0, u = 0.0, p = 0.06666666666666667 }
+right = { rho = 0.001, u = 0.0, p = 6.666666666666667e-11 }
+
+[slow-shock]
+description = "Slowly moving shock [Kamm]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 2.0
+left = { rho = 3.857143, u = -0.810631, p = 10.33333 }
+right = { rho = 1.0, u = -3.44, p = 1.0 }
+
+[stationary-contact]
+description = "Stationary contact between a left rarefaction and a right shock [Toro, Table 6.2 test 5]"
+gamma = 1.4
+domain = [0.0, 1.0]
+x0 = 0.8
+t = 0.012
+left = { rho = 1.0, u = -19.59745, p = 1000.0 }
+right = { rho = 1.0, u = -19.59745, p = 0.01 }
