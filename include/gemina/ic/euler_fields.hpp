@@ -29,7 +29,7 @@ public:
     using TimeVector = std::function<void(std::span<const Real> x, Real t, std::span<Scalar> v)>;
 
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
-    bool scalar_at(const std::string& name, Real t, ScalarFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return exact_; }
 
