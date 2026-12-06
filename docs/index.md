@@ -6,9 +6,10 @@ metriplectic brackets, discretized with discrete exterior calculus on
 YAML: its variables, the brackets and functionals that define its dynamics,
 an initial condition, a time integrator and the outputs to write.
 
-The library currently provides the framework (configuration, registries,
-state, integrators, output and the `gemina-run` driver) with a tracer model
-advected by a prescribed velocity, and the Python tooling for parameter
+The library provides the framework (configuration, registries, state,
+integrators, output and the `gemina-run` driver), a tracer model advected by
+a prescribed velocity, Maxwell's equations on the Yee grid, thermal and moist
+shallow water in Lie–Poisson form, and the Python tooling for parameter
 sweeps and batch runs.
 
 ```{toctree}
@@ -29,6 +30,14 @@ user-guide/time-integration
 user-guide/output
 user-guide/workflows
 user-guide/reference-solutions
+```
+
+```{toctree}
+:maxdepth: 2
+:caption: API reference
+
+api/cpp
+api/python
 ```
 
 ```{toctree}
