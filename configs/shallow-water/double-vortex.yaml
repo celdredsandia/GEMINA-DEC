@@ -1,0 +1,29 @@
+# Two balanced vortices on an f-plane (DIMSWE's double vortex), dry thermal
+# shallow water in Lie-Poisson form.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal   # the C-grid layout: h, S, m on the primal cells
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      momentum_advection: adjoint-fiber
+      coriolis: 6.147e-5
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: double-vortex
+  params: {f: 6.147e-5}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 86400.0   # one day
+
+output:
+  directory: runs/double-vortex
+  stats_every: 20

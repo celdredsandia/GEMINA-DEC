@@ -58,8 +58,12 @@ int EnergyConserving::quadrature_points(int degree) const
 
 void EnergyConserving::check(const System& system, const std::string& path) const
 {
-    const auto* sys = dynamic_cast<const MetriplecticSystem*>(&system);
+    const auto target = metriplectic_target(system);
+    const auto* sys = target.system;
     if (!sys) throw ConfigError(path, "energy-conserving needs a metriplectic model (brackets and a Hamiltonian)");
+    if (!target.brackets_only)
+        throw ConfigError(path, "energy-conserving advances only the brackets ('model'); the model has forcings, so "
+                                "use a split integrator with the forcings in their own group");
     if (opt_.quadrature_points == 0 && sys->functional_degree() < 0)
         throw ConfigError(path, "the Hamiltonian or entropy is not a polynomial, so quadrature_points cannot be "
                                 "chosen automatically; give an integer");
@@ -260,7 +264,7 @@ void EnergyConserving::solve_newton()
 
 void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
 {
-    const auto* sys = dynamic_cast<const MetriplecticSystem*>(&system);
+    const auto* sys = metriplectic_target(system).system;
     if (!sys) throw Error("energy-conserving needs a metriplectic model");
     setup(*sys, x);
     x_ = &x;

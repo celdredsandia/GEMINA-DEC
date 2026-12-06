@@ -2,9 +2,9 @@
 
 ## Framework
 
-- [ ] Forcings (outside the brackets) in `MetriplecticSystem`
 - [ ] Blanes–Moan RKN splittings (they need the second group's tendency to be linear in the first)
-- [ ] Energy-conserving methods: an assembled frozen-bracket Jacobian and a preconditioner for Newton,
+- [ ] Energy-conserving methods: an assembled frozen-bracket Jacobian (the Lie–Poisson bracket's frozen
+      blocks are assembled matrices already) and a preconditioner for Newton,
       and composition coefficients chosen for the energy-conserving base
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] `gemina-run --print-schema` generated from the registries
@@ -17,7 +17,12 @@
 - [ ] Born–Infeld (nonlinear) electrodynamics Hamiltonian for the `born-infeld` bracket
 - [ ] Maxwell in 1D and 2D (TE and TM reductions)
 - [ ] Maxwell boundary conditions beyond conducting walls (absorbing or transmissive)
-- [ ] Lie–Poisson thermal and moist shallow water
+- [ ] Lie–Poisson bracket on bounded grids (walls and open boundaries); DecLib++'s adjoint fiber is
+      periodic-only for now
+- [ ] Shallow water gravity-wave initial condition, and a convergence study of the shallow water
+      models (in CI)
+- [ ] Rotating 3D Lie–Poisson models (the bracket takes `coriolis: [2 Omega]` in 3D, but no 3D
+      Hamiltonian uses it yet)
 - [ ] Compressible Euler and the viscous regularization, with open boundaries
 - [ ] MHD
 - [ ] Curl-form (CF) versions, once DecLib++ provides the PV and KE wedge products

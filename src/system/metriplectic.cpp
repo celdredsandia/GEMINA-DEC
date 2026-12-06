@@ -10,7 +10,16 @@ namespace gemina {
 MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, const Config& model)
     : ctx_(std::move(ctx)), vars_(ctx_)
 {
-    model.expect_keys({"type", "poisson_brackets", "metric_brackets", "hamiltonian", "entropy"});
+    model.expect_keys({"type", "poisson_brackets", "metric_brackets", "hamiltonian", "entropy", "variables", "forcings"});
+
+    auto add_variable = [this](const StateVariable& v, const std::string& path) {
+        if (vars_.contains(v.name)) {
+            if (!(vars_[vars_.index(v.name)].type == v.type))
+                throw ConfigError(path, "variable '" + v.name + "' is declared with two different form types");
+            return;
+        }
+        vars_.add(v, path);
+    };
 
     const Config pb = model.child("poisson_brackets");
     if (!pb.is_sequence() || pb.size() == 0) throw ConfigError(pb.path(), "expected a non-empty list of brackets");
@@ -18,14 +27,7 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
         const Config b = pb.at(i);
         poisson_.push_back(PoissonBracketRegistry::instance().create(b.get<std::string>("type"), b.child("type").path(),
                                                                      ctx_, b));
-        for (const auto& v : poisson_.back()->variables()) {
-            if (vars_.contains(v.name)) {
-                if (!(vars_[vars_.index(v.name)].type == v.type))
-                    throw ConfigError(b.path(), "variable '" + v.name + "' is declared with two different form types");
-                continue;
-            }
-            vars_.add(v, b.path());
-        }
+        for (const auto& v : poisson_.back()->variables()) add_variable(v, b.path());
     }
     const Config mb = model.child_or_empty("metric_brackets");
     if (!mb.is_null()) {
@@ -39,23 +41,68 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
 
     const Config hc = model.child("hamiltonian");
     H_ = HamiltonianRegistry::instance().create(hc.get<std::string>("type"), hc.child("type").path(), ctx_, hc);
-    for (const auto& name : H_->required_variables())
-        if (!vars_.contains(name))
-            throw ConfigError(hc.path(), "the Hamiltonian reads '" + name + "', which none of the brackets provides");
+    for (const auto& v : H_->variables()) add_variable(v, hc.path());
 
     const Config sc = model.child_or_empty("entropy");
     if (!sc.is_null()) {
         S_ = EntropyRegistry::instance().create(sc.get<std::string>("type"), sc.child("type").path(), ctx_, sc);
+        for (const auto& v : S_->variables()) add_variable(v, sc.path());
+    }
+
+    // Passive tracers from model.variables.tracers.
+    const Config vc = model.child_or_empty("variables");
+    vc.expect_keys({"tracers"});
+    const Config tracers = vc.child_or_empty("tracers");
+    if (!tracers.is_null()) {
+        if (!tracers.is_sequence()) throw ConfigError(tracers.path(), "expected a list of tracers");
+        const int n = ctx_->dim();
+        for (std::size_t i = 0; i < tracers.size(); ++i) {
+            const Config t = tracers.at(i);
+            t.expect_keys({"name", "degree", "orientation"});
+            StateVariable v;
+            v.name = t.get<std::string>("name");
+            v.type.degree = t.get<int>("degree", n);
+            v.type.orientation = t.has("orientation") ? parse_orientation(t.child("orientation"))
+                                                      : (v.type.degree == n ? declib::Orientation::Twisted
+                                                                            : declib::Orientation::Straight);
+            v.role = Role::Inactive;
+            if (vars_.contains(v.name)) throw ConfigError(t.child("name").path(), "variable '" + v.name + "' already exists");
+            vars_.add(v, t.path());
+        }
+    }
+
+    for (const auto& name : H_->required_variables())
+        if (!vars_.contains(name))
+            throw ConfigError(hc.path(), "the Hamiltonian reads '" + name + "', which no bracket or functional provides");
+    if (S_)
         for (const auto& name : S_->required_variables())
             if (!vars_.contains(name))
-                throw ConfigError(sc.path(), "the entropy reads '" + name + "', which no bracket provides");
+                throw ConfigError(sc.path(), "the entropy reads '" + name + "', which no bracket or functional provides");
+
+    const Config fc = model.child_or_empty("forcings");
+    if (!fc.is_null()) {
+        if (!fc.is_sequence()) throw ConfigError(fc.path(), "expected a list of forcings");
+        for (std::size_t i = 0; i < fc.size(); ++i) {
+            const Config f = fc.at(i);
+            forcings_.push_back(ForcingRegistry::instance().create(f.get<std::string>("type"), f.child("type").path(),
+                                                                   ctx_, f));
+            for (const auto& name : forcings_.back()->required_variables())
+                if (!vars_.contains(name))
+                    throw ConfigError(f.path(), "the forcing reads '" + name + "', which the model does not have");
+            for (std::size_t j = 0; j + 1 < forcings_.size(); ++j)
+                if (forcings_[j]->name() == forcings_.back()->name())
+                    throw ConfigError(f.path(), "forcing '" + forcings_.back()->name() + "' is listed twice");
+        }
     }
+    term_names_.push_back("model");
+    for (const auto& f : forcings_) term_names_.push_back(f->name());
     if (!metric_.empty() && !S_) throw ConfigError(model.path(), "metric brackets need an entropy");
 
     for (auto& b : poisson_) b->bind(vars_);
     for (auto& b : metric_) b->bind(vars_);
     H_->bind(vars_);
     if (S_) S_->bind(vars_);
+    for (auto& f : forcings_) f->bind(vars_, *H_);
     (void)vars_.state_space();
     for (std::size_t i = 0; i < vars_.size(); ++i)
         pairings_.push_back(declib::TopologicalPairing::create(vars_.space(vars_[i].name)));
@@ -101,22 +148,51 @@ bool MetriplecticSystem::exact_state(const InitialCondition& ic, Real t, State& 
     return true;
 }
 
-void MetriplecticSystem::rhs(Real, const State& x, State& xdot) const
+void MetriplecticSystem::rhs(Real t, const State& x, State& xdot) const { rhs_terms(t, x, xdot, all_terms()); }
+
+std::vector<bool> MetriplecticSystem::all_terms() const { return std::vector<bool>(term_names_.size(), true); }
+
+std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string>& names, const std::string& path) const
 {
-    H_->gradient(x, *scratch_dH_);
-    xdot.fill(0);
-    for (const auto& b : poisson_) b->apply(x, *scratch_dH_, xdot);
-    if (!metric_.empty()) {
-        S_->gradient(x, *scratch_dS_);
-        for (const auto& b : metric_) b->apply(x, *scratch_dH_, *scratch_dS_, xdot);
+    std::vector<bool> on(term_names_.size(), false);
+    for (const auto& name : names) {
+        const auto it = std::find(term_names_.begin(), term_names_.end(), name);
+        if (it == term_names_.end()) {
+            std::string known;
+            for (const auto& t : term_names_) known += (known.empty() ? "" : ", ") + t;
+            throw ConfigError(path, "unknown term '" + name + "' (the model has " + known + ")");
+        }
+        on[static_cast<std::size_t>(it - term_names_.begin())] = true;
     }
+    return on;
+}
+
+void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const
+{
+    xdot.fill(0);
+    if (terms.at(0)) {
+        H_->gradient(x, *scratch_dH_);
+        for (const auto& b : poisson_) {
+            b->prepare(x, *scratch_dH_);
+            b->apply(x, *scratch_dH_, xdot);
+        }
+        if (!metric_.empty()) {
+            S_->gradient(x, *scratch_dS_);
+            for (const auto& b : metric_) b->apply(x, *scratch_dH_, *scratch_dS_, xdot);
+        }
+    }
+    for (std::size_t i = 0; i < forcings_.size(); ++i)
+        if (terms.at(i + 1)) forcings_[i]->apply(t, x, xdot);
     H_->constrain(xdot, all_);
 }
 
 void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const
 {
     xdot.fill(0);
-    for (const auto& b : poisson_) b->apply(Y, g, xdot);
+    for (const auto& b : poisson_) {
+        b->prepare(Y, g);
+        b->apply(Y, g, xdot);
+    }
     if (!metric_.empty()) {
         if (!sigma) throw Error("rhs_frozen: metric brackets need the entropy gradient");
         for (const auto& b : metric_) b->apply(Y, g, *sigma, xdot);
@@ -157,15 +233,20 @@ Real MetriplecticSystem::poisson_bilinear(const State& x, const Gradient& a, con
     H_->constrain(pa, all_);
     H_->constrain(pb, all_);
     State jb = vars_.make_state();
-    for (const auto& br : poisson_) br->apply(x, pb, jb);
+    H_->gradient(x, *scratch_dH_);
+    for (const auto& br : poisson_) {
+        br->prepare(x, *scratch_dH_);
+        br->apply(x, pb, jb);
+    }
     H_->constrain(jb, all_);
     return pair(jb, pa);
 }
 
 void MetriplecticSystem::group_tendency(std::size_t g, const State& x, State& xdot) const
 {
-    if (!partitioned_) throw Error("group_tendency: " + obstacle_);
+    if (!brackets_partitioned()) throw Error("group_tendency: " + obstacle_);
     H_->partial_gradient(x, groups_.at(1 - g), *scratch_dH_);
+    poisson_[0]->prepare(x, *scratch_dH_);
     poisson_[0]->apply_group(g, x, *scratch_dH_, xdot);
     H_->constrain(xdot, groups_.at(g));
 }
@@ -180,6 +261,33 @@ void MetriplecticSystem::statistics(Real, const State& x, StatsRow& row) const
     if (S_) S_->statistics(x, row);
     for (const auto& b : poisson_) b->statistics(x, row);
     for (const auto& b : metric_) b->statistics(x, row);
+    for (const auto& f : forcings_) f->statistics(x, row);
+}
+
+TermSubsystem::TermSubsystem(const MetriplecticSystem& system, std::vector<bool> terms)
+    : sys_(system), terms_(std::move(terms))
+{
+}
+
+bool TermSubsystem::brackets_only() const noexcept
+{
+    if (terms_.empty() || !terms_[0]) return false;
+    for (std::size_t i = 1; i < terms_.size(); ++i)
+        if (terms_[i]) return false;
+    return true;
+}
+
+std::string TermSubsystem::partition_obstacle() const
+{
+    if (!brackets_only()) return "staggered methods advance only the 'model' term";
+    return sys_.brackets_partitioned() ? "" : sys_.partition_obstacle();
+}
+
+MetriplecticTarget metriplectic_target(const System& system)
+{
+    if (const auto* m = dynamic_cast<const MetriplecticSystem*>(&system)) return {m, !m->has_forcings()};
+    if (const auto* v = dynamic_cast<const TermSubsystem*>(&system)) return {&v->base(), v->brackets_only()};
+    return {};
 }
 
 } // namespace gemina

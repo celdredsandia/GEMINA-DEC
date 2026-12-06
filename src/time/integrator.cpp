@@ -2,6 +2,7 @@
 
 #include "gemina/time/butcher_rk.hpp"
 #include "gemina/time/energy_conserving.hpp"
+#include "gemina/time/split.hpp"
 #include "gemina/time/staggered.hpp"
 
 namespace gemina {
@@ -32,6 +33,7 @@ void register_builtin_integrators()
         "Kinnmark-Gray family; block keys stages (3..5) and order (linear order 2 or 3)");
     register_staggered_integrators();
     register_energy_conserving_integrators();
+    register_split_integrator();
 }
 
 } // namespace gemina

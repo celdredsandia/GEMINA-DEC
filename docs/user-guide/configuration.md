@@ -7,7 +7,7 @@ example `timestepping.cfl: must be positive`).
 | Section | Contents |
 |---|---|
 | `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
-| `model` | `type` and that model's own keys (see [Models](models.md)) |
+| `model` | `type` and that model's own keys (see [Models](models.md)); metriplectic models also take `variables` (passive tracers) and `forcings` |
 | `initial-conditions` | `name` and `params` |
 | `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, and exactly one of `num_steps` and `final_time` |
 | `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `log_level` |
@@ -42,4 +42,5 @@ profiles describe spatially varying coefficients, such as Maxwell's
 `epsilon` and `mu`.
 
 `plane-wave` and `cavity-mode` give the electromagnetic fields $E$ and $H$;
-see [Models](models.md).
+`double-vortex`, `density-wave` and `shallow-water-gaussian` give the
+shallow water fields; see [Models](models.md).

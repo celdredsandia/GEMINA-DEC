@@ -9,15 +9,25 @@
 | system | `include/gemina/system/` | the `System` interface ($x_t = f(t, x)$), the component registrations, and `Simulation` (the run loop) |
 | models | `include/gemina/models/` | concrete systems that are not assembled from brackets |
 | system (metriplectic) | `include/gemina/system/{bracket,functional,metriplectic}.hpp` | `PoissonBracket`, `MetricBracket`, `Hamiltonian`, `Entropy` and their registries; `MetriplecticSystem`, which assembles a model from them and exposes the partitioned structure (`PartitionedSystem`) that staggered integrators use |
-| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`) |
-| functionals | `include/gemina/functionals/` | concrete Hamiltonians and entropies (`maxwell`) |
+| system (forcings) | `include/gemina/system/forcing.hpp` | `Forcing`: physics outside the brackets, added to the tendency as a term of its own; `MetriplecticSystem::rhs_terms` evaluates any subset of the terms, and `TermSubsystem` is a view of one subset that split integrators advance |
+| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`) |
+| functionals | `include/gemina/functionals/` | concrete Hamiltonians and entropies (`maxwell`, `thermal-shallow-water`) |
+| forcings | `include/gemina/forcings/` | concrete forcings (`three-way-physics`) |
 | time | `include/gemina/time/` | tableaux, `ButcherRK`, the staggered integrators, the energy-conserving collocation methods, quadrature and collocation polynomials, the `Integrator` interface and registry |
 | io | `include/gemina/io/` | statistics CSV, field output, run metadata |
 
 The state is a DecLib++ `MultiForm`, so integrators work on whole-state
 PETSc vectors while models address each variable as a `Form`. Staggered
 integrators are the exception: they update the variables of one group at a
-time, through the group indices that `PartitionedSystem` reports. Components
+time, through the group indices that `PartitionedSystem` reports.
+
+Brackets that depend on the state, such as `lie-poisson`, freeze their
+linearizations in `PoissonBracket::prepare(x, frozen)` before every
+`apply`, from the state and the frozen gradient rather than from the
+argument, so $\langle a, J b\rangle = -\langle b, J a\rangle$ holds exactly
+for any pair of gradients. A Hamiltonian may declare the variables it owns
+(`Functional::variables()`, such as $h$ and $S$), and the system adds them
+after those of the brackets. Components
 register explicitly in `register_builtin_components()` (no static
 initializers), and each registry entry carries a one-line description that
 `gemina-run --list-components` prints.

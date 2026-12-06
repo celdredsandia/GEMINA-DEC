@@ -41,6 +41,7 @@ add_library(gemina
   src/time/collocation.cpp
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
+  src/time/split.cpp
   src/models/prescribed_advection.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
@@ -49,7 +50,11 @@ add_library(gemina
   src/system/simulation.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
+  src/brackets/lie_poisson.cpp
   src/functionals/maxwell.cpp
+  src/functionals/shallow_water.cpp
+  src/forcings/three_way_physics.cpp
+  src/ic/shallow_water_fields.cpp
   src/ic/maxwell_fields.cpp
 )
 add_library(GEMINA::gemina ALIAS gemina)

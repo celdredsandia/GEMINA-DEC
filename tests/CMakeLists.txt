@@ -12,6 +12,7 @@ add_executable(gemina-tests
   test_scalar_fields.cpp
   test_gate.cpp
   test_maxwell.cpp
+  test_shallow_water.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -82,5 +83,38 @@ foreach(np IN ITEMS 1 2 4)
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
                      --conserved energy --rtol 1e-12 --max max_divB=1e-13 --max charge_drift=1e-13)
     set_tests_properties(check-dielectric-cavity-np${np} PROPERTIES FIXTURES_REQUIRED dielectric-np${np} LABELS "driver")
+  endif()
+endforeach()
+
+# Shallow water through the driver: the double vortex conserves energy with the
+# energy-conserving integrator, and the moist double vortex conserves mass and
+# total water to round-off through the split integrator.
+foreach(np IN ITEMS 1 2 4)
+  set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/double-vortex-ec-np${np})
+  add_test(NAME gemina-run-double-vortex-ec-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/shallow-water/double-vortex-ec.yaml
+                   --set timestepping.final_time=null --set timestepping.num_steps=6 --set output.stats_every=1 --output-dir ${_dir})
+  set_tests_properties(gemina-run-double-vortex-ec-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP double-vortex-ec-np${np})
+  set(_mdir ${CMAKE_CURRENT_BINARY_DIR}/runs/double-vortex-moist-np${np})
+  add_test(NAME gemina-run-double-vortex-moist-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/shallow-water/double-vortex-moist.yaml
+                   --set mesh.cells=[32,32] --set timestepping.final_time=null --set timestepping.num_steps=20 --set output.stats_every=5
+                   --output-dir ${_mdir})
+  set_tests_properties(gemina-run-double-vortex-moist-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP double-vortex-moist-np${np})
+  if(Python3_FOUND)
+    add_test(NAME check-double-vortex-ec-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
+                     --conserved energy --conserved mass_h --conserved mass_S --rtol 1e-13)
+    set_tests_properties(check-double-vortex-ec-np${np} PROPERTIES FIXTURES_REQUIRED double-vortex-ec-np${np}
+                         LABELS "driver")
+    add_test(NAME check-double-vortex-moist-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_mdir}/statistics.csv
+                     --conserved total_water --conserved mass_h --rtol 1e-13)
+    set_tests_properties(check-double-vortex-moist-np${np} PROPERTIES FIXTURES_REQUIRED double-vortex-moist-np${np}
+                         LABELS "driver")
   endif()
 endforeach()

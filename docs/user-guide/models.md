@@ -127,3 +127,135 @@ Both converge at second order. Examples: `configs/maxwell/plane-wave.yaml`
 (Störmer–Verlet), `cavity.yaml` (`leapfrog-me4`) and
 `dielectric-cavity.yaml` (fourth-order energy-conserving in an inhomogeneous
 medium).
+
+## Thermal shallow water (Lie–Poisson)
+
+The `lie-poisson` bracket with the `thermal-shallow-water` Hamiltonian
+(1D or 2D, periodic):
+
+$$
+H = \int \frac{|m|^2}{2h} + \frac{hS}{2} + S\,b,\qquad
+u = \frac{m}{h},\quad
+B_h = -\frac{|u|^2}{2} + \frac{S}{2},\quad
+B_S = \frac h2 + b,
+$$
+
+with the momentum density $m$, the depth $h$, the entropy density
+$S = h s$ ($s$ the buoyancy) and the topography $b$. Under
+`grid_mapping: twisted-on-primal`, $h$, $S$ and $m$ are twisted $n$-forms on
+the primal cells ($m$ with straight cotangent fibers), and $u$, $B_h$, $B_S$
+are point values at the cell centres. For a gradient $(w, B_a)$ the bracket
+gives
+
+$$
+m_t = -\big(K_m w - K_m^\dagger w\big) + \sum_a T_a^\dagger B_a - \rho f\times w,\qquad
+a_t = -T_a w,
+$$
+
+where $T_a w = d\,i_w a + i_w\,d a$ is the Lie derivative of the advected
+form $a$ in the direction $w$, $K_m w = d\,i_w m$ (fiber by fiber), and
+$^\dagger$ is DecLib++'s pairing adjoint. Every linearization freezes its
+upwind sides and WENO weights at the current state and $u$, so every block
+appears with its exact negative adjoint: the bracket is skew for every
+reconstruction, energy is conserved by the spatial discretization exactly,
+and the diamond terms $T_a^\dagger B_a$ cancel the transport in the energy
+budget to round-off. Every scalar form of the model other than $m$ is
+advected: $h$, $S$, the water densities of the moist model, and passive
+tracers from `model.variables.tracers`. Densities conserve mass to round-off.
+
+```yaml
+mesh: {dim: 2, cells: [64, 64], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}      # default upwind; same keys as prescribed-advection
+      per_variable: {S: {reconstruction: weno5}}  # optional: a scheme per variable (m included)
+      momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
+      coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
+      density: h                                # the density in the Coriolis force (default h, else rho)
+  hamiltonian:
+    type: thermal-shallow-water                 # or moist-thermal-shallow-water
+    topography: 0.0                             # a number or a scalar profile
+  variables:
+    tracers: [{name: q}]                        # optional passive densities
+```
+
+Momentum advection:
+
+- `adjoint-fiber` (default): $L_w m \approx K_m w - K_m^\dagger w$. In the
+  continuum $K_m^\dagger = -(\nabla w)^T m$, so this replaces the fiber term
+  of the covector Lie derivative by the adjoint of the transport. It is
+  DecLib++'s `LieFiber::Adjoint`, and the test suite checks that the bracket
+  reproduces it to round-off.
+- `velocity-gradient`: $K w = K_m w + (\nabla w)^T m$ with DecLib++'s
+  `VelocityGradient`, applied as $\tfrac12(K - K^\dagger)$, which is skew
+  too.
+
+On smooth fields the two differ by a second-order amount (the measured
+ratio of their difference from $16^2$ to $32^2$ cells is 4.25).
+
+`moist-thermal-shallow-water` adds the passive densities `Qv`, `Qc` and `Qr`
+(vapour, cloud and rain water, $Q = h q$). The `three-way-physics` forcing
+exchanges water between them and heats $S$, cell by cell (DIMSWE's
+ThreeWayPhysics):
+
+$$
+\begin{aligned}
+q_{sat} &= \frac{q_0 H_0}{h + b}\, e^{20(1 - s/g)}, \qquad
+\gamma_v = \Big(1 + \frac{20\, q_{sat}\, \beta_2}{g}\Big)^{-1},\qquad \beta_2 = gL,\\
+D_{qv} &= \max\Big(0, \frac{\gamma_v (q_v - q_{sat})}{\tau}\Big),\qquad
+D_{qc} = \min\Big(\frac{q_c}{\tau}, \max\Big(0, \frac{\gamma_v (q_{sat} - q_v)}{\tau}\Big)\Big),\\
+D_{qr} &= \min\Big(\max\Big(0, \frac{\gamma_r (q_c - q_{precip})}{\tau}\Big), \max\Big(0, \frac{q_c}{\tau} - D_{qc}\Big)\Big),\\
+(Q_v)_t &= h(D_{qc} - D_{qv}),\quad (Q_c)_t = h(D_{qv} - D_{qc} - D_{qr}),\quad (Q_r)_t = h D_{qr},\quad S_t = \beta_2 (Q_v)_t .
+\end{aligned}
+$$
+
+The water tendencies cancel cell by cell, so total water is conserved to
+round-off.
+
+```yaml
+model:
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - type: three-way-physics
+      tau: 400.0          # required: relaxation time (DIMSWE uses the time step)
+      gamma_r: 1.0e-3     # rain conversion rate
+      qprecip: 1.0e-4     # precipitation threshold
+      L: 10.0             # latent heat scaling, beta2 = g L
+      g: 9.80616
+      q0: 0.002
+      H0: 750.0
+```
+
+Forcings sit outside the brackets, so a model with forcings is advanced with
+the `split` integrator (see [Time integration](time-integration.md)), with
+the brackets in one group and each forcing in another.
+
+Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr`) and the
+velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
+
+- `double-vortex` (2D): two balanced vortices (DIMSWE's double vortex, on any
+  box): `f` (6.147e-5, must match `coriolis`), `g`, `H0` (750), `dh` (75),
+  `ox`, `oy` (0.1), `sigma` (3/40 of $L_x$), `c` (0.05), `a` (1/3), and for
+  the moist model `zeta` (0: saturated; negative supersaturates) and `q0`.
+- `density-wave` (2D): $h = 1 + \frac{f}{4\pi g}\sin(4\pi y/L_y)$,
+  $u = (0, \sin(2\pi x/L_x))$, $S = g h$: `f` (5), `g` (5).
+- `shallow-water-gaussian` (1D or 2D): a fluid at rest with a Gaussian bump
+  in depth and buoyancy: `g`, `H0`, `dh`, `sigma`, `c`, `a`.
+
+Each also takes `tracers`, a map from extra field names to scalar profiles.
+
+Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
+`mass_<a>` for every advected density, and `total_water` with the moist
+physics.
+
+The bracket is skew but not partitioned, so the staggered methods do not
+apply. With the energy-conserving integrator, energy is conserved to the
+quadrature error of the rational kinetic energy: the double vortex
+(`configs/shallow-water/double-vortex-ec.yaml`, 6 quadrature points)
+changes its energy by $8\times10^{-16}$ in one day; in the test suite
+($16^2$ cells, four steps of 1800 s) SSPRK3 changes it by $1.7\times10^{-6}$
+and the energy-conserving method by $8\times10^{-16}$. Examples:
+`configs/shallow-water/double-vortex.yaml`, `double-vortex-ec.yaml`,
+`double-vortex-moist.yaml` (split), `density-wave.yaml`
+(`velocity-gradient`, WENO5) and `gaussian-1d.yaml`.

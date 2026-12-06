@@ -1,0 +1,439 @@
+// The Lie-Poisson bracket and the (moist) thermal shallow water equations.
+// CTest runs this file on 1, 2 and 4 ranks.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <petscvec.h>
+
+#include "declib/declib.hpp"
+#include "gemina/brackets/lie_poisson.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/models/prescribed_advection.hpp"
+#include "gemina/core/config.hpp"
+#include "gemina/system/components.hpp"
+#include "gemina/system/metriplectic.hpp"
+#include "gemina/system/simulation.hpp"
+
+using namespace gemina;
+
+namespace {
+
+const char* kDoubleVortex = R"(
+mesh: {dim: 2, cells: [16, 16], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}, coriolis: 6.147e-5}]
+  hamiltonian: {type: thermal-shallow-water}
+initial-conditions: {name: double-vortex, params: {f: 6.147e-5}}
+timestepping: {method: ssprk3, cfl: 0.4, num_steps: 2}
+)";
+
+const MetriplecticSystem& metriplectic(const Simulation& sim) { return dynamic_cast<const MetriplecticSystem&>(sim.system()); }
+
+class ShallowWater : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+namespace {
+
+const char* kUnitBox = R"(
+mesh: {dim: 2, cells: [16, 16], lengths: [1.0, 1.0], periodic: true, grid_mapping: twisted-on-primal}
+model:
+  poisson_brackets: [{type: lie-poisson, coriolis: 5.0}]
+  hamiltonian: {type: thermal-shallow-water}
+initial-conditions: {name: density-wave}
+timestepping: {method: ssprk3, cfl: 0.4, num_steps: 2}
+)";
+
+const char* kMoist = R"(
+mesh: {dim: 2, cells: [16, 16], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 6.147e-5}]
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings: [{type: three-way-physics, tau: 400.0}]
+initial-conditions: {name: double-vortex, params: {f: 6.147e-5, zeta: -0.02}}
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: ssprk3, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 400.0
+  num_steps: 6
+)";
+
+void randomize(declib::MultiForm& f, unsigned seed)
+{
+    PetscRandom r;
+    PetscRandomCreate(PETSC_COMM_WORLD, &r);
+    PetscRandomSetSeed(r, seed);
+    PetscRandomSeed(r);
+    PetscRandomSetInterval(r, -1.0, 1.0);
+    VecSetRandom(f.global_vec(), r);
+    PetscRandomDestroy(&r);
+}
+
+/// A random state with positive densities: m in [-1, 1], every density in [1, 3] per cell.
+State random_state(const MetriplecticSystem& sys, unsigned seed)
+{
+    const auto& vars = sys.variables();
+    State x = vars.make_state();
+    randomize(x, seed);
+    for (std::size_t i = 0; i < vars.size(); ++i)
+        if (vars[i].name != "m") VecShift(x[i].global_vec(), 2.0);
+    return x;
+}
+
+Real pairing(const declib::Form& a, const declib::Form& b)
+{
+    return PetscRealPart((*declib::TopologicalPairing::create(a.space_ptr()))(a, b));
+}
+
+std::string sci(Real v)
+{
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "%.3e", v);
+    return buf;
+}
+
+const LiePoissonBracket& lie_poisson(const MetriplecticSystem& sys)
+{
+    return dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().at(0));
+}
+
+/// The bracket blocks of every transport scheme and momentum option.
+std::vector<std::string> bracket_variants()
+{
+    std::vector<std::string> v;
+    for (const char* rec : {"centered", "upwind", "weno3", "weno5"})
+        for (const char* adv : {"adjoint-fiber", "velocity-gradient"})
+            v.push_back(std::string("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: ") + rec +
+                        "}, momentum_advection: " + adv + "}]");
+    return v;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------- the bracket
+
+TEST_F(ShallowWater, BracketIsSkewAndConservesEnergyForEveryScheme)
+{
+    for (const auto& brackets : bracket_variants()) {
+        for (bool moist : {false, true}) {
+            Config c = Config::load_string(kUnitBox);
+            c.set("model.poisson_brackets", brackets);
+            if (moist) {
+                c.set("model.hamiltonian.type", "moist-thermal-shallow-water");
+                c.set("model.variables", "{tracers: [{name: q}]}");
+                c.set("initial-conditions",
+                      "{name: density-wave, params: {tracers: {Qv: {shape: constant, value: 1}, Qc: {shape: constant, "
+                      "value: 0}, Qr: {shape: constant, value: 0}, q: {shape: gaussian}}}}");
+            }
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x = random_state(sys, 3);
+            Gradient a = vars.make_gradient(), b = vars.make_gradient();
+            randomize(a, 1);
+            randomize(b, 2);
+            const Real ab = sys.poisson_bilinear(x, a, b), ba = sys.poisson_bilinear(x, b, a);
+            const Real aa = sys.poisson_bilinear(x, a, a);
+            const Real scale = std::abs(ab) + 1;
+            EXPECT_LT(std::abs(ab + ba), 1e-12 * scale) << brackets << " moist " << moist;
+            EXPECT_LT(std::abs(aa), 1e-12 * scale) << brackets << " moist " << moist;
+            State xdot = vars.make_state();
+            Gradient g = vars.make_gradient();
+            sys.rhs(0, x, xdot);
+            sys.energy_gradient(x, g);
+            EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1)) << brackets;
+        }
+    }
+}
+
+TEST_F(ShallowWater, DiamondTermsArePairingAdjointsOfTheTransport)
+{
+    for (const auto& brackets : bracket_variants()) {
+        Config c = Config::load_string(kUnitBox);
+        c.set("model.poisson_brackets", brackets);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const auto& br = lie_poisson(sys);
+        const State x = random_state(sys, 7);
+        Gradient g = vars.make_gradient();
+        sys.energy_gradient(x, g);
+        br.prepare(x, g);
+        Gradient X = vars.make_gradient(), B = vars.make_gradient();
+        randomize(X, 8);
+        randomize(B, 9);
+        for (const char* name : {"h", "S"}) {
+            const std::size_t i = vars.index(name);
+            declib::Form t = vars.space(name)->zeros(), d = vars.space("m")->zeros();
+            br.transport(i, X[0], t);
+            br.diamond(i, B[i], d);
+            const Real lhs = pairing(d, X[0]), rhs = pairing(t, B[i]);
+            EXPECT_LT(std::abs(lhs - rhs), 1e-12 * (std::abs(lhs) + 1)) << brackets << " " << name;
+        }
+    }
+}
+
+TEST_F(ShallowWater, AdjointFiberMatchesDecLibLieDerivative)
+{
+    for (const char* rec : {"centered", "upwind", "weno3"}) {
+        Config c = Config::load_string(kUnitBox);
+        c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec + "}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const auto& br = lie_poisson(sys);
+        const State x = random_state(sys, 11);
+        Gradient g = vars.make_gradient();
+        sys.energy_gradient(x, g);
+        br.prepare(x, g);
+        // Only the momentum block: zero B_h and B_S.
+        Gradient w = g.copy();
+        w[vars.index("h")].fill(0);
+        w[vars.index("S")].fill(0);
+        State xdot = vars.make_state();
+        br.apply(x, w, xdot);
+        Config t = Config::load_string(std::string("{reconstruction: ") + rec + "}");
+        auto L = declib::LieDerivative::create(g[0], vars.space("m"), make_transport_scheme(t),
+                                               declib::LieOptions{.fiber = declib::LieFiber::Adjoint});
+        declib::Form ref = vars.space("m")->zeros();
+        L->apply(x[0], ref);
+        ref.scale(-1);
+        const Real nref = ref.norm2();
+        ref.axpy(-1, xdot[0]);
+        EXPECT_LT(ref.norm2(), 1e-12 * nref) << rec;
+    }
+}
+
+TEST_F(ShallowWater, MomentumOptionsAgreeOnSmoothFields)
+{
+    // Both options approximate L_u m: their difference shrinks with the mesh.
+    std::vector<Real> diff;
+    for (int n : {16, 32}) {
+        Real d[2];
+        std::vector<declib::Form> out;
+        for (const char* adv : {"adjoint-fiber", "velocity-gradient"}) {
+            Config c = Config::load_string(kUnitBox);
+            c.set("mesh.cells", "[" + std::to_string(n) + ", " + std::to_string(n) + "]");
+            c.set("model.poisson_brackets",
+                  std::string("[{type: lie-poisson, transport: {reconstruction: centered}, momentum_advection: ") + adv + "}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            State xdot = sys.variables().make_state();
+            sys.rhs(0, sim.state(), xdot);
+            out.push_back(xdot[0].copy());
+        }
+        d[0] = out[0].norm2();
+        VecAXPY(out[0].global_vec(), -1, out[1].global_vec()); // different simulations: different space objects
+        d[1] = out[0].norm2();
+        diff.push_back(d[1] / d[0]);
+    }
+    RecordProperty("ratio", std::to_string(diff[0] / diff[1]));
+    EXPECT_LT(diff[1], 0.4 * diff[0]) << diff[0] << " " << diff[1];
+}
+
+// ---------------------------------------------------------------- the Hamiltonian
+
+TEST_F(ShallowWater, GradientPassesTheTaylorTest)
+{
+    for (bool topography : {false, true}) {
+        Config c = Config::load_string(kUnitBox);
+        if (topography) c.set("model.hamiltonian.topography", "{shape: gaussian, amplitude: 0.1}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const State x = random_state(sys, 21);
+        State v = sys.variables().make_state();
+        randomize(v, 22);
+        Gradient g = sys.variables().make_gradient();
+        sys.energy_gradient(x, g);
+        const Real H = sys.energy(x), dH = sys.pair(v, g);
+        std::vector<Real> r;
+        for (Real e : {1e-2, 5e-3, 2.5e-3}) {
+            State xe = x.copy();
+            xe.axpy(e, v);
+            r.push_back(std::abs(sys.energy(xe) - H - e * dH));
+        }
+        EXPECT_NEAR(std::log2(r[0] / r[1]), 2.0, 0.05) << "topography " << topography;
+        EXPECT_NEAR(std::log2(r[1] / r[2]), 2.0, 0.05) << "topography " << topography;
+    }
+}
+
+TEST_F(ShallowWater, MomentumIsDiscretizedFromDepthAndVelocity)
+{
+    // Density wave: h u has x component 0 and y component h sin(2 pi x).
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kUnitBox));
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    Gradient g = vars.make_gradient();
+    sys.energy_gradient(sim.state(), g);
+    declib::Form u = vars.dual_space("m")->from_function([](std::span<const Real> p, std::span<Scalar> v) {
+        v[0] = 0;
+        v[1] = std::sin(2 * M_PI * p[0]);
+    });
+    const Real nu = u.norm2();
+    u.axpy(-1, g[0]);
+    EXPECT_LT(u.norm2(), 0.01 * nu); // u = m / h is second order at the cell centers
+}
+
+// ---------------------------------------------------------------- runs
+
+TEST_F(ShallowWater, MassIsConservedToRoundOff)
+{
+    for (const char* rec : {"upwind", "weno5"}) {
+        Config c = Config::load_string(kDoubleVortex);
+        c.set("model.poisson_brackets", std::string("[{type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: ") +
+                                            rec + "}}]");
+        c.set("timestepping.num_steps", "5");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        const auto& first = sim.history().front();
+        const auto& last = sim.history().back();
+        for (const char* k : {"mass_h", "mass_S"})
+            EXPECT_LT(std::abs(last.get(k) - first.get(k)), 1e-13 * std::abs(first.get(k))) << rec << " " << k;
+    }
+}
+
+TEST_F(ShallowWater, RunsInOneDimension)
+{
+    Config c = Config::load_string(R"(
+mesh: {dim: 1, cells: [64], lengths: [1.0], periodic: true, grid_mapping: twisted-on-primal}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: weno3}}]
+  hamiltonian: {type: thermal-shallow-water}
+initial-conditions: {name: shallow-water-gaussian}
+timestepping: {method: ssprk3, cfl: 0.4, num_steps: 10}
+)");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    const auto& first = sim.history().front();
+    const auto& last = sim.history().back();
+    EXPECT_LT(std::abs(last.get("mass_h") - first.get("mass_h")), 1e-13 * first.get("mass_h"));
+    EXPECT_LT(std::abs(last.get("energy_change")), 1e-4);
+    EXPECT_GT(last.get("kinetic_energy"), 0); // the bump has started to spread
+}
+
+TEST_F(ShallowWater, DoubleVortexConservesEnergyWithTheEnergyConservingIntegrator)
+{
+    Config c = Config::load_string(kDoubleVortex);
+    c.set("model.poisson_brackets", "[{type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: upwind}}]");
+    c.set("timestepping", "{method: energy-conserving, energy-conserving: {quadrature_points: 6, rtol: 1e-13, atol: 1e-30},"
+                          " dt: 1800.0, num_steps: 4}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    const auto& last = sim.history().back();
+    // The kinetic energy is rational, so energy is conserved to the quadrature error (and the solver tolerance).
+    RecordProperty("ec_energy_change", sci(last.get("energy_change")));
+    EXPECT_LT(std::abs(last.get("energy_change")), 1e-11) << last.get("energy_change");
+    // An explicit method at the same step drifts by far more.
+    Config r = Config::load_string(kDoubleVortex);
+    r.set("model.poisson_brackets", "[{type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: upwind}}]");
+    r.set("timestepping", "{method: ssprk3, dt: 1800.0, num_steps: 4}");
+    Simulation rk(PETSC_COMM_WORLD, r);
+    rk.run();
+    RecordProperty("rk_energy_change", sci(rk.history().back().get("energy_change")));
+    EXPECT_GT(std::abs(rk.history().back().get("energy_change")), 100 * std::abs(last.get("energy_change")));
+}
+
+// ---------------------------------------------------------------- moist physics and split integrators
+
+TEST_F(ShallowWater, MoistPhysicsConservesWaterAndMass)
+{
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kMoist));
+    sim.run();
+    const auto& first = sim.history().front();
+    const auto& last = sim.history().back();
+    for (const char* k : {"total_water", "mass_h"})
+        EXPECT_LT(std::abs(last.get(k) - first.get(k)), 1e-13 * std::abs(first.get(k))) << k;
+    // Supersaturated air (zeta < 0) condenses: cloud water appears. S changes by beta2 = g L times the vapour.
+    EXPECT_GT(last.get("mass_Qc") + last.get("mass_Qr"), 0);
+    const Real beta2 = 9.80616 * 10;
+    const Real s0 = first.get("mass_S") - beta2 * first.get("mass_Qv");
+    const Real s1 = last.get("mass_S") - beta2 * last.get("mass_Qv");
+    EXPECT_NE(last.get("mass_S"), first.get("mass_S"));
+    EXPECT_LT(std::abs(s1 - s0), 1e-13 * std::abs(first.get("mass_S")));
+}
+
+TEST_F(ShallowWater, ForcingAloneConservesTotalWater)
+{
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kMoist));
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    State x = sim.state().copy();
+    // Supersaturate and add cloud water above the precipitation threshold so every branch is active.
+    VecScale(x[vars.index("Qv")].global_vec(), 1.5);
+    VecAXPY(x[vars.index("Qc")].global_vec(), 0.01, x[vars.index("h")].global_vec());
+    State xdot = vars.make_state();
+    std::vector<bool> only_physics(sys.term_names().size(), false);
+    only_physics[1] = true;
+    sys.rhs_terms(0, x, xdot, only_physics);
+    PetscScalar sv, sc, sr, sh, ss;
+    VecSum(xdot[vars.index("Qv")].global_vec(), &sv);
+    VecSum(xdot[vars.index("Qc")].global_vec(), &sc);
+    VecSum(xdot[vars.index("Qr")].global_vec(), &sr);
+    VecSum(xdot[vars.index("h")].global_vec(), &sh);
+    VecSum(xdot[vars.index("S")].global_vec(), &ss);
+    const Real scale = std::abs(PetscRealPart(sv)) + std::abs(PetscRealPart(sr));
+    EXPECT_GT(scale, 0);
+    EXPECT_LT(std::abs(PetscRealPart(sv + sc + sr)), 1e-12 * scale);
+    EXPECT_GT(PetscRealPart(sr), 0); // rain forms
+    EXPECT_EQ(PetscRealPart(sh), 0); // depth and momentum are untouched
+    // S_t = beta2 Qv_t cell by cell (beta2 = g L).
+    VecAXPY(xdot[vars.index("S")].global_vec(), -9.80616 * 10, xdot[vars.index("Qv")].global_vec());
+    PetscReal res, nS;
+    VecNorm(xdot[vars.index("S")].global_vec(), NORM_INFINITY, &res);
+    VecNorm(xdot[vars.index("Qv")].global_vec(), NORM_INFINITY, &nS);
+    EXPECT_LT(res, 1e-12 * 98.0616 * nS);
+    EXPECT_NE(PetscRealPart(ss), 0);
+}
+
+TEST_F(ShallowWater, SplitConfigurationErrorsNameTheKey)
+{
+    auto fails = [](const std::string& key, const std::string& value, const std::string& expect) {
+        Config c = Config::load_string(kMoist);
+        c.set(key, value);
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            ADD_FAILURE() << "no error for " << key << " = " << value;
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(expect), std::string::npos) << e.what();
+        }
+    };
+    fails("timestepping.split.groups", "[{terms: [model], method: ssprk3}]", "three-way-physics");
+    fails("timestepping.split.groups", "[{terms: [model, rain], method: ssprk3}]", "rain");
+    fails("timestepping.split.groups",
+          "[{terms: [model, three-way-physics], method: ssprk3}, {terms: [three-way-physics], method: euler}]",
+          "three-way-physics");
+    fails("timestepping.split.scheme", "yoshida", "timestepping.split.scheme");
+    fails("timestepping.method", "energy-conserving", "split");
+    fails("model.forcings", "[{type: three-way-physics}]", "model.forcings[0].tau");
+}
+
+TEST_F(ShallowWater, StrangSplittingIsSecondOrder)
+{
+    // Physics off the precipitation kinks: a short window of smooth condensation.
+    auto final_qv = [](Real dt, int steps) {
+        Config c = Config::load_string(kMoist);
+        c.set("timestepping.split.scheme", "strang");
+        c.set("timestepping.split.groups",
+              "[{terms: [model], method: rk4}, {terms: [three-way-physics], method: rk4}]");
+        c.set("model.forcings", "[{type: three-way-physics, tau: 4000.0}]");
+        c.set("timestepping.dt", std::to_string(dt));
+        c.set("timestepping.num_steps", std::to_string(steps));
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        return sim.state().copy();
+    };
+    const State a = final_qv(400, 2), b = final_qv(200, 4), ref = final_qv(50, 16);
+    State ea = a.copy(), eb = b.copy();
+    VecAXPY(ea.global_vec(), -1, ref.global_vec()); // different simulations: different space objects
+    VecAXPY(eb.global_vec(), -1, ref.global_vec());
+    const Real rate = std::log2(ea.norm2() / eb.norm2());
+    RecordProperty("rate", std::to_string(rate));
+    EXPECT_GT(rate, 1.8) << rate;
+}

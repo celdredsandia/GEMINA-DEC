@@ -1,0 +1,28 @@
+# A balanced density wave on the unit square (DIMSWE's density wave).
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [1.0, 1.0]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno5}
+      momentum_advection: velocity-gradient
+      coriolis: 5.0
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: density-wave
+  params: {f: 5.0, g: 5.0}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 1.0
+
+output:
+  directory: runs/density-wave
+  stats_every: 20

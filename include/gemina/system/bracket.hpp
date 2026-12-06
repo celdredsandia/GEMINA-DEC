@@ -38,7 +38,18 @@ public:
     /// @brief Look up variable indices and build operators once the variable set is complete.
     virtual void bind(const VariableSet& vars) = 0;
 
-    /// @brief @p xdot += J(x) @p a.
+    /**
+     * @brief Freeze the state-dependent parts of J at (@p x, @p frozen).
+     *
+     * Upwind sides and WENO weights inside the bracket are taken from the
+     * state and from the gradient @p frozen (dH, or an averaged gradient in
+     * the energy-conserving methods), never from the argument of apply(), so
+     * that <a, J b> = -<b, J a> holds exactly for any a and b. The system
+     * calls it before apply(). The default does nothing.
+     */
+    virtual void prepare(const State& x, const Gradient& frozen) const { (void)x, (void)frozen; }
+
+    /// @brief @p xdot += J(x) @p a, with the parts frozen by the last prepare().
     virtual void apply(const State& x, const Gradient& a, State& xdot) const = 0;
 
     /// @brief True when J does not depend on the state.

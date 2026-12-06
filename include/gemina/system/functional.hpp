@@ -28,6 +28,12 @@ public:
     /// @brief Names of the state variables the functional reads.
     [[nodiscard]] virtual std::vector<std::string> required_variables() const = 0;
 
+    /**
+     * @brief Variables the functional introduces (a Hamiltonian's active
+     *        quantities, such as h and S for shallow water). Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<StateVariable> variables() const { return {}; }
+
     /// @brief Look up variable indices and build operators once the variable set is complete.
     virtual void bind(const VariableSet& vars) = 0;
 

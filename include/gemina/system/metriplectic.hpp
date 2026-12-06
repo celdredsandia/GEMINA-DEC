@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gemina/system/bracket.hpp"
+#include "gemina/system/forcing.hpp"
 #include "gemina/system/functional.hpp"
 #include "gemina/system/system.hpp"
 
@@ -42,11 +43,18 @@ public:
  * - `poisson_brackets`: list of bracket blocks, each with its `type`,
  * - `metric_brackets`: list of metric bracket blocks (optional),
  * - `hamiltonian`: block with its `type`,
- * - `entropy`: block with its `type` (required with metric brackets).
+ * - `entropy`: block with its `type` (required with metric brackets),
+ * - `variables`: `{tracers: [{name, degree, orientation}, ...]}`, passive tracers,
+ * - `forcings`: list of forcing blocks, each with its `type`.
  *
- * The brackets declare their variables, the Hamiltonian checks that the
- * variables it reads exist, and every component then binds to the
+ * The brackets declare their momentum or field variables, the Hamiltonian
+ * and the entropy their active quantities, `variables.tracers` the passive
+ * ones; every component then checks the variables it reads and binds to the
  * assembled VariableSet.
+ *
+ * The right-hand side is a sum of terms: `model` (the brackets) and one per
+ * forcing, named by its type. rhs_terms() evaluates a subset, which is what
+ * split integrators advance separately.
  */
 class MetriplecticSystem final : public System, public PartitionedSystem {
 public:
@@ -59,6 +67,17 @@ public:
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
+
+    /// @brief Overwrite @p xdot with the selected terms (index 0 = `model`, then the forcings in order).
+    void rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const;
+    /// @brief Term names: `model`, then the forcings' types.
+    [[nodiscard]] const std::vector<std::string>& term_names() const noexcept { return term_names_; }
+    /// @brief Every term switched on.
+    [[nodiscard]] std::vector<bool> all_terms() const;
+    /// @brief The terms named in @p names. @throws ConfigError (naming @p path) for an unknown name.
+    [[nodiscard]] std::vector<bool> select_terms(const std::vector<std::string>& names, const std::string& path) const;
+    /// @brief True when the model has forcings.
+    [[nodiscard]] bool has_forcings() const noexcept { return !forcings_.empty(); }
 
     /// @brief xdot = sum_i J_i(Y) g + sum_j M_j(Y; g) sigma, the bracket part with frozen gradients.
     void rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const;
@@ -77,6 +96,8 @@ public:
     [[nodiscard]] int functional_degree() const;
     /// @brief The Hamiltonian.
     [[nodiscard]] const Hamiltonian& hamiltonian() const noexcept { return *H_; }
+    /// @brief The Poisson brackets, in the order of `model.poisson_brackets`.
+    [[nodiscard]] const std::vector<std::unique_ptr<PoissonBracket>>& poisson_brackets() const noexcept { return poisson_; }
 
     /// @brief <a, P J(x) P b> summed over the Poisson brackets, P the Hamiltonian's constraint (for tests).
     [[nodiscard]] Real poisson_bilinear(const State& x, const Gradient& a, const Gradient& b) const;
@@ -84,11 +105,18 @@ public:
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
     // PartitionedSystem
-    [[nodiscard]] bool is_partitioned() const override { return partitioned_; }
+    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && forcings_.empty(); }
+    /// @brief True when the bracket part alone is partitioned (forcings aside).
+    [[nodiscard]] bool brackets_partitioned() const noexcept { return partitioned_; }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return groups_.at(g); }
     void group_tendency(std::size_t g, const State& x, State& xdot) const override;
     [[nodiscard]] bool is_linear() const override { return linear_; }
-    [[nodiscard]] std::string partition_obstacle() const override { return obstacle_; }
+    [[nodiscard]] std::string partition_obstacle() const override
+    {
+        if (partitioned_ && !forcings_.empty())
+            return "the model has forcings, which staggered methods do not advance; use a split integrator";
+        return obstacle_;
+    }
 
 private:
     std::shared_ptr<const DecContext> ctx_;
@@ -97,6 +125,8 @@ private:
     std::vector<std::unique_ptr<MetricBracket>> metric_;
     std::unique_ptr<Hamiltonian> H_;
     std::unique_ptr<Entropy> S_;
+    std::vector<std::unique_ptr<Forcing>> forcings_;
+    std::vector<std::string> term_names_;
     std::vector<std::shared_ptr<const declib::TopologicalPairing>> pairings_;
     std::unique_ptr<Gradient> scratch_dH_, scratch_dS_;
     std::vector<std::vector<std::size_t>> groups_;
@@ -106,5 +136,52 @@ private:
     mutable Real H0_ = 0;
     mutable bool have_H0_ = false;
 };
+
+/**
+ * @brief A MetriplecticSystem restricted to some of its terms, for split integrators.
+ *
+ * rhs() evaluates the selected terms only; everything else forwards to the
+ * full system. It is partitioned when only `model` is selected and the
+ * brackets are.
+ */
+class TermSubsystem final : public System, public PartitionedSystem {
+public:
+    /// @brief The terms @p terms of @p system (held by reference).
+    TermSubsystem(const MetriplecticSystem& system, std::vector<bool> terms);
+
+    [[nodiscard]] const VariableSet& variables() const override { return sys_.variables(); }
+    void initialize(const InitialCondition& ic, State& x) const override { sys_.initialize(ic, x); }
+    bool exact_state(const InitialCondition& ic, Real t, State& x) const override { return sys_.exact_state(ic, t, x); }
+    void rhs(Real t, const State& x, State& xdot) const override { sys_.rhs_terms(t, x, xdot, terms_); }
+    [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override { return sys_.max_wavespeed(t, x); }
+    void statistics(Real t, const State& x, StatsRow& row) const override { sys_.statistics(t, x, row); }
+
+    /// @brief The full system.
+    [[nodiscard]] const MetriplecticSystem& base() const noexcept { return sys_; }
+    /// @brief True when only the `model` term is selected.
+    [[nodiscard]] bool brackets_only() const noexcept;
+
+    [[nodiscard]] bool is_partitioned() const override { return brackets_only() && sys_.brackets_partitioned(); }
+    [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return sys_.group(g); }
+    void group_tendency(std::size_t g, const State& x, State& xdot) const override { sys_.group_tendency(g, x, xdot); }
+    [[nodiscard]] bool is_linear() const override { return sys_.is_linear(); }
+    [[nodiscard]] std::string partition_obstacle() const override;
+
+private:
+    const MetriplecticSystem& sys_;
+    std::vector<bool> terms_;
+};
+
+/**
+ * @brief The metriplectic system behind @p system (itself or a TermSubsystem's
+ *        base), or null, and whether only its brackets are being advanced.
+ */
+struct MetriplecticTarget {
+    const MetriplecticSystem* system = nullptr;
+    bool brackets_only = false;
+};
+
+/// @brief See MetriplecticTarget.
+[[nodiscard]] MetriplecticTarget metriplectic_target(const System& system);
 
 } // namespace gemina
