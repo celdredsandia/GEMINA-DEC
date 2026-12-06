@@ -23,6 +23,12 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   Blanes–Moan splittings to order 8, staggered Adams–Bashforth 3 and 4, modified-equation leapfrog
 - Cohen–Hairer energy-conserving collocation methods (order 2s with s Gauss nodes; Newton–Krylov
   or Picard), which conserve energy to the solver tolerance
+- Thermal and moist shallow water in Lie–Poisson form (`lie-poisson` bracket, `thermal-shallow-water`
+  and `moist-thermal-shallow-water` Hamiltonians): skew for every reconstruction, both the adjoint-fiber
+  and velocity-gradient momentum advection, Coriolis, topography, passive tracers; double-vortex,
+  density-wave and Gaussian initial conditions
+- Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a
+  Lie/Strang `split` integrator with a method and substeps per group of terms
 - Output: statistics CSV, HDF5/XDMF fields, resolved config and run provenance
 - Python workflows: sweep generation with validation, local batch runs, result collection
 
@@ -47,7 +53,7 @@ the integrators, output files and the workflow tools.
 
 | Path | Contents |
 |---|---|
-| `include/gemina/`, `src/` | the library: `core`, `discrete`, `variables`, `ic`, `system`, `models`, `time`, `io` |
+| `include/gemina/`, `src/` | the library: `core`, `discrete`, `variables`, `ic`, `system`, `models`, `brackets`, `functionals`, `forcings`, `time`, `io` |
 | `apps/gemina_run.cpp` | the driver |
 | `configs/` | example configs |
 | `tests/` | GoogleTest suite and CTest driver checks, on 1, 2 and 4 ranks |

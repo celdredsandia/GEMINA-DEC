@@ -3,10 +3,15 @@
 #include <sstream>
 
 #include "gemina/brackets/born_infeld.hpp"
+#include "gemina/brackets/lie_poisson.hpp"
+#include "gemina/forcings/three_way_physics.hpp"
+#include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/ic/maxwell_fields.hpp"
+#include "gemina/ic/shallow_water_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
+#include "gemina/system/forcing.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/system.hpp"
 #include "gemina/time/integrator.hpp"
@@ -60,6 +65,48 @@ void register_builtin_components()
             return std::make_unique<CavityMode>(std::move(ctx), params);
         },
         "standing wave in a 3D box with perfectly conducting walls (exact solution)");
+    PoissonBracketRegistry::instance().add(
+        "lie-poisson",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<LiePoissonBracket>(std::move(ctx), b);
+        },
+        "momentum density m with every advected scalar form, optional Coriolis force (skew for every reconstruction)");
+    HamiltonianRegistry::instance().add(
+        "thermal-shallow-water",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<ThermalShallowWaterHamiltonian>(std::move(ctx), b, false);
+        },
+        "|m|^2/(2h) + hS/2 + S b in h and S (1D or 2D, with lie-poisson)");
+    HamiltonianRegistry::instance().add(
+        "moist-thermal-shallow-water",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<ThermalShallowWaterHamiltonian>(std::move(ctx), b, true);
+        },
+        "thermal-shallow-water plus passive water densities Qv, Qc, Qr");
+    ForcingRegistry::instance().add(
+        "three-way-physics",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<ThreeWayPhysics>(std::move(ctx), b);
+        },
+        "condensation, evaporation and rain between Qv, Qc, Qr with latent heating of S (conserves total water)");
+    InitialConditionRegistry::instance().add(
+        "double-vortex",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<DoubleVortex>(std::move(ctx), params);
+        },
+        "two balanced vortices in a doubly periodic box, with moist fields (2D shallow water)");
+    InitialConditionRegistry::instance().add(
+        "density-wave",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<DensityWave>(std::move(ctx), params);
+        },
+        "balanced density wave in a doubly periodic box (2D shallow water)");
+    InitialConditionRegistry::instance().add(
+        "shallow-water-gaussian",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<ShallowWaterGaussian>(std::move(ctx), params);
+        },
+        "fluid at rest with a Gaussian bump in depth and buoyancy (1D or 2D shallow water)");
     register_builtin_integrators();
 }
 
@@ -73,6 +120,7 @@ std::string describe_components()
     section("model.type", SystemRegistry::instance().entries());
     section("model.poisson_brackets[].type", PoissonBracketRegistry::instance().entries());
     section("model.hamiltonian.type", HamiltonianRegistry::instance().entries());
+    section("model.forcings[].type", ForcingRegistry::instance().entries());
     section("initial-conditions.name", InitialConditionRegistry::instance().entries());
     section("timestepping.method", IntegratorRegistry::instance().entries());
     out << "scalar profile shapes:\n";

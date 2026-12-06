@@ -1,0 +1,25 @@
+# A Gaussian bump in depth and buoyancy spreading in 1D (DIMSWE's gaussian).
+mesh:
+  dim: 1
+  cells: [256]
+  lengths: [1.0]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno5}
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: shallow-water-gaussian
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 0.002
+
+output:
+  directory: runs/gaussian-1d
+  stats_every: 20

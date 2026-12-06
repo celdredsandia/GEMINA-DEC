@@ -1,0 +1,81 @@
+/**
+ * @file shallow_water.hpp
+ * @brief The energy of the thermal shallow water equations, dry and moist.
+ */
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "gemina/system/functional.hpp"
+
+namespace gemina {
+
+/**
+ * @brief `thermal-shallow-water` and `moist-thermal-shallow-water`: the
+ *        energy of the thermal shallow water equations in Lie-Poisson form,
+ *
+ *     H = integral |m|^2 / (2 h) + h S / 2 + S b,
+ *
+ * with the momentum density m (from the `lie-poisson` bracket), the fluid
+ * depth h, the entropy density S = h s (s the buoyancy, g times the
+ * relative potential temperature) and the bottom topography b. Its gradient
+ * is
+ *
+ *     u = m / h,   B_h = -|u|^2 / 2 + S / 2,   B_S = h / 2 + b,
+ *
+ * point values at the cell centers (straight 0-forms, the dual of the
+ * twisted n-forms h, S and m).
+ *
+ * h and S are twisted scalar n-forms (cell integrals). The moist version
+ * adds the passive water densities `Qv` (vapour), `Qc` (cloud) and `Qr`
+ * (rain), which the energy does not read; the `three-way-physics` forcing
+ * exchanges water and entropy between them.
+ *
+ * YAML: `topography` (default 0), a number or a scalar profile block (see
+ * make_scalar_field()).
+ *
+ * Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr` when
+ * moist) and the velocity vector field `u`; the Hamiltonian discretizes
+ * m = h u as cell integrals.
+ *
+ * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`.
+ */
+class ThermalShallowWaterHamiltonian final : public Hamiltonian {
+public:
+    /// @brief Build from the `hamiltonian` block. @throws ConfigError on a 3D mesh or bad keys.
+    ThermalShallowWaterHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block, bool moist);
+    ~ThermalShallowWaterHamiltonian() override;
+
+    [[nodiscard]] std::vector<std::string> required_variables() const override { return {"m", "h", "S"}; }
+    [[nodiscard]] std::vector<StateVariable> variables() const override;
+    void bind(const VariableSet& vars) override;
+    [[nodiscard]] Real value(const State& x) const override;
+    void gradient(const State& x, Gradient& g) const override;
+    [[nodiscard]] int polynomial_degree() const override { return -1; }
+    void statistics(const State& x, StatsRow& row) const override;
+    [[nodiscard]] Real max_wavespeed(const State& x) const override;
+    bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
+
+    /// @brief The topography b at the cell centers (a straight 0-form, the dual of h).
+    [[nodiscard]] const declib::Form& topography() const { return *b_; }
+    /// @brief 1 / |cell| at the cell centers, in the layout of h.
+    [[nodiscard]] const declib::Form& inverse_volumes() const { return *inv_vol_; }
+
+private:
+    struct Parts {
+        Real kinetic = 0, potential = 0, min_h = 0, max_h = 0, speed = 0;
+    };
+    [[nodiscard]] Parts parts(const State& x) const;
+
+    std::shared_ptr<const DecContext> ctx_;
+    std::string path_;
+    bool moist_ = false;
+    Config topography_;
+    std::size_t im_ = 0, ih_ = 0, iS_ = 0;
+    std::unique_ptr<declib::Form> b_, inv_vol_;
+    Vec sign_m_ = nullptr, sign_h_ = nullptr; // pairing signs of m and of h (= S)
+};
+
+} // namespace gemina

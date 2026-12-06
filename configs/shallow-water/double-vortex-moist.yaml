@@ -1,0 +1,36 @@
+# The moist double vortex (DIMSWE's setup): thermal shallow water with vapour,
+# cloud and rain, the brackets and the moist physics advanced by Lie splitting
+# (two RK4 substeps of the brackets, then one Euler step of the physics).
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: 6.147e-5
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - {type: three-way-physics, tau: 400.0, gamma_r: 1.0e-3, qprecip: 1.0e-4, L: 10.0}
+
+initial-conditions:
+  name: double-vortex
+  params: {f: 6.147e-5, zeta: -0.02}   # slightly supersaturated, so clouds form at once
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 400.0               # tau = dt, as in DIMSWE
+  final_time: 86400.0
+
+output:
+  directory: runs/double-vortex-moist
+  stats_every: 18

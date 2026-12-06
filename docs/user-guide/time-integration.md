@@ -37,7 +37,35 @@ recomputes them.
 
 With `cfl: C`, the step is $C\, h_{\min} / s$ where $s$ is the model's maximum
 wave speed (for advection, $\sum_a |u_a|$; for Maxwell, the largest light
-speed $1/\sqrt{\varepsilon\mu}$).
+speed $1/\sqrt{\varepsilon\mu}$; for shallow water, $\max(\sum_a |u_a| + \sqrt{hs})$).
+
+## Split methods
+
+`split` advances the terms of a metriplectic model in groups, each with its
+own method and number of substeps. The terms are `model` (all the brackets)
+and each forcing, named by its type; every term belongs to exactly one
+group.
+
+```yaml
+timestepping:
+  method: split
+  split:
+    scheme: lie               # lie (first order) | strang (second order, symmetric)
+    groups:
+      - {terms: [model], method: ssprk3, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 400.0
+```
+
+`lie` advances the groups in order, each over $\Delta t$. `strang` advances
+groups $1, \dots, m-1$ over $\Delta t/2$, the last over $\Delta t$, then
+$m-1, \dots, 1$ over $\Delta t/2$ (measured order 2.08 on the moist double
+vortex with RK4 in both groups). A group's method takes its options from a
+block of its own name inside the group, and `subcycles` (default 1) divides
+its interval into equal substeps. A group with only `model` may use any
+integrator, including the energy-conserving and staggered ones; splits do
+not nest. Statistics are those of each group's method, prefixed with
+`group<i>_`.
 
 ## Staggered methods
 
@@ -135,7 +163,8 @@ timestepping:
 ```
 
 `quadrature_points: auto` needs polynomial functionals (Maxwell's is
-quadratic); otherwise give a number. `newton` runs PETSc SNES with a
+quadratic); otherwise give a number. The method advances only the brackets:
+for a model with forcings, put it in a `split` group of its own. `newton` runs PETSc SNES with a
 finite-difference Jacobian action and unpreconditioned GMRES; any `-ec_snes_*`
 or `-ec_ksp_*` option changes it. `picard` iterates the stage equations; it
 contracts by about $\omega\Delta t/2$, so it needs smaller steps. The next

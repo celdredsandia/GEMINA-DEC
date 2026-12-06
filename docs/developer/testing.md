@@ -7,6 +7,8 @@
 | `unit-np1`, `unit-np2`, `unit-np4` | the GoogleTest suite (`tests/gemina-tests`) on 1, 2 and 4 ranks |
 | `gemina-run-tracer-2d-npN`, `check-tracer-2d-npN` | the 2D tracer example through the driver, then `tools/check_stats.py` on its statistics (mass drift below 1e-13, final error below 0.08) |
 | `gemina-run-dielectric-cavity-npN`, `check-dielectric-cavity-npN` | the dielectric cavity (fourth-order energy-conserving method, walls, inhomogeneous medium) through the driver: energy drift below 1e-12, `max_divB` and `charge_drift` below 1e-13 |
+| `gemina-run-double-vortex-ec-npN`, `check-double-vortex-ec-npN` | the double vortex with the energy-conserving integrator: energy, `mass_h` and `mass_S` drift below 1e-13 |
+| `gemina-run-double-vortex-moist-npN`, `check-double-vortex-moist-npN` | the moist double vortex through the split integrator: `total_water` and `mass_h` drift below 1e-13 |
 | `validate-*` | `gemina-run --validate` on every file in `configs/` |
 | `workflows-pytest` | the Python workflow tests, including a real refinement sweep through `gemina-run` and the checks of the Riemann reference data |
 
@@ -19,6 +21,7 @@ GoogleTest files:
 | `test_integrators.cpp` | observed temporal order of every integrator on $y' = -y$ (linear order) and $y' = -y^3$ (nonlinear order) |
 | `test_scalar_fields.cpp` | profiles, periodic images, n-form discretization integrates exactly |
 | `test_maxwell.cpp` | Born–Infeld bracket skew and energy rate zero for random states (periodic, walls, inhomogeneous media); the Maxwell gradient exact; quadrature and collocation tables; staggered coefficients, stability limits; observed temporal order of every staggered and energy-conserving method against the exact semi-discrete plane-wave solution; $dB$ and the interior $dD$ at round-off for every method with walls and media; restart when the state changes between steps; energy drift at solver tolerance; second-order spatial convergence of the plane wave and the cavity; configuration errors |
+| `test_shallow_water.cpp` | Lie–Poisson bracket skew and energy rate zero for random states, every reconstruction, both momentum options, Coriolis, dry and moist with a tracer; diamond terms are exact pairing adjoints of the transport; at $w = u$ the transport is DecLib++'s `LieDerivative` and `adjoint-fiber` momentum advection is its `LieFiber::Adjoint` form, on periodic and bounded meshes; skew and energy rate zero on bounded meshes; the two momentum options agree at second order; Taylor test of the Hamiltonian (with topography); $m = h u$ from the initial condition; mass conserved to round-off; a 1D run; double-vortex energy conserved by the energy-conserving integrator; moist physics conserves total water and $S - \beta_2 Q_v$; split configuration errors; Strang splitting is second order |
 | `test_gate.cpp` | tracer mass conserved to round-off for every reconstruction, uniform and rotating flows, in 1, 2 and 3 dimensions; fifth-order WENO convergence; configuration mistakes are `ConfigError`s |
 
 Run one test with `./build/tests/gemina-tests --gtest_filter='Gate*'`, and
