@@ -187,16 +187,28 @@ class EulerRun:
     def T(self):
         return self.p / (self.rho * self.gas_constant)
 
+    @property
+    def e(self):
+        """Specific internal energy ``c_v T``."""
+        return self.T * self.gas_constant / (self.gamma - 1.0)
+
+    @property
+    def s(self):
+        """Specific entropy ``c_v ln(p / rho^gamma)`` (the model's entropy density over the density)."""
+        np, _ = _numpy()
+        return self.gas_constant / (self.gamma - 1.0) * np.log(self.p / self.rho ** self.gamma)
+
     def field(self, name: str):
-        """``rho``, ``p``, ``T`` or a velocity component ``u``, ``v``, ``w``."""
+        """``rho``, ``p``, ``T``, ``e`` (specific internal energy), ``s`` (specific entropy) or a velocity
+        component ``u``, ``v``, ``w``."""
         if name in ("u", "v", "w"):
             axis = "uvw".index(name)
             if axis >= len(self.velocity):
                 raise EulerRunError(f"{self.path}: no velocity component '{name}' in {len(self.cells)}D")
             return self.velocity[axis]
-        if name in ("rho", "p", "T"):
+        if name in ("rho", "p", "T", "e", "s"):
             return getattr(self, name)
-        raise EulerRunError(f"unknown field '{name}' (rho, u, v, w, p, T)")
+        raise EulerRunError(f"unknown field '{name}' (rho, u, v, w, p, T, e, s)")
 
     def edges(self, axis: int = 0) -> list[float]:
         n, L, o = self.cells[axis], self.lengths[axis], self.origin[axis]

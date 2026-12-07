@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <yaml-cpp/yaml.h>
@@ -83,13 +84,38 @@ public:
         return child(key).as<T>();
     }
 
-    /// @brief The value of @p key as @p T, or @p fallback if the key is missing or null.
+    /**
+     * @brief The value of @p key as @p T, or @p fallback if the key is missing or null.
+     *
+     * A fallback that is used is recorded with note_default(), so the run's
+     * metadata lists every default the run relied on.
+     */
     template <class T>
     [[nodiscard]] T get(const std::string& key, const T& fallback) const
     {
-        if (!has(key) || child(key).is_null()) return fallback;
+        if (!has(key) || child(key).is_null()) {
+            note_default(key, fallback);
+            return fallback;
+        }
         return child(key).as<T>();
     }
+
+    /**
+     * @brief Record that @p key (relative to this node) was not given and @p value was used.
+     *
+     * get() with a fallback calls this; components that pick a default some other way
+     * call it themselves. The record is process-wide (see defaults_used()).
+     */
+    template <class T>
+    void note_default(const std::string& key, const T& value) const
+    {
+        record_default(child_path(key), YAML::Node(value));
+    }
+
+    /// @brief Every default recorded by note_default() in this process: (dotted path, value), first use first.
+    [[nodiscard]] static std::vector<std::pair<std::string, YAML::Node>> defaults_used();
+    /// @brief Forget the recorded defaults (for tests and for a driver that builds several runs).
+    static void clear_defaults_used();
 
     /// @brief The value of @p key, if present and not null.
     template <class T>
@@ -126,6 +152,7 @@ private:
     static std::string type_name();
     [[nodiscard]] std::string scalar_text() const;
     [[nodiscard]] std::string child_path(const std::string& key) const;
+    static void record_default(const std::string& path, const YAML::Node& value);
 
     YAML::Node node_;
     std::string path_;

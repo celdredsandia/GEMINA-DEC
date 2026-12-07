@@ -2,10 +2,11 @@
 
 namespace gemina {
 
-FieldWriter::FieldWriter(const VariableSet& vars, const std::string& directory) : vars_(vars), directory_(directory)
+FieldWriter::FieldWriter(const VariableSet& vars, const std::string& directory, const std::string& basename)
+    : vars_(vars), directory_(directory), basename_(basename)
 {
     if (directory.empty() || !declib::CheckpointFile::available()) return;
-    file_ = declib::CheckpointFile::open(vars.context().comm(), directory + "/fields.h5", declib::FileMode::Write);
+    file_ = declib::CheckpointFile::open(vars.context().comm(), directory + "/" + basename + ".h5", declib::FileMode::Write);
     file_->save(vars.context().manifold(), "mesh");
 }
 
@@ -26,7 +27,7 @@ void FieldWriter::write(const State& x, Real t)
 void FieldWriter::close()
 {
     if (!file_) return;
-    file_->write_xdmf(directory_ + "/fields.xmf");
+    file_->write_xdmf(directory_ + "/" + basename_ + ".xmf");
     file_->close();
     file_.reset();
 }

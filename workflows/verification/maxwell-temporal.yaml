@@ -23,4 +23,5 @@ fixed:
   timestepping.cfl: null
   timestepping.final_time: null
   output.stats_every: 1000
+  output.exact_fields: true
   output.fields_every: 0

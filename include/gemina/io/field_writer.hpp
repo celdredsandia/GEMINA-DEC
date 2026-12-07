@@ -13,7 +13,7 @@
 namespace gemina {
 
 /**
- * @brief Writes every variable of the state to `fields.h5` and describes it in `fields.xmf`.
+ * @brief Writes every variable of the state to `fields.h5` (or another basename) and describes it in `fields.xmf`.
  *
  * Uses declib::CheckpointFile, so files do not depend on the number of ranks
  * and declib.post reads them without PETSc. When DecLib++ is built without
@@ -21,8 +21,8 @@ namespace gemina {
  */
 class FieldWriter {
 public:
-    /// @brief Open `<directory>/fields.h5` and save the mesh. Writes nothing if @p directory is empty.
-    FieldWriter(const VariableSet& vars, const std::string& directory);
+    /// @brief Open `<directory>/<basename>.h5` and save the mesh. Writes nothing if @p directory is empty.
+    FieldWriter(const VariableSet& vars, const std::string& directory, const std::string& basename = "fields");
     ~FieldWriter();
     FieldWriter(const FieldWriter&) = delete;
     FieldWriter& operator=(const FieldWriter&) = delete;
@@ -37,6 +37,7 @@ public:
 private:
     const VariableSet& vars_;
     std::string directory_;
+    std::string basename_;
     std::shared_ptr<declib::CheckpointFile> file_;
 };
 

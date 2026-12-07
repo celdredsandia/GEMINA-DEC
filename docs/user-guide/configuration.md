@@ -10,7 +10,7 @@ example `timestepping.cfl: must be positive`).
 | `model` | `type` and that model's own keys (see [Models](models.md)); metriplectic models also take `variables` (passive tracers) and `forcings` |
 | `initial-conditions` | `name` and `params` |
 | `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, and exactly one of `num_steps` and `final_time` |
-| `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `log_level` |
+| `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `log_level` |
 | `petsc` | `options`: a string or a map of PETSc options; the command line wins |
 
 A null value counts as absent, so a sweep can switch a template from `cfl`

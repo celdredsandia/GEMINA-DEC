@@ -30,7 +30,10 @@ std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::
 template <class T>
 std::vector<T> per_axis(const Config& mesh, const std::string& key, int dim, const T& fallback)
 {
-    if (!mesh.has(key)) return std::vector<T>(dim, fallback);
+    if (!mesh.has(key)) {
+        mesh.note_default(key, std::vector<T>(dim, fallback));
+        return std::vector<T>(dim, fallback);
+    }
     const Config c = mesh.child(key);
     if (!c.is_sequence()) return std::vector<T>(dim, c.as<T>());
     if (static_cast<int>(c.size()) != dim)
@@ -69,6 +72,7 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
         }
     } else {
         ctx->periodic_.assign(n, true);
+        mesh.note_default("periodic", true);
     }
     // Boundary types per face.
     {
@@ -87,6 +91,9 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
         };
         const BoundaryType fallback =
             !bc.is_null() && bc.has("default") ? parse(bc.child("default")) : BoundaryType::SlipWall;
+        bool open_axis = false;
+        for (int a = 0; a < n; ++a) open_axis = open_axis || !ctx->periodic_[a];
+        if (open_axis && (bc.is_null() || !bc.has("default"))) bc.note_default("default", std::string("slip-wall"));
         for (int a = 0; a < n; ++a)
             for (int side = 0; side < 2; ++side) {
                 const std::string key = face_name(a, side);

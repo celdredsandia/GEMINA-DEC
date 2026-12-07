@@ -3,10 +3,47 @@
 The entropy wave (a density wave carried at constant velocity and pressure, periodic, t = 1)
 without the metric bracket, at cfl 0.4 with SSPRK3, for every reconstruction and both momentum
 advection options. Values are L1 errors of the final density, velocity and pressure against the
-exact solution (cell-centre values). WENO5 converges at second order, like the centered scheme:
-the reconstruction only sets the face values of the transported densities, while the velocity
-that carries them (the Lie–Poisson flux uses the momentum Hamiltonian derivative interpolated
-to faces) and the cell-to-cell geometry are second order.
+exact solution (cell-centre values). WENO5 converges at second order, like the centered scheme;
+raising the order of the face velocity (`transport.velocity_order: 4`) does not change that
+(checked at 32 to 256 cells), so another part of the discrete bracket limits the order (see
+TODO.md).
+
+## Solver options
+
+Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in `run-metadata.yaml` (marked *default*); swept options list their values. The problem data (`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization (Hodge stars, grid placement) are described on the [report's front page](../index.md).
+
+| Option | Value |
+|---|---|
+| `mesh.dim` | `1` |
+| `mesh.cells` | swept: `[32]`, `[64]`, `[128]`, `[256]` |
+| `mesh.lengths` | `[1]` |
+| `mesh.periodic` | `true` |
+| `mesh.grid_mapping` | `twisted-on-primal` |
+| `mesh.origin` | `[0]` (default) |
+| `model.poisson_brackets[0].type` | `lie-poisson` |
+| `model.poisson_brackets[0].momentum_advection` | swept: `adjoint-fiber`, `velocity-gradient` |
+| `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].transport.reconstruction` | swept: `upwind`, `centered`, `weno3`, `weno5` |
+| `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
+| `model.hamiltonian.type` | `compressible-euler` |
+| `model.hamiltonian.gamma` | `1.4` |
+| `model.hamiltonian.gas_constant` | `1` (default) |
+| `model.entropy.type` | `total-entropy` |
+| `model.entropy.variable` | `s` (default) |
+| `initial-conditions.name` | `entropy-wave` |
+| `timestepping.method` | `ssprk3` |
+| `timestepping.cfl` | `0.4` |
+| `timestepping.final_time` | `1` |
+
+## Solutions
+
+![convergence on a smooth wave](euler-smooth-solution-1.png)
+
+final rho (t = 1), every resolution; black: exact solution.
+
+## Results
 
 ![convergence on a smooth wave](euler-smooth.png)
 

@@ -18,6 +18,8 @@ sections:
         levels:
           full:
             tied_parameter_sets: [{mesh.cells: [8, 8, 8]}, {mesh.cells: [16, 16, 16]}, {mesh.cells: [32, 32, 32]}, {mesh.cells: [64, 64, 64]}]
+        solutions:
+          - {type: slices, forms: [D, B], select: {where: {timestepping.method: stormer-verlet}, resolution: 16}}
         analysis: {type: convergence, resolution: mesh.cells.0, values: [error_D, error_B], min_order: 1.8}
 
       - name: maxwell-temporal
@@ -29,6 +31,8 @@ sections:
           staggered methods (Störmer–Verlet, compositions, staggered Adams–Bashforth, modified-equation
           leapfrog) use the partitioned structure; the Cohen–Hairer energy-conserving methods and the
           Runge–Kutta methods treat the bracket as a general skew system.
+        solutions:
+          - {type: slices, forms: [D, B], select: {variants: [stormer-verlet, energy-conserving-s2], resolution: min}}
         analysis:
           type: self-convergence
           resolution: timestepping.dt
@@ -45,6 +49,9 @@ sections:
           charge dD at the last step. Every method keeps dB and the charge at round-off, because each
           update of B is d of something and each update of D is d of something away from the walls; only
           the energy-conserving methods conserve the energy (to the Newton tolerance).
+        solutions:
+          - {type: history, values: [energy]}
+          - {type: slices, forms: [D, B], select: {variants: [stormer-verlet]}}
         analysis:
           type: table
           values: [drift:energy, max_divB, charge_drift]
@@ -64,6 +71,9 @@ sections:
           energy-conserving integrator conserves energy to its Newton tolerance whatever the
           reconstruction; SSPRK3 changes the energy by its truncation error. Mass and the entropy density
           are conserved to round-off by both.
+        solutions:
+          - {type: history, values: [energy]}
+          - {type: maps, fields: [h, S/h], select: {variants: [energy-conserving], where: {model.poisson_brackets.0.momentum_advection: adjoint-fiber}}}
         analysis:
           type: table
           values: [drift:energy, drift:mass_h, drift:mass_S]
@@ -79,6 +89,8 @@ sections:
           The double vortex (32^2 cells, centered transport, 6 hours) with 24 to 96 steps, compared with the
           same method at 384 steps. The Kinnmark–Gray methods are second order on nonlinear problems
           (their third order holds for linear ones only).
+        solutions:
+          - {type: maps, fields: [h, S/h], select: {variants: [rk4], resolution: min}}
         analysis:
           type: self-convergence
           resolution: timestepping.dt
@@ -93,6 +105,8 @@ sections:
           brackets advanced by RK4 or SSPRK3 and the `three-way-physics` forcing by forward Euler. The
           forcing moves water between vapour, cloud and rain cell by cell, so total water and depth are
           conserved to round-off with either splitting.
+        solutions:
+          - {type: maps, fields: [h, Qv/h, Qc/h, Qr/h], select: {variants: [rk4], where: {timestepping.split.scheme: strang}}}
         analysis:
           type: table
           values: [drift:total_water, drift:mass_h]
@@ -107,13 +121,15 @@ sections:
           The entropy wave (a density wave carried at constant velocity and pressure, periodic, t = 1)
           without the metric bracket, at cfl 0.4 with SSPRK3, for every reconstruction and both momentum
           advection options. Values are L1 errors of the final density, velocity and pressure against the
-          exact solution (cell-centre values). WENO5 converges at second order, like the centered scheme:
-          the reconstruction only sets the face values of the transported densities, while the velocity
-          that carries them (the Lie–Poisson flux uses the momentum Hamiltonian derivative interpolated
-          to faces) and the cell-to-cell geometry are second order.
+          exact solution (cell-centre values). WENO5 converges at second order, like the centered scheme;
+          raising the order of the face velocity (`transport.velocity_order: 4`) does not change that
+          (checked at 32 to 256 cells), so another part of the discrete bracket limits the order (see
+          TODO.md).
         levels:
           full:
             tied_parameter_sets: [{mesh.cells: [32]}, {mesh.cells: [64]}, {mesh.cells: [128]}, {mesh.cells: [256]}, {mesh.cells: [512]}]
+        solutions:
+          - {type: profiles, fields: [rho], select: {where: {model.poisson_brackets.0.momentum_advection: adjoint-fiber}, resolution: [32, 64]}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
@@ -129,6 +145,8 @@ sections:
         levels:
           full:
             tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        solutions:
+          - {type: maps, fields: [rho], select: {resolution: max}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
@@ -141,7 +159,12 @@ sections:
         text: |
           Every 1D Riemann problem of the reference data (centered transport, the viscous regularization
           with the `wavespeed` or `entropy-viscosity` coefficient, transmissive ends, cfl 0.3). Values are
-          L1 errors against the exact cell averages. Solutions with shocks and contacts converge at first
+          L1 errors against the exact cell averages. The figures show density, velocity, temperature,
+          pressure, specific internal energy e = c_v T and specific entropy s = c_v ln(p / rho^gamma) at
+          every resolution from 20 to 400 cells. The `wavespeed` coefficient gives monotone, smeared
+          profiles; the `entropy-viscosity` coefficient is sharper but leaves oscillations at the contact
+          and behind the shock that do not shrink with resolution, and undershoots in the specific
+          entropy there (see TODO.md). Solutions with shocks and contacts converge at first
           order at best; Sod, Toro test 1 and the double rarefaction (Toro test 2) reach order 0.5 to 0.7 in
           every variable. Lax's tube and the modified Sod problem (sonic rarefaction) converge slowly
           (orders 0.1 to 0.4), Toro test 5 and the slow shock do not converge at these resolutions, and
@@ -150,7 +173,9 @@ sections:
           converging problems carry an expected order.
         levels:
           full:
-            tied_parameter_sets: [{mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
         analysis:
           type: convergence
           resolution: mesh.cells.0
@@ -163,7 +188,7 @@ sections:
         text: |
           Lax–Liu configurations on the unit square (64^2 cells at level `ci`, 128^2 at `full`;
           centered transport, entropy viscosity, transmissive boundaries). The panels show the final
-          density. There is no exact solution; the CTest gate compares configuration 3 with a 256^2 run.
+          density, velocity, temperature, pressure, specific internal energy and specific entropy. There is no exact solution; the CTest gate compares configuration 3 with a 256^2 run.
           The centered transport leaves grid-scale ripples behind the waves that the viscous
           regularization does not remove at this resolution (see TODO.md).
         levels:
@@ -171,7 +196,9 @@ sections:
             variants: [config-3, config-4, config-6, config-12]
           full:
             fixed: {output.stats_every: 1000, mesh.cells: [128, 128]}
-        analysis: {type: table, values: [min_rho, max_mach, entropy], figure: rho}
+        solutions:
+          - {type: maps, fields: [rho, u, v, T, p, e, s], exact: false}
+        analysis: {type: table, values: [min_rho, max_mach, entropy]}
 
       - name: euler-boundaries
         title: boundary budgets
@@ -181,7 +208,13 @@ sections:
           decreases (Sod reflecting off both walls to t = 0.6, and a 2D quadrant problem at rest in a closed box to t = 0.5).
           Sod with transmissive ends conserves mass until a wave reaches an end (not before t = 0.2); the
           wall-reflection run takes in mass through its inflow face, which `boundary_mass_rate_rho`
-          reports.
+          reports. Its profiles show odd-even oscillations behind the reflected shock, which moves slowly
+          (the noise of the slow-shock Riemann problem), and disturbances of about 1-2% in density that
+          the inflow face emits and the flow carries downstream: the one that starts at t = 0 has reached
+          x = 0.5 (see TODO.md).
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant, select: {variants: [sod-walls, sod-transmissive, wall-reflection-inflow]}}
+          - {type: maps, fields: [rho, u, v, T, p, e, s], exact: false, select: {variants: [quadrant-walls]}}
         analysis:
           type: table
           values: [drift:mass_rho, decrease:entropy, boundary_mass_rate_rho]

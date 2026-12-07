@@ -46,6 +46,28 @@ TEST(Config, ExpectKeysRejectsUnknownKeys)
     EXPECT_NO_THROW(n.expect_keys({"dim"}));
 }
 
+TEST(Config, RecordsTheDefaultsItApplies)
+{
+    Config::clear_defaults_used();
+    const auto c = Config::load_string("model: {brackets: [{type: a}, {type: b, order: 4}]}\n");
+    const auto b0 = c.child("model").child("brackets").at(0);
+    const auto b1 = c.child("model").child("brackets").at(1);
+    EXPECT_EQ(b0.get<int>("order", 2), 2);
+    EXPECT_EQ(b1.get<int>("order", 2), 4);           // given: not a default
+    EXPECT_EQ(b0.get<int>("order", 3), 3);           // read again: recorded once, first value kept
+    EXPECT_EQ(b0.child_or_empty("transport").get<std::string>("reconstruction", "upwind"), "upwind");
+    b0.note_default("switch", std::string("sign"));
+    const auto d = Config::defaults_used();
+    ASSERT_EQ(d.size(), 3u);
+    EXPECT_EQ(d[0].first, "model.brackets[0].order");
+    EXPECT_EQ(d[0].second.as<int>(), 2);
+    EXPECT_EQ(d[1].first, "model.brackets[0].transport.reconstruction");
+    EXPECT_EQ(d[1].second.as<std::string>(), "upwind");
+    EXPECT_EQ(d[2].first, "model.brackets[0].switch");
+    Config::clear_defaults_used();
+    EXPECT_TRUE(Config::defaults_used().empty());
+}
+
 TEST(Config, SetOverridesAndCreatesNestedKeys)
 {
     auto c = Config::load_string("mesh: {cells: [8, 8]}\ntimestepping: {method: ssprk3}\n");

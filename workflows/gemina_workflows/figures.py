@@ -1,0 +1,483 @@
+"""Solution figures for the verification report: profiles, maps, slices and histories of the runs.
+
+Each figure type takes a spec from a study's ``solutions`` list in the suite file, the study's runs
+(as the report has collected them) and writes PNG files. Every spec may carry ``select`` to choose
+runs::
+
+    select:
+      variants: [sod, lax]              # only these variants
+      where: {timestepping.method: rk4} # config values (dotted keys)
+      resolution: max                   # max | min | a value | a list of values (per group)
+
+Types:
+
+``profiles`` (1D)
+    ``fields`` (default rho, u, p) of the final output against x, every selected resolution as a
+    line, with the exact solution in black where one is known (a reference Riemann problem, or
+    the smooth solutions of :func:`gemina_workflows.euler.exact_solution`). ``figure_by: variant``
+    draws one figure per variant; rows are the remaining groups.
+``maps`` (2D)
+    ``fields`` of the final output of each selected run as images; with an exact solution, the
+    exact field and the error of the first field follow.
+``slices`` (3D)
+    For each of ``forms`` (default D, B), the component with the largest values on the
+    mid-plane of the last axis, with the exact solution and the difference when the run wrote
+    ``exact.h5`` (``output.exact_fields: true``). Values are the cochain values (edge or face
+    integrals) the run stores.
+``history``
+    The relative change ``|v(t) - v(0)| / |v(0)|`` of statistics ``values`` over the run, one line
+    per selected run, on a log scale.
+
+Fields are, for compressible Euler, the density ``rho``, velocity ``u``, ``v``, temperature ``T``,
+pressure ``p``, specific internal energy ``e = c_v T`` and specific entropy ``s = c_v ln(p / rho^gamma)``, and
+otherwise top-level forms stored per cell (``h``, ``S``, ``Qv``...) divided by the cell volume, or a
+ratio of two of them (``S/h``).
+"""
+
+from __future__ import annotations
+
+import csv
+import dataclasses
+import math
+from pathlib import Path
+from typing import Any, Callable
+
+from .common import deep_get, load_yaml
+
+TYPES = ("profiles", "maps", "slices", "history")
+
+#: Density, velocity components, temperature, pressure, specific internal energy and specific
+#: entropy, the fields of a compressible-Euler run.
+EULER_FIELDS = ("rho", "u", "v", "w", "T", "p", "e", "s")
+
+#: Axis labels of the Euler fields.
+LABELS = {"rho": "density ρ", "u": "velocity u", "v": "velocity v", "w": "velocity w", "T": "temperature T",
+          "p": "pressure p", "e": "internal energy e", "s": "specific entropy s"}
+
+
+class FigureError(ValueError):
+    """A solution spec that cannot be drawn."""
+
+
+@dataclasses.dataclass
+class Context:
+    """What the figure functions need from the report."""
+
+    study: str
+    out_dir: Path
+    resolution: str | None              # the study's resolution key, if any
+    label: Callable[[dict, list[str]], str]
+    group_keys: Callable[[list[dict], str | None], list[str]]
+    res_value: Callable[[dict, str], float]
+    counter: int = 0
+
+    def png(self) -> str:
+        self.counter += 1
+        return f"{self.study}-solution-{self.counter}.png"
+
+
+def _mpl():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    return plt
+
+
+def _np():
+    import numpy as np
+
+    return np
+
+
+# --------------------------------------------------------------------------- selecting runs
+
+
+def select(runs: list[dict], sel: dict | None, ctx: Context) -> list[dict]:
+    """The runs that ``sel`` keeps (see the module docstring)."""
+    sel = sel or {}
+    out = list(runs)
+    if "variants" in sel:
+        names = set(sel["variants"])
+        out = [r for r in out if r.get("variant") in names]
+    for key, want in (sel.get("where") or {}).items():
+        kept = []
+        for r in out:
+            try:
+                if deep_get(r["config"], key) == want:
+                    kept.append(r)
+            except KeyError:
+                pass
+        out = kept
+    res = sel.get("resolution")
+    if res is not None:
+        if not ctx.resolution:
+            raise FigureError(f"study {ctx.study}: select.resolution needs the analysis resolution key")
+        keys = ctx.group_keys(out, ctx.resolution)
+        groups: dict[str, list[dict]] = {}
+        for r in out:
+            groups.setdefault(ctx.label(r, keys), []).append(r)
+        out = []
+        for members in groups.values():
+            values = [ctx.res_value(r, ctx.resolution) for r in members]
+            if res == "max":
+                want = {max(values)}
+            elif res == "min":
+                want = {min(values)}
+            elif isinstance(res, list):
+                want = {float(v) for v in res}
+            else:
+                want = {float(res)}
+            out += [r for r, v in zip(members, values) if v in want]
+    return out
+
+
+# --------------------------------------------------------------------------- reading fields
+
+
+def _config(run: dict) -> dict:
+    p = Path(run["dir"]) / "run.yaml"
+    return load_yaml(p) if p.is_file() else run["config"]
+
+
+def _is_euler(cfg: dict) -> bool:
+    return ((cfg.get("model") or {}).get("hamiltonian") or {}).get("type") == "compressible-euler"
+
+
+def _mesh(f) -> tuple[tuple[int, ...], tuple[float, ...], tuple[float, ...]]:
+    np = _np()
+    a = f["meshes/mesh"].attrs
+    return (tuple(int(c) for c in np.atleast_1d(a["cells"])), tuple(float(c) for c in np.atleast_1d(a["lengths"])),
+            tuple(float(c) for c in np.atleast_1d(a["origin"])))
+
+
+def cell_field(run_dir: Path, name: str, filename: str = "fields.h5"):
+    """A cell field of the last output of a run, axis 0 first: (array, time, cells, lengths, origin)."""
+    import h5py
+
+    np = _np()
+    run_dir = Path(run_dir)
+    cfg = load_yaml(run_dir / "run.yaml")
+    if _is_euler(cfg) and name in EULER_FIELDS and filename == "fields.h5":
+        from . import euler
+
+        run = euler.read_run(run_dir)
+        return run.field(name), run.time, run.cells, run.lengths, run.origin
+    if "/" in name:
+        num, den = name.split("/", 1)
+        a, t, cells, lengths, origin = cell_field(run_dir, num, filename)
+        b = cell_field(run_dir, den, filename)[0]
+        return a / b, t, cells, lengths, origin
+    with h5py.File(run_dir / filename, "r") as f:
+        cells, lengths, origin = _mesh(f)
+        if f"forms/{name}/element" not in f:
+            raise FigureError(f"{run_dir}: no cell form '{name}' in {filename}")
+        data = np.asarray(f[f"forms/{name}/element"][-1], dtype=float)
+        t = float(np.asarray(f[f"forms/{name}/time"][()]).reshape(-1)[-1])
+    data = data.T  # stored last axis first
+    if data.shape != cells:
+        raise FigureError(f"{run_dir}: form '{name}' has shape {data.shape}, not one value per cell {cells}")
+    volume = math.prod(L / n for L, n in zip(lengths, cells))
+    return data / volume, t, cells, lengths, origin
+
+
+def _centres(cells, lengths, origin, axis=0):
+    np = _np()
+    n, L, o = cells[axis], lengths[axis], origin[axis]
+    return o + (np.arange(n) + 0.5) * L / n
+
+
+def _exact_profiles(run_dir: Path, fields: list[str]):
+    """Exact 1D profiles on a fine grid: (x, {field: values}) or None."""
+    from . import euler, riemann
+
+    np = _np()
+    run = euler.read_run(run_dir)
+    name = euler.match_riemann_problem(run.config)
+    o, L = run.origin[0], run.lengths[0]
+    if name:
+        x = np.linspace(o, o + L, 2001)
+        ex = {k: np.asarray(v) for k, v in riemann.load(name).sample(list(x), run.time).items()}
+    else:
+        fine = dataclasses.replace(run, cells=(2000,))
+        ex = euler.exact_solution(fine)
+        if ex is None:
+            return None
+        x = _centres(fine.cells, fine.lengths, fine.origin)
+    cv = run.gas_constant / (run.gamma - 1.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ex["T"] = ex["p"] / (ex["rho"] * run.gas_constant)
+        ex["e"] = cv * ex["T"]
+        ex["s"] = cv * np.log(ex["p"] / ex["rho"] ** run.gamma)
+    return x, {k: ex[k] for k in fields if k in ex}
+
+
+def _exact_map(run_dir: Path, name: str):
+    from . import euler
+
+    if not _is_euler(load_yaml(Path(run_dir) / "run.yaml")):
+        return None
+    run = euler.read_run(run_dir)
+    ex = euler.exact_solution(run)
+    return None if ex is None or name not in ex else ex[name]
+
+
+# --------------------------------------------------------------------------- figure types
+
+
+def draw(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    """Draw one solution spec; returns (png name, caption) pairs."""
+    kind = spec.get("type")
+    if kind not in TYPES:
+        raise FigureError(f"study {ctx.study}: solution type must be one of {TYPES}, not {kind!r}")
+    chosen = select(runs, spec.get("select"), ctx)
+    return {"profiles": _profiles, "maps": _maps, "slices": _slices, "history": _history}[kind](spec, chosen, ctx)
+
+
+def _failed_note(runs: list[dict], keys: list[str], ctx: Context) -> str:
+    bad = [ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "") for r in runs if not r["ok"]]
+    return f" Failed runs (not shown): {'; '.join(bad)}." if bad else ""
+
+
+def _res_text(ctx: Context, r: dict) -> str:
+    v = ctx.res_value(r, ctx.resolution)
+    short = ctx.resolution.split(".")[-1] if not ctx.resolution.split(".")[-1].isdigit() else ctx.resolution.split(".")[-2]
+    return f"{short} = {int(v) if float(v).is_integer() else v:g}"
+
+
+def _profiles(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    plt = _mpl()
+    np = _np()
+    fields = list(spec.get("fields") or ["rho", "u", "p"])
+    by_variant = spec.get("figure_by") == "variant"
+    figures: dict[str, list[dict]] = {}
+    for r in runs:
+        figures.setdefault(r.get("variant") or "" if by_variant else "", []).append(r)
+    out = []
+    skipped = []
+    for fig_name, members in figures.items():
+        keys = [k for k in ctx.group_keys(members, ctx.resolution)]
+        rows: dict[str, list[dict]] = {}
+        for r in members:
+            label = ctx.label(dict(r, variant=None) if by_variant else r, keys)
+            rows.setdefault(label, []).append(r)
+        if not any(r["ok"] for r in members):
+            skipped.append(fig_name or "all runs")
+            continue
+        fig, axes = plt.subplots(len(rows), len(fields), figsize=(3.0 * len(fields) + 1.6, 2.3 * len(rows)),
+                                 dpi=110, squeeze=False)
+        time = None
+        for i, (row_label, rr) in enumerate(rows.items()):
+            if ctx.resolution:
+                rr.sort(key=lambda r: ctx.res_value(r, ctx.resolution))
+            done = [r for r in rr if r["ok"]]
+            cmap = plt.get_cmap("viridis")
+            exact = _exact_profiles(done[0]["dir"], fields) if done else None
+            for j, name in enumerate(fields):
+                ax = axes[i][j]
+                for k, r in enumerate(done):
+                    a, t, cells, lengths, origin = cell_field(r["dir"], name)
+                    time = t
+                    x = _centres(cells, lengths, origin)
+                    colour = cmap(0.9 * k / max(1, len(done) - 1))
+                    lab = _res_text(ctx, r) if ctx.resolution else ctx.label(r, keys)
+                    ax.plot(x, a, color=colour, lw=1.0, marker="o" if len(x) <= 60 else None, ms=2.2, label=lab)
+                if exact and name in exact[1]:
+                    ax.plot(exact[0], exact[1][name], color="k", lw=0.8, label="exact")
+                ax.tick_params(labelsize=7)
+                ax.grid(True, lw=0.3, alpha=0.5)
+                ax.spines[["top", "right"]].set_visible(False)
+                if i == 0:
+                    ax.set_title(LABELS.get(name, name), fontsize=8)
+                if i == len(rows) - 1:
+                    ax.set_xlabel("x", fontsize=8)
+            if row_label and row_label != "all":
+                axes[i][0].set_ylabel(row_label, fontsize=7)
+            axes[i][-1].legend(fontsize=6, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
+        fig.tight_layout()
+        png = ctx.png()
+        fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+        plt.close(fig)
+        what = f"**{fig_name}**: " if fig_name else ""
+        has_exact = any(_exact_known(r) for r in members if r["ok"])
+        cap = (f"{what}final {', '.join(fields)}" + (f" (t = {time:g})" if time is not None else "") +
+               (", every resolution" if ctx.resolution else "") + ("; black: exact solution." if has_exact else ".") +
+               _failed_note(members, keys, ctx))
+        out.append((png, cap))
+    if skipped:
+        out.append(("", f"No solution figure for {', '.join(skipped)}: every run failed."))
+    return out
+
+
+def _exact_known(r: dict) -> bool:
+    from . import euler
+
+    cfg = _config(r)
+    if not _is_euler(cfg):
+        return False
+    if euler.match_riemann_problem(cfg):
+        return True
+    return ((cfg.get("initial-conditions") or {}).get("name")) in ("entropy-wave", "isentropic-vortex")
+
+
+def _image(ax, a, cells, lengths, origin, title, cmap="viridis", symmetric=False):
+    plt = _mpl()
+    scale = 1e-3 if max(lengths[:2]) >= 1e4 else 1.0  # planetary domains in km
+    ext = [scale * v for v in (origin[0], origin[0] + lengths[0], origin[1], origin[1] + lengths[1])]
+    if scale != 1.0:
+        ax.set_xlabel("x (km)", fontsize=6)
+        ax.set_ylabel("y (km)", fontsize=6)
+    kw = {}
+    if symmetric:
+        m = float(abs(a).max()) or 1.0
+        kw = {"vmin": -m, "vmax": m}
+    im = ax.imshow(a.T, origin="lower", extent=ext, cmap=cmap, interpolation="nearest", aspect="equal", **kw)
+    ax.set_title(title, fontsize=7)
+    ax.tick_params(labelsize=6)
+    cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+    cb.ax.tick_params(labelsize=6)
+    cb.formatter.set_powerlimits((-2, 3))
+    cb.update_ticks()
+
+
+def _maps(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    plt = _mpl()
+    fields = list(spec.get("fields") or ["rho"])
+    keys = ctx.group_keys(runs, ctx.resolution)
+    done = [r for r in runs if r["ok"]]
+    if not done:
+        return []
+    with_exact = spec.get("exact", True) and _exact_map(done[0]["dir"], fields[0]) is not None
+    ncol = len(fields) + (2 if with_exact else 0)
+    fig, axes = plt.subplots(len(done), ncol, figsize=(2.5 * ncol, 2.3 * len(done)), dpi=110, squeeze=False)
+    time = None
+    for i, r in enumerate(done):
+        label = ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "")
+        for j, name in enumerate(fields):
+            a, time, cells, lengths, origin = cell_field(r["dir"], name)
+            title = LABELS.get(name, name)
+            _image(axes[i][j], a, cells, lengths, origin, f"{label}\n{title}" if j == 0 else title)
+        if with_exact:
+            a, time, cells, lengths, origin = cell_field(r["dir"], fields[0])
+            ex = _exact_map(r["dir"], fields[0])
+            _image(axes[i][len(fields)], ex, cells, lengths, origin, f"exact {fields[0]}")
+            _image(axes[i][len(fields) + 1], a - ex, cells, lengths, origin, f"error in {fields[0]}", "RdBu_r", True)
+    fig.tight_layout()
+    png = ctx.png()
+    fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+    plt.close(fig)
+    cap = (f"Final {', '.join(fields)} (t = {time:g})" + (f"; the exact {fields[0]} and the error (run minus exact)."
+                                                           if with_exact else ".") + _failed_note(runs, keys, ctx))
+    return [(png, cap)]
+
+
+def _component(run_dir: Path, form: str, filename: str):
+    import h5py
+
+    np = _np()
+    with h5py.File(Path(run_dir) / filename, "r") as f:
+        g = f[f"forms/{form}"]
+        comps = {k: np.asarray(g[k][-1], dtype=float) for k in g if k != "time"}
+        t = float(np.asarray(g["time"][()]).reshape(-1)[-1])
+    return comps, t
+
+
+def _slices(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    plt = _mpl()
+    np = _np()
+    forms = list(spec.get("forms") or ["D", "B"])
+    keys = ctx.group_keys(runs, ctx.resolution)
+    done = [r for r in runs if r["ok"]]
+    if not done:
+        return []
+    with_exact = all((Path(r["dir"]) / "exact.h5").is_file() for r in done)
+    per_form = 3 if with_exact else 1
+    ncol = per_form * len(forms)
+    fig, axes = plt.subplots(len(done), ncol, figsize=(2.6 * ncol, 2.4 * len(done)), dpi=110, squeeze=False)
+    time = None
+    for i, r in enumerate(done):
+        label = ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "")
+        cfg = _config(r)
+        lengths = (deep_get(cfg, "mesh.lengths") if "lengths" in cfg.get("mesh", {}) else [1.0, 1.0, 1.0])
+        for j, form in enumerate(forms):
+            comps, time = _component(r["dir"], form, "fields.h5")
+            exact = _component(r["dir"], form, "exact.h5")[0] if with_exact else None
+            ref = exact or comps
+            name = max(ref, key=lambda k: float(np.abs(ref[k]).max()))
+            mid = comps[name].shape[0] // 2  # stored last axis first: index 0 is the last mesh axis
+            num = comps[name][mid]
+            ext = [0, lengths[0], 0, lengths[1]]
+            panels = [(num, f"{form} {name}")]
+            if exact is not None:
+                ex = exact[name][mid]
+                panels += [(ex, f"exact {form} {name}"), (num - ex, "difference")]
+            for k, (a, title) in enumerate(panels):
+                ax = axes[i][j * per_form + k]
+                m = float(np.abs(a).max()) or 1.0
+                im = ax.imshow(a, origin="lower", extent=ext, cmap="RdBu_r", vmin=-m, vmax=m, interpolation="nearest")
+                ax.set_title((f"{label}\n" if j == 0 and k == 0 else "") + title, fontsize=7)
+                ax.tick_params(labelsize=6)
+                cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+                cb.ax.tick_params(labelsize=6)
+                cb.formatter.set_powerlimits((-2, 3))
+                cb.update_ticks()
+    fig.tight_layout()
+    png = ctx.png()
+    fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+    plt.close(fig)
+    cap = (f"Final {', '.join(forms)} (t = {time:g}) on the mid-plane of the last axis: for each form the "
+           "component with the largest values, as stored cochain values (edge or face integrals)" +
+           ("; then the exact solution and the difference." if with_exact else ".") + _failed_note(runs, keys, ctx))
+    return [(png, cap)]
+
+
+def _series(run_dir: Path, column: str) -> tuple[list[float], list[float]]:
+    p = Path(run_dir) / "statistics.csv"
+    ts, vs = [], []
+    if not p.is_file():
+        return ts, vs
+    with open(p, newline="") as f:
+        for row in csv.DictReader(f):
+            try:
+                ts.append(float(row["time"]))
+                vs.append(float(row[column]))
+            except (KeyError, TypeError, ValueError):
+                pass
+    return ts, vs
+
+
+def _history(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    plt = _mpl()
+    values = list(spec.get("values") or [])
+    if not values:
+        raise FigureError(f"study {ctx.study}: a history needs 'values'")
+    keys = ctx.group_keys(runs, ctx.resolution)
+    fig, axes = plt.subplots(1, len(values), figsize=(3.4 * len(values) + 2.4, 2.8), dpi=110, squeeze=False)
+    cmap = plt.get_cmap("tab10" if len(runs) <= 10 else "tab20")
+    handles: dict[str, Any] = {}
+    for ax, col in zip(axes[0], values):
+        for i, r in enumerate(runs):
+            ts, vs = _series(r["dir"], col)
+            if len(ts) < 2:
+                continue
+            v0 = vs[0] if vs[0] != 0 else 1.0
+            ys = [max(abs(v - vs[0]) / abs(v0), 1e-17) for v in vs]
+            (line,) = ax.semilogy(ts[1:], ys[1:], lw=1.0, color=cmap(i % cmap.N),
+                                  ls="-" if r["ok"] else ":")
+            handles.setdefault(ctx.label(r, keys) + ("" if r["ok"] else " (failed)"), line)
+        ax.set_title(f"relative change of {col}", fontsize=8)
+        ax.set_xlabel("time", fontsize=8)
+        ax.tick_params(labelsize=7)
+        ax.grid(True, lw=0.3, alpha=0.5)
+        ax.spines[["top", "right"]].set_visible(False)
+    if not handles:
+        plt.close(fig)
+        return []
+    fig.legend(list(handles.values()), list(handles), loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=6,
+               frameon=False)
+    fig.tight_layout()
+    png = ctx.png()
+    fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+    plt.close(fig)
+    return [(png, f"|v(t) − v(0)| / |v(0)| over the run for {', '.join(values)} (floored at 1e-17).")]

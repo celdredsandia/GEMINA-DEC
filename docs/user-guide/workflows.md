@@ -38,7 +38,8 @@ refinement scaling. Every generated config is checked with
 `run_batch` takes a manifest or a list of config files. Options:
 `--ranks`, `--mpiexec`, `--mpiexec-args`, `--backend local|local-parallel`,
 `--jobs`, `--only NAME`, `--set KEY=VALUE`, `--petsc '...'`, `--dry-run`,
-`--skip-existing` (skips runs whose `run-metadata.yaml` says `completed`) and
+`--skip-existing` (skips runs whose `run-metadata.yaml` says `completed`),
+`--skip-failed` (also skips runs whose metadata records a failure) and
 `--fail-fast`. Each run's output goes to `gemina-run.log` in its directory,
 and the batch writes `batch-<time>.yaml` with every command, exit code and
 wall time.
@@ -85,4 +86,7 @@ relative drift of a column over the run (`drift:energy`), its largest
 relative decrease between rows (`decrease:entropy`), and L1 errors of
 compressible Euler fields against an exact Riemann solution (`riemann:rho`)
 or a smooth exact solution (`exact:rho`). Runs reuse completed results
-(`--skip-existing`), so a rerun only repeats new or failed runs.
+and failed ones, so a rerun only does new runs; `--retry-failed` runs the
+failed ones again. Each study page lists the solver options of its runs and
+the solution figures of the study's `solutions` entries (profiles, maps,
+slices, histories; see {mod}`gemina_workflows.figures`).

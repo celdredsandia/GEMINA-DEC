@@ -8,7 +8,8 @@ Usage::
 Backends: ``local`` runs one ``mpiexec -n RANKS gemina-run`` at a time; ``local-parallel``
 runs up to ``--jobs`` of them at once. Each run writes ``run.yaml`` and
 ``run-metadata.yaml`` (git hashes, host, ranks, timings, status) into its output
-directory; ``--skip-existing`` skips runs whose metadata says ``completed``. The batch
+directory; ``--skip-existing`` skips runs whose metadata says ``completed``, and ``--skip-failed``
+runs whose metadata records a failure. The batch
 writes ``batch-<time>.yaml`` beside the manifest with every command, exit code and time.
 """
 
@@ -63,14 +64,23 @@ def runs_from_configs(paths: list[Path]) -> list[Run]:
     return runs
 
 
-def is_completed(run: Run) -> bool:
+def _status(run: Run) -> str:
     meta = run.output_dir / "run-metadata.yaml"
     if not meta.is_file():
-        return False
+        return ""
     try:
-        return (load_yaml(meta) or {}).get("status") == "completed"
+        return str((load_yaml(meta) or {}).get("status", ""))
     except Exception:
-        return False
+        return ""
+
+
+def is_completed(run: Run) -> bool:
+    return _status(run) == "completed"
+
+
+def has_failed(run: Run) -> bool:
+    """True if the run's metadata records a failure (``failed: <reason>``)."""
+    return _status(run).startswith("failed")
 
 
 def build_command(run: Run, exe: str, ranks: int, mpiexec: str, mpiexec_args: list[str], sets: list[str],
@@ -112,6 +122,7 @@ def main(argv=None) -> int:
     p.add_argument("--petsc", default="", help="PETSc options passed to every run, e.g. '-log_view'")
     p.add_argument("--dry-run", action="store_true", help="print the commands without running them")
     p.add_argument("--skip-existing", action="store_true", help="skip runs whose metadata says completed")
+    p.add_argument("--skip-failed", action="store_true", help="also skip runs whose metadata records a failure")
     p.add_argument("--fail-fast", action="store_true", help="stop launching runs after the first failure")
     p.add_argument("--quiet", action="store_true")
     args = p.parse_args(argv)
@@ -136,7 +147,7 @@ def main(argv=None) -> int:
     todo = []
     for r in runs:
         r.command = build_command(r, exe, args.ranks, args.mpiexec, mpiexec_args, args.sets, petsc_args)
-        if args.skip_existing and is_completed(r):
+        if (args.skip_existing and is_completed(r)) or (args.skip_failed and has_failed(r)):
             r.status = "skipped"
             continue
         todo.append(r)

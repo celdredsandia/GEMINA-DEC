@@ -47,6 +47,10 @@ void write_run_files(MPI_Comm comm, const std::string& directory, const Config& 
     e << YAML::Key << "steps" << YAML::Value << meta.steps;
     e << YAML::Key << "final_time" << YAML::Value << meta.final_time;
     e << YAML::Key << "status" << YAML::Value << meta.status;
+    // Every option the configuration left out, with the value the run used.
+    e << YAML::Key << "defaults" << YAML::Value << YAML::BeginMap;
+    for (const auto& [path, value] : Config::defaults_used()) e << YAML::Key << path << YAML::Value << YAML::Flow << value;
+    e << YAML::EndMap;
     e << YAML::EndMap;
     std::ofstream out(directory + "/run-metadata.yaml");
     out << e.c_str() << "\n";

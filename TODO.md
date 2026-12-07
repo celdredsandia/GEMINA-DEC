@@ -30,12 +30,20 @@
 - [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)
       and grid-scale ripples behind the waves of the 2D Lax–Liu problems; an entropy-viscosity residual
       that sees them, or higher-order transport with limiting
+- [ ] Compressible Euler: WENO3 and WENO5 transport converge at second order on the smooth entropy
+      wave, also with `velocity_order: 4`; find which part of the discrete Lie–Poisson bracket limits
+      the order
 - [ ] Compressible Euler: slow convergence on Lax's tube and the modified Sod problem (L1 orders 0.1 to
       0.4 at 100 to 400 cells, against about 0.6 on Sod); the contact and the sonic rarefaction are
       smeared more than the viscous regularization's h scaling suggests
 - [ ] Compressible Euler positivity near vacuum: Lax–Liu configuration 3 in a closed box stops with a
       nonpositive temperature (the corner state expands away from both walls); a density and
       temperature limiter, or a positivity-preserving step size
+- [ ] Compressible Euler with the `entropy-viscosity` coefficient: oscillations at contacts and behind
+      shocks on the 1D Riemann problems (Sod at 200 and 400 cells), with undershoots of the specific
+      entropy; the residual does not switch the viscosity on there
+- [ ] Compressible Euler inflow faces emit density disturbances of 1-2% (the wall-reflection run of
+      the boundary study), from the startup and while running; a characteristic inflow condition
 - [ ] Compressible Euler with gravity (a geopotential in the Hamiltonian), and the thermal shallow water
       model with the viscous regularization
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about

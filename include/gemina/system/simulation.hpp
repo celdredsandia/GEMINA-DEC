@@ -69,6 +69,7 @@ private:
     std::unique_ptr<State> state_;
     std::unique_ptr<State> exact_;
     bool has_exact_ = false;
+    bool exact_fields_ = false; ///< output.exact_fields: also write the exact solution to exact.h5
     Real dt_ = 0, t_ = 0;
     long num_steps_ = 0;
     int stats_every_ = 1, fields_every_ = 0;

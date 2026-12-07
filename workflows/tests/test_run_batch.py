@@ -40,6 +40,15 @@ def test_runs_skip_existing_and_collect(tmp_path, template, fake_gemina_run, cap
     capsys.readouterr()
     assert run_batch([str(manifest), "--gemina-run", fake_gemina_run, "--skip-existing", "--dry-run"]) == 0
     assert capsys.readouterr().out.count("# skipped") == 2
+    # A run whose metadata records a failure is run again unless --skip-failed.
+    meta = manifest.parent / "runs" / "16x16" / "run-metadata.yaml"
+    meta.write_text("status: 'failed: nonpositive temperature'\n")
+    assert run_batch([str(manifest), "--gemina-run", fake_gemina_run, "--skip-existing", "--dry-run"]) == 0
+    assert capsys.readouterr().out.count("# skipped") == 1
+    assert run_batch([str(manifest), "--gemina-run", fake_gemina_run, "--skip-existing", "--skip-failed",
+                      "--dry-run"]) == 0
+    assert capsys.readouterr().out.count("# skipped") == 2
+    meta.write_text("status: completed\n")
 
     rows = collect(manifest)
     assert [r["name"] for r in rows] == ["16x16", "32x32"]
