@@ -43,6 +43,12 @@ All of them update each group by $\Delta t$ times a combination of
 tendencies of the other group, so $dB$ and $dD$ stay at round-off. The
 verification report measures each method's temporal order and invariants.
 
+On a linear system the symplectic ones, and the modified-equation leapfrog,
+conserve a quadratic *shadow energy* exactly. For Störmer–Verlet it is the
+mixed-time-level energy
+$\tfrac12\langle D^n, \star_{1/\epsilon} D^n\rangle + \tfrac12\langle B^{n+1/2}, \star_{1/\mu} B^{n-1/2}\rangle$.
+[Shadow energies](shadow-energy.md) derives the form for each method.
+
 ## Energy-conserving collocation
 
 For a Poisson system $x_t = J(x)\nabla H(x)$, the average vector field

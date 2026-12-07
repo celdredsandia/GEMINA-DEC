@@ -164,7 +164,9 @@ def test_solution_maps_and_histories(tmp_path):
     (r["dir"] / "statistics.csv").write_text("step,time,energy\n0,0,2.0\n1,0.5,2.0000002\n2,1.0,1.9999998\n")
     ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
     out = figures.draw({"type": "maps", "fields": ["h", "S/h"]}, [r], ctx)
-    out += figures.draw({"type": "history", "values": ["energy"]}, [r], ctx)
+    # A column only some runs have (shadow_energy) is skipped for the others.
+    out += figures.draw({"type": "history", "values": ["energy", "shadow_energy"]}, [r], ctx)
+    assert figures._series(r["dir"], "shadow_energy") == ([], [])
     assert [png for png, _ in out] == ["s-solution-1.png", "s-solution-2.png"]
     assert all((tmp_path / png).is_file() for png, _ in out)
     assert "t = 1.5" in out[0][1]

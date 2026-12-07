@@ -5,7 +5,9 @@ Each run writes into `output.directory` (or `--output-dir`):
 `statistics.csv`
 : Written by rank 0 every `stats_every` steps and at the last step, with 17
   significant digits. Columns: `step`, `time`, `dt`, the model's statistics,
-  and `error_<var>` when an exact solution exists. A non-finite statistic
+  the integrator's statistics (such as `shadow_energy` and
+  `shadow_energy_change` of the staggered methods), and `error_<var>` when an
+  exact solution exists. A non-finite statistic
   stops the run.
 
 `fields.h5`, `fields.xmf`

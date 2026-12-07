@@ -94,6 +94,13 @@ StatsRow Simulation::collect(long step) const
     row.add("dt", dt_);
     system_->statistics(t_, *state_, row);
     integrator_->statistics(row);
+    integrator_->state_statistics(*system_, *state_, t_, dt_, row);
+    if (row.contains("shadow_energy")) {
+        // Relative to the first row (the initial state); 0 on that row.
+        const Real s = row.get("shadow_energy");
+        const Real s0 = history_.empty() ? s : history_.front().get("shadow_energy");
+        row.add("shadow_energy_change", s0 != 0 ? (s - s0) / std::abs(s0) : s - s0);
+    }
     if (has_exact_) {
         for (std::size_t i = 0; i < system_->variables().size(); ++i) {
             declib::Form diff = (*state_)[i].copy();

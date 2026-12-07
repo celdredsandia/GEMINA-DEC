@@ -117,6 +117,43 @@ const PartitionedSystem& partitioned(const System& system)
     return *ps;
 }
 
+/// The metriplectic system behind a linear partitioned @p system, whose shadow energy is defined; else null.
+const MetriplecticSystem* shadow_target(const System& system)
+{
+    const auto* ps = dynamic_cast<const PartitionedSystem*>(&system);
+    if (!ps || !ps->is_partitioned() || !ps->is_linear()) return nullptr;
+    const MetriplecticTarget target = metriplectic_target(system);
+    return target.brackets_only ? target.system : nullptr;
+}
+
+/// <u_g, dH(v_g)>, the symmetric bilinear form of the (quadratic) Hamiltonian on group g.
+Real group_form(const MetriplecticSystem& ms, const PartitionedSystem& ps, std::size_t g, const State& u, const State& v)
+{
+    State ug = u.space_ptr()->zeros(), vg = u.space_ptr()->zeros();
+    group_assign(ug, ps.group(g), u);
+    group_assign(vg, ps.group(g), v);
+    Gradient dH = ms.variables().make_gradient();
+    ms.energy_gradient(vg, dH);
+    return ms.pair(ug, dH);
+}
+
+/// Group g of @p out = p(L_g) v_g with L_g = -dt^2 f_g f_{1-g}, by Horner's rule (coefficients lowest power first).
+void apply_polynomial(const PartitionedSystem& ps, std::size_t g, const std::vector<Real>& coef, Real dt, const State& v,
+                      State& out)
+{
+    const auto& G = ps.group(g);
+    State w = v.space_ptr()->zeros(), tmp = v.space_ptr()->zeros(), lw = v.space_ptr()->zeros();
+    group_axpy(w, G, coef.back(), v);
+    for (std::size_t k = coef.size() - 1; k-- > 0;) {
+        ps.group_tendency(1 - g, w, tmp);
+        ps.group_tendency(g, tmp, lw);
+        for (const std::size_t i : G) VecScale(lw[i].global_vec(), -dt * dt);
+        group_axpy(lw, G, coef[k], v);
+        group_assign(w, G, lw);
+    }
+    group_assign(out, G, w);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- StepKey
@@ -230,7 +267,41 @@ SplittingScheme splitting_scheme(const std::string& name)
         s.substeps = compose_verlet(t.weights);
     }
     s.stability = oscillator_stability(s.substeps);
+    shadow_polynomials(s.substeps, s.shadow_kick, s.shadow_drift);
     return s;
+}
+
+bool shadow_polynomials(const std::vector<std::pair<int, Real>>& substeps, std::vector<Real>& kick,
+                        std::vector<Real>& drift)
+{
+    kick.clear();
+    drift.clear();
+    // Entries of the step matrix on (q, p) as polynomials in h, lowest power first.
+    using Poly = std::vector<Real>;
+    auto axpy_h = [](Poly& y, Real c, const Poly& x) { // y += c h x
+        if (y.size() < x.size() + 1) y.resize(x.size() + 1, 0.0);
+        for (std::size_t i = 0; i < x.size(); ++i) y[i + 1] += c * x[i];
+    };
+    Poly a{1}, b{0}, c{0}, d{1};
+    for (const auto& [g, coef] : substeps) {
+        if (g == 1) { // q += coef h p
+            axpy_h(a, coef, c);
+            axpy_h(b, coef, d);
+        } else { // p -= coef h q
+            axpy_h(c, -coef, a);
+            axpy_h(d, -coef, b);
+        }
+    }
+    a.resize(std::max(a.size(), d.size()), 0.0);
+    d.resize(a.size(), 0.0);
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (std::abs(a[i] - d[i]) > 1e-12 * std::max<Real>(1, std::abs(a[i]))) return false;
+    // b and c are odd in h: b/h and -c/h are polynomials in h^2.
+    for (std::size_t i = 1; i < b.size(); i += 2) kick.push_back(b[i]);
+    for (std::size_t i = 1; i < c.size(); i += 2) drift.push_back(-c[i]);
+    while (kick.size() > 1 && kick.back() == 0) kick.pop_back();
+    while (drift.size() > 1 && drift.back() == 0) drift.pop_back();
+    return true;
 }
 
 Real oscillator_stability(const std::vector<std::pair<int, Real>>& substeps, Real upper)
@@ -290,6 +361,25 @@ void SplittingIntegrator::step(const System& system, State& x, Real t, Real dt)
         valid_[1 - g] = false;
     }
     key_.record(system, x, t + dt, dt);
+}
+
+Real SplittingIntegrator::shadow_energy(const System& system, const State& x, Real dt) const
+{
+    const MetriplecticSystem* ms = shadow_target(system);
+    if (!ms) throw Error(scheme_.name + ": the shadow energy needs a linear partitioned system");
+    if (scheme_.shadow_kick.empty()) throw Error(scheme_.name + ": the scheme is not symmetric, it has no shadow energy");
+    const auto& ps = partitioned(system);
+    State y = x.space_ptr()->zeros();
+    apply_polynomial(ps, 0, scheme_.shadow_kick, dt, x, y);
+    apply_polynomial(ps, 1, scheme_.shadow_drift, dt, x, y);
+    return 0.5 * group_form(*ms, ps, 0, x, y) + 0.5 * group_form(*ms, ps, 1, x, y);
+}
+
+void SplittingIntegrator::state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const
+{
+    (void)t;
+    if (!shadow_target(system) || scheme_.shadow_kick.empty()) return;
+    row.add("shadow_energy", shadow_energy(system, x, dt));
 }
 
 // ---------------------------------------------------------------- SymmetricComposition
@@ -415,6 +505,42 @@ void ModifiedEquationLeapfrog::allocate(const State& x)
     c_ = std::make_unique<State>(x.space_ptr()->zeros());
 }
 
+void ModifiedEquationLeapfrog::start_half_step(const PartitionedSystem& ps, const State& x, Real dt, State& y) const
+{
+    // x_0^{1/2} by Taylor series to third order, derivatives from the equation.
+    const auto& G0 = ps.group(0);
+    State a = x.space_ptr()->zeros(), b = x.space_ptr()->zeros(), c = x.space_ptr()->zeros();
+    y = x.copy();
+    ps.group_tendency(0, x, a); // A0 x1
+    ps.group_tendency(1, a, b); // A1 A0 x1
+    ps.group_tendency(0, b, c); // A0 A1 A0 x1
+    group_axpy(y, G0, dt / 2, a);
+    group_axpy(y, G0, dt * dt * dt / 48, c);
+    ps.group_tendency(1, x, b); // A1 x0
+    ps.group_tendency(0, b, c); // A0 A1 x0
+    group_axpy(y, G0, dt * dt / 8, c);
+}
+
+void ModifiedEquationLeapfrog::state_statistics(const System& system, const State& x, Real t, Real dt,
+                                                StatsRow& row) const
+{
+    const MetriplecticSystem* ms = shadow_target(system);
+    if (!ms) return;
+    const auto& ps = partitioned(system);
+    // B^{n+1/2}: the internal state if it continues this trajectory, else what the next step starts from.
+    State yp = x.space_ptr()->zeros();
+    if (y_ && key_.matches(system, x, t, dt)) group_assign(yp, ps.group(0), *y_);
+    else start_half_step(ps, x, dt, yp);
+    // B^{n-1/2} = B^{n+1/2} - dt (q1 + dt^2/24 A0 A1 q1), q1 = A0 x_1^n: the kick that produced B^{n+1/2}.
+    State ym = yp.copy(), q1 = x.space_ptr()->zeros(), r = x.space_ptr()->zeros(), q3 = x.space_ptr()->zeros();
+    ps.group_tendency(0, x, q1);
+    ps.group_tendency(1, q1, r);
+    ps.group_tendency(0, r, q3);
+    group_axpy(ym, ps.group(0), -dt, q1);
+    group_axpy(ym, ps.group(0), -dt * dt * dt / 24, q3);
+    row.add("shadow_energy", 0.5 * group_form(*ms, ps, 1, x, x) + 0.5 * group_form(*ms, ps, 0, yp, ym));
+}
+
 void ModifiedEquationLeapfrog::step(const System& system, State& x, Real t, Real dt)
 {
     const auto& ps = partitioned(system);
@@ -423,18 +549,7 @@ void ModifiedEquationLeapfrog::step(const System& system, State& x, Real t, Real
     const auto& G0 = ps.group(0);
     const auto& G1 = ps.group(1);
     const Real dt2 = dt * dt, dt3 = dt2 * dt;
-    if (!key_.matches(system, x, t, dt)) {
-        // x_0^{1/2} by Taylor series to third order, derivatives from the equation.
-        y = x.copy();
-        ps.group_tendency(0, x, a); // A0 x1
-        ps.group_tendency(1, a, b); // A1 A0 x1
-        ps.group_tendency(0, b, c); // A0 A1 A0 x1
-        group_axpy(y, G0, dt / 2, a);
-        group_axpy(y, G0, dt3 / 48, c);
-        ps.group_tendency(1, x, b); // A1 x0
-        ps.group_tendency(0, b, c); // A0 A1 x0
-        group_axpy(y, G0, dt2 / 8, c);
-    }
+    if (!key_.matches(system, x, t, dt)) start_half_step(ps, x, dt, y);
     // x_1^{n+1} = x_1^n + dt (w + dt^2/24 A1 A0 w), w = A1 x_0^{n+1/2}.
     ps.group_tendency(1, y, a); // w
     ps.group_tendency(0, a, b); // P = A0 w

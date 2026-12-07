@@ -1,11 +1,21 @@
 # Maxwell: invariants per integrator
 
 The dielectric cavity (conducting walls, a Gaussian dielectric lens and a varying permeability,
-16^3 cells, 40 steps at cfl 0.3, inside every method's stability limit). `drift:energy` is the largest relative change of the energy
-over the run; `max_divB` and `charge_drift` are the largest |dB| and the change of the interior
-charge dD at the last step. Every method keeps dB and the charge at round-off, because each
-update of B is d of something and each update of D is d of something away from the walls; only
-the energy-conserving methods conserve the energy (to the Newton tolerance).
+16^3 cells, 200 steps at cfl 0.3, inside every method's stability limit). `drift:energy` is the
+largest relative change of the energy over the run; `max_divB` and `charge_drift` are the largest
+|dB| and the change of the interior charge dD at the last step. Every method keeps dB and the
+charge at round-off, because each update of B is d of something and each update of D is d of
+something away from the walls; only the energy-conserving methods conserve the energy (to the
+Newton tolerance).
+
+`drift:shadow_energy` is the largest relative change of the quadratic form that a staggered
+method conserves exactly on this linear system (see [Shadow energies](../../theory/shadow-energy.md)).
+For Störmer–Verlet and the modified-equation leapfrog it is the mixed-time-level energy
+1/2 <D^n, ⋆_{1/ε} D^n> + 1/2 <B^{n+1/2}, ⋆_{1/μ} B^{n-1/2}>; for the compositions and the
+Blanes–Moan splittings it is a polynomial in Δt² times the curl-curl operator. It stays at
+round-off for every symplectic method and the modified-equation leapfrog, while their energy
+changes by the truncation error. Staggered Adams–Bashforth, Runge–Kutta and the
+energy-conserving methods have no such form (–).
 
 ## Solver options
 
@@ -32,12 +42,12 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.hamiltonian.mu.background` | `1.5` |
 | `model.hamiltonian.mu.phase` | `0` (default) |
 | `initial-conditions.name` | `cavity-mode` |
-| `timestepping.method` | swept: `stormer-verlet`, `composition`, `staggered-ab`, `leapfrog-me4`, `energy-conserving`, `rk4` |
+| `timestepping.method` | swept: `stormer-verlet`, `composition`, `leapfrog-me4`, `staggered-ab`, `energy-conserving`, `rk4` |
 | `timestepping.energy-conserving` | `–` (only where it applies) |
 | `timestepping.cfl` | `0.3` |
-| `timestepping.num_steps` | `40` |
+| `timestepping.num_steps` | `200` |
 | `mesh.boundaries.default` | `slip-wall` (default) |
-| `timestepping.composition.table` | `yoshida4` (only where it applies) |
+| `timestepping.composition.table` | swept: `yoshida4`, `suzuki4`, `blanes-moan-prk4`, `yoshida6`, `kahan-li6`, `blanes-moan-prk6`, `kahan-li8` |
 | `timestepping.composition.base` | `stormer-verlet` (default, only where it applies) |
 | `timestepping.staggered-ab.order` | `4` (only where it applies) |
 | `timestepping.energy-conserving.stages` | swept: `1`, `2` |
@@ -52,24 +62,30 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 ![invariants per integrator](maxwell-conservation-solution-1.png)
 
-|v(t) − v(0)| / |v(0)| over the run for energy (floored at 1e-17).
+|v(t) − v(0)| / |v(0)| over the run for energy, shadow_energy (floored at 1e-17).
 
 ![invariants per integrator](maxwell-conservation-solution-2.png)
 
-Final D, B (t = 0.825483) on the mid-plane of the last axis: for each form the component with the largest values, as stored cochain values (edge or face integrals).
+Final D, B (t = 4.12742) on the mid-plane of the last axis: for each form the component with the largest values, as stored cochain values (edge or face integrals).
 
 ## Results
 
-| Run | `drift:energy` | `max_divB` | `charge_drift` |
-|---|---|---|---|
-| stormer-verlet | 9.975e-04 | 6.546e-18 ✓ | 6.939e-18 ✓ |
-| yoshida4 | 1.332e-06 | 1.068e-17 ✓ | 1.648e-17 ✓ |
-| staggered-ab4 | 5.169e-07 | 7.925e-18 ✓ | 1.561e-17 ✓ |
-| leapfrog-me4 | 4.540e-07 | 5.821e-18 ✓ | 1.388e-17 ✓ |
-| energy-conserving-s1 | 1.686e-14 ✓ | 3.632e-18 ✓ | 7.806e-18 ✓ |
-| energy-conserving-s2 | 1.670e-14 ✓ | 5.069e-18 ✓ | 1.475e-17 ✓ |
-| rk4 | 8.158e-08 | 7.535e-18 ✓ | 1.475e-17 ✓ |
+| Run | `drift:energy` | `drift:shadow_energy` | `max_divB` | `charge_drift` |
+|---|---|---|---|---|
+| stormer-verlet | 1.003e-03 | 1.266e-14 ✓ | 1.475e-17 ✓ | 1.561e-17 ✓ |
+| yoshida4 | 1.412e-06 | 8.762e-15 ✓ | 1.762e-17 ✓ | 2.776e-17 ✓ |
+| suzuki4 | 1.324e-07 | 1.185e-14 ✓ | 2.200e-17 ✓ | 4.510e-17 ✓ |
+| blanes-moan-prk4 | 5.168e-09 | 1.298e-14 ✓ | 2.374e-17 ✓ | 5.898e-17 ✓ |
+| yoshida6 | 4.702e-10 | 1.249e-14 ✓ | 2.526e-17 ✓ | 6.418e-17 ✓ |
+| kahan-li6 | 5.596e-11 | 1.509e-14 ✓ | 2.797e-17 ✓ | 6.765e-17 ✓ |
+| blanes-moan-prk6 | 9.081e-13 | 1.314e-14 ✓ | 2.927e-17 ✓ | 6.072e-17 ✓ |
+| kahan-li8 | 2.659e-14 | 1.071e-14 ✓ | 3.339e-17 ✓ | 9.368e-17 ✓ |
+| leapfrog-me4 | 4.811e-07 | 1.623e-14 ✓ | 9.148e-18 ✓ | 2.082e-17 ✓ |
+| staggered-ab4 | 2.392e-06 | – | 1.744e-17 ✓ | 3.990e-17 ✓ |
+| energy-conserving-s1 | 1.686e-14 ✓ | – | 7.969e-18 ✓ | 1.561e-17 ✓ |
+| energy-conserving-s2 | 1.832e-14 ✓ | – | 1.106e-17 ✓ | 2.255e-17 ✓ |
+| rk4 | 4.077e-07 | – | 2.060e-17 ✓ | 3.643e-17 ✓ |
 
-Limits: `max_divB` ≤ 1e-13; `charge_drift` ≤ 1e-13; `drift:energy` ≤ 1e-11 (energy-conserving-s1), 1e-11 (energy-conserving-s2).
+Limits: `max_divB` ≤ 1e-13; `charge_drift` ≤ 1e-13; `drift:energy` ≤ 1e-11 (energy-conserving-s1), 1e-11 (energy-conserving-s2); `drift:shadow_energy` ≤ 1e-12 (stormer-verlet), 1e-12 (yoshida4), 1e-12 (suzuki4), 1e-12 (blanes-moan-prk4), 1e-12 (yoshida6), 1e-12 (kahan-li6), 1e-12 (blanes-moan-prk6), 1e-12 (kahan-li8), 1e-12 (leapfrog-me4).
 
 Data: [maxwell-conservation.csv](maxwell-conservation.csv); sweep spec `workflows/verification/maxwell-conservation.yaml`.
