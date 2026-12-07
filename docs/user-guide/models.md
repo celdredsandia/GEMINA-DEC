@@ -468,12 +468,56 @@ On Sod's problem the error in $\rho$ falls from 0.026 (100 cells) to 0.0082
 (800 cells) with `wavespeed`, and to 0.0036 (800 cells) with
 `entropy-viscosity`. Problems with temperature ratios of $10^3$ or more across
 a discontinuity (`toro-3`, `toro-4`, `stationary-contact`, `leblanc`) fail in
-the first step: heat conducted into the cold cell changes its entropy density
-by an amount whose exponential overflows. `toro-5` and `slow-shock` run, but
+the first step when stepped in $(\rho, m, s)$: heat conducted into the cold
+cell changes its entropy density by an amount whose exponential overflows.
+They run with the invariant-domain options of the next section. `toro-5` and `slow-shock` run, but
 with large errors from noise upstream of slow shocks. Smooth problems
 converge at second order without the metric bracket: the entropy wave's
 $\rho$ error falls by 4.0 per refinement (`entropy-wave.yaml`), and the
 isentropic vortex's by 4.3 from $16^2$ to $32^2$ (`isentropic-vortex.yaml`).
+
+### Graph viscosity and invariant domains
+
+`graph-viscosity` is the dissipation of Guermond and Popov's first-order
+invariant-domain-preserving scheme: on every interior face the conservative
+variables $U = (\rho, m, E)$ diffuse with one coefficient,
+$\dot U_i \mathrel{+}= |f|/h\,\nu_f\,(U_j - U_i)$ with
+$\nu_f = c_{\max}\,h\max(\lambda_i, \lambda_j)$, $\lambda = |u| + c$, and $s$ changes
+by the chain rule $\dot s = (\dot E - u\cdot\dot m - B_\rho\dot\rho)/T$. It is a metric
+bracket (symmetric, positive semidefinite, degenerate, so energy is conserved
+exactly), and by concavity of $s(U)$ it never gives $s$ less than the same
+diffusion of $s$ would. With centered or upwind transport and
+$c_{\max} \ge 1/2$ that keeps $\rho > 0$ and the local minimum entropy principle
+in a forward Euler step ([Invariant domains](../theory/invariant-domains.md)).
+WENO transport is not covered.
+
+```yaml
+metric_brackets:
+  - type: graph-viscosity
+    c_max: 0.5        # default
+```
+
+Statistics: `max_viscosity`.
+
+Explicit steps in $(\rho, m, s)$ still overflow on strong temperature jumps,
+whatever the regularization. Stepping in energy coordinates with an entropy
+floor fixes that (see [Time integration](time-integration.md#energy-coordinates-and-the-entropy-floor)):
+
+```yaml
+timestepping:
+  method: ssprk3
+  ssprk3: {coordinates: energy, entropy_floor: local}
+  cfl: 0.3
+```
+
+With centered transport, `graph-viscosity` and these options every 1D Riemann
+problem runs at 20 to 400 cells (study `euler-riemann-idp`); L1 density errors
+at 400 cells: `toro-3` 0.154, `toro-4` 0.143, `stationary-contact` 0.115,
+`leblanc` 0.076, `sod` 0.0119 (`configs/compressible-euler/idp-leblanc.yaml`).
+The scheme is first order, like the `wavespeed` coefficient (Sod and Toro test 1 within 1% of it).
+With the `viscous-regularization` channels instead, Toro's tests 3 and 4 and the
+stationary contact run in energy coordinates with the floor, but LeBlanc's tube
+reaches a negative density.
 
 Initial conditions supply `rho`, `p` and the velocity `u` (exact ones also
 at later times):

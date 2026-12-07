@@ -38,10 +38,12 @@ namespace gemina {
  * conditions with an exact solution give it through
  * InitialCondition::scalar_at() and vector_field() at t > 0.
  *
+ * Energy coordinates (EnergyCoordinates): s <-> E = |m|^2 / (2 rho) + p / (gamma - 1)
+ * cell by cell, with s = rho c_v ln((gamma - 1) (E - |m|^2 / (2 rho)) / rho^gamma).
  * Statistics: `kinetic_energy`, `internal_energy`, `min_rho`, `min_T`,
  * `max_mach`, `momentum_x` (and `_y`, `_z`).
  */
-class CompressibleEulerHamiltonian final : public Hamiltonian, public FluidHamiltonian {
+class CompressibleEulerHamiltonian final : public Hamiltonian, public FluidHamiltonian, public EnergyCoordinates {
 public:
     /// @brief Build from the `hamiltonian` block. @throws ConfigError on bad keys or values.
     CompressibleEulerHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block);
@@ -60,6 +62,11 @@ public:
     [[nodiscard]] std::string entropy_variable() const override { return "s"; }
     void thermodynamics(const State& x, CellThermodynamics& out) const override;
 
+    void to_energy(State& x) const override;
+    void energy_rate(const State& x, State& k) const override;
+    std::pair<std::size_t, Real> from_energy(State& x, const std::vector<Real>* sigma_min) const override;
+    void specific_entropy_bound(const State& x, bool local, std::vector<Real>& sigma_min) const override;
+
     /// @brief The ratio of specific heats.
     [[nodiscard]] Real gamma() const noexcept { return gamma_; }
     /// @brief The specific heat at constant volume.
@@ -74,8 +81,11 @@ private:
     };
     [[nodiscard]] Parts parts(const State& x) const;
 
+    struct Neighbours;
+
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
+    std::unique_ptr<Neighbours> nb_; // face operators of specific_entropy_bound()
     Real gamma_ = 1.4, R_ = 1, cv_ = 2.5;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
     Real volume_ = 1;

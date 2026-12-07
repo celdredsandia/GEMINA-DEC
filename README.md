@@ -35,6 +35,10 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   entropy-viscosity coefficients); slip walls that keep the bracket skew, transmissive and inflow
   boundaries with closed energy and mass budgets; 1D Riemann problems compared with exact solutions and
   the 19 Lax–Liu 2D Riemann problems
+- Invariant-domain tools for compressible Euler: Guermond–Popov's graph viscosity as a metric bracket
+  (`graph-viscosity`), explicit Runge–Kutta in energy coordinates (total energy conserved to round-off)
+  and a local entropy floor; with them every 1D Riemann problem runs, including LeBlanc's tube and
+  Toro's tests 3 and 4
 - Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a
   Lie/Strang `split` integrator with a method and substeps per group of terms
 - Output: statistics CSV, HDF5/XDMF fields, resolved config and run provenance

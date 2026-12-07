@@ -14,6 +14,7 @@ add_executable(gemina-tests
   test_maxwell.cpp
   test_shallow_water.cpp
   test_compressible_euler.cpp
+  test_invariant_domain.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -126,7 +127,9 @@ endforeach()
 # the transmissive ends by t = 0.2. The same with the minbee-limited wavespeed viscosity (measured
 # rho 5.19e-3, u 9.25e-3, p 4.47e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
 # 256^2 run of the same config averaged down to 64^2 (workflows/gemina_workflows/data/lax_liu;
-# measured rho 4.85e-2, u and v 3.91e-2, p 5.48e-2).
+# measured rho 4.85e-2, u and v 3.91e-2, p 5.48e-2). LeBlanc's tube at 400 cells with the
+# invariant-domain options (graph viscosity, energy coordinates, local entropy floor; measured rho
+# 7.58e-2, u 3.87e-1, p 6.02e-3; the floor adds energy only at round-off).
 if(Python3_FOUND)
   execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
                   RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)
@@ -146,6 +149,13 @@ foreach(np IN ITEMS 1 2 4)
                    --set output.stats_every=1 --output-dir ${_mdir})
   set_tests_properties(gemina-run-riemann-sod-minbee-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP riemann-sod-minbee-np${np})
+  set(_bdir ${CMAKE_CURRENT_BINARY_DIR}/runs/idp-leblanc-np${np})
+  add_test(NAME gemina-run-riemann-leblanc-idp-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/compressible-euler/idp-leblanc.yaml
+                   --set output.fields_every=100000 --output-dir ${_bdir})
+  set_tests_properties(gemina-run-riemann-leblanc-idp-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP riemann-leblanc-idp-np${np})
   set(_ldir ${CMAKE_CURRENT_BINARY_DIR}/runs/lax-liu-3-np${np})
   add_test(NAME gemina-run-lax-liu-3-np${np}
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
@@ -163,8 +173,19 @@ foreach(np IN ITEMS 1 2 4)
                      --nondecreasing entropy --conserved mass_rho --rtol 1e-13)
     set_tests_properties(check-riemann-sod-minbee-stats-np${np} PROPERTIES FIXTURES_REQUIRED riemann-sod-minbee-np${np}
                          LABELS "driver")
+    add_test(NAME check-riemann-leblanc-idp-stats-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_bdir}/statistics.csv
+                     --max entropy_floor_energy=1e-12)
+    set_tests_properties(check-riemann-leblanc-idp-stats-np${np} PROPERTIES FIXTURES_REQUIRED riemann-leblanc-idp-np${np}
+                         LABELS "driver")
   endif()
   if(Python3_FOUND AND _gemina_numpy_missing EQUAL 0)
+    add_test(NAME check-riemann-leblanc-idp-error-np${np}
+             COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_bdir}
+                     --max rho=8.4e-2 --max u=4.3e-1 --max p=6.7e-3
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
+    set_tests_properties(check-riemann-leblanc-idp-error-np${np} PROPERTIES FIXTURES_REQUIRED riemann-leblanc-idp-np${np}
+                         LABELS "driver")
     add_test(NAME check-riemann-sod-error-np${np}
              COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_dir}
                      --max rho=5.8e-3 --max u=1.5e-2 --max p=5.6e-3

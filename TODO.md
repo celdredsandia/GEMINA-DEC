@@ -27,10 +27,14 @@
       models (in CI)
 - [ ] Rotating 3D Lie–Poisson models (the bracket takes `coriolis: [2 Omega]` in 3D, but no 3D
       Hamiltonian uses it yet)
-- [ ] Compressible Euler with strong temperature jumps: Toro's tests 3 and 4, the stationary contact and
-      LeBlanc's tube fail in the first step (heat conducted into a cold cell changes its entropy density
-      by an amount whose exponential overflows); options are an implicit or IMEX treatment of the entropy
-      channel, or limiting the entropy update
+- [ ] Compressible Euler invariant domains without the entropy floor: a per-face ("greedy") graph
+      viscosity large enough that the step in energy coordinates is a convex combination of admissible
+      bar states, so energy stays exact (docs/theory/invariant-domains.md, open problems)
+- [ ] Compressible Euler invariant domains at high order: face-wise blending of `graph-viscosity` with
+      the low-dissipation regularization or WENO transport, factors from the linear constraints
+      rho >= 0, s - sigma_min rho >= 0 (WENO5 with the graph viscosity gives negative density on LeBlanc)
+- [ ] Energy-conserving collocation in energy coordinates: the collocation integrator iterates in
+      (rho, m, s), so its first Newton iterate overflows on Toro 3 and LeBlanc
 - [ ] Compressible Euler: `toro-5` shocks sit ahead of the exact positions at every resolution (worse
       with WENO5 than centered transport), and the slow shock fails at 50 cells with WENO5
 - [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)

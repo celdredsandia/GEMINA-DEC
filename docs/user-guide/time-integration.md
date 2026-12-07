@@ -55,6 +55,40 @@ With `cfl: C`, the step is $C\, h_{\min} / s$ where $s$ is the model's maximum
 wave speed (for advection, $\sum_a |u_a|$; for Maxwell, the largest light
 speed $1/\sqrt{\varepsilon\mu}$; for shallow water, $\max(\sum_a |u_a| + \sqrt{hs})$).
 
+## Energy coordinates and the entropy floor
+
+For fluid models whose Hamiltonian provides energy coordinates
+(`compressible-euler`), every explicit Runge–Kutta method takes the block keys
+
+```yaml
+timestepping:
+  method: ssprk3
+  ssprk3:
+    coordinates: energy     # state (default) | energy
+    entropy_floor: local    # none (default) | local | global; needs coordinates: energy
+```
+
+`coordinates: energy` forms every stage combination in $(\rho, m, E)$, with
+the energy rate $\dot E_i = B_{\rho,i}\dot\rho_i + u_i\cdot\dot m_i + T_i\dot s_i$ of each
+cell as the tendency of $E$, and recovers $s$ from $E$ cell by cell. The
+semi-discrete system and the order are unchanged; because the cell energy
+rates of an energy-conserving model sum to zero, the total energy is
+conserved to round-off by every explicit method (measured $10^{-13}$ with
+SSPRK3, RK4 and SSPRK(10,4) on a periodic shock tube, against drifts above
+$10^{-9}$ in state coordinates). It also removes the overflow of explicit
+steps in $s$ on strong temperature jumps.
+
+`entropy_floor` replaces $s$ after each stage by $\max(s, \sigma_{\min}\rho)$,
+with $\sigma_{\min}$ the smallest specific entropy $s/\rho$ over each cell and its
+face neighbours in the states the stage combines (`local`), or over the
+domain (`global`); a cell whose internal energy would not be positive gets
+$s = \sigma_{\min}\rho$. This keeps the minimum entropy principle and positive
+internal energy, and adds energy to the floored cells. Statistics:
+`entropy_floor_cells` (floored cells in the last step, over its stages) and
+`entropy_floor_energy` (energy added since the start). See
+[Invariant domains](../theory/invariant-domains.md) for why both are needed and
+what they guarantee.
+
 ## Split methods
 
 `split` advances the terms of a metriplectic model in groups, each with its

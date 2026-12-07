@@ -40,6 +40,16 @@ PetscInt local_size(Vec v)
 
 } // namespace
 
+/// Face operators for the neighbour minimum of a cell field: the jumps d^T, the incidence d, the
+/// face means (centered interior product with X = 1), the interior faces and the faces of each axis.
+struct CompressibleEulerHamiltonian::Neighbours {
+    declib::SpacePtr C, F;
+    declib::OpPtr d, avg;
+    std::unique_ptr<declib::Form> ones, mask; // ones: the X = 1 that avg holds by reference
+    std::vector<std::unique_ptr<declib::Form>> axis;
+    std::vector<Real> weight; // per axis: the weight of an interior face in avg^T
+};
+
 CompressibleEulerHamiltonian::CompressibleEulerHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
@@ -75,6 +85,167 @@ void CompressibleEulerHamiltonian::bind(const VariableSet& vars)
     for (int a = 0; a < n; ++a) volume_ *= ctx_->spacing(a);
     sign_m_ = declib::TopologicalPairing::signs(*vars.space("m"));
     sign_rho_ = declib::TopologicalPairing::signs(*vars.space("rho"));
+
+    nb_ = std::make_unique<Neighbours>();
+    auto& o = *nb_;
+    o.C = vars.space("rho");
+    try {
+        auto ip = declib::InteriorProduct::create(vars.dual_space("m"), o.C, declib::ExtrusionScheme::centered());
+        o.F = ip->range();
+        o.d = declib::ExteriorDerivative::create(o.F);
+        o.ones = std::make_unique<declib::Form>(vars.dual_space("m")->zeros());
+        o.ones->fill(1);
+        o.avg = ip->fix_left(*o.ones);
+    } catch (const declib::Error& e) {
+        throw ConfigError(path_, e.what());
+    }
+    o.mask = std::make_unique<declib::Form>(o.F->zeros());
+    o.mask->fill(1);
+    const auto regions = ctx_->boundary_regions();
+    if (!regions.empty()) {
+        declib::Form ones = o.F->zeros();
+        ones.fill(1);
+        declib::boundary_projection(o.F, regions)->apply(ones, *o.mask);
+    }
+    const PetscInt faces = local_size(o.mask->global_vec());
+    for (int b = 0; b < n; ++b) {
+        auto e = o.F->from_function(
+            [b](std::span<const Real>, std::span<Scalar> v) {
+                for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b) ? 1 : 0;
+            },
+            declib::FieldKind::NMinusOneForm);
+        o.axis.push_back(std::make_unique<declib::Form>(o.F->zeros()));
+        {
+            Read er(e.global_vec()), m(o.mask->global_vec());
+            Write ax(o.axis.back()->global_vec());
+            for (PetscInt f = 0; f < faces; ++f)
+                ax.a[f] = (std::abs(PetscRealPart(er.a[f])) > 0 ? 1.0 : 0.0) * PetscRealPart(m.a[f]);
+        }
+        // avg^T of the interior faces of axis b: twice the face weight in a cell with two interior faces.
+        declib::Form c = o.C->zeros();
+        o.avg->apply_transpose(*o.axis.back(), c);
+        Real wmax = 0;
+        {
+            Read ca(c.global_vec());
+            for (PetscInt i = 0; i < local_size(c.global_vec()); ++i) wmax = std::max(wmax, std::abs(PetscRealPart(ca.a[i])));
+        }
+        MPI_Allreduce(MPI_IN_PLACE, &wmax, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
+        // On a periodic axis every cell has two interior faces; on a bounded one the interior cells do.
+        o.weight.push_back(wmax / 2);
+    }
+}
+
+void CompressibleEulerHamiltonian::to_energy(State& x) const
+{
+    const int n = ctx_->dim();
+    Read m(x[im_].global_vec()), rho(x[irho_].global_vec());
+    Write s(x[is_].global_vec());
+    const PetscInt cells = local_size(x[irho_].global_vec());
+    const Real w = 1 / volume_;
+    for (PetscInt c = 0; c < cells; ++c) {
+        const Real r = PetscRealPart(rho.a[c]), rh = r * w;
+        const Real pr = std::pow(rh, gamma_) * std::exp(PetscRealPart(s.a[c]) / (r * cv_));
+        Real m2 = 0;
+        for (int a = 0; a < n; ++a) m2 += PetscRealPart(m.a[c * n + a]) * PetscRealPart(m.a[c * n + a]);
+        s.a[c] = 0.5 * m2 / r + volume_ * pr / (gamma_ - 1);
+    }
+}
+
+void CompressibleEulerHamiltonian::energy_rate(const State& x, State& k) const
+{
+    const int n = ctx_->dim();
+    Read m(x[im_].global_vec()), rho(x[irho_].global_vec()), s(x[is_].global_vec()), km(k[im_].global_vec()),
+        kr(k[irho_].global_vec());
+    Write ks(k[is_].global_vec());
+    const PetscInt cells = local_size(x[irho_].global_vec());
+    const Real w = 1 / volume_, cp = gamma_ * cv_;
+    for (PetscInt c = 0; c < cells; ++c) {
+        const Real r = PetscRealPart(rho.a[c]), rh = r * w, eta = PetscRealPart(s.a[c]) / r;
+        const Real T = std::pow(rh, gamma_) * std::exp(eta / cv_) / (rh * R_);
+        Real u2 = 0, um = 0;
+        for (int a = 0; a < n; ++a) {
+            const Real u = PetscRealPart(m.a[c * n + a]) / r;
+            u2 += u * u;
+            um += u * PetscRealPart(km.a[c * n + a]);
+        }
+        const Real B = -0.5 * u2 + (cp - eta) * T;
+        ks.a[c] = B * PetscRealPart(kr.a[c]) + um + T * PetscRealPart(ks.a[c]);
+    }
+}
+
+std::pair<std::size_t, Real> CompressibleEulerHamiltonian::from_energy(State& x, const std::vector<Real>* sigma_min) const
+{
+    const int n = ctx_->dim();
+    Read m(x[im_].global_vec()), rho(x[irho_].global_vec());
+    Write s(x[is_].global_vec());
+    const PetscInt cells = local_size(x[irho_].global_vec());
+    const Real w = 1 / volume_;
+    std::size_t floored = 0;
+    Real added = 0;
+    for (PetscInt c = 0; c < cells; ++c) {
+        const Real r = PetscRealPart(rho.a[c]), rh = r * w, E = PetscRealPart(s.a[c]);
+        if (!(r > 0)) throw Error("compressible-euler: nonpositive density " + std::to_string(rh) + " in energy coordinates");
+        Real m2 = 0;
+        for (int a = 0; a < n; ++a) m2 += PetscRealPart(m.a[c * n + a]) * PetscRealPart(m.a[c * n + a]);
+        const Real internal = (E - 0.5 * m2 / r) * w; // U per unit volume
+        const bool positive = internal > 0;
+        const Real sE = positive ? r * cv_ * std::log((gamma_ - 1) * internal / std::pow(rh, gamma_))
+                                 : -std::numeric_limits<Real>::infinity();
+        if (!sigma_min) {
+            if (!positive)
+                throw Error("compressible-euler: nonpositive internal energy " + std::to_string(internal) +
+                            " in energy coordinates (an entropy floor keeps it positive)");
+            s.a[c] = sE;
+            continue;
+        }
+        const Real floor = (*sigma_min)[static_cast<std::size_t>(c)] * r;
+        if (sE >= floor) {
+            s.a[c] = sE;
+            continue;
+        }
+        s.a[c] = floor;
+        ++floored;
+        const Real U = volume_ * std::pow(rh, gamma_) * std::exp(floor / (r * cv_)) / (gamma_ - 1);
+        added += U - (E - 0.5 * m2 / r);
+    }
+    return {floored, added};
+}
+
+void CompressibleEulerHamiltonian::specific_entropy_bound(const State& x, bool local, std::vector<Real>& sigma_min) const
+{
+    Read rho(x[irho_].global_vec()), s(x[is_].global_vec());
+    const PetscInt cells = local_size(x[irho_].global_vec());
+    sigma_min.resize(static_cast<std::size_t>(cells));
+    for (PetscInt c = 0; c < cells; ++c) sigma_min[c] = PetscRealPart(s.a[c]) / PetscRealPart(rho.a[c]);
+    if (!local) {
+        Real mn = std::numeric_limits<Real>::max();
+        for (const Real v : sigma_min) mn = std::min(mn, v);
+        MPI_Allreduce(MPI_IN_PLACE, &mn, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
+        std::fill(sigma_min.begin(), sigma_min.end(), mn);
+        return;
+    }
+    // Along each axis b the neighbours a = sigma_{c+1}, b = sigma_{c-1} give
+    // min(a, b) = (a + b) / 2 - |a - b| / 2, with (a + b) / 2 = sigma_c - (d P_b d^T sigma)_c / 2 and
+    // |a - b| = |avg^T(P_b d^T sigma)_c| / w_b, where P_b keeps the interior faces of axis b (a missing
+    // neighbour at a boundary counts as the cell itself) and w_b is the weight of a face in avg^T.
+    const auto& o = *nb_;
+    declib::Form sig = o.C->zeros(), J = o.F->zeros(), Jb = o.F->zeros(), lap = o.C->zeros(), cen = o.C->zeros();
+    {
+        Write a(sig.global_vec());
+        for (PetscInt c = 0; c < cells; ++c) a.a[c] = sigma_min[c];
+    }
+    o.d->apply_transpose(sig, J);
+    for (std::size_t b = 0; b < o.axis.size(); ++b) {
+        VecPointwiseMult(Jb.global_vec(), J.global_vec(), o.axis[b]->global_vec());
+        o.d->apply(Jb, lap);
+        o.avg->apply_transpose(Jb, cen);
+        Read l(lap.global_vec()), ce(cen.global_vec()), sg(sig.global_vec());
+        for (PetscInt c = 0; c < cells; ++c) {
+            const Real mid = PetscRealPart(sg.a[c]) - 0.5 * PetscRealPart(l.a[c]);
+            const Real half = 0.5 * std::abs(PetscRealPart(ce.a[c])) / o.weight[b];
+            sigma_min[c] = std::min(sigma_min[c], mid - half);
+        }
+    }
 }
 
 Real CompressibleEulerHamiltonian::entropy_density(Real rho, Real p) const

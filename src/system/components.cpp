@@ -4,6 +4,7 @@
 
 #include "gemina/brackets/born_infeld.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
+#include "gemina/brackets/graph_viscosity.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/forcings/three_way_physics.hpp"
@@ -102,6 +103,12 @@ void register_builtin_components()
             return std::make_unique<ViscousRegularization>(std::move(ctx), b);
         },
         "Guermond-Popov viscous regularization in mass, momentum and entropy channels (symmetric, positive, degenerate)");
+    MetricBracketRegistry::instance().add(
+        "graph-viscosity",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<GraphViscosity>(std::move(ctx), b);
+        },
+        "Guermond-Popov first-order graph viscosity of (rho, m, E) in (rho, m, s): the invariant-domain dissipation");
     ForcingRegistry::instance().add(
         "three-way-physics",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {

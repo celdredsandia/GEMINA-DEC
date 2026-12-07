@@ -51,6 +51,7 @@ add_library(gemina
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
   src/brackets/lie_poisson.cpp
+  src/brackets/graph_viscosity.cpp
   src/brackets/viscous_regularization.cpp
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp

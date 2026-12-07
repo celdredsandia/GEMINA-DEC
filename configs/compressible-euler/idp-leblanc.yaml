@@ -1,0 +1,31 @@
+# LeBlanc shock tube (specific internal energies 0.1 and 1e-7 [Kamm]) with the invariant-domain
+# options: graph viscosity, SSPRK3 in energy coordinates and the local entropy floor
+# (docs/theory/invariant-domains.md). L1 density error 0.076 at 400 cells.
+mesh:
+  dim: 1
+  cells: [400]
+  lengths: [9.0]
+  origin: [0.0]
+  periodic: false
+  boundaries: {default: transmissive}
+  grid_mapping: twisted-on-primal
+model:
+  poisson_brackets:
+  - type: lie-poisson
+    transport: {reconstruction: centered}
+  metric_brackets:
+  - type: graph-viscosity
+  hamiltonian: {type: compressible-euler, gamma: 1.6666666666666667}
+  entropy: {type: total-entropy}
+initial-conditions:
+  name: riemann
+  params:
+    x0: 3.0
+    left: {rho: 1.0, u: 0.0, p: 0.06666666666666667}
+    right: {rho: 0.001, u: 0.0, p: 6.666666666666667e-11}
+timestepping:
+  method: ssprk3
+  ssprk3: {coordinates: energy, entropy_floor: local}
+  cfl: 0.3
+  final_time: 6.0
+output: {directory: runs/idp-leblanc, stats_every: 50}

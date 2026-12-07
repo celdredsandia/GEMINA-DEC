@@ -15,8 +15,8 @@ void register_builtin_integrators()
         reg.add(
             name,
             [name](const Config& block) {
-                block.expect_keys({});
-                return std::make_unique<ButcherRK>(tableau(name));
+                block.expect_keys({"coordinates", "entropy_floor"});
+                return std::make_unique<ButcherRK>(tableau(name), butcher_rk_options(block));
             },
             t.description);
     }

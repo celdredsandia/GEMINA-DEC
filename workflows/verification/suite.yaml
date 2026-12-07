@@ -257,6 +257,32 @@ sections:
           values: [riemann:rho, riemann:u, riemann:p]
           min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
 
+      - name: euler-riemann-idp
+        title: 1D Riemann problems with the invariant-domain options
+        sweep: euler-riemann-idp.yaml
+        text: |
+          Every 1D Riemann problem with centered transport, the `graph-viscosity` bracket (Guermond and
+          Popov's identity viscosity of rho, m and E, c_max 0.5) and SSPRK3 in energy coordinates with the
+          local entropy floor (transmissive ends, cfl 0.3, 20 to 400 cells; see the theory page on
+          invariant domains). All eleven problems run at every resolution, including the four with
+          pressure ratios of 10^5 or more (Toro tests 3 and 4, the stationary contact, LeBlanc) that fail
+          in the first steps in state coordinates. The floor adds energy only on those problems: on Toro
+          test 3 4e-3 of the total at 20 cells and 2e-4 at 400, on Toro test 4 9e-4 and 5e-5, on the
+          stationary contact 1e-4 and 7e-6; elsewhere it stays at round-off. The scheme is first order. Against
+          the `wavespeed` coefficient at 400 cells the density error is within 1% on Sod and Toro test 1, 6%
+          larger on Toro test 2, 9% smaller on modified Sod, 24% smaller on Lax's tube and half on the slow
+          shock. Toro test 5 still has large errors (0.90, against 1.58).
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+          min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
+
       - name: euler-riemann-viscosity
         title: 1D Riemann problems, every viscosity coefficient and limiter
         sweep: euler-riemann-viscosity.yaml
