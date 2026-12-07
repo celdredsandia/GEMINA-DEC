@@ -1,0 +1,199 @@
+model.poisson_brackets.0.transport,model.metric_brackets.0.coefficient,variant,mesh.cells.0,status,riemann:e,riemann:rho,riemann:u,riemann:p
+centered,wavespeed none,lax,50.0,completed,1.6305925104876748,0.09979432509727613,0.12780022962482523,0.09814146935549058
+centered,wavespeed none,lax,100.0,completed,1.2200666570833647,0.07631899166944817,0.08209897082452357,0.07163336756833881
+centered,wavespeed none,lax,400.0,completed,0.7097929405581305,0.042141666334612804,0.04960632626404742,0.05298108740470103
+centered,wavespeed van-leer channel,lax,50.0,completed,0.892980454632795,0.052772154996541545,0.08046528879990326,0.10066606485208109
+centered,wavespeed van-leer channel,lax,100.0,completed,0.6133712663269225,0.038793233161738765,0.06703351685998726,0.07562611494767627
+centered,wavespeed van-leer channel,lax,400.0,completed,0.33647794492240807,0.023143966078137714,0.04644533424704691,0.05234989187214555
+centered,wavespeed compression,lax,50.0,completed,0.958845381442113,0.07413929806457656,0.13807089436525394,0.1589646784888671
+centered,wavespeed compression,lax,100.0,completed,0.7099233169480826,0.04895970024910432,0.09826468219077397,0.1150085795512994
+centered,wavespeed compression,lax,400.0,completed,0.45045169932623325,0.02808257505871906,0.06710229645377346,0.07665091430150422
+weno5 tanh 0.05,wavespeed none,lax,50.0,completed,1.7167592388537345,0.10902316130948156,0.1434626790898562,0.13486342162619452
+weno5 tanh 0.05,wavespeed none,lax,100.0,completed,1.2430909802304297,0.08276571109809884,0.09508437067767388,0.08751086868401377
+weno5 tanh 0.05,wavespeed none,lax,400.0,completed,0.6977745259319532,0.041052011206929015,0.04625197624751404,0.04820263854433248
+weno5 tanh 0.05,wavespeed van-leer channel,lax,50.0,completed,0.8796265075055352,0.06451306258945382,0.08651181292433939,0.1002515918485802
+weno5 tanh 0.05,wavespeed van-leer channel,lax,100.0,completed,0.5495760924259429,0.039214742792524425,0.051823640829603695,0.05689296851908422
+weno5 tanh 0.05,wavespeed van-leer channel,lax,400.0,completed,0.26255607697867234,0.014956442830760922,0.021563079173390478,0.025221628143332033
+weno5 tanh 0.05,wavespeed compression,lax,50.0,completed,1.2551387311176254,0.08411949131892858,0.11800667502129503,0.14855557076716797
+weno5 tanh 0.05,wavespeed compression,lax,100.0,completed,0.7705759098524697,0.0547308717667326,0.07617275789017844,0.09100983621633622
+weno5 tanh 0.05,wavespeed compression,lax,400.0,completed,0.36172431156730644,0.018898413095690705,0.03449509502177507,0.04235434613923171
+centered,wavespeed none,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,modified-sod,50.0,completed,0.15843670527057374,0.03531975787170619,0.0671850994944195,0.03990053669844472
+centered,wavespeed none,modified-sod,100.0,completed,0.11541892295412047,0.029651660615036286,0.04884502193694888,0.02961623955376548
+centered,wavespeed none,modified-sod,400.0,completed,0.07250723519656599,0.016924461605682613,0.030651278015654194,0.017601717820407595
+centered,wavespeed van-leer channel,modified-sod,50.0,completed,0.0745956363178574,0.024384245099284645,0.03147300093927679,0.021838258624880057
+centered,wavespeed van-leer channel,modified-sod,100.0,completed,0.05696223408704058,0.013880817417559156,0.022287629518092628,0.013234716070405642
+centered,wavespeed van-leer channel,modified-sod,400.0,completed,0.037144157918776406,0.007103403527660566,0.015819665082933625,0.00835796576017502
+centered,wavespeed compression,modified-sod,50.0,completed,0.10066744962681376,0.024851199834519805,0.05121814801409535,0.022216976374153846
+centered,wavespeed compression,modified-sod,100.0,completed,0.07359443541550452,0.020665505423250078,0.03934514422356656,0.02117891994811089
+centered,wavespeed compression,modified-sod,400.0,completed,0.054577581382327996,0.013101716566074754,0.02713823202970354,0.016412310827249647
+weno5 tanh 0.05,wavespeed none,modified-sod,50.0,completed,0.15453134639204352,0.035314006619704845,0.06928173948886662,0.04011781283984046
+weno5 tanh 0.05,wavespeed none,modified-sod,100.0,completed,0.11359230996229022,0.029547180438009232,0.04967809992222873,0.029991899803574324
+weno5 tanh 0.05,wavespeed none,modified-sod,400.0,completed,0.0731891084495402,0.017103146844060498,0.03179573859626621,0.018090328419999475
+weno5 tanh 0.05,wavespeed van-leer channel,modified-sod,50.0,completed,0.06567936176912852,0.0227535685947077,0.0296372125438612,0.019185786874183906
+weno5 tanh 0.05,wavespeed van-leer channel,modified-sod,100.0,completed,0.05413621571597426,0.0134984590398093,0.020937762083152168,0.011511558647947225
+weno5 tanh 0.05,wavespeed van-leer channel,modified-sod,400.0,completed,0.02733541871988422,0.0055760965520004835,0.009686382078324575,0.005686657046250849
+weno5 tanh 0.05,wavespeed compression,modified-sod,50.0,completed,0.08790275822536697,0.021847952558181224,0.05215309511296205,0.022364666610877444
+weno5 tanh 0.05,wavespeed compression,modified-sod,100.0,completed,0.05740375329781028,0.014767584440702296,0.035596859160129356,0.016506805846747737
+weno5 tanh 0.05,wavespeed compression,modified-sod,400.0,completed,0.04777095859096518,0.008574604348986338,0.0238073277129463,0.011729172177209089
+centered,wavespeed none,slow-shock,50.0,completed,0.5881095090011057,0.3296290631167072,0.3166405171632558,0.9738094385493621
+centered,wavespeed none,slow-shock,100.0,completed,0.5196275186874749,0.318754553146281,0.28443016407863725,0.9361329469066489
+centered,wavespeed none,slow-shock,400.0,completed,0.4743356303792299,0.3161536910158794,0.2610908538508027,0.9184476245067856
+centered,wavespeed van-leer channel,slow-shock,50.0,completed,1.3304224955319413,1.2147187307767622,1.939261392043179,3.9626670535728197
+centered,wavespeed van-leer channel,slow-shock,100.0,completed,0.9783344067464574,0.7096566520784565,1.524762092242279,2.182864070305177
+centered,wavespeed van-leer channel,slow-shock,400.0,completed,0.952986259227623,0.4450567293294089,1.1861906817387418,1.1522577308231252
+centered,wavespeed compression,slow-shock,50.0,completed,1.6454688402875441,1.5500768956054292,1.837806516702992,5.023011491994022
+centered,wavespeed compression,slow-shock,100.0,completed,1.4196410294264776,1.3145766380324604,1.6243082854377855,4.250070607668135
+centered,wavespeed compression,slow-shock,400.0,completed,2.026227462728365,1.7837229653829365,2.1647219749799134,5.797532464356356
+weno5 tanh 0.05,wavespeed none,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,slow-shock,100.0,completed,1.0599482020153328,0.9644161486006492,0.8410148274494722,2.8559799012033986
+weno5 tanh 0.05,wavespeed none,slow-shock,400.0,completed,0.3589542346668966,0.2778021279104956,0.20788026474080207,0.891155464584656
+weno5 tanh 0.05,wavespeed van-leer channel,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,slow-shock,400.0,completed,1.0824721864037932,0.8197451374440176,0.627753640935338,2.5183209053124767
+weno5 tanh 0.05,wavespeed compression,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,slow-shock,400.0,completed,0.9749343899875488,0.5766093780257757,0.6773402301145772,2.084536894669495
+centered,wavespeed none,sod,50.0,completed,0.13060443750668566,0.034913706955785,0.06609166882132421,0.03758918823961813
+centered,wavespeed none,sod,100.0,completed,0.09121649560174454,0.02630191650954825,0.044642964775856595,0.02550102578445351
+centered,wavespeed none,sod,400.0,completed,0.04537072451399852,0.011793270693376046,0.018132032996571953,0.010748843932537803
+centered,wavespeed van-leer channel,sod,50.0,completed,0.05917663157274265,0.020998434112228796,0.03233767208815964,0.018553910663713112
+centered,wavespeed van-leer channel,sod,100.0,completed,0.041176117733082045,0.011269638758934147,0.019617241991869382,0.010034141196425988
+centered,wavespeed van-leer channel,sod,400.0,completed,0.018785238685562203,0.00416354031357925,0.00794157494913527,0.00391924391098636
+centered,wavespeed compression,sod,50.0,completed,0.06277324664357004,0.01412008094838826,0.04009044223609448,0.012914524237588243
+centered,wavespeed compression,sod,100.0,completed,0.039736582252458165,0.009300394699576355,0.02461815478248502,0.008377668106457827
+centered,wavespeed compression,sod,400.0,completed,0.019159763766737663,0.0037389907293157985,0.008891188447438105,0.0035390103599225965
+weno5 tanh 0.05,wavespeed none,sod,50.0,completed,0.1311446874060964,0.0355466473149622,0.0682985027879985,0.038288058350615155
+weno5 tanh 0.05,wavespeed none,sod,100.0,completed,0.09080838327523028,0.026347860924925644,0.04552089222955173,0.02571931674234839
+weno5 tanh 0.05,wavespeed none,sod,400.0,completed,0.045233581888548945,0.011785504722936348,0.018270986838313148,0.010818815224755073
+weno5 tanh 0.05,wavespeed van-leer channel,sod,50.0,completed,0.06208390673803268,0.020814243713291436,0.036745680736682364,0.018080791183216552
+weno5 tanh 0.05,wavespeed van-leer channel,sod,100.0,completed,0.03961923053256719,0.011102508451727512,0.020991335320927982,0.00993777399522483
+weno5 tanh 0.05,wavespeed van-leer channel,sod,400.0,completed,0.015127635486493138,0.003478406379362778,0.005719442731032388,0.0028385714370891928
+weno5 tanh 0.05,wavespeed compression,sod,50.0,completed,0.06101589296769866,0.014668384984130261,0.043283854240905285,0.015182211118886768
+weno5 tanh 0.05,wavespeed compression,sod,100.0,completed,0.03552604308863175,0.008858735082079424,0.026681301026272124,0.009271837938501204
+weno5 tanh 0.05,wavespeed compression,sod,400.0,completed,0.01561662832162749,0.003170810804076739,0.009228005115384824,0.003709654312273974
+centered,wavespeed none,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,toro-1,50.0,completed,0.14763984325144502,0.040496837614204986,0.07362550956434513,0.042149991415566766
+centered,wavespeed none,toro-1,100.0,completed,0.10085707193330519,0.029167680732878013,0.046141504577519823,0.02741474653404606
+centered,wavespeed none,toro-1,400.0,completed,0.05135755172351753,0.013011161834716942,0.02017963419044006,0.011924595221942266
+centered,wavespeed van-leer channel,toro-1,50.0,completed,0.06799035522148861,0.02214833484499792,0.03662932990445586,0.01914878901171338
+centered,wavespeed van-leer channel,toro-1,100.0,completed,0.045032326964698305,0.011624868771364226,0.018796718225920113,0.010208479858995546
+centered,wavespeed van-leer channel,toro-1,400.0,completed,0.02187514336182545,0.004697554694256158,0.009746581168277278,0.004499208792880626
+centered,wavespeed compression,toro-1,50.0,completed,0.06699546898094379,0.016187294866545916,0.041977627668058924,0.014870580018396466
+centered,wavespeed compression,toro-1,100.0,completed,0.042932456499319635,0.009672546152461345,0.023273141913276105,0.008620080951865712
+centered,wavespeed compression,toro-1,400.0,completed,0.02276237756085272,0.004345064917350716,0.010359175362580823,0.004207324410015274
+weno5 tanh 0.05,wavespeed none,toro-1,50.0,completed,0.14645215436688316,0.040765561461883704,0.07474418303038712,0.04250501335989824
+weno5 tanh 0.05,wavespeed none,toro-1,100.0,completed,0.10029743951266895,0.029157833659748614,0.046789577657986955,0.027575086504928185
+weno5 tanh 0.05,wavespeed none,toro-1,400.0,completed,0.05120146981578887,0.01300353335480935,0.020329374049795627,0.011999677563005247
+weno5 tanh 0.05,wavespeed van-leer channel,toro-1,50.0,completed,0.06604709927777588,0.021556582833014246,0.03721028105766183,0.018823282590723373
+weno5 tanh 0.05,wavespeed van-leer channel,toro-1,100.0,completed,0.04286928323697914,0.011487223964700541,0.02019184317782133,0.009639795387800913
+weno5 tanh 0.05,wavespeed van-leer channel,toro-1,400.0,completed,0.016270687212587155,0.0036734203073400494,0.005865782555374142,0.0029701434069384232
+weno5 tanh 0.05,wavespeed compression,toro-1,50.0,completed,0.06002964952130338,0.015591714695371656,0.04481691186839008,0.01613409944373796
+weno5 tanh 0.05,wavespeed compression,toro-1,100.0,completed,0.037396987742713016,0.008957720932427086,0.025392381467230173,0.009299591237778352
+weno5 tanh 0.05,wavespeed compression,toro-1,400.0,completed,0.018599229770964607,0.0036691848502521003,0.010547739254015519,0.004354393098350704
+centered,wavespeed none,toro-2,50.0,completed,0.5673208650529851,0.08500914542428266,0.15916062082426327,0.06034855494213791
+centered,wavespeed none,toro-2,100.0,completed,0.41645876000612303,0.051248614279792735,0.11509644804851864,0.0379080291961072
+centered,wavespeed none,toro-2,400.0,completed,0.21112588675303198,0.017885822449120948,0.049795194003528685,0.014348278210164605
+centered,wavespeed van-leer channel,toro-2,50.0,completed,0.3910293134327349,0.03504288650397623,0.08933057654745051,0.030849364121355072
+centered,wavespeed van-leer channel,toro-2,100.0,completed,0.2606293347660275,0.020738079409212018,0.06032943386416412,0.015747359626847476
+centered,wavespeed van-leer channel,toro-2,400.0,completed,0.10456182308842418,0.00515971847671881,0.03171768100685219,0.0038273333875362046
+centered,wavespeed compression,toro-2,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-2,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-2,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,toro-2,50.0,completed,0.5509279756764823,0.08470694562496452,0.16247905849260996,0.058923291707514945
+weno5 tanh 0.05,wavespeed none,toro-2,100.0,completed,0.4057665220834699,0.05084318189218146,0.11474941546721018,0.037254471049135596
+weno5 tanh 0.05,wavespeed none,toro-2,400.0,completed,0.2070456775209229,0.017685210174401216,0.04819724659395663,0.014196658071032549
+weno5 tanh 0.05,wavespeed van-leer channel,toro-2,50.0,completed,0.35184540719530644,0.031088389515225592,0.09910245138920645,0.028172089371463496
+weno5 tanh 0.05,wavespeed van-leer channel,toro-2,100.0,completed,0.23450774425914792,0.017167496970414566,0.05715364633610068,0.014308412162482966
+weno5 tanh 0.05,wavespeed van-leer channel,toro-2,400.0,completed,0.09368408778612441,0.005145526760224938,0.026664308123028908,0.0034221961240441696
+weno5 tanh 0.05,wavespeed compression,toro-2,50.0,completed,0.026658812716029295,0.021371904427251856,0.03973868580130434,0.008315442534840185
+weno5 tanh 0.05,wavespeed compression,toro-2,100.0,completed,0.013901654157639515,0.011341576360019659,0.026070808815214733,0.004419925989715744
+weno5 tanh 0.05,wavespeed compression,toro-2,400.0,completed,0.0032467904158000236,0.0029992535913282016,0.011666465437643374,0.0011749651983874408
+centered,wavespeed none,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed van-leer channel,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed compression,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed none,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed van-leer channel,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+weno5 tanh 0.05,wavespeed compression,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan,nan
+centered,wavespeed none,toro-5,50.0,completed,28.198502625909367,2.454318906846727,1.049338988470376,119.48821808574357
+centered,wavespeed none,toro-5,100.0,completed,21.41715229569995,2.17689233863444,0.772436730233701,100.35855380940231
+centered,wavespeed none,toro-5,400.0,completed,13.236612868184098,1.5787422694681157,0.6234550349226876,81.8245071411594
+centered,wavespeed van-leer channel,toro-5,50.0,completed,15.774296441997338,1.8079078863979856,0.9987396501752485,101.40358821876116
+centered,wavespeed van-leer channel,toro-5,100.0,completed,10.66840162295892,1.546077750445131,0.7999287861913036,96.36361068830269
+centered,wavespeed van-leer channel,toro-5,400.0,completed,9.109051460501899,1.4335741890205127,0.8154838240121839,104.429710765612
+centered,wavespeed compression,toro-5,50.0,completed,20.14155653427865,1.8533745570840443,1.4496520198304341,121.31293593010437
+centered,wavespeed compression,toro-5,100.0,completed,13.769497447461456,1.644307182134117,0.8821906840929866,91.41922919538237
+centered,wavespeed compression,toro-5,400.0,completed,9.340006479523616,1.1419625430767015,0.6263730955198532,80.6929371543594
+weno5 tanh 0.05,wavespeed none,toro-5,50.0,completed,35.03437483713383,3.2861376422682906,2.021881979846793,222.23702981073856
+weno5 tanh 0.05,wavespeed none,toro-5,100.0,completed,27.043041637730102,2.962902195604964,1.541771704366378,177.27713027460322
+weno5 tanh 0.05,wavespeed none,toro-5,400.0,completed,15.194192547792447,1.889399957402689,0.8558233191794296,106.04706971257654
+weno5 tanh 0.05,wavespeed van-leer channel,toro-5,50.0,completed,26.115173791060943,3.589205373595386,2.6679447609038056,286.2793346478326
+weno5 tanh 0.05,wavespeed van-leer channel,toro-5,100.0,completed,20.87005538230054,3.1413231684439764,2.2502373601240704,237.90297546933996
+weno5 tanh 0.05,wavespeed van-leer channel,toro-5,400.0,completed,16.11163470293725,2.283870878457245,1.5519105216578644,176.0056871851203
+weno5 tanh 0.05,wavespeed compression,toro-5,50.0,completed,26.210099482491884,2.9390043202232596,2.1875124181750536,186.50418024654414
+weno5 tanh 0.05,wavespeed compression,toro-5,100.0,completed,25.31396127628318,2.439400089203881,2.2989280288086995,152.24025754859048
+weno5 tanh 0.05,wavespeed compression,toro-5,400.0,completed,22.60149015920636,1.609176521749522,1.6021167097095932,119.10391749397482

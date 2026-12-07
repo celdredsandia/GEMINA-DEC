@@ -53,8 +53,16 @@
       see shocks only through their entropy jump (third order in the strength), so shocks are under-damped
       (Sod at 400 cells: L1 u 5.5e-2 against 1.4e-2 with the energy residual); the residual lists
       (`[energy, specific-entropy]`) take the larger and fix that on Sod (L1 rho 5.1e-3)
-- [ ] Compressible Euler with the compression switch: expansions get no viscosity, so rarefactions
-      ripple and the double rarefaction (Toro test 2) fails; a small floor in expansion is untried
+- [ ] Compressible Euler with the compression switch: with centered transport the double rarefaction
+      (Toro test 2) fails (the drained center cells go negative); with WENO5 transport and a `tanh`
+      upwind switch it runs and removes the center heating (docs/theory/rarefactions.md), but Toro test 5
+      and the slow shock are worse and the slow shock fails at 100 cells. Open: a face-based compression
+      indicator; why the WENO correction keeps drained cells positive; small sigma undershoots beside the
+      center (the antisymmetric correction can lower sigma); the 2D Lax-Liu rarefaction configurations
+- [ ] Compressible Euler with viscosity in expansions (every coefficient and limiter): the double
+      rarefaction's center is heated by the kinetic energy of the initial velocity jump, a resolution-
+      independent specific-entropy error of about 3 (T 0.36 against 0.0865 at 400 cells); whether to make
+      the compression switch with WENO5 the default for Riemann problems is undecided
 - [ ] Compressible Euler with Jameson's switch: the lowest L1 errors of the viscosity comparison, but
       oscillations behind shocks (Sod at 100 cells: u overshoots by about 15%); a larger `switch_scale`
       or a fourth-difference term as in JST

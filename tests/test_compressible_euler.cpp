@@ -497,6 +497,98 @@ TEST_F(CompressibleEuler, EnergyConservingIntegratorConservesEnergyAndProducesEn
     EXPECT_GT(sys.entropy(sim.state()), S0);
 }
 
+namespace {
+
+const char* kDoubleRarefaction = R"(
+mesh: {dim: 1, cells: [64], lengths: [1.0], periodic: false, boundaries: {default: transmissive}}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: weno5, upwind_switch: tanh, switch_width: 0.05}}]
+  metric_brackets: []
+  hamiltonian: {type: compressible-euler}
+  entropy: {type: total-entropy}
+initial-conditions:
+  name: riemann
+  params: {left: {rho: 1.0, u: -2.0, p: 0.4}, right: {rho: 1.0, u: 2.0, p: 0.4}}
+timestepping: {method: ssprk3, cfl: 0.3, final_time: 0.15}
+)";
+
+/// Specific entropy s / rho and temperature (gas constant 1, gamma 1.4) of every local cell.
+void cell_sigma_and_T(const MetriplecticSystem& sys, const State& x, Real volume, std::vector<Real>& rho,
+                      std::vector<Real>& sigma, std::vector<Real>& T)
+{
+    const auto& vars = sys.variables();
+    const Vec vr = x[vars.index("rho")].global_vec(), vs = x[vars.index("s")].global_vec();
+    PetscInt n;
+    VecGetLocalSize(vr, &n);
+    const PetscScalar *ar, *as;
+    VecGetArrayRead(vr, &ar);
+    VecGetArrayRead(vs, &as);
+    rho.resize(n), sigma.resize(n), T.resize(n);
+    const Real gamma = 1.4, cv = 1 / (gamma - 1);
+    for (PetscInt i = 0; i < n; ++i) {
+        // The density form holds cell integrals (up to the pairing sign, the same for rho and s).
+        const Real r = std::abs(PetscRealPart(ar[i])) / volume;
+        sigma[i] = PetscRealPart(as[i]) / PetscRealPart(ar[i]);
+        rho[i] = r;
+        T[i] = std::pow(r, gamma - 1) * std::exp(sigma[i] / cv);
+    }
+    VecRestoreArrayRead(vr, &ar);
+    VecRestoreArrayRead(vs, &as);
+}
+
+} // namespace
+
+TEST_F(CompressibleEuler, WenoTransportKeepsHomentropicFlowHomentropic)
+{
+    // Toro's test 2 without a metric bracket: the frozen-weight WENO correction of the Lie-Poisson
+    // bracket is an antisymmetric irreversible bracket that makes no entropy, and mass and entropy
+    // share its fluxes, so the specific entropy stays uniform to round-off through both fans and the
+    // near-vacuum center (centered transport fails here within a few steps).
+    Config c = Config::load_string(kDoubleRarefaction);
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    std::vector<Real> rho, sigma, T;
+    cell_sigma_and_T(sys, sim.state(), cell_volume(c), rho, sigma, T);
+    const Real sigma0 = sigma.at(0);
+    sim.run();
+    cell_sigma_and_T(sys, sim.state(), cell_volume(c), rho, sigma, T);
+    Real dev = 0, rho_min = 1;
+    for (std::size_t i = 0; i < sigma.size(); ++i) {
+        dev = std::max(dev, std::abs(sigma[i] - sigma0));
+        rho_min = std::min(rho_min, rho[i]);
+    }
+    MPI_Allreduce(MPI_IN_PLACE, &dev, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, &rho_min, 1, MPIU_REAL, MPI_MIN, PETSC_COMM_WORLD);
+    EXPECT_LT(dev, 1e-11);
+    EXPECT_LT(rho_min, 0.05); // the star region formed (exact density 0.0219)
+    EXPECT_GT(rho_min, 0);
+}
+
+TEST_F(CompressibleEuler, CompressionSwitchWithWenoAvoidsRarefactionHeating)
+{
+    // Toro's test 2 at 64 cells: with viscosity everywhere the center is heated to about 6 times the
+    // exact star temperature 0.0865 (the kinetic energy of the initial velocity jump turned into
+    // heat); with viscosity only in compression and WENO transport it stays below 2 times.
+    auto star_temperature = [](const std::string& transport, const std::string& coefficient, bool largest) {
+        Config c = Config::load_string(kDoubleRarefaction);
+        c.set("model.poisson_brackets", "[{type: lie-poisson, transport: " + transport + "}]");
+        c.set("model.metric_brackets", "[{type: viscous-regularization, coefficient: " + coefficient + "}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        std::vector<Real> rho, sigma, T;
+        cell_sigma_and_T(metriplectic(sim), sim.state(), cell_volume(c), rho, sigma, T);
+        Real v = largest ? 0 : 1e300;
+        for (std::size_t i = 0; i < T.size(); ++i)
+            if (rho[i] < 0.1) v = largest ? std::max(v, T[i]) : std::min(v, T[i]);
+        MPI_Allreduce(MPI_IN_PLACE, &v, 1, MPIU_REAL, largest ? MPI_MAX : MPI_MIN, PETSC_COMM_WORLD);
+        return v;
+    };
+    EXPECT_GT(star_temperature("{reconstruction: centered}", "{type: wavespeed}", false), 0.4);
+    EXPECT_LT(star_temperature("{reconstruction: weno5, upwind_switch: tanh, switch_width: 0.05}",
+                               "{type: wavespeed, limiter: compression}", true),
+              0.2);
+}
+
 TEST_F(CompressibleEuler, ConfigurationErrors)
 {
     auto fails = [](const std::string& key, const std::string& value) {

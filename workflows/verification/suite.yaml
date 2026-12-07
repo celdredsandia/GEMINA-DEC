@@ -315,6 +315,52 @@ sections:
             - {value: 'riemann:rho', at: 100}
             - {value: 'riemann:rho', at: 50}
 
+      - name: euler-riemann-rarefaction
+        title: 1D Riemann problems, shock-only viscosity with WENO5 transport
+        sweep: euler-riemann-rarefaction.yaml
+        text: |
+          The double rarefaction (Toro test 2) heats its near-vacuum center whenever the viscosity acts in
+          expansions: in the first few steps it brakes the two center cells and turns the kinetic energy of
+          the initial velocity jump into heat, an error independent of resolution (see the theory page
+          "Rarefactions and entropy-neutral regularization"). This study compares centered and WENO5
+          transport (smooth `tanh` upwind switch, width 0.05) with the `wavespeed` viscosity without a
+          limiter, with the per-channel van Leer limiter, and with the compression switch, which keeps the
+          viscosity only where the flow compresses (20 to 400 cells, 800 at level `full`; cfl 0.3,
+          transmissive ends). The WENO correction of the Lie-Poisson bracket is energy-conserving and makes
+          no entropy, and it keeps the drained center cells positive where centered transport fails.
+
+          - Toro test 2: WENO5 with the compression switch has an L1 internal-energy error of 3.2e-3 at 400
+            cells, against 0.21 with plain `wavespeed` and 9.4e-2 with WENO5 and per-channel van Leer, and
+            its center temperature is within 1% of the exact 0.0865 (0.36 with plain `wavespeed`). With
+            centered transport the compression switch fails on Toro test 2.
+          - Sod and Toro test 1: WENO5 with the compression switch has the lowest density errors
+            (3.2e-3 and 3.7e-3 at 400 cells) and internal-energy errors within 14% of WENO5 with van Leer,
+            but 30 to 80% higher velocity and pressure errors.
+          - Lax and modified Sod: WENO5 with van Leer stays best (density 25 to 55% lower); the sonic
+            rarefaction of modified Sod gets no viscosity with the switch.
+          - Toro test 5 and the slow shock are worse with the switch, and with WENO5 and either limiter the
+            slow shock fails at 50 and 100 cells.
+        levels:
+          ci:
+            tied_parameter_sets: [{mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [400]}]
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant,
+             select: {variants: [toro-2, sod, lax, modified-sod, slow-shock], resolution: [100]}}
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant,
+             select: {variants: [toro-2], resolution: [400]}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:e', at: 400}
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:p', at: 400}
+            - {value: 'riemann:e', at: 100}
+            - {value: 'riemann:rho', at: 100}
+
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

@@ -113,8 +113,8 @@ def test_sod_errors_shrink_with_refinement(tmp_path, real_gemina_run):
         path.write_text(yaml.safe_dump(cfg))
         out = tmp_path / f"sod-{cells}"
         subprocess.run([real_gemina_run, str(path), "--output-dir", str(out)], check=True, capture_output=True)
-        errors[cells] = euler.riemann_errors(out)
-    for k in ("rho", "u", "p"):
+        errors[cells] = euler.riemann_errors(out, fields=("rho", "u", "p", "e"))
+    for k in ("rho", "u", "p", "e"):
         assert errors[200][k] < 0.8 * errors[100][k], (k, errors)
     assert errors[200]["rho"] < 0.012
 

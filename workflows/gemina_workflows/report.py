@@ -22,7 +22,8 @@ analyse its runs, and the text of its section::
 
 Values are statistics columns of the final row (``error_D``), the largest relative drift of a column
 over the run (``drift:energy``), the largest relative decrease between rows (``decrease:entropy``),
-or L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
+or L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``, ``u``, ``p``
+or ``e``, the specific internal energy) or a
 smooth exact solution (``exact:rho``). ``self-convergence`` compares the final fields of every run with
 the finest run of its group (relative L2 per form), for studies without an exact solution.
 
@@ -180,7 +181,8 @@ def value(spec: str, row: dict, run_dir: Path) -> float:
         from . import euler
 
         try:
-            errs = euler.riemann_errors(run_dir) if kind == "riemann" else euler.exact_errors(run_dir)
+            errs = (euler.riemann_errors(run_dir, fields=("rho", "u", "p", "e")) if kind == "riemann"
+                    else euler.exact_errors(run_dir))
         except (euler.EulerRunError, OSError, KeyError, ValueError):
             return math.nan
         return errs.get(arg, math.nan)

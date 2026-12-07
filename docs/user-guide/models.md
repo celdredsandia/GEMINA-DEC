@@ -423,7 +423,15 @@ $\nu$, so the bracket stays symmetric and dissipative.
   $\psi = (\nabla\cdot u)^2/((\nabla\cdot u)^2 + |\nabla\times u|^2 + (t(|u|+c)/h)^2)$
   where $\nabla\cdot u < 0$ and 0 elsewhere, from the centered velocity
   gradient; $t$ = `compression_threshold` (0.01). Shocks keep the viscosity,
-  expansions (rarefactions) get none.
+  expansions (rarefactions) get none. Use it with WENO transport and a smooth
+  upwind switch, `transport: {reconstruction: weno5, upwind_switch: tanh,
+  switch_width: 0.05}`: the WENO correction of the Lie–Poisson bracket keeps
+  the expanding cells positive without making entropy, and this combination
+  removes the anomalous heating of the double rarefaction (Toro test 2: center
+  temperature 0.087 at 400 cells against the exact 0.0865, and 0.36 with
+  viscosity everywhere). With centered transport the compression switch fails
+  on Toro test 2. See [Rarefactions](../theory/rarefactions.md) and
+  `configs/compressible-euler/riemann-toro-2-compression.yaml`.
 
 `coefficient.limiter_variable` is the indicator $q$ of the ratio limiters and
 of `jameson`: `energy` (the total energy density, default of the ratio
