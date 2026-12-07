@@ -182,6 +182,31 @@ sections:
           values: [riemann:rho, riemann:u, riemann:p]
           min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
 
+      - name: euler-riemann-weno5
+        title: 1D Riemann problems with WENO5 transport
+        sweep: euler-riemann-weno5.yaml
+        text: |
+          The problems of the previous study with WENO5 reconstruction of the transported densities
+          instead of centered values, and the viscous regularization with the `wavespeed` coefficient
+          only (transmissive ends, cfl 0.3, 20 to 400 cells). On Sod, Toro tests 1 and 2 and modified Sod
+          the errors are within 5% of the centered runs with the same coefficient at every resolution:
+          the viscosity `c_max h lambda` dominates the dissipation, so the reconstruction barely changes
+          the solution. Lax's tube is up to 40% worse than centered at 20 to 100 cells and about the same
+          at 200 and 400. The slow shock fails at 50
+          cells (it runs at 20, 100, 200 and 400) and its error stalls from 200 to 400 cells; Toro test 5
+          has larger errors than with centered transport, with its shocks ahead of the exact positions
+          at every resolution. The problems that fail with centered transport fail here too.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+          min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
+
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

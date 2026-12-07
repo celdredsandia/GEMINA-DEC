@@ -1,0 +1,56 @@
+group,mesh.cells.0,status,riemann:rho,riemann:u,riemann:p
+lax,20.0,completed,0.1474933153330704,0.2249373285259641,0.212777416340504
+lax,50.0,completed,0.10902284449860646,0.1434605271842365,0.13485902001437258
+lax,100.0,completed,0.0827648469540953,0.09508178435504379,0.08750724265102208
+lax,200.0,completed,0.058382339106657424,0.062158465751044244,0.0585501645360726
+lax,400.0,completed,0.04105290396165333,0.04625649660822607,0.04820847670328191
+leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+modified-sod,20.0,completed,0.039876280318284725,0.12917172768448817,0.05834601999408044
+modified-sod,50.0,completed,0.035314165147369285,0.06928242660564994,0.04011738515532425
+modified-sod,100.0,completed,0.029547227469688467,0.04967808133045372,0.029991887064322598
+modified-sod,200.0,completed,0.02206407977835221,0.035457403234029454,0.022441838554903854
+modified-sod,400.0,completed,0.01710413351076011,0.031801614138551905,0.018092707974948746
+slow-shock,20.0,completed,1.7192171489675465,3.118683403482474,5.765048928593016
+slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+slow-shock,100.0,completed,0.9644161487757832,0.8410148291244438,2.855979902972035
+slow-shock,200.0,completed,0.3035812902127089,0.11247034646617725,0.7675325925177883
+slow-shock,400.0,completed,0.27780212791060527,0.20788026474092816,0.8911554645850958
+sod,20.0,completed,0.050755324695838905,0.13164757031226296,0.06702043088810254
+sod,50.0,completed,0.03571623442107241,0.06897161760193604,0.03850174598263647
+sod,100.0,completed,0.026372979313324347,0.04572888336601995,0.02578205734024143
+sod,200.0,completed,0.017972199054372414,0.028287433810000075,0.016540519729396658
+sod,400.0,completed,0.011777819902968441,0.018242532185262204,0.010811719163057511
+stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-1,20.0,completed,0.05261844863669717,0.10620098074751681,0.06688425913308653
+toro-1,50.0,completed,0.04084700970074363,0.0750450523265639,0.04262063004099757
+toro-1,100.0,completed,0.02917335450245125,0.046915690875169266,0.027607323404931737
+toro-1,200.0,completed,0.01918764914273535,0.029089382172401364,0.01778243796772939
+toro-1,400.0,completed,0.012984299814295707,0.020272716479123334,0.011980247284223037
+toro-2,20.0,completed,0.14824666024550676,0.21218856315629103,0.10523781955914029
+toro-2,50.0,completed,0.08442922112229077,0.1620619011646203,0.05884205309869424
+toro-2,100.0,completed,0.0506841876501837,0.11434839483492773,0.03723960347584792
+toro-2,200.0,completed,0.02970668806759274,0.0747851549170906,0.0232299076359289
+toro-2,400.0,completed,0.0176201783455704,0.04803469537046807,0.014187897668896575
+toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
+toro-5,20.0,completed,2.9631591578573024,2.4720489330428546,261.81042058551003
+toro-5,50.0,completed,3.286731191095853,2.0215691147789996,222.35464243394136
+toro-5,100.0,completed,2.9630623571070616,1.5414103817347151,177.1712722749313
+toro-5,200.0,completed,2.402287851164048,1.125457327687629,136.3240735636682
+toro-5,400.0,completed,1.8874716560547244,0.8546765365962867,105.94257613956024
