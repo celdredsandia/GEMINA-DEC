@@ -95,7 +95,8 @@ class EulerRunError(ValueError):
 def _model(gamma: float, coefficient: str, limiter: str | None = None) -> dict:
     coeff = {"type": coefficient} | ({"limiter": limiter} if limiter else {})
     return {
-        "poisson_brackets": [{"type": "lie-poisson", "transport": {"reconstruction": "centered"}}],
+        "poisson_brackets": [{"type": "lie-poisson", "transport": {"reconstruction": "centered"},
+                              "face_means": "gibbs-duhem"}],
         "metric_brackets": [{"type": "viscous-regularization", "coefficient": coeff}],
         "hamiltonian": {"type": "compressible-euler", "gamma": float(gamma)},
         "entropy": {"type": "total-entropy"},

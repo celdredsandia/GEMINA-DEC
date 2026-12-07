@@ -465,32 +465,39 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
             throw Error("lie-poisson: gibbs-duhem face means: no state with mu = " + std::to_string(muv) +
                         ", T = " + std::to_string(Tv));
     };
+    // Gauss-Legendre nodes and weights on [0, 1].
+    static const Real xq[5] = {0.04691007703066800, 0.23076534494715845, 0.5, 0.76923465505284155, 0.95308992296933200};
+    static const Real wq[5] = {0.11846344252809454, 0.23931433524968324, 0.28444444444444444, 0.23931433524968324,
+                               0.11846344252809454};
     for (PetscInt f = 0; f < g.faces; ++f) {
         dr.a[f] = dsf.a[f] = 0;
         for (int a = 0; a < n; ++a) dmk[a].a[f] = 0;
         if (PetscRealPart(mk.a[f]) == 0) continue;
         const Real muA = mmu[f] + 0.5 * jmu[f], muB = mmu[f] - 0.5 * jmu[f];
         const Real TA = mT[f] + 0.5 * jT[f], TB = mT[f] - 0.5 * jT[f];
-        Real rAA, sAA, pAA, rAB, sAB, pAB, rBA, sBA, pBA, rBB, sBB, pBB;
-        state(muA, TA, rAA, sAA, pAA);
-        state(muA, TB, rAB, sAB, pAB);
-        state(muB, TA, rBA, sBA, pBA);
-        state(muB, TB, rBB, sBB, pBB);
-        const Real scale_mu = 0.5 * (pAA + pBB) / (0.5 * (rAA + rBB)), dmu = muA - muB, dT = TA - TB;
-        Real rf, sf;
-        if (std::abs(dmu) > 1e-6 * scale_mu) rf = 0.5 * ((pAB - pBB) + (pAA - pBA)) / dmu;
-        else {
-            Real r1, s1, p1, r2, s2, p2;
-            state(mmu[f], TA, r1, s1, p1);
-            state(mmu[f], TB, r2, s2, p2);
-            rf = 0.5 * (r1 + r2);
+        const Real dmu = muA - muB, dT = TA - TB;
+        // Line integrals of rho = dp/dmu and s = dp/dT along the straight path from (mu_B, T_B) to
+        // (mu_A, T_A). On it mu / T, and so the specific entropy, stays between its end values.
+        Real rf = 0, sf = 0;
+        for (int q = 0; q < 5; ++q) {
+            Real r, sv, p;
+            state(muB + xq[q] * dmu, TB + xq[q] * dT, r, sv, p);
+            rf += wq[q] * r;
+            sf += wq[q] * sv;
         }
-        if (std::abs(dT) > 1e-6 * mT[f]) sf = 0.5 * ((pBA - pBB) + (pAA - pAB)) / dT;
-        else {
-            Real r1, s1, p1, r2, s2, p2;
-            state(muA, mT[f], r1, s1, p1);
-            state(muB, mT[f], r2, s2, p2);
-            sf = 0.5 * (s1 + s2);
+        // Remove the quadrature error along ([mu], [T]) so that rho_f [mu] + s_f [T] = [p] exactly,
+        // with the change measured relative to rho and p / T.
+        Real rA, sA, pA, rB, sB, pB;
+        state(muA, TA, rA, sA, pA);
+        state(muB, TB, rB, sB, pB);
+        const Real res = (pA - pB) - rf * dmu - sf * dT;
+        const Real cr = 0.5 * (rA + rB), cs = 0.5 * (pA + pB) / mT[f];
+        const Real den = cr * cr * dmu * dmu + cs * cs * dT * dT;
+        // Below relative jumps of 1e-6 the quadrature error is at round-off and is left alone.
+        const Real rel = std::max(std::abs(dmu) * cr / (0.5 * (pA + pB)), std::abs(dT) / mT[f]);
+        if (den > 0 && rel > 1e-6) {
+            rf += res * cr * cr * dmu / den;
+            sf += res * cs * cs * dT / den;
         }
         dr.a[f] = rf - mr[f];
         dsf.a[f] = sf - ms[f];
