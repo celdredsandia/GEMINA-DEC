@@ -42,6 +42,18 @@ public:
     [[nodiscard]] virtual std::string entropy_variable() const = 0;
     /// @brief Point values of the thermodynamic fields at @p x.
     virtual void thermodynamics(const State& x, CellThermodynamics& out) const = 0;
+    /**
+     * @brief The point values of the state with chemical potential @p mu
+     *        (= dU/drho) and temperature @p T: density @p rho, entropy
+     *        density @p s and pressure @p p, so that dp = rho dmu + s dT.
+     *        Returns false if the equation of state cannot invert (mu, T);
+     *        the default does not.
+     */
+    virtual bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p) const
+    {
+        (void)mu, (void)T, (void)rho, (void)s, (void)p;
+        return false;
+    }
 };
 
 } // namespace gemina

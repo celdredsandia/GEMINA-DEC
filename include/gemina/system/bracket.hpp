@@ -17,6 +17,9 @@
 
 namespace gemina {
 
+class Hamiltonian;
+class Entropy;
+
 /**
  * @brief A Poisson bracket {A, G} = <dA, J(x) dG>, given by the action of J.
  *
@@ -37,6 +40,12 @@ public:
 
     /// @brief Look up variable indices and build operators once the variable set is complete.
     virtual void bind(const VariableSet& vars) = 0;
+
+    /**
+     * @brief Called after bind() with the model's energy, for brackets whose
+     *        frozen weights read its thermodynamics. The default ignores it.
+     */
+    virtual void bind_energy(const Hamiltonian& H) { (void)H; }
 
     /**
      * @brief Freeze the state-dependent parts of J at (@p x, @p frozen).
@@ -105,9 +114,6 @@ public:
     /// @brief Extra statistics (for example constraint residuals).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };
-
-class Hamiltonian;
-class Entropy;
 
 /**
  * @brief A metric bracket (A, G) = <dA, M(x; dH) dG>, symmetric, positive and degenerate on H.

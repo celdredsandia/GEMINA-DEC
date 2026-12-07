@@ -153,6 +153,7 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
 
     for (auto& b : poisson_) b->bind(vars_);
     H_->bind(vars_);
+    for (auto& b : poisson_) b->bind_energy(*H_);
     for (auto& b : metric_) b->bind(vars_, *H_);
     if (S_) S_->bind(vars_);
     for (auto& f : forcings_) f->bind(vars_, *H_);

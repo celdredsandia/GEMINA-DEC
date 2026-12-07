@@ -124,6 +124,25 @@ std::vector<std::string> metric_variants()
             "limiter: jameson}}]"};
 }
 
+/// Per component k: the sum over cells of the momentum (or its rate) @p m, and the sum of magnitudes.
+void momentum_sums(const declib::Form& m, int n, std::vector<Real>& sum, std::vector<Real>& mag)
+{
+    const Vec v = m.global_vec();
+    PetscInt lo, hi;
+    VecGetOwnershipRange(v, &lo, &hi);
+    const PetscScalar* a;
+    VecGetArrayRead(v, &a);
+    sum.assign(static_cast<std::size_t>(n), 0);
+    mag.assign(static_cast<std::size_t>(n), 0);
+    for (PetscInt i = 0; i < hi - lo; ++i) {
+        sum[static_cast<std::size_t>((lo + i) % n)] += PetscRealPart(a[i]);
+        mag[static_cast<std::size_t>((lo + i) % n)] += std::abs(PetscRealPart(a[i]));
+    }
+    VecRestoreArrayRead(v, &a);
+    MPI_Allreduce(MPI_IN_PLACE, sum.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, mag.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+}
+
 } // namespace
 
 TEST_F(CompressibleEuler, HamiltonianAndEntropyPassTaylorTests)
@@ -213,19 +232,8 @@ TEST_F(CompressibleEuler, MetricBracketConservesMomentum)
                     br->apply(x, dH, b, mb);
                 }
                 const int n = c.child("mesh").get<int>("dim");
-                const Vec v = mb[vars.index("m")].global_vec();
-                PetscInt lo, hi;
-                VecGetOwnershipRange(v, &lo, &hi);
-                const PetscScalar* a;
-                VecGetArrayRead(v, &a);
-                std::vector<Real> sum(static_cast<std::size_t>(n), 0), mag(static_cast<std::size_t>(n), 0);
-                for (PetscInt i = 0; i < hi - lo; ++i) {
-                    sum[static_cast<std::size_t>((lo + i) % n)] += PetscRealPart(a[i]);
-                    mag[static_cast<std::size_t>((lo + i) % n)] += std::abs(PetscRealPart(a[i]));
-                }
-                VecRestoreArrayRead(v, &a);
-                MPI_Allreduce(MPI_IN_PLACE, sum.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
-                MPI_Allreduce(MPI_IN_PLACE, mag.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+                std::vector<Real> sum, mag;
+                momentum_sums(mb[vars.index("m")], n, sum, mag);
                 const std::string what = std::string(cfg == kSod ? "1D" : "2D") + (walls ? " walls " : " ") + metric;
                 for (int k = 0; k < n; ++k) {
                     EXPECT_GT(mag[static_cast<std::size_t>(k)], 0) << what;
@@ -462,6 +470,56 @@ TEST_F(CompressibleEuler, RightHandSideConservesEnergyAndProducesEntropy)
         }
 }
 
+TEST_F(CompressibleEuler, GibbsDuhemFaceMeansConserveMomentumAndStaySkew)
+{
+    // face_means: gibbs-duhem makes the Lie-Poisson momentum update a difference of face fluxes:
+    // sum_i m_t,i = 0 to round-off on periodic meshes, where the centered face values leave a
+    // Gibbs-Duhem defect. The bracket stays skew (also with walls), so energy is conserved.
+    for (const char* cfg : {kSod, kBox2D})
+        for (bool walls : {false, true})
+            for (bool gd : {false, true}) {
+                Config c = Config::load_string(cfg);
+                c.set("mesh.periodic", walls ? "false" : "true");
+                if (walls) c.set("mesh.boundaries", "{default: slip-wall}");
+                c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: centered}, "
+                                                            "face_means: ") +
+                                                    (gd ? "gibbs-duhem" : "reconstruction") + "}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = random_state(sys, 11, cell_volume(c));
+                const std::string what = std::string(cfg == kSod ? "1D" : "2D") + (walls ? " walls" : "") + (gd ? " gd" : "");
+                // Skewness of the frozen bracket.
+                Gradient dH = vars.make_gradient(), a = vars.make_gradient(), b = vars.make_gradient();
+                sys.energy_gradient(x, dH);
+                randomize(a, 12);
+                randomize(b, 13);
+                State ja = vars.make_state(), jb = vars.make_state();
+                ja.fill(0);
+                jb.fill(0);
+                for (const auto& br : sys.poisson_brackets()) {
+                    br->prepare(x, dH);
+                    br->apply(x, a, ja);
+                    br->apply(x, b, jb);
+                }
+                const Real ab = sys.pair(jb, a), ba = sys.pair(ja, b);
+                EXPECT_LT(std::abs(ab + ba), 1e-13 * (ja.norm2() * b.norm2() + jb.norm2() * a.norm2())) << what;
+                // Energy and momentum of the whole right-hand side.
+                State xdot = vars.make_state();
+                sys.rhs(0, x, xdot);
+                EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13 * xdot.norm2() * dH.norm2()) << what;
+                if (walls) continue;
+                const int n = c.child("mesh").get<int>("dim");
+                std::vector<Real> sum, mag;
+                momentum_sums(xdot[vars.index("m")], n, sum, mag);
+                for (int k = 0; k < n; ++k) {
+                    const auto i = static_cast<std::size_t>(k);
+                    if (gd) EXPECT_LT(std::abs(sum[i]), 1e-13 * mag[i]) << what << " axis " << k;
+                    else EXPECT_GT(std::abs(sum[i]), 1e-6 * mag[i]) << what << " axis " << k;
+                }
+            }
+}
+
 TEST_F(CompressibleEuler, OpenBoundariesAccountForTheBoundaryFluxes)
 {
     // With transmissive and inflow faces the energy and mass budgets close on the boundary term.
@@ -571,6 +629,11 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     fails("model.metric_brackets",
           "[{type: viscous-regularization, coefficient: {limiter: compression, compression_threshold: -1}}]");
     fails("model.hamiltonian", "{type: compressible-euler, gamma: 1.0}");
+    fails("model.poisson_brackets", "[{type: lie-poisson, face_means: bogus}]");
+    fails("model.poisson_brackets", "[{type: lie-poisson, face_means: gibbs-duhem}]"); // upwind transport
+    fails("model.poisson_brackets",
+          "[{type: lie-poisson, transport: {reconstruction: centered}, per_variable: {s: {reconstruction: weno3}}, "
+          "face_means: gibbs-duhem}]");
     fails("mesh.boundaries", "{x-low: outflow}");
     fails("mesh.boundaries", "{y-low: inflow}");
     fails("initial-conditions.params.left", "{rho: -1, u: 0, p: 1}");

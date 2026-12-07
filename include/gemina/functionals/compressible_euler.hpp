@@ -59,6 +59,8 @@ public:
     [[nodiscard]] std::string mass_variable() const override { return "rho"; }
     [[nodiscard]] std::string entropy_variable() const override { return "s"; }
     void thermodynamics(const State& x, CellThermodynamics& out) const override;
+    /// Ideal gas: eta = c_p - mu / T, rho^(gamma - 1) = R T exp(-eta / c_v), s = rho eta, p = rho R T.
+    bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p) const override;
 
     /// @brief The ratio of specific heats.
     [[nodiscard]] Real gamma() const noexcept { return gamma_; }

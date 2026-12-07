@@ -86,6 +86,25 @@ namespace gemina {
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
  *
+ * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler with
+ * centered transport). The centered face values of rho, s and m are replaced
+ * by face values that satisfy, on every face f between cells A and B,
+ *
+ *     rho_f [mu]_f + s_f [T]_f = [p]_f,     m_f = rho_f mean(u)_f,
+ *
+ * with mu = B_rho + |u|^2 / 2, T and u taken from the frozen gradient and
+ * p = p(mu, T) from the equation of state (FluidHamiltonian::intensive_state()).
+ * rho_f and s_f are the line integrals of rho = dp/dmu and s = dp/dT along
+ * the two axis-aligned paths from (mu_B, T_B) to (mu_A, T_A), averaged
+ * (a symmetrized Itoh-Abe discrete gradient), so the identity holds to
+ * round-off. Then the diamond and fiber terms telescope into the pressure
+ * flux mean(p) and the momentum update is a difference of face fluxes:
+ * total momentum is conserved exactly, as are mass, entropy and energy.
+ * The bracket stays skew: the difference from the centered face values
+ * enters as an extra block d (delta_a G w) with its pairing adjoint, where
+ * G w is DecLib++'s centered normal face velocity. Boundary faces carry no
+ * correction.
+ *
  * Statistics: `mass_<a>` (the total of every advected density).
  */
 class LiePoissonBracket final : public PoissonBracket {
@@ -96,6 +115,7 @@ public:
     [[nodiscard]] std::string name() const override { return "lie-poisson"; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
+    void bind_energy(const Hamiltonian& H) override;
     void prepare(const State& x, const Gradient& frozen) const override;
     void apply(const State& x, const Gradient& a, State& xdot) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
@@ -111,6 +131,9 @@ private:
     struct Quantity;
     struct OpenFace;
     struct OpenScratch;
+    struct GibbsDuhem;
+    void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
+    void apply_gibbs_duhem(const Gradient& a, State& xdot) const;
     void build_open_boundaries(const VariableSet& vars);
     [[nodiscard]] const Quantity& quantity(std::size_t var) const;
     void momentum_advection(const declib::Form& w, declib::Form& out) const;
@@ -145,6 +168,9 @@ private:
     std::vector<Vec> sign_q_;                         // pairing signs of each quantity
     Real cell_volume_ = 1;
     std::unique_ptr<OpenScratch> open_scratch_;
+    bool gibbs_duhem_ = false;
+    const VariableSet* vars_ = nullptr;
+    std::unique_ptr<GibbsDuhem> gd_;
 };
 
 } // namespace gemina

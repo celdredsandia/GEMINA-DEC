@@ -173,6 +173,16 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
     }
 }
 
+bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p) const
+{
+    if (!(T > 0)) return false;
+    const Real eta = gamma_ * cv_ - mu / T;
+    rho = std::pow(R_ * T * std::exp(-eta / cv_), 1 / (gamma_ - 1));
+    s = rho * eta;
+    p = rho * R_ * T;
+    return std::isfinite(rho) && rho > 0;
+}
+
 Real CompressibleEulerHamiltonian::max_wavespeed(const State& x) const { return parts(x).speed; }
 
 void CompressibleEulerHamiltonian::statistics(const State& x, StatsRow& row) const
