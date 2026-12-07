@@ -330,7 +330,10 @@ so $T = \partial U/\partial s = p/(\rho R)$, $B_\rho = -|u|^2/2 + (c_p - \eta)T$
 ```yaml
 mesh: {dim: 1, cells: [400], lengths: [1.0], periodic: false, boundaries: {default: transmissive}}
 model:
-  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}}]
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: centered}
+      face_means: gibbs-duhem                  # momentum-conserving face values (default reconstruction)
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
@@ -355,13 +358,15 @@ test gradient $(a_\rho, a_m, a_s)$:
 
 | Channel | Force $\Phi$ | Weight | Effect |
 |---|---|---|---|
-| mass | $[a_\rho + u\cdot a_m - \tfrac{|u|^2}{2T}a_s] - \tfrac{\bar a_s}{\bar T}[\mu]$ per face | $\tfrac{|f|}{h}\kappa\,\theta$ | Guermond–Popov's mass flux $-\kappa\nabla\rho$, carrying $u$ |
+| mass | $[a_\rho] + \bar u\cdot[a_m] - \tfrac{\bar a_s}{\bar T}[\mu]$ per face | $\tfrac{|f|}{h}\kappa\,\theta$ | Guermond–Popov's mass flux $-\kappa\nabla\rho$, carrying $\bar u$ |
 | momentum (`velocity-jump`) | $[a_{m,k}] - \tfrac{\bar a_s}{\bar T}[u_k]$ per face and component | $\tfrac{|f|}{h}\rho\nu\bar T$ | $\nabla\cdot(\rho\nu\nabla u)$ |
 | momentum (`symmetric-gradient`) | $\nabla^s a_m - \tfrac{a_s}{T}\nabla^s u$ per cell | $|c|\rho\nu T$ | $\nabla\cdot(\rho\nu\nabla^s u)$ |
 | entropy | $T_g[a_s/T]$ per face, $T_g = \sqrt{T_1T_2}$ | $\tfrac{|f|}{h}\epsilon\rho c_v$ | heat conduction $\nabla\cdot(\epsilon\rho c_v\nabla T)$ |
 
-Here $\mu = B_\rho + |u|^2 - |u|^2/2$ is the mass-channel potential at
-$\nabla H$, and $\theta = \min(\rho T/c^2, \max(0, -[\rho]/\Phi(\nabla S)))$
+Here $\mu = B_\rho + |u|^2/2$ is the chemical potential, and every force
+vanishes at $\nabla H$ and at the gradient of the total momentum, so the
+bracket conserves energy and momentum (the mass that diffuses across a face
+carries the face-mean velocity). $\theta = \min(\rho T/c^2, \max(0, -[\rho]/\Phi(\nabla S)))$
 makes the mass flux exactly $-\kappa[\rho]/h$ (capped at the weight that gives
 this flux for isentropic variations). The mean $\bar a_s/\bar T$ of $a_s/T$
 and the geometric mean $T_g$ keep the fluxes bounded across strong
@@ -452,25 +457,78 @@ factor over the interior faces and the three channels); from the Hamiltonian `ki
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 
+### Gibbs–Duhem face means
+
+With centered transport, the diamond terms $T_\rho^\dagger B_\rho + T_s^\dagger T$
+and the fiber term of the Lie–Poisson bracket are a pressure gradient only
+up to a defect cubic in the face jumps, so total momentum drifts at shocks
+and the scheme converges to slightly wrong shock states (see
+[Shocks and weak solutions](../theory/weak-solutions.md)).
+`face_means: gibbs-duhem` replaces the face values of $\rho$, $s$ and $m$
+by values with $\hat\rho_f[\mu]_f + \hat s_f[T]_f = [p]_f$ and
+$\hat m_f = \hat\rho_f\bar u_f$: line integrals of $\rho$ and $s$ along the
+straight path between the $(\mu, T)$ of the two cells
+([Discrete brackets](../theory/discrete-brackets.md#gibbs-duhem-face-means)).
+Then the momentum update is a difference of face fluxes and total momentum
+is conserved to round-off on periodic meshes, as are mass,
+entropy (up to the production) and energy. It needs the
+`compressible-euler` Hamiltonian and `centered` transport for $\rho$, $s$
+and $m$ (other reconstructions are refused). The generated
+`configs/compressible-euler/` examples use it.
+
+### Entropy-variable dissipation
+
+The `entropy-dissipation` metric bracket is the dissipation of a Rusanov
+flux written in the entropy variables of the conservative system, applied
+to WENO3-reconstructed jumps. It conserves mass, momentum and energy and
+produces entropy for any coefficient, and its dissipation is third order
+where the solution is smooth and first order at discontinuities (TeCNO
+style; [Discrete brackets](../theory/discrete-brackets.md#entropy-variable-dissipation)).
+Use it for oscillation control next to, or instead of, the viscous
+regularization, with the Gibbs–Duhem face means, which have no upwinding
+of their own:
+
+```yaml
+metric_brackets:
+  - type: entropy-dissipation
+    reconstruction: weno3     # weno3 (default) | jump (first-order Rusanov)
+    coefficient: 0.5          # multiplies lambda / 2 (default 1)
+    weno_epsilon: 1.0e-6      # relative to the largest squared jump of each component
+  - type: viscous-regularization
+    coefficient: {type: entropy-viscosity}
+```
+
+With `coefficient: 1` alone it needs `cfl` of about 0.1; with 0.5 next to
+an `entropy-viscosity` regularization `cfl` 0.3 runs. Boundary faces carry
+no dissipation.
+
 Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
-`upwind` transport). Measured L1 errors at 400 cells with centered transport
-and `entropy-viscosity` (`configs/compressible-euler/riemann-*.yaml`):
+`upwind` transport). Measured L1 errors at 400 cells with centered transport,
+Gibbs–Duhem face means and `entropy-viscosity`
+(`configs/compressible-euler/riemann-*.yaml`), and with
+`entropy-dissipation` (coefficient 0.5) added (`riemann-sod-entropy-dissipation.yaml`
+for Sod; CFL 0.1 for Toro 2 and Lax):
 
-| Problem | $\rho$ | $u$ | $p$ |
-|---|---|---|---|
-| `sod` | 5.3e-3 | 1.4e-2 | 5.1e-3 |
-| `toro-1` | 5.9e-3 | 1.5e-2 | 5.7e-3 |
-| `toro-2` | 4.4e-3 | 3.2e-2 | 2.6e-3 |
-| `lax` | 2.9e-2 | 6.7e-2 | 9.0e-2 |
-| `modified-sod` | 1.7e-2 | 3.1e-2 | 2.2e-2 |
+| Problem | $\rho$ | $u$ | $p$ | $\rho$, with ED | $u$, with ED | $p$, with ED |
+|---|---|---|---|---|---|---|
+| `sod` | 5.6e-3 | 1.3e-2 | 5.1e-3 | 3.1e-3 | 5.3e-3 | 2.4e-3 |
+| `toro-1` | 6.2e-3 | 1.4e-2 | 5.5e-3 | 3.3e-3 | 5.2e-3 | 2.4e-3 |
+| `toro-2` | 4.7e-3 | 3.1e-2 | 3.0e-3 | 4.4e-3 | 3.1e-2 | 2.9e-3 |
+| `lax` | 1.8e-2 | 3.6e-2 | 5.4e-2 | 1.0e-2 | 7.6e-3 | 1.2e-2 |
+| `modified-sod` | 1.0e-2 | 1.6e-2 | 1.1e-2 | 7.6e-3 | 1.6e-2 | 5.9e-3 |
 
-On Sod's problem the error in $\rho$ falls from 0.026 (100 cells) to 0.0082
-(800 cells) with `wavespeed`, and to 0.0036 (800 cells) with
-`entropy-viscosity`. Problems with temperature ratios of $10^3$ or more across
+[Shocks and weak solutions](../theory/weak-solutions.md#numerical-check)
+compares these with centered face values and other brackets.
+
+On Sod's problem the error in $\rho$ falls from 0.027 (100 cells) to 0.0077
+(800 cells) with `wavespeed`, and to 0.0037 (800 cells) with
+`entropy-viscosity` (Gibbs–Duhem face means). Problems with temperature ratios of $10^3$ or more across
 a discontinuity (`toro-3`, `toro-4`, `stationary-contact`, `leblanc`) fail in
 the first step: heat conducted into the cold cell changes its entropy density
-by an amount whose exponential overflows. `toro-5` and `slow-shock` run, but
-with large errors from noise upstream of slow shocks. Smooth problems
+by an amount whose exponential overflows. `toro-5` runs with large errors.
+`slow-shock` needs the Gibbs–Duhem means: with them and `wavespeed` its
+$\rho$ error is 9.8e-3, twenty times smaller than with centered face values,
+while with `entropy-viscosity` it is large (2.4). Smooth problems
 converge at second order without the metric bracket: the entropy wave's
 $\rho$ error falls by 4.0 per refinement (`entropy-wave.yaml`), and the
 isentropic vortex's by 4.3 from $16^2$ to $32^2$ (`isentropic-vortex.yaml`).

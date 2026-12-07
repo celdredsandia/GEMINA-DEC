@@ -65,14 +65,12 @@
       entropy; the residual does not switch the viscosity on there
 - [ ] Compressible Euler inflow faces emit density disturbances of 1-2% (the wall-reflection run of
       the boundary study), from the startup and while running; a characteristic inflow condition
-- [ ] Compressible Euler mass channel does not conserve momentum: it updates m by u_i (dY)_i, leaving
-      sum_f [u]_f Y_f, an O(1) momentum defect at shocks in the vanishing-viscosity limit (1.3% of the
-      total momentum on a periodic shock tube); use the momentum-invariant force
-      [a_rho] + mean(u).[a_m] - mean(a_s)/mean(T) [mu] (docs/theory/weak-solutions.md)
-- [ ] Compressible Euler momentum is not locally conservative: the diamond terms leave a discrete
-      Gibbs-Duhem defect (cubic in the face jumps for centered transport, quadratic for upwind), so
-      Lax-Wendroff fails at fixed shock width; face means with rho_f [mu] + s_f [T] = [p] and
-      m_f = rho_f mean(u) would make it exact (docs/theory/weak-solutions.md)
+- [ ] Gibbs-Duhem face means with upwind or WENO transport: the identity rho_f [mu] + s_f [T] = [p]
+      fixes the face values, so `face_means: gibbs-duhem` needs centered transport and all upwinding
+      is in the metric brackets; open and slip-wall boundary faces keep the centered values
+- [ ] `entropy-dissipation`: explicit steps need CFL about 0.1 with coefficient 1 (an implicit or
+      local-time-step treatment of the bracket); WENO5 reconstructed jumps; positivity of rho and T is
+      not guaranteed (Toro test 3 still fails, as it does with every metric bracket)
 - [ ] Compressible Euler with gravity (a geopotential in the Hamiltonian), and the thermal shallow water
       model with the viscous regularization
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about

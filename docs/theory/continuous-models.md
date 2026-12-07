@@ -101,21 +101,30 @@ a test gradient $(a_\rho, a_m, a_s)$:
 
 | Channel | Force $\Phi$ | Weight $W$ | Flux it drives |
 |---|---|---|---|
-| mass | $\nabla\big(a_\rho + u\cdot a_m - \tfrac{|u|^2}{2T} a_s\big) - \tfrac{a_s}{T}\nabla\mu$ | $\kappa\,\theta$ | mass flux $-\kappa\nabla\rho$, carrying momentum $u$ |
+| mass | $\nabla a_\rho + (\nabla a_m)^T u - \tfrac{a_s}{T}\nabla\mu$ | $\kappa\,\theta$ | mass flux $-\kappa\nabla\rho$, carrying momentum $u$ |
 | momentum | $\nabla a_m - \tfrac{a_s}{T}\nabla u$ (or symmetric parts) | $\rho\nu T$ | stress $\rho\nu\nabla u$ |
 | entropy | $T\,\nabla(a_s/T)$ | $\epsilon\,\rho c_v$ | heat flux $-\epsilon\rho c_v\nabla T$ |
 
-At the energy gradient $(u, B_\rho, T)$ every force vanishes:
-$a_\rho + u\cdot a_m - |u|^2 a_s/(2T) = B_\rho + |u|^2 - |u|^2/2 = \mu$, so the
-mass force is $\nabla\mu - \nabla\mu = 0$; the momentum force is
+At the energy gradient $(B_\rho, u, T)$ every force vanishes:
+$\nabla B_\rho + (\nabla u)^T u = \nabla\mu - \nabla\tfrac{|u|^2}{2} + \nabla\tfrac{|u|^2}{2} = \nabla\mu$,
+so the mass force is $\nabla\mu - \nabla\mu = 0$; the momentum force is
 $\nabla u - \nabla u = 0$; and the entropy force is $T\nabla(T/T) = 0$. The
 bracket is therefore degenerate, energy is conserved, and the entropy
 production is
 
 $$
-(S, S) = \int \kappa\theta\,\Big|\nabla\frac{|u|^2}{2T} + \frac{\nabla\mu}{T}\Big|^2
+(S, S) = \int \frac{\kappa\theta}{T^2}|\nabla\mu|^2
        + \frac{\rho\nu}{T}|\nabla u|^2 + \frac{\epsilon\rho c_v}{T^2}|\nabla T|^2 \ \ge 0 .
 $$
+
+Every force also vanishes at the momentum gradient $(0, e, 0)$ for a
+constant vector $e$, so the bracket conserves total momentum (Noether's
+condition for the dissipative part; see
+[Shocks and weak solutions](weak-solutions.md#finite-viscosity)). The mass
+channel keeps the velocity outside the gradient for this reason: the force
+$\nabla(a_\rho + u\cdot a_m) - \dots$ is also degenerate but leaves the
+momentum source $-\kappa(\nabla\rho\cdot\nabla)u$, and its entropy production
+is not Galilean invariant.
 
 The mass weight $\theta$ is chosen so that the mass flux is $-\kappa\nabla\rho$
 (Guermond and Popov's form) wherever that has the right sign; with

@@ -121,12 +121,12 @@ foreach(np IN ITEMS 1 2 4)
 endforeach()
 
 # Compressible Euler through the driver, against stored baselines (measured errors plus about 10%).
-# Sod's shock tube at 400 cells: L1 errors against the exact solution (measured rho 5.30e-3,
-# u 1.36e-2, p 5.10e-3); the entropy never decreases and mass is conserved, since no wave reaches
+# Sod's shock tube at 400 cells: L1 errors against the exact solution (measured rho 5.59e-3,
+# u 1.30e-2, p 5.08e-3); the entropy never decreases and mass is conserved, since no wave reaches
 # the transmissive ends by t = 0.2. The same with the minbee-limited wavespeed viscosity (measured
-# rho 5.19e-3, u 9.25e-3, p 4.47e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
+# rho 4.67e-3, u 5.66e-3, p 2.81e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
 # 256^2 run of the same config averaged down to 64^2 (workflows/gemina_workflows/data/lax_liu;
-# measured rho 4.85e-2, u and v 3.91e-2, p 5.48e-2).
+# measured rho 5.21e-2, u and v 3.92e-2, p 6.00e-2). All with Gibbs-Duhem face means.
 if(Python3_FOUND)
   execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
                   RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)

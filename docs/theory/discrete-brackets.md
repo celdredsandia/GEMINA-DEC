@@ -65,6 +65,54 @@ The momentum block offers two fiber terms:
 
 The two agree to second order on smooth fields.
 
+(gibbs-duhem-face-means)=
+## Gibbs–Duhem face means
+
+For compressible Euler with centered transport, `face_means: gibbs-duhem`
+replaces the face values $\bar\rho_f$, $\bar s_f$, $\bar m_f$ of the
+transport by values that satisfy a discrete Gibbs–Duhem relation on every
+face,
+
+$$
+\hat\rho_f[\mu]_f + \hat s_f[T]_f = [p]_f,\qquad \hat m_f = \hat\rho_f\,\overline u_f ,
+$$
+
+with $\mu = B_\rho + \tfrac12|u|^2$, $T$ and $u$ from the frozen energy
+gradient and $p(\mu, T)$ from the equation of state. With these values the
+diamond terms $T_\rho^\dagger B_\rho + T_s^\dagger T$ and the fiber term
+combine into the difference of the face pressure $\overline p_f$, so the
+momentum update is a difference of face fluxes and total momentum is
+conserved exactly; the centered face values leave a defect cubic in the
+face jumps ([Shocks and weak solutions](weak-solutions.md#what-is-not-the-momentum-defect)).
+
+$\hat\rho_f$ and $\hat s_f$ are line integrals of $\rho = \partial p/\partial\mu$
+and $s = \partial p/\partial T$ along the straight path from $(\mu, T)$ in
+one cell to $(\mu, T)$ in the other, the average-vector-field discrete
+gradient of $p$:
+
+$$
+\hat\rho_f = \int_0^1 \rho\big(\mu(\tau), T(\tau)\big)\,d\tau,\qquad
+\hat s_f = \int_0^1 s\big(\mu(\tau), T(\tau)\big)\,d\tau .
+$$
+
+They are evaluated with 5-point Gauss quadrature and then projected along
+$([\mu], [T])$ (scaled by $\overline\rho$ and $\overline p/\overline T$) so
+that the identity holds to round-off. On the straight path $\mu/T$, and so
+the specific entropy, stays between the values of the two cells, so the
+equation of state is never evaluated far from the data; corner states such
+as $(\mu_i, T_{i+1})$, which the Itoh–Abe quotients use, can lie far
+outside it and overflow at strong rarefactions. For an ideal gas
+$\rho(\mu, T) = \big(RT e^{-\eta/c_v}\big)^{1/(\gamma-1)}$ with
+$\eta = \gamma c_v - \mu/T$.
+
+The face values are symmetric in the two cells, so the bracket is
+implemented as the centered bracket plus a correction block
+$d\big((\hat a - \bar a)\odot G w\big)$ for each density and momentum
+component, with $G w$ DecLib++'s centered normal face velocity, and its
+pairing adjoint; the bracket stays skew. Boundary faces keep the centered
+values. Like centered transport, the means have no upwinding: oscillation
+control comes entirely from the metric brackets.
+
 ## Boundaries of the Lie–Poisson bracket
 
 On a bounded mesh the transport would otherwise carry flux through the
@@ -120,7 +168,7 @@ and $h$ the cell width:
 
 $$
 \begin{aligned}
-\Phi_{\rm mass} &= [a_\rho + u\cdot a_m - \tfrac{|u|^2}{2T}a_s] - \frac{\overline{a_s}}{\overline T}[\mu],
+\Phi_{\rm mass} &= [a_\rho] + \overline u\cdot[a_m] - \frac{\overline{a_s}}{\overline T}[\mu],
 & W_{\rm mass} &= \tfrac{|f|}{h}\kappa\,\theta,\\
 \Phi_{{\rm mom},k} &= [a_{m,k}] - \frac{\overline{a_s}}{\overline T}[u_k],
 & W_{\rm mom} &= \tfrac{|f|}{h}\rho\nu\overline T,\\
@@ -129,14 +177,24 @@ $$
 \end{aligned}
 $$
 
-**Degeneracy.** At the energy gradient, $a_\rho + u\cdot a_m - |u|^2a_s/(2T) = \mu$
-cell by cell, and $\overline{a_s}/\overline T = \overline T/\overline T = 1$,
+**Degeneracy.** At the energy gradient, $[B_\rho] + \overline u\cdot[u] = [\mu] - [\tfrac12|u|^2] + \overline u\cdot[u] = [\mu]$
+exactly (the discrete product rule $[\tfrac12|u|^2] = \overline u\cdot[u]$),
+and $\overline{a_s}/\overline T = \overline T/\overline T = 1$,
 so $\Phi_{\rm mass} = [\mu] - [\mu] = 0$; likewise
 $\Phi_{\rm mom} = [u_k] - [u_k] = 0$ and $\Phi_{\rm ent} = T_g[1] = 0$.
 The identity uses only that the mean reproduces 1 for $a_s = T$, so any
 such mean works; the temperature-weighted mean $\overline{a_s}/\overline T$
 of $a_s/T$ and the geometric mean $T_g$ (for which $T_g^2[1/T] = -[T]$
 exactly) keep the fluxes bounded across strong temperature jumps.
+
+**Momentum.** At the gradient $(0, e, 0)$ of the total momentum every
+force vanishes too, so the bracket conserves momentum. The mass channel's
+momentum update is the face flux $\overline u\,Y$ of its mass flux $Y$: the
+mass that diffuses across a face carries the face-mean velocity. (A force
+$[a_\rho + u\cdot a_m - \dots]$ with the velocity inside the jump is also
+degenerate, but it updates the momentum by the cell velocity times the
+flux divergence, which leaves $\sum_f[u]_fY_f$ in the momentum budget; see
+[Shocks and weak solutions](weak-solutions.md).)
 
 **Weights.** $\theta$ is chosen per face so that the mass flux for
 $G = S$ is exactly $-\kappa[\rho]/h$, capped at $\rho T/c^2$ (the value
@@ -158,3 +216,57 @@ energy-conserving integrator conserves energy exactly and produces entropy.
 
 Boundary faces carry no diffusive flux, so at slip walls the regularized
 system still conserves energy and mass exactly.
+
+(entropy-variable-dissipation)=
+## Entropy-variable dissipation
+
+The `entropy-dissipation` bracket is the dissipation of a Rusanov flux,
+written as a metric bracket in the entropy variables of the conservative
+system and applied to WENO-reconstructed jumps. A gradient
+$a = (a_\rho, a_m, a_s)$ of the LP variables is, by the chain rule
+$ds = (dE - u\cdot dm - B_\rho\,d\rho)/T$, the gradient
+
+$$
+\tilde a = \big(a_\rho - a_sB_\rho/T,\ a_m - a_su/T,\ a_s/T\big)
+$$
+
+in the conservative variables $(\rho, m, E)$. It is the constant
+$(0, 0, 1)$ at $\nabla H$, the constant $(0, e, 0)$ at the gradient of the
+momentum, and the entropy variables $v$ at $\nabla S$. On each face the
+force is the reconstructed jump $\langle\!\langle\tilde a\rangle\!\rangle_f$
+of each component and the weight is
+
+$$
+W_f = \frac{c}{2}\,|f|\,\lambda_f\,\frac{\partial U}{\partial v}\Big|_{\bar x_f},
+$$
+
+with $\lambda_f$ the larger of $|u| + c_s$ over the two cells, $\partial U/\partial v$
+the symmetric positive definite Jacobian of the conservative variables in
+the entropy variables (Barth), and $c$ the `coefficient`. For the plain jump
+and small jumps, $W_f[v]_f \approx \tfrac c2\lambda_f[U]_f$, the Rusanov
+dissipation.
+
+With `reconstruction: weno3` the jump is the difference of the third-order
+WENO values reconstructed from the two sides, with the nonlinear weights
+frozen at $v$:
+
+$$
+\langle\!\langle q\rangle\!\rangle_f = [q]_f - \tfrac12\big(\omega_L j_- + (1 - \omega_L)[q]_f\big)
+ - \tfrac12\big(\omega_R j_+ + (1 - \omega_R)[q]_f\big),
+$$
+
+where $j_\pm$ are the jumps on the neighbouring faces along the normal and
+$\omega$ the weight of the one-sided stencil. Where $v$ is smooth
+$\omega \approx \tfrac13$ and the jump is the third difference
+$-\tfrac16(j_- - 2[q]_f + j_+)$; at a discontinuity $\omega \to 0$ and the
+full jump is dissipated. This is the mechanism of the TeCNO schemes of
+Fjordholm, Mishra and Tadmor.
+
+Because the reconstructed jump of a constant is zero, the bracket is
+degenerate ($\langle\!\langle\tilde{\nabla H}\rangle\!\rangle = 0$) and
+conserves mass, momentum and energy, with face fluxes in $(\rho, m, E)$; its
+entropy production $\sum_f\langle\!\langle v\rangle\!\rangle_f\cdot W_f\langle\!\langle v\rangle\!\rangle_f$
+is nonnegative for any frozen weights. It is the natural partner of the
+Gibbs–Duhem face means: the skew part is centered and exactly conservative,
+and all upwinding is in a symmetric, degenerate bracket. The weight is
+explicit, so with $c = 1$ explicit steps need a CFL number of about 0.1.

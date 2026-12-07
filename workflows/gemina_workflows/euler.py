@@ -144,11 +144,18 @@ def lax_liu_config(number: int, cells: int = 64, coefficient: str = "entropy-vis
 def example_configs() -> dict[str, dict]:
     """The generated example configs, by file stem.
 
-    Every 1D Riemann problem and Lax-Liu configuration, and Sod's problem with the minbee-limited
-    wavespeed viscosity (``riemann-sod-minbee``).
+    Every 1D Riemann problem and Lax-Liu configuration, Sod's problem with the minbee-limited
+    wavespeed viscosity (``riemann-sod-minbee``), and Sod's problem with the WENO3 entropy-variable
+    dissipation at half strength next to the entropy-viscosity regularization
+    (``riemann-sod-entropy-dissipation``).
     """
     out = {f"riemann-{n}": riemann_config(n) for n in riemann.available()}
     out["riemann-sod-minbee"] = riemann_config("sod", coefficient="wavespeed", limiter="minbee")
+    ed = riemann_config("sod")
+    ed["model"]["metric_brackets"].insert(0, {"type": "entropy-dissipation", "reconstruction": "weno3",
+                                              "coefficient": 0.5})
+    ed["output"]["directory"] = "runs/riemann-sod-entropy-dissipation"
+    out["riemann-sod-entropy-dissipation"] = ed
     out.update({f"lax-liu-{n}": lax_liu_config(n) for n in sorted(LAX_LIU)})
     return out
 
@@ -161,6 +168,8 @@ def write_configs(directory: str | os.PathLike) -> list[Path]:
         dump_yaml(cfg, path)
         if stem == "riemann-sod-minbee":
             what = riemann.load("sod").description + ", minbee-limited wavespeed viscosity"
+        elif stem == "riemann-sod-entropy-dissipation":
+            what = riemann.load("sod").description + ", WENO3 entropy-variable dissipation"
         elif stem.startswith("riemann-"):
             what = riemann.load(stem[len("riemann-"):]).description
         else:

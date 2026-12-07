@@ -95,9 +95,12 @@ namespace gemina {
  * with mu = B_rho + |u|^2 / 2, T and u taken from the frozen gradient and
  * p = p(mu, T) from the equation of state (FluidHamiltonian::intensive_state()).
  * rho_f and s_f are the line integrals of rho = dp/dmu and s = dp/dT along
- * the two axis-aligned paths from (mu_B, T_B) to (mu_A, T_A), averaged
- * (a symmetrized Itoh-Abe discrete gradient), so the identity holds to
- * round-off. Then the diamond and fiber terms telescope into the pressure
+ * the straight path from (mu_B, T_B) to (mu_A, T_A) (5-point Gauss; the
+ * average-vector-field discrete gradient of p), projected along
+ * ([mu], [T]) so that the identity holds to round-off. On the straight path
+ * mu / T, and so the specific entropy, stays between its end values, so the
+ * equation of state is never evaluated outside the range of the two cells.
+ * Then the diamond and fiber terms telescope into the pressure
  * flux mean(p) and the momentum update is a difference of face fluxes:
  * total momentum is conserved exactly, as are mass, entropy and energy.
  * The bracket stays skew: the difference from the centered face values

@@ -28,10 +28,18 @@ namespace gemina {
  * At dH it is the constant (0, 0, 1), at the total momentum it is the
  * constant (0, e, 0), and at dS it is the entropy variables v. On every face
  * the force is the reconstructed jump <<A~>> = A~_R - A~_L of each
- * component, with the reconstructed values from each side frozen at v
- * (`reconstruction`: `upwind`, the plain jump; `weno3`, `weno5`, DecLib++'s
- * WENO reconstructions, whose weights are frozen at the current entropy
- * variables), and the weight is
+ * component (`reconstruction`: `jump`, the plain jump [A~]; `weno3`, the
+ * difference of the third-order WENO values reconstructed from the two
+ * sides, with the nonlinear weights of each component frozen at the entropy
+ * variables v, so that the reconstructed jump is linear in A~:
+ *
+ *     <<q>>_f = [q]_f - (w_L j_- + w'_L [q]_f) / 2 - (w_R j_+ + w'_R [q]_f) / 2,
+ *
+ * with j_-, j_+ the jumps on the neighbouring faces along the face normal,
+ * w' = 1 - w the weights of the centred and w of the one-sided stencil.
+ * Where v is smooth the weights are near (2/3, 1/3) and <<v>> is the third
+ * difference -(j_- - 2[v] + j_+) / 6; at a jump the one-sided weights
+ * vanish and <<v>> = [v]). The weight is
  *
  *     W = c / 2 |f| lambda (dU/dv)
  *
@@ -51,9 +59,13 @@ namespace gemina {
  * Gibbs-Duhem face means of `lie-poisson`, whose centered transport has no
  * upwinding of its own. Boundary faces carry no dissipation.
  *
- * YAML: `reconstruction` (upwind | weno3 | weno5, default weno5),
- * `coefficient` (default 1), `weno_epsilon`. Needs compressible Euler (an
- * ideal gas: dU/dv uses gamma = 1 + p / (rho e)).
+ * With c = 1, explicit Runge-Kutta steps need CFL about 0.1; with c = 1/2
+ * next to a `viscous-regularization` bracket, CFL 0.3 runs.
+ *
+ * YAML: `reconstruction` (jump | weno3, default weno3), `coefficient`
+ * (default 1), `weno_epsilon` (default 1e-6, relative to the largest
+ * squared jump of each component). Needs compressible Euler (an ideal gas:
+ * dU/dv uses gamma = 1 + p / (rho e)).
  */
 class EntropyDissipation final : public MetricBracket {
 public:
