@@ -86,6 +86,20 @@ namespace gemina {
  *   divergence, and n = max |E - mean E|;
  * - `constant`: nu = `value`.
  *
+ * `limiter: minbee` (default `none`) scales the face viscosity, the mean of
+ * nu over the two cells, by 1 - phi, with the minbee limiter of the jumps
+ * of an indicator q (`limiter_variable`: `energy`, the total energy
+ * density, default, or `density`) along each axis:
+ *
+ *     phi = min(clamp(j_- / j, 0, 1), clamp(j_+ / j, 0, 1)),
+ *
+ * j the jump of q across the face and j_-, j_+ the jumps across the faces
+ * before and after it along the same axis. Smooth monotone data (phi near
+ * 1) is barely diffused; local extrema, discontinuities and faces next to a
+ * boundary keep the full viscosity. phi is frozen in prepare() like nu, so
+ * the bracket stays symmetric and dissipative. Needs
+ * `stress: velocity-jump`.
+ *
  * h is the smallest cell width. Needs a FluidHamiltonian (such as
  * `compressible-euler`), the `lie-poisson` momentum m, and
  * `twisted-on-primal`.
@@ -93,7 +107,9 @@ namespace gemina {
  * YAML: `coefficient` (block above), `mass`, `momentum`, `entropy`
  * (channel multipliers), `stress` (`velocity-jump` or `symmetric-gradient`).
  *
- * Statistics: `max_viscosity` (the largest nu of the last application).
+ * Statistics: `max_viscosity` (the largest nu of the last application) and,
+ * with a limiter, `mean_limiter_factor` (the mean of 1 - phi over interior
+ * faces).
  */
 class ViscousRegularization final : public MetricBracket {
 public:
@@ -109,16 +125,25 @@ public:
 
     /// @brief The base viscosity nu per cell of the last prepare() (for tests).
     [[nodiscard]] const std::vector<Real>& viscosity() const noexcept { return nu_; }
+    /// @brief The limiter value phi per local face of the last prepare(); the face viscosity
+    ///        is scaled by 1 - phi. Empty without a limiter (for tests).
+    [[nodiscard]] const std::vector<Real>& limiter() const noexcept { return phi_; }
 
 private:
     enum class Coefficient { Wavespeed, EntropyViscosity, Constant };
     enum class Stress { VelocityJump, SymmetricGradient };
+    enum class Limiter { None, Minbee };
     struct Ops;
+
+    /// Scales the face viscosities @p nuf by 1 - phi (limiter_variable from @p th).
+    void limit(const CellThermodynamics& th, declib::Form& nuf) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Coefficient coefficient_ = Coefficient::Wavespeed;
     Stress stress_ = Stress::VelocityJump;
+    Limiter limiter_ = Limiter::None;
+    bool limiter_density_ = false;
     Real c_max_ = 0.5, c_E_ = 8, value_ = 0;
     Real w_mass_ = 1, w_momentum_ = 1, w_entropy_ = 1;
     const FluidHamiltonian* fluid_ = nullptr;
@@ -126,6 +151,8 @@ private:
     std::unique_ptr<Ops> ops_;
     mutable std::vector<Real> nu_;
     mutable Real max_nu_ = 0;
+    mutable std::vector<Real> phi_;
+    mutable Real mean_factor_ = 1;
 };
 
 } // namespace gemina

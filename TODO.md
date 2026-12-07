@@ -41,6 +41,12 @@
 - [ ] Compressible Euler positivity near vacuum: Lax–Liu configuration 3 in a closed box stops with a
       nonpositive temperature (the corner state expands away from both walls); a density and
       temperature limiter, or a positivity-preserving step size
+- [ ] Compressible Euler with the minbee-limited `wavespeed` coefficient: the slow shock is worse than
+      with the plain coefficient (L1 density error 0.85 against 0.32 at 400 cells, growing with
+      resolution) and fails at 50 to 200 cells with WENO5; with centered transport the velocity order
+      of Toro test 1 drops to 0.32 from 200 to 400 cells. The limiter scales every channel by one
+      indicator (the total energy); per-channel indicators, or other limiters (van Leer, superbee),
+      are untried
 - [ ] Compressible Euler with the `entropy-viscosity` coefficient: oscillations at contacts and behind
       shocks on the 1D Riemann problems (Sod at 200 and 400 cells), with undershoots of the specific
       entropy; the residual does not switch the viscosity on there

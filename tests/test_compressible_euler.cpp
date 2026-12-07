@@ -110,7 +110,9 @@ std::vector<std::string> metric_variants()
             "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity}}]",
             "[{type: viscous-regularization, mass: 2.0, momentum: 0.5, entropy: 0.0}]",
-            "[{type: viscous-regularization, stress: symmetric-gradient}]"};
+            "[{type: viscous-regularization, stress: symmetric-gradient}]",
+            "[{type: viscous-regularization, coefficient: {limiter: minbee}}]",
+            "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, limiter: minbee, limiter_variable: density}}]"};
 }
 
 } // namespace
@@ -205,6 +207,64 @@ TEST_F(CompressibleEuler, VelocityJumpStressDampsOddEvenModes)
     }
     EXPECT_GT(production[0], 1.0);
     EXPECT_LT(std::abs(production[1]), 1e-12 * production[0]);
+}
+
+TEST_F(CompressibleEuler, MinbeeLimiterSparesSmoothDataAndKeepsSteps)
+{
+    // 1D, 64 cells: entropy production (S, S) of the wavespeed viscosity with and without the
+    // minbee limiter, for a smooth periodic state and for a step.
+    for (bool smooth : {true, false}) {
+        Real production[2];
+        std::vector<Real> phi;
+        for (int limited = 0; limited < 2; ++limited) {
+            Config c = Config::load_string(kSod);
+            if (smooth) c.set("mesh.periodic", "true");
+            c.set("model.metric_brackets", limited ? "[{type: viscous-regularization, coefficient: {limiter: minbee}}]"
+                                                   : "[{type: viscous-regularization}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const Real vol = cell_volume(c);
+            State x = vars.make_state();
+            Vec r = x[vars.index("rho")].global_vec(), s = x[vars.index("s")].global_vec(),
+                m = x[vars.index("m")].global_vec();
+            PetscInt lo, hi;
+            VecGetOwnershipRange(r, &lo, &hi);
+            PetscScalar *ra, *sa, *ma;
+            VecGetArray(r, &ra);
+            VecGetArray(s, &sa);
+            VecGetArray(m, &ma);
+            for (PetscInt k = lo; k < hi; ++k) {
+                const Real xc = (k + 0.5) / 64.0;
+                const Real rho = smooth ? 1 + 0.2 * std::sin(2 * M_PI * xc) : (xc < 0.5 ? 1.0 : 0.125);
+                ra[k - lo] = rho * vol;
+                sa[k - lo] = 0.2 * rho * vol;
+                ma[k - lo] = 0.1 * rho * vol;
+            }
+            VecRestoreArray(r, &ra);
+            VecRestoreArray(s, &sa);
+            VecRestoreArray(m, &ma);
+            Gradient gs = vars.make_gradient();
+            sys.entropy_gradient(x, gs);
+            production[limited] = metric_bilinear(sys, x, gs, gs);
+            if (limited)
+                phi = dynamic_cast<const ViscousRegularization&>(*sys.metric_brackets().front()).limiter();
+        }
+        ASSERT_GT(production[0], 0);
+        if (smooth) {
+            // 1 - phi ~ h |q'' / q'|: the limited production is O(h) of the full one (0.07 at 64 cells).
+            EXPECT_LT(production[1], 0.1 * production[0]);
+            // Away from the extrema at x = 1/4, 3/4 the data is monotone and phi is close to 1.
+            Real big = 0;
+            for (Real p : phi) big = std::max(big, p);
+            MPI_Allreduce(MPI_IN_PLACE, &big, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+            EXPECT_GT(big, 0.95);
+        } else {
+            // Only the step face has a jump, and its neighbours have none: full viscosity.
+            EXPECT_NEAR(production[1], production[0], 1e-12 * production[0]);
+            for (Real p : phi) EXPECT_EQ(p, 0);
+        }
+    }
 }
 
 TEST_F(CompressibleEuler, RightHandSideConservesEnergyAndProducesEntropy)
@@ -328,6 +388,10 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, mass: -1}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, stress: bogus}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: bogus}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: minbee, limiter_variable: bogus}}]");
+    fails("model.metric_brackets",
+          "[{type: viscous-regularization, stress: symmetric-gradient, coefficient: {limiter: minbee}}]");
     fails("model.hamiltonian", "{type: compressible-euler, gamma: 1.0}");
     fails("mesh.boundaries", "{x-low: outflow}");
     fails("mesh.boundaries", "{y-low: inflow}");
