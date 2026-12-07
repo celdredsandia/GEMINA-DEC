@@ -319,7 +319,40 @@ sections:
         title: 1D Riemann problems, every viscosity coefficient and limiter, WENO5 transport
         sweep: euler-riemann-viscosity-weno5.yaml
         text: |
-          RESULTS
+          The same 70 combinations of the viscous regularization's coefficient and limiter as the centered study
+          [euler-riemann-viscosity](euler-riemann-viscosity.md), on the eleven 1D Riemann problems at 20 to 400 cells, with
+          WENO5 transport and the tanh upwind switch (`switch_width: 0.1` in velocity units, about a tenth of Sod's sound speed;
+          transmissive ends, cfl 0.3). Tables and figures are laid out as in the centered study; the score here also covers
+          Toro test 2, since every combination ran it.
+
+          - WENO5 lowers the best errors at 400 cells by a factor of 1.9 to 3 on the scored problems (density: Sod 2.0e-3
+            against 3.7e-3, Lax 7.2e-3 against 2.1e-2, modified Sod 2.7e-3 against 7.1e-3, Toro test 1 2.0e-3 against 4.2e-3).
+            Over the 70 combinations the density error falls by a median factor of 2.3.
+          - The gain depends on the coefficient. `wavespeed` without a limiter is unchanged (Sod 1.18e-2 with either transport):
+            its viscosity dominates the reconstruction error. `wavespeed` with minbee, van Leer, van Albada or the compression
+            switch gains 13 to 33% (per-channel van Leer: Sod 3.5e-3 against 4.2e-3, Lax 1.5e-2 against 2.3e-2), and with
+            Jameson's switch a factor of 1.5 to 2.2. Entropy viscosity gains a factor of 1.6 to 7.6, median 2.6 (energy
+            residual: Sod 2.4e-3 against 5.3e-3, modified Sod 3.9e-3 against 1.7e-2). A likely cause is that the residuals
+            and the pressure switch respond to the centered transport's own oscillations, which WENO5 removes.
+          - The ranking changes. Entropy viscosity with the compression switch now leads (scores 1.12 to 1.19 in density at
+            400 cells), followed by `wavespeed` with Jameson's pressure switch (1.20) and entropy viscosity with minbee or van
+            Albada per channel (1.22 to 1.26); entropy viscosity without a limiter scores 1.31. The entropy-function residual
+            alone is no longer under-damped (1.12 with the compression switch, against 3.8 centered); the specific-entropy
+            residual still is (2.6 to 5.2). `wavespeed` with per-channel van Leer, the centered study's pick, scores 1.87, and
+            plain `wavespeed` 6.0. The same order holds at 100 and 50 cells.
+          - The leading combinations oscillate. Entropy viscosity without a limiter overshoots u behind Sod's shock by 5 to 15%
+            at 100 cells (the specific-entropy residual most), and Jameson's switch on `wavespeed` by about 8%. `wavespeed`
+            with minbee, van Leer or van Albada stays close to monotone, as with centered transport, and per-channel indicators
+            still beat the energy indicator (van Leer 1.87 against 2.25).
+          - WENO5 runs the double rarefaction (Toro test 2) with every combination, including the compression switch, which
+            failed on it with centered transport (best: 3.0e-3 against 3.6e-3).
+          - WENO5 is much less robust on the slow shock: 49 of 350 runs finish, against 308 centered, and none at 50 cells. At
+            400 cells only plain `wavespeed` matches its centered error (0.25 with `face: max`); limiters raise it to 0.5 to
+            0.8. Toro test 5 fails in 76 runs (71 centered) and its best error is 1.12 against 0.91.
+          - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail with every combination, as with centered
+            transport. Leaving out the slow shock, 18 combinations run every other problem at every resolution: the 16
+            `wavespeed` ones without Jameson's switch, and entropy viscosity with Jameson per channel and the
+            `[energy, specific-entropy]` or `entropy-function` residual.
         levels:
           ci: skip
         solutions:

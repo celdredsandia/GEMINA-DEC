@@ -439,7 +439,12 @@ every combination of coefficient and limiter on the 1D Riemann problems: with
 limiter; Jameson's per-channel switch has the lowest L1 errors but oscillates
 behind shocks, and per-channel van Leer is close behind (within 6% on Sod,
 Toro test 1, modified Sod and Lax) with near-monotone profiles. The slow
-shock is most accurate without a limiter.
+shock is most accurate without a limiter. A second comparison repeats this
+with WENO5 transport and the tanh upwind switch: errors fall by a median
+factor of 2.3, most for entropy viscosity and Jameson's switch (plain
+`wavespeed` is unchanged), so entropy viscosity with the compression switch
+ranks first, but those profiles oscillate behind shocks, and most slow-shock
+runs fail.
 
 ```yaml
 metric_brackets:
