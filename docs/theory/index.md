@@ -15,4 +15,5 @@ continuous-models
 dec
 discrete-brackets
 time-integration
+shadow-energy
 ```

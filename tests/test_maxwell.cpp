@@ -200,6 +200,32 @@ TEST(MaxwellTables, StaggeredCoefficientsAndStability)
     }
 }
 
+TEST(MaxwellTables, ShadowEnergyPolynomials)
+{
+    // Störmer-Verlet: Q = |p|^2 + (1 - h^2/4) |q|^2.
+    const SplittingScheme sv = splitting_scheme("stormer-verlet");
+    ASSERT_EQ(sv.shadow_kick.size(), 1u);
+    ASSERT_EQ(sv.shadow_drift.size(), 2u);
+    EXPECT_NEAR(sv.shadow_kick[0], 1.0, 1e-15);
+    EXPECT_NEAR(sv.shadow_drift[0], 1.0, 1e-15);
+    EXPECT_NEAR(sv.shadow_drift[1], -0.25, 1e-15);
+    // Every scheme is symmetric; an order >= 4 scheme matches sin(h)/h = 1 - h^2/6 + ... in both.
+    for (const auto& name : splitting_scheme_names()) {
+        const SplittingScheme s = splitting_scheme(name);
+        ASSERT_FALSE(s.shadow_kick.empty()) << name;
+        EXPECT_NEAR(s.shadow_kick[0], 1.0, 1e-13) << name;
+        EXPECT_NEAR(s.shadow_drift[0], 1.0, 1e-13) << name;
+        if (s.order >= 4) {
+            EXPECT_NEAR(s.shadow_kick[1], -1.0 / 6, 1e-12) << name;
+            EXPECT_NEAR(s.shadow_drift[1], -1.0 / 6, 1e-12) << name;
+        }
+    }
+    // A non-symmetric sequence (kick then drift) has no such form.
+    std::vector<Real> k, d;
+    EXPECT_FALSE(shadow_polynomials({{0, 1.0}, {1, 1.0}}, k, d));
+    EXPECT_TRUE(k.empty() && d.empty());
+}
+
 // ---------------------------------------------------------------- temporal order
 
 namespace {
@@ -465,4 +491,104 @@ TEST_F(Maxwell, WritesTheExactSolutionAndTheDefaultsItUsed)
     make_material(m);
     m.set("output.exact_fields", "true");
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, m), ConfigError);
+}
+
+// ---------------------------------------------------------------- shadow energies
+
+namespace {
+
+struct ShadowCase {
+    std::string label, method, block;
+};
+
+std::ostream& operator<<(std::ostream& os, const ShadowCase& c) { return os << c.label; }
+
+class ShadowEnergy : public ::testing::TestWithParam<ShadowCase> {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+TEST_P(ShadowEnergy, IsConservedToRoundOffWithWallsAndMaterials)
+{
+    const auto& sc = GetParam();
+    Config c = Config::load_string(kCavity);
+    make_material(c);
+    c.set("timestepping.method", sc.method);
+    c.set("timestepping." + sc.method, sc.block);
+    c.set("timestepping.dt", "null");
+    c.set("timestepping.cfl", "0.4");
+    c.set("timestepping.num_steps", "30");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    Real energy_change = 0;
+    for (const auto& row : sim.history()) {
+        ASSERT_TRUE(row.contains("shadow_energy")) << sc.label;
+        if (row.contains("shadow_energy_change"))
+            EXPECT_LT(std::abs(row.get("shadow_energy_change")), 1e-13) << sc.label << " step " << row.get("step");
+        if (row.contains("energy_change")) energy_change = std::max(energy_change, std::abs(row.get("energy_change")));
+    }
+    // The energy itself is not conserved: the shadow energy is a different invariant.
+    EXPECT_GT(energy_change, 1e-11) << sc.label;
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Staggered, ShadowEnergy,
+    ::testing::Values(ShadowCase{"stormer_verlet", "stormer-verlet", "{}"},
+                      ShadowCase{"yoshida4", "composition", "{table: yoshida4}"},
+                      ShadowCase{"suzuki4", "composition", "{table: suzuki4}"},
+                      ShadowCase{"yoshida6", "composition", "{table: yoshida6}"},
+                      ShadowCase{"kahan_li6", "composition", "{table: kahan-li6}"},
+                      ShadowCase{"kahan_li8", "composition", "{table: kahan-li8}"},
+                      ShadowCase{"blanes_moan_prk4", "composition", "{table: blanes-moan-prk4}"},
+                      ShadowCase{"blanes_moan_prk6", "composition", "{table: blanes-moan-prk6}"},
+                      ShadowCase{"leapfrog_me4", "leapfrog-me4", "{}"}),
+    [](const auto& info) { return info.param.label; });
+
+TEST_F(Maxwell, StormerVerletShadowEnergyIsTheMixedTimeLevelEnergy)
+{
+    // H~ = 1/2 <D^n, D^n>_H + 1/2 <B^{n+1/2}, B^{n-1/2}>_H, B^{n+-1/2} = B^n +- dt/2 f_B(D^n),
+    // with the bilinear form from H by polarization: <u, v>_H = (H(u + v) - H(u - v)) / 2.
+    Config c = Config::load_string(kCavity);
+    make_material(c);
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& ms = metriplectic(sim);
+    State x = sim.state().copy();
+    const Real dt = 0.02;
+    SplittingIntegrator sv(splitting_scheme("stormer-verlet"));
+    for (int k = 0; k < 3; ++k) sv.step(ms, x, k * dt, dt);
+
+    const auto& vars = ms.variables();
+    const std::size_t iB = vars.index("B"), iD = vars.index("D");
+    State f = vars.make_state();
+    ms.group_tendency(0, x, f); // group 0 is B
+    State bp = vars.make_state(), bm = vars.make_state(), d = vars.make_state();
+    VecCopy(x[iB].global_vec(), bp[iB].global_vec());
+    VecCopy(x[iB].global_vec(), bm[iB].global_vec());
+    bp[iB].axpy(dt / 2, f[iB]);
+    bm[iB].axpy(-dt / 2, f[iB]);
+    VecCopy(x[iD].global_vec(), d[iD].global_vec());
+    State sum = bp.copy(), diff = bp.copy();
+    sum.axpy(1, bm);
+    diff.axpy(-1, bm);
+    const Real mixed = ms.energy(d) + 0.25 * (ms.energy(sum) - ms.energy(diff));
+    const Real shadow = sv.shadow_energy(ms, x, dt);
+    EXPECT_NEAR(shadow, mixed, 1e-14 * std::abs(mixed));
+    EXPECT_GT(std::abs(shadow - ms.energy(x)), 1e-8 * std::abs(mixed));
+}
+
+TEST_F(Maxwell, OnlyConservativeStaggeredMethodsReportAShadowEnergy)
+{
+    // Staggered Adams-Bashforth damps (its roots lie inside the unit circle), so it conserves no quadratic form.
+    for (const auto& [method, blk] : std::vector<std::pair<std::string, std::string>>{
+             {"staggered-ab", "{order: 4}"}, {"rk4", "{}"}, {"energy-conserving", "{stages: 1}"}}) {
+        Config c = Config::load_string(kCavity);
+        c.set("timestepping.method", method);
+        c.set("timestepping." + method, blk);
+        c.set("timestepping.num_steps", "2");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        EXPECT_FALSE(sim.history().back().contains("shadow_energy")) << method;
+    }
 }

@@ -44,21 +44,34 @@ sections:
         sweep: maxwell-conservation.yaml
         text: |
           The dielectric cavity (conducting walls, a Gaussian dielectric lens and a varying permeability,
-          16^3 cells, 40 steps at cfl 0.3, inside every method's stability limit). `drift:energy` is the largest relative change of the energy
-          over the run; `max_divB` and `charge_drift` are the largest |dB| and the change of the interior
-          charge dD at the last step. Every method keeps dB and the charge at round-off, because each
-          update of B is d of something and each update of D is d of something away from the walls; only
-          the energy-conserving methods conserve the energy (to the Newton tolerance).
+          16^3 cells, 200 steps at cfl 0.3, inside every method's stability limit). `drift:energy` is the
+          largest relative change of the energy over the run; `max_divB` and `charge_drift` are the largest
+          |dB| and the change of the interior charge dD at the last step. Every method keeps dB and the
+          charge at round-off, because each update of B is d of something and each update of D is d of
+          something away from the walls; only the energy-conserving methods conserve the energy (to the
+          Newton tolerance).
+
+          `drift:shadow_energy` is the largest relative change of the quadratic form that a staggered
+          method conserves exactly on this linear system (see [Shadow energies](../../theory/shadow-energy.md)).
+          For Störmer–Verlet and the modified-equation leapfrog it is the mixed-time-level energy
+          1/2 <D^n, ⋆_{1/ε} D^n> + 1/2 <B^{n+1/2}, ⋆_{1/μ} B^{n-1/2}>; for the compositions and the
+          Blanes–Moan splittings it is a polynomial in Δt² times the curl-curl operator. It stays at
+          round-off for every symplectic method and the modified-equation leapfrog, while their energy
+          changes by the truncation error. Staggered Adams–Bashforth, Runge–Kutta and the
+          energy-conserving methods have no such form (–).
         solutions:
-          - {type: history, values: [energy]}
+          - {type: history, values: [energy, shadow_energy]}
           - {type: slices, forms: [D, B], select: {variants: [stormer-verlet]}}
         analysis:
           type: table
-          values: [drift:energy, max_divB, charge_drift]
+          values: [drift:energy, drift:shadow_energy, max_divB, charge_drift]
           max:
             max_divB: 1.0e-13
             charge_drift: 1.0e-13
             drift:energy: {energy-conserving-s1: 1.0e-11, energy-conserving-s2: 1.0e-11}
+            drift:shadow_energy: {stormer-verlet: 1.0e-12, yoshida4: 1.0e-12, suzuki4: 1.0e-12,
+                                  blanes-moan-prk4: 1.0e-12, yoshida6: 1.0e-12, kahan-li6: 1.0e-12,
+                                  blanes-moan-prk6: 1.0e-12, kahan-li8: 1.0e-12, leapfrog-me4: 1.0e-12}
 
   - title: Lie–Poisson shallow water
     studies:

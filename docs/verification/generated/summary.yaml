@@ -1,6 +1,6 @@
 maxwell-spatial: {runs: 12, failed_runs: 0, checks: 8, failures: 0}
 maxwell-temporal: {runs: 40, failed_runs: 0, checks: 20, failures: 0}
-maxwell-conservation: {runs: 7, failed_runs: 0, checks: 16, failures: 0}
+maxwell-conservation: {runs: 13, failed_runs: 0, checks: 37, failures: 0}
 tswe-energy: {runs: 16, failed_runs: 0, checks: 40, failures: 0}
 tswe-temporal: {runs: 24, failed_runs: 0, checks: 18, failures: 0}
 tswe-moist: {runs: 4, failed_runs: 0, checks: 8, failures: 0}

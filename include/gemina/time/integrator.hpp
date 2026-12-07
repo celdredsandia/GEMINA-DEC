@@ -38,6 +38,20 @@ public:
 
     /// @brief Append the integrator's diagnostics of its last step (solver iterations, residuals) to @p row.
     virtual void statistics(StatsRow& row) const { (void)row; }
+
+    /**
+     * @brief Append diagnostics of the state @p x at time @p t as this
+     *        integrator, stepping with @p dt, sees it, to @p row.
+     *
+     * The staggered integrators add `shadow_energy`, the quadratic form they
+     * conserve exactly on linear systems (see docs/theory/shadow-energy.md).
+     * Called before the first step too, so an integrator with internal state
+     * builds what its first step would build.
+     */
+    virtual void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const
+    {
+        (void)system, (void)x, (void)t, (void)dt, (void)row;
+    }
 };
 
 /// @brief Registry of integrators, keyed by `timestepping.method`; factories get the method's own block.
