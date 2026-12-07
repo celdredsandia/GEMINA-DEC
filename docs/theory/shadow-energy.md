@@ -96,9 +96,24 @@ $\tfrac12|p|^2 + \tfrac12\big(1 - \tfrac{(\omega\Delta t)^2}{4}\big)|q|^2$.
 It is positive definite exactly when $\omega\Delta t < 2$, the stability limit
 of the method. So the invariant also proves stability.
 
-The other mixed form, $\tfrac12\langle x_0^n, x_0^n\rangle_H$ plus a product of
-$x_1$ at two half-integer times, belongs to the drift-kick-drift variant,
-which GEMINA-DEC does not use.
+With `half_steps: D` the groups exchange roles (drift-kick-drift: half steps
+of $D$), and the conserved form is the other mixed one,
+$\tfrac12\langle B^n, \star_{1/\mu}B^n\rangle + \tfrac12\langle D^{n+1/2}, P\star_{1/\epsilon}D^{n-1/2}\rangle
+= H(x^n) - \tfrac{\Delta t^2}{8}\langle d\mathsf H^n, P\star_{1/\epsilon}\,d\mathsf H^n\rangle$.
+
+## The Yee scheme
+
+`yee` is the same leapfrog without the synchronization: the run's state holds
+$x_1^n$ and $x_0^{n+1/2}$ (or $x_0^n$ and $x_1^{n+1/2}$ with
+`half_steps: D`), as in classical FDTD codes. It differs from Störmer–Verlet
+only in what it stores: from the same synchronized start, its half-step
+group after $n$ steps is Störmer–Verlet's $x_0^n + \tfrac{\Delta t}{2}f_0(x_1^n)$,
+and the other group is identical. Its shadow energy is therefore the
+mixed-time-level form above, with $x_0^{n-1/2} = x_0^{n+1/2} - \Delta t\,f_0(x_1^n)$
+computed from the stored state. Its plain `energy` statistic mixes the two
+time levels and is not meaningful, and errors against an exact solution at
+the run's time are first order in the half-step group, which is
+$\Delta t/2$ ahead.
 
 ## Modified-equation leapfrog
 

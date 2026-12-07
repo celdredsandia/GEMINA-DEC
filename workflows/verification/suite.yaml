@@ -28,15 +28,17 @@ sections:
         text: |
           Every integrator that applies to the plane wave (16^3 cells, one period), with 16 to 64 steps,
           compared with the same method at 256 steps (relative L2 difference of the final D and B). The
-          staggered methods (Störmer–Verlet, compositions, staggered Adams–Bashforth, modified-equation
-          leapfrog) use the partitioned structure; the Cohen–Hairer energy-conserving methods and the
+          staggered methods (Störmer–Verlet with half steps of B or of D, the Yee scheme, compositions,
+          staggered Adams–Bashforth, modified-equation leapfrog) use the partitioned structure. The Yee
+          scheme stores B half a step ahead of the run's time, so its final B differs at first order
+          between step sizes (its D, and Störmer–Verlet's B, are second order); the Cohen–Hairer energy-conserving methods and the
           Runge–Kutta methods treat the bracket as a general skew system.
         solutions:
           - {type: slices, forms: [D, B], select: {variants: [stormer-verlet, energy-conserving-s2], resolution: min}}
         analysis:
           type: self-convergence
           resolution: timestepping.dt
-          min_order: {stormer-verlet: 1.9, yoshida4: 3.8, kahan-li6: 5.5, staggered-ab3: 2.8, staggered-ab4: 3.8,
+          min_order: {stormer-verlet: 1.9, stormer-verlet-half-D: 1.9, yee: 0.9, yoshida4: 3.8, kahan-li6: 5.5, staggered-ab3: 2.8, staggered-ab4: 3.8,
                       leapfrog-me4: 3.8, energy-conserving-s1: 1.9, energy-conserving-s2: 3.8, rk4: 3.8, ssprk3: 2.8}
 
       - name: maxwell-conservation
@@ -53,8 +55,9 @@ sections:
 
           `drift:shadow_energy` is the largest relative change of the quadratic form that a staggered
           method conserves exactly on this linear system (see [Shadow energies](../../theory/shadow-energy.md)).
-          For Störmer–Verlet and the modified-equation leapfrog it is the mixed-time-level energy
-          1/2 <D^n, ⋆_{1/ε} D^n> + 1/2 <B^{n+1/2}, ⋆_{1/μ} B^{n-1/2}>; for the compositions and the
+          For Störmer–Verlet, the Yee scheme and the modified-equation leapfrog it is the mixed-time-level
+          energy 1/2 <D^n, ⋆_{1/ε} D^n> + 1/2 <B^{n+1/2}, ⋆_{1/μ} B^{n-1/2}> (with D and B exchanged for
+          `half_steps: D`); the Yee scheme's `energy` mixes the two time levels of its stored state; for the compositions and the
           Blanes–Moan splittings it is a polynomial in Δt² times the curl-curl operator. It stays at
           round-off for every symplectic method and the modified-equation leapfrog, while their energy
           changes by the truncation error. Staggered Adams–Bashforth, Runge–Kutta and the
@@ -69,7 +72,8 @@ sections:
             max_divB: 1.0e-13
             charge_drift: 1.0e-13
             drift:energy: {energy-conserving-s1: 1.0e-11, energy-conserving-s2: 1.0e-11}
-            drift:shadow_energy: {stormer-verlet: 1.0e-12, yoshida4: 1.0e-12, suzuki4: 1.0e-12,
+            drift:shadow_energy: {stormer-verlet: 1.0e-12, stormer-verlet-half-D: 1.0e-12, yee: 1.0e-12,
+                                  yee-half-D: 1.0e-12, yoshida4: 1.0e-12, suzuki4: 1.0e-12,
                                   blanes-moan-prk4: 1.0e-12, yoshida6: 1.0e-12, kahan-li6: 1.0e-12,
                                   blanes-moan-prk6: 1.0e-12, kahan-li8: 1.0e-12, leapfrog-me4: 1.0e-12}
 

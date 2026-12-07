@@ -2,8 +2,10 @@
 
 Every integrator that applies to the plane wave (16^3 cells, one period), with 16 to 64 steps,
 compared with the same method at 256 steps (relative L2 difference of the final D and B). The
-staggered methods (Störmer–Verlet, compositions, staggered Adams–Bashforth, modified-equation
-leapfrog) use the partitioned structure; the Cohen–Hairer energy-conserving methods and the
+staggered methods (Störmer–Verlet with half steps of B or of D, the Yee scheme, compositions,
+staggered Adams–Bashforth, modified-equation leapfrog) use the partitioned structure. The Yee
+scheme stores B half a step ahead of the run's time, so its final B differs at first order
+between step sizes (its D, and Störmer–Verlet's B, are second order); the Cohen–Hairer energy-conserving methods and the
 Runge–Kutta methods treat the bracket as a general skew system.
 
 ## Solver options
@@ -23,11 +25,14 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.hamiltonian.epsilon` | `1` |
 | `model.hamiltonian.mu` | `1` |
 | `initial-conditions.name` | `plane-wave` |
-| `timestepping.method` | swept: `stormer-verlet`, `composition`, `staggered-ab`, `leapfrog-me4`, `energy-conserving`, `rk4`, `ssprk3` |
+| `timestepping.method` | swept: `stormer-verlet`, `yee`, `composition`, `staggered-ab`, `leapfrog-me4`, `energy-conserving`, `rk4`, `ssprk3` |
 | `timestepping.cfl` | `–` |
 | `timestepping.final_time` | `–` |
+| `timestepping.stormer-verlet` | `–` (only where it applies) |
 | `timestepping.num_steps` | swept: `16`, `32`, `64`, `256` |
 | `timestepping.dt` | swept: `0.0441942`, `0.0220971`, `0.0110485`, `0.00276214` |
+| `timestepping.stormer-verlet.half_steps` | swept: `""`, `D` |
+| `timestepping.yee.half_steps` | `""` (default, only where it applies) |
 | `timestepping.composition.table` | swept: `yoshida4`, `kahan-li6` |
 | `timestepping.composition.base` | `stormer-verlet` (default, only where it applies) |
 | `timestepping.staggered-ab.order` | swept: `3`, `4` |
@@ -61,6 +66,30 @@ Final D, B (t = 0.707107) on the mid-plane of the last axis: for each form the c
 `B`: last observed order 2.07 (expected ≥ 1.9) ✓
 
 `D`: last observed order 2.08 (expected ≥ 1.9) ✓
+
+**stormer-verlet-half-D** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 3.988e-02 | – | 4.025e-02 | – |
+| 0.0220971 | 9.584e-03 | 2.06 | 9.959e-03 | 2.02 |
+| 0.0110485 | 2.266e-03 | 2.08 | 2.372e-03 | 2.07 |
+
+`B`: last observed order 2.08 (expected ≥ 1.9) ✓
+
+`D`: last observed order 2.07 (expected ≥ 1.9) ✓
+
+**yee** (reference: the finest run, dt = 0.00276214)
+
+| dt | `B` | order | `D` | order |
+|---|---|---|---|---|
+| 0.0441942 | 2.216e-01 | – | 4.026e-02 | – |
+| 0.0220971 | 9.467e-02 | 1.23 | 9.674e-03 | 2.06 |
+| 0.0110485 | 3.869e-02 | 1.29 | 2.288e-03 | 2.08 |
+
+`B`: last observed order 1.29 (expected ≥ 0.9) ✓
+
+`D`: last observed order 2.08 (expected ≥ 0.9) ✓
 
 **yoshida4** (reference: the finest run, dt = 0.00276214)
 

@@ -10,8 +10,9 @@ Newton tolerance).
 
 `drift:shadow_energy` is the largest relative change of the quadratic form that a staggered
 method conserves exactly on this linear system (see [Shadow energies](../../theory/shadow-energy.md)).
-For Störmer–Verlet and the modified-equation leapfrog it is the mixed-time-level energy
-1/2 <D^n, ⋆_{1/ε} D^n> + 1/2 <B^{n+1/2}, ⋆_{1/μ} B^{n-1/2}>; for the compositions and the
+For Störmer–Verlet, the Yee scheme and the modified-equation leapfrog it is the mixed-time-level
+energy 1/2 <D^n, ⋆_{1/ε} D^n> + 1/2 <B^{n+1/2}, ⋆_{1/μ} B^{n-1/2}> (with D and B exchanged for
+`half_steps: D`); the Yee scheme's `energy` mixes the two time levels of its stored state; for the compositions and the
 Blanes–Moan splittings it is a polynomial in Δt² times the curl-curl operator. It stays at
 round-off for every symplectic method and the modified-equation leapfrog, while their energy
 changes by the truncation error. Staggered Adams–Bashforth, Runge–Kutta and the
@@ -42,11 +43,15 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.hamiltonian.mu.background` | `1.5` |
 | `model.hamiltonian.mu.phase` | `0` (default) |
 | `initial-conditions.name` | `cavity-mode` |
-| `timestepping.method` | swept: `stormer-verlet`, `composition`, `leapfrog-me4`, `staggered-ab`, `energy-conserving`, `rk4` |
+| `timestepping.method` | swept: `stormer-verlet`, `yee`, `composition`, `leapfrog-me4`, `staggered-ab`, `energy-conserving`, `rk4` |
 | `timestepping.energy-conserving` | `–` (only where it applies) |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.num_steps` | `200` |
+| `timestepping.stormer-verlet` | `–` (only where it applies) |
+| `timestepping.yee` | `–` (only where it applies) |
 | `mesh.boundaries.default` | `slip-wall` (default) |
+| `timestepping.stormer-verlet.half_steps` | swept: `""`, `D` |
+| `timestepping.yee.half_steps` | swept: `""`, `D` |
 | `timestepping.composition.table` | swept: `yoshida4`, `suzuki4`, `blanes-moan-prk4`, `yoshida6`, `kahan-li6`, `blanes-moan-prk6`, `kahan-li8` |
 | `timestepping.composition.base` | `stormer-verlet` (default, only where it applies) |
 | `timestepping.staggered-ab.order` | `4` (only where it applies) |
@@ -73,6 +78,9 @@ Final D, B (t = 4.12742) on the mid-plane of the last axis: for each form the co
 | Run | `drift:energy` | `drift:shadow_energy` | `max_divB` | `charge_drift` |
 |---|---|---|---|---|
 | stormer-verlet | 1.003e-03 | 1.266e-14 ✓ | 1.475e-17 ✓ | 1.561e-17 ✓ |
+| stormer-verlet-half-D | 1.004e-03 | 1.946e-14 ✓ | 7.806e-18 ✓ | 4.163e-17 ✓ |
+| yee | 3.050e-02 | 1.932e-14 ✓ | 7.481e-18 ✓ | 1.908e-17 ✓ |
+| yee-half-D | 3.132e-02 | 1.622e-14 ✓ | 9.378e-18 ✓ | 1.735e-17 ✓ |
 | yoshida4 | 1.412e-06 | 8.762e-15 ✓ | 1.762e-17 ✓ | 2.776e-17 ✓ |
 | suzuki4 | 1.324e-07 | 1.185e-14 ✓ | 2.200e-17 ✓ | 4.510e-17 ✓ |
 | blanes-moan-prk4 | 5.168e-09 | 1.298e-14 ✓ | 2.374e-17 ✓ | 5.898e-17 ✓ |
@@ -86,6 +94,6 @@ Final D, B (t = 4.12742) on the mid-plane of the last axis: for each form the co
 | energy-conserving-s2 | 1.832e-14 ✓ | – | 1.106e-17 ✓ | 2.255e-17 ✓ |
 | rk4 | 4.077e-07 | – | 2.060e-17 ✓ | 3.643e-17 ✓ |
 
-Limits: `max_divB` ≤ 1e-13; `charge_drift` ≤ 1e-13; `drift:energy` ≤ 1e-11 (energy-conserving-s1), 1e-11 (energy-conserving-s2); `drift:shadow_energy` ≤ 1e-12 (stormer-verlet), 1e-12 (yoshida4), 1e-12 (suzuki4), 1e-12 (blanes-moan-prk4), 1e-12 (yoshida6), 1e-12 (kahan-li6), 1e-12 (blanes-moan-prk6), 1e-12 (kahan-li8), 1e-12 (leapfrog-me4).
+Limits: `max_divB` ≤ 1e-13; `charge_drift` ≤ 1e-13; `drift:energy` ≤ 1e-11 (energy-conserving-s1), 1e-11 (energy-conserving-s2); `drift:shadow_energy` ≤ 1e-12 (stormer-verlet), 1e-12 (stormer-verlet-half-D), 1e-12 (yee), 1e-12 (yee-half-D), 1e-12 (yoshida4), 1e-12 (suzuki4), 1e-12 (blanes-moan-prk4), 1e-12 (yoshida6), 1e-12 (kahan-li6), 1e-12 (blanes-moan-prk6), 1e-12 (kahan-li8), 1e-12 (leapfrog-me4).
 
 Data: [maxwell-conservation.csv](maxwell-conservation.csv); sweep spec `workflows/verification/maxwell-conservation.yaml`.

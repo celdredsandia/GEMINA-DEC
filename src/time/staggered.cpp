@@ -117,6 +117,26 @@ const PartitionedSystem& partitioned(const System& system)
     return *ps;
 }
 
+/// Group (0 or 1) of the variable @p name, or -1 when it is in neither.
+int group_of_variable(const System& system, const PartitionedSystem& ps, const std::string& name)
+{
+    if (!system.variables().contains(name)) return -1;
+    const std::size_t i = system.variables().index(name);
+    for (int g = 0; g < 2; ++g)
+        if (std::find(ps.group(g).begin(), ps.group(g).end(), i) != ps.group(g).end()) return g;
+    return -1;
+}
+
+/// Check that @p name (if given) names a variable of one of the groups.
+void check_half_steps(const System& system, const PartitionedSystem& ps, const std::string& name, const std::string& path)
+{
+    if (name.empty() || group_of_variable(system, ps, name) >= 0) return;
+    std::string vars;
+    for (int g = 0; g < 2; ++g)
+        for (const std::size_t i : ps.group(g)) vars += (vars.empty() ? "" : ", ") + system.variables()[i].name;
+    throw ConfigError(path, "'" + name + "' is not a variable of the partitioned system (" + vars + ")");
+}
+
 /// The metriplectic system behind a linear partitioned @p system, whose shadow energy is defined; else null.
 const MetriplecticSystem* shadow_target(const System& system)
 {
@@ -242,7 +262,7 @@ SplittingScheme splitting_scheme(const std::string& name)
     SplittingScheme s;
     s.name = name;
     if (name == "stormer-verlet") {
-        s.description = "Störmer-Verlet (leapfrog): half kick, drift, half kick; order 2";
+        s.description = "Störmer-Verlet: half kick, drift, half kick; order 2";
         s.order = 2;
         s.substeps = compose_verlet({1.0});
     } else if (name == "blanes-moan-prk4") {
@@ -304,6 +324,14 @@ bool shadow_polynomials(const std::vector<std::pair<int, Real>>& substeps, std::
     return true;
 }
 
+SplittingScheme swap_groups(SplittingScheme scheme)
+{
+    for (auto& [g, coef] : scheme.substeps) g = 1 - g;
+    scheme.stability = oscillator_stability(scheme.substeps);
+    shadow_polynomials(scheme.substeps, scheme.shadow_kick, scheme.shadow_drift);
+    return scheme;
+}
+
 Real oscillator_stability(const std::vector<std::pair<int, Real>>& substeps, Real upper)
 {
     // q' = p (drift moves q), p' = -q (kick moves p); stable while |trace| < 2 (det = 1).
@@ -335,11 +363,22 @@ Real oscillator_stability(const std::vector<std::pair<int, Real>>& substeps, Rea
 
 // ---------------------------------------------------------------- SplittingIntegrator
 
-SplittingIntegrator::SplittingIntegrator(SplittingScheme scheme) : scheme_(std::move(scheme)) {}
+SplittingIntegrator::SplittingIntegrator(SplittingScheme scheme, std::string half_steps, std::string half_steps_path)
+    : scheme_(std::move(scheme)), swapped_(swap_groups(scheme_)), half_steps_(std::move(half_steps)),
+      half_steps_path_(std::move(half_steps_path))
+{
+}
 
 void SplittingIntegrator::check(const System& system, const std::string& path) const
 {
-    (void)require_partitioned(system, scheme_.name, path);
+    const auto& ps = require_partitioned(system, scheme_.name, path);
+    check_half_steps(system, ps, half_steps_, half_steps_path_.empty() ? path : half_steps_path_);
+}
+
+const SplittingScheme& SplittingIntegrator::active(const System& system) const
+{
+    if (half_steps_.empty()) return scheme_;
+    return group_of_variable(system, partitioned(system), half_steps_) == 1 ? swapped_ : scheme_;
 }
 
 void SplittingIntegrator::step(const System& system, State& x, Real t, Real dt)
@@ -352,7 +391,7 @@ void SplittingIntegrator::step(const System& system, State& x, Real t, Real dt)
     }
     // A cached tendency of the last step is reusable only if nobody touched x since.
     if (!key_.matches_state(system, x)) valid_[0] = valid_[1] = false;
-    for (const auto& [g, coef] : scheme_.substeps) {
+    for (const auto& [g, coef] : active(system).substeps) {
         if (!valid_[g]) {
             ps.group_tendency(static_cast<std::size_t>(g), x, *f_[g]);
             valid_[g] = true;
@@ -367,19 +406,75 @@ Real SplittingIntegrator::shadow_energy(const System& system, const State& x, Re
 {
     const MetriplecticSystem* ms = shadow_target(system);
     if (!ms) throw Error(scheme_.name + ": the shadow energy needs a linear partitioned system");
-    if (scheme_.shadow_kick.empty()) throw Error(scheme_.name + ": the scheme is not symmetric, it has no shadow energy");
+    const SplittingScheme& s = active(system);
+    if (s.shadow_kick.empty()) throw Error(scheme_.name + ": the scheme is not symmetric, it has no shadow energy");
     const auto& ps = partitioned(system);
     State y = x.space_ptr()->zeros();
-    apply_polynomial(ps, 0, scheme_.shadow_kick, dt, x, y);
-    apply_polynomial(ps, 1, scheme_.shadow_drift, dt, x, y);
+    apply_polynomial(ps, 0, s.shadow_kick, dt, x, y);
+    apply_polynomial(ps, 1, s.shadow_drift, dt, x, y);
     return 0.5 * group_form(*ms, ps, 0, x, y) + 0.5 * group_form(*ms, ps, 1, x, y);
 }
 
 void SplittingIntegrator::state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const
 {
     (void)t;
-    if (!shadow_target(system) || scheme_.shadow_kick.empty()) return;
+    if (!shadow_target(system) || active(system).shadow_kick.empty()) return;
     row.add("shadow_energy", shadow_energy(system, x, dt));
+}
+
+// ---------------------------------------------------------------- YeeIntegrator
+
+YeeIntegrator::YeeIntegrator(std::string half_steps, std::string half_steps_path)
+    : half_steps_(std::move(half_steps)), half_steps_path_(std::move(half_steps_path))
+{
+}
+
+void YeeIntegrator::check(const System& system, const std::string& path) const
+{
+    const auto& ps = require_partitioned(system, name(), path);
+    check_half_steps(system, ps, half_steps_, half_steps_path_.empty() ? path : half_steps_path_);
+}
+
+std::size_t YeeIntegrator::half_group(const System& system) const
+{
+    if (half_steps_.empty()) return 0;
+    return group_of_variable(system, partitioned(system), half_steps_) == 1 ? 1 : 0;
+}
+
+void YeeIntegrator::step(const System& system, State& x, Real t, Real dt)
+{
+    const auto& ps = partitioned(system);
+    const std::size_t h = half_group(system), f = 1 - h;
+    if (!f_ || !f_->space().same_type_as(x.space())) f_ = std::make_unique<State>(x.space_ptr()->zeros());
+    if (!key_.matches(system, x, t, dt)) {
+        // A synchronized state: move x_h to t + dt/2.
+        ps.group_tendency(h, x, *f_);
+        group_axpy(x, ps.group(h), dt / 2, *f_);
+    }
+    ps.group_tendency(f, x, *f_);
+    group_axpy(x, ps.group(f), dt, *f_);
+    ps.group_tendency(h, x, *f_);
+    group_axpy(x, ps.group(h), dt, *f_);
+    key_.record(system, x, t + dt, dt);
+}
+
+void YeeIntegrator::state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const
+{
+    const MetriplecticSystem* ms = shadow_target(system);
+    if (!ms) return;
+    const auto& ps = partitioned(system);
+    const std::size_t h = half_group(system), f = 1 - h;
+    State k = x.space_ptr()->zeros();
+    ps.group_tendency(h, x, k); // f_h(x_f^n)
+    // x_h^{n+1/2} and x_h^{n-1/2}: the state continues a run (x_h already half a step ahead) or is synchronized.
+    State hp = x.copy(), hm = x.copy();
+    if (key_.matches(system, x, t, dt)) {
+        group_axpy(hm, ps.group(h), -dt, k);
+    } else {
+        group_axpy(hp, ps.group(h), dt / 2, k);
+        group_axpy(hm, ps.group(h), -dt / 2, k);
+    }
+    row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm));
 }
 
 // ---------------------------------------------------------------- SymmetricComposition
@@ -575,15 +670,25 @@ void ModifiedEquationLeapfrog::step(const System& system, State& x, Real t, Real
 void register_staggered_integrators()
 {
     auto& reg = IntegratorRegistry::instance();
-    for (const char* alias : {"stormer-verlet", "leapfrog"}) {
-        reg.add(
-            alias,
-            [](const Config& block) {
-                block.expect_keys({});
-                return std::make_unique<SplittingIntegrator>(splitting_scheme("stormer-verlet"));
-            },
-            "Störmer-Verlet (Yee leapfrog) for partitioned systems; order 2, stable for omega dt < 2");
-    }
+    reg.add(
+        "stormer-verlet",
+        [](const Config& block) {
+            block.expect_keys({"half_steps"});
+            return std::make_unique<SplittingIntegrator>(splitting_scheme("stormer-verlet"),
+                                                         block.get<std::string>("half_steps", ""),
+                                                         block.path() + ".half_steps");
+        },
+        "Störmer-Verlet for partitioned systems, synchronized state; key half_steps (a variable, default the first "
+        "group); order 2, stable for omega dt < 2");
+    reg.add(
+        "yee",
+        [](const Config& block) {
+            block.expect_keys({"half_steps"});
+            return std::make_unique<YeeIntegrator>(block.get<std::string>("half_steps", ""),
+                                                   block.path() + ".half_steps");
+        },
+        "Yee scheme: leapfrog with one group stored half a step ahead; key half_steps (a variable, default the first "
+        "group); order 2, stable for omega dt < 2");
     reg.add(
         "composition",
         [](const Config& block) -> std::unique_ptr<Integrator> {
