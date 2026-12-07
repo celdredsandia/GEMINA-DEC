@@ -181,10 +181,6 @@ TEST(MaxwellTables, CollocationAndQuadrature)
 
 TEST(MaxwellTables, StaggeredCoefficientsAndStability)
 {
-    const StaggeredAdamsBashforth ab3(3), ab4(4);
-    const std::vector<Real> b3{25.0 / 24, -1.0 / 12, 1.0 / 24}, b4{26.0 / 24, -5.0 / 24, 4.0 / 24, -1.0 / 24};
-    for (int k = 0; k < 3; ++k) EXPECT_NEAR(ab3.beta()[k], b3[k], 1e-14);
-    for (int k = 0; k < 4; ++k) EXPECT_NEAR(ab4.beta()[k], b4[k], 1e-14);
     EXPECT_NEAR(splitting_scheme("stormer-verlet").stability, 2.0, 1e-9);
     for (const auto& name : composition_table_names()) {
         Real sum = 0;
@@ -292,8 +288,8 @@ INSTANTIATE_TEST_SUITE_P(
                       OrderCase{"kahan_li8", "composition", "{table: kahan-li8}", 8, 6},
                       OrderCase{"blanes_moan_prk4", "composition", "{table: blanes-moan-prk4}", 4, 16},
                       OrderCase{"blanes_moan_prk6", "composition", "{table: blanes-moan-prk6}", 6, 8},
-                      OrderCase{"staggered_ab3", "staggered-ab", "{order: 3}", 3, 32},
-                      OrderCase{"staggered_ab4", "staggered-ab", "{order: 4}", 4, 32},
+                      OrderCase{"stormer_verlet_4", "stormer-verlet", "{order: 4}", 4, 16},
+                      OrderCase{"stormer_verlet_4_half_D", "stormer-verlet", "{order: 4, half_steps: D}", 4, 16},
                       OrderCase{"leapfrog_me4", "leapfrog-me4", "{}", 4, 16}),
     [](const auto& info) { return info.param.label; });
 
@@ -364,7 +360,8 @@ INSTANTIATE_TEST_SUITE_P(
                       OrderCase{"yee", "yee", "{}", 2, 0}, OrderCase{"yee_half_D", "yee", "{half_steps: D}", 2, 0},
                       OrderCase{"kahan_li8", "composition", "{table: kahan-li8}", 8, 0},
                       OrderCase{"blanes_moan_prk6", "composition", "{table: blanes-moan-prk6}", 6, 0},
-                      OrderCase{"staggered_ab4", "staggered-ab", "{order: 4}", 4, 0},
+                      OrderCase{"stormer_verlet_4", "stormer-verlet", "{order: 4}", 4, 0},
+                      OrderCase{"yee_4", "yee", "{order: 4}", 4, 0},
                       OrderCase{"leapfrog_me4", "leapfrog-me4", "{}", 4, 0},
                       OrderCase{"gauss2", "energy-conserving", "{stages: 2}", 4, 0},
                       OrderCase{"lobatto3_picard", "energy-conserving", "{stages: 3, nodes: lobatto, solver: picard}", 4,
@@ -448,7 +445,7 @@ model:
 initial-conditions: {name: tracer-fields, params: {q: {shape: gaussian, center: [0.5, 0.5], width: 0.1}}}
 timestepping: {method: stormer-verlet, dt: 0.01, num_steps: 1}
 )";
-    for (const char* m : {"stormer-verlet", "staggered-ab", "leapfrog-me4", "composition", "energy-conserving"}) {
+    for (const char* m : {"stormer-verlet", "yee", "leapfrog-me4", "composition", "energy-conserving"}) {
         Config c = Config::load_string(tracer);
         c.set("timestepping.method", m);
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << m;
@@ -457,7 +454,9 @@ timestepping: {method: stormer-verlet, dt: 0.01, num_steps: 1}
              {"composition", "{table: nope}"},
              {"composition", "{table: blanes-moan-prk4, base: energy-conserving}"},
              {"composition", "{base: rk4}"},
-             {"staggered-ab", "{order: 2}"},
+             {"stormer-verlet", "{order: 3}"},
+             {"yee", "{order: 6}"},
+             {"staggered-ab", "{}"},
              {"energy-conserving", "{stages: 1, nodes: lobatto}"},
              {"energy-conserving", "{solver: gmres}"},
              {"energy-conserving", "{quadrature_points: 0}"},
@@ -541,6 +540,10 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(ShadowCase{"stormer_verlet", "stormer-verlet", "{}"},
                       ShadowCase{"stormer_verlet_half_D", "stormer-verlet", "{half_steps: D}"},
                       ShadowCase{"yee", "yee", "{}"}, ShadowCase{"yee_half_D", "yee", "{half_steps: D}"},
+                      ShadowCase{"stormer_verlet_4", "stormer-verlet", "{order: 4}"},
+                      ShadowCase{"stormer_verlet_4_half_D", "stormer-verlet", "{order: 4, half_steps: D}"},
+                      ShadowCase{"yee_4", "yee", "{order: 4}"},
+                      ShadowCase{"yee_4_half_D", "yee", "{order: 4, half_steps: D}"},
                       ShadowCase{"yoshida4", "composition", "{table: yoshida4}"},
                       ShadowCase{"suzuki4", "composition", "{table: suzuki4}"},
                       ShadowCase{"yoshida6", "composition", "{table: yoshida6}"},
@@ -585,9 +588,9 @@ TEST_F(Maxwell, StormerVerletShadowEnergyIsTheMixedTimeLevelEnergy)
 
 TEST_F(Maxwell, OnlyConservativeStaggeredMethodsReportAShadowEnergy)
 {
-    // Staggered Adams-Bashforth damps (its roots lie inside the unit circle), so it conserves no quadratic form.
+    // Runge-Kutta methods damp or amplify every mode; the energy-conserving methods conserve H itself.
     for (const auto& [method, blk] : std::vector<std::pair<std::string, std::string>>{
-             {"staggered-ab", "{order: 4}"}, {"rk4", "{}"}, {"energy-conserving", "{stages: 1}"}}) {
+             {"rk4", "{}"}, {"energy-conserving", "{stages: 1}"}}) {
         Config c = Config::load_string(kCavity);
         c.set("timestepping.method", method);
         c.set("timestepping." + method, blk);
@@ -654,4 +657,56 @@ TEST_F(Maxwell, HalfStepsMustNameAVariable)
         }
     }
     EXPECT_THROW(make_integrator("leapfrog"), Error);
+}
+
+TEST_F(Maxwell, FourthOrderYeeAndStormerVerletShareTheirStaggeredValues)
+{
+    Config c = Config::load_string(kCavity);
+    make_material(c);
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& ms = metriplectic(sim);
+    const std::size_t iD = ms.variables().index("D"), iB = ms.variables().index("B");
+    const Real dt = 0.02;
+
+    // The fourth-order Yee scheme and leapfrog-me4 take the same start and the same updates: same D.
+    auto yee = make_integrator("yee", "{order: 4}"), me4 = make_integrator("leapfrog-me4");
+    State y = sim.state().copy(), x = sim.state().copy();
+    for (int k = 0; k < 6; ++k) {
+        yee->step(ms, y, k * dt, dt);
+        me4->step(ms, x, k * dt, dt);
+    }
+    State dy = y.copy();
+    dy.axpy(-1, x);
+    EXPECT_LT(dy[iD].norm2(), 1e-13 * x[iD].norm2());
+
+    // Störmer-Verlet of order 4 is the Yee scheme in synchronized variables: the staggered B^{n+1/2}
+    // computed forward from x^n, C B^n + dt/2 W f_B(D^n), equals the one computed back from x^{n+1},
+    // C B^{n+1} - dt/2 W f_B(D^{n+1}), with C = 1 + dt^2/8 f_B f_D and W f = f + dt^2/24 f_B f_D f.
+    auto sv4 = make_integrator("stormer-verlet", "{order: 4}");
+    State s0 = sim.state().copy();
+    for (int k = 0; k < 3; ++k) sv4->step(ms, s0, k * dt, dt);
+    State s1 = s0.copy();
+    sv4->step(ms, s1, 3 * dt, dt);
+    auto half = [&](const State& s, Real sign) {
+        State a = ms.variables().make_state(), b = ms.variables().make_state(), w = ms.variables().make_state();
+        State out = ms.variables().make_state();
+        ms.group_tendency(1, s, a); // f_D(B)
+        ms.group_tendency(0, a, b); // f_B f_D B
+        out[iB].axpy(1, s[iB]);
+        out[iB].axpy(dt * dt / 8, b[iB]);
+        ms.group_tendency(0, s, w); // f_B(D)
+        ms.group_tendency(1, w, a);
+        ms.group_tendency(0, a, b); // f_B f_D f_B(D)
+        out[iB].axpy(sign * dt / 2, w[iB]);
+        out[iB].axpy(sign * dt * dt * dt / 48, b[iB]);
+        return out;
+    };
+    const State fwd = half(s0, +1), back = half(s1, -1);
+    State d = fwd.copy();
+    d.axpy(-1, back);
+    EXPECT_LT(d[iB].norm2(), 1e-12 * fwd[iB].norm2());
+    StatsRow row;
+    sv4->statistics(row);
+    EXPECT_GT(row.get("solver_iterations"), 0);
+    EXPECT_LT(row.get("solver_iterations"), 60);
 }

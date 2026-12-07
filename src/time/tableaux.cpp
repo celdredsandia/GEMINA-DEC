@@ -77,6 +77,24 @@ Tableau kinnmark_gray(int s, int linear_order, std::vector<Real> beta, Real imag
                             std::to_string(linear_order) + ", nonlinear order 2, maximal imaginary-axis stability");
 }
 
+/**
+ * Kinnmark-Gray near-optimal methods of nonlinear order 3, in the form of
+ * Guerra and Ullrich (2016, eq. 56): Y_1 = y^n, Y_k = y^n + c_{k-1} dt f(Y_{k-1})
+ * (k = 2..s), y^{n+1} = (1 - a) y^n + a Y_2 + b dt f(Y_s). Their stability
+ * polynomials are Kinnmark and Gray's (1984b) near-optimal ones, stable on
+ * the imaginary axis up to sqrt((s - 1)^2 - 1).
+ */
+Tableau kinnmark_gray_n3(int s, std::vector<Real> c, Real a, Real bs, std::string description)
+{
+    Matrix A = zeros(s);
+    for (int i = 1; i < s; ++i) A[i][i - 1] = c[i - 1];
+    std::vector<Real> b(s, 0.0);
+    b[0] = a * c[0];
+    b[s - 1] = bs;
+    const Real imag = std::sqrt(static_cast<Real>((s - 1) * (s - 1) - 1));
+    return from_butcher("kinnmark-gray-s" + std::to_string(s) + "-n3", 3, 3, A, b, imag, std::move(description));
+}
+
 const std::map<std::string, std::function<Tableau()>>& catalogue()
 {
     static const std::map<std::string, std::function<Tableau()>> cat = {
@@ -153,6 +171,18 @@ const std::map<std::string, std::function<Tableau()>>& catalogue()
         {"kinnmark-gray-s5-p3",
          [] {
              return kinnmark_gray(5, 3, {0.19110828655212483, 0.1935818228898793, 1.0 / 3.0, 0.5, 1.0}, 3.913);
+         }},
+        {"kinnmark-gray-s3-n3",
+         [] {
+             return kinnmark_gray_n3(3, {1.0 / 3.0, 2.0 / 3.0}, 0.75, 0.75,
+                                     "Kinnmark-Gray near-optimal, 3 stages, nonlinear order 3 (Heun's third-order "
+                                     "method), imaginary axis to sqrt(3)");
+         }},
+        {"kinnmark-gray-s5-n3",
+         [] {
+             return kinnmark_gray_n3(5, {0.2, 0.2, 1.0 / 3.0, 2.0 / 3.0}, 1.25, 0.75,
+                                     "Kinnmark-Gray near-optimal, 5 stages, nonlinear order 3 (KGU35 of Guerra and "
+                                     "Ullrich 2016), imaginary axis to sqrt(15)");
          }},
     };
     return cat;

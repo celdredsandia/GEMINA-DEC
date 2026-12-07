@@ -11,7 +11,8 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
 - Registries for models, initial conditions and integrators (`gemina-run --list-components`)
 - `MultiForm` state built from typed state variables
 - Explicit Runge–Kutta integrators: SSPRK(2,2), SSPRK(3,3), SSPRK(4,3), SSPRK(10,4), RK4 and the
-  Kinnmark–Gray low-storage family with maximal imaginary-axis stability
+  Kinnmark–Gray low-storage family with maximal imaginary-axis stability, and the near-optimal
+  Kinnmark–Gray methods of nonlinear order 3
 - `prescribed-advection`: tracers carried by a uniform or solid-body velocity through DecLib++'s
   Lie derivative (centered, upwind, WENO3, WENO5); densities conserve mass to round-off
 - Metriplectic models assembled from YAML: Poisson and metric brackets, Hamiltonians, entropies,
@@ -21,7 +22,7 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   order in space, with dB and the free charge constant to round-off
 - Staggered integrators for partitioned systems: Störmer–Verlet (half steps on either group), the
   Yee scheme, symmetric compositions and
-  Blanes–Moan splittings to order 8, staggered Adams–Bashforth 3 and 4, modified-equation leapfrog
+  Blanes–Moan splittings to order 8, fourth-order Yee and Störmer–Verlet, modified-equation leapfrog
 - Cohen–Hairer energy-conserving collocation methods (order 2s with s Gauss nodes; Newton–Krylov
   or Picard), which conserve energy to the solver tolerance
 - Thermal and moist shallow water in Lie–Poisson form (`lie-poisson` bracket, `thermal-shallow-water`

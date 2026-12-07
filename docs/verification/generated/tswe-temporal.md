@@ -1,8 +1,9 @@
 # Lie–Poisson shallow water: temporal order of the integrators
 
 The double vortex (32^2 cells, centered transport, 6 hours) with 24 to 96 steps, compared with the
-same method at 384 steps. The Kinnmark–Gray methods are second order on nonlinear problems
-(their third order holds for linear ones only).
+same method at 384 steps. The low-storage Kinnmark–Gray methods (`-pP`) are second order on
+nonlinear problems (their third order holds for linear ones only); the near-optimal ones (`-n3`)
+are third order on nonlinear problems too.
 
 ## Solver options
 
@@ -24,7 +25,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.hamiltonian.type` | `thermal-shallow-water` |
 | `initial-conditions.name` | `double-vortex` |
-| `timestepping.method` | swept: `ssprk3`, `ssprk43`, `rk4`, `kinnmark-gray-s4-p3`, `energy-conserving` |
+| `timestepping.method` | swept: `ssprk3`, `ssprk43`, `rk4`, `kinnmark-gray-s4-p3`, `kinnmark-gray-s5-p3`, `kinnmark-gray-s3-n3`, `kinnmark-gray-s5-n3`, `energy-conserving` |
 | `timestepping.energy-conserving` | `–` (only where it applies) |
 | `timestepping.dt` | swept: `900`, `450`, `225`, `56.25` |
 | `timestepping.final_time` | `–` |
@@ -103,6 +104,48 @@ Final h, S/h (t = 21600).
 `h`: last observed order 2.64 (expected ≥ 1.9) ✓
 
 `m`: last observed order 2.69 (expected ≥ 1.9) ✓
+
+**kinnmark-gray-s5-p3** (reference: the finest run, dt = 56.25)
+
+| dt | `S` | order | `h` | order | `m` | order |
+|---|---|---|---|---|---|---|
+| 900 | 2.466e-05 | – | 2.441e-05 | – | 4.120e-04 | – |
+| 450 | 3.351e-06 | 2.88 | 3.317e-06 | 2.88 | 5.622e-05 | 2.87 |
+| 225 | 4.638e-07 | 2.85 | 4.590e-07 | 2.85 | 7.797e-06 | 2.85 |
+
+`S`: last observed order 2.85 (expected ≥ 1.9) ✓
+
+`h`: last observed order 2.85 (expected ≥ 1.9) ✓
+
+`m`: last observed order 2.85 (expected ≥ 1.9) ✓
+
+**kinnmark-gray-s3-n3** (reference: the finest run, dt = 56.25)
+
+| dt | `S` | order | `h` | order | `m` | order |
+|---|---|---|---|---|---|---|
+| 900 | 1.024e-04 | – | 1.014e-04 | – | 1.716e-03 | – |
+| 450 | 1.303e-05 | 2.97 | 1.291e-05 | 2.97 | 2.199e-04 | 2.96 |
+| 225 | 1.607e-06 | 3.02 | 1.593e-06 | 3.02 | 2.728e-05 | 3.01 |
+
+`S`: last observed order 3.02 (expected ≥ 2.8) ✓
+
+`h`: last observed order 3.02 (expected ≥ 2.8) ✓
+
+`m`: last observed order 3.01 (expected ≥ 2.8) ✓
+
+**kinnmark-gray-s5-n3** (reference: the finest run, dt = 56.25)
+
+| dt | `S` | order | `h` | order | `m` | order |
+|---|---|---|---|---|---|---|
+| 900 | 2.029e-05 | – | 2.010e-05 | – | 3.407e-04 | – |
+| 450 | 2.599e-06 | 2.96 | 2.576e-06 | 2.96 | 4.398e-05 | 2.95 |
+| 225 | 3.218e-07 | 3.01 | 3.190e-07 | 3.01 | 5.476e-06 | 3.01 |
+
+`S`: last observed order 3.01 (expected ≥ 2.8) ✓
+
+`h`: last observed order 3.01 (expected ≥ 2.8) ✓
+
+`m`: last observed order 3.01 (expected ≥ 2.8) ✓
 
 **energy-conserving-s1** (reference: the finest run, dt = 56.25)
 

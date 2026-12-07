@@ -135,7 +135,8 @@ $$
 = -\langle W_0 x_0^{n+1/2}, f_0(\Sigma)\rangle_H + \langle W_0 x_0^{n+1/2}, f_0(\Sigma)\rangle_H = 0 .
 $$
 
-So `leapfrog-me4` conserves the same mixed-time-level form
+So `leapfrog-me4`, and the fourth-order `yee` and `stormer-verlet`, which
+produce the same staggered values, conserve the same mixed-time-level form
 $\tilde H^n = \tfrac12\langle x_1^n, x_1^n\rangle_H + \tfrac12\langle x_0^{n+1/2}, x_0^{n-1/2}\rangle_H$.
 The method keeps $x_0^{n+1/2}$ internally, and
 $x_0^{n-1/2} = x_0^{n+1/2} - \Delta t\,W_0 f_0(x_1^n)$. At the first step the
@@ -213,11 +214,7 @@ truncation error.
 
 ## Methods without a shadow energy
 
-- **`staggered-ab`** has characteristic roots $(z-1)^2 + h^2 z\beta(z)^2 = 0$
-  strictly inside the unit circle for $h > 0$: at $h = 0.5$ the principal
-  roots have modulus 0.9975 (order 3) and 0.9994 (order 4). The method damps
-  every mode, so it conserves no quadratic form.
-- **Runge–Kutta methods** damp or amplify the modes too.
+- **Runge–Kutta methods** damp or amplify the modes (their stability polynomials have $|R(i\omega\Delta t)| \ne 1$), so no quadratic form is conserved.
 - **`energy-conserving`** conserves $H$ itself (to the Newton tolerance), so
   it needs no shadow energy.
 

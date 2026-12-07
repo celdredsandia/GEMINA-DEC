@@ -176,14 +176,19 @@ private:
  * after a step, x_h and the statistics computed from it (energy, error_B)
  * are dt/2 ahead of the run's time; the conserved `shadow_energy` accounts
  * for the offset.
+ *
+ * With order 4 (linear systems only) the tendencies are those of the
+ * modified-equation leapfrog, f_g -> (1 - dt^2/24 L_g) f_g with
+ * L_g = -f_g f_{1-g} (six evaluations per step), and a fresh start moves x_h
+ * forward by the third-order Taylor series in the equation's derivatives.
  */
 class YeeIntegrator final : public Integrator {
 public:
     /// @param half_steps_path the config path of `half_steps`, for errors.
-    explicit YeeIntegrator(std::string half_steps = "", std::string half_steps_path = "");
+    explicit YeeIntegrator(std::string half_steps = "", std::string half_steps_path = "", int order = 2);
     void step(const System& system, State& x, Real t, Real dt) override;
     [[nodiscard]] std::string name() const override { return "yee"; }
-    [[nodiscard]] Real stability_hint() const override { return 2; }
+    [[nodiscard]] Real stability_hint() const override;
     void check(const System& system, const std::string& path) const override;
     /// @brief Adds `shadow_energy` = 1/2 <x_f^n, x_f^n>_H + 1/2 <x_h^{n+1/2}, x_h^{n-1/2}>_H on linear systems.
     void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const override;
@@ -192,41 +197,44 @@ private:
     [[nodiscard]] std::size_t half_group(const System& system) const;
 
     std::string half_steps_, half_steps_path_;
+    int order_ = 2;
     std::unique_ptr<State> f_;
     StepKey key_;
 };
 
 /**
- * @brief Staggered Adams-Bashforth of order 3 or 4.
+ * @brief Fourth-order Störmer-Verlet: the fourth-order Yee scheme split into
+ *        half steps, with a synchronized state (linear systems only).
  *
- * Internally x_1 lives at integer and x_0 at half-integer times:
- * x_1^{n+1} = x_1^n + dt sum_k beta_k f_1(x_0^{n+1/2-k}),
- * x_0^{n+3/2} = x_0^{n+1/2} + dt sum_k beta_k f_0(x_1^{n+1-k}),
- * and the caller's x_0^{n+1} is extrapolated back from x_0^{n+3/2} with the
- * same history. Two evaluations per step. The history is started with
- * half-steps of a sixth-order composition, backward and forward from the
- * initial time.
+ * With x_h the half-step group (group 0, or that of `half_steps`), x_f the
+ * other, W_g = 1 - dt^2/24 L_g and C = 1 - dt^2/8 L_h:
+ * x_h^{n+1/2} = C x_h^n + dt/2 W_h f_h(x_f^n),
+ * x_f^{n+1} = x_f^n + dt W_f f_f(x_h^{n+1/2}),
+ * C x_h^{n+1} = x_h^{n+1/2} + dt/2 W_h f_h(x_f^{n+1}).
+ * The staggered values are exactly those of the fourth-order Yee scheme,
+ * and C x_h^n is their average (x_h^{n+1/2} + x_h^{n-1/2}) / 2, which is
+ * x_h(t^n) + dt^2/8 x_h'' + O(dt^4); without C the synchronized x_h would be
+ * only second order. C is inverted by fixed-point iteration, which converges
+ * for omega dt < 2 sqrt(2), the method's stability limit here.
+ * Statistics: `solver_iterations` of the last step's inversion.
  */
-class StaggeredAdamsBashforth final : public Integrator {
+class StormerVerlet4 final : public Integrator {
 public:
-    explicit StaggeredAdamsBashforth(int order);
+    /// @param half_steps_path the config path of `half_steps`, for errors.
+    explicit StormerVerlet4(std::string half_steps = "", std::string half_steps_path = "");
     void step(const System& system, State& x, Real t, Real dt) override;
-    [[nodiscard]] std::string name() const override { return "staggered-ab"; }
+    [[nodiscard]] std::string name() const override { return "stormer-verlet-4"; }
     [[nodiscard]] Real stability_hint() const override;
     void check(const System& system, const std::string& path) const override;
-    /// @brief Coefficients beta_k (k = 0 newest).
-    [[nodiscard]] const std::vector<Real>& beta() const noexcept { return beta_; }
-    /// @brief Coefficients gamma_k of the synchronizing extrapolation.
-    [[nodiscard]] const std::vector<Real>& gamma() const noexcept { return gamma_; }
+    void statistics(StatsRow& row) const override;
+    /// @brief Adds `shadow_energy` = 1/2 <x_f, x_f>_H + 1/2 <x_h^{n+1/2}, x_h^{n-1/2}>_H.
+    void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const override;
 
 private:
-    void start(const PartitionedSystem& ps, const State& x, Real dt);
+    [[nodiscard]] std::size_t half_group(const System& system) const;
 
-    int order_;
-    std::vector<Real> beta_, gamma_;
-    std::unique_ptr<State> y_;        // (x_0^{n+1/2}, x_1^n)
-    std::vector<State> h0_, h1_;      // f_0(x_1^{n-k}), f_1(x_0^{n+1/2-k}), newest first
-    StepKey key_;
+    std::string half_steps_, half_steps_path_;
+    int iterations_ = 0;
 };
 
 /**
@@ -259,7 +267,7 @@ private:
     StepKey key_;
 };
 
-/// @brief Register stormer-verlet, yee, composition, staggered-ab and leapfrog-me4.
+/// @brief Register stormer-verlet, yee, composition and leapfrog-me4.
 void register_staggered_integrators();
 
 } // namespace gemina

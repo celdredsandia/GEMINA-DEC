@@ -12,7 +12,8 @@ steps. They keep any convex property of forward Euler, such as positivity or
 a maximum principle, under a reduced step. The Kinnmark–Gray methods are
 low-storage methods with maximal intervals on the imaginary axis, which suits
 the oscillatory spectra of Poisson systems. They have linear order 2 or 3 and
-nonlinear order 2. Every Runge–Kutta method conserves linear invariants
+nonlinear order 2; the near-optimal ones give up a little of the interval for
+nonlinear order 3. Every Runge–Kutta method conserves linear invariants
 (mass, $dB$, $dD$) exactly, because each stage is a linear combination of
 tendencies. Quadratic invariants such as the energy change by the truncation
 error.
@@ -35,9 +36,10 @@ The higher-order staggered methods keep this structure:
   symplectic.
 - **Partitioned RK splittings** (Blanes–Moan) are symplectic with optimized
   error constants.
-- **Staggered Adams–Bashforth** of order 3 or 4 combines past tendencies of
-  the other group. It costs one evaluation per group per step, but it is not
-  symplectic.
+- **Fourth-order Yee and Störmer–Verlet** use the same corrected tendencies;
+  Störmer–Verlet synchronizes $B$ with the operator
+  $1 - \tfrac{\Delta t^2}{8}L$, inverted iteratively, so that it is fourth
+  order at whole steps too.
 - **Modified-equation leapfrog** of order 4 corrects leapfrog with the third
   time derivative from the equation. It works for linear systems only.
 

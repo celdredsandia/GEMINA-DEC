@@ -118,6 +118,15 @@ TEST(Integrators, KinnmarkGrayBlockSelectsTheTableau)
     auto a = IntegratorRegistry::instance().create("kinnmark-gray", "timestepping.method",
                                                    Config::load_string("stages: 5\norder: 3\n"));
     EXPECT_EQ(a->name(), "kinnmark-gray-s5-p3");
+    auto& reg = IntegratorRegistry::instance();
+    EXPECT_EQ(reg.create("kinnmark-gray", "m", Config::load_string("{stages: 5, nonlinear_order: 3}"))->name(),
+              "kinnmark-gray-s5-n3");
+    EXPECT_EQ(reg.create("kinnmark-gray", "m", Config::load_string("{stages: 3, nonlinear_order: 3}"))->name(),
+              "kinnmark-gray-s3-n3");
+    EXPECT_EQ(reg.create("kinnmark-gray", "m", Config::load_string("{stages: 4, nonlinear_order: 3}"))->name(), "rk4");
+    EXPECT_THROW((void)reg.create("kinnmark-gray", "m", Config::load_string("{stages: 5, nonlinear_order: 3, order: 2}")),
+                 ConfigError);
+    EXPECT_THROW((void)reg.create("kinnmark-gray", "m", Config::load_string("{nonlinear_order: 4}")), ConfigError);
     EXPECT_THROW((void)IntegratorRegistry::instance().create("kinnmark-gray", "timestepping.method",
                                                             Config::load_string("stages: 7\n")),
                  ConfigError);

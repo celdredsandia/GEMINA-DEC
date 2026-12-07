@@ -8,8 +8,8 @@ variants:
   yee: {timestepping.method: yee}
   yoshida4: {timestepping.method: composition, timestepping.composition: {table: yoshida4}}
   kahan-li6: {timestepping.method: composition, timestepping.composition: {table: kahan-li6}}
-  staggered-ab3: {timestepping.method: staggered-ab, timestepping.staggered-ab: {order: 3}}
-  staggered-ab4: {timestepping.method: staggered-ab, timestepping.staggered-ab: {order: 4}}
+  stormer-verlet-4: {timestepping.method: stormer-verlet, timestepping.stormer-verlet: {order: 4}}
+  yee-4: {timestepping.method: yee, timestepping.yee: {order: 4}}
   leapfrog-me4: {timestepping.method: leapfrog-me4}
   energy-conserving-s1: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 1, rtol: 1e-14}}
   energy-conserving-s2: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 2, rtol: 1e-14}}
@@ -22,6 +22,7 @@ tied_parameter_sets:
   - {timestepping.num_steps: 256, timestepping.dt: 0.002762135864009951}
 fixed:
   timestepping.stormer-verlet: null
+  timestepping.yee: null
   mesh.cells: [16, 16, 16]
   timestepping.cfl: null
   timestepping.final_time: null

@@ -15,7 +15,7 @@ energy 1/2 <D^n, ⋆_{1/ε} D^n> + 1/2 <B^{n+1/2}, ⋆_{1/μ} B^{n-1/2}> (with D
 `half_steps: D`); the Yee scheme's `energy` mixes the two time levels of its stored state; for the compositions and the
 Blanes–Moan splittings it is a polynomial in Δt² times the curl-curl operator. It stays at
 round-off for every symplectic method and the modified-equation leapfrog, while their energy
-changes by the truncation error. Staggered Adams–Bashforth, Runge–Kutta and the
+changes by the truncation error. Runge–Kutta and the
 energy-conserving methods have no such form (–).
 
 ## Solver options
@@ -43,18 +43,19 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.hamiltonian.mu.background` | `1.5` |
 | `model.hamiltonian.mu.phase` | `0` (default) |
 | `initial-conditions.name` | `cavity-mode` |
-| `timestepping.method` | swept: `stormer-verlet`, `yee`, `composition`, `leapfrog-me4`, `staggered-ab`, `energy-conserving`, `rk4` |
+| `timestepping.method` | swept: `stormer-verlet`, `yee`, `composition`, `leapfrog-me4`, `energy-conserving`, `rk4` |
 | `timestepping.energy-conserving` | `–` (only where it applies) |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.num_steps` | `200` |
 | `timestepping.stormer-verlet` | `–` (only where it applies) |
 | `timestepping.yee` | `–` (only where it applies) |
 | `mesh.boundaries.default` | `slip-wall` (default) |
+| `timestepping.stormer-verlet.order` | swept: `2`, `4` |
 | `timestepping.stormer-verlet.half_steps` | swept: `""`, `D` |
+| `timestepping.yee.order` | swept: `2`, `4` |
 | `timestepping.yee.half_steps` | swept: `""`, `D` |
 | `timestepping.composition.table` | swept: `yoshida4`, `suzuki4`, `blanes-moan-prk4`, `yoshida6`, `kahan-li6`, `blanes-moan-prk6`, `kahan-li8` |
 | `timestepping.composition.base` | `stormer-verlet` (default, only where it applies) |
-| `timestepping.staggered-ab.order` | `4` (only where it applies) |
 | `timestepping.energy-conserving.stages` | swept: `1`, `2` |
 | `timestepping.energy-conserving.rtol` | `1e-13` (only where it applies) |
 | `timestepping.energy-conserving.nodes` | `gauss` (default, only where it applies) |
@@ -89,11 +90,12 @@ Final D, B (t = 4.12742) on the mid-plane of the last axis: for each form the co
 | blanes-moan-prk6 | 9.081e-13 | 1.314e-14 ✓ | 2.927e-17 ✓ | 6.072e-17 ✓ |
 | kahan-li8 | 2.659e-14 | 1.071e-14 ✓ | 3.339e-17 ✓ | 9.368e-17 ✓ |
 | leapfrog-me4 | 4.811e-07 | 1.623e-14 ✓ | 9.148e-18 ✓ | 2.082e-17 ✓ |
-| staggered-ab4 | 2.392e-06 | – | 1.744e-17 ✓ | 3.990e-17 ✓ |
+| stormer-verlet-4 | 9.634e-08 | 1.591e-14 ✓ | 1.681e-17 ✓ | 1.735e-17 ✓ |
+| yee-4 | 3.050e-02 | 1.623e-14 ✓ | 7.806e-18 ✓ | 1.908e-17 ✓ |
 | energy-conserving-s1 | 1.686e-14 ✓ | – | 7.969e-18 ✓ | 1.561e-17 ✓ |
 | energy-conserving-s2 | 1.832e-14 ✓ | – | 1.106e-17 ✓ | 2.255e-17 ✓ |
 | rk4 | 4.077e-07 | – | 2.060e-17 ✓ | 3.643e-17 ✓ |
 
-Limits: `max_divB` ≤ 1e-13; `charge_drift` ≤ 1e-13; `drift:energy` ≤ 1e-11 (energy-conserving-s1), 1e-11 (energy-conserving-s2); `drift:shadow_energy` ≤ 1e-12 (stormer-verlet), 1e-12 (stormer-verlet-half-D), 1e-12 (yee), 1e-12 (yee-half-D), 1e-12 (yoshida4), 1e-12 (suzuki4), 1e-12 (blanes-moan-prk4), 1e-12 (yoshida6), 1e-12 (kahan-li6), 1e-12 (blanes-moan-prk6), 1e-12 (kahan-li8), 1e-12 (leapfrog-me4).
+Limits: `max_divB` ≤ 1e-13; `charge_drift` ≤ 1e-13; `drift:energy` ≤ 1e-11 (energy-conserving-s1), 1e-11 (energy-conserving-s2); `drift:shadow_energy` ≤ 1e-12 (stormer-verlet), 1e-12 (stormer-verlet-half-D), 1e-12 (yee), 1e-12 (yee-half-D), 1e-12 (stormer-verlet-4), 1e-12 (yee-4), 1e-12 (yoshida4), 1e-12 (suzuki4), 1e-12 (blanes-moan-prk4), 1e-12 (yoshida6), 1e-12 (kahan-li6), 1e-12 (blanes-moan-prk6), 1e-12 (kahan-li8), 1e-12 (leapfrog-me4).
 
 Data: [maxwell-conservation.csv](maxwell-conservation.csv); sweep spec `workflows/verification/maxwell-conservation.yaml`.

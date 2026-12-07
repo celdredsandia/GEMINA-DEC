@@ -18,8 +18,8 @@ namespace gemina {
  * @brief A system whose variables split into two groups, each group's tendency
  *        depending only on the other group (x_0' = f_0(x_1), x_1' = f_1(x_0)).
  *
- * Staggered integrators (Störmer-Verlet, compositions, staggered
- * Adams-Bashforth, leapfrog) need this structure.
+ * Staggered integrators (Störmer-Verlet, Yee, compositions,
+ * modified-equation leapfrog) need this structure.
  */
 class PartitionedSystem {
 public:
