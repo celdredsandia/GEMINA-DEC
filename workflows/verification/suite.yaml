@@ -28,17 +28,18 @@ sections:
         text: |
           Every integrator that applies to the plane wave (16^3 cells, one period), with 16 to 64 steps,
           compared with the same method at 256 steps (relative L2 difference of the final D and B). The
-          staggered methods (Störmer–Verlet with half steps of B or of D, the Yee scheme, compositions,
-          staggered Adams–Bashforth, modified-equation leapfrog) use the partitioned structure. The Yee
+          staggered methods (Störmer–Verlet with half steps of B or of D, the Yee scheme, both also at
+          fourth order, compositions, modified-equation leapfrog) use the partitioned structure. The Yee
           scheme stores B half a step ahead of the run's time, so its final B differs at first order
-          between step sizes (its D, and Störmer–Verlet's B, are second order); the Cohen–Hairer energy-conserving methods and the
+          between step sizes (its D, and Störmer–Verlet's B, are second or fourth order); the Cohen–Hairer energy-conserving methods and the
           Runge–Kutta methods treat the bracket as a general skew system.
         solutions:
           - {type: slices, forms: [D, B], select: {variants: [stormer-verlet, energy-conserving-s2], resolution: min}}
         analysis:
           type: self-convergence
           resolution: timestepping.dt
-          min_order: {stormer-verlet: 1.9, stormer-verlet-half-D: 1.9, yee: 0.9, yoshida4: 3.8, kahan-li6: 5.5, staggered-ab3: 2.8, staggered-ab4: 3.8,
+          min_order: {stormer-verlet: 1.9, stormer-verlet-half-D: 1.9, yee: 0.9, stormer-verlet-4: 3.8, yee-4: 0.9,
+                      yoshida4: 3.8, kahan-li6: 5.5,
                       leapfrog-me4: 3.8, energy-conserving-s1: 1.9, energy-conserving-s2: 3.8, rk4: 3.8, ssprk3: 2.8}
 
       - name: maxwell-conservation
@@ -60,7 +61,7 @@ sections:
           `half_steps: D`); the Yee scheme's `energy` mixes the two time levels of its stored state; for the compositions and the
           Blanes–Moan splittings it is a polynomial in Δt² times the curl-curl operator. It stays at
           round-off for every symplectic method and the modified-equation leapfrog, while their energy
-          changes by the truncation error. Staggered Adams–Bashforth, Runge–Kutta and the
+          changes by the truncation error. Runge–Kutta and the
           energy-conserving methods have no such form (–).
         solutions:
           - {type: history, values: [energy, shadow_energy]}
@@ -73,7 +74,7 @@ sections:
             charge_drift: 1.0e-13
             drift:energy: {energy-conserving-s1: 1.0e-11, energy-conserving-s2: 1.0e-11}
             drift:shadow_energy: {stormer-verlet: 1.0e-12, stormer-verlet-half-D: 1.0e-12, yee: 1.0e-12,
-                                  yee-half-D: 1.0e-12, yoshida4: 1.0e-12, suzuki4: 1.0e-12,
+                                  yee-half-D: 1.0e-12, stormer-verlet-4: 1.0e-12, yee-4: 1.0e-12, yoshida4: 1.0e-12, suzuki4: 1.0e-12,
                                   blanes-moan-prk4: 1.0e-12, yoshida6: 1.0e-12, kahan-li6: 1.0e-12,
                                   blanes-moan-prk6: 1.0e-12, kahan-li8: 1.0e-12, leapfrog-me4: 1.0e-12}
 
@@ -104,14 +105,16 @@ sections:
         sweep: tswe-temporal.yaml
         text: |
           The double vortex (32^2 cells, centered transport, 6 hours) with 24 to 96 steps, compared with the
-          same method at 384 steps. The Kinnmark–Gray methods are second order on nonlinear problems
-          (their third order holds for linear ones only).
+          same method at 384 steps. The low-storage Kinnmark–Gray methods (`-pP`) are second order on
+          nonlinear problems (their third order holds for linear ones only); the near-optimal ones (`-n3`)
+          are third order on nonlinear problems too.
         solutions:
           - {type: maps, fields: [h, S/h], select: {variants: [rk4], resolution: min}}
         analysis:
           type: self-convergence
           resolution: timestepping.dt
-          min_order: {ssprk3: 2.8, ssprk43: 2.8, rk4: 3.8, kinnmark-gray-s4-p3: 1.9,
+          min_order: {ssprk3: 2.8, ssprk43: 2.8, rk4: 3.8, kinnmark-gray-s4-p3: 1.9, kinnmark-gray-s5-p3: 1.9,
+                      kinnmark-gray-s3-n3: 2.8, kinnmark-gray-s5-n3: 2.8,
                       energy-conserving-s1: 1.9, energy-conserving-s2: 3.8}
 
       - name: tswe-moist

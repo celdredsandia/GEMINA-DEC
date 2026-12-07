@@ -25,43 +25,6 @@ void group_assign(State& y, const std::vector<std::size_t>& idx, const State& x)
     for (const std::size_t i : idx) VecCopy(x[i].global_vec(), y[i].global_vec());
 }
 
-/// Solve the small dense system M c = r by Gaussian elimination with partial pivoting.
-std::vector<Real> solve_dense(std::vector<std::vector<Real>> M, std::vector<Real> r)
-{
-    const std::size_t n = r.size();
-    for (std::size_t k = 0; k < n; ++k) {
-        std::size_t piv = k;
-        for (std::size_t i = k + 1; i < n; ++i)
-            if (std::abs(M[i][k]) > std::abs(M[piv][k])) piv = i;
-        std::swap(M[k], M[piv]);
-        std::swap(r[k], r[piv]);
-        for (std::size_t i = k + 1; i < n; ++i) {
-            const Real f = M[i][k] / M[k][k];
-            for (std::size_t j = k; j < n; ++j) M[i][j] -= f * M[k][j];
-            r[i] -= f * r[k];
-        }
-    }
-    std::vector<Real> c(n);
-    for (std::size_t k = n; k-- > 0;) {
-        Real s = r[k];
-        for (std::size_t j = k + 1; j < n; ++j) s -= M[k][j] * c[j];
-        c[k] = s / M[k][k];
-    }
-    return c;
-}
-
-/// Weights w_k (k = 0..p-1) with sum_k w_k (-k)^m = integral of s^m over [lo, hi], m = 0..p-1.
-std::vector<Real> backward_weights(int p, Real lo, Real hi)
-{
-    std::vector<std::vector<Real>> M(p, std::vector<Real>(p));
-    std::vector<Real> r(p);
-    for (int m = 0; m < p; ++m) {
-        for (int k = 0; k < p; ++k) M[m][k] = std::pow(static_cast<Real>(-k), m);
-        r[m] = (std::pow(hi, m + 1) - std::pow(lo, m + 1)) / (m + 1);
-    }
-    return solve_dense(std::move(M), std::move(r));
-}
-
 /// Kick-drift sequence of a symmetric composition of Störmer-Verlet with weights a.
 std::vector<std::pair<int, Real>> compose_verlet(const std::vector<Real>& a)
 {
@@ -172,6 +135,56 @@ void apply_polynomial(const PartitionedSystem& ps, std::size_t g, const std::vec
         group_assign(w, G, lw);
     }
     group_assign(out, G, w);
+}
+
+/// Group g of @p out = W_g f_g(src) = f_g(src) + dt^2/24 f_g f_{1-g} f_g(src), the modified-equation tendency.
+void me_tendency(const PartitionedSystem& ps, std::size_t g, Real dt, const State& src, State& out)
+{
+    State a = src.space_ptr()->zeros(), b = src.space_ptr()->zeros(), c = src.space_ptr()->zeros();
+    ps.group_tendency(g, src, a);
+    ps.group_tendency(1 - g, a, b);
+    ps.group_tendency(g, b, c);
+    group_assign(out, ps.group(g), a);
+    group_axpy(out, ps.group(g), dt * dt / 24, c);
+}
+
+/// Group h of @p out = v_h + coef f_h(f_{1-h}(v_h)), that is (1 - coef L_h) v_h.
+void shift_by_l(const PartitionedSystem& ps, std::size_t h, Real coef, const State& v, State& out)
+{
+    State a = v.space_ptr()->zeros(), b = v.space_ptr()->zeros();
+    ps.group_tendency(1 - h, v, a);
+    ps.group_tendency(h, a, b);
+    group_assign(out, ps.group(h), v);
+    group_axpy(out, ps.group(h), coef, b);
+}
+
+/// Group h of @p y = x_h^{1/2} from the synchronized @p x by the third-order Taylor series in the equation.
+void taylor_half_step(const PartitionedSystem& ps, std::size_t h, Real dt, const State& x, State& y)
+{
+    const std::size_t f = 1 - h;
+    State a = x.space_ptr()->zeros(), b = x.space_ptr()->zeros(), c = x.space_ptr()->zeros(),
+          r = x.space_ptr()->zeros();
+    ps.group_tendency(h, x, a); // f_h(x_f)
+    ps.group_tendency(f, a, b);
+    ps.group_tendency(h, b, c); // f_h f_f f_h(x_f)
+    group_assign(r, ps.group(h), x);
+    group_axpy(r, ps.group(h), dt / 2, a);
+    group_axpy(r, ps.group(h), dt * dt * dt / 48, c);
+    ps.group_tendency(f, x, b); // f_f(x_h)
+    ps.group_tendency(h, b, c); // f_h f_f(x_h)
+    group_axpy(r, ps.group(h), dt * dt / 8, c);
+    group_assign(y, ps.group(h), r);
+}
+
+/// Euclidean norm of a group.
+Real group_norm(const State& x, const std::vector<std::size_t>& idx)
+{
+    Real s = 0;
+    for (const std::size_t i : idx) {
+        const Real n = x[i].norm2();
+        s += n * n;
+    }
+    return std::sqrt(s);
 }
 
 } // namespace
@@ -424,15 +437,20 @@ void SplittingIntegrator::state_statistics(const System& system, const State& x,
 
 // ---------------------------------------------------------------- YeeIntegrator
 
-YeeIntegrator::YeeIntegrator(std::string half_steps, std::string half_steps_path)
-    : half_steps_(std::move(half_steps)), half_steps_path_(std::move(half_steps_path))
+YeeIntegrator::YeeIntegrator(std::string half_steps, std::string half_steps_path, int order)
+    : half_steps_(std::move(half_steps)), half_steps_path_(std::move(half_steps_path)), order_(order)
 {
+    if (order != 2 && order != 4) throw Error("yee: order must be 2 or 4");
 }
+
+Real YeeIntegrator::stability_hint() const { return order_ == 2 ? 2 : ModifiedEquationLeapfrog().stability_hint(); }
 
 void YeeIntegrator::check(const System& system, const std::string& path) const
 {
     const auto& ps = require_partitioned(system, name(), path);
     check_half_steps(system, ps, half_steps_, half_steps_path_.empty() ? path : half_steps_path_);
+    if (order_ == 4 && !ps.is_linear())
+        throw ConfigError(path, "yee with order 4 needs a linear system (state-independent bracket, quadratic Hamiltonian)");
 }
 
 std::size_t YeeIntegrator::half_group(const System& system) const
@@ -446,6 +464,18 @@ void YeeIntegrator::step(const System& system, State& x, Real t, Real dt)
     const auto& ps = partitioned(system);
     const std::size_t h = half_group(system), f = 1 - h;
     if (!f_ || !f_->space().same_type_as(x.space())) f_ = std::make_unique<State>(x.space_ptr()->zeros());
+    if (order_ == 4) {
+        if (!key_.matches(system, x, t, dt)) {
+            const State x0 = x.copy();
+            taylor_half_step(ps, h, dt, x0, x);
+        }
+        me_tendency(ps, f, dt, x, *f_);
+        group_axpy(x, ps.group(f), dt, *f_);
+        me_tendency(ps, h, dt, x, *f_);
+        group_axpy(x, ps.group(h), dt, *f_);
+        key_.record(system, x, t + dt, dt);
+        return;
+    }
     if (!key_.matches(system, x, t, dt)) {
         // A synchronized state: move x_h to t + dt/2.
         ps.group_tendency(h, x, *f_);
@@ -465,6 +495,16 @@ void YeeIntegrator::state_statistics(const System& system, const State& x, Real 
     const auto& ps = partitioned(system);
     const std::size_t h = half_group(system), f = 1 - h;
     State k = x.space_ptr()->zeros();
+    if (order_ == 4) {
+        // x_h^{n+1/2}, and x_h^{n-1/2} = x_h^{n+1/2} - dt W_h f_h(x_f^n), the kick that produced it.
+        State hp = x.copy();
+        if (!key_.matches(system, x, t, dt)) taylor_half_step(ps, h, dt, x, hp);
+        me_tendency(ps, h, dt, x, k);
+        State hm = hp.copy();
+        group_axpy(hm, ps.group(h), -dt, k);
+        row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm));
+        return;
+    }
     ps.group_tendency(h, x, k); // f_h(x_f^n)
     // x_h^{n+1/2} and x_h^{n-1/2}: the state continues a run (x_h already half a step ahead) or is synchronized.
     State hp = x.copy(), hm = x.copy();
@@ -474,6 +514,91 @@ void YeeIntegrator::state_statistics(const System& system, const State& x, Real 
         group_axpy(hp, ps.group(h), dt / 2, k);
         group_axpy(hm, ps.group(h), -dt / 2, k);
     }
+    row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm));
+}
+
+// ---------------------------------------------------------------- StormerVerlet4
+
+StormerVerlet4::StormerVerlet4(std::string half_steps, std::string half_steps_path)
+    : half_steps_(std::move(half_steps)), half_steps_path_(std::move(half_steps_path))
+{
+}
+
+Real StormerVerlet4::stability_hint() const { return 2 * std::sqrt(2.0); }
+
+void StormerVerlet4::check(const System& system, const std::string& path) const
+{
+    const auto& ps = require_partitioned(system, "stormer-verlet", path);
+    check_half_steps(system, ps, half_steps_, half_steps_path_.empty() ? path : half_steps_path_);
+    if (!ps.is_linear())
+        throw ConfigError(path, "stormer-verlet with order 4 needs a linear system (state-independent bracket, "
+                                "quadratic Hamiltonian)");
+}
+
+std::size_t StormerVerlet4::half_group(const System& system) const
+{
+    if (half_steps_.empty()) return 0;
+    return group_of_variable(system, partitioned(system), half_steps_) == 1 ? 1 : 0;
+}
+
+void StormerVerlet4::statistics(StatsRow& row) const { row.add("solver_iterations", iterations_); }
+
+void StormerVerlet4::step(const System& system, State& x, Real t, Real dt)
+{
+    (void)t;
+    const auto& ps = partitioned(system);
+    const std::size_t h = half_group(system), f = 1 - h;
+    const auto& H = ps.group(h);
+    const Real c8 = dt * dt / 8;
+    State k = x.space_ptr()->zeros();
+    // x_h^{n+1/2} = C x_h^n + dt/2 W_h f_h(x_f^n)
+    me_tendency(ps, h, dt, x, k);
+    shift_by_l(ps, h, c8, x, x);
+    group_axpy(x, H, dt / 2, k);
+    // x_f^{n+1}
+    me_tendency(ps, f, dt, x, k);
+    group_axpy(x, ps.group(f), dt, k);
+    // C x_h^{n+1} = r = x_h^{n+1/2} + dt/2 W_h f_h(x_f^{n+1}): z <- r - dt^2/8 f_h f_f z.
+    me_tendency(ps, h, dt, x, k);
+    State r = x.copy();
+    group_axpy(r, H, dt / 2, k);
+    const Real rnorm = group_norm(r, H);
+    State z = r.copy(), znew = r.copy();
+    iterations_ = 0;
+    for (;;) {
+        shift_by_l(ps, h, c8, z, znew); // z + c8 f_h f_f z
+        // znew_h = r_h - (znew_h - z_h) = r_h - c8 f_h f_f z
+        for (const std::size_t i : H) {
+            VecAYPX(znew[i].global_vec(), -1.0, z[i].global_vec()); // znew = z - znew = -c8 f_h f_f z
+            VecAXPY(znew[i].global_vec(), 1.0, r[i].global_vec());
+        }
+        ++iterations_;
+        State diff = znew.copy();
+        diff.axpy(-1, z);
+        const Real change = group_norm(diff, H);
+        group_assign(z, H, znew);
+        if (change <= 1e-14 * rnorm) break;
+        if (iterations_ >= 200 || !std::isfinite(change))
+            throw Error("stormer-verlet (order 4): the synchronization did not converge in 200 iterations; it needs "
+                        "omega dt < 2 sqrt(2), reduce the time step");
+    }
+    group_assign(x, H, z);
+}
+
+void StormerVerlet4::state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const
+{
+    (void)t;
+    const MetriplecticSystem* ms = shadow_target(system);
+    if (!ms) return;
+    const auto& ps = partitioned(system);
+    const std::size_t h = half_group(system), f = 1 - h;
+    // x_h^{n+-1/2} = C x_h^n +- dt/2 W_h f_h(x_f^n).
+    State avg = x.copy(), k = x.space_ptr()->zeros();
+    shift_by_l(ps, h, dt * dt / 8, x, avg);
+    me_tendency(ps, h, dt, x, k);
+    State hp = avg.copy(), hm = avg.copy();
+    group_axpy(hp, ps.group(h), dt / 2, k);
+    group_axpy(hm, ps.group(h), -dt / 2, k);
     row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm));
 }
 
@@ -491,84 +616,6 @@ void SymmetricComposition::step(const System& system, State& x, Real t, Real dt)
         base_->step(system, x, tt, a * dt);
         tt += a * dt;
     }
-}
-
-// ---------------------------------------------------------------- StaggeredAdamsBashforth
-
-StaggeredAdamsBashforth::StaggeredAdamsBashforth(int order)
-    : order_(order), beta_(backward_weights(order, -0.5, 0.5)), gamma_(backward_weights(order, 0.0, 0.5))
-{
-    if (order < 3 || order > 4) throw Error("staggered Adams-Bashforth order must be 3 or 4");
-}
-
-Real StaggeredAdamsBashforth::stability_hint() const
-{
-    // Roots of (z - 1)^2 + (omega dt)^2 z beta(z)^2 on the unit disk (Ghrist, Fornberg and Driscoll 2000).
-    return order_ == 3 ? 12.0 / 7.0 : 4.0 / 3.0;
-}
-
-void StaggeredAdamsBashforth::check(const System& system, const std::string& path) const
-{
-    (void)require_partitioned(system, name(), path);
-}
-
-void StaggeredAdamsBashforth::start(const PartitionedSystem& ps, const State& x, Real dt)
-{
-    const int p = order_;
-    if (!y_ || !y_->space().same_type_as(x.space())) {
-        y_ = std::make_unique<State>(x.space_ptr()->zeros());
-        h0_.clear();
-        h1_.clear();
-        for (int k = 0; k < p; ++k) {
-            h0_.push_back(x.space_ptr()->zeros());
-            h1_.push_back(x.space_ptr()->zeros());
-        }
-    }
-    const auto& sys = dynamic_cast<const System&>(ps);
-    // Half-steps of a sixth-order composition, split finely enough to be
-    // stable wherever the staggered method itself is.
-    SplittingIntegrator starter(splitting_scheme("yoshida6"));
-    const int sub = std::max(1, static_cast<int>(std::ceil(0.5 * stability_hint() / (0.9 * starter.stability_hint()))));
-    auto half_step = [&](State& z, Real sign) {
-        for (int i = 0; i < sub; ++i) starter.step(sys, z, 0.0, sign * 0.5 * dt / sub);
-    };
-
-    // Forward: x_0^{1/2}, and f_1 of it.
-    State z = x.copy();
-    half_step(z, +1);
-    *y_ = x.copy();
-    group_assign(*y_, ps.group(0), z);
-    ps.group_tendency(1, z, h1_[0]);
-    ps.group_tendency(0, x, h0_[0]);
-    // Backward: x_0 at 1/2 - k and x_1 at -k.
-    z = x.copy();
-    for (int j = 1; j <= 2 * p - 3; ++j) {
-        half_step(z, -1);
-        if (j % 2 == 1) ps.group_tendency(1, z, h1_[(j + 1) / 2]);
-        else ps.group_tendency(0, z, h0_[j / 2]);
-    }
-}
-
-void StaggeredAdamsBashforth::step(const System& system, State& x, Real t, Real dt)
-{
-    const auto& ps = partitioned(system);
-    if (!key_.matches(system, x, t, dt)) start(ps, x, dt);
-    const int p = order_;
-    State& y = *y_;
-    // x_1^{n+1}
-    for (int k = 0; k < p; ++k) group_axpy(y, ps.group(1), dt * beta_[k], h1_[k]);
-    std::rotate(h0_.rbegin(), h0_.rbegin() + 1, h0_.rend());
-    ps.group_tendency(0, y, h0_[0]);
-    // The caller's x_0^{n+1}, then x_0^{n+3/2}.
-    group_assign(x, ps.group(1), y);
-    group_assign(x, ps.group(0), y);
-    for (int k = 0; k < p; ++k) {
-        group_axpy(y, ps.group(0), dt * beta_[k], h0_[k]);
-        group_axpy(x, ps.group(0), dt * (beta_[k] - gamma_[k]), h0_[k]);
-    }
-    std::rotate(h1_.rbegin(), h1_.rbegin() + 1, h1_.rend());
-    ps.group_tendency(1, y, h1_[0]);
-    key_.record(system, x, t + dt, dt);
 }
 
 // ---------------------------------------------------------------- ModifiedEquationLeapfrog
@@ -672,23 +719,28 @@ void register_staggered_integrators()
     auto& reg = IntegratorRegistry::instance();
     reg.add(
         "stormer-verlet",
-        [](const Config& block) {
-            block.expect_keys({"half_steps"});
-            return std::make_unique<SplittingIntegrator>(splitting_scheme("stormer-verlet"),
-                                                         block.get<std::string>("half_steps", ""),
+        [](const Config& block) -> std::unique_ptr<Integrator> {
+            block.expect_keys({"half_steps", "order"});
+            const int order = block.get<int>("order", 2);
+            const auto half = block.get<std::string>("half_steps", "");
+            if (order == 4) return std::make_unique<StormerVerlet4>(half, block.path() + ".half_steps");
+            if (order != 2) throw ConfigError(block.path() + ".order", "must be 2 or 4");
+            return std::make_unique<SplittingIntegrator>(splitting_scheme("stormer-verlet"), half,
                                                          block.path() + ".half_steps");
         },
-        "Störmer-Verlet for partitioned systems, synchronized state; key half_steps (a variable, default the first "
-        "group); order 2, stable for omega dt < 2");
+        "Störmer-Verlet for partitioned systems, synchronized state; keys half_steps (a variable, default the first "
+        "group) and order (2, or 4 for linear systems); stable for omega dt < 2 (order 4: 2 sqrt 2)");
     reg.add(
         "yee",
         [](const Config& block) {
-            block.expect_keys({"half_steps"});
+            block.expect_keys({"half_steps", "order"});
+            const int order = block.get<int>("order", 2);
+            if (order != 2 && order != 4) throw ConfigError(block.path() + ".order", "must be 2 or 4");
             return std::make_unique<YeeIntegrator>(block.get<std::string>("half_steps", ""),
-                                                   block.path() + ".half_steps");
+                                                   block.path() + ".half_steps", order);
         },
-        "Yee scheme: leapfrog with one group stored half a step ahead; key half_steps (a variable, default the first "
-        "group); order 2, stable for omega dt < 2");
+        "Yee scheme: leapfrog with one group stored half a step ahead; keys half_steps (a variable, default the first "
+        "group) and order (2, or 4 for linear systems: modified-equation tendencies)");
     reg.add(
         "composition",
         [](const Config& block) -> std::unique_ptr<Integrator> {
@@ -715,15 +767,6 @@ void register_staggered_integrators()
             throw ConfigError(block.child("base").path(), "base must be stormer-verlet or energy-conserving");
         },
         "symmetric compositions and splittings to order 8; keys table, base (stormer-verlet | energy-conserving)");
-    reg.add(
-        "staggered-ab",
-        [](const Config& block) {
-            block.expect_keys({"order"});
-            const int order = block.get<int>("order", 3);
-            if (order < 3 || order > 4) throw ConfigError(block.child("order").path(), "must be 3 or 4");
-            return std::make_unique<StaggeredAdamsBashforth>(order);
-        },
-        "staggered Adams-Bashforth for partitioned systems; key order (3 or 4)");
     reg.add(
         "leapfrog-me4",
         [](const Config& block) {

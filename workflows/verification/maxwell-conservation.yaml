@@ -15,7 +15,8 @@ variants:
   blanes-moan-prk6: {timestepping.method: composition, timestepping.composition: {table: blanes-moan-prk6}}
   kahan-li8: {timestepping.method: composition, timestepping.composition: {table: kahan-li8}}
   leapfrog-me4: {timestepping.method: leapfrog-me4}
-  staggered-ab4: {timestepping.method: staggered-ab, timestepping.staggered-ab: {order: 4}}
+  stormer-verlet-4: {timestepping.method: stormer-verlet, timestepping.stormer-verlet: {order: 4}}
+  yee-4: {timestepping.method: yee, timestepping.yee: {order: 4}}
   energy-conserving-s1: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 1, rtol: 1e-13}}
   energy-conserving-s2: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 2, rtol: 1e-13}}
   rk4: {timestepping.method: rk4}

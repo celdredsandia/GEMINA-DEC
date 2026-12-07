@@ -2,10 +2,10 @@
 
 Every integrator that applies to the plane wave (16^3 cells, one period), with 16 to 64 steps,
 compared with the same method at 256 steps (relative L2 difference of the final D and B). The
-staggered methods (Störmer–Verlet with half steps of B or of D, the Yee scheme, compositions,
-staggered Adams–Bashforth, modified-equation leapfrog) use the partitioned structure. The Yee
+staggered methods (Störmer–Verlet with half steps of B or of D, the Yee scheme, both also at
+fourth order, compositions, modified-equation leapfrog) use the partitioned structure. The Yee
 scheme stores B half a step ahead of the run's time, so its final B differs at first order
-between step sizes (its D, and Störmer–Verlet's B, are second order); the Cohen–Hairer energy-conserving methods and the
+between step sizes (its D, and Störmer–Verlet's B, are second or fourth order); the Cohen–Hairer energy-conserving methods and the
 Runge–Kutta methods treat the bracket as a general skew system.
 
 ## Solver options
@@ -25,17 +25,19 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.hamiltonian.epsilon` | `1` |
 | `model.hamiltonian.mu` | `1` |
 | `initial-conditions.name` | `plane-wave` |
-| `timestepping.method` | swept: `stormer-verlet`, `yee`, `composition`, `staggered-ab`, `leapfrog-me4`, `energy-conserving`, `rk4`, `ssprk3` |
+| `timestepping.method` | swept: `stormer-verlet`, `yee`, `composition`, `leapfrog-me4`, `energy-conserving`, `rk4`, `ssprk3` |
 | `timestepping.cfl` | `–` |
 | `timestepping.final_time` | `–` |
 | `timestepping.stormer-verlet` | `–` (only where it applies) |
+| `timestepping.yee` | `–` (only where it applies) |
 | `timestepping.num_steps` | swept: `16`, `32`, `64`, `256` |
 | `timestepping.dt` | swept: `0.0441942`, `0.0220971`, `0.0110485`, `0.00276214` |
+| `timestepping.stormer-verlet.order` | swept: `2`, `4` |
 | `timestepping.stormer-verlet.half_steps` | swept: `""`, `D` |
+| `timestepping.yee.order` | swept: `2`, `4` |
 | `timestepping.yee.half_steps` | `""` (default, only where it applies) |
 | `timestepping.composition.table` | swept: `yoshida4`, `kahan-li6` |
 | `timestepping.composition.base` | `stormer-verlet` (default, only where it applies) |
-| `timestepping.staggered-ab.order` | swept: `3`, `4` |
 | `timestepping.energy-conserving.stages` | swept: `1`, `2` |
 | `timestepping.energy-conserving.rtol` | `1e-14` (only where it applies) |
 | `timestepping.energy-conserving.nodes` | `gauss` (default, only where it applies) |
@@ -115,29 +117,29 @@ Final D, B (t = 0.707107) on the mid-plane of the last axis: for each form the c
 
 `D`: last observed order 6.00 (expected ≥ 5.5) ✓
 
-**staggered-ab3** (reference: the finest run, dt = 0.00276214)
+**stormer-verlet-4** (reference: the finest run, dt = 0.00276214)
 
 | dt | `B` | order | `D` | order |
 |---|---|---|---|---|
-| 0.0441942 | 1.380e-02 | – | 1.527e-02 | – |
-| 0.0220971 | 1.829e-03 | 2.92 | 1.923e-03 | 2.99 |
-| 0.0110485 | 2.317e-04 | 2.98 | 2.375e-04 | 3.02 |
+| 0.0441942 | 7.874e-05 | – | 7.447e-05 | – |
+| 0.0220971 | 4.852e-06 | 4.02 | 4.591e-06 | 4.02 |
+| 0.0110485 | 3.011e-07 | 4.01 | 2.849e-07 | 4.01 |
 
-`B`: last observed order 2.98 (expected ≥ 2.8) ✓
+`B`: last observed order 4.01 (expected ≥ 3.8) ✓
 
-`D`: last observed order 3.02 (expected ≥ 2.8) ✓
+`D`: last observed order 4.01 (expected ≥ 3.8) ✓
 
-**staggered-ab4** (reference: the finest run, dt = 0.00276214)
+**yee-4** (reference: the finest run, dt = 0.00276214)
 
 | dt | `B` | order | `D` | order |
 |---|---|---|---|---|
-| 0.0441942 | 4.996e-03 | – | 5.514e-03 | – |
-| 0.0220971 | 3.314e-04 | 3.91 | 3.496e-04 | 3.98 |
-| 0.0110485 | 2.116e-05 | 3.97 | 2.184e-05 | 4.00 |
+| 0.0441942 | 1.814e-01 | – | 7.447e-05 | – |
+| 0.0220971 | 8.477e-02 | 1.10 | 4.591e-06 | 4.02 |
+| 0.0110485 | 3.634e-02 | 1.22 | 2.849e-07 | 4.01 |
 
-`B`: last observed order 3.97 (expected ≥ 3.8) ✓
+`B`: last observed order 1.22 (expected ≥ 0.9) ✓
 
-`D`: last observed order 4.00 (expected ≥ 3.8) ✓
+`D`: last observed order 4.01 (expected ≥ 0.9) ✓
 
 **leapfrog-me4** (reference: the finest run, dt = 0.00276214)
 

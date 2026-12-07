@@ -14,6 +14,7 @@ Butcher form otherwise.
 | `ssprk104` | 10 | 4 | Ketcheson, SSP coefficient 6, low storage |
 | `rk4` | 4 | 4 | classical, imaginary axis to $2\sqrt 2$ |
 | `kinnmark-gray-sS-pP` | S = 3–5 | 2 (linear P) | low-storage, maximal imaginary-axis stability |
+| `kinnmark-gray-s3-n3`, `kinnmark-gray-s5-n3` | 3, 5 | 3 | near-optimal imaginary-axis stability, nonlinear order 3 |
 
 `kinnmark-gray` with the block `{stages: S, order: P}` selects the same
 tableaux. The Kinnmark–Gray form
@@ -34,6 +35,21 @@ imaginary axis:
 
 `tools/kinnmark_gray.py` checks these values, and with `--optimize`
 recomputes them.
+
+`{stages: S, nonlinear_order: 3}` selects instead Kinnmark and Gray's (1984)
+near-optimal methods, which are third order on nonlinear problems too and
+stable on the imaginary axis up to $\sqrt{(S-1)^2 - 1}$, slightly short of
+the optimum. They use the form of Guerra and Ullrich (2016):
+$Y_k = y^n + c_{k-1}\,\Delta t\, f(Y_{k-1})$ for $k = 2, \dots, S$ and
+$y^{n+1} = (1 - a)\,y^n + a\,Y_2 + b\,\Delta t\, f(Y_S)$.
+
+| S | $c_1, \dots, c_{S-1}$ | $a$ | $b$ | $y_{\max}$ | method |
+|---|---|---|---|---|---|
+| 3 | 1/3, 2/3 | 3/4 | 3/4 | $\sqrt 3$ | Heun's third-order method (`kinnmark-gray-s3-n3`) |
+| 4 | | | | $2\sqrt 2$ | `rk4` (fourth order) |
+| 5 | 1/5, 1/5, 1/3, 2/3 | 5/4 | 3/4 | $\sqrt{15}$ | KGU35 (`kinnmark-gray-s5-n3`) |
+
+`order` is not used with `nonlinear_order: 3`.
 
 With `cfl: C`, the step is $C\, h_{\min} / s$ where $s$ is the model's maximum
 wave speed (for advection, $\sum_a |u_a|$; for Maxwell, the largest light
@@ -83,7 +99,9 @@ step or the state changes between steps.
 | Method | Block | Order | Evaluations per step | Stable for $\omega\,\Delta t <$ |
 |---|---|---|---|---|
 | `stormer-verlet` | `half_steps` (optional) | 2 | 2 | 2 |
+| | `order: 4` | 4 | 9, plus 2 per fixed-point iteration | $2\sqrt 2$ |
 | `yee` | `half_steps` (optional) | 2 | 2 | 2 |
+| | `order: 4` | 4 | 6 | 5.69 |
 | `composition` | `table: yoshida4` | 4 | 6 | 1.574 |
 | | `table: suzuki4` | 4 | 10 | 2.721 |
 | | `table: blanes-moan-prk4` | 4 | 12 | 3.133 |
@@ -91,16 +109,13 @@ step or the state changes between steps.
 | | `table: kahan-li6` | 6 | 18 | 2.533 |
 | | `table: blanes-moan-prk6` | 6 | 20 | 3.135 |
 | | `table: kahan-li8` | 8 | 30 | 3.394 |
-| `staggered-ab` | `order: 3` | 3 | 2 | 12/7 |
-| | `order: 4` | 4 | 2 | 4/3 |
 | `leapfrog-me4` | none | 4 | 6 | 5.69 (accuracy is lost well before) |
 
 $\omega$ is the largest frequency of the semi-discrete system; on the Yee
 grid with spacing $h$ and light speed $c$ in 3D it is $2c\sqrt 3/h$, so with
 `cfl` (relative to $c$) Störmer–Verlet is stable for `cfl` below
 $1/\sqrt 3$. The limits are those of the harmonic oscillator
-($|{\rm trace}| < 2$ of the one-step matrix; for `staggered-ab`, the roots of
-$(z-1)^2 + (\omega\Delta t)^2 z\beta(z)^2$). For a fair comparison divide the
+($|{\rm trace}| < 2$ of the one-step matrix). For a fair comparison divide the
 limit by the evaluations per step: Störmer–Verlet is the most efficient
 per evaluation, and among the fourth-order methods `yoshida4`,
 `blanes-moan-prk4` and `suzuki4` all give about 0.26 per evaluation.
@@ -122,6 +137,26 @@ per evaluation, and among the fourth-order methods `yoshida4`,
   therefore $\Delta t/2$ ahead of the run's time (first-order errors against
   the exact solution at $t$); `shadow_energy` is the conserved quantity.
   Results are Störmer–Verlet's up to that offset.
+- **Order 4** (`order: 4` for `stormer-verlet` and `yee`, linear systems
+  only): the tendencies of the modified-equation leapfrog,
+  $f_g \to W_g f_g$ with $W_g = 1 - \tfrac{\Delta t^2}{24}L_g$ and
+  $L_g = -f_g f_{1-g}$, which is a fourth-order Hodge star in time eliminated
+  through the equation. `yee` with `order: 4` stores the half-step group
+  $\Delta t/2$ ahead and starts from the third-order Taylor series in the
+  equation's derivatives (it is `leapfrog-me4` without the synchronization).
+  `stormer-verlet` with `order: 4` is the same scheme split into half steps
+  with a synchronized state:
+  $x_h^{n+1/2} = C x_h^n + \tfrac{\Delta t}{2} W_h f_h(x_f^n)$,
+  $x_f^{n+1} = x_f^n + \Delta t\,W_f f_f(x_h^{n+1/2})$,
+  $C x_h^{n+1} = x_h^{n+1/2} + \tfrac{\Delta t}{2} W_h f_h(x_f^{n+1})$, with
+  $C = 1 - \tfrac{\Delta t^2}{8}L_h$. $C x_h^n$ is the average of the two
+  staggered values; without $C$ (plain half kicks with $W$) the synchronized
+  $x_h$ would be only second order, since the average differs from
+  $x_h(t^n)$ by $\tfrac{\Delta t^2}{8}x_h''$. $C$ is inverted by fixed-point
+  iteration to a relative change of $10^{-14}$, which converges for
+  $\omega\Delta t < 2\sqrt 2$ (8 iterations at `cfl: 0.3` on the
+  Yee grid); `solver_iterations` reports the count. It is a genuine one-step
+  method: a restart changes nothing.
 - **`composition`**: the symmetric compositions of Störmer–Verlet by Yoshida
   (1990), Suzuki (1990) and Kahan and Li (1997, `s9odr6a` and `s15odr8`),
   with adjacent kicks fused; and the partitioned Runge–Kutta splittings of
@@ -129,12 +164,6 @@ per evaluation, and among the fourth-order methods `yoshida4`,
   energy-conserving method below instead (with its options in an
   `energy-conserving` sub-block); the Blanes–Moan tables are splittings, not
   compositions, and need `base: stormer-verlet`.
-- **`staggered-ab`**: staggered Adams–Bashforth (Ghrist, Fornberg and
-  Driscoll 2000). $x_1$ lives at integer and $x_0$ at half-integer times,
-  each update uses the last 3 or 4 tendencies of the other group, and the
-  run's $x_0$ is extrapolated back to the integer time from the same history.
-  The history is started with half-steps of `yoshida6`, backward and forward
-  from the initial time. Not symplectic, so the energy error grows slowly.
 - **`leapfrog-me4`**: leapfrog with the third time derivatives taken from the
   equation (modified equation / Lax–Wendroff),
   $x_1^{n+1} = x_1^n + \Delta t\,(1 + \tfrac{\Delta t^2}{24} A_1 A_0)\,A_1 x_0^{n+1/2}$
@@ -151,7 +180,8 @@ $\tfrac12\langle x_1^n, x_1^n\rangle_H + \tfrac12\langle x_0^{n+1/2}, x_0^{n-1/2
 for the other tables it is a polynomial in $\Delta t^2$ times the
 curl-curl operator (one pair of tendency evaluations per power, up to 14 for
 `kahan-li8`). It differs from `energy` by $O(\Delta t^2)$ and its change stays
-at round-off. `staggered-ab` damps slightly and has none. See
+at round-off. The order-4 `stormer-verlet` and `yee` conserve the same
+mixed-time-level form, with their staggered values. See
 [Shadow energies](../theory/shadow-energy.md).
 
 Measured orders on a discrete plane wave against the exact semi-discrete

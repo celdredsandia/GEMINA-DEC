@@ -1,8 +1,8 @@
 maxwell-spatial: {runs: 12, failed_runs: 0, checks: 8, failures: 0}
 maxwell-temporal: {runs: 48, failed_runs: 0, checks: 24, failures: 0}
-maxwell-conservation: {runs: 16, failed_runs: 0, checks: 46, failures: 0}
+maxwell-conservation: {runs: 17, failed_runs: 0, checks: 50, failures: 0}
 tswe-energy: {runs: 16, failed_runs: 0, checks: 40, failures: 0}
-tswe-temporal: {runs: 24, failed_runs: 0, checks: 18, failures: 0}
+tswe-temporal: {runs: 36, failed_runs: 0, checks: 27, failures: 0}
 tswe-moist: {runs: 4, failed_runs: 0, checks: 8, failures: 0}
 euler-smooth: {runs: 32, failed_runs: 0, checks: 24, failures: 0}
 euler-vortex: {runs: 8, failed_runs: 0, checks: 6, failures: 0}

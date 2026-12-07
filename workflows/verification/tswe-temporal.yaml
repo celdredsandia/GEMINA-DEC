@@ -7,6 +7,9 @@ variants:
   ssprk43: {timestepping.method: ssprk43}
   rk4: {timestepping.method: rk4}
   kinnmark-gray-s4-p3: {timestepping.method: kinnmark-gray-s4-p3}
+  kinnmark-gray-s5-p3: {timestepping.method: kinnmark-gray-s5-p3}
+  kinnmark-gray-s3-n3: {timestepping.method: kinnmark-gray-s3-n3}
+  kinnmark-gray-s5-n3: {timestepping.method: kinnmark-gray-s5-n3}
   energy-conserving-s1: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 1, quadrature_points: 6, rtol: 1e-13, atol: 1e-30}}
   energy-conserving-s2: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-12, atol: 1.0e-3}}
 tied_parameter_sets:
