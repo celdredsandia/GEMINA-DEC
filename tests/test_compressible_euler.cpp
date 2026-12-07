@@ -121,7 +121,10 @@ std::vector<std::string> metric_variants()
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: [energy, specific-entropy], "
             "limiter: van-leer}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: entropy-function, "
-            "limiter: jameson}}]"};
+            "limiter: jameson}}]",
+            "[{type: entropy-dissipation}]",
+            "[{type: entropy-dissipation, reconstruction: jump}]",
+            "[{type: entropy-dissipation, reconstruction: weno3, coefficient: 0.5}, {type: viscous-regularization}]"};
 }
 
 /// Per component k: the sum over cells of the momentum (or its rate) @p m, and the sum of magnitudes.
@@ -630,6 +633,8 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
           "[{type: viscous-regularization, coefficient: {limiter: compression, compression_threshold: -1}}]");
     fails("model.hamiltonian", "{type: compressible-euler, gamma: 1.0}");
     fails("model.poisson_brackets", "[{type: lie-poisson, face_means: bogus}]");
+    fails("model.metric_brackets", "[{type: entropy-dissipation, reconstruction: centered}]");
+    fails("model.metric_brackets", "[{type: entropy-dissipation, coefficient: -1}]");
     fails("model.poisson_brackets", "[{type: lie-poisson, face_means: gibbs-duhem}]"); // upwind transport
     fails("model.poisson_brackets",
           "[{type: lie-poisson, transport: {reconstruction: centered}, per_variable: {s: {reconstruction: weno3}}, "

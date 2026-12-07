@@ -32,11 +32,12 @@ namespace gemina {
  * - **mass** (Guermond-Popov's kappa grad rho, with the momentum flux
  *   kappa grad rho (x) u): on every face,
  *
- *       Phi = [a_rho + u . a_m - |u|^2 / (2 T) a_s] - mean(a_s) / mean(T) [mu],
+ *       Phi = [a_rho] + mean(u) . [a_m] - mean(a_s) / mean(T) [mu],
  *
- *   with mu = dU/drho, the first bracket evaluated at dH. The mass flux
- *   carries the momentum u times itself, so mass diffusion leaves u
- *   unchanged. The weight is |f| / h kappa theta with theta chosen per face
+ *   with mu = dU/drho evaluated at dH. At dH, [B_rho] + mean(u) . [u] = [mu]
+ *   exactly, so the force vanishes; the mass flux Y carries the momentum
+ *   flux mean(u) Y, a face flux, so total momentum is conserved (a force
+ *   with u inside the jump would not conserve it). The weight is |f| / h kappa theta with theta chosen per face
  *   so that the flux for G = dS is exactly -kappa [rho] / h, capped at
  *   rho T / c^2 (the value that gives this flux for isentropic variations)
  *   and zero where the force and [rho] disagree in sign.

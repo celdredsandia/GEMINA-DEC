@@ -3,6 +3,7 @@
 #include <sstream>
 
 #include "gemina/brackets/born_infeld.hpp"
+#include "gemina/brackets/entropy_dissipation.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
@@ -102,6 +103,12 @@ void register_builtin_components()
             return std::make_unique<ViscousRegularization>(std::move(ctx), b);
         },
         "Guermond-Popov viscous regularization in mass, momentum and entropy channels (symmetric, positive, degenerate)");
+    MetricBracketRegistry::instance().add(
+        "entropy-dissipation",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<EntropyDissipation>(std::move(ctx), b);
+        },
+        "Rusanov dissipation in entropy variables on WENO-reconstructed jumps (conservative, degenerate)");
     ForcingRegistry::instance().add(
         "three-way-physics",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
