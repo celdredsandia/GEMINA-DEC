@@ -306,6 +306,8 @@ std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
             o.quadrature_points = q.as<int>();
             if (o.quadrature_points < 1) throw ConfigError(q.path(), "must be auto or a positive integer");
         }
+    } else {
+        block.note_default("quadrature_points", std::string("auto"));
     }
     o.solver = block.get<std::string>("solver", "newton");
     if (o.solver != "newton" && o.solver != "picard") throw ConfigError(block.child("solver").path(), "must be newton or picard");

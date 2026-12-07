@@ -30,7 +30,9 @@ struct RunMetadata {
  * @brief Write `run.yaml` (the resolved configuration) and `run-metadata.yaml` into @p directory on rank 0.
  *
  * The metadata records the GEMINA-DEC version and git hash, the DecLib++
- * version, the host, the number of MPI ranks and the fields of @p meta.
+ * version, the host, the number of MPI ranks, the fields of @p meta, and under
+ * `defaults` every option the configuration left out with the value used
+ * (Config::defaults_used(), dotted paths such as `model.poisson_brackets[0].transport.velocity_order`).
  */
 void write_run_files(MPI_Comm comm, const std::string& directory, const Config& resolved, const RunMetadata& meta);
 

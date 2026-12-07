@@ -16,16 +16,18 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
     : comm_(comm), config_(config), config_path_(std::move(config_path))
 {
     register_builtin_components();
+    Config::clear_defaults_used();
     config_.expect_keys({"mesh", "model", "initial-conditions", "timestepping", "output", "petsc"});
 
     const Config output = config_.child_or_empty("output");
-    output.expect_keys({"directory", "stats_every", "fields_every", "log_level"});
+    output.expect_keys({"directory", "stats_every", "fields_every", "exact_fields", "log_level"});
     if (output.has("log_level")) set_log_level(parse_log_level(output.get<std::string>("log_level")));
     directory_ = output.get<std::string>("directory", "");
     stats_every_ = output.get<int>("stats_every", 1);
     fields_every_ = output.get<int>("fields_every", 0);
     if (stats_every_ < 1) throw ConfigError(output.child("stats_every").path(), "must be at least 1");
     if (fields_every_ < 0) throw ConfigError(output.child("fields_every").path(), "must be 0 or more");
+    exact_fields_ = output.get<bool>("exact_fields", false);
 
     insert_petsc_options(config_.child_or_empty("petsc"));
 
@@ -44,7 +46,11 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
     state_ = std::make_unique<State>(system_->variables().make_state());
     system_->initialize(*ic_, *state_);
     exact_ = std::make_unique<State>(system_->variables().make_state());
-    has_exact_ = system_->exact_state(*ic_, 0.0, *exact_);
+    // An exact solution has to hold after the start too: in an inhomogeneous medium the Maxwell
+    // initial conditions only give the initial state.
+    has_exact_ = system_->exact_state(*ic_, 1.0, *exact_) && system_->exact_state(*ic_, 0.0, *exact_);
+    if (exact_fields_ && !has_exact_)
+        throw ConfigError(output.child("exact_fields").path(), "the initial condition has no exact solution to write");
 
     const Config ts = config_.child("timestepping");
     const auto method = ts.get<std::string>("method");
@@ -112,6 +118,15 @@ void Simulation::run()
     }
     StatisticsWriter stats(comm_, directory_.empty() ? "" : directory_ + "/statistics.csv");
     FieldWriter fields(system_->variables(), directory_);
+    FieldWriter exact_fields(system_->variables(), exact_fields_ ? directory_ : std::string(), "exact");
+    // The exact solution at the current time, next to the state in fields.h5.
+    auto write_fields = [&]() {
+        fields.write(*state_, t_);
+        if (exact_fields_) {
+            system_->exact_state(*ic_, t_, *exact_);
+            exact_fields.write(*exact_, t_);
+        }
+    };
     {
         std::ostringstream msg;
         msg << "gemina-run: " << system_->variables().size() << " variable(s), " << integrator_->name() << ", dt = " << dt_
@@ -132,14 +147,14 @@ void Simulation::run()
     meta.status = "running";
     try {
         record(0);
-        fields.write(*state_, t_);
+        write_fields();
         for (long n = 1; n <= num_steps_; ++n) {
             integrator_->step(*system_, *state_, t_, dt_);
             t_ = n * dt_;
             const bool last = n == num_steps_;
             if (n % stats_every_ == 0 || last) record(n);
             if ((fields_every_ > 0 && n % fields_every_ == 0) || (last && (fields_every_ == 0 || n % fields_every_ != 0)))
-                fields.write(*state_, t_);
+                write_fields();
         }
         meta.status = "completed";
     } catch (const std::exception& e) {
@@ -153,6 +168,7 @@ void Simulation::run()
     }
     stats.flush();
     fields.close();
+    exact_fields.close();
     meta.wall_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     meta.steps = num_steps_;
     meta.final_time = t_;

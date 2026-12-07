@@ -16,3 +16,4 @@ tied_parameter_sets:
   - {mesh.cells: [32, 32, 32]}
 fixed:
   output.stats_every: 1000
+  output.exact_fields: true

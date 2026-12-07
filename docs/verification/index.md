@@ -9,13 +9,34 @@ report module turns the results into the tables, observed orders and plots
 below. CI regenerates the report on every push to `main` and publishes it
 with these docs. The pages in the repository are the latest snapshot.
 
-To regenerate it locally (about 15 minutes on 4 cores at level `ci`):
+To regenerate it locally (about 12 minutes on 4 cores at level `ci`):
 
 ```bash
 cd workflows
 python -m gemina_workflows.report verification/suite.yaml -o ../docs/verification/generated \
     --jobs 4 --gemina-run ../build/gemina-run          # --level full refines further; --only STUDY
 ```
+
+Each study page lists the solver options of its runs (every key of the
+configuration, plus each default `gemina-run` applied, which it records in
+`run-metadata.yaml`), shows the final solutions next to the exact solution
+where one is known, and then gives the results. Some choices are fixed by the
+discretization rather than set in the configuration:
+
+- **Hodge stars**: DecLib++'s diagonal stars on the uniform staggered grid
+  (the ratio of dual to primal cell measures), second order; Maxwell uses the
+  material stars $\star_{1/\varepsilon}$ and $\star_{1/\mu}$, which include
+  the medium. See {doc}`../theory/dec`.
+- **Grid**: `mesh.grid_mapping` places the variables; the Maxwell runs use
+  the Yee placement (`straight-on-primal`) and the fluid runs the C-grid
+  placement (`twisted-on-primal`).
+- **Transport**: `transport.reconstruction` (`upwind`, `centered`, `weno3`,
+  `weno5`) reconstructs the transported densities at faces, and
+  `transport.velocity_order` sets the order of the face velocity.
+- **Regularization**: the viscous regularization's coefficient
+  (`coefficient.type`: `wavespeed`, with viscosity `c_max h lambda`, or
+  `entropy-viscosity`, the smaller of that and `c_E h^2 R / scale`), and the
+  weights of its mass, momentum and entropy channels.
 
 A study states its expectations: minimum observed orders for convergence
 studies, and upper limits on drifts for conservation studies. The summary

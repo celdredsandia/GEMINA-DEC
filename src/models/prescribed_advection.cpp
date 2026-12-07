@@ -22,15 +22,17 @@ std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Confi
     opt.velocity_order = transport.get<int>("velocity_order", 2);
     if (opt.velocity_order != 2 && opt.velocity_order != 4 && opt.velocity_order != 6)
         throw ConfigError(transport.child("velocity_order").path(), "must be 2, 4 or 6");
-    opt.weno_epsilon = transport.get<Real>("weno_epsilon", opt.weno_epsilon);
-    const auto sw = transport.get<std::string>("upwind_switch", "sign");
+    if (opt.reconstruction == declib::Reconstruction::WENO3 || opt.reconstruction == declib::Reconstruction::WENO5)
+        opt.weno_epsilon = transport.get<Real>("weno_epsilon", opt.weno_epsilon);
+    const auto sw = opt.reconstruction == declib::Reconstruction::Centered ? std::string("sign")
+                                                                          : transport.get<std::string>("upwind_switch", "sign");
     if (sw == "sign") opt.upwind_switch = declib::UpwindSwitch::Sign;
     else if (sw == "tanh") opt.upwind_switch = declib::UpwindSwitch::Tanh;
     else if (sw == "algebraic") opt.upwind_switch = declib::UpwindSwitch::Algebraic;
     else
         throw ConfigError(transport.child("upwind_switch").path(),
                           "unknown switch '" + sw + "' (known: sign, tanh, algebraic)");
-    opt.switch_width = transport.get<Real>("switch_width", 0.0);
+    if (opt.upwind_switch != declib::UpwindSwitch::Sign) opt.switch_width = transport.get<Real>("switch_width", 0.0);
     if (opt.upwind_switch != declib::UpwindSwitch::Sign && !(opt.switch_width > 0))
         throw ConfigError(transport.path(), "a smooth upwind_switch needs a positive switch_width");
     return declib::ExtrusionScheme::create(opt);

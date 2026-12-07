@@ -4,7 +4,11 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <filesystem>
 #include <petscvec.h>
+
+#include <declib/declib.hpp>
+#include <yaml-cpp/yaml.h>
 
 #include "gemina/core/config.hpp"
 #include "gemina/system/components.hpp"
@@ -434,4 +438,31 @@ timestepping: {method: stormer-verlet, dt: 0.01, num_steps: 1}
         c.set("timestepping." + method, blk);
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << method << " " << blk;
     }
+}
+
+TEST_F(Maxwell, WritesTheExactSolutionAndTheDefaultsItUsed)
+{
+    int size = 1, rank = 0;
+    MPI_Comm_size(PETSC_COMM_WORLD, &size);
+    MPI_Comm_rank(PETSC_COMM_WORLD, &rank);
+    const auto dir = std::filesystem::temp_directory_path() / ("gemina-exact-fields-np" + std::to_string(size));
+    Config c = Config::load_string(kPlaneWave);
+    c.set("output.directory", dir.string());
+    c.set("output.exact_fields", "true");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    if (rank == 0) {
+        EXPECT_EQ(std::filesystem::exists(dir / "exact.h5"), declib::CheckpointFile::available());
+        const YAML::Node meta = YAML::LoadFile((dir / "run-metadata.yaml").string());
+        EXPECT_EQ(meta["defaults"]["mesh.origin"].size(), 3u);
+        EXPECT_DOUBLE_EQ(meta["defaults"]["initial-conditions.params.amplitude"].as<double>(), 1.0);
+        EXPECT_FALSE(meta["defaults"]["output.exact_fields"].IsDefined()) << "given, so not a default";
+    }
+    MPI_Barrier(PETSC_COMM_WORLD);
+
+    // An initial condition without an exact solution cannot write one.
+    Config m = Config::load_string(kPlaneWave);
+    make_material(m);
+    m.set("output.exact_fields", "true");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, m), ConfigError);
 }

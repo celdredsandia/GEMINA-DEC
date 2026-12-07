@@ -105,6 +105,8 @@ variants:
 parameters:
   model.metric_brackets.0.coefficient.type: [wavespeed, entropy-viscosity]
 tied_parameter_sets:
+- mesh.cells: [20]
+- mesh.cells: [50]
 - mesh.cells: [100]
 - mesh.cells: [200]
 - mesh.cells: [400]

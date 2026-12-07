@@ -127,6 +127,28 @@ std::string Config::dump() const
     return out.c_str();
 }
 
+namespace {
+
+std::vector<std::pair<std::string, YAML::Node>>& default_record()
+{
+    static std::vector<std::pair<std::string, YAML::Node>> record;
+    return record;
+}
+
+} // namespace
+
+void Config::record_default(const std::string& path, const YAML::Node& value)
+{
+    auto& r = default_record();
+    for (const auto& [p, v] : r)
+        if (p == path) return;
+    r.emplace_back(path, YAML::Clone(value));
+}
+
+std::vector<std::pair<std::string, YAML::Node>> Config::defaults_used() { return default_record(); }
+
+void Config::clear_defaults_used() { default_record().clear(); }
+
 Config Config::clone() const { return Config(YAML::Clone(node_), path_); }
 
 std::string Config::scalar_text() const

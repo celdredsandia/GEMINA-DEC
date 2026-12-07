@@ -98,20 +98,21 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     block.expect_keys({"type", "coefficient", "mass", "momentum", "entropy", "stress"});
     const Config c = block.child_or_empty("coefficient");
     if (!c.is_null()) c.expect_keys({"type", "c_max", "c_E", "residual", "value"});
-    const auto type = c.is_null() ? std::string("wavespeed") : c.get<std::string>("type", "wavespeed");
+    const auto type = c.get<std::string>("type", "wavespeed");
     if (type == "wavespeed") coefficient_ = Coefficient::Wavespeed;
     else if (type == "entropy-viscosity") coefficient_ = Coefficient::EntropyViscosity;
     else if (type == "constant") coefficient_ = Coefficient::Constant;
     else
         throw ConfigError(c.child("type").path(), "unknown coefficient '" + type +
                                                       "' (known: wavespeed, entropy-viscosity, constant)");
-    if (!c.is_null()) {
+    if (coefficient_ == Coefficient::Constant) {
+        if (!c.has("value")) throw ConfigError(c.path(), "the constant coefficient needs 'value'");
+        value_ = positive_or_zero(c, "value", 0.0);
+    } else {
         c_max_ = positive_or_zero(c, "c_max", 0.5);
+    }
+    if (coefficient_ == Coefficient::EntropyViscosity) {
         c_E_ = positive_or_zero(c, "c_E", 8.0);
-        if (coefficient_ == Coefficient::Constant) {
-            if (!c.has("value")) throw ConfigError(c.path(), "the constant coefficient needs 'value'");
-            value_ = positive_or_zero(c, "value", 0.0);
-        }
         const auto residual = c.get<std::string>("residual", "energy");
         if (residual != "energy") throw ConfigError(c.child("residual").path(), "unknown residual '" + residual + "' (known: energy)");
     }

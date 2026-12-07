@@ -6,6 +6,47 @@ staggered methods (Störmer–Verlet, compositions, staggered Adams–Bashforth,
 leapfrog) use the partitioned structure; the Cohen–Hairer energy-conserving methods and the
 Runge–Kutta methods treat the bracket as a general skew system.
 
+## Solver options
+
+Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in `run-metadata.yaml` (marked *default*); swept options list their values. The problem data (`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization (Hodge stars, grid placement) are described on the [report's front page](../index.md).
+
+| Option | Value |
+|---|---|
+| `mesh.dim` | `3` |
+| `mesh.cells` | `[16, 16, 16]` |
+| `mesh.lengths` | `[1, 1, 1]` |
+| `mesh.periodic` | `true` |
+| `mesh.grid_mapping` | `straight-on-primal` |
+| `mesh.origin` | `[0, 0, 0]` (default) |
+| `model.poisson_brackets[0].type` | `born-infeld` |
+| `model.hamiltonian.type` | `maxwell` |
+| `model.hamiltonian.epsilon` | `1` |
+| `model.hamiltonian.mu` | `1` |
+| `initial-conditions.name` | `plane-wave` |
+| `timestepping.method` | swept: `stormer-verlet`, `composition`, `staggered-ab`, `leapfrog-me4`, `energy-conserving`, `rk4`, `ssprk3` |
+| `timestepping.cfl` | `–` |
+| `timestepping.final_time` | `–` |
+| `timestepping.num_steps` | swept: `16`, `32`, `64`, `256` |
+| `timestepping.dt` | swept: `0.0441942`, `0.0220971`, `0.0110485`, `0.00276214` |
+| `timestepping.composition.table` | swept: `yoshida4`, `kahan-li6` |
+| `timestepping.composition.base` | `stormer-verlet` (default, only where it applies) |
+| `timestepping.staggered-ab.order` | swept: `3`, `4` |
+| `timestepping.energy-conserving.stages` | swept: `1`, `2` |
+| `timestepping.energy-conserving.rtol` | `1e-14` (only where it applies) |
+| `timestepping.energy-conserving.nodes` | `gauss` (default, only where it applies) |
+| `timestepping.energy-conserving.quadrature_points` | `auto` (default, only where it applies) |
+| `timestepping.energy-conserving.solver` | `newton` (default, only where it applies) |
+| `timestepping.energy-conserving.atol` | `1e-14` (default, only where it applies) |
+| `timestepping.energy-conserving.max_iterations` | `50` (default, only where it applies) |
+
+## Solutions
+
+![temporal order of the integrators](maxwell-temporal-solution-1.png)
+
+Final D, B (t = 0.707107) on the mid-plane of the last axis: for each form the component with the largest values, as stored cochain values (edge or face integrals); then the exact solution and the difference.
+
+## Results
+
 ![temporal order of the integrators](maxwell-temporal.png)
 
 

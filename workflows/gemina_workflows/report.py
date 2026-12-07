@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any
 
 from . import collect as _collect
+from . import figures as _figures
 from . import generate_cfgs, run_batch
 from .common import SweepError, deep_get, dump_yaml, format_value, load_yaml
 
@@ -72,6 +73,7 @@ class Study:
     text: str = ""
     levels: dict = field(default_factory=dict)
     section: str = ""
+    solutions: list = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- suite
@@ -95,11 +97,15 @@ def load_suite(path: str | os.PathLike) -> tuple[str, list[Study]]:
             a = s["analysis"]
             if a.get("type") not in ANALYSES:
                 raise ReportError(f"{path}: study {s['name']}: analysis.type must be one of {ANALYSES}")
-            unknown = set(s) - {"name", "title", "sweep", "analysis", "text", "levels"}
+            unknown = set(s) - {"name", "title", "sweep", "analysis", "text", "levels", "solutions"}
             if unknown:
                 raise ReportError(f"{path}: study {s['name']}: unknown keys {sorted(unknown)}")
+            sols = s.get("solutions") or []
+            for spec in sols:
+                if not isinstance(spec, dict) or spec.get("type") not in _figures.TYPES:
+                    raise ReportError(f"{path}: study {s['name']}: each solution needs a type in {_figures.TYPES}")
             studies.append(Study(s["name"], s.get("title", s["name"]), path.parent / s["sweep"], a,
-                                 s.get("text", ""), s.get("levels") or {}, sec.get("title", "")))
+                                 s.get("text", ""), s.get("levels") or {}, sec.get("title", ""), sols))
     return suite.get("title", "Verification report"), studies
 
 
@@ -264,6 +270,8 @@ class Result:
     runs: int = 0
     failed_runs: int = 0
     csv_rows: list = field(default_factory=list)
+    options: str = ""
+    solutions: list = field(default_factory=list)
 
 
 def analyse(study: Study, runs: list[dict], sweep_dir: Path, out_dir: Path) -> Result:
@@ -280,7 +288,111 @@ def analyse(study: Study, runs: list[dict], sweep_dir: Path, out_dir: Path) -> R
         _convergence(a, runs, res, out_dir, self_conv=False)
     else:
         _convergence(a, runs, res, out_dir, self_conv=True)
+    res.options = options_markdown(runs)
+    ctx = _figures.Context(study.name, out_dir, a.get("resolution"), _label, _group_keys, _resolution)
+    for spec in study.solutions:
+        try:
+            res.solutions += _figures.draw(spec, runs, ctx)
+        except ImportError:  # matplotlib, numpy or h5py missing: pages without figures
+            break
+        except (ValueError, KeyError, OSError) as exc:  # a figure that cannot be drawn is reported, not fatal
+            res.solutions.append(("", f"Solution figure `{spec.get('type')}` could not be drawn: {exc}"))
     return res
+
+
+# --------------------------------------------------------------------------- solver options
+
+#: Options left out of the solver-options table: output settings and the problem data, which the
+#: study text describes.
+_OPTION_SKIP = ("output.", "initial-conditions.params", "mesh.stencil_width", "model.type")
+
+
+def _flatten(obj, prefix: str = "") -> dict[str, Any]:
+    """Dotted keys of a config, with list entries that are maps as ``[i]`` (the paths gemina-run reports)."""
+    out: dict[str, Any] = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out.update(_flatten(v, f"{prefix}.{k}" if prefix else str(k)))
+    elif isinstance(obj, list) and obj and all(isinstance(v, dict) for v in obj):
+        for i, v in enumerate(obj):
+            out.update(_flatten(v, f"{prefix}[{i}]"))
+    else:
+        out[prefix] = obj
+    return out
+
+
+def run_options(run: dict) -> dict[str, tuple[Any, bool]]:
+    """Every option of a run: dotted key -> (value, True if gemina-run applied it as a default).
+
+    Reads the run's ``run.yaml`` and the ``defaults`` gemina-run recorded in ``run-metadata.yaml``;
+    falls back to the generated config for a run that never started.
+    """
+    d = Path(run["dir"])
+    cfg = load_yaml(d / "run.yaml") if (d / "run.yaml").is_file() else run["config"]
+    opts = {k: (v, False) for k, v in _flatten(cfg).items()}
+    meta = d / "run-metadata.yaml"
+    if meta.is_file():
+        for k, v in ((load_yaml(meta) or {}).get("defaults") or {}).items():
+            opts.setdefault(k, (v, True))
+    return {k: v for k, v in opts.items() if not any(k.startswith(p) for p in _OPTION_SKIP)}
+
+
+def _option_text(v) -> str:
+    if v is None:
+        return "–"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float):
+        return f"{v:g}"
+    if isinstance(v, list):
+        return "[" + ", ".join(_option_text(x) for x in v) + "]"
+    if v == "":
+        return '""'
+    return str(v)
+
+
+def _parent(key: str) -> str:
+    return key.rsplit(".", 1)[0] if "." in key else ""
+
+
+def options_markdown(runs: list[dict]) -> str:
+    """The solver options of a study: one value where every run agrees, the swept values otherwise."""
+    per_run = [run_options(r) for r in runs]
+    keys: list[str] = []
+    for o in per_run:
+        for k in o:
+            if k not in keys:
+                keys.append(k)
+    if not keys:
+        return ""
+    # Keep each block together: a default goes after the keys of its own block.
+    first: dict[str, int] = {}
+    for i, k in enumerate(keys):
+        first.setdefault(_parent(k), i)
+    order = {k: i for i, k in enumerate(keys)}
+    keys.sort(key=lambda k: (first[_parent(k)], order[k]))
+    lines = ["| Option | Value |", "|---|---|"]
+    for k in keys:
+        vals: list[str] = []
+        default = False
+        partial = False
+        for o in per_run:
+            if k not in o:
+                partial = True
+                continue
+            v, dflt = o[k]
+            default = default or dflt
+            t = _option_text(v)
+            if t not in vals:
+                vals.append(t)
+        if len(vals) == 1:
+            note = ", ".join(n for n, on in (("default", default), ("only where it applies", partial)) if on)
+            text = f"`{vals[0]}`" + (f" ({note})" if note else "")
+        else:
+            shown = vals if len(vals) <= 8 else vals[:8] + ["…"]
+            text = "swept: " + ", ".join(f"`{v}`" if v != "…" else v for v in shown)
+        lines.append(f"| `{k}` | {text} |")
+    return "\n".join(lines)
 
 
 def _table(a: dict, runs: list[dict], res: Result, out_dir: Path) -> None:
@@ -503,7 +615,7 @@ def _git(*args: str) -> str:
 
 
 def run_study(study: Study, level: str, work: Path, out_dir: Path, gemina_run: str, jobs: int, ranks: int,
-              mpiexec_args: str) -> Result:
+              mpiexec_args: str, retry_failed: bool = False) -> Result:
     spec = effective_spec(study, level)
     spec_path = work / "specs" / f"{study.name}.yaml"
     dump_yaml(spec, spec_path)
@@ -511,6 +623,8 @@ def run_study(study: Study, level: str, work: Path, out_dir: Path, gemina_run: s
                                       jobs=jobs)
     argv = [str(manifest), "--gemina-run", gemina_run, "--backend", "local-parallel", "--jobs", str(jobs),
             "--quiet", "--skip-existing", "--ranks", str(ranks)]
+    if not retry_failed:
+        argv.append("--skip-failed")
     if mpiexec_args:
         argv += ["--mpiexec-args", mpiexec_args]
     run_batch.main(argv)
@@ -525,23 +639,52 @@ def run_study(study: Study, level: str, work: Path, out_dir: Path, gemina_run: s
     return analyse(study, entries, manifest.parent, out_dir)
 
 
-def write_pages(title: str, results: list[Result], out_dir: Path, level: str, seconds: float) -> None:
+def write_pages(title: str, results: list[Result], out_dir: Path, level: str, seconds: float,
+                suite: list[Study] | None = None) -> None:
+    """Write a page per study and the index.
+
+    The index covers every study of ``suite`` (default: the studies of ``results``) that has results in
+    ``out_dir``: the counts of each study are kept in ``summary.yaml`` there, so a report of a few
+    studies (``--only``) updates their rows and keeps the others.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
+    summary_path = out_dir / "summary.yaml"
+    summary = (load_yaml(summary_path) or {}) if summary_path.is_file() else {}
+    for r in results:
+        summary[r.study.name] = {"runs": r.runs, "failed_runs": r.failed_runs, "checks": r.checks,
+                                 "failures": r.failures}
+    order = suite or [r.study for r in results]
+    shown = [s for s in order if s.name in summary]
+    dump_yaml({s.name: summary[s.name] for s in shown}, summary_path)
     stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines = [f"# {title}", "",
-             f"Generated by `python -m gemina_workflows.report` at level `{level}` on {stamp} "
+             f"Generated by `python -m gemina_workflows.report` at level `{level}`; last updated on {stamp} "
              f"(GEMINA-DEC {_git('rev-parse', '--short', 'HEAD')}, {platform.machine()}, "
-             f"{os.cpu_count()} cores, {seconds / 60:.1f} minutes).", "",
+             f"{os.cpu_count()} cores, {seconds / 60:.1f} minutes for "
+             f"{len(results)} of {len(shown)} studies).", "",
              "| Study | Runs | Failed runs | Checks passed |", "|---|---|---|---|"]
-    for r in results:
-        checks = f"{r.checks - r.failures} of {r.checks}" if r.checks else "–"
-        lines.append(f"| [{r.study.section}: {r.study.title}]({r.study.name}.md) | {r.runs} | {r.failed_runs} | {checks} |")
-    lines += ["", "```{toctree}", ":hidden:", ""] + [r.study.name for r in results] + ["```", ""]
+    for st in shown:
+        c = summary[st.name]
+        checks = f"{c['checks'] - c['failures']} of {c['checks']}" if c["checks"] else "–"
+        lines.append(f"| [{st.section}: {st.title}]({st.name}.md) | {c['runs']} | {c['failed_runs']} | {checks} |")
+    lines += ["", "```{toctree}", ":hidden:", ""] + [st.name for st in shown] + ["```", ""]
     (out_dir / "index.md").write_text("\n".join(lines))
     for r in results:
-        page = [f"# {r.study.section}: {r.study.title}", "", r.study.text.strip(), "", r.markdown, "",
-                f"Data: [{r.study.name}.csv]({r.study.name}.csv); sweep spec "
-                f"`workflows/verification/{r.study.sweep.name}`.", ""]
+        page = [f"# {r.study.section}: {r.study.title}", "", r.study.text.strip(), ""]
+        if r.options:
+            page += ["## Solver options", "",
+                     "Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in "
+                     "`run-metadata.yaml` (marked *default*); swept options list their values. The problem data "
+                     "(`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization "
+                     "(Hodge stars, grid placement) are described on the [report's front page](../index.md).", "",
+                     r.options, ""]
+        if r.solutions:
+            page += ["## Solutions", ""]
+            for png, caption in r.solutions:
+                page += ([f"![{r.study.title}]({png})", ""] if png else []) + [caption, ""]
+        page += ["## Results", "", r.markdown, "",
+                 f"Data: [{r.study.name}.csv]({r.study.name}.csv); sweep spec "
+                 f"`workflows/verification/{r.study.sweep.name}`.", ""]
         (out_dir / f"{r.study.name}.md").write_text("\n".join(page))
         _write_csv(r.csv_rows, out_dir / f"{r.study.name}.csv")
 
@@ -571,11 +714,14 @@ def main(argv=None) -> int:
     p.add_argument("--ranks", type=int, default=1, help="MPI ranks per run (default 1)")
     p.add_argument("--mpiexec-args", default="", help="extra launcher flags, e.g. '--oversubscribe'")
     p.add_argument("--strict", action="store_true", help="exit 1 if any check fails")
+    p.add_argument("--retry-failed", action="store_true",
+                   help="run again the runs of an earlier report that failed (they are reused by default)")
     args = p.parse_args(argv)
     from .common import find_gemina_run
 
     try:
         title, studies = load_suite(args.suite)
+        suite = list(studies)
         if args.only:
             missing = set(args.only) - {s.name for s in studies}
             if missing:
@@ -591,8 +737,9 @@ def main(argv=None) -> int:
         results = []
         for s in studies:
             print(f"report: {s.name}", flush=True)
-            results.append(run_study(s, args.level, work, out, exe, args.jobs, args.ranks, args.mpiexec_args))
-        write_pages(title, results, out, args.level, (_dt.datetime.now() - start).total_seconds())
+            results.append(run_study(s, args.level, work, out, exe, args.jobs, args.ranks, args.mpiexec_args,
+                                     args.retry_failed))
+        write_pages(title, results, out, args.level, (_dt.datetime.now() - start).total_seconds(), suite)
     except (ReportError, SweepError) as exc:
         print(f"report: {exc}", file=sys.stderr)
         return 2

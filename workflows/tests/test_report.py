@@ -89,9 +89,12 @@ def test_a_report_with_a_stand_in_gemina_run(tmp_path, fake_gemina_run, template
     index = (out / "index.md").read_text()
     assert "| 6 | 0 | 1 of 2 |" in index and "| 6 | 0 | 6 of 6 |" in index
     assert (out / "conv.csv").is_file() and "drift:mass_q" in (out / "mass.md").read_text()
-    # --strict turns the failed expectation into a nonzero exit; completed runs are reused.
+    # --strict turns the failed expectation into a nonzero exit; completed runs are reused, and the
+    # index keeps the study that was not rerun.
     assert report.main([str(tmp_path / "suite.yaml"), "-o", str(out), "--gemina-run", fake_gemina_run,
                         "--strict", "--only", "conv"]) == 1
+    index = (out / "index.md").read_text()
+    assert "(mass.md)" in index and "(conv.md)" in index and "1 of 2 studies" in index
 
 
 def test_a_failed_run_fails_every_limit_of_a_table(tmp_path):
@@ -103,3 +106,67 @@ def test_a_failed_run_fails_every_limit_of_a_table(tmp_path):
     report._table({"values": ["drift:mass"], "max": {"drift:mass": 1.0e-13}}, runs, res, tmp_path)
     assert (res.checks, res.failures) == (2, 1)
     assert "| bad | failed ✗ |" in res.markdown
+
+
+def _run(tmp_path, name, cfg, defaults=None, ok=True):
+    d = tmp_path / name
+    d.mkdir()
+    (d / "run.yaml").write_text(yaml.safe_dump(cfg))
+    (d / "run-metadata.yaml").write_text(yaml.safe_dump({"status": "completed", "defaults": defaults or {}}))
+    return {"name": name, "variant": name, "overrides": {}, "ok": ok, "row": {}, "dir": d, "config": cfg}
+
+
+def test_solver_options_list_given_swept_and_default_values(tmp_path):
+    base = {"mesh": {"dim": 1, "cells": [8], "periodic": False},
+            "model": {"poisson_brackets": [{"type": "lie-poisson", "transport": {"reconstruction": "weno5"}}]},
+            "output": {"directory": "x"}}
+    other = yaml.safe_load(yaml.safe_dump(base))
+    other["mesh"]["cells"] = [16]
+    runs = [_run(tmp_path, "a", base, {"model.poisson_brackets[0].transport.velocity_order": 2,
+                                       "model.metric_brackets[0].coefficient.c_E": 8}),
+            _run(tmp_path, "b", other, {"model.poisson_brackets[0].transport.velocity_order": 2})]
+    opts = report.run_options(runs[0])
+    assert opts["model.poisson_brackets[0].transport.reconstruction"] == ("weno5", False)
+    assert opts["model.poisson_brackets[0].transport.velocity_order"] == (2, True)
+    assert not any(k.startswith("output.") for k in opts)
+    md = report.options_markdown(runs)
+    assert "| `mesh.cells` | swept: `[8]`, `[16]` |" in md
+    assert "| `mesh.periodic` | `false` |" in md
+    assert "| `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |" in md
+    assert "`8` (default, only where it applies)" in md
+    # a default sits with the other keys of its block
+    lines = md.splitlines()
+    rec = next(i for i, l in enumerate(lines) if "transport.reconstruction" in l)
+    assert "transport.velocity_order" in lines[rec + 1]
+
+
+def test_solution_maps_and_histories(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("matplotlib")
+    from gemina_workflows import figures
+
+    cfg = {"mesh": {"dim": 2, "cells": [4, 6], "lengths": [2.0, 3.0]}, "model": {"hamiltonian": {"type": "x"}},
+           "initial-conditions": {"name": "none"}}
+    r = _run(tmp_path, "a", cfg)
+    with h5py.File(r["dir"] / "fields.h5", "w") as f:
+        m = f.create_group("meshes/mesh")
+        m.attrs["cells"], m.attrs["lengths"], m.attrs["origin"] = [4, 6], [2.0, 3.0], [0.0, 0.0]
+        h = np.arange(1, 25, dtype=float).reshape(6, 4)  # stored last axis first
+        f["forms/h/element"] = np.stack([h, 2 * h])
+        f["forms/S/element"] = np.stack([h, 6 * h])
+        f["forms/h/time"] = f["forms/S/time"] = np.array([[0.0], [1.5]])
+    a, t, cells, _, _ = figures.cell_field(r["dir"], "h")
+    assert t == 1.5 and cells == (4, 6) and a.shape == (4, 6)
+    assert a[1, 0] == pytest.approx(2 * 2 / 0.25)  # x index 1, y index 0, divided by the cell area
+    ratio = figures.cell_field(r["dir"], "S/h")[0]
+    assert np.allclose(ratio, 3.0)
+    (r["dir"] / "statistics.csv").write_text("step,time,energy\n0,0,2.0\n1,0.5,2.0000002\n2,1.0,1.9999998\n")
+    ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
+    out = figures.draw({"type": "maps", "fields": ["h", "S/h"]}, [r], ctx)
+    out += figures.draw({"type": "history", "values": ["energy"]}, [r], ctx)
+    assert [png for png, _ in out] == ["s-solution-1.png", "s-solution-2.png"]
+    assert all((tmp_path / png).is_file() for png, _ in out)
+    assert "t = 1.5" in out[0][1]
+    with pytest.raises(figures.FigureError):
+        figures.draw({"type": "maps", "select": {"resolution": "max"}}, [r], ctx)

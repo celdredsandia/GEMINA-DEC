@@ -6,6 +6,53 @@ energy-conserving integrator conserves energy to its Newton tolerance whatever t
 reconstruction; SSPRK3 changes the energy by its truncation error. Mass and the entropy density
 are conserved to round-off by both.
 
+## Solver options
+
+Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in `run-metadata.yaml` (marked *default*); swept options list their values. The problem data (`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization (Hodge stars, grid placement) are described on the [report's front page](../index.md).
+
+| Option | Value |
+|---|---|
+| `mesh.dim` | `2` |
+| `mesh.cells` | `[16, 16]` |
+| `mesh.lengths` | `[5.0e6, 5.0e6]` |
+| `mesh.periodic` | `true` |
+| `mesh.grid_mapping` | `twisted-on-primal` |
+| `mesh.origin` | `[0, 0]` (default) |
+| `model.poisson_brackets[0].type` | `lie-poisson` |
+| `model.poisson_brackets[0].coriolis` | `6.147e-05` |
+| `model.poisson_brackets[0].momentum_advection` | swept: `adjoint-fiber`, `velocity-gradient` |
+| `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].transport.reconstruction` | swept: `upwind`, `centered`, `weno3`, `weno5` |
+| `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
+| `model.hamiltonian.type` | `thermal-shallow-water` |
+| `initial-conditions.name` | `double-vortex` |
+| `timestepping.method` | swept: `ssprk3`, `energy-conserving` |
+| `timestepping.energy-conserving` | `–` (only where it applies) |
+| `timestepping.dt` | `1800` |
+| `timestepping.final_time` | `–` |
+| `timestepping.num_steps` | `8` |
+| `timestepping.energy-conserving.stages` | `1` (only where it applies) |
+| `timestepping.energy-conserving.quadrature_points` | `6` (only where it applies) |
+| `timestepping.energy-conserving.rtol` | `1e-13` (only where it applies) |
+| `timestepping.energy-conserving.atol` | `1e-30` (only where it applies) |
+| `timestepping.energy-conserving.nodes` | `gauss` (default, only where it applies) |
+| `timestepping.energy-conserving.solver` | `newton` (default, only where it applies) |
+| `timestepping.energy-conserving.max_iterations` | `50` (default, only where it applies) |
+
+## Solutions
+
+![energy and mass per scheme](tswe-energy-solution-1.png)
+
+|v(t) − v(0)| / |v(0)| over the run for energy (floored at 1e-17).
+
+![energy and mass per scheme](tswe-energy-solution-2.png)
+
+Final h, S/h (t = 14400).
+
+## Results
+
 | Run | `drift:energy` | `drift:mass_h` | `drift:mass_S` |
 |---|---|---|---|
 | ssprk3, reconstruction=upwind, momentum_advection=adjoint-fiber | 2.829e-06 | 1.281e-15 ✓ | 2.254e-15 ✓ |

@@ -6,6 +6,36 @@ t = 1), at cfl 0.5. `error_D` and `error_B` are relative L2 errors of the final 
 discretization is second order in space; Störmer–Verlet is second order and the
 modified-equation leapfrog fourth order in time, so both converge at second order overall.
 
+## Solver options
+
+Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in `run-metadata.yaml` (marked *default*); swept options list their values. The problem data (`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization (Hodge stars, grid placement) are described on the [report's front page](../index.md).
+
+| Option | Value |
+|---|---|
+| `mesh.dim` | `3` |
+| `mesh.cells` | swept: `[8, 8, 8]`, `[16, 16, 16]`, `[32, 32, 32]` |
+| `mesh.lengths` | `[1, 1, 1]` |
+| `mesh.periodic` | swept: `true`, `false` |
+| `mesh.grid_mapping` | `straight-on-primal` |
+| `mesh.origin` | `[0, 0, 0]` (default) |
+| `model.poisson_brackets[0].type` | `born-infeld` |
+| `model.hamiltonian.type` | `maxwell` |
+| `model.hamiltonian.epsilon` | `1` |
+| `model.hamiltonian.mu` | `1` |
+| `initial-conditions.name` | swept: `plane-wave`, `cavity-mode` |
+| `timestepping.method` | swept: `stormer-verlet`, `leapfrog-me4` |
+| `timestepping.cfl` | `0.5` |
+| `timestepping.final_time` | swept: `0.707107`, `1` |
+| `mesh.boundaries.default` | `slip-wall` (default, only where it applies) |
+
+## Solutions
+
+![spatial convergence](maxwell-spatial-solution-1.png)
+
+Final D, B (t = 1) on the mid-plane of the last axis: for each form the component with the largest values, as stored cochain values (edge or face integrals); then the exact solution and the difference.
+
+## Results
+
 ![spatial convergence](maxwell-spatial.png)
 
 

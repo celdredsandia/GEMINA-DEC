@@ -4,6 +4,47 @@ The double vortex (32^2 cells, centered transport, 6 hours) with 24 to 96 steps,
 same method at 384 steps. The Kinnmark–Gray methods are second order on nonlinear problems
 (their third order holds for linear ones only).
 
+## Solver options
+
+Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in `run-metadata.yaml` (marked *default*); swept options list their values. The problem data (`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization (Hodge stars, grid placement) are described on the [report's front page](../index.md).
+
+| Option | Value |
+|---|---|
+| `mesh.dim` | `2` |
+| `mesh.cells` | `[32, 32]` |
+| `mesh.lengths` | `[5.0e6, 5.0e6]` |
+| `mesh.periodic` | `true` |
+| `mesh.grid_mapping` | `twisted-on-primal` |
+| `mesh.origin` | `[0, 0]` (default) |
+| `model.poisson_brackets[0].type` | `lie-poisson` |
+| `model.poisson_brackets[0].coriolis` | `6.147e-05` |
+| `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
+| `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].transport.reconstruction` | `centered` |
+| `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
+| `model.hamiltonian.type` | `thermal-shallow-water` |
+| `initial-conditions.name` | `double-vortex` |
+| `timestepping.method` | swept: `ssprk3`, `ssprk43`, `rk4`, `kinnmark-gray-s4-p3`, `energy-conserving` |
+| `timestepping.energy-conserving` | `–` (only where it applies) |
+| `timestepping.dt` | swept: `900`, `450`, `225`, `56.25` |
+| `timestepping.final_time` | `–` |
+| `timestepping.num_steps` | swept: `24`, `48`, `96`, `384` |
+| `timestepping.energy-conserving.stages` | swept: `1`, `2` |
+| `timestepping.energy-conserving.quadrature_points` | `6` (only where it applies) |
+| `timestepping.energy-conserving.rtol` | swept: `1e-13`, `1e-12` |
+| `timestepping.energy-conserving.atol` | swept: `1e-30`, `0.001` |
+| `timestepping.energy-conserving.nodes` | `gauss` (default, only where it applies) |
+| `timestepping.energy-conserving.solver` | `newton` (default, only where it applies) |
+| `timestepping.energy-conserving.max_iterations` | `50` (default, only where it applies) |
+
+## Solutions
+
+![temporal order of the integrators](tswe-temporal-solution-1.png)
+
+Final h, S/h (t = 21600).
+
+## Results
+
 ![temporal order of the integrators](tswe-temporal.png)
 
 
