@@ -334,7 +334,7 @@ model:
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
-                                               # optional limiter: minbee, limiter_variable: energy | density
+                                               # optional: residual, face, limiter, limiter_variable
       stress: velocity-jump                    # default; or symmetric-gradient
       mass: 1.0                                # channel multipliers (0 switches a channel off)
       momentum: 1.0
@@ -377,39 +377,78 @@ are computed once per stage and frozen, so the bracket properties hold
 exactly. `coefficient.type`:
 
 - `wavespeed`: $\nu = c_{max} h (|u| + c)$, `c_max` (0.5). First order.
-- `entropy-viscosity`: $\nu = \min(c_{max} h(|u| + c), c_E h^2 R/n)$ with the
-  residual of total energy conservation $R = |\partial_t E + \nabla\cdot((E+p)u)|$
-  ($\partial_t E$ from the Poisson tendency, a centered flux divergence) and
-  $n = \max|E - \bar E|$; `c_E` (8, chosen on Sod's problem), `residual`
-  (`energy`, the only one so far).
+- `entropy-viscosity`: $\nu = \min(c_{max} h(|u| + c), c_E h^2 R/n)$ with a
+  residual $R$ per cell and $n = \max|q - \bar q|$ for the quantity $q$ whose
+  residual it is; `c_E` (8, chosen on Sod's problem). Time derivatives come
+  from the Poisson tendency, fluxes from a centered divergence. `residual`:
+  - `energy` (default): $q = E$, $R = |\partial_t E + \nabla\cdot((E+p)u)|$.
+    Because $s$ is a prognostic variable, the residual of $s$ itself
+    vanishes identically (the bracket advances $s$ by its own flux
+    divergence), and $E(\rho, m, s)$ plays the part of Guermond–Pasquetti–Popov's
+    entropy.
+  - `specific-entropy`: $q = \sigma = s/\rho$,
+    $R = |\partial_t\sigma + u\cdot\nabla\sigma|$ with
+    $u\cdot\nabla\sigma = \nabla\cdot(\sigma u) - \sigma\nabla\cdot u$.
+  - `entropy-function`: $q = \eta = \rho(\sigma - \sigma_0)^2$, $\sigma_0$ the
+    mean specific entropy, $R = |\partial_t\eta + \nabla\cdot(\eta u)|$.
+  - a list, such as `[energy, specific-entropy]`: the largest normalized
+    residual $R/n$ of the list, so that shocks (energy) and contacts
+    (entropy) both switch the viscosity on.
+
+  Both entropy residuals are large at contacts and small in smooth flow, but
+  at shocks they grow only with the entropy jump, which is third order in the
+  shock strength, so shocks get less viscosity than with `energy`.
 - `constant`: $\nu = $ `value`.
 
-`coefficient.limiter: minbee` (default `none`) reduces the dissipation where
-the solution is smooth, as in the `minbee` flux of DecLib's AdvDen. The
-viscosity on a face, the mean of $\nu$ over its two cells, is multiplied by
-$1 - \phi$ with
+`coefficient.face` sets the face viscosity: the `mean` of $\nu$ over the two
+cells (default) or the larger value, `max` (Rusanov's local maximum).
 
-$$\phi = \min\left(\mathrm{clamp}\left(\tfrac{j_-}{j}, 0, 1\right), \mathrm{clamp}\left(\tfrac{j_+}{j}, 0, 1\right)\right),$$
+`coefficient.limiter` (default `none`) multiplies the face viscosity of each
+channel by a factor in $[0, 1]$ to reduce the dissipation where the flow is
+smooth, as the `minbee` flux of DecLib's AdvDen does. The factor is frozen with
+$\nu$, so the bracket stays symmetric and dissipative.
 
-$j$ the jump of an indicator $q$ across the face and $j_-$, $j_+$ its jumps
-across the faces before and after it along the same axis. The indicator is
-`limiter_variable`: `energy` (the total energy density, default, AdvDen's
-choice) or `density`. Smooth monotone data has $\phi \approx 1$ and keeps a
-viscosity of order $h$ times the wavespeed one; local extrema, discontinuities
-and faces next to a boundary keep the full viscosity. $\phi$ is frozen with
-$\nu$, so the bracket stays symmetric and dissipative. The limiter needs
-`stress: velocity-jump` (the `symmetric-gradient` stress is cell based).
+- `minbee`, `van-leer`, `van-albada`: $1 - \min(L(j_-/j), L(j_+/j))$ with $j$
+  the jump of an indicator $q$ across the face, $j_-$, $j_+$ its jumps across
+  the faces before and after it along the same axis, and $L$ the limiter
+  clipped to $[0, 1]$: $r$ (minbee), $2r/(1+r)$ (van Leer),
+  $(r^2+r)/(r^2+1)$ (van Albada). Smooth monotone data is barely diffused;
+  local extrema, discontinuities and faces next to a boundary keep the full
+  viscosity.
+- `jameson`: $\min(1, k\max(\psi_1, \psi_2))$ over the two cells with
+  $\psi = |q_- - 2q + q_+|/(q_- + 2q + q_+)$ along the face's axis (one-sided
+  next to a boundary); $k$ = `switch_scale` (4, the best of 1, 4, 10 and 30 on
+  Sod's problem).
+- `compression`: $\max(\psi_1, \psi_2)$ with
+  $\psi = (\nabla\cdot u)^2/((\nabla\cdot u)^2 + |\nabla\times u|^2 + (t(|u|+c)/h)^2)$
+  where $\nabla\cdot u < 0$ and 0 elsewhere, from the centered velocity
+  gradient; $t$ = `compression_threshold` (0.01). Shocks keep the viscosity,
+  expansions (rarefactions) get none.
+
+`coefficient.limiter_variable` is the indicator $q$ of the ratio limiters and
+of `jameson`: `energy` (the total energy density, default of the ratio
+limiters, AdvDen's choice), `density`, `pressure` (default of `jameson`), or
+`channel`, one per channel: density for mass, each velocity component (the
+largest factor; pressure with `jameson`) for momentum, and temperature for
+entropy. `face: max` and the limiters need `stress: velocity-jump` (the
+`symmetric-gradient` stress is cell based).
 `configs/compressible-euler/riemann-sod-minbee.yaml` is Sod's problem with
-the limited `wavespeed` coefficient.
+the minbee-limited `wavespeed` coefficient. The verification report compares
+every combination of coefficient and limiter on the 1D Riemann problems: with
+`wavespeed`, per-channel indicators beat the energy indicator for every
+limiter; Jameson's per-channel switch has the lowest L1 errors but oscillates
+behind shocks, and per-channel van Leer is close behind (within 6% on Sod,
+Toro test 1, modified Sod and Lax) with near-monotone profiles. The slow
+shock is most accurate without a limiter.
 
 ```yaml
 metric_brackets:
   - type: viscous-regularization
-    coefficient: {type: wavespeed, limiter: minbee, limiter_variable: energy}
+    coefficient: {type: wavespeed, face: mean, limiter: van-leer, limiter_variable: channel}
 ```
 
 Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
-of $1 - \phi$ over interior faces); from the Hamiltonian `kinetic_energy`,
+factor over the interior faces and the three channels); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 

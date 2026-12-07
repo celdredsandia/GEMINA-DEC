@@ -80,6 +80,19 @@ Analyses:
 - `table`: one row per run, with optional `max` limits per value (a number or
   a map by label) and `figure: rho` for a grid of the final 2D field of a
   compressible Euler run.
+- `comparison`: for each entry `{value, at}` of `tables` (`at` a resolution or
+  `max`), one table with a row per combination of the swept keys other than
+  the variant and the resolution, a column per variant, and a score per row:
+  the geometric mean, over the variants where every row ran, of the value
+  divided by the best value of its column. Rows are sorted by score.
+
+A study can be left out of a level with `levels: {ci: skip}`: a report at that
+level does not run it and keeps its pages and index row from an earlier report.
+The comparison of every viscosity coefficient and limiter (3850 runs) is
+skipped at `ci`, so CI on `main` keeps the committed pages; it is regenerated
+by a manual run of the CI workflow with `report_level: full` and
+`report_only: euler-riemann-viscosity`, whose log carries the new pages as a
+base64 tar.gz.
 
 Values: a statistics column of the final row (`error_D`), the largest
 relative drift of a column over the run (`drift:energy`), its largest
