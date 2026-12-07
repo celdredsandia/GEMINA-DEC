@@ -126,6 +126,19 @@ per evaluation, and among the fourth-order methods `yoshida4`,
   and likewise for $x_0$. Linear systems only (state-independent bracket,
   quadratic Hamiltonian).
 
+On a linear system (state-independent bracket, quadratic Hamiltonian, such
+as Maxwell) `stormer-verlet`, every `composition` table with
+`base: stormer-verlet`, and `leapfrog-me4` add the statistics
+`shadow_energy`, the quadratic form the method conserves exactly, and
+`shadow_energy_change`, its change relative to the initial state. For
+Störmer–Verlet and `leapfrog-me4` it is
+$\tfrac12\langle x_1^n, x_1^n\rangle_H + \tfrac12\langle x_0^{n+1/2}, x_0^{n-1/2}\rangle_H$;
+for the other tables it is a polynomial in $\Delta t^2$ times the
+curl-curl operator (one pair of tendency evaluations per power, up to 14 for
+`kahan-li8`). It differs from `energy` by $O(\Delta t^2)$ and its change stays
+at round-off. `staggered-ab` damps slightly and has none. See
+[Shadow energies](../theory/shadow-energy.md).
+
 Measured orders on a discrete plane wave against the exact semi-discrete
 solution ($8^3$ cells, $t = 0.25$, $N$ and $2N$ steps): every method above
 gives its design order to within 0.03.

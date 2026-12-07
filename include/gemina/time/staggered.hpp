@@ -61,7 +61,28 @@ struct SplittingScheme {
     std::vector<std::pair<int, Real>> substeps;
     /// @brief Largest stable omega dt on the harmonic oscillator.
     Real stability = 0;
+    /**
+     * @brief Coefficients of the conserved quadratic form (empty unless the scheme is symmetric).
+     *
+     * On a linear system the scheme conserves exactly
+     * 1/2 <x_0, beta(L_0) x_0>_H + 1/2 <x_1, gamma(L_1) x_1>_H with
+     * L_g = -dt^2 f_g f_{1-g} and <u, v>_H = <u, dH(v)>; shadow_kick holds
+     * beta_k and shadow_drift gamma_k, lowest power first (see shadow_polynomials()).
+     */
+    std::vector<Real> shadow_kick, shadow_drift;
 };
+
+/**
+ * @brief The polynomials of the quadratic form a kick-drift sequence conserves on q' = p, p' = -q.
+ *
+ * The step matrix [[a, b], [c, d]] on (q, p) (q drifted, p kicked) at h =
+ * omega dt has det 1. A symmetric sequence has a = d, and then
+ * Q = -c(h)/h q^2 + b(h)/h p^2 is invariant. Returns false (and leaves the
+ * outputs empty) when a != d. @p kick receives the coefficients of b(h)/h and
+ * @p drift those of -c(h)/h, as polynomials in h^2; both start with 1.
+ */
+bool shadow_polynomials(const std::vector<std::pair<int, Real>>& substeps, std::vector<Real>& kick,
+                        std::vector<Real>& drift);
 
 /// @brief Coefficients a_1..a_m of a symmetric composition of a symmetric second-order method.
 struct CompositionTable {
@@ -96,6 +117,10 @@ public:
     [[nodiscard]] std::string name() const override { return scheme_.name; }
     [[nodiscard]] Real stability_hint() const override { return scheme_.stability; }
     void check(const System& system, const std::string& path) const override;
+    /// @brief Adds `shadow_energy` on linear systems when the scheme is symmetric.
+    void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const override;
+    /// @brief The conserved quadratic form at @p x for step @p dt. @throws Error if the system is not linear.
+    [[nodiscard]] Real shadow_energy(const System& system, const State& x, Real dt) const;
     /// @brief The scheme.
     [[nodiscard]] const SplittingScheme& scheme() const noexcept { return scheme_; }
 
@@ -174,9 +199,16 @@ public:
     [[nodiscard]] std::string name() const override { return "leapfrog-me4"; }
     [[nodiscard]] Real stability_hint() const override;
     void check(const System& system, const std::string& path) const override;
+    /**
+     * @brief Adds `shadow_energy` = 1/2 <x_1^n, x_1^n>_H + 1/2 <x_0^{n+1/2}, x_0^{n-1/2}>_H,
+     *        from the internal half-step state (or the one the next step would start from).
+     */
+    void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const override;
 
 private:
     void allocate(const State& x);
+    /// x_0^{1/2} from the synchronized @p x, by the Taylor series a fresh start uses (written to group 0 of @p y).
+    void start_half_step(const PartitionedSystem& ps, const State& x, Real dt, State& y) const;
 
     std::unique_ptr<State> y_, a_, b_, c_;
     StepKey key_;

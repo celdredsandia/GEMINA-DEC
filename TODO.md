@@ -6,6 +6,10 @@
 - [ ] Energy-conserving methods: an assembled frozen-bracket Jacobian (the Lie–Poisson bracket's frozen
       blocks are assembled matrices already) and a preconditioner for Newton,
       and composition coefficients chosen for the energy-conserving base
+- [ ] Shadow energies of the compositions that match H to the method's order (the polynomial form
+      differs from H by O(dt^2); the ratio gamma/beta of its two polynomials needs a linear solve), and
+      shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
+      truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] `gemina-run --print-schema` generated from the registries
 - [ ] Time-dependent inflow data (inflow ghosts are the initial condition, fixed in time), and

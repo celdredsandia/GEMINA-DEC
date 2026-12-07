@@ -1,17 +1,23 @@
 # Invariants of every Maxwell integrator in the dielectric cavity (conducting walls, inhomogeneous
-# epsilon and mu), 40 steps at cfl 0.5.
+# epsilon and mu), 200 steps at cfl 0.3.
 template: ../../configs/maxwell/dielectric-cavity.yaml
 run_name_template: "{variant}"
 variants:
   stormer-verlet: {timestepping.method: stormer-verlet}
   yoshida4: {timestepping.method: composition, timestepping.composition: {table: yoshida4}}
-  staggered-ab4: {timestepping.method: staggered-ab, timestepping.staggered-ab: {order: 4}}
+  suzuki4: {timestepping.method: composition, timestepping.composition: {table: suzuki4}}
+  blanes-moan-prk4: {timestepping.method: composition, timestepping.composition: {table: blanes-moan-prk4}}
+  yoshida6: {timestepping.method: composition, timestepping.composition: {table: yoshida6}}
+  kahan-li6: {timestepping.method: composition, timestepping.composition: {table: kahan-li6}}
+  blanes-moan-prk6: {timestepping.method: composition, timestepping.composition: {table: blanes-moan-prk6}}
+  kahan-li8: {timestepping.method: composition, timestepping.composition: {table: kahan-li8}}
   leapfrog-me4: {timestepping.method: leapfrog-me4}
+  staggered-ab4: {timestepping.method: staggered-ab, timestepping.staggered-ab: {order: 4}}
   energy-conserving-s1: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 1, rtol: 1e-13}}
   energy-conserving-s2: {timestepping.method: energy-conserving, timestepping.energy-conserving: {stages: 2, rtol: 1e-13}}
   rk4: {timestepping.method: rk4}
 fixed:
   timestepping.energy-conserving: null
-  timestepping.num_steps: 40
+  timestepping.num_steps: 200
   timestepping.cfl: 0.3
   output.stats_every: 1

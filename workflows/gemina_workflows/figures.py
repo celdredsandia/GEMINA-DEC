@@ -440,10 +440,11 @@ def _series(run_dir: Path, column: str) -> tuple[list[float], list[float]]:
     with open(p, newline="") as f:
         for row in csv.DictReader(f):
             try:
-                ts.append(float(row["time"]))
-                vs.append(float(row[column]))
+                t, v = float(row["time"]), float(row[column])
             except (KeyError, TypeError, ValueError):
-                pass
+                continue
+            ts.append(t)
+            vs.append(v)
     return ts, vs
 
 
