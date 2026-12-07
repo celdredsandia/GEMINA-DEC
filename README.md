@@ -38,7 +38,9 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
 - Invariant-domain tools for compressible Euler: Guermond–Popov's graph viscosity as a metric bracket
   (`graph-viscosity`), explicit Runge–Kutta in energy coordinates (total energy conserved to round-off)
   and a local entropy floor; with them every 1D Riemann problem runs, including LeBlanc's tube and
-  Toro's tests 3 and 4
+  Toro's tests 3 and 4. The energy-conserving integrator in energy coordinates (implicit midpoint,
+  trapezoidal rule or a third-order SSP SDIRK method) with an SSP fixed-point solver keeps the
+  invariant domain whenever forward Euler steps of dt / C do, with exact energy at every iterate
 - Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a
   Lie/Strang `split` integrator with a method and substeps per group of terms
 - Output: statistics CSV, HDF5/XDMF fields, resolved config and run provenance

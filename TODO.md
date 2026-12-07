@@ -29,12 +29,19 @@
       Hamiltonian uses it yet)
 - [ ] Compressible Euler invariant domains without the entropy floor: a per-face ("greedy") graph
       viscosity large enough that the step in energy coordinates is a convex combination of admissible
-      bar states, so energy stays exact (docs/theory/invariant-domains.md, open problems)
+      bar states, so energy stays exact (docs/theory/invariant-domains.md, open problems); it would
+      also make `energy-conserving: {coordinates: energy, solver: ssp}` provably bound preserving
+      with no floor (docs/theory/bound-preserving-energy-conservation.md, Theorem 3)
 - [ ] Compressible Euler invariant domains at high order: face-wise blending of `graph-viscosity` with
       the low-dissipation regularization or WENO transport, factors from the linear constraints
       rho >= 0, s - sigma_min rho >= 0 (WENO5 with the graph viscosity gives negative density on LeBlanc)
-- [ ] Energy-conserving collocation in energy coordinates: the collocation integrator iterates in
-      (rho, m, s), so its first Newton iterate overflows on Toro 3 and LeBlanc
+- [ ] Energy-conserving integrator of order 4 with a positive SSP coefficient: a three-stage SSP
+      SDIRK method (numerically optimized coefficients, Ketcheson-Macdonald-Gottlieb 2009) for
+      `energy-conserving: {coordinates: energy, solver: ssp}`
+      (docs/theory/bound-preserving-energy-conservation.md)
+- [ ] A Jacobian-free Newton solve for the energy-coordinate stage equations that stays in the domain
+      on near-vacuum states (the finite-difference Jacobian action fails on LeBlanc; `solver: ssp`
+      works but needs 17-26 sweeps per step)
 - [ ] Compressible Euler: `toro-5` shocks sit ahead of the exact positions at every resolution (worse
       with WENO5 than centered transport), and the slow shock fails at 50 cells with WENO5
 - [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)

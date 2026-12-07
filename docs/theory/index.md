@@ -5,7 +5,8 @@ the continuous Maxwell, shallow water and compressible Euler systems, the
 discrete exterior calculus they are discretized with, the discrete brackets
 and what each one preserves, the time integrators, whether the entropy-based Euler model and its
 discretization converge to the right shocks, and how it can keep density,
-internal energy and the minimum entropy principle. The
+internal energy and the minimum entropy principle, also with an
+energy-conserving time integrator. The
 [verification report](../verification/index.md) measures each property
 these pages claim.
 
@@ -20,4 +21,5 @@ time-integration
 shadow-energy
 weak-solutions
 invariant-domains
+bound-preserving-energy-conservation
 ```

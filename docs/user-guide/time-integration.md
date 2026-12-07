@@ -267,3 +267,61 @@ Measured on the discrete plane wave as above: Gauss $s = 1, 2, 3$ give
 orders 2.00, 4.00, 6.00; Lobatto $s = 2, 3$ give 2.00 and 4.00; `yoshida4`
 composed with $s = 1$ gives 3.98. On a cavity in an inhomogeneous medium the
 relative energy change stays below $10^{-12}$ over 100 steps at CFL 0.5.
+
+### In energy coordinates, bound preserving
+
+For `compressible-euler` the method can be applied in energy coordinates
+$(\rho, m, E)$, as the explicit methods above. There $H = \sum_i E_i$ is linear:
+the collocation method becomes the classical collocation Runge–Kutta method
+(Gauss $s = 1$ is the implicit midpoint rule, Lobatto $s = 2$ the trapezoidal
+rule), needs no quadrature, and conserves energy exactly and cell by cell for
+any solver tolerance. With a tableau whose SSP coefficient $C$ is positive
+(midpoint and trapezoidal rules, $C = 2$; `scheme: sspirk3`, the optimal
+two-stage third-order SSP SDIRK method, $C = 1 + \sqrt3$), the `ssp` solver
+keeps every iterate a convex combination of the old state and forward Euler
+steps of size $\Delta t / C$, so the solution stays in the invariant domain
+whenever such forward Euler steps do, with exact energy at every iterate.
+
+```yaml
+timestepping:
+  method: energy-conserving
+  energy-conserving:
+    coordinates: energy     # state (default) | energy
+    solver: ssp             # newton | picard | ssp (energy coordinates, C > 0 only)
+    scheme: collocation     # collocation (default; stages, nodes as above) | sspirk3 (energy coordinates)
+    entropy_floor: none     # none (default) | local | global; needs coordinates: energy
+    rtol: 1.0e-10
+    atol: 1.0e-9
+    max_iterations: 500
+  cfl: 0.3
+```
+
+- `solver: ssp` iterates $Y_i \leftarrow v_i U_0 + \sum_j P_{ij}(Y_j + \tfrac{\Delta t}{C}F(Y_j))$
+  (the Shu–Osher form at $r = C$); it converges by a factor of about $\tfrac12$
+  (midpoint) or $0.37$ (`sspirk3`) per sweep, 17 to 26 sweeps per step at
+  `rtol: 1e-10` on the 1D Riemann problems. If an iterate leaves the domain it
+  stops with a message: forward Euler steps of $\Delta t / C$ are not admissible
+  there, so reduce `dt` or use a floor. `newton` and `picard` also work in
+  energy coordinates (stage states outside the domain are domain errors for
+  the Newton line search) but carry no guarantee; Newton's finite-difference
+  Jacobian action fails on near-vacuum states such as LeBlanc's.
+- `entropy_floor` recovers the stage states with $s = \max(s(U), \sigma_{\min}\rho)$,
+  which changes where the tendency is evaluated but not the energy of the
+  step, and floors the new state, the only place the floor adds energy. The
+  bound comes from the old state; an implicit step couples every cell, so it
+  keeps the global minimum entropy principle but not the neighbour-local one,
+  and `global` is the floor that matches it (`local` adds energy at large
+  steps where nothing is wrong). A floor makes the stage map nonsmooth;
+  loosen `atol` if the iteration stalls.
+- Statistics: `solver_iterations`, `solver_residual`; with a floor
+  `entropy_floor_cells`, `stage_floor_cells` and `entropy_floor_energy`.
+
+Without any floor, the midpoint rule with `solver: ssp` runs Toro's test 3
+up to CFL 0.4 and Toro 4, the stationary contact, LeBlanc and Sod up to at
+least 0.8 at 100 cells, where forward Euler and SSPRK3 in energy coordinates
+reach negative internal energy above 0.1 to 0.2 on the strong problems; at 400
+cells and CFL 0.3 its density errors match SSPRK3 with the floor to within 1%.
+`sspirk3` is third order (measured in the unit tests) and Gauss $s = 2$ fourth
+order in these coordinates, but Gauss with $s \ge 2$ and Lobatto with $s \ge 3$
+have $C = 0$ and no bound guarantee. Theory and measurements:
+[Bound-preserving energy conservation](../theory/bound-preserving-energy-conservation.md).

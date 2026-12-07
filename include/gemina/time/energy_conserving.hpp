@@ -17,6 +17,8 @@
 
 namespace gemina {
 
+class EnergyCoordinates;
+
 /**
  * @brief The energy-conserving collocation family of Cohen and Hairer (2011),
  *        "Linear energy-preserving integrators for Poisson systems".
@@ -34,13 +36,47 @@ namespace gemina {
  * points; `auto` picks ceil(p s / 2) for functionals of polynomial degree p,
  * which is exact.
  *
+ * **Energy coordinates** (`coordinates: energy`, fluid models whose
+ * Hamiltonian provides EnergyCoordinates, such as `compressible-euler`): the
+ * method is applied to the same semi-discrete system written in
+ * (rho, m, E), as for ButcherRK. There H = sum_i E_i is linear, its gradient
+ * is constant, and the collocation method above is the classical collocation
+ * Runge-Kutta method (Gauss: Gauss-Legendre, s = 1 the implicit midpoint
+ * rule; Lobatto: Lobatto IIIA, s = 2 the trapezoidal rule). Energy is then
+ * conserved exactly and cell by cell (a linear invariant), with no quadrature,
+ * for any nonlinearity of the Hamiltonian. `scheme: sspirk3` replaces the
+ * collocation tableau by the optimal two-stage third-order SSP SDIRK method.
+ * The implicit midpoint and trapezoidal rules have SSP coefficient 2 and
+ * `sspirk3` 1 + sqrt(3): when a forward Euler step in energy coordinates
+ * keeps the solution in a convex set (the invariant domain) for
+ * dt <= dt_FE, so does a step of these methods for dt <= C dt_FE. Gauss
+ * with s >= 2 and Lobatto with s >= 3 have negative coefficients (C = 0).
+ * See docs/theory/bound-preserving-energy-conservation.md. Stage states that
+ * leave the domain (nonpositive density or internal energy) are reported to
+ * the Newton line search as domain errors, so it backtracks.
+ *
+ * **Entropy floor** (`entropy_floor: local|global`, energy coordinates
+ * only): the stage states are recovered with s = max(s(U), sigma_min rho)
+ * (this changes where the tendency is evaluated, not the energy of the
+ * step), and so is the new state, which is the only place the floor adds
+ * energy. sigma_min is the local or global bound of the old state, as for
+ * ButcherRK.
+ *
  * YAML (`timestepping.energy-conserving` block):
+ * - `coordinates` (`state`): `state` or `energy`,
+ * - `scheme` (`collocation`): `collocation` or `sspirk3` (energy coordinates only),
+ * - `entropy_floor` (`none`): `none`, `local` or `global` (energy coordinates only),
  * - `stages` (1): s,
  * - `nodes` (`gauss`): `gauss` or `lobatto` (s = 2..5),
  * - `quadrature_points` (`auto`): an integer or `auto`,
  * - `solver` (`newton`): `newton` (matrix-free Newton-Krylov through SNES,
  *   options prefix `ec_`) or `picard` (fixed point),
  * - `rtol` (1e-12), `atol` (1e-14), `max_iterations` (50).
+ *
+ * Statistics: `solver_iterations`, `solver_residual`; in energy coordinates
+ * with a floor also `entropy_floor_cells` (cells floored in the new state of
+ * the last step), `stage_floor_cells` (in its converged stage states) and
+ * `entropy_floor_energy` (energy the floor has added since the start).
  */
 class EnergyConserving final : public Integrator {
 public:
@@ -53,6 +89,9 @@ public:
         Real rtol = 1e-12;
         Real atol = 1e-14;
         int max_iterations = 50;
+        bool energy_coordinates = false;
+        std::string scheme = "collocation"; ///< or "sspirk3" (energy coordinates)
+        enum class Floor { None, Local, Global } floor = Floor::None;
     };
 
     explicit EnergyConserving(Options options);
@@ -63,8 +102,14 @@ public:
     /// @brief Adds `solver_iterations` (of the last step) and `solver_residual` (its final residual norm).
     void statistics(StatsRow& row) const override;
 
-    /// @brief Classical order: 2s with Gauss nodes, 2s - 2 with Lobatto nodes.
+    /// @brief Classical order: 2s with Gauss nodes, 2s - 2 with Lobatto nodes, 3 for sspirk3.
     [[nodiscard]] int order() const noexcept;
+    /// @brief The SSP coefficient of the tableau (0 when it has a negative coefficient).
+    [[nodiscard]] Real ssp_coefficient() const;
+    /// @brief The Runge-Kutta matrix of the stages.
+    [[nodiscard]] const std::vector<std::vector<Real>>& a() const noexcept { return A_; }
+    /// @brief The Runge-Kutta weights.
+    [[nodiscard]] const std::vector<Real>& b() const noexcept { return b_; }
     /// @brief The collocation nodes.
     [[nodiscard]] const std::vector<Real>& nodes() const noexcept { return basis_.nodes(); }
     /// @brief Number of quadrature points for a functional of polynomial degree @p degree (or the explicit choice).
@@ -73,6 +118,22 @@ public:
 private:
     void setup(const MetriplecticSystem& sys, const State& x);
     void stage_tendencies(); // F_i(K) for the current K_, into F_
+    /// Energy coordinates: F_i = energy rates of rhs(x(Y_i)); returns false when a stage state
+    /// leaves the domain (collective).
+    bool stage_tendencies_energy(std::size_t* floored = nullptr);
+    /// The abscissa sum_j a_ij of stage @p i.
+    [[nodiscard]] Real c_stage(std::size_t i) const
+    {
+        Real c = 0;
+        for (const Real a : A_[i]) c += a;
+        return c;
+    }
+    void step_energy(const System& system, State& x, Real t, Real dt);
+    void finish_energy(const System& system, State& x, Real t, Real dt); // recover s, floor, bookkeeping
+    void solve_ssp(State& x);
+    void ssp_form();
+    bool tendency_energy(const State& y, Real t, State& f, std::size_t& floored);
+    [[nodiscard]] std::size_t global_count(std::size_t n) const;
     void solve_picard();
     void solve_newton();
     void pack(const std::vector<State>& stages, Vec v) const;
@@ -100,6 +161,19 @@ private:
     int iterations_ = 0;
     Real residual_ = 0;
     bool have_old_ = false;
+    // Energy coordinates.
+    const EnergyCoordinates* coords_ = nullptr;
+    std::unique_ptr<State> e0_;      // the old state in energy coordinates
+    std::unique_ptr<State> y_;       // a stage state
+    std::vector<State> Y_;           // SSP iterates of the stage states
+    Real ssp_r_ = 0;                 // SSP coefficient C (the Shu-Osher radius)
+    std::vector<Real> ssp_v_;        // Shu-Osher weights of the old state, rows 1..s+1
+    std::vector<std::vector<Real>> ssp_p_; // Shu-Osher weights of the forward Euler steps
+    std::vector<Real> bound_;        // specific entropy floor of the old state
+    Real t_ = 0;
+    std::size_t floored_ = 0, stage_floored_ = 0;
+    Real floor_energy_ = 0;
+    MPI_Comm comm_ = MPI_COMM_NULL;
     std::string callback_error_;
     StepKey key_;
 };

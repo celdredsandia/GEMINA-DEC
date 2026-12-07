@@ -15,6 +15,7 @@ add_executable(gemina-tests
   test_shallow_water.cpp
   test_compressible_euler.cpp
   test_invariant_domain.cpp
+  test_bound_preserving_ec.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
