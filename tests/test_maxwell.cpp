@@ -284,6 +284,7 @@ TEST_P(TemporalOrder, MatchesTheDesignOrder)
 INSTANTIATE_TEST_SUITE_P(
     Staggered, TemporalOrder,
     ::testing::Values(OrderCase{"stormer_verlet", "stormer-verlet", "{}", 2, 32},
+                      OrderCase{"stormer_verlet_half_D", "stormer-verlet", "{half_steps: D}", 2, 32},
                       OrderCase{"yoshida4", "composition", "{table: yoshida4}", 4, 16},
                       OrderCase{"suzuki4", "composition", "{table: suzuki4}", 4, 16},
                       OrderCase{"yoshida6", "composition", "{table: yoshida6}", 6, 16},
@@ -359,6 +360,8 @@ TEST_P(EveryMaxwellIntegrator, RestartsWhenTheStateChangesBehindItsBack)
 INSTANTIATE_TEST_SUITE_P(
     All, EveryMaxwellIntegrator,
     ::testing::Values(OrderCase{"rk4", "rk4", "{}", 4, 0}, OrderCase{"stormer_verlet", "stormer-verlet", "{}", 2, 0},
+                      OrderCase{"stormer_verlet_half_D", "stormer-verlet", "{half_steps: D}", 2, 0},
+                      OrderCase{"yee", "yee", "{}", 2, 0}, OrderCase{"yee_half_D", "yee", "{half_steps: D}", 2, 0},
                       OrderCase{"kahan_li8", "composition", "{table: kahan-li8}", 8, 0},
                       OrderCase{"blanes_moan_prk6", "composition", "{table: blanes-moan-prk6}", 6, 0},
                       OrderCase{"staggered_ab4", "staggered-ab", "{order: 4}", 4, 0},
@@ -536,6 +539,8 @@ TEST_P(ShadowEnergy, IsConservedToRoundOffWithWallsAndMaterials)
 INSTANTIATE_TEST_SUITE_P(
     Staggered, ShadowEnergy,
     ::testing::Values(ShadowCase{"stormer_verlet", "stormer-verlet", "{}"},
+                      ShadowCase{"stormer_verlet_half_D", "stormer-verlet", "{half_steps: D}"},
+                      ShadowCase{"yee", "yee", "{}"}, ShadowCase{"yee_half_D", "yee", "{half_steps: D}"},
                       ShadowCase{"yoshida4", "composition", "{table: yoshida4}"},
                       ShadowCase{"suzuki4", "composition", "{table: suzuki4}"},
                       ShadowCase{"yoshida6", "composition", "{table: yoshida6}"},
@@ -591,4 +596,62 @@ TEST_F(Maxwell, OnlyConservativeStaggeredMethodsReportAShadowEnergy)
         sim.run();
         EXPECT_FALSE(sim.history().back().contains("shadow_energy")) << method;
     }
+}
+
+// ---------------------------------------------------------------- group choice and the Yee scheme
+
+TEST(MaxwellTables, SwappedStormerVerletIsDriftKickDrift)
+{
+    const SplittingScheme s = swap_groups(splitting_scheme("stormer-verlet"));
+    ASSERT_EQ(s.substeps.size(), 3u);
+    EXPECT_EQ(s.substeps[0].first, 1);
+    EXPECT_EQ(s.substeps[1].first, 0);
+    EXPECT_NEAR(s.substeps[0].second, 0.5, 1e-15);
+    EXPECT_NEAR(s.stability, 2.0, 1e-9);
+    // The half steps now act on group 1 (D): Q = (1 - h^2/4) |p|^2 + |q|^2.
+    ASSERT_EQ(s.shadow_kick.size(), 2u);
+    EXPECT_NEAR(s.shadow_kick[1], -0.25, 1e-15);
+    ASSERT_EQ(s.shadow_drift.size(), 1u);
+}
+
+TEST_F(Maxwell, YeeIsStormerVerletWithTheHalfStepGroupAhead)
+{
+    // After n steps from the same synchronized state, the Yee state holds x_f^n and
+    // x_h^{n+1/2} = x_h^n + dt/2 f_h(x_f^n), with x^n the Störmer-Verlet state.
+    for (const std::string half : {"B", "D"}) {
+        Config c = Config::load_string(kCavity);
+        make_material(c);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& ms = metriplectic(sim);
+        const std::string blk = "{half_steps: " + half + "}";
+        auto yee = make_integrator("yee", blk), sv = make_integrator("stormer-verlet", blk);
+        yee->check(ms, "timestepping.method");
+        State y = sim.state().copy(), x = sim.state().copy();
+        const Real dt = 0.02;
+        for (int k = 0; k < 7; ++k) {
+            yee->step(ms, y, k * dt, dt);
+            sv->step(ms, x, k * dt, dt);
+        }
+        const std::size_t g = ms.variables().index(half) == ms.group(0)[0] ? 0 : 1;
+        State expect = x.copy(), k = x.copy();
+        ms.group_tendency(g, x, k);
+        for (const std::size_t i : ms.group(g)) expect[i].axpy(dt / 2, k[i]);
+        EXPECT_LT(distance(y, expect), 1e-13) << half;
+    }
+}
+
+TEST_F(Maxwell, HalfStepsMustNameAVariable)
+{
+    for (const std::string method : {"stormer-verlet", "yee"}) {
+        Config c = Config::load_string(kCavity);
+        c.set("timestepping.method", method);
+        c.set("timestepping." + method, "{half_steps: E}");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            ADD_FAILURE() << method << ": no error";
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find("timestepping." + method + ".half_steps"), std::string::npos) << e.what();
+        }
+    }
+    EXPECT_THROW(make_integrator("leapfrog"), Error);
 }

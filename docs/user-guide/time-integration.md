@@ -82,7 +82,8 @@ step or the state changes between steps.
 
 | Method | Block | Order | Evaluations per step | Stable for $\omega\,\Delta t <$ |
 |---|---|---|---|---|
-| `stormer-verlet` (alias `leapfrog`) | none | 2 | 2 | 2 |
+| `stormer-verlet` | `half_steps` (optional) | 2 | 2 | 2 |
+| `yee` | `half_steps` (optional) | 2 | 2 | 2 |
 | `composition` | `table: yoshida4` | 4 | 6 | 1.574 |
 | | `table: suzuki4` | 4 | 10 | 2.721 |
 | | `table: blanes-moan-prk4` | 4 | 12 | 3.133 |
@@ -106,7 +107,21 @@ per evaluation, and among the fourth-order methods `yoshida4`,
 
 - **Störmer–Verlet**: half kick, drift, half kick. The last kick of a step and
   the first of the next use the same $x_1$, so the tendency is reused and a
-  step costs one evaluation of each group.
+  step costs one evaluation of each group. `half_steps` names the variable
+  whose group takes the half steps: by default the first group ($B$ for
+  Maxwell, kick-drift-kick); `half_steps: D` gives drift-kick-drift. A name
+  that is not a variable of the two groups is a configuration error naming
+  `timestepping.stormer-verlet.half_steps`.
+- **`yee`**: the Yee scheme. The state holds the other group at the run's
+  time $t$ and the `half_steps` group (default the first) at $t + \Delta t/2$:
+  $x_1^{n+1} = x_1^n + \Delta t\,f_1(x_0^{n+1/2})$,
+  $x_0^{n+3/2} = x_0^{n+1/2} + \Delta t\,f_0(x_1^{n+1})$. The first step (and
+  any step after the time, the step or the state changed) takes the state as
+  synchronized and first moves the half-step group forward by $\Delta t/2$.
+  The fields, `energy` and `error_<var>` of the half-step group are
+  therefore $\Delta t/2$ ahead of the run's time (first-order errors against
+  the exact solution at $t$); `shadow_energy` is the conserved quantity.
+  Results are Störmer–Verlet's up to that offset.
 - **`composition`**: the symmetric compositions of Störmer–Verlet by Yoshida
   (1990), Suzuki (1990) and Kahan and Li (1997, `s9odr6a` and `s15odr8`),
   with adjacent kicks fused; and the partitioned Runge–Kutta splittings of
@@ -127,11 +142,11 @@ per evaluation, and among the fourth-order methods `yoshida4`,
   quadratic Hamiltonian).
 
 On a linear system (state-independent bracket, quadratic Hamiltonian, such
-as Maxwell) `stormer-verlet`, every `composition` table with
+as Maxwell) `stormer-verlet`, `yee`, every `composition` table with
 `base: stormer-verlet`, and `leapfrog-me4` add the statistics
 `shadow_energy`, the quadratic form the method conserves exactly, and
 `shadow_energy_change`, its change relative to the initial state. For
-Störmer–Verlet and `leapfrog-me4` it is
+Störmer–Verlet, `yee` and `leapfrog-me4` it is
 $\tfrac12\langle x_1^n, x_1^n\rangle_H + \tfrac12\langle x_0^{n+1/2}, x_0^{n-1/2}\rangle_H$;
 for the other tables it is a polynomial in $\Delta t^2$ times the
 curl-curl operator (one pair of tendency evaluations per power, up to 14 for

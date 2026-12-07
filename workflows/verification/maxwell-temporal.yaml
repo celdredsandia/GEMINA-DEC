@@ -4,6 +4,8 @@ template: ../../configs/maxwell/plane-wave.yaml
 run_name_template: "{variant}__steps{timestepping.num_steps}"
 variants:
   stormer-verlet: {timestepping.method: stormer-verlet}
+  stormer-verlet-half-D: {timestepping.method: stormer-verlet, timestepping.stormer-verlet: {half_steps: D}}
+  yee: {timestepping.method: yee}
   yoshida4: {timestepping.method: composition, timestepping.composition: {table: yoshida4}}
   kahan-li6: {timestepping.method: composition, timestepping.composition: {table: kahan-li6}}
   staggered-ab3: {timestepping.method: staggered-ab, timestepping.staggered-ab: {order: 3}}
@@ -19,6 +21,7 @@ tied_parameter_sets:
   - {timestepping.num_steps: 64, timestepping.dt: 0.011048543456039804}
   - {timestepping.num_steps: 256, timestepping.dt: 0.002762135864009951}
 fixed:
+  timestepping.stormer-verlet: null
   mesh.cells: [16, 16, 16]
   timestepping.cfl: null
   timestepping.final_time: null

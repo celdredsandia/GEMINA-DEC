@@ -20,8 +20,10 @@ error.
 ## Staggered methods for partitioned systems
 
 Maxwell's system is partitioned: $D_t = f_0(B)$, $B_t = f_1(D)$.
-**Störmer–Verlet** (the Yee leapfrog) applies half a kick to one group, a
-drift to the other, and a second half kick. It is symplectic and
+**Störmer–Verlet** applies half a kick to one group, a drift to the
+other, and a second half kick; it is the Yee scheme split into half steps
+so that both groups are at the same time. The **Yee scheme** itself stores
+one group half a step ahead. It is symplectic and
 time-reversible, so the energy error stays bounded over long times. Every
 update of $B$ is $-\Delta t\,dE$ and every update of $D$ is
 $\Delta t\,d\mathsf H$, so $dB$ and $dD$ are conserved exactly.

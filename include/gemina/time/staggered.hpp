@@ -100,6 +100,8 @@ struct CompositionTable {
 [[nodiscard]] std::vector<std::string> splitting_scheme_names();
 /// @brief The splitting scheme @p name. @throws Error if unknown.
 [[nodiscard]] SplittingScheme splitting_scheme(const std::string& name);
+/// @brief @p scheme with the roles of the groups exchanged (kicks become drifts and drifts kicks).
+[[nodiscard]] SplittingScheme swap_groups(SplittingScheme scheme);
 /// @brief Largest omega dt (searched up to @p upper) for which the kick-drift sequence is stable on q' = p, p' = -q.
 [[nodiscard]] Real oscillator_stability(const std::vector<std::pair<int, Real>>& substeps, Real upper = 8);
 
@@ -109,10 +111,16 @@ struct CompositionTable {
  * The last kick of a step and the first kick of the next use the same x_1,
  * so the tendency is reused (first same as last): Störmer-Verlet costs one
  * evaluation of each group per step.
+ *
+ * By default the scheme's kicks (its outer, half-step substeps for
+ * Störmer-Verlet) act on group 0. Given @p half_steps, the name of a
+ * variable, they act on that variable's group instead: for Maxwell,
+ * `half_steps: D` gives drift-kick-drift Störmer-Verlet with half steps of D.
  */
 class SplittingIntegrator final : public Integrator {
 public:
-    explicit SplittingIntegrator(SplittingScheme scheme);
+    /// @param half_steps_path the config path of `half_steps`, for errors.
+    explicit SplittingIntegrator(SplittingScheme scheme, std::string half_steps = "", std::string half_steps_path = "");
     void step(const System& system, State& x, Real t, Real dt) override;
     [[nodiscard]] std::string name() const override { return scheme_.name; }
     [[nodiscard]] Real stability_hint() const override { return scheme_.stability; }
@@ -121,11 +129,15 @@ public:
     void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const override;
     /// @brief The conserved quadratic form at @p x for step @p dt. @throws Error if the system is not linear.
     [[nodiscard]] Real shadow_energy(const System& system, const State& x, Real dt) const;
-    /// @brief The scheme.
+    /// @brief The scheme, in terms of group 0 (kicks) and group 1 (drifts).
     [[nodiscard]] const SplittingScheme& scheme() const noexcept { return scheme_; }
 
 private:
-    SplittingScheme scheme_;
+    /// The scheme as applied to @p system: swapped when the half-step variable is in group 1.
+    [[nodiscard]] const SplittingScheme& active(const System& system) const;
+
+    SplittingScheme scheme_, swapped_;
+    std::string half_steps_, half_steps_path_;
     std::unique_ptr<State> f_[2];
     bool valid_[2] = {false, false};
     StepKey key_;
@@ -149,6 +161,39 @@ public:
 private:
     CompositionTable table_;
     std::unique_ptr<Integrator> base_;
+};
+
+/**
+ * @brief The Yee scheme: leapfrog with one group stored half a step ahead.
+ *
+ * The run's state holds x_f^n and x_h^{n+1/2}, where x_h is the half-step
+ * group (group 0 by default, B for Maxwell; or the group of the variable
+ * named by `half_steps`) and x_f the other:
+ * x_f^{n+1} = x_f^n + dt f_f(x_h^{n+1/2}), x_h^{n+3/2} = x_h^{n+1/2} + dt f_h(x_f^{n+1}).
+ * Two evaluations per step, no synchronization. On a fresh start (or when
+ * the time, the step or the state changed behind its back) the state is
+ * taken as synchronized and x_h is first moved half a step forward. So
+ * after a step, x_h and the statistics computed from it (energy, error_B)
+ * are dt/2 ahead of the run's time; the conserved `shadow_energy` accounts
+ * for the offset.
+ */
+class YeeIntegrator final : public Integrator {
+public:
+    /// @param half_steps_path the config path of `half_steps`, for errors.
+    explicit YeeIntegrator(std::string half_steps = "", std::string half_steps_path = "");
+    void step(const System& system, State& x, Real t, Real dt) override;
+    [[nodiscard]] std::string name() const override { return "yee"; }
+    [[nodiscard]] Real stability_hint() const override { return 2; }
+    void check(const System& system, const std::string& path) const override;
+    /// @brief Adds `shadow_energy` = 1/2 <x_f^n, x_f^n>_H + 1/2 <x_h^{n+1/2}, x_h^{n-1/2}>_H on linear systems.
+    void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const override;
+
+private:
+    [[nodiscard]] std::size_t half_group(const System& system) const;
+
+    std::string half_steps_, half_steps_path_;
+    std::unique_ptr<State> f_;
+    StepKey key_;
 };
 
 /**
@@ -214,7 +259,7 @@ private:
     StepKey key_;
 };
 
-/// @brief Register stormer-verlet, leapfrog, composition, staggered-ab and leapfrog-me4.
+/// @brief Register stormer-verlet, yee, composition, staggered-ab and leapfrog-me4.
 void register_staggered_integrators();
 
 } // namespace gemina

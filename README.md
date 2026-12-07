@@ -19,7 +19,8 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
 - Maxwell's equations on the Yee grid (`born-infeld` bracket, `maxwell` Hamiltonian): linear
   inhomogeneous media, perfectly conducting walls, plane-wave and cavity-mode exact solutions; second
   order in space, with dB and the free charge constant to round-off
-- Staggered integrators for partitioned systems: Störmer–Verlet, symmetric compositions and
+- Staggered integrators for partitioned systems: Störmer–Verlet (half steps on either group), the
+  Yee scheme, symmetric compositions and
   Blanes–Moan splittings to order 8, staggered Adams–Bashforth 3 and 4, modified-equation leapfrog
 - Cohen–Hairer energy-conserving collocation methods (order 2s with s Gauss nodes; Newton–Krylov
   or Picard), which conserve energy to the solver tolerance
