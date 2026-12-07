@@ -12,6 +12,10 @@ on:
         default: ci
         type: choice
         options: [ci, full]
+      report_only:
+        description: "Run only these studies of the report (space-separated names; empty: every study)"
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -98,10 +102,14 @@ jobs:
       - name: Verification report
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         working-directory: workflows
+        env:
+          REPORT_ONLY: ${{ inputs.report_only }}
         run: |
+          only=""
+          for s in $REPORT_ONLY; do only="$only --only $s"; done
           python -m gemina_workflows.report verification/suite.yaml -o ../docs/verification/generated \
             --work "$RUNNER_TEMP/verification-runs" --level "${{ inputs.report_level || 'ci' }}" \
-            --jobs 4 --gemina-run ../build/gemina-run
+            --jobs 4 --gemina-run ../build/gemina-run $only
           cat ../docs/verification/generated/index.md >> "$GITHUB_STEP_SUMMARY"
           # The generated pages as a base64 tar.gz, to refresh the committed snapshot from the log.
           tar -C ../docs/verification -czf - generated | base64 -w 0 > "$RUNNER_TEMP/report.b64"

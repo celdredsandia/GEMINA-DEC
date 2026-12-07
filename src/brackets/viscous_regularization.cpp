@@ -65,6 +65,8 @@ struct ViscousRegularization::Ops {
 
     // Frozen by prepare().
     std::vector<Real> u, T, k, Lmom;   // per cell (u: n per cell)
+    std::vector<Real> lam, divu, curl2; // per cell: |u| + c, div u, |curl u|^2
+    std::unique_ptr<declib::Form> fac[3]; // limiter factors of the mass, momentum and entropy channels (faces)
     std::vector<Real> ftmp;            // per face scratch
     std::unique_ptr<declib::Form> dmu, Tface, Tgeo, Wmass, Went, Wmom, gsu; // faces (Tface: mean T, Tgeo: geometric mean), cells x n^2
 
@@ -84,6 +86,31 @@ struct ViscousRegularization::Ops {
         avg->apply(*c2, face);
         VecPointwiseDivide(face.global_vec(), face.global_vec(), avg_den->global_vec());
     }
+    /// Face means of the cell values value(c).
+    template <class Fn>
+    void face_mean_of(Fn value, declib::Form& out) const
+    {
+        {
+            Write a(*c2);
+            for (PetscInt c = 0; c < cells; ++c) a.a[c] = value(c);
+        }
+        declib::Form tmp = c2->copy();
+        mean(tmp, out);
+    }
+    /// The larger of the two cell values value(c) on every face: mean + sqrt(mean(v^2) - mean(v)^2).
+    template <class Fn>
+    void face_max_of(Fn value, declib::Form& out) const
+    {
+        face_mean_of(value, out);
+        declib::Form sq = F->zeros();
+        face_mean_of([&](PetscInt c) { const Real v = value(c); return v * v; }, sq);
+        Write o(out);
+        Read q(sq);
+        for (PetscInt f = 0; f < faces; ++f) {
+            const Real m1 = PetscRealPart(o.a[f]);
+            o.a[f] = m1 + std::sqrt(std::max<Real>(0, PetscRealPart(q.a[f]) - m1 * m1));
+        }
+    }
     /// The transpose of mean().
     void mean_transpose(const declib::Form& face, declib::Form& cell) const
     {
@@ -98,7 +125,9 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
 {
     block.expect_keys({"type", "coefficient", "mass", "momentum", "entropy", "stress"});
     const Config c = block.child_or_empty("coefficient");
-    if (!c.is_null()) c.expect_keys({"type", "c_max", "c_E", "residual", "value", "limiter", "limiter_variable"});
+    if (!c.is_null())
+        c.expect_keys({"type", "c_max", "c_E", "residual", "value", "face", "limiter", "limiter_variable", "switch_scale",
+                       "compression_threshold"});
     const auto type = c.get<std::string>("type", "wavespeed");
     if (type == "wavespeed") coefficient_ = Coefficient::Wavespeed;
     else if (type == "entropy-viscosity") coefficient_ = Coefficient::EntropyViscosity;
@@ -114,8 +143,23 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     }
     if (coefficient_ == Coefficient::EntropyViscosity) {
         c_E_ = positive_or_zero(c, "c_E", 8.0);
-        const auto residual = c.get<std::string>("residual", "energy");
-        if (residual != "energy") throw ConfigError(c.child("residual").path(), "unknown residual '" + residual + "' (known: energy)");
+        // One residual, or a list whose largest normalized residual sets nu.
+        std::vector<std::pair<std::string, std::string>> names; // (name, key path)
+        if (c.has("residual") && c.child("residual").is_sequence()) {
+            const Config list = c.child("residual");
+            if (list.size() == 0) throw ConfigError(list.path(), "needs at least one residual");
+            for (std::size_t i = 0; i < list.size(); ++i) names.emplace_back(list.at(i).as<std::string>(), list.at(i).path());
+        } else {
+            names.emplace_back(c.get<std::string>("residual", "energy"), c.path() + ".residual");
+        }
+        for (const auto& [residual, where] : names) {
+            if (residual == "energy") residuals_.push_back(Residual::Energy);
+            else if (residual == "specific-entropy") residuals_.push_back(Residual::SpecificEntropy);
+            else if (residual == "entropy-function") residuals_.push_back(Residual::EntropyFunction);
+            else
+                throw ConfigError(where, "unknown residual '" + residual +
+                                             "' (known: energy, specific-entropy, entropy-function)");
+        }
     }
     const auto stress = block.get<std::string>("stress", "velocity-jump");
     if (stress == "velocity-jump") stress_ = Stress::VelocityJump;
@@ -123,21 +167,37 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     else
         throw ConfigError(block.child("stress").path(),
                           "unknown stress '" + stress + "' (known: velocity-jump, symmetric-gradient)");
+    const auto face = c.get<std::string>("face", "mean");
+    if (face == "mean") face_max_ = false;
+    else if (face == "max") face_max_ = true;
+    else throw ConfigError(c.child("face").path(), "unknown face value '" + face + "' (known: mean, max)");
     const auto limiter = c.get<std::string>("limiter", "none");
     if (limiter == "none") limiter_ = Limiter::None;
     else if (limiter == "minbee") limiter_ = Limiter::Minbee;
-    else throw ConfigError(c.child("limiter").path(), "unknown limiter '" + limiter + "' (known: none, minbee)");
-    if (limiter_ != Limiter::None) {
-        const auto variable = c.get<std::string>("limiter_variable", "energy");
-        if (variable == "energy") limiter_density_ = false;
-        else if (variable == "density") limiter_density_ = true;
+    else if (limiter == "van-leer") limiter_ = Limiter::VanLeer;
+    else if (limiter == "van-albada") limiter_ = Limiter::VanAlbada;
+    else if (limiter == "jameson") limiter_ = Limiter::Jameson;
+    else if (limiter == "compression") limiter_ = Limiter::Compression;
+    else
+        throw ConfigError(c.child("limiter").path(),
+                          "unknown limiter '" + limiter +
+                              "' (known: none, minbee, van-leer, van-albada, jameson, compression)");
+    if (limiter_ == Limiter::Jameson) switch_scale_ = positive_or_zero(c, "switch_scale", 4.0);
+    if (limiter_ == Limiter::Compression) compression_threshold_ = positive_or_zero(c, "compression_threshold", 0.01);
+    if (limiter_ != Limiter::None && limiter_ != Limiter::Compression) {
+        const bool jameson = limiter_ == Limiter::Jameson;
+        const auto variable = c.get<std::string>("limiter_variable", jameson ? "pressure" : "energy");
+        if (variable == "energy") indicator_ = Indicator::Energy;
+        else if (variable == "density") indicator_ = Indicator::Density;
+        else if (variable == "pressure") indicator_ = Indicator::Pressure;
+        else if (variable == "channel") indicator_ = Indicator::Channel;
         else
             throw ConfigError(c.child("limiter_variable").path(),
-                              "unknown limiter variable '" + variable + "' (known: energy, density)");
-        if (stress_ == Stress::SymmetricGradient)
-            throw ConfigError(c.child("limiter").path(),
-                              "the limiter scales face viscosities and needs stress: velocity-jump");
+                              "unknown limiter variable '" + variable + "' (known: energy, density, pressure, channel)");
     }
+    if (stress_ == Stress::SymmetricGradient && (limiter_ != Limiter::None || face_max_))
+        throw ConfigError(c.child(limiter_ != Limiter::None ? "limiter" : "face").path(),
+                          "scales face viscosities and needs stress: velocity-jump");
     w_mass_ = positive_or_zero(block, "mass", 1.0);
     w_momentum_ = positive_or_zero(block, "momentum", 1.0);
     w_entropy_ = positive_or_zero(block, "entropy", 1.0);
@@ -271,75 +331,55 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
         Write t(*o.Tgeo);
         for (PetscInt f = 0; f < o.faces; ++f) t.a[f] = std::exp(PetscRealPart(t.a[f]));
     }
-    // grad^s u at the cell centers.
+    // grad^s u at the cell centers, and div u and |curl u|^2 for the compression switch.
     {
         Write g(*o.gm);
         for (PetscInt i = 0; i < N * n; ++i) g.a[i] = o.u[i];
     }
     o.grad->apply(*o.gm, *o.gsu);
+    o.divu.assign(static_cast<std::size_t>(N), 0);
+    o.curl2.assign(static_cast<std::size_t>(N), 0);
     {
         Write g(*o.gsu);
         for (PetscInt c = 0; c < N; ++c)
-            for (int a = 0; a < n; ++a)
+            for (int a = 0; a < n; ++a) {
+                o.divu[c] += PetscRealPart(g.a[c * n * n + a * n + a]);
                 for (int b = a + 1; b < n; ++b) {
-                    const PetscScalar s = 0.5 * (g.a[c * n * n + a * n + b] + g.a[c * n * n + b * n + a]);
-                    g.a[c * n * n + a * n + b] = g.a[c * n * n + b * n + a] = s;
+                    const PetscScalar ab = g.a[c * n * n + a * n + b], ba = g.a[c * n * n + b * n + a];
+                    o.curl2[c] += PetscRealPart((ab - ba) * (ab - ba));
+                    g.a[c * n * n + a * n + b] = g.a[c * n * n + b * n + a] = 0.5 * (ab + ba);
                 }
+            }
     }
 
     // The base viscosity per cell.
-    Real lmax = 0;
+    o.lam.assign(static_cast<std::size_t>(N), 0);
     for (PetscInt c = 0; c < N; ++c) {
         Real u2 = 0;
         for (int a = 0; a < n; ++a) u2 += o.u[c * n + a] * o.u[c * n + a];
-        const Real lam = std::sqrt(u2) + std::sqrt(std::max<Real>(0, th.sound_speed2[c]));
-        nu_[c] = coefficient_ == Coefficient::Constant ? value_ : c_max_ * o.h * lam;
-        lmax = std::max(lmax, lam);
+        o.lam[c] = std::sqrt(u2) + std::sqrt(std::max<Real>(0, th.sound_speed2[c]));
+        nu_[c] = coefficient_ == Coefficient::Constant ? value_ : c_max_ * o.h * o.lam[c];
     }
-    if (coefficient_ == Coefficient::EntropyViscosity) {
-        // Residual of total energy conservation: dE/dt + div((E + p) u), per unit volume.
-        {
-            Write a(*o.c2);
-            for (PetscInt c = 0; c < N; ++c) a.a[c] = (th.energy[c] + th.pressure[c]) * o.volume;
-        }
-        o.ip->apply(*o.gm, *o.c2, *o.f1);
-        VecPointwiseMult(o.f1->global_vec(), o.f1->global_vec(), o.mask->global_vec());
-        o.d->apply(*o.f1, *o.c1);
-        Real loc[2] = {0, 0};
-        for (PetscInt c = 0; c < N; ++c) loc[0] += th.energy[c];
-        PetscInt total = 0;
-        MPI_Allreduce(&N, &total, 1, MPIU_INT, MPI_SUM, ctx_->comm());
-        MPI_Allreduce(MPI_IN_PLACE, loc, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
-        const Real mean = loc[0] / static_cast<Real>(total);
-        Real dev = 0;
-        for (PetscInt c = 0; c < N; ++c) dev = std::max(dev, std::abs(th.energy[c] - mean));
-        MPI_Allreduce(MPI_IN_PLACE, &dev, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
-        const Real scale = dev > 0 ? dev : 1;
-        Read pm(poisson[im_]), pr(poisson[irho_]), ps(poisson[is_]), gr(dH[irho_]), sr(o.sign_rho), div(*o.c1);
-        for (PetscInt c = 0; c < N; ++c) {
-            Real dE = PetscRealPart(sr.a[c] * gr.a[c] * pr.a[c]) + o.T[c] * PetscRealPart(ps.a[c]);
-            for (int a = 0; a < n; ++a) dE += o.u[c * n + a] * PetscRealPart(pm.a[c * n + a]);
-            const Real R = std::abs(dE + PetscRealPart(div.a[c])) / o.volume;
-            nu_[c] = std::min(nu_[c], c_E_ * o.h * o.h * R / scale);
-        }
-    }
+    if (coefficient_ == Coefficient::EntropyViscosity) residual_viscosity(x, poisson, dH, th);
     max_nu_ = 0;
     for (PetscInt c = 0; c < N; ++c) max_nu_ = std::max(max_nu_, nu_[c]);
     MPI_Allreduce(MPI_IN_PLACE, &max_nu_, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
 
     // Channel weights.
     for (PetscInt c = 0; c < N; ++c) o.Lmom[c] = w_momentum_ * o.volume * nu_[c] * th.density[c] * o.T[c];
-    auto face_mean = [&](auto value, declib::Form& out) {
-        {
-            Write a(*o.c2);
-            for (PetscInt c = 0; c < N; ++c) a.a[c] = value(c);
-        }
-        declib::Form tmp = o.c2->copy();
-        o.mean(tmp, out);
-    };
+    auto face_mean = [&](auto value, declib::Form& out) { o.face_mean_of(value, out); };
     declib::Form nuf = o.F->zeros(), rhof = o.F->zeros(), c2f = o.F->zeros(), Cf = o.F->zeros();
-    face_mean([&](PetscInt c) { return nu_[c]; }, nuf);
-    if (limiter_ != Limiter::None) limit(th, nuf);
+    // The face viscosity: the mean of nu over the two cells, or the larger value (Rusanov).
+    if (face_max_) o.face_max_of([&](PetscInt c) { return nu_[c]; }, nuf);
+    else face_mean([&](PetscInt c) { return nu_[c]; }, nuf);
+    // Per-channel face viscosities, scaled by the limiter factors.
+    declib::Form nuf_mass = nuf.copy(), nuf_mom = nuf.copy(), nuf_ent = nuf.copy();
+    if (limiter_ != Limiter::None) {
+        limit(th);
+        VecPointwiseMult(nuf_mass.global_vec(), nuf.global_vec(), o.fac[0]->global_vec());
+        VecPointwiseMult(nuf_mom.global_vec(), nuf.global_vec(), o.fac[1]->global_vec());
+        VecPointwiseMult(nuf_ent.global_vec(), nuf.global_vec(), o.fac[2]->global_vec());
+    }
     face_mean([&](PetscInt c) { return th.density[c]; }, rhof);
     face_mean([&](PetscInt c) { return th.sound_speed2[c]; }, c2f);
     face_mean([&](PetscInt c) { return th.heat_capacity[c]; }, Cf);
@@ -364,15 +404,16 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
     }
     o.d->apply_transpose(*o.c2, jrho);
     {
-        Read m(*o.mask), w(*o.wface), nf(nuf), rf(rhof), cf(c2f), hc(Cf), Tf(*o.Tface), x(X), jr(jrho);
+        Read m(*o.mask), w(*o.wface), nm(nuf_mass), nv(nuf_mom), ne(nuf_ent), rf(rhof), cf(c2f), hc(Cf), Tf(*o.Tface),
+            x(X), jr(jrho);
         Write wm(*o.Wmass), we(*o.Went), wv(*o.Wmom);
         for (PetscInt f = 0; f < o.faces; ++f) {
-            const PetscScalar base = m.a[f] * w.a[f] * nf.a[f];
-            wv.a[f] = w_momentum_ * base * rf.a[f] * Tf.a[f];
+            const PetscScalar base = m.a[f] * w.a[f];
+            wv.a[f] = w_momentum_ * base * nv.a[f] * rf.a[f] * Tf.a[f];
             const Real cap = PetscRealPart(rf.a[f] * Tf.a[f] / cf.a[f]);
             const Real xf = PetscRealPart(x.a[f]), ratio = -PetscRealPart(jr.a[f]) * xf / (xf * xf + 1e-300);
-            wm.a[f] = w_mass_ * base * std::clamp<Real>(ratio, 0, cap);
-            we.a[f] = w_entropy_ * base * hc.a[f];
+            wm.a[f] = w_mass_ * base * nm.a[f] * std::clamp<Real>(ratio, 0, cap);
+            we.a[f] = w_entropy_ * base * ne.a[f] * hc.a[f];
         }
     }
 }
@@ -553,67 +594,252 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
     for (PetscInt i = 0; i < N * n; ++i) xm.a[i] += dm[i];
 }
 
-void ViscousRegularization::limit(const CellThermodynamics& th, declib::Form& nuf) const
+void ViscousRegularization::residual_viscosity(const State& x, const State& poisson, const Gradient& dH,
+                                               const CellThermodynamics& th) const
 {
-    // Minbee: on a face e normal to axis b with jump j_e of the indicator q, and j_-, j_+ the
-    // jumps on the faces before and after it along b,
-    //     phi = min(clamp(j_- / j_e, 0, 1), clamp(j_+ / j_e, 0, 1)),
-    // and the face viscosity is scaled by 1 - phi: smooth monotone data (phi = 1) is not
-    // diffused, while extrema, steps and faces next to a boundary keep the full viscosity.
-    // The neighbouring jumps come from the face means: with S = mean^T(J_b) (the mean of the
-    // two jumps of every cell along b), 4 mean(S) - 2 j_e = j_- + j_+ and 2 [S] = +-(j_+ - j_-).
-    // phi is symmetric in j_-, j_+ and unchanged when every jump changes sign, so the face
-    // orientations do not matter.
+    // nu = min(c_max h lambda, c_E h^2 R / n): R a residual per unit volume that vanishes, up to
+    // truncation error, where the flow is smooth, and n = max |q - mean q| of the quantity q whose
+    // residual it is. Time derivatives come from the Poisson part of the tendency, fluxes from the
+    // centered interior product.
     auto& o = *ops_;
+    const int n = o.n;
     const PetscInt N = o.cells;
-    phi_.assign(static_cast<std::size_t>(o.faces), 0);
-    Real qmax = 0;
-    {
-        Write q(*o.c2);
+    // c1 = div_h(value u) |cell|.
+    auto flux_divergence = [&](auto value) {
+        {
+            Write a(*o.c2);
+            for (PetscInt c = 0; c < N; ++c) a.a[c] = value(c) * o.volume;
+        }
+        o.ip->apply(*o.gm, *o.c2, *o.f1);
+        VecPointwiseMult(o.f1->global_vec(), o.f1->global_vec(), o.mask->global_vec());
+        o.d->apply(*o.f1, *o.c1);
+        Read d(*o.c1);
+        std::vector<Real> out(static_cast<std::size_t>(N));
+        for (PetscInt c = 0; c < N; ++c) out[c] = PetscRealPart(d.a[c]);
+        return out;
+    };
+    Read xr(x[irho_]), xs(x[is_]), pr(poisson[irho_]), ps(poisson[is_]);
+    std::vector<Real> sigma(static_cast<std::size_t>(N));
+    for (PetscInt c = 0; c < N; ++c) sigma[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
+    // The residual R / n of one quantity, per cell.
+    auto normalized = [&](Residual residual) {
+        std::vector<Real> R(static_cast<std::size_t>(N)), q(static_cast<std::size_t>(N));
+        if (residual == Residual::Energy) {
+            // Total energy: dE/dt + div((E + p) u).
+            const auto div = flux_divergence([&](PetscInt c) { return th.energy[c] + th.pressure[c]; });
+            Read pm(poisson[im_]), gr(dH[irho_]), sr(o.sign_rho);
+            for (PetscInt c = 0; c < N; ++c) {
+                Real dE = PetscRealPart(sr.a[c] * gr.a[c] * pr.a[c]) + o.T[c] * PetscRealPart(ps.a[c]);
+                for (int a = 0; a < n; ++a) dE += o.u[c * n + a] * PetscRealPart(pm.a[c * n + a]);
+                R[c] = std::abs(dE + div[c]) / o.volume;
+                q[c] = th.energy[c];
+            }
+        } else if (residual == Residual::SpecificEntropy) {
+            // Specific entropy sigma = s / rho: d sigma/dt + u . grad sigma, with
+            // u . grad sigma = div(sigma u) - sigma div u.
+            const auto dsu = flux_divergence([&](PetscInt c) { return sigma[c]; });
+            const auto du = flux_divergence([](PetscInt) { return 1.0; });
+            for (PetscInt c = 0; c < N; ++c) {
+                const Real r = PetscRealPart(xr.a[c]);
+                const Real dsig = (PetscRealPart(ps.a[c]) - sigma[c] * PetscRealPart(pr.a[c])) / r;
+                R[c] = std::abs(dsig + (dsu[c] - sigma[c] * du[c]) / o.volume);
+                q[c] = sigma[c];
+            }
+        } else {
+            // eta = rho (sigma - sigma_0)^2, sigma_0 the mean specific entropy: d eta/dt + div(eta u).
+            Real loc[2] = {0, 0};
+            for (PetscInt c = 0; c < N; ++c) {
+                loc[0] += PetscRealPart(xs.a[c]);
+                loc[1] += PetscRealPart(xr.a[c]);
+            }
+            MPI_Allreduce(MPI_IN_PLACE, loc, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
+            const Real s0 = loc[0] / loc[1];
+            for (PetscInt c = 0; c < N; ++c) q[c] = th.density[c] * (sigma[c] - s0) * (sigma[c] - s0);
+            const auto div = flux_divergence([&](PetscInt c) { return q[c]; });
+            for (PetscInt c = 0; c < N; ++c) {
+                const Real deta = 2 * (sigma[c] - s0) * PetscRealPart(ps.a[c]) +
+                                  (s0 * s0 - sigma[c] * sigma[c]) * PetscRealPart(pr.a[c]);
+                R[c] = std::abs(deta + div[c]) / o.volume;
+            }
+        }
+        Real loc = 0;
+        for (PetscInt c = 0; c < N; ++c) loc += q[c];
+        PetscInt total = 0;
+        MPI_Allreduce(&N, &total, 1, MPIU_INT, MPI_SUM, ctx_->comm());
+        MPI_Allreduce(MPI_IN_PLACE, &loc, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
+        const Real mean = loc / static_cast<Real>(total);
+        Real dev = 0;
+        for (PetscInt c = 0; c < N; ++c) dev = std::max(dev, std::abs(q[c] - mean));
+        MPI_Allreduce(MPI_IN_PLACE, &dev, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
+        const Real scale = dev > 0 ? dev : 1;
+        for (PetscInt c = 0; c < N; ++c) R[c] /= scale;
+        return R;
+    };
+    std::vector<Real> R(static_cast<std::size_t>(N), 0);
+    for (const Residual r : residuals_) {
+        const auto Rk = normalized(r);
+        for (PetscInt c = 0; c < N; ++c) R[c] = std::max(R[c], Rk[c]);
+    }
+    for (PetscInt c = 0; c < N; ++c) nu_[c] = std::min(nu_[c], c_E_ * o.h * o.h * R[c]);
+}
+
+void ViscousRegularization::limit(const CellThermodynamics& th) const
+{
+    // Factors in [0, 1] per face and channel that scale the face viscosity.
+    //
+    // Ratio limiters (minbee, van Leer, van Albada): on a face e normal to axis b with jump j of the
+    // indicator q, and j_-, j_+ the jumps on the faces before and after it along b, the factor is
+    // 1 - min(L(j_- / j), L(j_+ / j)) with L the limiter clipped to [0, 1]. The neighbouring jumps
+    // come from the face means: with S = mean^T(J_b) (the mean of the two jumps of every cell along
+    // b), 4 mean(S) - 2 j = j_- + j_+ and 2 [S] = +-(j_+ - j_-). The factor is symmetric in j_-, j_+
+    // and unchanged when every jump changes sign, so the face orientations do not matter.
+    //
+    // Jameson's switch: psi = |q_- - 2 q + q_+| / (q_- + 2 q + q_+) per cell and axis, from the mean
+    // of the face means along b (one-sided next to a boundary); the factor on a face is
+    // min(1, switch_scale max(psi_1, psi_2)).
+    //
+    // Compression switch: psi = (div u)^2 / ((div u)^2 + |curl u|^2 + (t lambda / h)^2) where
+    // div u < 0 and 0 elsewhere (t = compression_threshold); the factor is max(psi_1, psi_2).
+    auto& o = *ops_;
+    const int n = o.n;
+    const PetscInt N = o.cells;
+    for (auto& f : o.fac) {
+        if (!f) f = std::make_unique<declib::Form>(o.F->zeros());
+        f->fill(1);
+    }
+    if (limiter_ == Limiter::Compression) {
+        std::vector<Real> psi(static_cast<std::size_t>(N), 0);
         for (PetscInt c = 0; c < N; ++c) {
-            q.a[c] = limiter_density_ ? th.density[c] : th.energy[c];
-            qmax = std::max(qmax, std::abs(PetscRealPart(q.a[c])));
+            const Real d = o.divu[c], eps = compression_threshold_ * o.lam[c] / o.h;
+            if (d < 0) psi[c] = d * d / (d * d + o.curl2[c] + eps * eps + 1e-300);
+        }
+        o.face_max_of([&](PetscInt c) { return psi[c]; }, *o.fac[0]);
+        o.fac[1] = std::make_unique<declib::Form>(o.fac[0]->copy());
+        o.fac[2] = std::make_unique<declib::Form>(o.fac[0]->copy());
+    } else {
+        const auto field = [&](Indicator ind) -> std::vector<Real> {
+            switch (ind) {
+            case Indicator::Density: return th.density;
+            case Indicator::Pressure: return th.pressure;
+            default: return th.energy;
+            }
+        };
+        std::vector<std::vector<Real>> mass, mom, ent;
+        if (indicator_ == Indicator::Channel) {
+            mass.push_back(th.density);
+            ent.push_back(o.T);
+            if (limiter_ == Limiter::Jameson) {
+                mom.push_back(th.pressure);
+            } else {
+                for (int a = 0; a < n; ++a) {
+                    std::vector<Real> ua(static_cast<std::size_t>(N));
+                    for (PetscInt c = 0; c < N; ++c) ua[c] = o.u[c * n + a];
+                    mom.push_back(std::move(ua));
+                }
+            }
+            indicator_factor(mass, *o.fac[0]);
+            indicator_factor(mom, *o.fac[1]);
+            indicator_factor(ent, *o.fac[2]);
+        } else {
+            mass.push_back(field(indicator_));
+            indicator_factor(mass, *o.fac[0]);
+            o.fac[1] = std::make_unique<declib::Form>(o.fac[0]->copy());
+            o.fac[2] = std::make_unique<declib::Form>(o.fac[0]->copy());
         }
     }
-    MPI_Allreduce(MPI_IN_PLACE, &qmax, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
-    const Real tiny = 1e-12 * (qmax > 0 ? qmax : 1);
-    declib::Form J = o.F->zeros(), Jb = o.F->zeros(), A = o.F->zeros(), B = o.F->zeros();
-    declib::Form S = o.C->zeros();
-    {
-        declib::Form q = o.c2->copy();
-        o.d->apply_transpose(q, J);
-    }
-    VecPointwiseMult(J.global_vec(), J.global_vec(), o.mask->global_vec());
-    const auto clamp01 = [](Real r) { return std::clamp<Real>(r, 0, 1); };
-    for (const auto& axis : o.axis) {
-        VecPointwiseMult(Jb.global_vec(), J.global_vec(), axis->global_vec());
-        o.mean_transpose(Jb, S);
-        o.mean(S, A);
-        o.d->apply_transpose(S, B);
-        Read ax(*axis), m(*o.mask), j(J), a(A), bb(B);
-        for (PetscInt f = 0; f < o.faces; ++f) {
-            if (PetscRealPart(ax.a[f]) == 0 || PetscRealPart(m.a[f]) == 0) continue;
-            const Real je = PetscRealPart(j.a[f]);
-            if (std::abs(je) <= tiny) continue;
-            const Real sum = 4 * PetscRealPart(a.a[f]) - 2 * je, diff = 2 * PetscRealPart(bb.a[f]);
-            const Real jm = 0.5 * (sum - diff), jp = 0.5 * (sum + diff);
-            phi_[f] = std::min(clamp01(jm / je), clamp01(jp / je));
-        }
-    }
+    phi_.assign(static_cast<std::size_t>(o.faces), 0);
     Real loc[2] = {0, 0};
     {
-        Write nf(nuf);
-        Read m(*o.mask);
+        Read m(*o.mask), f0(*o.fac[0]), f1(*o.fac[1]), f2(*o.fac[2]);
         for (PetscInt f = 0; f < o.faces; ++f) {
-            nf.a[f] *= 1 - phi_[f];
+            phi_[f] = 1 - PetscRealPart(f0.a[f]);
             if (PetscRealPart(m.a[f]) != 0) {
-                loc[0] += 1 - phi_[f];
+                loc[0] += PetscRealPart(f0.a[f] + f1.a[f] + f2.a[f]) / 3;
                 loc[1] += 1;
             }
         }
     }
     MPI_Allreduce(MPI_IN_PLACE, loc, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
     mean_factor_ = loc[1] > 0 ? loc[0] / loc[1] : 1;
+}
+
+void ViscousRegularization::indicator_factor(const std::vector<std::vector<Real>>& qs, declib::Form& out) const
+{
+    // The largest factor (the most viscosity) over the indicators qs, on every face (1 off the
+    // interior faces, where no diffusive flux passes).
+    auto& o = *ops_;
+    const PetscInt N = o.cells;
+    std::vector<Real> best(static_cast<std::size_t>(o.faces), 0);
+    declib::Form J = o.F->zeros(), Jb = o.F->zeros(), A = o.F->zeros(), B = o.F->zeros(), m1 = o.F->zeros();
+    declib::Form S = o.C->zeros(), cnt = o.C->zeros();
+    const auto limiter = [this](Real r) {
+        switch (limiter_) {
+        case Limiter::VanLeer: return r > 0 ? std::min<Real>(1, 2 * r / (1 + r)) : 0;
+        case Limiter::VanAlbada: return std::clamp<Real>((r * r + r) / (r * r + 1), 0, 1);
+        default: return std::clamp<Real>(r, 0, 1);
+        }
+    };
+    for (const auto& q : qs) {
+        Real qmax = 0;
+        for (PetscInt c = 0; c < N; ++c) qmax = std::max(qmax, std::abs(q[c]));
+        MPI_Allreduce(MPI_IN_PLACE, &qmax, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
+        const Real tiny = 1e-12 * (qmax > 0 ? qmax : 1);
+        if (limiter_ == Limiter::Jameson) {
+            o.face_mean_of([&](PetscInt c) { return q[c]; }, m1);
+            VecPointwiseMult(m1.global_vec(), m1.global_vec(), o.mask->global_vec());
+            for (const auto& axis : o.axis) {
+                VecPointwiseMult(Jb.global_vec(), m1.global_vec(), axis->global_vec());
+                o.mean_transpose(Jb, S); // sum of the interior face means along b, weighted 1/2
+                VecPointwiseMult(Jb.global_vec(), o.mask->global_vec(), axis->global_vec());
+                o.mean_transpose(Jb, cnt); // sum of the weights
+                std::vector<Real> psi(static_cast<std::size_t>(N), 1);
+                {
+                    Read sa(S), ca(cnt);
+                    for (PetscInt c = 0; c < N; ++c) {
+                        const Real w = PetscRealPart(ca.a[c]);
+                        if (w <= 0) continue;
+                        const Real avg = PetscRealPart(sa.a[c]) / w;
+                        psi[c] = std::abs(avg) > tiny ? std::min<Real>(1, std::abs(avg - q[c]) / std::abs(avg)) : 1;
+                    }
+                }
+                o.face_max_of([&](PetscInt c) { return psi[c]; }, A);
+                Read ax(*axis), m(*o.mask), a(A);
+                for (PetscInt f = 0; f < o.faces; ++f)
+                    if (PetscRealPart(ax.a[f]) != 0 && PetscRealPart(m.a[f]) != 0)
+                        best[f] = std::max(best[f], std::min<Real>(1, switch_scale_ * PetscRealPart(a.a[f])));
+            }
+            continue;
+        }
+        {
+            declib::Form qc = o.C->zeros();
+            {
+                Write a(qc);
+                for (PetscInt c = 0; c < N; ++c) a.a[c] = q[c];
+            }
+            o.d->apply_transpose(qc, J);
+        }
+        VecPointwiseMult(J.global_vec(), J.global_vec(), o.mask->global_vec());
+        for (const auto& axis : o.axis) {
+            VecPointwiseMult(Jb.global_vec(), J.global_vec(), axis->global_vec());
+            o.mean_transpose(Jb, S);
+            o.mean(S, A);
+            o.d->apply_transpose(S, B);
+            Read ax(*axis), m(*o.mask), j(J), a(A), bb(B);
+            for (PetscInt f = 0; f < o.faces; ++f) {
+                if (PetscRealPart(ax.a[f]) == 0 || PetscRealPart(m.a[f]) == 0) continue;
+                const Real je = PetscRealPart(j.a[f]);
+                Real phi = 0;
+                if (std::abs(je) > tiny) {
+                    const Real sum = 4 * PetscRealPart(a.a[f]) - 2 * je, diff = 2 * PetscRealPart(bb.a[f]);
+                    phi = std::min(limiter(0.5 * (sum - diff) / je), limiter(0.5 * (sum + diff) / je));
+                }
+                best[f] = std::max(best[f], 1 - phi);
+            }
+        }
+    }
+    Write w(out);
+    Read m(*o.mask);
+    for (PetscInt f = 0; f < o.faces; ++f) w.a[f] = PetscRealPart(m.a[f]) != 0 ? best[f] : 1;
 }
 
 void ViscousRegularization::statistics(const State&, StatsRow& row) const

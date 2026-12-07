@@ -18,6 +18,10 @@ def test_the_verification_suite_loads_and_every_sweep_expands():
     assert title and len(studies) >= 10
     for s in studies:
         for level in ("ci", "full"):
+            if report.skipped(s, level):
+                with pytest.raises(report.ReportError):
+                    report.effective_spec(s, level)
+                continue
             spec = report.effective_spec(s, level)
             _, runs = expand(spec, s.sweep.parent)
             assert runs, (s.name, level)
@@ -95,6 +99,41 @@ def test_a_report_with_a_stand_in_gemina_run(tmp_path, fake_gemina_run, template
                         "--strict", "--only", "conv"]) == 1
     index = (out / "index.md").read_text()
     assert "(mass.md)" in index and "(conv.md)" in index and "1 of 2 studies" in index
+
+
+def test_a_comparison_and_a_study_skipped_at_a_level(tmp_path, fake_gemina_run, template):
+    (tmp_path / "cmp.yaml").write_text(textwrap.dedent(f"""\
+        template: {template}
+        run_name_template: "{{variant}}__{{model.transport.reconstruction}}__nx-{{mesh.cells.0}}"
+        variants: {{a: {{}}, b: {{}}}}
+        parameters: {{model.transport.reconstruction: [upwind, centered]}}
+        tied_parameter_sets: [{{mesh.cells: [8, 8]}}, {{mesh.cells: [16, 16]}}]
+        """))
+    (tmp_path / "suite.yaml").write_text(textwrap.dedent("""\
+        sections:
+          - title: Tracer
+            studies:
+              - name: cmp
+                sweep: cmp.yaml
+                levels: {ci: skip}
+                analysis: {type: comparison, resolution: mesh.cells.0,
+                           tables: [{value: error_q, at: max}, {value: error_q, at: 8}]}
+        """))
+    out = tmp_path / "out"
+    suite = str(tmp_path / "suite.yaml")
+    # Skipped at the default level: nothing runs, and naming it is an error.
+    assert report.main([suite, "-o", str(out), "--gemina-run", fake_gemina_run]) == 0
+    assert not (out / "cmp.md").exists()
+    assert report.main([suite, "-o", str(out), "--gemina-run", fake_gemina_run, "--only", "cmp"]) == 2
+    assert report.main([suite, "-o", str(out), "--gemina-run", fake_gemina_run, "--level", "full"]) == 0
+    page = (out / "cmp.md").read_text()
+    assert "**`error_q` at the finest resolution**" in page and "**`error_q` at cells = 8**" in page
+    # The stand-in's error does not depend on the scheme: every row scores 1 and is best in each column.
+    assert page.count("| upwind | 1.00 | **3.906e-03** | **3.906e-03** |") == 1
+    assert page.count("| centered | 1.00 | **1.562e-02** | **1.562e-02** |") == 1
+    # A later report at the default level keeps the skipped study's page and index row.
+    assert report.main([suite, "-o", str(out), "--gemina-run", fake_gemina_run]) == 0
+    assert (out / "cmp.md").is_file() and "(cmp.md)" in (out / "index.md").read_text()
 
 
 def test_a_failed_run_fails_every_limit_of_a_table(tmp_path):

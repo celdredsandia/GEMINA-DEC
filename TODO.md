@@ -48,9 +48,18 @@
 - [ ] Compressible Euler with the minbee-limited `wavespeed` coefficient: the slow shock is worse than
       with the plain coefficient (L1 density error 0.85 against 0.32 at 400 cells, growing with
       resolution) and fails at 50 to 200 cells with WENO5; with centered transport the velocity order
-      of Toro test 1 drops to 0.32 from 200 to 400 cells. The limiter scales every channel by one
-      indicator (the total energy); per-channel indicators, or other limiters (van Leer, superbee),
-      are untried
+      of Toro test 1 drops to 0.32 from 200 to 400 cells
+- [ ] Compressible Euler entropy-viscosity residuals of the specific entropy and of rho (sigma - sigma_0)^2
+      see shocks only through their entropy jump (third order in the strength), so shocks are under-damped
+      (Sod at 400 cells: L1 u 5.5e-2 against 1.4e-2 with the energy residual); the residual lists
+      (`[energy, specific-entropy]`) take the larger and fix that on Sod (L1 rho 5.1e-3)
+- [ ] Compressible Euler with the compression switch: expansions get no viscosity, so rarefactions
+      ripple and the double rarefaction (Toro test 2) fails; a small floor in expansion is untried
+- [ ] Compressible Euler with Jameson's switch: the lowest L1 errors of the viscosity comparison, but
+      oscillations behind shocks (Sod at 100 cells: u overshoots by about 15%); a larger `switch_scale`
+      or a fourth-difference term as in JST
+- [ ] Compressible Euler: every low-dissipation coefficient or limiter raises the slow shock's error
+      (0.25 to 0.32 with plain `wavespeed`, 0.4 to 1.8 with limiters)
 - [ ] Compressible Euler with the `entropy-viscosity` coefficient: oscillations at contacts and behind
       shocks on the 1D Riemann problems (Sod at 200 and 400 cells), with undershoots of the specific
       entropy; the residual does not switch the viscosity on there
