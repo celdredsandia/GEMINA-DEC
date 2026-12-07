@@ -185,6 +185,55 @@ TEST_F(CompressibleEuler, MetricBracketIsSymmetricPositiveAndDegenerate)
             }
 }
 
+TEST_F(CompressibleEuler, MetricBracketConservesMomentum)
+{
+    // Every channel's momentum update is a difference of face fluxes (the mass channel carries
+    // mean(u) Y), so sum_i (M G)_m,i = 0 for every gradient G.
+    for (const char* cfg : {kSod, kBox2D})
+        for (bool walls : {false, true})
+            for (const auto& metric : metric_variants()) {
+                Config c = Config::load_string(cfg);
+                if (walls) {
+                    c.set("mesh.periodic", "false");
+                    c.set("mesh.boundaries", "{default: slip-wall}");
+                }
+                c.set("model.metric_brackets", metric);
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = random_state(sys, 8, cell_volume(c));
+                Gradient b = vars.make_gradient(), dH = vars.make_gradient();
+                randomize(b, 9);
+                sys.energy_gradient(x, dH);
+                State zero = vars.make_state(), mb = vars.make_state();
+                zero.fill(0);
+                mb.fill(0);
+                for (const auto& br : sys.metric_brackets()) {
+                    br->prepare(x, dH, zero);
+                    br->apply(x, dH, b, mb);
+                }
+                const int n = c.child("mesh").get<int>("dim");
+                const Vec v = mb[vars.index("m")].global_vec();
+                PetscInt lo, hi;
+                VecGetOwnershipRange(v, &lo, &hi);
+                const PetscScalar* a;
+                VecGetArrayRead(v, &a);
+                std::vector<Real> sum(static_cast<std::size_t>(n), 0), mag(static_cast<std::size_t>(n), 0);
+                for (PetscInt i = 0; i < hi - lo; ++i) {
+                    sum[static_cast<std::size_t>((lo + i) % n)] += PetscRealPart(a[i]);
+                    mag[static_cast<std::size_t>((lo + i) % n)] += std::abs(PetscRealPart(a[i]));
+                }
+                VecRestoreArrayRead(v, &a);
+                MPI_Allreduce(MPI_IN_PLACE, sum.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+                MPI_Allreduce(MPI_IN_PLACE, mag.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+                const std::string what = std::string(cfg == kSod ? "1D" : "2D") + (walls ? " walls " : " ") + metric;
+                for (int k = 0; k < n; ++k) {
+                    EXPECT_GT(mag[static_cast<std::size_t>(k)], 0) << what;
+                    EXPECT_LT(std::abs(sum[static_cast<std::size_t>(k)]), 1e-13 * mag[static_cast<std::size_t>(k)]) << what << " axis " << k;
+                }
+            }
+}
+
 TEST_F(CompressibleEuler, VelocityJumpStressDampsOddEvenModes)
 {
     // A uniform gas with an odd-even velocity u = +-0.1: the compact velocity-jump stress

@@ -69,6 +69,7 @@ struct ViscousRegularization::Ops {
     std::unique_ptr<declib::Form> fac[3]; // limiter factors of the mass, momentum and entropy channels (faces)
     std::vector<Real> ftmp;            // per face scratch
     std::unique_ptr<declib::Form> dmu, Tface, Tgeo, Wmass, Went, Wmom, gsu; // faces (Tface: mean T, Tgeo: geometric mean), cells x n^2
+    std::vector<std::unique_ptr<declib::Form>> ubar; // face means of u_a
 
     // Scratch.
     std::unique_ptr<declib::Form> c1, c2, f1, f2, gm, gm2, t1;
@@ -273,6 +274,7 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     o.sign_m = declib::TopologicalPairing::signs(*vars.space("m"));
     o.sign_rho = declib::TopologicalPairing::signs(*o.C);
     for (auto* f : {&o.dmu, &o.Tface, &o.Tgeo, &o.Wmass, &o.Went, &o.Wmom, &o.f1, &o.f2}) *f = std::make_unique<declib::Form>(o.F->zeros());
+    for (int a = 0; a < n; ++a) o.ubar.push_back(std::make_unique<declib::Form>(o.F->zeros()));
     for (auto* f : {&o.c1, &o.c2}) *f = std::make_unique<declib::Form>(o.C->zeros());
     for (auto* f : {&o.gm, &o.gm2}) *f = std::make_unique<declib::Form>(o.M->zeros());
     o.gsu = std::make_unique<declib::Form>(o.grad->range()->zeros());
@@ -383,20 +385,19 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
     face_mean([&](PetscInt c) { return th.density[c]; }, rhof);
     face_mean([&](PetscInt c) { return th.sound_speed2[c]; }, c2f);
     face_mean([&](PetscInt c) { return th.heat_capacity[c]; }, Cf);
-    // The mass channel's force for G = dS, X = [-|u|^2/(2T)] - [mu] / mean(T), and the density jump.
+    // Face means of the velocity, for the mass channel's momentum flux mean(u) Y.
+    for (int a = 0; a < n; ++a) {
+        face_mean([&](PetscInt c) { return o.u[c * n + a]; }, *o.ubar[a]);
+    }
+    // The mass channel's force for G = dS, X = -[mu] / mean(T), and the density jump.
     // The weight makes the mass flux W X equal to -kappa [rho] (Guermond-Popov), capped by the
     // weight rho T / c^2 that gives that flux for isentropic variations; it is zero where X and
     // [rho] have the same sign.
     declib::Form X = o.F->zeros(), jrho = o.F->zeros();
     {
-        {
-            Write a(*o.c2);
-            for (PetscInt c = 0; c < N; ++c) a.a[c] = -o.k[c];
-        }
-        o.d->apply_transpose(*o.c2, X);
         Write x(X);
         Read tf(*o.Tface), dmu(*o.dmu);
-        for (PetscInt f = 0; f < o.faces; ++f) x.a[f] -= dmu.a[f] / tf.a[f];
+        for (PetscInt f = 0; f < o.faces; ++f) x.a[f] = -dmu.a[f] / tf.a[f];
     }
     {
         Write a(*o.c2);
@@ -436,17 +437,23 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
     std::vector<Real> drho(static_cast<std::size_t>(N), 0), ds(static_cast<std::size_t>(N), 0),
         dm(static_cast<std::size_t>(N * n), 0);
 
-    // Mass channel.
+    // Mass channel: Phi = [a_rho] + mean(u) . [a_m] - mean(a_s) / mean(T) [mu].
     if (w_mass_ > 0) {
         {
             Write phi(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) {
-                Real ua = 0;
-                for (int a = 0; a < n; ++a) ua += o.u[c * n + a] * gm[c * n + a];
-                phi.a[c] = gr[c] + ua - o.k[c] * gs[c];
-            }
+            for (PetscInt c = 0; c < N; ++c) phi.a[c] = gr[c];
         }
-        o.d->apply_transpose(*o.c1, *o.f1); // [phi]
+        o.d->apply_transpose(*o.c1, *o.f1); // [a_rho]
+        for (int a = 0; a < n; ++a) {
+            {
+                Write g(*o.c1);
+                for (PetscInt c = 0; c < N; ++c) g.a[c] = gm[c * n + a];
+            }
+            o.d->apply_transpose(*o.c1, *o.f2); // [a_m,a]
+            Write y(*o.f1);
+            Read ub(*o.ubar[a]), j(*o.f2);
+            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] += ub.a[f] * j.a[f];
+        }
         // avg(a_s / T) = mean(a_s) / mean(T): a temperature-weighted mean of a_s / T, which keeps
         // the entropy carried by the mass flux bounded across temperature jumps.
         {
@@ -466,12 +473,18 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
         o.d->apply(*o.f1, *o.c1); // d Y
         {
             Read z(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) {
-                const Real zc = PetscRealPart(z.a[c]);
-                drho[c] += zc;
-                for (int a = 0; a < n; ++a) dm[c * n + a] += o.u[c * n + a] * zc;
-                ds[c] -= o.k[c] * zc;
+            for (PetscInt c = 0; c < N; ++c) drho[c] += PetscRealPart(z.a[c]);
+        }
+        // The momentum carried by the mass flux, mean(u) Y: a face flux, so momentum is conserved.
+        for (int a = 0; a < n; ++a) {
+            {
+                Write y(*o.f2);
+                Read ub(*o.ubar[a]), yy(*o.f1);
+                for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = ub.a[f] * yy.a[f];
             }
+            o.d->apply(*o.f2, *o.c1);
+            Read z(*o.c1);
+            for (PetscInt c = 0; c < N; ++c) dm[c * n + a] += PetscRealPart(z.a[c]);
         }
         {
             Write y(*o.f1);
