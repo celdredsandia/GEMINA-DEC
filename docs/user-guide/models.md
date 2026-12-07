@@ -334,6 +334,7 @@ model:
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
+                                               # optional limiter: minbee, limiter_variable: energy | density
       stress: velocity-jump                    # default; or symmetric-gradient
       mass: 1.0                                # channel multipliers (0 switches a channel off)
       momentum: 1.0
@@ -383,7 +384,32 @@ exactly. `coefficient.type`:
   (`energy`, the only one so far).
 - `constant`: $\nu = $ `value`.
 
-Statistics: `max_viscosity`; from the Hamiltonian `kinetic_energy`,
+`coefficient.limiter: minbee` (default `none`) reduces the dissipation where
+the solution is smooth, as in the `minbee` flux of DecLib's AdvDen. The
+viscosity on a face, the mean of $\nu$ over its two cells, is multiplied by
+$1 - \phi$ with
+
+$$\phi = \min\left(\mathrm{clamp}\left(\tfrac{j_-}{j}, 0, 1\right), \mathrm{clamp}\left(\tfrac{j_+}{j}, 0, 1\right)\right),$$
+
+$j$ the jump of an indicator $q$ across the face and $j_-$, $j_+$ its jumps
+across the faces before and after it along the same axis. The indicator is
+`limiter_variable`: `energy` (the total energy density, default, AdvDen's
+choice) or `density`. Smooth monotone data has $\phi \approx 1$ and keeps a
+viscosity of order $h$ times the wavespeed one; local extrema, discontinuities
+and faces next to a boundary keep the full viscosity. $\phi$ is frozen with
+$\nu$, so the bracket stays symmetric and dissipative. The limiter needs
+`stress: velocity-jump` (the `symmetric-gradient` stress is cell based).
+`configs/compressible-euler/riemann-sod-minbee.yaml` is Sod's problem with
+the limited `wavespeed` coefficient.
+
+```yaml
+metric_brackets:
+  - type: viscous-regularization
+    coefficient: {type: wavespeed, limiter: minbee, limiter_variable: energy}
+```
+
+Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
+of $1 - \phi$ over interior faces); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 

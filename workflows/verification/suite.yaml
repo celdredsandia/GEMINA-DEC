@@ -207,6 +207,36 @@ sections:
           values: [riemann:rho, riemann:u, riemann:p]
           min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
 
+      - name: euler-riemann-minbee
+        title: 1D Riemann problems with the minbee-limited wavespeed viscosity
+        sweep: euler-riemann-minbee.yaml
+        text: |
+          The problems of the first study with the `wavespeed` coefficient limited by `limiter: minbee`
+          (total-energy indicator), with centered and WENO5 transport (transmissive ends, cfl 0.3, 20 to 400
+          cells). Against the plain `wavespeed` coefficient with centered transport, the L1 density error at
+          400 cells falls by a factor of 2.3 on Sod, 2.2 on Toro test 1, 3.2 on Toro test 2, 1.6 on modified
+          Sod and 1.2 on Lax's tube. On Sod and Toro test 1 this matches the `entropy-viscosity` coefficient
+          (5.2e-3 and 5.9e-3 against 5.3e-3 and 5.9e-3) without its oscillations at the contact. With the
+          limiter the reconstruction matters again: WENO5 is 10 to 16% more accurate than centered transport
+          on Sod, Toro test 1, modified Sod and Lax at 400 cells. The profiles stay close to monotone, with
+          small overshoots in u and T behind the shock on coarse grids and wiggles in the velocity plateau of
+          Lax's tube. The slow shock is worse than with the plain coefficient (density error 0.85 against
+          0.32 at 400 cells, growing from 100 cells), and with WENO5 it fails at 50 to 200 cells. Toro test 5
+          is unchanged with centered transport. With centered transport the velocity order of Toro test 1
+          drops to 0.32 from 200 to 400 cells, below the expected 0.45 (its shock is 0.06 from the right
+          end at t = 0.25; the cause is not checked). The problems that fail with the other coefficients
+          fail here too.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+          min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
+
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

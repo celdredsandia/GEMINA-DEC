@@ -92,29 +92,33 @@ class EulerRunError(ValueError):
 # --------------------------------------------------------------------------- configs
 
 
-def _model(gamma: float, coefficient: str) -> dict:
+def _model(gamma: float, coefficient: str, limiter: str | None = None) -> dict:
+    coeff = {"type": coefficient} | ({"limiter": limiter} if limiter else {})
     return {
         "poisson_brackets": [{"type": "lie-poisson", "transport": {"reconstruction": "centered"}}],
-        "metric_brackets": [{"type": "viscous-regularization", "coefficient": {"type": coefficient}}],
+        "metric_brackets": [{"type": "viscous-regularization", "coefficient": coeff}],
         "hamiltonian": {"type": "compressible-euler", "gamma": float(gamma)},
         "entropy": {"type": "total-entropy"},
     }
 
 
 def riemann_config(name: str, cells: int = 400, coefficient: str = "entropy-viscosity",
-                   cfl: float = 0.3) -> dict:
-    """Run config for the 1D Riemann problem ``name`` from ``tools/riemann/problems.toml``."""
+                   cfl: float = 0.3, limiter: str | None = None) -> dict:
+    """Run config for the 1D Riemann problem ``name`` from ``tools/riemann/problems.toml``.
+
+    ``limiter`` (such as ``minbee``) sets ``coefficient.limiter`` of the viscous regularization.
+    """
     sol = riemann.load(name)
     a, b = sol.domain
     state = lambda s: {"rho": s.rho, "u": s.u, "p": s.p}  # noqa: E731
     return {
         "mesh": {"dim": 1, "cells": [int(cells)], "lengths": [b - a], "origin": [a], "periodic": False,
                  "boundaries": {"default": "transmissive"}, "grid_mapping": "twisted-on-primal"},
-        "model": _model(sol.gamma, coefficient),
+        "model": _model(sol.gamma, coefficient, limiter),
         "initial-conditions": {"name": "riemann",
                                "params": {"x0": sol.x0, "left": state(sol.left), "right": state(sol.right)}},
         "timestepping": {"method": "ssprk3", "cfl": float(cfl), "final_time": sol.t},
-        "output": {"directory": f"runs/riemann-{name}", "stats_every": 50},
+        "output": {"directory": f"runs/riemann-{name}" + (f"-{limiter}" if limiter else ""), "stats_every": 50},
     }
 
 
@@ -137,8 +141,13 @@ def lax_liu_config(number: int, cells: int = 64, coefficient: str = "entropy-vis
 
 
 def example_configs() -> dict[str, dict]:
-    """The generated example configs, by file stem: every 1D Riemann problem and Lax-Liu configuration."""
+    """The generated example configs, by file stem.
+
+    Every 1D Riemann problem and Lax-Liu configuration, and Sod's problem with the minbee-limited
+    wavespeed viscosity (``riemann-sod-minbee``).
+    """
     out = {f"riemann-{n}": riemann_config(n) for n in riemann.available()}
+    out["riemann-sod-minbee"] = riemann_config("sod", coefficient="wavespeed", limiter="minbee")
     out.update({f"lax-liu-{n}": lax_liu_config(n) for n in sorted(LAX_LIU)})
     return out
 
@@ -149,7 +158,9 @@ def write_configs(directory: str | os.PathLike) -> list[Path]:
     for stem, cfg in example_configs().items():
         path = Path(directory) / f"{stem}.yaml"
         dump_yaml(cfg, path)
-        if stem.startswith("riemann-"):
+        if stem == "riemann-sod-minbee":
+            what = riemann.load("sod").description + ", minbee-limited wavespeed viscosity"
+        elif stem.startswith("riemann-"):
             what = riemann.load(stem[len("riemann-"):]).description
         else:
             what = f"Lax-Liu configuration {stem.rsplit('-', 1)[1]} (2D Riemann problem)"

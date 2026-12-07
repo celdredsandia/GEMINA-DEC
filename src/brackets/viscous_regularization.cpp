@@ -60,6 +60,7 @@ struct ViscousRegularization::Ops {
     std::shared_ptr<const declib::InteriorProduct> ip; // centered interior product (energy flux)
     std::shared_ptr<const declib::VelocityGradient> grad;
     std::unique_ptr<declib::Form> ones_x, avg_den, mask, wface;
+    std::vector<std::unique_ptr<declib::Form>> axis; // 1 on the faces normal to axis b, 0 elsewhere
     Vec sign_m = nullptr, sign_rho = nullptr;
 
     // Frozen by prepare().
@@ -97,7 +98,7 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
 {
     block.expect_keys({"type", "coefficient", "mass", "momentum", "entropy", "stress"});
     const Config c = block.child_or_empty("coefficient");
-    if (!c.is_null()) c.expect_keys({"type", "c_max", "c_E", "residual", "value"});
+    if (!c.is_null()) c.expect_keys({"type", "c_max", "c_E", "residual", "value", "limiter", "limiter_variable"});
     const auto type = c.get<std::string>("type", "wavespeed");
     if (type == "wavespeed") coefficient_ = Coefficient::Wavespeed;
     else if (type == "entropy-viscosity") coefficient_ = Coefficient::EntropyViscosity;
@@ -122,6 +123,21 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     else
         throw ConfigError(block.child("stress").path(),
                           "unknown stress '" + stress + "' (known: velocity-jump, symmetric-gradient)");
+    const auto limiter = c.get<std::string>("limiter", "none");
+    if (limiter == "none") limiter_ = Limiter::None;
+    else if (limiter == "minbee") limiter_ = Limiter::Minbee;
+    else throw ConfigError(c.child("limiter").path(), "unknown limiter '" + limiter + "' (known: none, minbee)");
+    if (limiter_ != Limiter::None) {
+        const auto variable = c.get<std::string>("limiter_variable", "energy");
+        if (variable == "energy") limiter_density_ = false;
+        else if (variable == "density") limiter_density_ = true;
+        else
+            throw ConfigError(c.child("limiter_variable").path(),
+                              "unknown limiter variable '" + variable + "' (known: energy, density)");
+        if (stress_ == Stress::SymmetricGradient)
+            throw ConfigError(c.child("limiter").path(),
+                              "the limiter scales face viscosities and needs stress: velocity-jump");
+    }
     w_mass_ = positive_or_zero(block, "mass", 1.0);
     w_momentum_ = positive_or_zero(block, "momentum", 1.0);
     w_entropy_ = positive_or_zero(block, "entropy", 1.0);
@@ -188,6 +204,11 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         Read er(e);
         Write w(*o.wface);
         for (PetscInt f = 0; f < o.faces; ++f) w.a[f] += std::abs(PetscRealPart(er.a[f])) / ctx_->spacing(b);
+        if (limiter_ != Limiter::None) {
+            o.axis.push_back(std::make_unique<declib::Form>(o.F->zeros()));
+            Write ax(*o.axis.back());
+            for (PetscInt f = 0; f < o.faces; ++f) ax.a[f] = std::abs(PetscRealPart(er.a[f])) > 0 ? 1 : 0;
+        }
     }
     o.sign_m = declib::TopologicalPairing::signs(*vars.space("m"));
     o.sign_rho = declib::TopologicalPairing::signs(*o.C);
@@ -318,6 +339,7 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
     };
     declib::Form nuf = o.F->zeros(), rhof = o.F->zeros(), c2f = o.F->zeros(), Cf = o.F->zeros();
     face_mean([&](PetscInt c) { return nu_[c]; }, nuf);
+    if (limiter_ != Limiter::None) limit(th, nuf);
     face_mean([&](PetscInt c) { return th.density[c]; }, rhof);
     face_mean([&](PetscInt c) { return th.sound_speed2[c]; }, c2f);
     face_mean([&](PetscInt c) { return th.heat_capacity[c]; }, Cf);
@@ -531,6 +553,73 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
     for (PetscInt i = 0; i < N * n; ++i) xm.a[i] += dm[i];
 }
 
-void ViscousRegularization::statistics(const State&, StatsRow& row) const { row.add("max_viscosity", max_nu_); }
+void ViscousRegularization::limit(const CellThermodynamics& th, declib::Form& nuf) const
+{
+    // Minbee: on a face e normal to axis b with jump j_e of the indicator q, and j_-, j_+ the
+    // jumps on the faces before and after it along b,
+    //     phi = min(clamp(j_- / j_e, 0, 1), clamp(j_+ / j_e, 0, 1)),
+    // and the face viscosity is scaled by 1 - phi: smooth monotone data (phi = 1) is not
+    // diffused, while extrema, steps and faces next to a boundary keep the full viscosity.
+    // The neighbouring jumps come from the face means: with S = mean^T(J_b) (the mean of the
+    // two jumps of every cell along b), 4 mean(S) - 2 j_e = j_- + j_+ and 2 [S] = +-(j_+ - j_-).
+    // phi is symmetric in j_-, j_+ and unchanged when every jump changes sign, so the face
+    // orientations do not matter.
+    auto& o = *ops_;
+    const PetscInt N = o.cells;
+    phi_.assign(static_cast<std::size_t>(o.faces), 0);
+    Real qmax = 0;
+    {
+        Write q(*o.c2);
+        for (PetscInt c = 0; c < N; ++c) {
+            q.a[c] = limiter_density_ ? th.density[c] : th.energy[c];
+            qmax = std::max(qmax, std::abs(PetscRealPart(q.a[c])));
+        }
+    }
+    MPI_Allreduce(MPI_IN_PLACE, &qmax, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
+    const Real tiny = 1e-12 * (qmax > 0 ? qmax : 1);
+    declib::Form J = o.F->zeros(), Jb = o.F->zeros(), A = o.F->zeros(), B = o.F->zeros();
+    declib::Form S = o.C->zeros();
+    {
+        declib::Form q = o.c2->copy();
+        o.d->apply_transpose(q, J);
+    }
+    VecPointwiseMult(J.global_vec(), J.global_vec(), o.mask->global_vec());
+    const auto clamp01 = [](Real r) { return std::clamp<Real>(r, 0, 1); };
+    for (const auto& axis : o.axis) {
+        VecPointwiseMult(Jb.global_vec(), J.global_vec(), axis->global_vec());
+        o.mean_transpose(Jb, S);
+        o.mean(S, A);
+        o.d->apply_transpose(S, B);
+        Read ax(*axis), m(*o.mask), j(J), a(A), bb(B);
+        for (PetscInt f = 0; f < o.faces; ++f) {
+            if (PetscRealPart(ax.a[f]) == 0 || PetscRealPart(m.a[f]) == 0) continue;
+            const Real je = PetscRealPart(j.a[f]);
+            if (std::abs(je) <= tiny) continue;
+            const Real sum = 4 * PetscRealPart(a.a[f]) - 2 * je, diff = 2 * PetscRealPart(bb.a[f]);
+            const Real jm = 0.5 * (sum - diff), jp = 0.5 * (sum + diff);
+            phi_[f] = std::min(clamp01(jm / je), clamp01(jp / je));
+        }
+    }
+    Real loc[2] = {0, 0};
+    {
+        Write nf(nuf);
+        Read m(*o.mask);
+        for (PetscInt f = 0; f < o.faces; ++f) {
+            nf.a[f] *= 1 - phi_[f];
+            if (PetscRealPart(m.a[f]) != 0) {
+                loc[0] += 1 - phi_[f];
+                loc[1] += 1;
+            }
+        }
+    }
+    MPI_Allreduce(MPI_IN_PLACE, loc, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
+    mean_factor_ = loc[1] > 0 ? loc[0] / loc[1] : 1;
+}
+
+void ViscousRegularization::statistics(const State&, StatsRow& row) const
+{
+    row.add("max_viscosity", max_nu_);
+    if (limiter_ != Limiter::None) row.add("mean_limiter_factor", mean_factor_);
+}
 
 } // namespace gemina

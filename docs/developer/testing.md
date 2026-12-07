@@ -10,6 +10,7 @@
 | `gemina-run-double-vortex-ec-npN`, `check-double-vortex-ec-npN` | the double vortex with the energy-conserving integrator: energy, `mass_h` and `mass_S` drift below 1e-13 |
 | `gemina-run-double-vortex-moist-npN`, `check-double-vortex-moist-npN` | the moist double vortex through the split integrator: `total_water` and `mass_h` drift below 1e-13 |
 | `gemina-run-riemann-sod-npN`, `check-riemann-sod-stats-npN`, `check-riemann-sod-error-npN` | Sod's shock tube (400 cells, `entropy-viscosity`): the entropy never decreases and mass is conserved to 1e-13 (no wave reaches the ends), and the L1 errors against the exact solution stay below the stored baselines (rho 5.8e-3, u 1.5e-2, p 5.6e-3; measured 5.3e-3, 1.36e-2, 5.1e-3) |
+| `gemina-run-riemann-sod-minbee-npN`, `check-riemann-sod-minbee-stats-npN`, `check-riemann-sod-minbee-error-npN` | The same with the minbee-limited `wavespeed` coefficient (baselines rho 5.7e-3, u 1.02e-2, p 4.9e-3; measured 5.19e-3, 9.25e-3, 4.47e-3) |
 | `gemina-run-lax-liu-3-npN`, `check-lax-liu-3-npN` | Lax–Liu configuration 3 at $64^2$: L1 differences from the stored reference (a $256^2$ run averaged to $64^2$) below the baselines (rho 5.3e-2, u and v 4.3e-2, p 6.0e-2; measured 4.85e-2, 3.91e-2, 5.48e-2) |
 | `validate-*` | `gemina-run --validate` on every file in `configs/` |
 | `workflows-pytest` | the Python workflow tests, including a real refinement sweep through `gemina-run` and the checks of the Riemann reference data |
