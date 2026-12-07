@@ -47,8 +47,8 @@
       of Toro test 1 drops to 0.32 from 200 to 400 cells
 - [ ] Compressible Euler entropy-viscosity residuals of the specific entropy and of rho (sigma - sigma_0)^2
       see shocks only through their entropy jump (third order in the strength), so shocks are under-damped
-      (Sod at 400 cells: L1 u 5.5e-2 against 1.4e-2 with the energy residual); a combined residual
-      (the larger of the energy and an entropy residual) is untried
+      (Sod at 400 cells: L1 u 5.5e-2 against 1.4e-2 with the energy residual); the residual lists
+      (`[energy, specific-entropy]`) take the larger and fix that on Sod (L1 rho 5.1e-3)
 - [ ] Compressible Euler with the compression switch: expansions get no viscosity, and the double
       rarefaction (Toro test 2) fails
 - [ ] Compressible Euler with the `entropy-viscosity` coefficient: oscillations at contacts and behind

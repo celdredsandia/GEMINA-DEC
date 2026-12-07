@@ -88,7 +88,7 @@ Analyses:
 
 A study can be left out of a level with `levels: {ci: skip}`: a report at that
 level does not run it and keeps its pages and index row from an earlier report.
-The comparison of every viscosity coefficient and limiter (2750 runs) is
+The comparison of every viscosity coefficient and limiter (3850 runs) is
 skipped at `ci`, so CI on `main` keeps the committed pages; it is regenerated
 by a manual run of the CI workflow with `report_level: full` and
 `report_only: euler-riemann-viscosity`, whose log carries the new pages as a

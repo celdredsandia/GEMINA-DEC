@@ -118,6 +118,8 @@ std::vector<std::string> metric_variants()
             "[{type: viscous-regularization, coefficient: {limiter: jameson, limiter_variable: channel}}]",
             "[{type: viscous-regularization, coefficient: {limiter: compression}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: specific-entropy}}]",
+            "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: [energy, specific-entropy], "
+            "limiter: van-leer}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: entropy-function, "
             "limiter: jameson}}]"};
 }
@@ -352,9 +354,10 @@ TEST_F(CompressibleEuler, FaceMaxViscosityIsAtLeastTheMean)
 TEST_F(CompressibleEuler, EntropyResidualsAreSmallInSmoothFlowAndFullAtContacts)
 {
     // An advected entropy wave (p = 1, u = 0.5): every residual keeps nu far below the wavespeed
-    // value. A contact (density step at constant p and u): the entropy residuals reach the wavespeed
-    // value next to it.
-    for (const char* residual : {"energy", "specific-entropy", "entropy-function"})
+    // value. A contact (density step at constant p and u): the entropy residuals, alone or in a list
+    // with the energy residual (the largest one counts), reach the wavespeed value next to it.
+    for (const char* residual : {"energy", "specific-entropy", "entropy-function", "[energy, specific-entropy]",
+                                 "[energy, entropy-function]"})
         for (bool smooth : {true, false}) {
             Config c = Config::load_string(kSod);
             if (smooth) c.set("mesh.periodic", "true");
@@ -512,6 +515,9 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     fails("model.metric_brackets", "[{type: viscous-regularization, stress: symmetric-gradient, coefficient: {face: max}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {face: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: bogus}}]");
+    fails("model.metric_brackets",
+          "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: [energy, bogus]}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: []}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: jameson, switch_scale: -1}}]");
     fails("model.metric_brackets",
           "[{type: viscous-regularization, coefficient: {limiter: compression, compression_threshold: -1}}]");

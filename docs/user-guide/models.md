@@ -391,6 +391,9 @@ exactly. `coefficient.type`:
     $u\cdot\nabla\sigma = \nabla\cdot(\sigma u) - \sigma\nabla\cdot u$.
   - `entropy-function`: $q = \eta = \rho(\sigma - \sigma_0)^2$, $\sigma_0$ the
     mean specific entropy, $R = |\partial_t\eta + \nabla\cdot(\eta u)|$.
+  - a list, such as `[energy, specific-entropy]`: the largest normalized
+    residual $R/n$ of the list, so that shocks (energy) and contacts
+    (entropy) both switch the viscosity on.
 
   Both entropy residuals are large at contacts and small in smooth flow, but
   at shocks they grow only with the entropy jump, which is third order in the

@@ -576,8 +576,10 @@ def _comparison(a: dict, runs: list[dict], res: Result) -> None:
     keys = _group_keys(runs, key)
     variants = list(dict.fromkeys(r.get("variant") for r in runs))
     combos: dict[tuple, dict] = {}
-    def text(v):  # a map of options reads as its values ("wavespeed mean")
-        return " ".join(format_value(x) for x in v.values()) if isinstance(v, dict) else format_value(v)
+    def text(v):  # a map of options reads as its values ("wavespeed mean"), a list as "a+b"
+        if isinstance(v, dict):
+            return " ".join(text(x) for x in v.values())
+        return "+".join(format_value(x) for x in v) if isinstance(v, list) else format_value(v)
 
     for r in runs:
         combo = tuple(text(r["overrides"].get(k)) for k in keys)

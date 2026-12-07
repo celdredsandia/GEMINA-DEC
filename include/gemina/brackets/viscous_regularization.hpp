@@ -93,6 +93,9 @@ namespace gemina {
  *     mean specific entropy, R = |d eta/dt + div(eta u)|. (The residual of s
  *     itself vanishes identically, since the bracket advances s by its own
  *     flux divergence.)
+ *   - a list, such as `[energy, specific-entropy]`: the largest normalized
+ *     residual R / n of the list, so shocks (energy) and contacts (entropy)
+ *     both switch the viscosity on.
  * - `constant`: nu = `value`.
  *
  * `face`: the face viscosity is the `mean` of nu over the two cells
@@ -176,7 +179,7 @@ private:
     Stress stress_ = Stress::VelocityJump;
     Limiter limiter_ = Limiter::None;
     Indicator indicator_ = Indicator::Energy;
-    Residual residual_ = Residual::Energy;
+    std::vector<Residual> residuals_;
     bool face_max_ = false;
     Real switch_scale_ = 4, compression_threshold_ = 0.01;
     Real c_max_ = 0.5, c_E_ = 8, value_ = 0;

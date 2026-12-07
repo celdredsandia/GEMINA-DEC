@@ -143,13 +143,23 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     }
     if (coefficient_ == Coefficient::EntropyViscosity) {
         c_E_ = positive_or_zero(c, "c_E", 8.0);
-        const auto residual = c.get<std::string>("residual", "energy");
-        if (residual == "energy") residual_ = Residual::Energy;
-        else if (residual == "specific-entropy") residual_ = Residual::SpecificEntropy;
-        else if (residual == "entropy-function") residual_ = Residual::EntropyFunction;
-        else
-            throw ConfigError(c.child("residual").path(), "unknown residual '" + residual +
-                                                              "' (known: energy, specific-entropy, entropy-function)");
+        // One residual, or a list whose largest normalized residual sets nu.
+        std::vector<std::pair<std::string, std::string>> names; // (name, key path)
+        if (c.has("residual") && c.child("residual").is_sequence()) {
+            const Config list = c.child("residual");
+            if (list.size() == 0) throw ConfigError(list.path(), "needs at least one residual");
+            for (std::size_t i = 0; i < list.size(); ++i) names.emplace_back(list.at(i).as<std::string>(), list.at(i).path());
+        } else {
+            names.emplace_back(c.get<std::string>("residual", "energy"), c.path() + ".residual");
+        }
+        for (const auto& [residual, where] : names) {
+            if (residual == "energy") residuals_.push_back(Residual::Energy);
+            else if (residual == "specific-entropy") residuals_.push_back(Residual::SpecificEntropy);
+            else if (residual == "entropy-function") residuals_.push_back(Residual::EntropyFunction);
+            else
+                throw ConfigError(where, "unknown residual '" + residual +
+                                             "' (known: energy, specific-entropy, entropy-function)");
+        }
     }
     const auto stress = block.get<std::string>("stress", "velocity-jump");
     if (stress == "velocity-jump") stress_ = Stress::VelocityJump;
@@ -608,59 +618,69 @@ void ViscousRegularization::residual_viscosity(const State& x, const State& pois
         for (PetscInt c = 0; c < N; ++c) out[c] = PetscRealPart(d.a[c]);
         return out;
     };
-    std::vector<Real> R(static_cast<std::size_t>(N)), q(static_cast<std::size_t>(N));
     Read xr(x[irho_]), xs(x[is_]), pr(poisson[irho_]), ps(poisson[is_]);
     std::vector<Real> sigma(static_cast<std::size_t>(N));
     for (PetscInt c = 0; c < N; ++c) sigma[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
-    if (residual_ == Residual::Energy) {
-        // Total energy: dE/dt + div((E + p) u).
-        const auto div = flux_divergence([&](PetscInt c) { return th.energy[c] + th.pressure[c]; });
-        Read pm(poisson[im_]), gr(dH[irho_]), sr(o.sign_rho);
-        for (PetscInt c = 0; c < N; ++c) {
-            Real dE = PetscRealPart(sr.a[c] * gr.a[c] * pr.a[c]) + o.T[c] * PetscRealPart(ps.a[c]);
-            for (int a = 0; a < n; ++a) dE += o.u[c * n + a] * PetscRealPart(pm.a[c * n + a]);
-            R[c] = std::abs(dE + div[c]) / o.volume;
-            q[c] = th.energy[c];
+    // The residual R / n of one quantity, per cell.
+    auto normalized = [&](Residual residual) {
+        std::vector<Real> R(static_cast<std::size_t>(N)), q(static_cast<std::size_t>(N));
+        if (residual == Residual::Energy) {
+            // Total energy: dE/dt + div((E + p) u).
+            const auto div = flux_divergence([&](PetscInt c) { return th.energy[c] + th.pressure[c]; });
+            Read pm(poisson[im_]), gr(dH[irho_]), sr(o.sign_rho);
+            for (PetscInt c = 0; c < N; ++c) {
+                Real dE = PetscRealPart(sr.a[c] * gr.a[c] * pr.a[c]) + o.T[c] * PetscRealPart(ps.a[c]);
+                for (int a = 0; a < n; ++a) dE += o.u[c * n + a] * PetscRealPart(pm.a[c * n + a]);
+                R[c] = std::abs(dE + div[c]) / o.volume;
+                q[c] = th.energy[c];
+            }
+        } else if (residual == Residual::SpecificEntropy) {
+            // Specific entropy sigma = s / rho: d sigma/dt + u . grad sigma, with
+            // u . grad sigma = div(sigma u) - sigma div u.
+            const auto dsu = flux_divergence([&](PetscInt c) { return sigma[c]; });
+            const auto du = flux_divergence([](PetscInt) { return 1.0; });
+            for (PetscInt c = 0; c < N; ++c) {
+                const Real r = PetscRealPart(xr.a[c]);
+                const Real dsig = (PetscRealPart(ps.a[c]) - sigma[c] * PetscRealPart(pr.a[c])) / r;
+                R[c] = std::abs(dsig + (dsu[c] - sigma[c] * du[c]) / o.volume);
+                q[c] = sigma[c];
+            }
+        } else {
+            // eta = rho (sigma - sigma_0)^2, sigma_0 the mean specific entropy: d eta/dt + div(eta u).
+            Real loc[2] = {0, 0};
+            for (PetscInt c = 0; c < N; ++c) {
+                loc[0] += PetscRealPart(xs.a[c]);
+                loc[1] += PetscRealPart(xr.a[c]);
+            }
+            MPI_Allreduce(MPI_IN_PLACE, loc, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
+            const Real s0 = loc[0] / loc[1];
+            for (PetscInt c = 0; c < N; ++c) q[c] = th.density[c] * (sigma[c] - s0) * (sigma[c] - s0);
+            const auto div = flux_divergence([&](PetscInt c) { return q[c]; });
+            for (PetscInt c = 0; c < N; ++c) {
+                const Real deta = 2 * (sigma[c] - s0) * PetscRealPart(ps.a[c]) +
+                                  (s0 * s0 - sigma[c] * sigma[c]) * PetscRealPart(pr.a[c]);
+                R[c] = std::abs(deta + div[c]) / o.volume;
+            }
         }
-    } else if (residual_ == Residual::SpecificEntropy) {
-        // Specific entropy sigma = s / rho: d sigma/dt + u . grad sigma, with
-        // u . grad sigma = div(sigma u) - sigma div u.
-        const auto dsu = flux_divergence([&](PetscInt c) { return sigma[c]; });
-        const auto du = flux_divergence([](PetscInt) { return 1.0; });
-        for (PetscInt c = 0; c < N; ++c) {
-            const Real r = PetscRealPart(xr.a[c]);
-            const Real dsig = (PetscRealPart(ps.a[c]) - sigma[c] * PetscRealPart(pr.a[c])) / r;
-            R[c] = std::abs(dsig + (dsu[c] - sigma[c] * du[c]) / o.volume);
-            q[c] = sigma[c];
-        }
-    } else {
-        // eta = rho (sigma - sigma_0)^2, sigma_0 the mean specific entropy: d eta/dt + div(eta u).
-        Real loc[2] = {0, 0};
-        for (PetscInt c = 0; c < N; ++c) {
-            loc[0] += PetscRealPart(xs.a[c]);
-            loc[1] += PetscRealPart(xr.a[c]);
-        }
-        MPI_Allreduce(MPI_IN_PLACE, loc, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
-        const Real s0 = loc[0] / loc[1];
-        for (PetscInt c = 0; c < N; ++c) q[c] = th.density[c] * (sigma[c] - s0) * (sigma[c] - s0);
-        const auto div = flux_divergence([&](PetscInt c) { return q[c]; });
-        for (PetscInt c = 0; c < N; ++c) {
-            const Real deta = 2 * (sigma[c] - s0) * PetscRealPart(ps.a[c]) +
-                              (s0 * s0 - sigma[c] * sigma[c]) * PetscRealPart(pr.a[c]);
-            R[c] = std::abs(deta + div[c]) / o.volume;
-        }
+        Real loc = 0;
+        for (PetscInt c = 0; c < N; ++c) loc += q[c];
+        PetscInt total = 0;
+        MPI_Allreduce(&N, &total, 1, MPIU_INT, MPI_SUM, ctx_->comm());
+        MPI_Allreduce(MPI_IN_PLACE, &loc, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
+        const Real mean = loc / static_cast<Real>(total);
+        Real dev = 0;
+        for (PetscInt c = 0; c < N; ++c) dev = std::max(dev, std::abs(q[c] - mean));
+        MPI_Allreduce(MPI_IN_PLACE, &dev, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
+        const Real scale = dev > 0 ? dev : 1;
+        for (PetscInt c = 0; c < N; ++c) R[c] /= scale;
+        return R;
+    };
+    std::vector<Real> R(static_cast<std::size_t>(N), 0);
+    for (const Residual r : residuals_) {
+        const auto Rk = normalized(r);
+        for (PetscInt c = 0; c < N; ++c) R[c] = std::max(R[c], Rk[c]);
     }
-    Real loc = 0;
-    for (PetscInt c = 0; c < N; ++c) loc += q[c];
-    PetscInt total = 0;
-    MPI_Allreduce(&N, &total, 1, MPIU_INT, MPI_SUM, ctx_->comm());
-    MPI_Allreduce(MPI_IN_PLACE, &loc, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
-    const Real mean = loc / static_cast<Real>(total);
-    Real dev = 0;
-    for (PetscInt c = 0; c < N; ++c) dev = std::max(dev, std::abs(q[c] - mean));
-    MPI_Allreduce(MPI_IN_PLACE, &dev, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
-    const Real scale = dev > 0 ? dev : 1;
-    for (PetscInt c = 0; c < N; ++c) nu_[c] = std::min(nu_[c], c_E_ * o.h * o.h * R[c] / scale);
+    for (PetscInt c = 0; c < N; ++c) nu_[c] = std::min(nu_[c], c_E_ * o.h * o.h * R[c]);
 }
 
 void ViscousRegularization::limit(const CellThermodynamics& th) const
