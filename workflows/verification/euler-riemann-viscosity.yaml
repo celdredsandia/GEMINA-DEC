@@ -1,0 +1,133 @@
+# L1 errors against the exact solution for every 1D Riemann problem with every combination of the viscous
+# regularization's coefficient (wavespeed with the mean or the larger cell value per face, entropy viscosity with
+# each residual) and limiter (none, minbee, van Leer, van Albada with the energy or per-channel indicators,
+# Jameson's switch on the pressure or per channel, the compression switch); centered transport, cfl 0.3.
+# Variants generated from gemina_workflows.euler.riemann_config.
+template: ../../configs/compressible-euler/riemann-sod.yaml
+run_name_template: '{variant}__{model.metric_brackets.0.coefficient}__n{mesh.cells.0}'
+variants:
+  lax:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 0.445, u: 0.698, p: 3.528}
+      right: {rho: 0.5, u: 0.0, p: 0.571}
+    timestepping.final_time: 0.14
+  leblanc:
+    mesh.lengths: [9.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.6666666666666667
+    initial-conditions.params:
+      x0: 3.0
+      left: {rho: 1.0, u: 0.0, p: 0.06666666666666667}
+      right: {rho: 0.001, u: 0.0, p: 6.666666666666667e-11}
+    timestepping.final_time: 6.0
+  modified-sod:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.3
+      left: {rho: 1.0, u: 0.75, p: 1.0}
+      right: {rho: 0.125, u: 0.0, p: 0.1}
+    timestepping.final_time: 0.2
+  slow-shock:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 3.857143, u: -0.810631, p: 10.33333}
+      right: {rho: 1.0, u: -3.44, p: 1.0}
+    timestepping.final_time: 2.0
+  sod:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 1.0, u: 0.0, p: 1.0}
+      right: {rho: 0.125, u: 0.0, p: 0.1}
+    timestepping.final_time: 0.2
+  stationary-contact:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.8
+      left: {rho: 1.0, u: -19.59745, p: 1000.0}
+      right: {rho: 1.0, u: -19.59745, p: 0.01}
+    timestepping.final_time: 0.012
+  toro-1:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 1.0, u: 0.0, p: 1.0}
+      right: {rho: 0.125, u: 0.0, p: 0.1}
+    timestepping.final_time: 0.25
+  toro-2:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 1.0, u: -2.0, p: 0.4}
+      right: {rho: 1.0, u: 2.0, p: 0.4}
+    timestepping.final_time: 0.15
+  toro-3:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 1.0, u: 0.0, p: 1000.0}
+      right: {rho: 1.0, u: 0.0, p: 0.01}
+    timestepping.final_time: 0.012
+  toro-4:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 1.0, u: 0.0, p: 0.01}
+      right: {rho: 1.0, u: 0.0, p: 100.0}
+    timestepping.final_time: 0.035
+  toro-5:
+    mesh.lengths: [1.0]
+    mesh.origin: [0.0]
+    model.hamiltonian.gamma: 1.4
+    initial-conditions.params:
+      x0: 0.5
+      left: {rho: 5.99924, u: 19.5975, p: 460.894}
+      right: {rho: 5.99242, u: -6.19633, p: 46.095}
+    timestepping.final_time: 0.035
+parameters:
+  model.metric_brackets.0.coefficient:
+  - {type: wavespeed, face: mean}
+  - {type: wavespeed, face: max}
+  - {type: entropy-viscosity, residual: energy}
+  - {type: entropy-viscosity, residual: specific-entropy}
+  - {type: entropy-viscosity, residual: entropy-function}
+  model.metric_brackets.0.coefficient.limiter: [none, minbee, van-leer, van-albada, jameson, compression]
+  model.metric_brackets.0.coefficient.limiter_variable: [energy, pressure, channel]
+tied_parameter_sets:
+- mesh.cells: [20]
+- mesh.cells: [50]
+- mesh.cells: [100]
+- mesh.cells: [200]
+- mesh.cells: [400]
+fixed:
+  output.stats_every: 1000
+exclude:
+- {model.metric_brackets.0.coefficient.limiter: none, model.metric_brackets.0.coefficient.limiter_variable: pressure}
+- {model.metric_brackets.0.coefficient.limiter: none, model.metric_brackets.0.coefficient.limiter_variable: channel}
+- {model.metric_brackets.0.coefficient.limiter: compression, model.metric_brackets.0.coefficient.limiter_variable: pressure}
+- {model.metric_brackets.0.coefficient.limiter: compression, model.metric_brackets.0.coefficient.limiter_variable: channel}
+- {model.metric_brackets.0.coefficient.limiter: minbee, model.metric_brackets.0.coefficient.limiter_variable: pressure}
+- {model.metric_brackets.0.coefficient.limiter: van-leer, model.metric_brackets.0.coefficient.limiter_variable: pressure}
+- {model.metric_brackets.0.coefficient.limiter: van-albada, model.metric_brackets.0.coefficient.limiter_variable: pressure}
+- {model.metric_brackets.0.coefficient.limiter: jameson, model.metric_brackets.0.coefficient.limiter_variable: energy}

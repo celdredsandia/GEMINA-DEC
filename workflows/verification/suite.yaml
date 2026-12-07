@@ -237,6 +237,30 @@ sections:
           values: [riemann:rho, riemann:u, riemann:p]
           min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
 
+      - name: euler-riemann-viscosity
+        title: 1D Riemann problems, every viscosity coefficient and limiter
+        sweep: euler-riemann-viscosity.yaml
+        text: |
+          RESULTS
+        levels:
+          ci: skip
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.face: mean}}}
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.limiter: none}}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:p', at: 400}
+            - {value: 'riemann:rho', at: 100}
+            - {value: 'riemann:rho', at: 50}
+
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

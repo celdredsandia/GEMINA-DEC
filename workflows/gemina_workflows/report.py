@@ -13,9 +13,9 @@ analyse its runs, and the text of its section::
             text: |
               Markdown shown above the results.
             levels:                              # replace top-level keys of the sweep spec per level
-              full: {tied_parameter_sets: [...]}
+              full: {tied_parameter_sets: [...]} # (or 'skip': not run at that level, its pages kept)
             analysis:
-              type: convergence                  # convergence | self-convergence | table
+              type: convergence                  # convergence | self-convergence | table | comparison
               resolution: mesh.cells.0           # dotted key of the config (or 'timestepping.dt')
               values: [error_D, error_B]         # see below
               min_order: 1.8                     # or a map {group label: order}; optional
@@ -25,6 +25,14 @@ over the run (``drift:energy``), the largest relative decrease between rows (``d
 or L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
 smooth exact solution (``exact:rho``). ``self-convergence`` compares the final fields of every run with
 the finest run of its group (relative L2 per form), for studies without an exact solution.
+
+``comparison`` sets ``resolution`` and ``tables``, a list of ``{value, at}`` (``at``: a resolution, or
+``max``): one table per entry, with a row per combination of the swept keys other than the variant and
+the resolution, a column per variant, and a score per row, the geometric mean over the variants
+where every row ran of the value divided by the column's best value (rows sorted by score).
+
+A study whose ``levels`` entry for the requested level is ``skip`` is not run at that level; its
+pages and its row of the index stay as an earlier report wrote them (for studies too long for CI).
 
 Runs are grouped by every swept key other than the resolution. Each study writes a page with the
 results table, observed orders between successive resolutions, pass/fail marks where expectations
@@ -57,7 +65,7 @@ from . import figures as _figures
 from . import generate_cfgs, run_batch
 from .common import SweepError, deep_get, dump_yaml, format_value, load_yaml
 
-ANALYSES = ("convergence", "self-convergence", "table")
+ANALYSES = ("convergence", "self-convergence", "table", "comparison")
 
 
 class ReportError(ValueError):
@@ -109,8 +117,15 @@ def load_suite(path: str | os.PathLike) -> tuple[str, list[Study]]:
     return suite.get("title", "Verification report"), studies
 
 
+def skipped(study: Study, level: str) -> bool:
+    """Whether ``study`` is not run at ``level`` (its ``levels`` entry is ``skip``)."""
+    return study.levels.get(level) == "skip"
+
+
 def effective_spec(study: Study, level: str) -> dict:
     """The study's sweep spec with the level's replacements and an absolute template path."""
+    if skipped(study, level):
+        raise ReportError(f"study {study.name} is skipped at level {level}")
     spec = load_yaml(study.sweep)
     if not isinstance(spec, dict):
         raise ReportError(f"{study.sweep} is not a YAML map")
@@ -284,6 +299,8 @@ def analyse(study: Study, runs: list[dict], sweep_dir: Path, out_dir: Path) -> R
     res = Result(study, "", runs=len(runs), failed_runs=sum(not r["ok"] for r in runs))
     if a["type"] == "table":
         _table(a, runs, res, out_dir)
+    elif a["type"] == "comparison":
+        _comparison(a, runs, res)
     elif a["type"] == "convergence":
         _convergence(a, runs, res, out_dir, self_conv=False)
     else:
@@ -551,6 +568,69 @@ def _convergence(a: dict, runs: list[dict], res: Result, out_dir: Path, self_con
     res.markdown = "\n".join(lines).strip()
 
 
+def _comparison(a: dict, runs: list[dict], res: Result) -> None:
+    key = a.get("resolution")
+    tables = a.get("tables") or []
+    if not key or not tables:
+        raise ReportError(f"study {res.study.name}: comparison needs 'resolution' and 'tables'")
+    keys = _group_keys(runs, key)
+    variants = list(dict.fromkeys(r.get("variant") for r in runs))
+    combos: dict[tuple, dict] = {}
+    def text(v):  # a map of options reads as its values ("wavespeed mean")
+        return " ".join(format_value(x) for x in v.values()) if isinstance(v, dict) else format_value(v)
+
+    for r in runs:
+        combo = tuple(text(r["overrides"].get(k)) for k in keys)
+        combos.setdefault(combo, {}).setdefault(r.get("variant"), []).append(r)
+    values = list(dict.fromkeys(t["value"] for t in tables))
+    for r in runs:
+        rec = {k: text(r["overrides"].get(k)) for k in keys}
+        rec.update({"variant": r.get("variant"), key: _resolution(r, key), "status": r["row"].get("status", "missing")})
+        rec.update({c: value(c, r["row"], r["dir"]) if r["ok"] else math.nan for c in values})
+        res.csv_rows.append(rec)
+        r["cmp"] = rec
+    lines = []
+    for t in tables:
+        col, at = t["value"], t.get("at", "max")
+        cells: dict[tuple, dict] = {}
+        for combo, per_variant in combos.items():
+            for v, members in per_variant.items():
+                ns = [_resolution(m, key) for m in members]
+                want = max(ns) if at == "max" else float(at)
+                pick = [m for m in members if _resolution(m, key) == want]
+                if pick:
+                    m = pick[0]
+                    val = m["cmp"][col] if m["ok"] else math.nan
+                    cells.setdefault(combo, {})[v] = (m["ok"], val)
+        ran = [v for v in variants
+               if all(cells.get(c, {}).get(v, (False, 0))[0] and math.isfinite(cells[c][v][1]) for c in combos)]
+        best = {v: min(cells[c][v][1] for c in combos) for v in ran}
+        scores = {}
+        for c in combos:
+            ratios = [cells[c][v][1] / best[v] for v in ran if best[v] > 0]
+            scores[c] = math.exp(sum(math.log(x) for x in ratios) / len(ratios)) if ratios else math.nan
+        order = sorted(combos, key=lambda c: (not math.isfinite(scores[c]), scores[c]))
+        res_text = "the finest resolution" if at == "max" else f"{_short(key)} = {_fmt_res(float(at))}"
+        lines += ["", f"**`{col}` at {res_text}** (score: geometric mean of the error over the best error of each "
+                  f"column, over {', '.join(str(v) for v in ran) or 'no variants'}; bold: the best of a column)", "",
+                  "| " + " | ".join(_short(k) for k in keys) + " | score | " + " | ".join(str(v) for v in variants)
+                  + " |", "|---" * (len(keys) + 1 + len(variants)) + "|"]
+        for c in order:
+            row = []
+            for v in variants:
+                ok, val = cells.get(c, {}).get(v, (None, math.nan))
+                if ok is None:
+                    row.append("–")
+                elif not ok:
+                    row.append("failed")
+                else:
+                    text = _fmt(val)
+                    row.append(f"**{text}**" if v in best and val == best[v] else text)
+            sc = f"{scores[c]:.2f}" if math.isfinite(scores[c]) else "–"
+            lines.append("| " + " | ".join(c) + f" | {sc} | " + " | ".join(row) + " |")
+    res.markdown = "\n".join(lines).strip()
+
+
 def _fmt_res(n: float) -> str:
     return f"{int(n)}" if float(n).is_integer() else f"{n:g}"
 
@@ -727,6 +807,11 @@ def main(argv=None) -> int:
             if missing:
                 raise ReportError(f"no studies {sorted(missing)}")
             studies = [s for s in studies if s.name in args.only]
+            named = [s.name for s in studies if skipped(s, args.level)]
+            if named:
+                raise ReportError(f"studies {named} are skipped at level {args.level}; pass another --level")
+        else:
+            studies = [s for s in studies if not skipped(s, args.level)]
         exe = find_gemina_run(args.gemina_run)
         if exe is None:
             raise ReportError("gemina-run not found; pass --gemina-run or set GEMINA_RUN")

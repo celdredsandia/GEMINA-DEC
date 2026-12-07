@@ -35,10 +35,13 @@ discretization rather than set in the configuration:
   `transport.velocity_order` sets the order of the face velocity.
 - **Regularization**: the viscous regularization's coefficient
   (`coefficient.type`: `wavespeed`, with viscosity `c_max h lambda`, or
-  `entropy-viscosity`, the smaller of that and `c_E h^2 R / scale`), its
-  optional `coefficient.limiter` (`minbee` scales the face viscosity by
-  1 - phi, with phi near 1 where the solution is smooth), and the weights of
-  its mass, momentum and entropy channels.
+  `entropy-viscosity`, the smaller of that and `c_E h^2 R / scale` with the
+  residual `coefficient.residual` of the energy, the specific entropy or an
+  entropy function), `coefficient.face` (the mean or the larger cell value on
+  a face), its optional `coefficient.limiter` (`minbee`, `van-leer`,
+  `van-albada`, `jameson`, `compression`) with the indicator
+  `coefficient.limiter_variable`, and the weights of its mass, momentum and
+  entropy channels.
 
 A study states its expectations: minimum observed orders for convergence
 studies, and upper limits on drifts for conservation studies. The summary

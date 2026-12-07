@@ -78,27 +78,53 @@ namespace gemina {
  * - `wavespeed`: nu = c_max h (|u| + c), first order and robust
  *   (`c_max`, default 0.5);
  * - `entropy-viscosity`: nu = min(c_max h (|u| + c), c_E h^2 R / n), with a
- *   residual R per cell and a normalization n (`c_E`, default 8, chosen on Sod's problem). The
- *   residual is a strategy; `residual: energy` (the only one so far) is the
- *   local residual of total energy conservation,
- *   R = |dE/dt + div((E + p) u)|, with dE/dt from the Poisson part of the
- *   tendency (the chain rule of the energy density) and a centered flux
- *   divergence, and n = max |E - mean E|;
+ *   residual R per cell and a normalization n = max |q - mean q| of the
+ *   quantity q whose residual it is (`c_E`, default 8, chosen on Sod's
+ *   problem). Time derivatives come from the Poisson part of the tendency
+ *   and fluxes from a centered divergence. `residual`:
+ *   - `energy` (default): q = E, R = |dE/dt + div((E + p) u)|. With s a
+ *     prognostic variable, E(rho, m, s) is the nonlinear function whose
+ *     local balance the discrete Lie-Poisson bracket does not keep at shocks.
+ *   - `specific-entropy`: q = sigma = s / rho, R = |d sigma/dt + u . grad sigma|
+ *     with u . grad sigma = div(sigma u) - sigma div u. Large wherever sigma
+ *     jumps: at contacts, and at shocks only in proportion to their entropy
+ *     jump.
+ *   - `entropy-function`: q = eta = rho (sigma - sigma_0)^2 with sigma_0 the
+ *     mean specific entropy, R = |d eta/dt + div(eta u)|. (The residual of s
+ *     itself vanishes identically, since the bracket advances s by its own
+ *     flux divergence.)
  * - `constant`: nu = `value`.
  *
- * `limiter: minbee` (default `none`) scales the face viscosity, the mean of
- * nu over the two cells, by 1 - phi, with the minbee limiter of the jumps
- * of an indicator q (`limiter_variable`: `energy`, the total energy
- * density, default, or `density`) along each axis:
+ * `face`: the face viscosity is the `mean` of nu over the two cells
+ * (default) or the larger value, `max` (Rusanov's local maximum).
  *
- *     phi = min(clamp(j_- / j, 0, 1), clamp(j_+ / j, 0, 1)),
+ * `limiter` (default `none`) scales the face viscosity of each channel by a
+ * factor in [0, 1], frozen in prepare() like nu, so the bracket stays
+ * symmetric and dissipative:
  *
- * j the jump of q across the face and j_-, j_+ the jumps across the faces
- * before and after it along the same axis. Smooth monotone data (phi near
- * 1) is barely diffused; local extrema, discontinuities and faces next to a
- * boundary keep the full viscosity. phi is frozen in prepare() like nu, so
- * the bracket stays symmetric and dissipative. Needs
- * `stress: velocity-jump`.
+ * - `minbee`, `van-leer`, `van-albada`: 1 - min(L(j_- / j), L(j_+ / j)),
+ *   with j the jump of an indicator q across the face, j_-, j_+ the jumps
+ *   across the faces before and after it along the same axis, and L the
+ *   limiter clipped to [0, 1] (minbee r, van Leer 2r / (1 + r), van Albada
+ *   (r^2 + r) / (r^2 + 1)). Smooth monotone data is barely diffused; local
+ *   extrema, discontinuities and faces next to a boundary keep the full
+ *   viscosity.
+ * - `jameson`: min(1, `switch_scale` max(psi_1, psi_2)) over the two cells,
+ *   psi = |q_- - 2 q + q_+| / (q_- + 2 q + q_+) along the face's axis
+ *   (one-sided next to a boundary), `switch_scale` default 4 (best of 1, 4,
+ *   10, 30 on Sod's problem).
+ * - `compression`: max(psi_1, psi_2) with psi = (div u)^2 / ((div u)^2 +
+ *   |curl u|^2 + (t (|u| + c) / h)^2) where div u < 0 and 0 elsewhere
+ *   (`compression_threshold` t, default 0.01), from the centered velocity
+ *   gradient: full viscosity in shocks, none in expansions, and a Ducros
+ *   factor against vortices.
+ *
+ * `limiter_variable` picks the indicator q of the ratio limiters and of
+ * `jameson`: `energy` (total energy density, default of the ratio limiters),
+ * `density`, `pressure` (default of `jameson`), or `channel`: density for
+ * the mass channel, each velocity component (the largest factor) for the
+ * momentum channel (pressure with `jameson`) and temperature for the entropy
+ * channel. `face: max` and the limiters need `stress: velocity-jump`.
  *
  * h is the smallest cell width. Needs a FluidHamiltonian (such as
  * `compressible-euler`), the `lie-poisson` momentum m, and
@@ -108,8 +134,8 @@ namespace gemina {
  * (channel multipliers), `stress` (`velocity-jump` or `symmetric-gradient`).
  *
  * Statistics: `max_viscosity` (the largest nu of the last application) and,
- * with a limiter, `mean_limiter_factor` (the mean of 1 - phi over interior
- * faces).
+ * with a limiter, `mean_limiter_factor` (the mean factor over the interior
+ * faces and the three channels).
  */
 class ViscousRegularization final : public MetricBracket {
 public:
@@ -132,18 +158,27 @@ public:
 private:
     enum class Coefficient { Wavespeed, EntropyViscosity, Constant };
     enum class Stress { VelocityJump, SymmetricGradient };
-    enum class Limiter { None, Minbee };
+    enum class Limiter { None, Minbee, VanLeer, VanAlbada, Jameson, Compression };
+    enum class Indicator { Energy, Density, Pressure, Channel };
+    enum class Residual { Energy, SpecificEntropy, EntropyFunction };
     struct Ops;
 
-    /// Scales the face viscosities @p nuf by 1 - phi (limiter_variable from @p th).
-    void limit(const CellThermodynamics& th, declib::Form& nuf) const;
+    /// Lowers nu_ to the entropy viscosity c_E h^2 R / n where that is smaller.
+    void residual_viscosity(const State& x, const State& poisson, const Gradient& dH, const CellThermodynamics& th) const;
+    /// The limiter factors of the three channels (Ops::fac), from @p th and the frozen velocity.
+    void limit(const CellThermodynamics& th) const;
+    /// The largest limiter factor over the cell indicators @p qs, per face, into @p out.
+    void indicator_factor(const std::vector<std::vector<Real>>& qs, declib::Form& out) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Coefficient coefficient_ = Coefficient::Wavespeed;
     Stress stress_ = Stress::VelocityJump;
     Limiter limiter_ = Limiter::None;
-    bool limiter_density_ = false;
+    Indicator indicator_ = Indicator::Energy;
+    Residual residual_ = Residual::Energy;
+    bool face_max_ = false;
+    Real switch_scale_ = 4, compression_threshold_ = 0.01;
     Real c_max_ = 0.5, c_E_ = 8, value_ = 0;
     Real w_mass_ = 1, w_momentum_ = 1, w_entropy_ = 1;
     const FluidHamiltonian* fluid_ = nullptr;
