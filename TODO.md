@@ -27,6 +27,8 @@
       LeBlanc's tube fail in the first step (heat conducted into a cold cell changes its entropy density
       by an amount whose exponential overflows); options are an implicit or IMEX treatment of the entropy
       channel, or limiting the entropy update
+- [ ] Compressible Euler: `toro-5` shocks sit ahead of the exact positions at every resolution (worse
+      with WENO5 than centered transport), and the slow shock fails at 50 cells with WENO5
 - [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)
       and grid-scale ripples behind the waves of the 2D Lax–Liu problems; an entropy-viscosity residual
       that sees them, or higher-order transport with limiting

@@ -7,5 +7,6 @@ tswe-moist: {runs: 4, failed_runs: 0, checks: 8, failures: 0}
 euler-smooth: {runs: 32, failed_runs: 0, checks: 24, failures: 0}
 euler-vortex: {runs: 8, failed_runs: 0, checks: 6, failures: 0}
 euler-riemann: {runs: 110, failed_runs: 42, checks: 18, failures: 0}
+euler-riemann-weno5: {runs: 55, failed_runs: 21, checks: 9, failures: 0}
 euler-lax-liu: {runs: 4, failed_runs: 0, checks: 0, failures: 0}
 euler-boundaries: {runs: 4, failed_runs: 0, checks: 6, failures: 0}
