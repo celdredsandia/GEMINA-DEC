@@ -241,7 +241,41 @@ sections:
         title: 1D Riemann problems, every viscosity coefficient and limiter
         sweep: euler-riemann-viscosity.yaml
         text: |
-          RESULTS
+          Every combination of the viscous regularization's coefficient and limiter, 70 in all, on the eleven 1D Riemann
+          problems at 20 to 400 cells (centered transport, transmissive ends, cfl 0.3). Coefficients: `wavespeed` with
+          `face: mean` or `max`; `entropy-viscosity` with the `energy`, `specific-entropy` or `entropy-function` residual, or
+          the larger of `energy` and either entropy residual. Limiters: `none`; `minbee`, `van-leer` and `van-albada` with the
+          total-energy (`energy`) or per-channel (`channel`) indicators; `jameson` on the pressure or per channel;
+          `compression` (`limiter_variable` reads `energy` for `none` and `compression`, which do not use it). Each table
+          ranks the combinations by a score, the geometric mean of the error divided by the best error of each problem, over
+          the problems where every combination ran (Sod, Toro test 1, modified Sod, Lax); the other columns show where
+          combinations differ or fail. The figures show density, velocity, pressure and specific entropy at 100 cells for
+          Sod, Lax, Toro test 2 and the slow shock, first for `wavespeed` (face mean) with every limiter, then for every
+          coefficient without a limiter.
+
+          - Limiters lower the `wavespeed` errors by a factor of about 2.5 (score 2.61 without a limiter, 1.02 to 1.5
+            with one). Per-channel indicators beat the energy indicator for every limiter (van Leer 1.08 against 1.32,
+            minbee 1.24 against 1.47).
+          - `wavespeed` with Jameson's per-channel switch has the lowest errors on the scored problems in rho, u and p at
+            400, 100 and 50 cells, but its profiles oscillate behind shocks (Sod at 100 cells: u overshoots by about 15%).
+            `wavespeed` with per-channel van Leer is next (1.08) and its profiles stay close to monotone.
+          - `face: max` changes the errors by about 1% against `face: mean`, and lowers Toro test 5's errors (Jameson
+            per channel: 1.01 against 1.48).
+          - The compression switch has the lowest error on Sod (3.7e-3) but gives expansions no viscosity: ripples in
+            rarefactions, a smeared sonic rarefaction (modified Sod 1.3e-2 against 7.1e-3), and failures on the double
+            rarefaction (Toro test 2).
+          - `entropy-viscosity` with the energy residual scores 1.59; the lists with an entropy residual improve it to
+            1.38 to 1.41, mostly on modified Sod and Lax. Limiters add little to entropy viscosity, and Jameson's switch
+            makes it worse (2.3).
+          - The entropy residuals alone under-damp shocks (scores 2.9 to 3.8; Sod 1.24e-2) but give the best results on
+            the double rarefaction (3.6e-3 with per-channel van Leer).
+          - The slow shock prefers the most dissipative choices (`wavespeed` without a limiter, 0.25 to 0.32); limiters
+            raise its error to 0.4 to 1.8, and many entropy-viscosity combinations fail on it. Toro test 5 is best with
+            `wavespeed` (0.9 to 1.6); entropy viscosity gives errors of 4 to 40 or fails.
+          - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail with every combination (the first-step
+            overflow of the heat flux, see TODO.md). 21 combinations run every other problem at every resolution: 17 of
+            the 20 `wavespeed` ones (all but the compression switch and face-max Jameson per channel) and 4
+            entropy-viscosity ones.
         levels:
           ci: skip
         solutions:

@@ -49,8 +49,13 @@
       see shocks only through their entropy jump (third order in the strength), so shocks are under-damped
       (Sod at 400 cells: L1 u 5.5e-2 against 1.4e-2 with the energy residual); the residual lists
       (`[energy, specific-entropy]`) take the larger and fix that on Sod (L1 rho 5.1e-3)
-- [ ] Compressible Euler with the compression switch: expansions get no viscosity, and the double
-      rarefaction (Toro test 2) fails
+- [ ] Compressible Euler with the compression switch: expansions get no viscosity, so rarefactions
+      ripple and the double rarefaction (Toro test 2) fails; a small floor in expansion is untried
+- [ ] Compressible Euler with Jameson's switch: the lowest L1 errors of the viscosity comparison, but
+      oscillations behind shocks (Sod at 100 cells: u overshoots by about 15%); a larger `switch_scale`
+      or a fourth-difference term as in JST
+- [ ] Compressible Euler: every low-dissipation coefficient or limiter raises the slow shock's error
+      (0.25 to 0.32 with plain `wavespeed`, 0.4 to 1.8 with limiters)
 - [ ] Compressible Euler with the `entropy-viscosity` coefficient: oscillations at contacts and behind
       shocks on the 1D Riemann problems (Sod at 200 and 400 cells), with undershoots of the specific
       entropy; the residual does not switch the viscosity on there

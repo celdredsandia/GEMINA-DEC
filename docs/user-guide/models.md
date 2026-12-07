@@ -433,8 +433,13 @@ largest factor; pressure with `jameson`) for momentum, and temperature for
 entropy. `face: max` and the limiters need `stress: velocity-jump` (the
 `symmetric-gradient` stress is cell based).
 `configs/compressible-euler/riemann-sod-minbee.yaml` is Sod's problem with
-the minbee-limited `wavespeed` coefficient; the verification report compares
-every combination of coefficient and limiter on the 1D Riemann problems.
+the minbee-limited `wavespeed` coefficient. The verification report compares
+every combination of coefficient and limiter on the 1D Riemann problems: with
+`wavespeed`, per-channel indicators beat the energy indicator for every
+limiter; Jameson's per-channel switch has the lowest L1 errors but oscillates
+behind shocks, and per-channel van Leer is close behind (within 6% on Sod,
+Toro test 1, modified Sod and Lax) with near-monotone profiles. The slow
+shock is most accurate without a limiter.
 
 ```yaml
 metric_brackets:
