@@ -142,7 +142,12 @@ struct LiePoissonBracket::GibbsDuhem {
     declib::OpPtr d;   // F -> C
     std::unique_ptr<declib::Form> vol, ones, avg_den, mask, drho, ds, Gw, Y, f1, c1, c2;
     std::vector<std::unique_ptr<declib::Form>> dm; // per component
+    std::vector<std::unique_ptr<declib::Form>> area; // per component k: |f| nu_k, the flux of the unit field e_k
     Vec sign_c = nullptr, sign_m = nullptr;
+    // Face values of the last prepare(), for conservative_fluxes(): the Gibbs-Duhem rho_f and s_f (zero on
+    // boundary faces), the means of p, B, T and u_k, and the jumps of p and u_k.
+    std::vector<Real> rf, sf, pbar, jp, Bbar, Tbar;
+    std::vector<std::vector<Real>> ubar, ju;
 
     ~GibbsDuhem()
     {
@@ -462,6 +467,19 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
     for (int a = 0; a < g.n; ++a) g.dm.push_back(std::make_unique<declib::Form>(g.F->zeros()));
     g.sign_c = declib::TopologicalPairing::signs(*g.C);
     g.sign_m = declib::TopologicalPairing::signs(*M_);
+    // |f| nu_k on every face: the centered face flux of the unit vector field e_k.
+    for (int k = 0; k < g.n; ++k) {
+        declib::Form e = U_->zeros();
+        {
+            WriteArray w(e);
+            const PetscScalar* sm;
+            VecGetArrayRead(g.sign_m, &sm);
+            for (PetscInt c = 0; c < g.cells; ++c) w.a[c * g.n + k] = sm[c * g.n + k];
+            VecRestoreArrayRead(g.sign_m, &sm);
+        }
+        g.area.push_back(std::make_unique<declib::Form>(g.F->zeros()));
+        g.G->apply(e, *g.area.back());
+    }
 }
 
 void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& frozen) const
@@ -517,10 +535,28 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
     to_faces(mu, 1, 0, mmu, &jmu);
     to_faces(T, 1, 0, mT, &jT);
     std::vector<std::vector<Real>> mu_k(n), mm_k(n);
+    g.ju.resize(static_cast<std::size_t>(n));
     for (int a = 0; a < n; ++a) {
-        to_faces(u, n, a, mu_k[a], nullptr);
+        to_faces(u, n, a, mu_k[a], &g.ju[a]);
         to_faces(m, n, a, mm_k[a], nullptr);
     }
+    {
+        // mean(B) with B = mu - |u|^2 / 2 the frozen gradient in rho.
+        std::vector<Real> B(N);
+        for (PetscInt c = 0; c < N; ++c) {
+            Real u2 = 0;
+            for (int a = 0; a < n; ++a) u2 += u[c * n + a] * u[c * n + a];
+            B[c] = mu[c] - 0.5 * u2;
+        }
+        to_faces(B, 1, 0, g.Bbar, nullptr);
+    }
+    g.Tbar = mT;
+    g.ubar = mu_k;
+    const auto nf = static_cast<std::size_t>(g.faces);
+    g.rf.assign(nf, 0);
+    g.sf.assign(nf, 0);
+    g.pbar.assign(nf, 0);
+    g.jp.assign(nf, 0);
     // The Gibbs-Duhem face values (symmetrized Itoh-Abe) and their differences from the centered ones.
     ReadArray mk(*g.mask);
     WriteArray dr(*g.drho), dsf(*g.ds);
@@ -615,7 +651,47 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
         dr.a[f] = rf - mr[f];
         dsf.a[f] = sf - ms[f];
         for (int a = 0; a < n; ++a) dmk[a].a[f] = rf * mu_k[a][f] - mm_k[a][f];
+        g.rf[f] = rf;
+        g.sf[f] = sf;
+        g.pbar[f] = 0.5 * (pA + pB);
+        g.jp[f] = pA - pB;
     }
+}
+
+bool LiePoissonBracket::conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const
+{
+    if (!gd_) return false;
+    if (velocity_gradient_)
+        throw Error("lie-poisson: the conservative fluxes need momentum_advection: adjoint-fiber");
+    prepare(x, frozen);
+    auto& g = *gd_;
+    const int n = g.n;
+    const auto nc = static_cast<std::size_t>(n) + 2;
+    if (flux.size() != nc) {
+        flux.clear();
+        for (std::size_t k = 0; k < nc; ++k) flux.push_back(g.F->zeros());
+    }
+    g.G->apply(*u_frozen_, *g.Gw);
+    ReadArray Gu(*g.Gw), mk(*g.mask);
+    std::deque<ReadArray> area;
+    for (int k = 0; k < n; ++k) area.emplace_back(*g.area[k]);
+    std::deque<WriteArray> out;
+    for (auto& f : flux) out.emplace_back(f);
+    for (PetscInt f = 0; f < g.faces; ++f) {
+        for (std::size_t k = 0; k < nc; ++k) out[k].a[f] = 0;
+        if (PetscRealPart(mk.a[f]) == 0) continue;
+        const Real U = PetscRealPart(Gu.a[f]), rf = g.rf[f];
+        Real ub2 = 0, jun = 0;
+        for (int k = 0; k < n; ++k) {
+            const Real a = PetscRealPart(area[k].a[f]);
+            ub2 += g.ubar[k][f] * g.ubar[k][f];
+            jun += g.ju[k][f] * a;
+            out[1 + k].a[f] = rf * g.ubar[k][f] * U + g.pbar[f] * a;
+        }
+        out[0].a[f] = rf * U;
+        out[nc - 1].a[f] = (rf * (g.Bbar[f] + ub2) + g.sf[f] * g.Tbar[f]) * U - 0.25 * jun * g.jp[f];
+    }
+    return true;
 }
 
 void LiePoissonBracket::apply_gibbs_duhem(const Gradient& a, State& xdot) const

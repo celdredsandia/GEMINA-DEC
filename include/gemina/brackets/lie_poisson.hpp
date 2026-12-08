@@ -135,6 +135,34 @@ public:
     /// @brief The diamond term T_a^+ B of variable @p var (for tests).
     void diamond(std::size_t var, const declib::Form& B, declib::Form& out) const;
 
+    /**
+     * @brief The face fluxes of mass, momentum and energy of the bracket with
+     *        `face_means: gibbs-duhem`, at the state @p x and the gradient @p frozen.
+     *
+     * With the Gibbs-Duhem face values (rho_f, s_f, m_f = rho_f mean(u)) the
+     * tendency J(x) frozen is a difference of face fluxes for the mass
+     * density, every momentum component and the energy density
+     * E_t = B rho_t + u . m_t + T s_t (B, u, T the frozen gradient). On a face
+     * with oriented area |f| nu, normal velocity u_n = u . nu and U_f the
+     * centered normal face velocity |f| mean(u_n), the fluxes are
+     *
+     *     F_rho = rho_f U_f,
+     *     F_m,k = rho_f mean(u_k) U_f + mean(p) |f| nu_k,
+     *     F_E   = (rho_f (mean(B) + |mean(u)|^2) + s_f mean(T)) U_f - |f| [u_n] [p] / 4,
+     *
+     * the entropy-conservative two-point flux of Tadmor in the variables
+     * (rho, m, E) that belongs to these face values. @p flux receives n + 2
+     * forms on the flux space of the densities, in this order (mass, the n
+     * momentum components, energy), such that the tendencies are -d flux.
+     * Faces on the boundary of the domain carry zero. The call prepares the
+     * bracket at (@p x, @p frozen).
+     *
+     * @return false (and @p flux untouched) without `face_means: gibbs-duhem`.
+     * @throws Error with `momentum_advection: velocity-gradient`, whose
+     *         momentum tendency is not in this flux form.
+     */
+    bool conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const;
+
 private:
     struct Quantity;
     struct OpenFace;

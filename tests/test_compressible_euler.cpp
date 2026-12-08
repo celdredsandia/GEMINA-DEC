@@ -756,6 +756,74 @@ TEST_F(CompressibleEuler, GibbsDuhemTransportKeepsConstantSpecificEntropyAcrossS
     }
 }
 
+TEST_F(CompressibleEuler, GibbsDuhemBracketIsADifferenceOfConservativeFaceFluxes)
+{
+    // With face_means: gibbs-duhem the tendency J dH of the mass density, of every momentum component and of the
+    // energy density E_t = B rho_t + u . m_t + T s_t is minus the divergence of the face fluxes that
+    // conservative_fluxes() returns, cell by cell (1D with jumps of 10 in density and 100 in pressure, 2D).
+    for (const char* cfg : {kSod, kBox2D}) {
+        Config c = Config::load_string(cfg);
+        c.set("mesh.periodic", "true");
+        c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const int n = c.child("mesh").get<int>("dim");
+        const Real vol = cell_volume(c);
+        const State x = n == 1 ? profile_state(sys, vol, [](Real x) { return (x < 0.5 ? 1.0 : 0.1) * (1.5 + std::sin(40 * x)); },
+                                               [](Real x) { return (x < 0.4 ? 100.0 : 1.0) * (1.5 + std::cos(70 * x)); },
+                                               [](Real x) { return 0.8 * std::cos(90 * x) + (x < 0.3 ? 2.0 : -1.0); })
+                                : random_state(sys, 41, vol);
+        const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+        Gradient dH = vars.make_gradient();
+        sys.energy_gradient(x, dH);
+        State xdot = vars.make_state();
+        xdot.fill(0);
+        const auto& lp = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().front());
+        lp.prepare(x, dH);
+        lp.apply(x, dH, xdot);
+        std::vector<declib::Form> flux;
+        ASSERT_TRUE(lp.conservative_fluxes(x, dH, flux));
+        ASSERT_EQ(flux.size(), static_cast<std::size_t>(n) + 2);
+        const auto d = declib::ExteriorDerivative::create(flux[0].space_ptr());
+        std::vector<std::vector<Real>> div;
+        for (const auto& f : flux) {
+            declib::Form out = d->range()->zeros();
+            d->apply(f, out);
+            div.push_back(gather(out));
+        }
+        // The energy rate per cell: the pointwise pairing of the tendency with the gradient.
+        const auto rate = [&](std::size_t var) {
+            declib::Form e = xdot[var].copy();
+            Vec sg = declib::TopologicalPairing::signs(*vars.space(vars[var].name));
+            VecPointwiseMult(e.global_vec(), xdot[var].global_vec(), dH[var].global_vec());
+            VecPointwiseMult(e.global_vec(), e.global_vec(), sg);
+            VecDestroy(&sg);
+            return gather(e);
+        };
+        const auto dr = gather(xdot[ir]), dm = gather(xdot[im]), er = rate(ir), es = rate(is), em = rate(im);
+        const std::size_t N = dr.size();
+        const auto nn = static_cast<std::size_t>(n);
+        std::vector<Real> err(nn + 2, 0), mag(nn + 2, 0);
+        for (std::size_t k = 0; k < N; ++k) {
+            err[0] = std::max(err[0], std::abs(dr[k] + div[0][k]));
+            mag[0] = std::max(mag[0], std::abs(dr[k]));
+            Real dE = er[k] + es[k];
+            for (std::size_t a = 0; a < nn; ++a) {
+                err[1 + a] = std::max(err[1 + a], std::abs(dm[k * nn + a] + div[1 + a][k]));
+                mag[1 + a] = std::max(mag[1 + a], std::abs(dm[k * nn + a]));
+                dE += em[k * nn + a];
+            }
+            err[nn + 1] = std::max(err[nn + 1], std::abs(dE + div[nn + 1][k]));
+            mag[nn + 1] = std::max(mag[nn + 1], std::abs(er[k]) + std::abs(es[k]));
+        }
+        for (std::size_t k = 0; k < nn + 2; ++k) {
+            EXPECT_GT(mag[k], 0) << n << "D component " << k;
+            EXPECT_LT(err[k], 1e-11 * mag[k]) << n << "D component " << k;
+        }
+    }
+}
+
 TEST_F(CompressibleEuler, OpenBoundariesAccountForTheBoundaryFluxes)
 {
     // With transmissive and inflow faces the energy and mass budgets close on the boundary term.
