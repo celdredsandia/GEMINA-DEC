@@ -1,0 +1,466 @@
+#include "gemina/functionals/equation_of_state.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+#include "gemina/core/errors.hpp"
+
+namespace gemina {
+
+namespace {
+
+constexpr Real inf = std::numeric_limits<Real>::infinity();
+
+Real re(Scalar x) { return PetscRealPart(x); }
+
+Real positive(const Config& b, const std::string& key, Real fallback)
+{
+    const Real v = b.get<Real>(key, fallback);
+    if (!(v > 0) || !std::isfinite(v)) throw ConfigError(b.path() + "." + key, "must be positive");
+    return v;
+}
+
+Real nonnegative(const Config& b, const std::string& key, Real fallback)
+{
+    const Real v = b.get<Real>(key, fallback);
+    if (!(v >= 0) || !std::isfinite(v)) throw ConfigError(b.path() + "." + key, "must be nonnegative");
+    return v;
+}
+
+Real finite(const Config& b, const std::string& key, Real fallback)
+{
+    const Real v = b.get<Real>(key, fallback);
+    if (!std::isfinite(v)) throw ConfigError(b.path() + "." + key, "must be finite");
+    return v;
+}
+
+Real ratio_of_specific_heats(const Config& b)
+{
+    const Real g = b.get<Real>("gamma", 1.4);
+    if (!(g > 1) || !std::isfinite(g)) throw ConfigError(b.path() + ".gamma", "must be greater than 1");
+    return g;
+}
+
+/**
+ * Noble-Abel stiffened gas (Le Metayer and Saurel, Phys. Fluids 28, 2016):
+ * p = (gamma - 1) rho c_v T / (1 - b rho) - p_inf, e = c_v T + p_inf (1 / rho - b) + q.
+ * b = 0 is the stiffened gas, p_inf = 0 the Noble-Abel gas.
+ */
+class NasgEos : public GruneisenEquationOfState {
+public:
+    NasgEos(std::string type, Real gamma, Real cv, Real pinf, Real b, Real q)
+        : GruneisenEquationOfState(cv), type_(std::move(type)), g_(gamma), pinf_(pinf), b_(b), q_(q),
+          L0_(-std::log((gamma - 1) * cv))
+    {
+    }
+    [[nodiscard]] std::string type() const override { return type_; }
+    void curves(Scalar rho, Curves& c) const override
+    {
+        const Scalar w = 1.0 - b_ * rho;
+        c.ec = pinf_ * (1.0 / rho - b_) + q_;
+        c.ec1 = -pinf_ / (rho * rho);
+        c.ec2 = 2.0 * pinf_ / (rho * rho * rho);
+        c.L = (g_ - 1) * std::log(rho / w) + L0_;
+        c.L1 = (g_ - 1) / (rho * w);
+        c.L2 = -(g_ - 1) * (1.0 - 2.0 * b_ * rho) / (rho * rho * w * w);
+    }
+    [[nodiscard]] Real max_density() const override { return b_ > 0 ? 1 / b_ : inf; }
+    bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override
+    {
+        if (b_ > 0) return EquationOfState::intensive_state(mu, T, rho, eta);
+        // b = 0: mu = q + gamma c_v T - T eta, T = rho^(gamma - 1) exp(L0 + eta / c_v).
+        if (!(T > 0)) return false;
+        eta = g_ * cv_ + (q_ - mu) / T;
+        rho = std::exp((std::log(T) - L0_ - eta / cv_) / (g_ - 1));
+        return std::isfinite(rho) && rho > 0;
+    }
+
+private:
+    std::string type_;
+    Real g_, pinf_, b_, q_, L0_;
+};
+
+/**
+ * The ideal gas with the formulas of the original compressible-euler Hamiltonian:
+ * p = rho^gamma exp(eta / c_v), T = p / (rho R), e = c_v T.
+ */
+class IdealGasEos final : public NasgEos {
+public:
+    IdealGasEos(Real gamma, Real R) : NasgEos("ideal-gas", gamma, R / (gamma - 1), 0, 0, 0), gamma_(gamma), R_(R) {}
+    void evaluate(Scalar rho, Scalar eta, Scalar& e, Scalar& T, Scalar& p) const override
+    {
+        p = std::pow(rho, gamma_) * std::exp(eta / cv_);
+        T = p / (rho * R_);
+        e = cv_ * T;
+    }
+    [[nodiscard]] Scalar chemical_potential(Scalar, Scalar eta, Scalar, Scalar T, Scalar) const override
+    {
+        return (gamma_ * cv_ - eta) * T;
+    }
+    void response(Real rho, Real eta, Real& c2, Real& cv, Real& pT) const override
+    {
+        const Real p = std::pow(rho, gamma_) * std::exp(eta / cv_);
+        c2 = gamma_ * p / rho;
+        cv = cv_;
+        pT = rho * R_;
+    }
+    [[nodiscard]] bool entropy(Real rho, Real p, Real& eta) const override
+    {
+        if (!(rho > 0 && p > 0)) return false;
+        eta = cv_ * std::log(p / std::pow(rho, gamma_));
+        return std::isfinite(eta);
+    }
+    bool ideal_gas(Real& gamma, Real& R) const override
+    {
+        gamma = gamma_;
+        R = R_;
+        return true;
+    }
+    bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override
+    {
+        if (!(T > 0)) return false;
+        eta = gamma_ * cv_ - mu / T;
+        rho = std::pow(R_ * T * std::exp(-eta / cv_), 1 / (gamma_ - 1));
+        return std::isfinite(rho) && rho > 0;
+    }
+
+private:
+    Real gamma_, R_;
+};
+
+/**
+ * Van der Waals: p = rho R T / (1 - b rho) - a rho^2, e = c_v T - a rho, c_v = R / (gamma - 1).
+ */
+class VanDerWaalsEos final : public GruneisenEquationOfState {
+public:
+    VanDerWaalsEos(Real a, Real b, Real gamma, Real R)
+        : GruneisenEquationOfState(R / (gamma - 1)), a_(a), b_(b), d_(gamma - 1), L0_(-std::log(R))
+    {
+    }
+    [[nodiscard]] std::string type() const override { return "van-der-waals"; }
+    void curves(Scalar rho, Curves& c) const override
+    {
+        const Scalar w = 1.0 - b_ * rho;
+        c.ec = -a_ * rho;
+        c.ec1 = -a_;
+        c.ec2 = 0;
+        c.L = d_ * std::log(rho / w) + L0_;
+        c.L1 = d_ / (rho * w);
+        c.L2 = -d_ * (1.0 - 2.0 * b_ * rho) / (rho * rho * w * w);
+    }
+    [[nodiscard]] Real max_density() const override { return b_ > 0 ? 1 / b_ : inf; }
+
+private:
+    Real a_, b_, d_, L0_;
+};
+
+/**
+ * Jones-Wilkins-Lee detonation products: with V = rho0 / rho,
+ * p = A (1 - omega / (R1 V)) exp(-R1 V) + B (1 - omega / (R2 V)) exp(-R2 V) + omega rho e,
+ * completed with a constant c_v: e = e_c(rho) + c_v T, e_c = A / (R1 rho0) exp(-R1 V) +
+ * B / (R2 rho0) exp(-R2 V) + q, Gamma = omega.
+ */
+class JwlEos final : public GruneisenEquationOfState {
+public:
+    JwlEos(Real A, Real B, Real R1, Real R2, Real omega, Real rho0, Real cv, Real q)
+        : GruneisenEquationOfState(cv), A_(A), B_(B), R1_(R1), R2_(R2), w_(omega), r0_(rho0), q_(q),
+          L0_(-std::log(omega * cv))
+    {
+    }
+    [[nodiscard]] std::string type() const override { return "jwl"; }
+    void curves(Scalar rho, Curves& c) const override
+    {
+        const Scalar V = r0_ / rho, x1 = std::exp(-R1_ * V), x2 = std::exp(-R2_ * V);
+        c.ec = A_ / (R1_ * r0_) * x1 + B_ / (R2_ * r0_) * x2 + q_;
+        c.ec1 = (A_ * x1 + B_ * x2) / (rho * rho);
+        c.ec2 = (A_ * x1 * (R1_ * V - 2.0) + B_ * x2 * (R2_ * V - 2.0)) / (rho * rho * rho);
+        c.L = w_ * std::log(rho) + L0_;
+        c.L1 = w_ / rho;
+        c.L2 = -w_ / (rho * rho);
+    }
+
+private:
+    Real A_, B_, R1_, R2_, w_, r0_, q_, L0_;
+};
+
+/**
+ * Mie-Gruneisen with the linear U_s-u_p Hugoniot as reference and Gamma rho = Gamma0 rho0:
+ * p = p_H(rho) + Gamma0 rho0 (e - e_H(rho)), p_H = rho0 c0^2 chi / (1 - s chi)^2, e_H = p_H chi / (2 rho0),
+ * chi = 1 - rho0 / rho, completed with a constant c_v. The cold curve solves
+ * de_c/dchi = Gamma0 e_c + (p_H - Gamma0 rho0 e_H) / rho0 with e_c(0) = 0; it is tabulated on a
+ * uniform grid in chi (exact integrating factor and 8-point Gauss quadrature per interval) and
+ * interpolated by cubic Hermite polynomials with the exact node derivatives.
+ */
+class MieGruneisenEos final : public GruneisenEquationOfState {
+public:
+    MieGruneisenEos(Real rho0, Real c0, Real s, Real Gamma0, Real cv, Real chi_lo, Real chi_hi, int cells)
+        : GruneisenEquationOfState(cv), r0_(rho0), c0_(c0), s_(s), G0_(Gamma0), lo_(chi_lo), hi_(chi_hi), n_(cells),
+          L0_(-std::log(Gamma0 * cv))
+    {
+        h_ = (hi_ - lo_) / n_;
+        e_.assign(static_cast<std::size_t>(n_ + 1), 0);
+        d_.assign(static_cast<std::size_t>(n_ + 1), 0);
+        static const Real xq[8] = {-0.9602898564975363, -0.7966664774136267, -0.5255324099163290, -0.1834346424956498,
+                                   0.1834346424956498,  0.5255324099163290,  0.7966664774136267,  0.9602898564975363};
+        static const Real wq[8] = {0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.3626837833783620,
+                                   0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763};
+        // e(b) = exp(G0 (b - a)) e(a) + integral_a^b exp(G0 (b - x)) g(x) dx.
+        auto step = [&](Real a, Real b, Real ea) {
+            Real I = 0;
+            for (int q = 0; q < 8; ++q) {
+                const Real x = 0.5 * (a + b) + 0.5 * (b - a) * xq[q];
+                I += 0.5 * (b - a) * wq[q] * std::exp(G0_ * (b - x)) * g(x);
+            }
+            return std::exp(G0_ * (b - a)) * ea + I;
+        };
+        // Start at the grid node nearest chi = 0, reached from 0 exactly.
+        const int i0 = std::clamp(static_cast<int>(std::lround(-lo_ / h_)), 0, n_);
+        e_[i0] = step(0, node(i0), 0);
+        for (int i = i0; i < n_; ++i) e_[i + 1] = step(node(i), node(i + 1), e_[i]);
+        for (int i = i0; i > 0; --i) e_[i - 1] = step(node(i), node(i - 1), e_[i]);
+        for (int i = 0; i <= n_; ++i) d_[i] = G0_ * e_[i] + g(node(i));
+    }
+    [[nodiscard]] std::string type() const override { return "mie-gruneisen"; }
+    void curves(Scalar rho, Curves& c) const override
+    {
+        const Scalar chi = 1.0 - r0_ / rho;
+        const Real xr = re(chi);
+        if (!(xr >= lo_ && xr <= hi_))
+            throw Error("mie-gruneisen: density " + std::to_string(re(rho)) + " outside the tabulated range [" +
+                        std::to_string(r0_ / (1 - lo_)) + ", " + std::to_string(r0_ / (1 - hi_)) +
+                        "] (widen chi_range)");
+        const int i = std::min(static_cast<int>((xr - lo_) / h_), n_ - 1);
+        const Scalar t = (chi - node(i)) / h_;
+        const Real e0 = e_[i], e1 = e_[i + 1], m0 = d_[i] * h_, m1 = d_[i + 1] * h_;
+        const Scalar t2 = t * t, t3 = t2 * t;
+        const Scalar ech = (2.0 * t3 - 3.0 * t2 + 1.0) * e0 + (t3 - 2.0 * t2 + t) * m0 + (-2.0 * t3 + 3.0 * t2) * e1 +
+                           (t3 - t2) * m1;
+        const Scalar d1 = ((6.0 * t2 - 6.0 * t) * e0 + (3.0 * t2 - 4.0 * t + 1.0) * m0 + (-6.0 * t2 + 6.0 * t) * e1 +
+                           (3.0 * t2 - 2.0 * t) * m1) / h_;
+        const Scalar d2 = ((12.0 * t - 6.0) * e0 + (6.0 * t - 4.0) * m0 + (-12.0 * t + 6.0) * e1 + (6.0 * t - 2.0) * m1) /
+                          (h_ * h_);
+        const Scalar r2 = rho * rho;
+        c.ec = ech;
+        c.ec1 = d1 * r0_ / r2;
+        c.ec2 = d2 * r0_ * r0_ / (r2 * r2) - 2.0 * d1 * r0_ / (r2 * rho);
+        c.L = G0_ * chi + L0_;
+        c.L1 = G0_ * r0_ / r2;
+        c.L2 = -2.0 * G0_ * r0_ / (r2 * rho);
+    }
+    [[nodiscard]] Real max_density() const override { return r0_ / (1 - hi_); }
+    [[nodiscard]] Real min_density() const override { return r0_ / (1 - lo_); }
+
+private:
+    [[nodiscard]] Real node(int i) const { return lo_ + i * h_; }
+    [[nodiscard]] Real g(Real x) const
+    {
+        const Real w = 1 - s_ * x;
+        return c0_ * c0_ * x * (1 - 0.5 * G0_ * x) / (w * w);
+    }
+    Real r0_, c0_, s_, G0_, lo_, hi_;
+    int n_;
+    Real L0_, h_ = 0;
+    std::vector<Real> e_, d_;
+};
+
+} // namespace
+
+// ------------------------------------------------------------------------------------------ base
+
+bool EquationOfState::intensive_state(Real mu, Real T, Real& rho, Real& eta) const
+{
+    if (!(T > 0) || !std::isfinite(mu)) return false;
+    const Real xmax = std::isfinite(max_density()) ? std::log(max_density()) : inf;
+    const Real xmin = min_density() > 0 ? std::log(min_density()) : -inf;
+    Real lo = xmin, hi = xmax;
+    Real x = std::isfinite(xmax) ? (std::isfinite(xmin) ? 0.5 * (xmin + xmax) : xmax - 1) : (std::isfinite(xmin) ? xmin + 1 : 0);
+    // A guess inside the domain: start there, with unbounded steps of at most a quarter in ln rho, so
+    // that the iteration stays on the guess's branch of a non-monotone isotherm.
+    const bool guess = std::isfinite(rho) && rho > 0 && std::log(rho) < xmax && std::log(rho) > xmin;
+    const Real step = guess ? 0.25 : 2;
+    if (guess) x = std::log(rho);
+    auto f_at = [&](Real xv, Real& d) {
+        const Real r = std::exp(xv), e = entropy_at_temperature(r, T);
+        Real p, m;
+        pressure_and_potential(r, e, p, m);
+        d = isothermal_stiffness(r, T);
+        return m - mu;
+    };
+    for (int it = 0; it < 200; ++it) {
+        Real d;
+        const Real f = f_at(x, d);
+        if (!std::isfinite(f)) {
+            // Outside the domain of the equation of state: move towards lower densities.
+            hi = x;
+            x = std::isfinite(lo) ? 0.5 * (lo + hi) : x - 2;
+            continue;
+        }
+        if (f == 0) {
+            rho = std::exp(x);
+            eta = entropy_at_temperature(rho, T);
+            return std::isfinite(rho) && rho > min_density() && rho < max_density() && std::isfinite(eta);
+        }
+        if (f > 0) hi = x;
+        else lo = x;
+        Real xn = d > 0 ? x - f / d : std::numeric_limits<Real>::quiet_NaN();
+        if (!std::isfinite(xn) || xn <= lo || xn >= hi || std::abs(xn - x) > step) {
+            if (std::isfinite(lo) && std::isfinite(hi) && (!guess || hi - lo <= 2 * step)) xn = 0.5 * (lo + hi);
+            else xn = f > 0 ? std::max(x - step, std::isfinite(lo) ? 0.5 * (x + lo) : x - step)
+                            : std::min(x + step, std::isfinite(hi) ? 0.5 * (x + hi) : x + step);
+        }
+        const bool done = std::abs(xn - x) <= 1e-15 * (1 + std::abs(x)) || (std::isfinite(lo) && std::isfinite(hi) &&
+                                                                          hi - lo <= 4e-16 * (1 + std::abs(x)));
+        x = xn;
+        if (done) {
+            rho = std::exp(x);
+            eta = entropy_at_temperature(rho, T);
+            return std::isfinite(rho) && rho > min_density() && rho < max_density() && std::isfinite(eta);
+        }
+    }
+    return false;
+}
+
+Real EquationOfState::temperature(Real rho, Real eta) const
+{
+    Scalar e, T, p;
+    evaluate(rho, eta, e, T, p);
+    return re(T);
+}
+
+Real EquationOfState::max_density() const { return inf; }
+
+Real EquationOfState::min_density() const { return 0; }
+
+void EquationOfState::pressure_and_potential(Real rho, Real eta, Real& p, Real& mu) const
+{
+    Scalar e, T, ps;
+    evaluate(rho, eta, e, T, ps);
+    p = re(ps);
+    mu = re(e) + p / rho - re(T) * eta;
+}
+
+std::vector<std::string> EquationOfState::types()
+{
+    return {"ideal-gas", "stiffened-gas", "noble-abel", "noble-abel-stiffened-gas", "van-der-waals", "jwl",
+            "mie-gruneisen"};
+}
+
+std::unique_ptr<EquationOfState> EquationOfState::make_ideal_gas(Real gamma, Real gas_constant)
+{
+    return std::make_unique<IdealGasEos>(gamma, gas_constant);
+}
+
+std::unique_ptr<EquationOfState> EquationOfState::create(const Config& b)
+{
+    if (!b.is_map() || !b.has("type")) throw ConfigError(b.path(), "expected a map with the equation of state 'type'");
+    const std::string type = b.get<std::string>("type");
+    if (type == "ideal-gas") {
+        b.expect_keys({"type", "gamma", "gas_constant"});
+        return make_ideal_gas(ratio_of_specific_heats(b), positive(b, "gas_constant", 1.0));
+    }
+    if (type == "stiffened-gas" || type == "noble-abel" || type == "noble-abel-stiffened-gas") {
+        if (type == "stiffened-gas") b.expect_keys({"type", "gamma", "p_inf", "cv", "q"});
+        else if (type == "noble-abel") b.expect_keys({"type", "gamma", "b", "cv", "q"});
+        else b.expect_keys({"type", "gamma", "p_inf", "b", "cv", "q"});
+        const Real g = ratio_of_specific_heats(b);
+        return std::make_unique<NasgEos>(type, g, positive(b, "cv", 1 / (g - 1)), nonnegative(b, "p_inf", 0),
+                                         nonnegative(b, "b", 0), finite(b, "q", 0));
+    }
+    if (type == "van-der-waals") {
+        b.expect_keys({"type", "a", "b", "gamma", "gas_constant"});
+        return std::make_unique<VanDerWaalsEos>(nonnegative(b, "a", 0), nonnegative(b, "b", 0),
+                                                ratio_of_specific_heats(b), positive(b, "gas_constant", 1.0));
+    }
+    if (type == "jwl") {
+        b.expect_keys({"type", "A", "B", "R1", "R2", "omega", "rho0", "cv", "q"});
+        for (const char* k : {"A", "B", "R1", "R2", "omega", "rho0"})
+            if (!b.has(k)) throw ConfigError(b.path(), std::string("jwl needs '") + k + "'");
+        return std::make_unique<JwlEos>(finite(b, "A", 0), finite(b, "B", 0), positive(b, "R1", 1),
+                                        positive(b, "R2", 1), positive(b, "omega", 1), positive(b, "rho0", 1),
+                                        positive(b, "cv", 1), finite(b, "q", 0));
+    }
+    if (type == "mie-gruneisen") {
+        b.expect_keys({"type", "rho0", "c0", "s", "Gamma0", "cv", "chi_range", "table_cells"});
+        for (const char* k : {"rho0", "c0", "s", "Gamma0"})
+            if (!b.has(k)) throw ConfigError(b.path(), std::string("mie-gruneisen needs '") + k + "'");
+        const Real s = nonnegative(b, "s", 0);
+        Real lo = -1, hi = s > 0 ? 0.9 / s : 0.9;
+        if (b.has("chi_range")) {
+            const Config c = b.child("chi_range");
+            if (!c.is_sequence() || c.size() != 2) throw ConfigError(c.path(), "expected [lower, upper]");
+            lo = c.at(0).as<Real>();
+            hi = c.at(1).as<Real>();
+        }
+        if (!(lo < 0 && hi > 0 && hi < 1 && (s <= 0 || hi < 1 / s)))
+            throw ConfigError(b.path() + ".chi_range", "needs lower < 0 < upper < min(1, 1/s)");
+        const int cells = b.get<int>("table_cells", 4096);
+        if (cells < 16) throw ConfigError(b.path() + ".table_cells", "must be at least 16");
+        return std::make_unique<MieGruneisenEos>(positive(b, "rho0", 1), positive(b, "c0", 1), s,
+                                                 positive(b, "Gamma0", 1), positive(b, "cv", 1), lo, hi, cells);
+    }
+    throw ConfigError(b.path() + ".type", "unknown equation of state '" + type + "'");
+}
+
+// ------------------------------------------------------------------------------- Gruneisen family
+
+void GruneisenEquationOfState::evaluate(Scalar rho, Scalar eta, Scalar& e, Scalar& T, Scalar& p) const
+{
+    Curves c;
+    curves(rho, c);
+    T = std::exp(c.L + eta / cv_);
+    e = c.ec + cv_ * T;
+    p = rho * rho * (c.ec1 + cv_ * T * c.L1);
+}
+
+void GruneisenEquationOfState::response(Real rho, Real eta, Real& c2, Real& cv, Real& pT) const
+{
+    Curves c;
+    curves(rho, c);
+    const Real T = std::exp(re(c.L) + eta / cv_), L1 = re(c.L1), r2 = rho * rho;
+    c2 = 2 * rho * re(c.ec1) + r2 * re(c.ec2) + cv_ * T * (2 * rho * L1 + r2 * re(c.L2) + r2 * L1 * L1);
+    cv = cv_;
+    pT = r2 * cv_ * L1;
+}
+
+bool GruneisenEquationOfState::entropy(Real rho, Real p, Real& eta) const
+{
+    if (!(rho > min_density() && rho < max_density())) return false;
+    Curves c;
+    curves(rho, c);
+    const Real T = (p - rho * rho * re(c.ec1)) / (rho * rho * cv_ * re(c.L1));
+    if (!(T > 0) || !std::isfinite(T)) return false;
+    eta = cv_ * (std::log(T) - re(c.L));
+    return std::isfinite(eta);
+}
+
+Real GruneisenEquationOfState::temperature(Real rho, Real eta) const
+{
+    Curves c;
+    curves(rho, c);
+    return std::exp(re(c.L) + eta / cv_);
+}
+
+Real GruneisenEquationOfState::entropy_at_temperature(Real rho, Real T) const
+{
+    Curves c;
+    curves(rho, c);
+    return cv_ * (std::log(T) - re(c.L));
+}
+
+Real GruneisenEquationOfState::cold_pressure(Real rho) const
+{
+    Curves c;
+    curves(rho, c);
+    return rho * rho * re(c.ec1);
+}
+
+Real GruneisenEquationOfState::isothermal_stiffness(Real rho, Real T) const
+{
+    Curves c;
+    curves(rho, c);
+    const Real r2 = rho * rho;
+    return 2 * rho * re(c.ec1) + r2 * re(c.ec2) + cv_ * T * (2 * rho * re(c.L1) + r2 * re(c.L2));
+}
+
+} // namespace gemina

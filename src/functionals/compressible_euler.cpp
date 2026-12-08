@@ -43,12 +43,18 @@ PetscInt local_size(Vec v)
 CompressibleEulerHamiltonian::CompressibleEulerHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "gamma", "gas_constant"});
-    gamma_ = block.get<Real>("gamma", 1.4);
-    if (!(gamma_ > 1)) throw ConfigError(block.path() + ".gamma", "must be greater than 1");
-    R_ = block.get<Real>("gas_constant", 1.0);
-    if (!(R_ > 0)) throw ConfigError(block.path() + ".gas_constant", "must be positive");
-    cv_ = R_ / (gamma_ - 1);
+    block.expect_keys({"type", "gamma", "gas_constant", "eos"});
+    if (block.has("eos")) {
+        if (block.has("gamma") || block.has("gas_constant"))
+            throw ConfigError(block.path() + ".eos", "give either 'eos' or the ideal-gas keys 'gamma' and 'gas_constant'");
+        eos_ = EquationOfState::create(block.child("eos"));
+        return;
+    }
+    const Real gamma = block.get<Real>("gamma", 1.4);
+    if (!(gamma > 1)) throw ConfigError(block.path() + ".gamma", "must be greater than 1");
+    const Real R = block.get<Real>("gas_constant", 1.0);
+    if (!(R > 0)) throw ConfigError(block.path() + ".gas_constant", "must be positive");
+    eos_ = EquationOfState::make_ideal_gas(gamma, R);
 }
 
 CompressibleEulerHamiltonian::~CompressibleEulerHamiltonian()
@@ -77,9 +83,17 @@ void CompressibleEulerHamiltonian::bind(const VariableSet& vars)
     sign_rho_ = declib::TopologicalPairing::signs(*vars.space("rho"));
 }
 
-Real CompressibleEulerHamiltonian::entropy_density(Real rho, Real p) const
+Real CompressibleEulerHamiltonian::entropy_density(Real rho, Real p, std::string* bad) const
 {
-    return rho * cv_ * std::log(p / std::pow(rho, gamma_));
+    Real eta;
+    if (!eos_->entropy(rho, p, eta)) {
+        const std::string msg = "the " + eos_->type() + " equation of state has no state with rho = " +
+                                std::to_string(rho) + " and p = " + std::to_string(p);
+        if (!bad) throw ConfigError("initial-conditions", msg);
+        if (bad->empty()) *bad = msg;
+        return std::numeric_limits<Real>::quiet_NaN();
+    }
+    return rho * eta;
 }
 
 CompressibleEulerHamiltonian::Parts CompressibleEulerHamiltonian::parts(const State& x) const
@@ -89,11 +103,15 @@ CompressibleEulerHamiltonian::Parts CompressibleEulerHamiltonian::parts(const St
     const PetscInt cells = local_size(x[irho_].global_vec());
     Parts p;
     Real loc[5] = {0, 0, 0, 0, 0};
-    Real mn_rho = std::numeric_limits<Real>::max(), mn_T = mn_rho, mach = 0, speed = 0;
+    Real mn_rho = std::numeric_limits<Real>::max(), mn_T = mn_rho, mn_p = mn_rho, mach = 0, speed = 0;
     const Real w = 1 / volume_;
     for (PetscInt c = 0; c < cells; ++c) {
-        const Real r = PetscRealPart(rho.a[c]), rh = r * w, sh = PetscRealPart(s.a[c]) * w;
-        const Real pr = std::pow(rh, gamma_) * std::exp(sh / (rh * cv_));
+        const Real r = PetscRealPart(rho.a[c]), rh = r * w, eta = PetscRealPart(s.a[c]) / r;
+        Scalar es, Ts, ps;
+        eos_->evaluate(rh, eta, es, Ts, ps);
+        Real c2, cv, pT;
+        eos_->response(rh, eta, c2, cv, pT);
+        const Real T = PetscRealPart(Ts), pr = PetscRealPart(ps);
         Real m2 = 0, u1 = 0;
         for (int a = 0; a < n; ++a) {
             const Real ma = PetscRealPart(m.a[c * n + a]);
@@ -102,10 +120,11 @@ CompressibleEulerHamiltonian::Parts CompressibleEulerHamiltonian::parts(const St
             loc[2 + a] += ma;
         }
         loc[0] += 0.5 * m2 / r;
-        loc[1] += volume_ * pr / (gamma_ - 1);
-        const Real T = pr / (rh * R_), cs = std::sqrt(gamma_ * pr / rh);
+        loc[1] += r * PetscRealPart(es);
+        const Real cs = std::sqrt(std::max<Real>(c2, 0));
         mn_rho = std::min(mn_rho, rh);
         mn_T = std::min(mn_T, T);
+        mn_p = std::min(mn_p, pr);
         mach = std::max(mach, std::sqrt(m2) / r / cs);
         speed = std::max(speed, u1 + cs);
     }
@@ -113,6 +132,7 @@ CompressibleEulerHamiltonian::Parts CompressibleEulerHamiltonian::parts(const St
     MPI_Allreduce(loc, glob, 5, MPIU_REAL, MPI_SUM, ctx_->comm());
     MPI_Allreduce(&mn_rho, &p.min_rho, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
     MPI_Allreduce(&mn_T, &p.min_T, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
+    MPI_Allreduce(&mn_p, &p.min_p, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
     MPI_Allreduce(&mach, &p.max_mach, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
     MPI_Allreduce(&speed, &p.speed, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
     p.kinetic = glob[0];
@@ -134,18 +154,18 @@ void CompressibleEulerHamiltonian::gradient(const State& x, Gradient& g) const
     Read m(x[im_].global_vec()), rho(x[irho_].global_vec()), s(x[is_].global_vec()), sm(sign_m_), sr(sign_rho_);
     Write gu(g[im_].global_vec()), gr(g[irho_].global_vec()), gs(g[is_].global_vec());
     const PetscInt cells = local_size(x[irho_].global_vec());
-    const Real w = 1 / volume_, cp = gamma_ * cv_;
+    const Real w = 1 / volume_;
     for (PetscInt c = 0; c < cells; ++c) {
         const PetscScalar r = rho.a[c], rh = r * w, eta = s.a[c] / r;
-        const PetscScalar pr = std::pow(rh, gamma_) * std::exp(eta / cv_);
-        const PetscScalar T = pr / (rh * R_);
+        PetscScalar e, T, pr;
+        eos_->evaluate(rh, eta, e, T, pr);
         PetscScalar u2 = 0;
         for (int a = 0; a < n; ++a) {
             const PetscScalar u = m.a[c * n + a] / r;
             gu.a[c * n + a] = sm.a[c * n + a] * u;
             u2 += u * u;
         }
-        gr.a[c] = sr.a[c] * (-0.5 * u2 + (cp - eta) * T);
+        gr.a[c] = sr.a[c] * (-0.5 * u2 + eos_->chemical_potential(rh, eta, e, T, pr));
         gs.a[c] = sr.a[c] * T;
     }
 }
@@ -161,28 +181,38 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
     const Real w = 1 / volume_;
     for (PetscInt c = 0; c < cells; ++c) {
         const Real r = PetscRealPart(rho.a[c]), rh = r * w, eta = PetscRealPart(s.a[c]) / r;
-        const Real pr = std::pow(rh, gamma_) * std::exp(eta / cv_);
+        Scalar es, Ts, ps;
+        eos_->evaluate(rh, eta, es, Ts, ps);
+        Real c2, cv, pT;
+        eos_->response(rh, eta, c2, cv, pT);
         Real m2 = 0;
         for (int a = 0; a < n; ++a) m2 += PetscRealPart(m.a[c * n + a]) * PetscRealPart(m.a[c * n + a]);
         const auto i = static_cast<std::size_t>(c);
         out.density[i] = rh;
-        out.temperature[i] = pr / (rh * R_);
-        out.sound_speed2[i] = gamma_ * pr / rh;
-        out.heat_capacity[i] = rh * cv_;
-        out.pressure[i] = pr;
-        out.energy[i] = 0.5 * m2 / r * w + pr / (gamma_ - 1);
-        out.pressure_temperature[i] = rh * R_;
+        out.temperature[i] = PetscRealPart(Ts);
+        out.sound_speed2[i] = c2;
+        out.heat_capacity[i] = rh * cv;
+        out.pressure[i] = PetscRealPart(ps);
+        out.energy[i] = 0.5 * m2 / r * w + rh * PetscRealPart(es);
+        out.pressure_temperature[i] = pT;
     }
 }
 
-bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p) const
+bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal) const
 {
-    if (!(T > 0)) return false;
-    const Real eta = gamma_ * cv_ - mu / T;
-    rho = std::pow(R_ * T * std::exp(-eta / cv_), 1 / (gamma_ - 1));
+    Real eta;
+    if (!eos_->intensive_state(mu, T, rho, eta)) return false;
     s = rho * eta;
-    p = rho * R_ * T;
-    return std::isfinite(rho) && rho > 0;
+    Real gamma, R;
+    if (eos_->ideal_gas(gamma, R)) {
+        p = rho * R * T;
+    } else {
+        Scalar es, Ts, ps;
+        eos_->evaluate(rho, eta, es, Ts, ps);
+        p = PetscRealPart(ps);
+    }
+    if (p_thermal) *p_thermal = p - eos_->cold_pressure(rho);
+    return std::isfinite(p);
 }
 
 Real CompressibleEulerHamiltonian::max_wavespeed(const State& x) const { return parts(x).speed; }
@@ -194,6 +224,7 @@ void CompressibleEulerHamiltonian::statistics(const State& x, StatsRow& row) con
     row.add("internal_energy", p.internal);
     row.add("min_rho", p.min_rho);
     row.add("min_T", p.min_T);
+    row.add("min_p", p.min_p);
     row.add("max_mach", p.max_mach);
     static const char* axes[] = {"momentum_x", "momentum_y", "momentum_z"};
     for (int a = 0; a < ctx_->dim(); ++a) row.add(axes[a], p.momentum[a]);
@@ -214,9 +245,20 @@ bool CompressibleEulerHamiltonian::discretize(std::size_t var, const InitialCond
     declib::Form g = [&] {
         if (var == irho_)
             return out.space().from_function([&rho](std::span<const Real> x, std::span<Scalar> v) { v[0] = rho(x); });
-        if (var == is_)
-            return out.space().from_function(
-                [this, &rho, &p](std::span<const Real> x, std::span<Scalar> v) { v[0] = entropy_density(rho(x), p(x)); });
+        if (var == is_) {
+            // A state outside the equation of state's domain fails on every rank, not only on those
+            // that hold it.
+            std::string bad;
+            auto f = out.space().from_function(
+                [this, &rho, &p, &bad](std::span<const Real> x, std::span<Scalar> v) { v[0] = entropy_density(rho(x), p(x), &bad); });
+            int any = bad.empty() ? 0 : 1;
+            MPI_Allreduce(MPI_IN_PLACE, &any, 1, MPI_INT, MPI_MAX, ctx_->comm());
+            if (any)
+                throw ConfigError("initial-conditions", bad.empty() ? "a state outside the domain of the " + eos_->type() +
+                                                                          " equation of state (on another rank)"
+                                                                    : bad);
+            return f;
+        }
         return out.space().from_function([&rho, &u, n](std::span<const Real> x, std::span<Scalar> v) {
             u(x, v);
             const Real r = rho(x);

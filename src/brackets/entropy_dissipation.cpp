@@ -208,6 +208,8 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
 {
     fluid_ = dynamic_cast<const FluidHamiltonian*>(&H);
     if (!fluid_) throw ConfigError(path_, "needs a fluid Hamiltonian with a mass and an entropy density (compressible-euler)");
+    Real gamma, R;
+    ideal_ = fluid_->ideal_gas(gamma, R);
     if (!vars.contains("m")) throw ConfigError(path_, "needs the momentum m of the lie-poisson bracket");
     im_ = vars.index("m");
     irho_ = vars.index(fluid_->mass_variable());
@@ -338,12 +340,72 @@ void EntropyDissipation::prepare(const State& x, const Gradient& dH, const State
     std::vector<Real> mlam, slam, mr, mp, mg, mR;
     std::vector<std::vector<Real>> mu(n);
     o.mean_and_spread(lam, mlam, &slam);
+    for (int a = 0; a < n; ++a) o.mean_and_spread(uk[a], mu[a], nullptr);
+    o.W.assign(static_cast<std::size_t>(o.faces) * K * K, 0);
+    if (!ideal_) {
+        // General equation of state: dU/dv = M(u) A0 M(u)^T at the face, with A0 the inverse entropy
+        // Hessian at rest (the (rho, E) block from the pressure p(g, T), as in viscous-regularization,
+        // and rho T on the momenta) and M the Galilean boost of (rho, m, E) by the mean velocity.
+        std::vector<Real> k0(N), k1(N), k2(N), rT(N);
+        for (PetscInt c = 0; c < N; ++c) {
+            Real q = 0;
+            for (int a = 0; a < n; ++a) q += uk[a][c] * uk[a][c];
+            const Real r = th.density[c], T = o.T[c], C = th.heat_capacity[c], pT = th.pressure_temperature[c];
+            const Real rhoe = th.energy[c] - 0.5 * r * q, g = o.B[c] + 0.5 * q, sig = (th.pressure[c] + rhoe - r * g) / T;
+            const Real prho = th.sound_speed2[c] - T * pT * pT / (r * C);
+            if (!(prho > 0 && C > 0)) throw Error("entropy-dissipation: the entropy is not strictly concave here");
+            const Real Pgg = r / prho, PgT = (sig - pT) / prho, PTT = C / T + (sig - pT) * (sig - pT) / (r * prho);
+            k0[c] = T * Pgg;
+            k1[c] = T * (g * Pgg + T * PgT);
+            k2[c] = g * T * (g * Pgg + T * PgT) + T * T * (g * PgT + T * PTT);
+            rT[c] = r * T;
+        }
+        std::vector<Real> m0, m1, m2, mrT;
+        o.mean_and_spread(k0, m0, nullptr);
+        o.mean_and_spread(k1, m1, nullptr);
+        o.mean_and_spread(k2, m2, nullptr);
+        o.mean_and_spread(rT, mrT, nullptr);
+        Read ar(*o.area), mk(*o.mask);
+        std::vector<Real> A0(static_cast<std::size_t>(K * K)), Mb(static_cast<std::size_t>(K * K)), tmp(static_cast<std::size_t>(K * K));
+        for (PetscInt f = 0; f < o.faces; ++f) {
+            if (PetscRealPart(mk.a[f]) == 0) continue;
+            std::fill(A0.begin(), A0.end(), 0);
+            std::fill(Mb.begin(), Mb.end(), 0);
+            A0[0] = m0[f];
+            A0[K - 1] = A0[(K - 1) * K] = m1[f];
+            A0[(K - 1) * K + K - 1] = m2[f];
+            Real u2 = 0;
+            for (int a = 0; a < n; ++a) {
+                A0[(1 + a) * K + 1 + a] = mrT[f];
+                u2 += mu[a][f] * mu[a][f];
+            }
+            for (int i = 0; i < K; ++i) Mb[i * K + i] = 1;
+            for (int a = 0; a < n; ++a) {
+                Mb[(1 + a) * K] = mu[a][f];
+                Mb[(K - 1) * K + 1 + a] = mu[a][f];
+            }
+            Mb[(K - 1) * K] = 0.5 * u2;
+            const Real scale = 0.5 * coefficient_ * std::abs(PetscRealPart(ar.a[f])) * (mlam[f] + slam[f]);
+            Real* w = &o.W[static_cast<std::size_t>(f) * K * K];
+            for (int i = 0; i < K; ++i)
+                for (int j = 0; j < K; ++j) {
+                    Real v = 0;
+                    for (int k = 0; k < K; ++k) v += Mb[i * K + k] * A0[k * K + j];
+                    tmp[i * K + j] = v;
+                }
+            for (int i = 0; i < K; ++i)
+                for (int j = 0; j < K; ++j) {
+                    Real v = 0;
+                    for (int k = 0; k < K; ++k) v += tmp[i * K + k] * Mb[j * K + k];
+                    w[i * K + j] = scale * v;
+                }
+        }
+        return;
+    }
     o.mean_and_spread(rho, mr, nullptr);
     o.mean_and_spread(p, mp, nullptr);
     o.mean_and_spread(gam, mg, nullptr);
     o.mean_and_spread(Rg, mR, nullptr);
-    for (int a = 0; a < n; ++a) o.mean_and_spread(uk[a], mu[a], nullptr);
-    o.W.assign(static_cast<std::size_t>(o.faces) * K * K, 0);
     Read ar(*o.area), mk(*o.mask);
     for (PetscInt f = 0; f < o.faces; ++f) {
         if (PetscRealPart(mk.a[f]) == 0) continue;

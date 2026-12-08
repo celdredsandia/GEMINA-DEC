@@ -29,7 +29,7 @@ Types:
     per selected run, on a log scale.
 
 Fields are, for compressible Euler, the density ``rho``, velocity ``u``, ``v``, temperature ``T``,
-pressure ``p``, specific internal energy ``e = c_v T`` and specific entropy ``s = c_v ln(p / rho^gamma)``, and
+pressure ``p``, specific internal energy ``e`` and specific entropy ``s`` (from the run's equation of state), and
 otherwise top-level forms stored per cell (``h``, ``S``, ``Qv``...) divided by the cell volume, or a
 ratio of two of them (``S/h``).
 """
@@ -205,11 +205,15 @@ def _exact_profiles(run_dir: Path, fields: list[str]):
         if ex is None:
             return None
         x = _centres(fine.cells, fine.lengths, fine.origin)
-    cv = run.gas_constant / (run.gamma - 1.0)
+    gas = run.eos
     with np.errstate(divide="ignore", invalid="ignore"):
-        ex["T"] = ex["p"] / (ex["rho"] * run.gas_constant)
-        ex["e"] = cv * ex["T"]
-        ex["s"] = cv * np.log(ex["p"] / ex["rho"] ** run.gamma)
+        rho, p = np.asarray(ex["rho"], dtype=float), np.asarray(ex["p"], dtype=float)
+        pos = rho > 0
+        safe = np.where(pos, rho, 1.0)
+        eta = np.where(pos, gas.entropy(safe, np.where(pos, p, gas.cold(safe)[1] + 1.0)), np.nan)
+        ex["s"] = eta
+        ex["T"] = np.where(pos, gas.temperature(safe, np.where(pos, eta, 0.0)), np.nan)
+        ex["e"] = np.where(pos, gas.energy_from_pressure(safe, p), np.nan)
     return x, {k: ex[k] for k in fields if k in ex}
 
 
@@ -302,7 +306,7 @@ def _profiles(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str
         what = f"**{fig_name}**: " if fig_name else ""
         has_exact = any(_exact_known(r) for r in members if r["ok"])
         cap = (f"{what}final {', '.join(fields)}" + (f" (t = {time:g})" if time is not None else "") +
-               (", every resolution" if ctx.resolution else "") + ("; black: exact solution." if has_exact else ".") +
+               (", every resolution" if ctx.resolution else "") + ("; black: exact or reference solution." if has_exact else ".") +
                _failed_note(members, keys, ctx))
         out.append((png, cap))
     if skipped:
@@ -318,7 +322,7 @@ def _exact_known(r: dict) -> bool:
         return False
     if euler.match_riemann_problem(cfg):
         return True
-    return ((cfg.get("initial-conditions") or {}).get("name")) in ("entropy-wave", "isentropic-vortex")
+    return ((cfg.get("initial-conditions") or {}).get("name")) in ("entropy-wave", "isentropic-vortex", "simple-wave")
 
 
 def _image(ax, a, cells, lengths, origin, title, cmap="viridis", symmetric=False):

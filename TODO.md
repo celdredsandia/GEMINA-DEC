@@ -38,6 +38,25 @@
       LeBlanc's tube fail in the first step (heat conducted into a cold cell changes its entropy density
       by an amount whose exponential overflows); options are an implicit or IMEX treatment of the entropy
       channel, or limiting the entropy update
+- [ ] Compressible Euler, problems of `problems-general.toml` that fail in the first steps with the
+      generated configuration (a cell reaches a nonpositive temperature, reported by the Gibbs–Duhem face
+      means): the contact with density ratio 10^4, the Noh problems (ideal gas and Noble–Abel; the
+      stiffened-gas one runs), the peak problem, the Mach 20 stationary shock, the Woodward–Colella blast
+      waves (ideal gas and JWL) and the vacuum problem below 100 cells (all of it with `wavespeed`)
+- [ ] Compressible Euler: with `entropy-viscosity` the Mach 5 stationary shock leaves its place from 100
+      cells on (density error 8.9 at 400 cells) and the Mach 2 error stalls at 2.3e-2; `wavespeed` converges
+      at first order on both
+- [ ] Compressible Euler: Shu–Osher's post-shock density wave is damped (L1 density error about 1 at 400
+      cells) and the Titarev–Toro density does not converge at 20 to 400 cells; both need less dissipation
+      in smooth regions
+- [ ] General equations of state: Peng–Robinson and other cubic equations whose specific heat depends on
+      the temperature are outside the Grüneisen family of `EquationOfState` (e = e_c(rho) + c_v T); tabulated
+      (SESAME-like) equations of state; a general-EOS `simple-wave` and acoustic wave; the Gibbs–Duhem
+      inversion below the van der Waals critical temperature relies on the starting density staying on its
+      branch (phase transitions are not modelled)
+- [ ] Reference solutions: exact Riemann solutions for non-convex equations of state (composite waves
+      such as the BZT rarefaction shock, now a fine-grid reference), and 2D/3D problems of the test-problem
+      survey (Noh, Sedov, Gresho, implosion) with the DecLib++ geometry they need
 - [ ] Compressible Euler: `toro-5` shocks sit ahead of the exact positions at every resolution (worse
       with WENO5 than centered transport), and the slow shock fails at 50 cells with WENO5
 - [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)
@@ -63,8 +82,7 @@
       faces in the limiter's low-order update; an upper bound on the entropy update or an energy-conserving
       step, without which Toro's tests 3, 4 and 5 (at CFL 0.3), LeBlanc's tube and the stationary contact
       still fail with explicit stages in (rho, m, s); the Lie-Poisson bracket's upwinding on expanding
-      faces as a per-face alternative to the dissipation; the Gibbs-Duhem path for equations of state
-      given as U(rho, s) only
+      faces as a per-face alternative to the dissipation
 - [ ] Compressible Euler with the minbee-limited `wavespeed` coefficient: the slow shock is worse than
       with the plain coefficient (L1 density error 0.85 against 0.32 at 400 cells, growing with
       resolution) and fails at 50 to 200 cells with WENO5; with centered transport the velocity order

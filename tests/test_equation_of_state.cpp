@@ -1,0 +1,189 @@
+// Equations of state of the compressible Euler Hamiltonian: thermodynamic consistency of every type
+// (T = de/deta, p = rho^2 de/drho, the sound speed and the other responses by finite differences),
+// the inversions entropy(rho, p) and intensive_state(mu, T), and configuration errors.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "gemina/core/config.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/functionals/equation_of_state.hpp"
+
+using namespace gemina;
+
+namespace {
+
+/// An equation of state and a few (rho, p) states inside its domain.
+struct Case {
+    std::string block;
+    std::vector<std::pair<Real, Real>> states;
+};
+
+std::vector<Case> cases()
+{
+    return {
+        {"{type: ideal-gas, gamma: 1.4}", {{1.0, 1.0}, {0.125, 0.1}, {5.0, 460.0}}},
+        {"{type: ideal-gas, gamma: 1.6666666666666667, gas_constant: 287.0}", {{1.2, 1e5}, {1e-3, 1e-2}}},
+        {"{type: stiffened-gas, gamma: 4.4, p_inf: 6e8, cv: 1816.0}", {{1000.0, 1e9}, {1000.0, 1e5}, {990.0, -1e8}}},
+        {"{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}", {{1.0, 1e-6}, {3.0, 5.0}}},
+        {"{type: noble-abel, gamma: 1.4, b: 0.5}", {{1.0, 1.0}, {1.9, 10.0}}},
+        {"{type: noble-abel-stiffened-gas, gamma: 1.19, p_inf: 6.217e8, b: 6.61e-4, cv: 3610.0, q: -1.177788e6}",
+         {{1050.0, 1e9}, {1000.0, 1e5}}},
+        {"{type: van-der-waals, a: 1.0, b: 0.075, gamma: 1.4}", {{1.0, 1.0}, {0.1, 0.09}, {10.0, 50.0}, {1.0, 5.0}}},
+        {"{type: van-der-waals, a: 3.0, b: 0.3333333333333333, gamma: 1.0125, gas_constant: 2.6666666666666665}",
+         {{0.8, 1.05}, {0.4, 0.78}}},
+        {"{type: jwl, A: 8.545, B: 0.205, R1: 4.6, R2: 1.35, omega: 0.25, rho0: 1.84}", {{1.7, 10.0}, {1.0, 1.0}}},
+        {"{type: jwl, A: 1.0, B: -1.0, R1: 2.0, R2: 1.0, omega: 1.0, rho0: 1.0}", {{1.0, 1.0}, {1.2, 1.5}}},
+        {"{type: mie-gruneisen, rho0: 2790.0, c0: 5330.0, s: 1.34, Gamma0: 2.0, cv: 900.0}",
+         {{3200.0, 4e10}, {2790.0, 1e9}, {3500.0, 1e11}}},
+    };
+}
+
+std::unique_ptr<EquationOfState> make(const std::string& block) { return EquationOfState::create(Config::load_string(block)); }
+
+struct Values {
+    Real e, T, p, mu;
+};
+
+Values at(const EquationOfState& eos, Real rho, Real eta)
+{
+    Scalar e, T, p;
+    eos.evaluate(rho, eta, e, T, p);
+    const Scalar mu = eos.chemical_potential(rho, eta, e, T, p);
+    return {PetscRealPart(e), PetscRealPart(T), PetscRealPart(p), PetscRealPart(mu)};
+}
+
+/// Central difference of f in x with the step h.
+template <class F>
+Real diff(F f, Real x, Real h)
+{
+    return (f(x + h) - f(x - h)) / (2 * h);
+}
+
+} // namespace
+
+TEST(EquationOfState, ResponsesFollowFromTheFundamentalRelation)
+{
+    for (const auto& c : cases()) {
+        const auto eos = make(c.block);
+        for (const auto& [rho, p0] : c.states) {
+            Real eta;
+            ASSERT_TRUE(eos->entropy(rho, p0, eta)) << c.block << " rho " << rho << " p " << p0;
+            const Values v = at(*eos, rho, eta);
+            const std::string what = c.block + " rho " + std::to_string(rho) + " p " + std::to_string(p0);
+            EXPECT_NEAR(v.p, p0, 1e-10 * std::abs(p0) + 1e-12 * rho * std::abs(v.e)) << what;
+            EXPECT_GT(v.T, 0) << what;
+            const Real hr = 1e-5 * rho, he = 1e-5 * std::max(1.0, std::abs(eta));
+            // T = de/deta, p = rho^2 de/drho, mu = e + p / rho - T eta.
+            const Real dedeta = diff([&](Real s) { return at(*eos, rho, s).e; }, eta, he);
+            const Real dedrho = diff([&](Real r) { return at(*eos, r, eta).e; }, rho, hr);
+            const Real escale = std::abs(v.e) + v.T * std::max(1.0, std::abs(eta)) + std::abs(v.p) / rho;
+            EXPECT_NEAR(dedeta, v.T, 1e-7 * escale / std::max(1.0, std::abs(eta))) << what;
+            EXPECT_NEAR(rho * rho * dedrho, v.p, 1e-7 * rho * escale) << what;
+            EXPECT_NEAR(v.mu, v.e + v.p / rho - v.T * eta, 1e-12 * escale) << what;
+            // c^2 = (dp/drho)_eta, c_v = T / (dT/deta)_rho, p_T = (dp/dT)_rho.
+            Real c2, cv, pT;
+            eos->response(rho, eta, c2, cv, pT);
+            const Real dpdrho = diff([&](Real r) { return at(*eos, r, eta).p; }, rho, hr);
+            const Real dTdeta = diff([&](Real s) { return at(*eos, rho, s).T; }, eta, he);
+            const Real dpdeta = diff([&](Real s) { return at(*eos, rho, s).p; }, eta, he);
+            EXPECT_GT(c2, 0) << what;
+            EXPECT_NEAR(c2, dpdrho, 1e-6 * (c2 + std::abs(v.p) / rho)) << what;
+            EXPECT_NEAR(cv, v.T / dTdeta, 1e-6 * cv) << what;
+            EXPECT_NEAR(pT, dpdeta / dTdeta, 1e-6 * std::abs(pT)) << what;
+            // The thermal pressure T (dp/dT)_rho is the pressure above the cold curve.
+            EXPECT_NEAR(v.p - eos->cold_pressure(rho), v.T * pT, 1e-9 * (std::abs(v.p) + std::abs(eos->cold_pressure(rho))))
+                << what;
+        }
+    }
+}
+
+TEST(EquationOfState, IntensiveStateInvertsTheChemicalPotentialAndTemperature)
+{
+    for (const auto& c : cases()) {
+        const auto eos = make(c.block);
+        for (const auto& [rho, p0] : c.states) {
+            Real eta;
+            ASSERT_TRUE(eos->entropy(rho, p0, eta));
+            const Values v = at(*eos, rho, eta);
+            EXPECT_NEAR(eos->temperature(rho, eta), v.T, 1e-12 * v.T) << c.block;
+            EXPECT_NEAR(eos->entropy_at_temperature(rho, v.T), eta, 1e-10 * std::max(1.0, std::abs(eta))) << c.block;
+            // From a guess 20% off, and without a guess where the isotherm is monotone (everywhere but
+            // below the van der Waals critical temperature 8 a / (27 b R)).
+            Real cv, c2, pT;
+            eos->response(rho, eta, c2, cv, pT);
+            const bool vdw_subcritical = c.block.find("van-der-waals") != std::string::npos &&
+                                         c.block.find("a: 1.0, b: 0.075") != std::string::npos && v.T < 8 / (27 * 0.075);
+            for (Real guess : {1.2 * rho, 0.8 * rho, vdw_subcritical ? 0.9 * rho : 0.0}) {
+                Real r2 = guess, e2;
+                ASSERT_TRUE(eos->intensive_state(v.mu, v.T, r2, e2)) << c.block << " rho " << rho << " p " << p0;
+                EXPECT_NEAR(r2, rho, 1e-9 * rho) << c.block << " p " << p0 << " guess " << guess;
+                EXPECT_NEAR(e2, eta, 1e-8 * std::max(1.0, std::abs(eta))) << c.block << " p " << p0 << " guess " << guess;
+            }
+        }
+    }
+}
+
+TEST(EquationOfState, IdealGasMatchesTheClosedForm)
+{
+    const auto eos = make("{type: ideal-gas, gamma: 1.4, gas_constant: 2.0}");
+    Real gamma = 0, R = 0;
+    ASSERT_TRUE(eos->ideal_gas(gamma, R));
+    EXPECT_EQ(gamma, 1.4);
+    EXPECT_EQ(R, 2.0);
+    const Real cv = R / (gamma - 1), rho = 0.7, p = 3.0;
+    Real eta;
+    ASSERT_TRUE(eos->entropy(rho, p, eta));
+    EXPECT_NEAR(eta, cv * std::log(p / std::pow(rho, gamma)), 1e-13);
+    const Values v = at(*eos, rho, eta);
+    EXPECT_NEAR(v.T, p / (rho * R), 1e-13);
+    EXPECT_NEAR(v.e, cv * v.T, 1e-13);
+    EXPECT_NEAR(v.mu, (gamma * cv - eta) * v.T, 1e-12);
+    Real c2, cvr, pT;
+    eos->response(rho, eta, c2, cvr, pT);
+    EXPECT_NEAR(c2, gamma * p / rho, 1e-12);
+    // A stiffened gas with p_inf = 0 and the legacy factory are the same ideal gas.
+    for (const auto& other : {make("{type: stiffened-gas, gamma: 1.4, p_inf: 0.0, cv: 5.0}"),
+                              EquationOfState::make_ideal_gas(1.4, 2.0)}) {
+        const Values w = at(*other, rho, eta);
+        EXPECT_NEAR(w.p, p, 1e-12) << other->type();
+        EXPECT_NEAR(w.T, v.T, 1e-12) << other->type();
+    }
+}
+
+TEST(EquationOfState, DomainLimits)
+{
+    EXPECT_NEAR(make("{type: van-der-waals, a: 1.0, b: 0.075, gamma: 1.4}")->max_density(), 1 / 0.075, 1e-12);
+    EXPECT_NEAR(make("{type: noble-abel, gamma: 1.4, b: 0.5}")->max_density(), 2.0, 1e-12);
+    EXPECT_TRUE(std::isinf(make("{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}")->max_density()));
+    Real eta;
+    // Below the cold curve there is no state with positive temperature.
+    EXPECT_FALSE(make("{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}")->entropy(1.0, -2.0, eta));
+    EXPECT_FALSE(make("{type: ideal-gas, gamma: 1.4}")->entropy(1.0, -1.0, eta));
+    EXPECT_FALSE(make("{type: van-der-waals, a: 1.0, b: 0.075, gamma: 1.4}")->entropy(20.0, 1.0, eta));
+}
+
+TEST(EquationOfState, ConfigurationErrors)
+{
+    auto fails = [](const std::string& block) {
+        EXPECT_THROW(EquationOfState::create(Config::load_string(block)), ConfigError) << block;
+    };
+    fails("{type: bogus}");
+    fails("{gamma: 1.4}");
+    fails("{type: ideal-gas, gamma: 1.0}");
+    fails("{type: ideal-gas, gamma: 1.4, bogus: 1}");
+    fails("{type: ideal-gas, gamma: 1.4, gas_constant: -1}");
+    fails("{type: stiffened-gas, gamma: 4.4, p_inf: -1}");
+    fails("{type: stiffened-gas, gamma: 4.4, cv: 0}");
+    fails("{type: noble-abel, gamma: 1.4, b: -0.1}");
+    fails("{type: van-der-waals, a: -1, b: 0.1}");
+    fails("{type: jwl, A: 1.0, B: 1.0, R1: 2.0, R2: 1.0, omega: 0.0, rho0: 1.0}");
+    fails("{type: jwl, A: 1.0, B: 1.0, R1: -2.0, R2: 1.0, omega: 0.3, rho0: 1.0}");
+    fails("{type: mie-gruneisen, rho0: 2790.0, c0: 5330.0, s: 1.34, Gamma0: 2.0, cv: 900.0, chi_range: [0.5]}");
+    fails("{type: mie-gruneisen, rho0: -1.0, c0: 5330.0, s: 1.34, Gamma0: 2.0, cv: 900.0}");
+    EXPECT_EQ(EquationOfState::types().size(), 7u);
+}

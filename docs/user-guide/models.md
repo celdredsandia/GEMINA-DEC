@@ -481,7 +481,9 @@ Metric brackets carry no diffusive flux through any boundary face.
 
 The `lie-poisson` bracket with the `compressible-euler` Hamiltonian (1D, 2D
 or 3D) evolves the mass density $\rho$, the momentum density $m$ and the
-entropy density $s$ of an ideal gas:
+entropy density $s$ of a fluid with internal energy density
+$U(\rho, s) = \rho e(\rho, s/\rho)$ (see [Equations of state](#equations-of-state)).
+For the default ideal gas
 
 $$
 H = \int \frac{|m|^2}{2\rho} + U(\rho, s),\qquad
@@ -490,8 +492,9 @@ c_v = \frac{R}{\gamma - 1},
 $$
 
 so $T = \partial U/\partial s = p/(\rho R)$, $B_\rho = -|u|^2/2 + (c_p - \eta)T$
-($\eta = s/\rho$) and $B_s = T$. The entropy functional is
-`total-entropy`, $S = \int s$.
+($\eta = s/\rho$) and $B_s = T$. With any equation of state
+$B_\rho = -|u|^2/2 + \mu$, with the chemical potential $\mu = e + p/\rho - T\eta$,
+and $B_s = T$. The entropy functional is `total-entropy`, $S = \int s$.
 
 ```yaml
 mesh: {dim: 1, cells: [400], lengths: [1.0], periodic: false, boundaries: {default: transmissive}}
@@ -507,8 +510,57 @@ model:
       stress: symmetric                        # default (eps rho grad^s u); or full (eps rho grad u)
       heat_flux: {type: none}                  # none (default) | scaled | prandtl | constant
   hamiltonian: {type: compressible-euler, gamma: 1.4, gas_constant: 1.0}
+  # or, with another equation of state:
+  # hamiltonian: {type: compressible-euler, eos: {type: stiffened-gas, gamma: 4.4, p_inf: 6e8, cv: 1816}}
   entropy: {type: total-entropy}
 ```
+
+### Equations of state
+
+The Hamiltonian takes either the ideal-gas keys `gamma` (1.4) and
+`gas_constant` (1) or an `eos` block, not both. Every type is a complete
+fundamental relation $e(\rho, \eta)$ of the Grüneisen form
+
+$$
+e = e_c(\rho) + c_v T,\qquad T = \exp\bigl(L(\rho) + \eta/c_v\bigr),\qquad
+p = \rho^2 e_c'(\rho) + \Gamma(\rho)\,\rho c_v T,\quad \Gamma = \rho L',
+$$
+
+with a constant specific heat $c_v$, so the temperature, the entropy and the
+sound speed are defined everywhere the fluid is, and the bracket, the viscous
+regularization and the Gibbs–Duhem face means work unchanged. `eos.type`:
+
+| `type` | Pressure | Keys (defaults) |
+|---|---|---|
+| `ideal-gas` | $p = \rho R T$ | `gamma` (1.4), `gas_constant` (1) |
+| `stiffened-gas` | $p = (\gamma - 1)\rho c_v T - p_\infty$ | `gamma`, `p_inf` (0), `cv` ($1/(\gamma-1)$), `q` (0) |
+| `noble-abel` | $p = (\gamma - 1)\rho c_v T/(1 - b\rho)$ | `gamma`, `b` (0), `cv`, `q` |
+| `noble-abel-stiffened-gas` | $p = (\gamma - 1)\rho c_v T/(1 - b\rho) - p_\infty$ | `gamma`, `p_inf`, `b`, `cv`, `q` |
+| `van-der-waals` | $p = \rho R T/(1 - b\rho) - a\rho^2$ | `a` (0), `b` (0), `gamma` (1.4), `gas_constant` (1); $c_v = R/(\gamma - 1)$ |
+| `jwl` | $p = A(1 - \tfrac{\omega}{R_1 V})e^{-R_1 V} + B(1 - \tfrac{\omega}{R_2 V})e^{-R_2 V} + \omega\rho e$, $V = \rho_0/\rho$ | `A`, `B`, `R1`, `R2`, `omega`, `rho0` (required), `cv` (1), `q` (0) |
+| `mie-gruneisen` | $p = p_H(\rho) + \Gamma_0\rho_0(e - e_H(\rho))$, linear $U_s$–$u_p$ Hugoniot | `rho0`, `c0`, `s`, `Gamma0` (required), `cv` (1), `chi_range`, `table_cells` (4096) |
+
+The stiffened and Noble–Abel energies are $e = c_v T + p_\infty(1/\rho - b) + q$;
+van der Waals has $e = c_v T - a\rho$. JWL is completed with the constant
+$c_v$ and $\Gamma = \omega$. Mie–Grüneisen uses
+$p_H = \rho_0 c_0^2\chi/(1 - s\chi)^2$, $e_H = p_H\chi/(2\rho_0)$,
+$\chi = 1 - \rho_0/\rho$ and $\Gamma\rho = \Gamma_0\rho_0$; its cold curve
+solves a linear ODE in $\chi$ and is tabulated on `table_cells` intervals of
+`chi_range` (default $[-1, 0.9/s]$, a run fails if a density leaves it) with
+cubic Hermite interpolation. A state $(\rho, p)$ of an initial condition
+must have a positive temperature ($p$ above the cold curve, $\rho < 1/b$),
+otherwise the configuration is rejected.
+
+With `face_means: gibbs-duhem` the bracket inverts $(\mu, T) \mapsto (\rho, s)$
+at the face quadrature points by a safeguarded Newton iteration in
+$\ln\rho$ that starts from the interpolated cell densities. It needs
+$(\partial p/\partial\rho)_T > 0$: below the van der Waals critical
+temperature $8a/(27bR)$ several densities share $\mu$ and $T$, and the
+iteration stays on the branch of its starting density. The convergence
+study [euler-eos-smooth](../verification/generated/euler-eos-smooth.md)
+shows second order with every type on entropy waves; the 1D problems of
+[Reference solutions](reference-solutions.md) cover shock tubes, Noh
+problems and blast waves with these equations of state.
 
 ### Viscous regularization
 
@@ -794,14 +846,27 @@ at later times):
 - `riemann-2d`: `center`, and the states `ne`, `nw`, `sw`, `se`
   `{rho, u, v, p}` of the four quadrants (`ne` is $x \ge x_c, y \ge y_c$).
   The 19 configurations of Lax and Liu are `configs/compressible-euler/lax-liu-<n>.yaml`.
-- `entropy-wave` (exact): `rho0`, `p0`, `amplitude` (0.2), `velocity`,
-  `wavenumber` (one per axis; periodic axes along the wave).
+- `piecewise`: `axis` (0), increasing `interfaces` and one more state
+  `{rho, u, p}` than interfaces; a state may add
+  `density_wave: {amplitude, wavenumber}`, which adds
+  `amplitude sin(wavenumber x)` to its density (Shu–Osher, Titarev–Toro).
+  Pressures may be negative where the equation of state allows it.
+- `entropy-wave` (exact, any equation of state): `rho0`, `p0`, `amplitude`
+  (0.2), `velocity`, `wavenumber` (one per axis; periodic axes along the wave).
+- `simple-wave` (exact until the wave steepens; ideal gas): `axis` (0),
+  `rho0` (1), `p0` (1), `u0` (0), `gamma` (1.4), `amplitude` (0.1, of the
+  velocity), `wavenumber` (1, periods per domain). A right-moving isentropic
+  wave with a uniform Riemann invariant $u - 2c/(\gamma - 1)$, solved by
+  characteristics; it breaks at $t = 1/(k(\gamma + 1)\,\text{amplitude}/2)$
+  with $k$ the angular wavenumber. Needs a periodic axis.
 - `acoustic-wave` (exact solution of the linearization): `axis`, `rho0`,
   `p0`, `gamma`, `amplitude` (1e-4), `wavenumber`.
 - `isentropic-vortex` (exact, 2D doubly periodic): `gamma`, `beta` (5),
   `center`, `velocity` ((1, 1)).
 
 Examples: `riemann-<problem>.yaml` (every problem of
-[Reference solutions](reference-solutions.md)), `lax-liu-<n>.yaml`,
-`entropy-wave.yaml`, `isentropic-vortex.yaml` and `wall-reflection.yaml`
+[Reference solutions](reference-solutions.md), with its equation of state),
+`lax-liu-<n>.yaml`, `entropy-wave.yaml`, `eos-entropy-wave-<type>.yaml` (the
+entropy wave with a stiffened gas, van der Waals, JWL and Mie–Grüneisen),
+`simple-wave.yaml`, `isentropic-vortex.yaml` and `wall-reflection.yaml`
 (inflow at one end, a slip wall at the other).

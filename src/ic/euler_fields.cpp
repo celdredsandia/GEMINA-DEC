@@ -94,7 +94,7 @@ RiemannProblem::RiemannProblem(std::shared_ptr<const DecContext> ctx, const Conf
         s.p = c.get<Real>("p");
         s.u[0] = c.get<Real>("u", 0.0);
         if (!(s.rho > 0)) throw ConfigError(c.path() + ".rho", "must be positive");
-        if (!(s.p > 0)) throw ConfigError(c.path() + ".p", "must be positive");
+        if (!std::isfinite(s.p)) throw ConfigError(c.path() + ".p", "must be finite");
         return s;
     };
     const EulerState L = state(params.child("left")), R = state(params.child("right"));
@@ -216,6 +216,98 @@ IsentropicVortex::IsentropicVortex(std::shared_ptr<const DecContext> ctx, const 
             const Real e = beta / (2 * pi) * std::exp(0.5 * (1 - d[0] * d[0] - d[1] * d[1]));
             v[0] = u[0] - e * d[1];
             v[1] = u[1] + e * d[0];
+        },
+        true);
+}
+
+PiecewiseProblem::PiecewiseProblem(std::shared_ptr<const DecContext> ctx, const Config& params)
+    : EulerFields(std::move(ctx))
+{
+    params.expect_keys({"axis", "interfaces", "states"});
+    const int n = ctx_->dim();
+    const int axis = params.get<int>("axis", 0);
+    if (axis < 0 || axis >= n) throw ConfigError(params.path() + ".axis", "must be between 0 and dim - 1");
+    if (!params.has("interfaces") || !params.has("states"))
+        throw ConfigError(params.path(), "piecewise needs 'interfaces' and 'states'");
+    const Config ci = params.child("interfaces"), cs = params.child("states");
+    if (!ci.is_sequence()) throw ConfigError(ci.path(), "expected a list of positions");
+    if (!cs.is_sequence() || cs.size() != ci.size() + 1)
+        throw ConfigError(cs.path(), "expected one state more than interfaces");
+    struct Piece {
+        Real rho, u, p, amplitude, k;
+    };
+    std::vector<Real> x;
+    for (std::size_t i = 0; i < ci.size(); ++i) {
+        x.push_back(ci.at(i).as<Real>());
+        if (i > 0 && !(x[i] > x[i - 1])) throw ConfigError(ci.path(), "positions must increase");
+    }
+    std::vector<Piece> pieces;
+    for (std::size_t i = 0; i < cs.size(); ++i) {
+        const Config c = cs.at(i);
+        c.expect_keys({"rho", "u", "p", "density_wave"});
+        Piece q{c.get<Real>("rho"), c.get<Real>("u", 0.0), c.get<Real>("p"), 0, 0};
+        if (c.has("density_wave")) {
+            const Config w = c.child("density_wave");
+            w.expect_keys({"amplitude", "wavenumber"});
+            q.amplitude = w.get<Real>("amplitude", 0.0);
+            q.k = w.get<Real>("wavenumber", 0.0);
+        }
+        if (!(q.rho - std::abs(q.amplitude) > 0)) throw ConfigError(c.path() + ".rho", "must stay positive");
+        if (!std::isfinite(q.p)) throw ConfigError(c.path() + ".p", "must be finite");
+        pieces.push_back(q);
+    }
+    auto pick = [axis, x, pieces](std::span<const Real> y) {
+        std::size_t i = 0;
+        while (i < x.size() && y[axis] >= x[i]) ++i;
+        return pieces[i];
+    };
+    set([pick, axis](std::span<const Real> y, Real) {
+            const Piece q = pick(y);
+            return q.rho + q.amplitude * std::sin(q.k * y[axis]);
+        },
+        [pick](std::span<const Real> y, Real) { return pick(y).p; },
+        [pick, axis](std::span<const Real> y, Real, std::span<Scalar> v) {
+            for (auto& c : v) c = 0;
+            v[axis] = pick(y).u;
+        },
+        false);
+}
+
+SimpleWave::SimpleWave(std::shared_ptr<const DecContext> ctx, const Config& params) : EulerFields(std::move(ctx))
+{
+    params.expect_keys({"axis", "rho0", "p0", "u0", "gamma", "amplitude", "wavenumber"});
+    const int n = ctx_->dim();
+    const int axis = params.get<int>("axis", 0);
+    if (axis < 0 || axis >= n) throw ConfigError(params.path() + ".axis", "must be between 0 and dim - 1");
+    if (!ctx_->periodic()[axis]) throw ConfigError(params.path() + ".axis", "simple-wave needs a periodic axis");
+    const Real rho0 = params.get<Real>("rho0", 1.0), p0 = params.get<Real>("p0", 1.0), u0 = params.get<Real>("u0", 0.0);
+    const Real gamma = params.get<Real>("gamma", 1.4), A = params.get<Real>("amplitude", 0.1);
+    const int k = params.get<int>("wavenumber", 1);
+    if (!(rho0 > 0) || !(p0 > 0) || !(gamma > 1)) throw ConfigError(params.path(), "needs rho0 > 0, p0 > 0, gamma > 1");
+    const Real c0 = std::sqrt(gamma * p0 / rho0);
+    if (!(c0 - 0.5 * (gamma - 1) * std::abs(A) > 0)) throw ConfigError(params.path() + ".amplitude", "too large: c <= 0");
+    const Real o = ctx_->origin()[axis], L = ctx_->lengths()[axis], kk = 2 * pi * k / L;
+    const Real lam0 = u0 + c0, a = 0.5 * (gamma + 1) * A;
+    // The foot xi of the characteristic through (x, t): xi + (lam0 + a sin(kk (xi - o))) t = x.
+    auto foot = [=](Real x, Real t) {
+        Real xi = x - lam0 * t;
+        for (int it = 0; it < 100; ++it) {
+            const Real th = kk * (xi - o);
+            const Real f = xi + (lam0 + a * std::sin(th)) * t - x, d = 1 + a * kk * std::cos(th) * t;
+            const Real step = f / d;
+            xi -= step;
+            if (std::abs(step) <= 1e-15 * (std::abs(xi) + L)) break;
+        }
+        return std::sin(kk * (xi - o));
+    };
+    auto rho = [=](std::span<const Real> x, Real t) {
+        const Real c = c0 + 0.5 * (gamma - 1) * A * foot(x[axis], t);
+        return rho0 * std::pow(c / c0, 2 / (gamma - 1));
+    };
+    set(rho, [=](std::span<const Real> x, Real t) { return p0 * std::pow(rho(x, t) / rho0, gamma); },
+        [=](std::span<const Real> x, Real t, std::span<Scalar> v) {
+            for (auto& c : v) c = 0;
+            v[axis] = u0 + A * foot(x[axis], t);
         },
         true);
 }
