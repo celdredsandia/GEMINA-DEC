@@ -35,6 +35,17 @@ public:
     [[nodiscard]] virtual bool is_linear() const = 0;
     /// @brief Why the system is not partitioned, for error messages.
     [[nodiscard]] virtual std::string partition_obstacle() const = 0;
+    /// @brief True when forcings take part in the substeps (see Forcing::staggered()).
+    [[nodiscard]] virtual bool forced() const { return false; }
+    /**
+     * @brief Complete a substep of group @p g over an interval of length @p h
+     *        with midpoint @p t: @p before is the state before it, @p x the
+     *        state after the group's bracket update. Adds the forcings' part.
+     */
+    virtual void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const
+    {
+        (void)g, (void)t, (void)h, (void)before, (void)x;
+    }
 };
 
 /**
@@ -129,7 +140,17 @@ public:
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
     // PartitionedSystem
-    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && forcings_.empty(); }
+    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && forcings_staggered(all_terms()); }
+    [[nodiscard]] bool forced() const override { return partitioned_ && !forcings_.empty(); }
+    void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const override
+    {
+        forcing_substep(g, t, h, before, x, all_terms());
+    }
+    /// @brief forcing_substep() with the forcings selected by @p terms.
+    void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x,
+                         const std::vector<bool>& terms) const;
+    /// @brief True when every forcing selected by @p terms can join staggered substeps.
+    [[nodiscard]] bool forcings_staggered(const std::vector<bool>& terms) const;
     /// @brief True when the bracket part alone is partitioned (forcings aside).
     [[nodiscard]] bool brackets_partitioned() const noexcept { return partitioned_; }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return groups_.at(g); }
@@ -137,8 +158,9 @@ public:
     [[nodiscard]] bool is_linear() const override { return linear_; }
     [[nodiscard]] std::string partition_obstacle() const override
     {
-        if (partitioned_ && !forcings_.empty())
-            return "the model has forcings, which staggered methods do not advance; use a split integrator";
+        if (partitioned_ && !forcings_staggered(all_terms()))
+            return "the model has a forcing that depends on the state, which staggered methods do not advance; use "
+                   "a split integrator";
         return obstacle_;
     }
 
@@ -184,10 +206,20 @@ public:
 
     /// @brief The full system.
     [[nodiscard]] const MetriplecticSystem& base() const noexcept { return sys_; }
+    /// @brief The selected terms (index 0 = `model`, then the forcings).
+    [[nodiscard]] const std::vector<bool>& terms() const noexcept { return terms_; }
     /// @brief True when only the `model` term is selected.
     [[nodiscard]] bool brackets_only() const noexcept;
 
-    [[nodiscard]] bool is_partitioned() const override { return brackets_only() && sys_.brackets_partitioned(); }
+    [[nodiscard]] bool is_partitioned() const override
+    {
+        return !terms_.empty() && terms_[0] && sys_.brackets_partitioned() && sys_.forcings_staggered(terms_);
+    }
+    [[nodiscard]] bool forced() const override { return is_partitioned() && !brackets_only(); }
+    void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const override
+    {
+        sys_.forcing_substep(g, t, h, before, x, terms_);
+    }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return sys_.group(g); }
     void group_tendency(std::size_t g, const State& x, State& xdot) const override { sys_.group_tendency(g, x, xdot); }
     [[nodiscard]] bool is_linear() const override { return sys_.is_linear(); }

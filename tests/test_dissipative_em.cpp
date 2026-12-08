@@ -376,3 +376,87 @@ output: {stats_every: 10}
         EXPECT_FALSE(last.contains("error_Q_J"));
     }
 }
+
+TEST_F(DissipativeEMTest, EnergyConservingMidpointClosesTheCurrentBudget)
+{
+    // AVF with the forcing at the midpoint: E is linear in D, so the averaged gradient is E at the
+    // midpoint and H + sum W_J is kept to the solver tolerance, with dissipation too.
+    for (const bool dissipative : {false, true}) {
+        Config c = Config::load_string(kDriven);
+        if (dissipative) {
+            c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: 0.5, heat_conduction: 0.2,"
+                                           " magnetization_relaxation: 0.01, polarization_relaxation: 0.01}]");
+            c.set("model.hamiltonian", "{type: maxwell, internal_energy: {heat_capacity: 2.0}}");
+            c.set("model.entropy", "{type: total-entropy}");
+        }
+        c.set("timestepping", "{method: energy-conserving, dt: 0.01, num_steps: 10,"
+                              " energy-conserving: {stages: 1, quadrature_points: 4, forcings: midpoint}}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        const auto& last = sim.history().back();
+        EXPECT_LT(std::abs(last.get("energy_balance")), 1e-10) << dissipative;
+        EXPECT_GT(std::abs(last.get("energy_change")), 1e-4) << dissipative;
+        if (!dissipative) EXPECT_LT(last.get("charge_balance"), 1e-12); // conduction moves charge too
+    }
+    // Without the option the forcing is refused.
+    Config c = Config::load_string(kDriven);
+    c.set("timestepping", "{method: energy-conserving, dt: 0.01, num_steps: 1}");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+}
+
+namespace {
+
+/// The driven plane wave advanced to t = 0.2 by @p method with @p steps steps; returns the final state.
+State driven_run(const std::string& method, const std::string& block, int steps)
+{
+    Config c = Config::load_string(kDriven);
+    c.set("timestepping", "{method: " + method + ", dt: " + std::to_string(0.2 / steps) +
+                              ", num_steps: " + std::to_string(steps) + ", " + method + ": " + block + "}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    const auto& last = sim.history().back();
+    EXPECT_LT(last.get("charge_balance"), 1e-12) << method << block;
+    return sim.state().copy();
+}
+
+} // namespace
+
+TEST_F(DissipativeEMTest, StaggeredMethodsAdvanceTheCurrent)
+{
+    // J enters each update at the midpoint of the interval the update covers, so Yee and
+    // Stormer-Verlet stay second order and their compositions fourth order with the current.
+    const State ref = driven_run("rk4", "{}", 400);
+    const std::size_t iD = 0;
+    struct Case {
+        const char* method;
+        const char* block;
+        int steps;
+        Real order;
+    };
+    for (const Case& k : {Case{"yee", "{}", 20, 2}, Case{"stormer-verlet", "{}", 20, 2},
+                          Case{"stormer-verlet", "{half_steps: D}", 20, 2},
+                          Case{"composition", "{table: yoshida4}", 10, 4}}) {
+        Real err[2];
+        for (int r = 0; r < 2; ++r) {
+            const State x = driven_run(k.method, k.block, k.steps << r);
+            // Separate runs own separate spaces: compare the vectors.
+            Vec d;
+            VecDuplicate(x[iD].global_vec(), &d);
+            VecWAXPY(d, -1.0, ref[iD].global_vec(), x[iD].global_vec());
+            PetscReal nd, nr;
+            VecNorm(d, NORM_2, &nd);
+            VecNorm(ref[iD].global_vec(), NORM_2, &nr);
+            VecDestroy(&d);
+            err[r] = nd / nr;
+        }
+        EXPECT_NEAR(std::log2(err[0] / err[1]), k.order, 0.3) << k.method << k.block << " " << err[0] << " " << err[1];
+    }
+    // The fourth-order modified-equation methods refuse forcings.
+    for (const char* bad : {"{method: yee, dt: 0.01, num_steps: 1, yee: {order: 4}}",
+                            "{method: stormer-verlet, dt: 0.01, num_steps: 1, stormer-verlet: {order: 4}}",
+                            "{method: leapfrog-me4, dt: 0.01, num_steps: 1}"}) {
+        Config c = Config::load_string(kDriven);
+        c.set("timestepping", bad);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << bad;
+    }
+}

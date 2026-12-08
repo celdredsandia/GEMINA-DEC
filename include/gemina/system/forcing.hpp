@@ -43,6 +43,26 @@ public:
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
     /// @brief @p xdot += f(t, x).
     virtual void apply(Real t, const State& x, State& xdot) const = 0;
+
+    /**
+     * @brief True when staggered integrators can advance the forcing with
+     *        the brackets: its tendency on the bracket's variables depends
+     *        only on t, and it writes no other variables than those and its
+     *        own accumulators. False by default.
+     */
+    [[nodiscard]] virtual bool staggered() const { return false; }
+    /**
+     * @brief The forcing's part of a staggered substep that moved the
+     *        variables @p group of the bracket over an interval of length
+     *        @p h with midpoint @p t: @p before is the state before the
+     *        substep and @p x the state after the bracket's update, which the
+     *        forcing completes (its tendency on @p group at time @p t, and its
+     *        accumulators, times @p h). Only called when staggered() is true.
+     */
+    virtual void substep(const std::vector<std::size_t>& group, Real t, Real h, const State& before, State& x) const
+    {
+        (void)group, (void)t, (void)h, (void)before, (void)x;
+    }
     /// @brief Called once with the initial state (for example to record initial budgets).
     virtual void initialized(const State& x) { (void)x; }
     /// @brief Extra statistics at time @p t (for example a conserved total).

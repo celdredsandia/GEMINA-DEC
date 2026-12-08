@@ -1,5 +1,6 @@
 #include "gemina/forcings/current.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <petscvec.h>
@@ -144,6 +145,21 @@ void CurrentForcing::apply(Real t, const State& x, State& xdot) const
     declib::Form w = spattern_->copy();
     PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(w.global_vec(), w.global_vec(), (*g_)[iD_].global_vec()));
     xdot[iW_].axpy(g, w);
+}
+
+void CurrentForcing::substep(const std::vector<std::size_t>& group, Real t, Real h, const State& before, State& x) const
+{
+    if (std::find(group.begin(), group.end(), iD_) == group.end()) return;
+    const Real g = time_factor(t);
+    x[iD_].axpy(-h * g, *pattern_);
+    x[iQ_].axpy(h * g, *pattern_);
+    // W_J += h g sigma J E((D_before + D_after) / 2); E is linear in D for the Maxwell energy.
+    State mid = x.copy();
+    mid[iD_].scale(0.5).axpy(0.5, before[iD_]);
+    H_->partial_gradient(mid, {iD_}, *g_);
+    declib::Form w = spattern_->copy();
+    PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(w.global_vec(), w.global_vec(), (*g_)[iD_].global_vec()));
+    x[iW_].axpy(h * g, w);
 }
 
 void CurrentForcing::statistics(Real t, const State& x, StatsRow& row) const

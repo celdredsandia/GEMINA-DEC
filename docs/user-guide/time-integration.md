@@ -90,8 +90,9 @@ Models whose variables split into two groups, each driven only by the other
 A *kick* advances group 0 with $f_0$ and a *drift* advances group 1 with
 $f_1$. For Maxwell group 0 is $B$ and group 1 is $D$. A metriplectic model
 has this structure when it has one Poisson bracket that declares two groups,
-no metric brackets, and a Hamiltonian separable between the groups; other
-models get a configuration error naming what is missing. Every method keeps
+no metric brackets, a Hamiltonian separable between the groups, and only
+forcings whose tendency on the two groups depends on time alone (such as
+`current`); other models get a configuration error naming what is missing. Every method keeps
 the run's state synchronized (both groups at the same time). Methods that
 hold a half-step-offset group internally restart themselves if the time, the
 step or the state changes between steps.
@@ -188,6 +189,18 @@ Measured orders on a discrete plane wave against the exact semi-discrete
 solution ($8^3$ cells, $t = 0.25$, $N$ and $2N$ steps): every method above
 gives its design order to within 0.03.
 
+**Forcings.** A forcing that depends only on time (`current`) joins the
+substeps: an update that moves a group over an interval of length $h$
+completes itself with the forcing's tendency at the interval's midpoint
+times $h$ (Yee's $J^{n+1/2}$), and the forcing advances its accumulators in
+the same substep. Each group keeps its own clock, so this holds for
+Störmer–Verlet with half steps on either group, for Yee's offset group and
+for every substep of a composition. Yee and Störmer–Verlet stay second
+order and the compositions keep their order (checked with `yoshida4` on a
+driven plane wave). `yee: {order: 4}`, `stormer-verlet: {order: 4}` and
+`leapfrog-me4` refuse forcings: their modified-equation correction assumes
+an autonomous system.
+
 ## Energy-conserving methods
 
 `energy-conserving` is the collocation family of Cohen and Hairer (2011) for
@@ -218,11 +231,19 @@ timestepping:
     rtol: 1.0e-12
     atol: 1.0e-14
     max_iterations: 50
+    forcings: none          # none (refuse forcings) | midpoint (advance them with the stages)
 ```
 
 `quadrature_points: auto` needs polynomial functionals (Maxwell's is
-quadratic); otherwise give a number. The method advances only the brackets:
-for a model with forcings, put it in a `split` group of its own. `newton` runs PETSc SNES with a
+quadratic); otherwise give a number. By default the method advances only the
+brackets: for a model with forcings, put it in a `split` group of its own,
+or set `forcings: midpoint`, which adds the forcings to every stage at the
+stage state $Y_i$ and time $t + c_i\Delta t$ (for $s = 1$, the implicit
+midpoint rule). The energy then changes by the forcing's work
+$\Delta t\sum_i b_i\langle g_i, f(Y_i)\rangle$; for the `current` forcing,
+whose tendency only touches $D$ while $E$ is linear in $D$, the averaged
+gradient is $E$ at the midpoint, so with $s = 1$ the budget
+$H + \sum W_J$ closes to the solver tolerance. `newton` runs PETSc SNES with a
 finite-difference Jacobian action and unpreconditioned GMRES; any `-ec_snes_*`
 or `-ec_ksp_*` option changes it. `picard` iterates the stage equations; it
 contracts by about $\omega\Delta t/2$, so it needs smaller steps. The next

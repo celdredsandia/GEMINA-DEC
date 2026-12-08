@@ -404,12 +404,20 @@ void SplittingIntegrator::step(const System& system, State& x, Real t, Real dt)
     }
     // A cached tendency of the last step is reusable only if nobody touched x since.
     if (!key_.matches_state(system, x)) valid_[0] = valid_[1] = false;
+    // Each group's clock, for the forcings: a substep moves group g over [clock_g, clock_g + coef dt].
+    Real clock[2] = {t, t};
+    const bool forced = ps.forced();
+    std::unique_ptr<State> before;
+    if (forced) before = std::make_unique<State>(x.space_ptr()->zeros());
     for (const auto& [g, coef] : active(system).substeps) {
         if (!valid_[g]) {
             ps.group_tendency(static_cast<std::size_t>(g), x, *f_[g]);
             valid_[g] = true;
         }
+        if (forced) VecCopy(x.global_vec(), before->global_vec());
         group_axpy(x, ps.group(g), coef * dt, *f_[g]);
+        if (forced) ps.forcing_substep(static_cast<std::size_t>(g), clock[g] + coef * dt / 2, coef * dt, *before, x);
+        clock[g] += coef * dt;
         valid_[1 - g] = false;
     }
     key_.record(system, x, t + dt, dt);
@@ -451,6 +459,9 @@ void YeeIntegrator::check(const System& system, const std::string& path) const
     check_half_steps(system, ps, half_steps_, half_steps_path_.empty() ? path : half_steps_path_);
     if (order_ == 4 && !ps.is_linear())
         throw ConfigError(path, "yee with order 4 needs a linear system (state-independent bracket, quadratic Hamiltonian)");
+    if (order_ == 4 && ps.forced())
+        throw ConfigError(path, "yee with order 4 does not take forcings (its modified-equation correction assumes an "
+                                "autonomous system); use order 2 or a composition");
 }
 
 std::size_t YeeIntegrator::half_group(const System& system) const
@@ -476,15 +487,19 @@ void YeeIntegrator::step(const System& system, State& x, Real t, Real dt)
         key_.record(system, x, t + dt, dt);
         return;
     }
-    if (!key_.matches(system, x, t, dt)) {
-        // A synchronized state: move x_h to t + dt/2.
-        ps.group_tendency(h, x, *f_);
-        group_axpy(x, ps.group(h), dt / 2, *f_);
-    }
-    ps.group_tendency(f, x, *f_);
-    group_axpy(x, ps.group(f), dt, *f_);
-    ps.group_tendency(h, x, *f_);
-    group_axpy(x, ps.group(h), dt, *f_);
+    // With forcings, each update is completed by the forcings at the midpoint of the interval it covers.
+    const bool forced = ps.forced();
+    std::unique_ptr<State> before;
+    if (forced) before = std::make_unique<State>(x.space_ptr()->zeros());
+    auto update = [&](std::size_t g, Real start, Real length) {
+        ps.group_tendency(g, x, *f_);
+        if (forced) VecCopy(x.global_vec(), before->global_vec());
+        group_axpy(x, ps.group(g), length, *f_);
+        if (forced) ps.forcing_substep(g, start + length / 2, length, *before, x);
+    };
+    if (!key_.matches(system, x, t, dt)) update(h, t, dt / 2); // a synchronized state: move x_h to t + dt/2
+    update(f, t, dt);
+    update(h, t + dt / 2, dt);
     key_.record(system, x, t + dt, dt);
 }
 
@@ -533,6 +548,9 @@ void StormerVerlet4::check(const System& system, const std::string& path) const
     if (!ps.is_linear())
         throw ConfigError(path, "stormer-verlet with order 4 needs a linear system (state-independent bracket, "
                                 "quadratic Hamiltonian)");
+    if (ps.forced())
+        throw ConfigError(path, "stormer-verlet with order 4 does not take forcings (its modified-equation correction "
+                                "assumes an autonomous system); use order 2 or a composition");
 }
 
 std::size_t StormerVerlet4::half_group(const System& system) const
@@ -636,6 +654,9 @@ void ModifiedEquationLeapfrog::check(const System& system, const std::string& pa
     const std::string method = name();
     const auto& ps = require_partitioned(system, method, path);
     if (!ps.is_linear()) throw ConfigError(path, "leapfrog-me4 needs a linear system (state-independent bracket, quadratic Hamiltonian)");
+    if (ps.forced())
+        throw ConfigError(path, "leapfrog-me4 does not take forcings (its modified-equation correction assumes an "
+                                "autonomous system); use yee, stormer-verlet or a composition");
 }
 
 void ModifiedEquationLeapfrog::allocate(const State& x)

@@ -383,6 +383,20 @@ void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
     for (const auto& f : forcings_) f->statistics(t, x, row);
 }
 
+bool MetriplecticSystem::forcings_staggered(const std::vector<bool>& terms) const
+{
+    for (std::size_t i = 0; i < forcings_.size(); ++i)
+        if (terms.at(i + 1) && !forcings_[i]->staggered()) return false;
+    return true;
+}
+
+void MetriplecticSystem::forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x,
+                                         const std::vector<bool>& terms) const
+{
+    for (std::size_t i = 0; i < forcings_.size(); ++i)
+        if (terms.at(i + 1)) forcings_[i]->substep(groups_.at(g), t, h, before, x);
+}
+
 TermSubsystem::TermSubsystem(const MetriplecticSystem& system, std::vector<bool> terms)
     : sys_(system), terms_(std::move(terms))
 {
@@ -398,8 +412,11 @@ bool TermSubsystem::brackets_only() const noexcept
 
 std::string TermSubsystem::partition_obstacle() const
 {
-    if (!brackets_only()) return "staggered methods advance only the 'model' term";
-    return sys_.brackets_partitioned() ? "" : sys_.partition_obstacle();
+    if (terms_.empty() || !terms_[0]) return "staggered methods need the 'model' term in their group";
+    if (!sys_.brackets_partitioned()) return sys_.partition_obstacle();
+    if (!sys_.forcings_staggered(terms_))
+        return "the group has a forcing that depends on the state, which staggered methods do not advance";
+    return "";
 }
 
 MetriplecticTarget metriplectic_target(const System& system)

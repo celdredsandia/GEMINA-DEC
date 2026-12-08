@@ -206,6 +206,41 @@ any coefficients and any state (see
 Statistics: `entropy_production` $(S, S)$, and from the Hamiltonian
 `internal_energy`, `min_T`, `max_T`.
 
+**External current.** The `current` forcing adds the current density of
+Ampère's law, $D_t \mathrel{+}= -J$, with or without the metric bracket:
+
+```yaml
+model:
+  forcings:
+    - type: current
+      amplitude: 20.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, amplitude: 1.0, background: 0.0, width: 0.15}
+      time: {shape: sine, frequency: 3.0, phase: 0.4}   # constant | sine | gaussian-pulse (center, width)
+```
+
+$J(x, t) = \text{amplitude}\; g(t)\, \text{profile}(x)\, \text{direction}$ is
+discretized as fluxes through the dual faces, like $D$, and is zero on the
+edges of conducting walls. It changes the energy at the rate
+$-\langle J, \mathsf E\rangle$ and the free charge at the rate $-dJ$. To
+keep the budgets, the forcing adds two accumulators to the state (twisted
+2-forms, zero at the start, written to the field files but read by
+nothing): $Q_J' = J$, the charge the current has carried, and
+$W_J' = \sigma J\mathsf E$ dof by dof, so $\sum W_J$ is its work. The
+integrator advances them with the same stages as $D$, so $d(D + Q_J)$ does
+not change to round-off and $H + \sum W_J$ keeps its initial value to the
+integrator's accuracy (to the solver tolerance with the average vector
+field method and `forcings: midpoint`). Statistics: `current_power`,
+`current_work` ($\sum W_J$), `energy_balance`
+($(H + \sum W_J - H_0)/|H_0|$), `current_charge` ($\max|dQ_J|$) and
+`charge_balance` ($\max|d(D + Q_J) - dD_0|$ away from walls). Ohmic and
+thermoelectric conduction move charge too, so `charge_balance` is zero only
+without them. Integrators: any Runge–Kutta method, `split`, the
+energy-conserving methods with `forcings: midpoint`, and the second-order
+staggered methods and their compositions (see
+[Time integration](time-integration.md)). Example:
+`configs/maxwell/driven-cavity.yaml`.
+
 **Damped plane wave.** With constant `hat` coefficients the fields do not
 depend on $T$ (unless $\hat C_{qj} \ne 0$ and $T$ varies), and
 `plane-wave` gives the exact decaying mode when its `conductivity`,

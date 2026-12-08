@@ -49,6 +49,12 @@ namespace gemina {
  * (exactly what the brackets alone would keep). They are statistics only:
  * no bracket or functional reads them.
  *
+ * **Staggered integrators.** J depends only on t, so the forcing joins the
+ * substeps of Yee, Störmer-Verlet and their compositions: a substep that
+ * moves D over an interval of length h with midpoint t adds -h J(t) to D
+ * (Yee's J^{n+1/2}) and h J(t) to Q_J, and adds h sigma J(t) E to W_J with E
+ * at the mean of D before and after the substep.
+ *
  * Statistics: `current_power` -<J, E> (the rate of change of the energy
  * due to the current), `current_work` sum W_J (the energy the current has
  * taken out), `energy_balance` (H + sum W_J - H_0) / |H_0|,
@@ -72,6 +78,8 @@ public:
     void initialized(const State& x) override;
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void apply(Real t, const State& x, State& xdot) const override;
+    [[nodiscard]] bool staggered() const override { return true; }
+    void substep(const std::vector<std::size_t>& group, Real t, Real h, const State& before, State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
 
     /// @brief g(t), the time factor (times the amplitude).
