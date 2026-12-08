@@ -50,7 +50,7 @@ void register_builtin_components()
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<DissipativeEM>(std::move(ctx), b);
         },
-        "dissipative electrodynamics (Ottinger form): Ohmic and heat conduction, thermoelectric, magnetization relaxation");
+        "dissipative electrodynamics (Ottinger form): Ohmic and heat conduction, thermoelectric, magnetization and polarization relaxation");
     HamiltonianRegistry::instance().add(
         "maxwell",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {

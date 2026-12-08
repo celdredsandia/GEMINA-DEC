@@ -27,13 +27,13 @@ model:
   poisson_brackets: [{type: born-infeld}]
   metric_brackets:
     - {type: dissipative-em, heat_conduction: 0.3, thermoelectric: 0.2, conductivity: 0.5,
-       magnetization_relaxation: 0.01}
+       magnetization_relaxation: 0.01, polarization_relaxation: 0.02}
   hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0, internal_energy: {heat_capacity: 2.0, reference_temperature: 1.0}}
   entropy: {type: total-entropy}
 initial-conditions:
   name: plane-wave
   params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1], conductivity: 0.5, magnetization_relaxation: 0.01,
-           temperature: {shape: gaussian, amplitude: 0.5, background: 1.0, width: 0.2}}
+           polarization_relaxation: 0.02, temperature: {shape: gaussian, amplitude: 0.5, background: 1.0, width: 0.2}}
 timestepping: {method: rk4, dt: 0.005, num_steps: 4}
 )";
 
@@ -43,7 +43,7 @@ model:
   poisson_brackets: [{type: born-infeld}]
   metric_brackets:
     - {type: dissipative-em, heat_conduction: 0.3, thermoelectric: 0.2, conductivity: 0.5,
-       magnetization_relaxation: 0.01}
+       magnetization_relaxation: 0.01, polarization_relaxation: 0.02}
   hamiltonian: {type: maxwell, internal_energy: {heat_capacity: 2.0}}
   entropy: {type: total-entropy}
 initial-conditions:
@@ -113,7 +113,7 @@ TEST_F(DissipativeEMTest, BracketIsSymmetricDegenerateAndPositive)
             Config c = Config::load_string(base);
             c.set("model.metric_brackets", std::string("[{type: dissipative-em, coefficients: ") + form +
                                                ", heat_conduction: 0.3, thermoelectric: 0.2, conductivity: 0.5,"
-                                               " magnetization_relaxation: 0.01}]");
+                                               " magnetization_relaxation: 0.01, polarization_relaxation: 0.02}]");
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
@@ -225,7 +225,7 @@ TEST_F(DissipativeEMTest, DampedPlaneWaveConverges)
         c.set("mesh.cells", "[" + n + ", " + n + ", 4]");
         // Strong enough damping (|E| falls by 10 percent) that a wrong decay rate would stall the error.
         c.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: 0.3, conductivity: 2.0,"
-                                       " magnetization_relaxation: 0.01}]");
+                                       " magnetization_relaxation: 0.01, polarization_relaxation: 0.02}]");
         c.set("initial-conditions.params.conductivity", "2.0");
         c.set("timestepping.dt", "0.002");
         c.set("timestepping.num_steps", "50");
@@ -238,7 +238,8 @@ TEST_F(DissipativeEMTest, DampedPlaneWaveConverges)
     const Real rate = std::log2(err[0] / err[1]);
     EXPECT_GT(rate, 1.8) << err[0] << " " << err[1];
     EXPECT_LT(err[1], 0.02);
-    // D carries the Ohmic and magnetization damping directly (without it error_D is about 0.2 here).
+    // D carries the Ohmic and magnetization damping directly (without it error_D is about 0.2 here),
+    // B the polarization damping.
     EXPECT_GT(std::log2(errD[0] / errD[1]), 1.8) << errD[0] << " " << errD[1];
     EXPECT_LT(errD[1], 0.01);
 }
@@ -255,6 +256,11 @@ TEST_F(DissipativeEMTest, DampedModeRate)
     const Real kk = 4 * M_PI * M_PI;
     EXPECT_LT(std::abs((2.0 * l + 0.5) * l + kk), 1e-12 * kk);
     EXPECT_NEAR(l.real(), -0.5 / (2 * 2.0), 1e-14);
+    PlaneWave all(ctx, Config::load_string("{wavenumbers: [1, 0, 0], conductivity: 0.5, magnetization_relaxation: 0.01,"
+                                           " polarization_relaxation: 0.02, mu: 1.5}"));
+    const std::complex<Real> m = all.rate();
+    EXPECT_LT(std::abs((m + 0.5 + 0.01 * kk) * (1.5 * m + 0.02 * kk) + kk), 1e-12 * kk);
+    EXPECT_LT(m.imag(), 0.0);
 }
 
 // ---------------------------------------------------------------- configuration

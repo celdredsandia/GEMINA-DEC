@@ -121,7 +121,8 @@ $$
 \begin{aligned}
 \Lambda_q &= a_s\wedge dT - T\wedge d a_s && \text{(primal edges)},\\
 \Lambda_j &= a_s\wedge\mathsf E - T\wedge a_D && \text{(primal edges)},\\
-\Lambda_H &= a_s\wedge d\mathsf E - T\wedge d a_D && \text{(primal faces)},
+\Lambda_H &= a_s\wedge d\mathsf E - T\wedge d a_D && \text{(primal faces)},\\
+\Lambda_E &= a_s\wedge d\mathsf H - T\wedge d a_B && \text{(dual faces)},
 \end{aligned}
 $$
 
@@ -132,6 +133,15 @@ $|\star_{ii}|\,\hat C/\overline T$, with $\star$ the diagonal Hodge star of
 the force's space and $\overline T$ averaged by the same product
 ($\overline T = T\wedge 1$); on the edges, the $2\times 2$ block
 $[\hat C_{qq}\ \hat C_{qj};\ \hat C_{qj}\ \hat C_{jj}]/\overline T$.
+
+$\Lambda_E$ multiplies straight 0-forms by the twisted 2-forms $d\mathsf H$
+and $d a_B$, a product across the two complexes that DecLib++'s wedge does
+not offer. On the Yee grid the dual face of a primal edge is bounded by the
+dual cells of the edge's two end vertices, and the two share their dof
+layout, so each dual face is identified with its primal edge and the
+product is the edge mean of the 0-form, computed with the same cup product
+as $\Lambda_j$. Its weight is $|\star_{ii}|\,\hat C_{EE}/\overline T$
+with the star of the twisted 2-forms.
 
 **Exactness.** Each $\Lambda_k$ is linear in the gradient (the frozen
 $T$, $dT$, $\mathsf E$, $d\mathsf E$ come from the energy gradient passed
@@ -145,16 +155,17 @@ variable is $\sigma_v\odot L_v^T W L g$, with $\sigma_v$ the signs of the
 topological pairing of its space and $L^T$ the transposes of DecLib++'s
 exterior derivatives and fixed-argument wedge operators.
 
-**Decoupling.** The field tendencies are $-\overline T\,W_j\Lambda_j$ and
-$-d^T(\overline T\,W_H\Lambda_H)$, in which $\overline T$ cancels the
+**Decoupling.** The field tendencies are $-\overline T\,W_j\Lambda_j$,
+$-d^T(\overline T\,W_H\Lambda_H)$ and $-d^T(\overline T\,W_E\Lambda_E)$, in which $\overline T$ cancels the
 $1/\overline T$ of the weight exactly; with constant `hat` coefficients and
 no thermoelectric coupling the discrete fields evolve independently of $T$,
 as the continuous ones do.
 
 **Walls.** No primal edge crosses a wall, so the heat flux through the walls
-is zero (adiabatic walls) and the total energy is conserved. The Ohmic and
-thermoelectric weights are zero on wall edges, where the constraint of the
-conducting wall keeps $D$ fixed.
+is zero (adiabatic walls) and the total energy is conserved. The Ohmic,
+thermoelectric and polarization weights are zero on wall edges, where the
+constraint of the conducting wall keeps $D$ fixed and tangential
+$\mathsf E + \mathsf E^*$ vanishes.
 
 ## Viscous regularization (Onsager template)
 

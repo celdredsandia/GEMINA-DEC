@@ -1,5 +1,5 @@
-# A plane wave in a conducting, heat-conducting medium with magnetization
-# relaxation: the dissipative-em metric bracket heats the medium while the
+# A plane wave in a conducting, heat-conducting medium with magnetization and
+# polarization relaxation: the dissipative-em metric bracket heats the medium while the
 # total energy stays constant (to the solver tolerance) and the entropy grows.
 # With constant hatted coefficients the fields decouple from the temperature
 # and follow the exact decaying mode: error_D, error_B.
@@ -20,6 +20,7 @@ model:
       # thermoelectric: C_qj (C_qj^2 <= C_qq C_jj) would drive a current by the
       # temperature gradient, which the exact mode does not include
       magnetization_relaxation: 0.005  # C_HH
+      polarization_relaxation: 0.005   # C_EE
   hamiltonian:
     type: maxwell
     internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
@@ -32,6 +33,7 @@ initial-conditions:
     polarization: [0, 0, 1]
     conductivity: 2.0                  # must match the bracket
     magnetization_relaxation: 0.005
+    polarization_relaxation: 0.005
     temperature: {shape: gaussian, amplitude: 0.5, background: 1.0, width: 0.2}
 
 timestepping:

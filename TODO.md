@@ -20,9 +20,9 @@
 
 - [ ] Born–Infeld (nonlinear) electrodynamics Hamiltonian for the `born-infeld` bracket
 - [ ] Maxwell in 1D and 2D (TE and TM reductions)
-- [ ] Dissipative electrodynamics: polarization relaxation (C_EE), whose force a_s ^ dH multiplies a
-      straight 0-form by a twisted 2-form (no such wedge in DecLib++ yet); tensor (anisotropic)
-      and spatially varying coefficients; an external current J and port-Hamiltonian boundaries;
+- [ ] Dissipative electrodynamics: a DecLib++ wedge of straight and twisted forms for the
+      polarization-relaxation force a_s ^ dH (it identifies dual faces with primal edges, which
+      only the Yee layout allows); tensor (anisotropic) and spatially varying coefficients; an external current J and port-Hamiltonian boundaries;
       the electromagnetic momentum balance
 - [ ] Dissipative electrodynamics: a split integrator that advances the Maxwell part with Yee or
       Störmer–Verlet and the metric bracket with an implicit (energy-conserving) step
