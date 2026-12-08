@@ -72,6 +72,10 @@
       or a fourth-difference term as in JST
 - [ ] Compressible Euler: every low-dissipation coefficient or limiter raises the slow shock's error
       (0.25 to 0.32 with plain `wavespeed`, 0.4 to 1.8 with limiters)
+- [ ] Compressible Euler with WENO5 transport and the tanh upwind switch (width 0.1): 301 of the 350
+      slow-shock runs of the viscosity comparison stop with a nonpositive temperature (42 centered), all
+      of them at 50 cells; only plain `wavespeed` runs it at 200 and 400 cells with its centered error.
+      Untried: other switch widths, the sign switch, WENO3
 - [ ] Compressible Euler with the `entropy-viscosity` coefficient: oscillations at contacts and behind
       shocks on the 1D Riemann problems (Sod at 200 and 400 cells), with undershoots of the specific
       entropy; the residual does not switch the viscosity on there
