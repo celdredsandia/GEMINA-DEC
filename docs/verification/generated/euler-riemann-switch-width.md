@@ -26,6 +26,12 @@ the energy residual, one line per switch.
   its interplay with the viscosity, not in the switch.
 - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail for every switch, as before.
 
+
+These pages come from the earlier Guermond–Popov channels (mass, momentum and entropy, with per-channel
+indicators); the sweep spec now uses the Abgrall–Busto–Dumbser bracket (density indicators in place of the
+per-channel ones), so a new run will differ. [euler-riemann-weno-bounds](euler-riemann-weno-bounds.md) compares
+WENO transport with the new bracket.
+
 ## Solver options
 
 Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in `run-metadata.yaml` (marked *default*); swept options list their values. The problem data (`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization (Hodge stars, grid placement) are described on the [report's front page](../index.md).

@@ -1,7 +1,7 @@
 # L1 errors against the exact solution for every 1D Riemann problem with every combination of the viscous
 # regularization's coefficient (wavespeed with the mean or the larger cell value per face; entropy viscosity with
 # each residual, and with the larger of the energy and each entropy residual) and limiter (none; minbee, van Leer,
-# van Albada with the energy or per-channel indicators; Jameson's switch on the pressure or per channel; the
+# van Albada with the energy or density indicators; Jameson's switch on the pressure or density; the
 # compression switch); WENO5 transport with the tanh upwind switch (width 0.1 in velocity units), cfl 0.3.
 # Variants generated from gemina_workflows.euler.riemann_config.
 template: ../../configs/compressible-euler/riemann-sod.yaml
@@ -116,7 +116,7 @@ parameters:
   - {type: entropy-viscosity, residual: [energy, specific-entropy]}
   - {type: entropy-viscosity, residual: [energy, entropy-function]}
   model.metric_brackets.0.coefficient.limiter: [none, minbee, van-leer, van-albada, jameson, compression]
-  model.metric_brackets.0.coefficient.limiter_variable: [energy, pressure, channel]
+  model.metric_brackets.0.coefficient.limiter_variable: [energy, pressure, density]
 tied_parameter_sets:
 - mesh.cells: [20]
 - mesh.cells: [50]
@@ -126,11 +126,12 @@ tied_parameter_sets:
 fixed:
   output.stats_every: 1000
   model.poisson_brackets.0.transport: {reconstruction: weno5, upwind_switch: tanh, switch_width: 0.1}
+  model.poisson_brackets.0.face_means: reconstruction
 exclude:
 - {model.metric_brackets.0.coefficient.limiter: none, model.metric_brackets.0.coefficient.limiter_variable: pressure}
-- {model.metric_brackets.0.coefficient.limiter: none, model.metric_brackets.0.coefficient.limiter_variable: channel}
+- {model.metric_brackets.0.coefficient.limiter: none, model.metric_brackets.0.coefficient.limiter_variable: density}
 - {model.metric_brackets.0.coefficient.limiter: compression, model.metric_brackets.0.coefficient.limiter_variable: pressure}
-- {model.metric_brackets.0.coefficient.limiter: compression, model.metric_brackets.0.coefficient.limiter_variable: channel}
+- {model.metric_brackets.0.coefficient.limiter: compression, model.metric_brackets.0.coefficient.limiter_variable: density}
 - {model.metric_brackets.0.coefficient.limiter: minbee, model.metric_brackets.0.coefficient.limiter_variable: pressure}
 - {model.metric_brackets.0.coefficient.limiter: van-leer, model.metric_brackets.0.coefficient.limiter_variable: pressure}
 - {model.metric_brackets.0.coefficient.limiter: van-albada, model.metric_brackets.0.coefficient.limiter_variable: pressure}

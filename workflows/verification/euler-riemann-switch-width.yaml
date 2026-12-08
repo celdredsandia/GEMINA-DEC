@@ -1,6 +1,6 @@
 # L1 errors against the exact solution for every 1D Riemann problem with WENO5 transport, sweeping the upwind
 # switch: the sign switch, and the tanh switch with widths 0.01 to 1 (velocity units), for five viscous
-# regularizations from the WENO5 viscosity comparison (plain wavespeed; wavespeed with per-channel van Leer and with
+# regularizations from the WENO5 viscosity comparison (plain wavespeed; wavespeed with van Leer on the density and with
 # Jameson's pressure switch; entropy viscosity with the energy residual; entropy viscosity with the larger of the
 # energy and entropy-function residuals and the compression switch); cfl 0.3.
 # Variants generated from gemina_workflows.euler.riemann_config.
@@ -109,7 +109,7 @@ variants:
 parameters:
   model.metric_brackets.0.coefficient:
   - {type: wavespeed, face: mean}
-  - {type: wavespeed, face: mean, limiter: van-leer, limiter_variable: channel}
+  - {type: wavespeed, face: mean, limiter: van-leer, limiter_variable: density}
   - {type: wavespeed, face: mean, limiter: jameson, limiter_variable: pressure}
   - {type: entropy-viscosity, residual: energy}
   - {type: entropy-viscosity, residual: [energy, entropy-function], limiter: compression}
@@ -128,3 +128,4 @@ tied_parameter_sets:
 - mesh.cells: [400]
 fixed:
   output.stats_every: 1000
+  model.poisson_brackets.0.face_means: reconstruction

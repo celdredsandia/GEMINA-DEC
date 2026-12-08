@@ -333,6 +333,11 @@ sections:
             transport. Leaving out the slow shock, 18 combinations run every other problem at every resolution: the 16
             `wavespeed` ones without Jameson's switch, and entropy viscosity with Jameson per channel and the
             `[energy, specific-entropy]` or `entropy-function` residual.
+
+          These pages come from the earlier Guermond–Popov channels (mass, momentum and entropy, with per-channel
+          indicators); the sweep spec now uses the Abgrall–Busto–Dumbser bracket (density indicators in place of the
+          per-channel ones), so a new run will differ. [euler-riemann-weno-bounds](euler-riemann-weno-bounds.md) compares
+          WENO transport with the new bracket.
         levels:
           ci: skip
         solutions:
@@ -381,6 +386,11 @@ sections:
             transport. Toro test 5 fails in the same 5 of 25 runs for every switch (none with centered transport). The cause lies in the WENO5 reconstruction or
             its interplay with the viscosity, not in the switch.
           - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail for every switch, as before.
+
+          These pages come from the earlier Guermond–Popov channels (mass, momentum and entropy, with per-channel
+          indicators); the sweep spec now uses the Abgrall–Busto–Dumbser bracket (density indicators in place of the
+          per-channel ones), so a new run will differ. [euler-riemann-weno-bounds](euler-riemann-weno-bounds.md) compares
+          WENO transport with the new bracket.
         levels:
           ci: skip
         solutions:
@@ -396,6 +406,34 @@ sections:
           tables:
             - {value: 'riemann:rho', at: 400}
             - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:rho', at: 100}
+            - {value: 'riemann:rho', at: 50}
+      - name: euler-riemann-weno-bounds
+        title: 1D Riemann problems, WENO transport with bound-preserving limiters and regularization choices
+        sweep: euler-riemann-weno-bounds.yaml
+        text: |
+          RESULTS
+        levels:
+          ci: skip
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.poisson_brackets.0.transport.reconstruction: weno5,
+                              model.poisson_brackets.0.transport.bound: none}}}
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.limiter: van-leer}}}
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.type: entropy-viscosity,
+                              model.metric_brackets.0.coefficient.limiter: compression}}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:p', at: 400}
             - {value: 'riemann:rho', at: 100}
             - {value: 'riemann:rho', at: 50}
       - name: euler-lax-liu

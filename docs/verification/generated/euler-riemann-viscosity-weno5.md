@@ -35,6 +35,12 @@ Toro test 2, since every combination ran it.
   `wavespeed` ones without Jameson's switch, and entropy viscosity with Jameson per channel and the
   `[energy, specific-entropy]` or `entropy-function` residual.
 
+
+These pages come from the earlier Guermond–Popov channels (mass, momentum and entropy, with per-channel
+indicators); the sweep spec now uses the Abgrall–Busto–Dumbser bracket (density indicators in place of the
+per-channel ones), so a new run will differ. [euler-riemann-weno-bounds](euler-riemann-weno-bounds.md) compares
+WENO transport with the new bracket.
+
 ## Solver options
 
 Every option of the runs, from their `run.yaml` and the defaults gemina-run recorded in `run-metadata.yaml` (marked *default*); swept options list their values. The problem data (`initial-conditions.params`) are in the sweep spec, and the fixed parts of the discretization (Hodge stars, grid placement) are described on the [report's front page](../index.md).

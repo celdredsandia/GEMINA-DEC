@@ -136,6 +136,21 @@ def test_a_comparison_and_a_study_skipped_at_a_level(tmp_path, fake_gemina_run, 
     assert (out / "cmp.md").is_file() and "(cmp.md)" in (out / "index.md").read_text()
 
 
+def test_a_comparison_row_names_a_list_of_brackets_by_their_options(tmp_path):
+    study = report.Study("c", "C", tmp_path / "c.yaml", {"type": "comparison"})
+    one = [{"type": "viscous-regularization", "coefficient": {"type": "entropy-viscosity",
+                                                              "residual": ["energy", "specific-entropy"]}}]
+    two = [{"type": "entropy-dissipation", "coefficient": 0.5},
+           {"type": "viscous-regularization", "coefficient": {"type": "wavespeed"}}]
+    runs = [{"name": f"r{i}", "variant": "sod", "overrides": {"model.metric_brackets": mb, "mesh.cells": [8]},
+             "config": {"mesh": {"cells": [8]}}, "ok": True, "row": {"err": str(e)}, "dir": tmp_path}
+            for i, (mb, e) in enumerate([(one, 1.0), (two, 2.0)])]
+    res = report.Result(study, "")
+    report._comparison({"resolution": "mesh.cells.0", "tables": [{"value": "err", "at": 8}]}, runs, res)
+    assert "| viscous-regularization entropy-viscosity energy+specific-entropy | 1.00 |" in res.markdown
+    assert "| entropy-dissipation 0.5 + viscous-regularization wavespeed | 2.00 |" in res.markdown
+
+
 def test_a_failed_run_fails_every_limit_of_a_table(tmp_path):
     (tmp_path / "statistics.csv").write_text("step,mass\n0,1.0\n1,1.0\n")
     study = report.Study("t", "T", tmp_path / "t.yaml", {"type": "table"})
