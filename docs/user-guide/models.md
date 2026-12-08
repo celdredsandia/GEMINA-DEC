@@ -133,6 +133,139 @@ Both converge at second order. Examples: `configs/maxwell/plane-wave.yaml`
 `dielectric-cavity.yaml` (fourth-order energy-conserving in an inhomogeneous
 medium).
 
+## Dissipative electrodynamics
+
+The `dissipative-em` metric bracket adds Ohmic conduction, heat conduction,
+the thermoelectric cross effect, and magnetization and polarization
+relaxation to Maxwell's equations. The state gains the entropy density $s$, which the `maxwell`
+Hamiltonian declares when it has an `internal_energy`:
+
+```yaml
+mesh: {dim: 3, cells: [16, 16, 16], lengths: [1, 1, 1], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - type: dissipative-em
+      coefficients: hat               # or ottinger
+      conductivity: 2.0               # C_jj
+      heat_conduction: 0.1            # C_qq
+      thermoelectric: 0.0             # C_qj, needs C_qj^2 <= C_qq C_jj
+      magnetization_relaxation: 0.005 # C_HH
+      polarization_relaxation: 0.005  # C_EE
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+```
+
+The equations, with $\mathsf E = \partial H/\partial D$, $\mathsf H = \partial H/\partial B$
+and $T = \partial H/\partial s$, are
+
+$$
+\begin{aligned}
+B_t &= -d\mathsf E - d\mathsf E^*, &
+\mathsf E^* &= \hat C_{EE}\star d\mathsf H,\\
+D_t &= d\mathsf H + d\mathsf H^* - J^*, &
+\mathsf H^* &= -\hat C_{HH}\star d\mathsf E, &
+J^* &= \hat C_{jj}\star\mathsf E + \hat C_{qj}\star dT,\\
+s_t &= -d\,\mathcal S + \Pi, &
+\mathcal S &= -\hat C_{qq}\star dT - \hat C_{qj}\star\mathsf E,
+\end{aligned}
+$$
+
+with the entropy production
+$T\Pi = (dT, \mathsf E)\cdot\hat C\,(dT, \mathsf E) + d\mathsf E\cdot\hat C_{HH}\,d\mathsf E
++ d\mathsf H\cdot\hat C_{EE}\,d\mathsf H \ge 0$.
+The total energy is conserved exactly and the entropy never decreases, for
+any coefficients and any state (see
+[Discrete brackets](../theory/discrete-brackets.md#dissipative-electrodynamics)).
+
+- **Internal energy.** $U = \sum_i V_i\,u(s_i/V_i)$ over the dual cells
+  (one per primal vertex on the Yee grid), with
+  $u(s) = c\,T_0 e^{s/c}$: a medium of constant volumetric heat capacity $c$
+  (`heat_capacity`, default 1), so $T = T_0 e^{s/c} > 0$ for any $s$, and
+  $s = 0$ at $T = T_0$ (`reference_temperature`, default 1). The initial
+  temperature is the initial condition's scalar `T`, or $T_0$.
+- **Coefficients** (default 0, which switches a process off). `hat` uses
+  them as the $\hat C$ above. `ottinger` takes Öttinger's $C$ and uses
+  $\hat C_{qq} = C_{qq}/T^3$, $\hat C_{qj} = -C_{qj}/T^2$,
+  $\hat C_{jj} = C_{jj}/T$, $\hat C_{HH} = C_{HH}/T$,
+  $\hat C_{EE} = C_{EE}/T$ with the local
+  temperature. The thermoelectric coefficient must satisfy
+  $C_{qj}^2 \le C_{qq}C_{jj}$.
+- **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
+  no heat leaves the domain, and the Ohmic, thermoelectric and polarization
+  fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$
+  stays zero).
+- **Time stepping.** The energy-conserving methods keep $H$ to the solver
+  tolerance and treat a stiff conductivity implicitly; $H$ is not a
+  polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
+  methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
+  are small. The staggered methods do not take metric brackets.
+- **Polarization relaxation** multiplies $T$ (at the primal vertices) by
+  the twisted 2-form $d\mathsf H$ (on the dual faces). DecLib++ has no
+  straight-by-twisted wedge, so each dual face is identified with its
+  primal edge, as the Yee grid allows, and $T$ is averaged over the edge's
+  two end vertices.
+
+Statistics: `entropy_production` $(S, S)$, and from the Hamiltonian
+`internal_energy`, `min_T`, `max_T`.
+
+**External current.** The `current` forcing adds the current density of
+Ampère's law, $D_t \mathrel{+}= -J$, with or without the metric bracket:
+
+```yaml
+model:
+  forcings:
+    - type: current
+      amplitude: 20.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, amplitude: 1.0, background: 0.0, width: 0.15}
+      time: {shape: sine, frequency: 3.0, phase: 0.4}   # constant | sine | gaussian-pulse (center, width)
+```
+
+$J(x, t) = \text{amplitude}\; g(t)\, \text{profile}(x)\, \text{direction}$ is
+discretized as fluxes through the dual faces, like $D$, and is zero on the
+edges of conducting walls. It changes the energy at the rate
+$-\langle J, \mathsf E\rangle$ and the free charge at the rate $-dJ$. To
+keep the budgets, the forcing adds two accumulators to the state (twisted
+2-forms, zero at the start, written to the field files but read by
+nothing): $Q_J' = J$, the charge the current has carried, and
+$W_J' = \sigma J\mathsf E$ dof by dof, so $\sum W_J$ is its work. The
+integrator advances them with the same stages as $D$, so $d(D + Q_J)$ does
+not change to round-off and $H + \sum W_J$ keeps its initial value to the
+integrator's accuracy (to the solver tolerance with the average vector
+field method and `forcings: midpoint`). Statistics: `current_power`,
+`current_work` ($\sum W_J$), `energy_balance`
+($(H + \sum W_J - H_0)/|H_0|$), `current_charge` ($\max|dQ_J|$) and
+`charge_balance` ($\max|d(D + Q_J) - dD_0|$ away from walls). Ohmic and
+thermoelectric conduction move charge too, so `charge_balance` is zero only
+without them. Integrators: any Runge–Kutta method, `split`, the
+energy-conserving methods with `forcings: midpoint`, and every staggered
+method: Yee and Störmer–Verlet, their compositions, and the fourth-order
+`yee`, `stormer-verlet` and `leapfrog-me4`, which also use $J'$ and $J''$ (see
+[Time integration](time-integration.md)). Example:
+`configs/maxwell/driven-cavity.yaml`.
+
+**Damped plane wave.** With constant `hat` coefficients the fields do not
+depend on $T$ (unless $\hat C_{qj} \ne 0$ and $T$ varies), and
+`plane-wave` gives the exact decaying mode when its `conductivity`,
+`magnetization_relaxation` and `polarization_relaxation` match the
+bracket's: $E, \mathsf H \propto e^{i k\cdot x + \lambda t}$ with
+$(\varepsilon\lambda + \hat C_{jj} + \hat C_{HH}|k|^2)(\mu\lambda + \hat C_{EE}|k|^2) + |k|^2 = 0$.
+Its `temperature` (a number or a profile) sets `T`. Measured spatial
+convergence for `configs/maxwell/dissipative-plane-wave.yaml` on
+$n \times n \times 4$ cells (RK4, $dt = 5\cdot 10^{-4}$, $t = 0.2$):
+
+| Cells | `error_D` | `error_B` |
+|---|---|---|
+| $8^2\times 4$ | 5.85e-2 | 5.19e-2 |
+| $16^2\times 4$ | 1.47e-2 | 1.29e-2 |
+| $32^2\times 4$ | 3.67e-3 | 3.22e-3 |
+
+Second order, as for Maxwell without dissipation. The example itself runs
+the energy-conserving method, whose `energy_change` stays at round-off.
+
 ## Thermal shallow water (Lie–Poisson)
 
 The `lie-poisson` bracket with the `thermal-shallow-water` Hamiltonian

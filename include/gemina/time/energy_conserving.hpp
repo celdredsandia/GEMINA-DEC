@@ -40,7 +40,14 @@ namespace gemina {
  * - `quadrature_points` (`auto`): an integer or `auto`,
  * - `solver` (`newton`): `newton` (matrix-free Newton-Krylov through SNES,
  *   options prefix `ec_`) or `picard` (fixed point),
- * - `rtol` (1e-12), `atol` (1e-14), `max_iterations` (50).
+ * - `rtol` (1e-12), `atol` (1e-14), `max_iterations` (50),
+ * - `forcings` (`none`): `none` refuses a model with forcings (advance them
+ *   with a split integrator); `midpoint` adds the forcings to every stage,
+ *   evaluated at the stage state Y_i and time t + c_i dt. For s = 1 Gauss
+ *   (the average vector field method) that is the implicit midpoint rule.
+ *   The forcing is outside the bracket structure, so the energy then
+ *   changes by dt sum_i b_i <g_i, f(Y_i)>, the forcing's work with the
+ *   averaged gradient.
  */
 class EnergyConserving final : public Integrator {
 public:
@@ -53,6 +60,7 @@ public:
         Real rtol = 1e-12;
         Real atol = 1e-14;
         int max_iterations = 50;
+        bool forcings = false; ///< `forcings: midpoint`
     };
 
     explicit EnergyConserving(Options options);
@@ -89,11 +97,13 @@ private:
 
     const MetriplecticSystem* sys_ = nullptr;
     const State* x_ = nullptr;
-    Real dt_ = 0;
+    Real dt_ = 0, t_ = 0;
+    std::vector<bool> forcing_terms_; // the forcing terms advanced with the stages (empty: none)
     std::vector<State> K_, F_, Kold_;
     std::vector<Gradient> G_, S_;
     std::unique_ptr<State> u_;
     std::unique_ptr<Gradient> grad_;
+    std::unique_ptr<State> grad_force_; // forcing tendency scratch
     SNES snes_ = nullptr;
     Vec kvec_ = nullptr, rvec_ = nullptr;
     Mat jmf_ = nullptr;

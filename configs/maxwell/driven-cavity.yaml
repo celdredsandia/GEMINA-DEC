@@ -1,0 +1,33 @@
+# A Gaussian current pulse in a conducting cavity with walls, advanced by the
+# Yee scheme with J at the half steps. The Q_J and W_J accumulators keep the
+# budgets: charge_balance stays at round-off, energy_balance at the scheme's
+# accuracy, while current_work records the energy the pulse put in.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false                    # perfectly conducting walls
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+  forcings:
+    - type: current
+      amplitude: 10.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, amplitude: 1.0, background: 0.0, width: 0.1}
+      time: {shape: gaussian-pulse, center: 0.3, width: 0.1}
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 0], amplitude: 0.0}
+
+timestepping:
+  method: yee
+  cfl: 0.25
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-driven-cavity
+  stats_every: 10

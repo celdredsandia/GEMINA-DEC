@@ -20,6 +20,11 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
 - Maxwell's equations on the Yee grid (`born-infeld` bracket, `maxwell` Hamiltonian): linear
   inhomogeneous media, perfectly conducting walls, plane-wave and cavity-mode exact solutions; second
   order in space, with dB and the free charge constant to round-off
+- Dissipative electrodynamics (`dissipative-em` metric bracket in Öttinger form, `maxwell` with an
+  internal energy): Ohmic and heat conduction, the thermoelectric effect, magnetization and
+  polarization relaxation, with energy conserved exactly and entropy never decreasing; an external current
+  (`current` forcing) with exact charge and work budgets, advanced by Runge–Kutta, split,
+  energy-conserving (`forcings: midpoint`) and second-order staggered methods
 - Staggered integrators for partitioned systems: Störmer–Verlet (half steps on either group), the
   Yee scheme, symmetric compositions and
   Blanes–Moan splittings to order 8, fourth-order Yee and Störmer–Verlet, modified-equation leapfrog

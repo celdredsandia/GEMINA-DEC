@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -34,6 +35,26 @@ public:
     [[nodiscard]] virtual bool is_linear() const = 0;
     /// @brief Why the system is not partitioned, for error messages.
     [[nodiscard]] virtual std::string partition_obstacle() const = 0;
+    /// @brief True when forcings take part in the substeps (see Forcing::staggered()).
+    [[nodiscard]] virtual bool forced() const { return false; }
+    /**
+     * @brief Complete a substep of group @p g over an interval of length @p h
+     *        with midpoint @p t: @p before is the state before it, @p x the
+     *        state after the group's bracket update. Adds the forcings' part.
+     */
+    virtual void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const
+    {
+        (void)g, (void)t, (void)h, (void)before, (void)x;
+    }
+    /// @brief @p out += the @p k-th time derivative of the forcings' tendency at @p t (Forcing::derivative()).
+    virtual void forcing_derivative(Real t, int k, State& out) const { (void)t, (void)k, (void)out; }
+    /// @brief Advance the forcings' accumulators over a fourth-order update of group @p g (Forcing::accumulate()).
+    virtual void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x) const
+    {
+        (void)g, (void)update, (void)x;
+    }
+    /// @brief The variables the forcings introduced (accumulators), in neither group.
+    [[nodiscard]] virtual std::vector<std::size_t> forcing_variables() const { return {}; }
 };
 
 /**
@@ -65,6 +86,15 @@ public:
     [[nodiscard]] const VariableSet& variables() const override { return vars_; }
     void initialize(const InitialCondition& ic, State& x) const override;
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
+    [[nodiscard]] bool has_exact_variable(std::size_t var) const override
+    {
+        return !is_accumulator(var) && H_->exact_variable(var);
+    }
+    /// @brief True for a variable that a forcing introduced (an accumulator).
+    [[nodiscard]] bool is_accumulator(std::size_t var) const
+    {
+        return std::find(accumulators_.begin(), accumulators_.end(), var) != accumulators_.end();
+    }
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
@@ -119,7 +149,28 @@ public:
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
     // PartitionedSystem
-    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && forcings_.empty(); }
+    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && forcings_staggered(all_terms()); }
+    [[nodiscard]] bool forced() const override { return partitioned_ && !forcings_.empty(); }
+    void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const override
+    {
+        forcing_substep(g, t, h, before, x, all_terms());
+    }
+    /// @brief forcing_substep() with the forcings selected by @p terms.
+    void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x,
+                         const std::vector<bool>& terms) const;
+    void forcing_derivative(Real t, int k, State& out) const override { forcing_derivative(t, k, out, all_terms()); }
+    void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x) const override
+    {
+        forcing_accumulate(g, update, x, all_terms());
+    }
+    [[nodiscard]] std::vector<std::size_t> forcing_variables() const override { return accumulators_; }
+    /// @brief forcing_derivative() with the forcings selected by @p terms.
+    void forcing_derivative(Real t, int k, State& out, const std::vector<bool>& terms) const;
+    /// @brief forcing_accumulate() with the forcings selected by @p terms.
+    void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x,
+                            const std::vector<bool>& terms) const;
+    /// @brief True when every forcing selected by @p terms can join staggered substeps.
+    [[nodiscard]] bool forcings_staggered(const std::vector<bool>& terms) const;
     /// @brief True when the bracket part alone is partitioned (forcings aside).
     [[nodiscard]] bool brackets_partitioned() const noexcept { return partitioned_; }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return groups_.at(g); }
@@ -127,8 +178,9 @@ public:
     [[nodiscard]] bool is_linear() const override { return linear_; }
     [[nodiscard]] std::string partition_obstacle() const override
     {
-        if (partitioned_ && !forcings_.empty())
-            return "the model has forcings, which staggered methods do not advance; use a split integrator";
+        if (partitioned_ && !forcings_staggered(all_terms()))
+            return "the model has a forcing that depends on the state, which staggered methods do not advance; use "
+                   "a split integrator";
         return obstacle_;
     }
 
@@ -140,6 +192,7 @@ private:
     std::unique_ptr<Hamiltonian> H_;
     std::unique_ptr<Entropy> S_;
     std::vector<std::unique_ptr<Forcing>> forcings_;
+    std::vector<std::size_t> accumulators_; // variables introduced by forcings
     std::vector<std::string> term_names_;
     std::vector<std::shared_ptr<const declib::TopologicalPairing>> pairings_;
     std::unique_ptr<Gradient> scratch_dH_, scratch_dS_;
@@ -166,16 +219,33 @@ public:
     [[nodiscard]] const VariableSet& variables() const override { return sys_.variables(); }
     void initialize(const InitialCondition& ic, State& x) const override { sys_.initialize(ic, x); }
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override { return sys_.exact_state(ic, t, x); }
+    [[nodiscard]] bool has_exact_variable(std::size_t var) const override { return sys_.has_exact_variable(var); }
     void rhs(Real t, const State& x, State& xdot) const override { sys_.rhs_terms(t, x, xdot, terms_); }
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override { return sys_.max_wavespeed(t, x); }
     void statistics(Real t, const State& x, StatsRow& row) const override { sys_.statistics(t, x, row); }
 
     /// @brief The full system.
     [[nodiscard]] const MetriplecticSystem& base() const noexcept { return sys_; }
+    /// @brief The selected terms (index 0 = `model`, then the forcings).
+    [[nodiscard]] const std::vector<bool>& terms() const noexcept { return terms_; }
     /// @brief True when only the `model` term is selected.
     [[nodiscard]] bool brackets_only() const noexcept;
 
-    [[nodiscard]] bool is_partitioned() const override { return brackets_only() && sys_.brackets_partitioned(); }
+    [[nodiscard]] bool is_partitioned() const override
+    {
+        return !terms_.empty() && terms_[0] && sys_.brackets_partitioned() && sys_.forcings_staggered(terms_);
+    }
+    [[nodiscard]] bool forced() const override { return is_partitioned() && !brackets_only(); }
+    void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const override
+    {
+        sys_.forcing_substep(g, t, h, before, x, terms_);
+    }
+    void forcing_derivative(Real t, int k, State& out) const override { sys_.forcing_derivative(t, k, out, terms_); }
+    void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x) const override
+    {
+        sys_.forcing_accumulate(g, update, x, terms_);
+    }
+    [[nodiscard]] std::vector<std::size_t> forcing_variables() const override { return sys_.forcing_variables(); }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return sys_.group(g); }
     void group_tendency(std::size_t g, const State& x, State& xdot) const override { sys_.group_tendency(g, x, xdot); }
     [[nodiscard]] bool is_linear() const override { return sys_.is_linear(); }

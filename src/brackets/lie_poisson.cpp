@@ -204,6 +204,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     for (std::size_t i = 0; i < vars.size(); ++i) {
         if (i == im_) continue;
         const auto& v = vars[i];
+        if (v.role == Role::Diagnostic) continue; // a forcing's accumulator, not advected
         if (v.role == Role::Field || v.role == Role::Momentum || v.type.bundle.kind() != declib::BundleKind::Scalar)
             throw ConfigError(path_, "lie-poisson cannot advect '" + v.name + "' (only scalar forms)");
         Quantity q;
