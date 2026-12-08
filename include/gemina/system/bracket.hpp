@@ -126,6 +126,12 @@ public:
     /// @brief Look up variable indices and build operators once the variable set is complete; @p H is the model's energy.
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
     /**
+     * @brief Called after bind() with the model's Poisson brackets (bound, with their energy), for
+     *        metric brackets whose fluxes are defined relative to the fluxes of a Poisson bracket.
+     *        The default ignores them.
+     */
+    virtual void bind_poisson(const std::vector<const PoissonBracket*>& brackets) { (void)brackets; }
+    /**
      * @brief Freeze the state-dependent coefficients of M before apply():
      *        @p x the state, @p dH the energy gradient M is degenerate on, and
      *        @p poisson the Poisson part of the tendency at @p x (for

@@ -162,6 +162,8 @@ public:
      *         momentum tendency is not in this flux form.
      */
     bool conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const;
+    /// @brief True when conservative_fluxes() is available (after bind_energy()).
+    [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
 
 private:
     struct Quantity;

@@ -13,6 +13,8 @@
 
 namespace gemina {
 
+class LiePoissonBracket;
+
 /**
  * @brief `viscous-regularization`: a thermodynamically compatible viscous
  *        regularization of the Euler equations for the mass density rho,
@@ -163,6 +165,7 @@ public:
 
     [[nodiscard]] std::string name() const override { return "viscous-regularization"; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
+    void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
     void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
     void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
     void statistics(const State& x, StatsRow& row) const override;
@@ -172,12 +175,17 @@ public:
     /// @brief The limiter value phi per local face of the last prepare(); the face viscosity
     ///        is scaled by 1 - phi. Empty without a limiter (for tests).
     [[nodiscard]] const std::vector<Real>& limiter() const noexcept { return phi_; }
+    /// @brief The mean and the smallest theta of the convex limiter over the interior faces, and the number of
+    ///        cells whose low-order update left the invariant set, at the last prepare() (for tests).
+    [[nodiscard]] Real mean_theta() const noexcept { return mean_theta_; }
+    [[nodiscard]] Real min_theta() const noexcept { return min_theta_; }
+    [[nodiscard]] Real low_order_violations() const noexcept { return low_order_violations_; }
 
 private:
     enum class Coefficient { Wavespeed, EntropyViscosity, Constant };
     enum class Stress { Symmetric, Full };
     enum class Heat { None, Scaled, Prandtl, Constant };
-    enum class Limiter { None, Minbee, VanLeer, VanAlbada, Jameson, Compression };
+    enum class Limiter { None, Minbee, VanLeer, VanAlbada, Jameson, Compression, SecondDifference };
     enum class Indicator { Energy, Density, Pressure };
     enum class Residual { Energy, SpecificEntropy, EntropyFunction };
     struct Ops;
@@ -186,6 +194,12 @@ private:
     void residual_viscosity(const State& x, const State& poisson, const Gradient& dH, const CellThermodynamics& th) const;
     /// The limiter factor of the face viscosity (Ops::fac), from @p th and the frozen velocity.
     void limit(const CellThermodynamics& th) const;
+    /// target: guermond-popov: the flux difference from the Lie-Poisson bracket, the channels at factor 1, the
+    /// convex limiter and the final face factors; @p nuf is the face viscosity of the coefficient block.
+    void prepare_target(const State& x, const Gradient& dH, const State& poisson, const CellThermodynamics& th,
+                        const declib::Form& nuf) const;
+    /// The convex limiter's theta per face (Ops::theta), from the fluxes at factor 1 and the Poisson tendency.
+    void convex_limit(const State& x, const State& poisson) const;
     /// The face mobilities and weights of the channels for the face viscosity @p nuf.
     void prepare_channels(const CellThermodynamics& th, const declib::Form& nuf) const;
     /// The tendency of the mass, internal-energy and stress channels for the physical gradient
@@ -209,6 +223,8 @@ private:
     bool face_max_ = false;
     Real switch_scale_ = 4, compression_threshold_ = 0.01;
     Real c_max_ = 0.5, c_E_ = 8, value_ = 0;
+    bool gp_target_ = false, convex_limiter_ = false;
+    const LiePoissonBracket* lp_ = nullptr;
     const FluidHamiltonian* fluid_ = nullptr;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
@@ -216,6 +232,7 @@ private:
     mutable Real max_nu_ = 0;
     mutable std::vector<Real> phi_;
     mutable Real mean_factor_ = 1;
+    mutable Real mean_theta_ = 1, min_theta_ = 1, low_order_violations_ = 0;
 };
 
 } // namespace gemina

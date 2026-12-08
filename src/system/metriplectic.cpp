@@ -161,6 +161,11 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
     H_->bind(vars_);
     for (auto& b : poisson_) b->bind_energy(*H_);
     for (auto& b : metric_) b->bind(vars_, *H_);
+    {
+        std::vector<const PoissonBracket*> brackets;
+        for (const auto& b : poisson_) brackets.push_back(b.get());
+        for (auto& b : metric_) b->bind_poisson(brackets);
+    }
     if (S_) S_->bind(vars_);
     for (auto& f : forcings_) f->bind(vars_, *H_);
     (void)vars_.state_space();

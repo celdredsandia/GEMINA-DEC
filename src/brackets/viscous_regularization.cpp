@@ -6,6 +6,7 @@
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/system/functional.hpp"
 
@@ -108,6 +109,15 @@ struct ViscousRegularization::Ops {
     std::shared_ptr<const declib::InteriorProduct> ip; // centered interior product (energy flux)
     std::shared_ptr<const declib::VelocityGradient> grad;
     std::unique_ptr<declib::Form> ones_x, avg_den, mask, wface;
+    // target: guermond-popov.
+    declib::OpPtr G;                   // M -> F: w -> |f| (centered normal face velocity of w)
+    std::unique_ptr<declib::Form> vol; // the cell volume as a density (held by G)
+    std::vector<declib::Form> fstar;   // the Lie-Poisson bracket's fluxes of (rho, m, E)
+    std::vector<std::vector<Real>> dF; // per component, per face: central flux - Lie-Poisson flux
+    std::vector<std::vector<Real>> Y1; // per component, per face: the flux of the bracket on dS at factor 1
+    std::vector<Real> base0;           // per face: |f| W_f on the faces inside the domain
+    std::vector<Real> cH;              // per face: the factor of the high-order target
+    std::vector<Real> theta;           // per face: the convex limiter's theta
     std::vector<std::unique_ptr<declib::Form>> axis; // 1 on the faces normal to axis b, 0 elsewhere
     Vec sign_m = nullptr, sign_rho = nullptr;
 
@@ -310,7 +320,7 @@ struct ViscousRegularization::Ops {
 ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "coefficient", "stress", "stress_factor", "heat_flux"});
+    block.expect_keys({"type", "coefficient", "stress", "stress_factor", "heat_flux", "target", "convex_limiter"});
     const Config c = block.child_or_empty("coefficient");
     if (!c.is_null())
         c.expect_keys({"type", "c_max", "c_E", "residual", "value", "face", "limiter", "limiter_variable", "switch_scale",
@@ -388,13 +398,35 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     else if (limiter == "van-albada") limiter_ = Limiter::VanAlbada;
     else if (limiter == "jameson") limiter_ = Limiter::Jameson;
     else if (limiter == "compression") limiter_ = Limiter::Compression;
+    else if (limiter == "second-difference") limiter_ = Limiter::SecondDifference;
     else
         throw ConfigError(c.child("limiter").path(),
                           "unknown limiter '" + limiter +
-                              "' (known: none, minbee, van-leer, van-albada, jameson, compression)");
+                              "' (known: none, minbee, van-leer, van-albada, jameson, compression, second-difference)");
     if (limiter_ == Limiter::Jameson) switch_scale_ = positive_or_zero(c, "switch_scale", 4.0);
     if (limiter_ == Limiter::Compression) compression_threshold_ = positive_or_zero(c, "compression_threshold", 0.01);
-    if (limiter_ != Limiter::None && limiter_ != Limiter::Compression) {
+    if (limiter_ == Limiter::SecondDifference && c.has("limiter_variable"))
+        throw ConfigError(c.child("limiter_variable").path(),
+                          "second-difference reads the density, the pressure and the Mach numbers u_k / c");
+    const auto target = block.get<std::string>("target", "diffusion");
+    if (target == "guermond-popov") gp_target_ = true;
+    else if (target != "diffusion")
+        throw ConfigError(block.child("target").path(), "unknown target '" + target + "' (known: diffusion, guermond-popov)");
+    convex_limiter_ = block.get<bool>("convex_limiter", false);
+    if (convex_limiter_ && !gp_target_)
+        throw ConfigError(block.child("convex_limiter").path(), "the convex limiter needs target: guermond-popov");
+    if (gp_target_) {
+        const std::string where = block.child("target").path();
+        if (stress_ != Stress::Full) throw ConfigError(where, "guermond-popov needs stress: full");
+        if (heat_ != Heat::None) throw ConfigError(where, "guermond-popov has no extra heat flux");
+        if (coefficient_ == Coefficient::Constant)
+            throw ConfigError(where, "guermond-popov needs a wave-speed viscosity (coefficient type wavespeed or "
+                                     "entropy-viscosity)");
+        if (c.has("face") && !face_max_)
+            throw ConfigError(c.child("face").path(), "guermond-popov uses the larger wave speed of the two cells (face: max)");
+        face_max_ = true;
+    }
+    if (limiter_ != Limiter::None && limiter_ != Limiter::Compression && limiter_ != Limiter::SecondDifference) {
         const bool jameson = limiter_ == Limiter::Jameson;
         const auto variable = c.get<std::string>("limiter_variable", jameson ? "pressure" : "energy");
         if (variable == "energy") indicator_ = Indicator::Energy;
@@ -435,6 +467,11 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         o.ones_x->fill(1);
         o.avg = o.ip->fix_left(*o.ones_x);
         o.grad = declib::VelocityGradient::create(o.M, o.C);
+        if (gp_target_) {
+            o.vol = std::make_unique<declib::Form>(o.C->zeros());
+            o.vol->fill(o.volume);
+            o.G = o.ip->fix_right(*o.vol);
+        }
     } catch (const declib::Error& e) {
         throw ConfigError(path_, e.what());
     }
@@ -478,7 +515,7 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
                 o.fh[f] = ctx_->spacing(b);
             }
         }
-        if (limiter_ != Limiter::None) {
+        if (limiter_ != Limiter::None || convex_limiter_) {
             o.axis.push_back(std::make_unique<declib::Form>(o.F->zeros()));
             Write ax(*o.axis.back());
             for (PetscInt f = 0; f < o.faces; ++f) ax.a[f] = std::abs(PetscRealPart(er.a[f])) > 0 ? 1 : 0;
@@ -491,6 +528,16 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     for (auto* f : {&o.gm, &o.gm2}) *f = std::make_unique<declib::Form>(o.M->zeros());
     o.gsu = std::make_unique<declib::Form>(o.grad->range()->zeros());
     o.t1 = std::make_unique<declib::Form>(o.grad->range()->zeros());
+}
+
+void ViscousRegularization::bind_poisson(const std::vector<const PoissonBracket*>& brackets)
+{
+    if (!gp_target_) return;
+    for (const auto* b : brackets)
+        if (const auto* lp = dynamic_cast<const LiePoissonBracket*>(b)) lp_ = lp;
+    if (!lp_ || !lp_->has_conservative_fluxes())
+        throw ConfigError(path_ + ".target", "guermond-popov is defined relative to the fluxes of the lie-poisson bracket "
+                                             "with face_means: gibbs-duhem (and momentum_advection: adjoint-fiber)");
 }
 
 void ViscousRegularization::prepare(const State& x, const Gradient& dH, const State& poisson) const
@@ -577,7 +624,168 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
         limit(th);
         VecPointwiseMult(nuf.global_vec(), nuf.global_vec(), o.fac->global_vec());
     }
-    prepare_channels(th, nuf);
+    if (gp_target_) prepare_target(x, dH, poisson, th, nuf);
+    else prepare_channels(th, nuf);
+}
+
+void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, const State& poisson,
+                                           const CellThermodynamics& th, const declib::Form& nuf) const
+{
+    // target: guermond-popov. At factor 1 the flux of the bracket on dS is F_c - F* - W [U], with F_c the mean of
+    // the two cells' Euler fluxes, F* the Lie-Poisson bracket's flux and W = c_max max(|u| + c) over the two
+    // cells, so that the Poisson and the metric part together are the local Lax-Friedrichs scheme. The factor of
+    // a face is c = 1 - theta (1 - c_H), with c_H the ratio of the coefficient block's face viscosity to h W.
+    auto& o = *ops_;
+    const int n = o.n, k = n + 2;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    declib::Form Wform = o.F->zeros();
+    o.face_max_of([&](PetscInt c) { return c_max_ * o.lam[c]; }, Wform);
+    const std::vector<Real> W = Ops::values(Wform), nuh = Ops::values(nuf), mask = Ops::values(*o.mask);
+    o.cH.assign(F, 1);
+    declib::Form nuf0 = o.F->zeros();
+    {
+        Write w(nuf0);
+        for (std::size_t f = 0; f < F; ++f) {
+            w.a[f] = o.fh[f] * W[f]; // wface nuf0 = |f| W
+            if (W[f] > 0) o.cH[f] = std::clamp<Real>(nuh[f] / (o.h * W[f]), 0, 1);
+        }
+    }
+    // The central fluxes G(q u) of the cell densities q = rho, m_a, E + p, and the pressure flux mean(p) |f| nu_a.
+    lp_->conservative_fluxes(x, dH, o.fstar);
+    if (local_size(o.fstar[0]) != o.faces) throw Error("viscous-regularization: the flux spaces do not match");
+    o.dF.assign(static_cast<std::size_t>(k), std::vector<Real>(F, 0));
+    Read sm(o.sign_m);
+    auto central = [&](auto q, int pressure_axis, std::vector<Real>& out) {
+        {
+            Write g(*o.gm2);
+            for (PetscInt c = 0; c < N; ++c)
+                for (int a = 0; a < n; ++a)
+                    g.a[c * n + a] = sm.a[c * n + a] * (q(c) * o.u[c * n + a] + (a == pressure_axis ? th.pressure[c] : 0));
+        }
+        o.G->apply(*o.gm2, *o.f1);
+        out = Ops::values(*o.f1);
+    };
+    central([&](PetscInt c) { return th.density[c]; }, -1, o.dF[0]);
+    for (int a = 0; a < n; ++a) central([&](PetscInt c) { return th.density[c] * o.u[c * n + a]; }, a, o.dF[1 + a]);
+    central([&](PetscInt c) { return th.energy[c] + th.pressure[c]; }, -1, o.dF[k - 1]);
+    for (int i = 0; i < k; ++i) {
+        Read fs(o.fstar[static_cast<std::size_t>(i)]);
+        for (std::size_t f = 0; f < F; ++f) o.dF[i][f] = mask[f] * (o.dF[i][f] - PetscRealPart(fs.a[f]));
+    }
+    prepare_channels(th, nuf0);
+
+    o.theta.assign(F, 1);
+    low_order_violations_ = 0;
+    if (convex_limiter_) convex_limit(x, poisson);
+    const auto kk = static_cast<std::size_t>(k * k);
+    Real loc[2] = {0, 0}, tmin = 1;
+    for (std::size_t f = 0; f < F; ++f) {
+        const Real c = 1 - o.theta[f] * (1 - o.cH[f]);
+        for (std::size_t e = 0; e < kk; ++e) o.Lfull[kk * f + e] *= c;
+        if (mask[f] != 0) {
+            loc[0] += o.theta[f];
+            loc[1] += 1;
+            tmin = std::min(tmin, o.theta[f]);
+        }
+    }
+    MPI_Allreduce(MPI_IN_PLACE, loc, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
+    MPI_Allreduce(MPI_IN_PLACE, &tmin, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
+    MPI_Allreduce(MPI_IN_PLACE, &low_order_violations_, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
+    mean_theta_ = loc[1] > 0 ? loc[0] / loc[1] : 1;
+    min_theta_ = tmin;
+}
+
+void ViscousRegularization::convex_limit(const State& x, const State& poisson) const
+{
+    // The limited tendency of a cell is R = R_L - sum_f inc_f theta_f a_f, with R_L the tendency at factor 1
+    // (Poisson part included), a_f = (1 - c_H) Y1_f the part of the face flux the high-order target removes and
+    // inc_f = +-1 the incidence of the cell with the face. With tau the largest forward-Euler step of the
+    // low-order scheme in the cell, tau sum_f 2 |f| W_f = |cell|, the update x + tau R is the mean over the
+    // cell's 2 n faces of x_L - 2 n tau inc_f theta_f a_f, x_L = x + tau R_L. theta_f is the largest value in
+    // [0, 1] for which every such term, for both cells of the face, keeps the two linear constraints
+    // rho >= 0 and s - sigma_min rho >= 0 (sigma_min the smallest specific entropy of the cell and its face
+    // neighbours). The entropy increment of a flux a is (a_E - r a_rho - u . a_m) / T with the cell's r, u, T.
+    // For any step dt <= tau, x + dt R is a convex combination of x and x + tau R, so the factor needs no dt.
+    auto& o = *ops_;
+    const int n = o.n, k = n + 2;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    const auto nc = static_cast<std::size_t>(N);
+    const std::vector<Real> mask = Ops::values(*o.mask);
+    std::vector<Real> pr(nc, 0), pm(nc * static_cast<std::size_t>(n), 0), pe(nc, 0), lamsum(nc, 0);
+    o.add_div(o.Y1[0], pr);
+    for (int a = 0; a < n; ++a) o.add_div(o.Y1[1 + a], pm, n, a);
+    o.add_div(o.Y1[k - 1], pe);
+    o.add_mean_transpose(o.base0, lamsum); // sum_f |f| W_f / 2
+
+    Read xr(x[irho_]), xs(x[is_]), jr(poisson[irho_]), js(poisson[is_]);
+    std::vector<Real> sig(nc), smin(nc), tau(nc), rL(nc), qL(nc);
+    for (PetscInt c = 0; c < N; ++c) smin[c] = sig[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
+    {
+        // Along every axis: the face means m of sigma on the cell's interior faces give the neighbours'
+        // values 2 m - sigma. With two faces, S = (m_- + m_+) / 2 and d(m) = +-(m_+ - m_-).
+        const auto sm = o.fmean(sig);
+        std::vector<Real> y(F), w(F);
+        for (const auto& axis : o.axis) {
+            const auto ax = Ops::values(*axis);
+            for (std::size_t f = 0; f < F; ++f) {
+                w[f] = mask[f] * ax[f];
+                y[f] = w[f] * sm[f];
+            }
+            std::vector<Real> S(nc, 0), cnt(nc, 0), dd(nc, 0);
+            o.add_mean_transpose(y, S);
+            o.add_mean_transpose(w, cnt);
+            o.add_div(y, dd);
+            for (PetscInt c = 0; c < N; ++c) {
+                Real m;
+                if (cnt[c] > 0.75) m = S[c] - 0.5 * std::abs(dd[c]);
+                else if (cnt[c] > 0.25) m = 2 * S[c];
+                else continue;
+                smin[c] = std::min(smin[c], 2 * m - sig[c]);
+            }
+        }
+    }
+    for (PetscInt c = 0; c < N; ++c) {
+        tau[c] = lamsum[c] > 0 ? o.volume / (4 * lamsum[c]) : 0;
+        Real up = 0;
+        for (int a = 0; a < n; ++a) up += o.u[c * n + a] * pm[c * n + a];
+        const Real ds = (pe[c] - o.r[c] * pr[c] - up) / o.T[c];
+        const Real r1 = PetscRealPart(xr.a[c]) + tau[c] * (PetscRealPart(jr.a[c]) + pr[c]);
+        const Real s1 = PetscRealPart(xs.a[c]) + tau[c] * (PetscRealPart(js.a[c]) + ds);
+        rL[c] = r1;
+        qL[c] = s1 - smin[c] * r1;
+        if (!(r1 > 0) || qL[c] < -1e-12 * (std::abs(s1) + std::abs(smin[c] * r1))) low_order_violations_ += 1;
+    }
+    // Cell values on the two sides of every face: mean + 1/2 jump (incidence +1) and mean - 1/2 jump (-1).
+    struct Sides {
+        std::vector<Real> mean, jump;
+        Real at(std::size_t f, Real sg) const { return mean[f] + 0.5 * sg * jump[f]; }
+    };
+    auto sides = [&](const std::vector<Real>& v, int stride = 1, int comp = 0) {
+        return Sides{o.fmean(v, stride, comp), o.jump(v, stride, comp)};
+    };
+    const Sides tS = sides(tau), rS = sides(rL), qS = sides(qL), mS = sides(smin), gS = sides(o.r), TS = sides(o.T);
+    std::vector<Sides> uS;
+    for (int a = 0; a < n; ++a) uS.push_back(sides(o.u, n, a));
+    const Real share = 2.0 * n;
+    std::vector<Real> a(static_cast<std::size_t>(k));
+    for (std::size_t f = 0; f < F; ++f) {
+        if (mask[f] == 0) continue;
+        for (int i = 0; i < k; ++i) a[i] = (1 - o.cH[f]) * o.Y1[i][f];
+        Real th = 1;
+        for (const Real sg : {1.0, -1.0}) {
+            Real ua = 0;
+            for (int b = 0; b < n; ++b) ua += uS[b].at(f, sg) * a[1 + b];
+            const Real step = share * tS.at(f, sg);
+            const Real drho = -sg * step * a[0];
+            const Real dq = -sg * step * ((a[k - 1] - gS.at(f, sg) * a[0] - ua) / TS.at(f, sg) - mS.at(f, sg) * a[0]);
+            const Real rl = rS.at(f, sg);
+            if (drho < 0) th = std::min(th, std::max<Real>(0, rl - 1e-12 * std::abs(rl)) / (-drho));
+            if (dq < 0) th = std::min(th, std::max<Real>(0, qS.at(f, sg)) / (-dq));
+        }
+        o.theta[f] = std::clamp<Real>(th, 0, 1);
+    }
 }
 
 void ViscousRegularization::apply(const State&, const Gradient&, const Gradient& G, State& xdot) const
@@ -752,6 +960,10 @@ void ViscousRegularization::prepare_channels(const CellThermodynamics& th, const
             dj[k - 1] = o.jump(w);
         }
         o.Lfull.assign(kk * F, 0);
+        if (gp_target_) {
+            o.Y1.assign(static_cast<std::size_t>(k), std::vector<Real>(F, 0));
+            o.base0 = base;
+        }
         std::vector<Real> L(kk), z(k), d(k);
         for (std::size_t f = 0; f < F; ++f) {
             for (std::size_t e = 0; e < kk; ++e) L[e] = L0[e][f];
@@ -759,8 +971,19 @@ void ViscousRegularization::prepare_channels(const CellThermodynamics& th, const
                 z[i] = zj[i][f];
                 d[i] = dj[i][f];
             }
+            // target: guermond-popov adds the flux difference F_c - F* to the diffusive flux base [U]. The
+            // secant mobility reproduces the sum where it produces entropy (z . d > 0) and is the mean
+            // mobility L0 elsewhere.
+            if (gp_target_ && base[f] > 0)
+                for (int i = 0; i < k; ++i) d[i] += o.dF[i][f] / base[f];
             secant_update(k, L, z.data(), d.data());
             for (std::size_t e = 0; e < kk; ++e) o.Lfull[kk * f + e] = base[f] * L[e];
+            if (gp_target_)
+                for (int i = 0; i < k; ++i) {
+                    Real v = 0;
+                    for (int j = 0; j < k; ++j) v += L[i * k + j] * z[j];
+                    o.Y1[i][f] = -base[f] * v;
+                }
         }
     }
 
@@ -985,6 +1208,10 @@ void ViscousRegularization::limit(const CellThermodynamics& th) const
     //
     // Compression switch: psi = (div u)^2 / ((div u)^2 + |curl u|^2 + (t lambda / h)^2) where
     // div u < 0 and 0 elsewhere (t = compression_threshold); the factor is max(psi_1, psi_2).
+    //
+    // Second difference: psi = |j_+ - j_-| / (|j_+| + |j_-|) per cell and axis, with j_-, j_+ the jumps of
+    // q on the cell's two faces along the axis (1 with a single interior face); the factor on a face
+    // normal to the axis is max(psi_1, psi_2), the largest over the indicators q.
     auto& o = *ops_;
     const PetscInt N = o.cells;
     if (!o.fac) o.fac = std::make_unique<declib::Form>(o.F->zeros());
@@ -996,6 +1223,17 @@ void ViscousRegularization::limit(const CellThermodynamics& th) const
             if (d < 0) psi[c] = d * d / (d * d + o.curl2[c] + eps * eps + 1e-300);
         }
         o.face_max_of([&](PetscInt c) { return psi[c]; }, *o.fac);
+    } else if (limiter_ == Limiter::SecondDifference) {
+        // Indicators: the density, the pressure and the Mach numbers u_k / c (shifted by 10, so that a
+        // fluid at rest has a scale).
+        std::vector<std::vector<Real>> qs{th.density, th.pressure};
+        for (int a = 0; a < o.n; ++a) {
+            std::vector<Real> q(static_cast<std::size_t>(N));
+            for (PetscInt c = 0; c < N; ++c)
+                q[c] = o.u[c * o.n + a] / std::sqrt(std::max<Real>(1e-300, th.sound_speed2[c])) + 10;
+            qs.push_back(std::move(q));
+        }
+        indicator_factor(qs, *o.fac);
     } else {
         switch (indicator_) {
         case Indicator::Density: indicator_factor({th.density}, *o.fac); break;
@@ -1040,6 +1278,37 @@ void ViscousRegularization::indicator_factor(const std::vector<std::vector<Real>
         for (PetscInt c = 0; c < N; ++c) qmax = std::max(qmax, std::abs(q[c]));
         MPI_Allreduce(MPI_IN_PLACE, &qmax, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
         const Real tiny = 1e-12 * (qmax > 0 ? qmax : 1);
+        if (limiter_ == Limiter::SecondDifference) {
+            {
+                declib::Form qc = o.C->zeros();
+                {
+                    Write a(qc);
+                    for (PetscInt c = 0; c < N; ++c) a.a[c] = q[c];
+                }
+                o.d->apply_transpose(qc, J);
+            }
+            VecPointwiseMult(J.global_vec(), J.global_vec(), o.mask->global_vec());
+            for (const auto& axis : o.axis) {
+                VecPointwiseMult(Jb.global_vec(), J.global_vec(), axis->global_vec());
+                o.d->apply(Jb, S); // j_+ - j_- up to a sign
+                VecAbs(Jb.global_vec());
+                o.mean_transpose(Jb, cnt); // (|j_-| + |j_+|) / 2
+                std::vector<Real> psi(static_cast<std::size_t>(N), 0);
+                {
+                    Read sa(S), ca(cnt);
+                    for (PetscInt c = 0; c < N; ++c) {
+                        const Real den = 2 * PetscRealPart(ca.a[c]) + 1e-14 * std::abs(q[c]);
+                        if (den > 0) psi[c] = std::min<Real>(1, std::abs(PetscRealPart(sa.a[c])) / den);
+                    }
+                }
+                o.face_max_of([&](PetscInt c) { return psi[c]; }, A);
+                Read ax(*axis), m(*o.mask), a(A);
+                for (PetscInt f = 0; f < o.faces; ++f)
+                    if (PetscRealPart(ax.a[f]) != 0 && PetscRealPart(m.a[f]) != 0)
+                        best[f] = std::max(best[f], std::clamp<Real>(PetscRealPart(a.a[f]), 0, 1));
+            }
+            continue;
+        }
         if (limiter_ == Limiter::Jameson) {
             o.face_mean_of([&](PetscInt c) { return q[c]; }, m1);
             VecPointwiseMult(m1.global_vec(), m1.global_vec(), o.mask->global_vec());
@@ -1102,6 +1371,11 @@ void ViscousRegularization::statistics(const State&, StatsRow& row) const
 {
     row.add("max_viscosity", max_nu_);
     if (limiter_ != Limiter::None) row.add("mean_limiter_factor", mean_factor_);
+    if (convex_limiter_) {
+        row.add("mean_limiter_theta", mean_theta_);
+        row.add("min_limiter_theta", min_theta_);
+        row.add("low_order_violations", low_order_violations_);
+    }
 }
 
 } // namespace gemina
