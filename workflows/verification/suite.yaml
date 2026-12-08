@@ -295,6 +295,109 @@ sections:
             - {value: 'riemann:rho', at: 100}
             - {value: 'riemann:rho', at: 50}
 
+      - name: euler-riemann-viscosity-weno5
+        title: 1D Riemann problems, every viscosity coefficient and limiter, WENO5 transport
+        sweep: euler-riemann-viscosity-weno5.yaml
+        text: |
+          The same 70 combinations of the viscous regularization's coefficient and limiter as the centered study
+          [euler-riemann-viscosity](euler-riemann-viscosity.md), on the eleven 1D Riemann problems at 20 to 400 cells, with
+          WENO5 transport and the tanh upwind switch (`switch_width: 0.1` in velocity units, about a tenth of Sod's sound speed;
+          transmissive ends, cfl 0.3). Tables and figures are laid out as in the centered study; the score here also covers
+          Toro test 2, since every combination ran it.
+
+          - WENO5 lowers the best errors at 400 cells by a factor of 1.9 to 3 on the scored problems (density: Sod 2.0e-3
+            against 3.7e-3, Lax 7.2e-3 against 2.1e-2, modified Sod 2.7e-3 against 7.1e-3, Toro test 1 2.0e-3 against 4.2e-3).
+            Over the 70 combinations the density error falls by a median factor of 2.3.
+          - The gain depends on the coefficient. `wavespeed` without a limiter is unchanged (Sod 1.18e-2 with either transport):
+            its viscosity dominates the reconstruction error. `wavespeed` with minbee, van Leer, van Albada or the compression
+            switch gains 13 to 33% (per-channel van Leer: Sod 3.5e-3 against 4.2e-3, Lax 1.5e-2 against 2.3e-2), and with
+            Jameson's switch a factor of 1.5 to 2.2. Entropy viscosity gains a factor of 1.6 to 7.6, median 2.6 (energy
+            residual: Sod 2.4e-3 against 5.3e-3, modified Sod 3.9e-3 against 1.7e-2). A likely cause is that the residuals
+            and the pressure switch respond to the centered transport's own oscillations, which WENO5 removes.
+          - The ranking changes. Entropy viscosity with the compression switch now leads (scores 1.12 to 1.19 in density at
+            400 cells), followed by `wavespeed` with Jameson's pressure switch (1.20) and entropy viscosity with minbee or van
+            Albada per channel (1.22 to 1.26); entropy viscosity without a limiter scores 1.31. The entropy-function residual
+            alone is no longer under-damped (1.12 with the compression switch, against 3.8 centered); the specific-entropy
+            residual still is (2.6 to 5.2). `wavespeed` with per-channel van Leer, the centered study's pick, scores 1.87, and
+            plain `wavespeed` 6.0. The same order holds at 100 and 50 cells.
+          - The leading combinations oscillate. Entropy viscosity without a limiter overshoots u behind Sod's shock by 5 to 15%
+            at 100 cells (the specific-entropy residual most), and Jameson's switch on `wavespeed` by about 8%. `wavespeed`
+            with minbee, van Leer or van Albada stays close to monotone, as with centered transport, and per-channel indicators
+            still beat the energy indicator (van Leer 1.87 against 2.25).
+          - WENO5 runs the double rarefaction (Toro test 2) with every combination, including the compression switch, which
+            failed on it with centered transport (best: 3.0e-3 against 3.6e-3).
+          - WENO5 is much less robust on the slow shock: 49 of 350 runs finish, against 308 centered, and none at 50 cells. At
+            400 cells only plain `wavespeed` matches its centered error (0.25 with `face: max`); limiters raise it to 0.5 to
+            0.8. Toro test 5 fails in 76 runs (71 centered) and its best error is 1.12 against 0.91.
+          - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail with every combination, as with centered
+            transport. Leaving out the slow shock, 18 combinations run every other problem at every resolution: the 16
+            `wavespeed` ones without Jameson's switch, and entropy viscosity with Jameson per channel and the
+            `[energy, specific-entropy]` or `entropy-function` residual.
+        levels:
+          ci: skip
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.face: mean}}}
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.limiter: none}}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:p', at: 400}
+            - {value: 'riemann:rho', at: 100}
+            - {value: 'riemann:rho', at: 50}
+
+      - name: euler-riemann-switch-width
+        title: 1D Riemann problems, WENO5 upwind switch width
+        sweep: euler-riemann-switch-width.yaml
+        text: |
+          WENO5 transport with the sign upwind switch and with the tanh switch at widths 0.01, 0.03, 0.1, 0.3 and 1 (velocity
+          units), for five viscous regularizations from the [WENO5 viscosity comparison](euler-riemann-viscosity-weno5.md):
+          plain `wavespeed`, `wavespeed` with per-channel van Leer, `wavespeed` with Jameson's pressure switch, entropy viscosity
+          with the energy residual, and entropy viscosity with the larger of the energy and entropy-function residuals and the
+          compression switch; eleven 1D Riemann problems at 20 to 400 cells, transmissive ends, cfl 0.3. The figures show
+          density, velocity, pressure and specific entropy at 100 cells for per-channel van Leer and for entropy viscosity with
+          the energy residual, one line per switch.
+
+          - The switch width hardly matters. From 0.01 to 0.3 the density scores change by at most 2% (single errors by up to
+            9%, modified Sod with entropy viscosity), and the errors at 0.01 and 0.03 agree to three or four digits: the tanh switch differs from the sign switch only where |u| is below the
+            width, which in these problems is a few cells around stagnation points. Width 1, which blends the upwind and
+            downwind stencils over most of Sod's flow (|u| <= 0.93), changes the errors by up to 8% either way (entropy
+            viscosity on Sod: 2.26e-3 against 2.42e-3 at width 0.01; slow shock with plain `wavespeed`: 0.29 against 0.28).
+          - Any tanh width beats the sign switch slightly with entropy viscosity: the density error of the double rarefaction
+            (Toro test 2, whose centre is a stagnation point) is 3.60e-3 against 3.74e-3, and the velocity scores at 50 and 100
+            cells improve by 5 to 15% (compression-switch combination at 50 cells: 1.07 against 1.24). With `wavespeed` the
+            sign and tanh switches agree to 0.4%.
+          - The ranking of the regularizations is the same for every switch: entropy viscosity with the compression switch and
+            `wavespeed` with Jameson's switch lead (density scores 1.1 to 1.2 at 400 cells), entropy viscosity with the energy
+            residual follows (1.2 to 1.3), per-channel van Leer scores 1.8 and plain `wavespeed` 5.8.
+          - The slow shock's failures do not depend on the switch: the same 7 of its 25 runs finish for the sign switch and
+            every width up to 0.3 (6 at width 1), none at 50 cells, against 22 of 25 for these regularizations with centered
+            transport. Toro test 5 fails in the same 5 of 25 runs for every switch (none with centered transport). The cause lies in the WENO5 reconstruction or
+            its interplay with the viscosity, not in the switch.
+          - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail for every switch, as before.
+        levels:
+          ci: skip
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.limiter: van-leer}}}
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.residual: energy}}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:rho', at: 100}
+            - {value: 'riemann:rho', at: 50}
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

@@ -642,7 +642,10 @@ $\nu$, so the bracket stays symmetric and dissipative.
 of `jameson`: `energy` (the total energy density, default of the ratio
 limiters, AdvDen's choice), `density` or `pressure` (default of `jameson`).
 `configs/compressible-euler/riemann-sod-minbee.yaml` is Sod's problem with
-the minbee-limited `wavespeed` coefficient.
+the minbee-limited `wavespeed` coefficient. The verification report compares
+coefficients and limiters on the 1D Riemann problems, with centered transport
+and with WENO5 transport and the tanh upwind switch, and sweeps the switch
+width.
 
 ```yaml
 metric_brackets:
