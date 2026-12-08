@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,6 +19,25 @@
 namespace gemina {
 
 class Hamiltonian;
+
+/**
+ * @brief One update of a fourth-order staggered method, as a staggered
+ *        forcing's accumulators see it (Forcing::accumulate()).
+ *
+ * The update moved a group of the bracket over [a, b]. Its pure forcing
+ * part was c[0] r + c[1] r' + c[2] r'' with r the forcing's tendency on
+ * the group at time tq (the rest of the forcing's part lies in the range
+ * of the bracket's tendency f_g). The group's trajectory over [a, b] is
+ * the cubic sum_k taylor[k] (s - t0)^k / k!, accurate to the method's order.
+ */
+struct ForcingInterval {
+    Real a = 0;                           ///< start of the interval
+    Real b = 0;                           ///< end of the interval
+    Real tq = 0;                          ///< time of the forcing's derivatives in the update
+    std::array<Real, 3> c{};              ///< coefficients of r, r', r'' in the update
+    Real t0 = 0;                          ///< center of the Taylor series
+    std::array<const State*, 4> taylor{}; ///< the group's value and first three time derivatives at t0
+};
 
 /**
  * @brief Physics that is not metriplectic, added to the tendency (DIMSWE's ForcingBase).
@@ -62,6 +82,22 @@ public:
     virtual void substep(const std::vector<std::size_t>& group, Real t, Real h, const State& before, State& x) const
     {
         (void)group, (void)t, (void)h, (void)before, (void)x;
+    }
+    /**
+     * @brief @p out += the @p k-th time derivative (k = 0, 1, 2) at time
+     *        @p t of the forcing's tendency on the bracket's variables, for
+     *        the fourth-order staggered methods. Only called when
+     *        staggered() is true; the default throws.
+     */
+    virtual void derivative(Real t, int k, State& out) const;
+    /**
+     * @brief Advance the forcing's accumulators over one update of a
+     *        fourth-order staggered method that moved the variables @p group
+     *        (see ForcingInterval). Only called when staggered() is true.
+     */
+    virtual void accumulate(const std::vector<std::size_t>& group, const ForcingInterval& update, State& x) const
+    {
+        (void)group, (void)update, (void)x;
     }
     /// @brief Called once with the initial state (for example to record initial budgets).
     virtual void initialized(const State& x) { (void)x; }

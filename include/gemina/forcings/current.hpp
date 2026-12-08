@@ -53,7 +53,12 @@ namespace gemina {
  * substeps of Yee, Störmer-Verlet and their compositions: a substep that
  * moves D over an interval of length h with midpoint t adds -h J(t) to D
  * (Yee's J^{n+1/2}) and h J(t) to Q_J, and adds h sigma J(t) E to W_J with E
- * at the mean of D before and after the substep.
+ * at the mean of D before and after the substep. The fourth-order methods
+ * (`yee` and `stormer-verlet` with order 4, `leapfrog-me4`) also take J'
+ * and J'' (exact derivatives of g); Q_J then takes the same combination of
+ * J, J', J'' that the update gave -D, and W_J integrates sigma J E over the
+ * update's interval by two-point Gauss, with D from its cubic Taylor
+ * series about the interval.
  *
  * Statistics: `current_power` -<J, E> (the rate of change of the energy
  * due to the current), `current_work` sum W_J (the energy the current has
@@ -80,10 +85,14 @@ public:
     void apply(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] bool staggered() const override { return true; }
     void substep(const std::vector<std::size_t>& group, Real t, Real h, const State& before, State& x) const override;
+    void derivative(Real t, int k, State& out) const override;
+    void accumulate(const std::vector<std::size_t>& group, const ForcingInterval& update, State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
 
     /// @brief g(t), the time factor (times the amplitude).
     [[nodiscard]] Real time_factor(Real t) const;
+    /// @brief The @p k-th derivative of g at @p t (k = 0, 1, 2; any k for constant and sine).
+    [[nodiscard]] Real time_derivative(Real t, int k) const;
     /// @brief The spatial pattern of J (its value at g = 1), in the space of D.
     [[nodiscard]] const declib::Form& pattern() const { return *pattern_; }
 

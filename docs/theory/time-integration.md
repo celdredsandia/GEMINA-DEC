@@ -42,6 +42,10 @@ The higher-order staggered methods keep this structure:
   order at whole steps too.
 - **Modified-equation leapfrog** of order 4 corrects leapfrog with the third
   time derivative from the equation. It works for linear systems only.
+- A **time-only forcing** $x' = f(x) + r(t)$ (the external current) enters
+  each update at the midpoint of the interval it covers. The fourth-order
+  methods also take $r'$ and $r''$, because the third time derivative they
+  take from the equation contains them.
 
 All of them update each group by $\Delta t$ times a combination of
 tendencies of the other group, so $dB$ and $dD$ stay at round-off. The

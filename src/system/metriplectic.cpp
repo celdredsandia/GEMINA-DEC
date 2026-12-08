@@ -397,6 +397,26 @@ void MetriplecticSystem::forcing_substep(std::size_t g, Real t, Real h, const St
         if (terms.at(i + 1)) forcings_[i]->substep(groups_.at(g), t, h, before, x);
 }
 
+void MetriplecticSystem::forcing_derivative(Real t, int k, State& out, const std::vector<bool>& terms) const
+{
+    for (std::size_t i = 0; i < forcings_.size(); ++i)
+        if (terms.at(i + 1)) forcings_[i]->derivative(t, k, out);
+}
+
+void MetriplecticSystem::forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x,
+                                            const std::vector<bool>& terms) const
+{
+    for (std::size_t i = 0; i < forcings_.size(); ++i)
+        if (terms.at(i + 1)) forcings_[i]->accumulate(groups_.at(g), update, x);
+}
+
+void Forcing::derivative(Real t, int k, State& out) const
+{
+    (void)t, (void)k, (void)out;
+    throw Error(name() + ": the forcing does not provide the time derivatives that fourth-order staggered methods "
+                         "need; use a second-order method or a composition");
+}
+
 TermSubsystem::TermSubsystem(const MetriplecticSystem& system, std::vector<bool> terms)
     : sys_(system), terms_(std::move(terms))
 {

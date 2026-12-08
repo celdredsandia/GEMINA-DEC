@@ -24,8 +24,7 @@
       polarization-relaxation force a_s ^ dH (it identifies dual faces with primal edges, which
       only the Yee layout allows); tensor (anisotropic) and spatially varying coefficients;
       port-Hamiltonian boundaries; the electromagnetic momentum balance; a current that depends on
-      the state (Ohm's law outside the bracket) in staggered methods; fourth-order
-      modified-equation methods with forcings (they need dJ/dt terms)
+      the state (Ohm's law outside the bracket) in staggered methods
 - [ ] Dissipative electrodynamics: a split integrator that advances the Maxwell part with Yee or
       Störmer–Verlet and the metric bracket with an implicit (energy-conserving) step
 - [ ] Maxwell boundary conditions beyond conducting walls (absorbing or transmissive)

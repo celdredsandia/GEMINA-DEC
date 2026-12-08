@@ -46,6 +46,15 @@ public:
     {
         (void)g, (void)t, (void)h, (void)before, (void)x;
     }
+    /// @brief @p out += the @p k-th time derivative of the forcings' tendency at @p t (Forcing::derivative()).
+    virtual void forcing_derivative(Real t, int k, State& out) const { (void)t, (void)k, (void)out; }
+    /// @brief Advance the forcings' accumulators over a fourth-order update of group @p g (Forcing::accumulate()).
+    virtual void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x) const
+    {
+        (void)g, (void)update, (void)x;
+    }
+    /// @brief The variables the forcings introduced (accumulators), in neither group.
+    [[nodiscard]] virtual std::vector<std::size_t> forcing_variables() const { return {}; }
 };
 
 /**
@@ -149,6 +158,17 @@ public:
     /// @brief forcing_substep() with the forcings selected by @p terms.
     void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x,
                          const std::vector<bool>& terms) const;
+    void forcing_derivative(Real t, int k, State& out) const override { forcing_derivative(t, k, out, all_terms()); }
+    void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x) const override
+    {
+        forcing_accumulate(g, update, x, all_terms());
+    }
+    [[nodiscard]] std::vector<std::size_t> forcing_variables() const override { return accumulators_; }
+    /// @brief forcing_derivative() with the forcings selected by @p terms.
+    void forcing_derivative(Real t, int k, State& out, const std::vector<bool>& terms) const;
+    /// @brief forcing_accumulate() with the forcings selected by @p terms.
+    void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x,
+                            const std::vector<bool>& terms) const;
     /// @brief True when every forcing selected by @p terms can join staggered substeps.
     [[nodiscard]] bool forcings_staggered(const std::vector<bool>& terms) const;
     /// @brief True when the bracket part alone is partitioned (forcings aside).
@@ -220,6 +240,12 @@ public:
     {
         sys_.forcing_substep(g, t, h, before, x, terms_);
     }
+    void forcing_derivative(Real t, int k, State& out) const override { sys_.forcing_derivative(t, k, out, terms_); }
+    void forcing_accumulate(std::size_t g, const ForcingInterval& update, State& x) const override
+    {
+        sys_.forcing_accumulate(g, update, x, terms_);
+    }
+    [[nodiscard]] std::vector<std::size_t> forcing_variables() const override { return sys_.forcing_variables(); }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return sys_.group(g); }
     void group_tendency(std::size_t g, const State& x, State& xdot) const override { sys_.group_tendency(g, x, xdot); }
     [[nodiscard]] bool is_linear() const override { return sys_.is_linear(); }

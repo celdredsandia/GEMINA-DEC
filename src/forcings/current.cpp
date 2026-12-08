@@ -135,6 +135,54 @@ Real CurrentForcing::time_factor(Real t) const
     return amplitude_;
 }
 
+Real CurrentForcing::time_derivative(Real t, int k) const
+{
+    if (k == 0) return time_factor(t);
+    switch (shape_) {
+    case Shape::Sine: {
+        const Real w = 2 * std::numbers::pi * frequency_;
+        return amplitude_ * std::pow(w, k) * std::sin(w * t + phase_ + k * std::numbers::pi / 2);
+    }
+    case Shape::GaussianPulse: {
+        const Real z = (t - center_) / width_, g = amplitude_ * std::exp(-z * z);
+        if (k == 1) return -2 * z / width_ * g;
+        if (k == 2) return (4 * z * z - 2) / (width_ * width_) * g;
+        throw Error("current: time derivatives of order " + std::to_string(k) + " are not available");
+    }
+    case Shape::Constant: break;
+    }
+    return 0;
+}
+
+void CurrentForcing::derivative(Real t, int k, State& out) const { out[iD_].axpy(-time_derivative(t, k), *pattern_); }
+
+void CurrentForcing::accumulate(const std::vector<std::size_t>& group, const ForcingInterval& update, State& x) const
+{
+    if (std::find(group.begin(), group.end(), iD_) == group.end()) return;
+    // Q_J mirrors the update's pure current part, so D + Q_J does not feel the current.
+    Real q = 0;
+    for (int k = 0; k < 3; ++k)
+        if (update.c[k] != 0) q += update.c[k] * time_derivative(update.tq, k);
+    x[iQ_].axpy(q, *pattern_);
+    // W_J += int_a^b g sigma J E dt by two-point Gauss, D(s) from the cubic about t0 (E linear in D).
+    const Real mid = 0.5 * (update.a + update.b), half = 0.5 * (update.b - update.a);
+    State y = x.copy();
+    declib::Form w = spattern_->copy();
+    for (const Real node : {-1 / std::sqrt(3.0), 1 / std::sqrt(3.0)}) {
+        const Real s = mid + node * half, th = s - update.t0;
+        Real coef = 1;
+        VecSet(y[iD_].global_vec(), 0);
+        for (int k = 0; k < 4; ++k) {
+            y[iD_].axpy(coef, (*update.taylor[k])[iD_]);
+            coef *= th / (k + 1);
+        }
+        H_->partial_gradient(y, {iD_}, *g_);
+        PetscCallAbort(PETSC_COMM_WORLD,
+                       VecPointwiseMult(w.global_vec(), spattern_->global_vec(), (*g_)[iD_].global_vec()));
+        x[iW_].axpy(half * time_factor(s), w);
+    }
+}
+
 void CurrentForcing::apply(Real t, const State& x, State& xdot) const
 {
     const Real g = time_factor(t);

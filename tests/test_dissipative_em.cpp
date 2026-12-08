@@ -406,8 +406,8 @@ TEST_F(DissipativeEMTest, EnergyConservingMidpointClosesTheCurrentBudget)
 
 namespace {
 
-/// The driven plane wave advanced to t = 0.2 by @p method with @p steps steps; returns the final state.
-State driven_run(const std::string& method, const std::string& block, int steps)
+/// The driven plane wave advanced to t = 0.2 by @p method with @p steps steps: the final state and |energy_balance|.
+std::pair<State, Real> driven_run(const std::string& method, const std::string& block, int steps)
 {
     Config c = Config::load_string(kDriven);
     c.set("timestepping", "{method: " + method + ", dt: " + std::to_string(0.2 / steps) +
@@ -416,47 +416,56 @@ State driven_run(const std::string& method, const std::string& block, int steps)
     sim.run();
     const auto& last = sim.history().back();
     EXPECT_LT(last.get("charge_balance"), 1e-12) << method << block;
-    return sim.state().copy();
+    return {sim.state().copy(), std::abs(last.get("energy_balance"))};
+}
+
+/// |x_i - y_i| / |y_i| for states of separate runs (which own separate spaces: compare the vectors).
+Real relative_difference(const State& x, const State& y, std::size_t i)
+{
+    Vec d;
+    VecDuplicate(x[i].global_vec(), &d);
+    VecWAXPY(d, -1.0, y[i].global_vec(), x[i].global_vec());
+    PetscReal nd, nr;
+    VecNorm(d, NORM_2, &nd);
+    VecNorm(y[i].global_vec(), NORM_2, &nr);
+    VecDestroy(&d);
+    return nd / nr;
 }
 
 } // namespace
 
 TEST_F(DissipativeEMTest, StaggeredMethodsAdvanceTheCurrent)
 {
-    // J enters each update at the midpoint of the interval the update covers, so Yee and
-    // Stormer-Verlet stay second order and their compositions fourth order with the current.
-    const State ref = driven_run("rk4", "{}", 400);
-    const std::size_t iD = 0;
+    // J enters each update at the midpoint of the interval the update covers, so Yee and Stormer-Verlet
+    // stay second order and their compositions fourth order with the current; the fourth-order
+    // modified-equation methods stay fourth order with the J' and J'' terms.
+    const State ref = driven_run("rk4", "{}", 800).first;
     struct Case {
         const char* method;
         const char* block;
         int steps;
         Real order;
+        std::size_t var; // a variable at the run's time (Yee holds its half-step group dt/2 ahead)
+        bool energy;     // check the order of energy_balance (synchronized methods)
     };
-    for (const Case& k : {Case{"yee", "{}", 20, 2}, Case{"stormer-verlet", "{}", 20, 2},
-                          Case{"stormer-verlet", "{half_steps: D}", 20, 2},
-                          Case{"composition", "{table: yoshida4}", 10, 4}}) {
-        Real err[2];
+    const std::size_t iD = 0, iB = 1;
+    for (const Case& k : {Case{"yee", "{}", 20, 2, iD, false}, Case{"stormer-verlet", "{}", 20, 2, iD, true},
+                          Case{"stormer-verlet", "{half_steps: D}", 20, 2, iD, true},
+                          Case{"composition", "{table: yoshida4}", 10, 4, iD, true},
+                          Case{"yee", "{order: 4}", 10, 4, iD, false},
+                          Case{"yee", "{order: 4, half_steps: D}", 10, 4, iB, false},
+                          Case{"stormer-verlet", "{order: 4}", 10, 4, iD, true},
+                          Case{"stormer-verlet", "{order: 4, half_steps: D}", 10, 4, iD, true},
+                          Case{"leapfrog-me4", "{}", 10, 4, iD, true}}) {
+        Real err[2], energy[2];
         for (int r = 0; r < 2; ++r) {
-            const State x = driven_run(k.method, k.block, k.steps << r);
-            // Separate runs own separate spaces: compare the vectors.
-            Vec d;
-            VecDuplicate(x[iD].global_vec(), &d);
-            VecWAXPY(d, -1.0, ref[iD].global_vec(), x[iD].global_vec());
-            PetscReal nd, nr;
-            VecNorm(d, NORM_2, &nd);
-            VecNorm(ref[iD].global_vec(), NORM_2, &nr);
-            VecDestroy(&d);
-            err[r] = nd / nr;
+            auto [x, e] = driven_run(k.method, k.block, k.steps << r);
+            err[r] = relative_difference(x, ref, k.var);
+            energy[r] = e;
         }
         EXPECT_NEAR(std::log2(err[0] / err[1]), k.order, 0.3) << k.method << k.block << " " << err[0] << " " << err[1];
-    }
-    // The fourth-order modified-equation methods refuse forcings.
-    for (const char* bad : {"{method: yee, dt: 0.01, num_steps: 1, yee: {order: 4}}",
-                            "{method: stormer-verlet, dt: 0.01, num_steps: 1, stormer-verlet: {order: 4}}",
-                            "{method: leapfrog-me4, dt: 0.01, num_steps: 1}"}) {
-        Config c = Config::load_string(kDriven);
-        c.set("timestepping", bad);
-        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << bad;
+        if (k.energy)
+            EXPECT_GT(std::log2(energy[0] / energy[1]), k.order - 0.3)
+                << k.method << k.block << " energy_balance " << energy[0] << " " << energy[1];
     }
 }

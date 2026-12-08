@@ -236,8 +236,9 @@ field method and `forcings: midpoint`). Statistics: `current_power`,
 `charge_balance` ($\max|d(D + Q_J) - dD_0|$ away from walls). Ohmic and
 thermoelectric conduction move charge too, so `charge_balance` is zero only
 without them. Integrators: any Runge–Kutta method, `split`, the
-energy-conserving methods with `forcings: midpoint`, and the second-order
-staggered methods and their compositions (see
+energy-conserving methods with `forcings: midpoint`, and every staggered
+method: Yee and Störmer–Verlet, their compositions, and the fourth-order
+`yee`, `stormer-verlet` and `leapfrog-me4`, which also use $J'$ and $J''$ (see
 [Time integration](time-integration.md)). Example:
 `configs/maxwell/driven-cavity.yaml`.
 

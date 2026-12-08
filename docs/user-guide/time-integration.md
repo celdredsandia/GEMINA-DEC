@@ -197,9 +197,37 @@ the same substep. Each group keeps its own clock, so this holds for
 Störmer–Verlet with half steps on either group, for Yee's offset group and
 for every substep of a composition. Yee and Störmer–Verlet stay second
 order and the compositions keep their order (checked with `yoshida4` on a
-driven plane wave). `yee: {order: 4}`, `stormer-verlet: {order: 4}` and
-`leapfrog-me4` refuse forcings: their modified-equation correction assumes
-an autonomous system.
+driven plane wave).
+
+The fourth-order modified-equation methods (`yee: {order: 4}`,
+`stormer-verlet: {order: 4}`, `leapfrog-me4`) need more than the midpoint
+value: with $x_u' = f_u x_v + r_u(t)$ the derivatives they take from the
+equation pick up the forcing and its time derivatives,
+
+$$
+u' = f_u x_v + r_u,\qquad
+u'' = f_u(f_v x_u + r_v) + r_u',\qquad
+u''' = f_u(f_v u' + r_v') + r_u'' ,
+$$
+
+so the forcing provides $r$, $r'$ and $r''$ (for `current`, exact
+derivatives of $g(t)$). An update over $[\tau - h/2, \tau + h/2]$ adds
+$h\,(u' + h^2 u'''/24)$ at $\tau$, which is
+$h\,[r_u + \tfrac{h^2}{24}(f_u f_v r_u + f_u r_v' + r_u'')]$ beyond the
+autonomous update. The half steps (a fresh start, Störmer–Verlet's two
+half steps and `leapfrog-me4`'s output) are the third-order Taylor series
+$x_u \pm \tfrac{h}{2}u' + \tfrac{h^2}{8}u'' \pm \tfrac{h^3}{48}u'''$ with
+these derivatives, forward from $t^n$ or backward from $t^{n+1}$; in the
+backward one the $f_h f_f x_h$ part of $u''$ stays in Störmer–Verlet's
+implicit $C$ and the forcing's part moves to the right side. The
+accumulators take the same combination of $r, r', r''$ as the update (so
+`charge_balance` stays at round-off) and integrate the work over each
+interval by two-point Gauss with the group's cubic Taylor series.
+Measured on the driven plane wave against RK4 with 800 steps ($8^3$ cells,
+$t = 0.2$, 10 and 20 steps), all three give order 4.0 in the fields, and
+`stormer-verlet` and `leapfrog-me4` order 4.0 in `energy_balance`; without
+the $r'$ and $r''$ terms they drop to order 2. (Yee's `energy_balance`
+mixes times, since its half-step group is $\Delta t/2$ ahead.)
 
 ## Energy-conserving methods
 
