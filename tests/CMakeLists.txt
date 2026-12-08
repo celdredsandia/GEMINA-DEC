@@ -128,7 +128,9 @@ endforeach()
 # rho 4.14e-3, u 5.67e-3, p 2.69e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
 # 256^2 run of the same config averaged down to 64^2 (workflows/gemina_workflows/data/lax_liu;
 # measured rho 5.98e-2, u and v 4.66e-2, p 6.91e-2). All with Gibbs-Duhem face means and the
-# symmetric-stress viscous regularization.
+# symmetric-stress viscous regularization. Sod's tube with the Guermond-Popov target, the
+# second-difference sensor and the convex limiter (measured rho 6.70e-3, u 6.66e-3, p 3.63e-3): also no
+# cell whose low-order update leaves the invariant set at the end.
 if(Python3_FOUND)
   execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
                   RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)
@@ -148,6 +150,14 @@ foreach(np IN ITEMS 1 2 4)
                    --set output.stats_every=1 --output-dir ${_mdir})
   set_tests_properties(gemina-run-riemann-sod-minbee-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP riemann-sod-minbee-np${np})
+  set(_cdir ${CMAKE_CURRENT_BINARY_DIR}/runs/riemann-sod-convex-limiter-np${np})
+  add_test(NAME gemina-run-riemann-sod-convex-limiter-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/compressible-euler/riemann-sod-convex-limiter.yaml
+                   --set output.stats_every=1 --output-dir ${_cdir})
+  set_tests_properties(gemina-run-riemann-sod-convex-limiter-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver"
+                       FIXTURES_SETUP riemann-sod-convex-limiter-np${np})
   set(_ldir ${CMAKE_CURRENT_BINARY_DIR}/runs/lax-liu-3-np${np})
   add_test(NAME gemina-run-lax-liu-3-np${np}
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
@@ -165,8 +175,19 @@ foreach(np IN ITEMS 1 2 4)
                      --nondecreasing entropy --conserved mass_rho --rtol 1e-13)
     set_tests_properties(check-riemann-sod-minbee-stats-np${np} PROPERTIES FIXTURES_REQUIRED riemann-sod-minbee-np${np}
                          LABELS "driver")
+    add_test(NAME check-riemann-sod-convex-limiter-stats-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_cdir}/statistics.csv
+                     --nondecreasing entropy --conserved mass_rho --rtol 1e-13 --max low_order_violations=0)
+    set_tests_properties(check-riemann-sod-convex-limiter-stats-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-sod-convex-limiter-np${np} LABELS "driver")
   endif()
   if(Python3_FOUND AND _gemina_numpy_missing EQUAL 0)
+    add_test(NAME check-riemann-sod-convex-limiter-error-np${np}
+             COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_cdir}
+                     --max rho=7.4e-3 --max u=7.4e-3 --max p=4.0e-3
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
+    set_tests_properties(check-riemann-sod-convex-limiter-error-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-sod-convex-limiter-np${np} LABELS "driver")
     add_test(NAME check-riemann-sod-error-np${np}
              COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_dir}
                      --max rho=5.8e-3 --max u=1.5e-2 --max p=5.6e-3

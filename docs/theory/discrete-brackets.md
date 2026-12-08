@@ -336,6 +336,115 @@ energy-conserving integrator conserves energy exactly and produces entropy.
 Boundary faces carry no diffusive flux, so at slip walls the regularized
 system still conserves energy and mass exactly.
 
+(guermond-popov-target)=
+## Guermond–Popov target and convex limiter
+
+**Conservative fluxes of the Lie–Poisson bracket.** With Gibbs–Duhem face
+means the tendency $J\,\nabla H$ is a difference of face fluxes for the mass
+density, every momentum component and the energy density, whose rate in a
+cell is $\dot E = B\dot\rho + u\cdot\dot m + T\dot s$. On a face with
+orientation $\nu$, normal velocity $u_n = u\cdot\nu$ and
+$\mathcal U_f = |f|\,\overline{u_n}$ the centered normal face velocity,
+
+$$
+F^*_\rho = \rho_f\,\mathcal U_f,\qquad
+F^*_{m} = \rho_f\,\overline u\,\mathcal U_f + \overline p\,|f|\,\nu,\qquad
+F^*_E = \big(\rho_f(\overline B + |\overline u|^2) + s_f\overline T\big)\,\mathcal U_f
+        - \tfrac14\,|f|\,[u_n][p].
+$$
+
+The mass and momentum fluxes are those of the section on Gibbs–Duhem face
+means. For the energy, write $B_i = \overline B \pm \tfrac12[B]$ (and the
+same for $T$ and $u$) in the cell's rate: the means give the first term of
+$F^*_E$, and the jumps combine to
+$\tfrac12\mathcal U_f(\rho_f[B] + s_f[T] + m_f\cdot[u]) = \tfrac12\mathcal U_f[p]$
+by the Gibbs–Duhem identity, which with the pressure work
+$u_{n,i}\,\overline p$ telescopes into $-\overline{u_n p} + \overline{u_n}\,\overline p
+= -\tfrac14[u_n][p]$. This is Tadmor's entropy-conservative two-point flux
+for $(\rho, m, E)$ that belongs to the face values $(\rho_f, s_f)$.
+`LiePoissonBracket::conservative_fluxes()` returns it, and a unit test
+checks the three flux differences against the bracket's tendency cell by
+cell in one and two dimensions.
+
+**Target.** `viscous-regularization` with `stress: full` has the flux
+$\epsilon|f|[U]/h$ on $\nabla S$ through the secant mobility $L z = d$,
+$z$ the jump of the entropy variables and $d = [U]$. With
+`target: guermond-popov` the secant condition becomes
+
+$$
+L z = d + \frac{F_c - F^*}{|f|\,W},\qquad
+F_c = |f|\,\overline{F(U)\cdot\nu},\qquad W = c_{\max}\max(|u| + c),
+$$
+
+and the weight of the face is $c_f|f|W$, so the flux of the bracket on
+$\nabla S$ is $c_f(F_c - F^* - |f|W(U_j - U_i))$ along $\nu$ from cell $i$
+to cell $j$. At $c_f = 1$ the Poisson and the metric part together advance
+$(\rho, m, E)$ by the local Lax–Friedrichs flux
+$\overline{F(U)\cdot\nu} - W(U_j - U_i)$ (checked to round-off in a unit
+test), and $s$ by $(\dot E - B\dot\rho - u\cdot\dot m)/T$. Energy is
+conserved in flux form and momentum and mass too, for every $c_f$. The
+secant update keeps $L$ symmetric positive definite and needs
+$z\cdot(d + (F_c - F^*)/(|f|W)) > 0$, which is the entropy production of
+the Lax–Friedrichs flux relative to the entropy-conservative one: it is
+positive whenever $2W$ bounds the wave speeds of the face's Riemann problem
+(Tadmor's comparison), and where it is not the face falls back to the mean
+mobility $L_0$ (diffusion only). The difference $F_c - F^*$ is second
+order in the jumps, so in smooth flow it is small against $W[U]$.
+
+The factor is $c_f = 1 - \theta_f(1 - c_{H,f})$ with
+$c_H = \min(1, \epsilon_f/(hW_f))$ from the `coefficient` block, so the
+high-order target is the Lie–Poisson flux plus the fraction $c_H$ of the
+low-order dissipation. The coefficients are frozen in `prepare()`, so the
+bracket stays symmetric, positive and degenerate on $\nabla H$.
+
+**Convex limiter.** Let $R_i = R^L_i - \sum_f \iota_{if}\,\theta_f a_f$ be the
+tendency of cell $i$ in $(\rho, m, E)$, with $R^L$ the low-order tendency,
+$a_f = (1 - c_{H,f})Y_f$ the part of the low-order dissipative flux $Y_f$
+the high-order target removes and $\iota_{if} = \pm1$ the incidence. With
+$\tau_i = |{\rm cell}|/\sum_f 2|f|W_f$,
+
+$$
+x_i + \tau_i R_i = \frac{1}{2n}\sum_f\big(x^L_i - 2n\,\tau_i\,\iota_{if}\,\theta_f\,a_f\big),
+\qquad x^L_i = x_i + \tau_i R^L_i,
+$$
+
+in the variables $x = (\rho, m, s)$, where a flux $a$ changes $s$ by
+$(a_E - B_i a_\rho - u_i\cdot a_m)/T_i$. The two constraints
+$\rho \ge 0$ and $q = s - \sigma_{\min,i}\rho \ge 0$, with $\sigma_{\min,i}$
+the smallest specific entropy of the cell and its face neighbours, are
+linear in $x$, so the largest admissible $\theta_f$ of each term has a
+closed form, and $\theta_f$ is the smallest over the two constraints and
+the two cells of the face.
+
+*Invariant domain.* If $2W_f$ bounds the wave speeds of every face's Riemann
+problem, then for every forward-Euler step $\Delta t \le \min_i\tau_i$ in
+$(\rho, m, s)$ the limited scheme keeps $\rho_i > 0$ and
+$s_i \ge \sigma_{\min,i}\rho_i$. First, $x^L_i$ satisfies the constraints:
+in $(\rho, m, E)$ the low-order update is a convex combination of $U_i$ and
+the bar states of Guermond and Popov, each of which has positive density
+and specific entropy at least $\sigma_{\min,i}$; and because $s(U)$ is
+concave, the tangent update $s_i + \nabla s(U_i)\cdot\Delta U$ of the
+entropy variable is at least $s(U_i + \Delta U)$. Second, the limiter
+keeps every term of the mean above in the (convex) set. Third,
+$x_i + \Delta t R_i$ is a convex combination of $x_i$ and
+$x_i + \tau_i R_i$. Strong-stability-preserving Runge–Kutta methods are
+convex combinations of such steps. The factor therefore contains no time
+step, as DecLib's transport limiter. A unit test takes a forward-Euler step
+at $\Delta t = h/(2n\max(|u| + c))$ on rough states with $c_H = 0$: the
+bounds fail by 1 to 30 percent without the limiter and hold to round-off
+with it, in one and two dimensions.
+
+What the statement does not cover: $\max(|u| + c)$ over the two cells is
+not a guaranteed bound of the wave speeds (a strong shock moving into a
+quiet state is faster); the statistic `low_order_violations` counts the
+cells where the low-order update left the set. The boundary terms of open
+faces are added outside the bracket and are not part of $R^L$. And the
+limiter bounds the specific entropy from below only: the tangent update of
+$s$ can overshoot upwards without bound when a cell's temperature changes
+by orders of magnitude in one step, which is why Toro's tests 3 and 4,
+LeBlanc's tube and the stationary contact fail in the first steps with
+explicit stages in $(\rho, m, s)$.
+
 (entropy-variable-dissipation)=
 ## Entropy-variable dissipation
 

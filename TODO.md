@@ -57,6 +57,14 @@
       steps (the regularization's tangent overshoot in s; see the invariant-domain branch's graph
       viscosity and energy coordinates). Also open: `lower: initial` (global sigma bounds from the
       initial state)
+- [ ] Compressible Euler, `target: guermond-popov` with `convex_limiter`: a guaranteed bound of the wave
+      speeds of each face's Riemann problem in place of max(|u| + c) (a strong shock moving into a quiet
+      state is faster; `low_order_violations` counts the cells this costs); the boundary terms of open
+      faces in the limiter's low-order update; an upper bound on the entropy update or an energy-conserving
+      step, without which Toro's tests 3, 4 and 5 (at CFL 0.3), LeBlanc's tube and the stationary contact
+      still fail with explicit stages in (rho, m, s); the Lie-Poisson bracket's upwinding on expanding
+      faces as a per-face alternative to the dissipation; the Gibbs-Duhem path for equations of state
+      given as U(rho, s) only
 - [ ] Compressible Euler with the minbee-limited `wavespeed` coefficient: the slow shock is worse than
       with the plain coefficient (L1 density error 0.85 against 0.32 at 400 cells, growing with
       resolution) and fails at 50 to 200 cells with WENO5; with centered transport the velocity order

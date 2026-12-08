@@ -677,7 +677,7 @@ void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, c
 
     o.theta.assign(F, 1);
     low_order_violations_ = 0;
-    if (convex_limiter_) convex_limit(x, poisson);
+    if (convex_limiter_) convex_limit(x, poisson, th);
     const auto kk = static_cast<std::size_t>(k * k);
     Real loc[2] = {0, 0}, tmin = 1;
     for (std::size_t f = 0; f < F; ++f) {
@@ -696,7 +696,7 @@ void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, c
     min_theta_ = tmin;
 }
 
-void ViscousRegularization::convex_limit(const State& x, const State& poisson) const
+void ViscousRegularization::convex_limit(const State& x, const State& poisson, const CellThermodynamics& th) const
 {
     // The limited tendency of a cell is R = R_L - sum_f inc_f theta_f a_f, with R_L the tendency at factor 1
     // (Poisson part included), a_f = (1 - c_H) Y1_f the part of the face flux the high-order target removes and
@@ -707,6 +707,8 @@ void ViscousRegularization::convex_limit(const State& x, const State& poisson) c
     // rho >= 0 and s - sigma_min rho >= 0 (sigma_min the smallest specific entropy of the cell and its face
     // neighbours). The entropy increment of a flux a is (a_E - r a_rho - u . a_m) / T with the cell's r, u, T.
     // For any step dt <= tau, x + dt R is a convex combination of x and x + tau R, so the factor needs no dt.
+    // The entropy constraint is given a slack of 1e-13 of the heat capacity, so that round-off does not limit
+    // faces between cells of equal specific entropy.
     auto& o = *ops_;
     const int n = o.n, k = n + 2;
     const PetscInt N = o.cells;
@@ -755,7 +757,11 @@ void ViscousRegularization::convex_limit(const State& x, const State& poisson) c
         const Real s1 = PetscRealPart(xs.a[c]) + tau[c] * (PetscRealPart(js.a[c]) + ds);
         rL[c] = r1;
         qL[c] = s1 - smin[c] * r1;
-        if (!(r1 > 0) || qL[c] < -1e-12 * (std::abs(s1) + std::abs(smin[c] * r1))) low_order_violations_ += 1;
+        // Round-off of s - sigma_min rho is measured against the heat capacity, an entropy density that does
+        // not vanish where s does.
+        const Real tol = 1e-13 * th.heat_capacity[c] * o.volume;
+        if (!(r1 > 0) || qL[c] < -1e-12 * (std::abs(s1) + std::abs(smin[c] * r1)) - 10 * tol) low_order_violations_ += 1;
+        qL[c] = std::max<Real>(0, qL[c]) + tol;
     }
     // Cell values on the two sides of every face: mean + 1/2 jump (incidence +1) and mean - 1/2 jump (-1).
     struct Sides {
@@ -773,7 +779,7 @@ void ViscousRegularization::convex_limit(const State& x, const State& poisson) c
     for (std::size_t f = 0; f < F; ++f) {
         if (mask[f] == 0) continue;
         for (int i = 0; i < k; ++i) a[i] = (1 - o.cH[f]) * o.Y1[i][f];
-        Real th = 1;
+        Real lim = 1;
         for (const Real sg : {1.0, -1.0}) {
             Real ua = 0;
             for (int b = 0; b < n; ++b) ua += uS[b].at(f, sg) * a[1 + b];
@@ -781,10 +787,10 @@ void ViscousRegularization::convex_limit(const State& x, const State& poisson) c
             const Real drho = -sg * step * a[0];
             const Real dq = -sg * step * ((a[k - 1] - gS.at(f, sg) * a[0] - ua) / TS.at(f, sg) - mS.at(f, sg) * a[0]);
             const Real rl = rS.at(f, sg);
-            if (drho < 0) th = std::min(th, std::max<Real>(0, rl - 1e-12 * std::abs(rl)) / (-drho));
-            if (dq < 0) th = std::min(th, std::max<Real>(0, qS.at(f, sg)) / (-dq));
+            if (drho < 0) lim = std::min(lim, std::max<Real>(0, rl - 1e-12 * std::abs(rl)) / (-drho));
+            if (dq < 0) lim = std::min(lim, std::max<Real>(0, qS.at(f, sg)) / (-dq));
         }
-        o.theta[f] = std::clamp<Real>(th, 0, 1);
+        o.theta[f] = std::clamp<Real>(lim, 0, 1);
     }
 }
 

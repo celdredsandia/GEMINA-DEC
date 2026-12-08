@@ -145,9 +145,10 @@ def example_configs() -> dict[str, dict]:
     """The generated example configs, by file stem.
 
     Every 1D Riemann problem and Lax-Liu configuration, Sod's problem with the minbee-limited
-    wavespeed viscosity (``riemann-sod-minbee``), and Sod's problem with the WENO3 entropy-variable
+    wavespeed viscosity (``riemann-sod-minbee``), Sod's problem with the WENO3 entropy-variable
     dissipation at half strength next to the entropy-viscosity regularization
-    (``riemann-sod-entropy-dissipation``).
+    (``riemann-sod-entropy-dissipation``), and Sod's problem with the Guermond-Popov target, the
+    second-difference sensor and the convex limiter (``riemann-sod-convex-limiter``).
     """
     out = {f"riemann-{n}": riemann_config(n) for n in riemann.available()}
     out["riemann-sod-minbee"] = riemann_config("sod", coefficient="wavespeed", limiter="minbee")
@@ -156,6 +157,10 @@ def example_configs() -> dict[str, dict]:
                                               "coefficient": 0.5})
     ed["output"]["directory"] = "runs/riemann-sod-entropy-dissipation"
     out["riemann-sod-entropy-dissipation"] = ed
+    cl = riemann_config("sod", coefficient="wavespeed", limiter="second-difference")
+    cl["model"]["metric_brackets"][0].update({"stress": "full", "target": "guermond-popov", "convex_limiter": True})
+    cl["output"]["directory"] = "runs/riemann-sod-convex-limiter"
+    out["riemann-sod-convex-limiter"] = cl
     out.update({f"lax-liu-{n}": lax_liu_config(n) for n in sorted(LAX_LIU)})
     return out
 
@@ -170,6 +175,8 @@ def write_configs(directory: str | os.PathLike) -> list[Path]:
             what = riemann.load("sod").description + ", minbee-limited wavespeed viscosity"
         elif stem == "riemann-sod-entropy-dissipation":
             what = riemann.load("sod").description + ", WENO3 entropy-variable dissipation"
+        elif stem == "riemann-sod-convex-limiter":
+            what = riemann.load("sod").description + ", Guermond-Popov target with the convex limiter"
         elif stem.startswith("riemann-"):
             what = riemann.load(stem[len("riemann-"):]).description
         else:

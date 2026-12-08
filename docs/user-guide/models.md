@@ -638,6 +638,12 @@ $\nu$, so the bracket stays symmetric and dissipative.
   gradient; $t$ = `compression_threshold` (0.01). Shocks keep the viscosity,
   expansions (rarefactions) get none.
 
+- `second-difference`: $\max(\psi_1, \psi_2)$ with
+  $\psi = |j_+ - j_-|/(|j_+| + |j_-|)$, $j_\pm$ the jumps of $q$ across the
+  cell's two faces along the face's axis, the largest over $q = \rho$, $p$
+  and the Mach numbers $u_k/c$. Linear data gets no viscosity, local extrema
+  and steps all of it.
+
 `coefficient.limiter_variable` is the indicator $q$ of the ratio limiters and
 of `jameson`: `energy` (the total energy density, default of the ratio
 limiters, AdvDen's choice), `density` or `pressure` (default of `jameson`).
@@ -653,8 +659,54 @@ metric_brackets:
     coefficient: {type: wavespeed, face: mean, limiter: van-leer}
 ```
 
+**Guermond–Popov target and convex limiter.** `target: guermond-popov`
+(with `stress: full` and the Lie–Poisson bracket's `face_means: gibbs-duhem`)
+changes the flux of the bracket through a face to
+
+$$
+c_f\,\big(F_c - F^* - |f|\,W\,[U]\big),\qquad W = c_{\max}\max(|u| + c),
+$$
+
+with $U = (\rho, m, E)$, $F_c$ the mean of the two cells' Euler fluxes and
+$F^*$ the flux of the Lie–Poisson bracket (see
+{ref}`the theory page <guermond-popov-target>`). At $c_f = 1$ the Poisson and
+metric parts together are the local Lax–Friedrichs scheme of Guermond and
+Popov; at $c_f = 0$ only the entropy-conservative Lie–Poisson flux is left.
+The factor is $c_f = 1 - \theta_f(1 - c_{H,f})$, where
+$c_H = \min(1, \epsilon/(hW))$ is the high-order target from the
+`coefficient` block (`wavespeed` or `entropy-viscosity`, always with the
+larger wave speed of the two cells, and any `limiter`).
+
+`convex_limiter: true` chooses $\theta_f \in [0, 1]$ per face so that
+$\rho \ge 0$ and $s \ge \sigma_{\min}\rho$ hold after a forward-Euler step
+in $(\rho, m, s)$, with $\sigma_{\min}$ the smallest specific entropy of
+the cell and its face neighbours. The factor uses no time step: it is
+computed for the largest step $\tau_i$ the low-order scheme allows in each
+cell, $\tau_i\sum_f 2|f|W_f = |{\rm cell}|$, and holds for every smaller
+step. In one dimension with $c_{\max} = 1/2$ that is a CFL number of $1/2$;
+in $n$ dimensions $1/(2n)$. The limiter bounds the specific entropy from
+below only, so Toro's tests 3 and 4, LeBlanc's tube and the stationary
+contact still fail with explicit steps in $(\rho, m, s)$ (the entropy
+overshoots upwards).
+
+```yaml
+poisson_brackets:
+  - {type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}
+metric_brackets:
+  - type: viscous-regularization
+    stress: full
+    target: guermond-popov
+    convex_limiter: true
+    coefficient: {type: wavespeed, limiter: second-difference}
+```
+
+`configs/compressible-euler/riemann-sod-convex-limiter.yaml` is Sod's problem
+with this scheme.
+
 Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
-factor over the interior faces); from the Hamiltonian `kinetic_energy`,
+factor over the interior faces), with the convex limiter
+`mean_limiter_theta`, `min_limiter_theta` and `low_order_violations` (cells
+whose low-order update left the invariant set); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 
