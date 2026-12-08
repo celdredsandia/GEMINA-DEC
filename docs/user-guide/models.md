@@ -15,6 +15,11 @@ model:
     velocity_order: 2          # 2 | 4 | 6
     upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
     switch_width: 0.0
+    bound: none                # none | positive: 0 <= face value <= bound_kappa * upwind density
+    bound_kappa: 2.0
+    ratio_bounds: local        # local | global | relaxed (mixing ratios, see lie-poisson)
+    ratio_band: 1.0
+    ratio_relaxation: 0.5
   variables:
     tracers:
       - {name: q}              # degree n (a twisted density) by default; degree 0 is a scalar
@@ -175,12 +180,40 @@ model:
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
       density: h                                # the density in the Coriolis force (default h, else rho)
+      mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0                             # a number or a scalar profile
   variables:
     tracers: [{name: q}]                        # optional passive densities
 ```
+
+The `bound`, `bound_kappa` and `ratio_*` keys of a transport block are
+DecLib++'s bound-preserving limiters of the upwind-biased reconstructions
+(`FaceBound`, `RatioBounds`; see DecLib++'s user guide, "Bound-preserving
+limiters"). With `bound: positive` every face value lies in
+$[0, \kappa a_u]$, $a_u$ the sign-upwind density, so forward Euler (and SSP
+Runge–Kutta) keeps densities nonnegative under $\kappa$ times the upwind
+CFL condition. `mixing_ratios` maps a density $a$ to its carrier density
+$\rho$ and optional global bounds `lower`, `upper` of $\sigma = a/\rho$:
+$a$ is then transported as $\sigma$ by $\rho$'s mass flux (DecLib++'s
+`MixingRatio`), each face ratio clipped into the local (`ratio_bounds:
+local`), global or relaxed bounds, so that forward Euler also keeps
+`lower` $\le \sigma \le$ `upper` and, with local bounds, the minimum and
+maximum principle of $\sigma$, under $(1 + c)\kappa$ times the CFL condition
+($c$ = `ratio_band`). For compressible Euler, `mixing_ratios: {s: {carrier:
+rho}}` makes the transport keep the invariant domain $\rho > 0$,
+$s \ge \sigma_{\min}\rho$. Where nothing is clipped the face value is the
+density's own reconstruction, and a uniform ratio is carried exactly. The
+carrier and the carried density need the same scheme apart from the
+`ratio_*` keys. The limiter sits in the frozen face values, so $J$ stays
+exactly skew and energy-exact. Measured: on the inviscid LeBlanc shock tube
+(400 cells, WENO5, CFL 0.2, $t = 6$) plain WENO5 takes $s/\rho$ from its
+initial range $[-17.88, -4.06]$ to $[-17.90, -3.79]$, while with
+`bound: positive` and `mixing_ratios: {s: {carrier: rho}}` it stays in
+$[-17.88, -4.06]$ to round-off. The bounds cover the transport only: the
+viscous regularization's own updates are not limited (with it, both plain
+and limited WENO5 fail on LeBlanc within 20 steps on this branch).
 
 Momentum advection:
 

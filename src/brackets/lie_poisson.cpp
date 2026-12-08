@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <petscvec.h>
 #include <tuple>
 
@@ -52,6 +53,8 @@ struct LiePoissonBracket::Quantity {
     std::shared_ptr<const declib::LieDerivative> L;
     declib::OpPtr T, TT;                      // w -> L_w a (frozen) and its pairing adjoint
     std::unique_ptr<declib::Form> range_tmp;
+    declib::MixingRatio mixing;               // a density carried by another (mixing_ratios), or none
+    std::string carrier_name;
 };
 
 struct LiePoissonBracket::OpenScratch {
@@ -70,7 +73,8 @@ struct LiePoissonBracket::OpenFace {
 LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "transport", "per_variable", "momentum_advection", "coriolis", "density"});
+    block.expect_keys(
+        {"type", "transport", "per_variable", "momentum_advection", "coriolis", "density", "mixing_ratios"});
     transport_ = block.child_or_empty("transport");
     (void)make_transport_scheme(transport_); // validate now
     per_variable_ = block.child_or_empty("per_variable");
@@ -98,6 +102,20 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         }
     }
     density_name_ = block.get<std::string>("density", "");
+    mixing_ratios_ = block.child_or_empty("mixing_ratios");
+    if (!mixing_ratios_.is_null()) {
+        if (!mixing_ratios_.is_map())
+            throw ConfigError(mixing_ratios_.path(), "expected a map from variable names to {carrier, lower, upper}");
+        for (const auto& k : mixing_ratios_.keys()) {
+            const Config c = mixing_ratios_.child(k);
+            c.expect_keys({"carrier", "lower", "upper"});
+            if (!c.has("carrier")) throw ConfigError(c.path(), "needs the carrier density ('carrier')");
+            if (c.get<std::string>("carrier") == k) throw ConfigError(c.child("carrier").path(), "a density cannot carry itself");
+            const Real lo = c.get<Real>("lower", -std::numeric_limits<Real>::infinity());
+            const Real hi = c.get<Real>("upper", std::numeric_limits<Real>::infinity());
+            if (!(lo <= hi)) throw ConfigError(c.path(), "needs lower <= upper");
+        }
+    }
 }
 
 LiePoissonBracket::~LiePoissonBracket()
@@ -151,9 +169,11 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     // The closed transport w -> d P i_w a, frozen at (u, a), for a form a of degree n.
     auto closed = [this, &regions](const declib::SpacePtr& space,
                                    const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
-                                   const declib::Form& frozen, const std::string& what) {
+                                   const declib::Form& frozen, const std::string& what,
+                                   const declib::MixingRatio& mr = {}) {
         try {
-            const auto ik = declib::InteriorProduct::create(U_, space, scheme);
+            const auto ik = mr.carrier ? declib::InteriorProduct::create(U_, space, scheme, mr)
+                                       : declib::InteriorProduct::create(U_, space, scheme);
             const auto K = ik->approximate_jacobian_left(*u_frozen_, frozen);
             const auto P = declib::boundary_projection(ik->range(), regions);
             const auto& F = ik->range();
@@ -178,7 +198,9 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     }
     AT_ = A_->pairing_adjoint();
 
-    // Advected quantities: every scalar form other than m.
+    // Advected quantities: every scalar form other than m. Their frozen
+    // copies first, so that a density carried by another (a mixing ratio)
+    // can hold its carrier's.
     for (std::size_t i = 0; i < vars.size(); ++i) {
         if (i == im_) continue;
         const auto& v = vars[i];
@@ -191,10 +213,48 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         auto space = vars.space(v.name);
         q.frozen = std::make_unique<declib::Form>(space->zeros());
         q.range_tmp = std::make_unique<declib::Form>(space->zeros());
-        std::tie(q.L, q.T) = lie(space, scheme_for(v.name), {}, *q.frozen, "transport of '" + v.name + "'");
-        if (bounded && q.density) q.T = closed(space, scheme_for(v.name), *q.frozen, "transport of '" + v.name + "'").first;
-        q.TT = q.T->pairing_adjoint();
         quantities_.push_back(std::move(q));
+    }
+    if (!mixing_ratios_.is_null())
+        for (const auto& k : mixing_ratios_.keys()) {
+            const Config c = mixing_ratios_.child(k);
+            const std::string carrier = c.get<std::string>("carrier");
+            auto find = [this](const std::string& name) -> Quantity* {
+                for (auto& q : quantities_)
+                    if (q.name == name) return &q;
+                return nullptr;
+            };
+            Quantity* q = find(k);
+            const Quantity* cq = find(carrier);
+            if (!q) throw ConfigError(c.path(), "'" + k + "' is not an advected variable");
+            if (!cq) throw ConfigError(c.child("carrier").path(), "'" + carrier + "' is not an advected variable");
+            if (!q->density || !cq->density)
+                throw ConfigError(c.path(), "a mixing ratio needs '" + k + "' and its carrier '" + carrier +
+                                                "' to be densities (twisted n-forms)");
+            // The ratio is transported by the carrier's mass flux, which the
+            // kernel recomputes: both need the same reconstruction and bound
+            // (the ratio keys may differ).
+            auto base = [](std::string name) {
+                const auto p = name.find("-ratio-");
+                return p == std::string::npos ? name : name.substr(0, p);
+            };
+            if (base(scheme_for(k)->name()) != base(scheme_for(carrier)->name()))
+                throw ConfigError(c.path(), "'" + k + "' (" + scheme_for(k)->name() + ") and its carrier '" + carrier +
+                                                "' (" + scheme_for(carrier)->name() +
+                                                ") need the same transport scheme");
+            q->mixing.carrier = cq->frozen.get();
+            q->mixing.lower = c.get<Real>("lower", -std::numeric_limits<Real>::infinity());
+            q->mixing.upper = c.get<Real>("upper", std::numeric_limits<Real>::infinity());
+            q->carrier_name = carrier;
+        }
+    for (auto& q : quantities_) {
+        auto space = vars.space(q.name);
+        const std::string what = "transport of '" + q.name + "'" + (q.mixing.carrier ? " carried by '" + q.carrier_name + "'" : "");
+        declib::LieOptions lo;
+        lo.mixing_ratio = q.mixing;
+        std::tie(q.L, q.T) = lie(space, scheme_for(q.name), lo, *q.frozen, what);
+        if (bounded && q.density) q.T = closed(space, scheme_for(q.name), *q.frozen, what, q.mixing).first;
+        q.TT = q.T->pairing_adjoint();
     }
     if (ctx_->has_open_boundaries()) build_open_boundaries(vars);
 

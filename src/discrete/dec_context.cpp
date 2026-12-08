@@ -14,7 +14,7 @@ std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::
                                                       declib::GridMapping mapping)
 {
     typename declib::stag::Topology<Dim>::Options topt;
-    typename declib::stag::UniformGeometry<Dim>::Options gopt;
+    typename declib::stag::RectilinearGeometry<Dim>::Options gopt;
     for (int a = 0; a < Dim; ++a) {
         topt.cells[a] = cells[a];
         topt.boundary[a] = periodic[a] ? declib::stag::Boundary::Periodic : declib::stag::Boundary::Ghosted;
@@ -23,7 +23,7 @@ std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::
     }
     topt.stencil_width = stencil_width;
     auto topo = declib::stag::Topology<Dim>::create(comm, topt);
-    auto geom = declib::stag::UniformGeometry<Dim>::create(topo, gopt);
+    auto geom = declib::stag::RectilinearGeometry<Dim>::create(topo, gopt);
     return declib::DiscreteManifold::create(topo, geom, mapping);
 }
 

@@ -52,7 +52,12 @@ namespace gemina {
  * upwind), `per_variable` (map from a variable name to its own scheme block),
  * `momentum_advection`, `coriolis` (2D: f, a number or a scalar profile; 3D:
  * the vector 2 Omega), `density` (the variable whose density multiplies the
- * Coriolis force; default h, else rho).
+ * Coriolis force; default h, else rho), `mixing_ratios` (map from a density
+ * a to {carrier, lower, upper}: a is transported as a mixing ratio
+ * sigma = a / rho of the carrier density rho, DecLib++'s MixingRatio, so
+ * that with a bounded scheme (`bound: positive`, `ratio_bounds`) forward
+ * Euler keeps lower <= sigma <= upper and the local ratio bounds; the
+ * carrier is the frozen copy of rho, so J stays skew and energy-exact).
  *
  * Periodic and bounded meshes. On a bounded mesh the forms must live on the
  * primal cells (`twisted-on-primal`) and the adjoint fiber term needs
@@ -125,6 +130,7 @@ private:
     Real f_value_ = 0;
     std::array<Real, 3> two_omega_{0, 0, 0};
     std::string density_name_;
+    Config mixing_ratios_;
 
     std::size_t im_ = 0, irho_ = 0;
     declib::SpacePtr U_, M_;

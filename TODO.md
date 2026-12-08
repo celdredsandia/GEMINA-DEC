@@ -44,7 +44,12 @@
       smeared more than the viscous regularization's h scaling suggests
 - [ ] Compressible Euler positivity near vacuum: Lax–Liu configuration 3 in a closed box stops with a
       nonpositive temperature (the corner state expands away from both walls); a density and
-      temperature limiter, or a positivity-preserving step size
+      temperature limiter, or a positivity-preserving step size. The transport part now has one
+      (`bound: positive`, `mixing_ratios: {s: {carrier: rho}}`); the viscous regularization's
+      updates are not limited, and with it plain and limited WENO5 both fail on LeBlanc within 20
+      steps (the regularization's tangent overshoot in s; see the invariant-domain branch's graph
+      viscosity and energy coordinates). Also open: `lower: initial` (global sigma bounds from the
+      initial state)
 - [ ] Compressible Euler with the minbee-limited `wavespeed` coefficient: the slow shock is worse than
       with the plain coefficient (L1 density error 0.85 against 0.32 at 400 cells, growing with
       resolution) and fails at 50 to 200 cells with WENO5; with centered transport the velocity order

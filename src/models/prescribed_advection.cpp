@@ -9,7 +9,8 @@ namespace gemina {
 
 std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport)
 {
-    transport.expect_keys({"reconstruction", "velocity_order", "weno_epsilon", "upwind_switch", "switch_width"});
+    transport.expect_keys({"reconstruction", "velocity_order", "weno_epsilon", "upwind_switch", "switch_width", "bound",
+                           "bound_kappa", "ratio_bounds", "ratio_band", "ratio_relaxation"});
     declib::ExtrusionOptions opt;
     const auto rec = transport.get<std::string>("reconstruction", "upwind");
     if (rec == "centered") opt.reconstruction = declib::Reconstruction::Centered;
@@ -35,7 +36,26 @@ std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Confi
     if (opt.upwind_switch != declib::UpwindSwitch::Sign) opt.switch_width = transport.get<Real>("switch_width", 0.0);
     if (opt.upwind_switch != declib::UpwindSwitch::Sign && !(opt.switch_width > 0))
         throw ConfigError(transport.path(), "a smooth upwind_switch needs a positive switch_width");
-    return declib::ExtrusionScheme::create(opt);
+    // Bound-preserving limiters of the upwind-biased reconstructions (DecLib++'s FaceBound, RatioBounds).
+    const auto bound = transport.get<std::string>("bound", "none");
+    if (bound == "positive") opt.bound = declib::FaceBound::Positive;
+    else if (bound != "none")
+        throw ConfigError(transport.child("bound").path(), "unknown bound '" + bound + "' (known: none, positive)");
+    opt.bound_kappa = transport.get<Real>("bound_kappa", opt.bound_kappa);
+    const auto rb = transport.get<std::string>("ratio_bounds", "local");
+    if (rb == "local") opt.ratio_bounds = declib::RatioBounds::Local;
+    else if (rb == "global") opt.ratio_bounds = declib::RatioBounds::Global;
+    else if (rb == "relaxed") opt.ratio_bounds = declib::RatioBounds::Relaxed;
+    else
+        throw ConfigError(transport.child("ratio_bounds").path(),
+                          "unknown ratio_bounds '" + rb + "' (known: local, global, relaxed)");
+    opt.ratio_band = transport.get<Real>("ratio_band", opt.ratio_band);
+    opt.ratio_relaxation = transport.get<Real>("ratio_relaxation", opt.ratio_relaxation);
+    try {
+        return declib::ExtrusionScheme::create(opt);
+    } catch (const declib::Error& e) {
+        throw ConfigError(transport.path(), e.what());
+    }
 }
 
 PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, const Config& model)
