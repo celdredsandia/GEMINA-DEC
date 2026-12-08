@@ -444,7 +444,9 @@ with WENO5 transport and the tanh upwind switch: errors fall by a median
 factor of 2.3, most for entropy viscosity and Jameson's switch (plain
 `wavespeed` is unchanged), so entropy viscosity with the compression switch
 ranks first, but those profiles oscillate behind shocks, and most slow-shock
-runs fail.
+runs fail. A third study sweeps the switch: tanh widths from 0.01 to 1 change
+the errors by a few percent, tanh beats the sign switch slightly with
+entropy viscosity, and the slow-shock failures are the same for every switch.
 
 ```yaml
 metric_brackets:
