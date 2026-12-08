@@ -372,6 +372,52 @@ sections:
             - {value: 'riemann:rho', at: 100}
             - {value: 'riemann:rho', at: 50}
 
+      - name: euler-riemann-switch-width
+        title: 1D Riemann problems, WENO5 upwind switch width
+        sweep: euler-riemann-switch-width.yaml
+        text: |
+          WENO5 transport with the sign upwind switch and with the tanh switch at widths 0.01, 0.03, 0.1, 0.3 and 1 (velocity
+          units), for five viscous regularizations from the [WENO5 viscosity comparison](euler-riemann-viscosity-weno5.md):
+          plain `wavespeed`, `wavespeed` with per-channel van Leer, `wavespeed` with Jameson's pressure switch, entropy viscosity
+          with the energy residual, and entropy viscosity with the larger of the energy and entropy-function residuals and the
+          compression switch; eleven 1D Riemann problems at 20 to 400 cells, transmissive ends, cfl 0.3. The figures show
+          density, velocity, pressure and specific entropy at 100 cells for per-channel van Leer and for entropy viscosity with
+          the energy residual, one line per switch.
+
+          - The switch width hardly matters. From 0.01 to 0.3 the density scores change by at most 2% (single errors by up to
+            9%, modified Sod with entropy viscosity), and the errors at 0.01 and 0.03 agree to three or four digits: the tanh switch differs from the sign switch only where |u| is below the
+            width, which in these problems is a few cells around stagnation points. Width 1, which blends the upwind and
+            downwind stencils over most of Sod's flow (|u| <= 0.93), changes the errors by up to 8% either way (entropy
+            viscosity on Sod: 2.26e-3 against 2.42e-3 at width 0.01; slow shock with plain `wavespeed`: 0.29 against 0.28).
+          - Any tanh width beats the sign switch slightly with entropy viscosity: the density error of the double rarefaction
+            (Toro test 2, whose centre is a stagnation point) is 3.60e-3 against 3.74e-3, and the velocity scores at 50 and 100
+            cells improve by 5 to 15% (compression-switch combination at 50 cells: 1.07 against 1.24). With `wavespeed` the
+            sign and tanh switches agree to 0.4%.
+          - The ranking of the regularizations is the same for every switch: entropy viscosity with the compression switch and
+            `wavespeed` with Jameson's switch lead (density scores 1.1 to 1.2 at 400 cells), entropy viscosity with the energy
+            residual follows (1.2 to 1.3), per-channel van Leer scores 1.8 and plain `wavespeed` 5.8.
+          - The slow shock's failures do not depend on the switch: the same 7 of its 25 runs finish for the sign switch and
+            every width up to 0.3 (6 at width 1), none at 50 cells, against 22 of 25 for these regularizations with centered
+            transport. Toro test 5 fails in the same 5 of 25 runs for every switch (none with centered transport). The cause lies in the WENO5 reconstruction or
+            its interplay with the viscosity, not in the switch.
+          - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail for every switch, as before.
+        levels:
+          ci: skip
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.limiter: van-leer}}}
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.residual: energy}}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:rho', at: 100}
+            - {value: 'riemann:rho', at: 50}
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

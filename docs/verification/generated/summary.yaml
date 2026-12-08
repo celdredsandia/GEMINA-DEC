@@ -11,5 +11,6 @@ euler-riemann-weno5: {runs: 55, failed_runs: 21, checks: 9, failures: 0}
 euler-riemann-minbee: {runs: 110, failed_runs: 43, checks: 18, failures: 1}
 euler-riemann-viscosity: {runs: 3850, failed_runs: 1548, checks: 0, failures: 0}
 euler-riemann-viscosity-weno5: {runs: 3850, failed_runs: 1777, checks: 0, failures: 0}
+euler-riemann-switch-width: {runs: 1650, failed_runs: 739, checks: 0, failures: 0}
 euler-lax-liu: {runs: 4, failed_runs: 0, checks: 0, failures: 0}
 euler-boundaries: {runs: 4, failed_runs: 0, checks: 6, failures: 0}
