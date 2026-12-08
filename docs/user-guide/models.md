@@ -712,24 +712,24 @@ for Sod; CFL 0.1 for Toro 2 and Lax):
 
 | Problem | $\rho$ | $u$ | $p$ | $\rho$, with ED | $u$, with ED | $p$, with ED |
 |---|---|---|---|---|---|---|
-| `sod` | 5.6e-3 | 1.3e-2 | 5.1e-3 | 3.1e-3 | 5.3e-3 | 2.4e-3 |
-| `toro-1` | 6.2e-3 | 1.4e-2 | 5.5e-3 | 3.3e-3 | 5.2e-3 | 2.4e-3 |
-| `toro-2` | 4.7e-3 | 3.1e-2 | 3.0e-3 | 4.4e-3 | 3.1e-2 | 2.9e-3 |
-| `lax` | 1.8e-2 | 3.6e-2 | 5.4e-2 | 1.0e-2 | 7.6e-3 | 1.2e-2 |
-| `modified-sod` | 1.0e-2 | 1.6e-2 | 1.1e-2 | 7.6e-3 | 1.6e-2 | 5.9e-3 |
+| `sod` | 5.1e-3 | 1.2e-2 | 4.7e-3 | 3.0e-3 | 5.1e-3 | 2.3e-3 |
+| `toro-1` | 5.7e-3 | 1.3e-2 | 5.0e-3 | 3.2e-3 | 5.0e-3 | 2.3e-3 |
+| `toro-2` | 4.9e-3 | 3.0e-2 | 3.1e-3 | 4.3e-3 | 3.0e-2 | 3.0e-3 |
+| `lax` | 1.6e-2 | 2.6e-2 | 4.0e-2 | 1.0e-2 | 7.9e-3 | 1.2e-2 |
+| `modified-sod` | 1.0e-2 | 1.6e-2 | 1.1e-2 | 5.7e-3 | 1.0e-2 | 4.0e-3 |
 
 [Shocks and weak solutions](../theory/weak-solutions.md#numerical-check)
 compares these with centered face values and other brackets.
 
-On Sod's problem the error in $\rho$ falls from 0.027 (100 cells) to 0.0077
-(800 cells) with `wavespeed`, and to 0.0037 (800 cells) with
+On Sod's problem the error in $\rho$ falls from 0.026 (100 cells) to 0.0075
+(800 cells) with `wavespeed`, and to 0.0034 (800 cells) with
 `entropy-viscosity` (Gibbs–Duhem face means). Problems with temperature ratios of $10^3$ or more across
 a discontinuity (`toro-3`, `toro-4`, `stationary-contact`, `leblanc`) fail in
 the first step: heat conducted into the cold cell changes its entropy density
 by an amount whose exponential overflows. `toro-5` runs with large errors.
 `slow-shock` needs the Gibbs–Duhem means: with them and `wavespeed` its
-$\rho$ error is 9.8e-3, twenty times smaller than with centered face values,
-while with `entropy-viscosity` it is large (2.4). Smooth problems
+$\rho$ error is 1.2e-2, fourteen times smaller than with centered face values,
+while with `entropy-viscosity` it is large (1.9). Smooth problems
 converge at second order without the metric bracket: the entropy wave's
 $\rho$ error falls by 4.0 per refinement (`entropy-wave.yaml`), and the
 isentropic vortex's by 4.3 from $16^2$ to $32^2$ (`isentropic-vortex.yaml`).
