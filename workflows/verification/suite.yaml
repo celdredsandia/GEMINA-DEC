@@ -372,6 +372,28 @@ sections:
             - {value: 'riemann:rho', at: 100}
             - {value: 'riemann:rho', at: 50}
 
+      - name: euler-riemann-switch-width
+        title: 1D Riemann problems, WENO5 upwind switch width
+        sweep: euler-riemann-switch-width.yaml
+        text: |
+          RESULTS
+        levels:
+          ci: skip
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.limiter: van-leer}}}
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant,
+             select: {variants: [sod, lax, toro-2, slow-shock], resolution: [100],
+                      where: {model.metric_brackets.0.coefficient.residual: energy}}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:rho', at: 100}
+            - {value: 'riemann:rho', at: 50}
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml
