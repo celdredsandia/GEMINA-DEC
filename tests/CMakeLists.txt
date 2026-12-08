@@ -121,12 +121,13 @@ foreach(np IN ITEMS 1 2 4)
 endforeach()
 
 # Compressible Euler through the driver, against stored baselines (measured errors plus about 10%).
-# Sod's shock tube at 400 cells: L1 errors against the exact solution (measured rho 5.59e-3,
-# u 1.30e-2, p 5.08e-3); the entropy never decreases and mass is conserved, since no wave reaches
+# Sod's shock tube at 400 cells: L1 errors against the exact solution (measured rho 5.14e-3,
+# u 1.19e-2, p 4.67e-3); the entropy never decreases and mass is conserved, since no wave reaches
 # the transmissive ends by t = 0.2. The same with the minbee-limited wavespeed viscosity (measured
-# rho 4.67e-3, u 5.66e-3, p 2.81e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
+# rho 4.14e-3, u 5.67e-3, p 2.69e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
 # 256^2 run of the same config averaged down to 64^2 (workflows/gemina_workflows/data/lax_liu;
-# measured rho 5.21e-2, u and v 3.92e-2, p 6.00e-2). All with Gibbs-Duhem face means.
+# measured rho 5.98e-2, u and v 4.66e-2, p 6.91e-2). All with Gibbs-Duhem face means and the
+# symmetric-stress viscous regularization.
 if(Python3_FOUND)
   execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
                   RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)
@@ -179,7 +180,7 @@ foreach(np IN ITEMS 1 2 4)
     add_test(NAME check-lax-liu-3-np${np}
              COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler compare ${_ldir}
                      --reference gemina_workflows/data/lax_liu/config-3-64.npz
-                     --max rho=5.3e-2 --max u=4.3e-2 --max v=4.3e-2 --max p=6.0e-2
+                     --max rho=6.6e-2 --max u=5.1e-2 --max v=5.1e-2 --max p=7.6e-2
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
     set_tests_properties(check-lax-liu-3-np${np} PROPERTIES FIXTURES_REQUIRED lax-liu-3-np${np} LABELS "driver")
   endif()

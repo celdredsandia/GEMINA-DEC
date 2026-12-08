@@ -347,6 +347,77 @@ TEST_F(CompressibleEuler, AbdTendencyIsExactDiscreteDiffusionOfMassAndMomentum)
     }
 }
 
+TEST_F(CompressibleEuler, AbdRegularizationKeepsTheInvariantDomain)
+{
+    // The invariant set {rho > 0, s >= sigma_min rho} is linear in (rho, m, s). The bracket gives
+    // rho_i' = sum_j w_ij (rho_j - rho_i) (exact secant mass flux) and, by concavity of s(rho, rho e)
+    // and the face-wise cancellation of the kinetic-energy exchange, s_i' >= sum_j w_ij (s_j - s_i),
+    // while the stress only adds heat. So at the cell of smallest specific entropy s_i' - sigma_i rho_i'
+    // >= 0, and a forward-Euler step with dt sum_j w_ij <= 1 stays in the set. Rough states: density
+    // and pressure over two decades, |u| up to 2.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const char* stress : {"symmetric", "full"})
+            for (bool walls : {false, true}) {
+                Config c = Config::load_string(cfg);
+                if (walls) {
+                    c.set("mesh.periodic", "false");
+                    c.set("mesh.boundaries", "{default: slip-wall}");
+                } else {
+                    c.set("mesh.periodic", "true");
+                }
+                const Real eps = 0.01;
+                c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: ") + stress +
+                                                   ", coefficient: {type: constant, value: 0.01}}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const Real vol = cell_volume(c);
+                const int n = c.child("mesh").get<int>("dim");
+                State x = vars.make_state();
+                randomize(x, 31);
+                const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+                {
+                    PetscScalar *ra, *sa, *ma;
+                    PetscInt nl;
+                    VecGetLocalSize(x[ir].global_vec(), &nl);
+                    VecGetArray(x[ir].global_vec(), &ra);
+                    VecGetArray(x[is].global_vec(), &sa);
+                    VecGetArray(x[im].global_vec(), &ma);
+                    for (PetscInt k = 0; k < nl; ++k) {
+                        const Real rho = std::pow(10.0, PetscRealPart(ra[k]) - 1), p = std::pow(10.0, PetscRealPart(sa[k]) - 1);
+                        ra[k] = rho * vol;
+                        sa[k] = rho * 2.5 * std::log(p / std::pow(rho, 1.4)) * vol;
+                        for (int a = 0; a < n; ++a) ma[k * n + a] *= 2 * rho * vol;
+                    }
+                    VecRestoreArray(x[ir].global_vec(), &ra);
+                    VecRestoreArray(x[is].global_vec(), &sa);
+                    VecRestoreArray(x[im].global_vec(), &ma);
+                }
+                const State mb = metric_tendency(sys, x);
+                const auto rho = gather(x[ir]), sv = gather(x[is]), drho = gather(mb[ir]), ds = gather(mb[is]);
+                std::size_t imin = 0;
+                for (std::size_t k = 0; k < rho.size(); ++k)
+                    if (sv[k] / rho[k] < sv[imin] / rho[imin]) imin = k;
+                const Real smin = sv[imin] / rho[imin];
+                const std::string what = std::string(n == 1 ? "1D " : "2D ") + stress + (walls ? " walls" : "");
+                EXPECT_GE(ds[imin] - smin * drho[imin], -1e-12 * (std::abs(ds[imin]) + std::abs(smin * drho[imin]))) << what;
+                Real h2 = 0; // sum_b 2 / h_b^2
+                for (int b = 0; b < n; ++b) {
+                    const Real hb = c.child("mesh").child("lengths").at(b).as<Real>() / c.child("mesh").child("cells").at(b).as<Real>();
+                    h2 += 2 / (hb * hb);
+                }
+                const Real dt = 0.95 / (eps * h2);
+                Real worst = 1, minrho = 1e300;
+                for (std::size_t k = 0; k < rho.size(); ++k) {
+                    const Real r1 = rho[k] + dt * drho[k], s1 = sv[k] + dt * ds[k];
+                    minrho = std::min(minrho, r1);
+                    worst = std::min(worst, (s1 - smin * r1) / (std::abs(s1) + std::abs(smin * r1)));
+                }
+                EXPECT_GT(minrho, 0) << what;
+                EXPECT_GE(worst, -1e-12) << what;
+            }
+}
+
 TEST_F(CompressibleEuler, AbdSymmetricStressDampsOddEvenModesAndSparesRigidRotation)
 {
     // A uniform gas with an odd-even velocity u = +-0.1 (1D): the compact normal jumps of the face

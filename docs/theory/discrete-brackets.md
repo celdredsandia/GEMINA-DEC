@@ -218,6 +218,41 @@ mobilities.
 the symmetric part kills rigid rotations exactly, since the face gradient
 is exact for linear fields.
 
+**Invariant domain.** In $(\rho, m, s)$ the invariant set of the Euler
+equations, $\{\rho > 0,\ s \ge \sigma_{\min}\rho\}$, is linear. Without the
+heat flux the bracket's tendency satisfies, with
+$w_{ij} = \epsilon_f|f|/(h|c|) \ge 0$ for the face $f$ between cells $i$ and $j$,
+
+$$
+\dot\rho_i = \sum_j w_{ij}(\rho_j - \rho_i),\qquad
+\dot s_i \ge \sum_j w_{ij}(s_j - s_i).
+$$
+
+The first is the exact secant mass flux. For the second, the kinetic energy
+exchanged by the mass flux cancels face by face: from cell $i$'s side the
+face carries $Y_\rho(K - u_i\cdot\overline u + \tfrac12|u_i|^2)$, and
+$K - u_i\cdot\overline u + \tfrac12|u_i|^2 = 0$ for
+$K = |\overline u|^2 - \tfrac12\overline{|u|^2}$. So $\rho e$ gets the same
+Laplacian as $\rho$, and concavity of $s(\rho, \rho e)$ gives
+$\nabla s(W_i)\cdot(W_j - W_i) \ge s_j - s_i$. The stress (symmetric or full)
+changes only $m$ and adds nonnegative heat to $s$ in every cell. With
+`stress: full`, concavity of $s(U)$ gives the same inequality directly. A
+forward-Euler step with $\Delta t\sum_j w_{ij} \le 1$ therefore stays in the
+set, and so does every SSP Runge–Kutta method in $(\rho, m, s)$. A unit test
+checks both the inequality at the cell of smallest specific entropy and the
+forward-Euler step on rough states. Svärd's heat flux breaks the entropy
+minimum principle, as Fourier conduction does in the continuum. Where the
+secant falls back to $L_0$ (jumps at rounding level), the identities hold to
+rounding.
+
+With the Lie–Poisson transport the set is kept when $\rho$ and $s$ use the
+same face velocity with arithmetic-mean (centered) or upwind face values,
+$\epsilon_f \ge h|\overline u\cdot n|/2$ on every face (the `wavespeed`
+coefficient with $c_{\max} \ge 1/2$), and an advective CFL condition. It is
+not kept with Gibbs–Duhem face means, whose face values are not convex
+combinations shared by $\rho$ and $s$, with WENO face values, or with the
+entropy-viscosity coefficient, which is too small in smooth regions.
+
 **Entropy production.** $dS/dt = (S, S) = \sum_k\sum W_k\Phi_k(\nabla S)^2 \ge 0$
 for the semi-discrete system. With an explicit Runge–Kutta method the
 entropy is monotone in practice (and checked in the tests); the
