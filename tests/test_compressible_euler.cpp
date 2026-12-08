@@ -6,6 +6,7 @@
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
@@ -497,6 +498,84 @@ TEST_F(CompressibleEuler, EnergyConservingIntegratorConservesEnergyAndProducesEn
     EXPECT_GT(sys.entropy(sim.state()), S0);
 }
 
+TEST_F(CompressibleEuler, MixingRatioTransportCarriesTheSpecificEntropy)
+{
+    // s transported as s/rho by the mass flux (bounded WENO5): J stays skew,
+    // so dH/dt = 0 exactly, and a uniform specific entropy is carried exactly.
+    const std::string lp = "[{type: lie-poisson, transport: {reconstruction: weno5, bound: positive, ratio_bounds: "
+                           "relaxed}, mixing_ratios: {s: {carrier: rho, lower: -10.0, upper: 10.0}}}]";
+    for (const char* cfg : {kSod, kBox2D})
+        for (bool walls : {false, true}) {
+            Config c = Config::load_string(cfg);
+            c.set("mesh.periodic", walls ? "false" : "true");
+            if (walls) c.set("mesh.boundaries", "{default: slip-wall}");
+            c.set("model.poisson_brackets", lp);
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            State x = random_state(sys, 9, cell_volume(c));
+            State xdot = vars.make_state();
+            Gradient g = vars.make_gradient();
+            sys.rhs(0, x, xdot);
+            sys.energy_gradient(x, g);
+            EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-13 * xdot.norm2() * g.norm2()) << cfg << " walls " << walls;
+            // s = -0.3 rho: the transport of s is -0.3 times that of rho.
+            const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+            VecCopy(x[ir].global_vec(), x[is].global_vec());
+            VecScale(x[is].global_vec(), -0.3);
+            sys.energy_gradient(x, g);
+            const auto& br = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().at(0));
+            br.prepare(x, g);
+            declib::Form tr = vars.space("rho")->zeros(), ts = vars.space("s")->zeros();
+            br.transport(ir, g[im], tr);
+            br.transport(is, g[im], ts);
+            ts.axpy(0.3, tr);
+            EXPECT_LT(ts.norm_max(), 1e-13 * tr.norm_max()) << cfg << " walls " << walls;
+        }
+}
+
+TEST_F(CompressibleEuler, MixingRatioKeepsTheSpecificEntropyInItsRangeOnLeBlanc)
+{
+    // Inviscid LeBlanc shock tube: plain WENO5 transport of s takes s/rho
+    // outside its initial range; carried by rho with local bounds it stays
+    // inside to round-off (the minimum and maximum entropy principle of the
+    // transport).
+    auto run = [](bool limited) {
+        Config c = Config::load_string(R"(
+mesh: {dim: 1, cells: [100], lengths: [9.0], origin: [0.0], periodic: false, boundaries: {default: transmissive}}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: weno5}}]
+  hamiltonian: {type: compressible-euler, gamma: 1.6666666666666667}
+  entropy: {type: total-entropy}
+initial-conditions:
+  name: riemann
+  params: {x0: 3.0, left: {rho: 1.0, u: 0.0, p: 0.06666666666666667}, right: {rho: 0.001, u: 0.0, p: 6.666666666666667e-11}}
+timestepping: {method: ssprk3, cfl: 0.2, final_time: 3.0}
+)");
+        if (limited)
+            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5, bound: positive}, "
+                                            "mixing_ratios: {s: {carrier: rho}}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& vars = metriplectic(sim).variables();
+        auto range = [&](const State& x) {
+            declib::Form r = x[vars.index("s")].copy();
+            VecPointwiseDivide(r.global_vec(), r.global_vec(), x[vars.index("rho")].global_vec());
+            Real lo, hi;
+            VecMin(r.global_vec(), nullptr, &lo);
+            VecMax(r.global_vec(), nullptr, &hi);
+            return std::make_pair(lo, hi);
+        };
+        const auto r0 = range(sim.state());
+        sim.run();
+        const auto r1 = range(sim.state());
+        return std::make_pair(r1.first - r0.first, r0.second - r1.second); // >= 0 inside the range
+    };
+    const auto plain = run(false), limited = run(true);
+    EXPECT_LT(std::min(plain.first, plain.second), -1e-3);
+    EXPECT_GE(limited.first, -1e-12);
+    EXPECT_GE(limited.second, -1e-12);
+}
+
 TEST_F(CompressibleEuler, ConfigurationErrors)
 {
     auto fails = [](const std::string& key, const std::string& value) {
@@ -504,6 +583,20 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
         c.set(key, value);
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << key << " = " << value;
     };
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5, bound: bogus}}]");
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5, ratio_bounds: bogus}}]");
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered, bound: positive}}]");
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5}, mixing_ratios: {s: {}}}]");
+    fails("model.poisson_brackets",
+          "[{type: lie-poisson, transport: {reconstruction: weno5}, mixing_ratios: {s: {carrier: bogus}}}]");
+    fails("model.poisson_brackets",
+          "[{type: lie-poisson, transport: {reconstruction: weno5}, mixing_ratios: {s: {carrier: s}}}]");
+    fails("model.poisson_brackets",
+          "[{type: lie-poisson, transport: {reconstruction: weno5}, mixing_ratios: {s: {carrier: rho, lower: 1, upper: 0}}}]");
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, "
+                                    "mixing_ratios: {s: {carrier: rho}}}]");
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5}, per_variable: "
+                                    "{s: {reconstruction: weno3}}, mixing_ratios: {s: {carrier: rho}}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, mass: -1}]");
