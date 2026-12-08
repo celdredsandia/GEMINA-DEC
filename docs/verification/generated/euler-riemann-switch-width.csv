@@ -1,0 +1,1651 @@
+model.metric_brackets.0.coefficient,model.poisson_brackets.0.transport,variant,mesh.cells.0,status,riemann:rho,riemann:u
+wavespeed mean,weno5 sign,lax,20.0,completed,0.1474933153330704,0.2249373285259641
+wavespeed mean,weno5 sign,lax,50.0,completed,0.10902284449860646,0.1434605271842365
+wavespeed mean,weno5 sign,lax,100.0,completed,0.0827648469540953,0.09508178435504379
+wavespeed mean,weno5 sign,lax,200.0,completed,0.058382339106657424,0.062158465751044244
+wavespeed mean,weno5 sign,lax,400.0,completed,0.04105290396165333,0.04625649660822607
+wavespeed mean,weno5 tanh 0.01,lax,20.0,completed,0.14749328860057792,0.22493734612576838
+wavespeed mean,weno5 tanh 0.01,lax,50.0,completed,0.10902277729837895,0.143460431026705
+wavespeed mean,weno5 tanh 0.01,lax,100.0,completed,0.08276479547745419,0.09508175145880705
+wavespeed mean,weno5 tanh 0.01,lax,200.0,completed,0.05838231445638775,0.06215851476459994
+wavespeed mean,weno5 tanh 0.01,lax,400.0,completed,0.04105292667087246,0.04625663205530083
+wavespeed mean,weno5 tanh 0.03,lax,20.0,completed,0.1474934787131129,0.22493574395446655
+wavespeed mean,weno5 tanh 0.03,lax,50.0,completed,0.10902269106532701,0.1434607060792067
+wavespeed mean,weno5 tanh 0.03,lax,100.0,completed,0.08276486367770582,0.09508232295842943
+wavespeed mean,weno5 tanh 0.03,lax,200.0,completed,0.058382445084909404,0.062158806307039155
+wavespeed mean,weno5 tanh 0.03,lax,400.0,completed,0.041052728270405556,0.046255665703801324
+wavespeed mean,weno5 tanh 0.1,lax,20.0,completed,0.14750211434965863,0.22493625566015088
+wavespeed mean,weno5 tanh 0.1,lax,50.0,completed,0.10903310972417717,0.1435003949323654
+wavespeed mean,weno5 tanh 0.1,lax,100.0,completed,0.08277505162709428,0.09510701641086314
+wavespeed mean,weno5 tanh 0.1,lax,200.0,completed,0.058388022755132725,0.062164389937341274
+wavespeed mean,weno5 tanh 0.1,lax,400.0,completed,0.04104876422621658,0.04623647694726901
+wavespeed mean,weno5 tanh 0.3,lax,20.0,completed,0.14782723579511445,0.22559163533628737
+wavespeed mean,weno5 tanh 0.3,lax,50.0,completed,0.10941168926798416,0.14484655663883758
+wavespeed mean,weno5 tanh 0.3,lax,100.0,completed,0.08304655032991377,0.09575807228814416
+wavespeed mean,weno5 tanh 0.3,lax,200.0,completed,0.058497068972506075,0.06236610266444821
+wavespeed mean,weno5 tanh 0.3,lax,400.0,completed,0.04102068609815033,0.04614247160700639
+wavespeed mean,weno5 tanh 1,lax,20.0,completed,0.1476494554299193,0.2236243187406062
+wavespeed mean,weno5 tanh 1,lax,50.0,completed,0.10928941749740868,0.14445043372417618
+wavespeed mean,weno5 tanh 1,lax,100.0,completed,0.08298573766506041,0.09572069940515392
+wavespeed mean,weno5 tanh 1,lax,200.0,completed,0.058467945733867724,0.06237966465812891
+wavespeed mean,weno5 tanh 1,lax,400.0,completed,0.04104427825945377,0.04625727461443029
+wavespeed mean van-leer channel,weno5 sign,lax,20.0,completed,0.11169675620604846,0.1635281958330547
+wavespeed mean van-leer channel,weno5 sign,lax,50.0,completed,0.06451256521830735,0.08650854962779854
+wavespeed mean van-leer channel,weno5 sign,lax,100.0,completed,0.03921343564612199,0.051820573517149415
+wavespeed mean van-leer channel,weno5 sign,lax,200.0,completed,0.02381051458219808,0.03130892475492089
+wavespeed mean van-leer channel,weno5 sign,lax,400.0,completed,0.014958524198663305,0.021570937091433387
+wavespeed mean van-leer channel,weno5 tanh 0.01,lax,20.0,completed,0.11169664353966727,0.16352719694200904
+wavespeed mean van-leer channel,weno5 tanh 0.01,lax,50.0,completed,0.0645124389417473,0.08650824756676508
+wavespeed mean van-leer channel,weno5 tanh 0.01,lax,100.0,completed,0.03921332639455603,0.05182056743333996
+wavespeed mean van-leer channel,weno5 tanh 0.01,lax,200.0,completed,0.02381047292611501,0.031309065616177974
+wavespeed mean van-leer channel,weno5 tanh 0.01,lax,400.0,completed,0.014958588270056222,0.021571215580637564
+wavespeed mean van-leer channel,weno5 tanh 0.03,lax,20.0,completed,0.11169671876566065,0.16352389186716987
+wavespeed mean van-leer channel,weno5 tanh 0.03,lax,50.0,completed,0.06451219075707049,0.08650841951252496
+wavespeed mean van-leer channel,weno5 tanh 0.03,lax,100.0,completed,0.03921338118180929,0.05182143863519322
+wavespeed mean van-leer channel,weno5 tanh 0.03,lax,200.0,completed,0.023810668694199767,0.031309409732229475
+wavespeed mean van-leer channel,weno5 tanh 0.03,lax,400.0,completed,0.014958175466930408,0.021569707794049833
+wavespeed mean van-leer channel,weno5 tanh 0.1,lax,20.0,completed,0.1117163745666491,0.1635994381346493
+wavespeed mean van-leer channel,weno5 tanh 0.1,lax,50.0,completed,0.064530064036308,0.08656140240253744
+wavespeed mean van-leer channel,weno5 tanh 0.1,lax,100.0,completed,0.039229469117995276,0.051846014000431116
+wavespeed mean van-leer channel,weno5 tanh 0.1,lax,200.0,completed,0.02381910002741792,0.03130917529235539
+wavespeed mean van-leer channel,weno5 tanh 0.1,lax,400.0,completed,0.014946086521680575,0.0215241496724242
+wavespeed mean van-leer channel,weno5 tanh 0.3,lax,20.0,completed,0.11257371917036071,0.16807751263388923
+wavespeed mean van-leer channel,weno5 tanh 0.3,lax,50.0,completed,0.06520912634812065,0.08813055470486224
+wavespeed mean van-leer channel,weno5 tanh 0.3,lax,100.0,completed,0.03966463564630874,0.05249052890076732
+wavespeed mean van-leer channel,weno5 tanh 0.3,lax,200.0,completed,0.023999611661936943,0.03144674635066121
+wavespeed mean van-leer channel,weno5 tanh 0.3,lax,400.0,completed,0.01481629154197719,0.021075167261251384
+wavespeed mean van-leer channel,weno5 tanh 1,lax,20.0,completed,0.11248144293690059,0.17137194583860452
+wavespeed mean van-leer channel,weno5 tanh 1,lax,50.0,completed,0.06574932067048447,0.09011892164411459
+wavespeed mean van-leer channel,weno5 tanh 1,lax,100.0,completed,0.04006557222217402,0.053434862016643166
+wavespeed mean van-leer channel,weno5 tanh 1,lax,200.0,completed,0.024154859755428373,0.031820667910066526
+wavespeed mean van-leer channel,weno5 tanh 1,lax,400.0,completed,0.014738731626277507,0.020910561421057284
+wavespeed mean jameson pressure,weno5 sign,lax,20.0,completed,0.10544318499792288,0.18107389793478748
+wavespeed mean jameson pressure,weno5 sign,lax,50.0,completed,0.05420832405771505,0.08988409875831711
+wavespeed mean jameson pressure,weno5 sign,lax,100.0,completed,0.031249722870040388,0.0528624346575058
+wavespeed mean jameson pressure,weno5 sign,lax,200.0,completed,0.016817193211876087,0.031727732200338206
+wavespeed mean jameson pressure,weno5 sign,lax,400.0,completed,0.007945324445848537,0.018565967957080026
+wavespeed mean jameson pressure,weno5 tanh 0.01,lax,20.0,completed,0.1054430036282205,0.18107254731853115
+wavespeed mean jameson pressure,weno5 tanh 0.01,lax,50.0,completed,0.05420806926389519,0.08988311916018298
+wavespeed mean jameson pressure,weno5 tanh 0.01,lax,100.0,completed,0.031249519221600935,0.05286230087825538
+wavespeed mean jameson pressure,weno5 tanh 0.01,lax,200.0,completed,0.016817088495859406,0.031727781164907376
+wavespeed mean jameson pressure,weno5 tanh 0.01,lax,400.0,completed,0.007945290651904892,0.01856603617127503
+wavespeed mean jameson pressure,weno5 tanh 0.03,lax,20.0,completed,0.105442977792796,0.18106895341188503
+wavespeed mean jameson pressure,weno5 tanh 0.03,lax,50.0,completed,0.05420805669415044,0.08988340456231284
+wavespeed mean jameson pressure,weno5 tanh 0.03,lax,100.0,completed,0.031249914728394113,0.052863160367039294
+wavespeed mean jameson pressure,weno5 tanh 0.03,lax,200.0,completed,0.01681773153696913,0.03172829818897084
+wavespeed mean jameson pressure,weno5 tanh 0.03,lax,400.0,completed,0.007946086825377233,0.018565959625350792
+wavespeed mean jameson pressure,weno5 tanh 0.1,lax,20.0,completed,0.1054625667385716,0.18112566428790827
+wavespeed mean jameson pressure,weno5 tanh 0.1,lax,50.0,completed,0.05422823309029483,0.08995030921468389
+wavespeed mean jameson pressure,weno5 tanh 0.1,lax,100.0,completed,0.03126993650407315,0.05289366519936548
+wavespeed mean jameson pressure,weno5 tanh 0.1,lax,200.0,completed,0.016834748301062886,0.031740434215065484
+wavespeed mean jameson pressure,weno5 tanh 0.1,lax,400.0,completed,0.007961320792126744,0.018564412269140275
+wavespeed mean jameson pressure,weno5 tanh 0.3,lax,20.0,completed,0.10645588234019757,0.1849888303862192
+wavespeed mean jameson pressure,weno5 tanh 0.3,lax,50.0,completed,0.05504574854338358,0.09193945078852395
+wavespeed mean jameson pressure,weno5 tanh 0.3,lax,100.0,completed,0.031837574397108284,0.05394090172217682
+wavespeed mean jameson pressure,weno5 tanh 0.3,lax,200.0,completed,0.01716629793994006,0.03226063049371966
+wavespeed mean jameson pressure,weno5 tanh 0.3,lax,400.0,completed,0.008163565823465923,0.01878535888111745
+wavespeed mean jameson pressure,weno5 tanh 1,lax,20.0,completed,0.10674636816025403,0.19200915142989297
+wavespeed mean jameson pressure,weno5 tanh 1,lax,50.0,completed,0.05559425653388484,0.09587347293724736
+wavespeed mean jameson pressure,weno5 tanh 1,lax,100.0,completed,0.03217520824620006,0.05565138969921213
+wavespeed mean jameson pressure,weno5 tanh 1,lax,200.0,completed,0.01743401831134858,0.03281629260813114
+wavespeed mean jameson pressure,weno5 tanh 1,lax,400.0,completed,0.008437690156620626,0.018813567473296683
+entropy-viscosity energy,weno5 sign,lax,20.0,completed,0.11057532288572058,0.17218963304057538
+entropy-viscosity energy,weno5 sign,lax,50.0,completed,0.05364299395144505,0.08165790456673021
+entropy-viscosity energy,weno5 sign,lax,100.0,completed,0.029738599589611853,0.04994049868013065
+entropy-viscosity energy,weno5 sign,lax,200.0,completed,0.01640958532945899,0.03205441433263496
+entropy-viscosity energy,weno5 sign,lax,400.0,completed,0.010634359843978917,0.02533946805504271
+entropy-viscosity energy,weno5 tanh 0.01,lax,20.0,completed,0.11057520459710606,0.172188211807373
+entropy-viscosity energy,weno5 tanh 0.01,lax,50.0,completed,0.05364273324446251,0.08165749338285795
+entropy-viscosity energy,weno5 tanh 0.01,lax,100.0,completed,0.02973844871761766,0.04994059934665872
+entropy-viscosity energy,weno5 tanh 0.01,lax,200.0,completed,0.016409558599875782,0.03205459869474846
+entropy-viscosity energy,weno5 tanh 0.01,lax,400.0,completed,0.010634360439221655,0.02533949902048424
+entropy-viscosity energy,weno5 tanh 0.03,lax,20.0,completed,0.11057585683118838,0.1721832257523012
+entropy-viscosity energy,weno5 tanh 0.03,lax,50.0,completed,0.05364302278178747,0.08165872063651562
+entropy-viscosity energy,weno5 tanh 0.03,lax,100.0,completed,0.029739168173318467,0.049941173578400486
+entropy-viscosity energy,weno5 tanh 0.03,lax,200.0,completed,0.016410050885980364,0.032053872120432765
+entropy-viscosity energy,weno5 tanh 0.03,lax,400.0,completed,0.010632757684373918,0.0253341415775945
+entropy-viscosity energy,weno5 tanh 0.1,lax,20.0,completed,0.11060973201058999,0.17230196091815106
+entropy-viscosity energy,weno5 tanh 0.1,lax,50.0,completed,0.05367102613291439,0.08173623996196692
+entropy-viscosity energy,weno5 tanh 0.1,lax,100.0,completed,0.029762428507375184,0.049968522043226715
+entropy-viscosity energy,weno5 tanh 0.1,lax,200.0,completed,0.016422493586475764,0.03204619567874621
+entropy-viscosity energy,weno5 tanh 0.1,lax,400.0,completed,0.010606929159092676,0.025247846260890373
+entropy-viscosity energy,weno5 tanh 0.3,lax,20.0,completed,0.1124216872161492,0.18034731076150903
+entropy-viscosity energy,weno5 tanh 0.3,lax,50.0,completed,0.055021998640333344,0.08469367784109066
+entropy-viscosity energy,weno5 tanh 0.3,lax,100.0,completed,0.030602216139346834,0.05136246518421219
+entropy-viscosity energy,weno5 tanh 0.3,lax,200.0,completed,0.016805271296112628,0.032378763877369446
+entropy-viscosity energy,weno5 tanh 0.3,lax,400.0,completed,0.010255399092773607,0.024237367058530718
+entropy-viscosity energy,weno5 tanh 1,lax,20.0,completed,0.11006648371130517,0.17292249761484288
+entropy-viscosity energy,weno5 tanh 1,lax,50.0,completed,0.05354007714588394,0.08097943080738862
+entropy-viscosity energy,weno5 tanh 1,lax,100.0,completed,0.02966029609189078,0.0498116448134117
+entropy-viscosity energy,weno5 tanh 1,lax,200.0,completed,0.016322635653141477,0.03243356760499857
+entropy-viscosity energy,weno5 tanh 1,lax,400.0,completed,0.010716361879331645,0.02595417389726578
+entropy-viscosity energy+entropy-function compression,weno5 sign,lax,20.0,completed,0.1083249206690589,0.16839315815231484
+entropy-viscosity energy+entropy-function compression,weno5 sign,lax,50.0,completed,0.059890972150387106,0.10144775177846369
+entropy-viscosity energy+entropy-function compression,weno5 sign,lax,100.0,completed,0.03423537170843047,0.060197314772112306
+entropy-viscosity energy+entropy-function compression,weno5 sign,lax,200.0,completed,0.017226240991483042,0.03608232142886976
+entropy-viscosity energy+entropy-function compression,weno5 sign,lax,400.0,completed,0.010006278679575244,0.02688488617084845
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,lax,20.0,completed,0.10832477912612384,0.16839172677115619
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,lax,50.0,completed,0.05989071566758987,0.10144702131592688
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,lax,100.0,completed,0.03423520231058225,0.06019730449903516
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,lax,200.0,completed,0.017226209586369775,0.0360824561220725
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,lax,400.0,completed,0.010006279352120532,0.026884922661759302
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,lax,20.0,completed,0.10832553619517893,0.16838786424424865
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,lax,50.0,completed,0.05989108276979767,0.10144869585301815
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,lax,100.0,completed,0.034236101876269805,0.06019873974167218
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,lax,200.0,completed,0.01722683406360372,0.0360823354301975
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,lax,400.0,completed,0.010004807695018271,0.026880351051816288
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,lax,20.0,completed,0.10835442072717093,0.16844114619213982
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,lax,50.0,completed,0.05991388449194575,0.10152739279955916
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,lax,100.0,completed,0.034262985823561125,0.06024000865342466
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,lax,200.0,completed,0.017240876957086426,0.03608291293594279
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,lax,400.0,completed,0.009979343226394717,0.026801214606202863
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,lax,20.0,completed,0.10836533109420671,0.16913702206122655
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,lax,50.0,completed,0.0602774359861309,0.10225087767663021
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,lax,100.0,completed,0.034630607529975266,0.06050612245314114
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,lax,200.0,completed,0.017401382710656672,0.03590487298964215
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,lax,400.0,completed,0.00969291453995426,0.02587950011646293
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,lax,20.0,completed,0.10813047774241855,0.17093554746551054
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,lax,50.0,completed,0.060417171353087495,0.10125378616472457
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,lax,100.0,completed,0.034271988819569416,0.06027865147210913
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,lax,200.0,completed,0.017175437291845855,0.03632269106584625
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,lax,400.0,completed,0.010134523442489751,0.02739402549688336
+wavespeed mean,weno5 sign,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,modified-sod,20.0,completed,0.039876280318284725,0.12917172768448817
+wavespeed mean,weno5 sign,modified-sod,50.0,completed,0.035314165147369285,0.06928242660564994
+wavespeed mean,weno5 sign,modified-sod,100.0,completed,0.029547227469688467,0.04967808133045372
+wavespeed mean,weno5 sign,modified-sod,200.0,completed,0.02206407977835221,0.035457403234029454
+wavespeed mean,weno5 sign,modified-sod,400.0,completed,0.01710413351076011,0.031801614138551905
+wavespeed mean,weno5 tanh 0.01,modified-sod,20.0,completed,0.03987622073908038,0.12917161576732453
+wavespeed mean,weno5 tanh 0.01,modified-sod,50.0,completed,0.035314171185912756,0.06928237325147094
+wavespeed mean,weno5 tanh 0.01,modified-sod,100.0,completed,0.029547240982213428,0.04967813626222288
+wavespeed mean,weno5 tanh 0.01,modified-sod,200.0,completed,0.02206411800462402,0.035457625960126575
+wavespeed mean,weno5 tanh 0.01,modified-sod,400.0,completed,0.017104168889423236,0.0318018074392517
+wavespeed mean,weno5 tanh 0.03,modified-sod,20.0,completed,0.03987577121669752,0.12916912081402637
+wavespeed mean,weno5 tanh 0.03,modified-sod,50.0,completed,0.03531409958746537,0.06928190203082653
+wavespeed mean,weno5 tanh 0.03,modified-sod,100.0,completed,0.029547237794741478,0.049678321866772485
+wavespeed mean,weno5 tanh 0.03,modified-sod,200.0,completed,0.022064088604987497,0.035457386116458524
+wavespeed mean,weno5 tanh 0.03,modified-sod,400.0,completed,0.017103956115140935,0.03180050370980135
+wavespeed mean,weno5 tanh 0.1,modified-sod,20.0,completed,0.03987629460154671,0.12917328882396437
+wavespeed mean,weno5 tanh 0.1,modified-sod,50.0,completed,0.03531360896521777,0.06928466646737184
+wavespeed mean,weno5 tanh 0.1,modified-sod,100.0,completed,0.029546429838861393,0.04967484954483455
+wavespeed mean,weno5 tanh 0.1,modified-sod,200.0,completed,0.02206091219868765,0.035438005907456764
+wavespeed mean,weno5 tanh 0.1,modified-sod,400.0,completed,0.017099395061199327,0.031774897137467305
+wavespeed mean,weno5 tanh 0.3,modified-sod,20.0,completed,0.039956736099791446,0.1296867481820265
+wavespeed mean,weno5 tanh 0.3,modified-sod,50.0,completed,0.03530358297855622,0.06939816170647559
+wavespeed mean,weno5 tanh 0.3,modified-sod,100.0,completed,0.02953040527901351,0.04962775951765419
+wavespeed mean,weno5 tanh 0.3,modified-sod,200.0,completed,0.022031076546653705,0.035293534969502445
+wavespeed mean,weno5 tanh 0.3,modified-sod,400.0,completed,0.01707646487966083,0.031657670372334246
+wavespeed mean,weno5 tanh 1,modified-sod,20.0,completed,0.03985743787738595,0.1291977840946385
+wavespeed mean,weno5 tanh 1,modified-sod,50.0,completed,0.03531637861997442,0.06926884394323055
+wavespeed mean,weno5 tanh 1,modified-sod,100.0,completed,0.029555180168859715,0.049702525138282584
+wavespeed mean,weno5 tanh 1,modified-sod,200.0,completed,0.022090013087683578,0.03560198547143797
+wavespeed mean,weno5 tanh 1,modified-sod,400.0,completed,0.01713941173299941,0.0319934205106691
+wavespeed mean van-leer channel,weno5 sign,modified-sod,20.0,completed,0.03169733213910472,0.06432961652064695
+wavespeed mean van-leer channel,weno5 sign,modified-sod,50.0,completed,0.022753662394035427,0.02963886176464701
+wavespeed mean van-leer channel,weno5 sign,modified-sod,100.0,completed,0.013498434229258989,0.02093803964300515
+wavespeed mean van-leer channel,weno5 sign,modified-sod,200.0,completed,0.00775608080178663,0.012458631454825364
+wavespeed mean van-leer channel,weno5 sign,modified-sod,400.0,completed,0.005578000535721214,0.00969536936652551
+wavespeed mean van-leer channel,weno5 tanh 0.01,modified-sod,20.0,completed,0.031697359372308095,0.06432931641016049
+wavespeed mean van-leer channel,weno5 tanh 0.01,modified-sod,50.0,completed,0.02275368284572048,0.02963851208618841
+wavespeed mean van-leer channel,weno5 tanh 0.01,modified-sod,100.0,completed,0.013498449179863961,0.020938070055921323
+wavespeed mean van-leer channel,weno5 tanh 0.01,modified-sod,200.0,completed,0.00775613148555689,0.012458775352854319
+wavespeed mean van-leer channel,weno5 tanh 0.01,modified-sod,400.0,completed,0.005578051956797077,0.009695597209050664
+wavespeed mean van-leer channel,weno5 tanh 0.03,modified-sod,20.0,completed,0.03169731257299406,0.0643240248980145
+wavespeed mean van-leer channel,weno5 tanh 0.03,modified-sod,50.0,completed,0.02275365674686779,0.029636805501158315
+wavespeed mean van-leer channel,weno5 tanh 0.03,modified-sod,100.0,completed,0.013498491757036822,0.02093817511589433
+wavespeed mean van-leer channel,weno5 tanh 0.03,modified-sod,200.0,completed,0.007756039878269746,0.012458434975704561
+wavespeed mean van-leer channel,weno5 tanh 0.03,modified-sod,400.0,completed,0.005577640108667339,0.009693646455855635
+wavespeed mean van-leer channel,weno5 tanh 0.1,modified-sod,20.0,completed,0.03169616216727173,0.06432400924823117
+wavespeed mean van-leer channel,weno5 tanh 0.1,modified-sod,50.0,completed,0.022751894640747873,0.029649148255648662
+wavespeed mean van-leer channel,weno5 tanh 0.1,modified-sod,100.0,completed,0.013497300774697456,0.020932525645931486
+wavespeed mean van-leer channel,weno5 tanh 0.1,modified-sod,200.0,completed,0.007750377243129429,0.012439487747458242
+wavespeed mean van-leer channel,weno5 tanh 0.1,modified-sod,400.0,completed,0.005566612445868607,0.009642270194794127
+wavespeed mean van-leer channel,weno5 tanh 0.3,modified-sod,20.0,completed,0.031654269100225785,0.06498612339699397
+wavespeed mean van-leer channel,weno5 tanh 0.3,modified-sod,50.0,completed,0.022687491996323122,0.030083856226824704
+wavespeed mean van-leer channel,weno5 tanh 0.3,modified-sod,100.0,completed,0.013465581890960282,0.020812944581499144
+wavespeed mean van-leer channel,weno5 tanh 0.3,modified-sod,200.0,completed,0.007670135412874468,0.012224933722057126
+wavespeed mean van-leer channel,weno5 tanh 0.3,modified-sod,400.0,completed,0.005455809493778018,0.0091229131321561
+wavespeed mean van-leer channel,weno5 tanh 1,modified-sod,20.0,completed,0.03171235566495889,0.06472338825539033
+wavespeed mean van-leer channel,weno5 tanh 1,modified-sod,50.0,completed,0.022752699552079637,0.029994298282862864
+wavespeed mean van-leer channel,weno5 tanh 1,modified-sod,100.0,completed,0.013511084167668807,0.02079095312017604
+wavespeed mean van-leer channel,weno5 tanh 1,modified-sod,200.0,completed,0.007714505513239533,0.012248989348831216
+wavespeed mean van-leer channel,weno5 tanh 1,modified-sod,400.0,completed,0.005498702355062645,0.009310363210963566
+wavespeed mean jameson pressure,weno5 sign,modified-sod,20.0,completed,0.030108947322059657,0.04940491844842704
+wavespeed mean jameson pressure,weno5 sign,modified-sod,50.0,completed,0.015629020498940993,0.026041926211161887
+wavespeed mean jameson pressure,weno5 sign,modified-sod,100.0,completed,0.009516244940596915,0.01762672803362439
+wavespeed mean jameson pressure,weno5 sign,modified-sod,200.0,completed,0.005080487878847111,0.009298532957146409
+wavespeed mean jameson pressure,weno5 sign,modified-sod,400.0,completed,0.0034041027913591427,0.005949018332274776
+wavespeed mean jameson pressure,weno5 tanh 0.01,modified-sod,20.0,completed,0.030108890371525802,0.049404467545091243
+wavespeed mean jameson pressure,weno5 tanh 0.01,modified-sod,50.0,completed,0.015629059315698815,0.026041477616363832
+wavespeed mean jameson pressure,weno5 tanh 0.01,modified-sod,100.0,completed,0.009516283668711153,0.017626671169206957
+wavespeed mean jameson pressure,weno5 tanh 0.01,modified-sod,200.0,completed,0.0050805362397183034,0.009298660571002239
+wavespeed mean jameson pressure,weno5 tanh 0.01,modified-sod,400.0,completed,0.00340413716621804,0.005949152974365861
+wavespeed mean jameson pressure,weno5 tanh 0.03,modified-sod,20.0,completed,0.030108729623912443,0.049402138338416855
+wavespeed mean jameson pressure,weno5 tanh 0.03,modified-sod,50.0,completed,0.01562916984486133,0.02604098477665621
+wavespeed mean jameson pressure,weno5 tanh 0.03,modified-sod,100.0,completed,0.009516280355801118,0.017626756107689576
+wavespeed mean jameson pressure,weno5 tanh 0.03,modified-sod,200.0,completed,0.005080323843138593,0.009298054659381516
+wavespeed mean jameson pressure,weno5 tanh 0.03,modified-sod,400.0,completed,0.003403406448175223,0.005946232963767565
+wavespeed mean jameson pressure,weno5 tanh 0.1,modified-sod,20.0,completed,0.030107856981206865,0.04939581417032601
+wavespeed mean jameson pressure,weno5 tanh 0.1,modified-sod,50.0,completed,0.01562696876763072,0.026049052940322316
+wavespeed mean jameson pressure,weno5 tanh 0.1,modified-sod,100.0,completed,0.009514127392527504,0.017626969723314175
+wavespeed mean jameson pressure,weno5 tanh 0.1,modified-sod,200.0,completed,0.005074548759272895,0.00928122549957018
+wavespeed mean jameson pressure,weno5 tanh 0.1,modified-sod,400.0,completed,0.0033895954972771717,0.005890936358886656
+wavespeed mean jameson pressure,weno5 tanh 0.3,modified-sod,20.0,completed,0.03007881709009914,0.04971017017495164
+wavespeed mean jameson pressure,weno5 tanh 0.3,modified-sod,50.0,completed,0.015539436792073872,0.026221545594957086
+wavespeed mean jameson pressure,weno5 tanh 0.3,modified-sod,100.0,completed,0.009473862542230146,0.017605073316524604
+wavespeed mean jameson pressure,weno5 tanh 0.3,modified-sod,200.0,completed,0.0050047369933513145,0.009120437468025157
+wavespeed mean jameson pressure,weno5 tanh 0.3,modified-sod,400.0,completed,0.0031742042639107716,0.0052862805550194444
+wavespeed mean jameson pressure,weno5 tanh 1,modified-sod,20.0,completed,0.030099432166549072,0.049908974947897956
+wavespeed mean jameson pressure,weno5 tanh 1,modified-sod,50.0,completed,0.015468507963012893,0.02606404279119633
+wavespeed mean jameson pressure,weno5 tanh 1,modified-sod,100.0,completed,0.009394270181332149,0.017314764105717084
+wavespeed mean jameson pressure,weno5 tanh 1,modified-sod,200.0,completed,0.004927567700158422,0.008942102848191245
+wavespeed mean jameson pressure,weno5 tanh 1,modified-sod,400.0,completed,0.003065728053214872,0.004979096032206758
+entropy-viscosity energy,weno5 sign,modified-sod,20.0,completed,0.02942436809559338,0.04970677602832083
+entropy-viscosity energy,weno5 sign,modified-sod,50.0,completed,0.015610916282313493,0.02582389264328073
+entropy-viscosity energy,weno5 sign,modified-sod,100.0,completed,0.00965435699326268,0.01790699193575392
+entropy-viscosity energy,weno5 sign,modified-sod,200.0,completed,0.005367958462661307,0.010258356504065506
+entropy-viscosity energy,weno5 sign,modified-sod,400.0,completed,0.003962626150809166,0.008443837399117837
+entropy-viscosity energy,weno5 tanh 0.01,modified-sod,20.0,completed,0.02942428589300797,0.04970494043063078
+entropy-viscosity energy,weno5 tanh 0.01,modified-sod,50.0,completed,0.015610869078812905,0.02582331156996837
+entropy-viscosity energy,weno5 tanh 0.01,modified-sod,100.0,completed,0.009654407631719071,0.01790704406970729
+entropy-viscosity energy,weno5 tanh 0.01,modified-sod,200.0,completed,0.00536799926311446,0.010258444574699316
+entropy-viscosity energy,weno5 tanh 0.01,modified-sod,400.0,completed,0.003962616130750633,0.008443794390532682
+entropy-viscosity energy,weno5 tanh 0.03,modified-sod,20.0,completed,0.02942410575402392,0.049699933511064
+entropy-viscosity energy,weno5 tanh 0.03,modified-sod,50.0,completed,0.01561089708639335,0.025823572940775915
+entropy-viscosity energy,weno5 tanh 0.03,modified-sod,100.0,completed,0.009654271401940561,0.017906851880502107
+entropy-viscosity energy,weno5 tanh 0.03,modified-sod,200.0,completed,0.005367518983084867,0.010257318447428826
+entropy-viscosity energy,weno5 tanh 0.03,modified-sod,400.0,completed,0.00396155247619779,0.008439340007942856
+entropy-viscosity energy,weno5 tanh 0.1,modified-sod,20.0,completed,0.029424029637348737,0.049714357328423345
+entropy-viscosity energy,weno5 tanh 0.1,modified-sod,50.0,completed,0.015611108207924572,0.025838889403941075
+entropy-viscosity energy,weno5 tanh 0.1,modified-sod,100.0,completed,0.009649941429386995,0.017899695712005843
+entropy-viscosity energy,weno5 tanh 0.1,modified-sod,200.0,completed,0.0053563337417443105,0.010230539978351447
+entropy-viscosity energy,weno5 tanh 0.1,modified-sod,400.0,completed,0.003941412984689643,0.008355226561811473
+entropy-viscosity energy,weno5 tanh 0.3,modified-sod,20.0,completed,0.02951219950606885,0.05040699086493689
+entropy-viscosity energy,weno5 tanh 0.3,modified-sod,50.0,completed,0.015585757396949155,0.026162912330349505
+entropy-viscosity energy,weno5 tanh 0.3,modified-sod,100.0,completed,0.00956247762610255,0.017664532170512868
+entropy-viscosity energy,weno5 tanh 0.3,modified-sod,200.0,completed,0.005175046372213454,0.009793126111941393
+entropy-viscosity energy,weno5 tanh 0.3,modified-sod,400.0,completed,0.0035961776553582736,0.007135630967963343
+entropy-viscosity energy,weno5 tanh 1,modified-sod,20.0,completed,0.029494679936610115,0.05019380546267081
+entropy-viscosity energy,weno5 tanh 1,modified-sod,50.0,completed,0.015584425422652174,0.02590640758651038
+entropy-viscosity energy,weno5 tanh 1,modified-sod,100.0,completed,0.009660291943114324,0.018048146767455128
+entropy-viscosity energy,weno5 tanh 1,modified-sod,200.0,completed,0.00541281036628232,0.010496279262947763
+entropy-viscosity energy,weno5 tanh 1,modified-sod,400.0,completed,0.003993805024363747,0.008952444710183461
+entropy-viscosity energy+entropy-function compression,weno5 sign,modified-sod,20.0,completed,0.030144139227323397,0.06660676581165345
+entropy-viscosity energy+entropy-function compression,weno5 sign,modified-sod,50.0,completed,0.017058835454888347,0.0257136209596982
+entropy-viscosity energy+entropy-function compression,weno5 sign,modified-sod,100.0,completed,0.010268077972467479,0.018633870935259558
+entropy-viscosity energy+entropy-function compression,weno5 sign,modified-sod,200.0,completed,0.0059058439728268235,0.011195720220603451
+entropy-viscosity energy+entropy-function compression,weno5 sign,modified-sod,400.0,completed,0.004386378341391612,0.010065463280228566
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,modified-sod,20.0,completed,0.030143975309520597,0.06660558576511225
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,modified-sod,50.0,completed,0.01705895448803444,0.025713233724430847
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,modified-sod,100.0,completed,0.010268176805308445,0.018634021809989975
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,modified-sod,200.0,completed,0.005905901221451178,0.011195866387547077
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,modified-sod,400.0,completed,0.004386367474224287,0.010065413129713844
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,modified-sod,20.0,completed,0.030143765240854697,0.06660236500077513
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,modified-sod,50.0,completed,0.01705904121048945,0.025713521128883598
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,modified-sod,100.0,completed,0.010267975336285663,0.018633636802349654
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,modified-sod,200.0,completed,0.005905295445660759,0.01119417145448921
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,modified-sod,400.0,completed,0.0043852141289639655,0.010060616026319259
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,modified-sod,20.0,completed,0.030144887905452233,0.0666072612523975
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,modified-sod,50.0,completed,0.01705282022089045,0.025721000358303187
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,modified-sod,100.0,completed,0.010260060659394566,0.01861704097109022
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,modified-sod,200.0,completed,0.005890249044113609,0.011151486724456688
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,modified-sod,400.0,completed,0.004362198573649217,0.009966773133912945
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,modified-sod,20.0,completed,0.03028851796211019,0.06696628936354307
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,modified-sod,50.0,completed,0.016868719379569904,0.025839894276069007
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,modified-sod,100.0,completed,0.010116127529648484,0.018240796177825848
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,modified-sod,200.0,completed,0.005669242999850145,0.010526668047532125
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,modified-sod,400.0,completed,0.004049680066831539,0.00879686843381159
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,modified-sod,20.0,completed,0.029825167665635838,0.06711432233277838
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,modified-sod,50.0,completed,0.017116969082019373,0.025766594907224306
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,modified-sod,100.0,completed,0.010367992699848639,0.01890955206492433
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,modified-sod,200.0,completed,0.00607903363634929,0.011708303672999415
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,modified-sod,400.0,completed,0.004611238016670501,0.011050351201390972
+wavespeed mean,weno5 sign,slow-shock,20.0,completed,1.7192171489675465,3.118683403482474
+wavespeed mean,weno5 sign,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,slow-shock,100.0,completed,0.9644161487757832,0.8410148291244438
+wavespeed mean,weno5 sign,slow-shock,200.0,completed,0.3035812902127089,0.11247034646617725
+wavespeed mean,weno5 sign,slow-shock,400.0,completed,0.27780212791060527,0.20788026474092816
+wavespeed mean,weno5 tanh 0.01,slow-shock,20.0,completed,1.7192220318387625,3.118680672835341
+wavespeed mean,weno5 tanh 0.01,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,slow-shock,100.0,completed,0.9644161487757832,0.8410148291244438
+wavespeed mean,weno5 tanh 0.01,slow-shock,200.0,completed,0.3035812902127089,0.11247034646617725
+wavespeed mean,weno5 tanh 0.01,slow-shock,400.0,completed,0.27780212791060527,0.20788026474092816
+wavespeed mean,weno5 tanh 0.03,slow-shock,20.0,completed,1.7192038872031892,3.1186907315497274
+wavespeed mean,weno5 tanh 0.03,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,slow-shock,100.0,completed,0.964416148775774,0.8410148291243473
+wavespeed mean,weno5 tanh 0.03,slow-shock,200.0,completed,0.3035812902127089,0.11247034646617725
+wavespeed mean,weno5 tanh 0.03,slow-shock,400.0,completed,0.27780212791060527,0.20788026474092816
+wavespeed mean,weno5 tanh 0.1,slow-shock,20.0,completed,1.719283810705016,3.1186416253201004
+wavespeed mean,weno5 tanh 0.1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,slow-shock,100.0,completed,0.9644144452551177,0.8410081503647714
+wavespeed mean,weno5 tanh 0.1,slow-shock,200.0,completed,0.3035812989881749,0.11247035708537906
+wavespeed mean,weno5 tanh 0.1,slow-shock,400.0,completed,0.27780213346252874,0.2078802721440451
+wavespeed mean,weno5 tanh 0.3,slow-shock,20.0,completed,1.7193930538669737,3.1186916164524656
+wavespeed mean,weno5 tanh 0.3,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,slow-shock,100.0,completed,0.9617981131309887,0.8343982836336086
+wavespeed mean,weno5 tanh 0.3,slow-shock,200.0,completed,0.30417068321725793,0.11324067735084617
+wavespeed mean,weno5 tanh 0.3,slow-shock,400.0,completed,0.2783604152210775,0.20859039487275077
+wavespeed mean,weno5 tanh 1,slow-shock,20.0,completed,1.7187140980924713,3.118756300835589
+wavespeed mean,weno5 tanh 1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,slow-shock,100.0,completed,0.9350042461685515,0.7769188244966504
+wavespeed mean,weno5 tanh 1,slow-shock,200.0,completed,0.3162809808390663,0.13013993848547295
+wavespeed mean,weno5 tanh 1,slow-shock,400.0,completed,0.2903577233657048,0.2232896247357166
+wavespeed mean van-leer channel,weno5 sign,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,slow-shock,400.0,completed,0.8197451374440213,0.6277536409353554
+wavespeed mean van-leer channel,weno5 tanh 0.01,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,slow-shock,400.0,completed,0.8197451374440213,0.6277536409353554
+wavespeed mean van-leer channel,weno5 tanh 0.03,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,slow-shock,400.0,completed,0.8197451374440213,0.6277536409353554
+wavespeed mean van-leer channel,weno5 tanh 0.1,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,slow-shock,400.0,completed,0.8197451524829593,0.6277536617025127
+wavespeed mean van-leer channel,weno5 tanh 0.3,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,slow-shock,400.0,completed,0.8212691632281225,0.6286869815870708
+wavespeed mean van-leer channel,weno5 tanh 1,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,slow-shock,400.0,completed,0.8805650467812736,0.6975294160367254
+wavespeed mean jameson pressure,weno5 sign,slow-shock,20.0,completed,0.6982967671009608,3.68908711369386
+wavespeed mean jameson pressure,weno5 sign,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,slow-shock,20.0,completed,0.698263268691368,3.689114413966949
+wavespeed mean jameson pressure,weno5 tanh 0.01,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,slow-shock,20.0,completed,0.6982295799354185,3.689148135805931
+wavespeed mean jameson pressure,weno5 tanh 0.03,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,slow-shock,20.0,completed,0.6982361703215763,3.6891516628680674
+wavespeed mean jameson pressure,weno5 tanh 0.1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,slow-shock,20.0,completed,0.7054445694998102,3.685268201368509
+wavespeed mean jameson pressure,weno5 tanh 0.3,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,slow-shock,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,slow-shock,400.0,completed,0.764870822772873,0.9890981695412164
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,slow-shock,400.0,completed,0.764870822772873,0.9890981695412164
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,slow-shock,400.0,completed,0.764870822772873,0.9890981695412164
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,slow-shock,400.0,completed,0.7648708432512813,0.98909819341093
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,slow-shock,400.0,completed,0.7609649833587337,0.9850021721115003
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,slow-shock,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,slow-shock,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,slow-shock,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,slow-shock,400.0,completed,0.7887871247196351,1.0122686955838418
+wavespeed mean,weno5 sign,sod,20.0,completed,0.050755324695838905,0.13164757031226296
+wavespeed mean,weno5 sign,sod,50.0,completed,0.03571623442107241,0.06897161760193604
+wavespeed mean,weno5 sign,sod,100.0,completed,0.026372979313324347,0.04572888336601995
+wavespeed mean,weno5 sign,sod,200.0,completed,0.017972199054372414,0.028287433810000075
+wavespeed mean,weno5 sign,sod,400.0,completed,0.011777819902968441,0.018242532185262204
+wavespeed mean,weno5 tanh 0.01,sod,20.0,completed,0.05025959761259962,0.13031470715892712
+wavespeed mean,weno5 tanh 0.01,sod,50.0,completed,0.035545106101459396,0.06829472093706053
+wavespeed mean,weno5 tanh 0.01,sod,100.0,completed,0.02634752870570728,0.045519247410354
+wavespeed mean,weno5 tanh 0.01,sod,200.0,completed,0.017970097597559354,0.028232483541829122
+wavespeed mean,weno5 tanh 0.01,sod,400.0,completed,0.011785726403708287,0.018272096501979224
+wavespeed mean,weno5 tanh 0.03,sod,20.0,completed,0.05026018910856707,0.13031411358657555
+wavespeed mean,weno5 tanh 0.03,sod,50.0,completed,0.03554543101570317,0.06829506467812625
+wavespeed mean,weno5 tanh 0.03,sod,100.0,completed,0.02634764607342429,0.04551957517737534
+wavespeed mean,weno5 tanh 0.03,sod,200.0,completed,0.017970140705861004,0.0282326575300074
+wavespeed mean,weno5 tanh 0.03,sod,400.0,completed,0.011785695623672371,0.018271870591147002
+wavespeed mean,weno5 tanh 0.1,sod,20.0,completed,0.05032558397388903,0.13038226258813354
+wavespeed mean,weno5 tanh 0.1,sod,50.0,completed,0.03556984855964455,0.06838701275338963
+wavespeed mean,weno5 tanh 0.1,sod,100.0,completed,0.026349235456865877,0.045547866099822795
+wavespeed mean,weno5 tanh 0.1,sod,200.0,completed,0.01796822813477578,0.028238630626390905
+wavespeed mean,weno5 tanh 0.1,sod,400.0,completed,0.011782294423002484,0.018260377409116416
+wavespeed mean,weno5 tanh 0.3,sod,20.0,completed,0.05039129031262597,0.13057065699438836
+wavespeed mean,weno5 tanh 0.3,sod,50.0,completed,0.035595005836840374,0.06850431506297348
+wavespeed mean,weno5 tanh 0.3,sod,100.0,completed,0.026348630972346253,0.04557614124388963
+wavespeed mean,weno5 tanh 0.3,sod,200.0,completed,0.017964693947855916,0.028236645260312703
+wavespeed mean,weno5 tanh 0.3,sod,400.0,completed,0.011776487286162747,0.01823698948394051
+wavespeed mean,weno5 tanh 1,sod,20.0,completed,0.049663426524950975,0.1295463455115048
+wavespeed mean,weno5 tanh 1,sod,50.0,completed,0.03531994075481919,0.06744676954448331
+wavespeed mean,weno5 tanh 1,sod,100.0,completed,0.026336309044573344,0.045276178089729835
+wavespeed mean,weno5 tanh 1,sod,200.0,completed,0.01798864869251886,0.028196414753187796
+wavespeed mean,weno5 tanh 1,sod,400.0,completed,0.01181955642203169,0.018397285368033024
+wavespeed mean van-leer channel,weno5 sign,sod,20.0,completed,0.03571771262986379,0.09039928173936979
+wavespeed mean van-leer channel,weno5 sign,sod,50.0,completed,0.020884599938958803,0.037376033884705354
+wavespeed mean van-leer channel,weno5 sign,sod,100.0,completed,0.011100199539211084,0.021203729875155404
+wavespeed mean van-leer channel,weno5 sign,sod,200.0,completed,0.006322368952950273,0.011245371549379555
+wavespeed mean van-leer channel,weno5 sign,sod,400.0,completed,0.003475135286370283,0.005758799907459359
+wavespeed mean van-leer channel,weno5 tanh 0.01,sod,20.0,completed,0.035478594144374744,0.0891525398027359
+wavespeed mean van-leer channel,weno5 tanh 0.01,sod,50.0,completed,0.020812904869286088,0.036737469681559394
+wavespeed mean van-leer channel,weno5 tanh 0.01,sod,100.0,completed,0.0111018895502596,0.020986080573514417
+wavespeed mean van-leer channel,weno5 tanh 0.01,sod,200.0,completed,0.0063205202550159585,0.011128286285988654
+wavespeed mean van-leer channel,weno5 tanh 0.01,sod,400.0,completed,0.0034787457129352426,0.0057196943923669506
+wavespeed mean van-leer channel,weno5 tanh 0.03,sod,20.0,completed,0.03547894590128283,0.08915155519668796
+wavespeed mean van-leer channel,weno5 tanh 0.03,sod,50.0,completed,0.020813134968494865,0.03673759225298729
+wavespeed mean van-leer channel,weno5 tanh 0.03,sod,100.0,completed,0.011102032948437224,0.020986848385196884
+wavespeed mean van-leer channel,weno5 tanh 0.03,sod,200.0,completed,0.00632058787400131,0.011128758650515115
+wavespeed mean van-leer channel,weno5 tanh 0.03,sod,400.0,completed,0.0034787045670616216,0.005719675517321691
+wavespeed mean van-leer channel,weno5 tanh 0.1,sod,20.0,completed,0.03551013542321513,0.08945605530044343
+wavespeed mean van-leer channel,weno5 tanh 0.1,sod,50.0,completed,0.02083203099609536,0.0369395352805201
+wavespeed mean van-leer channel,weno5 tanh 0.1,sod,100.0,completed,0.011104525518473013,0.021071717854953237
+wavespeed mean van-leer channel,weno5 tanh 0.1,sod,200.0,completed,0.006319036614943608,0.011164582261170236
+wavespeed mean van-leer channel,weno5 tanh 0.1,sod,400.0,completed,0.003475660679527196,0.005725569639876159
+wavespeed mean van-leer channel,weno5 tanh 0.3,sod,20.0,completed,0.03551726713036038,0.08985955642634802
+wavespeed mean van-leer channel,weno5 tanh 0.3,sod,50.0,completed,0.020865767643095834,0.03736481039959346
+wavespeed mean van-leer channel,weno5 tanh 0.3,sod,100.0,completed,0.011122007285915923,0.021192505453425197
+wavespeed mean van-leer channel,weno5 tanh 0.3,sod,200.0,completed,0.0063244629207308565,0.01120638523023449
+wavespeed mean van-leer channel,weno5 tanh 0.3,sod,400.0,completed,0.003452459347257239,0.00569442991761022
+wavespeed mean van-leer channel,weno5 tanh 1,sod,20.0,completed,0.03524984283144281,0.08675114235511297
+wavespeed mean van-leer channel,weno5 tanh 1,sod,50.0,completed,0.020679512970992905,0.03502342339048105
+wavespeed mean van-leer channel,weno5 tanh 1,sod,100.0,completed,0.011089893461712345,0.020221738146894937
+wavespeed mean van-leer channel,weno5 tanh 1,sod,200.0,completed,0.0063407018681809185,0.010838883861246538
+wavespeed mean van-leer channel,weno5 tanh 1,sod,400.0,completed,0.0035230602897239225,0.0057320761433753
+wavespeed mean jameson pressure,weno5 sign,sod,20.0,completed,0.034857537069507984,0.07565106944072406
+wavespeed mean jameson pressure,weno5 sign,sod,50.0,completed,0.01497173724494922,0.03378389259918504
+wavespeed mean jameson pressure,weno5 sign,sod,100.0,completed,0.008288693271677765,0.01888269813426393
+wavespeed mean jameson pressure,weno5 sign,sod,200.0,completed,0.004565422881640616,0.010025387405459914
+wavespeed mean jameson pressure,weno5 sign,sod,400.0,completed,0.0024114677882666187,0.005564923605727718
+wavespeed mean jameson pressure,weno5 tanh 0.01,sod,20.0,completed,0.03472862096429893,0.07475844348338098
+wavespeed mean jameson pressure,weno5 tanh 0.01,sod,50.0,completed,0.014780524164397551,0.0327084648503325
+wavespeed mean jameson pressure,weno5 tanh 0.01,sod,100.0,completed,0.008272328075555165,0.018607615302198104
+wavespeed mean jameson pressure,weno5 tanh 0.01,sod,200.0,completed,0.004526127440131224,0.009751896652257884
+wavespeed mean jameson pressure,weno5 tanh 0.01,sod,400.0,completed,0.002391007839500144,0.005436697280728655
+wavespeed mean jameson pressure,weno5 tanh 0.03,sod,20.0,completed,0.03473018784301724,0.07475639288594509
+wavespeed mean jameson pressure,weno5 tanh 0.03,sod,50.0,completed,0.014781329749832612,0.032710743948298183
+wavespeed mean jameson pressure,weno5 tanh 0.03,sod,100.0,completed,0.008272854273733775,0.018609492964599218
+wavespeed mean jameson pressure,weno5 tanh 0.03,sod,200.0,completed,0.00452688596212913,0.009755273465086518
+wavespeed mean jameson pressure,weno5 tanh 0.03,sod,400.0,completed,0.002391761221075359,0.005441094671494156
+wavespeed mean jameson pressure,weno5 tanh 0.1,sod,20.0,completed,0.03474405013909211,0.07492324775856926
+wavespeed mean jameson pressure,weno5 tanh 0.1,sod,50.0,completed,0.014810895475847947,0.03298244211918428
+wavespeed mean jameson pressure,weno5 tanh 0.1,sod,100.0,completed,0.008273303316935337,0.018677456794528983
+wavespeed mean jameson pressure,weno5 tanh 0.1,sod,200.0,completed,0.004538740591246519,0.009854136399403544
+wavespeed mean jameson pressure,weno5 tanh 0.1,sod,400.0,completed,0.002401438793110987,0.00551509751698475
+wavespeed mean jameson pressure,weno5 tanh 0.3,sod,20.0,completed,0.03472551614131567,0.07530427579241476
+wavespeed mean jameson pressure,weno5 tanh 0.3,sod,50.0,completed,0.014878125532193143,0.033510784856942116
+wavespeed mean jameson pressure,weno5 tanh 0.3,sod,100.0,completed,0.008291005328427697,0.018947366954728092
+wavespeed mean jameson pressure,weno5 tanh 0.3,sod,200.0,completed,0.004607863655876737,0.010292998247042596
+wavespeed mean jameson pressure,weno5 tanh 0.3,sod,400.0,completed,0.002474868551575718,0.005968414691353488
+wavespeed mean jameson pressure,weno5 tanh 1,sod,20.0,completed,0.03471307939972237,0.07348658990513449
+wavespeed mean jameson pressure,weno5 tanh 1,sod,50.0,completed,0.014549375676502791,0.03058474813434849
+wavespeed mean jameson pressure,weno5 tanh 1,sod,100.0,completed,0.008302358544873283,0.018031287497153888
+wavespeed mean jameson pressure,weno5 tanh 1,sod,200.0,completed,0.00449611219223729,0.00929181212658446
+wavespeed mean jameson pressure,weno5 tanh 1,sod,400.0,completed,0.0023331549494435676,0.004921301093605669
+entropy-viscosity energy,weno5 sign,sod,20.0,completed,0.03658888422782172,0.07908935626890475
+entropy-viscosity energy,weno5 sign,sod,50.0,completed,0.015983722642750425,0.03925130217670013
+entropy-viscosity energy,weno5 sign,sod,100.0,completed,0.008640044970848684,0.021387486144444235
+entropy-viscosity energy,weno5 sign,sod,200.0,completed,0.004732996754280981,0.01109496316128025
+entropy-viscosity energy,weno5 sign,sod,400.0,completed,0.002499835591735401,0.005951721188203375
+entropy-viscosity energy,weno5 tanh 0.01,sod,20.0,completed,0.035120403120819786,0.07430087903649939
+entropy-viscosity energy,weno5 tanh 0.01,sod,50.0,completed,0.015341986065482923,0.03582651611044283
+entropy-viscosity energy,weno5 tanh 0.01,sod,100.0,completed,0.008312765990344053,0.019634099092053263
+entropy-viscosity energy,weno5 tanh 0.01,sod,200.0,completed,0.004571714556008456,0.010223606414544355
+entropy-viscosity energy,weno5 tanh 0.01,sod,400.0,completed,0.002423205306868846,0.005517573497343973
+entropy-viscosity energy,weno5 tanh 0.03,sod,20.0,completed,0.035121800716795645,0.07429684486852778
+entropy-viscosity energy,weno5 tanh 0.03,sod,50.0,completed,0.015342812118971238,0.03583063164281316
+entropy-viscosity energy,weno5 tanh 0.03,sod,100.0,completed,0.008313420361925951,0.019638273411957452
+entropy-viscosity energy,weno5 tanh 0.03,sod,200.0,completed,0.004572521616614536,0.010228104549387565
+entropy-viscosity energy,weno5 tanh 0.03,sod,400.0,completed,0.00242410418674617,0.005523130921271936
+entropy-viscosity energy,weno5 tanh 0.1,sod,20.0,completed,0.03514666759479265,0.07440629607661209
+entropy-viscosity energy,weno5 tanh 0.1,sod,50.0,completed,0.015359431046099293,0.03593226557473632
+entropy-viscosity energy,weno5 tanh 0.1,sod,100.0,completed,0.00832781288472123,0.019722089878414853
+entropy-viscosity energy,weno5 tanh 0.1,sod,200.0,completed,0.004587115966891037,0.010313855404513262
+entropy-viscosity energy,weno5 tanh 0.1,sod,400.0,completed,0.0024381653944685307,0.005612652686896689
+entropy-viscosity energy,weno5 tanh 0.3,sod,20.0,completed,0.03524125416483422,0.07530653916874588
+entropy-viscosity energy,weno5 tanh 0.3,sod,50.0,completed,0.015529161247302125,0.03722063597862179
+entropy-viscosity energy,weno5 tanh 0.3,sod,100.0,completed,0.008434961629134527,0.020657741600326407
+entropy-viscosity energy,weno5 tanh 0.3,sod,200.0,completed,0.004719326678664245,0.011132550781477978
+entropy-viscosity energy,weno5 tanh 0.3,sod,400.0,completed,0.0025566888913301404,0.006351866708237901
+entropy-viscosity energy,weno5 tanh 1,sod,20.0,completed,0.0349571625522027,0.07298806633096155
+entropy-viscosity energy,weno5 tanh 1,sod,50.0,completed,0.015040354987932577,0.03401055243399222
+entropy-viscosity energy,weno5 tanh 1,sod,100.0,completed,0.00815278051803885,0.01844208283334756
+entropy-viscosity energy,weno5 tanh 1,sod,200.0,completed,0.004395277847167145,0.009104867976079982
+entropy-viscosity energy,weno5 tanh 1,sod,400.0,completed,0.002259076790758813,0.0044274777661382015
+entropy-viscosity energy+entropy-function compression,weno5 sign,sod,20.0,completed,0.03322769867222257,0.07709620782492493
+entropy-viscosity energy+entropy-function compression,weno5 sign,sod,50.0,completed,0.014729285370466381,0.037490805052249575
+entropy-viscosity energy+entropy-function compression,weno5 sign,sod,100.0,completed,0.007623139580315145,0.020227191470894225
+entropy-viscosity energy+entropy-function compression,weno5 sign,sod,200.0,completed,0.00419371703267003,0.010029801180808894
+entropy-viscosity energy+entropy-function compression,weno5 sign,sod,400.0,completed,0.002127572736769156,0.004807411690720777
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,sod,20.0,completed,0.030713156388909032,0.07078764807991164
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,sod,50.0,completed,0.013629848510302989,0.03184744584682401
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,sod,100.0,completed,0.007226191066917976,0.01742027593983084
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,sod,200.0,completed,0.00397596480523752,0.008692397495023046
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,sod,400.0,completed,0.0020004257283769093,0.004122060407063731
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,sod,20.0,completed,0.030718504549596508,0.07078359074978921
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,sod,50.0,completed,0.013632300201486317,0.03185264315363994
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,sod,100.0,completed,0.007227620670109709,0.017424987544146616
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,sod,200.0,completed,0.003976899000865112,0.008695942837757915
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,sod,400.0,completed,0.0020008571158587193,0.004124292389074581
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,sod,20.0,completed,0.030776168253242725,0.0708527069344339
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,sod,50.0,completed,0.0136440589365785,0.0319577885426652
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,sod,100.0,completed,0.007234419767062848,0.017485722061543776
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,sod,200.0,completed,0.00398392253361437,0.008740500478418047
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,sod,400.0,completed,0.002003303831437718,0.004149703316352533
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,sod,20.0,completed,0.030935073530881887,0.07198924618315952
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,sod,50.0,completed,0.013764941878164301,0.032814885450067485
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,sod,100.0,completed,0.00724741494995215,0.01797124155201711
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,sod,200.0,completed,0.0040231152987026475,0.009085943107523047
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,sod,400.0,completed,0.0020584818368358355,0.004471848514879015
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,sod,20.0,completed,0.030024150666964622,0.0683622653437366
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,sod,50.0,completed,0.013264076851616395,0.02990047616813335
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,sod,100.0,completed,0.007037067760178797,0.016325443826731453
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,sod,200.0,completed,0.003880447281915137,0.008101830150469341
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,sod,400.0,completed,0.0020238578347252455,0.003989998483202023
+wavespeed mean,weno5 sign,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,stationary-contact,20.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,stationary-contact,50.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,stationary-contact,100.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,stationary-contact,200.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,stationary-contact,400.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,stationary-contact,20.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,stationary-contact,50.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,stationary-contact,100.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,stationary-contact,200.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,stationary-contact,400.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,stationary-contact,20.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,stationary-contact,50.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,stationary-contact,100.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,stationary-contact,200.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,stationary-contact,400.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,stationary-contact,20.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,stationary-contact,50.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,stationary-contact,100.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,stationary-contact,200.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,stationary-contact,400.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,stationary-contact,20.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,stationary-contact,50.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,stationary-contact,100.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,stationary-contact,200.0,missing,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,stationary-contact,400.0,missing,nan,nan
+wavespeed mean,weno5 sign,toro-1,20.0,completed,0.05261844863669717,0.10620098074751681
+wavespeed mean,weno5 sign,toro-1,50.0,completed,0.04084700970074363,0.0750450523265639
+wavespeed mean,weno5 sign,toro-1,100.0,completed,0.02917335450245125,0.046915690875169266
+wavespeed mean,weno5 sign,toro-1,200.0,completed,0.01918764914273535,0.029089382172401364
+wavespeed mean,weno5 sign,toro-1,400.0,completed,0.012984299814295707,0.020272716479123334
+wavespeed mean,weno5 tanh 0.01,toro-1,20.0,completed,0.052486330652207536,0.1064033813027348
+wavespeed mean,weno5 tanh 0.01,toro-1,50.0,completed,0.040764650585325114,0.07474307527919943
+wavespeed mean,weno5 tanh 0.01,toro-1,100.0,completed,0.02915761517076244,0.046788579652464336
+wavespeed mean,weno5 tanh 0.01,toro-1,200.0,completed,0.01919704807131146,0.029119381435447428
+wavespeed mean,weno5 tanh 0.01,toro-1,400.0,completed,0.013004027978504914,0.020331293286255502
+wavespeed mean,weno5 tanh 0.03,toro-1,20.0,completed,0.05248671898643609,0.10640384831455836
+wavespeed mean,weno5 tanh 0.03,toro-1,50.0,completed,0.040764930839956526,0.0747433001946903
+wavespeed mean,weno5 tanh 0.03,toro-1,100.0,completed,0.029157722102063403,0.046788872781732896
+wavespeed mean,weno5 tanh 0.03,toro-1,200.0,completed,0.019197066339572983,0.029119376819700185
+wavespeed mean,weno5 tanh 0.03,toro-1,400.0,completed,0.013003932664524534,0.020330867486344762
+wavespeed mean,weno5 tanh 0.1,toro-1,20.0,completed,0.05248383232100876,0.10623587730524811
+wavespeed mean,weno5 tanh 0.1,toro-1,50.0,completed,0.04077268422205913,0.07476355848161169
+wavespeed mean,weno5 tanh 0.1,toro-1,100.0,completed,0.029156637591480346,0.046800355081823154
+wavespeed mean,weno5 tanh 0.1,toro-1,200.0,completed,0.019192178959058833,0.029105203315349274
+wavespeed mean,weno5 tanh 0.1,toro-1,400.0,completed,0.012997478979562594,0.020311330968184535
+wavespeed mean,weno5 tanh 0.3,toro-1,20.0,completed,0.0524744435705204,0.10607692654539395
+wavespeed mean,weno5 tanh 0.3,toro-1,50.0,completed,0.04077686030922314,0.07479499198111667
+wavespeed mean,weno5 tanh 0.3,toro-1,100.0,completed,0.02915351325691797,0.04680367034275088
+wavespeed mean,weno5 tanh 0.3,toro-1,200.0,completed,0.019184472356833054,0.02907455604178131
+wavespeed mean,weno5 tanh 0.3,toro-1,400.0,completed,0.012986606210547343,0.020274024846788773
+wavespeed mean,weno5 tanh 1,toro-1,20.0,completed,0.052499157597642454,0.10782075097311838
+wavespeed mean,weno5 tanh 1,toro-1,50.0,completed,0.04069380091289992,0.07455142194818508
+wavespeed mean,weno5 tanh 1,toro-1,100.0,completed,0.029168818419771248,0.04670953297246667
+wavespeed mean,weno5 tanh 1,toro-1,200.0,completed,0.019243233033137852,0.02927549760076209
+wavespeed mean,weno5 tanh 1,toro-1,400.0,completed,0.013066245552250512,0.020600152607066158
+wavespeed mean van-leer channel,weno5 sign,toro-1,20.0,completed,0.03768859694688906,0.07762160064137386
+wavespeed mean van-leer channel,weno5 sign,toro-1,50.0,completed,0.021539850086203228,0.037547245978166846
+wavespeed mean van-leer channel,weno5 sign,toro-1,100.0,completed,0.011520089140888937,0.020555676112132156
+wavespeed mean van-leer channel,weno5 sign,toro-1,200.0,completed,0.006111730846076071,0.010500610744250363
+wavespeed mean van-leer channel,weno5 sign,toro-1,400.0,completed,0.003666498326223275,0.00589141577733306
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-1,20.0,completed,0.037625017937393514,0.07742932897691629
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-1,50.0,completed,0.021556419095020724,0.037207770779423395
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-1,100.0,completed,0.011486141833201883,0.020184669148933597
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-1,200.0,completed,0.006101125376240001,0.010347906532316908
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-1,400.0,completed,0.003674284444513019,0.005867394589123896
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-1,20.0,completed,0.03762496669109453,0.07742924033022806
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-1,50.0,completed,0.02155655918550817,0.03720725403107999
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-1,100.0,completed,0.011486360238736964,0.02018572398892471
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-1,200.0,completed,0.0061012681488568435,0.010348633594967287
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-1,400.0,completed,0.003674121294531663,0.0058670608167747836
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-1,20.0,completed,0.03760569559755115,0.07751372750642066
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-1,50.0,completed,0.02154809188872328,0.03729481732905267
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-1,100.0,completed,0.011497863008739733,0.020313571353609478
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-1,200.0,completed,0.006103977486560813,0.01040145728460309
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-1,400.0,completed,0.0036680883009123427,0.005863206513690973
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-1,20.0,completed,0.03756574594944421,0.07766848560370672
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-1,50.0,completed,0.02155186619894979,0.03760991983000388
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-1,100.0,completed,0.011540450979377838,0.020531683797363327
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-1,200.0,completed,0.006113757297997213,0.01049563556518377
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-1,400.0,completed,0.0036248496137829796,0.00577179441936164
+wavespeed mean van-leer channel,weno5 tanh 1,toro-1,20.0,completed,0.03788828624282036,0.07844653843186243
+wavespeed mean van-leer channel,weno5 tanh 1,toro-1,50.0,completed,0.021705243219373865,0.03653185173909246
+wavespeed mean van-leer channel,weno5 tanh 1,toro-1,100.0,completed,0.011443377446014306,0.01902528715638497
+wavespeed mean van-leer channel,weno5 tanh 1,toro-1,200.0,completed,0.006102829750831225,0.009980031849720551
+wavespeed mean van-leer channel,weno5 tanh 1,toro-1,400.0,completed,0.003749018444602427,0.005975633300812984
+wavespeed mean jameson pressure,weno5 sign,toro-1,20.0,completed,0.034416595559840724,0.06456520099624041
+wavespeed mean jameson pressure,weno5 sign,toro-1,50.0,completed,0.015837641216726758,0.03511233638355407
+wavespeed mean jameson pressure,weno5 sign,toro-1,100.0,completed,0.008657317871498598,0.019144055280976766
+wavespeed mean jameson pressure,weno5 sign,toro-1,200.0,completed,0.004447496880109226,0.010321534001409881
+wavespeed mean jameson pressure,weno5 sign,toro-1,400.0,completed,0.00248554550089519,0.0058474267957591705
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-1,20.0,completed,0.03446938171133998,0.06289080074935992
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-1,50.0,completed,0.01578630453153711,0.03405140140298001
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-1,100.0,completed,0.008573265417280214,0.01860272755547544
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-1,200.0,completed,0.004397288262191539,0.010031887027836493
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-1,400.0,completed,0.002466790379494704,0.005706066375067915
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-1,20.0,completed,0.03447043091373613,0.06289162488936094
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-1,50.0,completed,0.015786881946607025,0.03405287969610194
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-1,100.0,completed,0.008574040489508022,0.018605969018192902
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-1,200.0,completed,0.004398183790896381,0.010036027370574454
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-1,400.0,completed,0.002467701680347989,0.005711826870680678
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-1,20.0,completed,0.03445796536893561,0.06291095317350581
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-1,50.0,completed,0.01577617053959434,0.034324312092169365
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-1,100.0,completed,0.008593153487787683,0.01877047255973233
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-1,200.0,completed,0.004413938349944604,0.010150036651233176
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-1,400.0,completed,0.0024795448058561255,0.005808986747957633
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-1,20.0,completed,0.03440071566240232,0.06354090366270602
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-1,50.0,completed,0.015812294969599537,0.03489906541286131
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-1,100.0,completed,0.008674679245207734,0.01933672327401692
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-1,200.0,completed,0.004508896686794047,0.010721759624288913
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-1,400.0,completed,0.002569159012801262,0.006384898328357171
+wavespeed mean jameson pressure,weno5 tanh 1,toro-1,20.0,completed,0.0347079090506921,0.062699427920689
+wavespeed mean jameson pressure,weno5 tanh 1,toro-1,50.0,completed,0.015908317659125055,0.03260842833140551
+wavespeed mean jameson pressure,weno5 tanh 1,toro-1,100.0,completed,0.008414276228960177,0.01729309325120268
+wavespeed mean jameson pressure,weno5 tanh 1,toro-1,200.0,completed,0.004310208403293735,0.009240229887736337
+wavespeed mean jameson pressure,weno5 tanh 1,toro-1,400.0,completed,0.0024053789336751837,0.005132760939206233
+entropy-viscosity energy,weno5 sign,toro-1,20.0,completed,0.03626130684914629,0.07730304827269745
+entropy-viscosity energy,weno5 sign,toro-1,50.0,completed,0.016677010504506234,0.04073016270780486
+entropy-viscosity energy,weno5 sign,toro-1,100.0,completed,0.00902860789287647,0.021569402279958766
+entropy-viscosity energy,weno5 sign,toro-1,200.0,completed,0.0046253757404596885,0.01133188872763909
+entropy-viscosity energy,weno5 sign,toro-1,400.0,completed,0.00257168908796245,0.006166155686240472
+entropy-viscosity energy,weno5 tanh 0.01,toro-1,20.0,completed,0.03483277170396027,0.0706709807903615
+entropy-viscosity energy,weno5 tanh 0.01,toro-1,50.0,completed,0.015997894307756166,0.03723071375897272
+entropy-viscosity energy,weno5 tanh 0.01,toro-1,100.0,completed,0.008712629528542399,0.019806340222950972
+entropy-viscosity energy,weno5 tanh 0.01,toro-1,200.0,completed,0.004463741528404039,0.010447425297636098
+entropy-viscosity energy,weno5 tanh 0.01,toro-1,400.0,completed,0.00249131102880444,0.005725999676113574
+entropy-viscosity energy,weno5 tanh 0.03,toro-1,20.0,completed,0.03483454346418699,0.07066902109887802
+entropy-viscosity energy,weno5 tanh 0.03,toro-1,50.0,completed,0.015999080995106812,0.03723246510456998
+entropy-viscosity energy,weno5 tanh 0.03,toro-1,100.0,completed,0.008713584486974051,0.019810890009419223
+entropy-viscosity energy,weno5 tanh 0.03,toro-1,200.0,completed,0.004464745578643113,0.010452974927169296
+entropy-viscosity energy,weno5 tanh 0.03,toro-1,400.0,completed,0.0024924120692583103,0.005732849604477707
+entropy-viscosity energy,weno5 tanh 0.1,toro-1,20.0,completed,0.0348761755852477,0.07078108878357768
+entropy-viscosity energy,weno5 tanh 0.1,toro-1,50.0,completed,0.01602442358248945,0.03732807183774864
+entropy-viscosity energy,weno5 tanh 0.1,toro-1,100.0,completed,0.008730103262234543,0.019913629197749153
+entropy-viscosity energy,weno5 tanh 0.1,toro-1,200.0,completed,0.004483217242717954,0.010560985511055814
+entropy-viscosity energy,weno5 tanh 0.1,toro-1,400.0,completed,0.0025096939923859446,0.005842007576375153
+entropy-viscosity energy,weno5 tanh 0.3,toro-1,20.0,completed,0.03508501918681638,0.07295316372743232
+entropy-viscosity energy,weno5 tanh 0.3,toro-1,50.0,completed,0.016194739127350727,0.038698483205475864
+entropy-viscosity energy,weno5 tanh 0.3,toro-1,100.0,completed,0.008885158904277357,0.02104702331157698
+entropy-viscosity energy,weno5 tanh 0.3,toro-1,200.0,completed,0.004648497447058246,0.011567163257009455
+entropy-viscosity energy,weno5 tanh 0.3,toro-1,400.0,completed,0.0026486002126600195,0.006761756886498307
+entropy-viscosity energy,weno5 tanh 1,toro-1,20.0,completed,0.034357032527899865,0.06783638101409946
+entropy-viscosity energy,weno5 tanh 1,toro-1,50.0,completed,0.015706175733331176,0.03540481950410206
+entropy-viscosity energy,weno5 tanh 1,toro-1,100.0,completed,0.008425381591547088,0.017985693273620353
+entropy-viscosity energy,weno5 tanh 1,toro-1,200.0,completed,0.004195902692984212,0.008812302748083273
+entropy-viscosity energy,weno5 tanh 1,toro-1,400.0,completed,0.002298138410118046,0.00438535898142796
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-1,20.0,completed,0.03137733199839723,0.07218800048013045
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-1,50.0,completed,0.014799192922993308,0.03902707455330213
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-1,100.0,completed,0.008125290394983649,0.020242709735681305
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-1,200.0,completed,0.00405781051824402,0.009976096259206143
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-1,400.0,completed,0.0021432803454603574,0.00473672600364252
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-1,20.0,completed,0.029582624118882943,0.06177032832962082
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-1,50.0,completed,0.013922022439600149,0.033377500710222927
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-1,100.0,completed,0.007626084957796392,0.017186235346050197
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-1,200.0,completed,0.0037957857753408175,0.008448046437626896
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-1,400.0,completed,0.0020292621661037254,0.004077352762040241
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-1,20.0,completed,0.02958573152190522,0.061776379559678976
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-1,50.0,completed,0.013924356610039297,0.03338322889604104
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-1,100.0,completed,0.0076281766630459415,0.017191208877510078
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-1,200.0,completed,0.003797002143354947,0.008452788981260806
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-1,400.0,completed,0.0020295705212652,0.004079606106956771
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-1,20.0,completed,0.029645896440123064,0.06190434427418823
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-1,50.0,completed,0.013949475748412182,0.03348270252985474
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-1,100.0,completed,0.007643594222335807,0.01728520877016333
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-1,200.0,completed,0.003808876941768291,0.00852284270950369
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-1,400.0,completed,0.002029881509435863,0.004103412781414978
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-1,20.0,completed,0.029758089488561144,0.06335021802030492
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-1,50.0,completed,0.014016741509471227,0.03442477746837709
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-1,100.0,completed,0.0077238697105880836,0.018045389595345303
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-1,200.0,completed,0.0038886595029762614,0.009082179805192436
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-1,400.0,completed,0.002081386528183617,0.004443241505547039
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-1,20.0,completed,0.02874570388496722,0.05895645485983108
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-1,50.0,completed,0.013515000128977085,0.03133080508648375
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-1,100.0,completed,0.007306783440296946,0.015475334667801174
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-1,200.0,completed,0.0036212835451098426,0.007403553574444967
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-1,400.0,completed,0.0020954661301006627,0.004018573650081021
+wavespeed mean,weno5 sign,toro-2,20.0,completed,0.14824666024550676,0.21218856315629103
+wavespeed mean,weno5 sign,toro-2,50.0,completed,0.08442922112229077,0.1620619011646203
+wavespeed mean,weno5 sign,toro-2,100.0,completed,0.0506841876501837,0.11434839483492773
+wavespeed mean,weno5 sign,toro-2,200.0,completed,0.02970668806759274,0.0747851549170906
+wavespeed mean,weno5 sign,toro-2,400.0,completed,0.0176201783455704,0.04803469537046807
+wavespeed mean,weno5 tanh 0.01,toro-2,20.0,completed,0.14861919514481836,0.2121054206437619
+wavespeed mean,weno5 tanh 0.01,toro-2,50.0,completed,0.0847069456231888,0.1624789998444691
+wavespeed mean,weno5 tanh 0.01,toro-2,100.0,completed,0.05084318188819134,0.11474940946250073
+wavespeed mean,weno5 tanh 0.01,toro-2,200.0,completed,0.02981611233909244,0.07512813920695614
+wavespeed mean,weno5 tanh 0.01,toro-2,400.0,completed,0.017685210172268415,0.0481972476130617
+wavespeed mean,weno5 tanh 0.03,toro-2,20.0,completed,0.14861919514481836,0.21210542064380558
+wavespeed mean,weno5 tanh 0.03,toro-2,50.0,completed,0.08470694562319217,0.16247900367915213
+wavespeed mean,weno5 tanh 0.03,toro-2,100.0,completed,0.05084318188822158,0.11474941678823683
+wavespeed mean,weno5 tanh 0.03,toro-2,200.0,completed,0.02981611233915069,0.07512813851029322
+wavespeed mean,weno5 tanh 0.03,toro-2,400.0,completed,0.01768521017230727,0.04819724743863301
+wavespeed mean,weno5 tanh 0.1,toro-2,20.0,completed,0.148619195368198,0.21210557965904622
+wavespeed mean,weno5 tanh 0.1,toro-2,50.0,completed,0.0847069464020528,0.16247946072785568
+wavespeed mean,weno5 tanh 0.1,toro-2,100.0,completed,0.050843182558539715,0.11474937391041508
+wavespeed mean,weno5 tanh 0.1,toro-2,200.0,completed,0.029816112766346475,0.07512811534655942
+wavespeed mean,weno5 tanh 0.1,toro-2,400.0,completed,0.017685210378538953,0.04819723704626606
+wavespeed mean,weno5 tanh 0.3,toro-2,20.0,completed,0.14861927466130076,0.21212011045146628
+wavespeed mean,weno5 tanh 0.3,toro-2,50.0,completed,0.084706802078108,0.16248229514554363
+wavespeed mean,weno5 tanh 0.3,toro-2,100.0,completed,0.05084304068038433,0.11474908481899079
+wavespeed mean,weno5 tanh 0.3,toro-2,200.0,completed,0.029816006009833772,0.07512749453987272
+wavespeed mean,weno5 tanh 0.3,toro-2,400.0,completed,0.01768515112915523,0.04819681430422009
+wavespeed mean,weno5 tanh 1,toro-2,20.0,completed,0.1485587646597459,0.2121667408314724
+wavespeed mean,weno5 tanh 1,toro-2,50.0,completed,0.08462891958121747,0.16239369861531416
+wavespeed mean,weno5 tanh 1,toro-2,100.0,completed,0.05077483750550437,0.11462948682516651
+wavespeed mean,weno5 tanh 1,toro-2,200.0,completed,0.029768720565637462,0.07502487465988367
+wavespeed mean,weno5 tanh 1,toro-2,400.0,completed,0.017660235858778798,0.04813712927954996
+wavespeed mean van-leer channel,weno5 sign,toro-2,20.0,completed,0.08520948982898849,0.17873644954905224
+wavespeed mean van-leer channel,weno5 sign,toro-2,50.0,completed,0.03145533381230487,0.09957283461208012
+wavespeed mean van-leer channel,weno5 sign,toro-2,100.0,completed,0.017197239774406275,0.058142880984821475
+wavespeed mean van-leer channel,weno5 sign,toro-2,200.0,completed,0.009928631714668321,0.03718626107308562
+wavespeed mean van-leer channel,weno5 sign,toro-2,400.0,completed,0.005137630888965732,0.026988476780481663
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-2,20.0,completed,0.08353220898687759,0.17979492269627836
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-2,50.0,completed,0.03108838951561942,0.09910267563173264
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-2,100.0,completed,0.017167497032303757,0.057153608379999735
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-2,200.0,completed,0.009941859168275155,0.03654747129588817
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-2,400.0,completed,0.005145527099780328,0.026664310922603393
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-2,20.0,completed,0.0835322089877572,0.1797949228437129
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-2,50.0,completed,0.03108838951562201,0.09910265247268099
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-2,100.0,completed,0.017167497072937587,0.05715358526630978
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-2,200.0,completed,0.009941858743445055,0.03654746839803529
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-2,400.0,completed,0.005145527113494332,0.026664309980143547
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-2,20.0,completed,0.08353220986114075,0.1797945050749656
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-2,50.0,completed,0.031088389642106393,0.09910201992941432
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-2,100.0,completed,0.017167490432861008,0.05715377238180993
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-2,200.0,completed,0.009941864264282627,0.0365474474630577
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-2,400.0,completed,0.005145527428278659,0.026664295428390678
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-2,20.0,completed,0.08353007118842382,0.1797785267786434
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-2,50.0,completed,0.031088187121977365,0.09910661763315827
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-2,100.0,completed,0.017166827452514216,0.0571534555672943
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-2,200.0,completed,0.009941521151535475,0.036548534557953816
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-2,400.0,completed,0.00514551632240398,0.02666434138325938
+wavespeed mean van-leer channel,weno5 tanh 1,toro-2,20.0,completed,0.08347151318513656,0.18026298494182158
+wavespeed mean van-leer channel,weno5 tanh 1,toro-2,50.0,completed,0.030948747099955376,0.09910611324481942
+wavespeed mean van-leer channel,weno5 tanh 1,toro-2,100.0,completed,0.017129606524942085,0.056950018505217706
+wavespeed mean van-leer channel,weno5 tanh 1,toro-2,200.0,completed,0.009938152090937045,0.03634324825243192
+wavespeed mean van-leer channel,weno5 tanh 1,toro-2,400.0,completed,0.0051512670130450505,0.026558089538455676
+wavespeed mean jameson pressure,weno5 sign,toro-2,20.0,completed,0.052686829276299856,0.171733054038807
+wavespeed mean jameson pressure,weno5 sign,toro-2,50.0,completed,0.02022738811175772,0.07433132941219103
+wavespeed mean jameson pressure,weno5 sign,toro-2,100.0,completed,0.011021614777330635,0.03873203506978852
+wavespeed mean jameson pressure,weno5 sign,toro-2,200.0,completed,0.0065833070492648995,0.026114823615468942
+wavespeed mean jameson pressure,weno5 sign,toro-2,400.0,completed,0.0038639930261826507,0.020042499618895773
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-2,20.0,completed,0.050829347449504736,0.16919290133283976
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-2,50.0,completed,0.019408818247898647,0.07343225851633606
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-2,100.0,completed,0.010628392970925972,0.038502053780237105
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-2,200.0,completed,0.006394439217575311,0.02566662729951265
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-2,400.0,completed,0.00373057812867284,0.019961748298872733
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-2,20.0,completed,0.05082934718835,0.16919290189129532
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-2,50.0,completed,0.01940881824842818,0.07343229336737327
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-2,100.0,completed,0.010628392975835548,0.03850202603717046
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-2,200.0,completed,0.00639443842901515,0.025666647105750263
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-2,400.0,completed,0.003730584484939522,0.019961709910993428
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-2,20.0,completed,0.050829347009624014,0.16919336656164985
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-2,50.0,completed,0.019408818197152483,0.07343238856111217
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-2,100.0,completed,0.010628390237794301,0.038502093585732346
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-2,200.0,completed,0.006394432128133889,0.02566667335114326
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-2,400.0,completed,0.003730582971032225,0.019961714019435153
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-2,20.0,completed,0.05083040862002945,0.1692247226831474
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-2,50.0,completed,0.019409138207593105,0.07342039275215084
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-2,100.0,completed,0.010627209857929313,0.038505525415530734
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-2,200.0,completed,0.006395004012960784,0.02566609965295161
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-2,400.0,completed,0.0037313244831669143,0.019960789230021047
+wavespeed mean jameson pressure,weno5 tanh 1,toro-2,20.0,completed,0.050914898141784376,0.1706411519139095
+wavespeed mean jameson pressure,weno5 tanh 1,toro-2,50.0,completed,0.019391231551322663,0.07391892047569702
+wavespeed mean jameson pressure,weno5 tanh 1,toro-2,100.0,completed,0.010612006510727927,0.03835444334107942
+wavespeed mean jameson pressure,weno5 tanh 1,toro-2,200.0,completed,0.00640439375467595,0.025360231454192583
+wavespeed mean jameson pressure,weno5 tanh 1,toro-2,400.0,completed,0.0037430929351389367,0.01977575876631903
+entropy-viscosity energy,weno5 sign,toro-2,20.0,completed,0.08922983002549259,0.1632271690313485
+entropy-viscosity energy,weno5 sign,toro-2,50.0,completed,0.025704507643478012,0.10349406922221535
+entropy-viscosity energy,weno5 sign,toro-2,100.0,completed,0.012731608269337355,0.06510138587275696
+entropy-viscosity energy,weno5 sign,toro-2,200.0,completed,0.0069946538186649206,0.041437118296502144
+entropy-viscosity energy,weno5 sign,toro-2,400.0,completed,0.003738224009486493,0.028996006144369608
+entropy-viscosity energy,weno5 tanh 0.01,toro-2,20.0,completed,0.08399039745385767,0.1592831841370749
+entropy-viscosity energy,weno5 tanh 0.01,toro-2,50.0,completed,0.02460761833804726,0.09577591047587738
+entropy-viscosity energy,weno5 tanh 0.01,toro-2,100.0,completed,0.012528142909694423,0.06060602852605624
+entropy-viscosity energy,weno5 tanh 0.01,toro-2,200.0,completed,0.0068225237426106835,0.03923072588191478
+entropy-viscosity energy,weno5 tanh 0.01,toro-2,400.0,completed,0.003596373347677424,0.027558693672028615
+entropy-viscosity energy,weno5 tanh 0.03,toro-2,20.0,completed,0.08399039745388528,0.15928318413864
+entropy-viscosity energy,weno5 tanh 0.03,toro-2,50.0,completed,0.024607618338048167,0.09577591215579608
+entropy-viscosity energy,weno5 tanh 0.03,toro-2,100.0,completed,0.012528142910848371,0.06060602826577993
+entropy-viscosity energy,weno5 tanh 0.03,toro-2,200.0,completed,0.006822523747334242,0.03923072638212026
+entropy-viscosity energy,weno5 tanh 0.03,toro-2,400.0,completed,0.0035963733468722782,0.02755869402426221
+entropy-viscosity energy,weno5 tanh 0.1,toro-2,20.0,completed,0.08399040392041116,0.1592838350585379
+entropy-viscosity energy,weno5 tanh 0.1,toro-2,50.0,completed,0.02460761920176107,0.09577573044869296
+entropy-viscosity energy,weno5 tanh 0.1,toro-2,100.0,completed,0.012528144444609307,0.0606061426730352
+entropy-viscosity energy,weno5 tanh 0.1,toro-2,200.0,completed,0.006822520185172148,0.039230722498734674
+entropy-viscosity energy,weno5 tanh 0.1,toro-2,400.0,completed,0.0035963722061803814,0.027558692927733615
+entropy-viscosity energy,weno5 tanh 0.3,toro-2,20.0,completed,0.0840083871497641,0.15930265366633747
+entropy-viscosity energy,weno5 tanh 0.3,toro-2,50.0,completed,0.024608353953175403,0.09577243273785749
+entropy-viscosity energy,weno5 tanh 0.3,toro-2,100.0,completed,0.01252665250540168,0.060613347940911486
+entropy-viscosity energy,weno5 tanh 0.3,toro-2,200.0,completed,0.006823809583460901,0.03923221449298059
+entropy-viscosity energy,weno5 tanh 0.3,toro-2,400.0,completed,0.003597333007609101,0.02755961384563308
+entropy-viscosity energy,weno5 tanh 1,toro-2,20.0,completed,0.08476541968363367,0.16011476739662273
+entropy-viscosity energy,weno5 tanh 1,toro-2,50.0,completed,0.02443817907335528,0.09589488771294066
+entropy-viscosity energy,weno5 tanh 1,toro-2,100.0,completed,0.012472225414665644,0.06047542571786473
+entropy-viscosity energy,weno5 tanh 1,toro-2,200.0,completed,0.0068059639289658694,0.03904194954594989
+entropy-viscosity energy,weno5 tanh 1,toro-2,400.0,completed,0.0035926977329218987,0.027508531102205334
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-2,20.0,completed,0.03385303674717448,0.14989637729829433
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-2,50.0,completed,0.020302094998670688,0.05982954518605853
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-2,100.0,completed,0.010869108768348826,0.02967245280418229
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-2,200.0,completed,0.005673543444296522,0.021347809887417336
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-2,400.0,completed,0.002977333296452555,0.011950930618078144
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-2,20.0,completed,0.033100466803679174,0.13431142869577645
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-2,50.0,completed,0.0213785278880396,0.03977816142758781
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-2,100.0,completed,0.011343348297627374,0.0262717011024491
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-2,200.0,completed,0.0058948109833346345,0.024451010748765233
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-2,400.0,completed,0.003029291529194783,0.01265808571920875
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-2,20.0,completed,0.03310046608221781,0.1343114289329547
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-2,50.0,completed,0.02137852788808099,0.03977830995839798
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-2,100.0,completed,0.011343576948038876,0.026167871427391767
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-2,200.0,completed,0.005894810983788515,0.0244487066505404
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-2,400.0,completed,0.00303151845106874,0.012654373337079115
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-2,20.0,completed,0.0331004558079616,0.13431837993588558
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-2,50.0,completed,0.021378528388028426,0.039788541198897395
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-2,100.0,completed,0.011343577497210206,0.026171054831629643
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-2,200.0,completed,0.005894811251488796,0.02442450879482456
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-2,400.0,completed,0.00303029672602936,0.012596348455913895
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-2,20.0,completed,0.03310150143156252,0.13402404164319623
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-2,50.0,completed,0.021379351012469527,0.03962420166633808
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-2,100.0,completed,0.011344451382207259,0.026283064092179065
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-2,200.0,completed,0.0058955301849174125,0.024489064057538566
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-2,400.0,completed,0.0030301333513388234,0.012625630690019225
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-2,20.0,completed,0.032297075428082106,0.14281671642680493
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-2,50.0,completed,0.02154831947179478,0.04142111598366447
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-2,100.0,completed,0.011496543294316977,0.026678584255816554
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-2,200.0,completed,0.006001071058371658,0.02537316359122422
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-2,400.0,completed,0.003093734930027083,0.01343670906963396
+wavespeed mean,weno5 sign,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.01,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.03,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 0.3,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 tanh 1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 sign,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean van-leer channel,weno5 tanh 1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean,weno5 sign,toro-5,20.0,completed,2.9631591578573024,2.4720489330428546
+wavespeed mean,weno5 sign,toro-5,50.0,completed,3.286731191095853,2.0215691147789996
+wavespeed mean,weno5 sign,toro-5,100.0,completed,2.9630623571070616,1.5414103817347151
+wavespeed mean,weno5 sign,toro-5,200.0,completed,2.402287851164048,1.125457327687629
+wavespeed mean,weno5 sign,toro-5,400.0,completed,1.8874716560547244,0.8546765365962867
+wavespeed mean,weno5 tanh 0.01,toro-5,20.0,completed,2.9639879001534206,2.4691091497468896
+wavespeed mean,weno5 tanh 0.01,toro-5,50.0,completed,3.2829012143481275,2.0204093385625472
+wavespeed mean,weno5 tanh 0.01,toro-5,100.0,completed,2.9679557551423468,1.544648552953157
+wavespeed mean,weno5 tanh 0.01,toro-5,200.0,completed,2.403398719706098,1.1262714680203012
+wavespeed mean,weno5 tanh 0.01,toro-5,400.0,completed,1.887875018250682,0.8544815526985657
+wavespeed mean,weno5 tanh 0.03,toro-5,20.0,completed,2.989725397016201,2.4602090142362005
+wavespeed mean,weno5 tanh 0.03,toro-5,50.0,completed,3.2967153826883373,2.027776887187588
+wavespeed mean,weno5 tanh 0.03,toro-5,100.0,completed,2.9647596292194818,1.5426539663115397
+wavespeed mean,weno5 tanh 0.03,toro-5,200.0,completed,2.403893452106399,1.126565690233048
+wavespeed mean,weno5 tanh 0.03,toro-5,400.0,completed,1.8880721316088187,0.8551617621389062
+wavespeed mean,weno5 tanh 0.1,toro-5,20.0,completed,2.978627552894896,2.4679233612562923
+wavespeed mean,weno5 tanh 0.1,toro-5,50.0,completed,3.2882418390543675,2.020358351650504
+wavespeed mean,weno5 tanh 0.1,toro-5,100.0,completed,2.964994519268354,1.5416973474029034
+wavespeed mean,weno5 tanh 0.1,toro-5,200.0,completed,2.399421892398195,1.122015605422219
+wavespeed mean,weno5 tanh 0.1,toro-5,400.0,completed,1.8881929484187614,0.8550603296335787
+wavespeed mean,weno5 tanh 0.3,toro-5,20.0,completed,2.9682153961842266,2.466712960863112
+wavespeed mean,weno5 tanh 0.3,toro-5,50.0,completed,3.281280133344027,2.0153876717317294
+wavespeed mean,weno5 tanh 0.3,toro-5,100.0,completed,2.9674547906555513,1.5417597676313093
+wavespeed mean,weno5 tanh 0.3,toro-5,200.0,completed,2.402525715759984,1.1244990611930494
+wavespeed mean,weno5 tanh 0.3,toro-5,400.0,completed,1.889261267453702,0.855805834713209
+wavespeed mean,weno5 tanh 1,toro-5,20.0,completed,2.9652823110312028,2.4587158247989267
+wavespeed mean,weno5 tanh 1,toro-5,50.0,completed,3.2866785759970947,2.019742750787414
+wavespeed mean,weno5 tanh 1,toro-5,100.0,completed,2.969580624684358,1.5482983381403983
+wavespeed mean,weno5 tanh 1,toro-5,200.0,completed,2.4088353397807016,1.1306542749414663
+wavespeed mean,weno5 tanh 1,toro-5,400.0,completed,1.89460687760252,0.8611479239757391
+wavespeed mean van-leer channel,weno5 sign,toro-5,20.0,completed,3.9275932159524656,4.155071827596288
+wavespeed mean van-leer channel,weno5 sign,toro-5,50.0,completed,3.5892930916772494,2.668239524998833
+wavespeed mean van-leer channel,weno5 sign,toro-5,100.0,completed,3.139210982891702,2.248359484875188
+wavespeed mean van-leer channel,weno5 sign,toro-5,200.0,completed,2.6349678435401658,1.8240128449664288
+wavespeed mean van-leer channel,weno5 sign,toro-5,400.0,completed,2.2840791454775347,1.5533766631218735
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-5,20.0,completed,3.929546528374826,4.1604480173659795
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-5,50.0,completed,3.588527637382179,2.667668897523029
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-5,100.0,completed,3.1387728326902686,2.2483677418369346
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-5,200.0,completed,2.6354280670674815,1.824414900896693
+wavespeed mean van-leer channel,weno5 tanh 0.01,toro-5,400.0,completed,2.2840875795782734,1.5533501825290612
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-5,20.0,completed,3.9270021526386487,4.156517615395057
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-5,50.0,completed,3.590190969177982,2.6685834510990816
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-5,100.0,completed,3.1395335648673925,2.2492066393442367
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-5,200.0,completed,2.6353724335791817,1.824711907606583
+wavespeed mean van-leer channel,weno5 tanh 0.03,toro-5,400.0,completed,2.2837661040299215,1.5522390334604756
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-5,20.0,completed,3.927857882456057,4.158931683240387
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-5,50.0,completed,3.5889669044579606,2.667559252630946
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-5,100.0,completed,3.143010730058803,2.250835344687877
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-5,200.0,completed,2.6352665428981368,1.824575891682293
+wavespeed mean van-leer channel,weno5 tanh 0.1,toro-5,400.0,completed,2.2843614907793524,1.5539475665988187
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-5,20.0,completed,3.9224499723925104,4.150192532522984
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-5,50.0,completed,3.585669304667164,2.663509950825079
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-5,100.0,completed,3.140937336797022,2.2489532032097315
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-5,200.0,completed,2.629433575742182,1.8203743932595708
+wavespeed mean van-leer channel,weno5 tanh 0.3,toro-5,400.0,completed,2.287048769769326,1.5542689815161008
+wavespeed mean van-leer channel,weno5 tanh 1,toro-5,20.0,completed,3.9204892181324773,4.142667276413106
+wavespeed mean van-leer channel,weno5 tanh 1,toro-5,50.0,completed,3.5842822023348475,2.664222104255357
+wavespeed mean van-leer channel,weno5 tanh 1,toro-5,100.0,completed,3.1610285078420524,2.2727308436378917
+wavespeed mean van-leer channel,weno5 tanh 1,toro-5,200.0,completed,2.6427267230426,1.8288151546270366
+wavespeed mean van-leer channel,weno5 tanh 1,toro-5,400.0,completed,2.2972335544754356,1.5618117032342644
+wavespeed mean jameson pressure,weno5 sign,toro-5,20.0,completed,3.3193482777706516,2.639402613708471
+wavespeed mean jameson pressure,weno5 sign,toro-5,50.0,completed,3.650084292693497,3.774220648540291
+wavespeed mean jameson pressure,weno5 sign,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 sign,toro-5,200.0,completed,2.2644203914336276,4.570459755408324
+wavespeed mean jameson pressure,weno5 sign,toro-5,400.0,completed,1.831703422340477,2.5015221732982242
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-5,20.0,completed,3.319264459276783,2.639319757840389
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-5,50.0,completed,3.650071328998027,3.774170159964263
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-5,200.0,completed,2.26438127912029,4.570340783941338
+wavespeed mean jameson pressure,weno5 tanh 0.01,toro-5,400.0,completed,1.8315577362507836,2.5013557973168554
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-5,20.0,completed,3.321135802507269,2.642370658329306
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-5,50.0,completed,3.6516666013622165,3.7780843833942033
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-5,200.0,completed,2.264305308160618,4.571184321452335
+wavespeed mean jameson pressure,weno5 tanh 0.03,toro-5,400.0,completed,1.8320061328140875,2.5017340014066773
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-5,20.0,completed,3.318222606083847,2.637869902444311
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-5,50.0,completed,3.65112235438145,3.7764017819334743
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-5,200.0,completed,2.2654112494989134,4.571380646975771
+wavespeed mean jameson pressure,weno5 tanh 0.1,toro-5,400.0,completed,1.8332531406157297,2.5027594260932187
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-5,20.0,completed,3.3155101229482304,2.6325864048764336
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-5,50.0,completed,3.6436351038952512,3.7487554613249006
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-5,200.0,completed,2.262006259248348,4.568606580492179
+wavespeed mean jameson pressure,weno5 tanh 0.3,toro-5,400.0,completed,1.8316234882779767,2.5013451921782597
+wavespeed mean jameson pressure,weno5 tanh 1,toro-5,20.0,completed,3.318210868458446,2.6379576923949104
+wavespeed mean jameson pressure,weno5 tanh 1,toro-5,50.0,completed,3.644900202685124,3.756119595606538
+wavespeed mean jameson pressure,weno5 tanh 1,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+wavespeed mean jameson pressure,weno5 tanh 1,toro-5,200.0,completed,2.263799329626272,4.566992224716918
+wavespeed mean jameson pressure,weno5 tanh 1,toro-5,400.0,completed,1.8353426821512604,2.505056050669761
+entropy-viscosity energy,weno5 sign,toro-5,20.0,completed,3.501999536009459,2.913089327943145
+entropy-viscosity energy,weno5 sign,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 sign,toro-5,200.0,completed,2.306040070133847,4.010669774000199
+entropy-viscosity energy,weno5 sign,toro-5,400.0,completed,1.9332427094106666,2.3610799707635683
+entropy-viscosity energy,weno5 tanh 0.01,toro-5,20.0,completed,3.501887316721668,2.913079378295376
+entropy-viscosity energy,weno5 tanh 0.01,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.01,toro-5,200.0,completed,2.3047005373041403,4.004298643424212
+entropy-viscosity energy,weno5 tanh 0.01,toro-5,400.0,completed,1.9330906464933792,2.3604790285425534
+entropy-viscosity energy,weno5 tanh 0.03,toro-5,20.0,completed,3.4991675520210705,2.9084854059456147
+entropy-viscosity energy,weno5 tanh 0.03,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.03,toro-5,200.0,completed,2.3051461887355282,3.9994976374808338
+entropy-viscosity energy,weno5 tanh 0.03,toro-5,400.0,completed,1.9330560441195948,2.3596500363640844
+entropy-viscosity energy,weno5 tanh 0.1,toro-5,20.0,completed,3.502282487421816,2.8950198114792256
+entropy-viscosity energy,weno5 tanh 0.1,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.1,toro-5,200.0,completed,2.3063837655679866,4.008617200608195
+entropy-viscosity energy,weno5 tanh 0.1,toro-5,400.0,completed,1.933556550375353,2.3610908546321934
+entropy-viscosity energy,weno5 tanh 0.3,toro-5,20.0,completed,3.514896760838775,2.918773295729111
+entropy-viscosity energy,weno5 tanh 0.3,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 0.3,toro-5,200.0,completed,2.307419143090822,4.013336223647027
+entropy-viscosity energy,weno5 tanh 0.3,toro-5,400.0,completed,1.933853724708508,2.361891176140313
+entropy-viscosity energy,weno5 tanh 1,toro-5,20.0,completed,3.5270052027554395,2.9386285061449553
+entropy-viscosity energy,weno5 tanh 1,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy,weno5 tanh 1,toro-5,200.0,completed,2.310935549353791,4.014185238373502
+entropy-viscosity energy,weno5 tanh 1,toro-5,400.0,completed,1.9405962176311518,2.372818228017009
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-5,20.0,completed,3.3646734796488973,2.794971026549782
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-5,200.0,completed,2.2565809805783625,4.205458215670233
+entropy-viscosity energy+entropy-function compression,weno5 sign,toro-5,400.0,completed,1.8117440717347584,2.2982872558642544
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-5,20.0,completed,3.361175711825644,2.795792498503353
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-5,200.0,completed,2.256267156039069,4.205640455221175
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.01,toro-5,400.0,completed,1.8114601849784189,2.2961893987134268
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-5,20.0,completed,3.3568746528025946,2.79433314832441
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-5,200.0,completed,2.256278201239989,4.203160669165857
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.03,toro-5,400.0,completed,1.8117009188588389,2.298782609797306
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-5,20.0,completed,3.36144028171151,2.7995082506666904
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-5,200.0,completed,2.2573686122092753,4.206763159627298
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.1,toro-5,400.0,completed,1.8120240614843002,2.3007297282602814
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-5,20.0,completed,3.3581902701799513,2.787730305905115
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-5,200.0,completed,2.2589062203235386,4.225794705083932
+entropy-viscosity energy+entropy-function compression,weno5 tanh 0.3,toro-5,400.0,completed,1.8109280351640222,2.303291247220747
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-5,20.0,completed,3.35859691973485,2.789928269468169
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-5,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-5,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-5,200.0,completed,2.255990730665413,4.183678027911437
+entropy-viscosity energy+entropy-function compression,weno5 tanh 1,toro-5,400.0,completed,1.8150491989408097,2.2991842588114486

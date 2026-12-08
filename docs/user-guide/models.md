@@ -642,7 +642,15 @@ $\nu$, so the bracket stays symmetric and dissipative.
 of `jameson`: `energy` (the total energy density, default of the ratio
 limiters, AdvDen's choice), `density` or `pressure` (default of `jameson`).
 `configs/compressible-euler/riemann-sod-minbee.yaml` is Sod's problem with
-the minbee-limited `wavespeed` coefficient.
+the minbee-limited `wavespeed` coefficient. Three studies of the verification
+report compare coefficients and limiters with the earlier Guermond–Popov
+channels (mass, momentum and entropy, with per-channel indicators): with
+centered transport, `wavespeed` with Jameson's switch has the lowest L1
+errors but oscillates behind shocks, and with van Leer it is close behind with
+near-monotone profiles; WENO5 transport with the tanh upwind switch lowers
+the errors by a median factor of 2.3, most for entropy viscosity, but most
+slow-shock runs fail; the tanh width (0.01 to 1) changes the errors by a few
+percent.
 
 ```yaml
 metric_brackets:
