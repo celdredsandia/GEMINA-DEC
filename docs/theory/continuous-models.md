@@ -92,47 +92,65 @@ conserves it exactly; shocks need dissipation.
 
 ## Viscous regularization
 
-Guermond and Popov regularize the Euler equations with a mass diffusion
-$\kappa\nabla\rho$, a viscous stress $\rho\nu\nabla^s u$ (with the momentum
-carried by the mass flux) and a heat flux, and show that the result satisfies
-a minimum entropy principle and an entropy inequality. GEMINA-DEC writes the
-regularization as a metric bracket in Onsager form with three channels. For
-a test gradient $(a_\rho, a_m, a_s)$:
-
-| Channel | Force $\Phi$ | Weight $W$ | Flux it drives |
-|---|---|---|---|
-| mass | $\nabla a_\rho + (\nabla a_m)^T u - \tfrac{a_s}{T}\nabla\mu$ | $\kappa\,\theta$ | mass flux $-\kappa\nabla\rho$, carrying momentum $u$ |
-| momentum | $\nabla a_m - \tfrac{a_s}{T}\nabla u$ (or symmetric parts) | $\rho\nu T$ | stress $\rho\nu\nabla u$ |
-| entropy | $T\,\nabla(a_s/T)$ | $\epsilon\,\rho c_v$ | heat flux $-\epsilon\rho c_v\nabla T$ |
-
-At the energy gradient $(B_\rho, u, T)$ every force vanishes:
-$\nabla B_\rho + (\nabla u)^T u = \nabla\mu - \nabla\tfrac{|u|^2}{2} + \nabla\tfrac{|u|^2}{2} = \nabla\mu$,
-so the mass force is $\nabla\mu - \nabla\mu = 0$; the momentum force is
-$\nabla u - \nabla u = 0$; and the entropy force is $T\nabla(T/T) = 0$. The
-bracket is therefore degenerate, energy is conserved, and the entropy
-production is
+Abgrall, Busto and Dumbser regularize the Euler equations in the variables
+$q = (\rho, m, s)$ by diffusing every component with one coefficient
+$\epsilon$ and adding the entropy source
+$\Pi = \tfrac{\epsilon}{T}\sum_j(\partial_j q)^T A(\partial_j q) \ge 0$, with
+$A$ the Hessian of the energy density $h(q)$:
 
 $$
-(S, S) = \int \frac{\kappa\theta}{T^2}|\nabla\mu|^2
-       + \frac{\rho\nu}{T}|\nabla u|^2 + \frac{\epsilon\rho c_v}{T^2}|\nabla T|^2 \ \ge 0 .
+\partial_t q + \dots = \nabla\cdot(\epsilon\nabla q) + (0, 0, \Pi).
 $$
 
-Every force also vanishes at the momentum gradient $(0, e, 0)$ for a
-constant vector $e$, so the bracket conserves total momentum (Noether's
-condition for the dissipative part; see
-[Shocks and weak solutions](weak-solutions.md#finite-viscosity)). The mass
-channel keeps the velocity outside the gradient for this reason: the force
-$\nabla(a_\rho + u\cdot a_m) - \dots$ is also degenerate but leaves the
-momentum source $-\kappa(\nabla\rho\cdot\nabla)u$, and its entropy production
-is not Galilean invariant.
+The source makes the total energy obey
+$\partial_t E + \dots = \nabla\cdot(\epsilon\nabla E)$, so in the conservative
+variables $U = (\rho, m, E)$ the regularization is common diffusion, which is
+Svärd's Eulerian model. With $w = \nabla_q h = (B_\rho, u, T)$ it is generated
+by the metric bracket
 
-The mass weight $\theta$ is chosen so that the mass flux is $-\kappa\nabla\rho$
-(Guermond and Popov's form) wherever that has the right sign; with
-$\theta = \rho T/c^2$ this holds for isentropic variations, since
-$\nabla\mu = (c^2/\rho)\nabla\rho$ at fixed specific entropy. The viscosity
-$\nu$ (and $\kappa$, $\epsilon$ in proportion) is either the first-order
-$c_{\max} h(|u| + c)$ or an entropy-viscosity coefficient that is small where
-the solution is smooth.
+$$
+(F, G) = \int \epsilon T\sum_j (D_jF)^T A^{-1}(D_jG)\,dx,\qquad
+D_jF = \partial_j F_q - \frac{F_s}{T}\partial_j w ,
+$$
+
+which is symmetric and positive semidefinite, and degenerate:
+$D_jH = \partial_j w - \partial_j w = 0$. In the $U$ variables it reads
+$(F, G) = \int\epsilon\sum_j(\partial_jF_U)^TK^{-1}(\partial_jG_U)$ with
+$K = -\sigma_{UU}$ the negative Hessian of the entropy density as a function
+of $U$, and $F_U = (F_\rho - B_\rho F_s/T,\ F_m - uF_s/T,\ F_s/T)$.
+
+In the common flux notation the regularization splits into a mass flux
+$j = \epsilon\nabla\rho$, the momentum it carries $u\otimes j$, an
+internal-energy flux $\ell = \epsilon\nabla(\rho e)$, and the stress
+$\tau = \epsilon\rho\nabla u$, which is the full velocity gradient. With equal
+mass and thermal diffusivities this is Guermond and Popov's thermodynamic
+flux, but their stress is the symmetric one. GEMINA uses the symmetric
+stress $\tau = \epsilon\rho\nabla^s u$ by default (`stress: symmetric`), so
+that the regularization is rotation invariant, and keeps the full
+gradient as `stress: full`. The bracket splits accordingly into two Onsager
+channels:
+
+- mass and internal energy, with forces
+  $X_\rho = \nabla\phi_\rho + u\cdot\nabla\phi_m + \tfrac{|u|^2}{2}\nabla\phi_E$
+  and $X_E = \nabla\phi_E$ ($\phi = F_U$), which on $\nabla S$ are
+  $(-\nabla(g/T), \nabla(1/T))$, $g = B_\rho + |u|^2/2$, and the mobility
+  $\epsilon$ times the inverse entropy Hessian in $(\rho, \rho e)$;
+- the stress, with force $\nabla^s F_m - \tfrac{F_s}{T}\nabla^s u$ and weight
+  $\epsilon\rho T$, producing entropy $\epsilon\rho|\nabla^s u|^2/T$.
+
+Svärd adds a Fourier heat flux $\nabla\cdot(\kappa\nabla T)$ to the energy
+equation (with $\kappa = \mu c_p(1-\Pr)/\Pr$). Its channel is the force
+$T\nabla(F_s/T)$ with weight $\kappa$, producing entropy
+$\kappa|\nabla T|^2/T^2$ (`heat_flux`).
+
+Every force vanishes at the momentum gradient $(0, e, 0)$ for a constant
+vector $e$, so the bracket conserves total momentum (Noether's condition for
+the dissipative part; see
+[Shocks and weak solutions](weak-solutions.md#finite-viscosity)). The
+coefficient $\epsilon$ is either the first-order $c_{\max} h(|u| + c)$ or an
+entropy-viscosity coefficient that is small where the solution is smooth. The
+discretization (secant face mobilities, the face gradient of the stress) is
+described in the [user guide](../user-guide/models.md#viscous-regularization).
 
 ## Exact solutions
 

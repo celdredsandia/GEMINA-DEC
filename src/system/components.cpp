@@ -102,7 +102,7 @@ void register_builtin_components()
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<ViscousRegularization>(std::move(ctx), b);
         },
-        "Guermond-Popov viscous regularization in mass, momentum and entropy channels (symmetric, positive, degenerate)");
+        "Abgrall-Busto-Dumbser / Svärd viscous regularization: common diffusion of (rho, m, E) with a symmetric or full stress and optional heat flux (symmetric, positive, degenerate)");
     MetricBracketRegistry::instance().add(
         "entropy-dissipation",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {

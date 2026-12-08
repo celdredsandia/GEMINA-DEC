@@ -23,6 +23,7 @@ struct CellThermodynamics {
     std::vector<Real> heat_capacity; ///< T (ds/dT) at fixed rho, per unit volume (rho c_v for an ideal gas)
     std::vector<Real> pressure;      ///< p
     std::vector<Real> energy;        ///< total energy per unit volume, |m|^2 / (2 rho) + U
+    std::vector<Real> pressure_temperature; ///< (dp/dT) at fixed rho (rho R for an ideal gas)
 };
 
 /**
