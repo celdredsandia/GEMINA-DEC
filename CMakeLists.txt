@@ -50,12 +50,14 @@ add_library(gemina
   src/system/simulation.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
+  src/brackets/dissipative_em.cpp
   src/brackets/lie_poisson.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp
   src/functionals/compressible_euler.cpp
+  src/forcings/current.cpp
   src/forcings/three_way_physics.cpp
   src/ic/shallow_water_fields.cpp
   src/ic/euler_fields.cpp

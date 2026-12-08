@@ -158,22 +158,106 @@ void shift_by_l(const PartitionedSystem& ps, std::size_t h, Real coef, const Sta
     group_axpy(out, ps.group(h), coef, b);
 }
 
-/// Group h of @p y = x_h^{1/2} from the synchronized @p x by the third-order Taylor series in the equation.
-void taylor_half_step(const PartitionedSystem& ps, std::size_t h, Real dt, const State& x, State& y)
+// Fourth-order methods with time-only forcings: x_u' = f_u x_v + r_u(t). The derivatives d1 = u', d2 = u'',
+// d3 = u''' of group u at one time follow from the equation (f linear):
+//   d1 = f_u x_v + r_u,   d2 = f_u (f_v x_u + r_v) + r_u',   d3 = f_u (f_v d1 + r_v') + r_u''.
+// Without forcings these are the derivatives the autonomous modified-equation methods use.
+
+/// The forcings' tendency r and its first two time derivatives at one time; empty when the system is not forced.
+struct ForcingJet {
+    std::vector<State> r; // r, r', r''
+    [[nodiscard]] bool active() const { return !r.empty(); }
+};
+
+ForcingJet forcing_jet(const PartitionedSystem& ps, const State& like, Real t)
 {
-    const std::size_t f = 1 - h;
-    State a = x.space_ptr()->zeros(), b = x.space_ptr()->zeros(), c = x.space_ptr()->zeros(),
-          r = x.space_ptr()->zeros();
-    ps.group_tendency(h, x, a); // f_h(x_f)
-    ps.group_tendency(f, a, b);
-    ps.group_tendency(h, b, c); // f_h f_f f_h(x_f)
-    group_assign(r, ps.group(h), x);
-    group_axpy(r, ps.group(h), dt / 2, a);
-    group_axpy(r, ps.group(h), dt * dt * dt / 48, c);
-    ps.group_tendency(f, x, b); // f_f(x_h)
-    ps.group_tendency(h, b, c); // f_h f_f(x_h)
-    group_axpy(r, ps.group(h), dt * dt / 8, c);
-    group_assign(y, ps.group(h), r);
+    ForcingJet jet;
+    if (!ps.forced()) return jet;
+    for (int k = 0; k < 3; ++k) {
+        jet.r.push_back(like.space_ptr()->zeros());
+        ps.forcing_derivative(t, k, jet.r.back());
+    }
+    return jet;
+}
+
+/// Group u of @p d1 = f_u x_v + r_u.
+void derivative1(const PartitionedSystem& ps, std::size_t u, const State& x, const ForcingJet& jet, State& d1)
+{
+    ps.group_tendency(u, x, d1);
+    if (jet.active()) group_axpy(d1, ps.group(u), 1, jet.r[0]);
+}
+
+/// Group u of @p d2 = f_u (f_v x_u + r_v) + r_u'.
+void derivative2(const PartitionedSystem& ps, std::size_t u, const State& x, const ForcingJet& jet, State& d2)
+{
+    const std::size_t v = 1 - u;
+    State a = x.space_ptr()->zeros();
+    ps.group_tendency(v, x, a);
+    if (jet.active()) group_axpy(a, ps.group(v), 1, jet.r[0]);
+    ps.group_tendency(u, a, d2);
+    if (jet.active()) group_axpy(d2, ps.group(u), 1, jet.r[1]);
+}
+
+/// Group u of @p d3 = f_u (f_v d1 + r_v') + r_u'', from group u of @p d1.
+void derivative3(const PartitionedSystem& ps, std::size_t u, const State& d1, const ForcingJet& jet, State& d3)
+{
+    const std::size_t v = 1 - u;
+    State a = d1.space_ptr()->zeros();
+    ps.group_tendency(v, d1, a);
+    if (jet.active()) group_axpy(a, ps.group(v), 1, jet.r[1]);
+    ps.group_tendency(u, a, d3);
+    if (jet.active()) group_axpy(d3, ps.group(u), 1, jet.r[2]);
+}
+
+/// Hand an update of group @p u to the forcings' accumulators in @p x, with the trajectory T0..T3 about iv.t0.
+void accumulate(const PartitionedSystem& ps, std::size_t u, ForcingInterval iv, const State& T0, const State& T1,
+                const State& T2, const State& T3, State& x)
+{
+    iv.taylor = {&T0, &T1, &T2, &T3};
+    ps.forcing_accumulate(u, iv, x);
+}
+
+/**
+ * Move group u of @p x over [tau - h/2, tau + h/2], the other group known at tau:
+ * x_u += h (d1 + h^2/24 d3), the midpoint rule with its h^3 error term (h W_u f_u without forcings).
+ */
+void interval_update(const PartitionedSystem& ps, std::size_t u, Real tau, Real h, State& x)
+{
+    const ForcingJet jet = forcing_jet(ps, x, tau);
+    State d1 = x.space_ptr()->zeros(), d3 = x.space_ptr()->zeros();
+    derivative1(ps, u, x, jet, d1);
+    derivative3(ps, u, d1, jet, d3);
+    std::optional<State> before;
+    if (jet.active()) before = x.copy();
+    group_axpy(x, ps.group(u), h, d1);
+    group_axpy(x, ps.group(u), h * h * h / 24, d3);
+    if (!jet.active()) return;
+    // The trajectory about tau: x_u(tau) = mean - h^2/8 d2 + O(h^4), d2 from the mean.
+    State mid = x.copy(), d2 = x.space_ptr()->zeros();
+    for (const std::size_t i : ps.group(u)) mid[i].scale(0.5).axpy(0.5, (*before)[i]);
+    derivative2(ps, u, mid, jet, d2);
+    group_axpy(mid, ps.group(u), -h * h / 8, d2);
+    accumulate(ps, u, {tau - h / 2, tau + h / 2, tau, {h, 0, h * h * h / 24}, tau, {}}, mid, d1, d2, d3, x);
+}
+
+/**
+ * Group h of @p y = x_h(t + dt/2) from the synchronized @p x at time t by the third-order Taylor series in the
+ * equation, x_h + dt/2 d1 + dt^2/8 d2 + dt^3/48 d3; the forcings' accumulators of @p y advance with it. @p y must
+ * hold the accumulators of @p x and must not be @p x.
+ */
+void taylor_half_step(const PartitionedSystem& ps, std::size_t h, Real t, Real dt, const State& x, State& y)
+{
+    const ForcingJet jet = forcing_jet(ps, x, t);
+    State d1 = x.space_ptr()->zeros(), d2 = x.space_ptr()->zeros(), d3 = x.space_ptr()->zeros();
+    derivative1(ps, h, x, jet, d1);
+    derivative2(ps, h, x, jet, d2);
+    derivative3(ps, h, d1, jet, d3);
+    group_assign(y, ps.group(h), x);
+    group_axpy(y, ps.group(h), dt / 2, d1);
+    group_axpy(y, ps.group(h), dt * dt / 8, d2);
+    group_axpy(y, ps.group(h), dt * dt * dt / 48, d3);
+    if (jet.active())
+        accumulate(ps, h, {t, t + dt / 2, t, {dt / 2, dt * dt / 8, dt * dt * dt / 48}, t, {}}, x, d1, d2, d3, y);
 }
 
 /// Euclidean norm of a group.
@@ -404,12 +488,20 @@ void SplittingIntegrator::step(const System& system, State& x, Real t, Real dt)
     }
     // A cached tendency of the last step is reusable only if nobody touched x since.
     if (!key_.matches_state(system, x)) valid_[0] = valid_[1] = false;
+    // Each group's clock, for the forcings: a substep moves group g over [clock_g, clock_g + coef dt].
+    Real clock[2] = {t, t};
+    const bool forced = ps.forced();
+    std::unique_ptr<State> before;
+    if (forced) before = std::make_unique<State>(x.space_ptr()->zeros());
     for (const auto& [g, coef] : active(system).substeps) {
         if (!valid_[g]) {
             ps.group_tendency(static_cast<std::size_t>(g), x, *f_[g]);
             valid_[g] = true;
         }
+        if (forced) VecCopy(x.global_vec(), before->global_vec());
         group_axpy(x, ps.group(g), coef * dt, *f_[g]);
+        if (forced) ps.forcing_substep(static_cast<std::size_t>(g), clock[g] + coef * dt / 2, coef * dt, *before, x);
+        clock[g] += coef * dt;
         valid_[1 - g] = false;
     }
     key_.record(system, x, t + dt, dt);
@@ -467,24 +559,26 @@ void YeeIntegrator::step(const System& system, State& x, Real t, Real dt)
     if (order_ == 4) {
         if (!key_.matches(system, x, t, dt)) {
             const State x0 = x.copy();
-            taylor_half_step(ps, h, dt, x0, x);
+            taylor_half_step(ps, h, t, dt, x0, x);
         }
-        me_tendency(ps, f, dt, x, *f_);
-        group_axpy(x, ps.group(f), dt, *f_);
-        me_tendency(ps, h, dt, x, *f_);
-        group_axpy(x, ps.group(h), dt, *f_);
+        interval_update(ps, f, t + dt / 2, dt, x);
+        interval_update(ps, h, t + dt, dt, x);
         key_.record(system, x, t + dt, dt);
         return;
     }
-    if (!key_.matches(system, x, t, dt)) {
-        // A synchronized state: move x_h to t + dt/2.
-        ps.group_tendency(h, x, *f_);
-        group_axpy(x, ps.group(h), dt / 2, *f_);
-    }
-    ps.group_tendency(f, x, *f_);
-    group_axpy(x, ps.group(f), dt, *f_);
-    ps.group_tendency(h, x, *f_);
-    group_axpy(x, ps.group(h), dt, *f_);
+    // With forcings, each update is completed by the forcings at the midpoint of the interval it covers.
+    const bool forced = ps.forced();
+    std::unique_ptr<State> before;
+    if (forced) before = std::make_unique<State>(x.space_ptr()->zeros());
+    auto update = [&](std::size_t g, Real start, Real length) {
+        ps.group_tendency(g, x, *f_);
+        if (forced) VecCopy(x.global_vec(), before->global_vec());
+        group_axpy(x, ps.group(g), length, *f_);
+        if (forced) ps.forcing_substep(g, start + length / 2, length, *before, x);
+    };
+    if (!key_.matches(system, x, t, dt)) update(h, t, dt / 2); // a synchronized state: move x_h to t + dt/2
+    update(f, t, dt);
+    update(h, t + dt / 2, dt);
     key_.record(system, x, t + dt, dt);
 }
 
@@ -498,7 +592,7 @@ void YeeIntegrator::state_statistics(const System& system, const State& x, Real 
     if (order_ == 4) {
         // x_h^{n+1/2}, and x_h^{n-1/2} = x_h^{n+1/2} - dt W_h f_h(x_f^n), the kick that produced it.
         State hp = x.copy();
-        if (!key_.matches(system, x, t, dt)) taylor_half_step(ps, h, dt, x, hp);
+        if (!key_.matches(system, x, t, dt)) taylor_half_step(ps, h, t, dt, x, hp);
         me_tendency(ps, h, dt, x, k);
         State hm = hp.copy();
         group_axpy(hm, ps.group(h), -dt, k);
@@ -545,23 +639,32 @@ void StormerVerlet4::statistics(StatsRow& row) const { row.add("solver_iteration
 
 void StormerVerlet4::step(const System& system, State& x, Real t, Real dt)
 {
-    (void)t;
     const auto& ps = partitioned(system);
     const std::size_t h = half_group(system), f = 1 - h;
     const auto& H = ps.group(h);
-    const Real c8 = dt * dt / 8;
-    State k = x.space_ptr()->zeros();
-    // x_h^{n+1/2} = C x_h^n + dt/2 W_h f_h(x_f^n)
-    me_tendency(ps, h, dt, x, k);
-    shift_by_l(ps, h, c8, x, x);
-    group_axpy(x, H, dt / 2, k);
+    const Real c8 = dt * dt / 8, T = t + dt;
+    // x_h^{n+1/2} = x_h + dt/2 d1 + dt^2/8 d2 + dt^3/48 d3 at t (C x_h^n + dt/2 W_h f_h(x_f^n) without forcings)
+    {
+        const State x0 = x.copy();
+        taylor_half_step(ps, h, t, dt, x0, x);
+    }
     // x_f^{n+1}
-    me_tendency(ps, f, dt, x, k);
-    group_axpy(x, ps.group(f), dt, k);
-    // C x_h^{n+1} = r = x_h^{n+1/2} + dt/2 W_h f_h(x_f^{n+1}): z <- r - dt^2/8 f_h f_f z.
-    me_tendency(ps, h, dt, x, k);
+    interval_update(ps, f, t + dt / 2, dt, x);
+    // Back from t + dt: x_h^{n+1/2} = x_h - dt/2 d1 + dt^2/8 d2 - dt^3/48 d3, with d2 = f_h f_f x_h + q, so
+    // C x_h^{n+1} = r = x_h^{n+1/2} + dt/2 d1 - dt^2/8 q + dt^3/48 d3, q = f_h r_f + r_h' (the forcings' part);
+    // without forcings r = x_h^{n+1/2} + dt/2 W_h f_h(x_f^{n+1}). Solve by z <- r - dt^2/8 f_h f_f z.
+    const ForcingJet jet = forcing_jet(ps, x, T);
+    State d1 = x.space_ptr()->zeros(), d3 = x.space_ptr()->zeros();
+    derivative1(ps, h, x, jet, d1);
+    derivative3(ps, h, d1, jet, d3);
     State r = x.copy();
-    group_axpy(r, H, dt / 2, k);
+    group_axpy(r, H, dt / 2, d1);
+    group_axpy(r, H, dt * dt * dt / 48, d3);
+    if (jet.active()) {
+        State q = x.space_ptr()->zeros(), zero = x.space_ptr()->zeros();
+        derivative2(ps, h, zero, jet, q);
+        group_axpy(r, H, -c8, q);
+    }
     const Real rnorm = group_norm(r, H);
     State z = r.copy(), znew = r.copy();
     iterations_ = 0;
@@ -583,6 +686,11 @@ void StormerVerlet4::step(const System& system, State& x, Real t, Real dt)
                         "omega dt < 2 sqrt(2), reduce the time step");
     }
     group_assign(x, H, z);
+    if (jet.active()) {
+        State d2 = x.space_ptr()->zeros();
+        derivative2(ps, h, x, jet, d2);
+        accumulate(ps, h, {t + dt / 2, T, T, {dt / 2, -c8, dt * dt * dt / 48}, T, {}}, x, d1, d2, d3, x);
+    }
 }
 
 void StormerVerlet4::state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const
@@ -642,25 +750,14 @@ void ModifiedEquationLeapfrog::allocate(const State& x)
 {
     if (y_ && y_->space().same_type_as(x.space())) return;
     y_ = std::make_unique<State>(x.space_ptr()->zeros());
-    a_ = std::make_unique<State>(x.space_ptr()->zeros());
-    b_ = std::make_unique<State>(x.space_ptr()->zeros());
-    c_ = std::make_unique<State>(x.space_ptr()->zeros());
 }
 
-void ModifiedEquationLeapfrog::start_half_step(const PartitionedSystem& ps, const State& x, Real dt, State& y) const
+void ModifiedEquationLeapfrog::start_half_step(const PartitionedSystem& ps, const State& x, Real t, Real dt,
+                                               State& y) const
 {
     // x_0^{1/2} by Taylor series to third order, derivatives from the equation.
-    const auto& G0 = ps.group(0);
-    State a = x.space_ptr()->zeros(), b = x.space_ptr()->zeros(), c = x.space_ptr()->zeros();
     y = x.copy();
-    ps.group_tendency(0, x, a); // A0 x1
-    ps.group_tendency(1, a, b); // A1 A0 x1
-    ps.group_tendency(0, b, c); // A0 A1 A0 x1
-    group_axpy(y, G0, dt / 2, a);
-    group_axpy(y, G0, dt * dt * dt / 48, c);
-    ps.group_tendency(1, x, b); // A1 x0
-    ps.group_tendency(0, b, c); // A0 A1 x0
-    group_axpy(y, G0, dt * dt / 8, c);
+    taylor_half_step(ps, 0, t, dt, x, y);
 }
 
 void ModifiedEquationLeapfrog::state_statistics(const System& system, const State& x, Real t, Real dt,
@@ -672,7 +769,7 @@ void ModifiedEquationLeapfrog::state_statistics(const System& system, const Stat
     // B^{n+1/2}: the internal state if it continues this trajectory, else what the next step starts from.
     State yp = x.space_ptr()->zeros();
     if (y_ && key_.matches(system, x, t, dt)) group_assign(yp, ps.group(0), *y_);
-    else start_half_step(ps, x, dt, yp);
+    else start_half_step(ps, x, t, dt, yp);
     // B^{n-1/2} = B^{n+1/2} - dt (q1 + dt^2/24 A0 A1 q1), q1 = A0 x_1^n: the kick that produced B^{n+1/2}.
     State ym = yp.copy(), q1 = x.space_ptr()->zeros(), r = x.space_ptr()->zeros(), q3 = x.space_ptr()->zeros();
     ps.group_tendency(0, x, q1);
@@ -687,28 +784,28 @@ void ModifiedEquationLeapfrog::step(const System& system, State& x, Real t, Real
 {
     const auto& ps = partitioned(system);
     allocate(x);
-    State &y = *y_, &a = *a_, &b = *b_, &c = *c_;
+    State& y = *y_;
     const auto& G0 = ps.group(0);
-    const auto& G1 = ps.group(1);
-    const Real dt2 = dt * dt, dt3 = dt2 * dt;
-    if (!key_.matches(system, x, t, dt)) start_half_step(ps, x, dt, y);
-    // x_1^{n+1} = x_1^n + dt (w + dt^2/24 A1 A0 w), w = A1 x_0^{n+1/2}.
-    ps.group_tendency(1, y, a); // w
-    ps.group_tendency(0, a, b); // P = A0 w
-    ps.group_tendency(1, b, c); // Q = A1 P
-    group_axpy(y, G1, dt, a);
-    group_axpy(y, G1, dt3 / 24, c);
-    // x_0^{n+3/2} = x_0^{n+1/2} + dt (q1 + dt^2/24 q3), q1 = A0 x_1^{n+1}, q3 = A0 A1 q1.
-    ps.group_tendency(0, y, a); // q1
-    ps.group_tendency(1, a, c); // A1 q1
-    ps.group_tendency(0, c, c); // q3 (reads group 1 of c, writes group 0)
-    group_assign(x, G1, y);
-    group_assign(x, G0, y);
-    group_axpy(x, G0, dt / 2, a);
-    group_axpy(x, G0, -dt2 / 8, b);
-    group_axpy(x, G0, -dt3 / 24, c);
-    group_axpy(y, G0, dt, a);
-    group_axpy(y, G0, dt3 / 24, c);
+    const Real T = t + dt;
+    if (!key_.matches(system, x, t, dt)) start_half_step(ps, x, t, dt, y);
+    // x_1^{n+1} = x_1^n + dt (d1 + dt^2/24 d3) at t + dt/2 (dt (w + dt^2/24 A1 A0 w), w = A1 x_0^{n+1/2}).
+    interval_update(ps, 1, t + dt / 2, dt, y);
+    // The output x_0^{n+1} = x_0^{n+1/2} + dt/2 d1 - dt^2/8 d2 + dt^3/48 d3 by Taylor series back from t + dt,
+    // d2 from x_0^{n+1/2} + dt/2 d1 (accurate to O(dt^2), all d2 needs): without forcings
+    // x_0^{n+1/2} + dt/2 q1 - dt^2/8 A0 A1 x_0^{n+1/2} - dt^3/24 q3, q1 = A0 x_1^{n+1}, q3 = A0 A1 q1.
+    const ForcingJet jet = forcing_jet(ps, y, T);
+    State d1 = y.space_ptr()->zeros(), d2 = y.space_ptr()->zeros(), d3 = y.space_ptr()->zeros(), w = y.copy();
+    derivative1(ps, 0, y, jet, d1);
+    derivative3(ps, 0, d1, jet, d3);
+    group_axpy(w, G0, dt / 2, d1);
+    derivative2(ps, 0, w, jet, d2);
+    VecCopy(y.global_vec(), x.global_vec()); // x_1^{n+1} and the accumulators
+    group_axpy(x, G0, dt / 2, d1);
+    group_axpy(x, G0, -dt * dt / 8, d2);
+    group_axpy(x, G0, dt * dt * dt / 48, d3);
+    if (jet.active()) accumulate(ps, 0, {t + dt / 2, T, T, {dt / 2, -dt * dt / 8, dt * dt * dt / 48}, T, {}}, x, d1, d2, d3, x);
+    // x_0^{n+3/2} = x_0^{n+1/2} + dt (d1 + dt^2/24 d3) at t + dt.
+    interval_update(ps, 0, T, dt, y);
     key_.record(system, x, t + dt, dt);
 }
 
