@@ -17,6 +17,12 @@ namespace gemina {
 
 namespace {
 
+/// Quadrature of the Gibbs-Duhem line integrals: one five-point Gauss panel below this relative jump of
+/// (mu, T), bisection above it until the relative change of a panel is below the tolerance.
+constexpr Real gd_adaptive_jump = 0.2;
+constexpr Real gd_quadrature_tol = 1e-8;
+constexpr int gd_max_depth = 20;
+
 void check(PetscErrorCode ierr)
 {
     if (ierr) throw Error("lie-poisson: PETSc error");
@@ -530,6 +536,11 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
     static const Real xq[5] = {0.04691007703066800, 0.23076534494715845, 0.5, 0.76923465505284155, 0.95308992296933200};
     static const Real wq[5] = {0.11846344252809454, 0.23931433524968324, 0.28444444444444444, 0.23931433524968324,
                                0.11846344252809454};
+    struct Panel {
+        Real a, b, r, s;
+        int depth;
+    };
+    std::vector<Panel> stack;
     for (PetscInt f = 0; f < g.faces; ++f) {
         dr.a[f] = dsf.a[f] = 0;
         for (int a = 0; a < n; ++a) dmk[a].a[f] = 0;
@@ -537,28 +548,69 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
         const Real muA = mmu[f] + 0.5 * jmu[f], muB = mmu[f] - 0.5 * jmu[f];
         const Real TA = mT[f] + 0.5 * jT[f], TB = mT[f] - 0.5 * jT[f];
         const Real dmu = muA - muB, dT = TA - TB;
-        // Line integrals of rho = dp/dmu and s = dp/dT along the straight path from (mu_B, T_B) to
-        // (mu_A, T_A). On it mu / T, and so the specific entropy, stays between its end values.
-        Real rf = 0, sf = 0;
-        for (int q = 0; q < 5; ++q) {
-            Real r, sv, p;
-            state(muB + xq[q] * dmu, TB + xq[q] * dT, r, sv, p);
-            rf += wq[q] * r;
-            sf += wq[q] * sv;
-        }
-        // Remove the quadrature error along ([mu], [T]) so that rho_f [mu] + s_f [T] = [p] exactly,
-        // with the change measured relative to rho and p / T.
         Real rA, sA, pA, rB, sB, pB;
         state(muA, TA, rA, sA, pA);
         state(muB, TB, rB, sB, pB);
-        const Real res = (pA - pB) - rf * dmu - sf * dT;
-        const Real cr = 0.5 * (rA + rB), cs = 0.5 * (pA + pB) / mT[f];
-        const Real den = cr * cr * dmu * dmu + cs * cs * dT * dT;
-        // Below relative jumps of 1e-6 the quadrature error is at round-off and is left alone.
+        const Real cr = 0.5 * (rA + rB);
         const Real rel = std::max(std::abs(dmu) * cr / (0.5 * (pA + pB)), std::abs(dT) / mT[f]);
-        if (den > 0 && rel > 1e-6) {
-            rf += res * cr * cr * dmu / den;
-            sf += res * cs * cs * dT / den;
+        // Line integrals of rho = dp/dmu and s = dp/dT along the straight path from (mu_B, T_B) to
+        // (mu_A, T_A). On it mu / T, and so the specific entropy, stays between its end values.
+        auto gauss = [&](Real a, Real b, Real& r, Real& sv) {
+            r = sv = 0;
+            for (int q = 0; q < 5; ++q) {
+                const Real tau = a + (b - a) * xq[q];
+                Real rq, sq, pq;
+                state(muB + tau * dmu, TB + tau * dT, rq, sq, pq);
+                r += (b - a) * wq[q] * rq;
+                sv += (b - a) * wq[q] * sq;
+            }
+        };
+        Real rf = 0, sf = 0;
+        if (rel < gd_adaptive_jump) {
+            gauss(0, 1, rf, sf);
+        } else {
+            // Across strong jumps the integrands vary by orders of magnitude: bisect a panel until its
+            // five-point value agrees with the sum of its halves.
+            stack.clear();
+            stack.push_back({0, 1, 0, 0, 0});
+            gauss(0, 1, stack.back().r, stack.back().s);
+            while (!stack.empty()) {
+                const Panel P = stack.back();
+                stack.pop_back();
+                const Real mid = 0.5 * (P.a + P.b);
+                Panel L{P.a, mid, 0, 0, P.depth + 1}, R{mid, P.b, 0, 0, P.depth + 1};
+                gauss(L.a, L.b, L.r, L.s);
+                gauss(R.a, R.b, R.r, R.s);
+                const Real r2 = L.r + R.r, s2 = L.s + R.s;
+                if (P.depth >= gd_max_depth ||
+                    (std::abs(r2 - P.r) <= gd_quadrature_tol * std::abs(r2) &&
+                     std::abs(s2 - P.s) <= gd_quadrature_tol * (std::abs(s2) + std::abs(r2) * std::abs(sA / rA)))) {
+                    rf += r2;
+                    sf += s2;
+                } else {
+                    stack.push_back(L);
+                    stack.push_back(R);
+                }
+            }
+        }
+        // Remove the quadrature error so that rho_f [mu] + s_f [T] = [p] exactly. The correction acts on
+        // (rho_f, sigma_f) with s_f = sigma_f rho_f, the change of rho_f measured relative to rho and that of
+        // sigma_f relative to [sigma]: between cells of equal specific entropy sigma_f is left alone, so the
+        // transport of s stays sigma times the transport of rho. Below relative jumps of 1e-6 the quadrature
+        // error is at round-off and is left alone.
+        if (rel > 1e-6) {
+            Real sg = sf / rf;
+            const Real dsg = sA / rA - sB / rB;
+            const Real wr = cr * cr, ws = dsg * dsg;
+            for (int it = 0; it < 2; ++it) {
+                const Real th = dmu + sg * dT;
+                const Real res = rf * th - (pA - pB);
+                const Real den = th * th * wr + rf * rf * dT * dT * ws;
+                if (!(den > 0)) break;
+                rf -= res * th * wr / den;
+                sg -= res * rf * dT * ws / den;
+            }
+            sf = sg * rf;
         }
         dr.a[f] = rf - mr[f];
         dsf.a[f] = sf - ms[f];

@@ -95,15 +95,34 @@ $$
 \hat s_f = \int_0^1 s\big(\mu(\tau), T(\tau)\big)\,d\tau .
 $$
 
-They are evaluated with 5-point Gauss quadrature and then projected along
-$([\mu], [T])$ (scaled by $\overline\rho$ and $\overline p/\overline T$) so
-that the identity holds to round-off. On the straight path $\mu/T$, and so
-the specific entropy, stays between the values of the two cells, so the
-equation of state is never evaluated far from the data; corner states such
-as $(\mu_i, T_{i+1})$, which the Itoh–Abe quotients use, can lie far
-outside it and overflow at strong rarefactions. For an ideal gas
+They are evaluated with Gauss quadrature: one 5-point panel where the relative
+jump of $(\mu, T)$ is below 0.2, and above that by bisecting the path until a
+panel agrees with the sum of its halves to $10^{-8}$. Across strong jumps
+$\rho$ and $s$ vary by orders of magnitude along the path, and a single panel
+leaves a defect of the size of $[p]$ itself. For an ideal gas
 $\rho(\mu, T) = \big(RT e^{-\eta/c_v}\big)^{1/(\gamma-1)}$ with
 $\eta = \gamma c_v - \mu/T$.
+
+On the straight path $\mu/T$ is monotone, and for an ideal gas the specific
+entropy depends on $\mu/T$ only. So the mixing ratio of the face values,
+$\hat\sigma_f = \hat s_f/\hat\rho_f$, lies between the specific entropies of
+the two cells, the equation of state is never evaluated far from the data,
+and between cells of equal specific entropy $\hat s_f = \sigma\hat\rho_f$
+exactly: the transport keeps a constant specific entropy constant. (Corner
+states such as $(\mu_i, T_{i+1})$, which the Itoh–Abe quotients use, can lie
+far outside the data and overflow at strong rarefactions.) $\hat\rho_f$ is
+positive and never above the larger cell density; it can lie below the
+smaller one.
+
+The remaining quadrature error is removed by a correction of
+$(\hat\rho_f, \hat\sigma_f)$ that restores
+$\hat\rho_f\,([\mu]_f + \hat\sigma_f[T]_f) = [p]_f$ to round-off: the
+least-squares change with $\hat\rho_f$ measured relative to $\overline\rho$
+and $\hat\sigma_f$ relative to $[\sigma]_f$. Between cells of equal specific
+entropy it changes $\hat\rho_f$ alone, so it keeps
+$\hat s_f = \sigma\hat\rho_f$. (A correction of $(\hat\rho_f, \hat s_f)$
+along $([\mu], [T])$ would satisfy the identity too, but it changes the
+mixing ratio by the size of the quadrature error.)
 
 The face values are symmetric in the two cells, so the bracket is
 implemented as the centered bracket plus a correction block

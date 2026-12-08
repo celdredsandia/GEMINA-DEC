@@ -703,6 +703,59 @@ TEST_F(CompressibleEuler, GibbsDuhemFaceMeansConserveMomentumAndStaySkew)
             }
 }
 
+TEST_F(CompressibleEuler, GibbsDuhemTransportKeepsConstantSpecificEntropyAcrossStrongJumps)
+{
+    // Between cells of equal specific entropy the Gibbs-Duhem face values satisfy s_f = sigma rho_f, so the
+    // transport of s is sigma times the transport of rho, also across density jumps of 10^3 with strong
+    // oscillations, where the line integrals need the adaptive quadrature. On a state with pressure jumps
+    // of 10^5 at uneven specific entropy the momentum update is still a difference of face fluxes.
+    Config c = Config::load_string(kSod);
+    c.set("mesh.periodic", "true");
+    c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const Real vol = cell_volume(c), sigma = 0.7, cv = 1 / 0.4;
+    const auto rho = [](Real x) { return (x < 0.5 ? 1.0 : 1e-3) * std::exp(2 * std::sin(150 * x)); };
+    const auto vel = [](Real x) { return 0.8 * std::cos(90 * x) + (x < 0.3 ? 2.0 : -1.0); };
+    for (bool homentropic : {true, false}) {
+        const auto pressure = [&](Real x) {
+            return homentropic ? std::exp(sigma / cv) * std::pow(rho(x), 1.4) : (x < 0.4 ? 1e3 : 1e-2) * (1 + 0.5 * std::sin(70 * x));
+        };
+        const State x = profile_state(sys, vol, rho, pressure, vel);
+        Gradient dH = vars.make_gradient();
+        sys.energy_gradient(x, dH);
+        State xdot = vars.make_state();
+        xdot.fill(0);
+        for (const auto& br : sys.poisson_brackets()) {
+            br->prepare(x, dH);
+            br->apply(x, dH, xdot);
+        }
+        EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-12 * xdot.norm2() * dH.norm2()) << homentropic;
+        std::vector<Real> sum, mag;
+        momentum_sums(xdot[vars.index("m")], 1, sum, mag);
+        EXPECT_LT(std::abs(sum[0]), 1e-12 * mag[0]) << homentropic;
+        if (!homentropic) continue;
+        Vec r = xdot[vars.index("rho")].global_vec(), s = xdot[vars.index("s")].global_vec();
+        const PetscScalar *ra, *sa;
+        PetscInt nloc;
+        VecGetLocalSize(r, &nloc);
+        VecGetArrayRead(r, &ra);
+        VecGetArrayRead(s, &sa);
+        Real defect = 0, scale = 0;
+        for (PetscInt k = 0; k < nloc; ++k) {
+            defect = std::max(defect, std::abs(PetscRealPart(sa[k]) - sigma * PetscRealPart(ra[k])));
+            scale = std::max(scale, std::abs(PetscRealPart(sa[k])));
+        }
+        VecRestoreArrayRead(r, &ra);
+        VecRestoreArrayRead(s, &sa);
+        MPI_Allreduce(MPI_IN_PLACE, &defect, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+        MPI_Allreduce(MPI_IN_PLACE, &scale, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+        EXPECT_GT(scale, 0);
+        EXPECT_LT(defect, 1e-12 * scale);
+    }
+}
+
 TEST_F(CompressibleEuler, OpenBoundariesAccountForTheBoundaryFluxes)
 {
     // With transmissive and inflow faces the energy and mass budgets close on the boundary term.
