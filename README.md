@@ -30,9 +30,10 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   and velocity-gradient momentum advection, Coriolis, topography, passive tracers; double-vortex,
   density-wave and Gaussian initial conditions
 - Compressible Euler in Lie–Poisson form (`compressible-euler` Hamiltonian, entropy density as a state
-  variable) with Guermond–Popov's viscous regularization as a metric bracket
-  (`viscous-regularization`: energy conserved exactly, entropy never decreases; wavespeed and
-  entropy-viscosity coefficients); slip walls that keep the bracket skew, transmissive and inflow
+  variable) with the Abgrall–Busto–Dumbser / Svärd thermodynamically compatible viscous regularization
+  as a metric bracket (`viscous-regularization`: symmetric or full velocity-gradient stress, optional
+  Svärd heat flux, energy conserved exactly, entropy never decreases; wavespeed and entropy-viscosity
+  coefficients); slip walls that keep the bracket skew, transmissive and inflow
   boundaries with closed energy and mass budgets; 1D Riemann problems compared with exact solutions and
   the 19 Lax–Liu 2D Riemann problems
 - Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a

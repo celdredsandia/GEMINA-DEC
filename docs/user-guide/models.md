@@ -338,46 +338,88 @@ model:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
                                                # optional: residual, face, limiter, limiter_variable
-      stress: velocity-jump                    # default; or symmetric-gradient
-      mass: 1.0                                # channel multipliers (0 switches a channel off)
-      momentum: 1.0
-      entropy: 1.0
+      stress: symmetric                        # default (eps rho grad^s u); or full (eps rho grad u)
+      heat_flux: {type: none}                  # none (default) | scaled | prandtl | constant
   hamiltonian: {type: compressible-euler, gamma: 1.4, gas_constant: 1.0}
   entropy: {type: total-entropy}
 ```
 
 ### Viscous regularization
 
-`viscous-regularization` is a metric bracket in Onsager form,
-$(A, G) = \sum_k \sum \Phi_k(\nabla A)\,W_k\,\Phi_k(\nabla G)$, with
-forces $\Phi_k$ that vanish on $\nabla H$ and weights $W_k \ge 0$, so the
-bracket is symmetric and positive, energy is conserved exactly and the
-entropy production $(S, S)$ is nonnegative whatever the coefficients. With
-$[\cdot]$ a jump across a face, $\bar\cdot$ the mean of its two cells, and the
-test gradient $(a_\rho, a_m, a_s)$:
+`viscous-regularization` is the thermodynamically compatible parabolic
+regularization of Abgrall, Busto and Dumbser, written as the metric bracket
+
+$$
+(F, G) = \int \epsilon T \sum_j (D_j F)^T A^{-1} (D_j G)\,dx,\qquad
+D_j F = \partial_j F_q - \frac{F_s}{T}\partial_j \nabla H ,
+$$
+
+with $q = (\rho, m, s)$ and $A$ the Hessian of the energy density. In the
+conservative variables $U = (\rho, m, E)$ it is common diffusion
+$\partial_t U = \nabla\cdot(\epsilon\nabla U)$, Svärd's Eulerian model, and it
+uses the full velocity gradient as the stress. By default GEMINA replaces that
+stress with the symmetric one, $\tau = \epsilon\rho\nabla^s u$, Guermond and
+Popov's stress, so that the regularization is rotation invariant. In 1D the
+two are the same.
+
+The discrete bracket is in Onsager form,
+$(A, G) = \sum_k \sum \Phi_k(\nabla A)\cdot W_k\,\Phi_k(\nabla G)$, so it is
+symmetric and positive, energy is conserved exactly and the entropy
+production $(S, S)$ is nonnegative whatever the coefficients. Every channel
+reads the cell values of the conservative-variable gradient
+$\phi = (a_\rho - r a_s/T,\ a_m - u a_s/T,\ a_s/T)$ of a test gradient
+$(a_\rho, a_m, a_s)$, with $r = \partial H/\partial\rho$. On $\nabla H$,
+$\phi = (0, 0, 1)$ in every cell, so the jumps of $\phi$ vanish and the
+bracket is degenerate cell by cell. On $\nabla S$, $\phi$ is the vector of
+entropy variables $(-r/T, -u/T, 1/T)$. $[\cdot]$ is a jump across a face and
+$\bar\cdot$ the mean of its two cells.
 
 | Channel | Force $\Phi$ | Weight | Effect |
 |---|---|---|---|
-| mass | $[a_\rho] + \bar u\cdot[a_m] - \tfrac{\bar a_s}{\bar T}[\mu]$ per face | $\tfrac{|f|}{h}\kappa\,\theta$ | Guermond–Popov's mass flux $-\kappa\nabla\rho$, carrying $\bar u$ |
-| momentum (`velocity-jump`) | $[a_{m,k}] - \tfrac{\bar a_s}{\bar T}[u_k]$ per face and component | $\tfrac{|f|}{h}\rho\nu\bar T$ | $\nabla\cdot(\rho\nu\nabla u)$ |
-| momentum (`symmetric-gradient`) | $\nabla^s a_m - \tfrac{a_s}{T}\nabla^s u$ per cell | $|c|\rho\nu T$ | $\nabla\cdot(\rho\nu\nabla^s u)$ |
-| entropy | $T_g[a_s/T]$ per face, $T_g = \sqrt{T_1T_2}$ | $\tfrac{|f|}{h}\epsilon\rho c_v$ | heat conduction $\nabla\cdot(\epsilon\rho c_v\nabla T)$ |
+| mass and internal energy (`symmetric`) | $X_\rho = [\phi_\rho] + \bar u\cdot[\phi_m] + K[\phi_E]$, $X_E = [\phi_E]$ per face | $\tfrac{|f|}{h}\epsilon L$, $L$ the $2\times 2$ secant mobility | fluxes exactly $\epsilon[\rho]/h$ and $\epsilon[\rho e]/h$, carrying $\bar u$ and $K$ |
+| stress (`symmetric`) | row $b$ of $\mathrm{sym}\,G(a_m) - \tfrac{\bar a_s}{\bar T}\mathrm{sym}\,G(u)$ per face normal to $b$ | $|c|\,\epsilon\bar\rho\bar T$ (times `stress_factor`) | $\nabla\cdot(\epsilon\rho\nabla^s u)$ |
+| all of $U$ (`full`) | $[\phi]$ per face | $\tfrac{|f|}{h}\epsilon L$, $L$ the $(n+2)^2$ secant mobility | exactly $\epsilon\Delta_h(\rho, m, E)$ |
+| heat (`heat_flux`) | $T_g[a_s/T]$ per face, $T_g = \sqrt{T_1T_2}$ | $\tfrac{|f|}{h}\kappa$ | Svärd's $\nabla\cdot(\kappa\nabla T)$, energy flux exactly $\kappa[T]/h$ |
 
-Here $\mu = B_\rho + |u|^2/2$ is the chemical potential, and every force
-vanishes at $\nabla H$ and at the gradient of the total momentum, so the
-bracket conserves energy and momentum (the mass that diffuses across a face
-carries the face-mean velocity). $\theta = \min(\rho T/c^2, \max(0, -[\rho]/\Phi(\nabla S)))$
-makes the mass flux exactly $-\kappa[\rho]/h$ (capped at the weight that gives
-this flux for isentropic variations). The mean $\bar a_s/\bar T$ of $a_s/T$
-and the geometric mean $T_g$ keep the fluxes bounded across strong
-temperature jumps. `velocity-jump` has a compact stencil and damps the
-odd–even modes of centered transport; `symmetric-gradient` uses DecLib++'s
-`VelocityGradient`, which is rotation invariant but centered, and leaves
-odd–even velocity modes undamped (on Toro's test 5 they grow until the run
-fails). Boundary faces carry no diffusive flux.
+The discretization choices, in detail:
 
-One viscosity $\nu$ per cell sets $\kappa = $ `mass` $\nu$, the momentum
-viscosity `momentum` $\nu$ and $\epsilon = $ `entropy` $\nu$. The coefficients
+- **Secant mobilities.** The continuous bracket uses the inverse entropy
+  Hessian $K^{-1} = -\partial U/\partial v$. On a face GEMINA takes the mean
+  $L_0$ of the two cells' $K^{-1}$ and applies the BFGS update
+  $L = L_0 - L_0 zz^TL_0/(z^TL_0z) + dd^T/(z^Td)$, with $z$ the jump of the
+  entropy variables and $d$ the jump of the matching conservative variables,
+  so that $Lz = d$ exactly. $L$ stays symmetric positive definite because
+  the entropy is strictly concave ($z^Td > 0$). The fluxes on $\nabla S$ are
+  then exactly the discrete common-diffusion fluxes, so the mass flux is
+  exactly $\epsilon[\rho]/h$ (the density minimum principle of
+  Guermond–Popov). Where the jump is too small to resolve $z^Td$, $L = L_0$.
+  $L_0$ only affects gradients other than $\nabla S$, so the tendency doesn't
+  depend on it.
+- **Kinetic energy on the face.** $K = |\bar u|^2 - \overline{|u|^2}/2$ makes
+  $X(\nabla S)$ exactly the jump of the entropy variables $(-g/T, 1/T)$ of
+  $(\rho, \rho e)$, $g = r + |u|^2/2$, by the product rule for arithmetic
+  means. With the symmetric stress, the total energy flux therefore differs
+  from $\epsilon[E]/h$ by $-\epsilon|[u]|^2[\rho]/(4h)$, which is third order
+  in the jumps. Total energy is still conserved exactly.
+- **Face gradient.** On a face normal to axis $b$, the face gradient
+  $G(w)$ of a cell vector field takes the normal derivatives
+  $\partial_b w_k$ from the compact jump $[w_k]/h_b$ and the tangential
+  derivatives $\partial_k w_b$ from the face mean of DecLib++'s
+  `VelocityGradient` (centered, one-sided at non-periodic boundaries). Each
+  face carries row $b$ of $\mathrm{sym}\,G$, so summing the faces of every
+  axis counts each entry of $\nabla^s u$ once. The compact normal jumps damp
+  every odd–even velocity mode, and a rigid rotation produces no stress
+  (both are unit tests). `stress_factor` (default 1) scales the stress:
+  2 gives $2\epsilon\rho\nabla^s u$, whose $\partial_j(\epsilon\rho\partial_j u_i)$
+  part equals that of the full-gradient stress.
+- **Heat flux.** `heat_flux.type` is `scaled` ($\kappa = $ `coefficient`
+  $\epsilon\rho c_v$), `prandtl` ($\kappa = \epsilon\rho c_p(1 - \Pr)/\Pr$,
+  Svärd's choice with $\mu = \rho\epsilon$; `prandtl` in $(0, 1]$, default
+  0.72) or `constant` (`value`).
+
+Boundary faces carry no diffusive flux.
+
+One viscosity $\nu = \epsilon$ per cell, shared by every channel. The coefficients
 are computed once per stage and frozen, so the bracket properties hold
 exactly. `coefficient.type`:
 
@@ -408,8 +450,8 @@ exactly. `coefficient.type`:
 `coefficient.face` sets the face viscosity: the `mean` of $\nu$ over the two
 cells (default) or the larger value, `max` (Rusanov's local maximum).
 
-`coefficient.limiter` (default `none`) multiplies the face viscosity of each
-channel by a factor in $[0, 1]$ to reduce the dissipation where the flow is
+`coefficient.limiter` (default `none`) multiplies the face viscosity by a
+factor in $[0, 1]$ to reduce the dissipation where the flow is
 smooth, as the `minbee` flux of DecLib's AdvDen does. The factor is frozen with
 $\nu$, so the bracket stays symmetric and dissipative.
 
@@ -432,28 +474,18 @@ $\nu$, so the bracket stays symmetric and dissipative.
 
 `coefficient.limiter_variable` is the indicator $q$ of the ratio limiters and
 of `jameson`: `energy` (the total energy density, default of the ratio
-limiters, AdvDen's choice), `density`, `pressure` (default of `jameson`), or
-`channel`, one per channel: density for mass, each velocity component (the
-largest factor; pressure with `jameson`) for momentum, and temperature for
-entropy. `face: max` and the limiters need `stress: velocity-jump` (the
-`symmetric-gradient` stress is cell based).
+limiters, AdvDen's choice), `density` or `pressure` (default of `jameson`).
 `configs/compressible-euler/riemann-sod-minbee.yaml` is Sod's problem with
-the minbee-limited `wavespeed` coefficient. The verification report compares
-every combination of coefficient and limiter on the 1D Riemann problems: with
-`wavespeed`, per-channel indicators beat the energy indicator for every
-limiter; Jameson's per-channel switch has the lowest L1 errors but oscillates
-behind shocks, and per-channel van Leer is close behind (within 6% on Sod,
-Toro test 1, modified Sod and Lax) with near-monotone profiles. The slow
-shock is most accurate without a limiter.
+the minbee-limited `wavespeed` coefficient.
 
 ```yaml
 metric_brackets:
   - type: viscous-regularization
-    coefficient: {type: wavespeed, face: mean, limiter: van-leer, limiter_variable: channel}
+    coefficient: {type: wavespeed, face: mean, limiter: van-leer}
 ```
 
 Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
-factor over the interior faces and the three channels); from the Hamiltonian `kinetic_energy`,
+factor over the interior faces); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 

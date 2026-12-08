@@ -155,7 +155,8 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
     const int n = ctx_->dim();
     Read m(x[im_].global_vec()), rho(x[irho_].global_vec()), s(x[is_].global_vec());
     const PetscInt cells = local_size(x[irho_].global_vec());
-    for (auto* v : {&out.density, &out.temperature, &out.sound_speed2, &out.heat_capacity, &out.pressure, &out.energy})
+    for (auto* v : {&out.density, &out.temperature, &out.sound_speed2, &out.heat_capacity, &out.pressure, &out.energy,
+                    &out.pressure_temperature})
         v->assign(static_cast<std::size_t>(cells), 0);
     const Real w = 1 / volume_;
     for (PetscInt c = 0; c < cells; ++c) {
@@ -170,6 +171,7 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
         out.heat_capacity[i] = rh * cv_;
         out.pressure[i] = pr;
         out.energy[i] = 0.5 * m2 / r * w + pr / (gamma_ - 1);
+        out.pressure_temperature[i] = rh * R_;
     }
 }
 

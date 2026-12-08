@@ -107,15 +107,16 @@ Real metric_bilinear(const MetriplecticSystem& sys, const State& x, const Gradie
 std::vector<std::string> metric_variants()
 {
     return {"[{type: viscous-regularization}]",
+            "[{type: viscous-regularization, stress: full}]",
+            "[{type: viscous-regularization, stress_factor: 2.0, heat_flux: {type: scaled, coefficient: 0.5}}]",
+            "[{type: viscous-regularization, stress: full, heat_flux: {type: prandtl, prandtl: 0.7}}]",
+            "[{type: viscous-regularization, heat_flux: {type: constant, value: 0.01}, coefficient: {limiter: minbee}}]",
+            "[{type: viscous-regularization, stress: full, coefficient: {type: entropy-viscosity, face: max}}]",
             "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity}}]",
-            "[{type: viscous-regularization, mass: 2.0, momentum: 0.5, entropy: 0.0}]",
-            "[{type: viscous-regularization, stress: symmetric-gradient}]",
             "[{type: viscous-regularization, coefficient: {limiter: minbee}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, limiter: minbee, limiter_variable: density}}]",
-            "[{type: viscous-regularization, coefficient: {face: max, limiter: van-leer, limiter_variable: channel}}]",
             "[{type: viscous-regularization, coefficient: {limiter: van-albada}}]",
-            "[{type: viscous-regularization, coefficient: {limiter: jameson, limiter_variable: channel}}]",
             "[{type: viscous-regularization, coefficient: {limiter: compression}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: specific-entropy}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: [energy, specific-entropy], "
@@ -245,37 +246,41 @@ TEST_F(CompressibleEuler, MetricBracketConservesMomentum)
             }
 }
 
-TEST_F(CompressibleEuler, VelocityJumpStressDampsOddEvenModes)
+/// The whole of @p v on every rank.
+std::vector<Real> gather(const declib::Form& f)
 {
-    // A uniform gas with an odd-even velocity u = +-0.1: the compact velocity-jump stress
-    // dissipates it, the centered symmetric gradient does not see it.
-    Real production[2];
-    int i = 0;
-    for (const char* stress : {"velocity-jump", "symmetric-gradient"}) {
-        Config c = Config::load_string(kSod);
-        c.set("mesh.periodic", "true");
-        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, mass: 0, entropy: 0, stress: ") +
-                                           stress + ", coefficient: {type: constant, value: 0.01}}]");
-        Simulation sim(PETSC_COMM_WORLD, c);
-        const auto& sys = metriplectic(sim);
-        const auto& vars = sys.variables();
-        const Real vol = cell_volume(c);
-        State x = vars.make_state();
-        x[vars.index("rho")].fill(vol);
-        x[vars.index("s")].fill(0.5 * vol);
-        Vec m = x[vars.index("m")].global_vec();
-        PetscInt lo, hi;
-        VecGetOwnershipRange(m, &lo, &hi);
-        PetscScalar* a;
-        VecGetArray(m, &a);
-        for (PetscInt k = lo; k < hi; ++k) a[k - lo] = (k % 2 ? 0.1 : -0.1) * vol;
-        VecRestoreArray(m, &a);
-        Gradient gs = vars.make_gradient();
-        sys.entropy_gradient(x, gs);
-        production[i++] = metric_bilinear(sys, x, gs, gs);
+    Vec all;
+    VecScatter sc;
+    VecScatterCreateToAll(f.global_vec(), &sc, &all);
+    VecScatterBegin(sc, f.global_vec(), all, INSERT_VALUES, SCATTER_FORWARD);
+    VecScatterEnd(sc, f.global_vec(), all, INSERT_VALUES, SCATTER_FORWARD);
+    PetscInt n;
+    VecGetSize(all, &n);
+    const PetscScalar* a;
+    VecGetArrayRead(all, &a);
+    std::vector<Real> out(static_cast<std::size_t>(n));
+    for (PetscInt i = 0; i < n; ++i) out[static_cast<std::size_t>(i)] = PetscRealPart(a[i]);
+    VecRestoreArrayRead(all, &a);
+    VecScatterDestroy(&sc);
+    VecDestroy(&all);
+    return out;
+}
+
+/// M(x; dH) dS, the metric tendency.
+State metric_tendency(const MetriplecticSystem& sys, const State& x)
+{
+    const auto& vars = sys.variables();
+    Gradient dH = vars.make_gradient(), gs = vars.make_gradient();
+    sys.energy_gradient(x, dH);
+    sys.entropy_gradient(x, gs);
+    State zero = vars.make_state(), mb = vars.make_state();
+    zero.fill(0);
+    mb.fill(0);
+    for (const auto& br : sys.metric_brackets()) {
+        br->prepare(x, dH, zero);
+        br->apply(x, dH, gs, mb);
     }
-    EXPECT_GT(production[0], 1.0);
-    EXPECT_LT(std::abs(production[1]), 1e-12 * production[0]);
+    return mb;
 }
 
 /// kSod's 64 cells with the profiles rho(x), p(x), u(x) (gamma 1.4, gas constant 1).
@@ -309,15 +314,118 @@ const ViscousRegularization& regularization(const MetriplecticSystem& sys)
     return dynamic_cast<const ViscousRegularization&>(*sys.metric_brackets().front());
 }
 
+TEST_F(CompressibleEuler, AbdTendencyIsExactDiscreteDiffusionOfMassAndMomentum)
+{
+    // Periodic 1D, constant eps: the mass and momentum tendencies are exactly eps Lap_h rho and
+    // eps Lap_h (rho u) (the secant mobility makes the mass flux eps [rho] / h, and the momentum flux is
+    // mean(u) eps [rho] / h + eps mean(rho) [u] / h = eps [rho u] / h), for both stresses.
+    for (const char* stress : {"symmetric", "full"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: ") + stress +
+                                           ", coefficient: {type: constant, value: 0.01}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const Real vol = cell_volume(c), h = 1.0 / 64, eps = 0.01;
+        const State x = random_state(sys, 21, vol);
+        const State mb = metric_tendency(sys, x);
+        const auto rho = gather(x[vars.index("rho")]), m = gather(x[vars.index("m")]);
+        const auto drho = gather(mb[vars.index("rho")]), dm = gather(mb[vars.index("m")]);
+        Real err[2] = {0, 0}, mag[2] = {0, 0};
+        for (std::size_t k = 0; k < 64; ++k) {
+            const std::size_t l = (k + 63) % 64, r = (k + 1) % 64;
+            const Real lr = eps * (rho[l] - 2 * rho[k] + rho[r]) / vol / h;
+            const Real lm = eps * (m[l] - 2 * m[k] + m[r]) / vol / h;
+            err[0] = std::max(err[0], std::abs(drho[k] - lr));
+            err[1] = std::max(err[1], std::abs(dm[k] - lm));
+            mag[0] = std::max(mag[0], std::abs(lr));
+            mag[1] = std::max(mag[1], std::abs(lm));
+        }
+        EXPECT_LT(err[0], 1e-11 * mag[0]) << stress;
+        EXPECT_LT(err[1], 1e-11 * mag[1]) << stress;
+    }
+}
+
+TEST_F(CompressibleEuler, AbdSymmetricStressDampsOddEvenModesAndSparesRigidRotation)
+{
+    // A uniform gas with an odd-even velocity u = +-0.1 (1D): the compact normal jumps of the face
+    // gradient dissipate it.
+    {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const State x = profile_state(
+            sys, cell_volume(c), [](Real) { return 1.0; }, [](Real) { return 1.0; },
+            [](Real x) { return (static_cast<int>(std::floor(x * 64)) % 2) ? 0.1 : -0.1; });
+        Gradient gs = sys.variables().make_gradient();
+        sys.entropy_gradient(x, gs);
+        EXPECT_GT(metric_bilinear(sys, x, gs, gs), 1.0);
+    }
+    // A rigid rotation u = 0.5 (-(y - 1/2), x - 1/2) of a uniform gas in a walled box: grad^s u = 0, so
+    // the symmetric stress produces no entropy (to rounding), while the full gradient does.
+    Real production[2];
+    int i = 0;
+    for (const char* stress : {"symmetric", "full"}) {
+        Config c = Config::load_string(kBox2D);
+        c.set("mesh.periodic", "false");
+        c.set("mesh.boundaries", "{default: slip-wall}");
+        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: ") + stress +
+                                           ", coefficient: {type: constant, value: 0.01}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const Real vol = cell_volume(c);
+        // Cell centers from the integrals of x and y over the cells.
+        const auto space = vars.space("rho");
+        std::vector<std::vector<Real>> xc;
+        for (int b = 0; b < 2; ++b) {
+            declib::Form f = space->from_function(
+                [b](std::span<const Real> p, std::span<Scalar> v) { v[0] = p[static_cast<std::size_t>(b)]; },
+                declib::FieldKind::Components);
+            const Vec v = f.global_vec();
+            PetscInt nl;
+            VecGetLocalSize(v, &nl);
+            const PetscScalar* a;
+            VecGetArrayRead(v, &a);
+            xc.emplace_back(static_cast<std::size_t>(nl));
+            for (PetscInt k = 0; k < nl; ++k) xc[b][static_cast<std::size_t>(k)] = PetscRealPart(a[k]) / vol;
+            VecRestoreArrayRead(v, &a);
+        }
+        State x = vars.make_state();
+        x[vars.index("rho")].fill(vol);
+        x[vars.index("s")].fill(0);
+        {
+            const Vec m = x[vars.index("m")].global_vec();
+            PetscScalar* a;
+            VecGetArray(m, &a);
+            for (std::size_t k = 0; k < xc[0].size(); ++k) {
+                ASSERT_GT(xc[0][k], 0);
+                ASSERT_LT(xc[0][k], 1);
+                a[2 * k] = -0.5 * (xc[1][k] - 0.5) * vol;
+                a[2 * k + 1] = 0.5 * (xc[0][k] - 0.5) * vol;
+            }
+            VecRestoreArray(m, &a);
+        }
+        Gradient gs = vars.make_gradient();
+        sys.entropy_gradient(x, gs);
+        production[i++] = metric_bilinear(sys, x, gs, gs);
+    }
+    EXPECT_GT(production[1], 0);
+    EXPECT_LT(std::abs(production[0]), 1e-12 * production[1]);
+}
+
+
 TEST_F(CompressibleEuler, LimitersSpareSmoothDataAndKeepSteps)
 {
     // 1D, 64 cells: entropy production (S, S) of the wavespeed viscosity with and without each
     // limiter, for a smooth periodic isentropic state and for an isentropic step.
     for (const std::string limiter :
          {"limiter: minbee", "limiter: van-leer", "limiter: van-albada", "limiter: jameson",
-          "limiter: minbee, limiter_variable: channel", "limiter: van-leer, limiter_variable: channel",
           "limiter: van-albada, limiter_variable: density",
-          "limiter: jameson, limiter_variable: channel, switch_scale: 10"}) {
+          "limiter: jameson, switch_scale: 10"}) {
         const bool ratio = limiter.find("jameson") == std::string::npos;
         for (bool smooth : {true, false}) {
             Real production[2];
@@ -616,13 +724,20 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     };
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant}}]");
-    fails("model.metric_brackets", "[{type: viscous-regularization, mass: -1}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, mass: 1}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, form: guermond-popov}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, stress: bogus}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: velocity-jump}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: full, stress_factor: 2.0}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress_factor: -1}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: bogus}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: constant}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: prandtl, prandtl: 1.5}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: scaled, bogus: 1}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: minbee, limiter_variable: channel}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: minbee, limiter_variable: bogus}}]");
-    fails("model.metric_brackets",
-          "[{type: viscous-regularization, stress: symmetric-gradient, coefficient: {limiter: minbee}}]");
-    fails("model.metric_brackets", "[{type: viscous-regularization, stress: symmetric-gradient, coefficient: {face: max}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: symmetric-gradient}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {face: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: bogus}}]");
     fails("model.metric_brackets",

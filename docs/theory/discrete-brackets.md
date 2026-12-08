@@ -161,53 +161,62 @@ $PJP$ stays skew, and the surface charge on the walls changes as it should.
 
 ## Viscous regularization (Onsager template)
 
-The metric bracket has three channels on the faces and cells of the primal
-mesh. With $[\cdot]$ the jump across a face (the transpose of $d$),
-$\overline{\cdot}$ the mean of the two cells of a face, $|f|$ the face area
-and $h$ the cell width:
+The metric bracket is a sum of channels on the faces of the primal mesh.
+With $[\cdot]$ the jump across a face (the transpose of $d$),
+$\overline{\cdot}$ the arithmetic mean of the two cells of a face, $|f|$ the
+face area and $h$ the cell width, every channel reads the cell values of
+the conservative-variable gradient
+
+$$
+\phi = \Big(a_\rho - \frac{B_\rho a_s}{T},\ a_m - \frac{u\,a_s}{T},\ \frac{a_s}{T}\Big).
+$$
+
+With the symmetric stress (default):
 
 $$
 \begin{aligned}
-\Phi_{\rm mass} &= [a_\rho] + \overline u\cdot[a_m] - \frac{\overline{a_s}}{\overline T}[\mu],
-& W_{\rm mass} &= \tfrac{|f|}{h}\kappa\,\theta,\\
-\Phi_{{\rm mom},k} &= [a_{m,k}] - \frac{\overline{a_s}}{\overline T}[u_k],
-& W_{\rm mom} &= \tfrac{|f|}{h}\rho\nu\overline T,\\
-\Phi_{\rm ent} &= T_g\,[a_s/T],\quad T_g = \sqrt{T_1T_2},
-& W_{\rm ent} &= \tfrac{|f|}{h}\epsilon\rho c_v .
+X &= \big([\phi_\rho] + \overline u\cdot[\phi_m] + K[\phi_E],\ [\phi_E]\big),
+& W_{\rm th} &= \tfrac{|f|}{h}\epsilon L,\quad K = |\overline u|^2 - \tfrac12\overline{|u|^2},\\
+\Psi_k &= \mathrm{sym}\,G(a_m)_{kb} - \frac{\overline{a_s}}{\overline T}\,\mathrm{sym}\,G(u)_{kb},
+& W_{\rm st} &= |c|\,\epsilon\,\overline\rho\,\overline T,
 \end{aligned}
 $$
 
-**Degeneracy.** At the energy gradient, $[B_\rho] + \overline u\cdot[u] = [\mu] - [\tfrac12|u|^2] + \overline u\cdot[u] = [\mu]$
-exactly (the discrete product rule $[\tfrac12|u|^2] = \overline u\cdot[u]$),
-and $\overline{a_s}/\overline T = \overline T/\overline T = 1$,
-so $\Phi_{\rm mass} = [\mu] - [\mu] = 0$; likewise
-$\Phi_{\rm mom} = [u_k] - [u_k] = 0$ and $\Phi_{\rm ent} = T_g[1] = 0$.
-The identity uses only that the mean reproduces 1 for $a_s = T$, so any
-such mean works; the temperature-weighted mean $\overline{a_s}/\overline T$
-of $a_s/T$ and the geometric mean $T_g$ (for which $T_g^2[1/T] = -[T]$
-exactly) keep the fluxes bounded across strong temperature jumps.
+with $b$ the axis normal to the face and $G$ the face gradient (normal
+derivatives from the compact jump, tangential ones from the face mean of the
+cell-centred `VelocityGradient`). With `stress: full` there is one channel,
+$X = [\phi]$ with an $(n+2)\times(n+2)$ mobility. Svärd's heat flux adds
+$\Phi_{\rm heat} = T_g[a_s/T]$, $T_g = \sqrt{T_1T_2}$, with weight
+$\tfrac{|f|}{h}\kappa$.
 
-**Momentum.** At the gradient $(0, e, 0)$ of the total momentum every
-force vanishes too, so the bracket conserves momentum. The mass channel's
-momentum update is the face flux $\overline u\,Y$ of its mass flux $Y$: the
-mass that diffuses across a face carries the face-mean velocity. (A force
-$[a_\rho + u\cdot a_m - \dots]$ with the velocity inside the jump is also
-degenerate, but it updates the momentum by the cell velocity times the
-flux divergence, which leaves $\sum_f[u]_fY_f$ in the momentum budget; see
-[Shocks and weak solutions](weak-solutions.md).)
+**Degeneracy.** At the energy gradient $\phi = (0, 0, 1)$ in every cell, so
+every jump of $\phi$ vanishes; $\overline{a_s}/\overline T = 1$, so
+$\Psi = 0$; and $T_g[T/T] = 0$. This holds for any face means.
 
-**Weights.** $\theta$ is chosen per face so that the mass flux for
-$G = S$ is exactly $-\kappa[\rho]/h$, capped at $\rho T/c^2$ (the value
-that gives this flux for isentropic variations) and zero where the force and
-$[\rho]$ have the same sign. The weights may depend on the state in any
-way, because they are frozen when the bracket is applied: symmetry
-$(A, G) = (G, A)$ and positivity $(A, A) = \sum W\Phi(A)^2 \ge 0$ hold
-for any nonnegative weights.
+**Momentum.** At the gradient $(0, e, 0)$ of the total momentum,
+$\phi = (0, e, 0)$ is constant, so every force vanishes and the bracket
+conserves momentum. The momentum update of the thermodynamic channel is the
+face flux $\overline u\,Y_\rho$ of its mass flux.
 
-**Compact stress.** The face-jump momentum channel has a compact stencil, so
-it damps the odd–even modes of centered transport; the alternative
-`symmetric-gradient` channel uses DecLib++'s cell-centred
-`VelocityGradient`, which is rotation invariant but blind to odd–even modes.
+**Secant mobilities.** On $\nabla S$, $\phi$ is the vector of entropy
+variables, and by the product rule for arithmetic means
+$X(\nabla S) = ([-g/T], [1/T])$ exactly, the jump of the entropy variables of
+$(\rho, \rho e)$. The mobility $L$ is the BFGS update of the face mean $L_0$ of
+the cells' inverse entropy Hessians with the secant condition $Lz = d$,
+$z = -X(\nabla S)$, $d = ([\rho], [\rho e])$; strict concavity of the entropy
+gives $z\cdot d > 0$, so $L$ is symmetric positive definite. The fluxes are
+then exactly $\epsilon[\rho]/h$ and $\epsilon[\rho e]/h$, and the momentum
+flux $\overline u\,\epsilon[\rho]/h + \epsilon\overline\rho[u]/h = \epsilon[\rho u]/h$:
+the scheme diffuses $\rho$ and $\rho u$ by the exact discrete Laplacian (a
+unit test checks this). With `stress: full` the same construction on
+$(\rho, m, E)$ makes the whole tendency $\epsilon\Delta_h U$. The weights may
+depend on the state in any way, because they are frozen when the bracket is
+applied: symmetry and positivity hold for any positive semidefinite
+mobilities.
+
+**Stress.** The compact normal jumps damp every odd–even velocity mode;
+the symmetric part kills rigid rotations exactly, since the face gradient
+is exact for linear fields.
 
 **Entropy production.** $dS/dt = (S, S) = \sum_k\sum W_k\Phi_k(\nabla S)^2 \ge 0$
 for the semi-discrete system. With an explicit Runge–Kutta method the

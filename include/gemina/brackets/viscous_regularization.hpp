@@ -1,6 +1,6 @@
 /**
  * @file viscous_regularization.hpp
- * @brief A thermodynamically compatible viscous regularization (Guermond-Popov style) as a metric bracket.
+ * @brief A thermodynamically compatible viscous regularization (Abgrall-Busto-Dumbser, Svärd) as a metric bracket.
  */
 #pragma once
 
@@ -14,65 +14,81 @@
 namespace gemina {
 
 /**
- * @brief `viscous-regularization`: Guermond and Popov's viscous
- *        regularization of the Euler equations, written for the mass
- *        density rho, the momentum density m and the entropy density s as a
- *        metric bracket in Onsager form.
+ * @brief `viscous-regularization`: a thermodynamically compatible viscous
+ *        regularization of the Euler equations for the mass density rho,
+ *        the momentum density m and the entropy density s, as a metric
+ *        bracket in Onsager form.
  *
  * The bracket is a sum of channels, each a force Phi_k, linear in the
  * gradient of a functional, and a nonnegative weight W_k:
  *
- *     (A, G) = sum_k sum Phi_k(dA) W_k Phi_k(dG),
+ *     (A, G) = sum_k sum Phi_k(dA) . W_k Phi_k(dG),
  *
  * and the tendency is M(x; dH) dS. Every force vanishes on dH, so energy is
- * conserved exactly, (S, S) >= 0, and the bracket is symmetric. With
- * point values at the cell centers (dA = (a_rho, a_m, a_s), u = m / rho,
- * T = dH/ds, [.] the jump across a face, mean the mean of the two cells):
+ * conserved exactly, (S, S) >= 0, and the bracket is symmetric. Point values
+ * live at the cell centers (dA = (a_rho, a_m, a_s), u = m / rho, T = dH/ds,
+ * r = dH/drho, g = r + |u|^2 / 2 the chemical potential); [.] is the jump
+ * across a face and mean the arithmetic mean of its two cells.
  *
- * - **mass** (Guermond-Popov's kappa grad rho, with the momentum flux
- *   kappa grad rho (x) u): on every face,
+ * This is the Abgrall-Busto-Dumbser regularization in the metriplectic form
+ * (F, G) = int eps T sum_j (D_j F)^T A^-1 (D_j G), D_j F = d_j F_q - F_s / T d_j dH,
+ * which is common diffusion eps Lap (rho, m, E) of the conservative
+ * variables (Svärd's model), with the stress chosen by `stress`. Every
+ * channel reads the cell values of the conservative-variable gradient
  *
- *       Phi = [a_rho] + mean(u) . [a_m] - mean(a_s) / mean(T) [mu],
+ *     phi = (a_rho - r a_s / T,  a_m - u a_s / T,  a_s / T),
  *
- *   with mu = dU/drho evaluated at dH. At dH, [B_rho] + mean(u) . [u] = [mu]
- *   exactly, so the force vanishes; the mass flux Y carries the momentum
- *   flux mean(u) Y, a face flux, so total momentum is conserved (a force
- *   with u inside the jump would not conserve it). The weight is |f| / h kappa theta with theta chosen per face
- *   so that the flux for G = dS is exactly -kappa [rho] / h, capped at
- *   rho T / c^2 (the value that gives this flux for isentropic variations)
- *   and zero where the force and [rho] disagree in sign.
- * - **momentum** (rho nu grad u), `stress: velocity-jump` (default): on every
- *   face and for every component k,
+ * (phi = (0, 0, 1) on dH, so jumps of phi vanish on dH cell by cell, and
+ * phi = (-r/T, -u/T, 1/T), the entropy variables, on dS). One face
+ * viscosity eps (block `coefficient`) is shared by every channel, as the
+ * continuous bracket requires. The face mobilities are secant (BFGS) updates of the
+ * inverse entropy Hessian K^-1 at the face (the mean of the two cells' K^-1):
+ * L = L0 - L0 z z^T L0 / (z^T L0 z) + d d^T / (z^T d), with z the jump of the
+ * entropy variables and d the jump of the matching conservative variables,
+ * so that L z = d exactly. L is symmetric positive definite because the
+ * entropy is strictly concave (z^T d > 0); where the jump is too small to
+ * resolve z^T d, L = L0.
  *
- *       Phi = [a_m,k] - mean(a_s) / mean(T) [u_k],
+ * - `stress: symmetric` (default; rotation invariant): two channels.
+ *   - **mass and internal energy**: forces
  *
- *   weight |f| / h rho nu mean(T). The stencil is compact, so the odd-even
- *   modes of centered transport are damped.
- *   `stress: symmetric-gradient` (rho nu grad^s u, rotation invariant): at
- *   every cell center Phi = grad^s a_m - (a_s / T) grad^s u with grad^s the
- *   symmetric part of DecLib++'s VelocityGradient (centered, one-sided at
- *   non-periodic boundaries), weight |cell| rho nu T. Its centered gradient
- *   does not see odd-even modes.
- * - **entropy** (heat conduction epsilon rho c_v grad T): on every face,
+ *         X_rho = [phi_rho] + mean(u) . [phi_m] + K [phi_E],   X_E = [phi_E],
  *
- *       Phi = Tg [a_s / T],
+ *     K = |mean(u)|^2 - mean(|u|^2) / 2, so that on dS the forces are exactly
+ *     the jumps of the entropy variables (-g/T, 1/T) of rho and the internal
+ *     energy density rho e. Weight |f| / h eps L with L the 2 x 2 secant
+ *     mobility: the mass flux is exactly eps [rho] / h and the internal-energy
+ *     flux eps [rho e] / h (Guermond-Popov with equal mass and thermal
+ *     diffusivities). The momentum and the kinetic energy are carried by
+ *     mean(u) and K on the face, so momentum is conserved.
+ *   - **stress** tau = `stress_factor` eps rho grad^s u (default factor 1,
+ *     Guermond-Popov's stress, equal to the full-gradient stress eps rho grad u in
+ *     one dimension): on a face normal to axis b, the face gradient G of a
+ *     cell vector field w has the normal derivatives d_b w_k from the compact
+ *     jump [w_k] / h_b and the tangential derivatives d_k w_b from the face
+ *     mean of DecLib++'s VelocityGradient (centered, one-sided at
+ *     non-periodic boundaries). The force is the b-th row of the symmetric
+ *     part, Psi_k = sym(G(a_m))_kb - mean(a_s) / mean(T) sym(G(u))_kb, so
+ *     that summing the faces of every axis counts each entry of grad^s once;
+ *     weight |cell| factor eps mean(rho) mean(T). The compact normal jumps
+ *     damp every odd-even mode, and a rigid rotation has zero stress.
+ * - `stress: full`: the Abgrall-Busto-Dumbser bracket itself, one channel with forces
+ *   [phi] and the (n + 2) x (n + 2) secant mobility, so the tendency is
+ *   exactly the discrete eps Lap_h (rho, m, E) (the full velocity-gradient
+ *   stress eps rho grad u).
+ * - `heat_flux` (block, default none): Svärd's extra heat conduction
+ *   div(kappa grad T) in the energy equation, the face channel
+ *   Phi = Tg [a_s / T] with Tg = sqrt(T_1 T_2) (Tg^2 [1/T] = -[T], so the
+ *   energy flux is exactly kappa [T] / h), weight |f| / h kappa. `type`:
+ *   `scaled`, kappa = `coefficient` eps rho c_v; `prandtl`,
+ *   kappa = eps rho c_p (1 - Pr) / Pr (Svärd's choice with mu = rho eps;
+ *   `prandtl` Pr in (0, 1], default 0.72); `constant`, kappa = `value`.
  *
- *   with Tg = sqrt(T_1 T_2) the geometric mean, so that Tg^2 [1/T] = -[T]
- *   for any temperature jump; weight |f| / h epsilon C, with C = T (ds/dT)
- *   at fixed rho (rho c_v for an ideal gas).
+ * The entropy density receives the dissipated energy, so the
+ * entropy grows by (S, S) = sum_k sum W_k Phi_k(dS)^2 >= 0 whenever T > 0.
+ * Boundary faces carry no diffusive flux.
  *
- * The temperature-weighted mean mean(a_s) / mean(T) of a_s / T keeps the
- * entropy carried by the mass and momentum fluxes bounded across strong
- * temperature jumps; any mean that reproduces 1 for a_s = T keeps every force
- * zero on dH.
- *
- * The entropy density receives the dissipated energy, so the entropy grows
- * by (S, S) = sum_k sum W_k Phi_k(dS)^2 >= 0 whenever T > 0. Boundary faces
- * carry no diffusive flux.
- *
- * **Coefficients.** One base viscosity nu per cell sets kappa = `mass` nu,
- * nu_m = `momentum` nu and epsilon = `entropy` nu (default multipliers 1;
- * 0 switches a channel off). The coefficients are computed in prepare()
+ * **Coefficients.** One base viscosity nu = eps per cell. The coefficients are computed in prepare()
  * and frozen while the bracket is applied, so symmetry, positivity and
  * degeneracy hold however they are computed. `coefficient.type`:
  *
@@ -102,8 +118,8 @@ namespace gemina {
  * `face`: the face viscosity is the `mean` of nu over the two cells
  * (default) or the larger value, `max` (Rusanov's local maximum).
  *
- * `limiter` (default `none`) scales the face viscosity of each channel by a
- * factor in [0, 1], frozen in prepare() like nu, so the bracket stays
+ * `limiter` (default `none`) scales the face viscosity by a factor in
+ * [0, 1], frozen in prepare() like nu, so the bracket stays
  * symmetric and dissipative:
  *
  * - `minbee`, `van-leer`, `van-albada`: 1 - min(L(j_- / j), L(j_+ / j)),
@@ -125,21 +141,19 @@ namespace gemina {
  *
  * `limiter_variable` picks the indicator q of the ratio limiters and of
  * `jameson`: `energy` (total energy density, default of the ratio limiters),
- * `density`, `pressure` (default of `jameson`), or `channel`: density for
- * the mass channel, each velocity component (the largest factor) for the
- * momentum channel (pressure with `jameson`) and temperature for the entropy
- * channel. `face: max` and the limiters need `stress: velocity-jump`.
+ * `density` or `pressure` (default of `jameson`).
  *
  * h is the smallest cell width. Needs a FluidHamiltonian (such as
  * `compressible-euler`), the `lie-poisson` momentum m, and
  * `twisted-on-primal`.
  *
- * YAML: `coefficient` (block above), `mass`, `momentum`, `entropy`
- * (channel multipliers), `stress` (`velocity-jump` or `symmetric-gradient`).
+ * YAML: `coefficient` (block above), `stress` (`symmetric` or `full`),
+ * `stress_factor` (symmetric only, default 1), `heat_flux` (`type`,
+ * `coefficient`, `prandtl`, `value`).
  *
  * Statistics: `max_viscosity` (the largest nu of the last application) and,
  * with a limiter, `mean_limiter_factor` (the mean factor over the interior
- * faces and the three channels).
+ * faces).
  */
 class ViscousRegularization final : public MetricBracket {
 public:
@@ -161,30 +175,40 @@ public:
 
 private:
     enum class Coefficient { Wavespeed, EntropyViscosity, Constant };
-    enum class Stress { VelocityJump, SymmetricGradient };
+    enum class Stress { Symmetric, Full };
+    enum class Heat { None, Scaled, Prandtl, Constant };
     enum class Limiter { None, Minbee, VanLeer, VanAlbada, Jameson, Compression };
-    enum class Indicator { Energy, Density, Pressure, Channel };
+    enum class Indicator { Energy, Density, Pressure };
     enum class Residual { Energy, SpecificEntropy, EntropyFunction };
     struct Ops;
 
     /// Lowers nu_ to the entropy viscosity c_E h^2 R / n where that is smaller.
     void residual_viscosity(const State& x, const State& poisson, const Gradient& dH, const CellThermodynamics& th) const;
-    /// The limiter factors of the three channels (Ops::fac), from @p th and the frozen velocity.
+    /// The limiter factor of the face viscosity (Ops::fac), from @p th and the frozen velocity.
     void limit(const CellThermodynamics& th) const;
+    /// The face mobilities and weights of the channels for the face viscosity @p nuf.
+    void prepare_channels(const CellThermodynamics& th, const declib::Form& nuf) const;
+    /// The tendency of the mass, internal-energy and stress channels for the physical gradient
+    /// values (gr, gm, gs).
+    void apply_channels(const std::vector<Real>& gr, const std::vector<Real>& gm, const std::vector<Real>& gs,
+                        std::vector<Real>& drho, std::vector<Real>& dm, std::vector<Real>& ds) const;
+    /// The heat channel Phi = Tg [a_s / T] with the face weights Went, into @p ds.
+    void apply_heat(const std::vector<Real>& gs, std::vector<Real>& ds) const;
     /// The largest limiter factor over the cell indicators @p qs, per face, into @p out.
     void indicator_factor(const std::vector<std::vector<Real>>& qs, declib::Form& out) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Coefficient coefficient_ = Coefficient::Wavespeed;
-    Stress stress_ = Stress::VelocityJump;
+    Stress stress_ = Stress::Symmetric;
+    Heat heat_ = Heat::None;
+    Real stress_factor_ = 1, heat_coefficient_ = 1, prandtl_ = 0.72, heat_value_ = 0;
     Limiter limiter_ = Limiter::None;
     Indicator indicator_ = Indicator::Energy;
     std::vector<Residual> residuals_;
     bool face_max_ = false;
     Real switch_scale_ = 4, compression_threshold_ = 0.01;
     Real c_max_ = 0.5, c_E_ = 8, value_ = 0;
-    Real w_mass_ = 1, w_momentum_ = 1, w_entropy_ = 1;
     const FluidHamiltonian* fluid_ = nullptr;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
