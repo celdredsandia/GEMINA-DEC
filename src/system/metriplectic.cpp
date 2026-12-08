@@ -139,6 +139,12 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
             const Config f = fc.at(i);
             forcings_.push_back(ForcingRegistry::instance().create(f.get<std::string>("type"), f.child("type").path(),
                                                                    ctx_, f));
+            for (const auto& v : forcings_.back()->variables()) {
+                if (vars_.contains(v.name))
+                    throw ConfigError(f.path(), "the forcing's variable '" + v.name + "' already exists");
+                vars_.add(v, f.path());
+                accumulators_.push_back(vars_.index(v.name));
+            }
             for (const auto& name : forcings_.back()->required_variables())
                 if (!vars_.contains(name))
                     throw ConfigError(f.path(), "the forcing reads '" + name + "', which the model does not have");
@@ -181,6 +187,10 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
 void MetriplecticSystem::discretize_state(const InitialCondition& ic, State& x) const
 {
     for (std::size_t i = 0; i < vars_.size(); ++i) {
+        if (is_accumulator(i)) {
+            x[i].fill(0);
+            continue;
+        }
         if (H_->discretize(i, ic, 0.0, x[i])) continue;
         const ScalarField* f = ic.scalar(vars_[i].name);
         if (!f) throw ConfigError("initial-conditions", "the initial condition does not define '" + vars_[i].name + "'");
@@ -207,6 +217,7 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
                 for (const auto& b : poisson_) b->set_inflow_state(a, side, g, dg);
             }
     for (const auto& b : poisson_) b->initialized(x);
+    for (const auto& f : forcings_) f->initialized(x);
     H0_ = H_->value(x);
     have_H0_ = true;
 }
@@ -215,7 +226,7 @@ bool MetriplecticSystem::exact_state(const InitialCondition& ic, Real t, State& 
 {
     if (!ic.has_exact_solution()) return false;
     for (std::size_t i = 0; i < vars_.size(); ++i) {
-        if (!H_->exact_variable(i)) {
+        if (!has_exact_variable(i)) {
             x[i].fill(0);
             continue;
         }
@@ -342,7 +353,7 @@ void MetriplecticSystem::group_tendency(std::size_t g, const State& x, State& xd
     H_->constrain(xdot, groups_.at(g));
 }
 
-void MetriplecticSystem::statistics(Real, const State& x, StatsRow& row) const
+void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
 {
     const Real H = H_->value(x);
     row.add("energy", H);
@@ -369,7 +380,7 @@ void MetriplecticSystem::statistics(Real, const State& x, StatsRow& row) const
             }
         }
     }
-    for (const auto& f : forcings_) f->statistics(x, row);
+    for (const auto& f : forcings_) f->statistics(t, x, row);
 }
 
 TermSubsystem::TermSubsystem(const MetriplecticSystem& system, std::vector<bool> terms)

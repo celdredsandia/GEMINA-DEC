@@ -88,7 +88,7 @@ void ThreeWayPhysics::apply(Real, const State& x, State& xdot) const
     }
 }
 
-void ThreeWayPhysics::statistics(const State& x, StatsRow& row) const
+void ThreeWayPhysics::statistics(Real, const State& x, StatsRow& row) const
 {
     PetscScalar sv, sc, sr;
     check(VecSum(x[iv_].global_vec(), &sv));

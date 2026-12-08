@@ -33,12 +33,20 @@ public:
     [[nodiscard]] virtual std::string name() const = 0;
     /// @brief Names of the state variables the forcing reads or changes.
     [[nodiscard]] virtual std::vector<std::string> required_variables() const = 0;
+    /**
+     * @brief Variables the forcing introduces: accumulators it integrates
+     *        (Role::Diagnostic), zero at the start and without an exact
+     *        solution. Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<StateVariable> variables() const { return {}; }
     /// @brief Look up variables and build operators; @p H is the model's Hamiltonian (for shared fields).
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
     /// @brief @p xdot += f(t, x).
     virtual void apply(Real t, const State& x, State& xdot) const = 0;
-    /// @brief Extra statistics (for example a conserved total).
-    virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
+    /// @brief Called once with the initial state (for example to record initial budgets).
+    virtual void initialized(const State& x) { (void)x; }
+    /// @brief Extra statistics at time @p t (for example a conserved total).
+    virtual void statistics(Real t, const State& x, StatsRow& row) const { (void)t, (void)x, (void)row; }
 };
 
 /// @brief Forcings by `model.forcings[i].type`.

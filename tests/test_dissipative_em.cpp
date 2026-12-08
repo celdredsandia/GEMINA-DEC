@@ -288,3 +288,91 @@ TEST_F(DissipativeEMTest, ConfigurationErrorsNameTheKey)
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
     }
 }
+
+// ---------------------------------------------------------------- external current
+
+namespace {
+
+const char* kDriven = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+  forcings:
+    - type: current
+      amplitude: 20.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, amplitude: 1.0, background: 0.0, width: 0.15}
+      time: {shape: sine, frequency: 3.0, phase: 0.4}
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}
+timestepping: {method: rk4, dt: 0.005, num_steps: 4}
+)";
+
+} // namespace
+
+TEST_F(DissipativeEMTest, CurrentPowerIsTheEnergyRate)
+{
+    // The brackets conserve H, so dH/dt = <rhs, dH> is the current's power -<J, E>.
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kDriven));
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    State x = vars.make_state();
+    randomize(x, 11);
+    State xdot = vars.make_state();
+    Gradient dH = vars.make_gradient();
+    sys.energy_gradient(x, dH);
+    for (Real t : {0.0, 0.07, 0.3}) {
+        sys.rhs(t, x, xdot);
+        StatsRow row;
+        sys.statistics(t, x, row);
+        const Real rate = sys.pair(xdot, dH);
+        EXPECT_NEAR(row.get("current_power"), rate, 1e-11 * (std::abs(rate) + 1)) << t;
+    }
+}
+
+TEST_F(DissipativeEMTest, CurrentConfigurationErrors)
+{
+    for (const char* bad : {"{type: current, direction: [0, 0, 0]}", "{type: current, time: {shape: square}}",
+                            "{type: current, time: {shape: gaussian-pulse, width: 0}}", "{type: current, bogus: 1}"}) {
+        Config c = Config::load_string(kDriven);
+        c.set("model.forcings", std::string("[") + bad + "]");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << bad;
+    }
+}
+
+TEST_F(DissipativeEMTest, CurrentBudgetsCloseWithAccumulators)
+{
+    // Q_J and W_J ride with the state: d(D + Q_J) is constant to round-off and H + sum W_J
+    // to the integrator's accuracy, also with dissipation and walls. (Ohmic conduction moves
+    // charge too, so it is off here.)
+    const char* walls = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: false, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets: [{type: dissipative-em, magnetization_relaxation: 0.01, heat_conduction: 0.2}]
+  hamiltonian: {type: maxwell, internal_energy: {}}
+  entropy: {type: total-entropy}
+  forcings:
+    - {type: current, amplitude: 20.0, direction: [1, 1, 0], time: {shape: gaussian-pulse, center: 0.05, width: 0.03},
+       profile: {shape: gaussian, amplitude: 1.0, background: 0.0, width: 0.15}}
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 1], polarization: [1, -2, 1]}
+timestepping: {method: rk4, dt: 0.0025, num_steps: 40}
+output: {stats_every: 10}
+)";
+    for (const char* base : {kDriven, walls}) {
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(base));
+        sim.run();
+        const auto& h = sim.history();
+        const auto& last = h.back();
+        EXPECT_LT(last.get("charge_balance"), 1e-12) << base;
+        EXPECT_GT(last.get("current_charge"), 1e-3) << base; // the current did move charge
+        EXPECT_GT(std::abs(last.get("current_work")), 1e-4) << base;
+        EXPECT_LT(std::abs(last.get("energy_balance")), 1e-8) << base;
+        EXPECT_GT(std::abs(last.get("energy_change")), 1e-4) << base; // H alone is not conserved
+        EXPECT_FALSE(last.contains("error_Q_J"));
+    }
+}

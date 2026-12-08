@@ -9,6 +9,7 @@ std::string to_string(Role role)
     case Role::Active: return "active";
     case Role::Inactive: return "inactive";
     case Role::Field: return "field";
+    case Role::Diagnostic: return "diagnostic";
     }
     return "unknown";
 }

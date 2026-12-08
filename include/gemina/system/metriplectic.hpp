@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -65,7 +66,15 @@ public:
     [[nodiscard]] const VariableSet& variables() const override { return vars_; }
     void initialize(const InitialCondition& ic, State& x) const override;
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
-    [[nodiscard]] bool has_exact_variable(std::size_t var) const override { return H_->exact_variable(var); }
+    [[nodiscard]] bool has_exact_variable(std::size_t var) const override
+    {
+        return !is_accumulator(var) && H_->exact_variable(var);
+    }
+    /// @brief True for a variable that a forcing introduced (an accumulator).
+    [[nodiscard]] bool is_accumulator(std::size_t var) const
+    {
+        return std::find(accumulators_.begin(), accumulators_.end(), var) != accumulators_.end();
+    }
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
@@ -141,6 +150,7 @@ private:
     std::unique_ptr<Hamiltonian> H_;
     std::unique_ptr<Entropy> S_;
     std::vector<std::unique_ptr<Forcing>> forcings_;
+    std::vector<std::size_t> accumulators_; // variables introduced by forcings
     std::vector<std::string> term_names_;
     std::vector<std::shared_ptr<const declib::TopologicalPairing>> pairings_;
     std::unique_ptr<Gradient> scratch_dH_, scratch_dS_;

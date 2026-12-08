@@ -17,10 +17,11 @@ enum class Role {
     Momentum, ///< The momentum-like variable of a Poisson bracket (v for CF, m for LP).
     Active,   ///< An advected quantity that the Hamiltonian depends on (h, rho, S, s, B).
     Inactive, ///< A passive tracer: advected, absent from the Hamiltonian.
-    Field     ///< A field of a non-advective bracket (Maxwell D and B).
+    Field,    ///< A field of a non-advective bracket (Maxwell D and B).
+    Diagnostic ///< An accumulator that a forcing integrates (no bracket or functional reads it).
 };
 
-/// @brief "momentum", "active", "inactive" or "field".
+/// @brief "momentum", "active", "inactive", "field" or "diagnostic".
 std::string to_string(Role role);
 
 /// @brief One prognostic variable.

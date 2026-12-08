@@ -4,6 +4,7 @@
 
 #include "gemina/brackets/born_infeld.hpp"
 #include "gemina/brackets/dissipative_em.hpp"
+#include "gemina/forcings/current.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
@@ -109,6 +110,12 @@ void register_builtin_components()
             return std::make_unique<ViscousRegularization>(std::move(ctx), b);
         },
         "Guermond-Popov viscous regularization in mass, momentum and entropy channels (symmetric, positive, degenerate)");
+    ForcingRegistry::instance().add(
+        "current",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<CurrentForcing>(std::move(ctx), b);
+        },
+        "external current density J of Ampere's law: D_t += -J, J = amplitude g(t) profile(x) direction");
     ForcingRegistry::instance().add(
         "three-way-physics",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
