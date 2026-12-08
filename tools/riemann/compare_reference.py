@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Compare freshly generated Riemann reference files with the committed ones.
 
-    compare_reference.py NEW_DIR [--reference DIR] [--rtol 1e-12]
+    compare_reference.py NEW_DIR [--reference DIR] [--rtol 1e-12] [--subset]
+
+With --subset, committed files that were not generated (the numerical references of
+problems-general.toml, which take minutes each) are not reported.
 
 Every `# key = value` line and every number must agree (numbers to a relative tolerance, so Julia
 versions that round the last bit differently still pass). Exit status 1 lists the differences.
@@ -42,15 +45,17 @@ def compare(new, ref, rtol):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("new", type=Path, help="directory written by generate_reference.jl --out")
+    p.add_argument("new", type=Path, help="directory written by generate_reference.jl or generate_general.py --out")
     p.add_argument("--reference", type=Path, default=DEFAULT, help="committed reference directory")
     p.add_argument("--rtol", type=float, default=1e-12)
+    p.add_argument("--subset", action="store_true", help="ignore committed files that were not generated")
     args = p.parse_args(argv)
 
     new = {f.name: f for f in args.new.glob("*.csv")}
     ref = {f.name: f for f in args.reference.glob("*.csv")}
     problems = [f"{n}: generated but not committed" for n in sorted(set(new) - set(ref))]
-    problems += [f"{n}: committed but not generated" for n in sorted(set(ref) - set(new))]
+    if not args.subset:
+        problems += [f"{n}: committed but not generated" for n in sorted(set(ref) - set(new))]
     for n in sorted(set(new) & set(ref)):
         problems += compare(new[n], ref[n], args.rtol)
     for line in problems:

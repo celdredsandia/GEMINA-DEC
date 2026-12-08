@@ -130,4 +130,38 @@ public:
     IsentropicVortex(std::shared_ptr<const DecContext> ctx, const Config& params);
 };
 
+/**
+ * @brief `piecewise`: a planar initial condition with several constant
+ *        states along `axis` (blast waves, shock/density-wave interaction).
+ *
+ * Params: `axis` (default 0), `interfaces` (increasing positions x_1 < ...
+ * < x_k) and `states` (k + 1 blocks `{rho, u, p}`, state i on
+ * x_i <= x < x_(i+1)); a state may add `density_wave: {amplitude,
+ * wavenumber}` for rho + amplitude sin(wavenumber x), with x the absolute
+ * coordinate along the axis (the Shu-Osher and Titarev-Toro problems).
+ */
+class PiecewiseProblem final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    PiecewiseProblem(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `simple-wave`: a right-moving isentropic simple wave of an ideal gas
+ *        along a periodic `axis` (exact solution up to the time the wave
+ *        steepens into a shock).
+ *
+ * With S(xi) = sin(2 pi k (xi - o) / L): u = u0 + A S, c = c0 + (gamma - 1) /
+ * 2 A S, rho = rho0 (c / c0)^(2 / (gamma - 1)), p = p0 (rho / rho0)^gamma,
+ * constant on the characteristics x = xi + (u + c) t, which cross at t_b = L
+ * / (pi k (gamma + 1) |A|). Params: `axis` (0), `rho0` (1), `p0` (1), `u0`
+ * (0), `gamma` (1.4, match the Hamiltonian), `amplitude` A (0.1),
+ * `wavenumber` k (1).
+ */
+class SimpleWave final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    SimpleWave(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
 } // namespace gemina

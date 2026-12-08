@@ -1,0 +1,28 @@
+# A right-moving isentropic simple wave of an ideal gas (exact solution until it steepens into a
+# shock at t_b = 1 / (2.4 pi 0.1) = 1.33 for these parameters).
+mesh:
+  dim: 1
+  cells: [64]
+  lengths: [1.0]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: centered}
+  hamiltonian: {type: compressible-euler, gamma: 1.4}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: simple-wave
+  params: {rho0: 1.0, p0: 1.0, u0: 0.0, gamma: 1.4, amplitude: 0.1, wavenumber: 1}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 0.6
+
+output:
+  directory: runs/simple-wave
+  stats_every: 20

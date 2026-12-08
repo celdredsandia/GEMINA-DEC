@@ -63,7 +63,7 @@ nitpick_ignore_regex = [
     ("cpp:identifier", r"(Vec|Mat|MatType|DM|IS|SNES|KSP|MPI_Comm|PetscScalar|PetscReal|PetscInt|Petsc[A-Za-z]+)"),
     ("cpp:identifier", r"YAML(::.*)?"),
     ("cpp:identifier", r"std::.*"),
-    ("py:class", r"(argparse|os|pathlib|collections\.abc|typing)\..*"),
+    ("py:class", r"(argparse|os|pathlib|collections\.abc|typing|numpy)\..*"),
 ]
 
 # Exhale gives a nested struct (EnergyConserving::Options) a page of its own

@@ -15,7 +15,7 @@ CONFIGS = ROOT / "configs" / "compressible-euler"
 
 def test_committed_configs_are_the_generated_ones():
     generated = euler.example_configs()
-    committed = {p.stem: p for p in CONFIGS.glob("*.yaml") if p.stem.startswith(("riemann-", "lax-liu-"))}
+    committed = {p.stem: p for p in CONFIGS.glob("*.yaml") if p.stem.startswith(("riemann-", "lax-liu-", "eos-"))}
     assert sorted(committed) == sorted(generated)
     for stem, path in committed.items():
         assert yaml.safe_load(path.read_text()) == yaml.safe_load(yaml.safe_dump(generated[stem])), stem
@@ -28,7 +28,10 @@ def test_riemann_configs_follow_the_problem_list():
         assert cfg["mesh"]["origin"] == [sol.domain[0]]
         assert math.isclose(cfg["mesh"]["lengths"][0], sol.domain[1] - sol.domain[0])
         assert cfg["timestepping"]["final_time"] == sol.t
-        assert cfg["model"]["hamiltonian"]["gamma"] == sol.gamma
+        if sol.eos.type == "ideal-gas":
+            assert cfg["model"]["hamiltonian"]["gamma"] == sol.gamma
+        else:
+            assert cfg["model"]["hamiltonian"]["eos"] == sol.eos_block
         assert euler.match_riemann_problem(cfg) == name
 
 

@@ -161,9 +161,22 @@ jobs:
           path: ${{ runner.temp }}/riemann_1d
       - name: Compare with the committed data
         run: python tools/riemann/compare_reference.py "$RUNNER_TEMP/riemann_1d"
+      - name: Generate the exact references of problems-general.toml (Python solver)
+        if: success() || failure()
+        run: |
+          python -m pip install numpy
+          python tools/riemann/generate_general.py --out "$RUNNER_TEMP/riemann_1d_general"
+      - name: Compare them with the committed data
+        if: success() || failure()
+        run: >
+          python tools/riemann/compare_reference.py "$RUNNER_TEMP/riemann_1d_general" --subset --rtol 1e-9
+          --reference workflows/gemina_workflows/data/riemann_1d_general
       - name: Print the generated files (base64 tar.gz) on a mismatch
         if: failure()
         run: |
           echo "Decode with: base64 -d | tar xz"
           tar czf - -C "$RUNNER_TEMP/riemann_1d" . | base64 -w 0
+          echo
+          echo "problems-general.toml:"
+          if [ -d "$RUNNER_TEMP/riemann_1d_general" ]; then tar czf - -C "$RUNNER_TEMP/riemann_1d_general" . | base64 -w 0; fi
           echo

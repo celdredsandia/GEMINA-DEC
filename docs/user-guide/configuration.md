@@ -43,6 +43,6 @@ profiles describe spatially varying coefficients, such as Maxwell's
 
 `plane-wave` and `cavity-mode` give the electromagnetic fields $E$ and $H$;
 `double-vortex`, `density-wave` and `shallow-water-gaussian` give the
-shallow water fields; `riemann`, `riemann-2d`, `entropy-wave`,
-`acoustic-wave` and `isentropic-vortex` give the compressible Euler fields;
+shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,
+`acoustic-wave`, `simple-wave` and `isentropic-vortex` give the compressible Euler fields;
 see [Models](models.md).

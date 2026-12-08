@@ -716,6 +716,97 @@ TEST_F(CompressibleEuler, GibbsDuhemFaceMeansConserveMomentumAndStaySkew)
             }
 }
 
+TEST_F(CompressibleEuler, GeneralEquationsOfStateKeepTheDiscreteStructure)
+{
+    // With any `eos`: the Hamiltonian passes the Taylor test, the right-hand side (Gibbs-Duhem face
+    // means, either metric bracket) conserves energy, mass and momentum and produces entropy.
+    const std::vector<std::string> eos = {
+        "{type: ideal-gas, gamma: 1.4}",
+        "{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}",
+        "{type: noble-abel-stiffened-gas, gamma: 1.4, p_inf: 0.5, b: 0.2, q: 0.3}",
+        "{type: van-der-waals, a: 0.1, b: 0.075, gamma: 1.4}",
+        "{type: jwl, A: 1.0, B: -1.0, R1: 2.0, R2: 1.0, omega: 1.0, rho0: 1.0}"};
+    for (const auto& block : eos)
+      for (const char* metric : {"[{type: viscous-regularization}]", "[{type: entropy-dissipation}]"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.hamiltonian", "{type: compressible-euler, eos: " + block + "}");
+        c.set("model.poisson_brackets", kGibbsDuhem);
+        c.set("model.metric_brackets", metric);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const State x = random_state(sys, 21, cell_volume(c));
+        State d = vars.make_state();
+        randomize(d, 22);
+        d.scale(0.1 * cell_volume(c));
+        Gradient g = vars.make_gradient(), gs = vars.make_gradient();
+        sys.energy_gradient(x, g);
+        sys.entropy_gradient(x, gs);
+        const Real H0 = sys.energy(x), dH = sys.pair(d, g);
+        std::vector<Real> r;
+        for (Real e = 1e-1; e > 1e-4; e /= 2) {
+            State xe = x.copy();
+            xe.axpy(e, d);
+            r.push_back(std::abs(sys.energy(xe) - H0 - e * dH));
+        }
+        for (std::size_t i = 1; i < r.size(); ++i) EXPECT_NEAR(r[i - 1] / r[i], 4.0, 0.25) << block << " halving " << i;
+        State xdot = vars.make_state();
+        sys.rhs(0, x, xdot);
+        EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * xdot.norm2() * g.norm2()) << block;
+        EXPECT_GT(sys.pair(xdot, gs), 0) << block;
+        PetscScalar mass_rate;
+        VecSum(xdot[vars.index("rho")].global_vec(), &mass_rate);
+        EXPECT_LT(std::abs(PetscRealPart(mass_rate)), 1e-13 * xdot.norm2()) << block;
+        std::vector<Real> sum, mag;
+        momentum_sums(xdot[vars.index("m")], 1, sum, mag);
+        EXPECT_LT(std::abs(sum[0]), 1e-12 * mag[0]) << block << " " << metric;
+      }
+}
+
+TEST_F(CompressibleEuler, PiecewiseAndSimpleWaveInitialConditions)
+{
+    // piecewise: three states between two interfaces; simple-wave: an isentropic wave whose Riemann
+    // invariant u - 2c / (gamma - 1) is uniform.
+    Config c = Config::load_string(kSod);
+    c.set("initial-conditions", "{name: piecewise, params: {interfaces: [0.25, 0.75], states: "
+                                "[{rho: 1.0, u: 0.5, p: 1.0}, {rho: 2.0, u: 0.0, p: 3.0}, {rho: 0.5, u: -0.5, p: 0.2}]}}");
+    {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        PetscScalar mass;
+        VecSum(sim.state()[vars.index("rho")].global_vec(), &mass);
+        EXPECT_NEAR(PetscRealPart(mass), 0.25 * 1.0 + 0.5 * 2.0 + 0.25 * 0.5, 1e-12);
+        PetscScalar mom;
+        VecSum(sim.state()[vars.index("m")].global_vec(), &mom);
+        EXPECT_NEAR(PetscRealPart(mom), 0.25 * 0.5 - 0.25 * 0.25, 1e-12);
+    }
+    auto fails = [](const std::string& key, const std::string& value) {
+        Config b = Config::load_string(kSod);
+        b.set(key, value);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, b), ConfigError) << key << " = " << value;
+    };
+    fails("initial-conditions", "{name: piecewise, params: {interfaces: [0.5], states: [{rho: 1.0, u: 0.0, p: 1.0}]}}");
+    fails("initial-conditions", "{name: piecewise, params: {interfaces: [0.7, 0.3], states: "
+                                "[{rho: 1, u: 0, p: 1}, {rho: 1, u: 0, p: 1}, {rho: 1, u: 0, p: 1}]}}");
+    fails("initial-conditions", "{name: piecewise, params: {interfaces: [0.5], states: "
+                                "[{rho: 1, u: 0, p: 1}, {rho: -1, u: 0, p: 1}]}}");
+    fails("model.hamiltonian", "{type: compressible-euler, eos: {type: bogus}}");
+    fails("model.hamiltonian", "{type: compressible-euler, gamma: 1.4, eos: {type: ideal-gas}}");
+    fails("model.hamiltonian", "{type: compressible-euler, eos: {type: stiffened-gas, gamma: 4.4, p_inf: 1.0}, "
+                               "gas_constant: 2.0}");
+    // A state outside the equation of state's domain (density above 1 / b, pressure below -p_inf).
+    c = Config::load_string(kSod);
+    c.set("model.hamiltonian", "{type: compressible-euler, eos: {type: van-der-waals, a: 0.1, b: 1.5}}");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    c = Config::load_string(kSod);
+    c.set("model.hamiltonian", "{type: compressible-euler, eos: {type: stiffened-gas, gamma: 4.4, p_inf: 0.05}}");
+    c.set("initial-conditions", "{name: piecewise, params: {interfaces: [0.5], states: "
+                                "[{rho: 1.0, u: 0.0, p: 1.0}, {rho: 0.125, u: 0.0, p: -0.1}]}}");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+}
+
 TEST_F(CompressibleEuler, GibbsDuhemTransportKeepsConstantSpecificEntropyAcrossStrongJumps)
 {
     // Between cells of equal specific entropy the Gibbs-Duhem face values satisfy s_f = sigma rho_f, so the

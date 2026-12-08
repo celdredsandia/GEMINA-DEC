@@ -409,8 +409,7 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
 {
     if (!gibbs_duhem_) return;
     const auto* fluid = dynamic_cast<const FluidHamiltonian*>(&H);
-    Real rho, s, p;
-    if (!fluid || !fluid->intensive_state(1.0, 1.0, rho, s, p))
+    if (!fluid || !fluid->has_intensive_state())
         throw ConfigError(path_ + ".face_means", "gibbs-duhem needs a fluid Hamiltonian with an invertible equation of "
                                                  "state (compressible-euler)");
     gd_ = std::make_unique<GibbsDuhem>();
@@ -529,8 +528,8 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
             for (PetscInt k = 0; k < g.faces; ++k) (*jump)[k] = PetscRealPart(f.a[k]);
         }
     };
-    std::vector<Real> mr, ms, mmu, jmu, mT, jT;
-    to_faces(rho, 1, 0, mr, nullptr);
+    std::vector<Real> mr, jr, ms, mmu, jmu, mT, jT;
+    to_faces(rho, 1, 0, mr, &jr);
     to_faces(s, 1, 0, ms, nullptr);
     to_faces(mu, 1, 0, mmu, &jmu);
     to_faces(T, 1, 0, mT, &jT);
@@ -563,8 +562,8 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
     std::vector<WriteArray> dmk;
     dmk.reserve(static_cast<std::size_t>(n));
     for (int a = 0; a < n; ++a) dmk.emplace_back(*g.dm[a]);
-    auto state = [&](Real muv, Real Tv, Real& r, Real& sv, Real& p) {
-        if (!g.fluid->intensive_state(muv, Tv, r, sv, p))
+    auto state = [&](Real muv, Real Tv, Real& r, Real& sv, Real& p, Real* pth = nullptr) {
+        if (!g.fluid->intensive_state(muv, Tv, r, sv, p, pth))
             throw Error("lie-poisson: gibbs-duhem face means: no state with mu = " + std::to_string(muv) +
                         ", T = " + std::to_string(Tv));
     };
@@ -584,18 +583,21 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
         const Real muA = mmu[f] + 0.5 * jmu[f], muB = mmu[f] - 0.5 * jmu[f];
         const Real TA = mT[f] + 0.5 * jT[f], TB = mT[f] - 0.5 * jT[f];
         const Real dmu = muA - muB, dT = TA - TB;
-        Real rA, sA, pA, rB, sB, pB;
-        state(muA, TA, rA, sA, pA);
-        state(muB, TB, rB, sB, pB);
+        // The cell densities are the starting guesses of the inversions (the end states are the cells').
+        const Real gA = mr[f] + 0.5 * jr[f], gB = mr[f] - 0.5 * jr[f];
+        Real rA = gA, sA, pA, rB = gB, sB, pB, qA, qB;
+        state(muA, TA, rA, sA, pA, &qA);
+        state(muB, TB, rB, sB, pB, &qB);
         const Real cr = 0.5 * (rA + rB);
-        const Real rel = std::max(std::abs(dmu) * cr / (0.5 * (pA + pB)), std::abs(dT) / mT[f]);
+        // Relative jump, with the thermal pressure (p for an ideal gas) as the pressure scale.
+        const Real rel = std::max(std::abs(dmu) * cr / (0.5 * (qA + qB)), std::abs(dT) / mT[f]);
         // Line integrals of rho = dp/dmu and s = dp/dT along the straight path from (mu_B, T_B) to
         // (mu_A, T_A). On it mu / T, and so the specific entropy, stays between its end values.
         auto gauss = [&](Real a, Real b, Real& r, Real& sv) {
             r = sv = 0;
             for (int q = 0; q < 5; ++q) {
                 const Real tau = a + (b - a) * xq[q];
-                Real rq, sq, pq;
+                Real rq = gB + tau * (gA - gB), sq, pq;
                 state(muB + tau * dmu, TB + tau * dT, rq, sq, pq);
                 r += (b - a) * wq[q] * rq;
                 sv += (b - a) * wq[q] * sq;

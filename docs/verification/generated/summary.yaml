@@ -6,7 +6,10 @@ tswe-temporal: {runs: 36, failed_runs: 0, checks: 27, failures: 0}
 tswe-moist: {runs: 4, failed_runs: 0, checks: 8, failures: 0}
 euler-smooth: {runs: 32, failed_runs: 0, checks: 24, failures: 0}
 euler-vortex: {runs: 8, failed_runs: 0, checks: 6, failures: 0}
+euler-eos-smooth: {runs: 40, failed_runs: 0, checks: 20, failures: 0}
 euler-riemann: {runs: 110, failed_runs: 42, checks: 18, failures: 0}
+euler-riemann-extended: {runs: 170, failed_runs: 67, checks: 0, failures: 0}
+euler-riemann-eos: {runs: 100, failed_runs: 20, checks: 0, failures: 0}
 euler-riemann-weno5: {runs: 55, failed_runs: 21, checks: 9, failures: 0}
 euler-riemann-minbee: {runs: 110, failed_runs: 43, checks: 18, failures: 1}
 euler-riemann-viscosity: {runs: 3850, failed_runs: 1548, checks: 0, failures: 0}

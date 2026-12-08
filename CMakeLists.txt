@@ -57,6 +57,7 @@ add_library(gemina
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp
   src/functionals/compressible_euler.cpp
+  src/functionals/equation_of_state.cpp
   src/forcings/current.cpp
   src/forcings/three_way_physics.cpp
   src/ic/shallow_water_fields.cpp

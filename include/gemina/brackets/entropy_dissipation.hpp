@@ -84,6 +84,7 @@ private:
     bool weno_ = true;
     Real coefficient_ = 1, eps_ = 1e-6;
     const FluidHamiltonian* fluid_ = nullptr;
+    bool ideal_ = true; // ideal gas: the closed-form dU/dv of Barth; otherwise the general one
     std::size_t irho_ = 0, im_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
 };

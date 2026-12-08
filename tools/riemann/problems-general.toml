@@ -1,0 +1,322 @@
+# One-dimensional Euler problems with a general equation of state, and problems without an exact
+# solution.
+#
+# generate_general.py writes workflows/gemina_workflows/data/riemann_1d_general/<name>.csv for each
+# problem: `kind = "exact"` problems are two-state Riemann problems solved by the exact solver of
+# gemina_workflows.riemann_exact (any convex equation of state, vacuum included); `kind =
+# "numerical"` problems are run with the fine-grid finite-volume solver of
+# gemina_workflows.reference_fv on `reference_cells` cells and stored as averages over
+# `output_cells` cells.
+#
+# Keys: `description`, `eos` (an eos block of the compressible-euler Hamiltonian; units are
+# whatever the parameters are given in), `domain`, `t`, `kind`, `boundaries` ([left, right], default
+# transmissive), and either `x0`, `left` and `right` ({rho, u, p}) for a two-state problem or `ic`
+# (an initial-conditions block, `piecewise` for several states) for a numerical one.
+#
+# Sources:
+#   [LW]      R. Liska and B. Wendroff, SIAM J. Sci. Comput. 25 (2003) 995-1017.
+#   [Noh]     W. F. Noh, J. Comput. Phys. 72 (1987) 78-120.
+#   [Kamm]    J. R. Kamm et al., SAND2008-7813 (2008) and ExactPack (LANL): shock-contact-shock.
+#   [Toro]    E. F. Toro, Riemann Solvers and Numerical Methods for Fluid Dynamics, 3rd ed. (2009).
+#   [SO]      C.-W. Shu and S. Osher, J. Comput. Phys. 83 (1989) 32-78.
+#   [TT]      V. A. Titarev and E. F. Toro, J. Comput. Phys. 201 (2004) 238-260.
+#   [WC]      P. Woodward and P. Colella, J. Comput. Phys. 54 (1984) 115-173.
+#   [AR]      M. Arora and P. L. Roe, J. Comput. Phys. 130 (1997) 25-40 (stationary shocks).
+#   [ICT]     M. J. Ivings, D. M. Causon and E. F. Toro, Int. J. Numer. Meth. Fluids 28 (1998) 395-418.
+#   [SPB]     R. Saurel, F. Petitpas and R. A. Berry, J. Comput. Phys. 228 (2009) 1678-1712.
+#   [LS]      O. Le Metayer and R. Saurel, Phys. Fluids 28 (2016) 046102 (NASG water parameters).
+#   [BHRS]    S. C. Burnett, K. G. Honnell, S. D. Ramsey and R. L. Singleton, arXiv:1706.04629 (Noh, non-ideal EOS).
+#   [Shyue]   K.-M. Shyue, J. Comput. Phys. 171 (2001) 678-707 (JWL shock tube).
+#   [CGMPT]   B. Clayton, J.-L. Guermond, M. Maier, B. Popov and E. J. Tovar, J. Comput. Phys. 478 (2023) 111926.
+#   [FQ]      M. Fossati and L. Quartapelle, arXiv:1402.5906 (2014) (non-classical van der Waals waves).
+
+# ------------------------------------------------------------------------------- ideal gas, exact
+
+[noh-planar]
+description = "Planar Noh problem: colliding cold streams, infinite-strength shocks and wall heating [Noh, LW]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.6666666666666667 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.6
+left = { rho = 1.0, u = 1.0, p = 1e-6 }
+right = { rho = 1.0, u = -1.0, p = 1e-6 }
+
+[noh-planar-gamma-7-5]
+description = "Planar Noh problem with gamma = 1.4 (compression ratio 6) [Noh]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.6
+left = { rho = 1.0, u = 1.0, p = 1e-6 }
+right = { rho = 1.0, u = -1.0, p = 1e-6 }
+
+[peak]
+description = "Peak problem: a narrow, tall density peak between a shock and a contact [LW]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.1, 0.6]
+x0 = 0.5
+t = 0.0039
+left = { rho = 0.1261192, u = 8.9047029, p = 782.92899 }
+right = { rho = 6.591493, u = 2.2654207, p = 3.1544874 }
+
+[stationary-shock-m2]
+description = "Stationary Mach 2 shock: steady discrete shock profile and post-shock noise [AR]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.5
+boundaries = ["inflow", "transmissive"]
+left = { rho = 1.0, u = 2.3664319132398464, p = 1.0 }
+right = { rho = 2.666666666666667, u = 0.8874119674649423, p = 4.5 }
+
+[stationary-shock-m5]
+description = "Stationary Mach 5 shock [AR]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.5
+boundaries = ["inflow", "transmissive"]
+left = { rho = 1.0, u = 5.916079783099616, p = 1.0 }
+right = { rho = 5.000000000000001, u = 1.183215956619923, p = 29.0 }
+
+[stationary-shock-m20]
+description = "Stationary Mach 20 shock: the 1D precursor of the carbuncle [AR]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.5
+boundaries = ["inflow", "transmissive"]
+left = { rho = 1.0, u = 23.664319132398465, p = 1.0 }
+right = { rho = 5.925925925925927, u = 3.99335385359224, p = 466.50000000000006 }
+
+[contact-100]
+description = "Moving contact with density (and temperature) ratio 100 at uniform pressure and velocity"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.25
+t = 0.5
+left = { rho = 100.0, u = 1.0, p = 1.0 }
+right = { rho = 1.0, u = 1.0, p = 1.0 }
+
+[contact-10000]
+description = "Moving contact with density (and temperature) ratio 10^4 at uniform pressure and velocity"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.25
+t = 0.5
+left = { rho = 10000.0, u = 1.0, p = 1.0 }
+right = { rho = 1.0, u = 1.0, p = 1.0 }
+
+[vacuum-generation]
+description = "Two rarefactions that separate and leave a vacuum between them [Toro, Sec. 4.6]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.1
+left = { rho = 1.0, u = -4.0, p = 0.4 }
+right = { rho = 1.0, u = 4.0, p = 0.4 }
+
+[sod-galilean]
+description = "Sod's problem in a frame moving at speed 1 (u = -1 in both states): Galilean invariance"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.2
+left = { rho = 1.0, u = -1.0, p = 1.0 }
+right = { rho = 0.125, u = -1.0, p = 0.1 }
+
+[shock-contact-shock]
+description = "Colliding streams: two shocks and a contact [Kamm]"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.3
+left = { rho = 1.0, u = 0.5, p = 1.0 }
+right = { rho = 1.25, u = -0.5, p = 1.0 }
+
+[sod-gamma-6-5]
+description = "Sod's states with gamma = 1.2 (strongly compressive shock)"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.2 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.2
+left = { rho = 1.0, u = 0.0, p = 1.0 }
+right = { rho = 0.125, u = 0.0, p = 0.1 }
+
+[sod-gamma-5-3]
+description = "Sod's states with gamma = 5/3"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 1.6666666666666667 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.2
+left = { rho = 1.0, u = 0.0, p = 1.0 }
+right = { rho = 0.125, u = 0.0, p = 0.1 }
+
+[sod-gamma-3]
+description = "Sod's states with gamma = 3"
+kind = "exact"
+eos = { type = "ideal-gas", gamma = 3.0 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.15
+left = { rho = 1.0, u = 0.0, p = 1.0 }
+right = { rho = 0.125, u = 0.0, p = 0.1 }
+
+# --------------------------------------------------------------------------- ideal gas, numerical
+
+[shu-osher]
+description = "Shu-Osher problem: a Mach 3 shock running into a density wave [SO]"
+kind = "numerical"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [-5.0, 5.0]
+t = 1.8
+boundaries = ["inflow", "transmissive"]
+reference_cells = 12800
+output_cells = 3200
+ic = { name = "piecewise", params = { interfaces = [-4.0], states = [
+    { rho = 3.857143, u = 2.629369, p = 10.33333 },
+    { rho = 1.0, u = 0.0, p = 1.0, density_wave = { amplitude = 0.2, wavenumber = 5.0 } } ] } }
+
+[titarev-toro]
+description = "Titarev-Toro problem: a shock running into a high-frequency density wave [TT]"
+kind = "numerical"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [-5.0, 5.0]
+t = 5.0
+boundaries = ["inflow", "transmissive"]
+reference_cells = 12800
+output_cells = 3200
+ic = { name = "piecewise", params = { interfaces = [-4.5], states = [
+    { rho = 1.515695, u = 0.523346, p = 1.805 },
+    { rho = 1.0, u = 0.0, p = 1.0, density_wave = { amplitude = 0.1, wavenumber = 62.83185307179586 } } ] } }
+
+[woodward-colella]
+description = "Woodward-Colella interacting blast waves between reflecting walls [WC]"
+kind = "numerical"
+eos = { type = "ideal-gas", gamma = 1.4 }
+domain = [0.0, 1.0]
+t = 0.038
+boundaries = ["slip-wall", "slip-wall"]
+reference_cells = 12800
+output_cells = 3200
+ic = { name = "piecewise", params = { interfaces = [0.1, 0.9], states = [
+    { rho = 1.0, u = 0.0, p = 1000.0 }, { rho = 1.0, u = 0.0, p = 0.01 }, { rho = 1.0, u = 0.0, p = 100.0 } ] } }
+
+# -------------------------------------------------------------------------- non-ideal EOS, exact
+
+[water-shock-tube]
+description = "Water shock tube, stiffened gas (SI units) [ICT]"
+kind = "exact"
+eos = { type = "stiffened-gas", gamma = 4.4, p_inf = 6e8, cv = 1816.0 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 1.2e-4
+left = { rho = 1000.0, u = 0.0, p = 1e9 }
+right = { rho = 1000.0, u = 0.0, p = 1e5 }
+
+[water-expansion]
+description = "Water expansion tube, stiffened gas: the star pressure is negative (above -p_inf) [SPB]"
+kind = "exact"
+eos = { type = "stiffened-gas", gamma = 4.4, p_inf = 6e8, cv = 1816.0 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 1.2e-4
+left = { rho = 1000.0, u = -100.0, p = 1e5 }
+right = { rho = 1000.0, u = 100.0, p = 1e5 }
+
+[nasg-water-shock-tube]
+description = "Water shock tube with the Noble-Abel stiffened gas parameters of liquid water (SI) [LS]"
+kind = "exact"
+eos = { type = "noble-abel-stiffened-gas", gamma = 1.19, p_inf = 6.217e8, b = 6.61e-4, cv = 3610.0, q = -1.177788e6 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 1.2e-4
+left = { rho = 1050.0, u = 0.0, p = 1e9 }
+right = { rho = 1000.0, u = 0.0, p = 1e5 }
+
+[noh-stiffened]
+description = "Planar Noh problem for a stiffened gas (finite-strength shocks) [BHRS]"
+kind = "exact"
+eos = { type = "stiffened-gas", gamma = 4.4, p_inf = 1.0 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.15
+left = { rho = 1.0, u = 1.0, p = 1e-6 }
+right = { rho = 1.0, u = -1.0, p = 1e-6 }
+
+[noh-noble-abel]
+description = "Planar Noh problem for a Noble-Abel gas (covolume b = 0.25) [BHRS]"
+kind = "exact"
+eos = { type = "noble-abel", gamma = 1.6666666666666667, b = 0.25 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.6
+left = { rho = 1.0, u = 1.0, p = 1e-6 }
+right = { rho = 1.0, u = -1.0, p = 1e-6 }
+
+[vdw-shock-tube]
+description = "Van der Waals shock tube with classical waves (a = 1, b = 0.1)"
+kind = "exact"
+eos = { type = "van-der-waals", a = 1.0, b = 0.1, gamma = 1.4 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 0.2
+left = { rho = 1.5, u = 0.0, p = 3.0 }
+right = { rho = 0.3, u = 0.0, p = 0.3 }
+
+[jwl-shock-tube]
+description = "Shock tube in JWL detonation products (g, cm, microseconds, Mbar) [Shyue]"
+kind = "exact"
+eos = { type = "jwl", A = 8.545, B = 0.205, R1 = 4.6, R2 = 1.35, omega = 0.25, rho0 = 1.84 }
+domain = [0.0, 100.0]
+x0 = 50.0
+t = 12.0
+left = { rho = 1.7, u = 0.0, p = 10.0 }
+right = { rho = 1.0, u = 0.0, p = 1.0 }
+
+[mie-gruneisen-shock-tube]
+description = "Shock tube in aluminum, Mie-Gruneisen with a linear Us-up Hugoniot (SI units)"
+kind = "exact"
+eos = { type = "mie-gruneisen", rho0 = 2790.0, c0 = 5330.0, s = 1.34, Gamma0 = 2.0, cv = 900.0 }
+domain = [0.0, 1.0]
+x0 = 0.5
+t = 6e-5
+left = { rho = 3200.0, u = 0.0, p = 4e10 }
+right = { rho = 2790.0, u = 0.0, p = 1e9 }
+
+# ---------------------------------------------------------------------- non-ideal EOS, numerical
+
+[vdw-bzt]
+description = "Van der Waals expansion through the BZT region (c_v / R = 80, reduced units): non-classical waves [FQ]"
+kind = "numerical"
+eos = { type = "van-der-waals", a = 3.0, b = 0.3333333333333333, gas_constant = 2.6666666666666665, gamma = 1.0125 }
+domain = [0.0, 1.0]
+t = 0.15
+reference_cells = 12800
+output_cells = 3200
+ic = { name = "riemann", params = { x0 = 0.5, left = { rho = 0.8, u = 0.0, p = 1.05 }, right = { rho = 0.4, u = 0.0, p = 0.78 } } }
+
+[jwl-blast]
+description = "Woodward-Colella blast waves in JWL products (case 1 of [CGMPT])"
+kind = "numerical"
+eos = { type = "jwl", A = 6321.0, B = -4.472, R1 = 11.3, R2 = 1.13, omega = 0.8938, rho0 = 1.0 }
+domain = [0.0, 1.0]
+t = 0.038
+boundaries = ["slip-wall", "slip-wall"]
+reference_cells = 12800
+output_cells = 3200
+ic = { name = "piecewise", params = { interfaces = [0.1, 0.9], states = [
+    { rho = 1.0, u = 0.0, p = 1000.0 }, { rho = 1.0, u = 0.0, p = 0.01 }, { rho = 1.0, u = 0.0, p = 100.0 } ] } }

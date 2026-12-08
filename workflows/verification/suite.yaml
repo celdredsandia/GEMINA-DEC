@@ -173,6 +173,31 @@ sections:
           values: [exact:rho, exact:u, exact:p]
           min_order: {reconstruction=centered: 1.8, reconstruction=weno5: 1.8}
 
+      - name: euler-eos-smooth
+        title: convergence with non-ideal equations of state
+        sweep: euler-eos-smooth.yaml
+        text: |
+          The entropy wave (density wave at uniform velocity and pressure, exact for any equation of state,
+          one period on the periodic unit interval) with the stiffened-gas (water), van der Waals, JWL and
+          Mie–Grüneisen (aluminium, linear Us–up Hugoniot) equations of state of the `eos` block, and the
+          right-moving isentropic simple wave of an ideal gas (t = 0.6, before it steepens at t = 1.33), with
+          centered and WENO5 transport and no metric bracket (cfl 0.4, SSPRK3). Values are L1 errors against
+          the exact solution. Density and pressure converge at second order with every equation of state,
+          as for the ideal gas; WENO5 lowers the density error of the entropy waves about 20 times but not
+          the order, and does not change the simple wave. The velocity of an entropy wave should stay
+          uniform; its error is small (2e-8 on the finest van der Waals grids) and its observed order
+          erratic, so it is left out of the table.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32]}, {mesh.cells: [64]}, {mesh.cells: [128]}, {mesh.cells: [256]}, {mesh.cells: [512]}]
+        solutions:
+          - {type: profiles, fields: [rho, p], figure_by: variant, select: {resolution: [32]}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:p]
+          min_order: 1.8
+
       - name: euler-riemann
         title: 1D Riemann problems
         sweep: euler-riemann.yaml
@@ -201,6 +226,67 @@ sections:
           resolution: mesh.cells.0
           values: [riemann:rho, riemann:u, riemann:p]
           min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
+
+      - name: euler-riemann-extended
+        title: more 1D problems (ideal gas)
+        sweep: euler-riemann-extended.yaml
+        text: |
+          The ideal-gas problems of `tools/riemann/problems-general.toml` (see
+          [Reference solutions](../../user-guide/reference-solutions.md)) with the generated Riemann configuration
+          (centered transport with Gibbs–Duhem face means, the viscous regularization with the `wavespeed` or
+          `entropy-viscosity` coefficient, cfl 0.3, 20 to 400 cells). Values are L1 errors against the exact
+          cell averages, or against the fine-grid reference for Shu–Osher, Titarev–Toro and Woodward–Colella.
+          Sod's problem in a moving frame (`sod-galilean`) has the errors of Sod's problem within 3% with
+          `wavespeed` (density 1.21e-2 against 1.18e-2 at 400 cells), 22% higher with `entropy-viscosity`.
+          Sod's states with gamma = 1.2, 5/3 and 3 converge like Sod (orders 0.5 to 0.8), and
+          `entropy-viscosity` lowers the density error 2 to 3.4 times. The stationary shocks of Mach 2 and 5
+          converge at first order with `wavespeed`; with `entropy-viscosity` the Mach 2 error stalls at
+          2.3e-2 and the Mach 5 shock leaves its place from 100 cells on. The two-shock collision converges at
+          order 0.7 to 0.9 (`wavespeed`). The contact with density ratio 100 is smeared over tens of cells
+          (density error 3.1 at 400 cells, order 0.45). Shu–Osher's density wave behind the shock is damped at
+          these resolutions (density error about 1, velocity order 0.5 to 0.75), and the Titarev–Toro density
+          does not converge (its post-shock wavelength is about five cells at 400 cells). The vacuum problem
+          runs only with `entropy-viscosity` at 100 cells and more. The contact with density ratio 10^4, both
+          Noh problems, the peak problem, the Mach 20 shock and the Woodward–Colella blast waves fail in the
+          first steps: like Toro's tests 3 and 4, a cell reaches a nonpositive temperature, which the
+          Gibbs–Duhem face means report (see TODO.md). No problem carries an expected order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
+      - name: euler-riemann-eos
+        title: 1D problems with non-ideal equations of state
+        sweep: euler-riemann-eos.yaml
+        text: |
+          The problems of `tools/riemann/problems-general.toml` with other equations of state: water as a
+          stiffened gas (a shock tube, and an expansion whose star pressure is negative) and as a Noble–Abel
+          stiffened gas, planar Noh problems for a stiffened and a Noble–Abel gas, van der Waals shock tubes
+          with classical waves and through the BZT region (a rarefaction shock, against a fine-grid
+          reference), JWL detonation products (a shock tube and the Woodward–Colella blast waves) and
+          aluminium with the Mie–Grüneisen equation of state. Same configuration as the ideal-gas studies
+          (Gibbs–Duhem face means, both viscosity coefficients, cfl 0.3, 20 to 400 cells). Every shock tube
+          runs at every resolution and converges at orders 0.4 to 0.8, as the ideal-gas Sod problem does; the
+          errors are in the problems' units (SI for water and aluminium), so compare them with the jumps in the
+          figures. The stiffened-gas Noh problem converges at first order with `wavespeed`. In the BZT problem
+          the rarefaction shock, the contact and the compression shock appear at the reference positions.
+          `entropy-viscosity` gives 1.2 to 2.1 times smaller density errors and the oscillations at contacts and
+          behind shocks seen on the ideal-gas problems. The Noble–Abel Noh problem and the JWL blast waves
+          (pressure ratio 10^5) fail in the first steps, as their ideal-gas counterparts do.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
 
       - name: euler-riemann-weno5
         title: 1D Riemann problems with WENO5 transport
