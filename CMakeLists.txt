@@ -50,6 +50,7 @@ add_library(gemina
   src/system/simulation.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
+  src/brackets/dissipative_em.cpp
   src/brackets/lie_poisson.cpp
   src/brackets/viscous_regularization.cpp
   src/functionals/maxwell.cpp

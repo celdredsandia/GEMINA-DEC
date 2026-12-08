@@ -12,6 +12,7 @@ add_executable(gemina-tests
   test_scalar_fields.cpp
   test_gate.cpp
   test_maxwell.cpp
+  test_dissipative_em.cpp
   test_shallow_water.cpp
   test_compressible_euler.cpp
 )

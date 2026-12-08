@@ -214,8 +214,13 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
 bool MetriplecticSystem::exact_state(const InitialCondition& ic, Real t, State& x) const
 {
     if (!ic.has_exact_solution()) return false;
-    for (std::size_t i = 0; i < vars_.size(); ++i)
+    for (std::size_t i = 0; i < vars_.size(); ++i) {
+        if (!H_->exact_variable(i)) {
+            x[i].fill(0);
+            continue;
+        }
         if (!H_->discretize(i, ic, t, x[i])) return false;
+    }
     H_->constrain(x, all_);
     return true;
 }

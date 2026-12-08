@@ -1,0 +1,284 @@
+// Dissipative electrodynamics: the `dissipative-em` metric bracket with the
+// Maxwell Hamiltonian and an internal energy. CTest runs this file on 1, 2
+// and 4 ranks.
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <complex>
+#include <petscvec.h>
+
+#include <declib/declib.hpp>
+
+#include "gemina/core/config.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/ic/maxwell_fields.hpp"
+#include "gemina/system/components.hpp"
+#include "gemina/system/metriplectic.hpp"
+#include "gemina/system/simulation.hpp"
+
+using namespace gemina;
+
+namespace {
+
+// Every process on, including the thermoelectric cross effect.
+const char* kPeriodic = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, heat_conduction: 0.3, thermoelectric: 0.2, conductivity: 0.5,
+       magnetization_relaxation: 0.01}
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0, internal_energy: {heat_capacity: 2.0, reference_temperature: 1.0}}
+  entropy: {type: total-entropy}
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1], conductivity: 0.5, magnetization_relaxation: 0.01,
+           temperature: {shape: gaussian, amplitude: 0.5, background: 1.0, width: 0.2}}
+timestepping: {method: rk4, dt: 0.005, num_steps: 4}
+)";
+
+const char* kWalls = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: false, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, heat_conduction: 0.3, thermoelectric: 0.2, conductivity: 0.5,
+       magnetization_relaxation: 0.01}
+  hamiltonian: {type: maxwell, internal_energy: {heat_capacity: 2.0}}
+  entropy: {type: total-entropy}
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 1], polarization: [1, -2, 1]}
+timestepping: {method: rk4, dt: 0.005, num_steps: 4}
+)";
+
+const MetriplecticSystem& metriplectic(const Simulation& sim) { return dynamic_cast<const MetriplecticSystem&>(sim.system()); }
+
+void randomize(declib::MultiForm& f, unsigned seed, Real lo = -1, Real hi = 1)
+{
+    PetscRandom r;
+    PetscRandomCreate(PETSC_COMM_WORLD, &r);
+    PetscRandomSetSeed(r, seed);
+    PetscRandomSeed(r);
+    PetscRandomSetInterval(r, lo, hi);
+    VecSetRandom(f.global_vec(), r);
+    PetscRandomDestroy(&r);
+}
+
+/// <a, M(x; dH) g> of the metric brackets, with the Hamiltonian's wall constraint on both sides.
+Real metric_bilinear(const MetriplecticSystem& sys, const State& x, const Gradient& a, const Gradient& g)
+{
+    const auto& vars = sys.variables();
+    std::vector<std::size_t> all;
+    for (std::size_t i = 0; i < vars.size(); ++i) all.push_back(i);
+    Gradient pa = a.copy(), pg = g.copy();
+    sys.hamiltonian().constrain(pa, all);
+    sys.hamiltonian().constrain(pg, all);
+    Gradient dH = vars.make_gradient();
+    sys.energy_gradient(x, dH);
+    State out = vars.make_state();
+    out.fill(0);
+    for (const auto& b : sys.metric_brackets()) {
+        b->prepare(x, dH, out);
+        b->apply(x, dH, pg, out);
+    }
+    sys.hamiltonian().constrain(out, all);
+    return sys.pair(out, pa);
+}
+
+/// A random state with a moderate entropy density (T within a factor of e of T0).
+State random_state(const MetriplecticSystem& sys, unsigned seed)
+{
+    State x = sys.variables().make_state();
+    randomize(x, seed);
+    const std::size_t is = sys.variables().index("s");
+    // s is an integral over the dual cells: scale by their volume, 1/512 here.
+    x[is].scale(1.0 / 512);
+    return x;
+}
+
+class DissipativeEMTest : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+// ---------------------------------------------------------------- structure
+
+TEST_F(DissipativeEMTest, BracketIsSymmetricDegenerateAndPositive)
+{
+    for (const char* base : {kPeriodic, kWalls}) {
+        for (const char* form : {"hat", "ottinger"}) {
+            Config c = Config::load_string(base);
+            c.set("model.metric_brackets", std::string("[{type: dissipative-em, coefficients: ") + form +
+                                               ", heat_conduction: 0.3, thermoelectric: 0.2, conductivity: 0.5,"
+                                               " magnetization_relaxation: 0.01}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x = random_state(sys, 7);
+            Gradient a = vars.make_gradient(), g = vars.make_gradient(), dH = vars.make_gradient(),
+                     dS = vars.make_gradient();
+            randomize(a, 1);
+            randomize(g, 2);
+            sys.energy_gradient(x, dH);
+            sys.entropy_gradient(x, dS);
+
+            const Real ag = metric_bilinear(sys, x, a, g), ga = metric_bilinear(sys, x, g, a);
+            const Real scale = std::abs(ag) + std::abs(ga) + 1e-300;
+            EXPECT_LT(std::abs(ag - ga), 1e-12 * scale) << base << form;
+            // Positive for any gradient, and (S, S) > 0 for this state.
+            EXPECT_GE(metric_bilinear(sys, x, a, a), 0.0) << form;
+            const Real SS = metric_bilinear(sys, x, dS, dS);
+            EXPECT_GT(SS, 0.0) << form;
+            // Degenerate on H: <a, M dH> = 0 and (H, H) = 0, to round-off relative to (A, A).
+            const Real aa = metric_bilinear(sys, x, a, a);
+            EXPECT_LT(std::abs(metric_bilinear(sys, x, a, dH)), 1e-12 * aa) << base << form;
+            EXPECT_LT(std::abs(metric_bilinear(sys, x, dH, dH)), 1e-12 * aa) << base << form;
+
+            // The full tendency conserves H, and S grows at the reported rate.
+            State xdot = vars.make_state();
+            sys.rhs(0, x, xdot);
+            EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-11 * (xdot.norm2() * dH.norm2())) << base << form;
+            StatsRow row;
+            sys.statistics(0, x, row);
+            EXPECT_NEAR(sys.pair(xdot, dS), SS, 1e-10 * SS) << form;
+            EXPECT_NEAR(row.get("entropy_production"), SS, 1e-10 * SS) << form;
+        }
+    }
+}
+
+TEST_F(DissipativeEMTest, InternalEnergyGradientMatchesFiniteDifferences)
+{
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPeriodic));
+    const auto& sys = metriplectic(sim);
+    State x = random_state(sys, 3);
+    x[sys.variables().index("D")].fill(0); // only U: keeps the energy O(1), so the difference is not round-off
+    x[sys.variables().index("B")].fill(0);
+    // Perturb s only: the Maxwell part is quadratic and checked in test_maxwell.
+    State v = sys.variables().make_state();
+    v.fill(0);
+    State r = sys.variables().make_state();
+    randomize(r, 4);
+    const std::size_t is = sys.variables().index("s");
+    v[is].axpy(1.0 / 512, r[is]);
+    Gradient g = sys.variables().make_gradient();
+    sys.energy_gradient(x, g);
+    const Real e = 1e-5;
+    State xp = x.copy(), xm = x.copy();
+    xp.axpy(e, v);
+    xm.axpy(-e, v);
+    const Real fd = (sys.energy(xp) - sys.energy(xm)) / (2 * e);
+    EXPECT_NEAR(fd, sys.pair(v, g), 1e-7 * std::abs(fd));
+}
+
+TEST_F(DissipativeEMTest, InitialTemperatureAndWithoutDissipation)
+{
+    // T0 everywhere unless the initial condition gives T; the fields alone stay exact Maxwell.
+    Config c = Config::load_string(kWalls);
+    c.set("model.metric_brackets", "[{type: dissipative-em}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    StatsRow row;
+    sim.system().statistics(0, sim.state(), row);
+    EXPECT_NEAR(row.get("min_T"), 1.0, 1e-14);
+    EXPECT_NEAR(row.get("max_T"), 1.0, 1e-14);
+    EXPECT_EQ(row.get("entropy_production"), 0.0);
+    State xdot = sim.system().variables().make_state();
+    sim.system().rhs(0, sim.state(), xdot);
+    EXPECT_EQ(xdot[sim.system().variables().index("s")].norm_max(), 0.0);
+}
+
+// ---------------------------------------------------------------- time stepping
+
+TEST_F(DissipativeEMTest, EnergyConservingStepKeepsEnergyAndProducesEntropy)
+{
+    for (const char* base : {kPeriodic, kWalls}) {
+        Config c = Config::load_string(base);
+        c.set("timestepping.method", "energy-conserving");
+        c.set("timestepping.energy-conserving", "{stages: 1, quadrature_points: 4}");
+        c.set("timestepping.num_steps", "5");
+        c.set("timestepping.dt", "0.02");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        const auto& h = sim.history();
+        ASSERT_GE(h.size(), 2u);
+        for (std::size_t i = 1; i < h.size(); ++i) {
+            EXPECT_LT(std::abs(h[i].get("energy_change")), 1e-9) << base;
+            EXPECT_GT(h[i].get("entropy"), h[i - 1].get("entropy")) << base;
+        }
+        // Energy moves from the fields into the medium.
+        EXPECT_GT(h.back().get("internal_energy"), h.front().get("internal_energy"));
+        EXPECT_LT(h.back().get("max_divB"), 1e-12);
+    }
+}
+
+TEST_F(DissipativeEMTest, DampedPlaneWaveConverges)
+{
+    // With constant hatted coefficients the fields decouple from T and follow the exact
+    // decaying mode; the error falls at second order in space (dt is small).
+    Real err[2], errD[2];
+    const int cells[2] = {8, 16};
+    for (int r = 0; r < 2; ++r) {
+        Config c = Config::load_string(kPeriodic);
+        const std::string n = std::to_string(cells[r]);
+        c.set("mesh.cells", "[" + n + ", " + n + ", 4]");
+        // Strong enough damping (|E| falls by 10 percent) that a wrong decay rate would stall the error.
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: 0.3, conductivity: 2.0,"
+                                       " magnetization_relaxation: 0.01}]");
+        c.set("initial-conditions.params.conductivity", "2.0");
+        c.set("timestepping.dt", "0.002");
+        c.set("timestepping.num_steps", "50");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        err[r] = sim.history().back().get("error_B");
+        errD[r] = sim.history().back().get("error_D");
+        EXPECT_FALSE(sim.history().back().contains("error_s"));
+    }
+    const Real rate = std::log2(err[0] / err[1]);
+    EXPECT_GT(rate, 1.8) << err[0] << " " << err[1];
+    EXPECT_LT(err[1], 0.02);
+    // D carries the Ohmic and magnetization damping directly (without it error_D is about 0.2 here).
+    EXPECT_GT(std::log2(errD[0] / errD[1]), 1.8) << errD[0] << " " << errD[1];
+    EXPECT_LT(errD[1], 0.01);
+}
+
+TEST_F(DissipativeEMTest, DampedModeRate)
+{
+    // The exact rate solves (eps l + a)(mu l + b) + k^2 = 0, and reduces to -i w undamped.
+    auto ctx = DecContext::create(PETSC_COMM_WORLD, Config::load_string(kPeriodic).child("mesh"));
+    PlaneWave undamped(ctx, Config::load_string("{wavenumbers: [1, 0, 0]}"));
+    EXPECT_NEAR(undamped.rate().real(), 0.0, 1e-14);
+    EXPECT_NEAR(undamped.rate().imag(), -undamped.frequency(), 1e-14);
+    PlaneWave damped(ctx, Config::load_string("{wavenumbers: [1, 0, 0], conductivity: 0.5, epsilon: 2.0}"));
+    const std::complex<Real> l = damped.rate();
+    const Real kk = 4 * M_PI * M_PI;
+    EXPECT_LT(std::abs((2.0 * l + 0.5) * l + kk), 1e-12 * kk);
+    EXPECT_NEAR(l.real(), -0.5 / (2 * 2.0), 1e-14);
+}
+
+// ---------------------------------------------------------------- configuration
+
+TEST_F(DissipativeEMTest, ConfigurationErrorsNameTheKey)
+{
+    {
+        Config c = Config::load_string(kPeriodic);
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: 1, conductivity: 1, thermoelectric: 2}]");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            FAIL() << "accepted an indefinite coefficient matrix";
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find("thermoelectric"), std::string::npos) << e.what();
+        }
+    }
+    {
+        Config c = Config::load_string(kPeriodic);
+        c.set("model.hamiltonian", "{type: maxwell}");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    }
+    {
+        Config c = Config::load_string(kPeriodic);
+        c.set("model.metric_brackets", "[{type: dissipative-em, coefficients: linear}]");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    }
+}

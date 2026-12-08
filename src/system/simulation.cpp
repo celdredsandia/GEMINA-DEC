@@ -103,6 +103,7 @@ StatsRow Simulation::collect(long step) const
     }
     if (has_exact_) {
         for (std::size_t i = 0; i < system_->variables().size(); ++i) {
+            if (!system_->has_exact_variable(i)) continue;
             declib::Form diff = (*state_)[i].copy();
             diff.axpy(-1, (*exact_)[i]);
             const Real ref = (*exact_)[i].norm2();

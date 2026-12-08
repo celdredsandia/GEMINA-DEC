@@ -128,6 +128,95 @@ Both converge at second order. Examples: `configs/maxwell/plane-wave.yaml`
 `dielectric-cavity.yaml` (fourth-order energy-conserving in an inhomogeneous
 medium).
 
+## Dissipative electrodynamics
+
+The `dissipative-em` metric bracket adds Ohmic conduction, heat conduction,
+the thermoelectric cross effect and magnetization relaxation to Maxwell's
+equations. The state gains the entropy density $s$, which the `maxwell`
+Hamiltonian declares when it has an `internal_energy`:
+
+```yaml
+mesh: {dim: 3, cells: [16, 16, 16], lengths: [1, 1, 1], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - type: dissipative-em
+      coefficients: hat               # or ottinger
+      conductivity: 2.0               # C_jj
+      heat_conduction: 0.1            # C_qq
+      thermoelectric: 0.0             # C_qj, needs C_qj^2 <= C_qq C_jj
+      magnetization_relaxation: 0.005 # C_HH
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+```
+
+The equations, with $\mathsf E = \partial H/\partial D$, $\mathsf H = \partial H/\partial B$
+and $T = \partial H/\partial s$, are
+
+$$
+\begin{aligned}
+B_t &= -d\mathsf E,\\
+D_t &= d\mathsf H + d\mathsf H^* - J^*, &
+\mathsf H^* &= -\hat C_{HH}\star d\mathsf E, &
+J^* &= \hat C_{jj}\star\mathsf E + \hat C_{qj}\star dT,\\
+s_t &= -d\,\mathcal S + \Pi, &
+\mathcal S &= -\hat C_{qq}\star dT - \hat C_{qj}\star\mathsf E,
+\end{aligned}
+$$
+
+with the entropy production
+$T\Pi = (dT, \mathsf E)\cdot\hat C\,(dT, \mathsf E) + d\mathsf E\cdot\hat C_{HH}\,d\mathsf E \ge 0$.
+The total energy is conserved exactly and the entropy never decreases, for
+any coefficients and any state (see
+[Discrete brackets](../theory/discrete-brackets.md#dissipative-electrodynamics)).
+
+- **Internal energy.** $U = \sum_i V_i\,u(s_i/V_i)$ over the dual cells
+  (one per primal vertex on the Yee grid), with
+  $u(s) = c\,T_0 e^{s/c}$: a medium of constant volumetric heat capacity $c$
+  (`heat_capacity`, default 1), so $T = T_0 e^{s/c} > 0$ for any $s$, and
+  $s = 0$ at $T = T_0$ (`reference_temperature`, default 1). The initial
+  temperature is the initial condition's scalar `T`, or $T_0$.
+- **Coefficients** (default 0, which switches a process off). `hat` uses
+  them as the $\hat C$ above. `ottinger` takes Öttinger's $C$ and uses
+  $\hat C_{qq} = C_{qq}/T^3$, $\hat C_{qj} = -C_{qj}/T^2$,
+  $\hat C_{jj} = C_{jj}/T$, $\hat C_{HH} = C_{HH}/T$ with the local
+  temperature. The thermoelectric coefficient must satisfy
+  $C_{qj}^2 \le C_{qq}C_{jj}$.
+- **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
+  no heat leaves the domain, and the Ohmic and thermoelectric fluxes are
+  off on the wall edges.
+- **Time stepping.** The energy-conserving methods keep $H$ to the solver
+  tolerance and treat a stiff conductivity implicitly; $H$ is not a
+  polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
+  methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
+  are small. The staggered methods do not take metric brackets.
+- **Polarization relaxation** ($\hat C_{EE}$) is not available yet (see
+  `TODO.md`).
+
+Statistics: `entropy_production` $(S, S)$, and from the Hamiltonian
+`internal_energy`, `min_T`, `max_T`.
+
+**Damped plane wave.** With constant `hat` coefficients the fields do not
+depend on $T$ (unless $\hat C_{qj} \ne 0$ and $T$ varies), and
+`plane-wave` gives the exact decaying mode when its `conductivity` and
+`magnetization_relaxation` match the bracket's: $E, \mathsf H \propto
+e^{i k\cdot x + \lambda t}$ with
+$(\varepsilon\lambda + \hat C_{jj} + \hat C_{HH}|k|^2)\,\mu\lambda + |k|^2 = 0$.
+Its `temperature` (a number or a profile) sets `T`. Measured spatial
+convergence for `configs/maxwell/dissipative-plane-wave.yaml` on
+$n \times n \times 4$ cells (RK4, $dt = 5\cdot 10^{-4}$, $t = 0.2$):
+
+| Cells | `error_D` | `error_B` |
+|---|---|---|
+| $8^2\times 4$ | 5.81e-2 | 5.27e-2 |
+| $16^2\times 4$ | 1.46e-2 | 1.31e-2 |
+| $32^2\times 4$ | 3.65e-3 | 3.27e-3 |
+
+Second order, as for Maxwell without dissipation. The example itself runs
+the energy-conserving method, whose `energy_change` stays at round-off.
+
 ## Thermal shallow water (Lie–Poisson)
 
 The `lie-poisson` bracket with the `thermal-shallow-water` Hamiltonian

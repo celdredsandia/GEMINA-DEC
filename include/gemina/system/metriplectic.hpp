@@ -65,6 +65,7 @@ public:
     [[nodiscard]] const VariableSet& variables() const override { return vars_; }
     void initialize(const InitialCondition& ic, State& x) const override;
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
+    [[nodiscard]] bool has_exact_variable(std::size_t var) const override { return H_->exact_variable(var); }
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
@@ -166,6 +167,7 @@ public:
     [[nodiscard]] const VariableSet& variables() const override { return sys_.variables(); }
     void initialize(const InitialCondition& ic, State& x) const override { sys_.initialize(ic, x); }
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override { return sys_.exact_state(ic, t, x); }
+    [[nodiscard]] bool has_exact_variable(std::size_t var) const override { return sys_.has_exact_variable(var); }
     void rhs(Real t, const State& x, State& xdot) const override { sys_.rhs_terms(t, x, xdot, terms_); }
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override { return sys_.max_wavespeed(t, x); }
     void statistics(Real t, const State& x, StatsRow& row) const override { sys_.statistics(t, x, row); }

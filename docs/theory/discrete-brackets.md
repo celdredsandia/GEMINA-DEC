@@ -111,6 +111,51 @@ integrator whose updates are combinations of tendencies. Conducting walls
 project $E$ (tangential components on wall edges) with $P$; the bracket
 $PJP$ stays skew, and the surface charge on the walls changes as it should.
 
+## Dissipative electrodynamics
+
+On the Yee layout the entropy density $s$ is a twisted 3-form on the dual
+cells, one per primal vertex, so $T$ and $a_s$ are straight 0-forms at the
+primal vertices. The forces are discrete forms on the primal complex:
+
+$$
+\begin{aligned}
+\Lambda_q &= a_s\wedge dT - T\wedge d a_s && \text{(primal edges)},\\
+\Lambda_j &= a_s\wedge\mathsf E - T\wedge a_D && \text{(primal edges)},\\
+\Lambda_H &= a_s\wedge d\mathsf E - T\wedge d a_D && \text{(primal faces)},
+\end{aligned}
+$$
+
+with $\wedge$ DecLib++'s symmetrized cup product: on an edge, the mean of
+the 0-form at its two end vertices times the 1-form; on a face, the mean at
+two opposite corners times the 2-form. The weight of each dof is
+$|\star_{ii}|\,\hat C/\overline T$, with $\star$ the diagonal Hodge star of
+the force's space and $\overline T$ averaged by the same product
+($\overline T = T\wedge 1$); on the edges, the $2\times 2$ block
+$[\hat C_{qq}\ \hat C_{qj};\ \hat C_{qj}\ \hat C_{jj}]/\overline T$.
+
+**Exactness.** Each $\Lambda_k$ is linear in the gradient (the frozen
+$T$, $dT$, $\mathsf E$, $d\mathsf E$ come from the energy gradient passed
+to the bracket, the averaged one in the energy-conserving methods), and at
+$a = \nabla H$ the two terms are equal dof by dof:
+$(T\wedge dT)_e = \overline T_e\,(dT)_e = (T\wedge dT)_e$, and likewise for
+the others. So $M\nabla H = 0$ to round-off, the bracket
+$\langle a, M g\rangle = \sum_k (\Lambda_k a)^T W_k (\Lambda_k g)$ is
+symmetric, and it is positive for positive weights. The tendency of a
+variable is $\sigma_v\odot L_v^T W L g$, with $\sigma_v$ the signs of the
+topological pairing of its space and $L^T$ the transposes of DecLib++'s
+exterior derivatives and fixed-argument wedge operators.
+
+**Decoupling.** The field tendencies are $-\overline T\,W_j\Lambda_j$ and
+$-d^T(\overline T\,W_H\Lambda_H)$, in which $\overline T$ cancels the
+$1/\overline T$ of the weight exactly; with constant `hat` coefficients and
+no thermoelectric coupling the discrete fields evolve independently of $T$,
+as the continuous ones do.
+
+**Walls.** No primal edge crosses a wall, so the heat flux through the walls
+is zero (adiabatic walls) and the total energy is conserved. The Ohmic and
+thermoelectric weights are zero on wall edges, where the constraint of the
+conducting wall keeps $D$ fixed.
+
 ## Viscous regularization (Onsager template)
 
 The metric bracket has three channels on the faces and cells of the primal
