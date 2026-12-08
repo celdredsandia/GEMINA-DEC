@@ -47,7 +47,7 @@ public:
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "S", "Qv", "Qc", "Qr"}; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void apply(Real t, const State& x, State& xdot) const override;
-    void statistics(const State& x, StatsRow& row) const override;
+    void statistics(Real t, const State& x, StatsRow& row) const override;
 
 private:
     std::shared_ptr<const DecContext> ctx_;

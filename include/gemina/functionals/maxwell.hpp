@@ -1,6 +1,7 @@
 /**
  * @file maxwell.hpp
- * @brief The Maxwell Hamiltonian of linear media, with perfectly conducting walls.
+ * @brief The Maxwell Hamiltonian of linear media, with perfectly conducting
+ *        walls and an optional internal energy.
  */
 #pragma once
 
@@ -31,7 +32,23 @@ namespace gemina {
  * solution of the initial condition is used for errors only in a uniform
  * medium.
  *
- * Statistics: `electric_energy`, `magnetic_energy`.
+ * **Internal energy.** With an `internal_energy` block the state gains the
+ * entropy density s, a twisted 3-form (on the dual cells, one per primal
+ * vertex, in the Yee layout), and the energy gains
+ *
+ *     U = sum_i V_i u(s_i / V_i),   u(s) = c T0 exp(s / c),
+ *
+ * over the dual cells of volume V_i: a medium with the constant volumetric
+ * heat capacity c (`heat_capacity`, default 1) whose temperature
+ * T = du/ds = T0 exp(s / c) is positive for any s, with s = 0 at
+ * T = T0 (`reference_temperature`, default 1). The gradient in s is T, a
+ * straight 0-form at the primal vertices; the field equations do not see
+ * U, so it matters only to metric brackets such as `dissipative-em`. The
+ * initial temperature is the initial condition's scalar `T` when it has
+ * one, else T0; s has no exact solution (exact_variable() is false).
+ *
+ * Statistics: `electric_energy`, `magnetic_energy`, and with an internal
+ * energy `internal_energy`, `min_T`, `max_T`.
  */
 class MaxwellHamiltonian final : public Hamiltonian {
 public:
@@ -39,16 +56,21 @@ public:
     MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block);
     ~MaxwellHamiltonian() override;
 
-    [[nodiscard]] std::vector<std::string> required_variables() const override { return {"D", "B"}; }
+    [[nodiscard]] std::vector<std::string> required_variables() const override;
+    [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
     [[nodiscard]] Real value(const State& x) const override;
     void gradient(const State& x, Gradient& g) const override;
-    [[nodiscard]] int polynomial_degree() const override { return 2; }
+    [[nodiscard]] int polynomial_degree() const override { return thermal_ ? -1 : 2; }
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     [[nodiscard]] bool separable(const std::vector<std::size_t>& group) const override;
     void partial_gradient(const State& x, const std::vector<std::size_t>& vars, Gradient& g) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
+    [[nodiscard]] bool exact_variable(std::size_t var) const override { return !(thermal_ && var == is_); }
+
+    /// @brief True when the energy has an internal energy (and the state an entropy density s).
+    [[nodiscard]] bool has_internal_energy() const noexcept { return thermal_; }
 
     /// @brief True when some axis has perfectly conducting walls.
     [[nodiscard]] bool has_walls() const noexcept { return projection_ != nullptr; }
@@ -65,11 +87,17 @@ private:
     std::shared_ptr<const declib::Material> material(const Coefficient& c) const;
     void electric(const State& x, declib::Form& E) const;
     void magnetic(const State& x, declib::Form& H) const;
+    /// Internal energy and the temperature gradient (into @p g if non-null); also min/max T.
+    Real internal(const State& x, declib::Form* g, Real* min_T = nullptr, Real* max_T = nullptr) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Coefficient eps_, mu_;
-    std::size_t iD_ = 0, iB_ = 0;
+    std::size_t iD_ = 0, iB_ = 0, is_ = 0;
+    bool thermal_ = false;
+    Real heat_capacity_ = 1, T0_ = 1;
+    std::unique_ptr<declib::Form> volume_; // signed dual-cell volumes in the layout of s
+    Vec s_sign_ = nullptr;                 // pairing signs of s
     declib::OpPtr starE_, starH_, projection_;
     std::shared_ptr<const declib::TopologicalPairing> pairD_, pairB_;
     std::unique_ptr<declib::Form> E_, H_;

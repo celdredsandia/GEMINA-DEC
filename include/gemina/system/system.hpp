@@ -39,6 +39,13 @@ public:
         return false;
     }
 
+    /// @brief False for a variable that exact_state() leaves unset (no error is reported for it).
+    [[nodiscard]] virtual bool has_exact_variable(std::size_t var) const
+    {
+        (void)var;
+        return true;
+    }
+
     /// @brief Overwrite @p xdot with the tendency f(t, x).
     virtual void rhs(Real t, const State& x, State& xdot) const = 0;
 

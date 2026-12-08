@@ -8,7 +8,8 @@ an initial condition, a time integrator and the outputs to write.
 
 The library provides the framework (configuration, registries, state,
 integrators, output and the `gemina-run` driver), a tracer model advected by
-a prescribed velocity, Maxwell's equations on the Yee grid, thermal and moist
+a prescribed velocity, Maxwell's equations on the Yee grid (with dissipative
+electrodynamics as a metric bracket), thermal and moist
 shallow water and compressible Euler in Lie–Poisson form (with a viscous
 regularization as a metric bracket), and the Python tooling for parameter
 sweeps, batch runs and the verification report.

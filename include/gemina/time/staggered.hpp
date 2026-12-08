@@ -181,6 +181,8 @@ private:
  * modified-equation leapfrog, f_g -> (1 - dt^2/24 L_g) f_g with
  * L_g = -f_g f_{1-g} (six evaluations per step), and a fresh start moves x_h
  * forward by the third-order Taylor series in the equation's derivatives.
+ * Time-only forcings keep order 4 through their time derivatives (see
+ * ModifiedEquationLeapfrog).
  */
 class YeeIntegrator final : public Integrator {
 public:
@@ -216,6 +218,11 @@ private:
  * x_h(t^n) + dt^2/8 x_h'' + O(dt^4); without C the synchronized x_h would be
  * only second order. C is inverted by fixed-point iteration, which converges
  * for omega dt < 2 sqrt(2), the method's stability limit here.
+ * With a time-only forcing x' = f(x) + r(t) the half steps are the Taylor
+ * series in the forced equation, forward from t^n and back from t^{n+1}
+ * (whose terms in r, r', r'' join the right side of the C equation), and
+ * x_f takes the forced midpoint update of ModifiedEquationLeapfrog, so the
+ * method stays fourth order.
  * Statistics: `solver_iterations` of the last step's inversion.
  */
 class StormerVerlet4 final : public Integrator {
@@ -244,6 +251,12 @@ private:
  * (Lax-Wendroff / Cauchy-Kowalevski): x_1^{n+1} = x_1^n + dt (A_1 + dt^2/24 A_1 A_0 A_1) x_0^{n+1/2},
  * and likewise for x_0. Six evaluations per step. On an oscillator it is
  * leapfrog with omega dt replaced by h (1 - h^2/24), h = omega dt.
+ *
+ * Time-only forcings (Forcing::staggered()) x' = f(x) + r(t) keep the
+ * order: each update gets h (r + h^2/24 (f_u f_v r_u + f_u r_v' + r_u'')) at
+ * the midpoint of its interval, from the forcing's time derivatives
+ * (Forcing::derivative()), and the Taylor series of the start and the
+ * output synchronization take the forcing's terms too.
  */
 class ModifiedEquationLeapfrog final : public Integrator {
 public:
@@ -260,10 +273,10 @@ public:
 
 private:
     void allocate(const State& x);
-    /// x_0^{1/2} from the synchronized @p x, by the Taylor series a fresh start uses (written to group 0 of @p y).
-    void start_half_step(const PartitionedSystem& ps, const State& x, Real dt, State& y) const;
+    /// x_0^{1/2} from the synchronized @p x at time @p t, by the Taylor series a fresh start uses (@p y = x with it).
+    void start_half_step(const PartitionedSystem& ps, const State& x, Real t, Real dt, State& y) const;
 
-    std::unique_ptr<State> y_, a_, b_, c_;
+    std::unique_ptr<State> y_;
     StepKey key_;
 };
 

@@ -20,6 +20,13 @@
 
 - [ ] Born–Infeld (nonlinear) electrodynamics Hamiltonian for the `born-infeld` bracket
 - [ ] Maxwell in 1D and 2D (TE and TM reductions)
+- [ ] Dissipative electrodynamics: a DecLib++ wedge of straight and twisted forms for the
+      polarization-relaxation force a_s ^ dH (it identifies dual faces with primal edges, which
+      only the Yee layout allows); tensor (anisotropic) and spatially varying coefficients;
+      port-Hamiltonian boundaries; the electromagnetic momentum balance; a current that depends on
+      the state (Ohm's law outside the bracket) in staggered methods
+- [ ] Dissipative electrodynamics: a split integrator that advances the Maxwell part with Yee or
+      Störmer–Verlet and the metric bracket with an implicit (energy-conserving) step
 - [ ] Maxwell boundary conditions beyond conducting walls (absorbing or transmissive)
 - [ ] Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on
       the momentum fiber term is a heuristic, not derived from the closed bracket
@@ -44,7 +51,12 @@
       smeared more than the viscous regularization's h scaling suggests
 - [ ] Compressible Euler positivity near vacuum: Lax–Liu configuration 3 in a closed box stops with a
       nonpositive temperature (the corner state expands away from both walls); a density and
-      temperature limiter, or a positivity-preserving step size
+      temperature limiter, or a positivity-preserving step size. The transport part now has one
+      (`bound: positive`, `mixing_ratios: {s: {carrier: rho}}`); the viscous regularization's
+      updates are not limited, and with it plain and limited WENO5 both fail on LeBlanc within 20
+      steps (the regularization's tangent overshoot in s; see the invariant-domain branch's graph
+      viscosity and energy coordinates). Also open: `lower: initial` (global sigma bounds from the
+      initial state)
 - [ ] Compressible Euler with the minbee-limited `wavespeed` coefficient: the slow shock is worse than
       with the plain coefficient (L1 density error 0.85 against 0.32 at 400 cells, growing with
       resolution) and fails at 50 to 200 cells with WENO5; with centered transport the velocity order

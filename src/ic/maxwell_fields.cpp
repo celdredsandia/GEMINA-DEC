@@ -1,6 +1,7 @@
 #include "gemina/ic/maxwell_fields.hpp"
 
 #include <cmath>
+#include <complex>
 #include <numbers>
 
 #include "gemina/core/errors.hpp"
@@ -55,11 +56,21 @@ Real positive(const Config& params, const std::string& key)
     return v;
 }
 
+class Constant final : public ScalarField {
+public:
+    explicit Constant(Real v) : v_(v) {}
+    [[nodiscard]] Real operator()(std::span<const Real>) const override { return v_; }
+
+private:
+    Real v_;
+};
+
 } // namespace
 
 PlaneWave::PlaneWave(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
-    params.expect_keys({"wavenumbers", "polarization", "amplitude", "phase", "epsilon", "mu"});
+    params.expect_keys({"wavenumbers", "polarization", "amplitude", "phase", "epsilon", "mu", "conductivity",
+                        "magnetization_relaxation", "polarization_relaxation", "temperature"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "plane-wave needs dim 3");
     for (int a = 0; a < 3; ++a)
         if (!ctx->periodic()[a]) throw ConfigError(params.path(), "plane-wave needs a periodic box");
@@ -80,21 +91,58 @@ PlaneWave::PlaneWave(std::shared_ptr<const DecContext> ctx, const Config& params
     const Real eps = positive(params, "epsilon");
     mu_ = positive(params, "mu");
     omega_ = std::sqrt(dot(k_, k_) / (eps * mu_));
+
+    // Damping: E and H ~ exp(i k.x + lambda t) with (eps lambda + a)(mu lambda + b) + |k|^2 = 0.
+    auto nonnegative = [&params](const std::string& key) {
+        const Real v = params.get<Real>(key, 0.0);
+        if (!(v >= 0)) throw ConfigError(params.child(key).path(), "must be nonnegative");
+        return v;
+    };
+    const Real kk = dot(k_, k_);
+    const Real a = nonnegative("conductivity") + nonnegative("magnetization_relaxation") * kk;
+    const Real b = nonnegative("polarization_relaxation") * kk;
+    using C = std::complex<Real>;
+    const C disc = std::sqrt(C((eps * b - mu_ * a) * (eps * b - mu_ * a) - 4 * eps * mu_ * kk, 0));
+    const C r1 = (-(eps * b + mu_ * a) + disc) / (2 * eps * mu_);
+    const C r2 = (-(eps * b + mu_ * a) - disc) / (2 * eps * mu_);
+    // The root that reduces to -i w without damping (Im < 0); of two real roots, the slower decay.
+    lambda_ = r1.imag() < r2.imag() ? r1 : (r2.imag() < r1.imag() ? r2 : (r1.real() > r2.real() ? r1 : r2));
+    h_factor_ = C(0, -1) / (mu_ * lambda_ + b);
+
+    if (params.has("temperature")) {
+        const Config T = params.child("temperature");
+        if (T.is_map()) {
+            temperature_ = make_scalar_field(T, *ctx);
+        } else {
+            const Real v = T.as<Real>();
+            if (!(v > 0)) throw ConfigError(T.path(), "must be positive");
+            temperature_ = std::make_unique<Constant>(v);
+        }
+    }
+}
+
+PlaneWave::~PlaneWave() = default;
+
+const ScalarField* PlaneWave::scalar(const std::string& name) const
+{
+    return name == "T" ? temperature_.get() : nullptr;
 }
 
 bool PlaneWave::vector_field(const std::string& name, Real t, VectorFunction& f) const
 {
     if (name != "E" && name != "H") return false;
+    using C = std::complex<Real>;
     Vec3 dir = p_;
-    Real scale = amplitude_;
+    C scale = amplitude_;
     if (name == "H") {
         dir = cross(k_, p_);
-        scale = amplitude_ / (mu_ * omega_);
+        scale = amplitude_ * h_factor_;
     }
-    f = [dir, scale, k = k_, x0 = origin_, w = omega_, ph = phase_, t](std::span<const Real> x, std::span<Scalar> v) {
-        Real arg = -w * t + ph;
+    scale *= std::exp(lambda_ * t);
+    f = [dir, scale, k = k_, x0 = origin_, ph = phase_](std::span<const Real> x, std::span<Scalar> v) {
+        Real arg = ph;
         for (int a = 0; a < 3; ++a) arg += k[a] * (x[a] - x0[a]);
-        const Real c = scale * std::cos(arg);
+        const Real c = (scale * std::exp(C(0, arg))).real();
         for (int a = 0; a < 3; ++a) v[a] = c * dir[a];
     };
     return true;

@@ -112,6 +112,10 @@ std::vector<std::string> bracket_variants()
         for (const char* adv : {"adjoint-fiber", "velocity-gradient"})
             v.push_back(std::string("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: ") + rec +
                         "}, momentum_advection: " + adv + "}]");
+    // Bound-preserving limiters, with S carried by h as a mixing ratio.
+    for (const char* vo : {"2", "4"})
+        v.push_back(std::string("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno5, velocity_order: ") +
+                    vo + ", bound: positive, ratio_bounds: relaxed}, mixing_ratios: {S: {carrier: h, lower: 0.0}}}]");
     return v;
 }
 

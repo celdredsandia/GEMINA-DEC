@@ -93,6 +93,18 @@ public:
     }
 
     /**
+     * @brief False for a variable whose exact solution the Hamiltonian
+     *        cannot give even when the initial condition has one (such as an
+     *        entropy density that the fields heat): exact states and errors
+     *        leave it out. True by default.
+     */
+    [[nodiscard]] virtual bool exact_variable(std::size_t var) const
+    {
+        (void)var;
+        return true;
+    }
+
+    /**
      * @brief Project the components of @p v listed in @p vars onto the
      *        constrained subspace of a boundary condition the Hamiltonian owns.
      *

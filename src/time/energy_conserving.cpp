@@ -61,9 +61,12 @@ void EnergyConserving::check(const System& system, const std::string& path) cons
     const auto target = metriplectic_target(system);
     const auto* sys = target.system;
     if (!sys) throw ConfigError(path, "energy-conserving needs a metriplectic model (brackets and a Hamiltonian)");
-    if (!target.brackets_only)
+    if (!target.brackets_only && !opt_.forcings)
         throw ConfigError(path, "energy-conserving advances only the brackets ('model'); the model has forcings, so "
-                                "use a split integrator with the forcings in their own group");
+                                "use a split integrator with the forcings in their own group, or set "
+                                "energy-conserving.forcings: midpoint");
+    if (const auto* sub = dynamic_cast<const TermSubsystem*>(&system); sub && !sub->terms().at(0))
+        throw ConfigError(path, "energy-conserving needs the 'model' term in its group");
     if (opt_.quadrature_points == 0 && sys->functional_degree() < 0)
         throw ConfigError(path, "the Hamiltonian or entropy is not a polynomial, so quadrature_points cannot be "
                                 "chosen automatically; give an integer");
@@ -191,6 +194,10 @@ void EnergyConserving::stage_tendencies()
         VecCopy(x_->global_vec(), u_->global_vec());
         for (std::size_t j = 0; j < s; ++j) u_->axpy(dt_ * A_[i][j], K_[j]);
         sys_->rhs_frozen(*u_, G_[i], metric ? &S_[i] : nullptr, F_[i]);
+        if (!forcing_terms_.empty()) {
+            sys_->rhs_terms(t_ + basis_.nodes()[i] * dt_, *u_, *grad_force_, forcing_terms_);
+            F_[i].axpy(1, *grad_force_);
+        }
     }
 }
 
@@ -269,6 +276,16 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
     setup(*sys, x);
     x_ = &x;
     dt_ = dt;
+    t_ = t;
+    // Forcing terms advanced with the stages: those of this (sub)system, without the brackets.
+    forcing_terms_.clear();
+    if (opt_.forcings && sys->has_forcings()) {
+        const auto* sub = dynamic_cast<const TermSubsystem*>(&system);
+        forcing_terms_ = sub ? sub->terms() : sys->all_terms();
+        forcing_terms_[0] = false;
+        if (std::none_of(forcing_terms_.begin(), forcing_terms_.end(), [](bool b) { return b; })) forcing_terms_.clear();
+        if (!grad_force_) grad_force_ = std::make_unique<State>(x.space_ptr()->zeros());
+    }
     const std::size_t s = basis_.size();
     // Initial guess: the previous step's stage polynomial extrapolated, or rhs(x).
     if (have_old_ && key_.matches(system, x, t, dt)) {
@@ -291,7 +308,7 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
 
 std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
 {
-    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "rtol", "atol", "max_iterations"});
+    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "rtol", "atol", "max_iterations", "forcings"});
     EnergyConserving::Options o;
     o.stages = block.get<int>("stages", 1);
     o.nodes = block.get<std::string>("nodes", "gauss");
@@ -317,6 +334,9 @@ std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
     if (!(o.rtol >= 0) || !(o.atol >= 0) || (o.rtol == 0 && o.atol == 0))
         throw ConfigError(block.path(), "rtol and atol must be non-negative and not both zero");
     if (o.max_iterations < 1) throw ConfigError(block.child("max_iterations").path(), "must be at least 1");
+    const auto forcings = block.get<std::string>("forcings", "none");
+    if (forcings == "midpoint") o.forcings = true;
+    else if (forcings != "none") throw ConfigError(block.child("forcings").path(), "must be none or midpoint");
     return std::make_unique<EnergyConserving>(o);
 }
 
@@ -326,7 +346,7 @@ void register_energy_conserving_integrators()
         "energy-conserving",
         [](const Config& block) { return make_energy_conserving(block); },
         "Cohen-Hairer energy-conserving collocation (s = 1: average vector field); keys stages, nodes, "
-        "quadrature_points, solver, rtol, atol, max_iterations");
+        "quadrature_points, solver, rtol, atol, max_iterations, forcings");
 }
 
 } // namespace gemina

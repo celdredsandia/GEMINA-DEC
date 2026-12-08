@@ -30,6 +30,50 @@ becomes $PJP$ with $P$ the projection onto fields with zero tangential $E$,
 which is still skew. The nonlinear Born–Infeld Hamiltonian uses the same
 bracket (see TODO.md).
 
+## Dissipative electrodynamics
+
+Adding the entropy density $s$ (a twisted 3-form) with $S = \int s$ and an
+internal energy, $H[D, B, s] = H_{EM}[D, B] + \int u(s)$, the temperature is
+$T = \delta H/\delta s$ and $s$ is a Casimir of the Born–Infeld bracket.
+The irreversible part follows Öttinger's factorization of the metric bracket,
+
+$$
+(A, G) = \sum_k \int \Lambda_k\!\left(\tfrac{\delta A}{\delta x}, \tfrac{\delta H}{\delta x}\right)
+\wedge \star\,\frac{\hat C_k}{T}\,
+\Lambda_k\!\left(\tfrac{\delta G}{\delta x}, \tfrac{\delta H}{\delta x}\right),
+$$
+
+with forces antisymmetric in their two arguments:
+
+| process | force $\Lambda_k(a, b)$ | at $a = \delta S/\delta x$, $b = \delta H/\delta x$ |
+|---|---|---|
+| heat conduction | $a_s\,db_s - b_s\,da_s$ | $dT$ |
+| Ohmic conduction | $a_s\,b_D - b_s\,a_D$ | $\mathsf E$ |
+| magnetization relaxation | $a_s\,db_D - b_s\,da_D$ | $d\mathsf E$ |
+| polarization relaxation | $a_s\,db_B - b_s\,da_B$ | $d\mathsf H$ |
+
+Antisymmetry makes every force vanish at $a = \delta H/\delta x$, so the
+bracket is degenerate on $H$; the weight is symmetric and positive when the
+coefficient matrix is, so $(S, S) \ge 0$. The thermodynamic forces at
+$a = \delta S/\delta x$ are those of the electrodynamics notes,
+$\Gamma = (dT, \mathsf E, d\mathsf E, d\mathsf H)$, and the weight
+$\hat C/T$ gives $T\Pi = \Gamma\cdot\hat C\,\Gamma$. Heat and Ohmic
+conduction are both 1-forms and may couple (the thermoelectric $\hat C_{qj}$);
+$d\mathsf E$ is a straight 2-form and $d\mathsf H$ a twisted one, so Curie's
+principle leaves the matrix block diagonal. Integrating by parts gives the
+equations of the [user guide](../user-guide/models.md#dissipative-electrodynamics),
+with the local balances
+
+$$
+\partial_t h + d\big(\mathsf E\wedge\mathsf H + \mathsf E\wedge\mathsf H^* + \mathsf E^*\wedge\mathsf H
+ - T\,\hat C_{qq}\star dT - T\,\hat C_{qj}\star\mathsf E\big) = 0,\qquad
+\partial_t s + d\mathcal S = \Pi \ge 0 .
+$$
+
+Öttinger's own coefficients are $\hat C_{qq} = C_{qq}/T^3$,
+$\hat C_{qj} = -C_{qj}/T^2$, $\hat C_{jj} = C_{jj}/T$ and
+$\hat C_{EE,HH} = C_{EE,HH}/T$.
+
 ## Thermal shallow water
 
 The variables are the depth $h$, the entropy density $S = hs$ (with $s$ the

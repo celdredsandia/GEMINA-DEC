@@ -3,7 +3,9 @@
 #include <sstream>
 
 #include "gemina/brackets/born_infeld.hpp"
+#include "gemina/brackets/dissipative_em.hpp"
 #include "gemina/brackets/entropy_dissipation.hpp"
+#include "gemina/forcings/current.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
@@ -45,12 +47,18 @@ void register_builtin_components()
             return std::make_unique<BornInfeldBracket>(std::move(ctx), b);
         },
         "Maxwell bracket in D and B (3D): D_t = d H, B_t = -d E");
+    MetricBracketRegistry::instance().add(
+        "dissipative-em",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<DissipativeEM>(std::move(ctx), b);
+        },
+        "dissipative electrodynamics (Ottinger form): Ohmic and heat conduction, thermoelectric, magnetization and polarization relaxation");
     HamiltonianRegistry::instance().add(
         "maxwell",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<MaxwellHamiltonian>(std::move(ctx), b);
         },
-        "linear media: 1/2 <D, star_(1/eps) D> + 1/2 <B, star_(1/mu) B>, perfectly conducting walls");
+        "linear media: 1/2 <D, star_(1/eps) D> + 1/2 <B, star_(1/mu) B>, perfectly conducting walls, optional internal energy U(s)");
     InitialConditionRegistry::instance().add(
         "tracer-fields",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {
@@ -109,6 +117,12 @@ void register_builtin_components()
             return std::make_unique<EntropyDissipation>(std::move(ctx), b);
         },
         "Rusanov dissipation in entropy variables on WENO-reconstructed jumps (conservative, degenerate)");
+    ForcingRegistry::instance().add(
+        "current",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<CurrentForcing>(std::move(ctx), b);
+        },
+        "external current density J of Ampere's law: D_t += -J, J = amplitude g(t) profile(x) direction");
     ForcingRegistry::instance().add(
         "three-way-physics",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
