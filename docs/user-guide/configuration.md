@@ -31,9 +31,11 @@ Exit code 2 means a configuration error, 1 any other failure.
 | Shape | Keys |
 |---|---|
 | `constant` | `value` |
-| `gaussian` | `center`, `width` (default 0.1 L), `amplitude` (1), `background` (0) |
+| `gaussian` | `center`, `width` (default 0.1 L) or `widths` (one per axis; 0 makes the profile constant along that axis), `amplitude` (1), `background` (0): $\exp(-\sum_a d_a^2/w_a^2)$ |
 | `cosine-bell` | `center`, `radius` (default 0.2 L), `amplitude` (1), `background` (0) |
-| `sine` | `wavenumbers`, `amplitude` (1), `background` (0), `phase` (0): the product of sines over the axes with a nonzero wavenumber |
+| `cone` | `center`, `radius` (default 0.2 L), `amplitude` (1), `background` (0): `background` + `amplitude` $(1 - r/R)$ inside the radius |
+| `linear` | `center` (box centre), `gradient` (one per axis), `background` (0): `background` + $\sum_a g_a (x_a - c_a)$; a nonzero gradient along a periodic axis is an error (the beta plane: `coriolis: {shape: linear, background: f0, gradient: [0, beta], center: [0, y_ref]}`) |
+| `sine` | `wavenumbers`, `amplitude` (1), `background` (0), `phase` (0): the product of $\sin(2\pi n_a x_a/L_a)$ over the axes with a nonzero wavenumber; along walls $n_a$ may be a half-integer (`0.5` is one half wave, the shape of a cavity mode), along periodic axes it must be whole |
 | `step` | `low`, `high` (box corners), `inside` (1), `outside` (0) |
 
 Distances use the nearest periodic image on periodic axes. A 0-form takes
@@ -41,8 +43,10 @@ the profile's vertex values; an n-form takes its cell integrals. The same
 profiles describe spatially varying coefficients, such as Maxwell's
 `epsilon` and `mu`.
 
-`plane-wave` and `cavity-mode` give the electromagnetic fields $E$ and $H$;
-`double-vortex`, `density-wave` and `shallow-water-gaussian` give the
-shallow water fields; `riemann`, `riemann-2d`, `entropy-wave`,
+`plane-wave`, `cavity-mode`, `electrostatic`, `current-driven`,
+`matched-pulse`, `layered-pulse` and `layered-cavity` give the
+electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,
+`shallow-water-gaussian`, `zonal-flow`, `lake-at-rest` and
+`geostrophic-adjustment` give the shallow water fields; `riemann`, `riemann-2d`, `entropy-wave`,
 `acoustic-wave` and `isentropic-vortex` give the compressible Euler fields;
 see [Models](models.md).

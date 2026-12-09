@@ -1,0 +1,34 @@
+# A Gaussian blob of z-current (width 0.05) with a Gaussian pulse in time, at the centre of a
+# conducting box [-1, 1]^3: it radiates a dipole pulse and leaves a static dipole behind (the
+# current is not divergence free). No exact solution in the code; charge_balance checks that
+# the charge it deposits is what the current explains, and energy_balance the work it does.
+mesh:
+  dim: 3
+  cells: [64, 64, 64]
+  lengths: [2.0, 2.0, 2.0]
+  origin: [-1.0, -1.0, -1.0]
+  periodic: false
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+  forcings:
+    - type: current
+      amplitude: 1.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, center: [0.0, 0.0, 0.0], width: 0.05}
+      time: {shape: gaussian-pulse, center: 0.3, width: 0.1}
+
+initial-conditions:
+  name: electrostatic
+  params: {amplitude: 0.0}   # a medium at rest
+
+timestepping:
+  method: yee
+  cfl: 0.5
+  final_time: 1.5
+
+output:
+  directory: runs/maxwell-hertzian-dipole
+  stats_every: 20

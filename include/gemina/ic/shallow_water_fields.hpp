@@ -7,7 +7,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <array>
 #include <string>
+#include <vector>
 
 #include "gemina/ic/initial_condition.hpp"
 
@@ -20,19 +22,36 @@ namespace gemina {
  * Scalars are densities (S = h s, Q = h q). Every IC also accepts
  * `tracers`, a map from extra field names to profile blocks (see
  * make_scalar_field()), for passive tracers declared in `model.variables`.
+ * A steady IC (steady_) gives its initial fields at every time, so runs
+ * report `error_*` against it.
  */
 class ShallowWaterFields : public InitialCondition {
 public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
+    /// @brief True for a steady state (the initial fields at every time).
+    [[nodiscard]] bool has_exact_solution() const override { return steady_; }
 
 protected:
     using Function = std::function<Real(std::span<const Real>)>;
     ShallowWaterFields(std::shared_ptr<const DecContext> ctx, const Config& params);
     /// @brief Define scalar field @p name.
     void set(const std::string& name, Function f);
+    /**
+     * @brief Define the water densities from the `moisture` block of @p params:
+     *        Qv = h (1 - xi) q_sat(h + b, s), Qc = Qr = 0.
+     *
+     * q_sat = q0 H0 / (h + b) exp(20 (1 - s / g)), as in three-way-physics.
+     * The block takes `xi` (0), and `q0` (0.002), `H0` (750), `g` (9.80616)
+     * either directly or from `physics`, the forcing's own block (a YAML
+     * alias), so the IC and the physics cannot disagree. Without the block
+     * Qv = Qc = Qr = 0.
+     */
+    void set_moisture(const Config& params, Function depth, Function buoyancy, Function topography);
     std::shared_ptr<const DecContext> ctx_;
     VectorFunction velocity_;
+    bool steady_ = false; ///< the initial state is an exact steady state
 
 private:
     std::map<std::string, std::unique_ptr<ScalarField>> fields_;
@@ -83,6 +102,103 @@ public:
 class ShallowWaterGaussian final : public ShallowWaterFields {
 public:
     ShallowWaterGaussian(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `zonal-flow`: a zonal (or diagonal) jet in thermal geostrophic balance on an f- or beta-plane,
+ *        the planar analogue of Williamson case 2, case 5 and the Galewsky jet.
+ *
+ * The flow u(zeta) runs along t, with zeta the cross-stream coordinate:
+ * zeta = y - y_0 and t = (1, 0), or with `diagonal: true` (a square, doubly
+ * periodic box of side L) zeta = (x - x_0 + y - y_0)/sqrt(2) taken modulo
+ * the period P = L/sqrt(2) and t = (1, -1)/sqrt(2). With
+ * f = f0 + beta (y - y_ref) and Phi(zeta) = int_0^zeta f u, the free surface
+ * eta = H0 - (Phi - mean Phi)/g and the buoyancy s = g (1 + delta H0^2/eta^2)
+ * make (eta^2 s)' = -2 eta Phi', a steady state without topography for any
+ * delta (exactly balanced, not only geostrophically). The depth is
+ * h = eta - b, S = h s. Phi comes from a 4096-interval table (5-point Gauss
+ * per interval, cubic Hermite interpolation with the exact Phi' = f u).
+ *
+ * `profile`: `uniform` (u = U0), `sine` (u = U0 sin(2 pi zeta / P), P the
+ * box's cross-stream period), `galewsky` (u = U0 exp[(4 + 1/(e(e-1)))/D^2]
+ * for 0 < e = (zeta - lower)/(upper - lower) < 1, D = (upper - lower)/radius)
+ * or `double-galewsky` (that jet minus its mirror image u(P - zeta), so that
+ * int u = 0 and Phi is periodic on an f-plane).
+ *
+ * `params`: `profile` (uniform), `U0` (20, or 80 for the jets), `f0`
+ * (1.0313e-4, 2 Omega sin 45 deg), `beta` (0; with `diagonal` it must be 0),
+ * `y_ref` (the box's middle in y), `g` (9.80616), `H0` (the mean free
+ * surface, 3e4/g), `delta` (0), `diagonal` (false), `radius` (6.37122e6),
+ * `lower` (pi radius / 7) and `upper` (5 pi radius / 14) for the jets,
+ * `topography` (a number or profile, the Hamiltonian's again: a YAML
+ * alias), `perturbation` ({amplitude (120), center (the box's middle along
+ * the flow, the jet's middle across), widths ([radius cos(45 deg)/3,
+ * radius/15], along and across)}: h' = amplitude exp(-(d.t/w0)^2 - (d.n/w1)^2)
+ * with d the periodic offset from the center; s and the relative humidity
+ * are kept, so S and Qv follow h), `moisture` (see set_moisture()) and
+ * `tracers`. The state is steady (an exact solution) without topography and
+ * perturbation; with topography and delta != 0 eta is only balanced where
+ * b = 0 (as in Williamson case 5, the flow is not steady anyway).
+ * Needs dim 2. The bracket's `coriolis` must be f (a number, or a `linear`
+ * profile with gradient [0, beta] and center y_ref).
+ */
+class ZonalFlow final : public ShallowWaterFields {
+public:
+    ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `lake-at-rest`: three thermal-moist states at rest, exact steady solutions for well-balancing.
+ *
+ * With h0, s0 and the topography b (`topography`, the Hamiltonian's again):
+ * `variant: a` has s = s0 and h + b = h0 (the constant-buoyancy lake at rest);
+ * `b` needs no topography and has h = h0 (1 + amplitude sin(k.x)) with
+ * h^2 s = h0^2 s0; `c` has h = h0 and s = s0 exp(-2 b / h0). Each satisfies
+ * s grad(h + b) + (h/2) grad s = 0, so u = 0 for all time.
+ *
+ * `params`: `variant` (a), `h0` (750), `s0` (9.80616), `topography`,
+ * `amplitude` (0.1) and `wavenumbers` (whole numbers per periodic axis,
+ * default 1 along x) for variant b, `moisture` (see set_moisture()) and
+ * `tracers`. Dim 1 or 2.
+ */
+class LakeAtRest final : public ShallowWaterFields {
+public:
+    LakeAtRest(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `geostrophic-adjustment`: a Gaussian height anomaly released from rest on a doubly periodic f-plane.
+ *
+ * h = H0 (1 + epsilon sum_images exp(-|x - c|^2/R^2)), u = 0 and
+ * s = s0 (1 + `buoyancy_amplitude` exp(-|x - c|^2/R^2)), S = h s. With
+ * uniform s and no moisture the IC carries the exact solution of the
+ * equations linearized about rest (valid to O(epsilon^2)): per Fourier mode,
+ * with w^2 = f^2 + s0 H0 K^2,
+ * h_k(t) = h_k(0) [1 - s0 H0 K^2 (1 - cos w t)/w^2], the divergence
+ * s0 K^2 h_k(0) sin(w t)/w and the vorticity -f s0 K^2 h_k(0)(1 - cos w t)/w^2,
+ * summed over every mode with exp(-K^2 R^2/4) above 1e-16.
+ *
+ * `params`: `f` (1e-4; the bracket's `coriolis`), `s0` (9.80616), `H0`
+ * (750), `epsilon` (0.01), `radius` R (the deformation radius
+ * sqrt(s0 H0)/f, at most an eighth of the box), `center` (the box's middle), `buoyancy_amplitude` (0),
+ * `moisture` (see set_moisture()) and `tracers`. Needs dim 2, doubly periodic.
+ */
+class GeostrophicAdjustment final : public ShallowWaterFields {
+public:
+    GeostrophicAdjustment(std::shared_ptr<const DecContext> ctx, const Config& params);
+    bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
+    [[nodiscard]] bool has_exact_solution() const override { return exact_; }
+
+private:
+    struct Mode {
+        Real kx, ky, h0, k2;
+    };
+    [[nodiscard]] std::vector<Mode> active_modes() const;
+    bool exact_ = false;
+    Real f_ = 1e-4, s0_ = 9.80616, H0_ = 750, amp_ = 0, radius_ = 1;
+    std::array<Real, 2> centre_{}, lengths_{};
+    int nx_ = 0, ny_ = 0;
 };
 
 } // namespace gemina

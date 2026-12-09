@@ -76,6 +76,8 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     im_ = vars.index("m");
     ih_ = vars.index("h");
     iS_ = vars.index("S");
+    names_.clear();
+    for (std::size_t i = 0; i < vars.size(); ++i) names_.push_back(vars[i].name);
     const auto hspace = vars.space("h");
     if (!(vars[iS_].type == vars[ih_].type))
         throw ConfigError(path_, "h and S must be forms of the same type");
@@ -178,8 +180,20 @@ void ThermalShallowWaterHamiltonian::statistics(const State& x, StatsRow& row) c
 bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,
                                                 declib::Form& out) const
 {
-    if (var != im_) return false;
     if (t > 0 && !ic.has_exact_solution()) return false;
+    if (var != im_) {
+        // Scalars (h, S, the water densities, tracers): cell integrals of the density, at t > 0 from the
+        // initial condition's exact solution.
+        InitialCondition::ScalarFunction f;
+        if (var >= names_.size() || !ic.scalar_at(names_[var], t, f)) return false;
+        struct Field final : ScalarField {
+            const InitialCondition::ScalarFunction* f;
+            Real operator()(std::span<const Real> x) const override { return (*f)(x); }
+        } field;
+        field.f = &f;
+        discretize_scalar(field, out, "initial-conditions");
+        return true;
+    }
     const ScalarField* h = ic.scalar("h");
     InitialCondition::VectorFunction u;
     if (!h || !ic.vector_field("u", t, u)) {

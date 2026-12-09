@@ -1,0 +1,28 @@
+# A plane wave launched into a periodic box with a dielectric cube of contrast 100: no exact solution; the energy-conserving method keeps the
+# energy to the solver tolerance and dB, the charge, at round-off.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian:
+    type: maxwell
+    epsilon: {shape: step, low: [0.375, 0.375, 0.375], high: [0.625, 0.625, 0.625], inside: 100.0, outside: 1.0}
+
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 0, 0], polarization: [0, 0, 1]}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 1, rtol: 1e-13}
+  cfl: 0.5
+  num_steps: 100
+
+output:
+  directory: runs/maxwell-high-contrast-inclusion
+  stats_every: 10

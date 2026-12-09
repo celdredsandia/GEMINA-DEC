@@ -1,0 +1,84 @@
+mesh:
+  dim: 3
+  cells:
+  - 512
+  - 4
+  - 4
+  lengths:
+  - 4.0
+  - 0.0625
+  - 0.0625
+  periodic: true
+  grid_mapping: straight-on-primal
+model:
+  poisson_brackets:
+  - type: born-infeld
+  metric_brackets:
+  - type: dissipative-em
+    coefficients: hat
+    conductivity: 8.0
+  hamiltonian:
+    type: maxwell
+    internal_energy:
+      heat_capacity: 1.0
+      reference_temperature: 1.0
+  entropy:
+    type: total-entropy
+  forcings:
+  - type: current
+    amplitude: 1.0
+    direction:
+    - 0
+    - 0
+    - 1
+    profile:
+      shape: gaussian
+      center:
+      - 2.0
+      - 0.03125
+      - 0.03125
+      widths:
+      - 0.02
+      - 0
+      - 0
+    time:
+      shape: sine
+      frequency: 4.0
+      ramp: 0.25
+initial-conditions:
+  name: current-driven
+  params:
+    current:
+      type: current
+      amplitude: 1.0
+      direction:
+      - 0
+      - 0
+      - 1
+      profile:
+        shape: gaussian
+        center:
+        - 2.0
+        - 0.03125
+        - 0.03125
+        widths:
+        - 0.02
+        - 0
+        - 0
+      time:
+        shape: sine
+        frequency: 4.0
+        ramp: 0.25
+    conductivity: 8.0
+timestepping:
+  method: energy-conserving
+  energy-conserving:
+    stages: 2
+    quadrature_points: 6
+    rtol: 1e-13
+    forcings: midpoint
+  cfl: 0.5
+  final_time: 1.5
+output:
+  directory: runs/maxwell-skin-effect
+  stats_every: 25

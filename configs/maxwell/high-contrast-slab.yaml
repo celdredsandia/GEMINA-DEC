@@ -1,0 +1,28 @@
+# The Fresnel slab with a contrast of 100 (eps = 100 for 2 < x < 3, R = -9/11): the pulse
+# shrinks tenfold inside the slab (10 cells across its width there) and rings between
+# its faces.
+mesh:
+  dim: 3
+  cells: [2048, 4, 4]
+  lengths: [4.0, 0.0078125, 0.0078125]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian:
+    type: maxwell
+    epsilon: &slab {shape: step, low: [2.0, 0.0, 0.0], high: [3.0, 0.0078125, 0.0078125], inside: 100.0, outside: 1.0}
+
+initial-conditions:
+  name: layered-pulse
+  params: {epsilon: *slab, center: 0.5, width: 0.2, polarization: [0, 0, 1], direction: 1}
+
+timestepping:
+  method: stormer-verlet
+  cfl: 0.5
+  final_time: 3.0
+
+output:
+  directory: runs/maxwell-high-contrast-slab
+  stats_every: 100

@@ -1,0 +1,50 @@
+# M3a, the planar moist Galewsky jet: Galewsky's barotropically unstable jet (U_max = 80 m/s)
+# mapped onto the 45-degree beta-plane channel with y = a phi, balanced thermally (delta = 0.05,
+# mean depth 10 km), saturated (q0 = 0.0027) and nudged by Galewsky's height bump (120 m). It
+# rolls up into vortices by day 5 to 6; plot the relative vorticity at day 6. No exact solution.
+# Without the perturbation block the jet is an exact steady state.
+mesh:
+  dim: 2
+  cells: [256, 128]
+  lengths: [2.8306e7, 1.0008e7]
+  periodic: [true, false]
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: {shape: linear, background: 1.0313e-4, gradient: [0.0, 1.6186e-11], center: [0.0, 5.004e6]}
+      mixing_ratios:
+        Qv: {carrier: h, lower: 0.0}
+        Qc: {carrier: h, lower: 0.0}
+        Qr: {carrier: h, lower: 0.0}
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - &moist {type: three-way-physics, tau: 300.0, q0: 0.0027, H0: 10000.0, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: galewsky
+    f0: 1.0313e-4
+    beta: 1.6186e-11
+    y_ref: 5.004e6
+    H0: 10000.0
+    delta: 0.05
+    perturbation: {amplitude: 120.0}
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 300.0
+  final_time: 518400.0  # 6 days
+
+output:
+  directory: runs/moist-galewsky-channel
+  stats_every: 288

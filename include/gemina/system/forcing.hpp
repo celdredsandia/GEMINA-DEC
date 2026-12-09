@@ -99,6 +99,12 @@ public:
     {
         (void)group, (void)update, (void)x;
     }
+    /**
+     * @brief Adjust the discretized initial state before the run starts (for
+     *        example to set a field from the discrete cell means of others).
+     *        Called once, before initialized() and before the initial energy is recorded.
+     */
+    virtual void adjust_initial_state(State& x) const { (void)x; }
     /// @brief Called once with the initial state (for example to record initial budgets).
     virtual void initialized(const State& x) { (void)x; }
     /// @brief Extra statistics at time @p t (for example a conserved total).

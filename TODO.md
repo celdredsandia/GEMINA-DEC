@@ -30,8 +30,22 @@
 - [ ] Maxwell boundary conditions beyond conducting walls (absorbing or transmissive)
 - [ ] Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on
       the momentum fiber term is a heuristic, not derived from the closed bracket
-- [ ] Shallow water gravity-wave initial condition, and a convergence study of the shallow water
-      models (in CI)
+- [ ] Convergence studies of the shallow water models in the verification report (in CI): the
+      steady moist jets (`moist-w2-*`), the lakes at rest and the linear geostrophic adjustment
+      have exact references and measured orders in the user guide, but no study in `suite.yaml`
+- [ ] Thermal shallow water next to slip walls converges at first order: the steady channel jet
+      (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the
+      beta plane and the f-plane alike, against second order without walls
+- [ ] Thermal lake at rest: no variant is exactly balanced with WENO transport; variant a
+      (s constant, h + b constant) would need scale-consistent face values S_f = s0 h_f
+- [ ] A relative vorticity diagnostic or output field for the shallow water models (the Galewsky
+      jet's main plot)
+- [ ] Maxwell test problems without a C++ reference: Python evaluators for the Hertzian dipole
+      (point-dipole fields before the first reflection), the thermoelectric relaxation (linear
+      Fourier solution) and the linearized heat conduction decay, and verification studies for
+      X1–X19 in `suite.yaml`
+- [ ] Dissipative electrodynamics: a `temperature_power` option, since with hat coefficients the
+      heat conduction is c T_t = div(C_qq T grad T), not Fourier's law (which needs C_qq = kappa/T)
 - [ ] Rotating 3D Lie–Poisson models (the bracket takes `coriolis: [2 Omega]` in 3D, but no 3D
       Hamiltonian uses it yet)
 - [ ] Compressible Euler with strong temperature jumps: Toro's tests 3 and 4, the stationary contact and

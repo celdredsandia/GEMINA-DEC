@@ -1,0 +1,41 @@
+# The resonance cavity with Ohmic loss (sigma = 0.5, Q = w0 eps / sigma = 8.9): the mode settles
+# to the steady amplitude of a driven damped oscillator, (J0 w / eps) / sqrt((w0^2 - w^2)^2 + gamma^2 w^2).
+# Sweep the drive frequency to trace the resonance curve. The reference uses the discrete
+# wavenumber, so the error is the time error alone.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, coefficients: hat, conductivity: 0.5}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+  forcings:
+    - &drive
+      type: current
+      amplitude: 1.0
+      direction: [0, 0, 1]
+      profile: {shape: sine, wavenumbers: [0.5, 0.5, 0]}
+      time: {shape: sine, frequency: 0.7071067811865476}
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 0], polarization: [0, 0, 1], amplitude: 0.0, conductivity: 0.5, current: *drive,
+           discrete_wavenumber: true}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-13, forcings: midpoint}
+  dt: 0.025
+  final_time: 10.0
+
+output:
+  directory: runs/maxwell-driven-damped-cavity
+  stats_every: 20

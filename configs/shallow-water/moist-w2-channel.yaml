@@ -1,0 +1,46 @@
+# M1b, the planar moist Williamson case 2 in a channel: a uniform westerly U0 = 20 m/s on a
+# beta plane (f = f0 + beta (y - Ly/2), the tangent plane at 45 degrees) between slip walls at
+# the equator (y = 0) and the pole (y = Ly), in exact thermal geostrophic balance and saturated
+# with vapour. Steady; it checks the Coriolis term next to the walls. For the f-plane variant set
+# beta: 0 here and coriolis: 1.0313e-4.
+mesh:
+  dim: 2
+  cells: [128, 64]
+  lengths: [2.8306e7, 1.0008e7]
+  periodic: [true, false]       # slip walls in y
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: {shape: linear, background: 1.0313e-4, gradient: [0.0, 1.6186e-11], center: [0.0, 5.004e6]}
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - &moist {type: three-way-physics, tau: 600.0, q0: 0.007, H0: 3059.2, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: uniform
+    U0: 20.0
+    f0: 1.0313e-4
+    beta: 1.6186e-11
+    y_ref: 5.004e6
+    H0: 3059.2
+    delta: 0.05
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 600.0
+  final_time: 432000.0  # 5 days
+
+output:
+  directory: runs/moist-w2-channel
+  stats_every: 72
