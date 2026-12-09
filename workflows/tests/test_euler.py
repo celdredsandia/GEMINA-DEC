@@ -15,7 +15,8 @@ CONFIGS = ROOT / "configs" / "compressible-euler"
 
 def test_committed_configs_are_the_generated_ones():
     generated = euler.example_configs()
-    committed = {p.stem: p for p in CONFIGS.glob("*.yaml") if p.stem.startswith(("riemann-", "lax-liu-", "eos-"))}
+    committed = {p.stem: p for p in CONFIGS.glob("*.yaml")
+                 if p.stem.startswith(("riemann-", "lax-liu-", "eos-")) or p.stem in euler.BOUNDARY_PROBLEMS}
     assert sorted(committed) == sorted(generated)
     for stem, path in committed.items():
         assert yaml.safe_load(path.read_text()) == yaml.safe_load(yaml.safe_dump(generated[stem])), stem
@@ -140,3 +141,31 @@ def test_entropy_wave_converges_at_second_order(tmp_path, real_gemina_run):
     # Measured orders 2.00 (rho), 1.79 (u) and 2.20 (p) from 32 to 64 cells.
     for k, order in (("rho", 1.9), ("u", 1.7), ("p", 1.9)):
         assert math.log2(errors[32][k] / errors[64][k]) > order, (k, errors)
+
+
+def test_boundary_problem_configs_use_segments_and_moving_inflow():
+    cfgs = {stem: cfg for stem, (_, cfg) in euler.boundary_problem_configs().items()}
+    assert sorted(cfgs) == sorted(euler.BOUNDARY_PROBLEMS)
+    dmr = cfgs["double-mach-reflection"]["mesh"]["boundaries"]
+    assert [s["type"] for s in dmr["y-low"]] == ["inflow", "slip-wall"] and dmr["y-high"]["moving"]
+    jet = cfgs["mach-80-jet"]["mesh"]["boundaries"]["x-low"]
+    assert jet[0]["y"] == [-0.05, 0.05] and jet[0]["state"]["name"] == "uniform"
+    assert cfgs["noh-3d"]["mesh"]["boundaries"]["z-high"] == {"type": "inflow", "moving": True}
+
+
+def test_noh_with_moving_exact_inflow(tmp_path, real_gemina_run):
+    # The quadrant Noh problem at p0 = 1e-2 to t = 0.3 on 32^2 cells: the run follows the exact
+    # solution (L1 density error 0.059 measured) and takes in mass through the inflow faces.
+    pytest.importorskip("h5py")
+    out = tmp_path / "noh"
+    subprocess.run([real_gemina_run, str(CONFIGS / "noh-2d.yaml"), "--set", "mesh.cells=[32,32]",
+                    "--set", "initial-conditions.params.p0=0.01", "--set", "timestepping.final_time=0.3",
+                    "--set", "output.stats_every=1", "--output-dir", str(out)], check=True, capture_output=True)
+    errors = euler.exact_errors(out)
+    assert errors["rho"] < 0.1, errors
+    run = euler.read_run(out)
+    ex = euler.exact_solution(run)
+    assert abs(ex["rho"].max() - 16.0) < 1e-12  # the shocked state
+    rows = (out / "statistics.csv").read_text().splitlines()
+    head, last = rows[0].split(","), rows[-1].split(",")
+    assert float(last[head.index("boundary_mass_rate_rho")]) > 0

@@ -1,0 +1,3 @@
+run,status,min_rho,min_T,max_mach,boundary_mass_rate_rho
+mach-80,"failed (rank 0): lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan,nan
+mach-27,completed,0.05258659115656792,0.07830721496494199,27.69941076049309,3.6961053632680896

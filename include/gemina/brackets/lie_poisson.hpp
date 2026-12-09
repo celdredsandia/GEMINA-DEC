@@ -70,8 +70,14 @@ namespace gemina {
  *
  * - `transmissive`: the exterior state is the zero-gradient extrapolation of
  *   the interior (a copy of the boundary cell);
- * - `inflow`: the exterior state is the initial condition evaluated one
- *   cell beyond the boundary (set_inflow_state()).
+ * - `inflow`: the exterior state is the initial condition (or the
+ *   segment's own `state`) evaluated one cell beyond the boundary, at the
+ *   initial time or, for a `moving` segment, at each stage time
+ *   (set_inflow_state()).
+ *
+ * A face of the domain may be split into segments of different types
+ * (DecContext::segments()); each boundary face of the grid takes the type of
+ * the first segment that contains its centre.
  *
  * On an open face f of the boundary cell c, with outward normal n, area
  * |f|, the exterior (ghost) state g and the normal velocity
@@ -127,7 +133,7 @@ public:
     void prepare(const State& x, const Gradient& frozen) const override;
     void apply(const State& x, const Gradient& a, State& xdot) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
-    void set_inflow_state(int axis, int side, const State& g, const Gradient& dg) override;
+    void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
     /// @brief The transport T_a w of variable @p var in direction @p w, with the prepared weights (for tests).

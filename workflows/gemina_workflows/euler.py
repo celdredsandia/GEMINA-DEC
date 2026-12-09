@@ -284,6 +284,63 @@ def lax_liu_config(number: int, cells: int = 64, coefficient: str = "entropy-vis
     }
 
 
+def boundary_problem_configs(coefficient: str = "entropy-viscosity", cfl: float = 0.3) -> dict[str, tuple[str, dict]]:
+    """Run configs of the 2D/3D problems that need boundary segments or moving inflow.
+
+    - ``double-mach-reflection``: Woodward and Colella's Mach 10 shock at 60 degrees hitting a wall
+      that starts at x = 1/6, on [0, 4] x [0, 1] to t = 0.2. The bottom face is post-shock inflow left
+      of the wall and a slip wall after it; the top face follows the moving shock (cfl 0.15: at 0.3 the
+      240 x 60 run fails in its second step).
+    - ``mach-80-jet`` and ``mach-2000-jet``: Ha et al.'s and Zhang and Shu's astrophysical jets
+      (gamma 5/3): a dense jet enters through ``|y| < 0.05`` of the left face into gas at rest (cfl 0.1:
+      at 0.3 the Mach 80 jet fails in its first step).
+    - ``noh-2d`` and ``noh-3d``: Noh's cylindrical and spherical implosions in the quadrant (octant),
+      slip walls through the centre and the exact solution as moving inflow on the outer faces.
+    """
+    def run(stem, mesh, gamma, ic, t, stats=50, cfl=cfl):
+        return {"mesh": {**mesh, "grid_mapping": "twisted-on-primal"}, "model": _model(gamma, coefficient),
+                "initial-conditions": ic,
+                "timestepping": {"method": "ssprk3", "cfl": float(cfl), "final_time": t},
+                "output": {"directory": f"runs/{stem}", "stats_every": stats}}
+
+    sixth = 1.0 / 6.0
+    out = {}
+    out["double-mach-reflection"] = (
+        "Double Mach reflection (Woodward and Colella): a Mach 10 shock at 60 degrees hits a wall from x = 1/6",
+        run("double-mach-reflection",
+            {"dim": 2, "cells": [240, 60], "lengths": [4.0, 1.0], "periodic": False,
+             "boundaries": {"x-low": "inflow", "x-high": "transmissive",
+                            "y-low": [{"type": "inflow", "x": [0.0, sixth]}, {"type": "slip-wall"}],
+                            "y-high": {"type": "inflow", "moving": True}}},
+            1.4, {"name": "oblique-shock", "params": {"mach": 10.0, "angle": 60.0, "point": [sixth, 0.0]}}, 0.2,
+            cfl=0.15))
+    for mach, (L, H, cells, u, t) in {80: (2.0, 1.0, [160, 80], 30.0, 0.07),
+                                      2000: (1.0, 0.5, [160, 80], 800.0, 0.001)}.items():
+        out[f"mach-{mach}-jet"] = (
+            f"Mach {mach} astrophysical jet (gamma 5/3) entering through part of the left face",
+            run(f"mach-{mach}-jet",
+                {"dim": 2, "cells": cells, "lengths": [L, H], "origin": [0.0, -H / 2], "periodic": False,
+                 "boundaries": {"default": "transmissive",
+                                "x-low": [{"type": "inflow", "y": [-0.05, 0.05],
+                                           "state": {"name": "uniform", "params": {"rho": 5.0, "u": u, "p": 0.4127}}},
+                                          {"type": "transmissive"}]}},
+                5.0 / 3.0, {"name": "uniform", "params": {"rho": 0.5, "p": 0.4127}}, t, cfl=0.1))
+    for dim, cells in ((2, 64), (3, 32)):
+        faces = "xyz"[:dim]
+        out[f"noh-{dim}d"] = (
+            f"Noh's {'cylindrical' if dim == 2 else 'spherical'} implosion with the exact solution as moving inflow",
+            run(f"noh-{dim}d",
+                {"dim": dim, "cells": [cells] * dim, "lengths": [1.0] * dim, "periodic": False,
+                 "boundaries": {**{f"{a}-low": "slip-wall" for a in faces},
+                                **{f"{a}-high": {"type": "inflow", "moving": True} for a in faces}}},
+                5.0 / 3.0, {"name": "noh", "params": {"gamma": 5.0 / 3.0, "p0": 1e-6}}, 0.6))
+    return out
+
+
+#: File stems of :func:`boundary_problem_configs`.
+BOUNDARY_PROBLEMS = ("double-mach-reflection", "mach-80-jet", "mach-2000-jet", "noh-2d", "noh-3d")
+
+
 def example_configs() -> dict[str, dict]:
     """The generated example configs, by file stem.
 
@@ -307,6 +364,7 @@ def example_configs() -> dict[str, dict]:
     out["riemann-sod-convex-limiter"] = cl
     out.update({f"lax-liu-{n}": lax_liu_config(n) for n in sorted(LAX_LIU)})
     out.update({f"eos-entropy-wave-{k}": eos_entropy_wave_config(k) for k in EOS_ENTROPY_WAVES})
+    out.update({stem: cfg for stem, (_, cfg) in boundary_problem_configs().items()})
     return out
 
 
@@ -324,6 +382,8 @@ def write_configs(directory: str | os.PathLike) -> list[Path]:
             what = riemann.load("sod").description + ", Guermond-Popov target with the convex limiter"
         elif stem.startswith("riemann-"):
             what = riemann.load(stem[len("riemann-"):]).description
+        elif stem in BOUNDARY_PROBLEMS:
+            what = boundary_problem_configs()[stem][0]
         elif stem.startswith("eos-entropy-wave-"):
             what = (f"Entropy wave (exact solution) for the equation of state "
                     f"{eos_mod.create(EOS_ENTROPY_WAVES[stem[len('eos-entropy-wave-'):]][0]).describe()}")
@@ -533,9 +593,9 @@ def _per_axis(params: dict, key: str, n: int, default: list[float]) -> list[floa
 def exact_solution(run: EulerRun) -> dict | None:
     """Exact cell-centre values (rho, u, v, p) of the run's initial conditions at the run's time.
 
-    Covers the ``entropy-wave`` (any equation of state), ``simple-wave`` and ``isentropic-vortex``
-    initial conditions (the same formulas as the C++ ones); None for initial conditions without a
-    closed-form solution.
+    Covers the ``entropy-wave`` (any equation of state), ``simple-wave``, ``isentropic-vortex``,
+    ``uniform`` and ``noh`` initial conditions (the same formulas as the C++ ones); None for initial
+    conditions without a closed-form solution.
     """
     np, _ = _numpy()
     ic = run.config.get("initial-conditions") or {}
@@ -587,6 +647,26 @@ def exact_solution(run: EulerRun) -> dict | None:
         rho = (1 - (gamma - 1) * beta ** 2 / (8 * gamma * math.pi ** 2) * np.exp(1 - r2)) ** (1 / (gamma - 1))
         e = beta / (2 * math.pi) * np.exp(0.5 * (1 - r2))
         return {"rho": rho, "u": u[0] - e * d[1], "v": u[1] + e * d[0], "p": rho ** gamma}
+    if name == "uniform":
+        out = {"rho": float(params["rho"]) + 0 * X[0], "p": float(params["p"]) + 0 * X[0]}
+        for a in range(n):
+            out["uvw"[a]] = float(params.get("uvw"[a], 0.0)) + 0 * X[0]
+        return out
+    if name == "noh":
+        gamma = float(params.get("gamma", 5.0 / 3.0))
+        rho0, p0, w = float(params.get("rho0", 1.0)), float(params.get("p0", 1e-6)), float(params.get("speed", 1.0))
+        c = _per_axis(params, "center", n, [0.0] * n)
+        d = [X[a] - c[a] for a in range(n)]
+        r = np.sqrt(sum(x * x for x in d))
+        inside = (r < 0.5 * (gamma - 1) * w * t) if t > 0 else np.zeros_like(r, dtype=bool)
+        rho_in = rho0 * ((gamma + 1) / (gamma - 1)) ** n
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rho_out = np.where(r > 0, rho0 * (1 + w * t / np.where(r > 0, r, 1)) ** (n - 1), rho0)
+            out = {"rho": np.where(inside, rho_in, rho_out),
+                   "p": np.where(inside, 0.5 * (gamma - 1) * rho_in * w * w, p0 * (rho_out / rho0) ** gamma)}
+            for a in range(n):
+                out["uvw"[a]] = np.where(inside | (r == 0), 0.0, -w * d[a] / np.where(r > 0, r, 1))
+        return out
     return None
 
 

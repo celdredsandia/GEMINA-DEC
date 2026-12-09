@@ -101,14 +101,16 @@ public:
     }
 
     /**
-     * @brief The exterior state of the `inflow` face @p side (0 low, 1 high)
-     *        of @p axis: @p g, the state discretized one cell beyond that face
-     *        (so the boundary cells of @p g hold the exterior cells), and its
-     *        energy gradient @p dg. The default ignores it.
+     * @brief The exterior state of the `inflow` boundary segment @p segment
+     *        (DecContext::boundary_segments()): @p g, the state discretized one
+     *        cell beyond that face (so the boundary cells of @p g hold the
+     *        exterior cells), and its energy gradient @p dg. Called once at the
+     *        start, and before each right-hand side for a `moving` segment
+     *        (so it is const, like the right-hand side). The default ignores it.
      */
-    virtual void set_inflow_state(int axis, int side, const State& g, const Gradient& dg)
+    virtual void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const
     {
-        (void)axis, (void)side, (void)g, (void)dg;
+        (void)segment, (void)g, (void)dg;
     }
 
     /// @brief Extra statistics (for example constraint residuals).

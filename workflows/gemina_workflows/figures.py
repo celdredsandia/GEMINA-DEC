@@ -16,9 +16,10 @@ Types:
     line, with the exact solution in black where one is known (a reference Riemann problem, or
     the smooth solutions of :func:`gemina_workflows.euler.exact_solution`). ``figure_by: variant``
     draws one figure per variant; rows are the remaining groups.
-``maps`` (2D)
+``maps`` (2D, or a plane of a 3D run)
     ``fields`` of the final output of each selected run as images; with an exact solution, the
-    exact field and the error of the first field follow.
+    exact field and the error of the first field follow. On a 3D mesh the images show the cells
+    of one z layer, ``plane: low | mid | high`` (default mid).
 ``slices`` (3D)
     For each of ``forms`` (default D, B), the component with the largest values on the
     mid-plane of the last axis, with the exact solution and the difference when the run wrote
@@ -354,17 +355,26 @@ def _maps(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
         return []
     with_exact = spec.get("exact", True) and _exact_map(done[0]["dir"], fields[0]) is not None
     ncol = len(fields) + (2 if with_exact else 0)
+    plane = spec.get("plane", "mid")
+    if plane not in ("low", "mid", "high"):
+        raise FigureError(f"maps: plane must be low, mid or high, not {plane!r}")
+
+    def layer(a):
+        if a.ndim < 3:
+            return a
+        return a[..., {"low": 0, "mid": a.shape[2] // 2, "high": a.shape[2] - 1}[plane]]
     fig, axes = plt.subplots(len(done), ncol, figsize=(2.5 * ncol, 2.3 * len(done)), dpi=110, squeeze=False)
     time = None
     for i, r in enumerate(done):
         label = ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "")
         for j, name in enumerate(fields):
             a, time, cells, lengths, origin = cell_field(r["dir"], name)
+            a = layer(a)
             title = LABELS.get(name, name)
             _image(axes[i][j], a, cells, lengths, origin, f"{label}\n{title}" if j == 0 else title)
         if with_exact:
             a, time, cells, lengths, origin = cell_field(r["dir"], fields[0])
-            ex = _exact_map(r["dir"], fields[0])
+            a, ex = layer(a), layer(_exact_map(r["dir"], fields[0]))
             _image(axes[i][len(fields)], ex, cells, lengths, origin, f"exact {fields[0]}")
             _image(axes[i][len(fields) + 1], a - ex, cells, lengths, origin, f"error in {fields[0]}", "RdBu_r", True)
     fig.tight_layout()

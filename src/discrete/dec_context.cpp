@@ -74,7 +74,7 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
         ctx->periodic_.assign(n, true);
         mesh.note_default("periodic", true);
     }
-    // Boundary types per face.
+    // Boundary types per face, as segments.
     {
         const Config bc = mesh.child_or_empty("boundaries");
         std::vector<std::string> keys{"default"};
@@ -82,18 +82,73 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
             for (int side = 0; side < 2; ++side) keys.push_back(face_name(a, side));
         if (!bc.is_null() && !bc.is_map()) throw ConfigError(bc.path(), "expected a map from faces to boundary types");
         if (!bc.is_null()) bc.expect_keys(keys);
-        auto parse = [](const Config& c) {
+        auto parse_type = [](const Config& c) {
             const auto s = c.as<std::string>();
             if (s == "slip-wall") return BoundaryType::SlipWall;
             if (s == "transmissive") return BoundaryType::Transmissive;
             if (s == "inflow") return BoundaryType::Inflow;
             throw ConfigError(c.path(), "unknown boundary type '" + s + "' (known: slip-wall, transmissive, inflow)");
         };
-        const BoundaryType fallback =
-            !bc.is_null() && bc.has("default") ? parse(bc.child("default")) : BoundaryType::SlipWall;
+        static const char* axis_names[] = {"x", "y", "z"};
+        // One segment from a type name or a map {type, x, y, z, state, moving}.
+        auto parse_segment = [&](const Config& c, int a, int side) {
+            BoundarySegment seg;
+            seg.axis = a;
+            seg.side = side;
+            seg.path = c.path();
+            if (!c.is_map()) {
+                seg.type = parse_type(c);
+                return seg;
+            }
+            std::vector<std::string> allowed{"type", "state", "moving"};
+            for (int b = 0; b < n; ++b) allowed.push_back(axis_names[b]);
+            c.expect_keys(allowed);
+            seg.type = parse_type(c.child("type"));
+            for (int b = 0; b < n; ++b) {
+                if (!c.has(axis_names[b])) continue;
+                const Config r = c.child(axis_names[b]);
+                if (b == a)
+                    throw ConfigError(r.path(), "the face is normal to " + std::string(axis_names[a]) +
+                                                    "; give ranges of the tangential coordinates only");
+                if (!r.is_sequence() || r.size() != 2) throw ConfigError(r.path(), "expected [lo, hi]");
+                seg.lo[b] = r.at(0).as<Real>();
+                seg.hi[b] = r.at(1).as<Real>();
+                if (!(seg.lo[b] < seg.hi[b])) throw ConfigError(r.path(), "expected lo < hi");
+                seg.bounded = true;
+            }
+            if (c.has("state") || c.has("moving")) {
+                if (seg.type != BoundaryType::Inflow)
+                    throw ConfigError(c.has("state") ? c.child("state").path() : c.child("moving").path(),
+                                      "only inflow segments take a state");
+                if (c.has("state")) {
+                    seg.state = c.child("state");
+                    if (!seg.state.is_map()) throw ConfigError(seg.state.path(), "expected an initial-conditions block {name, params}");
+                    seg.state.expect_keys({"name", "params"});
+                    (void)seg.state.child("name");
+                }
+                seg.moving = c.get<bool>("moving", false);
+            }
+            return seg;
+        };
+        auto parse_face = [&](const Config& c, int a, int side) {
+            std::vector<BoundarySegment> out;
+            if (c.is_sequence()) {
+                if (c.size() == 0) throw ConfigError(c.path(), "expected at least one segment");
+                for (std::size_t i = 0; i < c.size(); ++i) {
+                    if (!c.at(i).is_map()) throw ConfigError(c.at(i).path(), "expected a segment {type, ...}");
+                    out.push_back(parse_segment(c.at(i), a, side));
+                }
+            } else {
+                out.push_back(parse_segment(c, a, side));
+            }
+            return out;
+        };
+        const bool have_default = !bc.is_null() && bc.has("default");
+        if (have_default && (bc.child("default").is_map() || bc.child("default").is_sequence()))
+            throw ConfigError(bc.child("default").path(), "expected a boundary type name (segments go on named faces)");
         bool open_axis = false;
         for (int a = 0; a < n; ++a) open_axis = open_axis || !ctx->periodic_[a];
-        if (open_axis && (bc.is_null() || !bc.has("default"))) bc.note_default("default", std::string("slip-wall"));
+        if (open_axis && !have_default) bc.note_default("default", std::string("slip-wall"));
         for (int a = 0; a < n; ++a)
             for (int side = 0; side < 2; ++side) {
                 const std::string key = face_name(a, side);
@@ -101,8 +156,24 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
                     if (!bc.is_null() && bc.has(key))
                         throw ConfigError(bc.child(key).path(), "axis " + std::to_string(a) + " is periodic");
                     ctx->boundaries_.push_back(BoundaryType::Periodic);
-                } else {
-                    ctx->boundaries_.push_back(!bc.is_null() && bc.has(key) ? parse(bc.child(key)) : fallback);
+                    continue;
+                }
+                std::vector<BoundarySegment> segs;
+                if (!bc.is_null() && bc.has(key)) segs = parse_face(bc.child(key), a, side);
+                else if (have_default) segs = parse_face(bc.child("default"), a, side);
+                else segs.push_back(BoundarySegment{.axis = a, .side = side, .path = bc.path() + "." + key});
+                // Uniform when every segment has the first one's type and one of them covers the face.
+                BoundaryType t = segs.front().type;
+                bool covered = false;
+                for (const auto& sg : segs) {
+                    if (sg.type != t) t = BoundaryType::Mixed;
+                    covered = covered || !sg.bounded;
+                }
+                if (!covered && t != BoundaryType::SlipWall) t = BoundaryType::Mixed;
+                ctx->boundaries_.push_back(t);
+                for (auto& sg : segs) {
+                    sg.index = ctx->segments_.size();
+                    ctx->segments_.push_back(std::move(sg));
                 }
             }
     }
@@ -133,6 +204,7 @@ std::string to_string(BoundaryType t)
     case BoundaryType::SlipWall: return "slip-wall";
     case BoundaryType::Transmissive: return "transmissive";
     case BoundaryType::Inflow: return "inflow";
+    case BoundaryType::Mixed: return "mixed";
     }
     return "?";
 }
@@ -143,15 +215,32 @@ std::string DecContext::face_name(int axis, int side)
     return std::string(names[axis]) + (side == 0 ? "-low" : "-high");
 }
 
+bool BoundarySegment::contains(std::span<const Real> x) const
+{
+    for (std::size_t b = 0; b < x.size() && b < 3; ++b)
+        if (static_cast<int>(b) != axis && (x[b] < lo[b] || x[b] > hi[b])) return false;
+    return true;
+}
+
+std::vector<const BoundarySegment*> DecContext::segments(int axis, int side) const
+{
+    std::vector<const BoundarySegment*> out;
+    for (const auto& s : segments_)
+        if (s.axis == axis && s.side == side) out.push_back(&s);
+    return out;
+}
+
 bool DecContext::has_open_boundaries() const noexcept
 {
-    return std::any_of(boundaries_.begin(), boundaries_.end(),
-                       [](BoundaryType t) { return t == BoundaryType::Transmissive || t == BoundaryType::Inflow; });
+    return std::any_of(segments_.begin(), segments_.end(), [](const BoundarySegment& s) {
+        return s.type == BoundaryType::Transmissive || s.type == BoundaryType::Inflow;
+    });
 }
 
 bool DecContext::has_inflow() const noexcept
 {
-    return std::any_of(boundaries_.begin(), boundaries_.end(), [](BoundaryType t) { return t == BoundaryType::Inflow; });
+    return std::any_of(segments_.begin(), segments_.end(),
+                       [](const BoundarySegment& s) { return s.type == BoundaryType::Inflow; });
 }
 
 std::vector<declib::BoundaryRegion> DecContext::regions(BoundaryType t) const

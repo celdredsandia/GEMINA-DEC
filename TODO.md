@@ -12,8 +12,10 @@
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] `gemina-run --print-schema` generated from the registries
-- [ ] Time-dependent inflow data (inflow ghosts are the initial condition, fixed in time), and
-      characteristic (non-reflecting) open boundaries
+- [ ] Characteristic (non-reflecting) open boundaries. Moving inflow segments re-discretize their
+      exterior state on the whole grid at every stage time (only the boundary layer is needed); the
+      energy-conserving integrators read the exterior state of the last right-hand side (the step
+      start), not of each collocation point
 - [ ] Tracers of intermediate degree
 
 ## Models
@@ -42,7 +44,9 @@
       generated configuration (a cell reaches a nonpositive temperature, reported by the Gibbs–Duhem face
       means): the contact with density ratio 10^4, the Noh problems (ideal gas and Noble–Abel; the
       stiffened-gas one runs), the peak problem, the Mach 20 stationary shock, the Woodward–Colella blast
-      waves (ideal gas and JWL) and the vacuum problem below 100 cells (all of it with `wavespeed`)
+      waves (ideal gas and JWL) and the vacuum problem below 100 cells (all of it with `wavespeed`); in
+      2D/3D the same happens to Noh's implosion at the usual p0 = 1e-6 (the studies use 1e-2), to the
+      Mach 80 jet at cfl 0.3 (it runs at 0.1) and to the Mach 2000 jet at every cfl tried (0.05 to 0.3)
 - [ ] Compressible Euler: with `entropy-viscosity` the Mach 5 stationary shock leaves its place from 100
       cells on (density error 8.9 at 400 cells) and the Mach 2 error stalls at 2.3e-2; `wavespeed` converges
       at first order on both
@@ -56,7 +60,9 @@
       branch (phase transitions are not modelled)
 - [ ] Reference solutions: exact Riemann solutions for non-convex equations of state (composite waves
       such as the BZT rarefaction shock, now a fine-grid reference), and 2D/3D problems of the test-problem
-      survey (Noh, Sedov, Gresho, implosion) with the DecLib++ geometry they need
+      survey still missing: Sedov, Gresho, implosion, carbuncle, Taylor-Green, Guderley, and the
+      mapped-geometry ones (Quirk's duct, the bow shock over a cylinder, polar-grid Noh and Sedov); no
+      reference solution yet for the double Mach reflection and the jets
 - [ ] Compressible Euler: `toro-5` shocks sit ahead of the exact positions at every resolution (worse
       with WENO5 than centered transport), and the slow shock fails at 50 cells with WENO5
 - [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)

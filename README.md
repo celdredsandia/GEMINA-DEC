@@ -39,8 +39,9 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   as a metric bracket (`viscous-regularization`: symmetric or full velocity-gradient stress, optional
   Svärd heat flux, energy conserved exactly, entropy never decreases; wavespeed and entropy-viscosity
   coefficients); slip walls that keep the bracket skew, transmissive and inflow
-  boundaries with closed energy and mass budgets; 1D Riemann problems compared with exact solutions and
-  the 19 Lax–Liu 2D Riemann problems
+  boundaries with closed energy and mass budgets, faces split into segments of different types and
+  inflow states that follow the stage time; 1D Riemann problems compared with exact solutions, the 19
+  Lax–Liu 2D Riemann problems, the double Mach reflection, astrophysical jets and 2D/3D Noh implosions
 - Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a
   Lie/Strang `split` integrator with a method and substeps per group of terms
 - Output: statistics CSV, HDF5/XDMF fields, resolved config and run provenance

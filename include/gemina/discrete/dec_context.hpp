@@ -4,7 +4,10 @@
  */
 #pragma once
 
+#include <array>
+#include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -18,11 +21,39 @@ enum class BoundaryType {
     Periodic,     ///< The axis is periodic.
     SlipWall,     ///< No normal flux (a conducting wall for Maxwell).
     Transmissive, ///< Outflow: the exterior state is the zero-gradient extrapolation of the interior.
-    Inflow,       ///< The exterior state is given by the initial condition.
+    Inflow,       ///< The exterior state is given by the initial condition (or a segment's own state).
+    Mixed,        ///< Segments of different types on one face (see DecContext::segments()).
 };
 
-/// @brief YAML name of @p t (`periodic`, `slip-wall`, `transmissive`, `inflow`).
+/// @brief YAML name of @p t (`periodic`, `slip-wall`, `transmissive`, `inflow`, `mixed`).
 [[nodiscard]] std::string to_string(BoundaryType t);
+
+/**
+ * @brief One segment of a face of the domain: a box in the coordinates
+ *        tangential to the face, with its own boundary type.
+ *
+ * A boundary face of the grid belongs to the first segment of its side
+ * whose box contains the face centre; faces in no segment are slip walls.
+ */
+struct BoundarySegment {
+    int axis = 0, side = 0;   ///< The face of the domain (side 0 low, 1 high).
+    std::size_t index = 0;    ///< Position in DecContext::boundary_segments().
+    BoundaryType type = BoundaryType::SlipWall;
+    /// Bounds of the box per axis (the entries of the normal axis are unbounded).
+    std::array<Real, 3> lo{-std::numeric_limits<Real>::infinity(), -std::numeric_limits<Real>::infinity(),
+                           -std::numeric_limits<Real>::infinity()};
+    std::array<Real, 3> hi{std::numeric_limits<Real>::infinity(), std::numeric_limits<Real>::infinity(),
+                           std::numeric_limits<Real>::infinity()};
+    bool bounded = false;     ///< True when some range is given (the segment does not cover the whole face).
+    /// Inflow: an `initial-conditions` block `{name, params}` for the exterior state; null for the run's own.
+    Config state;
+    /// Inflow: evaluate the exterior state at the stage time (the state's fields must be defined for t > 0).
+    bool moving = false;
+    std::string path;         ///< Dotted config path, for messages.
+
+    /// @brief True when the point @p x (dim entries) lies in the box.
+    [[nodiscard]] bool contains(std::span<const Real> x) const;
+};
 
 /**
  * @brief The DecLib++ manifold of a run, built from the `mesh` section.
@@ -39,7 +70,13 @@ enum class BoundaryType {
  *   map with the keys `x-low`, `x-high`, `y-low`, `y-high`, `z-low`,
  *   `z-high` and `default` (for the faces not named). Types:
  *   `slip-wall` (the default), `transmissive` and `inflow` (see
- *   BoundaryType). Naming a face of a periodic axis is an error.
+ *   BoundaryType). Naming a face of a periodic axis is an error. A face is
+ *   either a type name, one segment, or a list of segments; a segment is a
+ *   map with `type`, optional ranges of the tangential coordinates (`x`,
+ *   `y`, `z`: `[lo, hi]`), and for `inflow` the optional `state` (an
+ *   `initial-conditions` block, default the run's) and `moving` (default
+ *   false: the exterior state of the initial time; true: the state's fields
+ *   at the stage time). See BoundarySegment.
  *
  * Which boundary types a model supports is up to its components: the
  * Lie-Poisson bracket takes all three, Maxwell's conducting walls only
@@ -62,13 +99,21 @@ public:
     [[nodiscard]] const std::vector<Real>& origin() const noexcept { return origin_; }
     /// @brief Periodicity per axis.
     [[nodiscard]] const std::vector<bool>& periodic() const noexcept { return periodic_; }
-    /// @brief The type of the @p side (0 low, 1 high) face of @p axis.
+    /**
+     * @brief The type of the @p side (0 low, 1 high) face of @p axis:
+     *        the type of its segments when they share one and cover the face,
+     *        BoundaryType::Mixed otherwise.
+     */
     [[nodiscard]] BoundaryType boundary(int axis, int side) const { return boundaries_.at(2 * axis + side); }
-    /// @brief True when some face is `transmissive` or `inflow`.
+    /// @brief The segments of a face, in the order of the configuration (none on a periodic axis).
+    [[nodiscard]] std::vector<const BoundarySegment*> segments(int axis, int side) const;
+    /// @brief Every segment of every face, indexed by BoundarySegment::index.
+    [[nodiscard]] const std::vector<BoundarySegment>& boundary_segments() const noexcept { return segments_; }
+    /// @brief True when some segment is `transmissive` or `inflow`.
     [[nodiscard]] bool has_open_boundaries() const noexcept;
-    /// @brief True when some face is `inflow`.
+    /// @brief True when some segment is `inflow`.
     [[nodiscard]] bool has_inflow() const noexcept;
-    /// @brief The DecLib++ regions of the faces of type @p t.
+    /// @brief The DecLib++ regions of the faces whose boundary() is @p t.
     [[nodiscard]] std::vector<declib::BoundaryRegion> regions(BoundaryType t) const;
     /// @brief The DecLib++ regions of every face of the non-periodic axes.
     [[nodiscard]] std::vector<declib::BoundaryRegion> boundary_regions() const;
@@ -100,6 +145,7 @@ private:
     std::vector<Real> lengths_, origin_;
     std::vector<bool> periodic_;
     std::vector<BoundaryType> boundaries_; // 2 per axis: low, high
+    std::vector<BoundarySegment> segments_;
     std::string mapping_name_;
     std::shared_ptr<const declib::DiscreteManifold> manifold_;
 };
