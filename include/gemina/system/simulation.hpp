@@ -40,9 +40,18 @@ public:
 
     /// @brief Run to the end and write all output. @throws Error if the state stops being finite.
     void run();
+    /**
+     * @brief On more than one rank, abort the job (MPI_Abort) when a step fails on some ranks,
+     *        after writing run-metadata.yaml from the failing rank, instead of throwing (the other
+     *        ranks would wait forever in a collective call). gemina-run sets it; the default
+     *        (false) throws, as tests expect.
+     */
+    void set_abort_on_local_error(bool on) noexcept { abort_on_local_error_ = on; }
 
     /// @brief The model.
     [[nodiscard]] const System& system() const noexcept { return *system_; }
+    /// @brief The mesh and its boundaries.
+    [[nodiscard]] const DecContext& context() const noexcept { return *ctx_; }
     /// @brief The current state.
     [[nodiscard]] State& state() noexcept { return *state_; }
     /// @brief The time step.
@@ -60,6 +69,7 @@ private:
     StatsRow collect(long step) const;
 
     MPI_Comm comm_;
+    bool abort_on_local_error_ = false;
     Config config_;
     std::string config_path_;
     std::shared_ptr<const DecContext> ctx_;

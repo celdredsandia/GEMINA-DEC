@@ -48,8 +48,9 @@ std::vector<Real> per_axis(const Config& params, const std::string& key, int dim
 
 } // namespace
 
-void EulerFields::set(TimeScalar rho, TimeScalar p, TimeVector u, bool exact)
+void EulerFields::set(TimeScalar rho, TimeScalar p, TimeVector u, bool exact, bool timed)
 {
+    timed_ = exact || timed;
     rho_ = std::move(rho);
     p_ = std::move(p);
     u_ = std::move(u);
@@ -66,7 +67,7 @@ const ScalarField* EulerFields::scalar(const std::string& name) const
 
 bool EulerFields::scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const
 {
-    if (t > 0 && !exact_) return false;
+    if (t > 0 && !timed_) return false;
     if (name == "rho") f = [r = rho_, t](std::span<const Real> x) { return r(x, t); };
     else if (name == "p") f = [p = p_, t](std::span<const Real> x) { return p(x, t); };
     else return false;
@@ -75,7 +76,7 @@ bool EulerFields::scalar_at(const std::string& name, Real t, InitialCondition::S
 
 bool EulerFields::vector_field(const std::string& name, Real t, VectorFunction& f) const
 {
-    if (name != "u" || (t > 0 && !exact_)) return false;
+    if (name != "u" || (t > 0 && !timed_)) return false;
     f = [u = u_, t](std::span<const Real> x, std::span<Scalar> v) { u(x, t, v); };
     return true;
 }
@@ -308,6 +309,95 @@ SimpleWave::SimpleWave(std::shared_ptr<const DecContext> ctx, const Config& para
         [=](std::span<const Real> x, Real t, std::span<Scalar> v) {
             for (auto& c : v) c = 0;
             v[axis] = u0 + A * foot(x[axis], t);
+        },
+        true);
+}
+
+UniformState::UniformState(std::shared_ptr<const DecContext> ctx, const Config& params) : EulerFields(std::move(ctx))
+{
+    const EulerState q = read_state(params, ctx_->dim());
+    set([q](std::span<const Real>, Real) { return q.rho; }, [q](std::span<const Real>, Real) { return q.p; },
+        [q](std::span<const Real>, Real, std::span<Scalar> v) {
+            for (std::size_t a = 0; a < v.size(); ++a) v[a] = a < 3 ? q.u[a] : 0;
+        },
+        true);
+}
+
+ObliqueShock::ObliqueShock(std::shared_ptr<const DecContext> ctx, const Config& params) : EulerFields(std::move(ctx))
+{
+    params.expect_keys({"mach", "angle", "point", "pre", "gamma"});
+    const int n = ctx_->dim();
+    if (n < 2) throw ConfigError(params.path(), "oblique-shock needs a 2D or 3D mesh");
+    const Real M = params.get<Real>("mach", 10.0), angle = params.get<Real>("angle", 60.0),
+               gamma = params.get<Real>("gamma", 1.4);
+    if (!(M > 1)) throw ConfigError(params.path() + ".mach", "must be greater than 1");
+    if (!(gamma > 1)) throw ConfigError(params.path() + ".gamma", "must be greater than 1");
+    if (!(angle > 0 && angle < 180)) throw ConfigError(params.path() + ".angle", "must be between 0 and 180 degrees");
+    const std::vector<Real> point = per_axis(params, "point", n, ctx_->origin());
+    Real rho1 = 1.4, p1 = 1;
+    if (params.has("pre")) {
+        const Config c = params.child("pre");
+        c.expect_keys({"rho", "p"});
+        rho1 = c.get<Real>("rho");
+        p1 = c.get<Real>("p");
+        if (!(rho1 > 0)) throw ConfigError(c.path() + ".rho", "must be positive");
+        if (!(p1 > 0)) throw ConfigError(c.path() + ".p", "must be positive");
+    }
+    const Real a = angle * pi / 180;
+    const std::array<Real, 3> nrm{std::sin(a), -std::cos(a), 0};
+    const Real D = M * std::sqrt(gamma * p1 / rho1);
+    const Real rho2 = rho1 * (gamma + 1) * M * M / ((gamma - 1) * M * M + 2);
+    const Real p2 = p1 * (2 * gamma * M * M - (gamma - 1)) / (gamma + 1);
+    const Real u2 = D * (1 - rho1 / rho2);
+    auto ahead = [nrm, point, D](std::span<const Real> x, Real t) {
+        Real s = 0;
+        for (std::size_t b = 0; b < x.size() && b < 3; ++b) s += nrm[b] * (x[b] - point[b]);
+        return s > D * t;
+    };
+    set([=](std::span<const Real> x, Real t) { return ahead(x, t) ? rho1 : rho2; },
+        [=](std::span<const Real> x, Real t) { return ahead(x, t) ? p1 : p2; },
+        [=](std::span<const Real> x, Real t, std::span<Scalar> v) {
+            const bool pre = ahead(x, t);
+            for (std::size_t b = 0; b < v.size(); ++b) v[b] = pre || b >= 3 ? 0 : u2 * nrm[b];
+        },
+        false, true);
+}
+
+NohProblem::NohProblem(std::shared_ptr<const DecContext> ctx, const Config& params) : EulerFields(std::move(ctx))
+{
+    params.expect_keys({"gamma", "rho0", "p0", "speed", "center"});
+    const int n = ctx_->dim();
+    const Real gamma = params.get<Real>("gamma", 5.0 / 3.0), rho0 = params.get<Real>("rho0", 1.0),
+               p0 = params.get<Real>("p0", 1e-6), speed = params.get<Real>("speed", 1.0);
+    if (!(gamma > 1)) throw ConfigError(params.path() + ".gamma", "must be greater than 1");
+    if (!(rho0 > 0)) throw ConfigError(params.path() + ".rho0", "must be positive");
+    if (!(p0 > 0)) throw ConfigError(params.path() + ".p0", "must be positive (the entropy is singular at p = 0)");
+    if (!(speed > 0)) throw ConfigError(params.path() + ".speed", "must be positive");
+    const std::vector<Real> c = per_axis(params, "center", n, std::vector<Real>(n, 0.0));
+    const Real D = 0.5 * (gamma - 1) * speed;
+    const Real rho_in = rho0 * std::pow((gamma + 1) / (gamma - 1), n);
+    const Real p_in = 0.5 * (gamma - 1) * rho_in * speed * speed;
+    auto radius = [c](std::span<const Real> x) {
+        Real r2 = 0;
+        for (std::size_t b = 0; b < x.size(); ++b) r2 += (x[b] - c[b]) * (x[b] - c[b]);
+        return std::sqrt(r2);
+    };
+    auto rho_out = [=](Real r, Real t) { return rho0 * std::pow(1 + speed * t / r, n - 1); };
+    set([=](std::span<const Real> x, Real t) {
+            const Real r = radius(x);
+            if (t > 0 && r < D * t) return rho_in;
+            return r > 0 ? rho_out(r, t) : rho0;
+        },
+        [=](std::span<const Real> x, Real t) {
+            const Real r = radius(x);
+            if (t > 0 && r < D * t) return p_in;
+            return r > 0 ? p0 * std::pow(rho_out(r, t) / rho0, gamma) : p0;
+        },
+        [=](std::span<const Real> x, Real t, std::span<Scalar> v) {
+            const Real r = radius(x);
+            for (auto& q : v) q = 0;
+            if ((t > 0 && r < D * t) || r == 0) return;
+            for (std::size_t b = 0; b < v.size(); ++b) v[b] = -speed * (x[b] - c[b]) / r;
         },
         true);
 }

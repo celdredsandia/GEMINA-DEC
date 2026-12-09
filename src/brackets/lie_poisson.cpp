@@ -72,8 +72,10 @@ struct LiePoissonBracket::OpenScratch {
 
 struct LiePoissonBracket::OpenFace {
     int axis = 0, side = 0;
+    std::size_t segment = 0;                       // DecContext::boundary_segments() index
     bool inflow = false;
-    std::unique_ptr<declib::Form> mask;            // 1 on the faces of this side, 0 elsewhere (flux space)
+    mutable bool have_ghost = false;
+    std::unique_ptr<declib::Form> mask;            // 1 on the faces of this segment, 0 elsewhere (flux space)
     std::unique_ptr<State> ghost;                  // inflow: the exterior state (in the boundary cells)
     std::unique_ptr<Gradient> ghost_dH;            // and its energy gradient
 };
@@ -778,34 +780,69 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
     }
     cell_volume_ = 1;
     for (int a = 0; a < n; ++a) cell_volume_ *= ctx_->spacing(a);
-    for (int a = 0; a < n; ++a)
-        for (int side = 0; side < 2; ++side) {
-            const BoundaryType t = ctx_->boundary(a, side);
-            if (t != BoundaryType::Transmissive && t != BoundaryType::Inflow) continue;
-            OpenFace f;
-            f.axis = a;
-            f.side = side;
-            f.inflow = t == BoundaryType::Inflow;
-            const auto P = declib::boundary_projection(
-                F_, {declib::BoundaryRegion::face(a, side == 0 ? declib::Side::Low : declib::Side::High)});
-            declib::Form ones = F_->zeros();
-            ones.fill(1);
-            f.mask = std::make_unique<declib::Form>(F_->zeros());
-            P->apply(ones, *f.mask);
-            VecAYPX(f.mask->global_vec(), -1.0, ones.global_vec()); // 1 - P 1
-            open_.push_back(std::move(f));
+    for (const auto& seg : ctx_->boundary_segments()) {
+        if (seg.type != BoundaryType::Transmissive && seg.type != BoundaryType::Inflow) continue;
+        const int a = seg.axis, side = seg.side;
+        OpenFace f;
+        f.axis = a;
+        f.side = side;
+        f.segment = seg.index;
+        f.inflow = seg.type == BoundaryType::Inflow;
+        const auto P = declib::boundary_projection(
+            F_, {declib::BoundaryRegion::face(a, side == 0 ? declib::Side::Low : declib::Side::High)});
+        declib::Form ones = F_->zeros();
+        ones.fill(1);
+        f.mask = std::make_unique<declib::Form>(F_->zeros());
+        P->apply(ones, *f.mask);
+        VecAYPX(f.mask->global_vec(), -1.0, ones.global_vec()); // 1 - P 1: the faces of this side
+        // A face belongs to the first segment of its side whose box holds the face centre: the
+        // fraction of each face's flux of e_a inside, rounded.
+        const auto side_segments = ctx_->segments(a, side);
+        if (side_segments.size() > 1 || seg.bounded) {
+            auto inside = F_->from_function(
+                [&](std::span<const Real> x, std::span<Scalar> v) {
+                    const BoundarySegment* first = nullptr;
+                    for (const auto* s : side_segments)
+                        if (s->contains(x)) {
+                            first = s;
+                            break;
+                        }
+                    for (std::size_t k = 0; k < v.size(); ++k)
+                        v[k] = (static_cast<int>(k) == a && first == &seg) ? 1 : 0;
+                },
+                declib::FieldKind::NMinusOneForm);
+            auto whole = F_->from_function(
+                [a](std::span<const Real>, std::span<Scalar> v) {
+                    for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == a) ? 1 : 0;
+                },
+                declib::FieldKind::NMinusOneForm);
+            ReadArray in(inside), wh(whole);
+            WriteArray m(*f.mask);
+            const PetscInt nfl = local_size(*f.mask);
+            for (PetscInt i = 0; i < nfl; ++i) {
+                if (PetscRealPart(m.a[i]) == 0) continue;
+                const Real w = PetscRealPart(wh.a[i]);
+                m.a[i] = (w != 0 && PetscRealPart(in.a[i]) / w >= 0.5) ? m.a[i] : PetscScalar(0);
+            }
         }
+        if (f.inflow) {
+            f.ghost = std::make_unique<State>(vars.make_state());
+            f.ghost_dH = std::make_unique<Gradient>(vars.make_gradient());
+        }
+        open_.push_back(std::move(f));
+    }
     open_scratch_ = std::make_unique<OpenScratch>();
     sign_m_ = declib::TopologicalPairing::signs(*M_);
     for (const auto& q : quantities_) sign_q_.push_back(declib::TopologicalPairing::signs(*vars.space(q.name)));
 }
 
-void LiePoissonBracket::set_inflow_state(int axis, int side, const State& g, const Gradient& dg)
+void LiePoissonBracket::set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const
 {
-    for (auto& f : open_)
-        if (f.axis == axis && f.side == side && f.inflow) {
-            f.ghost = std::make_unique<State>(g.copy());
-            f.ghost_dH = std::make_unique<Gradient>(dg.copy());
+    for (const auto& f : open_)
+        if (f.segment == segment && f.inflow) {
+            f.ghost->fill(0).axpy(1, g);
+            f.ghost_dH->fill(0).axpy(1, dg);
+            f.have_ghost = true;
         }
 }
 
@@ -878,8 +915,8 @@ bool LiePoissonBracket::open_boundary(const State& x, const Gradient& dH, State&
     for (const auto& face : open_) {
         const std::vector<declib::Form>* fext = &fin;
         if (face.inflow) {
-            if (!face.ghost)
-                throw Error("lie-poisson: no inflow state for the face " + DecContext::face_name(face.axis, face.side));
+            if (!face.have_ghost)
+                throw Error("lie-poisson: no inflow state for " + ctx_->boundary_segments().at(face.segment).path);
             cell_fields(*face.ghost, *face.ghost_dH, cg);
             to_faces(cg, fg);
             fext = &fg;

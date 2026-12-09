@@ -189,6 +189,24 @@ void register_builtin_components()
             return std::make_unique<SimpleWave>(std::move(ctx), params);
         },
         "right-moving isentropic simple wave of an ideal gas (compressible Euler, exact before it steepens)");
+    InitialConditionRegistry::instance().add(
+        "uniform",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<UniformState>(std::move(ctx), params);
+        },
+        "one constant state {rho, u, v, w, p} everywhere (compressible Euler, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "oblique-shock",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<ObliqueShock>(std::move(ctx), params);
+        },
+        "planar ideal-gas shock at an angle to the x axis, defined at every time (double Mach reflection, 2D/3D)");
+    InitialConditionRegistry::instance().add(
+        "noh",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<NohProblem>(std::move(ctx), params);
+        },
+        "Noh's implosion, planar/cylindrical/spherical by dimension (compressible Euler, exact solution)");
     register_builtin_integrators();
 }
 

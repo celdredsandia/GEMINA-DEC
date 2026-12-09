@@ -4,6 +4,8 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
+#include <numbers>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -11,6 +13,7 @@
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
@@ -1170,6 +1173,205 @@ TEST_F(CompressibleEuler, UniformFlowIsSteadyWithOpenBoundaries)
             sys.rhs(0, sim.state(), xdot);
             EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2()) << bc << " u " << u;
         }
+}
+
+namespace {
+
+const char* kChannel = R"(
+mesh: {dim: 2, cells: [16, 16], lengths: [1.0, 1.0], periodic: false}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}}]
+  metric_brackets: [{type: viscous-regularization}]
+  hamiltonian: {type: compressible-euler}
+  entropy: {type: total-entropy}
+initial-conditions: {name: uniform, params: {rho: 1.2, u: 0.6, v: 0.0, p: 0.9}}
+timestepping: {method: ssprk3, cfl: 0.3, num_steps: 2}
+)";
+
+/// ||(a - b) restricted to the cells whose centre satisfies @p in|| / ||a restricted||, over every variable.
+Real masked_difference(const State& a, const State& b, const std::function<bool(std::span<const Real>)>& in)
+{
+    Real num = 0, den = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        declib::Form w = a[i].space().from_function([&in](std::span<const Real> x, std::span<Scalar> v) {
+            for (auto& c : v) c = in(x) ? 1 : 0;
+        });
+        PetscReal mx;
+        VecMax(w.global_vec(), nullptr, &mx);
+        if (mx > 0) VecScale(w.global_vec(), 1 / mx);
+        declib::Form d = a[i].copy();
+        VecAXPY(d.global_vec(), -1.0, b[i].global_vec()); // b may come from another run (same layout)
+        VecPointwiseMult(d.global_vec(), d.global_vec(), w.global_vec());
+        declib::Form r = a[i].copy();
+        VecPointwiseMult(r.global_vec(), r.global_vec(), w.global_vec());
+        num += std::pow(d.norm2(), 2);
+        den += std::pow(r.norm2(), 2);
+    }
+    return den > 0 ? std::sqrt(num / den) : std::sqrt(num);
+}
+
+} // namespace
+
+TEST_F(CompressibleEuler, UniformFlowIsSteadyWithSegmentedFaces)
+{
+    // Inflow on part of the inlet, transmissive on the rest, and an outlet window in a wall.
+    Config c = Config::load_string(kChannel);
+    c.set("mesh.boundaries", "{x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, "
+                             "y-low: [{type: transmissive, x: [0.25, 0.75]}]}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& ctx = sim.context();
+    EXPECT_EQ(ctx.boundary(0, 0), BoundaryType::Mixed);
+    EXPECT_EQ(ctx.boundary(0, 1), BoundaryType::Transmissive);
+    EXPECT_EQ(ctx.boundary(1, 0), BoundaryType::Mixed);
+    EXPECT_EQ(ctx.boundary(1, 1), BoundaryType::SlipWall);
+    EXPECT_EQ(ctx.segments(0, 0).size(), 2u);
+    const auto& sys = metriplectic(sim);
+    State xdot = sys.variables().make_state();
+    sys.rhs(0, sim.state(), xdot);
+    EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2());
+}
+
+TEST_F(CompressibleEuler, SegmentedFacesSplitTheBoundaryTerm)
+{
+    // On each segment the right-hand side is that of a face entirely of the segment's type, and the
+    // energy budget closes on the boundary term.
+    auto rhs = [](const std::string& bc, bool budget) {
+        Config c = Config::load_string(kChannel);
+        c.set("mesh.boundaries", bc);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        State x = random_state(sys, 21, cell_volume(c));
+        State xdot = vars.make_state();
+        sys.rhs(0, x, xdot);
+        if (budget) {
+            State beta = vars.make_state();
+            Gradient g = vars.make_gradient();
+            EXPECT_TRUE(sys.boundary_term(x, beta));
+            sys.energy_gradient(x, g);
+            EXPECT_LT(std::abs(sys.pair(xdot, g) - sys.pair(beta, g)), 1e-13 * xdot.norm2() * g.norm2()) << bc;
+        }
+        return xdot;
+    };
+    const State seg = rhs("{x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}]}", true);
+    const State in = rhs("{x-low: inflow}", false);
+    const State tr = rhs("{x-low: transmissive}", false);
+    const State wall = rhs("{x-low: slip-wall}", false);
+    const State window = rhs("{x-low: [{type: transmissive, y: [0.5, 1.0]}]}", true);
+    auto low = [](std::span<const Real> x) { return x[1] < 0.5; };
+    auto high = [](std::span<const Real> x) { return x[1] > 0.5; };
+    EXPECT_LT(masked_difference(seg, in, low), 1e-13);
+    EXPECT_LT(masked_difference(seg, tr, high), 1e-13);
+    EXPECT_GT(masked_difference(seg, tr, low), 1e-6); // the two halves differ
+    EXPECT_LT(masked_difference(window, wall, low), 1e-13);
+    EXPECT_LT(masked_difference(window, tr, high), 1e-13);
+    // First match wins: a later segment does not take faces from an earlier one.
+    const State first =
+        rhs("{x-low: [{type: inflow, y: [0.0, 0.5]}, {type: slip-wall, y: [0.0, 1.0]}, {type: transmissive}]}", false);
+    EXPECT_LT(masked_difference(first, in, low), 1e-13);
+    EXPECT_LT(masked_difference(first, wall, high), 1e-13);
+}
+
+TEST_F(CompressibleEuler, MovingInflowFollowsTheStageTime)
+{
+    // Gas at rest in a closed box, the top face fed by an oblique shock that reaches it at
+    // t > 0: a fixed exterior state keeps the box at rest, a moving one drives the top cells
+    // that the shock has passed.
+    for (bool moving : {false, true}) {
+        Config c = Config::load_string(kChannel);
+        c.set("initial-conditions", "{name: uniform, params: {rho: 1.4, p: 1.0}}");
+        c.set("mesh.boundaries", std::string("{y-high: {type: inflow, moving: ") + (moving ? "true" : "false") +
+                                     ", state: {name: oblique-shock, params: {point: [-0.5, 1.0]}}}}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State xdot = sys.variables().make_state();
+        sys.rhs(0, sim.state(), xdot);
+        EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2()) << moving;
+        const Real t1 = 0.06; // the shock has passed x < 0.21 on the top face
+        sys.rhs(t1, sim.state(), xdot);
+        if (!moving) {
+            EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2());
+            continue;
+        }
+        EXPECT_GT(xdot.norm2(), 1e-3 * sim.state().norm2());
+        State zero = sys.variables().make_state();
+        zero.fill(0);
+        auto untouched = [](std::span<const Real> x) { return x[1] < 1 - 1.0 / 16 || x[0] > 0.3; };
+        EXPECT_LT(masked_difference(xdot, zero, untouched), 1e-12);
+        // Back to t = 0: the exterior state follows the time, not the call history.
+        sys.rhs(0, sim.state(), xdot);
+        EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2());
+    }
+}
+
+TEST_F(CompressibleEuler, NohAndObliqueShockFields)
+{
+    auto ctx = DecContext::create(PETSC_COMM_WORLD, Config::load_string("{dim: 2, cells: [8, 8], periodic: false}"));
+    auto field = [](const InitialCondition& ic, const std::string& name, Real t, std::array<Real, 2> x) {
+        InitialCondition::ScalarFunction f;
+        EXPECT_TRUE(ic.scalar_at(name, t, f)) << name;
+        return f ? f(std::span<const Real>(x.data(), 2)) : 0.0;
+    };
+    auto velocity = [](const InitialCondition& ic, Real t, std::array<Real, 2> x) {
+        InitialCondition::VectorFunction f;
+        std::array<Scalar, 2> v{0, 0};
+        EXPECT_TRUE(ic.vector_field("u", t, f));
+        if (f) f(std::span<const Real>(x.data(), 2), v);
+        return v;
+    };
+    {
+        auto noh = InitialConditionRegistry::instance().create("noh", "ic", ctx, Config::load_string("{}"));
+        EXPECT_TRUE(noh->has_exact_solution());
+        // Cylindrical Noh, gamma 5/3: shock at t / 3, rho 16 and p 16 / 3 behind it, (1 + t / r) ahead.
+        EXPECT_NEAR(field(*noh, "rho", 0.6, {0.1, 0.1}), 16.0, 1e-12);
+        EXPECT_NEAR(field(*noh, "p", 0.6, {0.1, 0.1}), 16.0 / 3.0, 1e-12);
+        EXPECT_NEAR(field(*noh, "rho", 0.6, {0.3, 0.4}), 1.0 + 0.6 / 0.5, 1e-12);
+        const auto v = velocity(*noh, 0.6, {0.3, 0.4});
+        EXPECT_NEAR(PetscRealPart(v[0]), -0.6, 1e-12);
+        EXPECT_NEAR(PetscRealPart(v[1]), -0.8, 1e-12);
+        EXPECT_NEAR(field(*noh, "rho", 0.0, {0.3, 0.4}), 1.0, 1e-12);
+    }
+    {
+        // Woodward and Colella's double Mach reflection: Mach 10 at 60 degrees into (1.4, 1).
+        auto shock = InitialConditionRegistry::instance().create(
+            "oblique-shock", "ic", ctx, Config::load_string("{point: [0.16666666666666666, 0.0]}"));
+        EXPECT_FALSE(shock->has_exact_solution());
+        EXPECT_NEAR(field(*shock, "rho", 0, {0.1, 0.5}), 8.0, 1e-12);
+        EXPECT_NEAR(field(*shock, "p", 0, {0.1, 0.5}), 116.5, 1e-11);
+        const auto v = velocity(*shock, 0, {0.1, 0.5});
+        EXPECT_NEAR(PetscRealPart(v[0]), 8.25 * std::cos(std::numbers::pi / 6), 1e-12);
+        EXPECT_NEAR(PetscRealPart(v[1]), -8.25 * std::sin(std::numbers::pi / 6), 1e-12);
+        EXPECT_NEAR(field(*shock, "rho", 0, {0.9, 0.5}), 1.4, 1e-12);
+        // The shock crosses the top y = 1 at x = 1/6 + (1 + 20 t) / sqrt(3).
+        const Real t = 0.1, xs = 1.0 / 6 + (1 + 20 * t) / std::sqrt(3.0);
+        EXPECT_NEAR(field(*shock, "rho", t, {xs - 1e-6, 1.0}), 8.0, 1e-12);
+        EXPECT_NEAR(field(*shock, "rho", t, {xs + 1e-6, 1.0}), 1.4, 1e-12);
+    }
+}
+
+TEST_F(CompressibleEuler, BoundarySegmentErrors)
+{
+    auto fails = [](const std::string& bc, const std::string& ic = "") {
+        Config c = Config::load_string(kChannel);
+        c.set("mesh.boundaries", bc);
+        if (!ic.empty()) c.set("initial-conditions", ic);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << bc;
+    };
+    fails("{x-low: [{type: inflow, x: [0.0, 0.5]}]}");               // range along the normal
+    fails("{x-low: [{type: inflow, y: [0.5, 0.2]}]}");               // lo > hi
+    fails("{x-low: [{type: inflow, y: [0.5]}]}");                    // not [lo, hi]
+    fails("{x-low: [{type: inflow, z: [0.0, 1.0]}]}");               // no z in 2D
+    fails("{x-low: []}");                                            // no segments
+    fails("{x-low: [inflow]}");                                      // a list of names
+    fails("{x-low: {type: transmissive, moving: true}}");            // state on a non-inflow segment
+    fails("{x-low: {type: slip-wall, state: {name: uniform, params: {rho: 1, p: 1}}}}");
+    fails("{x-low: {type: inflow, state: {params: {rho: 1, p: 1}}}}"); // no name
+    fails("{x-low: {type: inflow, state: {name: bogus}}}");
+    fails("{x-low: {type: inflow, bogus: 1}}");
+    fails("{default: [{type: inflow}]}");
+    // A moving inflow whose state has no fields at later times.
+    fails("{x-low: {type: inflow, moving: true}}",
+          "{name: riemann-2d, params: {ne: {rho: 1, p: 1}, nw: {rho: 1, p: 1}, sw: {rho: 1, p: 1}, se: {rho: 1, p: 1}}}");
 }
 
 TEST_F(CompressibleEuler, WallsReflectAndEntropyNeverDecreases)

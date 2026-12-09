@@ -455,7 +455,39 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   momentum.
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
-  beyond the face (fixed in time).
+  beyond the face (fixed in time, unless the segment is `moving`).
+
+A face can be split into **segments** of different types. Instead of a type
+name, give one segment or a list of them:
+
+```yaml
+mesh:
+  boundaries:
+    x-low:                                   # a jet through part of the inlet
+      - {type: inflow, y: [-0.05, 0.05],
+         state: {name: uniform, params: {rho: 5.0, u: 30.0, p: 0.4127}}}
+      - {type: transmissive}
+    y-low:                                   # post-shock inflow, then a wall
+      - {type: inflow, x: [0.0, 0.16666666666666666]}
+      - {type: slip-wall}
+    y-high: {type: inflow, moving: true}     # the initial condition's fields at each stage time
+```
+
+A segment has a `type`, optional ranges `[lo, hi]` of the coordinates
+tangential to the face (`x`, `y`, `z`; a range of the face's normal
+coordinate is an error), and for `inflow`:
+
+- `state`: an `initial-conditions` block `{name, params}` whose fields give
+  the exterior state (default the run's own initial condition);
+- `moving` (default false): evaluate the exterior state at each stage time
+  instead of once at t = 0. The state must define its fields at later times:
+  initial conditions with an exact solution do, and so does `oblique-shock`
+  (the translating shock); the run fails at the start otherwise.
+
+Each boundary face of the grid belongs to the first segment whose box holds
+its centre; faces in no segment are slip walls. `default` takes only a type
+name. The time step from `cfl` counts the exterior states' wave speeds, so a
+jet faster than anything in the initial state sets it.
 
 Open faces (`transmissive`, `inflow`) add a boundary term outside the
 bracket, $x_t = J\nabla H + M\nabla S + \beta(x)$: with the ghost state $g$,
@@ -476,6 +508,12 @@ close exactly: $dH/dt = \langle \nabla H, \beta\rangle$, reported as the
 statistics `boundary_energy_rate` and `boundary_mass_rate_<a>` (one per
 advected density). Open faces need every advected quantity to be a density.
 Metric brackets carry no diffusive flux through any boundary face.
+
+Problems that use segments and moving inflow
+(`configs/compressible-euler/`, studies in the verification report):
+`double-mach-reflection.yaml` (segmented bottom face, moving top face),
+`mach-80-jet.yaml` and `mach-2000-jet.yaml` (inflow segment with its own
+`uniform` state), `noh-2d.yaml` and `noh-3d.yaml` (moving exact inflow).
 
 ## Compressible Euler (Lie–Poisson with a viscous regularization)
 
@@ -863,6 +901,23 @@ at later times):
   `p0`, `gamma`, `amplitude` (1e-4), `wavenumber`.
 - `isentropic-vortex` (exact, 2D doubly periodic): `gamma`, `beta` (5),
   `center`, `velocity` ((1, 1)).
+- `uniform` (exact): one state `{rho, u, v, w, p}` everywhere; the ambient
+  gas of a jet, or the `state` of an inflow segment.
+- `oblique-shock` (2D/3D, ideal gas): a planar shock at `angle` (60 degrees)
+  to the x axis through `point` (the domain origin) at t = 0, moving along
+  its normal $n = (\sin\theta, -\cos\theta)$ at $D = M c_1$ (`mach`, 10)
+  into the gas at rest `pre` (`{rho: 1.4, p: 1}`), with the Rankine–Hugoniot
+  state behind it; `gamma` (1.4). Its fields are defined at every time (the
+  translating shock), for a `moving` inflow, but it is not marked as an
+  exact solution, since walls change the flow (the double Mach reflection
+  has `point: [1/6, 0]`).
+- `noh` (exact as $p_0 \to 0$): Noh's implosion, planar, cylindrical or
+  spherical by the mesh dimension $d$. Gas at `rho0` (1) and `p0` (1e-6)
+  moves towards `center` (the zero vector) at `speed` (1); the shock leaves
+  the centre at $D = (\gamma - 1)\,\text{speed}/2$ with
+  $\rho = \rho_0((\gamma + 1)/(\gamma - 1))^d$ and
+  $p = (\gamma - 1)\rho\,\text{speed}^2/2$ behind it, and
+  $\rho = \rho_0(1 + \text{speed}\,t/r)^{d - 1}$ ahead; `gamma` (5/3).
 
 Examples: `riemann-<problem>.yaml` (every problem of
 [Reference solutions](reference-solutions.md), with its equation of state),

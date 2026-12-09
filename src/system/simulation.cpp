@@ -1,5 +1,6 @@
 #include "gemina/system/simulation.hpp"
 
+#include <cstdio>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -157,7 +158,27 @@ void Simulation::run()
         record(0);
         write_fields();
         for (long n = 1; n <= num_steps_; ++n) {
-            integrator_->step(*system_, *state_, t_, dt_);
+            try {
+                integrator_->step(*system_, *state_, t_, dt_);
+            } catch (const std::exception& e) {
+                // A failure inside a step (a state leaving the equation of state's domain) is usually
+                // seen by some ranks only, while the others wait in a collective call: record it from
+                // this rank and abort, rather than hang.
+                int size = 1, rank = 0;
+                MPI_Comm_size(comm_, &size);
+                MPI_Comm_rank(comm_, &rank);
+                if (abort_on_local_error_ && size > 1) {
+                    meta.status = "failed (rank " + std::to_string(rank) + "): " + e.what();
+                    meta.steps = n - 1;
+                    meta.final_time = t_;
+                    meta.finished_at = utc_now();
+                    write_run_files(MPI_COMM_SELF, directory_, config_, meta);
+                    std::fprintf(stderr, "error (rank %d): %s\n", rank, e.what());
+                    std::fflush(stderr);
+                    MPI_Abort(comm_, 1);
+                }
+                throw;
+            }
             t_ = n * dt_;
             const bool last = n == num_steps_;
             if (n % stats_every_ == 0 || last) record(n);

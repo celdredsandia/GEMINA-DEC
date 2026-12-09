@@ -19,7 +19,10 @@ namespace gemina {
  *        `rho`, the pressure `p` and the velocity `u` as functions of
  *        position and time.
  *
- * Without an exact solution the fields are given at t = 0 only.
+ * Without an exact solution the fields are given at t = 0 only, unless the
+ * initial condition defines them at later times without solving the
+ * equations everywhere (`oblique-shock`: the translating shock, used as the
+ * exterior state of a `moving` inflow segment).
  */
 class EulerFields : public InitialCondition {
 public:
@@ -35,15 +38,18 @@ public:
 
 protected:
     explicit EulerFields(std::shared_ptr<const DecContext> ctx) : ctx_(std::move(ctx)) {}
-    /// @brief Set the fields; @p exact says whether they solve the equations at every time.
-    void set(TimeScalar rho, TimeScalar p, TimeVector u, bool exact);
+    /**
+     * @brief Set the fields; @p exact says whether they solve the equations at
+     *        every time, @p timed whether they are defined at t > 0 anyway.
+     */
+    void set(TimeScalar rho, TimeScalar p, TimeVector u, bool exact, bool timed = false);
 
     std::shared_ptr<const DecContext> ctx_;
 
 private:
     TimeScalar rho_, p_;
     TimeVector u_;
-    bool exact_ = false;
+    bool exact_ = false, timed_ = false;
     std::map<std::string, std::unique_ptr<ScalarField>> at0_;
 };
 
@@ -162,6 +168,65 @@ class SimpleWave final : public EulerFields {
 public:
     /// @brief Build from the `params` block.
     SimpleWave(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `uniform`: one constant state everywhere (exact solution).
+ *
+ * Params: `rho`, `p` and the velocity components `u`, `v`, `w` (default 0,
+ * one per axis). Useful as the ambient state of a jet, or as the `state` of
+ * an inflow segment.
+ */
+class UniformState final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    UniformState(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `oblique-shock`: a planar shock of an ideal gas running into gas at
+ *        rest, at an angle to the x axis (the double Mach reflection).
+ *
+ * The shock line makes the angle `angle` (degrees, default 60) with the x
+ * axis and passes through `point` (default the domain origin) at t = 0. The
+ * shock moves along its normal n = (sin angle, -cos angle, 0) at the speed
+ * D = M c_1, with M = `mach` (default 10) and c_1 the sound speed of the
+ * pre-shock state `pre` (`{rho, p}`, default rho = 1.4, p = 1) ahead of it
+ * (n . (x - point) > D t). Behind it the state follows from the
+ * Rankine-Hugoniot conditions: rho_2 = rho_1 (gamma + 1) M^2 / ((gamma - 1) M^2 + 2),
+ * p_2 = p_1 (2 gamma M^2 - (gamma - 1)) / (gamma + 1), u_2 = D (1 - rho_1 / rho_2) n.
+ * `gamma` (default 1.4) must match the Hamiltonian. The fields are defined at
+ * every time (the translating shock), so a `moving` inflow segment can read
+ * them, but has_exact_solution() is false: walls make the solution
+ * something else (Woodward and Colella's double Mach reflection has the
+ * defaults, with `point: [1/6, 0]`).
+ */
+class ObliqueShock final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    ObliqueShock(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `noh`: Noh's implosion of an ideal gas, planar (1D), cylindrical
+ *        (2D) or spherical (3D), with its exact solution.
+ *
+ * Gas of density `rho0` (1) and pressure `p0` (1e-6; the entropy is singular
+ * at p = 0) moves towards `center` (default the zero vector) at the speed
+ * `speed` (1). A shock leaves the centre at D = (gamma - 1) speed / 2; behind
+ * it the gas is at rest with rho = rho0 ((gamma + 1) / (gamma - 1))^d and
+ * p = (gamma - 1) rho speed^2 / 2; ahead of it rho = rho0 (1 + speed t /
+ * r)^(d - 1) (the convergence of the flow), p = p0 (rho / rho0)^gamma, and the
+ * velocity is still -speed towards the centre. The solution is exact as p0
+ * goes to zero. `gamma` (default 5/3) must match the Hamiltonian. With the
+ * centre in a corner of the domain, slip walls on the faces through the
+ * centre and `moving` inflow faces elsewhere give the usual quadrant
+ * (octant) set-up.
+ */
+class NohProblem final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    NohProblem(std::shared_ptr<const DecContext> ctx, const Config& params);
 };
 
 } // namespace gemina

@@ -6,7 +6,7 @@ example `timestepping.cfl: must be positive`).
 
 | Section | Contents |
 |---|---|
-| `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `boundaries` (the type of each face of a non-periodic axis: `slip-wall` (default), `transmissive` or `inflow`, keyed by `default`, `x-low`, `x-high`, ...; see {ref}`lp-boundaries`), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
+| `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `boundaries` (the type of each face of a non-periodic axis: `slip-wall` (default), `transmissive` or `inflow`, keyed by `default`, `x-low`, `x-high`, ...; a face may instead hold one segment or a list of segments `{type, x/y/z: [lo, hi], state, moving}`; see {ref}`lp-boundaries`), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
 | `model` | `type` and that model's own keys (see [Models](models.md)); metriplectic models also take `variables` (passive tracers) and `forcings` |
 | `initial-conditions` | `name` and `params` |
 | `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, and exactly one of `num_steps` and `final_time` |

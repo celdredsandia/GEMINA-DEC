@@ -17,3 +17,7 @@ euler-riemann-viscosity-weno5: {runs: 3850, failed_runs: 1777, checks: 0, failur
 euler-riemann-switch-width: {runs: 1650, failed_runs: 739, checks: 0, failures: 0}
 euler-lax-liu: {runs: 4, failed_runs: 0, checks: 0, failures: 0}
 euler-boundaries: {runs: 4, failed_runs: 0, checks: 6, failures: 0}
+euler-double-mach: {runs: 2, failed_runs: 2, checks: 0, failures: 0}
+euler-jets: {runs: 2, failed_runs: 1, checks: 0, failures: 0}
+euler-noh: {runs: 6, failed_runs: 0, checks: 0, failures: 0}
+euler-noh-3d: {runs: 2, failed_runs: 0, checks: 0, failures: 0}
