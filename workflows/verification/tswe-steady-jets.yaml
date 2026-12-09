@@ -1,0 +1,23 @@
+# Steady moist jets in exact thermal geostrophic balance (one day, saturated vapour from the discrete cell
+# means): the planar Williamson case 2 on a doubly periodic f-plane, turned 45 degrees, and in a beta-plane
+# channel with slip walls, and the double Galewsky jet without its perturbation. dt scales with the cells.
+template: ../../configs/shallow-water/moist-w2-periodic.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  w2-periodic: {}
+  w2-diagonal: {template: ../../configs/shallow-water/moist-w2-diagonal.yaml}
+  w2-channel: {template: ../../configs/shallow-water/moist-w2-channel.yaml}
+  galewsky-double: {template: ../../configs/shallow-water/moist-galewsky-double.yaml,
+                    initial-conditions.params.perturbation: null}
+tied_parameter_sets:
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+refinement_scaling:
+  refinement_keys: [mesh.cells]
+  reference_overrides: {mesh.cells: [16, 16], timestepping.dt: 4800.0}
+fixed:
+  timestepping.final_time: 86400.0
+  model.forcings.0.tau: 4800.0
+  output.stats_every: 100000
+  output.exact_fields: true

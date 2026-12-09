@@ -19,6 +19,8 @@ analyse its runs, and the text of its section::
               resolution: mesh.cells.0           # dotted key of the config (or 'timestepping.dt')
               values: [error_D, error_B]         # see below
               min_order: 1.8                     # or a map {group label: order}; optional
+                                                 # (an order may be a map {value: order}: values it
+                                                 # leaves out are not checked)
 
 Values are statistics columns of the final row (``error_D``), the largest relative drift of a column
 over the run (``drift:energy``), the largest relative decrease between rows (``decrease:entropy``),
@@ -139,6 +141,9 @@ def effective_spec(study: Study, level: str) -> dict:
         else:
             spec[k] = copy.deepcopy(v)
     spec["template"] = str((study.sweep.parent / spec["template"]).resolve())
+    for ov in (spec.get("variants") or {}).values():
+        if isinstance(ov, dict) and "template" in ov:
+            ov["template"] = str((study.sweep.parent / ov["template"]).resolve())
     spec["sweep_name"] = study.name
     spec.pop("output_root", None)
     return spec
@@ -554,12 +559,15 @@ def _convergence(a: dict, runs: list[dict], res: Result, out_dir: Path, self_con
             prev = r
         if want is not None:
             for c in cols:
+                want_c = want.get(c) if isinstance(want, dict) else want
+                if want_c is None:
+                    continue
                 obs = orders_seen[c]
                 res.checks += 1
-                good = bool(obs) and obs[-1] >= want
+                good = bool(obs) and obs[-1] >= want_c
                 res.failures += not good
                 lines.append("")
-                lines.append(f"`{c}`: last observed order {obs[-1]:.2f} (expected ≥ {want:g}) "
+                lines.append(f"`{c}`: last observed order {obs[-1]:.2f} (expected ≥ {want_c:g}) "
                              f"{'✓' if good else '✗'}" if obs else f"`{c}`: no order (failed runs) ✗")
         plots.append((label, members, cols, want))
     png = _plot(res.study, plots, key, out_dir, decreasing)

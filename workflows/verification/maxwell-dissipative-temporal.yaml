@@ -1,0 +1,20 @@
+# Dissipative and forced problems whose reference is the exact solution of the semi-discrete equations, so
+# the error is the time integrator's alone: the fourth-order energy-conserving method to t = 1 with 25 to
+# 100 steps.
+template: ../../configs/maxwell/charge-relaxation.yaml
+run_name_template: "{variant}__dt{timestepping.dt}"
+variants:
+  charge-relaxation: {}
+  damped-cavity: {template: ../../configs/maxwell/damped-cavity.yaml, mesh.cells: [8, 8, 8]}
+  driven-damped-cavity: {template: ../../configs/maxwell/driven-damped-cavity.yaml, mesh.cells: [8, 8, 8]}
+  uniform-current-conductor: {template: ../../configs/maxwell/uniform-current-conductor.yaml, mesh.cells: [8, 8, 8]}
+  overdamped-plane-wave: {template: ../../configs/maxwell/overdamped-plane-wave.yaml,
+                          initial-conditions.params.discrete_wavenumber: true}
+tied_parameter_sets:
+  - {timestepping.dt: 0.04}
+  - {timestepping.dt: 0.02}
+  - {timestepping.dt: 0.01}
+fixed:
+  timestepping.final_time: 1.0
+  output.stats_every: 100000
+  output.exact_fields: true

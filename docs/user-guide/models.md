@@ -203,7 +203,7 @@ at the configs' resolutions:
 | `fresnel-slab.yaml` | pulse through an $\varepsilon = 4$ slab | 0.285, 0.080, 0.020 at 256, 512, 1024 cells |
 | `high-contrast-slab.yaml` | the same with $\varepsilon = 100$ | 1.2e-2 at 2048 cells, $t = 3$ |
 | `matched-graded.yaml` | $\varepsilon = \mu$ from 1 to 100 | 2.2e-3 at $t = 10$ |
-| `matched-slab.yaml` | matched slab, $n = 4$ | 1.3e-2 at $t = 1.4$ |
+| `matched-slab.yaml` | matched slab, $n = 4$ | 2.0e-2 at $t = 1.4$ (512 cells) |
 | `layered-cavity.yaml` | half-filled cavity, $\varepsilon = 4$ | second order (above) |
 | `high-contrast-inclusion.yaml` | dielectric cube, $\varepsilon = 100$ | energy to the solver tolerance, $dB$ 2e-17 |
 | `current-sheet.yaml` | radiating current sheet | 2.6e-2 and 6.4e-3 at 256 and 512 cells |

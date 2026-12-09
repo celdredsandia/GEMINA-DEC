@@ -1,0 +1,13 @@
+# The moist problems without an exact solution, one day on coarse grids: budgets of water and of the
+# equivalent buoyancy S - beta2 Qv, and the cloud they form.
+template: ../../configs/shallow-water/moist-w5-mountain.yaml
+run_name_template: "{variant}"
+variants:
+  w5-mountain: {mesh.cells: [64, 32]}
+  galewsky-channel: {template: ../../configs/shallow-water/moist-galewsky-channel.yaml, mesh.cells: [64, 32]}
+  galewsky-double: {template: ../../configs/shallow-water/moist-galewsky-double.yaml, mesh.cells: [64, 48]}
+  galewsky-diagonal: {template: ../../configs/shallow-water/moist-galewsky-diagonal.yaml, mesh.cells: [64, 64]}
+  geostrophic-moist: {template: ../../configs/shallow-water/geostrophic-adjustment-moist.yaml, mesh.cells: [64, 64]}
+fixed:
+  timestepping.final_time: 86400.0
+  output.stats_every: 12

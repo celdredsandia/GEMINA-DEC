@@ -146,7 +146,7 @@ row of cells, and converged at order 1/2 on the layered cavity.
 | X13 | `skin-effect.yaml` | dissipative, sourced | Fourier modes, modal solution | 3.7e-2, 9.0e-3 at 256, 512 cells |
 | X14 | `driven-damped-cavity.yaml` | dissipative, sourced | forced damped oscillator, discretely exact | 6e-6 at $t = 10$ |
 | X15 | `matched-graded.yaml` | inviscid, varying medium | $\varepsilon = \mu = n(x)$, $n$ from 1 to 100: reflectionless, travel time $\tau = \int n$ | 2.2e-3 at $t = 10$ |
-| X16 | `matched-slab.yaml` | inviscid, discontinuous medium | matched slab $n = 4$: no reflection | 1.3e-2 at $t = 1.4$ |
+| X16 | `matched-slab.yaml` | inviscid, discontinuous medium | matched slab $n = 4$: no reflection | 2.0e-2 at $t = 1.4$ (512 cells) |
 | X17 | `high-contrast-slab.yaml` | inviscid, discontinuous medium | Fresnel images, $\varepsilon = 100$, $R = -9/11$ | 1.2e-2 at $t = 3$, 2048 cells |
 | X18 | `layered-cavity.yaml` | inviscid, discontinuous medium | half-filled cavity, transcendental frequency (fundamental evanescent in vacuum) | 1.9e-3, 4.8e-4, 1.2e-4 on $n^2\times4$, $n$ = 16, 32, 64 |
 | X19 | `high-contrast-inclusion.yaml` | inviscid, discontinuous medium | none: conservation | energy to the solver tolerance, $dB$ 2e-17 |
@@ -166,11 +166,32 @@ What each stresses:
 - X8–X12: the quasi-static limit and stiffness, Onsager coupling, adiabatic
   walls, forcing plus metric bracket.
 
+## Verification studies
+
+Nine studies in `workflows/verification/suite.yaml` cover the new problems
+(pages in the [verification report](../verification/generated/index.md)):
+
+| Study | Problems | What it checks |
+|---|---|---|
+| `maxwell-interfaces` | X3, X15–X17 | second order through slabs and graded media (256–1024 cells) |
+| `maxwell-layered-cavity` | X18, roots 1 and 2 | second order across the interface |
+| `maxwell-sources` | X4, X13 | second order with a current sheet, in vacuum and in a conductor |
+| `maxwell-dissipative-temporal` | X7, X8, X10, X12, X14 | fourth order of the energy-conserving method |
+| `maxwell-test-problems` | X1, X2, X5, X6, X9, X11, X19 | round-off rest state, dB, charge and energy balances, entropy |
+| `tswe-steady-jets` | M1a–c, M3b without the bump | second order (channel first order) |
+| `tswe-lake-at-rest` | M4a–c | second order |
+| `tswe-geostrophic` | dry M5, WENO3 and centered | second order up to 128 cells |
+| `tswe-moist-problems` | M2, M3a–c, moist M5 | water and equivalent-buoyancy budgets to round-off |
+
+The matched slab (X16) now has its interfaces on vertex planes
+(0.375 < x < 0.625): at 0.4 < x < 0.6 the error was first order with an
+erratic constant. The double Galewsky jet is pre-asymptotic below 64 cells.
+
 ## Not done yet
 
 - Python reference evaluators for X6 (point dipole), X9 (thermoelectric
-  Fourier solution) and X11 (linearized decay), and verification studies in
-  `workflows/verification/suite.yaml` for the new problems.
+  Fourier solution) and X11 (linearized decay); their verification studies
+  check only conservation and balances.
 - A `temperature_power` option of `dissipative-em` (Fourier's law needs
   $\hat C_{qq} = \kappa/T$).
 - Slip walls with the beta plane are first order (M1b); M2, M3a inherit it.

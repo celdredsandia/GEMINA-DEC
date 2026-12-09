@@ -30,9 +30,6 @@
 - [ ] Maxwell boundary conditions beyond conducting walls (absorbing or transmissive)
 - [ ] Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on
       the momentum fiber term is a heuristic, not derived from the closed bracket
-- [ ] Convergence studies of the shallow water models in the verification report (in CI): the
-      steady moist jets (`moist-w2-*`), the lakes at rest and the linear geostrophic adjustment
-      have exact references and measured orders in the user guide, but no study in `suite.yaml`
 - [ ] Thermal shallow water next to slip walls converges at first order: the steady channel jet
       (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the
       beta plane and the f-plane alike, against second order without walls
@@ -42,8 +39,13 @@
       jet's main plot)
 - [ ] Maxwell test problems without a C++ reference: Python evaluators for the Hertzian dipole
       (point-dipole fields before the first reflection), the thermoelectric relaxation (linear
-      Fourier solution) and the linearized heat conduction decay, and verification studies for
-      X1–X19 in `suite.yaml`
+      Fourier solution) and the linearized heat conduction decay (their studies in `suite.yaml`
+      check only conservation and balances)
+- [ ] Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
+      (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves
+      out; check against a run without `internal_energy`
+- [ ] Maxwell: a material interface off the vertex planes gives first-order errors with an
+      erratic constant (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it
 - [ ] Dissipative electrodynamics: a `temperature_power` option, since with hat coefficients the
       heat conduction is c T_t = div(C_qq T grad T), not Fourier's law (which needs C_qq = kappa/T)
 - [ ] Rotating 3D Lie–Poisson models (the bracket takes `coriolis: [2 Omega]` in 3D, but no 3D

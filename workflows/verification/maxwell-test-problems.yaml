@@ -1,0 +1,16 @@
+# Discrete properties of the remaining Maxwell test problems, one run each at the configs' sizes.
+template: ../../configs/maxwell/electrostatic-equilibrium.yaml
+run_name_template: "{variant}"
+variants:
+  electrostatic-potential: {}
+  electrostatic-flux: {initial-conditions.params.discretization: flux}
+  yee-dispersion: {template: ../../configs/maxwell/yee-dispersion.yaml}
+  yee-dispersion-continuum: {template: ../../configs/maxwell/yee-dispersion.yaml,
+                             initial-conditions.params.discrete_wavenumber: false}
+  driven-cavity-resonance: {template: ../../configs/maxwell/driven-cavity-resonance.yaml}
+  hertzian-dipole: {template: ../../configs/maxwell/hertzian-dipole.yaml}
+  high-contrast-inclusion: {template: ../../configs/maxwell/high-contrast-inclusion.yaml}
+  heat-conduction-box: {template: ../../configs/maxwell/heat-conduction-box.yaml}
+  thermoelectric-relaxation: {template: ../../configs/maxwell/thermoelectric-relaxation.yaml}
+fixed:
+  output.stats_every: 5
