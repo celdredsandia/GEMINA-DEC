@@ -35,7 +35,7 @@ struct Write {
 ThreeWayPhysics::ThreeWayPhysics(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "tau", "gamma_r", "qprecip", "L", "g", "q0", "H0"});
+    block.expect_keys({"type", "tau", "gamma_r", "qprecip", "L", "g", "q0", "H0", "initial_relative_humidity"});
     if (!block.has("tau")) throw ConfigError(path_ + ".tau", "missing (the relaxation time; DIMSWE uses the time step)");
     auto positive = [&block](const char* key, Real fallback) {
         const Real v = block.get<Real>(key, fallback);
@@ -49,6 +49,26 @@ ThreeWayPhysics::ThreeWayPhysics(std::shared_ptr<const DecContext> ctx, const Co
     g_ = positive("g", g_);
     q0_ = positive("q0", q0_);
     H0_ = positive("H0", H0_);
+    if (block.has("initial_relative_humidity")) {
+        initial_rh_ = block.get<Real>("initial_relative_humidity", 1.0);
+        if (!(initial_rh_ >= 0)) throw ConfigError(path_ + ".initial_relative_humidity", "must be 0 or more");
+    }
+}
+
+void ThreeWayPhysics::adjust_initial_state(State& x) const
+{
+    if (initial_rh_ < 0) return;
+    PetscInt cells;
+    check(VecGetLocalSize(x[ih_].global_vec(), &cells));
+    Read h(x[ih_].global_vec()), S(x[iS_].global_vec()), b(H_->topography().global_vec()),
+        w(H_->inverse_volumes().global_vec());
+    Write Qv(x[iv_].global_vec());
+    for (PetscInt c = 0; c < cells; ++c) {
+        const Real H = PetscRealPart(h.a[c]);
+        const Real depth = H * PetscRealPart(w.a[c]), s = PetscRealPart(S.a[c]) / H;
+        const Real qsat = q0_ * H0_ / (depth + PetscRealPart(b.a[c])) * std::exp(20.0 * (1.0 - s / g_));
+        Qv.a[c] = initial_rh_ * H * qsat;
+    }
 }
 
 void ThreeWayPhysics::bind(const VariableSet& vars, const Hamiltonian& H)
@@ -95,6 +115,11 @@ void ThreeWayPhysics::statistics(Real, const State& x, StatsRow& row) const
     check(VecSum(x[ic_].global_vec(), &sc));
     check(VecSum(x[ir_].global_vec(), &sr));
     row.add("total_water", PetscRealPart(sv + sc + sr));
+    PetscScalar sS;
+    check(VecSum(x[iS_].global_vec(), &sS));
+    row.add("equivalent_buoyancy", PetscRealPart(sS) - g_ * L_ * PetscRealPart(sv));
+    row.add("total_cloud", PetscRealPart(sc));
+    row.add("total_rain", PetscRealPart(sr));
 }
 
 } // namespace gemina

@@ -33,12 +33,19 @@ public:
  *
  * `shape` selects the profile:
  * - `constant`: `value`;
- * - `gaussian`: `background + amplitude * exp(-|x - center|^2 / width^2)`;
+ * - `gaussian`: `background + amplitude * exp(-|x - center|^2 / width^2)`; with
+ *   `widths` (one per axis) instead of `width`, the exponent is
+ *   `-sum_a (x_a - center_a)^2 / widths_a^2` over the axes with a nonzero width,
+ *   so `widths: [0.05, 0, 0]` is a Gaussian in x alone;
+ * - `cone`: `background + amplitude (1 - r / radius)` for `r < radius`, else `background`;
  * - `cosine-bell`: `background + amplitude/2 (1 + cos(pi r / radius))` for
  *   `r < radius`, else `background`;
+ * - `linear`: `background + sum_a gradient_a (x_a - center_a)`, constant along
+ *   periodic axes (a nonzero gradient along one is an error);
  * - `sine`: `background + amplitude * prod_a sin(2 pi k_a (x_a - origin_a) / L_a + phase)`
- *   with integer `wavenumbers` k_a (0 means constant along that axis, where the
- *   factor is 1);
+ *   with `wavenumbers` k_a (0 means constant along that axis, where the
+ *   factor is 1); periodic axes need whole k_a, bounded axes take any, so
+ *   k_a = 1/2 gives the half wave sin(pi x / L) of a cavity mode;
  * - `step`: `inside` within the box `[low, high]`, `outside` elsewhere.
  *
  * Positions default to the domain centre and radii and widths to a tenth of

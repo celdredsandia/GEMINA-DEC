@@ -1,0 +1,27 @@
+# A plane wave along x against the exact solution of the semi-discrete Yee equations
+# (`discrete_wavenumber: true`: |k|^2 -> K_h^2 = (2/dx)^2 sin^2(k dx / 2), H scaled by
+# sinc(k dx / 2)). The remaining error is the time integrator's: second order for the Yee
+# scheme, and it falls as cfl^2. Without the key the error also has the O(dx^2) phase error.
+mesh:
+  dim: 3
+  cells: [32, 4, 4]
+  lengths: [1.0, 0.125, 0.125]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [4, 0, 0], polarization: [0, 0, 1], discrete_wavenumber: true}
+
+timestepping:
+  method: stormer-verlet
+  cfl: 0.1
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-yee-dispersion
+  stats_every: 50

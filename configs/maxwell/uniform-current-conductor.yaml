@@ -1,0 +1,34 @@
+# A uniform current switched on in a conductor: E_z = -(J0/sigma)(1 - exp(-t/tau)), tau = eps/sigma,
+# and the medium heats by sigma E^2. The state is uniform, so the semi-discrete solution is exact
+# and error_D is the time integrator's error alone.
+mesh:
+  dim: 3
+  cells: [4, 4, 4]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, coefficients: hat, conductivity: 2.0}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+  forcings:
+    - &J {type: current, amplitude: 1.0, direction: [0, 0, 1]}
+
+initial-conditions:
+  name: current-driven
+  params: {current: *J, conductivity: 2.0}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-13, forcings: midpoint}
+  dt: 0.05
+  final_time: 2.0
+
+output:
+  directory: runs/maxwell-uniform-current-conductor
+  stats_every: 4

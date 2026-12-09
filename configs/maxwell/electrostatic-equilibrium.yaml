@@ -1,0 +1,27 @@
+# The static field of a sinusoidal charge in a periodic box (vacuum, no current). With
+# `discretization: potential` E = -d phi on the primal edges, so dE = 0 exactly and the state
+# stays static to round-off: error_D and error_B stay at round-off. With `discretization: flux`
+# (D as face fluxes of the continuum E) a B of the size of the truncation error appears.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+
+initial-conditions:
+  name: electrostatic
+  params: {wavenumbers: [1, 2, 3], amplitude: 1.0, discretization: potential}
+
+timestepping:
+  method: yee
+  cfl: 0.5
+  final_time: 2.0
+
+output:
+  directory: runs/maxwell-electrostatic-equilibrium
+  stats_every: 20

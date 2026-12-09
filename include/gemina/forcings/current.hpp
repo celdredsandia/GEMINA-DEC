@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "gemina/ic/scalar_field.hpp"
+#include "gemina/forcings/current_source.hpp"
 #include "gemina/system/forcing.hpp"
 
 namespace gemina {
@@ -30,8 +31,9 @@ namespace gemina {
  * YAML: `amplitude` (default 1), `direction` (three components, default
  * [0, 0, 1]), `profile` (a scalar profile block, see make_scalar_field();
  * default 1 everywhere), `time` (`shape`: `constant` (default), `sine`
- * g = sin(2 pi `frequency` t + `phase`), or `gaussian-pulse`
- * g = exp(-((t - `center`) / `width`)^2)). On a domain with conducting
+ * g = sin(2 pi `frequency` t + `phase`) with an optional smooth turn-on
+ * `ramp`, `gaussian-pulse` g = exp(-((t - `center`) / `width`)^2), or
+ * `ricker`, its derivative; see CurrentSource). On a domain with conducting
  * walls the wall constraint removes the current on the wall edges, like D.
  * Needs the variable D (the `born-infeld` bracket) and a Hamiltonian whose
  * gradient in D is E (`maxwell`).
@@ -91,19 +93,15 @@ public:
 
     /// @brief g(t), the time factor (times the amplitude).
     [[nodiscard]] Real time_factor(Real t) const;
-    /// @brief The @p k-th derivative of g at @p t (k = 0, 1, 2; any k for constant and sine).
+    /// @brief The @p k-th derivative of g at @p t (k = 0, 1, 2; any k for constant and an unramped sine).
     [[nodiscard]] Real time_derivative(Real t, int k) const;
     /// @brief The spatial pattern of J (its value at g = 1), in the space of D.
     [[nodiscard]] const declib::Form& pattern() const { return *pattern_; }
 
 private:
-    enum class Shape { Constant, Sine, GaussianPulse };
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    Real amplitude_ = 1, frequency_ = 0, phase_ = 0, center_ = 0, width_ = 1;
-    Shape shape_ = Shape::Constant;
-    std::array<Real, 3> direction_{0, 0, 1};
-    std::unique_ptr<ScalarField> profile_;
+    CurrentSource src_;
     const Hamiltonian* H_ = nullptr;
     const VariableSet* vars_ = nullptr;
     std::size_t iD_ = 0, iQ_ = 0, iW_ = 0;

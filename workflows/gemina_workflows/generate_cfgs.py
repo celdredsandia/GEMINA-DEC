@@ -9,6 +9,7 @@ Spec keys (paths are relative to the spec file)::
     variants:                                  # one axis of named override sets
       uniform: {}
       rotation: {model.velocity: {type: solid-body, angular_velocity: 6.283185307179586, center: [0.5, 0.5]}}
+      other: {template: ../configs/other.yaml}  # a variant may start from its own template
     parameters:                                # Cartesian product; lists or value specs
       model.transport.reconstruction: [upwind, weno3, weno5]
       timestepping.cfl: {linspace: [0.2, 0.6, 3]}
@@ -165,14 +166,24 @@ def expand(spec: dict, spec_dir: Path) -> tuple[dict, list[dict]]:
                              [f"{{{k}}}" for k in (tied[0] if tied != [{}] else {})]) or "{index}"
     name_template = spec.get("run_name_template", default_name)
 
+    # A variant's `template` key replaces the spec's template for that variant.
+    templates: dict = {}
+    for variant, ov in variants.items():
+        if isinstance(ov, dict) and "template" in ov:
+            path = (spec_dir / ov["template"]).resolve()
+            t = load_yaml(path)
+            if not isinstance(t, dict):
+                raise SweepError(f"variant {variant}: template {path} is not a YAML map")
+            templates[variant] = t
+
     runs: list[dict] = []
     for variant, values, tied_set in itertools.product(variants, itertools.product(*value_lists), tied):
         overrides: dict = {}
         overrides.update(fixed)
-        overrides.update(variants[variant] or {})
+        overrides.update({k: v for k, v in (variants[variant] or {}).items() if k != "template"})
         overrides.update(dict(zip(keys, values)))
         overrides.update(tied_set)
-        config = apply_overrides(template, overrides)
+        config = apply_overrides(templates.get(variant, template), overrides)
         if scaling:
             extra = refinement_overrides(config, scaling)
             for k, v in extra.items():

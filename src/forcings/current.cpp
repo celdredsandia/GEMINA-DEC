@@ -15,38 +15,8 @@ namespace gemina {
 CurrentForcing::CurrentForcing(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "amplitude", "direction", "profile", "time"});
     if (ctx_->dim() != 3) throw ConfigError(block.path(), "current needs dim 3");
-    amplitude_ = block.get<Real>("amplitude", 1.0);
-    if (!std::isfinite(amplitude_)) throw ConfigError(block.path() + ".amplitude", "must be finite");
-    if (block.has("direction")) {
-        const Config d = block.child("direction");
-        if (!d.is_sequence() || d.size() != 3) throw ConfigError(d.path(), "expected three values");
-        for (int a = 0; a < 3; ++a) direction_[a] = d.at(a).as<Real>();
-        if (direction_[0] == 0 && direction_[1] == 0 && direction_[2] == 0)
-            throw ConfigError(d.path(), "must not be zero");
-    }
-    if (block.has("profile")) profile_ = make_scalar_field(block.child("profile"), *ctx_);
-    const Config tc = block.child_or_empty("time");
-    if (!tc.is_null()) {
-        tc.expect_keys({"shape", "frequency", "phase", "center", "width"});
-        const auto shape = tc.get<std::string>("shape", "constant");
-        if (shape == "constant") {
-            shape_ = Shape::Constant;
-        } else if (shape == "sine") {
-            shape_ = Shape::Sine;
-            frequency_ = tc.get<Real>("frequency", 1.0);
-            phase_ = tc.get<Real>("phase", 0.0);
-        } else if (shape == "gaussian-pulse") {
-            shape_ = Shape::GaussianPulse;
-            center_ = tc.get<Real>("center", 0.0);
-            width_ = tc.get<Real>("width", 1.0);
-            if (!(width_ > 0)) throw ConfigError(tc.path() + ".width", "must be positive");
-        } else {
-            throw ConfigError(tc.child("shape").path(),
-                              "unknown shape '" + shape + "' (known: constant, sine, gaussian-pulse)");
-        }
-    }
+    src_ = CurrentSource::parse(block, *ctx_);
 }
 
 CurrentForcing::~CurrentForcing() = default;
@@ -66,12 +36,11 @@ void CurrentForcing::bind(const VariableSet& vars, const Hamiltonian& H)
     const auto& t = vars[iD_].type;
     if (!(t.degree == 2 && t.orientation == declib::Orientation::Twisted))
         throw ConfigError(path_, "current needs D to be a twisted 2-form");
-    const ScalarField* f = profile_.get();
-    const auto dir = direction_;
+    const CurrentSource* src = &src_;
     declib::Form j = space->from_vector_field(
-        [f, dir](std::span<const Real> x, std::span<Scalar> v) {
-            const Real p = f ? (*f)(x) : 1.0;
-            for (int a = 0; a < 3; ++a) v[a] = p * dir[a];
+        [src](std::span<const Real> x, std::span<Scalar> v) {
+            const Real p = src->profile_at(x);
+            for (int a = 0; a < 3; ++a) v[a] = p * src->direction[a];
         },
         declib::FieldKind::NMinusOneForm);
     pattern_ = std::make_unique<declib::Form>(space->zeros());
@@ -122,37 +91,9 @@ void CurrentForcing::initialized(const State& x)
     H0_ = H_->value(x);
 }
 
-Real CurrentForcing::time_factor(Real t) const
-{
-    switch (shape_) {
-    case Shape::Sine: return amplitude_ * std::sin(2 * std::numbers::pi * frequency_ * t + phase_);
-    case Shape::GaussianPulse: {
-        const Real z = (t - center_) / width_;
-        return amplitude_ * std::exp(-z * z);
-    }
-    case Shape::Constant: break;
-    }
-    return amplitude_;
-}
+Real CurrentForcing::time_factor(Real t) const { return src_.time_factor(t); }
 
-Real CurrentForcing::time_derivative(Real t, int k) const
-{
-    if (k == 0) return time_factor(t);
-    switch (shape_) {
-    case Shape::Sine: {
-        const Real w = 2 * std::numbers::pi * frequency_;
-        return amplitude_ * std::pow(w, k) * std::sin(w * t + phase_ + k * std::numbers::pi / 2);
-    }
-    case Shape::GaussianPulse: {
-        const Real z = (t - center_) / width_, g = amplitude_ * std::exp(-z * z);
-        if (k == 1) return -2 * z / width_ * g;
-        if (k == 2) return (4 * z * z - 2) / (width_ * width_) * g;
-        throw Error("current: time derivatives of order " + std::to_string(k) + " are not available");
-    }
-    case Shape::Constant: break;
-    }
-    return 0;
-}
+Real CurrentForcing::time_derivative(Real t, int k) const { return src_.time_derivative(t, k); }
 
 void CurrentForcing::derivative(Real t, int k, State& out) const { out[iD_].axpy(-time_derivative(t, k), *pattern_); }
 

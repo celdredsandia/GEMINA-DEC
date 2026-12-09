@@ -1,0 +1,34 @@
+# A conducting unit cube driven at the frequency of its (1, 1, 0) mode by a current of the
+# mode's shape, J = sin(w0 t) sin(pi x) sin(pi y) z: the mode grows linearly in time
+# (exact solution of the forced oscillator). Driving at the continuum w0 while the grid's mode
+# rings at w_h beats with period 2 pi / |w0 - w_h|.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+  forcings:
+    - &drive
+      type: current
+      amplitude: 1.0
+      direction: [0, 0, 1]
+      profile: {shape: sine, wavenumbers: [0.5, 0.5, 0]}
+      time: {shape: sine, frequency: 0.7071067811865476}   # w0 / (2 pi) = sqrt(2) / 2
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 0], polarization: [0, 0, 1], amplitude: 0.0, current: *drive}
+
+timestepping:
+  method: yee
+  cfl: 0.5
+  final_time: 5.0
+
+output:
+  directory: runs/maxwell-driven-cavity-resonance
+  stats_every: 20

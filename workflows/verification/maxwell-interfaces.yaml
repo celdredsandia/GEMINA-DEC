@@ -1,0 +1,17 @@
+# Pulses through discontinuous and strongly varying media (quasi-1D, N x 4 x 4 cells, Störmer–Verlet at
+# cfl 0.5): the Fresnel slab (eps = 4) and its high-contrast version (eps = 100), and the impedance-matched
+# slab (eps = mu = 4) and graded medium (eps = mu from 1 to 100), which do not reflect in the continuum.
+template: ../../configs/maxwell/fresnel-slab.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  fresnel-slab: {}
+  high-contrast-slab: {template: ../../configs/maxwell/high-contrast-slab.yaml}
+  matched-slab: {template: ../../configs/maxwell/matched-slab.yaml}
+  matched-graded: {template: ../../configs/maxwell/matched-graded.yaml, timestepping.final_time: 2.0}
+tied_parameter_sets:
+  - {mesh.cells: [256, 4, 4]}
+  - {mesh.cells: [512, 4, 4]}
+  - {mesh.cells: [1024, 4, 4]}
+fixed:
+  output.stats_every: 100000
+  output.exact_fields: true

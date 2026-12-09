@@ -1,0 +1,28 @@
+# A pulse in an impedance-matched medium eps = mu = n(x) with n between 1 and 100 (smooth): no
+# reflection, the pulse squeezes by 1/n and keeps its shape in travel time (exact solution).
+mesh:
+  dim: 3
+  cells: [512, 4, 4]
+  lengths: [1.0, 0.0078125, 0.0078125]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian:
+    type: maxwell
+    epsilon: &n {shape: sine, wavenumbers: [1, 0, 0], amplitude: 49.5, background: 50.5}
+    mu: *n
+
+initial-conditions:
+  name: matched-pulse
+  params: {index: *n, center: 0.75, width: 2.0, polarization: [0, 0, 1], direction: 1}
+
+timestepping:
+  method: stormer-verlet
+  cfl: 0.5
+  final_time: 10.0          # the travel-time period is 50.5
+
+output:
+  directory: runs/maxwell-matched-graded
+  stats_every: 200

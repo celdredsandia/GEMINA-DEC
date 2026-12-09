@@ -38,7 +38,9 @@ namespace gemina {
  *
  * Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr` when
  * moist) and the velocity vector field `u`; the Hamiltonian discretizes
- * m = h u as cell integrals.
+ * m = h u as cell integrals. With an exact solution (has_exact_solution())
+ * it also discretizes the scalars at t > 0 from InitialCondition::scalar_at(),
+ * so steady and linear exact states give `error_*` statistics for every field.
  *
  * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`.
  */
@@ -74,6 +76,7 @@ private:
     bool moist_ = false;
     Config topography_;
     std::size_t im_ = 0, ih_ = 0, iS_ = 0;
+    std::vector<std::string> names_; // variable names, for exact scalar fields
     std::unique_ptr<declib::Form> b_, inv_vol_;
     Vec sign_m_ = nullptr, sign_h_ = nullptr; // pairing signs of m and of h (= S)
 };

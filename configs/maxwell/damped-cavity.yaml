@@ -1,0 +1,34 @@
+# The (1, 1, 0) cavity mode in a conducting box filled with a lossy medium (Ohmic conduction and
+# magnetization and polarization relaxation): exact decaying mode, discretely exact with
+# `discrete_wavenumber`, so error_D and error_B are the time integrator's error alone.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, coefficients: hat, conductivity: 0.5, magnetization_relaxation: 0.01,
+       polarization_relaxation: 0.01}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 0], polarization: [0, 0, 1], conductivity: 0.5, magnetization_relaxation: 0.01,
+           polarization_relaxation: 0.01, discrete_wavenumber: true}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-13}
+  dt: 0.02
+  final_time: 2.0
+
+output:
+  directory: runs/maxwell-damped-cavity
+  stats_every: 10

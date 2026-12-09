@@ -1,0 +1,35 @@
+# A temperature wave in a conductor with thermoelectric coupling, no fields at the start: the
+# thermoelectric current builds the Seebeck field -(C_qj / C_jj) dT/dx within eps / C_jj, then
+# T decays with the reduced conductivity C_qq - C_qj^2 / C_jj. The linearized solution of the
+# references (workflows) is exact to O(theta^2) with theta = 1e-3.
+mesh:
+  dim: 3
+  cells: [32, 4, 4]
+  lengths: [1.0, 0.125, 0.125]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, coefficients: hat, conductivity: 1.0, heat_conduction: 0.01, thermoelectric: 0.05}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: electrostatic
+  params:
+    amplitude: 0.0
+    temperature: {shape: sine, wavenumbers: [1, 0, 0], amplitude: 1.0e-3, background: 1.0}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-13}
+  dt: 0.05
+  final_time: 5.0
+
+output:
+  directory: runs/maxwell-thermoelectric-relaxation
+  stats_every: 10

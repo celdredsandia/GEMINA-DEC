@@ -56,4 +56,5 @@ api/python
 
 developer/architecture
 developer/testing
+developer/test-problems-plan
 ```

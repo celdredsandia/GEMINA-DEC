@@ -1,0 +1,14 @@
+# Fields driven by a current sheet (quasi-1D, N x 4 x 4 cells): radiation in vacuum (Yee, cfl 0.5) and the
+# skin effect of an oscillating sheet in a conductor (energy-conserving method, forcings at the stages).
+template: ../../configs/maxwell/current-sheet.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  current-sheet: {}
+  skin-effect: {template: ../../configs/maxwell/skin-effect.yaml}
+tied_parameter_sets:
+  - {mesh.cells: [64, 4, 4]}
+  - {mesh.cells: [128, 4, 4]}
+  - {mesh.cells: [256, 4, 4]}
+fixed:
+  output.stats_every: 100000
+  output.exact_fields: true

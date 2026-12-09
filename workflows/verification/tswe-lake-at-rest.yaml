@@ -1,0 +1,20 @@
+# The three thermal-moist lakes at rest over a Gaussian mountain (6 hours, saturated vapour from the cell
+# means); dt scales with the cells.
+template: ../../configs/shallow-water/thermal-lake-at-rest-a.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  a: {}
+  b: {template: ../../configs/shallow-water/thermal-lake-at-rest-b.yaml}
+  c: {template: ../../configs/shallow-water/thermal-lake-at-rest-c.yaml}
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+refinement_scaling:
+  refinement_keys: [mesh.cells]
+  reference_overrides: {mesh.cells: [16, 16], timestepping.dt: 1600.0}
+fixed:
+  timestepping.final_time: 21600.0
+  model.forcings.0.tau: 1600.0
+  output.stats_every: 100000
+  output.exact_fields: true

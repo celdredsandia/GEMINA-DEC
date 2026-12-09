@@ -202,6 +202,7 @@ void MetriplecticSystem::discretize_state(const InitialCondition& ic, State& x) 
 void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
 {
     discretize_state(ic, x);
+    for (const auto& f : forcings_) f->adjust_initial_state(x);
     // Inflow faces: the initial condition one cell beyond each face.
     if (ctx_->has_inflow())
         for (int a = 0; a < ctx_->dim(); ++a)

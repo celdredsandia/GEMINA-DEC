@@ -104,18 +104,76 @@ model:
   kicked, $D$ drifts), so all the staggered and energy-conserving methods
   apply.
 
-Initial conditions (exact solutions in a uniform medium, so the statistics
-include `error_D` and `error_B`; in an inhomogeneous medium they only start
-the run):
+Initial conditions. Most are exact solutions in a uniform medium, so the
+statistics include `error_D` and `error_B`; in an inhomogeneous medium they
+only start the run. `matched-pulse`, `layered-pulse` and `layered-cavity`
+are exact in their varying medium.
 
 - `plane-wave` (periodic box): `wavenumbers` (integers, default `[1, 0, 0]`),
   `polarization` (projected perpendicular to $k$), `amplitude` (1), `phase`
-  (0), `epsilon` (1), `mu` (1).
+  (0), `epsilon` (1), `mu` (1), the damping keys (see the next section) and
+  `discrete_wavenumber` (below).
 - `cavity-mode` (walls on every axis): `modes` (default `[1, 1, 0]`, at least
   two nonzero), `polarization` (projected perpendicular to $k$), `amplitude`,
-  `epsilon`, `mu`.
+  `epsilon`, `mu`, the damping keys, `temperature`, `discrete_wavenumber`
+  and `current`: the block of a `current` forcing whose profile times
+  direction has the mode's shape (checked at $24^3$ points; for the
+  $(1, 1, 0)$ mode `profile: {shape: sine, wavenumbers: [0.5, 0.5, 0]}`,
+  `direction: [0, 0, 1]`). The mode amplitude $(e, \eta)$ then follows the
+  modal equations $\varepsilon e' = k^2\eta - a e - c\,g(t)$,
+  $\mu\eta' = -e - b\eta$ ($a = \hat C_{jj} + \hat C_{HH}k^2$,
+  $b = \hat C_{EE}k^2$), solved exactly: a closed-form matrix exponential and
+  Duhamel's integral by 8-point Gauss–Legendre quadrature.
+- `electrostatic`: the field of the charge
+  $\rho_0\prod_a \sin(k_a x_a)$ ($k_a = 2\pi n_a/L_a$ periodic,
+  $\pi n_a/L_a$ between walls), $E = -\nabla\varphi$, $\mathsf H = 0$, decaying
+  as $e^{-\sigma t/\varepsilon}$ in a conductor: `wavenumbers` (`[1, 1, 1]`),
+  `amplitude` $\rho_0$ (1; 0 starts a field-free run without an exact
+  solution), `epsilon`, `conductivity`, `temperature` and `discretization`:
+  `potential` (default) sets $\mathsf E = -d\varphi$ on the primal edges and
+  $D = \star_\varepsilon \mathsf E$, so $d\mathsf E = 0$ exactly and the state is
+  static to round-off (every edge decays exactly with Ohmic conduction);
+  `flux` takes the face flux of $\varepsilon E$, which is not curl-free on the
+  grid (an $O(\Delta x^2)$ $B$ appears and oscillates).
+- `current-driven` (periodic box): the fields a current
+  $J = g(t)P(x_a)\,d$ drives from rest, $d$ normal to the axis `axis`. $P$ is
+  expanded in `modes` (512) Fourier terms, each solved with the modal
+  equations; the constant term is the uniform current of a conductor. Keys:
+  `current` (the forcing's block, through a YAML alias), `axis`, `epsilon`,
+  `mu`, the damping keys, `modes`, `temperature`, `discrete_wavenumber`.
+- `matched-pulse`: a Gaussian pulse in an impedance-matched medium
+  $\varepsilon = \mu = n(x_a)$, which does not reflect: in the travel time
+  $\tau = \int n\,dx$ it is the vacuum pulse. Keys: `index` (a number or a
+  profile, the Hamiltonian's again), `axis`, `polarization`, `center`, `width`
+  (in travel time), `amplitude`, `direction` (±1).
+- `layered-pulse`: a Gaussian pulse in a periodic two-layer dielectric (a
+  `step` profile given again as `epsilon`), with every reflection and
+  transmission summed exactly by the method of images (Fresnel coefficients
+  $(Z_2 - Z_1)/(Z_2 + Z_1)$ and $2Z_2/(Z_2 + Z_1)$ for $E$). Keys: `epsilon`,
+  `mu`, `axis`, `polarization`, `center`, `width`, `amplitude`, `direction`;
+  the pulse must start 7 widths from the interfaces.
+- `layered-cavity`: a conducting box half filled with a dielectric (a `step`
+  profile touching one $x$ wall), $E_z = X(x)\sin(k_y y)\cos\omega t$ with
+  $X'' + (\varepsilon\omega^2 - k_y^2)X = 0$ in each layer, $X$ and $X'$
+  continuous. `root` (1) picks the frequency in increasing order (root 1 is
+  the fundamental, evanescent in the low-$\varepsilon$ layer when the contrast
+  is large), `mode_y` (1), `amplitude`.
 
-The initial fields are the face fluxes of $\varepsilon E$ and $\mu H$.
+With `discrete_wavenumber: true` (polarization along a coordinate axis) a
+single mode's $k^2$ becomes the Yee grid's
+$K_h^2 = \sum_a (2/\Delta x_a)^2 \sin^2(k_a\Delta x_a/2)$ and $\mathsf H$ is
+scaled by $\prod_{a\ne c}\mathrm{sinc}(k_a\Delta x_a/2)$: the fields are then
+the exact solution of the semi-discrete equations and only the time error
+remains.
+
+The initial fields are the face fluxes of $\varepsilon E$ and $\mu H$ in a
+uniform medium. Where `epsilon` (or `mu`) is a profile, $D$ is
+$\star_\varepsilon$ applied to the edge integrals of $E$ (and
+$B = \star_\mu \mathsf H_h$), so that $\star_\varepsilon^{-1} D$ returns those
+integrals: the flux of $\varepsilon E$ over a dual face that straddles a jump
+samples $\varepsilon$ at the jump and converged at order 1/2 on the layered
+cavity; this converges at order 2 (`error_D` 1.9e-3, 4.8e-4, 1.2e-4 on
+$n^2\times4$ cells, $n$ = 16, 32, 64).
 Statistics: `electric_energy`, `magnetic_energy`, `max_divB` (largest
 $|dB|$), `charge_drift` (largest change of $dD$).
 
@@ -132,6 +190,25 @@ Both converge at second order. Examples: `configs/maxwell/plane-wave.yaml`
 (Störmer–Verlet), `cavity.yaml` (`leapfrog-me4`) and
 `dielectric-cavity.yaml` (fourth-order energy-conserving in an inhomogeneous
 medium).
+
+The test problems X1 to X19 (see the
+[plan](../developer/test-problems-plan.md) for setups and references) have
+one config each in `configs/maxwell/`. Measured errors of the inviscid ones
+at the configs' resolutions:
+
+| Config | Problem | Measured |
+|---|---|---|
+| `electrostatic-equilibrium.yaml` | static charge, potential IC | `error_D` 4e-16 at $t = 2$ (`flux`: 7e-2) |
+| `yee-dispersion.yaml` | plane wave, discrete wavenumber | 5.6e-3 and 1.4e-3 at CFL 0.1 and 0.05 (the time error); 0.62 against the continuum wave (8 cells per wavelength) |
+| `fresnel-slab.yaml` | pulse through an $\varepsilon = 4$ slab | 0.285, 0.080, 0.020 at 256, 512, 1024 cells |
+| `high-contrast-slab.yaml` | the same with $\varepsilon = 100$ | 1.2e-2 at 2048 cells, $t = 3$ |
+| `matched-graded.yaml` | $\varepsilon = \mu$ from 1 to 100 | 2.2e-3 at $t = 10$ |
+| `matched-slab.yaml` | matched slab, $n = 4$ | 2.0e-2 at $t = 1.4$ (512 cells) |
+| `layered-cavity.yaml` | half-filled cavity, $\varepsilon = 4$ | second order (above) |
+| `high-contrast-inclusion.yaml` | dielectric cube, $\varepsilon = 100$ | energy to the solver tolerance, $dB$ 2e-17 |
+| `current-sheet.yaml` | radiating current sheet | 2.6e-2 and 6.4e-3 at 256 and 512 cells |
+| `driven-cavity-resonance.yaml` | cavity driven at resonance (Yee) | 3.7e-2 at $t = 5$, $16^3$: the phase error $(\omega - \omega_h)t$ |
+| `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | no exact solution; `charge_balance` 1e-19 |
 
 ## Dissipative electrodynamics
 
@@ -221,8 +298,16 @@ model:
       amplitude: 20.0
       direction: [0, 0, 1]
       profile: {shape: gaussian, amplitude: 1.0, background: 0.0, width: 0.15}
-      time: {shape: sine, frequency: 3.0, phase: 0.4}   # constant | sine | gaussian-pulse (center, width)
+      time: {shape: sine, frequency: 3.0, phase: 0.4}   # constant | sine | gaussian-pulse | ricker
 ```
+
+The time shapes: `constant` ($g = 1$); `sine`,
+$g = \sin(2\pi f t + \phi)$ (`frequency`, `phase`), times the smooth turn-on
+$1 - e^{-(t/\tau)^2}$ with `ramp` $\tau > 0$; `gaussian-pulse`,
+$g = e^{-z^2}$; and `ricker`, $g = -2z e^{-z^2}$, the time derivative of a
+Gaussian, whose integral vanishes, so a non-solenoidal current leaves no
+charge behind ($z = (t - \text{center})/\text{width}$). Each provides
+$g'$ and $g''$ for the fourth-order staggered methods.
 
 $J(x, t) = \text{amplitude}\; g(t)\, \text{profile}(x)\, \text{direction}$ is
 discretized as fluxes through the dual faces, like $D$, and is zero on the
@@ -265,6 +350,23 @@ $n \times n \times 4$ cells (RK4, $dt = 5\cdot 10^{-4}$, $t = 0.2$):
 
 Second order, as for Maxwell without dissipation. The example itself runs
 the energy-conserving method, whose `energy_change` stays at round-off.
+
+The damping keys (`conductivity`, `magnetization_relaxation`,
+`polarization_relaxation`) of `plane-wave`, `cavity-mode`, `electrostatic`
+and `current-driven` must match the bracket's. Measured errors of the
+dissipative test problems (energy-conserving method, configs in
+`configs/maxwell/`):
+
+| Config | Problem | Measured |
+|---|---|---|
+| `charge-relaxation.yaml` | charge decaying in a conductor (potential IC) | `error_D` 6.9e-7 at $t = 0.5$: time error only |
+| `overdamped-plane-wave.yaml` | magnetic diffusion (slow real root) | 3.7e-3 (D), 1.0e-2 (B) at $t = 1$ |
+| `thermoelectric-relaxation.yaml` | Seebeck relaxation from a temperature wave | budgets (no exact solution in C++) |
+| `damped-cavity.yaml` | damped cavity mode, discrete wavenumber | 7.5e-9 (D), 1.4e-6 (B) at $t = 2$ |
+| `heat-conduction-box.yaml` | heat conduction between adiabatic walls | $T$ reaches the mean of its initial profile (1.044) |
+| `uniform-current-conductor.yaml` | uniform current charging a conductor | 1.0e-8; `energy_balance` 5e-15 |
+| `skin-effect.yaml` | oscillating current sheet in a conductor | 3.7e-2 and 9.0e-3 at 256 and 512 cells |
+| `driven-damped-cavity.yaml` | cavity driven with Ohmic loss, discrete wavenumber | 6e-6 at $t = 10$ |
 
 ## Thermal shallow water (Lie–Poisson)
 
@@ -414,12 +516,95 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   $u = (0, \sin(2\pi x/L_x))$, $S = g h$: `f` (5), `g` (5).
 - `shallow-water-gaussian` (1D or 2D): a fluid at rest with a Gaussian bump
   in depth and buoyancy: `g`, `H0`, `dh`, `sigma`, `c`, `a`.
+- `zonal-flow` (2D): a jet $u(\zeta)$ in exact thermal geostrophic balance,
+  the planar analogue of Williamson's cases 2 and 5 and of the Galewsky jet.
+  $\zeta = y - y_0$ (or, with `diagonal: true` on a square doubly periodic
+  box, $\zeta = (x - x_0 + y - y_0)/\sqrt2$ and the flow along
+  $(1, -1)/\sqrt2$). With $f = f_0 + \beta(y - y_{ref})$ and
+  $\Phi = \int_0^\zeta f u$, the free surface
+  $\eta = H_0 - (\Phi - \bar\Phi)/g$ and the buoyancy
+  $s = g(1 + \delta H_0^2/\eta^2)$ give $(\eta^2 s)' = -2\eta\Phi'$, a steady
+  state for any $\delta$; $h = \eta - b$. `profile`: `uniform` ($U_0$),
+  `sine` ($U_0\sin(2\pi\zeta/P)$, $P$ the cross-stream period), `galewsky`
+  ($U_0\exp[(4 + 1/(e(e - 1)))/D^2]$ for $0 < e < 1$,
+  $e = (\zeta - \text{lower})/(\text{upper} - \text{lower})$,
+  $D = (\text{upper} - \text{lower})/\text{radius}$) or `double-galewsky`
+  (the jet minus its mirror image, so that $\Phi$ is periodic on an
+  f-plane). Keys: `profile`, `U0` (20, or 80 for the jets), `f0`
+  (1.0313e-4), `beta` (0; needs walls in $y$), `y_ref` (the middle in $y$),
+  `g` (9.80616), `H0` (the mean free surface, $3\times10^4/g$), `delta` (0),
+  `diagonal`, `radius` (6.37122e6), `lower` ($\pi a/7$), `upper`
+  ($5\pi a/14$), `topography` (the Hamiltonian's, through a YAML alias),
+  `perturbation` (`amplitude` 120, `center`, `widths` along and across the
+  flow, default $[a\cos45°/3, a/15]$: Galewsky's bump, added to $h$ with $s$
+  and the relative humidity kept) and `moisture`. Without topography and
+  perturbation it is an exact steady state. The bracket's `coriolis` must be
+  $f$ (the beta plane through a `linear` profile).
+- `lake-at-rest` (1D or 2D): three thermal states at rest, exact for all
+  time: `variant: a` ($s = s_0$, $h + b = h_0$), `b` (no topography,
+  $h = h_0(1 + A\sin(k\cdot x))$, $h^2 s = h_0^2 s_0$) and `c` ($h = h_0$,
+  $s = s_0 e^{-2b/h_0}$). Each satisfies $s\nabla(h + b) + \tfrac h2\nabla s = 0$.
+  Keys: `variant`, `h0` (750), `s0` (9.80616), `topography`, `amplitude`
+  (0.1) and `wavenumbers` (`[1, 0]`) for variant b, `moisture`.
+- `geostrophic-adjustment` (2D, doubly periodic): a Gaussian height anomaly
+  $\epsilon H_0 e^{-r^2/R^2}$ (summed over periodic images) released from
+  rest. With uniform buoyancy and no moisture the initial condition carries
+  the exact solution of the equations linearized about rest (to
+  $O(\epsilon^2)$): per Fourier mode, with $\omega^2 = f^2 + s_0 H_0 K^2$,
+  $\hat h(t) = \hat h(0)[1 - s_0 H_0 K^2(1 - \cos\omega t)/\omega^2]$, the
+  divergence $s_0K^2\hat h(0)\sin(\omega t)/\omega$ and the vorticity
+  $-f s_0 K^2 \hat h(0)(1 - \cos\omega t)/\omega^2$. Keys: `f` (1e-4), `s0`,
+  `H0` (750), `epsilon` (0.01), `radius` (the deformation radius
+  $\sqrt{s_0H_0}/f$, at most an eighth of the box), `center`,
+  `buoyancy_amplitude` (0; a thermal anomaly, no exact solution) and
+  `moisture`.
 
-Each also takes `tracers`, a map from extra field names to scalar profiles.
+`zonal-flow`, `lake-at-rest` and `geostrophic-adjustment` take a `moisture`
+block: $Q_v = h(1 - \xi)\,q_{sat}(h + b, s)$, $Q_c = Q_r = 0$, with `xi` (0)
+and $q_0$, $H_0$, $g$ either as keys or from `physics`, the forcing's block
+through a YAML alias (`moisture: {xi: 0.0, physics: *moist}`), so the
+initial condition and the physics use the same saturation. Without the block
+the water densities are zero. Each initial condition also takes `tracers`,
+a map from extra field names to scalar profiles.
+
+When an initial condition has an exact solution (the steady states and the
+linear adjustment), the Hamiltonian discretizes every scalar from it at
+later times too, and the statistics include `error_m`, `error_h`, `error_S`
+and the water densities' errors.
+
+`three-way-physics` takes `initial_relative_humidity` $r$: it then sets the
+initial vapour from the discrete cell means,
+$Q_{v,i} = r\,h_i\,q_{sat}(h_i/|V_i| + b_i, S_i/h_i)$, in place of the cell
+integral of the initial condition's $h q_v$. With $r = 1$ no cell starts
+supersaturated by truncation error, so nothing condenses in the first step
+(the cell integral leaves about half the cells supersaturated by
+$O(\Delta x^2)$).
 
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
-`mass_<a>` for every advected density, and `total_water` with the moist
-physics.
+`mass_<a>` for every advected density, and with the moist physics
+`total_water`, `equivalent_buoyancy` $= \sum(S - \beta_2 Q_v)$ (the physics
+changes $S$ by $\beta_2$ times its change of $Q_v$ in every cell and the
+brackets conserve both totals, so it is conserved to round-off),
+`total_cloud` and `total_rain`.
+
+The test problems M1 to M5 (see the
+[plan](../developer/test-problems-plan.md)) have configs in
+`configs/shallow-water/`. Measured (WENO3, split RK4 sub-cycles and Euler
+physics):
+
+| Config | Problem | Measured |
+|---|---|---|
+| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.83e-4 ($128^2$), order 2.0 |
+| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | 4.31e-2 ($64\times32$), 2.23e-2 ($128\times64$), order 1.0 |
+| `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
+| `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water`, `equivalent_buoyancy` to 1e-14 |
+| `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
+| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 2.0e-5, 3.0e-4 |
+| `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
+| `geostrophic-adjustment-moist.yaml` | M5, nonlinear moist bump | budgets |
+
+The walls of the channel cost one order (M1b); none of the lakes at rest
+balances exactly with WENO3 transport.
 
 The bracket is skew but not partitioned, so the staggered methods do not
 apply. With the energy-conserving integrator, energy is conserved to the

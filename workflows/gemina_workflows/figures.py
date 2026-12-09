@@ -17,8 +17,14 @@ Types:
     the smooth solutions of :func:`gemina_workflows.euler.exact_solution`). ``figure_by: variant``
     draws one figure per variant; rows are the remaining groups.
 ``maps`` (2D)
-    ``fields`` of the final output of each selected run as images; with an exact solution, the
-    exact field and the error of the first field follow.
+    ``fields`` of the final output of each selected run as images; with an exact solution (a
+    compressible-Euler one, or the run's ``exact.h5``), the exact field and the error of the first
+    field follow.
+``lines`` (quasi-1D 3D)
+    For each of ``forms`` (default D, B), the component with the largest values along x on the
+    line through the middle of the other axes, as a density (the cochain value divided by its
+    edge length or face area), every selected resolution as a line, with the exact solution of
+    the finest run in black when it wrote ``exact.h5``.
 ``slices`` (3D)
     For each of ``forms`` (default D, B), the component with the largest values on the
     mid-plane of the last axis, with the exact solution and the difference when the run wrote
@@ -44,7 +50,7 @@ from typing import Any, Callable
 
 from .common import deep_get, load_yaml
 
-TYPES = ("profiles", "maps", "slices", "history")
+TYPES = ("profiles", "maps", "lines", "slices", "history")
 
 #: Density, velocity components, temperature, pressure, specific internal energy and specific
 #: entropy, the fields of a compressible-Euler run.
@@ -217,6 +223,11 @@ def _exact_map(run_dir: Path, name: str):
     from . import euler
 
     if not _is_euler(load_yaml(Path(run_dir) / "run.yaml")):
+        if (Path(run_dir) / "exact.h5").is_file():
+            try:
+                return cell_field(run_dir, name, "exact.h5")[0]
+            except (FigureError, KeyError, OSError):
+                return None
         return None
     run = euler.read_run(run_dir)
     ex = euler.exact_solution(run)
@@ -232,7 +243,8 @@ def draw(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
     if kind not in TYPES:
         raise FigureError(f"study {ctx.study}: solution type must be one of {TYPES}, not {kind!r}")
     chosen = select(runs, spec.get("select"), ctx)
-    return {"profiles": _profiles, "maps": _maps, "slices": _slices, "history": _history}[kind](spec, chosen, ctx)
+    return {"profiles": _profiles, "maps": _maps, "lines": _lines, "slices": _slices,
+            "history": _history}[kind](spec, chosen, ctx)
 
 
 def _failed_note(runs: list[dict], keys: list[str], ctx: Context) -> str:
@@ -429,6 +441,85 @@ def _slices(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]
     cap = (f"Final {', '.join(forms)} (t = {time:g}) on the mid-plane of the last axis: for each form the "
            "component with the largest values, as stored cochain values (edge or face integrals)" +
            ("; then the exact solution and the difference." if with_exact else ".") + _failed_note(runs, keys, ctx))
+    return [(png, cap)]
+
+
+def _line(run_dir: Path, form: str, filename: str, name: str | None = None):
+    """(x, density, component name, time) of a form's component along x through the middle of y and z."""
+    import h5py
+
+    np = _np()
+    with h5py.File(Path(run_dir) / filename, "r") as f:
+        cells, lengths, origin = _mesh(f)
+        g = f[f"forms/{form}"]
+        comps = {k: np.asarray(g[k][-1], dtype=float) for k in g if k != "time"}
+        t = float(np.asarray(g["time"][()]).reshape(-1)[-1])
+    if name is None:
+        name = max(comps, key=lambda k: float(np.abs(comps[k]).max()))
+    a = comps[name]  # stored last axis first: (z, y, x)
+    line = a[a.shape[0] // 2, a.shape[1] // 2, :]
+    h = [L / n for L, n in zip(lengths, cells)]
+    span = name.split("_", 1)[1] if "_" in name else ""
+    axes = "xyz"
+    if name.startswith("edge_"):  # a dual face of the primal edge along `span`: area = volume / h_span
+        measure = math.prod(h) / h[axes.index(span)]
+    else:  # a primal face spanned by the two axes in `span`
+        measure = math.prod(h[axes.index(c)] for c in span)
+    # Elements that extend along x sit at the cell centres in x, the others on the vertex planes.
+    x = origin[0] + (np.arange(line.shape[0]) + (0.5 if "x" in span else 0.0)) * h[0]
+    return x, line / measure, name, t
+
+
+def _lines(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    plt = _mpl()
+    forms = list(spec.get("forms") or ["D", "B"])
+    keys = ctx.group_keys(runs, ctx.resolution)
+    rows: dict[str, list[dict]] = {}
+    for r in runs:
+        rows.setdefault(ctx.label(r, keys), []).append(r)
+    rows = {k: v for k, v in rows.items() if any(r["ok"] for r in v)}
+    if not rows:
+        return []
+    fig, axes = plt.subplots(len(rows), len(forms), figsize=(3.6 * len(forms) + 1.6, 2.3 * len(rows)), dpi=110,
+                             squeeze=False)
+    cmap = plt.get_cmap("viridis")
+    time = None
+    any_exact = False
+    for i, (row_label, rr) in enumerate(rows.items()):
+        if ctx.resolution:
+            rr.sort(key=lambda r: ctx.res_value(r, ctx.resolution))
+        done = [r for r in rr if r["ok"]]
+        finest = done[-1]
+        for j, form in enumerate(forms):
+            ax = axes[i][j]
+            has_exact = (Path(finest["dir"]) / "exact.h5").is_file()
+            name = _line(finest["dir"], form, "exact.h5" if has_exact else "fields.h5")[2]
+            for k, r in enumerate(done):
+                x, v, _, time = _line(r["dir"], form, "fields.h5", name)
+                lab = _res_text(ctx, r) if ctx.resolution else ctx.label(r, keys)
+                ax.plot(x, v, color=cmap(0.9 * k / max(1, len(done) - 1)), lw=1.0, label=lab)
+            if has_exact:
+                any_exact = True
+                x, v, _, _ = _line(finest["dir"], form, "exact.h5", name)
+                ax.plot(x, v, color="k", lw=0.7, ls="--", label="exact")
+            ax.set_title(f"{form} {name}" if i == 0 else "", fontsize=8)
+            ax.tick_params(labelsize=7)
+            ax.grid(True, lw=0.3, alpha=0.5)
+            ax.spines[["top", "right"]].set_visible(False)
+            if i == len(rows) - 1:
+                ax.set_xlabel("x", fontsize=8)
+        if row_label and row_label != "all":
+            axes[i][0].set_ylabel(row_label, fontsize=7)
+        axes[i][-1].legend(fontsize=6, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
+    fig.tight_layout()
+    png = ctx.png()
+    fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+    plt.close(fig)
+    cap = (f"Final {', '.join(forms)} (t = {time:g}) along x through the middle of the box: the component with "
+           "the largest values, as a density (cochain value over its edge length or face area)" +
+           (", every resolution" if ctx.resolution else "") +
+           ("; dashed black: the exact solution of the finest run." if any_exact else ".") +
+           _failed_note(runs, keys, ctx))
     return [(png, cap)]
 
 
