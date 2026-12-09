@@ -2,7 +2,8 @@
 
 Noh's spherical implosion (gamma 5/3, t = 0.6, p0 = 1e-2) in the octant [0, 1]^3, with moving
 exact inflow on the three outer faces (shock at r = t / 3, density 64 behind it). The maps show
-the cell layer on the symmetry plane z = 0.
+the cell layer on the symmetry plane z = 0. At 32^3 the shocked density reaches about 45 of
+64 and the L1 density error is 0.25 (0.30 at 16^3).
 
 ## Solver options
 

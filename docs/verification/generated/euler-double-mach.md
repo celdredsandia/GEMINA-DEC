@@ -1,7 +1,8 @@
 # Lie–Poisson compressible Euler: double Mach reflection (segmented and moving boundaries)
 
 Woodward and Colella's Mach 10 shock at 60 degrees hitting a wall that starts at x = 1/6, on
-[0, 4] x [0, 1] to t = 0.2 (240 x 60 cells at level `ci`, 480 x 120 at `full`). The bottom face is
+[0, 4] x [0, 1] to t = 0.2 (240 x 60 cells at level `ci`, 480 x 120 at `full`; cfl 0.15, since at
+0.3 the 240 x 60 run fails in its second step). The bottom face is
 two segments, post-shock inflow left of x = 1/6 and a slip wall after it; the top face is a
 `moving` inflow whose exterior state is the incident shock at each stage time (the
 `oblique-shock` initial condition, defined at every time). There is no exact solution: compare the
@@ -56,14 +57,20 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.entropy.variable` | `s` (default) |
 | `initial-conditions.name` | `oblique-shock` |
 | `timestepping.method` | `ssprk3` |
-| `timestepping.cfl` | `0.3` |
+| `timestepping.cfl` | `0.15` |
 | `timestepping.final_time` | `0.2` |
+
+## Solutions
+
+![double Mach reflection (segmented and moving boundaries)](euler-double-mach-solution-1.png)
+
+Final rho, p, s (t = 0.2).
 
 ## Results
 
 | Run | `min_rho` | `min_T` | `max_mach` | `boundary_mass_rate_rho` |
 |---|---|---|---|---|
-| type=entropy-viscosity | failed | failed | failed | failed |
-| type=wavespeed | failed | failed | failed | failed |
+| type=entropy-viscosity | 1.400e+00 | 7.143e-01 | 3.291e+00 | 1.515e+02 |
+| type=wavespeed | 1.400e+00 | 7.143e-01 | 2.281e+00 | 1.516e+02 |
 
 Data: [euler-double-mach.csv](euler-double-mach.csv); sweep spec `workflows/verification/euler-double-mach.yaml`.

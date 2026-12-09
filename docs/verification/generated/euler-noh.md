@@ -5,6 +5,10 @@ faces through the centre, and on the outer faces a `moving` inflow whose exterio
 exact solution at each stage time. With the usual p0 = 1e-6 the temperature goes negative in the
 first step (as in 1D), so the runs use p0 = 1e-2 and the exact solution is that of p0 -> 0
 (shock at r = t / 3, density 16 behind it). Values are L1 errors against it at cell centres.
+The shock is in the right place and the outer flow follows the exact inflow. The density error
+falls slowly (from 32^2 to 128^2: 0.23 to 0.14 with `entropy-viscosity`, 0.38 to 0.22 with
+`wavespeed`): behind the shock the density stays about 10% below 16 near the walls (wall
+heating), and `entropy-viscosity` leaves a checkerboard in the shocked gas.
 
 ## Solver options
 

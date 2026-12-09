@@ -3,10 +3,12 @@
 Ha et al.'s Mach 80 jet (gamma 5/3, rho 5 and u = 30 into gas of density 0.5 at rest, equal
 pressures 0.4127, [0, 2] x [-0.5, 0.5], t = 0.07) and a slower Mach 27 jet (u = 10, t = 0.15),
 entering through the inflow segment |y| < 0.05 of the left face, whose state is its own
-`uniform` initial condition; the rest of the boundary is transmissive. 160 x 80 cells at level
-`ci`, 320 x 160 at `full`, cfl 0.1 (the time step includes the jet's speed; at cfl 0.3 the Mach
-80 jet fails in its first step). Zhang and Shu's Mach 2000 jet (`configs/compressible-euler/mach-2000-jet.yaml`)
-fails in its first step at any cfl tried (down to 0.05) and is left out (see TODO.md).
+`uniform` initial condition; the rest of the boundary is transmissive. cfl 0.1 (the time step
+counts the jet's speed; at cfl 0.3 the Mach 80 jet fails in its first step). The Mach 80 jet
+completes on 80 x 40 cells but fails on 160 x 80 when a cell's temperature goes negative near
+t = 0.02 (t = 0.038 at cfl 0.05); the Mach 27 jet completes on 160 x 80. Zhang and Shu's Mach
+2000 jet (`configs/compressible-euler/mach-2000-jet.yaml`) fails in its first step at every cfl
+tried (0.05 to 0.3) and is left out (see TODO.md).
 
 ## Solver options
 
@@ -15,7 +17,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | Option | Value |
 |---|---|
 | `mesh.dim` | `2` |
-| `mesh.cells` | `[160, 80]` |
+| `mesh.cells` | swept: `[80, 40]`, `[160, 80]` |
 | `mesh.lengths` | `[2, 1]` |
 | `mesh.origin` | `[0, -0.5]` |
 | `mesh.periodic` | `false` |
@@ -65,13 +67,14 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 ![astrophysical jets (inflow on part of a face)](euler-jets-solution-1.png)
 
-Final rho, p, T (t = 0.15). Failed runs (not shown): mach-80.
+Final rho, p, T (t = 0.15). Failed runs (not shown): mach-80-fine.
 
 ## Results
 
 | Run | `min_rho` | `min_T` | `max_mach` | `boundary_mass_rate_rho` |
 |---|---|---|---|---|
-| mach-80 | failed | failed | failed | failed |
+| mach-80 | 6.269e-03 | 1.955e-01 | 5.249e+01 | 1.666e+01 |
+| mach-80-fine | failed | failed | failed | failed |
 | mach-27 | 5.259e-02 | 7.831e-02 | 2.770e+01 | 3.696e+00 |
 
 Data: [euler-jets.csv](euler-jets.csv); sweep spec `workflows/verification/euler-jets.yaml`.
