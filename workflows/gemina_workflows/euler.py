@@ -211,8 +211,8 @@ EXPANDING_STUDY = "euler-riemann-expanding-faces"
 #: The conservative study with the energy-conserving step (three limited sweeps) in place of SSPRK3.
 ENERGY_CONSERVING_STUDY = "euler-riemann-energy-conserving"
 
-#: The time integrator of the energy-conserving examples: the average vector field step with the entropy
-#: from each cell's energy balance and the convex limiter inside the step, three sweeps.
+#: The time integrator of the energy-conserving examples, which is the average vector field step with the
+#: entropy from each cell's energy balance and the convex limiter inside the step, in three sweeps.
 ENERGY_CONSERVING_SWEEPS = {"method": "energy-conserving",
                             "energy-conserving": {"solver": "sweeps", "sweeps": 3, "quadrature_points": 5}}
 
