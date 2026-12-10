@@ -255,8 +255,27 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
     }
     if (var != iD_ && var != iB_) return false;
     const bool electric_field = var == iD_;
-    // The exact solutions are for uniform media: in an inhomogeneous one they only start the run.
-    if (t > 0 && (eps_.profile || mu_.profile)) return false;
+    // Most exact solutions are for uniform media: in an inhomogeneous one they only start the run.
+    if (t > 0 && (eps_.profile || mu_.profile) && !ic.exact_in_medium()) return false;
+    if (electric_field) {
+        // An electrostatic potential phi: E = -d phi on the primal edges (exactly curl-free), D = star_eps E.
+        InitialCondition::ScalarFunction phi;
+        if (ic.scalar_at("phi", t, phi)) {
+            auto vertices = ctx_->space(declib::FormType{0, declib::Orientation::Straight, declib::Bundle::scalar()});
+            declib::Form p = vertices->from_function([&phi](std::span<const Real> x, std::span<Scalar> v) { v[0] = phi(x); });
+            auto d0 = declib::ExteriorDerivative::create(vertices);
+            declib::Form E = d0->range()->zeros();
+            d0->apply(p, E);
+            E.scale(-1);
+            auto star = declib::HodgeStar::create(d0->range(), declib::HodgeScheme::Diagonal, material(eps_));
+            declib::Form D = star->range()->zeros();
+            star->apply(E, D);
+            if (D.space().global_size() != out.space().global_size() || D.space().local_size() != out.space().local_size())
+                throw ConfigError("initial-conditions", "an electrostatic potential needs mesh.grid_mapping: straight-on-primal");
+            PetscCallAbort(PETSC_COMM_WORLD, VecCopy(D.global_vec(), out.global_vec()));
+            return true;
+        }
+    }
     InitialCondition::VectorFunction f;
     if (!ic.vector_field(electric_field ? "E" : "H", t, f)) {
         if (t > 0) return false;
@@ -265,6 +284,17 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
                               "' from the initial condition");
     }
     const Coefficient& c = electric_field ? eps_ : mu_;
+    if (c.profile) {
+        // In a varying medium D = star_eps E and B = star_mu H with the intensity taken as line integrals on
+        // the (primal or dual) edges: then E = star_eps^-1 D returns exactly those integrals. The flux
+        // integral of eps E over a face that straddles a jump in eps would sample eps at the jump and
+        // spoil the convergence near material interfaces (an O(1) error in one row of cells).
+        const auto& star = electric_field ? starE_ : starH_;
+        declib::Form w = star->range()->from_vector_field(f, declib::FieldKind::OneForm);
+        auto forward = declib::HodgeStar::create(star->range(), declib::HodgeScheme::Diagonal, material(c));
+        forward->apply(w, out);
+        return true;
+    }
     declib::Form g = out.space().from_vector_field(
         [&f, &c](std::span<const Real> x, std::span<Scalar> v) {
             f(x, v);

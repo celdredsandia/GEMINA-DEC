@@ -1,0 +1,30 @@
+# M5, geostrophic adjustment: a Gaussian height anomaly (1% of H0 = 750 m, radius the
+# deformation radius sqrt(g H0)/f = 858 km) released from rest on a doubly periodic f-plane
+# radiates inertia-gravity waves and leaves a geostrophic vortex. Dry, uniform buoyancy: the
+# reference is the exact solution of the linearized equations (to O(epsilon^2)).
+mesh:
+  dim: 2
+  cells: [128, 128]
+  lengths: [1.0e7, 1.0e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: 1.0e-4
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: geostrophic-adjustment
+  params: {f: 1.0e-4, H0: 750.0, epsilon: 0.01}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 172800.0  # 2 days
+
+output:
+  directory: runs/geostrophic-adjustment
+  stats_every: 50

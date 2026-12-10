@@ -1,0 +1,33 @@
+# A current sheet (Gaussian in x, width 0.05) with a Gaussian pulse in time radiates two plane
+# pulses in vacuum. Exact solution: the current-driven fields, summed over a Fourier series of
+# the sheet and solved exactly from rest (they include every wrap around the periodic box).
+mesh:
+  dim: 3
+  cells: [256, 4, 4]
+  lengths: [4.0, 0.0625, 0.0625]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+  forcings:
+    - &sheet
+      type: current
+      amplitude: 1.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, center: [2.0, 0.03125, 0.03125], widths: [0.05, 0, 0]}
+      time: {shape: gaussian-pulse, center: 0.3, width: 0.1}
+
+initial-conditions:
+  name: current-driven
+  params: {current: *sheet}
+
+timestepping:
+  method: yee
+  cfl: 0.5
+  final_time: 1.5
+
+output:
+  directory: runs/maxwell-current-sheet
+  stats_every: 50

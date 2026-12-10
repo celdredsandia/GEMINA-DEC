@@ -76,7 +76,37 @@ void register_builtin_components()
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {
             return std::make_unique<CavityMode>(std::move(ctx), params);
         },
-        "standing wave in a 3D box with perfectly conducting walls (exact solution)");
+        "standing wave in a 3D box with perfectly conducting walls (exact solution; optionally damped and driven by a current of its shape)");
+    InitialConditionRegistry::instance().add(
+        "electrostatic",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<Electrostatic>(std::move(ctx), params);
+        },
+        "static field of a sinusoidal charge from its potential, relaxing in a conductor (exact solution)");
+    InitialConditionRegistry::instance().add(
+        "current-driven",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<CurrentDriven>(std::move(ctx), params);
+        },
+        "fields driven from rest by a current varying along one axis, vacuum or conductor (exact solution)");
+    InitialConditionRegistry::instance().add(
+        "matched-pulse",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<MatchedPulse>(std::move(ctx), params);
+        },
+        "pulse crossing an impedance-matched medium eps = mu = n(x) without reflection (exact solution)");
+    InitialConditionRegistry::instance().add(
+        "layered-pulse",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<LayeredPulse>(std::move(ctx), params);
+        },
+        "pulse in a periodic two-layer dielectric, every reflection summed (exact solution)");
+    InitialConditionRegistry::instance().add(
+        "layered-cavity",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<LayeredCavity>(std::move(ctx), params);
+        },
+        "standing wave in a conducting box half filled with a dielectric (exact solution)");
     PoissonBracketRegistry::instance().add(
         "lie-poisson",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
@@ -147,6 +177,24 @@ void register_builtin_components()
             return std::make_unique<ShallowWaterGaussian>(std::move(ctx), params);
         },
         "fluid at rest with a Gaussian bump in depth and buoyancy (1D or 2D shallow water)");
+    InitialConditionRegistry::instance().add(
+        "zonal-flow",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<ZonalFlow>(std::move(ctx), params);
+        },
+        "zonal or diagonal jet in thermal geostrophic balance, f- or beta-plane (planar Williamson 2/5, Galewsky)");
+    InitialConditionRegistry::instance().add(
+        "lake-at-rest",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<LakeAtRest>(std::move(ctx), params);
+        },
+        "thermal-moist fluid at rest over topography, three exact steady variants (shallow water)");
+    InitialConditionRegistry::instance().add(
+        "geostrophic-adjustment",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<GeostrophicAdjustment>(std::move(ctx), params);
+        },
+        "Gaussian height anomaly released from rest on an f-plane, exact linear solution (2D shallow water)");
     InitialConditionRegistry::instance().add(
         "riemann",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {

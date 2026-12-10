@@ -60,6 +60,7 @@ add_library(gemina
   src/functionals/compressible_euler.cpp
   src/functionals/equation_of_state.cpp
   src/forcings/current.cpp
+  src/forcings/current_source.cpp
   src/forcings/three_way_physics.cpp
   src/ic/shallow_water_fields.cpp
   src/ic/euler_fields.cpp

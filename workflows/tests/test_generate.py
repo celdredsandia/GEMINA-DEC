@@ -113,3 +113,23 @@ def test_dry_run_prints_runs(tmp_path, template, capsys):
         """)
     assert main([str(spec), "--dry-run"]) == 0
     assert "2 run(s)" in capsys.readouterr().out
+
+
+def test_a_variant_can_start_from_its_own_template(tmp_path, template):
+    (tmp_path / "other.yaml").write_text("mesh: {cells: [3]}\ntimestepping: {method: yee, dt: 0.5}\n")
+    spec = yaml.safe_load(textwrap.dedent("""\
+        template: template.yaml
+        variants:
+          a: {}
+          b: {template: other.yaml, timestepping.dt: 0.25}
+        tied_parameter_sets:
+          - {mesh.cells: [8]}
+        """))
+    _, runs = expand(spec, tmp_path)
+    a, b = (r["config"] for r in runs)
+    assert "template" not in runs[1]["overrides"]
+    assert b == {"mesh": {"cells": [8]}, "timestepping": {"method": "yee", "dt": 0.25}}
+    assert a["mesh"]["cells"] == [8] and a != b
+    spec["variants"]["c"] = {"template": "missing.yaml"}
+    with pytest.raises(FileNotFoundError):
+        expand(spec, tmp_path)

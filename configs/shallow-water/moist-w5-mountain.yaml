@@ -1,0 +1,53 @@
+# M2, the planar moist Williamson case 5: a balanced uniform westerly (U0 = 20 m/s, free surface
+# mean 5960 m) on the 45-degree beta-plane channel hits a conical mountain (2000 m high, radius
+# pi a / 9, centred at 0.75 Lx and 30 degrees north, y = pi a / 6) and sheds a Rossby wave train.
+# Saturated vapour condenses where the flow converges. No exact solution: self-convergence and
+# budgets (total water and equivalent buoyancy to round-off).
+mesh:
+  dim: 2
+  cells: [128, 64]
+  lengths: [2.8306e7, 1.0008e7]
+  periodic: [true, false]
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: {shape: linear, background: 1.0313e-4, gradient: [0.0, 1.6186e-11], center: [0.0, 5.004e6]}
+      mixing_ratios:
+        Qv: {carrier: h, lower: 0.0}
+        Qc: {carrier: h, lower: 0.0}
+        Qr: {carrier: h, lower: 0.0}
+  hamiltonian:
+    type: moist-thermal-shallow-water
+    topography: &mountain {shape: cone, center: [2.12295e7, 3.33597e6], radius: 2.22398e6, amplitude: 2000.0}
+  forcings:
+    - &moist {type: three-way-physics, tau: 600.0, q0: 0.007, H0: 5960.0, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: uniform
+    U0: 20.0
+    f0: 1.0313e-4
+    beta: 1.6186e-11
+    y_ref: 5.004e6
+    H0: 5960.0
+    delta: 0.05
+    topography: *mountain
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 600.0
+  final_time: 1296000.0  # 15 days
+
+output:
+  directory: runs/moist-w5-mountain
+  stats_every: 144

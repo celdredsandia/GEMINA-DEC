@@ -1,0 +1,14 @@
+# The conducting box half filled with eps = 4 (x < 1/2): the fundamental (evanescent in the vacuum half)
+# and the second mode, on n x n x 4 cells with the modified-equation leapfrog at cfl 0.5.
+template: ../../configs/maxwell/layered-cavity.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  root-1: {}
+  root-2: {initial-conditions.params.root: 2}
+tied_parameter_sets:
+  - {mesh.cells: [8, 8, 4]}
+  - {mesh.cells: [16, 16, 4]}
+  - {mesh.cells: [32, 32, 4]}
+fixed:
+  output.stats_every: 100000
+  output.exact_fields: true

@@ -70,6 +70,14 @@ public:
 
     /// @brief True when the fields at t > 0 are the exact solution of the model.
     [[nodiscard]] virtual bool has_exact_solution() const { return false; }
+
+    /**
+     * @brief True when the exact solution holds in the model's spatially
+     *        varying medium too (a layered dielectric whose layers the
+     *        initial condition knows). Models whose exact solutions assume a
+     *        uniform medium ask this before they use one in a varying medium.
+     */
+    [[nodiscard]] virtual bool exact_in_medium() const { return false; }
 };
 
 /// @brief Registry of initial conditions, keyed by `initial-conditions.name`; factories get the `params` block.

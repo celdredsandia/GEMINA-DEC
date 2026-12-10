@@ -1,0 +1,27 @@
+# A conducting box half filled with a dielectric (eps = 4 for x < 0.5): the lowest TM_z mode
+# with one half wave in y, against the exact solution of the transcendental frequency equation.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian:
+    type: maxwell
+    epsilon: &fill {shape: step, low: [0.0, 0.0, 0.0], high: [0.5, 1.0, 1.0], inside: 4.0, outside: 1.0}
+
+initial-conditions:
+  name: layered-cavity
+  params: {epsilon: *fill, root: 1, mode_y: 1}
+
+timestepping:
+  method: leapfrog-me4
+  cfl: 0.5
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-layered-cavity
+  stats_every: 10

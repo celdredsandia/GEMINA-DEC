@@ -1,0 +1,31 @@
+# A pulse crossing a discontinuous impedance-matched slab (eps = mu = 4 for 0.375 < x < 0.625):
+# no reflection in the continuum, so any reflected wave is the interface treatment's error.
+# The pulse shrinks fourfold inside the slab: 10 cells across its width there.
+# The interfaces lie on vertex planes for any multiple of 8 cells; off the planes the error is
+# first order with an erratic constant (8.7e-2, 1.3e-2, 2.2e-2 at 256, 512, 1024 cells for 0.4 < x < 0.6).
+mesh:
+  dim: 3
+  cells: [512, 4, 4]
+  lengths: [1.0, 0.0078125, 0.0078125]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian:
+    type: maxwell
+    epsilon: &n {shape: step, low: [0.375, 0.0, 0.0], high: [0.625, 0.0078125, 0.0078125], inside: 4.0, outside: 1.0}
+    mu: *n
+
+initial-conditions:
+  name: matched-pulse
+  params: {index: *n, center: 0.15, width: 0.08, polarization: [0, 0, 1], direction: 1}
+
+timestepping:
+  method: stormer-verlet
+  cfl: 0.5
+  final_time: 1.4
+
+output:
+  directory: runs/maxwell-matched-slab
+  stats_every: 50

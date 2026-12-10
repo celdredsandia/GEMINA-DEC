@@ -78,6 +78,119 @@ sections:
                                   blanes-moan-prk4: 1.0e-12, yoshida6: 1.0e-12, kahan-li6: 1.0e-12,
                                   blanes-moan-prk6: 1.0e-12, kahan-li8: 1.0e-12, leapfrog-me4: 1.0e-12}
 
+      - name: maxwell-interfaces
+        title: pulses through discontinuous media
+        sweep: maxwell-interfaces.yaml
+        text: |
+          A Gaussian pulse (quasi-1D, N x 4 x 4 cells, Störmer–Verlet at cfl 0.5) crossing a slab of
+          dielectric: `fresnel-slab` (eps = 4) and `high-contrast-slab` (eps = 100) reflect and transmit by
+          the Fresnel coefficients, `matched-slab` (eps = mu = 4) and `matched-graded` (eps = mu rising
+          smoothly from 1 to 100) do not reflect at all in the continuum. The exact solution sums the
+          multiple reflections (slabs) or follows the travel time (graded medium); `error_D` and `error_B`
+          are relative L2 errors of the final state.
+
+          In a medium with a profile the initial D is the Hodge star ⋆_ε of the edge integrals of E (the
+          dual-face flux of εE samples ε at the jump and converges at order 1/2 there). The diagonal stars
+          take ε at the edge midpoints and μ at the face centres. Every interface lies on a vertex plane
+          and the scheme stays second order across the jump; with the matched slab's interfaces off the
+          vertex planes (0.4 < x < 0.6) the error is first order with an erratic constant (8.7e-2,
+          1.3e-2, 2.2e-2 at 256, 512, 1024 cells).
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [256, 4, 4]}, {mesh.cells: [512, 4, 4]}, {mesh.cells: [1024, 4, 4]}, {mesh.cells: [2048, 4, 4]}]
+        solutions:
+          - {type: lines, forms: [D, B], select: {resolution: [256, 1024]}}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_D, error_B], min_order: 1.8}
+
+      - name: maxwell-layered-cavity
+        title: modes of a half-filled cavity
+        sweep: maxwell-layered-cavity.yaml
+        text: |
+          The conducting unit box with eps = 4 for x < 1/2 (n x n x 4 cells, modified-equation leapfrog at
+          cfl 0.5, t = 1). The TE modes with k_y = π solve a transcendental equation in ω; root 1 is
+          evanescent in the vacuum half (ω = 2.6245), root 2 oscillates in both (ω = 4.8574). The exact
+          fields are the continuum mode, so the error is the spatial error across the interface. At
+          t = 1 the D of root 2 is near a zero of its time factor, so its relative error is large but
+          still falls at second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [8, 8, 4]}, {mesh.cells: [16, 16, 4]}, {mesh.cells: [32, 32, 4]}, {mesh.cells: [64, 64, 4]}]
+        solutions:
+          - {type: slices, forms: [D, B], select: {resolution: 32}}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_D, error_B], min_order: 1.8}
+
+      - name: maxwell-sources
+        title: current-driven fields
+        sweep: maxwell-sources.yaml
+        text: |
+          Fields driven by a prescribed current sheet (quasi-1D, N x 4 x 4 cells): `current-sheet` radiates
+          two plane waves into vacuum (Yee scheme at cfl 0.5), `skin-effect` oscillates inside a conductor
+          (sigma > 0, energy-conserving method with the forcing at the stages, `forcings: midpoint`), so
+          the fields decay over the skin depth. The exact solutions sum the Fourier modes of the sheet with
+          the modal Duhamel integral.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [64, 4, 4]}, {mesh.cells: [128, 4, 4]}, {mesh.cells: [256, 4, 4]}, {mesh.cells: [512, 4, 4]}]
+        solutions:
+          - {type: lines, forms: [D, B]}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_D, error_B], min_order: 1.8}
+
+      - name: maxwell-dissipative-temporal
+        title: time integration of dissipative problems
+        sweep: maxwell-dissipative-temporal.yaml
+        text: |
+          Problems whose reference is the exact solution of the semi-discrete equations, so the error is
+          the time integrator's alone: charge relaxation in a conductor, a damped and a driven-damped
+          cavity mode (8^3 cells), a uniform current in a conductor, and an overdamped plane wave at the
+          discrete wavenumber. The fourth-order energy-conserving method (two stages) runs to t = 1 with
+          dt = 0.04, 0.02 and 0.01; the forcing joins the stages (`forcings: midpoint`).
+        solutions:
+          - {type: history, values: [energy]}
+        analysis:
+          type: convergence
+          resolution: timestepping.dt
+          values: [error_D, error_B]
+          min_order: {charge-relaxation: {error_D: 3.8}, uniform-current-conductor: {error_D: 3.8},
+                      damped-cavity: {error_D: 3.8, error_B: 3.5}, default: 3.8}
+
+      - name: maxwell-test-problems
+        title: discrete properties of the other problems
+        sweep: maxwell-test-problems.yaml
+        text: |
+          One run of each remaining Maxwell problem at its config's size.
+
+          - `electrostatic-potential` starts from E = -dφ of a discrete potential, so ⋆_ε E is in the
+            kernel of the curl and stays at rest to round-off; `electrostatic-flux` samples the continuous
+            field instead and oscillates by the truncation error.
+          - `yee-dispersion` compares a plane wave with its exact discrete dispersion relation (the error
+            is the time integrator's phase error, falling as cfl^2); `yee-dispersion-continuum` compares
+            with the continuum wave, so it shows the O(dx^2) phase error of the Yee grid.
+          - `driven-cavity-resonance` drives a cavity mode at the continuum frequency, so the amplitude
+            grows linearly in time and beats slowly against the grid's mode (`error_D` is that beat).
+          - `hertzian-dipole` radiates from a Gaussian blob of current with a Gaussian pulse in time: the
+            charge it moves is balanced by the accumulator to round-off (`charge_balance`), and the work
+            it does by `energy_balance` up to the time-level mismatch of the Yee scheme's energy, which
+            is why `energy_balance` is 2% for the driven cavity whose energy keeps growing.
+          - `high-contrast-inclusion` is a plane wave in a periodic box with an eps = 100 cube; dB stays at round-off and the
+            energy-conserving method conserves the energy.
+          - `heat-conduction-box` and `thermoelectric-relaxation` use the dissipative bracket with the
+            internal energy: total energy is conserved and entropy never decreases (`decrease:entropy`
+            is the largest relative decrease between output rows).
+        solutions:
+          - {type: history, values: [energy]}
+          - {type: slices, forms: [D, B], select: {variants: [hertzian-dipole, high-contrast-inclusion]}}
+        analysis:
+          type: table
+          values: [error_D, error_B, drift:energy, decrease:entropy, max_divB, charge_balance, energy_balance]
+          max:
+            max_divB: 1.0e-13
+            error_D: {electrostatic-potential: 1.0e-12, yee-dispersion: 1.0e-2}
+            drift:energy: {electrostatic-potential: 1.0e-12, high-contrast-inclusion: 1.0e-12,
+                           heat-conduction-box: 1.0e-12, thermoelectric-relaxation: 1.0e-12}
+            decrease:entropy: {heat-conduction-box: 1.0e-12, thermoelectric-relaxation: 1.0e-12}
+            charge_balance: {hertzian-dipole: 1.0e-13, driven-cavity-resonance: 1.0e-13}
+            energy_balance: {hertzian-dipole: 1.0e-7}
+
   - title: Lie–Poisson shallow water
     studies:
       - name: tswe-energy
@@ -131,6 +244,87 @@ sections:
           type: table
           values: [drift:total_water, drift:mass_h]
           max: {drift:total_water: 1.0e-12, drift:mass_h: 1.0e-12}
+
+      - name: tswe-steady-jets
+        title: steady moist jets
+        sweep: tswe-steady-jets.yaml
+        text: |
+          Steady moist jets in exact thermal geostrophic balance for one day: the planar Williamson case 2
+          on a doubly periodic f-plane (`w2-periodic`), turned 45 degrees (`w2-diagonal`), in a beta-plane
+          channel with slip walls (`w2-channel`), and the double Galewsky jet without its perturbation
+          (`galewsky-double`). The free surface is η = H0 - (Φ - mean Φ)/g with the geostrophic stream
+          function Φ, and s = g(1 + δ H0²/η²) makes the state steady for any δ. Vapour starts saturated
+          from the discrete cell means (`initial_relative_humidity: 1`), so no cloud forms while the jet
+          stays steady. The brackets advance by RK4 (two subcycles) and the moist physics by forward Euler
+          in the `split` integrator; dt is proportional to the cell size (4800 s at 16 cells). Values are
+          relative L2 errors of the final m, h, S and Qv against the initial state.
+
+          Truncation errors that raise the vapour above saturation condense, so a little cloud forms
+          (it falls with the error); with the jets subsaturated (`initial_relative_humidity: 0.9`) the
+          errors in m and h are the same, so the error is the dry dynamics'. The doubly periodic jets
+          converge at second order. The channel converges at about first order and its error has
+          grid-scale stripes in y, from the slip walls. The double Galewsky jet has about nine cells
+          across each jet at 64 cells, so 32 to 64 cells is pre-asymptotic; its error grows in time
+          with the gravity waves the truncation error emits.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        solutions:
+          - {type: maps, fields: [h, S/h, Qv/h], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_m, error_h, error_S, error_Qv]
+          min_order: {w2-channel: 0.6, default: 1.8}
+
+      - name: tswe-lake-at-rest
+        title: thermal-moist lakes at rest
+        sweep: tswe-lake-at-rest.yaml
+        text: |
+          Three lakes at rest of the thermal shallow water equations with saturated vapour, for six hours:
+          (a) uniform s and a flat free surface h + b = h0 over a Gaussian mountain; (b) a flat bottom with
+          h = h0 (1 + 0.1 sin(2πx/L)) and h² s = h0² s0; (c) uniform depth h = h0 over the mountain with
+          s = s0 exp(-2b/h0). u = 0 is exact for all time in each.
+          WENO3 transport does not keep any of them exactly, so the error falls with the cells (at
+          second order in h and S; `error_m` is the absolute L2 norm of the momentum, whose exact value
+          is zero, and falls faster).
+        solutions:
+          - {type: maps, fields: [h, S/h], select: {resolution: max}}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h, error_S], min_order: 1.8}
+
+      - name: tswe-geostrophic
+        title: geostrophic adjustment
+        sweep: tswe-geostrophic.yaml
+        text: |
+          A Gaussian height anomaly of 1% adjusting to geostrophic balance on the f-plane (12 hours,
+          SSPRK3 at cfl 0.4), against the exact solution of the linearized equations (Fourier–Bessel
+          sum), with WENO3 and centered transport. The nonlinear terms are about 1e-4 of the solution,
+          so the error must level off once the discretization error falls below them; up to 128 cells
+          both converge at second order, and the two reconstructions differ by less than 0.1% (the
+          flow is smooth and slow).
+        solutions:
+          - {type: maps, fields: [h], select: {resolution: max}}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h], min_order: 1.8}
+
+      - name: tswe-moist-problems
+        title: budgets of the moist problems
+        sweep: tswe-moist-problems.yaml
+        text: |
+          The moist problems without an exact solution, for one day on coarse grids: the planar
+          Williamson case 5 (flow over an isolated mountain), the Galewsky jet in a channel, the double
+          jet on the periodic plane and turned 45 degrees, and the moist geostrophic adjustment. Total
+          water and depth are conserved to round-off; the equivalent buoyancy S - β2 Qv (β2 = gL) is
+          conserved by the phase changes, so its drift is round-off as well. `total_cloud` and
+          `total_rain` are the integrals of Qc and Qr over the domain at the end (m^3; total water is
+          1.5e14 to 8e15, so the cloud is 0.1% to 0.4% of it): every problem forms cloud, and none rains within
+          a day.
+        solutions:
+          - {type: history, values: [total_water, equivalent_buoyancy]}
+          - {type: maps, fields: [h, S/h, Qv/h, Qc/h]}
+        analysis:
+          type: table
+          values: [drift:mass_h, drift:total_water, drift:equivalent_buoyancy, total_cloud, total_rain]
+          max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:equivalent_buoyancy: 1.0e-12}
 
   - title: Lie–Poisson compressible Euler
     studies:

@@ -1,0 +1,35 @@
+# A Gaussian hot spot in a conducting, adiabatic box with no fields: heat conduction alone. With
+# hat coefficients the energy equation is c T_t = div(C_qq T grad T). The walls are adiabatic
+# and u = c T, so the end state is the uniform mean temperature, and the entropy gain is
+# c int ln(T_end / T(x)) exactly.
+mesh:
+  dim: 3
+  cells: [8, 8, 8]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, coefficients: hat, heat_conduction: 0.1}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: electrostatic
+  params:
+    amplitude: 0.0
+    temperature: {shape: gaussian, center: [0.5, 0.5, 0.5], width: 0.2, amplitude: 1.0, background: 1.0}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 1, quadrature_points: 4, rtol: 1e-13}
+  dt: 0.05
+  final_time: 5.0
+
+output:
+  directory: runs/maxwell-heat-conduction-box
+  stats_every: 10

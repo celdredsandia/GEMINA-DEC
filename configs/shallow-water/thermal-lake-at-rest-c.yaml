@@ -1,0 +1,43 @@
+# M4c, a thermal-moist lake at rest: h = h0 and s = s0 exp(-2 b / h0), with saturated
+# vapour (set from the discrete cell means). u = 0 is exact for all time, so max |u| and the
+# cloud formed measure how well the scheme balances its pressure and topography terms.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: 6.147e-5
+  hamiltonian:
+    type: moist-thermal-shallow-water
+    topography: &mountain {shape: gaussian, width: 5.0e5, amplitude: 150.0}
+  forcings:
+    - &moist {type: three-way-physics, tau: 400.0, q0: 0.002, H0: 750.0, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: lake-at-rest
+  params:
+    variant: c
+    h0: 750.0
+    s0: 9.80616
+    topography: *mountain
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 400.0
+  final_time: 86400.0   # 1 day
+
+output:
+  directory: runs/thermal-lake-at-rest-c
+  stats_every: 18

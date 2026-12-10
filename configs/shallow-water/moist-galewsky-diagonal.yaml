@@ -1,0 +1,47 @@
+# M3c, the double Galewsky jet turned 45 degrees on a square doubly periodic f-plane of side
+# 2.8306e7 m (the jets' period L/sqrt(2) is M3b's Ly). Without the perturbation (as here) the
+# jets are an exact steady state that stays zonal on an aligned grid by symmetry; here they lie
+# across the grid, so the error growth and the roll-up time measure grid imprinting.
+mesh:
+  dim: 2
+  cells: [256, 256]
+  lengths: [2.8306e7, 2.8306e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: 1.0313e-4
+      mixing_ratios:
+        Qv: {carrier: h, lower: 0.0}
+        Qc: {carrier: h, lower: 0.0}
+        Qr: {carrier: h, lower: 0.0}
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - &moist {type: three-way-physics, tau: 300.0, q0: 0.0027, H0: 10000.0, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: double-galewsky
+    diagonal: true
+    f0: 1.0313e-4
+    H0: 10000.0
+    delta: 0.05
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 300.0
+  final_time: 518400.0  # 6 days
+
+output:
+  directory: runs/moist-galewsky-diagonal
+  stats_every: 288

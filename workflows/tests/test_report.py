@@ -47,6 +47,8 @@ def test_levels_replace_keys_and_select_variants(tmp_path):
     assert list(report.effective_spec(study, "ci")["variants"]) == ["a", "c"]
     assert report.effective_spec(study, "full")["tied_parameter_sets"] == [{"mesh.cells": [8]}]
     assert report.effective_spec(study, "other")["template"] == str(tmp_path / "t.yaml")
+    study.levels["own"] = {"variants": {"a": {"template": "u.yaml"}}}
+    assert report.effective_spec(study, "own")["variants"]["a"]["template"] == str(tmp_path / "u.yaml")
     study.levels["bad"] = {"variants": ["z"]}
     with pytest.raises(report.ReportError):
         report.effective_spec(study, "bad")
@@ -211,3 +213,51 @@ def test_solution_maps_and_histories(tmp_path):
     assert "t = 1.5" in out[0][1]
     with pytest.raises(figures.FigureError):
         figures.draw({"type": "maps", "select": {"resolution": "max"}}, [r], ctx)
+
+
+def test_expected_orders_per_group_and_value():
+    assert report._expected(1.8, "a") == 1.8
+    spec = {"a": {"error_D": 3.8}, "b": 2.0, "default": 1.0}
+    assert report._expected(spec, "a") == {"error_D": 3.8}
+    assert report._expected(spec, "x=1, b") == 2.0
+    assert report._expected(spec, "c") == 1.0
+
+
+def test_convergence_checks_only_the_values_an_order_names(tmp_path):
+    runs = []
+    for n, (d, b) in {8: (1.0, 1e-18), 16: (0.25, 3e-18)}.items():
+        r = _run(tmp_path, f"a{n}", {"mesh": {"cells": [n]}})
+        r["variant"] = "a"
+        r["row"].update(error_D=str(d), error_B=str(b))
+        runs.append(r)
+    study = report.Study("s", "S", tmp_path / "s.yaml", {"type": "convergence"})
+    res = report.Result(study, "")
+    a = {"resolution": "mesh.cells.0", "values": ["error_D", "error_B"], "min_order": {"default": {"error_D": 1.9}}}
+    report._convergence(a, runs, res, tmp_path, self_conv=False)
+    assert (res.checks, res.failures) == (1, 0)
+    assert "`error_B`: last observed order" not in res.markdown
+
+
+def test_lines_of_a_quasi_one_dimensional_run(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("matplotlib")
+    from gemina_workflows import figures
+
+    cfg = {"mesh": {"dim": 3, "cells": [8, 2, 2], "lengths": [4.0, 1.0, 1.0]}}
+    r = _run(tmp_path, "a", cfg)
+    x = (np.arange(8) + 0.0) * 0.5
+    for name, scale in (("fields.h5", 1.0), ("exact.h5", 1.1)):
+        with h5py.File(r["dir"] / name, "w") as f:
+            m = f.create_group("meshes/mesh")
+            m.attrs["cells"], m.attrs["lengths"], m.attrs["origin"] = [8, 2, 2], [4.0, 1.0, 1.0], [0.0, 0.0, 0.0]
+            ey = np.broadcast_to(scale * np.sin(x), (2, 2, 8)) * 0.25  # dual-face area 0.5 * 0.5
+            f["forms/D/edge_y"] = np.stack([0 * ey, ey])
+            f["forms/D/edge_x"] = np.zeros((2, 2, 2, 8))
+            f["forms/D/time"] = np.array([[0.0], [2.0]])
+    xs, v, name, t = figures._line(r["dir"], "D", "fields.h5")
+    assert name == "edge_y" and t == 2.0
+    assert np.allclose(xs, x) and np.allclose(v, np.sin(x))
+    ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
+    out = figures.draw({"type": "lines", "forms": ["D"]}, [r], ctx)
+    assert len(out) == 1 and (tmp_path / out[0][0]).is_file() and "exact" in out[0][1]

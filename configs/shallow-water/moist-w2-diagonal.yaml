@@ -1,0 +1,44 @@
+# M1c, the planar moist Williamson case 2 turned 45 degrees: the M1a sine jet as a function of
+# (x + y)/sqrt(2), flowing along (1, -1)/sqrt(2), on a square doubly periodic f-plane of side
+# L = 2.8306e7 m (the jet's period L/sqrt(2) is M1a's Ly). Steady, so the error against the
+# initial state measures the grid anisotropy that the aligned M1a hides.
+mesh:
+  dim: 2
+  cells: [128, 128]
+  lengths: [2.8306e7, 2.8306e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: 1.0313e-4
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - &moist {type: three-way-physics, tau: 600.0, q0: 0.007, H0: 3059.2, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: sine
+    diagonal: true
+    U0: 20.0
+    f0: 1.0313e-4
+    H0: 3059.2
+    delta: 0.05
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 600.0
+  final_time: 432000.0  # 5 days
+
+output:
+  directory: runs/moist-w2-diagonal
+  stats_every: 72

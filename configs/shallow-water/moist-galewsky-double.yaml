@@ -1,0 +1,46 @@
+# M3b, the moist double Galewsky jet on a doubly periodic f-plane: Galewsky's eastward jet centred
+# at Ly/4 and its mirror image, a westward jet at 3 Ly/4 (so int u = 0 and Phi is periodic), in
+# thermal balance and saturated; the bump perturbs the eastward jet only. Needs no walls or beta.
+mesh:
+  dim: 2
+  cells: [256, 192]
+  lengths: [2.8306e7, 2.0016e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: 1.0313e-4
+      mixing_ratios:
+        Qv: {carrier: h, lower: 0.0}
+        Qc: {carrier: h, lower: 0.0}
+        Qr: {carrier: h, lower: 0.0}
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - &moist {type: three-way-physics, tau: 300.0, q0: 0.0027, H0: 10000.0, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: double-galewsky
+    f0: 1.0313e-4
+    H0: 10000.0
+    delta: 0.05
+    perturbation: {amplitude: 120.0}
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 300.0
+  final_time: 518400.0  # 6 days
+
+output:
+  directory: runs/moist-galewsky-double
+  stats_every: 288

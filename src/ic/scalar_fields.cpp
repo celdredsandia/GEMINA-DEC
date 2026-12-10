@@ -67,16 +67,63 @@ private:
 
 class Gaussian final : public ScalarField {
 public:
-    Gaussian(Frame f, std::vector<Real> c, Real w, Real amp, Real bg)
-        : f_(std::move(f)), c_(std::move(c)), w2_(w * w), amp_(amp), bg_(bg)
+    /// @p inv2 holds 1 / width^2 per axis (0: constant along that axis).
+    Gaussian(Frame f, std::vector<Real> c, std::vector<Real> inv2, Real amp, Real bg)
+        : f_(std::move(f)), c_(std::move(c)), inv2_(std::move(inv2)), amp_(amp), bg_(bg)
     {
     }
-    Real operator()(std::span<const Real> x) const override { return bg_ + amp_ * std::exp(-f_.dist2(x, c_) / w2_); }
+    Real operator()(std::span<const Real> x) const override
+    {
+        Real e = 0;
+        for (int a = 0; a < f_.dim; ++a) {
+            if (inv2_[a] == 0) continue;
+            const Real d = f_.offset(x, c_, a);
+            e += d * d * inv2_[a];
+        }
+        return bg_ + amp_ * std::exp(-e);
+    }
+
+private:
+    Frame f_;
+    std::vector<Real> c_, inv2_;
+    Real amp_, bg_;
+};
+
+class Cone final : public ScalarField {
+public:
+    Cone(Frame f, std::vector<Real> c, Real r, Real amp, Real bg)
+        : f_(std::move(f)), c_(std::move(c)), r_(r), amp_(amp), bg_(bg)
+    {
+    }
+    Real operator()(std::span<const Real> x) const override
+    {
+        const Real r = std::sqrt(f_.dist2(x, c_));
+        return r < r_ ? bg_ + amp_ * (1 - r / r_) : bg_;
+    }
 
 private:
     Frame f_;
     std::vector<Real> c_;
-    Real w2_, amp_, bg_;
+    Real r_, amp_, bg_;
+};
+
+class Linear final : public ScalarField {
+public:
+    Linear(Frame f, std::vector<Real> c, std::vector<Real> grad, Real bg)
+        : f_(std::move(f)), c_(std::move(c)), grad_(std::move(grad)), bg_(bg)
+    {
+    }
+    Real operator()(std::span<const Real> x) const override
+    {
+        Real v = bg_;
+        for (int a = 0; a < f_.dim; ++a) v += grad_[a] * (x[a] - c_[a]);
+        return v;
+    }
+
+private:
+    Frame f_;
+    std::vector<Real> c_, grad_;
+    Real bg_;
 };
 
 class CosineBell final : public ScalarField {
@@ -99,7 +146,7 @@ private:
 
 class Sine final : public ScalarField {
 public:
-    Sine(Frame f, std::vector<int> k, Real amp, Real bg, Real phase)
+    Sine(Frame f, std::vector<Real> k, Real amp, Real bg, Real phase)
         : f_(std::move(f)), k_(std::move(k)), amp_(amp), bg_(bg), phase_(phase)
     {
     }
@@ -113,7 +160,7 @@ public:
 
 private:
     Frame f_;
-    std::vector<int> k_;
+    std::vector<Real> k_;
     Real amp_, bg_, phase_;
 };
 
@@ -142,7 +189,7 @@ private:
 
 } // namespace
 
-std::vector<std::string> scalar_field_shapes() { return {"constant", "cosine-bell", "gaussian", "sine", "step"}; }
+std::vector<std::string> scalar_field_shapes() { return {"constant", "cone", "cosine-bell", "gaussian", "linear", "sine", "step"}; }
 
 std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx)
 {
@@ -154,11 +201,42 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
         return std::make_unique<Constant>(spec.get<Real>("value"));
     }
     if (shape == "gaussian") {
-        spec.expect_keys({"shape", "center", "width", "amplitude", "background"});
-        const Real w = spec.get<Real>("width", tenth);
-        if (!(w > 0)) throw ConfigError(spec.child("width").path(), "must be positive");
-        return std::make_unique<Gaussian>(f, read_point(spec, "center", f.centre()), w,
+        spec.expect_keys({"shape", "center", "width", "widths", "amplitude", "background"});
+        std::vector<Real> inv2(f.dim);
+        if (spec.has("widths")) {
+            if (spec.has("width")) throw ConfigError(spec.path(), "give either width or widths, not both");
+            const std::vector<Real> w = read_point(spec, "widths", std::vector<Real>(f.dim, tenth));
+            bool any = false;
+            for (int a = 0; a < f.dim; ++a) {
+                if (w[a] < 0) throw ConfigError(spec.child("widths").path(), "widths must be 0 or positive");
+                inv2[a] = w[a] > 0 ? 1 / (w[a] * w[a]) : 0;
+                any = any || w[a] > 0;
+            }
+            if (!any) throw ConfigError(spec.child("widths").path(), "at least one width must be positive");
+        } else {
+            const Real w = spec.get<Real>("width", tenth);
+            if (!(w > 0)) throw ConfigError(spec.child("width").path(), "must be positive");
+            for (auto& v : inv2) v = 1 / (w * w);
+        }
+        return std::make_unique<Gaussian>(f, read_point(spec, "center", f.centre()), inv2,
                                           spec.get<Real>("amplitude", 1.0), spec.get<Real>("background", 0.0));
+    }
+    if (shape == "cone") {
+        spec.expect_keys({"shape", "center", "radius", "amplitude", "background"});
+        const Real r = spec.get<Real>("radius", 2 * tenth);
+        if (!(r > 0)) throw ConfigError(spec.child("radius").path(), "must be positive");
+        return std::make_unique<Cone>(f, read_point(spec, "center", f.centre()), r, spec.get<Real>("amplitude", 1.0),
+                                      spec.get<Real>("background", 0.0));
+    }
+    if (shape == "linear") {
+        spec.expect_keys({"shape", "center", "gradient", "background"});
+        const std::vector<Real> grad = read_point(spec, "gradient", std::vector<Real>(f.dim, 0.0));
+        for (int a = 0; a < f.dim; ++a)
+            if (grad[a] != 0 && f.periodic[a])
+                throw ConfigError(spec.child("gradient").path(),
+                                  "a linear profile cannot vary along periodic axis " + std::to_string(a));
+        return std::make_unique<Linear>(f, read_point(spec, "center", f.centre()), grad,
+                                        spec.get<Real>("background", 0.0));
     }
     if (shape == "cosine-bell") {
         spec.expect_keys({"shape", "center", "radius", "amplitude", "background"});
@@ -169,12 +247,17 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
     }
     if (shape == "sine") {
         spec.expect_keys({"shape", "wavenumbers", "amplitude", "background", "phase"});
-        std::vector<int> k(f.dim, 1);
+        std::vector<Real> k(f.dim, 1);
         if (spec.has("wavenumbers")) {
             const Config c = spec.child("wavenumbers");
             if (!c.is_sequence() || static_cast<int>(c.size()) != f.dim)
-                throw ConfigError(c.path(), "expected " + std::to_string(f.dim) + " integers, one per axis");
-            for (int a = 0; a < f.dim; ++a) k[a] = c.at(a).as<int>();
+                throw ConfigError(c.path(), "expected " + std::to_string(f.dim) + " numbers, one per axis");
+            for (int a = 0; a < f.dim; ++a) {
+                k[a] = c.at(a).as<Real>();
+                // Periodic axes need whole wavenumbers; on bounded axes k = 1/2 gives sin(pi x / L).
+                if (f.periodic[a] && k[a] != std::round(k[a]))
+                    throw ConfigError(c.path(), "periodic axis " + std::to_string(a) + " needs a whole wavenumber");
+            }
         }
         return std::make_unique<Sine>(f, k, spec.get<Real>("amplitude", 1.0), spec.get<Real>("background", 0.0),
                                       spec.get<Real>("phase", 0.0));

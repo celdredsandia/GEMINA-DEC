@@ -1,0 +1,44 @@
+# M5, moist geostrophic adjustment: the nonlinear bump (epsilon = 0.2) released into saturated
+# air. Latent heating changes the vortex left behind; no exact solution (compare with the dry run
+# and self-converge).
+mesh:
+  dim: 2
+  cells: [128, 128]
+  lengths: [1.0e7, 1.0e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: weno3}
+      coriolis: 1.0e-4
+      mixing_ratios:
+        Qv: {carrier: h, lower: 0.0}
+        Qc: {carrier: h, lower: 0.0}
+        Qr: {carrier: h, lower: 0.0}
+  hamiltonian: {type: moist-thermal-shallow-water}
+  forcings:
+    - &moist {type: three-way-physics, tau: 600.0, q0: 0.002, H0: 750.0, L: 10.0, initial_relative_humidity: 1.0}
+
+initial-conditions:
+  name: geostrophic-adjustment
+  params:
+    f: 1.0e-4
+    H0: 750.0
+    epsilon: 0.2
+    moisture: {xi: 0.0, physics: *moist}
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: rk4, subcycles: 2}
+      - {terms: [three-way-physics], method: euler}
+  dt: 600.0
+  final_time: 172800.0  # 2 days
+
+output:
+  directory: runs/geostrophic-adjustment-moist
+  stats_every: 36

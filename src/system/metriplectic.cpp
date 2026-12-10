@@ -274,6 +274,7 @@ void MetriplecticSystem::update_inflow(Real t) const
 void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
 {
     discretize_state(ic, x);
+    for (const auto& f : forcings_) f->adjust_initial_state(x);
     // Inflow segments: their state one cell beyond the face, at the initial time.
     inflows_.clear();
     inflow_sources_.clear();

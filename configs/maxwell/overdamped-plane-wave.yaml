@@ -1,0 +1,31 @@
+# A plane wave in a good conductor (sigma = 50 > the critical 4 pi): both roots are real and the
+# field diffuses (the eddy-current limit), lambda ~ -|k|^2 / (mu sigma). Exact decaying mode.
+mesh:
+  dim: 3
+  cells: [16, 4, 4]
+  lengths: [1.0, 0.25, 0.25]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, coefficients: hat, conductivity: 50.0}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 0, 0], polarization: [0, 0, 1], conductivity: 50.0}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-13}
+  dt: 0.02
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-overdamped-plane-wave
+  stats_every: 5
