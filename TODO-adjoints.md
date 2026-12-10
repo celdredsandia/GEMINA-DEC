@@ -132,7 +132,9 @@ How a component provides its part (K.1):
   second-order adjoint from DecLib++. The component's `apply` evaluates the
   same graph, so the forward model and its derivatives cannot disagree,
   the hand-written gradients go away, and the pointwise physics runs as
-  fused Kokkos kernels instead of host loops.
+  fused Kokkos kernels instead of host loops. The same conversion is what
+  DecLib++'s planned stencil DSL needs to fuse a model's kernels, so it is
+  done once, here, and serves both.
   - A frozen transport and its adjoint are written with DecLib++'s frozen
     extrusion node and the `adjoint` transformation, so `T_a` and `T_a^+`
     are transposes of one kernel by construction and stay differentiable in
