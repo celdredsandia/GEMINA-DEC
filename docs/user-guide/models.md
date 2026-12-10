@@ -863,7 +863,23 @@ dissipation unless the convex limiter restores it. The statistic
 `configs/compressible-euler/riemann-toro-2-expanding-faces.yaml` is Toro's
 double rarefaction with this scheme.
 
-EXPANDING_RESULTS
+Measured with the Guermond–Popov target, the `second-difference` sensor and
+the convex limiter at 400 cells (SSPRK3, cfl 0.3; L1 errors of $\rho$, $u$,
+$p$ without and with `expanding_faces`): on the double rarefaction (Toro
+test 2) 7.25e-3, 2.62e-2, 4.15e-3 become 6.33e-3, 1.41e-2, 2.90e-3; on Sod's
+tube 6.71e-3, 6.66e-3, 3.63e-3 become 6.38e-3, 6.36e-3, 3.25e-3; on Lax's
+tube and the modified Sod problem the density error changes by 2% or less
+and the velocity and pressure errors fall by 5 to 10%; the density error of
+the slow shock is unchanged. The
+total momentum of Sod's tube, exact to round-off without the option, is off
+by 2.7e-3, 1.3e-3, 6.7e-4 and 3.3e-4 at 100, 200, 400 and 800 cells (of 0.18
+gained by $t = 0.2$): the defect falls at first order. `width: 0` upwinds
+more than half of the faces of these problems, lowers the density errors by
+a further 3 to 18% and raises the velocity and pressure errors of Lax's
+tube by 45%; with `width: 1` the errors of the double rarefaction are
+7.7e-3, 1.70e-2 and 3.7e-3. The problems that fail in the first step without the option
+(pressure ratios of $10^4$ and more) fail with it too: there the explicit
+entropy update of the regularization overshoots.
 
 ### Entropy-variable dissipation
 
