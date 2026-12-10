@@ -541,6 +541,7 @@ model:
     - type: lie-poisson
       transport: {reconstruction: centered}
       face_means: gibbs-duhem                  # momentum-conserving face values (default reconstruction)
+      # expanding_faces: {width: 0.1}          # optional: upwind inside the bracket on expanding faces
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
@@ -818,6 +819,51 @@ entropy (up to the production) and energy. It needs the
 `compressible-euler` Hamiltonian and `centered` transport for $\rho$, $s$
 and $m$ (other reconstructions are refused). The generated
 `configs/compressible-euler/` examples use it.
+
+### Upwinding on expanding faces
+
+The Gibbs–Duhem face values are symmetric: every bit of upwinding comes
+from the metric brackets and heats the gas, also in rarefactions, where
+the exact flow is isentropic. `expanding_faces` (with
+`face_means: gibbs-duhem` and the default `momentum_advection`) moves the
+upwinding of expanding faces into the bracket, where it produces no
+entropy
+([Discrete brackets](../theory/discrete-brackets.md#upwinding-on-expanding-faces)):
+
+```yaml
+poisson_brackets:
+  - type: lie-poisson
+    transport: {reconstruction: centered}
+    face_means: gibbs-duhem
+    expanding_faces:
+      width: 0.1                # ramp of the compression indicator, in mean sound speeds
+      switch_width: 0.05        # tanh upwind switch, in mean sound speeds (0: sign)
+      transport: {reconstruction: weno5, bound: positive}   # scheme of the upwind-biased values
+```
+
+| key | default | meaning |
+|---|---|---|
+| `width` | 0.1 | $\chi_f = 1 - \mathrm{clamp}(-[u_n]_f/(w\bar c_f), 0, 1)$: the face is fully upwinded where it expands by more than `width` mean sound speeds; 0 switches at $[u_n] = 0$ |
+| `switch_width` | 0.05 | width $\delta$ of the upwind switch $\tfrac12(1 + \tanh(\bar u_n/(\delta\bar c_f)))$ between the reconstructions from the two sides; 0 is the sign switch |
+| `transport` | WENO5, `bound: positive` | scheme block (the keys of `transport` under `prescribed-advection` above) of the one-sided values of $\rho$ and of $s$ as a mixing ratio of $\rho$; `upwind`, `weno3` or `weno5` with the sign switch and `velocity_order: 2` |
+
+On a face the values are
+$\chi_f\times$ Gibbs–Duhem $+ (1 - \chi_f)\times$ upwind-biased. Compressed
+faces ($\chi_f = 1$), and so shocks, contacts and shear layers, keep the
+Gibbs–Duhem values. For every $\chi_f$ the bracket stays skew, conserves
+energy with a local flux, conserves mass, and keeps a constant specific
+entropy constant. Where $\chi_f < 1$ the momentum update is no longer a
+difference of face fluxes: total momentum is conserved only up to a defect
+on the expanding faces, which the statistics show (`momentum_x`). With
+`target: guermond-popov` the viscous regularization multiplies its
+high-order factor by $\chi_f$, so that fully expanding faces carry no
+dissipation unless the convex limiter restores it. The statistic
+`expanding_faces` is the mean of $1 - \chi_f$ over the interior faces.
+
+`configs/compressible-euler/riemann-toro-2-expanding-faces.yaml` is Toro's
+double rarefaction with this scheme.
+
+EXPANDING_RESULTS
 
 ### Entropy-variable dissipation
 

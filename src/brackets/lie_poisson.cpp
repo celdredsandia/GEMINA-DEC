@@ -84,11 +84,36 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "transport", "per_variable", "momentum_advection", "coriolis", "density",
-                       "mixing_ratios", "face_means"});
+                       "mixing_ratios", "face_means", "expanding_faces"});
     const auto fm = block.get<std::string>("face_means", "reconstruction");
     if (fm == "gibbs-duhem") gibbs_duhem_ = true;
     else if (fm != "reconstruction")
         throw ConfigError(block.child("face_means").path(), "must be reconstruction or gibbs-duhem");
+    if (block.has("expanding_faces") && !block.child("expanding_faces").is_null()) {
+        const Config e = block.child("expanding_faces");
+        if (!gibbs_duhem_) throw ConfigError(e.path(), "needs face_means: gibbs-duhem");
+        e.expect_keys({"transport", "switch_width", "width"});
+        expanding_ = true;
+        expanding_transport_ = e.child_or_empty("transport");
+        if (!expanding_transport_.is_null()) {
+            (void)make_transport_scheme(expanding_transport_); // validate now
+            const auto rec = expanding_transport_.get<std::string>("reconstruction", "upwind");
+            if (rec == "centered")
+                throw ConfigError(expanding_transport_.child("reconstruction").path(),
+                                  "the face values of expanding faces need an upwind-biased reconstruction "
+                                  "(upwind, weno3 or weno5)");
+            if (expanding_transport_.get<std::string>("upwind_switch", "sign") != "sign")
+                throw ConfigError(expanding_transport_.child("upwind_switch").path(),
+                                  "the bracket applies its own upwind switch here: set expanding_faces.switch_width");
+            if (expanding_transport_.get<int>("velocity_order", 2) != 2)
+                throw ConfigError(expanding_transport_.child("velocity_order").path(),
+                                  "the face values multiply the centered face velocity: must be 2");
+        }
+        switch_width_ = e.get<Real>("switch_width", 0.05);
+        if (!(switch_width_ >= 0)) throw ConfigError(e.child("switch_width").path(), "must not be negative");
+        expanding_width_ = e.get<Real>("width", 0.1);
+        if (!(expanding_width_ >= 0)) throw ConfigError(e.child("width").path(), "must not be negative");
+    }
     transport_ = block.child_or_empty("transport");
     (void)make_transport_scheme(transport_); // validate now
     per_variable_ = block.child_or_empty("per_variable");
@@ -150,6 +175,13 @@ struct LiePoissonBracket::GibbsDuhem {
     // boundary faces), the means of p, B, T and u_k, and the jumps of p and u_k.
     std::vector<Real> rf, sf, pbar, jp, Bbar, Tbar;
     std::vector<std::vector<Real>> ubar, ju;
+    // Expanding faces (`expanding_faces`): the bounded upwind-biased interior products of rho and of s as a
+    // mixing ratio of rho, the unit fields +e and -e that pick their left and right reconstructions, and the
+    // compression indicator chi of the last prepare().
+    std::shared_ptr<const declib::InteriorProduct> ip_rho, ip_s;
+    std::unique_ptr<declib::Form> eplus, eminus, earea, f2;
+    std::vector<Real> chi;
+    Real expanding_fraction = 0;
 
     ~GibbsDuhem()
     {
@@ -481,6 +513,41 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
         g.area.push_back(std::make_unique<declib::Form>(g.F->zeros()));
         g.G->apply(e, *g.area.back());
     }
+    if (expanding_) {
+        if (velocity_gradient_)
+            throw ConfigError(path_ + ".expanding_faces", "needs momentum_advection: adjoint-fiber");
+        const Config& t = expanding_transport_;
+        try {
+            std::shared_ptr<const declib::ExtrusionScheme> scheme;
+            if (t.is_null()) {
+                declib::ExtrusionOptions opt;
+                opt.reconstruction = declib::Reconstruction::WENO5;
+                opt.bound = declib::FaceBound::Positive;
+                scheme = declib::ExtrusionScheme::create(opt);
+            } else {
+                scheme = make_transport_scheme(t);
+            }
+            declib::MixingRatio mr;
+            mr.carrier = quantity(g.irho).frozen.get();
+            g.ip_rho = declib::InteriorProduct::create(U_, g.C, scheme);
+            g.ip_s = declib::InteriorProduct::create(U_, g.C, scheme, mr);
+        } catch (const declib::Error& e) {
+            throw ConfigError(path_ + ".expanding_faces" + (t.is_null() ? "" : ".transport"), e.what());
+        }
+        // +e and -e: the unit fields along every axis, whose upwind sides are the two cells of each face.
+        g.eplus = std::make_unique<declib::Form>(U_->zeros());
+        VecCopy(g.sign_m, g.eplus->global_vec());
+        g.eminus = std::make_unique<declib::Form>(U_->zeros());
+        g.eminus->axpy(-1, *g.eplus);
+        g.earea = std::make_unique<declib::Form>(g.F->zeros());
+        g.G->apply(*g.eplus, *g.earea);
+        g.f2 = std::make_unique<declib::Form>(g.F->zeros());
+    }
+}
+
+const std::vector<Real>* LiePoissonBracket::compression_indicator() const noexcept
+{
+    return gd_ && expanding_ ? &gd_->chi : nullptr;
 }
 
 void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& frozen) const
@@ -558,6 +625,44 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
     g.sf.assign(nf, 0);
     g.pbar.assign(nf, 0);
     g.jp.assign(nf, 0);
+    // Expanding faces: the reconstructions of rho and s from the two sides of every face (the bounded
+    // interior products of the unit fields +e and -e over their face areas), the mean sound speed and the
+    // centered normal velocity along +e.
+    std::vector<Real> rside[2], sside[2], cbar, un, farea;
+    if (expanding_) {
+        auto side = [&g](const declib::InteriorProduct& ip, const declib::Form& e, const declib::Form& a, Real sign,
+                         std::vector<Real>& out) {
+            ip.apply(e, a, *g.f2);
+            ReadArray f(*g.f2), ea(*g.earea);
+            out.assign(static_cast<std::size_t>(g.faces), 0);
+            for (PetscInt k = 0; k < g.faces; ++k)
+                if (PetscRealPart(ea.a[k]) != 0) out[k] = sign * PetscRealPart(f.a[k]) / PetscRealPart(ea.a[k]);
+        };
+        const auto& qr = quantity(g.irho);
+        const auto& qs = quantity(g.is);
+        side(*g.ip_rho, *g.eplus, *qr.frozen, 1, rside[0]);
+        side(*g.ip_rho, *g.eminus, *qr.frozen, -1, rside[1]);
+        side(*g.ip_s, *g.eplus, *qs.frozen, 1, sside[0]);
+        side(*g.ip_s, *g.eminus, *qs.frozen, -1, sside[1]);
+        CellThermodynamics th;
+        g.fluid->thermodynamics(x, th);
+        std::vector<Real> c(N);
+        for (PetscInt i = 0; i < N; ++i) c[i] = std::sqrt(std::max<Real>(th.sound_speed2[i], 0));
+        to_faces(c, 1, 0, cbar, nullptr);
+        g.G->apply(*u_frozen_, *g.f2);
+        ReadArray Gu(*g.f2), ea(*g.earea);
+        un.assign(static_cast<std::size_t>(g.faces), 0);
+        farea.assign(static_cast<std::size_t>(g.faces), 0);
+        for (PetscInt k = 0; k < g.faces; ++k) {
+            farea[k] = std::abs(PetscRealPart(ea.a[k]));
+            if (farea[k] > 0) un[k] = PetscRealPart(Gu.a[k]) / PetscRealPart(ea.a[k]);
+        }
+        g.chi.assign(static_cast<std::size_t>(g.faces), 1);
+    }
+    std::deque<ReadArray> area;
+    if (expanding_)
+        for (int k = 0; k < n; ++k) area.emplace_back(*g.area[k]);
+    Real expanding_sum = 0, interior_faces = 0;
     // The Gibbs-Duhem face values (symmetrized Itoh-Abe) and their differences from the centered ones.
     ReadArray mk(*g.mask);
     WriteArray dr(*g.drho), dsf(*g.ds);
@@ -605,8 +710,25 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
                 sv += (b - a) * wq[q] * sq;
             }
         };
+        // The compression indicator chi: 1 where the face is compressed ((u_A - u_B) . nu >= 0, nu pointing
+        // from A to B), falling to 0 as the expansion rate reaches width x the mean sound speed.
+        Real chi = 1;
+        if (expanding_) {
+            Real jun = 0;
+            for (int a = 0; a < n; ++a) jun += g.ju[a][f] * PetscRealPart(area[a].a[f]);
+            const Real expansion = -jun / farea[f];
+            if (expansion > 0) {
+                const Real scale = expanding_width_ * cbar[f];
+                chi = scale > 0 ? std::max<Real>(0, 1 - expansion / scale) : 0;
+            }
+            g.chi[f] = chi;
+            expanding_sum += 1 - chi;
+            interior_faces += 1;
+        }
         Real rf = 0, sf = 0;
-        if (rel < gd_adaptive_jump) {
+        if (chi == 0) {
+            // Fully expanding: no line integral.
+        } else if (rel < gd_adaptive_jump) {
             gauss(0, 1, rf, sf);
         } else {
             // Across strong jumps the integrands vary by orders of magnitude: bisect a panel until its
@@ -638,7 +760,7 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
         // sigma_f relative to [sigma]: between cells of equal specific entropy sigma_f is left alone, so the
         // transport of s stays sigma times the transport of rho. Below relative jumps of 1e-6 the quadrature
         // error is at round-off and is left alone.
-        if (rel > 1e-6) {
+        if (chi > 0 && rel > 1e-6) {
             Real sg = sf / rf;
             const Real dsg = sA / rA - sB / rB;
             const Real wr = cr * cr, ws = dsg * dsg;
@@ -652,13 +774,32 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
             }
             sf = sg * rf;
         }
+        Real jp = pA - pB;
+        if (chi < 1) {
+            // Blend with the upwind-biased values: from the left of the face (the upwind side of +e) with
+            // weight theta(u_n), from the right with 1 - theta. s is reconstructed as a mixing ratio of rho,
+            // so cells of equal specific entropy give s_w = sigma rho_w.
+            const Real delta = switch_width_ * cbar[f];
+            const Real theta = delta > 0 ? 0.5 * (1 + std::tanh(un[f] / delta)) : (un[f] >= 0 ? 1.0 : 0.0);
+            const Real rw = theta * rside[0][f] + (1 - theta) * rside[1][f];
+            const Real sw = theta * sside[0][f] + (1 - theta) * sside[1][f];
+            rf = chi * rf + (1 - chi) * rw;
+            sf = chi * sf + (1 - chi) * sw;
+            // The energy flux of the bracket holds rho_f [mu] + s_f [T] in place of [p].
+            jp = rf * dmu + sf * dT;
+        }
         dr.a[f] = rf - mr[f];
         dsf.a[f] = sf - ms[f];
         for (int a = 0; a < n; ++a) dmk[a].a[f] = rf * mu_k[a][f] - mm_k[a][f];
         g.rf[f] = rf;
         g.sf[f] = sf;
         g.pbar[f] = 0.5 * (pA + pB);
-        g.jp[f] = pA - pB;
+        g.jp[f] = jp;
+    }
+    if (expanding_) {
+        Real loc[2] = {expanding_sum, interior_faces}, glob[2];
+        MPI_Allreduce(loc, glob, 2, MPIU_REAL, MPIU_SUM, PetscObjectComm(reinterpret_cast<PetscObject>(g.mask->global_vec())));
+        g.expanding_fraction = glob[1] > 0 ? glob[0] / glob[1] : 0;
     }
 }
 
@@ -986,6 +1127,7 @@ void LiePoissonBracket::statistics(const State& x, StatsRow& row) const
         VecSum(x[q.index].global_vec(), &s);
         row.add("mass_" + q.name, PetscRealPart(s));
     }
+    if (gd_ && expanding_) row.add("expanding_faces", gd_->expanding_fraction);
 }
 
 } // namespace gemina

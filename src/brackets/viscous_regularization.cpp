@@ -654,6 +654,10 @@ void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, c
     // The central fluxes G(q u) of the cell densities q = rho, m_a, E + p, and the pressure flux mean(p) |f| nu_a.
     lp_->conservative_fluxes(x, dH, o.fstar);
     if (local_size(o.fstar[0]) != o.faces) throw Error("viscous-regularization: the flux spaces do not match");
+    // Expanding faces of the Lie-Poisson bracket carry their upwinding in the transport: the target leaves
+    // them without dissipation (c_H chi), which only the convex limiter restores.
+    if (const auto* chi = lp_->compression_indicator())
+        for (std::size_t f = 0; f < F; ++f) o.cH[f] *= (*chi)[f];
     o.dF.assign(static_cast<std::size_t>(k), std::vector<Real>(F, 0));
     Read sm(o.sign_m);
     auto central = [&](auto q, int pressure_axis, std::vector<Real>& out) {
