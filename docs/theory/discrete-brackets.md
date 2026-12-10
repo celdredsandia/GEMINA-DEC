@@ -95,15 +95,34 @@ $$
 \hat s_f = \int_0^1 s\big(\mu(\tau), T(\tau)\big)\,d\tau .
 $$
 
-They are evaluated with 5-point Gauss quadrature and then projected along
-$([\mu], [T])$ (scaled by $\overline\rho$ and $\overline p/\overline T$) so
-that the identity holds to round-off. On the straight path $\mu/T$, and so
-the specific entropy, stays between the values of the two cells, so the
-equation of state is never evaluated far from the data; corner states such
-as $(\mu_i, T_{i+1})$, which the Itoh–Abe quotients use, can lie far
-outside it and overflow at strong rarefactions. For an ideal gas
+They are evaluated with Gauss quadrature: one 5-point panel where the relative
+jump of $(\mu, T)$ is below 0.2, and above that by bisecting the path until a
+panel agrees with the sum of its halves to $10^{-8}$. Across strong jumps
+$\rho$ and $s$ vary by orders of magnitude along the path, and a single panel
+leaves a defect of the size of $[p]$ itself. For an ideal gas
 $\rho(\mu, T) = \big(RT e^{-\eta/c_v}\big)^{1/(\gamma-1)}$ with
 $\eta = \gamma c_v - \mu/T$.
+
+On the straight path $\mu/T$ is monotone, and for an ideal gas the specific
+entropy depends on $\mu/T$ only. So the mixing ratio of the face values,
+$\hat\sigma_f = \hat s_f/\hat\rho_f$, lies between the specific entropies of
+the two cells, the equation of state is never evaluated far from the data,
+and between cells of equal specific entropy $\hat s_f = \sigma\hat\rho_f$
+exactly: the transport keeps a constant specific entropy constant. (Corner
+states such as $(\mu_i, T_{i+1})$, which the Itoh–Abe quotients use, can lie
+far outside the data and overflow at strong rarefactions.) $\hat\rho_f$ is
+positive and never above the larger cell density; it can lie below the
+smaller one.
+
+The remaining quadrature error is removed by a correction of
+$(\hat\rho_f, \hat\sigma_f)$ that restores
+$\hat\rho_f\,([\mu]_f + \hat\sigma_f[T]_f) = [p]_f$ to round-off: the
+least-squares change with $\hat\rho_f$ measured relative to $\overline\rho$
+and $\hat\sigma_f$ relative to $[\sigma]_f$. Between cells of equal specific
+entropy it changes $\hat\rho_f$ alone, so it keeps
+$\hat s_f = \sigma\hat\rho_f$. (A correction of $(\hat\rho_f, \hat s_f)$
+along $([\mu], [T])$ would satisfy the identity too, but it changes the
+mixing ratio by the size of the quadrature error.)
 
 The face values are symmetric in the two cells, so the bracket is
 implemented as the centered bracket plus a correction block
@@ -112,6 +131,113 @@ component, with $G w$ DecLib++'s centered normal face velocity, and its
 pairing adjoint; the bracket stays skew. Boundary faces keep the centered
 values. Like centered transport, the means have no upwinding: oscillation
 control comes entirely from the metric brackets.
+
+(expanding-faces)=
+## Upwinding on expanding faces
+
+An upwind correction of a face value can enter the scheme in two places.
+In the metric bracket it is a diffusive flux of $(\rho, m, E)$: it keeps
+the momentum update a difference of face fluxes and it heats. In the skew
+bracket it changes the face values $\hat\rho_f, \hat s_f$ of the transport
+and, through the adjoint, of the diamond terms: it produces no entropy, but
+the face values no longer satisfy the Gibbs–Duhem relation and the momentum
+update is no longer a difference of face fluxes. Shocks need the first
+(they must produce entropy, and the Rankine–Hugoniot relations need the
+conservative form); in rarefactions the heat of the first is an error
+(the anomalous heating of the double rarefaction), and the second is
+exact there in the sense that it keeps the flow isentropic.
+`expanding_faces` of the `lie-poisson` bracket makes that choice per face
+with a compression indicator from the frozen velocity,
+
+$$
+\chi_f = 1 - \operatorname{clamp}\Big(\frac{-(u_A - u_B)\cdot\nu_f}{w\,\bar c_f},\, 0,\, 1\Big),
+$$
+
+with $\nu_f$ the unit normal from cell $A$ to cell $B$, $\bar c_f$ the mean
+sound speed and $w$ the key `width`: $\chi_f = 1$ on every compressed face,
+and it falls to 0 where the velocity difference of an expanding face
+reaches $w\bar c_f$ ($w = 0$ is the sharp switch). In a smooth flow the
+velocity difference is $O(h)$, so for $w > 0$ the scheme tends to the
+Gibbs–Duhem one as the mesh is refined, except where a rarefaction is not
+resolved. The face values are
+
+$$
+\hat\rho_f = \chi_f\hat\rho_f^{GD} + (1 - \chi_f)\rho_f^w,\qquad
+\hat s_f = \chi_f\hat s_f^{GD} + (1 - \chi_f)s_f^w,\qquad
+\hat m_f = \hat\rho_f\,\overline u_f .
+$$
+
+$\rho^w_f = \theta\rho_f^L + (1-\theta)\rho_f^R$ blends the reconstructions
+from the two sides of the face with the upwind switch
+$\theta = \tfrac12\big(1 + \tanh(\overline u_n/(\delta\bar c_f))\big)$ of the
+centered normal velocity ($\delta$ = `switch_width`; 0 gives the sign
+switch). The one-sided values are DecLib++'s: the interior products of the
+unit fields $\pm e = \pm(1, \dots, 1)$, whose upwind cells are the two cells
+of every face, divided by the face flux of $\pm e$. The default scheme is
+WENO5 with `bound: positive` ($0 \le \rho_f^{L,R} \le \kappa\rho_{up}$),
+and $s$ is reconstructed as a mixing ratio of $\rho$ with the local ratio
+bounds, $s_f^{L,R} = \sigma_f^{L,R}\rho_f^{L,R}$ with $\sigma_f^{L,R}$
+between the specific entropies of the neighbouring cells.
+
+What holds for every $\chi_f$:
+
+- The correction block $d\big((\hat a - \bar a)\odot G w\big)$ and its
+  adjoint take any face values, so the bracket stays skew and conserves
+  energy.
+- $\rho_t = -d(\hat\rho_f U_f)$: mass is in flux form.
+- The energy density $E_t = B\rho_t + u\cdot m_t + T s_t$ is in flux form
+  with
+
+  $$
+  F_E = \big(\hat\rho_f(\overline B + |\overline u|^2) + \hat s_f\overline T\big) U_f
+        - \tfrac14 |f|\,[u_n]\,\big(\hat\rho_f[\mu] + \hat s_f[T]\big),
+  $$
+
+  the flux of {ref}`the Gibbs–Duhem bracket <guermond-popov-target>` with
+  $\hat\rho_f[\mu] + \hat s_f[T]$ in place of $[p]$.
+- Between cells of equal specific entropy $\sigma$ both parts give
+  $\hat s_f = \sigma\hat\rho_f$, so $s_t = \sigma\rho_t$: the transport
+  keeps a constant specific entropy constant, and no part of the bracket
+  produces entropy.
+
+What is given up where $\chi_f < 1$: the diamond and fiber terms give the
+force $\hat\rho_f[\mu] + \hat s_f[T]$ in place of $[p]$, so the momentum
+tendency of the two cells of the face is not a difference of face fluxes.
+The defect is second order in the jumps for the upwind values (third for
+the centered ones). At a contact with $[u] = 0$, $\chi_f = 1$: contacts and
+shear layers keep the Gibbs–Duhem values and the exact pressure flux.
+
+A contact of a computed solution carries small velocity differences of
+both signs, though, and across a strong contact the jumps of $\mu$ and $T$
+are large while $[p]$ is small: upwind values there leave a force
+$\rho^w_f[\mu] + s^w_f[T]$ that is not small against $[p]$ (at a density
+ratio of 100 the scheme without a bound fails within two steps). So the
+indicator is lowered only as far as the momentum defect of the face stays
+within a budget,
+
+$$
+(1 - \chi_f)\,\big|\rho^w_f[\mu] + s^w_f[T] - [p]\big| \;\le\;
+\beta\,\overline\rho_f\,\bar c_f\,\big(-(u_A - u_B)\cdot\nu_f\big),
+$$
+
+with $\beta$ the key `defect_bound` (default 0.5): the right side is
+$\beta$ times the acoustic momentum flux $\rho c\,[u_n]$ of the expansion
+that the face resolves. Where the budget is exceeded, $\chi_f$ is raised to
+$1 - \text{budget}/\text{defect}$. In a rarefaction the defect is second
+order in the jumps and the budget first order, so the bound is inactive
+there on a fine enough mesh; at a contact the defect is first order in the
+velocity wiggle times the jump of the contact, and the face returns to the
+Gibbs–Duhem values. $\beta = 0$ gives $\chi_f = 1$ on every face (the
+Gibbs–Duhem bracket). The bound is per face and does not bound the sum of
+the defects over time.
+
+A `viscous-regularization` bracket with `target: guermond-popov` reads
+$\chi_f$ and uses $c_{H,f}\chi_f$ as its high-order factor, so a fully
+expanding face carries no dissipation unless the convex limiter restores
+it. The limiter's low-order update is then the local Lax–Friedrichs update
+plus the momentum defect of the expanding faces, so its bounds are no
+longer proved on the cells of such faces; the statistic
+`low_order_violations` counts the cells where they fail.
 
 ## Boundaries of the Lie–Poisson bracket
 
@@ -316,6 +442,115 @@ energy-conserving integrator conserves energy exactly and produces entropy.
 
 Boundary faces carry no diffusive flux, so at slip walls the regularized
 system still conserves energy and mass exactly.
+
+(guermond-popov-target)=
+## Guermond–Popov target and convex limiter
+
+**Conservative fluxes of the Lie–Poisson bracket.** With Gibbs–Duhem face
+means the tendency $J\,\nabla H$ is a difference of face fluxes for the mass
+density, every momentum component and the energy density, whose rate in a
+cell is $\dot E = B\dot\rho + u\cdot\dot m + T\dot s$. On a face with
+orientation $\nu$, normal velocity $u_n = u\cdot\nu$ and
+$\mathcal U_f = |f|\,\overline{u_n}$ the centered normal face velocity,
+
+$$
+F^*_\rho = \rho_f\,\mathcal U_f,\qquad
+F^*_{m} = \rho_f\,\overline u\,\mathcal U_f + \overline p\,|f|\,\nu,\qquad
+F^*_E = \big(\rho_f(\overline B + |\overline u|^2) + s_f\overline T\big)\,\mathcal U_f
+        - \tfrac14\,|f|\,[u_n][p].
+$$
+
+The mass and momentum fluxes are those of the section on Gibbs–Duhem face
+means. For the energy, write $B_i = \overline B \pm \tfrac12[B]$ (and the
+same for $T$ and $u$) in the cell's rate: the means give the first term of
+$F^*_E$, and the jumps combine to
+$\tfrac12\mathcal U_f(\rho_f[B] + s_f[T] + m_f\cdot[u]) = \tfrac12\mathcal U_f[p]$
+by the Gibbs–Duhem identity, which with the pressure work
+$u_{n,i}\,\overline p$ telescopes into $-\overline{u_n p} + \overline{u_n}\,\overline p
+= -\tfrac14[u_n][p]$. This is Tadmor's entropy-conservative two-point flux
+for $(\rho, m, E)$ that belongs to the face values $(\rho_f, s_f)$.
+`LiePoissonBracket::conservative_fluxes()` returns it, and a unit test
+checks the three flux differences against the bracket's tendency cell by
+cell in one and two dimensions.
+
+**Target.** `viscous-regularization` with `stress: full` has the flux
+$\epsilon|f|[U]/h$ on $\nabla S$ through the secant mobility $L z = d$,
+$z$ the jump of the entropy variables and $d = [U]$. With
+`target: guermond-popov` the secant condition becomes
+
+$$
+L z = d + \frac{F_c - F^*}{|f|\,W},\qquad
+F_c = |f|\,\overline{F(U)\cdot\nu},\qquad W = c_{\max}\max(|u| + c),
+$$
+
+and the weight of the face is $c_f|f|W$, so the flux of the bracket on
+$\nabla S$ is $c_f(F_c - F^* - |f|W(U_j - U_i))$ along $\nu$ from cell $i$
+to cell $j$. At $c_f = 1$ the Poisson and the metric part together advance
+$(\rho, m, E)$ by the local Lax–Friedrichs flux
+$\overline{F(U)\cdot\nu} - W(U_j - U_i)$ (checked to round-off in a unit
+test), and $s$ by $(\dot E - B\dot\rho - u\cdot\dot m)/T$. Energy is
+conserved in flux form and momentum and mass too, for every $c_f$. The
+secant update keeps $L$ symmetric positive definite and needs
+$z\cdot(d + (F_c - F^*)/(|f|W)) > 0$, which is the entropy production of
+the Lax–Friedrichs flux relative to the entropy-conservative one: it is
+positive whenever $2W$ bounds the wave speeds of the face's Riemann problem
+(Tadmor's comparison), and where it is not the face falls back to the mean
+mobility $L_0$ (diffusion only). The difference $F_c - F^*$ is second
+order in the jumps, so in smooth flow it is small against $W[U]$.
+
+The factor is $c_f = 1 - \theta_f(1 - c_{H,f})$ with
+$c_H = \min(1, \epsilon_f/(hW_f))$ from the `coefficient` block, so the
+high-order target is the Lie–Poisson flux plus the fraction $c_H$ of the
+low-order dissipation. The coefficients are frozen in `prepare()`, so the
+bracket stays symmetric, positive and degenerate on $\nabla H$.
+
+**Convex limiter.** Let $R_i = R^L_i - \sum_f \iota_{if}\,\theta_f a_f$ be the
+tendency of cell $i$ in $(\rho, m, E)$, with $R^L$ the low-order tendency,
+$a_f = (1 - c_{H,f})Y_f$ the part of the low-order dissipative flux $Y_f$
+the high-order target removes and $\iota_{if} = \pm1$ the incidence. With
+$\tau_i = |{\rm cell}|/\sum_f 2|f|W_f$,
+
+$$
+x_i + \tau_i R_i = \frac{1}{2n}\sum_f\big(x^L_i - 2n\,\tau_i\,\iota_{if}\,\theta_f\,a_f\big),
+\qquad x^L_i = x_i + \tau_i R^L_i,
+$$
+
+in the variables $x = (\rho, m, s)$, where a flux $a$ changes $s$ by
+$(a_E - B_i a_\rho - u_i\cdot a_m)/T_i$. The two constraints
+$\rho \ge 0$ and $q = s - \sigma_{\min,i}\rho \ge 0$, with $\sigma_{\min,i}$
+the smallest specific entropy of the cell and its face neighbours, are
+linear in $x$, so the largest admissible $\theta_f$ of each term has a
+closed form, and $\theta_f$ is the smallest over the two constraints and
+the two cells of the face.
+
+*Invariant domain.* If $2W_f$ bounds the wave speeds of every face's Riemann
+problem, then for every forward-Euler step $\Delta t \le \min_i\tau_i$ in
+$(\rho, m, s)$ the limited scheme keeps $\rho_i > 0$ and
+$s_i \ge \sigma_{\min,i}\rho_i$. First, $x^L_i$ satisfies the constraints:
+in $(\rho, m, E)$ the low-order update is a convex combination of $U_i$ and
+the bar states of Guermond and Popov, each of which has positive density
+and specific entropy at least $\sigma_{\min,i}$; and because $s(U)$ is
+concave, the tangent update $s_i + \nabla s(U_i)\cdot\Delta U$ of the
+entropy variable is at least $s(U_i + \Delta U)$. Second, the limiter
+keeps every term of the mean above in the (convex) set. Third,
+$x_i + \Delta t R_i$ is a convex combination of $x_i$ and
+$x_i + \tau_i R_i$. Strong-stability-preserving Runge–Kutta methods are
+convex combinations of such steps. The factor therefore contains no time
+step, as DecLib's transport limiter. A unit test takes a forward-Euler step
+at $\Delta t = h/(2n\max(|u| + c))$ on rough states with $c_H = 0$: the
+bounds fail by 1 to 30 percent without the limiter and hold to round-off
+with it, in one and two dimensions.
+
+What the statement does not cover: $\max(|u| + c)$ over the two cells is
+not a guaranteed bound of the wave speeds (a strong shock moving into a
+quiet state is faster); the statistic `low_order_violations` counts the
+cells where the low-order update left the set. The boundary terms of open
+faces are added outside the bracket and are not part of $R^L$. And the
+limiter bounds the specific entropy from below only: the tangent update of
+$s$ can overshoot upwards without bound when a cell's temperature changes
+by orders of magnitude in one step, which is why Toro's tests 3 and 4,
+LeBlanc's tube and the stationary contact fail in the first steps with
+explicit stages in $(\rho, m, s)$.
 
 (entropy-variable-dissipation)=
 ## Entropy-variable dissipation

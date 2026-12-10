@@ -1,0 +1,12 @@
+# Astrophysical jets (gamma 5/3) entering through part of the left face: inflow segment |y| < 0.05
+# with its own state, transmissive elsewhere.
+template: ../../configs/compressible-euler/mach-80-jet.yaml
+run_name_template: "{variant}__n{mesh.cells.1}"
+variants:
+  mach-80: {mesh.cells: [80, 40]}
+  mach-80-fine: {mesh.cells: [160, 80]}
+  mach-27:
+    mesh.cells: [160, 80]
+    mesh.boundaries.x-low: [{type: inflow, y: [-0.05, 0.05], state: {name: uniform, params: {rho: 5.0, u: 10.0, p: 0.4127}}}, {type: transmissive}]
+    timestepping.final_time: 0.15
+fixed: {output.stats_every: 200}

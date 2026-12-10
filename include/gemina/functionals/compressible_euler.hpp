@@ -1,6 +1,6 @@
 /**
  * @file compressible_euler.hpp
- * @brief The energy of the compressible Euler equations of an ideal gas, and the total entropy.
+ * @brief The energy of the compressible Euler equations of a general fluid, and the total entropy.
  */
 #pragma once
 
@@ -8,38 +8,43 @@
 #include <string>
 #include <vector>
 
+#include "gemina/functionals/equation_of_state.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
 #include "gemina/system/functional.hpp"
 
 namespace gemina {
 
 /**
- * @brief `compressible-euler`: the energy of an ideal gas in Lie-Poisson
- *        form, in the mass density rho, the entropy density s and the
- *        momentum density m (from the `lie-poisson` bracket),
+ * @brief `compressible-euler`: the energy of a compressible fluid in
+ *        Lie-Poisson form, in the mass density rho, the entropy density s and
+ *        the momentum density m (from the `lie-poisson` bracket),
  *
- *     H = integral |m|^2 / (2 rho) + U(rho, s),   U = p / (gamma - 1),
- *     p = rho^gamma exp(s / (rho c_v)),   c_v = R / (gamma - 1).
+ *     H = integral |m|^2 / (2 rho) + U(rho, s),   U = rho e(rho, s / rho),
  *
- * The specific entropy eta = s / rho is measured from the state with
- * p = rho = 1. The temperature is T = p / (rho R) = dU/ds and the gradient is
+ * with e(rho, eta) the specific internal energy of an EquationOfState. The
+ * gradient is
  *
- *     u = m / rho,   B_rho = -|u|^2 / 2 + (c_p - eta) T,   B_s = T,
+ *     u = m / rho,   B_rho = -|u|^2 / 2 + mu,   B_s = T,
  *
  * point values at the cell centers (straight 0-forms, the dual of the
- * twisted n-forms rho, s and m), with c_p = gamma c_v. The sound speed is
- * c = sqrt(gamma p / rho).
+ * twisted n-forms rho, s and m), with mu = e + p / rho - T eta the chemical
+ * potential and T = de/deta the temperature.
  *
- * YAML: `gamma` (default 1.4), `gas_constant` R (default 1).
+ * YAML: either `eos` (a block for EquationOfState::create(): `ideal-gas`,
+ * `stiffened-gas`, `noble-abel`, `noble-abel-stiffened-gas`,
+ * `van-der-waals`, `jwl`, `mie-gruneisen`) or the ideal-gas shorthand
+ * `gamma` (default 1.4) and `gas_constant` R (default 1). For the ideal gas
+ * p = rho^gamma exp(s / (rho c_v)), c_v = R / (gamma - 1), so the specific
+ * entropy is measured from the state with p = rho = 1.
  *
  * Initial conditions supply the scalars `rho` and `p` and the velocity
  * vector field `u`; rho is discretized as cell integrals, s as the cell
- * integrals of rho c_v ln(p / rho^gamma), and m as those of rho u. Initial
+ * integrals of rho eta(rho, p), and m as those of rho u. Initial
  * conditions with an exact solution give it through
  * InitialCondition::scalar_at() and vector_field() at t > 0.
  *
  * Statistics: `kinetic_energy`, `internal_energy`, `min_rho`, `min_T`,
- * `max_mach`, `momentum_x` (and `_y`, `_z`).
+ * `min_p`, `max_mach`, `momentum_x` (and `_y`, `_z`).
  */
 class CompressibleEulerHamiltonian final : public Hamiltonian, public FluidHamiltonian {
 public:
@@ -59,28 +64,29 @@ public:
     [[nodiscard]] std::string mass_variable() const override { return "rho"; }
     [[nodiscard]] std::string entropy_variable() const override { return "s"; }
     void thermodynamics(const State& x, CellThermodynamics& out) const override;
-    /// Ideal gas: eta = c_p - mu / T, rho^(gamma - 1) = R T exp(-eta / c_v), s = rho eta, p = rho R T.
-    bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p) const override;
+    bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal = nullptr) const override;
+    [[nodiscard]] bool has_intensive_state() const override { return true; }
+    bool ideal_gas(Real& gamma, Real& R) const override { return eos_->ideal_gas(gamma, R); }
 
-    /// @brief The ratio of specific heats.
-    [[nodiscard]] Real gamma() const noexcept { return gamma_; }
-    /// @brief The specific heat at constant volume.
-    [[nodiscard]] Real cv() const noexcept { return cv_; }
-    /// @brief The entropy density rho c_v ln(p / rho^gamma) of the point state (rho, p).
-    [[nodiscard]] Real entropy_density(Real rho, Real p) const;
+    /// @brief The equation of state.
+    [[nodiscard]] const EquationOfState& eos() const noexcept { return *eos_; }
+    /// @brief The entropy density rho eta(rho, p) of the point state (rho, p).
+    /// @throws ConfigError if the equation of state has no such state, unless @p bad is given: then
+    ///         the first such message is kept there and NaN returned.
+    [[nodiscard]] Real entropy_density(Real rho, Real p, std::string* bad = nullptr) const;
 
 private:
     struct Parts {
-        Real kinetic = 0, internal = 0, min_rho = 0, min_T = 0, max_mach = 0, speed = 0;
+        Real kinetic = 0, internal = 0, min_rho = 0, min_T = 0, min_p = 0, max_mach = 0, speed = 0;
         Real momentum[3] = {0, 0, 0};
     };
     [[nodiscard]] Parts parts(const State& x) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    Real gamma_ = 1.4, R_ = 1, cv_ = 2.5;
+    std::unique_ptr<EquationOfState> eos_;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
-    Real volume_ = 1;
+    std::vector<Real> inv_volume_; // 1 / |cell| per local cell
     Vec sign_m_ = nullptr, sign_rho_ = nullptr;
 };
 

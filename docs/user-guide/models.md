@@ -455,7 +455,39 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   momentum.
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
-  beyond the face (fixed in time).
+  beyond the face (fixed in time, unless the segment is `moving`).
+
+A face can be split into **segments** of different types. Instead of a type
+name, give one segment or a list of them:
+
+```yaml
+mesh:
+  boundaries:
+    x-low:                                   # a jet through part of the inlet
+      - {type: inflow, y: [-0.05, 0.05],
+         state: {name: uniform, params: {rho: 5.0, u: 30.0, p: 0.4127}}}
+      - {type: transmissive}
+    y-low:                                   # post-shock inflow, then a wall
+      - {type: inflow, x: [0.0, 0.16666666666666666]}
+      - {type: slip-wall}
+    y-high: {type: inflow, moving: true}     # the initial condition's fields at each stage time
+```
+
+A segment has a `type`, optional ranges `[lo, hi]` of the coordinates
+tangential to the face (`x`, `y`, `z`; a range of the face's normal
+coordinate is an error), and for `inflow`:
+
+- `state`: an `initial-conditions` block `{name, params}` whose fields give
+  the exterior state (default the run's own initial condition);
+- `moving` (default false): evaluate the exterior state at each stage time
+  instead of once at t = 0. The state must define its fields at later times:
+  initial conditions with an exact solution do, and so does `oblique-shock`
+  (the translating shock); the run fails at the start otherwise.
+
+Each boundary face of the grid belongs to the first segment whose box holds
+its centre; faces in no segment are slip walls. `default` takes only a type
+name. The time step from `cfl` counts the exterior states' wave speeds, so a
+jet faster than anything in the initial state sets it.
 
 Open faces (`transmissive`, `inflow`) add a boundary term outside the
 bracket, $x_t = J\nabla H + M\nabla S + \beta(x)$: with the ghost state $g$,
@@ -475,13 +507,77 @@ copied ghost only the advective fluxes remain. The energy and mass budgets
 close exactly: $dH/dt = \langle \nabla H, \beta\rangle$, reported as the
 statistics `boundary_energy_rate` and `boundary_mass_rate_<a>` (one per
 advected density). Open faces need every advected quantity to be a density.
-Metric brackets carry no diffusive flux through any boundary face.
+The viscous regularization carries no diffusive flux through any boundary
+face; the entropy-variable dissipation dissipates at slip walls against the
+mirror state ([below](#entropy-variable-dissipation)).
+
+Problems that use segments and moving inflow
+(`configs/compressible-euler/`, studies in the verification report):
+`double-mach-reflection.yaml` (segmented bottom face, moving top face),
+`mach-80-jet.yaml` and `mach-2000-jet.yaml` (inflow segment with its own
+`uniform` state), `noh-2d.yaml` and `noh-3d.yaml` (moving exact inflow).
+
+(lp-mapped-meshes)=
+### Mapped meshes
+
+`mesh.geometry` maps the logical box of cells onto a curved grid (DecLib++'s
+mapped manifolds); the cells keep their indices, faces and boundary names,
+and `cells` still counts them per logical axis:
+
+```yaml
+mesh:
+  dim: 2
+  cells: [40, 80]
+  periodic: false
+  geometry: {type: annulus, radii: [0.5, 2.0], angles: [90, 270], center: [0, 0]}
+  boundaries: {x-low: slip-wall, x-high: inflow, y-low: transmissive, y-high: transmissive}
+```
+
+- `rectilinear` (default): the box of `lengths` and `origin`.
+- `annulus` (2D, or a cylindrical shell in 3D with z along axis 2): axis 0 is
+  the radius from `radii[0]` to `radii[1]` (> 0), axis 1 the angle from
+  `angles[0]` to `angles[1]` in degrees counterclockwise from the x axis,
+  around `center` (the origin); `lengths` and `origin` are ignored on these
+  axes. So `x-low` is the inner circle and `y-low` the first ray. A full
+  circle needs `angles[1] = angles[0] + 360` and `periodic: [false, true]`;
+  the radial axis cannot be periodic. The map is orthogonal with an analytic
+  Jacobian.
+- `perturbed-line`: the rectilinear box with the vertices of one grid plane
+  normal to `axis` (1) at `position` (an interior vertex plane; default the
+  middle one) moved along `axis` by `+-amplitude` cell widths in alternation
+  (|amplitude| < 0.5; an even cell count on periodic axes), as in Quirk's
+  odd-even decoupling test. Each cell is a bilinear (trilinear) map.
+
+On a mapped mesh the cell volumes, widths and centroids come from the map,
+the face means of the Lie–Poisson bracket (arithmetic and Gibbs–Duhem) are
+taken on the rectilinear reference grid of the same topology, and an
+`inflow` face evaluates its exterior state one cell beyond the face in the
+logical coordinates (one radial or angular step on the annulus). Both metric
+brackets apply: the viscous regularization with each face's normal, area and
+the distance between the two cell centroids (the symmetric stress uses the
+face-normal difference of the velocity plus the tangential part of the mean
+of the cells' velocity gradients), and the entropy-variable dissipation with
+the physical face areas. Momentum stays in Cartesian components.
+
+A uniform flow is not exactly steady on a curved grid (DecLib++ evaluates the
+Jacobian at face centres): on the annulus its error falls at second order; on
+the perturbed grid line the Jacobian jumps by O(amplitude) across the moved
+plane and the error is proportional to the amplitude, not to the cell size.
+
+Problems (`configs/compressible-euler/`, studies in the verification report):
+`quirk-duct.yaml` (a Mach 6 shock along a duct with a perturbed centre line),
+`cylinder-bow-shock.yaml` (Mach 3 flow past a cylinder on a half annulus),
+`polar-noh.yaml` (Noh's implosion on a quarter annulus with moving exact
+inflow on both circles) and `polar-sedov.yaml` (Sedov's blast on a quarter
+annulus around a small hole).
 
 ## Compressible Euler (Lie–Poisson with a viscous regularization)
 
 The `lie-poisson` bracket with the `compressible-euler` Hamiltonian (1D, 2D
 or 3D) evolves the mass density $\rho$, the momentum density $m$ and the
-entropy density $s$ of an ideal gas:
+entropy density $s$ of a fluid with internal energy density
+$U(\rho, s) = \rho e(\rho, s/\rho)$ (see [Equations of state](#equations-of-state)).
+For the default ideal gas
 
 $$
 H = \int \frac{|m|^2}{2\rho} + U(\rho, s),\qquad
@@ -490,8 +586,9 @@ c_v = \frac{R}{\gamma - 1},
 $$
 
 so $T = \partial U/\partial s = p/(\rho R)$, $B_\rho = -|u|^2/2 + (c_p - \eta)T$
-($\eta = s/\rho$) and $B_s = T$. The entropy functional is
-`total-entropy`, $S = \int s$.
+($\eta = s/\rho$) and $B_s = T$. With any equation of state
+$B_\rho = -|u|^2/2 + \mu$, with the chemical potential $\mu = e + p/\rho - T\eta$,
+and $B_s = T$. The entropy functional is `total-entropy`, $S = \int s$.
 
 ```yaml
 mesh: {dim: 1, cells: [400], lengths: [1.0], periodic: false, boundaries: {default: transmissive}}
@@ -500,6 +597,7 @@ model:
     - type: lie-poisson
       transport: {reconstruction: centered}
       face_means: gibbs-duhem                  # momentum-conserving face values (default reconstruction)
+      # expanding_faces: {width: 0.1}          # optional: upwind inside the bracket on expanding faces
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
@@ -507,8 +605,57 @@ model:
       stress: symmetric                        # default (eps rho grad^s u); or full (eps rho grad u)
       heat_flux: {type: none}                  # none (default) | scaled | prandtl | constant
   hamiltonian: {type: compressible-euler, gamma: 1.4, gas_constant: 1.0}
+  # or, with another equation of state:
+  # hamiltonian: {type: compressible-euler, eos: {type: stiffened-gas, gamma: 4.4, p_inf: 6e8, cv: 1816}}
   entropy: {type: total-entropy}
 ```
+
+### Equations of state
+
+The Hamiltonian takes either the ideal-gas keys `gamma` (1.4) and
+`gas_constant` (1) or an `eos` block, not both. Every type is a complete
+fundamental relation $e(\rho, \eta)$ of the Grüneisen form
+
+$$
+e = e_c(\rho) + c_v T,\qquad T = \exp\bigl(L(\rho) + \eta/c_v\bigr),\qquad
+p = \rho^2 e_c'(\rho) + \Gamma(\rho)\,\rho c_v T,\quad \Gamma = \rho L',
+$$
+
+with a constant specific heat $c_v$, so the temperature, the entropy and the
+sound speed are defined everywhere the fluid is, and the bracket, the viscous
+regularization and the Gibbs–Duhem face means work unchanged. `eos.type`:
+
+| `type` | Pressure | Keys (defaults) |
+|---|---|---|
+| `ideal-gas` | $p = \rho R T$ | `gamma` (1.4), `gas_constant` (1) |
+| `stiffened-gas` | $p = (\gamma - 1)\rho c_v T - p_\infty$ | `gamma`, `p_inf` (0), `cv` ($1/(\gamma-1)$), `q` (0) |
+| `noble-abel` | $p = (\gamma - 1)\rho c_v T/(1 - b\rho)$ | `gamma`, `b` (0), `cv`, `q` |
+| `noble-abel-stiffened-gas` | $p = (\gamma - 1)\rho c_v T/(1 - b\rho) - p_\infty$ | `gamma`, `p_inf`, `b`, `cv`, `q` |
+| `van-der-waals` | $p = \rho R T/(1 - b\rho) - a\rho^2$ | `a` (0), `b` (0), `gamma` (1.4), `gas_constant` (1); $c_v = R/(\gamma - 1)$ |
+| `jwl` | $p = A(1 - \tfrac{\omega}{R_1 V})e^{-R_1 V} + B(1 - \tfrac{\omega}{R_2 V})e^{-R_2 V} + \omega\rho e$, $V = \rho_0/\rho$ | `A`, `B`, `R1`, `R2`, `omega`, `rho0` (required), `cv` (1), `q` (0) |
+| `mie-gruneisen` | $p = p_H(\rho) + \Gamma_0\rho_0(e - e_H(\rho))$, linear $U_s$–$u_p$ Hugoniot | `rho0`, `c0`, `s`, `Gamma0` (required), `cv` (1), `chi_range`, `table_cells` (4096) |
+
+The stiffened and Noble–Abel energies are $e = c_v T + p_\infty(1/\rho - b) + q$;
+van der Waals has $e = c_v T - a\rho$. JWL is completed with the constant
+$c_v$ and $\Gamma = \omega$. Mie–Grüneisen uses
+$p_H = \rho_0 c_0^2\chi/(1 - s\chi)^2$, $e_H = p_H\chi/(2\rho_0)$,
+$\chi = 1 - \rho_0/\rho$ and $\Gamma\rho = \Gamma_0\rho_0$; its cold curve
+solves a linear ODE in $\chi$ and is tabulated on `table_cells` intervals of
+`chi_range` (default $[-1, 0.9/s]$, a run fails if a density leaves it) with
+cubic Hermite interpolation. A state $(\rho, p)$ of an initial condition
+must have a positive temperature ($p$ above the cold curve, $\rho < 1/b$),
+otherwise the configuration is rejected.
+
+With `face_means: gibbs-duhem` the bracket inverts $(\mu, T) \mapsto (\rho, s)$
+at the face quadrature points by a safeguarded Newton iteration in
+$\ln\rho$ that starts from the interpolated cell densities. It needs
+$(\partial p/\partial\rho)_T > 0$: below the van der Waals critical
+temperature $8a/(27bR)$ several densities share $\mu$ and $T$, and the
+iteration stays on the branch of its starting density. The convergence
+study [euler-eos-smooth](../verification/generated/euler-eos-smooth.md)
+shows second order with every type on entropy waves; the 1D problems of
+[Reference solutions](reference-solutions.md) cover shock tubes, Noh
+problems and blast waves with these equations of state.
 
 ### Viscous regularization
 
@@ -638,6 +785,12 @@ $\nu$, so the bracket stays symmetric and dissipative.
   gradient; $t$ = `compression_threshold` (0.01). Shocks keep the viscosity,
   expansions (rarefactions) get none.
 
+- `second-difference`: $\max(\psi_1, \psi_2)$ with
+  $\psi = |j_+ - j_-|/(|j_+| + |j_-|)$, $j_\pm$ the jumps of $q$ across the
+  cell's two faces along the face's axis, the largest over $q = \rho$, $p$
+  and the Mach numbers $u_k/c$. Linear data gets no viscosity, local extrema
+  and steps all of it.
+
 `coefficient.limiter_variable` is the indicator $q$ of the ratio limiters and
 of `jameson`: `energy` (the total energy density, default of the ratio
 limiters, AdvDen's choice), `density` or `pressure` (default of `jameson`).
@@ -653,8 +806,54 @@ metric_brackets:
     coefficient: {type: wavespeed, face: mean, limiter: van-leer}
 ```
 
+**Guermond–Popov target and convex limiter.** `target: guermond-popov`
+(with `stress: full` and the Lie–Poisson bracket's `face_means: gibbs-duhem`)
+changes the flux of the bracket through a face to
+
+$$
+c_f\,\big(F_c - F^* - |f|\,W\,[U]\big),\qquad W = c_{\max}\max(|u| + c),
+$$
+
+with $U = (\rho, m, E)$, $F_c$ the mean of the two cells' Euler fluxes and
+$F^*$ the flux of the Lie–Poisson bracket (see
+{ref}`the theory page <guermond-popov-target>`). At $c_f = 1$ the Poisson and
+metric parts together are the local Lax–Friedrichs scheme of Guermond and
+Popov; at $c_f = 0$ only the entropy-conservative Lie–Poisson flux is left.
+The factor is $c_f = 1 - \theta_f(1 - c_{H,f})$, where
+$c_H = \min(1, \epsilon/(hW))$ is the high-order target from the
+`coefficient` block (`wavespeed` or `entropy-viscosity`, always with the
+larger wave speed of the two cells, and any `limiter`).
+
+`convex_limiter: true` chooses $\theta_f \in [0, 1]$ per face so that
+$\rho \ge 0$ and $s \ge \sigma_{\min}\rho$ hold after a forward-Euler step
+in $(\rho, m, s)$, with $\sigma_{\min}$ the smallest specific entropy of
+the cell and its face neighbours. The factor uses no time step: it is
+computed for the largest step $\tau_i$ the low-order scheme allows in each
+cell, $\tau_i\sum_f 2|f|W_f = |{\rm cell}|$, and holds for every smaller
+step. In one dimension with $c_{\max} = 1/2$ that is a CFL number of $1/2$;
+in $n$ dimensions $1/(2n)$. The limiter bounds the specific entropy from
+below only, so Toro's tests 3 and 4, LeBlanc's tube and the stationary
+contact still fail with explicit steps in $(\rho, m, s)$ (the entropy
+overshoots upwards).
+
+```yaml
+poisson_brackets:
+  - {type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}
+metric_brackets:
+  - type: viscous-regularization
+    stress: full
+    target: guermond-popov
+    convex_limiter: true
+    coefficient: {type: wavespeed, limiter: second-difference}
+```
+
+`configs/compressible-euler/riemann-sod-convex-limiter.yaml` is Sod's problem
+with this scheme.
+
 Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
-factor over the interior faces); from the Hamiltonian `kinetic_energy`,
+factor over the interior faces), with the convex limiter
+`mean_limiter_theta`, `min_limiter_theta` and `low_order_violations` (cells
+whose low-order update left the invariant set); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 
@@ -676,6 +875,76 @@ entropy (up to the production) and energy. It needs the
 `compressible-euler` Hamiltonian and `centered` transport for $\rho$, $s$
 and $m$ (other reconstructions are refused). The generated
 `configs/compressible-euler/` examples use it.
+
+### Upwinding on expanding faces
+
+The Gibbs–Duhem face values are symmetric: every bit of upwinding comes
+from the metric brackets and heats the gas, also in rarefactions, where
+the exact flow is isentropic. `expanding_faces` (with
+`face_means: gibbs-duhem` and the default `momentum_advection`) moves the
+upwinding of expanding faces into the bracket, where it produces no
+entropy
+([Discrete brackets](../theory/discrete-brackets.md#upwinding-on-expanding-faces)):
+
+```yaml
+poisson_brackets:
+  - type: lie-poisson
+    transport: {reconstruction: centered}
+    face_means: gibbs-duhem
+    expanding_faces:
+      width: 0.1                # ramp of the compression indicator, in mean sound speeds
+      switch_width: 0.05        # tanh upwind switch, in mean sound speeds (0: sign)
+      defect_bound: 0.5         # momentum defect of a face, in rho c [u_n] of its expansion
+      transport: {reconstruction: weno5, bound: positive}   # scheme of the upwind-biased values
+```
+
+| key | default | meaning |
+|---|---|---|
+| `width` | 0.1 | $\chi_f = 1 - \mathrm{clamp}(-[u_n]_f/(w\bar c_f), 0, 1)$: the face is fully upwinded where it expands by more than `width` mean sound speeds; 0 switches at $[u_n] = 0$ |
+| `switch_width` | 0.05 | width $\delta$ of the upwind switch $\tfrac12(1 + \tanh(\bar u_n/(\delta\bar c_f)))$ between the reconstructions from the two sides; 0 is the sign switch |
+| `defect_bound` | 0.5 | $\beta$: $\chi_f$ is raised where needed so that the momentum defect $(1-\chi_f)\,\lvert\rho^w_f[\mu] + s^w_f[T] - [p]\rvert$ of the face stays below $\beta\,\bar\rho_f\bar c_f$ times its expansion velocity difference; this returns the faces of strong contacts to the Gibbs–Duhem values. 0 turns the option off |
+| `transport` | WENO5, `bound: positive` | scheme block (the keys of `transport` under `prescribed-advection` above) of the one-sided values of $\rho$ and of $s$ as a mixing ratio of $\rho$; `upwind`, `weno3` or `weno5` with the sign switch and `velocity_order: 2` |
+
+On a face the values are
+$\chi_f\times$ Gibbs–Duhem $+ (1 - \chi_f)\times$ upwind-biased. Compressed
+faces ($\chi_f = 1$), and so shocks, contacts and shear layers, keep the
+Gibbs–Duhem values. For every $\chi_f$ the bracket stays skew, conserves
+energy with a local flux, conserves mass, and keeps a constant specific
+entropy constant. Where $\chi_f < 1$ the momentum update is no longer a
+difference of face fluxes: total momentum is conserved only up to a defect
+on the expanding faces, which the statistics show (`momentum_x`). With
+`target: guermond-popov` the viscous regularization multiplies its
+high-order factor by $\chi_f$, so that fully expanding faces carry no
+dissipation unless the convex limiter restores it. The statistic
+`expanding_faces` is the mean of $1 - \chi_f$ over the interior faces.
+
+`configs/compressible-euler/riemann-toro-2-expanding-faces.yaml` is Toro's
+double rarefaction with this scheme.
+[One scheme for compressible Euler](../theory/unified-scheme.md) compares
+the scheme without and with the option on every one-dimensional problem.
+
+Measured with the Guermond–Popov target, the `second-difference` sensor and
+the convex limiter at 400 cells (SSPRK3, cfl 0.3; L1 errors of $\rho$, $u$,
+$p$ without and with `expanding_faces`): on the double rarefaction (Toro
+test 2) 7.25e-3, 2.62e-2, 4.15e-3 become 6.33e-3, 1.41e-2, 2.90e-3; on Sod's
+tube 6.71e-3, 6.66e-3, 3.63e-3 become 6.43e-3, 6.15e-3, 3.31e-3; on Lax's
+tube and the modified Sod problem the density error changes by 2% or less
+and the velocity and pressure errors fall by 5 to 9%; the density error of
+the slow shock is unchanged. The
+total momentum of Sod's tube, exact to round-off without the option, is off
+by 1.2e-3, 5.8e-4, 2.9e-4 and 1.5e-4 at 100, 200, 400 and 800 cells (of 0.18
+gained by $t = 0.2$): the defect falls at first order. Without the bound
+(`defect_bound` very large) it is 2.3 times larger and the contact of
+density ratio 100 (`contact-100`) fails in the second step; with the default
+bound that problem runs with density, velocity and pressure errors of 2.24,
+2.8e-4 and 1.7e-3 against 2.56, 6.8e-4 and 3.5e-3 without the option, and a
+momentum error of 1.1e-2. `width: 0` upwinds
+more than half of the faces of these problems, lowers the density errors by
+a further 3 to 7% and raises the velocity and pressure errors of Lax's
+tube by 6%; with `width: 1` the errors of the double rarefaction are
+7.7e-3, 1.70e-2 and 3.7e-3. The problems that fail in the first step without the option
+(pressure ratios of $10^4$ and more) fail with it too: there the explicit
+entropy update of the regularization overshoots.
 
 ### Entropy-variable dissipation
 
@@ -700,8 +969,25 @@ metric_brackets:
 ```
 
 With `coefficient: 1` alone it needs `cfl` of about 0.1; with 0.5 next to
-an `entropy-viscosity` regularization `cfl` 0.3 runs. Boundary faces carry
-no dissipation.
+an `entropy-viscosity` regularization `cfl` 0.3 runs.
+
+`linearization` chooses the face's dissipation matrix (the Hessian of the
+entropy function that maps the jump of the entropy variables to the jump of
+the conserved variables): `mean` (default) at the mean of the two cells'
+entropy variables, `path` (ideal gas only) averaged over three Gauss points
+on the straight path between them in entropy variables, which keeps a strong
+jump (Quirk's Mach 6 duct, pressure ratio 42) from the nonpositive
+temperatures of the mean state.
+
+Slip-wall faces dissipate against the mirror state of the cell inside (the
+normal momentum reversed): the jump of the entropy variables is
+$2(A_m\cdot n)\,n$ in the momentum components, with weight
+$c\,|f|\,\lambda\,\rho T$ of the cell, so walls damp the normal velocity
+as a Rusanov wall flux would and the bracket stays symmetric, positive and
+degenerate (it conserves energy and produces entropy); it acts as a force
+normal to the wall. Without it, curved walls left an O(dtheta) angular
+artefact on the polar Noh problem. Transmissive and inflow faces, and the
+slip-wall segments of a segmented face, carry no dissipation.
 
 Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
 `upwind` transport). Measured L1 errors at 400 cells with centered transport,
@@ -742,14 +1028,53 @@ at later times):
 - `riemann-2d`: `center`, and the states `ne`, `nw`, `sw`, `se`
   `{rho, u, v, p}` of the four quadrants (`ne` is $x \ge x_c, y \ge y_c$).
   The 19 configurations of Lax and Liu are `configs/compressible-euler/lax-liu-<n>.yaml`.
-- `entropy-wave` (exact): `rho0`, `p0`, `amplitude` (0.2), `velocity`,
-  `wavenumber` (one per axis; periodic axes along the wave).
+- `piecewise`: `axis` (0), increasing `interfaces` and one more state
+  `{rho, u, p}` than interfaces; a state may add
+  `density_wave: {amplitude, wavenumber}`, which adds
+  `amplitude sin(wavenumber x)` to its density (Shu–Osher, Titarev–Toro).
+  Pressures may be negative where the equation of state allows it.
+- `entropy-wave` (exact, any equation of state): `rho0`, `p0`, `amplitude`
+  (0.2), `velocity`, `wavenumber` (one per axis; periodic axes along the wave).
+- `simple-wave` (exact until the wave steepens; ideal gas): `axis` (0),
+  `rho0` (1), `p0` (1), `u0` (0), `gamma` (1.4), `amplitude` (0.1, of the
+  velocity), `wavenumber` (1, periods per domain). A right-moving isentropic
+  wave with a uniform Riemann invariant $u - 2c/(\gamma - 1)$, solved by
+  characteristics; it breaks at $t = 1/(k(\gamma + 1)\,\text{amplitude}/2)$
+  with $k$ the angular wavenumber. Needs a periodic axis.
 - `acoustic-wave` (exact solution of the linearization): `axis`, `rho0`,
   `p0`, `gamma`, `amplitude` (1e-4), `wavenumber`.
 - `isentropic-vortex` (exact, 2D doubly periodic): `gamma`, `beta` (5),
   `center`, `velocity` ((1, 1)).
+- `uniform` (exact): one state `{rho, u, v, w, p}` everywhere; the ambient
+  gas of a jet, or the `state` of an inflow segment.
+- `oblique-shock` (2D/3D, ideal gas): a planar shock at `angle` (60 degrees)
+  to the x axis through `point` (the domain origin) at t = 0, moving along
+  its normal $n = (\sin\theta, -\cos\theta)$ at $D = M c_1$ (`mach`, 10)
+  into the gas at rest `pre` (`{rho: 1.4, p: 1}`), with the Rankine–Hugoniot
+  state behind it; `gamma` (1.4). Its fields are defined at every time (the
+  translating shock), for a `moving` inflow, but it is not marked as an
+  exact solution, since walls change the flow (the double Mach reflection
+  has `point: [1/6, 0]`).
+- `noh` (exact as $p_0 \to 0$): Noh's implosion, planar, cylindrical or
+  spherical by the mesh dimension $d$. Gas at `rho0` (1) and `p0` (1e-6)
+  moves towards `center` (the zero vector) at `speed` (1); the shock leaves
+  the centre at $D = (\gamma - 1)\,\text{speed}/2$ with
+  $\rho = \rho_0((\gamma + 1)/(\gamma - 1))^d$ and
+  $p = (\gamma - 1)\rho\,\text{speed}^2/2$ behind it, and
+  $\rho = \rho_0(1 + \text{speed}\,t/r)^{d - 1}$ ahead; `gamma` (5/3).
+- `sedov` (not exact): Sedov's point blast as a hot ball (disc) in gas at
+  rest: density `rho0` (1), pressure `p0` (1e-5) outside and
+  $p_0 + (\gamma - 1)E/|B_R|$ inside the ball of `radius` (0.05) around
+  `center` (the zero vector), where `energy` $E$ (1) is the energy of the whole
+  blast and $|B_R|$ the volume of the whole ball, so a domain that holds part
+  of it (a quadrant, an annulus around a small hole) holds that part of the
+  energy; `gamma` (1.4). The shock follows
+  $R(t) = \xi_0 (E t^2/\rho_0)^{1/(d+2)}$ with $\xi_0$ = 1.004 (cylindrical)
+  or 1.033 (spherical) for $\gamma$ = 1.4.
 
 Examples: `riemann-<problem>.yaml` (every problem of
-[Reference solutions](reference-solutions.md)), `lax-liu-<n>.yaml`,
-`entropy-wave.yaml`, `isentropic-vortex.yaml` and `wall-reflection.yaml`
+[Reference solutions](reference-solutions.md), with its equation of state),
+`lax-liu-<n>.yaml`, `entropy-wave.yaml`, `eos-entropy-wave-<type>.yaml` (the
+entropy wave with a stiffened gas, van der Waals, JWL and Mie–Grüneisen),
+`simple-wave.yaml`, `isentropic-vortex.yaml` and `wall-reflection.yaml`
 (inflow at one end, a slip wall at the other).

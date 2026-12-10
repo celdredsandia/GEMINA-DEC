@@ -97,6 +97,78 @@ momentum and energy change only by the boundary fluxes, to $10^{-12}$; the
 Python evaluator reproduces the stored samples to $10^{-13}$; and the star
 states of Toro's tests 1–5 match his Table 4.2.
 
+## 1D problems with general equations of state
+
+`tools/riemann/problems-general.toml` lists 28 more 1D problems, with the
+ideal gas or another [equation of state](models.md#equations-of-state).
+`tools/riemann/generate_general.py` (Python, numpy) writes their references
+to `workflows/gemina_workflows/data/riemann_1d_general/`:
+
+- `kind = "exact"`: two-state Riemann problems solved by
+  `gemina_workflows.riemann_exact`, an exact solver for any convex equation of
+  state. Shocks follow from the Rankine–Hugoniot energy condition solved for
+  the post-shock density, rarefactions from the Riemann invariant
+  $\int c\,d\ln\rho$ along the isentrope (composite Gauss–Legendre
+  quadrature), and the star pressure from a bracketed root of the pressure
+  function; vacuum is handled. The fundamental derivative is checked on each
+  wave, so a problem crossing a non-convex region is rejected. The stored
+  profile has point values at 1000 cell centres, and
+  `gemina_workflows.riemann.load` re-solves the problem to evaluate it at any
+  point, time or grid.
+- `kind = "numerical"`: problems without an exact solution, run by
+  `gemina_workflows.reference_fv` (MUSCL with the MC limiter, HLLC fluxes,
+  SSPRK3, cfl 0.4) on 12800 cells and stored as averages over 3200 cells,
+  at the final time only.
+
+| Name | Problem | Equation of state | Kind |
+|---|---|---|---|
+| `noh-planar`, `noh-planar-gamma-7-5` | planar Noh (colliding cold streams, wall heating), $\gamma$ = 5/3 and 1.4 | ideal | exact |
+| `peak` | narrow density peak between a shock and a contact (Liska–Wendroff) | ideal | exact |
+| `stationary-shock-m2`, `-m5`, `-m20` | stationary shocks of Mach 2, 5 and 20 (inflow at the left) | ideal | exact |
+| `contact-100`, `contact-10000` | moving contact, density ratio $10^2$ and $10^4$ | ideal | exact |
+| `vacuum-generation` | two rarefactions leaving a vacuum (Toro §4.6) | ideal | exact |
+| `sod-galilean` | Sod's problem in a frame moving at $-1$ | ideal | exact |
+| `shock-contact-shock` | colliding streams (Kamm et al.) | ideal | exact |
+| `sod-gamma-6-5`, `-5-3`, `-3` | Sod's states with $\gamma$ = 1.2, 5/3, 3 | ideal | exact |
+| `shu-osher` | Mach 3 shock into a density wave | ideal | numerical |
+| `titarev-toro` | shock into a high-frequency density wave | ideal | numerical |
+| `woodward-colella` | interacting blast waves between walls | ideal | numerical |
+| `water-shock-tube`, `water-expansion` | water, stiffened gas (SI); the expansion has negative star pressure | stiffened gas | exact |
+| `nasg-water-shock-tube` | liquid water, Noble–Abel stiffened gas (SI) | NASG | exact |
+| `noh-stiffened`, `noh-noble-abel` | planar Noh with finite shock strength (Burnett et al.) | stiffened gas, Noble–Abel | exact |
+| `vdw-shock-tube` | shock tube with classical waves | van der Waals | exact |
+| `jwl-shock-tube` | detonation products (Shyue) | JWL | exact |
+| `mie-gruneisen-shock-tube` | aluminium, linear $U_s$–$u_p$ Hugoniot (SI) | Mie–Grüneisen | exact |
+| `vdw-bzt` | expansion through the BZT region: rarefaction shock, contact, shock (Fossati–Quartapelle) | van der Waals, $c_v/R = 80$ | numerical |
+| `jwl-blast` | Woodward–Colella blast waves in JWL products (Clayton et al.) | JWL | numerical |
+
+The table keys and the sources of each problem are in the file's comments.
+The cold streams of the Noh problems have the pressure $10^{-6}$ instead of
+zero, since the entropy is singular at $p = 0$.
+`python -m gemina_workflows.euler configs` writes `riemann-<name>.yaml` for
+every problem (its equation of state, initial condition, boundaries and
+time), and `python -m gemina_workflows.euler error` compares a run with any
+of them. The verification studies
+[euler-riemann-extended](../verification/generated/euler-riemann-extended.md)
+and [euler-riemann-eos](../verification/generated/euler-riemann-eos.md) run
+them all.
+
+```bash
+python tools/riemann/generate_general.py                      # the exact problems (seconds)
+python tools/riemann/generate_general.py --numerical          # also the numerical ones (minutes each)
+python tools/riemann/generate_general.py --out DIR water-shock-tube
+python tools/riemann/compare_reference.py DIR --subset --rtol 1e-9 \
+       --reference workflows/gemina_workflows/data/riemann_1d_general
+```
+
+The CI job `riemann-reference` regenerates the exact problems and compares
+them with the committed files to a relative $10^{-9}$. The workflow tests
+(`workflows/tests/test_riemann_general.py`) check every equation of state for
+thermodynamic consistency by finite differences, the general solver against
+the ideal-gas data of `problems.toml`, the stiffened gas against the shifted
+ideal gas, conservation of the exact solutions, and the convergence of the
+fine-grid solver to an exact solution.
+
 ## 2D Riemann problems (Lax–Liu)
 
 The 19 configurations of Lax and Liu (SIAM J. Sci. Comput. 19, 1998) are

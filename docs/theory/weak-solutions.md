@@ -438,13 +438,17 @@ holds without (B3).
 
 *Proof.* Substitute into $D_f$. $\square$
 
-`face_means: gibbs-duhem` implements the line integrals with 5-point Gauss
-quadrature, followed by a projection along $([\mu], [T])$ that removes the
-quadrature error, so the identity holds to round-off. Along the straight
+`face_means: gibbs-duhem` implements the line integrals with Gauss
+quadrature (adaptive across strong jumps), followed by a correction of
+$\hat\rho_f$ and of the mixing ratio $\hat s_f/\hat\rho_f$ that removes the
+quadrature error, so the identity holds to round-off
+([Discrete brackets](discrete-brackets.md#gibbs-duhem-face-means)). Along the straight
 path $\mu/T$ is a linear-fractional, hence monotone, function of $\tau$
 (since $T > 0$), so the specific entropy $\eta = \gamma c_v - \mu/T$ (ideal gas) stays between its values in
 the two cells and the equation of state is never evaluated far outside the
-data. The Itoh–Abe quotients, which also satisfy the identity, use the
+data. Between cells of equal specific entropy the face values then satisfy
+$\hat s_f = \sigma\hat\rho_f$, so the transport keeps homentropic flow
+homentropic. The Itoh–Abe quotients, which also satisfy the identity, use the
 corner states $(\mu_i, T_{i+1})$ and $(\mu_{i+1}, T_i)$, whose specific
 entropy can lie far outside that range: across the strong rarefactions of
 Toro's tests 2 and 3 they overflow $\exp(-\eta/c_v)$.

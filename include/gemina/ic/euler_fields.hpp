@@ -19,7 +19,10 @@ namespace gemina {
  *        `rho`, the pressure `p` and the velocity `u` as functions of
  *        position and time.
  *
- * Without an exact solution the fields are given at t = 0 only.
+ * Without an exact solution the fields are given at t = 0 only, unless the
+ * initial condition defines them at later times without solving the
+ * equations everywhere (`oblique-shock`: the translating shock, used as the
+ * exterior state of a `moving` inflow segment).
  */
 class EulerFields : public InitialCondition {
 public:
@@ -35,15 +38,18 @@ public:
 
 protected:
     explicit EulerFields(std::shared_ptr<const DecContext> ctx) : ctx_(std::move(ctx)) {}
-    /// @brief Set the fields; @p exact says whether they solve the equations at every time.
-    void set(TimeScalar rho, TimeScalar p, TimeVector u, bool exact);
+    /**
+     * @brief Set the fields; @p exact says whether they solve the equations at
+     *        every time, @p timed whether they are defined at t > 0 anyway.
+     */
+    void set(TimeScalar rho, TimeScalar p, TimeVector u, bool exact, bool timed = false);
 
     std::shared_ptr<const DecContext> ctx_;
 
 private:
     TimeScalar rho_, p_;
     TimeVector u_;
-    bool exact_ = false;
+    bool exact_ = false, timed_ = false;
     std::map<std::string, std::unique_ptr<ScalarField>> at0_;
 };
 
@@ -128,6 +134,118 @@ class IsentropicVortex final : public EulerFields {
 public:
     /// @brief Build from the `params` block.
     IsentropicVortex(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `piecewise`: a planar initial condition with several constant
+ *        states along `axis` (blast waves, shock/density-wave interaction).
+ *
+ * Params: `axis` (default 0), `interfaces` (increasing positions x_1 < ...
+ * < x_k) and `states` (k + 1 blocks `{rho, u, p}`, state i on
+ * x_i <= x < x_(i+1)); a state may add `density_wave: {amplitude,
+ * wavenumber}` for rho + amplitude sin(wavenumber x), with x the absolute
+ * coordinate along the axis (the Shu-Osher and Titarev-Toro problems).
+ */
+class PiecewiseProblem final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    PiecewiseProblem(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `simple-wave`: a right-moving isentropic simple wave of an ideal gas
+ *        along a periodic `axis` (exact solution up to the time the wave
+ *        steepens into a shock).
+ *
+ * With S(xi) = sin(2 pi k (xi - o) / L): u = u0 + A S, c = c0 + (gamma - 1) /
+ * 2 A S, rho = rho0 (c / c0)^(2 / (gamma - 1)), p = p0 (rho / rho0)^gamma,
+ * constant on the characteristics x = xi + (u + c) t, which cross at t_b = L
+ * / (pi k (gamma + 1) |A|). Params: `axis` (0), `rho0` (1), `p0` (1), `u0`
+ * (0), `gamma` (1.4, match the Hamiltonian), `amplitude` A (0.1),
+ * `wavenumber` k (1).
+ */
+class SimpleWave final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    SimpleWave(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `uniform`: one constant state everywhere (exact solution).
+ *
+ * Params: `rho`, `p` and the velocity components `u`, `v`, `w` (default 0,
+ * one per axis). Useful as the ambient state of a jet, or as the `state` of
+ * an inflow segment.
+ */
+class UniformState final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    UniformState(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `oblique-shock`: a planar shock of an ideal gas running into gas at
+ *        rest, at an angle to the x axis (the double Mach reflection).
+ *
+ * The shock line makes the angle `angle` (degrees, default 60) with the x
+ * axis and passes through `point` (default the domain origin) at t = 0. The
+ * shock moves along its normal n = (sin angle, -cos angle, 0) at the speed
+ * D = M c_1, with M = `mach` (default 10) and c_1 the sound speed of the
+ * pre-shock state `pre` (`{rho, p}`, default rho = 1.4, p = 1) ahead of it
+ * (n . (x - point) > D t). Behind it the state follows from the
+ * Rankine-Hugoniot conditions: rho_2 = rho_1 (gamma + 1) M^2 / ((gamma - 1) M^2 + 2),
+ * p_2 = p_1 (2 gamma M^2 - (gamma - 1)) / (gamma + 1), u_2 = D (1 - rho_1 / rho_2) n.
+ * `gamma` (default 1.4) must match the Hamiltonian. The fields are defined at
+ * every time (the translating shock), so a `moving` inflow segment can read
+ * them, but has_exact_solution() is false: walls make the solution
+ * something else (Woodward and Colella's double Mach reflection has the
+ * defaults, with `point: [1/6, 0]`).
+ */
+class ObliqueShock final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    ObliqueShock(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `noh`: Noh's implosion of an ideal gas, planar (1D), cylindrical
+ *        (2D) or spherical (3D), with its exact solution.
+ *
+ * Gas of density `rho0` (1) and pressure `p0` (1e-6; the entropy is singular
+ * at p = 0) moves towards `center` (default the zero vector) at the speed
+ * `speed` (1). A shock leaves the centre at D = (gamma - 1) speed / 2; behind
+ * it the gas is at rest with rho = rho0 ((gamma + 1) / (gamma - 1))^d and
+ * p = (gamma - 1) rho speed^2 / 2; ahead of it rho = rho0 (1 + speed t /
+ * r)^(d - 1) (the convergence of the flow), p = p0 (rho / rho0)^gamma, and the
+ * velocity is still -speed towards the centre. The solution is exact as p0
+ * goes to zero. `gamma` (default 5/3) must match the Hamiltonian. With the
+ * centre in a corner of the domain, slip walls on the faces through the
+ * centre and `moving` inflow faces elsewhere give the usual quadrant
+ * (octant) set-up.
+ */
+class NohProblem final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    NohProblem(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
+/**
+ * @brief `sedov`: Sedov's point blast, as a hot ball in gas at rest (not exact).
+ *
+ * Gas of density `rho0` (1) and pressure `p0` (1e-5) at rest, with the
+ * pressure p0 + (gamma - 1) energy / |B_R| inside the ball (disc) of radius
+ * `radius` (0.05) around `center` (default the zero vector), |B_R| the volume
+ * of the whole ball: `energy` (1) is the energy of the whole blast, so a
+ * domain that holds part of the ball (a quadrant with slip walls through the
+ * centre, an annulus around a small hole) holds that part of it. The shock
+ * then follows R(t) = xi0 (energy t^2 / rho0)^(1/(d + 2)), xi0 = 1.004
+ * (cylindrical) or 1.033 (spherical) for gamma = 1.4. `gamma` (default 1.4)
+ * is the ratio of specific heats the energy is converted with.
+ */
+class SedovBlast final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    SedovBlast(std::shared_ptr<const DecContext> ctx, const Config& params);
 };
 
 } // namespace gemina

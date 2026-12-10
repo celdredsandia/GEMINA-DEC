@@ -1,11 +1,13 @@
 #include "gemina/brackets/entropy_dissipation.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <cmath>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/face_mean.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 #include "gemina/system/functional.hpp"
 
@@ -45,12 +47,31 @@ PetscInt local_size(const declib::Form& f)
 
 struct EntropyDissipation::Ops {
     int n = 1, K = 3; // K = n + 2 conservative components
-    Real volume = 1, eps = 1e-6;
+    Real eps = 1e-6;
     bool weno = true;
     PetscInt cells = 0, faces = 0;
     declib::SpacePtr C, U, F;
     declib::OpPtr d, avg; // F -> C; C -> F (|f| x face mean)
-    std::unique_ptr<declib::Form> ones_u, vol, area, mask;
+    std::unique_ptr<declib::Form> ones_u, vol, area, mask; // area: |f| on every face
+    // Slip walls: orient = d^T 1 (the incidence of a boundary face with its cell), the wall faces,
+    // their unit normals (n per face) and areas, and the frozen weights c |f| lambda rho T.
+    std::unique_ptr<declib::Form> orient;
+    std::vector<PetscInt> wall;
+    std::vector<Real> wall_n, wall_area, wall_w;
+    /// Values on the wall faces of the cells behind them.
+    std::vector<Real> at_walls(const std::vector<Real>& q, int stride = 1, int k = 0) const
+    {
+        {
+            Write c(*c1);
+            for (PetscInt i = 0; i < cells; ++i) c.a[i] = q[static_cast<std::size_t>(i * stride + k)];
+        }
+        d->apply_transpose(*c1, *f1);
+        Read a(*f1), o(*orient);
+        std::vector<Real> out(wall.size());
+        for (std::size_t w = 0; w < wall.size(); ++w) out[w] = PetscRealPart(a.a[wall[w]] * o.a[wall[w]]);
+        return out;
+    }
+    std::unique_ptr<FaceMean> fm;
     std::vector<std::unique_ptr<declib::Form>> axis; // 1 on the faces normal to axis b
     std::unique_ptr<declib::Form> c1, c2, f1, f2, f3, f4;
     Vec sign_c = nullptr, sign_m = nullptr;
@@ -66,19 +87,9 @@ struct EntropyDissipation::Ops {
     }
 
     /// Face means of the point values in the cell form @p cell.
-    void mean(const declib::Form& cell, declib::Form& face) const
-    {
-        c2->fill(0).axpy(volume, cell);
-        avg->apply(*c2, face);
-        VecPointwiseDivide(face.global_vec(), face.global_vec(), area->global_vec());
-    }
+    void mean(const declib::Form& cell, declib::Form& face) const { fm->mean(cell, face); }
     /// The transpose of mean().
-    void mean_transpose(const declib::Form& face, declib::Form& cell) const
-    {
-        VecPointwiseDivide(f4->global_vec(), face.global_vec(), area->global_vec());
-        avg->apply_transpose(*f4, cell);
-        cell.scale(volume);
-    }
+    void mean_transpose(const declib::Form& face, declib::Form& cell) const { fm->mean_transpose(face, cell); }
     void load(const std::vector<Real>& q, declib::Form& cell) const
     {
         Write c(cell);
@@ -191,13 +202,16 @@ struct EntropyDissipation::Ops {
 EntropyDissipation::EntropyDissipation(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "reconstruction", "coefficient", "weno_epsilon"});
+    block.expect_keys({"type", "reconstruction", "coefficient", "weno_epsilon", "linearization"});
     const auto rec = block.get<std::string>("reconstruction", "weno3");
     if (rec == "weno3") weno_ = true;
     else if (rec == "jump") weno_ = false;
     else throw ConfigError(block.child("reconstruction").path(), "must be jump or weno3");
     coefficient_ = block.get<Real>("coefficient", 1.0);
     if (!(coefficient_ >= 0)) throw ConfigError(block.path() + ".coefficient", "must be nonnegative");
+    const auto lin = block.get<std::string>("linearization", "mean");
+    if (lin == "path") path_mean_ = true;
+    else if (lin != "mean") throw ConfigError(block.child("linearization").path(), "must be mean or path");
     eps_ = block.get<Real>("weno_epsilon", 1e-6);
     if (!(eps_ > 0)) throw ConfigError(block.path() + ".weno_epsilon", "must be positive");
 }
@@ -208,6 +222,10 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
 {
     fluid_ = dynamic_cast<const FluidHamiltonian*>(&H);
     if (!fluid_) throw ConfigError(path_, "needs a fluid Hamiltonian with a mass and an entropy density (compressible-euler)");
+    Real gamma, R;
+    ideal_ = fluid_->ideal_gas(gamma, R);
+    if (path_mean_ && !(ideal_ && fluid_->has_intensive_state()))
+        throw ConfigError(path_ + ".linearization", "path needs an ideal gas (compressible-euler with gamma)");
     if (!vars.contains("m")) throw ConfigError(path_, "needs the momentum m of the lie-poisson bracket");
     im_ = vars.index("m");
     irho_ = vars.index(fluid_->mass_variable());
@@ -222,8 +240,6 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
     o.U = vars.dual_space("m");
     if (vars.space("m")->local_size() != o.C->local_size() * static_cast<std::size_t>(o.n))
         throw ConfigError(path_, "m and the densities do not share their cells (use twisted-on-primal)");
-    o.volume = 1;
-    for (int a = 0; a < o.n; ++a) o.volume *= ctx_->spacing(a);
     try {
         const auto cen = declib::InteriorProduct::create(o.U, o.C, declib::ExtrusionScheme::centered());
         o.F = cen->range();
@@ -236,9 +252,32 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
     }
     o.cells = static_cast<PetscInt>(o.C->local_size());
     o.vol = std::make_unique<declib::Form>(o.C->zeros());
-    o.vol->fill(o.volume);
+    o.vol->fill(0).axpy(1, ctx_->cell_volumes());
     o.area = std::make_unique<declib::Form>(o.F->zeros());
-    o.avg->apply(*o.vol, *o.area);
+    try {
+        o.fm = std::make_unique<FaceMean>(*ctx_, o.U, o.C, o.F, declib::ExtrusionScheme::centered());
+    } catch (const declib::Error& e) {
+        throw ConfigError(path_, e.what());
+    }
+    if (!ctx_->mapped()) {
+        o.avg->apply(*o.vol, *o.area);
+    } else {
+        // |f| = |sum_k (flux of e_k) e_k| (the area of a plane face; the chord of a curved one).
+        std::vector<declib::Form> flux;
+        for (int b = 0; b < o.n; ++b)
+            flux.push_back(o.F->from_function(
+                [b](std::span<const Real>, std::span<Scalar> v) {
+                    for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b) ? 1 : 0;
+                },
+                declib::FieldKind::NMinusOneForm));
+        const PetscInt nf = local_size(*o.area);
+        Write ar(*o.area);
+        for (int b = 0; b < o.n; ++b) {
+            Read fb(flux[static_cast<std::size_t>(b)]);
+            for (PetscInt f = 0; f < nf; ++f) ar.a[f] += fb.a[f] * fb.a[f];
+        }
+        for (PetscInt f = 0; f < nf; ++f) ar.a[f] = std::sqrt(PetscRealPart(ar.a[f]));
+    }
     o.faces = local_size(*o.area);
     o.mask = std::make_unique<declib::Form>(o.F->zeros());
     o.mask->fill(1);
@@ -248,8 +287,10 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
         ones.fill(1);
         declib::boundary_projection(o.F, regions)->apply(ones, *o.mask);
     }
+    // Faces normal to reference axis b: the reference flux of e_b (the same layout as o.F).
+    const auto Fref = ctx_->reference_manifold().space(o.F->type());
     for (int b = 0; b < o.n; ++b) {
-        auto e = o.F->from_function(
+        auto e = Fref->from_function(
             [b](std::span<const Real>, std::span<Scalar> v) {
                 for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b) ? 1 : 0;
             },
@@ -263,6 +304,37 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
     for (auto* f : {&o.c1, &o.c2}) *f = std::make_unique<declib::Form>(o.C->zeros());
     o.sign_c = declib::TopologicalPairing::signs(*o.C);
     o.sign_m = declib::TopologicalPairing::signs(*vars.space("m"));
+    // Slip walls: the dissipation against the mirror state (see the class description).
+    const auto walls = ctx_->regions(BoundaryType::SlipWall);
+    if (!walls.empty()) {
+        declib::Form ones = o.C->zeros();
+        ones.fill(1);
+        o.orient = std::make_unique<declib::Form>(o.F->zeros());
+        o.d->apply_transpose(ones, *o.orient);
+        declib::Form onesf = o.F->zeros(), inner = o.F->zeros();
+        onesf.fill(1);
+        declib::boundary_projection(o.F, walls)->apply(onesf, inner);
+        std::vector<declib::Form> flux;
+        for (int b = 0; b < o.n; ++b)
+            flux.push_back(o.F->from_function(
+                [b](std::span<const Real>, std::span<Scalar> v) {
+                    for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b) ? 1 : 0;
+                },
+                declib::FieldKind::NMinusOneForm));
+        Read in(inner), orr(*o.orient);
+        std::deque<Read> fl;
+        for (auto& f : flux) fl.emplace_back(f);
+        for (PetscInt f = 0; f < o.faces; ++f) {
+            if (PetscRealPart(in.a[f]) != 0 || PetscRealPart(orr.a[f]) == 0) continue; // not on a wall
+            Real a2 = 0;
+            for (int b = 0; b < o.n; ++b) a2 += PetscRealPart(fl[b].a[f]) * PetscRealPart(fl[b].a[f]);
+            if (a2 == 0) continue;
+            const Real A = std::sqrt(a2);
+            o.wall.push_back(f);
+            o.wall_area.push_back(A);
+            for (int b = 0; b < o.n; ++b) o.wall_n.push_back(PetscRealPart(fl[b].a[f]) / A);
+        }
+    }
 }
 
 void EntropyDissipation::prepare(const State& x, const Gradient& dH, const State&) const
@@ -320,6 +392,19 @@ void EntropyDissipation::prepare(const State& x, const Gradient& dH, const State
             }
         }
     }
+    // Slip walls: c |f| lambda rho T of the cell behind the face.
+    if (o.orient) { // on every rank: the face operators are collective, a rank may hold no wall face
+        std::vector<Real> lamc(N), rhoT(N);
+        for (PetscInt c = 0; c < N; ++c) {
+            Real u2 = 0;
+            for (int a = 0; a < n; ++a) u2 += o.u[c * n + a] * o.u[c * n + a];
+            lamc[c] = std::sqrt(u2) + std::sqrt(std::max<Real>(0, th.sound_speed2[c]));
+            rhoT[c] = th.density[c] * o.T[c];
+        }
+        const auto lw = o.at_walls(lamc), rw = o.at_walls(rhoT);
+        o.wall_w.resize(o.wall.size());
+        for (std::size_t w = 0; w < o.wall.size(); ++w) o.wall_w[w] = coefficient_ * o.wall_area[w] * lw[w] * rw[w];
+    }
     // Weights: c / 2 |f| lambda dU/dv at the mean state.
     std::vector<Real> lam(N), gam(N), Rg(N), rho(N), p(N);
     std::vector<std::vector<Real>> uk(n, std::vector<Real>(N));
@@ -338,12 +423,125 @@ void EntropyDissipation::prepare(const State& x, const Gradient& dH, const State
     std::vector<Real> mlam, slam, mr, mp, mg, mR;
     std::vector<std::vector<Real>> mu(n);
     o.mean_and_spread(lam, mlam, &slam);
+    for (int a = 0; a < n; ++a) o.mean_and_spread(uk[a], mu[a], nullptr);
+    o.W.assign(static_cast<std::size_t>(o.faces) * K * K, 0);
+    if (!ideal_) {
+        // General equation of state: dU/dv = M(u) A0 M(u)^T at the face, with A0 the inverse entropy
+        // Hessian at rest (the (rho, E) block from the pressure p(g, T), as in viscous-regularization,
+        // and rho T on the momenta) and M the Galilean boost of (rho, m, E) by the mean velocity.
+        std::vector<Real> k0(N), k1(N), k2(N), rT(N);
+        for (PetscInt c = 0; c < N; ++c) {
+            Real q = 0;
+            for (int a = 0; a < n; ++a) q += uk[a][c] * uk[a][c];
+            const Real r = th.density[c], T = o.T[c], C = th.heat_capacity[c], pT = th.pressure_temperature[c];
+            const Real rhoe = th.energy[c] - 0.5 * r * q, g = o.B[c] + 0.5 * q, sig = (th.pressure[c] + rhoe - r * g) / T;
+            const Real prho = th.sound_speed2[c] - T * pT * pT / (r * C);
+            if (!(prho > 0 && C > 0)) throw Error("entropy-dissipation: the entropy is not strictly concave here");
+            const Real Pgg = r / prho, PgT = (sig - pT) / prho, PTT = C / T + (sig - pT) * (sig - pT) / (r * prho);
+            k0[c] = T * Pgg;
+            k1[c] = T * (g * Pgg + T * PgT);
+            k2[c] = g * T * (g * Pgg + T * PgT) + T * T * (g * PgT + T * PTT);
+            rT[c] = r * T;
+        }
+        std::vector<Real> m0, m1, m2, mrT;
+        o.mean_and_spread(k0, m0, nullptr);
+        o.mean_and_spread(k1, m1, nullptr);
+        o.mean_and_spread(k2, m2, nullptr);
+        o.mean_and_spread(rT, mrT, nullptr);
+        Read ar(*o.area), mk(*o.mask);
+        std::vector<Real> A0(static_cast<std::size_t>(K * K)), Mb(static_cast<std::size_t>(K * K)), tmp(static_cast<std::size_t>(K * K));
+        for (PetscInt f = 0; f < o.faces; ++f) {
+            if (PetscRealPart(mk.a[f]) == 0) continue;
+            std::fill(A0.begin(), A0.end(), 0);
+            std::fill(Mb.begin(), Mb.end(), 0);
+            A0[0] = m0[f];
+            A0[K - 1] = A0[(K - 1) * K] = m1[f];
+            A0[(K - 1) * K + K - 1] = m2[f];
+            Real u2 = 0;
+            for (int a = 0; a < n; ++a) {
+                A0[(1 + a) * K + 1 + a] = mrT[f];
+                u2 += mu[a][f] * mu[a][f];
+            }
+            for (int i = 0; i < K; ++i) Mb[i * K + i] = 1;
+            for (int a = 0; a < n; ++a) {
+                Mb[(1 + a) * K] = mu[a][f];
+                Mb[(K - 1) * K + 1 + a] = mu[a][f];
+            }
+            Mb[(K - 1) * K] = 0.5 * u2;
+            const Real scale = 0.5 * coefficient_ * std::abs(PetscRealPart(ar.a[f])) * (mlam[f] + slam[f]);
+            Real* w = &o.W[static_cast<std::size_t>(f) * K * K];
+            for (int i = 0; i < K; ++i)
+                for (int j = 0; j < K; ++j) {
+                    Real v = 0;
+                    for (int k = 0; k < K; ++k) v += Mb[i * K + k] * A0[k * K + j];
+                    tmp[i * K + j] = v;
+                }
+            for (int i = 0; i < K; ++i)
+                for (int j = 0; j < K; ++j) {
+                    Real v = 0;
+                    for (int k = 0; k < K; ++k) v += tmp[i * K + k] * Mb[j * K + k];
+                    w[i * K + j] = scale * v;
+                }
+        }
+        return;
+    }
+    if (path_mean_) {
+        // dU/dv averaged over the straight path in v between the two cells: v(xi) = mean + xi [v] / 2.
+        Real gamma = 0, Rgas = 0;
+        fluid_->ideal_gas(gamma, Rgas);
+        std::vector<std::vector<Real>> vm(K), vj(K);
+        std::vector<Real> q(static_cast<std::size_t>(N));
+        declib::Form J = o.F->zeros();
+        for (int k = 0; k < K; ++k) {
+            for (PetscInt c = 0; c < N; ++c)
+                q[c] = k == 0 ? -o.B[c] / o.T[c] : k == K - 1 ? 1 / o.T[c] : -o.u[c * n + k - 1] / o.T[c];
+            o.mean_and_spread(q, vm[k], nullptr);
+            o.jumps(q, J);
+            Read jj(J);
+            vj[k].assign(static_cast<std::size_t>(o.faces), 0);
+            for (PetscInt f = 0; f < o.faces; ++f) vj[k][f] = PetscRealPart(jj.a[f]);
+        }
+        const Real xi[3] = {-std::sqrt(0.6), 0, std::sqrt(0.6)}, wq[3] = {5.0 / 18, 8.0 / 18, 5.0 / 18};
+        Read ar(*o.area), mk(*o.mask);
+        std::vector<Real> Wq(static_cast<std::size_t>(K * K));
+        for (PetscInt f = 0; f < o.faces; ++f) {
+            if (PetscRealPart(mk.a[f]) == 0) continue;
+            Real* w = &o.W[static_cast<std::size_t>(f) * K * K];
+            for (int g = 0; g < 3; ++g) {
+                Real v[5];
+                for (int k = 0; k < K; ++k) v[k] = vm[k][f] + 0.5 * xi[g] * vj[k][f];
+                const Real T = 1 / v[K - 1];
+                Real u[3] = {0, 0, 0}, u2 = 0;
+                for (int a = 0; a < n; ++a) {
+                    u[a] = -v[1 + a] * T;
+                    u2 += u[a] * u[a];
+                }
+                Real r = 0, sd = 0, pr = 0;
+                if (!(T > 0) || !fluid_->intensive_state(-v[0] * T + 0.5 * u2, T, r, sd, pr))
+                    throw Error("entropy-dissipation: no state on the path between two cells (T = " + std::to_string(T) + ")");
+                const Real E = pr / (gamma - 1) + 0.5 * r * u2, Hs = (E + pr) / r, c2 = gamma * pr / r;
+                auto at = [&](int i, int j) -> Real& { return Wq[i * K + j]; };
+                at(0, 0) = r;
+                at(0, K - 1) = E;
+                for (int a = 0; a < n; ++a) {
+                    at(0, 1 + a) = r * u[a];
+                    at(1 + a, K - 1) = r * Hs * u[a];
+                    for (int b = 0; b < n; ++b) at(1 + a, 1 + b) = r * u[a] * u[b] + (a == b ? pr : 0);
+                }
+                at(K - 1, K - 1) = r * Hs * Hs - c2 * pr / (gamma - 1);
+                for (int i = 0; i < K; ++i)
+                    for (int j = 0; j < i; ++j) at(i, j) = at(j, i);
+                for (int i = 0; i < K * K; ++i) w[i] += wq[g] * Wq[i];
+            }
+            const Real scale = 0.5 * coefficient_ * std::abs(PetscRealPart(ar.a[f])) * (mlam[f] + slam[f]) / Rgas;
+            for (int i = 0; i < K * K; ++i) w[i] *= scale;
+        }
+        return;
+    }
     o.mean_and_spread(rho, mr, nullptr);
     o.mean_and_spread(p, mp, nullptr);
     o.mean_and_spread(gam, mg, nullptr);
     o.mean_and_spread(Rg, mR, nullptr);
-    for (int a = 0; a < n; ++a) o.mean_and_spread(uk[a], mu[a], nullptr);
-    o.W.assign(static_cast<std::size_t>(o.faces) * K * K, 0);
     Read ar(*o.area), mk(*o.mask);
     for (PetscInt f = 0; f < o.faces; ++f) {
         if (PetscRealPart(mk.a[f]) == 0) continue;
@@ -398,6 +596,28 @@ void EntropyDissipation::apply(const State&, const Gradient&, const Gradient& G,
         }
     }
     for (int k = 0; k < K; ++k) o.jump_transpose(static_cast<std::size_t>(k), Y[k], Ud[k]);
+    if (o.orient) { // on every rank: the face operators are collective, a rank may hold no wall face
+        // Against the mirror state: [A] = 2 (A_m . n) n on the momentum and W [A] = c / 2 |f| lambda rho T [A].
+        std::vector<std::vector<Real>> Aw(static_cast<std::size_t>(n));
+        for (int a = 0; a < n; ++a) Aw[a] = o.at_walls(A[1 + a]);
+        std::vector<std::vector<Real>> y(static_cast<std::size_t>(n), std::vector<Real>(o.wall.size()));
+        for (std::size_t w = 0; w < o.wall.size(); ++w) {
+            Real J = 0;
+            for (int a = 0; a < n; ++a) J += Aw[a][w] * o.wall_n[w * n + a];
+            for (int a = 0; a < n; ++a) y[a][w] = o.wall_w[w] * J * o.wall_n[w * n + a];
+        }
+        for (int a = 0; a < n; ++a) {
+            {
+                Write f(*o.f1);
+                Read orr(*o.orient);
+                for (PetscInt i = 0; i < o.faces; ++i) f.a[i] = 0;
+                for (std::size_t w = 0; w < o.wall.size(); ++w) f.a[o.wall[w]] = orr.a[o.wall[w]] * y[a][w];
+            }
+            o.d->apply(*o.f1, *o.c1);
+            Read c(*o.c1);
+            for (PetscInt i = 0; i < N; ++i) Ud[1 + a][i] += PetscRealPart(c.a[i]);
+        }
+    }
     // Back to (rho, m, s): ds = (dE - u . dm - B drho) / T.
     Write xr(xdot[irho_]), xs(xdot[is_]), xm(xdot[im_]);
     for (PetscInt c = 0; c < N; ++c) {

@@ -1,0 +1,12 @@
+# Noh's cylindrical implosion in the quadrant (gamma 5/3, t = 0.6): slip walls through the centre and
+# the exact solution as moving inflow on the outer faces. p0 = 1e-2 (at the usual 1e-6 the temperature
+# goes negative in the first step), so the "exact" solution is the p0 -> 0 limit.
+template: ../../configs/compressible-euler/noh-2d.yaml
+run_name_template: "{model.metric_brackets.0.coefficient.type}__n{mesh.cells.0}"
+parameters:
+  model.metric_brackets.0.coefficient.type: [entropy-viscosity, wavespeed]
+tied_parameter_sets:
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed: {initial-conditions.params.p0: 0.01, output.stats_every: 100}
