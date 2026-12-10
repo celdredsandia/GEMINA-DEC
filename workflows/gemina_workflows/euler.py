@@ -202,9 +202,10 @@ def riemann_sweep(names: Sequence[str], coefficients: Sequence[str] = ("wavespee
     }
 
 
-#: The verification studies of every 1D problem with the Guermond-Popov target and the convex limiter:
-#: Gibbs-Duhem face values on every face, and with upwinding inside the bracket on expanding faces.
+#: The verification study of every 1D problem with Gibbs-Duhem face values on every face, the
+#: Guermond-Popov target and the convex limiter.
 CONSERVATIVE_STUDY = "euler-riemann-conservative"
+#: The same study with upwinding inside the Lie-Poisson bracket on expanding faces.
 EXPANDING_STUDY = "euler-riemann-expanding-faces"
 
 
