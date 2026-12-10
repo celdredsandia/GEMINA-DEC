@@ -111,4 +111,6 @@ tied_parameter_sets:
 fixed:
   output.stats_every: 1000
   model.poisson_brackets.0.transport.reconstruction: weno5
+  # The template's gibbs-duhem face means need centered transport; WENO5 uses the reconstructed face values.
+  model.poisson_brackets.0.face_means: reconstruction
   model.metric_brackets.0.coefficient.type: wavespeed

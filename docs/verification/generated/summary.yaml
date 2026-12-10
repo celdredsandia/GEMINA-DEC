@@ -32,3 +32,8 @@ euler-double-mach: {runs: 2, failed_runs: 2, checks: 0, failures: 0}
 euler-jets: {runs: 2, failed_runs: 1, checks: 0, failures: 0}
 euler-noh: {runs: 6, failed_runs: 0, checks: 0, failures: 0}
 euler-noh-3d: {runs: 2, failed_runs: 0, checks: 0, failures: 0}
+euler-free-stream-mapped: {runs: 6, failed_runs: 0, checks: 6, failures: 0}
+euler-quirk-duct: {runs: 2, failed_runs: 0, checks: 0, failures: 0}
+euler-bow-shock: {runs: 2, failed_runs: 0, checks: 0, failures: 0}
+euler-polar-noh: {runs: 4, failed_runs: 0, checks: 0, failures: 0}
+euler-polar-sedov: {runs: 2, failed_runs: 1, checks: 0, failures: 0}
