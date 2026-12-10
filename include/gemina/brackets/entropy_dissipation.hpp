@@ -57,15 +57,32 @@ namespace gemina {
  * dissipation) and the full jump at a discontinuity (the ENO/TeCNO
  * mechanism of Fjordholm, Mishra and Tadmor), so it pairs with the
  * Gibbs-Duhem face means of `lie-poisson`, whose centered transport has no
- * upwinding of its own. Boundary faces carry no dissipation.
+ * upwinding of its own.
+ *
+ * Slip-wall faces dissipate against the mirror state of the cell inside
+ * (normal momentum reversed): with A_m = G_m - u G_s / T the momentum part
+ * of the gradient in conservative variables, the jump against the mirror is
+ * 2 (A_m . n) n and the momentum update y = w (A_m . n) n, w = c |f| lambda
+ * rho T of the cell. This is symmetric positive semi-definite, vanishes on
+ * dH (A_m = u - u = 0 there), and is a force normal to the wall. Transmissive and inflow faces, and slip-wall segments of a mixed
+ * face, carry no dissipation. On a mapped grid |f| and n are the physical
+ * face area and unit normal.
  *
  * With c = 1, explicit Runge-Kutta steps need CFL about 0.1; with c = 1/2
  * next to a `viscous-regularization` bracket, CFL 0.3 runs.
  *
+ * With `linearization: path` (ideal gas), dU/dv is instead averaged along the
+ * straight path between the entropy variables of the two cells (three-point
+ * Gauss-Legendre), the state at each point recovered from (mu, T): then
+ * W [v] is the Rusanov flux c lambda / 2 [U] up to the quadrature error also
+ * for large jumps, where the mean-state matrix can move mass across a pure
+ * temperature jump (a blast) and drive the temperature negative.
+ *
  * YAML: `reconstruction` (jump | weno3, default weno3), `coefficient`
  * (default 1), `weno_epsilon` (default 1e-6, relative to the largest
- * squared jump of each component). Needs compressible Euler (an ideal gas:
- * dU/dv uses gamma = 1 + p / (rho e)).
+ * squared jump of each component), `linearization` (mean | path, default
+ * mean). Needs compressible Euler (an ideal gas: dU/dv uses gamma = 1 + p /
+ * (rho e)).
  */
 class EntropyDissipation final : public MetricBracket {
 public:
@@ -81,7 +98,7 @@ private:
     struct Ops;
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    bool weno_ = true;
+    bool weno_ = true, path_mean_ = false;
     Real coefficient_ = 1, eps_ = 1e-6;
     const FluidHamiltonian* fluid_ = nullptr;
     bool ideal_ = true; // ideal gas: the closed-form dU/dv of Barth; otherwise the general one

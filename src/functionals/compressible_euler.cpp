@@ -77,8 +77,15 @@ void CompressibleEulerHamiltonian::bind(const VariableSet& vars)
     is_ = vars.index("s");
     if (vars.space("m")->local_size() != vars.space("rho")->local_size() * static_cast<std::size_t>(n))
         throw ConfigError(path_, "m and rho do not share their cells (use mesh.grid_mapping: twisted-on-primal)");
-    volume_ = 1;
-    for (int a = 0; a < n; ++a) volume_ *= ctx_->spacing(a);
+    {
+        // 1 / |cell| per local cell: cochains of densities are integrals over the (possibly curved) cells.
+        Read v(ctx_->cell_volumes().global_vec());
+        const PetscInt cells = local_size(ctx_->cell_volumes().global_vec());
+        if (static_cast<std::size_t>(cells) != vars.space("rho")->local_size())
+            throw ConfigError(path_, "rho is not a density on the primal cells");
+        inv_volume_.resize(static_cast<std::size_t>(cells));
+        for (PetscInt c = 0; c < cells; ++c) inv_volume_[static_cast<std::size_t>(c)] = 1 / PetscRealPart(v.a[c]);
+    }
     sign_m_ = declib::TopologicalPairing::signs(*vars.space("m"));
     sign_rho_ = declib::TopologicalPairing::signs(*vars.space("rho"));
 }
@@ -104,8 +111,8 @@ CompressibleEulerHamiltonian::Parts CompressibleEulerHamiltonian::parts(const St
     Parts p;
     Real loc[5] = {0, 0, 0, 0, 0};
     Real mn_rho = std::numeric_limits<Real>::max(), mn_T = mn_rho, mn_p = mn_rho, mach = 0, speed = 0;
-    const Real w = 1 / volume_;
     for (PetscInt c = 0; c < cells; ++c) {
+        const Real w = inv_volume_[static_cast<std::size_t>(c)];
         const Real r = PetscRealPart(rho.a[c]), rh = r * w, eta = PetscRealPart(s.a[c]) / r;
         Scalar es, Ts, ps;
         eos_->evaluate(rh, eta, es, Ts, ps);
@@ -154,8 +161,8 @@ void CompressibleEulerHamiltonian::gradient(const State& x, Gradient& g) const
     Read m(x[im_].global_vec()), rho(x[irho_].global_vec()), s(x[is_].global_vec()), sm(sign_m_), sr(sign_rho_);
     Write gu(g[im_].global_vec()), gr(g[irho_].global_vec()), gs(g[is_].global_vec());
     const PetscInt cells = local_size(x[irho_].global_vec());
-    const Real w = 1 / volume_;
     for (PetscInt c = 0; c < cells; ++c) {
+        const Real w = inv_volume_[static_cast<std::size_t>(c)];
         const PetscScalar r = rho.a[c], rh = r * w, eta = s.a[c] / r;
         PetscScalar e, T, pr;
         eos_->evaluate(rh, eta, e, T, pr);
@@ -178,8 +185,8 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
     for (auto* v : {&out.density, &out.temperature, &out.sound_speed2, &out.heat_capacity, &out.pressure, &out.energy,
                     &out.pressure_temperature})
         v->assign(static_cast<std::size_t>(cells), 0);
-    const Real w = 1 / volume_;
     for (PetscInt c = 0; c < cells; ++c) {
+        const Real w = inv_volume_[static_cast<std::size_t>(c)];
         const Real r = PetscRealPart(rho.a[c]), rh = r * w, eta = PetscRealPart(s.a[c]) / r;
         Scalar es, Ts, ps;
         eos_->evaluate(rh, eta, es, Ts, ps);

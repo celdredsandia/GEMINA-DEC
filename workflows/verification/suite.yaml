@@ -659,3 +659,105 @@ sections:
           type: convergence
           resolution: mesh.cells.0
           values: [exact:rho, exact:u, exact:p]
+
+      - name: euler-free-stream-mapped
+        title: free stream on a polar grid
+        sweep: euler-free-stream-mapped.yaml
+        text: |
+          A uniform flow (rho 1.4, u = 3, p 1) on the half annulus 0.5 < r < 2 (`mesh.geometry: {type:
+          annulus}`), with inflow of the same state on every face, to t = 0.1, with the viscous
+          regularization and with the first-order entropy-variable dissipation. On a rectilinear grid the
+          state stays uniform to round-off; on the curved grid it does not (DecLib++ evaluates the
+          Jacobian at face centres), and the free-stream error is the error of the grid. Values are L1
+          errors against the uniform state, cell volumes as weights. Both brackets converge at second
+          order (density error 3.1e-3 to 1.9e-4 with the viscous regularization, 2.2e-3 to 1.3e-4 with
+          the entropy-variable dissipation, from 16 x 32 to 64 x 128 cells).
+        solutions:
+          - {type: maps, fields: [rho, p], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+          min_order: 1.8
+
+      - name: euler-quirk-duct
+        title: Quirk's odd-even decoupling test (perturbed grid line)
+        sweep: euler-quirk-duct.yaml
+        text: |
+          Quirk's test: a Mach 6 shock runs along a duct of 400 x 20 unit cells (inflow at the left,
+          transmissive at the right, slip walls at the sides) to t = 40. The vertices of the centre grid
+          line y = 10 are moved by +-1e-3 cell widths in alternation (`mesh.geometry: {type:
+          perturbed-line}`), the perturbation that makes some approximate Riemann solvers (Roe's, HLLC)
+          break the planar shock into the odd-even "carbuncle". The entropy-dissipation variant uses the
+          path linearization (`linearization: path`) and reconstructed face means: with the mean
+          linearization or the Gibbs-Duhem face means it fails in the first step. Neither variant
+          decouples: at t = 40 the shock is in the same cell of every row, at x = 246 as its speed 6
+          predicts, and the density varies across the duct by at most 1.6% (viscous regularization) and
+          0.4% (entropy dissipation). The centered transport leaves ripples of about 2% along the duct
+          behind the shock.
+        solutions:
+          - {type: maps, fields: [rho, p], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, boundary_mass_rate_rho]}
+
+      - name: euler-bow-shock
+        title: bow shock in front of a cylinder (polar grid)
+        sweep: euler-bow-shock.yaml
+        text: |
+          Mach 3 flow (rho 1.4, p 1, u = 3) past a cylinder of radius R = 0.5, on the half annulus
+          0.5 < r < 2 facing the flow (40 x 80 cells, t = 4): a slip wall on the cylinder, inflow on the
+          outer circle, transmissive on the outflow rays. Billig's correlation gives the shock stand-off
+          distance 0.386 exp(4.67 / M^2) R = 0.648 R, and the stagnation pressure is Rayleigh's pitot
+          pressure 12.06. With the viscous regularization the shock (half-height of the density jump on
+          the stagnation line) stands 0.68 R off the cylinder and the stagnation pressure is 12.0, but a
+          checkerboard grows in the free stream just ahead of the shock (density down to 1.0, Mach number
+          up to 3.6). The entropy-variable dissipation has no oscillations; its shock is spread over about
+          six cells and stands 0.75 R off, with stagnation pressure 11.3.
+        solutions:
+          - {type: maps, fields: [rho, p, s], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, boundary_mass_rate_rho]}
+
+      - name: euler-polar-noh
+        title: Noh's implosion on a polar grid
+        sweep: euler-polar-noh.yaml
+        text: |
+          Noh's cylindrical implosion (gamma 5/3, p0 = 1e-2, t = 0.6) on the quarter annulus 0.1 < r < 1,
+          with the exact solution as moving inflow on both circles and slip walls on the rays. The grid
+          follows the symmetry of the flow, so the radial plots show how far each run keeps it. Values
+          are L1 errors against the p0 -> 0 solution (shock at r = t / 3, density 16 behind it). The
+          entropy-variable dissipation keeps the flow radial and smooth (density error 0.26 at 32^2, 0.21
+          at 64^2). The viscous regularization (`entropy-viscosity`, Gibbs-Duhem face means) leaves
+          radial odd-even oscillations on both sides of the shock and errors 0.40 and 0.34, larger than on
+          the Cartesian quadrant (0.23 and 0.16, `euler-noh`).
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: radial, fields: [rho, p], select: {resolution: max}}
+          - {type: maps, fields: [rho, p], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+
+      - name: euler-polar-sedov
+        title: Sedov's blast wave on a polar grid
+        sweep: euler-polar-sedov.yaml
+        text: |
+          Sedov's cylindrical blast (gamma 1.4, energy 1 of the whole blast in r < 0.1, p0 = 1e-2, t = 1)
+          on the quarter annulus 0.05 < r < 1.25 (48 x 32 cells) with slip walls everywhere. The hole
+          r < 0.05 takes a quarter of the hot disc, so the domain holds the quarter of a blast of energy
+          3/4, whose shock follows R(t) = 1.004 (0.75 t^2)^(1/4) = 0.935 at t = 1 (for p0 -> 0). With the
+          viscous regularization the blast stays round (the density peak varies by 0.8% along the ring)
+          and the energy changes by 1e-7, but the shock (half-height of the density jump) is at r = 0.86,
+          8% behind, and the peak density is 3.5 against 6 for a strong shock: the hot disc covers two
+          radial cells at the start. The pressure inside scatters by about 30%. p0 = 1e-2 because at 1e-5
+          the Gibbs-Duhem face means find no state in the first step. The entropy-variable dissipation
+          fails between steps 50 and 100 with the path linearization ("no state on the path") and in the first
+          step with the mean linearization.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [48, 32]}, {mesh.cells: [96, 64]}]
+        solutions:
+          - {type: radial, fields: [rho, p], exact: false}
+          - {type: maps, fields: [rho, p], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, drift:energy]}

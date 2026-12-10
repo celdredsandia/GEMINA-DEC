@@ -86,7 +86,7 @@ private:
     std::string path_;
     std::unique_ptr<EquationOfState> eos_;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
-    Real volume_ = 1;
+    std::vector<Real> inv_volume_; // 1 / |cell| per local cell
     Vec sign_m_ = nullptr, sign_rho_ = nullptr;
 };
 

@@ -207,6 +207,12 @@ void register_builtin_components()
             return std::make_unique<NohProblem>(std::move(ctx), params);
         },
         "Noh's implosion, planar/cylindrical/spherical by dimension (compressible Euler, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "sedov",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<SedovBlast>(std::move(ctx), params);
+        },
+        "Sedov's point blast as a hot ball in gas at rest (compressible Euler)");
     register_builtin_integrators();
 }
 

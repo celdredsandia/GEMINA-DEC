@@ -368,6 +368,70 @@ def boundary_problem_configs(coefficient: str = "entropy-viscosity", cfl: float 
 BOUNDARY_PROBLEMS = ("double-mach-reflection", "mach-80-jet", "mach-2000-jet", "noh-2d", "noh-3d")
 
 
+#: The entropy-variable dissipation the mapped-mesh studies compare with the viscous regularization:
+#: first-order (``jump``) Rusanov dissipation in entropy variables at full strength.
+ENTROPY_DISSIPATION_JUMP = {"type": "entropy-dissipation", "reconstruction": "jump", "coefficient": 1.0}
+
+
+def mapped_problem_configs(coefficient: str = "entropy-viscosity", cfl: float = 0.3) -> dict[str, tuple[str, dict]]:
+    """Run configs of the 2D problems on mapped meshes (``mesh.geometry``), with the viscous
+    regularization (``model.metric_brackets`` holds :data:`ENTROPY_DISSIPATION_JUMP` in the studies'
+    other variant).
+
+    - ``quirk-duct``: Quirk's odd-even decoupling test: a Mach 6 shock runs along a duct of 400 x 20
+      unit cells whose centre grid line (y = 10) is perturbed by +-1e-3 in alternate vertices
+      (``perturbed-line`` geometry), slip walls at the sides, to t = 40.
+    - ``cylinder-bow-shock``: Mach 3 flow (rho 1.4, p 1, u = 3) past a cylinder of radius 0.5 on the
+      half annulus 0.5 < r < 2 facing the flow, slip wall on the cylinder, inflow on the outer
+      circle, transmissive on the outflow rays, to t = 4.
+    - ``polar-noh``: Noh's cylindrical implosion on the quarter annulus 0.1 < r < 1, the exact
+      solution as moving inflow on both circles, slip walls on the rays (p0 = 1e-2).
+    - ``polar-sedov``: Sedov's cylindrical blast (energy 1 in r < 0.1, p0 = 1e-2) on the quarter
+      annulus 0.05 < r < 1.25, slip walls everywhere, to t = 1 (shock radius about 1.0).
+    """
+    def run(stem, mesh, gamma, ic, t, stats=50, cfl=cfl):
+        return {"mesh": {**mesh, "periodic": False, "grid_mapping": "twisted-on-primal"},
+                "model": _model(gamma, coefficient), "initial-conditions": ic,
+                "timestepping": {"method": "ssprk3", "cfl": float(cfl), "final_time": t},
+                "output": {"directory": f"runs/{stem}", "stats_every": stats}}
+
+    out = {}
+    out["quirk-duct"] = (
+        "Quirk's odd-even decoupling test: a Mach 6 shock along a duct with a perturbed centre grid line",
+        run("quirk-duct",
+            {"dim": 2, "cells": [400, 20], "lengths": [400.0, 20.0],
+             "geometry": {"type": "perturbed-line", "axis": 1, "position": 10.0, "amplitude": 1.0e-3},
+             "boundaries": {"x-low": "inflow", "x-high": "transmissive", "y-low": "slip-wall", "y-high": "slip-wall"}},
+            1.4, {"name": "oblique-shock", "params": {"mach": 6.0, "angle": 90.0, "point": [5.0, 0.0]}}, 40.0))
+    out["cylinder-bow-shock"] = (
+        "Mach 3 bow shock in front of a cylinder (half annulus facing the flow)",
+        run("cylinder-bow-shock",
+            {"dim": 2, "cells": [40, 80],
+             "geometry": {"type": "annulus", "radii": [0.5, 2.0], "angles": [90.0, 270.0]},
+             "boundaries": {"x-low": "slip-wall", "x-high": "inflow", "y-low": "transmissive", "y-high": "transmissive"}},
+            1.4, {"name": "uniform", "params": {"rho": 1.4, "u": 3.0, "v": 0.0, "p": 1.0}}, 4.0))
+    out["polar-noh"] = (
+        "Noh's cylindrical implosion on a polar grid with the exact solution as moving inflow",
+        run("polar-noh",
+            {"dim": 2, "cells": [32, 32],
+             "geometry": {"type": "annulus", "radii": [0.1, 1.0], "angles": [0.0, 90.0]},
+             "boundaries": {"x-low": {"type": "inflow", "moving": True}, "x-high": {"type": "inflow", "moving": True},
+                            "y-low": "slip-wall", "y-high": "slip-wall"}},
+            5.0 / 3.0, {"name": "noh", "params": {"gamma": 5.0 / 3.0, "p0": 1e-2}}, 0.6))
+    out["polar-sedov"] = (
+        "Sedov's cylindrical blast wave on a polar grid",
+        run("polar-sedov",
+            {"dim": 2, "cells": [48, 32],
+             "geometry": {"type": "annulus", "radii": [0.05, 1.25], "angles": [0.0, 90.0]},
+             "boundaries": {"default": "slip-wall"}},
+            1.4, {"name": "sedov", "params": {"gamma": 1.4, "energy": 1.0, "radius": 0.1, "p0": 1e-2}}, 1.0))
+    return out
+
+
+#: File stems of :func:`mapped_problem_configs`.
+MAPPED_PROBLEMS = ("quirk-duct", "cylinder-bow-shock", "polar-noh", "polar-sedov")
+
+
 def example_configs() -> dict[str, dict]:
     """The generated example configs, by file stem.
 
@@ -376,9 +440,10 @@ def example_configs() -> dict[str, dict]:
     wavespeed viscosity (``riemann-sod-minbee``), Sod's problem with the WENO3 entropy-variable
     dissipation at half strength next to the entropy-viscosity regularization
     (``riemann-sod-entropy-dissipation``), and Sod's problem with the Guermond-Popov target, the
-    second-difference sensor and the convex limiter (``riemann-sod-convex-limiter``), and Toro's
+    second-difference sensor and the convex limiter (``riemann-sod-convex-limiter``), Toro's
     double rarefaction with that scheme and upwinding inside the Lie-Poisson bracket on expanding faces
-    (``riemann-toro-2-expanding-faces``).
+    (``riemann-toro-2-expanding-faces``), and the 2D/3D problems of :func:`boundary_problem_configs`
+    and :func:`mapped_problem_configs`.
     """
     out = {f"riemann-{n}": riemann_config(n) for n in riemann.available()}
     out["riemann-sod-minbee"] = riemann_config("sod", coefficient="wavespeed", limiter="minbee")
@@ -399,6 +464,7 @@ def example_configs() -> dict[str, dict]:
     out.update({f"lax-liu-{n}": lax_liu_config(n) for n in sorted(LAX_LIU)})
     out.update({f"eos-entropy-wave-{k}": eos_entropy_wave_config(k) for k in EOS_ENTROPY_WAVES})
     out.update({stem: cfg for stem, (_, cfg) in boundary_problem_configs().items()})
+    out.update({stem: cfg for stem, (_, cfg) in mapped_problem_configs().items()})
     return out
 
 
@@ -421,6 +487,8 @@ def write_configs(directory: str | os.PathLike) -> list[Path]:
             what = riemann.load(stem[len("riemann-"):]).description
         elif stem in BOUNDARY_PROBLEMS:
             what = boundary_problem_configs()[stem][0]
+        elif stem in MAPPED_PROBLEMS:
+            what = mapped_problem_configs()[stem][0]
         elif stem.startswith("eos-entropy-wave-"):
             what = (f"Entropy wave (exact solution) for the equation of state "
                     f"{eos_mod.create(EOS_ENTROPY_WAVES[stem[len('eos-entropy-wave-'):]][0]).describe()}")
@@ -457,6 +525,25 @@ class EulerRun:
     p: Any
     eos: Any = None
     eta: Any = None
+    #: Mapped meshes (``mesh.geometry``): cell centres (one array per axis), cell volumes and the
+    #: vertex coordinates (shape ``cells + 1`` per axis, then the component); None on rectilinear meshes.
+    centres: Any = None
+    volumes: Any = None
+    vertices: Any = None
+
+    def cell_centres(self) -> list:
+        """Physical cell centres, one array of shape ``cells`` per axis."""
+        np, _ = _numpy()
+        if self.centres is not None:
+            return self.centres
+        c = [np.array([(e0 + e1) / 2 for e0, e1 in zip(self.edges(a), self.edges(a)[1:])]) for a in range(len(self.cells))]
+        return np.meshgrid(*c, indexing="ij")
+
+    def cell_volumes(self):
+        """Cell volumes (an array of shape ``cells``, or a number on a rectilinear mesh)."""
+        if self.volumes is not None:
+            return self.volumes
+        return math.prod(L / n for L, n in zip(self.lengths, self.cells))
 
     @property
     def T(self):
@@ -512,8 +599,19 @@ def read_run(run: str | os.PathLike, index: int = -1) -> EulerRun:
     gas_eos = eos_mod.from_hamiltonian(ham)
     gamma = float(getattr(gas_eos, "gamma", math.nan)) if gas_eos.type == "ideal-gas" else math.nan
     gas = float(getattr(gas_eos, "R", math.nan)) if gas_eos.type == "ideal-gas" else math.nan
+    geometry = (cfg.get("mesh") or {}).get("geometry") or "rectilinear"
+    gtype = geometry if isinstance(geometry, str) else geometry.get("type", "rectilinear")
+    centres = vertices = None
     with h5py.File(run / "fields.h5", "r") as f:
         attrs = f["meshes/mesh"].attrs
+        if gtype != "rectilinear":
+            # Stored last axis first, then the component: put axis 0 first.
+            el = np.asarray(f["meshes/mesh/coordinates/element"][()], dtype=float)
+            vx = np.asarray(f["meshes/mesh/coordinates/vertex"][()], dtype=float)
+            nd = el.ndim - 1
+            perm = tuple(reversed(range(nd))) + (nd,)
+            el, vertices = np.transpose(el, perm), np.transpose(vx, perm)
+            centres = [el[..., a] for a in range(nd)]
         cells = tuple(int(c) for c in np.atleast_1d(attrs["cells"]))
         lengths = tuple(float(c) for c in np.atleast_1d(attrs["lengths"]))
         origin = tuple(float(c) for c in np.atleast_1d(attrs["origin"]))
@@ -529,11 +627,42 @@ def read_run(run: str | os.PathLike, index: int = -1) -> EulerRun:
     if mass.shape != cells:
         raise EulerRunError(f"{run}: rho has shape {mass.shape}, mesh has {cells} cells")
     volume = math.prod(L / n for L, n in zip(lengths, cells))
+    volumes = None
+    if gtype != "rectilinear":
+        volumes = mapped_volumes(geometry, cells, lengths, vertices)
+        volume = volumes
     rho = mass / volume
     velocity = [m / mass for m in mom]
     eta = ent / mass
     p = gas_eos.pressure(rho, eta)
-    return EulerRun(run, cfg, time, cells, lengths, origin, gamma, gas, rho, velocity, p, gas_eos, eta)
+    return EulerRun(run, cfg, time, cells, lengths, origin, gamma, gas, rho, velocity, p, gas_eos, eta,
+                    centres, volumes, vertices)
+
+
+def mapped_volumes(geometry: dict, cells: Sequence[int], lengths: Sequence[float], vertices):
+    """Cell volumes of a mapped mesh: exact for an annulus (r dr dtheta [dz]), the polygon areas of the
+    vertex grid for a 2D perturbed-line mesh (straight edges), the reference volumes in 3D."""
+    np, _ = _numpy()
+    n = len(cells)
+    gtype = geometry.get("type")
+    if gtype == "annulus":
+        r0, r1 = (float(v) for v in geometry["radii"])
+        a0, a1 = (math.radians(float(v)) for v in geometry["angles"])
+        r = np.linspace(r0, r1, cells[0] + 1)
+        ring = 0.5 * (r[1:] ** 2 - r[:-1] ** 2) * (a1 - a0) / cells[1]
+        shape = [cells[0]] + [1] * (n - 1)
+        vol = np.broadcast_to(ring.reshape(shape), tuple(cells)).copy()
+        if n == 3:
+            vol *= lengths[2] / cells[2]
+        return vol
+    if n == 2:
+        v = vertices
+        a, b, c, d = v[:-1, :-1], v[1:, :-1], v[1:, 1:], v[:-1, 1:]
+
+        def cross(p, q):
+            return p[..., 0] * q[..., 1] - p[..., 1] * q[..., 0]
+        return 0.5 * np.abs(cross(a, b) + cross(b, c) + cross(c, d) + cross(d, a))
+    return np.full(tuple(cells), math.prod(L / k for L, k in zip(lengths, cells)))
 
 
 # --------------------------------------------------------------------------- 1D Riemann errors
@@ -637,8 +766,7 @@ def exact_solution(run: EulerRun) -> dict | None:
     np, _ = _numpy()
     ic = run.config.get("initial-conditions") or {}
     params, name, n, t = ic.get("params") or {}, ic.get("name"), len(run.cells), run.time
-    centres = [np.array([(e0 + e1) / 2 for e0, e1 in zip(run.edges(a), run.edges(a)[1:])]) for a in range(n)]
-    X = np.meshgrid(*centres, indexing="ij")
+    X = run.cell_centres()
     o, L = run.origin, run.lengths
     if name == "entropy-wave":
         rho0, p0 = float(params.get("rho0", 1.0)), float(params.get("p0", 1.0))
@@ -715,8 +843,8 @@ def exact_errors(run: str | os.PathLike) -> dict[str, float]:
     if ex is None:
         name = (r.config.get("initial-conditions") or {}).get("name")
         raise EulerRunError(f"{r.path}: no exact solution for initial conditions '{name}'")
-    volume = math.prod(L / n for L, n in zip(r.lengths, r.cells))
-    return {k: float(np.abs(r.field(k) - v).sum() * volume) for k, v in ex.items()}
+    volume = r.cell_volumes()
+    return {k: float((np.abs(r.field(k) - v) * volume).sum()) for k, v in ex.items()}
 
 
 # --------------------------------------------------------------------------- references

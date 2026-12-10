@@ -73,7 +73,13 @@ class LiePoissonBracket;
  *     part, Psi_k = sym(G(a_m))_kb - mean(a_s) / mean(T) sym(G(u))_kb, so
  *     that summing the faces of every axis counts each entry of grad^s once;
  *     weight |cell| factor eps mean(rho) mean(T). The compact normal jumps
- *     damp every odd-even mode, and a rigid rotation has zero stress.
+ *     damp every odd-even mode, and a rigid rotation has zero stress. On a
+ *     mapped grid (DecContext::mapped()) the face has the physical unit
+ *     normal n and the unit vector t from the first cell's centroid to the
+ *     second's at distance l: G = Gbar + (D - Gbar t) t^T with Gbar the face
+ *     mean of the cell gradients and D = [w] / l, and Psi = sym(G) n; the
+ *     weights use |f| / l, the cell volumes and widths (DecContext::cell_widths()).
+ *     The face means of every channel are taken on the reference grid (FaceMean).
  * - `stress: full`: the Abgrall-Busto-Dumbser bracket itself, one channel with forces
  *   [phi] and the (n + 2) x (n + 2) secant mobility, so the tendency is
  *   exactly the discrete eps Lap_h (rho, m, E) (the full velocity-gradient
@@ -232,6 +238,8 @@ public:
     [[nodiscard]] Real low_order_violations() const noexcept { return low_order_violations_; }
 
 private:
+    /// Mapped grids: face axes, orientations, normals, centroid distances and |f| / h_f.
+    void bind_mapped_faces();
     enum class Coefficient { Wavespeed, EntropyViscosity, Constant };
     enum class Stress { Symmetric, Full };
     enum class Heat { None, Scaled, Prandtl, Constant };

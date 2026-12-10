@@ -45,7 +45,7 @@ from typing import Any, Callable
 
 from .common import deep_get, load_yaml
 
-TYPES = ("profiles", "maps", "slices", "history")
+TYPES = ("profiles", "maps", "slices", "history", "radial")
 
 #: Density, velocity components, temperature, pressure, specific internal energy and specific
 #: entropy, the fields of a compressible-Euler run.
@@ -237,7 +237,8 @@ def draw(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
     if kind not in TYPES:
         raise FigureError(f"study {ctx.study}: solution type must be one of {TYPES}, not {kind!r}")
     chosen = select(runs, spec.get("select"), ctx)
-    return {"profiles": _profiles, "maps": _maps, "slices": _slices, "history": _history}[kind](spec, chosen, ctx)
+    return {"profiles": _profiles, "maps": _maps, "slices": _slices, "history": _history,
+            "radial": _radial}[kind](spec, chosen, ctx)
 
 
 def _failed_note(runs: list[dict], keys: list[str], ctx: Context) -> str:
@@ -326,8 +327,23 @@ def _exact_known(r: dict) -> bool:
     return ((cfg.get("initial-conditions") or {}).get("name")) in ("entropy-wave", "isentropic-vortex", "simple-wave")
 
 
-def _image(ax, a, cells, lengths, origin, title, cmap="viridis", symmetric=False):
+def _image(ax, a, cells, lengths, origin, title, cmap="viridis", symmetric=False, vertices=None):
     plt = _mpl()
+    if vertices is not None:
+        # A mapped mesh: the cells as quadrilaterals between their vertices.
+        kw = {}
+        if symmetric:
+            m = float(abs(a).max()) or 1.0
+            kw = {"vmin": -m, "vmax": m}
+        im = ax.pcolormesh(vertices[..., 0], vertices[..., 1], a, cmap=cmap, shading="flat", **kw)
+        ax.set_aspect("equal")
+        ax.set_title(title, fontsize=7)
+        ax.tick_params(labelsize=6)
+        cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
+        cb.ax.tick_params(labelsize=6)
+        cb.formatter.set_powerlimits((-2, 3))
+        cb.update_ticks()
+        return
     scale = 1e-3 if max(lengths[:2]) >= 1e4 else 1.0  # planetary domains in km
     ext = [scale * v for v in (origin[0], origin[0] + lengths[0], origin[1], origin[1] + lengths[1])]
     if scale != 1.0:
@@ -360,29 +376,99 @@ def _maps(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
         raise FigureError(f"maps: plane must be low, mid or high, not {plane!r}")
 
     def layer(a):
-        if a.ndim < 3:
+        if a is None or a.ndim < 3:
             return a
         return a[..., {"low": 0, "mid": a.shape[2] // 2, "high": a.shape[2] - 1}[plane]]
+
+    def verts(run_dir):
+        # Vertex coordinates (x, y) of a mapped mesh, or None.
+        v = _vertices(run_dir)
+        if v is None:
+            return None
+        if v.ndim == 4:
+            v = v[:, :, {"low": 0, "mid": (v.shape[2] - 1) // 2, "high": v.shape[2] - 1}[plane], :2]
+        return v
     fig, axes = plt.subplots(len(done), ncol, figsize=(2.5 * ncol, 2.3 * len(done)), dpi=110, squeeze=False)
     time = None
     for i, r in enumerate(done):
         label = ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "")
+        v = verts(r["dir"])
         for j, name in enumerate(fields):
             a, time, cells, lengths, origin = cell_field(r["dir"], name)
             a = layer(a)
             title = LABELS.get(name, name)
-            _image(axes[i][j], a, cells, lengths, origin, f"{label}\n{title}" if j == 0 else title)
+            _image(axes[i][j], a, cells, lengths, origin, f"{label}\n{title}" if j == 0 else title, vertices=v)
         if with_exact:
             a, time, cells, lengths, origin = cell_field(r["dir"], fields[0])
             a, ex = layer(a), layer(_exact_map(r["dir"], fields[0]))
-            _image(axes[i][len(fields)], ex, cells, lengths, origin, f"exact {fields[0]}")
-            _image(axes[i][len(fields) + 1], a - ex, cells, lengths, origin, f"error in {fields[0]}", "RdBu_r", True)
+            _image(axes[i][len(fields)], ex, cells, lengths, origin, f"exact {fields[0]}", vertices=v)
+            _image(axes[i][len(fields) + 1], a - ex, cells, lengths, origin, f"error in {fields[0]}", "RdBu_r", True,
+                   vertices=v)
     fig.tight_layout()
     png = ctx.png()
     fig.savefig(ctx.out_dir / png, bbox_inches="tight")
     plt.close(fig)
     cap = (f"Final {', '.join(fields)} (t = {time:g})" + (f"; the exact {fields[0]} and the error (run minus exact)."
                                                            if with_exact else ".") + _failed_note(runs, keys, ctx))
+    return [(png, cap)]
+
+
+def _vertices(run_dir: Path):
+    """Vertex coordinates of a compressible-Euler run on a mapped mesh (axis 0 first), else None."""
+    from . import euler
+
+    run_dir = Path(run_dir)
+    if not _is_euler(load_yaml(run_dir / "run.yaml")):
+        return None
+    return euler.read_run(run_dir).vertices
+
+
+def _radial(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    """Every cell's value against its distance from `center` (default the origin), coloured by run,
+    with the exact solution at the cell centres where it is known: the symmetry of a cylindrical or
+    spherical solution at a glance (the spread at one radius is the error in the symmetry)."""
+    from . import euler
+
+    plt = _mpl()
+    np = _np()
+    fields = list(spec.get("fields") or ["rho", "p"])
+    keys = ctx.group_keys(runs, ctx.resolution)
+    done = [r for r in runs if r["ok"]]
+    if not done:
+        return []
+    if ctx.resolution:
+        done.sort(key=lambda r: ctx.res_value(r, ctx.resolution))
+    fig, axes = plt.subplots(1, len(fields), figsize=(3.2 * len(fields) + 1.6, 2.6), dpi=110, squeeze=False)
+    cmap = plt.get_cmap("viridis")
+    time = None
+    for k, r in enumerate(done):
+        run = euler.read_run(r["dir"])
+        time = run.time
+        X = run.cell_centres()
+        c = [float(v) for v in (spec.get("center") or [0.0] * len(X))]
+        rad = np.sqrt(sum((X[a] - c[a]) ** 2 for a in range(len(X)))).ravel()
+        ex = euler.exact_solution(run) if k == len(done) - 1 and spec.get("exact", True) else None
+        lab = ", ".join(v for v in (ctx.label(r, keys), _res_text(ctx, r) if ctx.resolution else "") if v and v != "all")
+        for j, name in enumerate(fields):
+            ax = axes[0][j]
+            ax.scatter(rad, np.asarray(run.field(name)).ravel(), s=2, color=cmap(0.9 * k / max(1, len(done) - 1)),
+                       label=lab, rasterized=True)
+            if ex is not None and name in ex:
+                order = np.argsort(rad)
+                ax.plot(rad[order], np.asarray(ex[name]).ravel()[order], color="k", lw=0.8, label="exact")
+            if k == 0:
+                ax.set_title(LABELS.get(name, name), fontsize=8)
+                ax.set_xlabel("r", fontsize=8)
+                ax.tick_params(labelsize=7)
+                ax.grid(True, lw=0.3, alpha=0.5)
+    axes[0][-1].legend(fontsize=6, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5), markerscale=3)
+    fig.tight_layout()
+    png = ctx.png()
+    fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+    plt.close(fig)
+    cap = (f"Final {', '.join(fields)} (t = {time:g}) of every cell against the distance from the centre"
+           + (", every resolution" if ctx.resolution else "") + "; black: exact solution where known."
+           + _failed_note(runs, keys, ctx))
     return [(png, cap)]
 
 
