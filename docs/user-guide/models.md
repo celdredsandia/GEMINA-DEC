@@ -864,6 +864,8 @@ dissipation unless the convex limiter restores it. The statistic
 
 `configs/compressible-euler/riemann-toro-2-expanding-faces.yaml` is Toro's
 double rarefaction with this scheme.
+[One scheme for compressible Euler](../theory/unified-scheme.md) compares
+the scheme without and with the option on every one-dimensional problem.
 
 Measured with the Guermond–Popov target, the `second-difference` sensor and
 the convex limiter at 400 cells (SSPRK3, cfl 0.3; L1 errors of $\rho$, $u$,

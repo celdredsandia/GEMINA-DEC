@@ -300,7 +300,18 @@ sections:
           from the `entropy-viscosity` coefficient. Values are L1 errors against the exact cell averages, or
           against the fine-grid reference where the problem has no exact solution. The scheme conserves
           mass, momentum and energy with local fluxes, and the limiter keeps the density positive and the
-          specific entropy above its local minimum.
+          specific entropy above its local minimum. 24 of the 38 problems run. With the sensor the density
+          errors at 400 cells are 6.7e-3 (Sod), 2.7e-2 (Lax), 7.3e-3 (Toro's tests 1 and 2), 5.9e-3 (slow
+          shock) and 2.56 (contact of density ratio 100). `entropy-viscosity` gives lower density errors on
+          most problems (Sod 4.2e-3, Lax 1.1e-2, the contact 1.25) and runs the Mie–Grüneisen shock tube,
+          which fails with the sensor, but its density error on the slow shock does not converge (0.139,
+          5.1e-2, 7.1e-2). The Titarev–Toro density does not converge at these resolutions. Fourteen
+          problems fail in every run (Toro's tests 3, 4 and 5, LeBlanc's tube, the stationary contact, the
+          contact of density ratio 10^4, the three planar Noh problems, the peak problem, the stationary
+          shocks of Mach 5 and 20, the Woodward–Colella and the JWL blast waves): a cell reaches a state
+          with no positive temperature, for the strong classic problems through the explicit entropy update
+          ([One scheme for compressible Euler](../../theory/unified-scheme.md)). No problem carries an
+          expected order.
         solutions:
           - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
         analysis:
@@ -318,7 +329,17 @@ sections:
           ones and no dissipation from the target, with a linear blend below that
           ([Discrete brackets](../../theory/discrete-brackets.md#upwinding-on-expanding-faces)). Mass and
           energy keep their local fluxes; the momentum is conserved up to the defect of the expanding
-          faces.
+          faces, which `defect_bound: 0.5` bounds face by face. The same 24 problems run as without the
+          option. With the sensor the density error at 400 cells is about 2% or more below that of the
+          previous study on 13 problems (22% on the vacuum generation, 13% on Toro's test 2 and on the
+          contact of density ratio 100, 3 to 8% on the Sod-type and van der Waals tubes) and within 1% on
+          the other 10; the velocity and pressure errors of Toro's test 2 fall by 46% and 30% (2.62e-2 to
+          1.41e-2 and 4.15e-3 to 2.90e-3), and those of the gas shock tubes by 4 to 11%. On the vacuum
+          generation the velocity error rises by 40% while density and pressure fall by 22%. With
+          `entropy-viscosity` the slow shock converges (2.2e-2, 1.3e-2, 6.4e-3), which it does not without
+          the option. The fourteen problems that fail in the previous study fail here too
+          ([One scheme for compressible Euler](../../theory/unified-scheme.md)). No problem carries an
+          expected order.
         solutions:
           - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
         analysis:
