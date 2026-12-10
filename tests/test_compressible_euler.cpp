@@ -965,7 +965,8 @@ TEST_F(CompressibleEuler, ExpandingFacesUpwindInsideTheSkewBracket)
     // velocity expands a face. For every blend the bracket stays skew and conserves energy, and the mass and
     // the energy tendencies stay differences of the face fluxes of conservative_fluxes(), cell by cell.
     for (const char* cfg : {kSod, kBox2D})
-        for (const char* block : {"{}", "{width: 0}", "{width: 1.0, switch_width: 0, transport: {reconstruction: weno3}}",
+        for (const char* block : {"{}", "{width: 0, defect_bound: 1e300}",
+                                  "{width: 1.0, switch_width: 0, transport: {reconstruction: weno3}}",
                                   "{transport: {reconstruction: upwind}}"}) {
             Config c = Config::load_string(cfg);
             c.set("mesh.periodic", "true");
@@ -1006,7 +1007,8 @@ TEST_F(CompressibleEuler, ExpandingFacesUpwindInsideTheSkewBracket)
             MPI_Allreduce(MPI_IN_PLACE, count, 3, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
             EXPECT_GT(count[0], 0) << what;
             EXPECT_GT(count[1], 0) << what;
-            if (std::string(block).find("width: 0}") != std::string::npos) EXPECT_EQ(count[1], count[2]) << what;
+            // The sharp switch without a defect budget has no partly upwinded face.
+            if (std::string(block).rfind("{width: 0,", 0) == 0) EXPECT_EQ(count[1], count[2]) << what;
             // Flux form of mass and energy.
             std::vector<declib::Form> flux;
             ASSERT_TRUE(lp.conservative_fluxes(x, dH, flux));
@@ -1098,10 +1100,11 @@ TEST_F(CompressibleEuler, ExpandingFacesLeaveCompressedCellsAndConstantSpecificE
             }
     }
     // The metric bracket with the Guermond-Popov target and the full wave-speed viscosity (c_H = 1): no
-    // tendency where every face is fully expanding (width: 0), the local Lax-Friedrichs dissipation elsewhere.
+    // tendency where every face is fully expanding (width: 0, no defect budget), the local Lax-Friedrichs
+    // dissipation elsewhere.
     Config c = Config::load_string(kSod);
     c.set("mesh.periodic", "true");
-    c.set("model.poisson_brackets", expanding_bracket("{width: 0}"));
+    c.set("model.poisson_brackets", expanding_bracket("{width: 0, defect_bound: 1e300}"));
     c.set("model.metric_brackets", "[{type: viscous-regularization, stress: full, target: guermond-popov}]");
     Simulation sim(PETSC_COMM_WORLD, c);
     const auto& sys = metriplectic(sim);
@@ -1117,6 +1120,63 @@ TEST_F(CompressibleEuler, ExpandingFacesLeaveCompressedCellsAndConstantSpecificE
     }
     EXPECT_EQ(expanding, 0);
     EXPECT_GT(compressed, 0);
+}
+
+TEST_F(CompressibleEuler, ExpandingFacesKeepTheMomentumDefectWithinItsBudget)
+{
+    // A contact with density ratio 100 at uniform pressure, with a velocity perturbation that expands some of
+    // its faces: any upwind face value leaves a pressure force there. The total momentum rate of the bracket
+    // (the sum of the face defects on a periodic mesh) stays below defect_bound times the sum over the
+    // expanding faces of mean(rho) mean(c) [u], which the unbounded blend exceeds; defect_bound: 0 is the
+    // Gibbs-Duhem bracket.
+    const Real pi = std::acos(-1.0);
+    const auto rho = [](Real x) { return x > 0.25 && x < 0.75 ? 100.0 : 1.0; };
+    const auto pre = [](Real) { return 1.0; };
+    const auto vel = [pi](Real x) { return 1.0 + 0.05 * std::sin(8 * pi * x) + 0.02 * std::cos(34 * pi * x); };
+    Real budget = 0;
+    for (int k = 0; k < 64; ++k) {
+        const Real xa = (k + 0.5) / 64.0, xb = ((k + 1) % 64 + 0.5) / 64.0;
+        const Real ca = std::sqrt(1.4 * pre(xa) / rho(xa)), cb = std::sqrt(1.4 * pre(xb) / rho(xb));
+        budget += 0.5 * (rho(xa) + rho(xb)) * 0.5 * (ca + cb) * std::max<Real>(0, vel(xb) - vel(xa));
+    }
+    std::vector<Real> ref;
+    Real unbounded = 0;
+    for (const char* block : {"gd", "{defect_bound: 0}", "{defect_bound: 1e300}", "{}", "{defect_bound: 0.1, width: 0}"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        const bool gd = std::string(block) == "gd";
+        c.set("model.poisson_brackets", gd ? std::string(kGibbsDuhem) : expanding_bracket(block));
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const State x = profile_state(sys, cell_volume(c), rho, pre, vel);
+        Gradient dH = vars.make_gradient();
+        sys.energy_gradient(x, dH);
+        State t = vars.make_state();
+        t.fill(0);
+        for (const auto& br : sys.poisson_brackets()) {
+            br->prepare(x, dH);
+            br->apply(x, dH, t);
+        }
+        EXPECT_LT(std::abs(sys.pair(t, dH)), 1e-12 * t.norm2() * dH.norm2()) << block;
+        std::vector<Real> sum, mag;
+        momentum_sums(t[vars.index("m")], 1, sum, mag);
+        const auto dm = gather(t[vars.index("m")]);
+        const std::string b = block;
+        if (gd) {
+            ref = dm;
+            EXPECT_LT(std::abs(sum[0]), 1e-12 * mag[0]);
+        } else if (b == "{defect_bound: 0}") {
+            for (std::size_t k = 0; k < dm.size(); ++k) EXPECT_EQ(dm[k], ref[k]) << k;
+        } else if (b == "{defect_bound: 1e300}") {
+            unbounded = std::abs(sum[0]);
+            EXPECT_GT(unbounded, 2 * budget);
+        } else {
+            const Real bound = b == "{}" ? 0.5 : 0.1;
+            EXPECT_GT(std::abs(sum[0]), 1e-3 * bound * budget) << block;
+            EXPECT_LE(std::abs(sum[0]), bound * budget * (1 + 1e-10)) << block;
+        }
+    }
 }
 
 TEST_F(CompressibleEuler, GuermondPopovTargetIsTheLocalLaxFriedrichsScheme)
@@ -1725,7 +1785,8 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     // expanding_faces needs the Gibbs-Duhem face means, an upwind-biased scheme with the sign switch, and
     // the adjoint fiber term.
     fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, expanding_faces: {}}]");
-    for (const char* block : {"{bogus: 1}", "{width: -1}", "{switch_width: -0.1}", "{transport: {reconstruction: centered}}",
+    for (const char* block : {"{bogus: 1}", "{width: -1}", "{switch_width: -0.1}", "{defect_bound: -1}",
+                              "{transport: {reconstruction: centered}}",
                               "{transport: {reconstruction: weno5, upwind_switch: tanh, switch_width: 0.1}}",
                               "{transport: {reconstruction: weno5, velocity_order: 4}}", "{transport: {bogus: 1}}"})
         fails("model.poisson_brackets", expanding_bracket(block));

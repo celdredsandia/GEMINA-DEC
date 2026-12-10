@@ -92,7 +92,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     if (block.has("expanding_faces") && !block.child("expanding_faces").is_null()) {
         const Config e = block.child("expanding_faces");
         if (!gibbs_duhem_) throw ConfigError(e.path(), "needs face_means: gibbs-duhem");
-        e.expect_keys({"transport", "switch_width", "width"});
+        e.expect_keys({"transport", "switch_width", "width", "defect_bound"});
         expanding_ = true;
         expanding_transport_ = e.child_or_empty("transport");
         if (!expanding_transport_.is_null()) {
@@ -113,6 +113,8 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         if (!(switch_width_ >= 0)) throw ConfigError(e.child("switch_width").path(), "must not be negative");
         expanding_width_ = e.get<Real>("width", 0.1);
         if (!(expanding_width_ >= 0)) throw ConfigError(e.child("width").path(), "must not be negative");
+        defect_bound_ = e.get<Real>("defect_bound", defect_bound_);
+        if (!(defect_bound_ >= 0)) throw ConfigError(e.child("defect_bound").path(), "must not be negative");
     }
     transport_ = block.child_or_empty("transport");
     (void)make_transport_scheme(transport_); // validate now
@@ -712,7 +714,7 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
         };
         // The compression indicator chi: 1 where the face is compressed ((u_A - u_B) . nu >= 0, nu pointing
         // from A to B), falling to 0 as the expansion rate reaches width x the mean sound speed.
-        Real chi = 1;
+        Real chi = 1, rw = 0, sw = 0;
         if (expanding_) {
             Real jun = 0;
             for (int a = 0; a < n; ++a) jun += g.ju[a][f] * PetscRealPart(area[a].a[f]);
@@ -720,6 +722,22 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
             if (expansion > 0) {
                 const Real scale = expanding_width_ * cbar[f];
                 chi = scale > 0 ? std::max<Real>(0, 1 - expansion / scale) : 0;
+            }
+            if (chi < 1) {
+                // The upwind-biased values: from the left of the face (the upwind side of +e) with weight
+                // theta(u_n), from the right with 1 - theta. s is reconstructed as a mixing ratio of rho, so
+                // cells of equal specific entropy give s_w = sigma rho_w.
+                const Real delta = switch_width_ * cbar[f];
+                const Real theta = delta > 0 ? 0.5 * (1 + std::tanh(un[f] / delta)) : (un[f] >= 0 ? 1.0 : 0.0);
+                rw = theta * rside[0][f] + (1 - theta) * rside[1][f];
+                sw = theta * sside[0][f] + (1 - theta) * sside[1][f];
+                // The momentum defect of the blend is (1 - chi) (rho_w [mu] + s_w [T] - [p]): keep it below
+                // defect_bound x the acoustic momentum flux rho c [u_n] of the expansion. At a contact
+                // ([p] = 0 with jumps of mu and T) this returns the face to the Gibbs-Duhem values.
+                const Real defect = std::abs(rw * dmu + sw * dT - (pA - pB));
+                const Real budget = defect_bound_ * cr * cbar[f] * expansion;
+                if (!(budget > 0)) chi = 1;
+                else if ((1 - chi) * defect > budget) chi = 1 - budget / defect;
             }
             g.chi[f] = chi;
             expanding_sum += 1 - chi;
@@ -776,13 +794,6 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
         }
         Real jp = pA - pB;
         if (chi < 1) {
-            // Blend with the upwind-biased values: from the left of the face (the upwind side of +e) with
-            // weight theta(u_n), from the right with 1 - theta. s is reconstructed as a mixing ratio of rho,
-            // so cells of equal specific entropy give s_w = sigma rho_w.
-            const Real delta = switch_width_ * cbar[f];
-            const Real theta = delta > 0 ? 0.5 * (1 + std::tanh(un[f] / delta)) : (un[f] >= 0 ? 1.0 : 0.0);
-            const Real rw = theta * rside[0][f] + (1 - theta) * rside[1][f];
-            const Real sw = theta * sside[0][f] + (1 - theta) * sside[1][f];
             rf = chi * rf + (1 - chi) * rw;
             sf = chi * sf + (1 - chi) * sw;
             // The energy flux of the bracket holds rho_f [mu] + s_f [T] in place of [p].

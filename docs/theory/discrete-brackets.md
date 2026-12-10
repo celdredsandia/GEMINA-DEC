@@ -207,6 +207,30 @@ The defect is second order in the jumps for the upwind values (third for
 the centered ones). At a contact with $[u] = 0$, $\chi_f = 1$: contacts and
 shear layers keep the Gibbs–Duhem values and the exact pressure flux.
 
+A contact of a computed solution carries small velocity differences of
+both signs, though, and across a strong contact the jumps of $\mu$ and $T$
+are large while $[p]$ is small: upwind values there leave a force
+$\rho^w_f[\mu] + s^w_f[T]$ that is not small against $[p]$ (at a density
+ratio of 100 the scheme without a bound fails within two steps). So the
+indicator is lowered only as far as the momentum defect of the face stays
+within a budget,
+
+$$
+(1 - \chi_f)\,\big|\rho^w_f[\mu] + s^w_f[T] - [p]\big| \;\le\;
+\beta\,\overline\rho_f\,\bar c_f\,\big(-(u_A - u_B)\cdot\nu_f\big),
+$$
+
+with $\beta$ the key `defect_bound` (default 0.5): the right side is
+$\beta$ times the acoustic momentum flux $\rho c\,[u_n]$ of the expansion
+that the face resolves. Where the budget is exceeded, $\chi_f$ is raised to
+$1 - \text{budget}/\text{defect}$. In a rarefaction the defect is second
+order in the jumps and the budget first order, so the bound is inactive
+there on a fine enough mesh; at a contact the defect is first order in the
+velocity wiggle times the jump of the contact, and the face returns to the
+Gibbs–Duhem values. $\beta = 0$ gives $\chi_f = 1$ on every face (the
+Gibbs–Duhem bracket). The bound is per face and does not bound the sum of
+the defects over time.
+
 A `viscous-regularization` bracket with `target: guermond-popov` reads
 $\chi_f$ and uses $c_{H,f}\chi_f$ as its high-order factor, so a fully
 expanding face carries no dissipation unless the convex limiter restores

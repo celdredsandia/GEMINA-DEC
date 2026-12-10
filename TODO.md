@@ -88,8 +88,8 @@
       faces in the limiter's low-order update; an upper bound on the entropy update or an energy-conserving
       step, without which Toro's tests 3, 4 and 5 (at CFL 0.3), LeBlanc's tube and the stationary contact
       still fail with explicit stages in (rho, m, s)
-- [ ] Compressible Euler, `expanding_faces` of the Lie-Poisson bracket: the momentum defect of the
-      expanding faces is measured, not bounded; the convex limiter's low-order update is not the local
+- [ ] Compressible Euler, `expanding_faces` of the Lie-Poisson bracket: the momentum defect is
+      bounded per face (`defect_bound`) but its sum over time is only measured; the convex limiter's low-order update is not the local
       Lax-Friedrichs one on the cells of expanding faces, so its bounds are not proved there
       (`low_order_violations` counts failures); the one-sided values need DecLib++'s pencil stencil (the
       block and directional stencils take no bound or mixing ratio); no upwinding of the momentum

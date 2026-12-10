@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -128,8 +129,16 @@ namespace gemina {
  *
  *     chi_f = 1 - clamp(-(u_A - u_B) . nu / (width c), 0, 1)
  *
- * (1 on compressed faces; `width: 0` gives the sharp switch), the face values
- * are
+ * (1 on compressed faces; `width: 0` gives the sharp switch), raised where
+ * needed so that the momentum defect of the face stays within a budget,
+ *
+ *     (1 - chi_f) |rho_w [mu] + s_w [T] - [p]|  <=  defect_bound mean(rho) c (-(u_A - u_B) . nu),
+ *
+ * the acoustic momentum flux of the expansion (at `defect_bound: 0.5`, the
+ * momentum flux of the wave-speed viscosity the face would otherwise carry).
+ * At a contact, where [p] = 0 while mu and T jump, any upwind value leaves a
+ * pressure force: the budget returns such faces to the Gibbs-Duhem values.
+ * The face values are
  *
  *     rho_f = chi_f rho_GD + (1 - chi_f) rho_w,   s_f = chi_f s_GD + (1 - chi_f) s_w,
  *     m_f   = rho_f mean(u),
@@ -150,7 +159,8 @@ namespace gemina {
  * its high-order factor c_H by chi_f (compression_indicator()), so that
  * fully expanding faces carry no dissipation unless the convex limiter
  * asks for it. Keys: `transport` (an upwind-biased scheme block with the sign
- * switch and `velocity_order: 2`), `switch_width` (0.05), `width` (0.1).
+ * switch and `velocity_order: 2`), `switch_width` (0.05), `width` (0.1),
+ * `defect_bound` (0.5; 0 turns the option off).
  *
  * Statistics: `mass_<a>` (the total of every advected density) and, with
  * `expanding_faces`, `expanding_faces` (the mean of 1 - chi_f over the
@@ -261,6 +271,7 @@ private:
     bool expanding_ = false;          // `expanding_faces`: upwind-biased face values on expanding faces
     Config expanding_transport_;
     Real switch_width_ = 0.05, expanding_width_ = 0.1;
+    Real defect_bound_ = 0.5;
     const VariableSet* vars_ = nullptr;
     std::unique_ptr<GibbsDuhem> gd_;
 };

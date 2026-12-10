@@ -838,6 +838,7 @@ poisson_brackets:
     expanding_faces:
       width: 0.1                # ramp of the compression indicator, in mean sound speeds
       switch_width: 0.05        # tanh upwind switch, in mean sound speeds (0: sign)
+      defect_bound: 0.5         # momentum defect of a face, in rho c [u_n] of its expansion
       transport: {reconstruction: weno5, bound: positive}   # scheme of the upwind-biased values
 ```
 
@@ -845,6 +846,7 @@ poisson_brackets:
 |---|---|---|
 | `width` | 0.1 | $\chi_f = 1 - \mathrm{clamp}(-[u_n]_f/(w\bar c_f), 0, 1)$: the face is fully upwinded where it expands by more than `width` mean sound speeds; 0 switches at $[u_n] = 0$ |
 | `switch_width` | 0.05 | width $\delta$ of the upwind switch $\tfrac12(1 + \tanh(\bar u_n/(\delta\bar c_f)))$ between the reconstructions from the two sides; 0 is the sign switch |
+| `defect_bound` | 0.5 | $\beta$: $\chi_f$ is raised where needed so that the momentum defect $(1-\chi_f)\,\lvert\rho^w_f[\mu] + s^w_f[T] - [p]\rvert$ of the face stays below $\beta\,\bar\rho_f\bar c_f$ times its expansion velocity difference; this returns the faces of strong contacts to the Gibbs–Duhem values. 0 turns the option off |
 | `transport` | WENO5, `bound: positive` | scheme block (the keys of `transport` under `prescribed-advection` above) of the one-sided values of $\rho$ and of $s$ as a mixing ratio of $\rho$; `upwind`, `weno3` or `weno5` with the sign switch and `velocity_order: 2` |
 
 On a face the values are
@@ -867,16 +869,21 @@ Measured with the Guermond–Popov target, the `second-difference` sensor and
 the convex limiter at 400 cells (SSPRK3, cfl 0.3; L1 errors of $\rho$, $u$,
 $p$ without and with `expanding_faces`): on the double rarefaction (Toro
 test 2) 7.25e-3, 2.62e-2, 4.15e-3 become 6.33e-3, 1.41e-2, 2.90e-3; on Sod's
-tube 6.71e-3, 6.66e-3, 3.63e-3 become 6.38e-3, 6.36e-3, 3.25e-3; on Lax's
+tube 6.71e-3, 6.66e-3, 3.63e-3 become 6.43e-3, 6.15e-3, 3.31e-3; on Lax's
 tube and the modified Sod problem the density error changes by 2% or less
-and the velocity and pressure errors fall by 5 to 10%; the density error of
+and the velocity and pressure errors fall by 5 to 9%; the density error of
 the slow shock is unchanged. The
 total momentum of Sod's tube, exact to round-off without the option, is off
-by 2.7e-3, 1.3e-3, 6.7e-4 and 3.3e-4 at 100, 200, 400 and 800 cells (of 0.18
-gained by $t = 0.2$): the defect falls at first order. `width: 0` upwinds
+by 1.2e-3, 5.8e-4, 2.9e-4 and 1.5e-4 at 100, 200, 400 and 800 cells (of 0.18
+gained by $t = 0.2$): the defect falls at first order. Without the bound
+(`defect_bound` very large) it is 2.3 times larger and the contact of
+density ratio 100 (`contact-100`) fails in the second step; with the default
+bound that problem runs with density, velocity and pressure errors of 2.24,
+2.8e-4 and 1.7e-3 against 2.56, 6.8e-4 and 3.5e-3 without the option, and a
+momentum error of 1.1e-2. `width: 0` upwinds
 more than half of the faces of these problems, lowers the density errors by
-a further 3 to 18% and raises the velocity and pressure errors of Lax's
-tube by 45%; with `width: 1` the errors of the double rarefaction are
+a further 3 to 7% and raises the velocity and pressure errors of Lax's
+tube by 6%; with `width: 1` the errors of the double rarefaction are
 7.7e-3, 1.70e-2 and 3.7e-3. The problems that fail in the first step without the option
 (pressure ratios of $10^4$ and more) fail with it too: there the explicit
 entropy update of the regularization overshoots.
