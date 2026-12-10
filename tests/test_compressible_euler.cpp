@@ -2,7 +2,10 @@
 // (metric bracket) and open boundaries. CTest runs this file on 1, 2 and 4 ranks.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <functional>
+#include <numbers>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -10,6 +13,7 @@
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
@@ -47,6 +51,8 @@ initial-conditions:
     se: {rho: 0.5323, u: 0.0, v: 1.206, p: 0.3}
 timestepping: {method: ssprk3, cfl: 0.3, num_steps: 2}
 )";
+
+const char* kGibbsDuhem = "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}]";
 
 const MetriplecticSystem& metriplectic(const Simulation& sim) { return dynamic_cast<const MetriplecticSystem&>(sim.system()); }
 
@@ -108,21 +114,50 @@ Real metric_bilinear(const MetriplecticSystem& sys, const State& x, const Gradie
 std::vector<std::string> metric_variants()
 {
     return {"[{type: viscous-regularization}]",
+            "[{type: viscous-regularization, stress: full}]",
+            "[{type: viscous-regularization, stress_factor: 2.0, heat_flux: {type: scaled, coefficient: 0.5}}]",
+            "[{type: viscous-regularization, stress: full, heat_flux: {type: prandtl, prandtl: 0.7}}]",
+            "[{type: viscous-regularization, heat_flux: {type: constant, value: 0.01}, coefficient: {limiter: minbee}}]",
+            "[{type: viscous-regularization, stress: full, coefficient: {type: entropy-viscosity, face: max}}]",
             "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity}}]",
-            "[{type: viscous-regularization, mass: 2.0, momentum: 0.5, entropy: 0.0}]",
-            "[{type: viscous-regularization, stress: symmetric-gradient}]",
             "[{type: viscous-regularization, coefficient: {limiter: minbee}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, limiter: minbee, limiter_variable: density}}]",
-            "[{type: viscous-regularization, coefficient: {face: max, limiter: van-leer, limiter_variable: channel}}]",
             "[{type: viscous-regularization, coefficient: {limiter: van-albada}}]",
-            "[{type: viscous-regularization, coefficient: {limiter: jameson, limiter_variable: channel}}]",
             "[{type: viscous-regularization, coefficient: {limiter: compression}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: specific-entropy}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: [energy, specific-entropy], "
             "limiter: van-leer}}]",
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: entropy-function, "
-            "limiter: jameson}}]"};
+            "limiter: jameson}}]",
+            "[{type: viscous-regularization, coefficient: {limiter: second-difference}}]",
+            "[{type: viscous-regularization, stress: full, target: guermond-popov}]",
+            "[{type: viscous-regularization, stress: full, target: guermond-popov, convex_limiter: true, "
+            "coefficient: {limiter: second-difference}}]",
+            "[{type: viscous-regularization, stress: full, target: guermond-popov, convex_limiter: true, "
+            "coefficient: {type: entropy-viscosity}}]",
+            "[{type: entropy-dissipation}]",
+            "[{type: entropy-dissipation, reconstruction: jump}]",
+            "[{type: entropy-dissipation, reconstruction: weno3, coefficient: 0.5}, {type: viscous-regularization}]"};
+}
+
+/// Per component k: the sum over cells of the momentum (or its rate) @p m, and the sum of magnitudes.
+void momentum_sums(const declib::Form& m, int n, std::vector<Real>& sum, std::vector<Real>& mag)
+{
+    const Vec v = m.global_vec();
+    PetscInt lo, hi;
+    VecGetOwnershipRange(v, &lo, &hi);
+    const PetscScalar* a;
+    VecGetArrayRead(v, &a);
+    sum.assign(static_cast<std::size_t>(n), 0);
+    mag.assign(static_cast<std::size_t>(n), 0);
+    for (PetscInt i = 0; i < hi - lo; ++i) {
+        sum[static_cast<std::size_t>((lo + i) % n)] += PetscRealPart(a[i]);
+        mag[static_cast<std::size_t>((lo + i) % n)] += std::abs(PetscRealPart(a[i]));
+    }
+    VecRestoreArrayRead(v, &a);
+    MPI_Allreduce(MPI_IN_PLACE, sum.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, mag.data(), n, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
 }
 
 } // namespace
@@ -164,6 +199,8 @@ TEST_F(CompressibleEuler, MetricBracketIsSymmetricPositiveAndDegenerate)
                     c.set("mesh.boundaries", "{default: slip-wall}");
                 }
                 c.set("model.metric_brackets", metric);
+                // The Guermond-Popov target is defined relative to the Gibbs-Duhem fluxes.
+                if (metric.find("guermond-popov") != std::string::npos) c.set("model.poisson_brackets", kGibbsDuhem);
                 Simulation sim(PETSC_COMM_WORLD, c);
                 const auto& sys = metriplectic(sim);
                 const auto& vars = sys.variables();
@@ -186,37 +223,90 @@ TEST_F(CompressibleEuler, MetricBracketIsSymmetricPositiveAndDegenerate)
             }
 }
 
-TEST_F(CompressibleEuler, VelocityJumpStressDampsOddEvenModes)
+TEST_F(CompressibleEuler, MetricBracketConservesMomentum)
 {
-    // A uniform gas with an odd-even velocity u = +-0.1: the compact velocity-jump stress
-    // dissipates it, the centered symmetric gradient does not see it.
-    Real production[2];
-    int i = 0;
-    for (const char* stress : {"velocity-jump", "symmetric-gradient"}) {
-        Config c = Config::load_string(kSod);
-        c.set("mesh.periodic", "true");
-        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, mass: 0, entropy: 0, stress: ") +
-                                           stress + ", coefficient: {type: constant, value: 0.01}}]");
-        Simulation sim(PETSC_COMM_WORLD, c);
-        const auto& sys = metriplectic(sim);
-        const auto& vars = sys.variables();
-        const Real vol = cell_volume(c);
-        State x = vars.make_state();
-        x[vars.index("rho")].fill(vol);
-        x[vars.index("s")].fill(0.5 * vol);
-        Vec m = x[vars.index("m")].global_vec();
-        PetscInt lo, hi;
-        VecGetOwnershipRange(m, &lo, &hi);
-        PetscScalar* a;
-        VecGetArray(m, &a);
-        for (PetscInt k = lo; k < hi; ++k) a[k - lo] = (k % 2 ? 0.1 : -0.1) * vol;
-        VecRestoreArray(m, &a);
-        Gradient gs = vars.make_gradient();
-        sys.entropy_gradient(x, gs);
-        production[i++] = metric_bilinear(sys, x, gs, gs);
+    // Every channel's momentum update is a difference of face fluxes (the mass channel carries
+    // mean(u) Y), so sum_i (M G)_m,i = 0 for every gradient G. The entropy-variable dissipation
+    // also dissipates against the mirror state at slip walls, a force normal to the wall: with it,
+    // the walls are on the last axis only and the momentum along the other axes is conserved.
+    for (const char* cfg : {kSod, kBox2D})
+        for (bool walls : {false, true})
+            for (const auto& metric : metric_variants()) {
+                Config c = Config::load_string(cfg);
+                const bool wall_force = walls && metric.find("entropy-dissipation") != std::string::npos;
+                if (wall_force && cfg == kSod) continue; // no axis along the walls
+                if (wall_force) {
+                    c.set("mesh.periodic", "[true, false]");
+                    c.set("mesh.boundaries", "{default: slip-wall}");
+                } else if (walls) {
+                    c.set("mesh.periodic", "false");
+                    c.set("mesh.boundaries", "{default: slip-wall}");
+                }
+                c.set("model.metric_brackets", metric);
+                // The Guermond-Popov target is defined relative to the Gibbs-Duhem fluxes.
+                if (metric.find("guermond-popov") != std::string::npos) c.set("model.poisson_brackets", kGibbsDuhem);
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = random_state(sys, 8, cell_volume(c));
+                Gradient b = vars.make_gradient(), dH = vars.make_gradient();
+                randomize(b, 9);
+                sys.energy_gradient(x, dH);
+                State zero = vars.make_state(), mb = vars.make_state();
+                zero.fill(0);
+                mb.fill(0);
+                for (const auto& br : sys.metric_brackets()) {
+                    br->prepare(x, dH, zero);
+                    br->apply(x, dH, b, mb);
+                }
+                const int n = c.child("mesh").get<int>("dim");
+                std::vector<Real> sum, mag;
+                momentum_sums(mb[vars.index("m")], n, sum, mag);
+                const std::string what = std::string(cfg == kSod ? "1D" : "2D") + (walls ? " walls " : " ") + metric;
+                for (int k = 0; k < (wall_force ? n - 1 : n); ++k) {
+                    EXPECT_GT(mag[static_cast<std::size_t>(k)], 0) << what;
+                    EXPECT_LT(std::abs(sum[static_cast<std::size_t>(k)]), 1e-13 * mag[static_cast<std::size_t>(k)]) << what << " axis " << k;
+                }
+                if (wall_force) // the walls push along their normal
+                    EXPECT_GT(std::abs(sum[static_cast<std::size_t>(n - 1)]), 1e-8 * mag[static_cast<std::size_t>(n - 1)]) << what;
+            }
+}
+
+/// The whole of @p v on every rank.
+std::vector<Real> gather(const declib::Form& f)
+{
+    Vec all;
+    VecScatter sc;
+    VecScatterCreateToAll(f.global_vec(), &sc, &all);
+    VecScatterBegin(sc, f.global_vec(), all, INSERT_VALUES, SCATTER_FORWARD);
+    VecScatterEnd(sc, f.global_vec(), all, INSERT_VALUES, SCATTER_FORWARD);
+    PetscInt n;
+    VecGetSize(all, &n);
+    const PetscScalar* a;
+    VecGetArrayRead(all, &a);
+    std::vector<Real> out(static_cast<std::size_t>(n));
+    for (PetscInt i = 0; i < n; ++i) out[static_cast<std::size_t>(i)] = PetscRealPart(a[i]);
+    VecRestoreArrayRead(all, &a);
+    VecScatterDestroy(&sc);
+    VecDestroy(&all);
+    return out;
+}
+
+/// M(x; dH) dS, the metric tendency.
+State metric_tendency(const MetriplecticSystem& sys, const State& x)
+{
+    const auto& vars = sys.variables();
+    Gradient dH = vars.make_gradient(), gs = vars.make_gradient();
+    sys.energy_gradient(x, dH);
+    sys.entropy_gradient(x, gs);
+    State zero = vars.make_state(), mb = vars.make_state();
+    zero.fill(0);
+    mb.fill(0);
+    for (const auto& br : sys.metric_brackets()) {
+        br->prepare(x, dH, zero);
+        br->apply(x, dH, gs, mb);
     }
-    EXPECT_GT(production[0], 1.0);
-    EXPECT_LT(std::abs(production[1]), 1e-12 * production[0]);
+    return mb;
 }
 
 /// kSod's 64 cells with the profiles rho(x), p(x), u(x) (gamma 1.4, gas constant 1).
@@ -250,16 +340,190 @@ const ViscousRegularization& regularization(const MetriplecticSystem& sys)
     return dynamic_cast<const ViscousRegularization&>(*sys.metric_brackets().front());
 }
 
+TEST_F(CompressibleEuler, AbdTendencyIsExactDiscreteDiffusionOfMassAndMomentum)
+{
+    // Periodic 1D, constant eps: the mass and momentum tendencies are exactly eps Lap_h rho and
+    // eps Lap_h (rho u) (the secant mobility makes the mass flux eps [rho] / h, and the momentum flux is
+    // mean(u) eps [rho] / h + eps mean(rho) [u] / h = eps [rho u] / h), for both stresses.
+    for (const char* stress : {"symmetric", "full"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: ") + stress +
+                                           ", coefficient: {type: constant, value: 0.01}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const Real vol = cell_volume(c), h = 1.0 / 64, eps = 0.01;
+        const State x = random_state(sys, 21, vol);
+        const State mb = metric_tendency(sys, x);
+        const auto rho = gather(x[vars.index("rho")]), m = gather(x[vars.index("m")]);
+        const auto drho = gather(mb[vars.index("rho")]), dm = gather(mb[vars.index("m")]);
+        Real err[2] = {0, 0}, mag[2] = {0, 0};
+        for (std::size_t k = 0; k < 64; ++k) {
+            const std::size_t l = (k + 63) % 64, r = (k + 1) % 64;
+            const Real lr = eps * (rho[l] - 2 * rho[k] + rho[r]) / vol / h;
+            const Real lm = eps * (m[l] - 2 * m[k] + m[r]) / vol / h;
+            err[0] = std::max(err[0], std::abs(drho[k] - lr));
+            err[1] = std::max(err[1], std::abs(dm[k] - lm));
+            mag[0] = std::max(mag[0], std::abs(lr));
+            mag[1] = std::max(mag[1], std::abs(lm));
+        }
+        EXPECT_LT(err[0], 1e-11 * mag[0]) << stress;
+        EXPECT_LT(err[1], 1e-11 * mag[1]) << stress;
+    }
+}
+
+TEST_F(CompressibleEuler, AbdRegularizationKeepsTheInvariantDomain)
+{
+    // The invariant set {rho > 0, s >= sigma_min rho} is linear in (rho, m, s). The bracket gives
+    // rho_i' = sum_j w_ij (rho_j - rho_i) (exact secant mass flux) and, by concavity of s(rho, rho e)
+    // and the face-wise cancellation of the kinetic-energy exchange, s_i' >= sum_j w_ij (s_j - s_i),
+    // while the stress only adds heat. So at the cell of smallest specific entropy s_i' - sigma_i rho_i'
+    // >= 0, and a forward-Euler step with dt sum_j w_ij <= 1 stays in the set. Rough states: density
+    // and pressure over two decades, |u| up to 2.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const char* stress : {"symmetric", "full"})
+            for (bool walls : {false, true}) {
+                Config c = Config::load_string(cfg);
+                if (walls) {
+                    c.set("mesh.periodic", "false");
+                    c.set("mesh.boundaries", "{default: slip-wall}");
+                } else {
+                    c.set("mesh.periodic", "true");
+                }
+                const Real eps = 0.01;
+                c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: ") + stress +
+                                                   ", coefficient: {type: constant, value: 0.01}}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const Real vol = cell_volume(c);
+                const int n = c.child("mesh").get<int>("dim");
+                State x = vars.make_state();
+                randomize(x, 31);
+                const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+                {
+                    PetscScalar *ra, *sa, *ma;
+                    PetscInt nl;
+                    VecGetLocalSize(x[ir].global_vec(), &nl);
+                    VecGetArray(x[ir].global_vec(), &ra);
+                    VecGetArray(x[is].global_vec(), &sa);
+                    VecGetArray(x[im].global_vec(), &ma);
+                    for (PetscInt k = 0; k < nl; ++k) {
+                        const Real rho = std::pow(10.0, PetscRealPart(ra[k]) - 1), p = std::pow(10.0, PetscRealPart(sa[k]) - 1);
+                        ra[k] = rho * vol;
+                        sa[k] = rho * 2.5 * std::log(p / std::pow(rho, 1.4)) * vol;
+                        for (int a = 0; a < n; ++a) ma[k * n + a] *= 2 * rho * vol;
+                    }
+                    VecRestoreArray(x[ir].global_vec(), &ra);
+                    VecRestoreArray(x[is].global_vec(), &sa);
+                    VecRestoreArray(x[im].global_vec(), &ma);
+                }
+                const State mb = metric_tendency(sys, x);
+                const auto rho = gather(x[ir]), sv = gather(x[is]), drho = gather(mb[ir]), ds = gather(mb[is]);
+                std::size_t imin = 0;
+                for (std::size_t k = 0; k < rho.size(); ++k)
+                    if (sv[k] / rho[k] < sv[imin] / rho[imin]) imin = k;
+                const Real smin = sv[imin] / rho[imin];
+                const std::string what = std::string(n == 1 ? "1D " : "2D ") + stress + (walls ? " walls" : "");
+                EXPECT_GE(ds[imin] - smin * drho[imin], -1e-12 * (std::abs(ds[imin]) + std::abs(smin * drho[imin]))) << what;
+                Real h2 = 0; // sum_b 2 / h_b^2
+                for (int b = 0; b < n; ++b) {
+                    const Real hb = c.child("mesh").child("lengths").at(b).as<Real>() / c.child("mesh").child("cells").at(b).as<Real>();
+                    h2 += 2 / (hb * hb);
+                }
+                const Real dt = 0.95 / (eps * h2);
+                Real worst = 1, minrho = 1e300;
+                for (std::size_t k = 0; k < rho.size(); ++k) {
+                    const Real r1 = rho[k] + dt * drho[k], s1 = sv[k] + dt * ds[k];
+                    minrho = std::min(minrho, r1);
+                    worst = std::min(worst, (s1 - smin * r1) / (std::abs(s1) + std::abs(smin * r1)));
+                }
+                EXPECT_GT(minrho, 0) << what;
+                EXPECT_GE(worst, -1e-12) << what;
+            }
+}
+
+TEST_F(CompressibleEuler, AbdSymmetricStressDampsOddEvenModesAndSparesRigidRotation)
+{
+    // A uniform gas with an odd-even velocity u = +-0.1 (1D): the compact normal jumps of the face
+    // gradient dissipate it.
+    {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const State x = profile_state(
+            sys, cell_volume(c), [](Real) { return 1.0; }, [](Real) { return 1.0; },
+            [](Real x) { return (static_cast<int>(std::floor(x * 64)) % 2) ? 0.1 : -0.1; });
+        Gradient gs = sys.variables().make_gradient();
+        sys.entropy_gradient(x, gs);
+        EXPECT_GT(metric_bilinear(sys, x, gs, gs), 1.0);
+    }
+    // A rigid rotation u = 0.5 (-(y - 1/2), x - 1/2) of a uniform gas in a walled box: grad^s u = 0, so
+    // the symmetric stress produces no entropy (to rounding), while the full gradient does.
+    Real production[2];
+    int i = 0;
+    for (const char* stress : {"symmetric", "full"}) {
+        Config c = Config::load_string(kBox2D);
+        c.set("mesh.periodic", "false");
+        c.set("mesh.boundaries", "{default: slip-wall}");
+        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: ") + stress +
+                                           ", coefficient: {type: constant, value: 0.01}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const Real vol = cell_volume(c);
+        // Cell centers from the integrals of x and y over the cells.
+        const auto space = vars.space("rho");
+        std::vector<std::vector<Real>> xc;
+        for (int b = 0; b < 2; ++b) {
+            declib::Form f = space->from_function(
+                [b](std::span<const Real> p, std::span<Scalar> v) { v[0] = p[static_cast<std::size_t>(b)]; },
+                declib::FieldKind::Components);
+            const Vec v = f.global_vec();
+            PetscInt nl;
+            VecGetLocalSize(v, &nl);
+            const PetscScalar* a;
+            VecGetArrayRead(v, &a);
+            xc.emplace_back(static_cast<std::size_t>(nl));
+            for (PetscInt k = 0; k < nl; ++k) xc[b][static_cast<std::size_t>(k)] = PetscRealPart(a[k]) / vol;
+            VecRestoreArrayRead(v, &a);
+        }
+        State x = vars.make_state();
+        x[vars.index("rho")].fill(vol);
+        x[vars.index("s")].fill(0);
+        {
+            const Vec m = x[vars.index("m")].global_vec();
+            PetscScalar* a;
+            VecGetArray(m, &a);
+            for (std::size_t k = 0; k < xc[0].size(); ++k) {
+                ASSERT_GT(xc[0][k], 0);
+                ASSERT_LT(xc[0][k], 1);
+                a[2 * k] = -0.5 * (xc[1][k] - 0.5) * vol;
+                a[2 * k + 1] = 0.5 * (xc[0][k] - 0.5) * vol;
+            }
+            VecRestoreArray(m, &a);
+        }
+        Gradient gs = vars.make_gradient();
+        sys.entropy_gradient(x, gs);
+        production[i++] = metric_bilinear(sys, x, gs, gs);
+    }
+    EXPECT_GT(production[1], 0);
+    EXPECT_LT(std::abs(production[0]), 1e-12 * production[1]);
+}
+
+
 TEST_F(CompressibleEuler, LimitersSpareSmoothDataAndKeepSteps)
 {
     // 1D, 64 cells: entropy production (S, S) of the wavespeed viscosity with and without each
     // limiter, for a smooth periodic isentropic state and for an isentropic step.
     for (const std::string limiter :
          {"limiter: minbee", "limiter: van-leer", "limiter: van-albada", "limiter: jameson",
-          "limiter: minbee, limiter_variable: channel", "limiter: van-leer, limiter_variable: channel",
           "limiter: van-albada, limiter_variable: density",
-          "limiter: jameson, limiter_variable: channel, switch_scale: 10"}) {
-        const bool ratio = limiter.find("jameson") == std::string::npos;
+          "limiter: jameson, switch_scale: 10", "limiter: second-difference"}) {
+        const bool ratio = limiter.find("jameson") == std::string::npos && limiter.find("second") == std::string::npos;
         for (bool smooth : {true, false}) {
             Real production[2];
             std::vector<Real> phi;
@@ -414,6 +678,691 @@ TEST_F(CompressibleEuler, RightHandSideConservesEnergyAndProducesEntropy)
         }
 }
 
+TEST_F(CompressibleEuler, GibbsDuhemFaceMeansConserveMomentumAndStaySkew)
+{
+    // face_means: gibbs-duhem makes the Lie-Poisson momentum update a difference of face fluxes:
+    // sum_i m_t,i = 0 to round-off on periodic meshes, where the centered face values leave a
+    // Gibbs-Duhem defect. The bracket stays skew (also with walls), so energy is conserved.
+    for (const char* cfg : {kSod, kBox2D})
+        for (bool walls : {false, true})
+            for (bool gd : {false, true}) {
+                Config c = Config::load_string(cfg);
+                c.set("mesh.periodic", walls ? "false" : "true");
+                if (walls) c.set("mesh.boundaries", "{default: slip-wall}");
+                c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: centered}, "
+                                                            "face_means: ") +
+                                                    (gd ? "gibbs-duhem" : "reconstruction") + "}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = random_state(sys, 11, cell_volume(c));
+                const std::string what = std::string(cfg == kSod ? "1D" : "2D") + (walls ? " walls" : "") + (gd ? " gd" : "");
+                // Skewness of the frozen bracket.
+                Gradient dH = vars.make_gradient(), a = vars.make_gradient(), b = vars.make_gradient();
+                sys.energy_gradient(x, dH);
+                randomize(a, 12);
+                randomize(b, 13);
+                State ja = vars.make_state(), jb = vars.make_state();
+                ja.fill(0);
+                jb.fill(0);
+                for (const auto& br : sys.poisson_brackets()) {
+                    br->prepare(x, dH);
+                    br->apply(x, a, ja);
+                    br->apply(x, b, jb);
+                }
+                const Real ab = sys.pair(jb, a), ba = sys.pair(ja, b);
+                EXPECT_LT(std::abs(ab + ba), 1e-13 * (ja.norm2() * b.norm2() + jb.norm2() * a.norm2())) << what;
+                // Energy and momentum of the whole right-hand side.
+                State xdot = vars.make_state();
+                sys.rhs(0, x, xdot);
+                EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13 * xdot.norm2() * dH.norm2()) << what;
+                if (walls) continue;
+                const int n = c.child("mesh").get<int>("dim");
+                std::vector<Real> sum, mag;
+                momentum_sums(xdot[vars.index("m")], n, sum, mag);
+                for (int k = 0; k < n; ++k) {
+                    const auto i = static_cast<std::size_t>(k);
+                    if (gd) EXPECT_LT(std::abs(sum[i]), 1e-13 * mag[i]) << what << " axis " << k;
+                    else EXPECT_GT(std::abs(sum[i]), 1e-6 * mag[i]) << what << " axis " << k;
+                }
+            }
+}
+
+TEST_F(CompressibleEuler, GeneralEquationsOfStateKeepTheDiscreteStructure)
+{
+    // With any `eos`: the Hamiltonian passes the Taylor test, the right-hand side (Gibbs-Duhem face
+    // means, either metric bracket) conserves energy, mass and momentum and produces entropy.
+    const std::vector<std::string> eos = {
+        "{type: ideal-gas, gamma: 1.4}",
+        "{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}",
+        "{type: noble-abel-stiffened-gas, gamma: 1.4, p_inf: 0.5, b: 0.2, q: 0.3}",
+        "{type: van-der-waals, a: 0.1, b: 0.075, gamma: 1.4}",
+        "{type: jwl, A: 1.0, B: -1.0, R1: 2.0, R2: 1.0, omega: 1.0, rho0: 1.0}"};
+    for (const auto& block : eos)
+      for (const char* metric : {"[{type: viscous-regularization}]", "[{type: entropy-dissipation}]"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.hamiltonian", "{type: compressible-euler, eos: " + block + "}");
+        c.set("model.poisson_brackets", kGibbsDuhem);
+        c.set("model.metric_brackets", metric);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const State x = random_state(sys, 21, cell_volume(c));
+        State d = vars.make_state();
+        randomize(d, 22);
+        d.scale(0.1 * cell_volume(c));
+        Gradient g = vars.make_gradient(), gs = vars.make_gradient();
+        sys.energy_gradient(x, g);
+        sys.entropy_gradient(x, gs);
+        const Real H0 = sys.energy(x), dH = sys.pair(d, g);
+        std::vector<Real> r;
+        for (Real e = 1e-1; e > 1e-4; e /= 2) {
+            State xe = x.copy();
+            xe.axpy(e, d);
+            r.push_back(std::abs(sys.energy(xe) - H0 - e * dH));
+        }
+        for (std::size_t i = 1; i < r.size(); ++i) EXPECT_NEAR(r[i - 1] / r[i], 4.0, 0.25) << block << " halving " << i;
+        State xdot = vars.make_state();
+        sys.rhs(0, x, xdot);
+        EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * xdot.norm2() * g.norm2()) << block;
+        EXPECT_GT(sys.pair(xdot, gs), 0) << block;
+        PetscScalar mass_rate;
+        VecSum(xdot[vars.index("rho")].global_vec(), &mass_rate);
+        EXPECT_LT(std::abs(PetscRealPart(mass_rate)), 1e-13 * xdot.norm2()) << block;
+        std::vector<Real> sum, mag;
+        momentum_sums(xdot[vars.index("m")], 1, sum, mag);
+        EXPECT_LT(std::abs(sum[0]), 1e-12 * mag[0]) << block << " " << metric;
+      }
+}
+
+TEST_F(CompressibleEuler, PiecewiseAndSimpleWaveInitialConditions)
+{
+    // piecewise: three states between two interfaces; simple-wave: an isentropic wave whose Riemann
+    // invariant u - 2c / (gamma - 1) is uniform.
+    Config c = Config::load_string(kSod);
+    c.set("initial-conditions", "{name: piecewise, params: {interfaces: [0.25, 0.75], states: "
+                                "[{rho: 1.0, u: 0.5, p: 1.0}, {rho: 2.0, u: 0.0, p: 3.0}, {rho: 0.5, u: -0.5, p: 0.2}]}}");
+    {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        PetscScalar mass;
+        VecSum(sim.state()[vars.index("rho")].global_vec(), &mass);
+        EXPECT_NEAR(PetscRealPart(mass), 0.25 * 1.0 + 0.5 * 2.0 + 0.25 * 0.5, 1e-12);
+        PetscScalar mom;
+        VecSum(sim.state()[vars.index("m")].global_vec(), &mom);
+        EXPECT_NEAR(PetscRealPart(mom), 0.25 * 0.5 - 0.25 * 0.25, 1e-12);
+    }
+    auto fails = [](const std::string& key, const std::string& value) {
+        Config b = Config::load_string(kSod);
+        b.set(key, value);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, b), ConfigError) << key << " = " << value;
+    };
+    fails("initial-conditions", "{name: piecewise, params: {interfaces: [0.5], states: [{rho: 1.0, u: 0.0, p: 1.0}]}}");
+    fails("initial-conditions", "{name: piecewise, params: {interfaces: [0.7, 0.3], states: "
+                                "[{rho: 1, u: 0, p: 1}, {rho: 1, u: 0, p: 1}, {rho: 1, u: 0, p: 1}]}}");
+    fails("initial-conditions", "{name: piecewise, params: {interfaces: [0.5], states: "
+                                "[{rho: 1, u: 0, p: 1}, {rho: -1, u: 0, p: 1}]}}");
+    fails("model.hamiltonian", "{type: compressible-euler, eos: {type: bogus}}");
+    fails("model.hamiltonian", "{type: compressible-euler, gamma: 1.4, eos: {type: ideal-gas}}");
+    fails("model.hamiltonian", "{type: compressible-euler, eos: {type: stiffened-gas, gamma: 4.4, p_inf: 1.0}, "
+                               "gas_constant: 2.0}");
+    // A state outside the equation of state's domain (density above 1 / b, pressure below -p_inf).
+    c = Config::load_string(kSod);
+    c.set("model.hamiltonian", "{type: compressible-euler, eos: {type: van-der-waals, a: 0.1, b: 1.5}}");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    c = Config::load_string(kSod);
+    c.set("model.hamiltonian", "{type: compressible-euler, eos: {type: stiffened-gas, gamma: 4.4, p_inf: 0.05}}");
+    c.set("initial-conditions", "{name: piecewise, params: {interfaces: [0.5], states: "
+                                "[{rho: 1.0, u: 0.0, p: 1.0}, {rho: 0.125, u: 0.0, p: -0.1}]}}");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+}
+
+TEST_F(CompressibleEuler, GibbsDuhemTransportKeepsConstantSpecificEntropyAcrossStrongJumps)
+{
+    // Between cells of equal specific entropy the Gibbs-Duhem face values satisfy s_f = sigma rho_f, so the
+    // transport of s is sigma times the transport of rho, also across density jumps of 10^3 with strong
+    // oscillations, where the line integrals need the adaptive quadrature. On a state with pressure jumps
+    // of 10^5 at uneven specific entropy the momentum update is still a difference of face fluxes.
+    Config c = Config::load_string(kSod);
+    c.set("mesh.periodic", "true");
+    c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const Real vol = cell_volume(c), sigma = 0.7, cv = 1 / 0.4;
+    const auto rho = [](Real x) { return (x < 0.5 ? 1.0 : 1e-3) * std::exp(2 * std::sin(150 * x)); };
+    const auto vel = [](Real x) { return 0.8 * std::cos(90 * x) + (x < 0.3 ? 2.0 : -1.0); };
+    for (bool homentropic : {true, false}) {
+        const auto pressure = [&](Real x) {
+            return homentropic ? std::exp(sigma / cv) * std::pow(rho(x), 1.4) : (x < 0.4 ? 1e3 : 1e-2) * (1 + 0.5 * std::sin(70 * x));
+        };
+        const State x = profile_state(sys, vol, rho, pressure, vel);
+        Gradient dH = vars.make_gradient();
+        sys.energy_gradient(x, dH);
+        State xdot = vars.make_state();
+        xdot.fill(0);
+        for (const auto& br : sys.poisson_brackets()) {
+            br->prepare(x, dH);
+            br->apply(x, dH, xdot);
+        }
+        EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-12 * xdot.norm2() * dH.norm2()) << homentropic;
+        std::vector<Real> sum, mag;
+        momentum_sums(xdot[vars.index("m")], 1, sum, mag);
+        EXPECT_LT(std::abs(sum[0]), 1e-12 * mag[0]) << homentropic;
+        if (!homentropic) continue;
+        Vec r = xdot[vars.index("rho")].global_vec(), s = xdot[vars.index("s")].global_vec();
+        const PetscScalar *ra, *sa;
+        PetscInt nloc;
+        VecGetLocalSize(r, &nloc);
+        VecGetArrayRead(r, &ra);
+        VecGetArrayRead(s, &sa);
+        Real defect = 0, scale = 0;
+        for (PetscInt k = 0; k < nloc; ++k) {
+            defect = std::max(defect, std::abs(PetscRealPart(sa[k]) - sigma * PetscRealPart(ra[k])));
+            scale = std::max(scale, std::abs(PetscRealPart(sa[k])));
+        }
+        VecRestoreArrayRead(r, &ra);
+        VecRestoreArrayRead(s, &sa);
+        MPI_Allreduce(MPI_IN_PLACE, &defect, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+        MPI_Allreduce(MPI_IN_PLACE, &scale, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+        EXPECT_GT(scale, 0);
+        EXPECT_LT(defect, 1e-12 * scale);
+    }
+}
+
+TEST_F(CompressibleEuler, GibbsDuhemBracketIsADifferenceOfConservativeFaceFluxes)
+{
+    // With face_means: gibbs-duhem the tendency J dH of the mass density, of every momentum component and of the
+    // energy density E_t = B rho_t + u . m_t + T s_t is minus the divergence of the face fluxes that
+    // conservative_fluxes() returns, cell by cell (1D with jumps of 10 in density and 100 in pressure, 2D).
+    for (const char* cfg : {kSod, kBox2D}) {
+        Config c = Config::load_string(cfg);
+        c.set("mesh.periodic", "true");
+        c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const int n = c.child("mesh").get<int>("dim");
+        const Real vol = cell_volume(c);
+        const State x = n == 1 ? profile_state(sys, vol, [](Real x) { return (x < 0.5 ? 1.0 : 0.1) * (1.5 + std::sin(40 * x)); },
+                                               [](Real x) { return (x < 0.4 ? 100.0 : 1.0) * (1.5 + std::cos(70 * x)); },
+                                               [](Real x) { return 0.8 * std::cos(90 * x) + (x < 0.3 ? 2.0 : -1.0); })
+                                : random_state(sys, 41, vol);
+        const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+        Gradient dH = vars.make_gradient();
+        sys.energy_gradient(x, dH);
+        State xdot = vars.make_state();
+        xdot.fill(0);
+        const auto& lp = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().front());
+        lp.prepare(x, dH);
+        lp.apply(x, dH, xdot);
+        std::vector<declib::Form> flux;
+        ASSERT_TRUE(lp.conservative_fluxes(x, dH, flux));
+        ASSERT_EQ(flux.size(), static_cast<std::size_t>(n) + 2);
+        const auto d = declib::ExteriorDerivative::create(flux[0].space_ptr());
+        std::vector<std::vector<Real>> div;
+        for (const auto& f : flux) {
+            declib::Form out = d->range()->zeros();
+            d->apply(f, out);
+            div.push_back(gather(out));
+        }
+        // The energy rate per cell: the pointwise pairing of the tendency with the gradient.
+        const auto rate = [&](std::size_t var) {
+            declib::Form e = xdot[var].copy();
+            Vec sg = declib::TopologicalPairing::signs(*vars.space(vars[var].name));
+            VecPointwiseMult(e.global_vec(), xdot[var].global_vec(), dH[var].global_vec());
+            VecPointwiseMult(e.global_vec(), e.global_vec(), sg);
+            VecDestroy(&sg);
+            return gather(e);
+        };
+        const auto dr = gather(xdot[ir]), dm = gather(xdot[im]), er = rate(ir), es = rate(is), em = rate(im);
+        const std::size_t N = dr.size();
+        const auto nn = static_cast<std::size_t>(n);
+        std::vector<Real> err(nn + 2, 0), mag(nn + 2, 0);
+        for (std::size_t k = 0; k < N; ++k) {
+            err[0] = std::max(err[0], std::abs(dr[k] + div[0][k]));
+            mag[0] = std::max(mag[0], std::abs(dr[k]));
+            Real dE = er[k] + es[k];
+            for (std::size_t a = 0; a < nn; ++a) {
+                err[1 + a] = std::max(err[1 + a], std::abs(dm[k * nn + a] + div[1 + a][k]));
+                mag[1 + a] = std::max(mag[1 + a], std::abs(dm[k * nn + a]));
+                dE += em[k * nn + a];
+            }
+            err[nn + 1] = std::max(err[nn + 1], std::abs(dE + div[nn + 1][k]));
+            mag[nn + 1] = std::max(mag[nn + 1], std::abs(er[k]) + std::abs(es[k]));
+        }
+        for (std::size_t k = 0; k < nn + 2; ++k) {
+            EXPECT_GT(mag[k], 0) << n << "D component " << k;
+            EXPECT_LT(err[k], 1e-11 * mag[k]) << n << "D component " << k;
+        }
+    }
+}
+
+/// The energy rate of every cell: the pointwise pairing of the tendency @p xdot with the gradient @p dH.
+std::vector<Real> energy_rate(const MetriplecticSystem& sys, const State& xdot, const Gradient& dH)
+{
+    const auto& vars = sys.variables();
+    const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+    const auto rate = [&](std::size_t var) {
+        declib::Form e = xdot[var].copy();
+        Vec sg = declib::TopologicalPairing::signs(*vars.space(vars[var].name));
+        VecPointwiseMult(e.global_vec(), xdot[var].global_vec(), dH[var].global_vec());
+        VecPointwiseMult(e.global_vec(), e.global_vec(), sg);
+        VecDestroy(&sg);
+        return gather(e);
+    };
+    auto out = rate(ir);
+    const auto es = rate(is), em = rate(im);
+    const std::size_t n = em.size() / out.size();
+    for (std::size_t k = 0; k < out.size(); ++k) {
+        out[k] += es[k];
+        for (std::size_t a = 0; a < n; ++a) out[k] += em[k * n + a];
+    }
+    return out;
+}
+
+std::string expanding_bracket(const std::string& block)
+{
+    return "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem, expanding_faces: " + block + "}]";
+}
+
+TEST_F(CompressibleEuler, ExpandingFacesUpwindInsideTheSkewBracket)
+{
+    // expanding_faces blends the Gibbs-Duhem face values with bounded upwind-biased ones where the frozen
+    // velocity expands a face. For every blend the bracket stays skew and conserves energy, and the mass and
+    // the energy tendencies stay differences of the face fluxes of conservative_fluxes(), cell by cell.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const char* block : {"{}", "{width: 0, defect_bound: 1e300}",
+                                  "{width: 1.0, switch_width: 0, transport: {reconstruction: weno3}}",
+                                  "{transport: {reconstruction: upwind}}"}) {
+            Config c = Config::load_string(cfg);
+            c.set("mesh.periodic", "true");
+            c.set("model.poisson_brackets", expanding_bracket(block));
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const int n = c.child("mesh").get<int>("dim");
+            const std::string what = std::to_string(n) + "D " + block;
+            const State x = random_state(sys, 51, cell_volume(c));
+            Gradient dH = vars.make_gradient(), a = vars.make_gradient(), b = vars.make_gradient();
+            sys.energy_gradient(x, dH);
+            randomize(a, 52);
+            randomize(b, 53);
+            State ja = vars.make_state(), jb = vars.make_state(), xdot = vars.make_state();
+            ja.fill(0);
+            jb.fill(0);
+            xdot.fill(0);
+            const auto& lp = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().front());
+            lp.prepare(x, dH);
+            lp.apply(x, a, ja);
+            lp.apply(x, b, jb);
+            lp.apply(x, dH, xdot);
+            const Real ab = sys.pair(jb, a), ba = sys.pair(ja, b);
+            EXPECT_LT(std::abs(ab + ba), 1e-13 * (ja.norm2() * b.norm2() + jb.norm2() * a.norm2())) << what;
+            EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13 * xdot.norm2() * dH.norm2()) << what;
+            // Both kinds of faces are present.
+            const auto* chi = lp.compression_indicator();
+            ASSERT_NE(chi, nullptr);
+            Real count[3] = {0, 0, 0};
+            for (const Real v : *chi) {
+                EXPECT_GE(v, 0);
+                EXPECT_LE(v, 1);
+                count[0] += v == 1;
+                count[1] += v < 1;
+                count[2] += v == 0;
+            }
+            MPI_Allreduce(MPI_IN_PLACE, count, 3, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+            EXPECT_GT(count[0], 0) << what;
+            EXPECT_GT(count[1], 0) << what;
+            // The sharp switch without a defect budget has no partly upwinded face.
+            if (std::string(block).rfind("{width: 0,", 0) == 0) EXPECT_EQ(count[1], count[2]) << what;
+            // Flux form of mass and energy.
+            std::vector<declib::Form> flux;
+            ASSERT_TRUE(lp.conservative_fluxes(x, dH, flux));
+            const auto d = declib::ExteriorDerivative::create(flux[0].space_ptr());
+            declib::Form dm = d->range()->zeros(), dE = d->range()->zeros();
+            d->apply(flux.front(), dm);
+            d->apply(flux.back(), dE);
+            const auto divm = gather(dm), divE = gather(dE), dr = gather(xdot[vars.index("rho")]);
+            const auto rate = energy_rate(sys, xdot, dH);
+            Real err[2] = {0, 0}, mag[2] = {0, 0};
+            for (std::size_t k = 0; k < dr.size(); ++k) {
+                err[0] = std::max(err[0], std::abs(dr[k] + divm[k]));
+                mag[0] = std::max(mag[0], std::abs(dr[k]));
+                err[1] = std::max(err[1], std::abs(rate[k] + divE[k]));
+                mag[1] = std::max(mag[1], std::abs(divE[k]));
+            }
+            for (int k = 0; k < 2; ++k) {
+                EXPECT_GT(mag[k], 0) << what;
+                EXPECT_LT(err[k], 1e-11 * mag[k]) << what << (k ? " energy" : " mass");
+            }
+            // The momentum is no longer conserved (the price of upwinding without heat).
+            State rhs = vars.make_state();
+            sys.rhs(0, x, rhs);
+            std::vector<Real> sum, mg;
+            momentum_sums(rhs[vars.index("m")], n, sum, mg);
+            EXPECT_GT(std::abs(sum[0]), 1e-8 * mg[0]) << what;
+        }
+}
+
+TEST_F(CompressibleEuler, ExpandingFacesLeaveCompressedCellsAndConstantSpecificEntropyAlone)
+{
+    // u = sin(2 pi x) compresses the faces in (1/4, 3/4) and expands the others. (1) The tendencies of the
+    // cells whose faces are all compressed are those of the Gibbs-Duhem bracket, so the momentum defect is
+    // confined to the expanding faces. (2) Between cells of equal specific entropy the blended face values
+    // satisfy s_f = sigma rho_f, so s_t = sigma rho_t in every cell, with density jumps of 10^3. (3) With the
+    // Guermond-Popov target the metric bracket leaves fully expanding faces without dissipation.
+    const Real sigma = 0.7, cv = 1 / 0.4, pi = std::acos(-1.0);
+    const auto rho = [](Real x) { return (x < 0.5 ? 1.0 : 1e-3) * std::exp(std::sin(150 * x)); };
+    const auto vel = [pi](Real x) { return std::sin(2 * pi * x); };
+    const auto homentropic = [&](Real x) { return std::exp(sigma / cv) * std::pow(rho(x), 1.4); };
+    const auto rough = [](Real x) { return (x < 0.4 ? 10.0 : 1.0) * (1 + 0.5 * std::sin(70 * x)); };
+    for (const char* block : {"{}", "{width: 0}", "{width: 0, transport: {reconstruction: upwind}}"}) {
+        std::vector<State> xdot;
+        std::vector<Real> chi;
+        for (const bool expanding : {false, true})
+            for (const bool hom : {false, true}) {
+                Config c = Config::load_string(kSod);
+                c.set("mesh.periodic", "true");
+                c.set("model.poisson_brackets", expanding ? expanding_bracket(block) : std::string(kGibbsDuhem));
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = hom ? profile_state(sys, cell_volume(c), rho, homentropic, vel)
+                                    : profile_state(sys, cell_volume(c), rho, rough, vel);
+                Gradient dH = vars.make_gradient();
+                sys.energy_gradient(x, dH);
+                State t = vars.make_state();
+                t.fill(0);
+                for (const auto& br : sys.poisson_brackets()) {
+                    br->prepare(x, dH);
+                    br->apply(x, dH, t);
+                }
+                const auto dr = gather(t[vars.index("rho")]), ds = gather(t[vars.index("s")]), dm = gather(t[vars.index("m")]);
+                if (hom) {
+                    Real defect = 0, scale = 0;
+                    for (std::size_t k = 0; k < dr.size(); ++k) {
+                        defect = std::max(defect, std::abs(ds[k] - sigma * dr[k]));
+                        scale = std::max(scale, std::abs(ds[k]));
+                    }
+                    EXPECT_GT(scale, 0);
+                    EXPECT_LT(defect, 1e-12 * scale) << block << " expanding " << expanding;
+                    continue;
+                }
+                static std::vector<Real> ref_r, ref_s, ref_m;
+                if (!expanding) {
+                    ref_r = dr, ref_s = ds, ref_m = dm;
+                    continue;
+                }
+                // Cells 20..43 (x in (0.31, 0.69)) have compressed faces only; cells 0..11 and 52..63 differ.
+                Real inside = 0, outside = 0, scale = 0;
+                for (std::size_t k = 0; k < 64; ++k) {
+                    const Real diff = std::abs(dr[k] - ref_r[k]) + std::abs(ds[k] - ref_s[k]) + std::abs(dm[k] - ref_m[k]);
+                    scale = std::max(scale, std::abs(ref_m[k]));
+                    if (k >= 20 && k <= 43) inside = std::max(inside, diff);
+                    if (k <= 11 || k >= 52) outside = std::max(outside, diff);
+                }
+                EXPECT_EQ(inside, 0) << block;
+                EXPECT_GT(outside, 1e-3 * scale) << block;
+            }
+    }
+    // The metric bracket with the Guermond-Popov target and the full wave-speed viscosity (c_H = 1): no
+    // tendency where every face is fully expanding (width: 0, no defect budget), the local Lax-Friedrichs
+    // dissipation elsewhere.
+    Config c = Config::load_string(kSod);
+    c.set("mesh.periodic", "true");
+    c.set("model.poisson_brackets", expanding_bracket("{width: 0, defect_bound: 1e300}"));
+    c.set("model.metric_brackets", "[{type: viscous-regularization, stress: full, target: guermond-popov}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const State x = profile_state(sys, cell_volume(c), rho, rough, vel);
+    const State mt = metric_tendency(sys, x);
+    const auto dr = gather(mt[vars.index("rho")]), ds = gather(mt[vars.index("s")]), dm = gather(mt[vars.index("m")]);
+    Real expanding = 0, compressed = 0;
+    for (std::size_t k = 0; k < 64; ++k) {
+        const Real v = std::abs(dr[k]) + std::abs(ds[k]) + std::abs(dm[k]);
+        if (k <= 11 || k >= 52) expanding = std::max(expanding, v);
+        if (k >= 20 && k <= 43) compressed = std::max(compressed, v);
+    }
+    EXPECT_EQ(expanding, 0);
+    EXPECT_GT(compressed, 0);
+}
+
+TEST_F(CompressibleEuler, ExpandingFacesKeepTheMomentumDefectWithinItsBudget)
+{
+    // A contact with density ratio 100 at uniform pressure, with a velocity perturbation that expands some of
+    // its faces: any upwind face value leaves a pressure force there. The total momentum rate of the bracket
+    // (the sum of the face defects on a periodic mesh) stays below defect_bound times the sum over the
+    // expanding faces of mean(rho) mean(c) [u], which the unbounded blend exceeds; defect_bound: 0 is the
+    // Gibbs-Duhem bracket.
+    const Real pi = std::acos(-1.0);
+    const auto rho = [](Real x) { return x > 0.25 && x < 0.75 ? 100.0 : 1.0; };
+    const auto pre = [](Real) { return 1.0; };
+    const auto vel = [pi](Real x) { return 1.0 + 0.05 * std::sin(8 * pi * x) + 0.02 * std::cos(34 * pi * x); };
+    Real budget = 0;
+    for (int k = 0; k < 64; ++k) {
+        const Real xa = (k + 0.5) / 64.0, xb = ((k + 1) % 64 + 0.5) / 64.0;
+        const Real ca = std::sqrt(1.4 * pre(xa) / rho(xa)), cb = std::sqrt(1.4 * pre(xb) / rho(xb));
+        budget += 0.5 * (rho(xa) + rho(xb)) * 0.5 * (ca + cb) * std::max<Real>(0, vel(xb) - vel(xa));
+    }
+    std::vector<Real> ref;
+    Real unbounded = 0;
+    for (const char* block : {"gd", "{defect_bound: 0}", "{defect_bound: 1e300}", "{}", "{defect_bound: 0.1, width: 0}"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        const bool gd = std::string(block) == "gd";
+        c.set("model.poisson_brackets", gd ? std::string(kGibbsDuhem) : expanding_bracket(block));
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const State x = profile_state(sys, cell_volume(c), rho, pre, vel);
+        Gradient dH = vars.make_gradient();
+        sys.energy_gradient(x, dH);
+        State t = vars.make_state();
+        t.fill(0);
+        for (const auto& br : sys.poisson_brackets()) {
+            br->prepare(x, dH);
+            br->apply(x, dH, t);
+        }
+        EXPECT_LT(std::abs(sys.pair(t, dH)), 1e-12 * t.norm2() * dH.norm2()) << block;
+        std::vector<Real> sum, mag;
+        momentum_sums(t[vars.index("m")], 1, sum, mag);
+        const auto dm = gather(t[vars.index("m")]);
+        const std::string b = block;
+        if (gd) {
+            ref = dm;
+            EXPECT_LT(std::abs(sum[0]), 1e-12 * mag[0]);
+        } else if (b == "{defect_bound: 0}") {
+            for (std::size_t k = 0; k < dm.size(); ++k) EXPECT_EQ(dm[k], ref[k]) << k;
+        } else if (b == "{defect_bound: 1e300}") {
+            unbounded = std::abs(sum[0]);
+            EXPECT_GT(unbounded, 2 * budget);
+        } else {
+            const Real bound = b == "{}" ? 0.5 : 0.1;
+            EXPECT_GT(std::abs(sum[0]), 1e-3 * bound * budget) << block;
+            EXPECT_LE(std::abs(sum[0]), bound * budget * (1 + 1e-10)) << block;
+        }
+    }
+}
+
+TEST_F(CompressibleEuler, GuermondPopovTargetIsTheLocalLaxFriedrichsScheme)
+{
+    // target: guermond-popov at factor 1: the Lie-Poisson bracket and the metric bracket together advance
+    // (rho, m, E) by the flux (F(U_i) + F(U_j)) / 2 - max(|u| + c) (U_j - U_i) / 2 (periodic 1D, jumps of 8 in
+    // density and 10 in pressure), and the entropy by the matching rate (E_t - B rho_t - u m_t) / T.
+    Config c = Config::load_string(kSod);
+    c.set("mesh.periodic", "true");
+    c.set("model.poisson_brackets", kGibbsDuhem);
+    c.set("model.metric_brackets", "[{type: viscous-regularization, stress: full, target: guermond-popov}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const Real vol = cell_volume(c);
+    const auto rho = [](Real x) { return (x < 0.5 ? 1.0 : 0.125) * (1.3 + 0.3 * std::sin(40 * x)); };
+    const auto pre = [](Real x) { return (x < 0.4 ? 1.0 : 0.1) * (1.3 + 0.3 * std::cos(70 * x)); };
+    const auto vel = [](Real x) { return 0.4 * std::cos(90 * x) + (x < 0.3 ? 0.5 : -0.3); };
+    const State x = profile_state(sys, vol, rho, pre, vel);
+    State xdot = vars.make_state();
+    Gradient dH = vars.make_gradient();
+    sys.rhs(0, x, xdot);
+    sys.energy_gradient(x, dH);
+    const auto dr = gather(xdot[vars.index("rho")]), dm = gather(xdot[vars.index("m")]), dE = energy_rate(sys, xdot, dH);
+    const std::size_t N = 64;
+    std::vector<std::array<Real, 3>> U(N), Fc(N);
+    std::vector<Real> lam(N);
+    for (std::size_t k = 0; k < N; ++k) {
+        const Real xc = (k + 0.5) / 64.0, r = rho(xc), p = pre(xc), u = vel(xc), E = 0.5 * r * u * u + p / 0.4;
+        U[k] = {r, r * u, E};
+        Fc[k] = {r * u, r * u * u + p, (E + p) * u};
+        lam[k] = std::abs(u) + std::sqrt(1.4 * p / r);
+    }
+    const auto flux = [&](std::size_t k, int i) { // between cells k and k + 1
+        const std::size_t r = (k + 1) % N;
+        return 0.5 * (Fc[k][i] + Fc[r][i]) - 0.5 * std::max(lam[k], lam[r]) * (U[r][i] - U[k][i]);
+    };
+    Real err[3] = {0, 0, 0}, mag[3] = {0, 0, 0};
+    for (std::size_t k = 0; k < N; ++k) {
+        const Real got[3] = {dr[k], dm[k], dE[k]};
+        for (int i = 0; i < 3; ++i) {
+            const Real want = -(flux(k, i) - flux((k + N - 1) % N, i));
+            err[i] = std::max(err[i], std::abs(got[i] - want));
+            mag[i] = std::max(mag[i], std::abs(want));
+        }
+    }
+    for (int i = 0; i < 3; ++i) EXPECT_LT(err[i], 1e-11 * mag[i]) << "component " << i;
+}
+
+/// The lexicographic index i + nx j of every cell, in the order of gather().
+std::vector<std::size_t> cell_ids(const MetriplecticSystem& sys, const Config& c)
+{
+    const Config m = c.child("mesh");
+    const int n = m.get<int>("dim");
+    std::array<Real, 3> h{1, 1, 1};
+    std::array<long, 3> cells{1, 1, 1};
+    for (int a = 0; a < n; ++a) {
+        cells[a] = m.child("cells").at(a).as<long>();
+        h[a] = m.child("lengths").at(a).as<Real>() / static_cast<Real>(cells[a]);
+    }
+    const auto centers = sys.variables().space("rho")->dual_space();
+    const declib::Form id = centers->from_function([=](std::span<const Real> x, std::span<Scalar> out) {
+        long k = 0, stride = 1;
+        for (int a = 0; a < n; ++a) {
+            k += stride * static_cast<long>(std::floor(x[a] / h[a]));
+            stride *= cells[a];
+        }
+        out[0] = static_cast<Real>(k);
+    });
+    std::vector<std::size_t> out;
+    for (Real v : gather(id)) out.push_back(static_cast<std::size_t>(std::lround(v)));
+    return out;
+}
+
+TEST_F(CompressibleEuler, ConvexLimiterKeepsTheInvariantDomain)
+{
+    // target: guermond-popov with c_E = 0: the high-order target is the entropy-conservative Lie-Poisson flux
+    // alone. On rough states (density and pressure over a factor 9, |u| up to 1) a forward-Euler step at the
+    // low-order scheme's limit, dt = h / (2 n max(|u| + c)), leaves the set {rho > 0, s >= sigma_min rho}
+    // (sigma_min over the cell and its face neighbours) without the limiter and stays in it with it, in
+    // (rho, m, s), while energy, mass and momentum are still conserved. The factor uses no time step.
+    for (const char* cfg : {kSod, kBox2D})
+        for (bool limited : {false, true}) {
+            Config c = Config::load_string(cfg);
+            c.set("mesh.periodic", "true");
+            c.set("model.poisson_brackets", kGibbsDuhem);
+            c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: full, target: guermond-popov, "
+                                                       "convex_limiter: ") +
+                                               (limited ? "true" : "false") + ", coefficient: {type: entropy-viscosity, c_E: 0}}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const Real vol = cell_volume(c);
+            const int n = c.child("mesh").get<int>("dim");
+            const auto nn = static_cast<std::size_t>(n);
+            const long nx = c.child("mesh").child("cells").at(0).as<long>();
+            const Real h = c.child("mesh").child("lengths").at(0).as<Real>() / static_cast<Real>(nx);
+            State x = vars.make_state();
+            randomize(x, 51);
+            const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+            Real lam = 0;
+            {
+                PetscScalar *ra, *sa, *ma;
+                PetscInt nl;
+                VecGetLocalSize(x[ir].global_vec(), &nl);
+                VecGetArray(x[ir].global_vec(), &ra);
+                VecGetArray(x[is].global_vec(), &sa);
+                VecGetArray(x[im].global_vec(), &ma);
+                for (PetscInt k = 0; k < nl; ++k) {
+                    const Real rho = std::pow(3.0, PetscRealPart(ra[k])), p = std::pow(3.0, PetscRealPart(sa[k]));
+                    ra[k] = rho * vol;
+                    sa[k] = rho * 2.5 * std::log(p / std::pow(rho, 1.4)) * vol;
+                    Real u2 = 0;
+                    for (int a = 0; a < n; ++a) {
+                        u2 += PetscRealPart(ma[k * n + a] * ma[k * n + a]) / n;
+                        ma[k * n + a] *= rho * vol / std::sqrt(static_cast<Real>(n));
+                    }
+                    lam = std::max(lam, std::sqrt(u2) + std::sqrt(1.4 * p / rho));
+                }
+                VecRestoreArray(x[ir].global_vec(), &ra);
+                VecRestoreArray(x[is].global_vec(), &sa);
+                VecRestoreArray(x[im].global_vec(), &ma);
+            }
+            MPI_Allreduce(MPI_IN_PLACE, &lam, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+            State xdot = vars.make_state();
+            Gradient dH = vars.make_gradient();
+            sys.rhs(0, x, xdot);
+            sys.energy_gradient(x, dH);
+            const std::string what = std::string(n == 1 ? "1D" : "2D") + (limited ? " limited" : "");
+            EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13 * xdot.norm2() * dH.norm2()) << what;
+            PetscScalar mass_rate;
+            VecSum(xdot[ir].global_vec(), &mass_rate);
+            EXPECT_LT(std::abs(PetscRealPart(mass_rate)), 1e-13 * xdot.norm2()) << what;
+            std::vector<Real> sum, mag;
+            momentum_sums(xdot[im], n, sum, mag);
+            for (std::size_t k = 0; k < nn; ++k) EXPECT_LT(std::abs(sum[k]), 1e-12 * mag[k]) << what;
+
+            const auto ids = cell_ids(sys, c);
+            const auto rg = gather(x[ir]), sg = gather(x[is]), drg = gather(xdot[ir]), dsg = gather(xdot[is]);
+            const std::size_t N = rg.size();
+            std::vector<Real> rho(N), s(N), dr(N), ds(N);
+            for (std::size_t k = 0; k < N; ++k) {
+                rho[ids[k]] = rg[k];
+                s[ids[k]] = sg[k];
+                dr[ids[k]] = drg[k];
+                ds[ids[k]] = dsg[k];
+            }
+            const Real dt = h / (2 * n * lam);
+            Real worst = 1, minrho = 1e300;
+            for (std::size_t k = 0; k < N; ++k) {
+                Real smin = s[k] / rho[k];
+                std::size_t stride = 1;
+                for (int a = 0; a < n; ++a) {
+                    const std::size_t i = (k / stride) % static_cast<std::size_t>(nx);
+                    for (const std::size_t j : {(i + 1) % nx, (i + static_cast<std::size_t>(nx) - 1) % nx}) {
+                        const std::size_t l = k + (j - i) * stride;
+                        smin = std::min(smin, s[l] / rho[l]);
+                    }
+                    stride *= static_cast<std::size_t>(nx);
+                }
+                const Real r1 = rho[k] + dt * dr[k], s1 = s[k] + dt * ds[k];
+                minrho = std::min(minrho, r1);
+                worst = std::min(worst, (s1 - smin * r1) / (std::abs(s1) + std::abs(smin * r1)));
+            }
+            const auto& reg = regularization(sys);
+            if (limited) {
+                EXPECT_EQ(reg.low_order_violations(), 0) << what;
+                EXPECT_GT(minrho, 0) << what;
+                EXPECT_GE(worst, -1e-12) << what;
+                EXPECT_LT(reg.min_theta(), 0.9) << what;
+                EXPECT_GT(reg.mean_theta(), 0.5) << what;
+            } else {
+                EXPECT_LT(worst, -1e-3) << what;
+            }
+        }
+}
+
 TEST_F(CompressibleEuler, OpenBoundariesAccountForTheBoundaryFluxes)
 {
     // With transmissive and inflow faces the energy and mass budgets close on the boundary term.
@@ -458,6 +1407,205 @@ TEST_F(CompressibleEuler, UniformFlowIsSteadyWithOpenBoundaries)
             sys.rhs(0, sim.state(), xdot);
             EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2()) << bc << " u " << u;
         }
+}
+
+namespace {
+
+const char* kChannel = R"(
+mesh: {dim: 2, cells: [16, 16], lengths: [1.0, 1.0], periodic: false}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}}]
+  metric_brackets: [{type: viscous-regularization}]
+  hamiltonian: {type: compressible-euler}
+  entropy: {type: total-entropy}
+initial-conditions: {name: uniform, params: {rho: 1.2, u: 0.6, v: 0.0, p: 0.9}}
+timestepping: {method: ssprk3, cfl: 0.3, num_steps: 2}
+)";
+
+/// ||(a - b) restricted to the cells whose centre satisfies @p in|| / ||a restricted||, over every variable.
+Real masked_difference(const State& a, const State& b, const std::function<bool(std::span<const Real>)>& in)
+{
+    Real num = 0, den = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        declib::Form w = a[i].space().from_function([&in](std::span<const Real> x, std::span<Scalar> v) {
+            for (auto& c : v) c = in(x) ? 1 : 0;
+        });
+        PetscReal mx;
+        VecMax(w.global_vec(), nullptr, &mx);
+        if (mx > 0) VecScale(w.global_vec(), 1 / mx);
+        declib::Form d = a[i].copy();
+        VecAXPY(d.global_vec(), -1.0, b[i].global_vec()); // b may come from another run (same layout)
+        VecPointwiseMult(d.global_vec(), d.global_vec(), w.global_vec());
+        declib::Form r = a[i].copy();
+        VecPointwiseMult(r.global_vec(), r.global_vec(), w.global_vec());
+        num += std::pow(d.norm2(), 2);
+        den += std::pow(r.norm2(), 2);
+    }
+    return den > 0 ? std::sqrt(num / den) : std::sqrt(num);
+}
+
+} // namespace
+
+TEST_F(CompressibleEuler, UniformFlowIsSteadyWithSegmentedFaces)
+{
+    // Inflow on part of the inlet, transmissive on the rest, and an outlet window in a wall.
+    Config c = Config::load_string(kChannel);
+    c.set("mesh.boundaries", "{x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, "
+                             "y-low: [{type: transmissive, x: [0.25, 0.75]}]}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& ctx = sim.context();
+    EXPECT_EQ(ctx.boundary(0, 0), BoundaryType::Mixed);
+    EXPECT_EQ(ctx.boundary(0, 1), BoundaryType::Transmissive);
+    EXPECT_EQ(ctx.boundary(1, 0), BoundaryType::Mixed);
+    EXPECT_EQ(ctx.boundary(1, 1), BoundaryType::SlipWall);
+    EXPECT_EQ(ctx.segments(0, 0).size(), 2u);
+    const auto& sys = metriplectic(sim);
+    State xdot = sys.variables().make_state();
+    sys.rhs(0, sim.state(), xdot);
+    EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2());
+}
+
+TEST_F(CompressibleEuler, SegmentedFacesSplitTheBoundaryTerm)
+{
+    // On each segment the right-hand side is that of a face entirely of the segment's type, and the
+    // energy budget closes on the boundary term.
+    auto rhs = [](const std::string& bc, bool budget) {
+        Config c = Config::load_string(kChannel);
+        c.set("mesh.boundaries", bc);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        State x = random_state(sys, 21, cell_volume(c));
+        State xdot = vars.make_state();
+        sys.rhs(0, x, xdot);
+        if (budget) {
+            State beta = vars.make_state();
+            Gradient g = vars.make_gradient();
+            EXPECT_TRUE(sys.boundary_term(x, beta));
+            sys.energy_gradient(x, g);
+            EXPECT_LT(std::abs(sys.pair(xdot, g) - sys.pair(beta, g)), 1e-13 * xdot.norm2() * g.norm2()) << bc;
+        }
+        return xdot;
+    };
+    const State seg = rhs("{x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}]}", true);
+    const State in = rhs("{x-low: inflow}", false);
+    const State tr = rhs("{x-low: transmissive}", false);
+    const State wall = rhs("{x-low: slip-wall}", false);
+    const State window = rhs("{x-low: [{type: transmissive, y: [0.5, 1.0]}]}", true);
+    auto low = [](std::span<const Real> x) { return x[1] < 0.5; };
+    auto high = [](std::span<const Real> x) { return x[1] > 0.5; };
+    EXPECT_LT(masked_difference(seg, in, low), 1e-13);
+    EXPECT_LT(masked_difference(seg, tr, high), 1e-13);
+    EXPECT_GT(masked_difference(seg, tr, low), 1e-6); // the two halves differ
+    EXPECT_LT(masked_difference(window, wall, low), 1e-13);
+    EXPECT_LT(masked_difference(window, tr, high), 1e-13);
+    // First match wins: a later segment does not take faces from an earlier one.
+    const State first =
+        rhs("{x-low: [{type: inflow, y: [0.0, 0.5]}, {type: slip-wall, y: [0.0, 1.0]}, {type: transmissive}]}", false);
+    EXPECT_LT(masked_difference(first, in, low), 1e-13);
+    EXPECT_LT(masked_difference(first, wall, high), 1e-13);
+}
+
+TEST_F(CompressibleEuler, MovingInflowFollowsTheStageTime)
+{
+    // Gas at rest in a closed box, the top face fed by an oblique shock that reaches it at
+    // t > 0: a fixed exterior state keeps the box at rest, a moving one drives the top cells
+    // that the shock has passed.
+    for (bool moving : {false, true}) {
+        Config c = Config::load_string(kChannel);
+        c.set("initial-conditions", "{name: uniform, params: {rho: 1.4, p: 1.0}}");
+        c.set("mesh.boundaries", std::string("{y-high: {type: inflow, moving: ") + (moving ? "true" : "false") +
+                                     ", state: {name: oblique-shock, params: {point: [-0.5, 1.0]}}}}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State xdot = sys.variables().make_state();
+        sys.rhs(0, sim.state(), xdot);
+        EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2()) << moving;
+        const Real t1 = 0.06; // the shock has passed x < 0.21 on the top face
+        sys.rhs(t1, sim.state(), xdot);
+        if (!moving) {
+            EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2());
+            continue;
+        }
+        EXPECT_GT(xdot.norm2(), 1e-3 * sim.state().norm2());
+        State zero = sys.variables().make_state();
+        zero.fill(0);
+        auto untouched = [](std::span<const Real> x) { return x[1] < 1 - 1.0 / 16 || x[0] > 0.3; };
+        EXPECT_LT(masked_difference(xdot, zero, untouched), 1e-12);
+        // Back to t = 0: the exterior state follows the time, not the call history.
+        sys.rhs(0, sim.state(), xdot);
+        EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2());
+    }
+}
+
+TEST_F(CompressibleEuler, NohAndObliqueShockFields)
+{
+    auto ctx = DecContext::create(PETSC_COMM_WORLD, Config::load_string("{dim: 2, cells: [8, 8], periodic: false}"));
+    auto field = [](const InitialCondition& ic, const std::string& name, Real t, std::array<Real, 2> x) {
+        InitialCondition::ScalarFunction f;
+        EXPECT_TRUE(ic.scalar_at(name, t, f)) << name;
+        return f ? f(std::span<const Real>(x.data(), 2)) : 0.0;
+    };
+    auto velocity = [](const InitialCondition& ic, Real t, std::array<Real, 2> x) {
+        InitialCondition::VectorFunction f;
+        std::array<Scalar, 2> v{0, 0};
+        EXPECT_TRUE(ic.vector_field("u", t, f));
+        if (f) f(std::span<const Real>(x.data(), 2), v);
+        return v;
+    };
+    {
+        auto noh = InitialConditionRegistry::instance().create("noh", "ic", ctx, Config::load_string("{}"));
+        EXPECT_TRUE(noh->has_exact_solution());
+        // Cylindrical Noh, gamma 5/3: shock at t / 3, rho 16 and p 16 / 3 behind it, (1 + t / r) ahead.
+        EXPECT_NEAR(field(*noh, "rho", 0.6, {0.1, 0.1}), 16.0, 1e-12);
+        EXPECT_NEAR(field(*noh, "p", 0.6, {0.1, 0.1}), 16.0 / 3.0, 1e-12);
+        EXPECT_NEAR(field(*noh, "rho", 0.6, {0.3, 0.4}), 1.0 + 0.6 / 0.5, 1e-12);
+        const auto v = velocity(*noh, 0.6, {0.3, 0.4});
+        EXPECT_NEAR(PetscRealPart(v[0]), -0.6, 1e-12);
+        EXPECT_NEAR(PetscRealPart(v[1]), -0.8, 1e-12);
+        EXPECT_NEAR(field(*noh, "rho", 0.0, {0.3, 0.4}), 1.0, 1e-12);
+    }
+    {
+        // Woodward and Colella's double Mach reflection: Mach 10 at 60 degrees into (1.4, 1).
+        auto shock = InitialConditionRegistry::instance().create(
+            "oblique-shock", "ic", ctx, Config::load_string("{point: [0.16666666666666666, 0.0]}"));
+        EXPECT_FALSE(shock->has_exact_solution());
+        EXPECT_NEAR(field(*shock, "rho", 0, {0.1, 0.5}), 8.0, 1e-12);
+        EXPECT_NEAR(field(*shock, "p", 0, {0.1, 0.5}), 116.5, 1e-11);
+        const auto v = velocity(*shock, 0, {0.1, 0.5});
+        EXPECT_NEAR(PetscRealPart(v[0]), 8.25 * std::cos(std::numbers::pi / 6), 1e-12);
+        EXPECT_NEAR(PetscRealPart(v[1]), -8.25 * std::sin(std::numbers::pi / 6), 1e-12);
+        EXPECT_NEAR(field(*shock, "rho", 0, {0.9, 0.5}), 1.4, 1e-12);
+        // The shock crosses the top y = 1 at x = 1/6 + (1 + 20 t) / sqrt(3).
+        const Real t = 0.1, xs = 1.0 / 6 + (1 + 20 * t) / std::sqrt(3.0);
+        EXPECT_NEAR(field(*shock, "rho", t, {xs - 1e-6, 1.0}), 8.0, 1e-12);
+        EXPECT_NEAR(field(*shock, "rho", t, {xs + 1e-6, 1.0}), 1.4, 1e-12);
+    }
+}
+
+TEST_F(CompressibleEuler, BoundarySegmentErrors)
+{
+    auto fails = [](const std::string& bc, const std::string& ic = "") {
+        Config c = Config::load_string(kChannel);
+        c.set("mesh.boundaries", bc);
+        if (!ic.empty()) c.set("initial-conditions", ic);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << bc;
+    };
+    fails("{x-low: [{type: inflow, x: [0.0, 0.5]}]}");               // range along the normal
+    fails("{x-low: [{type: inflow, y: [0.5, 0.2]}]}");               // lo > hi
+    fails("{x-low: [{type: inflow, y: [0.5]}]}");                    // not [lo, hi]
+    fails("{x-low: [{type: inflow, z: [0.0, 1.0]}]}");               // no z in 2D
+    fails("{x-low: []}");                                            // no segments
+    fails("{x-low: [inflow]}");                                      // a list of names
+    fails("{x-low: {type: transmissive, moving: true}}");            // state on a non-inflow segment
+    fails("{x-low: {type: slip-wall, state: {name: uniform, params: {rho: 1, p: 1}}}}");
+    fails("{x-low: {type: inflow, state: {params: {rho: 1, p: 1}}}}"); // no name
+    fails("{x-low: {type: inflow, state: {name: bogus}}}");
+    fails("{x-low: {type: inflow, bogus: 1}}");
+    fails("{default: [{type: inflow}]}");
+    // A moving inflow whose state has no fields at later times.
+    fails("{x-low: {type: inflow, moving: true}}",
+          "{name: riemann-2d, params: {ne: {rho: 1, p: 1}, nw: {rho: 1, p: 1}, sw: {rho: 1, p: 1}, se: {rho: 1, p: 1}}}");
 }
 
 TEST_F(CompressibleEuler, WallsReflectAndEntropyNeverDecreases)
@@ -599,13 +1747,20 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
                                     "{s: {reconstruction: weno3}}, mixing_ratios: {s: {carrier: rho}}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant}}]");
-    fails("model.metric_brackets", "[{type: viscous-regularization, mass: -1}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, mass: 1}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, form: guermond-popov}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, stress: bogus}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: velocity-jump}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: full, stress_factor: 2.0}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress_factor: -1}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: bogus}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: constant}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: prandtl, prandtl: 1.5}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, heat_flux: {type: scaled, bogus: 1}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: minbee, limiter_variable: channel}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: minbee, limiter_variable: bogus}}]");
-    fails("model.metric_brackets",
-          "[{type: viscous-regularization, stress: symmetric-gradient, coefficient: {limiter: minbee}}]");
-    fails("model.metric_brackets", "[{type: viscous-regularization, stress: symmetric-gradient, coefficient: {face: max}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: symmetric-gradient}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {face: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: bogus}}]");
     fails("model.metric_brackets",
@@ -614,7 +1769,41 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: jameson, switch_scale: -1}}]");
     fails("model.metric_brackets",
           "[{type: viscous-regularization, coefficient: {limiter: compression, compression_threshold: -1}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: second-difference, limiter_variable: density}}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, target: bogus}]");
+    fails("model.metric_brackets", "[{type: viscous-regularization, convex_limiter: true}]");
+    // target: guermond-popov needs the Gibbs-Duhem fluxes, stress: full and a wave-speed viscosity.
+    fails("model.metric_brackets", "[{type: viscous-regularization, stress: full, target: guermond-popov}]");
+    {
+        auto fails_gd = [](const std::string& value) {
+            Config c = Config::load_string(kSod);
+            c.set("model.poisson_brackets", kGibbsDuhem);
+            c.set("model.metric_brackets", value);
+            EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << value;
+        };
+        fails_gd("[{type: viscous-regularization, target: guermond-popov}]");
+        fails_gd("[{type: viscous-regularization, stress: full, target: guermond-popov, heat_flux: {type: scaled}}]");
+        fails_gd("[{type: viscous-regularization, stress: full, target: guermond-popov, coefficient: {type: constant, value: 1}}]");
+        fails_gd("[{type: viscous-regularization, stress: full, target: guermond-popov, coefficient: {face: mean}}]");
+    }
     fails("model.hamiltonian", "{type: compressible-euler, gamma: 1.0}");
+    fails("model.poisson_brackets", "[{type: lie-poisson, face_means: bogus}]");
+    fails("model.metric_brackets", "[{type: entropy-dissipation, reconstruction: centered}]");
+    fails("model.metric_brackets", "[{type: entropy-dissipation, coefficient: -1}]");
+    fails("model.poisson_brackets", "[{type: lie-poisson, face_means: gibbs-duhem}]"); // upwind transport
+    // expanding_faces needs the Gibbs-Duhem face means, an upwind-biased scheme with the sign switch, and
+    // the adjoint fiber term.
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, expanding_faces: {}}]");
+    for (const char* block : {"{bogus: 1}", "{width: -1}", "{switch_width: -0.1}", "{defect_bound: -1}",
+                              "{transport: {reconstruction: centered}}",
+                              "{transport: {reconstruction: weno5, upwind_switch: tanh, switch_width: 0.1}}",
+                              "{transport: {reconstruction: weno5, velocity_order: 4}}", "{transport: {bogus: 1}}"})
+        fails("model.poisson_brackets", expanding_bracket(block));
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem, "
+                                    "momentum_advection: velocity-gradient, expanding_faces: {}}]");
+    fails("model.poisson_brackets",
+          "[{type: lie-poisson, transport: {reconstruction: centered}, per_variable: {s: {reconstruction: weno3}}, "
+          "face_means: gibbs-duhem}]");
     fails("mesh.boundaries", "{x-low: outflow}");
     fails("mesh.boundaries", "{y-low: inflow}");
     fails("initial-conditions.params.left", "{rho: -1, u: 0, p: 1}");
@@ -622,4 +1811,253 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     c.set("mesh.periodic", "true");
     c.set("mesh.boundaries", "{x-low: transmissive}");
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError); // boundaries on a periodic axis
+}
+
+namespace {
+
+const char* kAnnulus = R"(
+mesh:
+  dim: 2
+  cells: [12, 16]
+  periodic: false
+  geometry: {type: annulus, radii: [0.5, 1.5], angles: [0, 90]}
+  boundaries: {default: slip-wall}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}}]
+  metric_brackets: [{type: viscous-regularization}]
+  hamiltonian: {type: compressible-euler}
+  entropy: {type: total-entropy}
+initial-conditions: {name: uniform, params: {rho: 1.2, u: 0.6, v: -0.3, p: 0.9}}
+timestepping: {method: ssprk3, cfl: 0.3, num_steps: 2}
+)";
+
+const char* kPerturbed = R"(
+mesh:
+  dim: 2
+  cells: [16, 16]
+  lengths: [1.0, 1.0]
+  periodic: false
+  geometry: {type: perturbed-line, axis: 1, position: 0.5, amplitude: 0.2}
+  boundaries: {default: slip-wall}
+model:
+  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}}]
+  metric_brackets: [{type: viscous-regularization}]
+  hamiltonian: {type: compressible-euler}
+  entropy: {type: total-entropy}
+initial-conditions: {name: uniform, params: {rho: 1.2, u: 0.6, v: -0.3, p: 0.9}}
+timestepping: {method: ssprk3, cfl: 0.3, num_steps: 2}
+)";
+
+/// The metric brackets checked on mapped meshes: the viscous regularization (with the Gibbs-Duhem
+/// transport where it needs it) and the entropy-variable dissipation.
+std::vector<std::pair<std::string, bool>> mapped_metric_variants()
+{
+    return {{"[{type: viscous-regularization}]", false},
+            {"[{type: viscous-regularization, stress: full, heat_flux: {type: prandtl, prandtl: 0.7}}]", false},
+            {"[{type: viscous-regularization, coefficient: {type: entropy-viscosity}}]", true},
+            {"[{type: viscous-regularization, stress: full, target: guermond-popov, convex_limiter: true, "
+             "coefficient: {limiter: second-difference}}]", true},
+            {"[{type: entropy-dissipation, reconstruction: jump}]", false},
+            {"[{type: entropy-dissipation, reconstruction: weno3, linearization: path}]", false}};
+}
+
+/// A random state of random_state() per unit volume, scaled by each cell's volume (mapped meshes).
+State random_mapped_state(const MetriplecticSystem& sys, const DecContext& ctx, unsigned seed)
+{
+    const auto& vars = sys.variables();
+    State x = random_state(sys, seed, 1.0);
+    const int n = ctx.dim();
+    const PetscScalar* v;
+    VecGetArrayRead(ctx.cell_volumes().global_vec(), &v);
+    for (const char* name : {"rho", "s", "m"}) {
+        const int per = std::string(name) == "m" ? n : 1;
+        PetscScalar* a;
+        VecGetArray(x[vars.index(name)].global_vec(), &a);
+        PetscInt len;
+        VecGetLocalSize(x[vars.index(name)].global_vec(), &len);
+        for (PetscInt i = 0; i < len; ++i) a[i] *= v[i / per];
+        VecRestoreArray(x[vars.index(name)].global_vec(), &a);
+    }
+    VecRestoreArrayRead(ctx.cell_volumes().global_vec(), &v);
+    return x;
+}
+
+} // namespace
+
+TEST_F(CompressibleEuler, MappedMeshesKeepTheMetriplecticStructure)
+{
+    // On the annulus and the perturbed grid line, with slip walls: every metric bracket is symmetric,
+    // positive and degenerate on dH, and the right-hand side conserves energy and mass and produces
+    // entropy.
+    for (const char* cfg : {kAnnulus, kPerturbed})
+        for (const auto& [metric, gd] : mapped_metric_variants()) {
+            Config c = Config::load_string(cfg);
+            c.set("model.metric_brackets", metric);
+            if (gd) c.set("model.poisson_brackets", kGibbsDuhem);
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            ASSERT_TRUE(sim.context().mapped());
+            const State x = random_mapped_state(sys, sim.context(), 5);
+            Gradient a = vars.make_gradient(), b = vars.make_gradient(), dH = vars.make_gradient();
+            randomize(a, 6);
+            randomize(b, 7);
+            sys.energy_gradient(x, dH);
+            const std::string what = std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric;
+            const Real ab = metric_bilinear(sys, x, a, b), ba = metric_bilinear(sys, x, b, a);
+            const Real aa = metric_bilinear(sys, x, a, a), bb = metric_bilinear(sys, x, b, b);
+            EXPECT_LT(std::abs(ab - ba), 1e-12 * (std::abs(aa) + std::abs(bb))) << what;
+            EXPECT_GT(aa, 0) << what;
+            EXPECT_LE(ab * ab, aa * bb * (1 + 1e-12)) << what;
+            const Real ah = metric_bilinear(sys, x, a, dH), hh = metric_bilinear(sys, x, dH, dH);
+            EXPECT_LT(std::abs(ah), 1e-12 * std::sqrt(aa * aa + aa * std::abs(hh)) + 1e-300) << what;
+            EXPECT_LT(std::abs(hh), 1e-12 * aa) << what;
+
+            State xdot = vars.make_state();
+            Gradient gs = vars.make_gradient();
+            sys.rhs(0, x, xdot);
+            sys.entropy_gradient(x, gs);
+            EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-12 * xdot.norm2() * dH.norm2()) << what;
+            EXPECT_GT(sys.pair(xdot, gs), 0) << what;
+            PetscScalar mass_rate;
+            VecSum(xdot[vars.index("rho")].global_vec(), &mass_rate);
+            EXPECT_LT(std::abs(PetscRealPart(mass_rate)), 1e-13 * xdot.norm2()) << what;
+        }
+}
+
+TEST_F(CompressibleEuler, MappedFreeStreamError)
+{
+    // A uniform flow with inflow of the same state on every face: the tendency is the free-stream
+    // error of the curved grid. On the annulus (a smooth map) its relative 2-norm falls at order
+    // 1.55 (the free-stream error of a run converges at order 2). On
+    // the perturbed grid line the map is piecewise bilinear and its Jacobian jumps by O(amplitude)
+    // across the moved plane: the error does not fall with the cells (the grid is self-similar) and
+    // is proportional to the amplitude.
+    auto residual = [](const char* cfg, const char* metric, int k, const std::string& geometry) {
+        Config c = Config::load_string(cfg);
+        c.set("mesh.boundaries", "{default: inflow}");
+        c.set("model.metric_brackets", metric);
+        if (!geometry.empty()) c.set("mesh.geometry", geometry);
+        const int nx = c.child("mesh").child("cells").at(0).as<int>(), ny = c.child("mesh").child("cells").at(1).as<int>();
+        c.set("mesh.cells", "[" + std::to_string(nx * k) + ", " + std::to_string(ny * k) + "]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State xdot = sys.variables().make_state();
+        sys.rhs(0, sim.state(), xdot);
+        return xdot.norm2() / sim.state().norm2();
+    };
+    for (const char* metric : {"[{type: viscous-regularization}]", "[{type: entropy-dissipation, reconstruction: jump}]"}) {
+        const Real a1 = residual(kAnnulus, metric, 1, ""), a2 = residual(kAnnulus, metric, 2, ""),
+                   a4 = residual(kAnnulus, metric, 4, "");
+        EXPECT_GT(a1, 1e-6) << metric; // not exact: a real check of the curved terms
+        EXPECT_GT(a1 / a2, 2.6) << metric;
+        EXPECT_GT(a2 / a4, 2.6) << metric;
+        const auto line = [](Real amplitude) {
+            return "{type: perturbed-line, axis: 1, position: 0.5, amplitude: " + std::to_string(amplitude) + "}";
+        };
+        const Real p1 = residual(kPerturbed, metric, 1, line(0.2)), p2 = residual(kPerturbed, metric, 2, line(0.2)),
+                   ph = residual(kPerturbed, metric, 1, line(0.1)), p0 = residual(kPerturbed, metric, 1, line(0.0));
+        EXPECT_GT(p1, 1e-6) << metric;
+        EXPECT_NEAR(p2 / p1, 1.0, 1e-6) << metric;
+        EXPECT_NEAR(p1 / ph, 2.0, 0.2) << metric;
+        EXPECT_LT(p0, 1e-13) << metric; // no perturbation: the rectilinear grid, free stream exact
+    }
+}
+
+TEST_F(CompressibleEuler, PolarNohIsRotationEquivariant)
+{
+    // Noh's implosion on two quarter annuli that differ by a rotation of 30 degrees (moving exact
+    // inflow on the circles, slip walls on the rays): after two steps the densities and entropies
+    // agree to round-off and the momenta differ by the rotation. (Not with the entropy-viscosity
+    // coefficient: Noh's initial energy is uniform, so its residual normalization max |E - mean E|
+    // is round-off and the coefficient is round-off amplified; see TODO.md.)
+    const char* centered = "[{type: lie-poisson, transport: {reconstruction: centered}}]";
+    const std::vector<std::pair<const char*, const char*>> models = {
+        {centered, "[{type: viscous-regularization}]"},
+        {centered, "[{type: viscous-regularization, stress: full}]"},
+        {centered, "[{type: entropy-dissipation, reconstruction: jump}]"},
+        {"[{type: lie-poisson, transport: {reconstruction: centered}, momentum_advection: velocity-gradient}]",
+         "[{type: viscous-regularization}]"}};
+    for (const auto& [poisson, metric] : models) {
+        std::vector<std::vector<Real>> rho, s, m;
+        for (const char* angles : {"[0, 90]", "[30, 120]"}) {
+            Config c = Config::load_string(kAnnulus);
+            c.set("mesh.geometry", std::string("{type: annulus, radii: [0.2, 1.0], angles: ") + angles + "}");
+            c.set("mesh.boundaries", "{x-low: {type: inflow, moving: true}, x-high: {type: inflow, moving: true}, "
+                                     "y-low: slip-wall, y-high: slip-wall}");
+            c.set("model.poisson_brackets", poisson);
+            c.set("model.metric_brackets", metric);
+            c.set("model.hamiltonian", "{type: compressible-euler, gamma: 1.6666666666666667}");
+            c.set("initial-conditions", "{name: noh, params: {gamma: 1.6666666666666667, p0: 0.01}}");
+            c.set("timestepping", "{method: ssprk3, dt: 0.002, num_steps: 2}");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            sim.run();
+            const auto& vars = metriplectic(sim).variables();
+            rho.push_back(gather(sim.state()[vars.index("rho")]));
+            s.push_back(gather(sim.state()[vars.index("s")]));
+            m.push_back(gather(sim.state()[vars.index("m")]));
+        }
+        const Real c30 = std::cos(std::numbers::pi / 6), s30 = std::sin(std::numbers::pi / 6);
+        Real drho = 0, ds = 0, dm = 0, mmax = 0;
+        for (std::size_t i = 0; i < rho[0].size(); ++i) {
+            drho = std::max(drho, std::abs(rho[0][i] - rho[1][i]) / std::abs(rho[0][i]));
+            ds = std::max(ds, std::abs(s[0][i] - s[1][i]) / std::abs(s[0][i]));
+            const Real mx = m[0][2 * i], my = m[0][2 * i + 1];
+            dm = std::max({dm, std::abs(c30 * mx - s30 * my - m[1][2 * i]), std::abs(s30 * mx + c30 * my - m[1][2 * i + 1])});
+            mmax = std::max(mmax, std::hypot(mx, my));
+        }
+        EXPECT_LT(drho, 1e-12) << poisson << metric;
+        EXPECT_LT(ds, 1e-12) << poisson << metric;
+        EXPECT_LT(dm, 1e-12 * mmax) << poisson << metric;
+    }
+}
+
+TEST_F(CompressibleEuler, MappedGeometryErrors)
+{
+    auto fails = [](const char* cfg, const std::string& key, const std::string& value) {
+        Config c = Config::load_string(cfg);
+        c.set(key, value);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << key << " = " << value;
+    };
+    fails(kAnnulus, "mesh.geometry", "{type: bogus}");
+    fails(kAnnulus, "mesh.geometry", "annulus");
+    fails(kAnnulus, "mesh.geometry", "{type: annulus, radii: [0.0, 1.0], angles: [0, 90]}");
+    fails(kAnnulus, "mesh.geometry", "{type: annulus, radii: [1.0, 0.5], angles: [0, 90]}");
+    fails(kAnnulus, "mesh.geometry", "{type: annulus, radii: [0.5, 1.0], angles: [90, 0]}");
+    fails(kAnnulus, "mesh.geometry", "{type: annulus, radii: [0.5, 1.0], angles: [0, 360]}"); // not periodic
+    fails(kAnnulus, "mesh.geometry", "{type: annulus, radii: [0.5, 1.0], angles: [0, 90], bogus: 1}");
+    fails(kPerturbed, "mesh.geometry", "{type: perturbed-line, amplitude: 0.5}");
+    fails(kPerturbed, "mesh.geometry", "{type: perturbed-line, axis: 2, amplitude: 0.1}");
+    fails(kPerturbed, "mesh.geometry", "{type: perturbed-line, position: 0.51, amplitude: 0.1}");
+    fails(kPerturbed, "mesh.geometry", "{type: perturbed-line, position: 1.0, amplitude: 0.1}");
+    fails(kPerturbed, "mesh.geometry", "{type: perturbed-line}");
+    {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.geometry", "{type: annulus, radii: [0.5, 1.0], angles: [0, 90]}");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError); // dim 1
+    }
+    {
+        Config c = Config::load_string(kAnnulus);
+        c.set("mesh.periodic", "[true, false]");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError); // periodic radius
+    }
+}
+
+TEST_F(CompressibleEuler, SedovBlastHoldsItsShareOfTheEnergy)
+{
+    // The blast's energy in the quarter annulus around a hole: a quarter of the energy times the
+    // share of the disc outside the hole (to the quadrature error at the disc's edge), plus the
+    // ambient internal energy.
+    Config c = Config::load_string(kAnnulus);
+    c.set("mesh.cells", "[48, 32]");
+    c.set("mesh.geometry", "{type: annulus, radii: [0.05, 1.25], angles: [0, 90]}");
+    c.set("initial-conditions", "{name: sedov, params: {energy: 1.0, radius: 0.1, p0: 0.01}}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const Real pi = std::numbers::pi, area = pi / 4 * (1.25 * 1.25 - 0.05 * 0.05);
+    const Real expected = 0.25 * (1 - 0.25) + 0.01 / 0.4 * area;
+    EXPECT_NEAR(sys.energy(sim.state()), expected, 1e-3 * expected);
+    Config bad = Config::load_string(kAnnulus);
+    bad.set("initial-conditions", "{name: sedov, params: {energy: -1.0}}");
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, bad), ConfigError);
 }

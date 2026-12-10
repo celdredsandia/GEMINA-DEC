@@ -23,6 +23,7 @@ struct CellThermodynamics {
     std::vector<Real> heat_capacity; ///< T (ds/dT) at fixed rho, per unit volume (rho c_v for an ideal gas)
     std::vector<Real> pressure;      ///< p
     std::vector<Real> energy;        ///< total energy per unit volume, |m|^2 / (2 rho) + U
+    std::vector<Real> pressure_temperature; ///< (dp/dT) at fixed rho (rho R for an ideal gas)
 };
 
 /**
@@ -42,6 +43,31 @@ public:
     [[nodiscard]] virtual std::string entropy_variable() const = 0;
     /// @brief Point values of the thermodynamic fields at @p x.
     virtual void thermodynamics(const State& x, CellThermodynamics& out) const = 0;
+    /**
+     * @brief The point values of the state with chemical potential @p mu
+     *        (= dU/drho) and temperature @p T: density @p rho, entropy
+     *        density @p s and pressure @p p, so that dp = rho dmu + s dT,
+     *        and, if @p p_thermal is given, the thermal pressure (p minus its
+     *        temperature-independent part; p itself for an ideal gas), a
+     *        positive pressure scale. A positive, finite @p rho on entry is a
+     *        starting guess: where an isotherm is not monotone (van der Waals
+     *        below its critical temperature) the state nearest to it is
+     *        returned. Returns false if the equation of state cannot invert
+     *        (mu, T); the default does not.
+     */
+    virtual bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal = nullptr) const
+    {
+        (void)mu, (void)T, (void)rho, (void)s, (void)p, (void)p_thermal;
+        return false;
+    }
+    /// @brief Whether intensive_state() can invert (mu, T).
+    [[nodiscard]] virtual bool has_intensive_state() const { return false; }
+    /// @brief If the fluid is an ideal gas: true, with its ratio of specific heats and gas constant.
+    virtual bool ideal_gas(Real& gamma, Real& R) const
+    {
+        (void)gamma, (void)R;
+        return false;
+    }
 };
 
 } // namespace gemina

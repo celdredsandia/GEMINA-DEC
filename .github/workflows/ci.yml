@@ -26,7 +26,7 @@ concurrency:
 
 env:
   # DecLib++ commit to build against. Bump it when GEMINA-DEC needs newer DecLib++ features.
-  DECLIB_REF: 35ee40d3bd54016cf0ddbc03193d8fc67ce77993
+  DECLIB_REF: e1358a11bf5cef1e64e43c06e5d902b1e105a9f2
   # DecLib++'s prebuilt PETSc 3.26 + Kokkos (OpenMP) + HDF5, rebuilt twice a month.
   PETSC_TARBALL: https://github.com/celdredsandia/DecLib/releases/download/petsc-cache/petsc-kokkos-openmp-py3.13-ubuntu24.04-x86_64.tar.gz
 
@@ -161,9 +161,22 @@ jobs:
           path: ${{ runner.temp }}/riemann_1d
       - name: Compare with the committed data
         run: python tools/riemann/compare_reference.py "$RUNNER_TEMP/riemann_1d"
+      - name: Generate the exact references of problems-general.toml (Python solver)
+        if: success() || failure()
+        run: |
+          python -m pip install numpy
+          python tools/riemann/generate_general.py --out "$RUNNER_TEMP/riemann_1d_general"
+      - name: Compare them with the committed data
+        if: success() || failure()
+        run: >
+          python tools/riemann/compare_reference.py "$RUNNER_TEMP/riemann_1d_general" --subset --rtol 1e-9
+          --reference workflows/gemina_workflows/data/riemann_1d_general
       - name: Print the generated files (base64 tar.gz) on a mismatch
         if: failure()
         run: |
           echo "Decode with: base64 -d | tar xz"
           tar czf - -C "$RUNNER_TEMP/riemann_1d" . | base64 -w 0
+          echo
+          echo "problems-general.toml:"
+          if [ -d "$RUNNER_TEMP/riemann_1d_general" ]; then tar czf - -C "$RUNNER_TEMP/riemann_1d_general" . | base64 -w 0; fi
           echo

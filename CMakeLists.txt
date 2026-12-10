@@ -32,6 +32,7 @@ add_library(gemina
   src/core/logging.cpp
   src/core/petsc_options.cpp
   src/discrete/dec_context.cpp
+  src/discrete/face_mean.cpp
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp
@@ -53,9 +54,11 @@ add_library(gemina
   src/brackets/dissipative_em.cpp
   src/brackets/lie_poisson.cpp
   src/brackets/viscous_regularization.cpp
+  src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp
   src/functionals/compressible_euler.cpp
+  src/functionals/equation_of_state.cpp
   src/forcings/current.cpp
   src/forcings/current_source.cpp
   src/forcings/three_way_physics.cpp

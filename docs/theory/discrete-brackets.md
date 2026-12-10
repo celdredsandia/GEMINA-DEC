@@ -65,6 +65,180 @@ The momentum block offers two fiber terms:
 
 The two agree to second order on smooth fields.
 
+(gibbs-duhem-face-means)=
+## Gibbs–Duhem face means
+
+For compressible Euler with centered transport, `face_means: gibbs-duhem`
+replaces the face values $\bar\rho_f$, $\bar s_f$, $\bar m_f$ of the
+transport by values that satisfy a discrete Gibbs–Duhem relation on every
+face,
+
+$$
+\hat\rho_f[\mu]_f + \hat s_f[T]_f = [p]_f,\qquad \hat m_f = \hat\rho_f\,\overline u_f ,
+$$
+
+with $\mu = B_\rho + \tfrac12|u|^2$, $T$ and $u$ from the frozen energy
+gradient and $p(\mu, T)$ from the equation of state. With these values the
+diamond terms $T_\rho^\dagger B_\rho + T_s^\dagger T$ and the fiber term
+combine into the difference of the face pressure $\overline p_f$, so the
+momentum update is a difference of face fluxes and total momentum is
+conserved exactly; the centered face values leave a defect cubic in the
+face jumps ([Shocks and weak solutions](weak-solutions.md#what-is-not-the-momentum-defect)).
+
+$\hat\rho_f$ and $\hat s_f$ are line integrals of $\rho = \partial p/\partial\mu$
+and $s = \partial p/\partial T$ along the straight path from $(\mu, T)$ in
+one cell to $(\mu, T)$ in the other, the average-vector-field discrete
+gradient of $p$:
+
+$$
+\hat\rho_f = \int_0^1 \rho\big(\mu(\tau), T(\tau)\big)\,d\tau,\qquad
+\hat s_f = \int_0^1 s\big(\mu(\tau), T(\tau)\big)\,d\tau .
+$$
+
+They are evaluated with Gauss quadrature: one 5-point panel where the relative
+jump of $(\mu, T)$ is below 0.2, and above that by bisecting the path until a
+panel agrees with the sum of its halves to $10^{-8}$. Across strong jumps
+$\rho$ and $s$ vary by orders of magnitude along the path, and a single panel
+leaves a defect of the size of $[p]$ itself. For an ideal gas
+$\rho(\mu, T) = \big(RT e^{-\eta/c_v}\big)^{1/(\gamma-1)}$ with
+$\eta = \gamma c_v - \mu/T$.
+
+On the straight path $\mu/T$ is monotone, and for an ideal gas the specific
+entropy depends on $\mu/T$ only. So the mixing ratio of the face values,
+$\hat\sigma_f = \hat s_f/\hat\rho_f$, lies between the specific entropies of
+the two cells, the equation of state is never evaluated far from the data,
+and between cells of equal specific entropy $\hat s_f = \sigma\hat\rho_f$
+exactly: the transport keeps a constant specific entropy constant. (Corner
+states such as $(\mu_i, T_{i+1})$, which the Itoh–Abe quotients use, can lie
+far outside the data and overflow at strong rarefactions.) $\hat\rho_f$ is
+positive and never above the larger cell density; it can lie below the
+smaller one.
+
+The remaining quadrature error is removed by a correction of
+$(\hat\rho_f, \hat\sigma_f)$ that restores
+$\hat\rho_f\,([\mu]_f + \hat\sigma_f[T]_f) = [p]_f$ to round-off: the
+least-squares change with $\hat\rho_f$ measured relative to $\overline\rho$
+and $\hat\sigma_f$ relative to $[\sigma]_f$. Between cells of equal specific
+entropy it changes $\hat\rho_f$ alone, so it keeps
+$\hat s_f = \sigma\hat\rho_f$. (A correction of $(\hat\rho_f, \hat s_f)$
+along $([\mu], [T])$ would satisfy the identity too, but it changes the
+mixing ratio by the size of the quadrature error.)
+
+The face values are symmetric in the two cells, so the bracket is
+implemented as the centered bracket plus a correction block
+$d\big((\hat a - \bar a)\odot G w\big)$ for each density and momentum
+component, with $G w$ DecLib++'s centered normal face velocity, and its
+pairing adjoint; the bracket stays skew. Boundary faces keep the centered
+values. Like centered transport, the means have no upwinding: oscillation
+control comes entirely from the metric brackets.
+
+(expanding-faces)=
+## Upwinding on expanding faces
+
+An upwind correction of a face value can enter the scheme in two places.
+In the metric bracket it is a diffusive flux of $(\rho, m, E)$: it keeps
+the momentum update a difference of face fluxes and it heats. In the skew
+bracket it changes the face values $\hat\rho_f, \hat s_f$ of the transport
+and, through the adjoint, of the diamond terms: it produces no entropy, but
+the face values no longer satisfy the Gibbs–Duhem relation and the momentum
+update is no longer a difference of face fluxes. Shocks need the first
+(they must produce entropy, and the Rankine–Hugoniot relations need the
+conservative form); in rarefactions the heat of the first is an error
+(the anomalous heating of the double rarefaction), and the second is
+exact there in the sense that it keeps the flow isentropic.
+`expanding_faces` of the `lie-poisson` bracket makes that choice per face
+with a compression indicator from the frozen velocity,
+
+$$
+\chi_f = 1 - \operatorname{clamp}\Big(\frac{-(u_A - u_B)\cdot\nu_f}{w\,\bar c_f},\, 0,\, 1\Big),
+$$
+
+with $\nu_f$ the unit normal from cell $A$ to cell $B$, $\bar c_f$ the mean
+sound speed and $w$ the key `width`: $\chi_f = 1$ on every compressed face,
+and it falls to 0 where the velocity difference of an expanding face
+reaches $w\bar c_f$ ($w = 0$ is the sharp switch). In a smooth flow the
+velocity difference is $O(h)$, so for $w > 0$ the scheme tends to the
+Gibbs–Duhem one as the mesh is refined, except where a rarefaction is not
+resolved. The face values are
+
+$$
+\hat\rho_f = \chi_f\hat\rho_f^{GD} + (1 - \chi_f)\rho_f^w,\qquad
+\hat s_f = \chi_f\hat s_f^{GD} + (1 - \chi_f)s_f^w,\qquad
+\hat m_f = \hat\rho_f\,\overline u_f .
+$$
+
+$\rho^w_f = \theta\rho_f^L + (1-\theta)\rho_f^R$ blends the reconstructions
+from the two sides of the face with the upwind switch
+$\theta = \tfrac12\big(1 + \tanh(\overline u_n/(\delta\bar c_f))\big)$ of the
+centered normal velocity ($\delta$ = `switch_width`; 0 gives the sign
+switch). The one-sided values are DecLib++'s: the interior products of the
+unit fields $\pm e = \pm(1, \dots, 1)$, whose upwind cells are the two cells
+of every face, divided by the face flux of $\pm e$. The default scheme is
+WENO5 with `bound: positive` ($0 \le \rho_f^{L,R} \le \kappa\rho_{up}$),
+and $s$ is reconstructed as a mixing ratio of $\rho$ with the local ratio
+bounds, $s_f^{L,R} = \sigma_f^{L,R}\rho_f^{L,R}$ with $\sigma_f^{L,R}$
+between the specific entropies of the neighbouring cells.
+
+What holds for every $\chi_f$:
+
+- The correction block $d\big((\hat a - \bar a)\odot G w\big)$ and its
+  adjoint take any face values, so the bracket stays skew and conserves
+  energy.
+- $\rho_t = -d(\hat\rho_f U_f)$: mass is in flux form.
+- The energy density $E_t = B\rho_t + u\cdot m_t + T s_t$ is in flux form
+  with
+
+  $$
+  F_E = \big(\hat\rho_f(\overline B + |\overline u|^2) + \hat s_f\overline T\big) U_f
+        - \tfrac14 |f|\,[u_n]\,\big(\hat\rho_f[\mu] + \hat s_f[T]\big),
+  $$
+
+  the flux of {ref}`the Gibbs–Duhem bracket <guermond-popov-target>` with
+  $\hat\rho_f[\mu] + \hat s_f[T]$ in place of $[p]$.
+- Between cells of equal specific entropy $\sigma$ both parts give
+  $\hat s_f = \sigma\hat\rho_f$, so $s_t = \sigma\rho_t$: the transport
+  keeps a constant specific entropy constant, and no part of the bracket
+  produces entropy.
+
+What is given up where $\chi_f < 1$: the diamond and fiber terms give the
+force $\hat\rho_f[\mu] + \hat s_f[T]$ in place of $[p]$, so the momentum
+tendency of the two cells of the face is not a difference of face fluxes.
+The defect is second order in the jumps for the upwind values (third for
+the centered ones). At a contact with $[u] = 0$, $\chi_f = 1$: contacts and
+shear layers keep the Gibbs–Duhem values and the exact pressure flux.
+
+A contact of a computed solution carries small velocity differences of
+both signs, though, and across a strong contact the jumps of $\mu$ and $T$
+are large while $[p]$ is small: upwind values there leave a force
+$\rho^w_f[\mu] + s^w_f[T]$ that is not small against $[p]$ (at a density
+ratio of 100 the scheme without a bound fails within two steps). So the
+indicator is lowered only as far as the momentum defect of the face stays
+within a budget,
+
+$$
+(1 - \chi_f)\,\big|\rho^w_f[\mu] + s^w_f[T] - [p]\big| \;\le\;
+\beta\,\overline\rho_f\,\bar c_f\,\big(-(u_A - u_B)\cdot\nu_f\big),
+$$
+
+with $\beta$ the key `defect_bound` (default 0.5): the right side is
+$\beta$ times the acoustic momentum flux $\rho c\,[u_n]$ of the expansion
+that the face resolves. Where the budget is exceeded, $\chi_f$ is raised to
+$1 - \text{budget}/\text{defect}$. In a rarefaction the defect is second
+order in the jumps and the budget first order, so the bound is inactive
+there on a fine enough mesh; at a contact the defect is first order in the
+velocity wiggle times the jump of the contact, and the face returns to the
+Gibbs–Duhem values. $\beta = 0$ gives $\chi_f = 1$ on every face (the
+Gibbs–Duhem bracket). The bound is per face and does not bound the sum of
+the defects over time.
+
+A `viscous-regularization` bracket with `target: guermond-popov` reads
+$\chi_f$ and uses $c_{H,f}\chi_f$ as its high-order factor, so a fully
+expanding face carries no dissipation unless the convex limiter restores
+it. The limiter's low-order update is then the local Lax–Friedrichs update
+plus the momentum defect of the expanding faces, so its bounds are no
+longer proved on the cells of such faces; the statistic
+`low_order_violations` counts the cells where they fail.
+
 ## Boundaries of the Lie–Poisson bracket
 
 On a bounded mesh the transport would otherwise carry flux through the
@@ -169,43 +343,97 @@ $\mathsf E + \mathsf E^*$ vanishes.
 
 ## Viscous regularization (Onsager template)
 
-The metric bracket has three channels on the faces and cells of the primal
-mesh. With $[\cdot]$ the jump across a face (the transpose of $d$),
-$\overline{\cdot}$ the mean of the two cells of a face, $|f|$ the face area
-and $h$ the cell width:
+The metric bracket is a sum of channels on the faces of the primal mesh.
+With $[\cdot]$ the jump across a face (the transpose of $d$),
+$\overline{\cdot}$ the arithmetic mean of the two cells of a face, $|f|$ the
+face area and $h$ the cell width, every channel reads the cell values of
+the conservative-variable gradient
+
+$$
+\phi = \Big(a_\rho - \frac{B_\rho a_s}{T},\ a_m - \frac{u\,a_s}{T},\ \frac{a_s}{T}\Big).
+$$
+
+With the symmetric stress (default):
 
 $$
 \begin{aligned}
-\Phi_{\rm mass} &= [a_\rho + u\cdot a_m - \tfrac{|u|^2}{2T}a_s] - \frac{\overline{a_s}}{\overline T}[\mu],
-& W_{\rm mass} &= \tfrac{|f|}{h}\kappa\,\theta,\\
-\Phi_{{\rm mom},k} &= [a_{m,k}] - \frac{\overline{a_s}}{\overline T}[u_k],
-& W_{\rm mom} &= \tfrac{|f|}{h}\rho\nu\overline T,\\
-\Phi_{\rm ent} &= T_g\,[a_s/T],\quad T_g = \sqrt{T_1T_2},
-& W_{\rm ent} &= \tfrac{|f|}{h}\epsilon\rho c_v .
+X &= \big([\phi_\rho] + \overline u\cdot[\phi_m] + K[\phi_E],\ [\phi_E]\big),
+& W_{\rm th} &= \tfrac{|f|}{h}\epsilon L,\quad K = |\overline u|^2 - \tfrac12\overline{|u|^2},\\
+\Psi_k &= \mathrm{sym}\,G(a_m)_{kb} - \frac{\overline{a_s}}{\overline T}\,\mathrm{sym}\,G(u)_{kb},
+& W_{\rm st} &= |c|\,\epsilon\,\overline\rho\,\overline T,
 \end{aligned}
 $$
 
-**Degeneracy.** At the energy gradient, $a_\rho + u\cdot a_m - |u|^2a_s/(2T) = \mu$
-cell by cell, and $\overline{a_s}/\overline T = \overline T/\overline T = 1$,
-so $\Phi_{\rm mass} = [\mu] - [\mu] = 0$; likewise
-$\Phi_{\rm mom} = [u_k] - [u_k] = 0$ and $\Phi_{\rm ent} = T_g[1] = 0$.
-The identity uses only that the mean reproduces 1 for $a_s = T$, so any
-such mean works; the temperature-weighted mean $\overline{a_s}/\overline T$
-of $a_s/T$ and the geometric mean $T_g$ (for which $T_g^2[1/T] = -[T]$
-exactly) keep the fluxes bounded across strong temperature jumps.
+with $b$ the axis normal to the face and $G$ the face gradient (normal
+derivatives from the compact jump, tangential ones from the face mean of the
+cell-centred `VelocityGradient`). With `stress: full` there is one channel,
+$X = [\phi]$ with an $(n+2)\times(n+2)$ mobility. Svärd's heat flux adds
+$\Phi_{\rm heat} = T_g[a_s/T]$, $T_g = \sqrt{T_1T_2}$, with weight
+$\tfrac{|f|}{h}\kappa$.
 
-**Weights.** $\theta$ is chosen per face so that the mass flux for
-$G = S$ is exactly $-\kappa[\rho]/h$, capped at $\rho T/c^2$ (the value
-that gives this flux for isentropic variations) and zero where the force and
-$[\rho]$ have the same sign. The weights may depend on the state in any
-way, because they are frozen when the bracket is applied: symmetry
-$(A, G) = (G, A)$ and positivity $(A, A) = \sum W\Phi(A)^2 \ge 0$ hold
-for any nonnegative weights.
+**Degeneracy.** At the energy gradient $\phi = (0, 0, 1)$ in every cell, so
+every jump of $\phi$ vanishes; $\overline{a_s}/\overline T = 1$, so
+$\Psi = 0$; and $T_g[T/T] = 0$. This holds for any face means.
 
-**Compact stress.** The face-jump momentum channel has a compact stencil, so
-it damps the odd–even modes of centered transport; the alternative
-`symmetric-gradient` channel uses DecLib++'s cell-centred
-`VelocityGradient`, which is rotation invariant but blind to odd–even modes.
+**Momentum.** At the gradient $(0, e, 0)$ of the total momentum,
+$\phi = (0, e, 0)$ is constant, so every force vanishes and the bracket
+conserves momentum. The momentum update of the thermodynamic channel is the
+face flux $\overline u\,Y_\rho$ of its mass flux.
+
+**Secant mobilities.** On $\nabla S$, $\phi$ is the vector of entropy
+variables, and by the product rule for arithmetic means
+$X(\nabla S) = ([-g/T], [1/T])$ exactly, the jump of the entropy variables of
+$(\rho, \rho e)$. The mobility $L$ is the BFGS update of the face mean $L_0$ of
+the cells' inverse entropy Hessians with the secant condition $Lz = d$,
+$z = -X(\nabla S)$, $d = ([\rho], [\rho e])$; strict concavity of the entropy
+gives $z\cdot d > 0$, so $L$ is symmetric positive definite. The fluxes are
+then exactly $\epsilon[\rho]/h$ and $\epsilon[\rho e]/h$, and the momentum
+flux $\overline u\,\epsilon[\rho]/h + \epsilon\overline\rho[u]/h = \epsilon[\rho u]/h$:
+the scheme diffuses $\rho$ and $\rho u$ by the exact discrete Laplacian (a
+unit test checks this). With `stress: full` the same construction on
+$(\rho, m, E)$ makes the whole tendency $\epsilon\Delta_h U$. The weights may
+depend on the state in any way, because they are frozen when the bracket is
+applied: symmetry and positivity hold for any positive semidefinite
+mobilities.
+
+**Stress.** The compact normal jumps damp every odd–even velocity mode;
+the symmetric part kills rigid rotations exactly, since the face gradient
+is exact for linear fields.
+
+**Invariant domain.** In $(\rho, m, s)$ the invariant set of the Euler
+equations, $\{\rho > 0,\ s \ge \sigma_{\min}\rho\}$, is linear. Without the
+heat flux the bracket's tendency satisfies, with
+$w_{ij} = \epsilon_f|f|/(h|c|) \ge 0$ for the face $f$ between cells $i$ and $j$,
+
+$$
+\dot\rho_i = \sum_j w_{ij}(\rho_j - \rho_i),\qquad
+\dot s_i \ge \sum_j w_{ij}(s_j - s_i).
+$$
+
+The first is the exact secant mass flux. For the second, the kinetic energy
+exchanged by the mass flux cancels face by face: from cell $i$'s side the
+face carries $Y_\rho(K - u_i\cdot\overline u + \tfrac12|u_i|^2)$, and
+$K - u_i\cdot\overline u + \tfrac12|u_i|^2 = 0$ for
+$K = |\overline u|^2 - \tfrac12\overline{|u|^2}$. So $\rho e$ gets the same
+Laplacian as $\rho$, and concavity of $s(\rho, \rho e)$ gives
+$\nabla s(W_i)\cdot(W_j - W_i) \ge s_j - s_i$. The stress (symmetric or full)
+changes only $m$ and adds nonnegative heat to $s$ in every cell. With
+`stress: full`, concavity of $s(U)$ gives the same inequality directly. A
+forward-Euler step with $\Delta t\sum_j w_{ij} \le 1$ therefore stays in the
+set, and so does every SSP Runge–Kutta method in $(\rho, m, s)$. A unit test
+checks both the inequality at the cell of smallest specific entropy and the
+forward-Euler step on rough states. Svärd's heat flux breaks the entropy
+minimum principle, as Fourier conduction does in the continuum. Where the
+secant falls back to $L_0$ (jumps at rounding level), the identities hold to
+rounding.
+
+With the Lie–Poisson transport the set is kept when $\rho$ and $s$ use the
+same face velocity with arithmetic-mean (centered) or upwind face values,
+$\epsilon_f \ge h|\overline u\cdot n|/2$ on every face (the `wavespeed`
+coefficient with $c_{\max} \ge 1/2$), and an advective CFL condition. It is
+not kept with Gibbs–Duhem face means, whose face values are not convex
+combinations shared by $\rho$ and $s$, with WENO face values, or with the
+entropy-viscosity coefficient, which is too small in smooth regions.
 
 **Entropy production.** $dS/dt = (S, S) = \sum_k\sum W_k\Phi_k(\nabla S)^2 \ge 0$
 for the semi-discrete system. With an explicit Runge–Kutta method the
@@ -214,3 +442,166 @@ energy-conserving integrator conserves energy exactly and produces entropy.
 
 Boundary faces carry no diffusive flux, so at slip walls the regularized
 system still conserves energy and mass exactly.
+
+(guermond-popov-target)=
+## Guermond–Popov target and convex limiter
+
+**Conservative fluxes of the Lie–Poisson bracket.** With Gibbs–Duhem face
+means the tendency $J\,\nabla H$ is a difference of face fluxes for the mass
+density, every momentum component and the energy density, whose rate in a
+cell is $\dot E = B\dot\rho + u\cdot\dot m + T\dot s$. On a face with
+orientation $\nu$, normal velocity $u_n = u\cdot\nu$ and
+$\mathcal U_f = |f|\,\overline{u_n}$ the centered normal face velocity,
+
+$$
+F^*_\rho = \rho_f\,\mathcal U_f,\qquad
+F^*_{m} = \rho_f\,\overline u\,\mathcal U_f + \overline p\,|f|\,\nu,\qquad
+F^*_E = \big(\rho_f(\overline B + |\overline u|^2) + s_f\overline T\big)\,\mathcal U_f
+        - \tfrac14\,|f|\,[u_n][p].
+$$
+
+The mass and momentum fluxes are those of the section on Gibbs–Duhem face
+means. For the energy, write $B_i = \overline B \pm \tfrac12[B]$ (and the
+same for $T$ and $u$) in the cell's rate: the means give the first term of
+$F^*_E$, and the jumps combine to
+$\tfrac12\mathcal U_f(\rho_f[B] + s_f[T] + m_f\cdot[u]) = \tfrac12\mathcal U_f[p]$
+by the Gibbs–Duhem identity, which with the pressure work
+$u_{n,i}\,\overline p$ telescopes into $-\overline{u_n p} + \overline{u_n}\,\overline p
+= -\tfrac14[u_n][p]$. This is Tadmor's entropy-conservative two-point flux
+for $(\rho, m, E)$ that belongs to the face values $(\rho_f, s_f)$.
+`LiePoissonBracket::conservative_fluxes()` returns it, and a unit test
+checks the three flux differences against the bracket's tendency cell by
+cell in one and two dimensions.
+
+**Target.** `viscous-regularization` with `stress: full` has the flux
+$\epsilon|f|[U]/h$ on $\nabla S$ through the secant mobility $L z = d$,
+$z$ the jump of the entropy variables and $d = [U]$. With
+`target: guermond-popov` the secant condition becomes
+
+$$
+L z = d + \frac{F_c - F^*}{|f|\,W},\qquad
+F_c = |f|\,\overline{F(U)\cdot\nu},\qquad W = c_{\max}\max(|u| + c),
+$$
+
+and the weight of the face is $c_f|f|W$, so the flux of the bracket on
+$\nabla S$ is $c_f(F_c - F^* - |f|W(U_j - U_i))$ along $\nu$ from cell $i$
+to cell $j$. At $c_f = 1$ the Poisson and the metric part together advance
+$(\rho, m, E)$ by the local Lax–Friedrichs flux
+$\overline{F(U)\cdot\nu} - W(U_j - U_i)$ (checked to round-off in a unit
+test), and $s$ by $(\dot E - B\dot\rho - u\cdot\dot m)/T$. Energy is
+conserved in flux form and momentum and mass too, for every $c_f$. The
+secant update keeps $L$ symmetric positive definite and needs
+$z\cdot(d + (F_c - F^*)/(|f|W)) > 0$, which is the entropy production of
+the Lax–Friedrichs flux relative to the entropy-conservative one: it is
+positive whenever $2W$ bounds the wave speeds of the face's Riemann problem
+(Tadmor's comparison), and where it is not the face falls back to the mean
+mobility $L_0$ (diffusion only). The difference $F_c - F^*$ is second
+order in the jumps, so in smooth flow it is small against $W[U]$.
+
+The factor is $c_f = 1 - \theta_f(1 - c_{H,f})$ with
+$c_H = \min(1, \epsilon_f/(hW_f))$ from the `coefficient` block, so the
+high-order target is the Lie–Poisson flux plus the fraction $c_H$ of the
+low-order dissipation. The coefficients are frozen in `prepare()`, so the
+bracket stays symmetric, positive and degenerate on $\nabla H$.
+
+**Convex limiter.** Let $R_i = R^L_i - \sum_f \iota_{if}\,\theta_f a_f$ be the
+tendency of cell $i$ in $(\rho, m, E)$, with $R^L$ the low-order tendency,
+$a_f = (1 - c_{H,f})Y_f$ the part of the low-order dissipative flux $Y_f$
+the high-order target removes and $\iota_{if} = \pm1$ the incidence. With
+$\tau_i = |{\rm cell}|/\sum_f 2|f|W_f$,
+
+$$
+x_i + \tau_i R_i = \frac{1}{2n}\sum_f\big(x^L_i - 2n\,\tau_i\,\iota_{if}\,\theta_f\,a_f\big),
+\qquad x^L_i = x_i + \tau_i R^L_i,
+$$
+
+in the variables $x = (\rho, m, s)$, where a flux $a$ changes $s$ by
+$(a_E - B_i a_\rho - u_i\cdot a_m)/T_i$. The two constraints
+$\rho \ge 0$ and $q = s - \sigma_{\min,i}\rho \ge 0$, with $\sigma_{\min,i}$
+the smallest specific entropy of the cell and its face neighbours, are
+linear in $x$, so the largest admissible $\theta_f$ of each term has a
+closed form, and $\theta_f$ is the smallest over the two constraints and
+the two cells of the face.
+
+*Invariant domain.* If $2W_f$ bounds the wave speeds of every face's Riemann
+problem, then for every forward-Euler step $\Delta t \le \min_i\tau_i$ in
+$(\rho, m, s)$ the limited scheme keeps $\rho_i > 0$ and
+$s_i \ge \sigma_{\min,i}\rho_i$. First, $x^L_i$ satisfies the constraints:
+in $(\rho, m, E)$ the low-order update is a convex combination of $U_i$ and
+the bar states of Guermond and Popov, each of which has positive density
+and specific entropy at least $\sigma_{\min,i}$; and because $s(U)$ is
+concave, the tangent update $s_i + \nabla s(U_i)\cdot\Delta U$ of the
+entropy variable is at least $s(U_i + \Delta U)$. Second, the limiter
+keeps every term of the mean above in the (convex) set. Third,
+$x_i + \Delta t R_i$ is a convex combination of $x_i$ and
+$x_i + \tau_i R_i$. Strong-stability-preserving Runge–Kutta methods are
+convex combinations of such steps. The factor therefore contains no time
+step, as DecLib's transport limiter. A unit test takes a forward-Euler step
+at $\Delta t = h/(2n\max(|u| + c))$ on rough states with $c_H = 0$: the
+bounds fail by 1 to 30 percent without the limiter and hold to round-off
+with it, in one and two dimensions.
+
+What the statement does not cover: $\max(|u| + c)$ over the two cells is
+not a guaranteed bound of the wave speeds (a strong shock moving into a
+quiet state is faster); the statistic `low_order_violations` counts the
+cells where the low-order update left the set. The boundary terms of open
+faces are added outside the bracket and are not part of $R^L$. And the
+limiter bounds the specific entropy from below only: the tangent update of
+$s$ can overshoot upwards without bound when a cell's temperature changes
+by orders of magnitude in one step, which is why Toro's tests 3 and 4,
+LeBlanc's tube and the stationary contact fail in the first steps with
+explicit stages in $(\rho, m, s)$.
+
+(entropy-variable-dissipation)=
+## Entropy-variable dissipation
+
+The `entropy-dissipation` bracket is the dissipation of a Rusanov flux,
+written as a metric bracket in the entropy variables of the conservative
+system and applied to WENO-reconstructed jumps. A gradient
+$a = (a_\rho, a_m, a_s)$ of the LP variables is, by the chain rule
+$ds = (dE - u\cdot dm - B_\rho\,d\rho)/T$, the gradient
+
+$$
+\tilde a = \big(a_\rho - a_sB_\rho/T,\ a_m - a_su/T,\ a_s/T\big)
+$$
+
+in the conservative variables $(\rho, m, E)$. It is the constant
+$(0, 0, 1)$ at $\nabla H$, the constant $(0, e, 0)$ at the gradient of the
+momentum, and the entropy variables $v$ at $\nabla S$. On each face the
+force is the reconstructed jump $\langle\!\langle\tilde a\rangle\!\rangle_f$
+of each component and the weight is
+
+$$
+W_f = \frac{c}{2}\,|f|\,\lambda_f\,\frac{\partial U}{\partial v}\Big|_{\bar x_f},
+$$
+
+with $\lambda_f$ the larger of $|u| + c_s$ over the two cells, $\partial U/\partial v$
+the symmetric positive definite Jacobian of the conservative variables in
+the entropy variables (Barth), and $c$ the `coefficient`. For the plain jump
+and small jumps, $W_f[v]_f \approx \tfrac c2\lambda_f[U]_f$, the Rusanov
+dissipation.
+
+With `reconstruction: weno3` the jump is the difference of the third-order
+WENO values reconstructed from the two sides, with the nonlinear weights
+frozen at $v$:
+
+$$
+\langle\!\langle q\rangle\!\rangle_f = [q]_f - \tfrac12\big(\omega_L j_- + (1 - \omega_L)[q]_f\big)
+ - \tfrac12\big(\omega_R j_+ + (1 - \omega_R)[q]_f\big),
+$$
+
+where $j_\pm$ are the jumps on the neighbouring faces along the normal and
+$\omega$ the weight of the one-sided stencil. Where $v$ is smooth
+$\omega \approx \tfrac13$ and the jump is the third difference
+$-\tfrac16(j_- - 2[q]_f + j_+)$; at a discontinuity $\omega \to 0$ and the
+full jump is dissipated. This is the mechanism of the TeCNO schemes of
+Fjordholm, Mishra and Tadmor.
+
+Because the reconstructed jump of a constant is zero, the bracket is
+degenerate ($\langle\!\langle\tilde{\nabla H}\rangle\!\rangle = 0$) and
+conserves mass, momentum and energy, with face fluxes in $(\rho, m, E)$; its
+entropy production $\sum_f\langle\!\langle v\rangle\!\rangle_f\cdot W_f\langle\!\langle v\rangle\!\rangle_f$
+is nonnegative for any frozen weights. It is the natural partner of the
+Gibbs–Duhem face means: the skew part is centered and exactly conservative,
+and all upwinding is in a symmetric, degenerate bracket. The weight is
+explicit, so with $c = 1$ explicit steps need a CFL number of about 0.1.

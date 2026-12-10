@@ -1,0 +1,101 @@
+group,mesh.cells.0,status,riemann:rho,riemann:u,riemann:p
+"jwl-blast, type=wavespeed",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=wavespeed",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=wavespeed",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=wavespeed",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=wavespeed",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=entropy-viscosity",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 2475880078570760549798248448.000000",nan,nan,nan
+"jwl-blast, type=entropy-viscosity",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, type=entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-shock-tube, type=wavespeed",20.0,completed,25.069116688673272,20.602591933355992,59.24464964444604
+"jwl-shock-tube, type=wavespeed",50.0,completed,18.816256412141023,13.142113494890365,37.66537038296981
+"jwl-shock-tube, type=wavespeed",100.0,completed,13.323776035722078,8.256830678357618,23.772799605152144
+"jwl-shock-tube, type=wavespeed",200.0,completed,9.568401339541142,5.210470141348305,15.425308815839022
+"jwl-shock-tube, type=wavespeed",400.0,completed,6.700613616090282,3.0523214324778736,9.188052441767182
+"jwl-shock-tube, type=entropy-viscosity",20.0,completed,15.307207266085953,10.8528104558019,33.43478045062653
+"jwl-shock-tube, type=entropy-viscosity",50.0,completed,7.975622656095582,5.9645535704065376,20.701431013795435
+"jwl-shock-tube, type=entropy-viscosity",100.0,completed,6.38331750095347,4.1414097872562845,14.055621821747847
+"jwl-shock-tube, type=entropy-viscosity",200.0,completed,4.564085558041961,2.9109743656396825,9.505503826902125
+"jwl-shock-tube, type=entropy-viscosity",400.0,completed,3.3823258928068993,1.8763095153969638,6.410001396235243
+"mie-gruneisen-shock-tube, type=wavespeed",20.0,completed,121.13816662839695,152.97632675424776,3050964819.0060906
+"mie-gruneisen-shock-tube, type=wavespeed",50.0,completed,80.23007694962818,101.96142444005706,1999407631.1709864
+"mie-gruneisen-shock-tube, type=wavespeed",100.0,completed,56.60069719274179,69.84949687643312,1368008174.795058
+"mie-gruneisen-shock-tube, type=wavespeed",200.0,completed,38.37280968593339,45.1837172980767,890020424.0525672
+"mie-gruneisen-shock-tube, type=wavespeed",400.0,completed,25.539017866458902,28.54631143752681,569670018.5092351
+"mie-gruneisen-shock-tube, type=entropy-viscosity",20.0,completed,69.94138620200273,127.51332936403584,2485390448.3954716
+"mie-gruneisen-shock-tube, type=entropy-viscosity",50.0,completed,44.05387139444128,78.587272370636,1649933018.9223082
+"mie-gruneisen-shock-tube, type=entropy-viscosity",100.0,completed,29.363210222432162,53.519571132952684,1087354634.3527958
+"mie-gruneisen-shock-tube, type=entropy-viscosity",200.0,completed,20.36852811250516,36.278842860016844,755686516.41218
+"mie-gruneisen-shock-tube, type=entropy-viscosity",400.0,completed,14.21215232405326,25.32709625993008,524084218.19247687
+"nasg-water-shock-tube, type=wavespeed",20.0,completed,29.902443491689947,31.83327889609629,67561079.83028449
+"nasg-water-shock-tube, type=wavespeed",50.0,completed,19.94168132684413,19.44808448899835,41702388.46963359
+"nasg-water-shock-tube, type=wavespeed",100.0,completed,15.377404122294777,13.780743844267839,28918233.291254703
+"nasg-water-shock-tube, type=wavespeed",200.0,completed,10.253610339925116,8.533953643402855,17960175.746844623
+"nasg-water-shock-tube, type=wavespeed",400.0,completed,6.735146403488653,5.090549064215342,10731679.587757375
+"nasg-water-shock-tube, type=entropy-viscosity",20.0,completed,11.673625959467401,29.922673203459482,50306753.314438306
+"nasg-water-shock-tube, type=entropy-viscosity",50.0,completed,10.451116787136963,18.560763469570126,41130570.7635268
+"nasg-water-shock-tube, type=entropy-viscosity",100.0,completed,8.88361094098761,14.026371737161767,30533557.376497198
+"nasg-water-shock-tube, type=entropy-viscosity",200.0,completed,6.464192387834612,9.67184995035167,21865272.63860331
+"nasg-water-shock-tube, type=entropy-viscosity",400.0,completed,4.61153255356922,6.9548717955805275,15640036.435680036
+"noh-noble-abel, type=wavespeed",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=wavespeed",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=wavespeed",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=wavespeed",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=wavespeed",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=entropy-viscosity",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=entropy-viscosity",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, type=entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-stiffened, type=wavespeed",20.0,completed,0.06972957009881615,0.09413956923800669,0.33405962001348866
+"noh-stiffened, type=wavespeed",50.0,completed,0.0457253107548204,0.07111581319350699,0.24499126840091162
+"noh-stiffened, type=wavespeed",100.0,completed,0.025383162880325605,0.03880543547340416,0.12596381405655865
+"noh-stiffened, type=wavespeed",200.0,completed,0.0137829769893466,0.02141191450809435,0.07089823354585781
+"noh-stiffened, type=wavespeed",400.0,completed,0.006936793104321706,0.010406365446575142,0.03314690545213435
+"noh-stiffened, type=entropy-viscosity",20.0,completed,0.03050338755264852,0.07414237193823102,0.36188098012914804
+"noh-stiffened, type=entropy-viscosity",50.0,completed,0.022692654767552497,0.05325089061282264,0.19378779390156212
+"noh-stiffened, type=entropy-viscosity",100.0,completed,0.012810570304336365,0.028987231201266825,0.13361668790774422
+"noh-stiffened, type=entropy-viscosity",200.0,completed,0.008563942261720536,0.02108376656736178,0.0926787222761367
+"noh-stiffened, type=entropy-viscosity",400.0,completed,0.004920502989226507,0.012504642409535409,0.05925020868383609
+"vdw-bzt, type=wavespeed",20.0,completed,0.01739763736136051,0.029271711095475387,0.01391750848949542
+"vdw-bzt, type=wavespeed",50.0,completed,0.012775235620394957,0.021220595823697824,0.01029433479488939
+"vdw-bzt, type=wavespeed",100.0,completed,0.010626934941136418,0.0157395163841465,0.007605326003559246
+"vdw-bzt, type=wavespeed",200.0,completed,0.007437141454705861,0.01075816950321771,0.005179150359933969
+"vdw-bzt, type=wavespeed",400.0,completed,0.0050505508664110445,0.0072830175572584826,0.003500418096093578
+"vdw-bzt, type=entropy-viscosity",20.0,completed,0.012201892621262646,0.02361272036613411,0.009164716626280543
+"vdw-bzt, type=entropy-viscosity",50.0,completed,0.010628784968747626,0.016098969102369392,0.008658292928491698
+"vdw-bzt, type=entropy-viscosity",100.0,completed,0.008078163169712443,0.012633822944188198,0.006476198868750114
+"vdw-bzt, type=entropy-viscosity",200.0,completed,0.005704807034548591,0.00947603261026147,0.00468252534359376
+"vdw-bzt, type=entropy-viscosity",400.0,completed,0.004314909832331149,0.007260335116787702,0.0035680486264150846
+"vdw-shock-tube, type=wavespeed",20.0,completed,0.09399760876158818,0.19011157005555462,0.20290869747557533
+"vdw-shock-tube, type=wavespeed",50.0,completed,0.06161767627668944,0.11283390881566246,0.12347577714502098
+"vdw-shock-tube, type=wavespeed",100.0,completed,0.0400930814259818,0.0684626297259303,0.07719852717820694
+"vdw-shock-tube, type=wavespeed",200.0,completed,0.02564479041432194,0.04145222340582072,0.04803834801593965
+"vdw-shock-tube, type=wavespeed",400.0,completed,0.015469704959132864,0.023571782053577066,0.028301254695512666
+"vdw-shock-tube, type=entropy-viscosity",20.0,completed,0.05021668368443223,0.10758105172066636,0.10415372361313381
+"vdw-shock-tube, type=entropy-viscosity",50.0,completed,0.030907682256448542,0.05709134210214565,0.06480890751760385
+"vdw-shock-tube, type=entropy-viscosity",100.0,completed,0.02280117965596922,0.039009509680868824,0.04393749166002915
+"vdw-shock-tube, type=entropy-viscosity",200.0,completed,0.014948985198787151,0.025748067717586108,0.027966748646115536
+"vdw-shock-tube, type=entropy-viscosity",400.0,completed,0.010120389750351233,0.016861959709053756,0.017798582214611485
+"water-expansion, type=wavespeed",20.0,completed,8.54181562955784,14.731480970974603,22551872.4657758
+"water-expansion, type=wavespeed",50.0,completed,5.750172981121044,9.18338260025815,13992484.601904986
+"water-expansion, type=wavespeed",100.0,completed,4.273134944743207,6.501964722655092,9903131.015993759
+"water-expansion, type=wavespeed",200.0,completed,2.9938477651799555,4.465183601829983,6802823.533448462
+"water-expansion, type=wavespeed",400.0,completed,2.0634961638003606,3.04255951931116,4632652.753395012
+"water-expansion, type=entropy-viscosity",20.0,completed,6.6280253407014005,14.380237029894937,14928732.46238736
+"water-expansion, type=entropy-viscosity",50.0,completed,6.146897563617067,7.245068932261313,13631418.072155219
+"water-expansion, type=entropy-viscosity",100.0,completed,4.16646717136513,5.35374833422391,9210776.152828041
+"water-expansion, type=entropy-viscosity",200.0,completed,2.4612433454362486,4.23217707606735,5417960.3628051635
+"water-expansion, type=entropy-viscosity",400.0,completed,1.5412352520362687,2.5959697527761634,3363487.5669147335
+"water-shock-tube, type=wavespeed",20.0,completed,30.95876153884912,33.93254333833866,74183301.73896599
+"water-shock-tube, type=wavespeed",50.0,completed,22.24388753271611,22.15939495804155,49032821.63410171
+"water-shock-tube, type=wavespeed",100.0,completed,15.727984045594777,14.524174043110026,32639818.12199525
+"water-shock-tube, type=wavespeed",200.0,completed,10.904486272789686,9.91207398182241,22158742.211312048
+"water-shock-tube, type=wavespeed",400.0,completed,7.602249807265919,6.181090317157797,13886964.070190927
+"water-shock-tube, type=entropy-viscosity",20.0,completed,11.34159288245701,31.247472675618784,51575029.50063506
+"water-shock-tube, type=entropy-viscosity",50.0,completed,9.769683161351798,16.70858522711422,39240396.52036822
+"water-shock-tube, type=entropy-viscosity",100.0,completed,7.119736524134874,11.485941140579284,25306447.73472753
+"water-shock-tube, type=entropy-viscosity",200.0,completed,5.0906543217721,7.938476001001688,17639629.60241843
+"water-shock-tube, type=entropy-viscosity",400.0,completed,3.6159780272906024,5.286687765647865,11844494.31311634

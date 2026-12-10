@@ -82,7 +82,10 @@ int main(int argc, char** argv)
                 if (!output_dir.empty()) cfg.set("output.directory", output_dir);
                 gemina::Simulation sim(comm, cfg, config_path);
                 if (validate) PetscPrintf(comm, "%s: valid\n", config_path.c_str());
-                else sim.run();
+                else {
+                    sim.set_abort_on_local_error(true);
+                    sim.run();
+                }
             }
         } catch (const gemina::ConfigError& e) {
             PetscPrintf(comm, "configuration error: %s\n", e.what());

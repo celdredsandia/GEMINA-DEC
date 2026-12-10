@@ -367,6 +367,31 @@ sections:
           values: [exact:rho, exact:u, exact:p]
           min_order: {reconstruction=centered: 1.8, reconstruction=weno5: 1.8}
 
+      - name: euler-eos-smooth
+        title: convergence with non-ideal equations of state
+        sweep: euler-eos-smooth.yaml
+        text: |
+          The entropy wave (density wave at uniform velocity and pressure, exact for any equation of state,
+          one period on the periodic unit interval) with the stiffened-gas (water), van der Waals, JWL and
+          Mie–Grüneisen (aluminium, linear Us–up Hugoniot) equations of state of the `eos` block, and the
+          right-moving isentropic simple wave of an ideal gas (t = 0.6, before it steepens at t = 1.33), with
+          centered and WENO5 transport and no metric bracket (cfl 0.4, SSPRK3). Values are L1 errors against
+          the exact solution. Density and pressure converge at second order with every equation of state,
+          as for the ideal gas; WENO5 lowers the density error of the entropy waves about 20 times but not
+          the order, and does not change the simple wave. The velocity of an entropy wave should stay
+          uniform; its error is small (2e-8 on the finest van der Waals grids) and its observed order
+          erratic, so it is left out of the table.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32]}, {mesh.cells: [64]}, {mesh.cells: [128]}, {mesh.cells: [256]}, {mesh.cells: [512]}]
+        solutions:
+          - {type: profiles, fields: [rho, p], figure_by: variant, select: {resolution: [32]}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:p]
+          min_order: 1.8
+
       - name: euler-riemann
         title: 1D Riemann problems
         sweep: euler-riemann.yaml
@@ -395,6 +420,126 @@ sections:
           resolution: mesh.cells.0
           values: [riemann:rho, riemann:u, riemann:p]
           min_order: {sod: 0.45, toro-1: 0.45, toro-2: 0.45}
+
+      - name: euler-riemann-extended
+        title: more 1D problems (ideal gas)
+        sweep: euler-riemann-extended.yaml
+        text: |
+          The ideal-gas problems of `tools/riemann/problems-general.toml` (see
+          [Reference solutions](../../user-guide/reference-solutions.md)) with the generated Riemann configuration
+          (centered transport with Gibbs–Duhem face means, the viscous regularization with the `wavespeed` or
+          `entropy-viscosity` coefficient, cfl 0.3, 20 to 400 cells). Values are L1 errors against the exact
+          cell averages, or against the fine-grid reference for Shu–Osher, Titarev–Toro and Woodward–Colella.
+          Sod's problem in a moving frame (`sod-galilean`) has the errors of Sod's problem within 3% with
+          `wavespeed` (density 1.21e-2 against 1.18e-2 at 400 cells), 22% higher with `entropy-viscosity`.
+          Sod's states with gamma = 1.2, 5/3 and 3 converge like Sod (orders 0.5 to 0.8), and
+          `entropy-viscosity` lowers the density error 2 to 3.4 times. The stationary shocks of Mach 2 and 5
+          converge at first order with `wavespeed`; with `entropy-viscosity` the Mach 2 error stalls at
+          2.3e-2 and the Mach 5 shock leaves its place from 100 cells on. The two-shock collision converges at
+          order 0.7 to 0.9 (`wavespeed`). The contact with density ratio 100 is smeared over tens of cells
+          (density error 3.1 at 400 cells, order 0.45). Shu–Osher's density wave behind the shock is damped at
+          these resolutions (density error about 1, velocity order 0.5 to 0.75), and the Titarev–Toro density
+          does not converge (its post-shock wavelength is about five cells at 400 cells). The vacuum problem
+          runs only with `entropy-viscosity` at 100 cells and more. The contact with density ratio 10^4, both
+          Noh problems, the peak problem, the Mach 20 shock and the Woodward–Colella blast waves fail in the
+          first steps: like Toro's tests 3 and 4, a cell reaches a nonpositive temperature, which the
+          Gibbs–Duhem face means report (see TODO.md). No problem carries an expected order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
+      - name: euler-riemann-eos
+        title: 1D problems with non-ideal equations of state
+        sweep: euler-riemann-eos.yaml
+        text: |
+          The problems of `tools/riemann/problems-general.toml` with other equations of state: water as a
+          stiffened gas (a shock tube, and an expansion whose star pressure is negative) and as a Noble–Abel
+          stiffened gas, planar Noh problems for a stiffened and a Noble–Abel gas, van der Waals shock tubes
+          with classical waves and through the BZT region (a rarefaction shock, against a fine-grid
+          reference), JWL detonation products (a shock tube and the Woodward–Colella blast waves) and
+          aluminium with the Mie–Grüneisen equation of state. Same configuration as the ideal-gas studies
+          (Gibbs–Duhem face means, both viscosity coefficients, cfl 0.3, 20 to 400 cells). Every shock tube
+          runs at every resolution and converges at orders 0.4 to 0.8, as the ideal-gas Sod problem does; the
+          errors are in the problems' units (SI for water and aluminium), so compare them with the jumps in the
+          figures. The stiffened-gas Noh problem converges at first order with `wavespeed`. In the BZT problem
+          the rarefaction shock, the contact and the compression shock appear at the reference positions.
+          `entropy-viscosity` gives 1.2 to 2.1 times smaller density errors and the oscillations at contacts and
+          behind shocks seen on the ideal-gas problems. The Noble–Abel Noh problem and the JWL blast waves
+          (pressure ratio 10^5) fail in the first steps, as their ideal-gas counterparts do.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [20]}, {mesh.cells: [50]}, {mesh.cells: [100]}, {mesh.cells: [200]}, {mesh.cells: [400]}, {mesh.cells: [800]}]
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
+      - name: euler-riemann-conservative
+        title: every 1D problem with the Guermond–Popov target and the convex limiter
+        sweep: euler-riemann-conservative.yaml
+        text: |
+          The problems of `tools/riemann/problems.toml` and `problems-general.toml` (ideal gas and other
+          equations of state) with the fully conservative scheme: Gibbs–Duhem face values on every face, the
+          viscous regularization with `stress: full`, `target: guermond-popov` and `convex_limiter: true`
+          (transmissive ends unless the problem sets others, cfl 0.3, 100 to 400 cells). The high-order
+          factor of the target comes from the `wavespeed` coefficient with the `second-difference` sensor or
+          from the `entropy-viscosity` coefficient. Values are L1 errors against the exact cell averages, or
+          against the fine-grid reference where the problem has no exact solution. The scheme conserves
+          mass, momentum and energy with local fluxes, and the limiter keeps the density positive and the
+          specific entropy above its local minimum. 24 of the 38 problems run. With the sensor the density
+          errors at 400 cells are 6.7e-3 (Sod), 2.7e-2 (Lax), 7.3e-3 (Toro's tests 1 and 2), 5.9e-3 (slow
+          shock) and 2.56 (contact of density ratio 100). `entropy-viscosity` gives lower density errors on
+          most problems (Sod 4.2e-3, Lax 1.1e-2, the contact 1.25) and runs the Mie–Grüneisen shock tube,
+          which fails with the sensor, but its density error on the slow shock does not converge (0.139,
+          5.1e-2, 7.1e-2). The Titarev–Toro density does not converge at these resolutions. Fourteen
+          problems fail in every run (Toro's tests 3, 4 and 5, LeBlanc's tube, the stationary contact, the
+          contact of density ratio 10^4, the three planar Noh problems, the peak problem, the stationary
+          shocks of Mach 5 and 20, the Woodward–Colella and the JWL blast waves): a cell reaches a state
+          with no positive temperature, for the strong classic problems through the explicit entropy update
+          ([One scheme for compressible Euler](../../theory/unified-scheme.md)). No problem carries an
+          expected order.
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
+      - name: euler-riemann-expanding-faces
+        title: every 1D problem with upwinding on expanding faces
+        sweep: euler-riemann-expanding-faces.yaml
+        text: |
+          The problems and the scheme of the previous study with `expanding_faces: {width: 0.1}` in the
+          Lie–Poisson bracket: faces that the velocity expands by more than 0.1 mean sound speeds take
+          bounded WENO5 face values (the specific entropy as a mixing ratio) in place of the Gibbs–Duhem
+          ones and no dissipation from the target, with a linear blend below that
+          ([Discrete brackets](../../theory/discrete-brackets.md#upwinding-on-expanding-faces)). Mass and
+          energy keep their local fluxes; the momentum is conserved up to the defect of the expanding
+          faces, which `defect_bound: 0.5` bounds face by face. The same 24 problems run as without the
+          option. With the sensor the density error at 400 cells is about 2% or more below that of the
+          previous study on 13 problems (22% on the vacuum generation, 13% on Toro's test 2 and on the
+          contact of density ratio 100, 3 to 8% on the Sod-type and van der Waals tubes) and within 1% on
+          the other 10; the velocity and pressure errors of Toro's test 2 fall by 46% and 30% (2.62e-2 to
+          1.41e-2 and 4.15e-3 to 2.90e-3), and those of the gas shock tubes by 4 to 11%. On the vacuum
+          generation the velocity error rises by 40% while density and pressure fall by 22%. With
+          `entropy-viscosity` the slow shock converges (2.2e-2, 1.3e-2, 6.4e-3), which it does not without
+          the option. The fourteen problems that fail in the previous study fail here too
+          ([One scheme for compressible Euler](../../theory/unified-scheme.md)). No problem carries an
+          expected order.
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
 
       - name: euler-riemann-weno5
         title: 1D Riemann problems with WENO5 transport
@@ -459,7 +604,7 @@ sections:
           problems at 20 to 400 cells (centered transport, transmissive ends, cfl 0.3). Coefficients: `wavespeed` with
           `face: mean` or `max`; `entropy-viscosity` with the `energy`, `specific-entropy` or `entropy-function` residual, or
           the larger of `energy` and either entropy residual. Limiters: `none`; `minbee`, `van-leer` and `van-albada` with the
-          total-energy (`energy`) or per-channel (`channel`) indicators; `jameson` on the pressure or per channel;
+          total-energy (`energy`) or `density` indicators; `jameson` on the pressure or density;
           `compression` (`limiter_variable` reads `energy` for `none` and `compression`, which do not use it). Each table
           ranks the combinations by a score, the geometric mean of the error divided by the best error of each problem, over
           the problems where every combination ran (Sod, Toro test 1, modified Sod, Lax); the other columns show where
@@ -467,29 +612,9 @@ sections:
           Sod, Lax, Toro test 2 and the slow shock, first for `wavespeed` (face mean) with every limiter, then for every
           coefficient without a limiter.
 
-          - Limiters lower the `wavespeed` errors by a factor of about 2.5 (score 2.61 without a limiter, 1.02 to 1.5
-            with one). Per-channel indicators beat the energy indicator for every limiter (van Leer 1.08 against 1.32,
-            minbee 1.24 against 1.47).
-          - `wavespeed` with Jameson's per-channel switch has the lowest errors on the scored problems in rho, u and p at
-            400, 100 and 50 cells, but its profiles oscillate behind shocks (Sod at 100 cells: u overshoots by about 15%).
-            `wavespeed` with per-channel van Leer is next (1.08) and its profiles stay close to monotone.
-          - `face: max` changes the errors by about 1% against `face: mean`, and lowers Toro test 5's errors (Jameson
-            per channel: 1.01 against 1.48).
-          - The compression switch has the lowest error on Sod (3.7e-3) but gives expansions no viscosity: ripples in
-            rarefactions, a smeared sonic rarefaction (modified Sod 1.3e-2 against 7.1e-3), and failures on the double
-            rarefaction (Toro test 2).
-          - `entropy-viscosity` with the energy residual scores 1.59; the lists with an entropy residual improve it to
-            1.38 to 1.41, mostly on modified Sod and Lax. Limiters add little to entropy viscosity, and Jameson's switch
-            makes it worse (2.3).
-          - The entropy residuals alone under-damp shocks (scores 2.9 to 3.8; Sod 1.24e-2) but give the best results on
-            the double rarefaction (3.6e-3 with per-channel van Leer).
-          - The slow shock prefers the most dissipative choices (`wavespeed` without a limiter, 0.25 to 0.32); limiters
-            raise its error to 0.4 to 1.8, and many entropy-viscosity combinations fail on it. Toro test 5 is best with
-            `wavespeed` (0.9 to 1.6); entropy viscosity gives errors of 4 to 40 or fails.
-          - Toro tests 3 and 4, the stationary contact and LeBlanc's tube fail with every combination (the first-step
-            overflow of the heat flux, see TODO.md). 21 combinations run every other problem at every resolution: 17 of
-            the 20 `wavespeed` ones (all but the compression switch and face-max Jameson per channel) and 4
-            entropy-viscosity ones.
+          The regularization is the Abgrall–Busto–Dumbser / Svärd bracket with the symmetric stress (one viscosity
+          shared by every channel). Findings recorded for the earlier Guermond–Popov channels (per-channel indicators,
+          separate multipliers) no longer apply; the tables below are the current results.
         levels:
           ci: skip
         solutions:
@@ -651,3 +776,182 @@ sections:
           max:
             drift:mass_rho: {sod-walls: 1.0e-13, quadrant-walls: 1.0e-13, sod-transmissive: 1.0e-13}
             decrease:entropy: {sod-walls: 1.0e-13, quadrant-walls: 1.0e-13, sod-transmissive: 1.0e-13}
+
+      - name: euler-double-mach
+        title: double Mach reflection (segmented and moving boundaries)
+        sweep: euler-double-mach.yaml
+        text: |
+          Woodward and Colella's Mach 10 shock at 60 degrees hitting a wall that starts at x = 1/6, on
+          [0, 4] x [0, 1] to t = 0.2 (240 x 60 cells at level `ci`, 480 x 120 at `full`; cfl 0.15, since at
+          0.3 the 240 x 60 run fails in its second step). The bottom face is
+          two segments, post-shock inflow left of x = 1/6 and a slip wall after it; the top face is a
+          `moving` inflow whose exterior state is the incident shock at each stage time (the
+          `oblique-shock` initial condition, defined at every time). There is no exact solution: compare the
+          positions of the incident shock at the top (x = 3.05) and of the Mach stem on the wall (about
+          x = 2.75 at t = 0.2) with the literature. The centered transport leaves ripples behind the waves.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [480, 120]}]
+        solutions:
+          - {type: maps, fields: [rho, p, s], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, boundary_mass_rate_rho]}
+
+      - name: euler-jets
+        title: astrophysical jets (inflow on part of a face)
+        sweep: euler-jets.yaml
+        text: |
+          Ha et al.'s Mach 80 jet (gamma 5/3, rho 5 and u = 30 into gas of density 0.5 at rest, equal
+          pressures 0.4127, [0, 2] x [-0.5, 0.5], t = 0.07) and a slower Mach 27 jet (u = 10, t = 0.15),
+          entering through the inflow segment |y| < 0.05 of the left face, whose state is its own
+          `uniform` initial condition; the rest of the boundary is transmissive. cfl 0.1 (the time step
+          counts the jet's speed; at cfl 0.3 the Mach 80 jet fails in its first step). The Mach 80 jet
+          completes on 80 x 40 cells but fails on 160 x 80 when a cell's temperature goes negative near
+          t = 0.02 (t = 0.038 at cfl 0.05); the Mach 27 jet completes on 160 x 80. Zhang and Shu's Mach
+          2000 jet (`configs/compressible-euler/mach-2000-jet.yaml`) fails in its first step at every cfl
+          tried (0.05 to 0.3) and is left out (see TODO.md).
+        solutions:
+          - {type: maps, fields: [rho, p, T], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, boundary_mass_rate_rho]}
+
+      - name: euler-noh
+        title: Noh's implosion (moving exact inflow)
+        sweep: euler-noh.yaml
+        text: |
+          Noh's cylindrical implosion (gamma 5/3, t = 0.6) in the quadrant [0, 1]^2: slip walls on the
+          faces through the centre, and on the outer faces a `moving` inflow whose exterior state is the
+          exact solution at each stage time. With the usual p0 = 1e-6 the temperature goes negative in the
+          first step (as in 1D), so the runs use p0 = 1e-2 and the exact solution is that of p0 -> 0
+          (shock at r = t / 3, density 16 behind it). Values are L1 errors against it at cell centres.
+          The shock is in the right place and the outer flow follows the exact inflow. The density error
+          falls slowly (from 32^2 to 128^2: 0.23 to 0.14 with `entropy-viscosity`, 0.38 to 0.22 with
+          `wavespeed`): behind the shock the density stays about 10% below 16 near the walls (wall
+          heating), and `entropy-viscosity` leaves a checkerboard in the shocked gas.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        solutions:
+          - {type: maps, fields: [rho, p], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+
+      - name: euler-noh-3d
+        title: Noh's spherical implosion
+        sweep: euler-noh-3d.yaml
+        text: |
+          Noh's spherical implosion (gamma 5/3, t = 0.6, p0 = 1e-2) in the octant [0, 1]^3, with moving
+          exact inflow on the three outer faces (shock at r = t / 3, density 64 behind it). The maps show
+          the cell layer on the symmetry plane z = 0. At 32^3 the shocked density reaches about 45 of
+          64 and the L1 density error is 0.25 (0.30 at 16^3).
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16, 16]}, {mesh.cells: [32, 32, 32]}, {mesh.cells: [64, 64, 64]}]
+        solutions:
+          - {type: maps, fields: [rho, p], plane: low, select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+
+      - name: euler-free-stream-mapped
+        title: free stream on a polar grid
+        sweep: euler-free-stream-mapped.yaml
+        text: |
+          A uniform flow (rho 1.4, u = 3, p 1) on the half annulus 0.5 < r < 2 (`mesh.geometry: {type:
+          annulus}`), with inflow of the same state on every face, to t = 0.1, with the viscous
+          regularization and with the first-order entropy-variable dissipation. On a rectilinear grid the
+          state stays uniform to round-off; on the curved grid it does not (DecLib++ evaluates the
+          Jacobian at face centres), and the free-stream error is the error of the grid. Values are L1
+          errors against the uniform state, cell volumes as weights. Both brackets converge at second
+          order (density error 3.1e-3 to 1.9e-4 with the viscous regularization, 2.2e-3 to 1.3e-4 with
+          the entropy-variable dissipation, from 16 x 32 to 64 x 128 cells).
+        solutions:
+          - {type: maps, fields: [rho, p], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+          min_order: 1.8
+
+      - name: euler-quirk-duct
+        title: Quirk's odd-even decoupling test (perturbed grid line)
+        sweep: euler-quirk-duct.yaml
+        text: |
+          Quirk's test: a Mach 6 shock runs along a duct of 400 x 20 unit cells (inflow at the left,
+          transmissive at the right, slip walls at the sides) to t = 40. The vertices of the centre grid
+          line y = 10 are moved by +-1e-3 cell widths in alternation (`mesh.geometry: {type:
+          perturbed-line}`), the perturbation that makes some approximate Riemann solvers (Roe's, HLLC)
+          break the planar shock into the odd-even "carbuncle". The entropy-dissipation variant uses the
+          path linearization (`linearization: path`) and reconstructed face means: with the mean
+          linearization or the Gibbs-Duhem face means it fails in the first step. Neither variant
+          decouples: at t = 40 the shock is in the same cell of every row, at x = 246 as its speed 6
+          predicts, and the density varies across the duct by at most 1.6% (viscous regularization) and
+          0.4% (entropy dissipation). The centered transport leaves ripples of about 2% along the duct
+          behind the shock.
+        solutions:
+          - {type: maps, fields: [rho, p], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, boundary_mass_rate_rho]}
+
+      - name: euler-bow-shock
+        title: bow shock in front of a cylinder (polar grid)
+        sweep: euler-bow-shock.yaml
+        text: |
+          Mach 3 flow (rho 1.4, p 1, u = 3) past a cylinder of radius R = 0.5, on the half annulus
+          0.5 < r < 2 facing the flow (40 x 80 cells, t = 4): a slip wall on the cylinder, inflow on the
+          outer circle, transmissive on the outflow rays. Billig's correlation gives the shock stand-off
+          distance 0.386 exp(4.67 / M^2) R = 0.648 R, and the stagnation pressure is Rayleigh's pitot
+          pressure 12.06. With the viscous regularization the shock (half-height of the density jump on
+          the stagnation line) stands 0.68 R off the cylinder and the stagnation pressure is 12.0, but a
+          checkerboard grows in the free stream just ahead of the shock (density down to 1.0, Mach number
+          up to 3.6). The entropy-variable dissipation has no oscillations; its shock is spread over about
+          six cells and stands 0.75 R off, with stagnation pressure 11.3.
+        solutions:
+          - {type: maps, fields: [rho, p, s], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, boundary_mass_rate_rho]}
+
+      - name: euler-polar-noh
+        title: Noh's implosion on a polar grid
+        sweep: euler-polar-noh.yaml
+        text: |
+          Noh's cylindrical implosion (gamma 5/3, p0 = 1e-2, t = 0.6) on the quarter annulus 0.1 < r < 1,
+          with the exact solution as moving inflow on both circles and slip walls on the rays. The grid
+          follows the symmetry of the flow, so the radial plots show how far each run keeps it. Values
+          are L1 errors against the p0 -> 0 solution (shock at r = t / 3, density 16 behind it). The
+          entropy-variable dissipation keeps the flow radial and smooth (density error 0.26 at 32^2, 0.21
+          at 64^2). The viscous regularization (`entropy-viscosity`, Gibbs-Duhem face means) leaves
+          radial odd-even oscillations on both sides of the shock and errors 0.40 and 0.34, larger than on
+          the Cartesian quadrant (0.23 and 0.16, `euler-noh`).
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: radial, fields: [rho, p], select: {resolution: max}}
+          - {type: maps, fields: [rho, p], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p]
+
+      - name: euler-polar-sedov
+        title: Sedov's blast wave on a polar grid
+        sweep: euler-polar-sedov.yaml
+        text: |
+          Sedov's cylindrical blast (gamma 1.4, energy 1 of the whole blast in r < 0.1, p0 = 1e-2, t = 1)
+          on the quarter annulus 0.05 < r < 1.25 (48 x 32 cells) with slip walls everywhere. The hole
+          r < 0.05 takes a quarter of the hot disc, so the domain holds the quarter of a blast of energy
+          3/4, whose shock follows R(t) = 1.004 (0.75 t^2)^(1/4) = 0.935 at t = 1 (for p0 -> 0). With the
+          viscous regularization the blast stays round (the density peak varies by 0.8% along the ring)
+          and the energy changes by 1e-7, but the shock (half-height of the density jump) is at r = 0.86,
+          8% behind, and the peak density is 3.5 against 6 for a strong shock: the hot disc covers two
+          radial cells at the start. The pressure inside scatters by about 30%. p0 = 1e-2 because at 1e-5
+          the Gibbs-Duhem face means find no state in the first step. The entropy-variable dissipation
+          fails between steps 50 and 100 with the path linearization ("no state on the path") and in the first
+          step with the mean linearization.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [48, 32]}, {mesh.cells: [96, 64]}]
+        solutions:
+          - {type: radial, fields: [rho, p], exact: false}
+          - {type: maps, fields: [rho, p], exact: false}
+        analysis: {type: table, values: [min_rho, min_T, max_mach, drift:energy]}

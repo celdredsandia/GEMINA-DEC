@@ -2,50 +2,66 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <span>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/ic/initial_condition.hpp"
 
 namespace gemina {
 
 namespace {
 
 /// A scalar profile read at x + offset.
+/// y = where(x): the point at which a shifted field is read.
+using PointMap = std::function<void(std::span<const Real> x, std::span<Real> y)>;
+
 class ShiftedField final : public ScalarField {
 public:
-    ShiftedField(const ScalarField& f, std::vector<Real> offset) : f_(f), offset_(std::move(offset)) {}
+    ShiftedField(const ScalarField& f, PointMap where) : f_(f), where_(std::move(where)) {}
     [[nodiscard]] Real operator()(std::span<const Real> x) const override
     {
         Real y[3] = {0, 0, 0};
-        for (std::size_t a = 0; a < x.size(); ++a) y[a] = x[a] + (a < offset_.size() ? offset_[a] : 0);
+        where_(x, std::span<Real>(y, x.size()));
         return f_(std::span<const Real>(y, x.size()));
     }
 
 private:
     const ScalarField& f_;
-    std::vector<Real> offset_;
+    PointMap where_;
 };
 
-/// An initial condition read at x + offset: the fields one cell beyond an inflow face.
+/// An initial condition read at where(x): the fields one cell beyond an inflow face.
 class ShiftedIC final : public InitialCondition {
 public:
-    ShiftedIC(const InitialCondition& ic, std::vector<Real> offset) : ic_(ic), offset_(std::move(offset)) {}
+    ShiftedIC(const InitialCondition& ic, PointMap where) : ic_(ic), where_(std::move(where)) {}
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override
     {
         const auto it = cache_.find(name);
         if (it != cache_.end()) return it->second.get();
         const ScalarField* f = ic_.scalar(name);
         if (!f) return nullptr;
-        return (cache_[name] = std::make_unique<ShiftedField>(*f, offset_)).get();
+        return (cache_[name] = std::make_unique<ShiftedField>(*f, where_)).get();
+    }
+    bool scalar_at(const std::string& name, Real t, ScalarFunction& f) const override
+    {
+        ScalarFunction g;
+        if (!ic_.scalar_at(name, t, g)) return false;
+        f = [g, where = where_](std::span<const Real> x) {
+            Real y[3] = {0, 0, 0};
+            where(x, std::span<Real>(y, x.size()));
+            return g(std::span<const Real>(y, x.size()));
+        };
+        return true;
     }
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override
     {
         VectorFunction g;
         if (!ic_.vector_field(name, t, g)) return false;
-        f = [g, off = offset_](std::span<const Real> x, std::span<Scalar> v) {
+        f = [g, where = where_](std::span<const Real> x, std::span<Scalar> v) {
             Real y[3] = {0, 0, 0};
-            for (std::size_t a = 0; a < x.size(); ++a) y[a] = x[a] + (a < off.size() ? off[a] : 0);
+            where(x, std::span<Real>(y, x.size()));
             g(std::span<const Real>(y, x.size()), v);
         };
         return true;
@@ -54,7 +70,7 @@ public:
 
 private:
     const InitialCondition& ic_;
-    std::vector<Real> offset_;
+    PointMap where_;
     mutable std::map<std::string, std::unique_ptr<ScalarField>> cache_;
 };
 
@@ -159,7 +175,13 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
 
     for (auto& b : poisson_) b->bind(vars_);
     H_->bind(vars_);
+    for (auto& b : poisson_) b->bind_energy(*H_);
     for (auto& b : metric_) b->bind(vars_, *H_);
+    {
+        std::vector<const PoissonBracket*> brackets;
+        for (const auto& b : poisson_) brackets.push_back(b.get());
+        for (auto& b : metric_) b->bind_poisson(brackets);
+    }
     if (S_) S_->bind(vars_);
     for (auto& f : forcings_) f->bind(vars_, *H_);
     (void)vars_.state_space();
@@ -199,24 +221,84 @@ void MetriplecticSystem::discretize_state(const InitialCondition& ic, State& x) 
     H_->constrain(x, all_);
 }
 
+bool MetriplecticSystem::discretize_state_at(const InitialCondition& ic, Real t, State& x) const
+{
+    for (std::size_t i = 0; i < vars_.size(); ++i) {
+        if (is_accumulator(i)) {
+            x[i].fill(0);
+            continue;
+        }
+        if (H_->discretize(i, ic, t, x[i])) continue;
+        InitialCondition::ScalarFunction f;
+        if (!ic.scalar_at(vars_[i].name, t, f)) return false;
+        declib::Form g = x[i].space().from_function([&f](std::span<const Real> p, std::span<Scalar> v) { v[0] = f(p); });
+        x[i].fill(0).axpy(1, g);
+    }
+    H_->constrain(x, all_);
+    return true;
+}
+
+void MetriplecticSystem::set_inflow(const Inflow& in, Real t) const
+{
+    const auto& seg = ctx_->boundary_segments().at(in.segment);
+    // Read the state one cell beyond the face (x +- h e_axis, or the next cell's image on a mapped grid).
+    ShiftedIC shifted(*in.source, [ctx = ctx_.get(), a = seg.axis, side = seg.side](std::span<const Real> x,
+                                                                                    std::span<Real> y) {
+        ctx->beyond_face(a, side, x, y);
+    });
+    if (!inflow_scratch_) {
+        inflow_scratch_ = std::make_unique<State>(vars_.make_state());
+        inflow_dH_ = std::make_unique<Gradient>(vars_.make_gradient());
+    }
+    State& g = *inflow_scratch_;
+    if (!in.moving) {
+        discretize_state(shifted, g);
+    } else if (!discretize_state_at(shifted, t, g)) {
+        throw ConfigError(seg.path, "a moving inflow needs a state whose fields are defined at every time (the "
+                                    "initial condition '" + in.name + "' gives only its initial fields)");
+    }
+    H_->gradient(g, *inflow_dH_);
+    for (const auto& b : poisson_) b->set_inflow_state(in.segment, g, *inflow_dH_);
+    // The exterior state enters the time step: a jet faster than anything inside the domain.
+    in.speed = H_->max_wavespeed(g);
+}
+
+void MetriplecticSystem::update_inflow(Real t) const
+{
+    if (!any_moving_ || t == inflow_time_) return;
+    for (const auto& in : inflows_)
+        if (in.moving) set_inflow(in, t);
+    inflow_time_ = t;
+}
+
 void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
 {
     discretize_state(ic, x);
     for (const auto& f : forcings_) f->adjust_initial_state(x);
-    // Inflow faces: the initial condition one cell beyond each face.
-    if (ctx_->has_inflow())
-        for (int a = 0; a < ctx_->dim(); ++a)
-            for (int side = 0; side < 2; ++side) {
-                if (ctx_->boundary(a, side) != BoundaryType::Inflow) continue;
-                std::vector<Real> offset(ctx_->dim(), 0.0);
-                offset[a] = (side == 0 ? -1 : 1) * ctx_->spacing(a);
-                ShiftedIC shifted(ic, offset);
-                State g = vars_.make_state();
-                discretize_state(shifted, g);
-                Gradient dg = vars_.make_gradient();
-                H_->gradient(g, dg);
-                for (const auto& b : poisson_) b->set_inflow_state(a, side, g, dg);
-            }
+    // Inflow segments: their state one cell beyond the face, at the initial time.
+    inflows_.clear();
+    inflow_sources_.clear();
+    any_moving_ = false;
+    for (const auto& seg : ctx_->boundary_segments()) {
+        if (seg.type != BoundaryType::Inflow) continue;
+        Inflow in;
+        in.segment = seg.index;
+        in.moving = seg.moving;
+        if (seg.state.is_null()) {
+            in.source = &ic;
+            in.name = "of the run";
+        } else {
+            in.name = seg.state.get<std::string>("name");
+            inflow_sources_.push_back(InitialConditionRegistry::instance().create(
+                in.name, seg.state.child("name").path(), ctx_, seg.state.child_or_empty("params")));
+            in.source = inflow_sources_.back().get();
+        }
+        any_moving_ = any_moving_ || in.moving;
+        if (in.moving) set_inflow(in, 1.0); // fails now if the state has no fields at later times
+        set_inflow(in, 0.0);
+        inflows_.push_back(in);
+    }
+    inflow_time_ = 0;
     for (const auto& b : poisson_) b->initialized(x);
     for (const auto& f : forcings_) f->initialized(x);
     H0_ = H_->value(x);
@@ -258,6 +340,7 @@ std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string
 
 void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const
 {
+    update_inflow(t);
     xdot.fill(0);
     if (terms.at(0)) {
         H_->gradient(x, *scratch_dH_);
@@ -321,7 +404,15 @@ int MetriplecticSystem::functional_degree() const
     return (h < 0 || s < 0) ? -1 : std::max(h, s);
 }
 
-Real MetriplecticSystem::max_wavespeed(Real, const State& x) const { return H_->max_wavespeed(x); }
+Real MetriplecticSystem::max_wavespeed(Real t, const State& x) const
+{
+    Real c = H_->max_wavespeed(x);
+    if (!inflows_.empty()) {
+        update_inflow(t);
+        for (const auto& in : inflows_) c = std::max(c, in.speed);
+    }
+    return c;
+}
 
 Real MetriplecticSystem::pair(const State& x, const Gradient& g) const
 {
@@ -365,6 +456,7 @@ void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
     for (const auto& b : poisson_) b->statistics(x, row);
     for (const auto& b : metric_) b->statistics(x, row);
     if (ctx_->has_open_boundaries()) {
+        update_inflow(t);
         State beta = vars_.make_state();
         if (boundary_term(x, beta)) {
             H_->gradient(x, *scratch_dH_);

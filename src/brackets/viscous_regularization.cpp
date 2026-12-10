@@ -6,7 +6,9 @@
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/face_mean.hpp"
 #include "gemina/system/functional.hpp"
 
 namespace gemina {
@@ -48,11 +50,61 @@ Real positive_or_zero(const Config& block, const std::string& key, Real fallback
     return v;
 }
 
+/// The secant (BFGS) update of the symmetric positive definite k x k matrix @p L (row major, in
+/// place) such that L z = d, kept symmetric positive definite because z . d > 0; L is left
+/// unchanged where z . d is too small to resolve.
+void secant_update(int k, std::vector<Real>& L, const Real* z, const Real* d)
+{
+    Real zd = 0, zz = 0, dd = 0;
+    for (int i = 0; i < k; ++i) {
+        zd += z[i] * d[i];
+        zz += z[i] * z[i];
+        dd += d[i] * d[i];
+    }
+    if (!(zd > 1e-12 * std::sqrt(zz * dd)) || zd <= 0) return;
+    std::vector<Real> Lz(static_cast<std::size_t>(k), 0);
+    Real zLz = 0;
+    for (int i = 0; i < k; ++i) {
+        for (int j = 0; j < k; ++j) Lz[i] += L[i * k + j] * z[j];
+        zLz += z[i] * Lz[i];
+    }
+    if (!(zLz > 0)) return;
+    for (int i = 0; i < k; ++i)
+        for (int j = 0; j < k; ++j) L[i * k + j] += d[i] * d[j] / zd - Lz[i] * Lz[j] / zLz;
+}
+
+/// Solves A X = B in place for k x k A and k x m B (row major), Gaussian elimination with
+/// partial pivoting. @throws Error if A is singular.
+void solve_dense(int k, int m, std::vector<Real> A, std::vector<Real>& B)
+{
+    for (int c = 0; c < k; ++c) {
+        int p = c;
+        for (int i = c + 1; i < k; ++i)
+            if (std::abs(A[i * k + c]) > std::abs(A[p * k + c])) p = i;
+        if (A[p * k + c] == 0) throw Error("viscous-regularization: singular entropy Hessian");
+        if (p != c) {
+            for (int j = 0; j < k; ++j) std::swap(A[c * k + j], A[p * k + j]);
+            for (int j = 0; j < m; ++j) std::swap(B[c * m + j], B[p * m + j]);
+        }
+        for (int i = 0; i < k; ++i) {
+            if (i == c) continue;
+            const Real f = A[i * k + c] / A[c * k + c];
+            if (f == 0) continue;
+            for (int j = c; j < k; ++j) A[i * k + j] -= f * A[c * k + j];
+            for (int j = 0; j < m; ++j) B[i * m + j] -= f * B[c * m + j];
+        }
+    }
+    for (int i = 0; i < k; ++i)
+        for (int j = 0; j < m; ++j) B[i * m + j] /= A[i * k + i];
+}
+
 } // namespace
 
 struct ViscousRegularization::Ops {
     int n = 1;
-    Real volume = 1, h = 1;
+    bool mapped = false;
+    std::vector<Real> volume, h;       // per cell: |cell| and the smallest width
+    std::vector<Real> hf, volf;        // per face: the means of h and |cell| over its two cells
     PetscInt cells = 0, faces = 0;
     declib::SpacePtr C, M, F;          // densities, momentum gradients (vector 0-forms), fluxes
     declib::OpPtr d;                   // F -> C
@@ -60,15 +112,42 @@ struct ViscousRegularization::Ops {
     std::shared_ptr<const declib::InteriorProduct> ip; // centered interior product (energy flux)
     std::shared_ptr<const declib::VelocityGradient> grad;
     std::unique_ptr<declib::Form> ones_x, avg_den, mask, wface;
+    // target: guermond-popov.
+    declib::OpPtr G;                   // M -> F: w -> |f| (centered normal face velocity of w)
+    std::unique_ptr<declib::Form> vol; // the cell volume as a density (held by G)
+    std::vector<declib::Form> fstar;   // the Lie-Poisson bracket's fluxes of (rho, m, E)
+    std::vector<std::vector<Real>> dF; // per component, per face: central flux - Lie-Poisson flux
+    std::vector<std::vector<Real>> Y1; // per component, per face: the flux of the bracket on dS at factor 1
+    std::vector<Real> base0;           // per face: |f| W_f on the faces inside the domain
+    std::vector<Real> cH;              // per face: the factor of the high-order target
+    std::vector<Real> theta;           // per face: the convex limiter's theta
     std::vector<std::unique_ptr<declib::Form>> axis; // 1 on the faces normal to axis b, 0 elsewhere
     Vec sign_m = nullptr, sign_rho = nullptr;
 
     // Frozen by prepare().
-    std::vector<Real> u, T, k, Lmom;   // per cell (u: n per cell)
+    std::vector<Real> u, T;            // per cell (u: n per cell)
     std::vector<Real> lam, divu, curl2; // per cell: |u| + c, div u, |curl u|^2
-    std::unique_ptr<declib::Form> fac[3]; // limiter factors of the mass, momentum and entropy channels (faces)
+    std::unique_ptr<declib::Form> fac; // limiter factor of the face viscosity
     std::vector<Real> ftmp;            // per face scratch
-    std::unique_ptr<declib::Form> dmu, Tface, Tgeo, Wmass, Went, Wmom, gsu; // faces (Tface: mean T, Tgeo: geometric mean), cells x n^2
+    std::unique_ptr<declib::Form> Tface, Tgeo, Went, gsu; // faces (Tface: mean T, Tgeo: geometric mean, Went: heat), cells x n^2
+
+    // Face geometry: the axis b normal to every face (-1 if none), the sign of its orientation
+    // against +e_b, and its spacing h_b.
+    std::vector<int> faxis;
+    std::vector<Real> forient, fh;
+    // Mapped grids: per face the unit normal nrm and the unit vector tc from the cell behind to the cell
+    // ahead along +xi_b (n per face), fh the distance between their centroids.
+    std::vector<Real> nrm, tc;
+    std::unique_ptr<FaceMean> fm;
+    // form: abd (frozen by prepare()).
+    std::vector<Real> r;               // per cell: dH/drho
+    std::vector<Real> Kt;              // per face: |mean u|^2 - mean(|u|^2) / 2
+    std::vector<Real> Lth;             // per face: the 2 x 2 mass/internal-energy mobility x |f| / h eps (row major)
+    std::vector<Real> Lfull;           // per face: the (n + 2)^2 mobility x |f| / h eps (stress: full)
+    std::vector<Real> Wst;             // per face: |cell| factor eps mean(rho) mean(T) (stress: symmetric)
+    std::vector<std::vector<Real>> psiu; // per component k, per face: sym(G(u))_kb
+    std::vector<std::vector<Real>> ub;   // per component a, per face: mean(u_a)
+    std::vector<Real> Tf;              // per face: mean(T)
 
     // Scratch.
     std::unique_ptr<declib::Form> c1, c2, f1, f2, gm, gm2, t1;
@@ -80,12 +159,7 @@ struct ViscousRegularization::Ops {
     }
 
     /// Face means of the cell values @p cell (point values) into @p face.
-    void mean(const declib::Form& cell, declib::Form& face) const
-    {
-        c2->fill(0).axpy(volume, cell);
-        avg->apply(*c2, face);
-        VecPointwiseDivide(face.global_vec(), face.global_vec(), avg_den->global_vec());
-    }
+    void mean(const declib::Form& cell, declib::Form& face) const { fm->mean(cell, face); }
     /// Face means of the cell values value(c).
     template <class Fn>
     void face_mean_of(Fn value, declib::Form& out) const
@@ -112,18 +186,215 @@ struct ViscousRegularization::Ops {
         }
     }
     /// The transpose of mean().
-    void mean_transpose(const declib::Form& face, declib::Form& cell) const
+    void mean_transpose(const declib::Form& face, declib::Form& cell) const { fm->mean_transpose(face, cell); }
+
+    // Vector versions (point values per owned cell or face).
+    /// Jumps [v] of the cell values @p v (stride @p stride, component @p k) on every face.
+    std::vector<Real> jump(const std::vector<Real>& v, int stride = 1, int k = 0) const
     {
-        VecPointwiseDivide(f2->global_vec(), face.global_vec(), avg_den->global_vec());
-        avg->apply_transpose(*f2, cell);
-        cell.scale(volume);
+        {
+            Write a(*c1);
+            for (PetscInt c = 0; c < cells; ++c) a.a[c] = v[static_cast<std::size_t>(c * stride + k)];
+        }
+        d->apply_transpose(*c1, *f1);
+        return values(*f1);
+    }
+    /// Face means of the cell values @p v (stride @p stride, component @p k).
+    std::vector<Real> fmean(const std::vector<Real>& v, int stride = 1, int k = 0) const
+    {
+        declib::Form out = F->zeros();
+        face_mean_of([&](PetscInt c) { return v[static_cast<std::size_t>(c * stride + k)]; }, out);
+        return values(out);
+    }
+    /// Adds d(y) (the transpose of jump()) to out[c * stride + k].
+    void add_div(const std::vector<Real>& y, std::vector<Real>& out, int stride = 1, int k = 0) const
+    {
+        {
+            Write a(*f1);
+            for (PetscInt f = 0; f < faces; ++f) a.a[f] = y[static_cast<std::size_t>(f)];
+        }
+        d->apply(*f1, *c1);
+        Read z(*c1);
+        for (PetscInt c = 0; c < cells; ++c) out[static_cast<std::size_t>(c * stride + k)] += PetscRealPart(z.a[c]);
+    }
+    /// Adds the transpose of fmean() applied to @p y to out[c * stride + k].
+    void add_mean_transpose(const std::vector<Real>& y, std::vector<Real>& out, int stride = 1, int k = 0) const
+    {
+        declib::Form yf = F->zeros(), z = C->zeros();
+        {
+            Write a(yf);
+            for (PetscInt f = 0; f < faces; ++f) a.a[f] = y[static_cast<std::size_t>(f)];
+        }
+        mean_transpose(yf, z);
+        Read zr(z);
+        for (PetscInt c = 0; c < cells; ++c) out[static_cast<std::size_t>(c * stride + k)] += PetscRealPart(zr.a[c]);
+    }
+    static std::vector<Real> values(const declib::Form& f)
+    {
+        Read a(f);
+        std::vector<Real> out(static_cast<std::size_t>(local_size(f)));
+        for (std::size_t i = 0; i < out.size(); ++i) out[i] = PetscRealPart(a.a[i]);
+        return out;
+    }
+
+    /// The mass/internal-energy forces of form: abd, X_rho = [phi_rho] + mean(u) . [phi_m] + K [phi_E]
+    /// and X_E = [phi_E], for the physical gradient values (gr, gm, gs).
+    void thermo_forces(const std::vector<Real>& gr, const std::vector<Real>& gm, const std::vector<Real>& gs,
+                       std::vector<Real>& X1, std::vector<Real>& X2) const
+    {
+        std::vector<Real> phi(static_cast<std::size_t>(cells));
+        for (PetscInt c = 0; c < cells; ++c) phi[c] = gs[c] / T[c];
+        X2 = jump(phi);
+        for (PetscInt c = 0; c < cells; ++c) phi[c] = gr[c] - r[c] * gs[c] / T[c];
+        X1 = jump(phi);
+        for (PetscInt f = 0; f < faces; ++f) X1[f] += Kt[f] * X2[f];
+        for (int a = 0; a < n; ++a) {
+            for (PetscInt c = 0; c < cells; ++c) phi[c] = gm[c * n + a] - u[c * n + a] * gs[c] / T[c];
+            const auto j = jump(phi);
+            for (PetscInt f = 0; f < faces; ++f) X1[f] += ub[a][f] * j[f];
+        }
+    }
+
+    /// The sign that turns orient [w] / h into the outward derivative d_b w on a face normal to b.
+    static constexpr Real kNormalSign = -1;
+
+    /// The b-th row of the symmetric face gradient of the cell vector field @p w (n per cell) on
+    /// every face normal to b: psi_k = (d_b w_k + d_k w_b) / 2 for k != b, psi_b = d_b w_b, with the
+    /// normal derivatives d_b from the compact jump and the tangential d_k w_b from the face mean
+    /// of the cell-centered VelocityGradient.
+    std::vector<std::vector<Real>> face_sym_gradient(const std::vector<Real>& w) const
+    {
+        if (mapped) return face_sym_gradient_mapped(w);
+        std::vector<std::vector<Real>> psi(static_cast<std::size_t>(n));
+        for (int k = 0; k < n; ++k) {
+            psi[k] = jump(w, n, k);
+            for (PetscInt f = 0; f < faces; ++f) psi[k][f] *= kNormalSign * forient[f] / fh[f];
+        }
+        if (n == 1) return psi;
+        {
+            Write g(*gm2);
+            for (PetscInt i = 0; i < cells * n; ++i) g.a[i] = w[static_cast<std::size_t>(i)];
+        }
+        grad->apply(*gm2, *t1);
+        const std::vector<Real> G = values(*t1); // d_j w_a at a * n + j
+        for (int a = 0; a < n; ++a)
+            for (int k = 0; k < n; ++k) {
+                if (k == a) continue;
+                const auto tm = fmean(G, n * n, a * n + k); // d_k w_a
+                for (PetscInt f = 0; f < faces; ++f)
+                    if (faxis[f] == a) psi[k][f] = 0.5 * (psi[k][f] + tm[f]);
+            }
+        return psi;
+    }
+    /// Adds the transpose of face_sym_gradient() applied to @p y (n face vectors) to @p out.
+    void add_face_sym_gradient_transpose(const std::vector<std::vector<Real>>& y, std::vector<Real>& out) const
+    {
+        if (mapped) return add_face_sym_gradient_transpose_mapped(y, out);
+        std::vector<Real> yk(static_cast<std::size_t>(faces));
+        for (int k = 0; k < n; ++k) {
+            for (PetscInt f = 0; f < faces; ++f) {
+                const Real half = (n > 1 && faxis[f] != k) ? 0.5 : 1.0;
+                yk[f] = half * y[k][f] * kNormalSign * forient[f] / fh[f];
+            }
+            add_div(yk, out, n, k);
+        }
+        if (n == 1) return;
+        std::vector<Real> T(static_cast<std::size_t>(cells * n * n), 0);
+        for (int a = 0; a < n; ++a)
+            for (int k = 0; k < n; ++k) {
+                if (k == a) continue;
+                for (PetscInt f = 0; f < faces; ++f) yk[f] = faxis[f] == a ? 0.5 * y[k][f] : 0;
+                add_mean_transpose(yk, T, n * n, a * n + k);
+            }
+        {
+            Write t(*t1);
+            for (std::size_t i = 0; i < T.size(); ++i) t.a[i] = T[i];
+        }
+        grad->apply_transpose(*t1, *gm2);
+        Read g(*gm2);
+        for (PetscInt i = 0; i < cells * n; ++i) out[static_cast<std::size_t>(i)] += PetscRealPart(g.a[i]);
+    }
+
+    /// Mapped grids: the face gradient G_f = Gbar + (D - Gbar t) t^T, with Gbar the face mean of the
+    /// cell-centered VelocityGradient, t the unit vector between the two centroids and D the compact
+    /// difference of w along it, and psi = sym(G_f) n with n the unit face normal. On a rectilinear
+    /// face (t = n = e_b) this is the row b of face_sym_gradient(): psi =
+    /// (Gbar n + Gbar^T n + (t.n) D + t (n.D) - (t.n) Gbar t - t (n^T Gbar t)) / 2.
+    std::vector<std::vector<Real>> face_sym_gradient_mapped(const std::vector<Real>& w) const
+    {
+        const auto F = static_cast<std::size_t>(faces);
+        std::vector<std::vector<Real>> D(static_cast<std::size_t>(n)), psi(static_cast<std::size_t>(n), std::vector<Real>(F, 0));
+        for (int k = 0; k < n; ++k) {
+            D[k] = jump(w, n, k);
+            for (std::size_t f = 0; f < F; ++f) D[k][f] *= kNormalSign * forient[f] / fh[f];
+        }
+        {
+            Write g(*gm2);
+            for (PetscInt i = 0; i < cells * n; ++i) g.a[i] = w[static_cast<std::size_t>(i)];
+        }
+        grad->apply(*gm2, *t1);
+        const std::vector<Real> Gc = values(*t1); // d_j w_a at a * n + j
+        std::vector<std::vector<Real>> Gb(static_cast<std::size_t>(n * n));
+        for (int e = 0; e < n * n; ++e) Gb[e] = fmean(Gc, n * n, e);
+        for (std::size_t f = 0; f < F; ++f) {
+            const Real* nv = &nrm[f * n];
+            const Real* tv = &tc[f * n];
+            Real tn = 0, nD = 0, nGt = 0, Gt[3] = {0, 0, 0}, Gn[3] = {0, 0, 0}, GTn[3] = {0, 0, 0};
+            for (int a = 0; a < n; ++a) {
+                tn += tv[a] * nv[a];
+                nD += nv[a] * D[a][f];
+                for (int j = 0; j < n; ++j) {
+                    const Real g = Gb[a * n + j][f];
+                    Gt[a] += g * tv[j];
+                    Gn[a] += g * nv[j];
+                    GTn[j] += g * nv[a];
+                }
+            }
+            for (int a = 0; a < n; ++a) nGt += nv[a] * Gt[a];
+            for (int k = 0; k < n; ++k)
+                psi[k][f] = 0.5 * (Gn[k] + GTn[k] + tn * D[k][f] + tv[k] * nD - tn * Gt[k] - tv[k] * nGt);
+        }
+        return psi;
+    }
+    /// The transpose of face_sym_gradient_mapped() applied to @p y, added to @p out.
+    void add_face_sym_gradient_transpose_mapped(const std::vector<std::vector<Real>>& y, std::vector<Real>& out) const
+    {
+        const auto F = static_cast<std::size_t>(faces);
+        std::vector<std::vector<Real>> yD(static_cast<std::size_t>(n), std::vector<Real>(F, 0));
+        std::vector<std::vector<Real>> yG(static_cast<std::size_t>(n * n), std::vector<Real>(F, 0));
+        for (std::size_t f = 0; f < F; ++f) {
+            const Real* nv = &nrm[f * n];
+            const Real* tv = &tc[f * n];
+            Real tn = 0, ty = 0, ny = 0;
+            for (int a = 0; a < n; ++a) {
+                tn += tv[a] * nv[a];
+                ty += tv[a] * y[a][f];
+                ny += nv[a] * y[a][f];
+            }
+            for (int a = 0; a < n; ++a) {
+                // d psi / d D_a: ((t.n) y_a + n_a (t.y)) / 2, then D_a = kNormalSign forient [w_a] / fh.
+                yD[a][f] = 0.5 * (tn * y[a][f] + nv[a] * ty) * kNormalSign * forient[f] / fh[f];
+                for (int j = 0; j < n; ++j)
+                    yG[a * n + j][f] = 0.5 * (y[a][f] * nv[j] + nv[a] * y[j][f] - tn * y[a][f] * tv[j] - ty * nv[a] * tv[j]);
+            }
+        }
+        for (int a = 0; a < n; ++a) add_div(yD[a], out, n, a);
+        std::vector<Real> T(static_cast<std::size_t>(cells * n * n), 0);
+        for (int e = 0; e < n * n; ++e) add_mean_transpose(yG[e], T, n * n, e);
+        {
+            Write t(*t1);
+            for (std::size_t i = 0; i < T.size(); ++i) t.a[i] = T[i];
+        }
+        grad->apply_transpose(*t1, *gm2);
+        Read g(*gm2);
+        for (PetscInt i = 0; i < cells * n; ++i) out[static_cast<std::size_t>(i)] += PetscRealPart(g.a[i]);
     }
 };
 
 ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "coefficient", "mass", "momentum", "entropy", "stress"});
+    block.expect_keys({"type", "coefficient", "stress", "stress_factor", "heat_flux", "target", "convex_limiter"});
     const Config c = block.child_or_empty("coefficient");
     if (!c.is_null())
         c.expect_keys({"type", "c_max", "c_E", "residual", "value", "face", "limiter", "limiter_variable", "switch_scale",
@@ -161,12 +432,35 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
                                              "' (known: energy, specific-entropy, entropy-function)");
         }
     }
-    const auto stress = block.get<std::string>("stress", "velocity-jump");
-    if (stress == "velocity-jump") stress_ = Stress::VelocityJump;
-    else if (stress == "symmetric-gradient") stress_ = Stress::SymmetricGradient;
-    else
-        throw ConfigError(block.child("stress").path(),
-                          "unknown stress '" + stress + "' (known: velocity-jump, symmetric-gradient)");
+    const auto stress = block.get<std::string>("stress", "symmetric");
+    if (stress == "symmetric") stress_ = Stress::Symmetric;
+    else if (stress == "full") stress_ = Stress::Full;
+    else throw ConfigError(block.child("stress").path(), "unknown stress '" + stress + "' (known: symmetric, full)");
+    if (block.has("stress_factor")) {
+        if (stress_ == Stress::Full)
+            throw ConfigError(block.child("stress_factor").path(), "stress: full is the full-gradient stress eps rho grad u");
+        stress_factor_ = positive_or_zero(block, "stress_factor", 1.0);
+    }
+    const Config h = block.child_or_empty("heat_flux");
+    if (!h.is_null()) {
+        h.expect_keys({"type", "coefficient", "prandtl", "value"});
+        const auto type = h.get<std::string>("type", "none");
+        if (type == "none") heat_ = Heat::None;
+        else if (type == "scaled") heat_ = Heat::Scaled;
+        else if (type == "prandtl") heat_ = Heat::Prandtl;
+        else if (type == "constant") heat_ = Heat::Constant;
+        else
+            throw ConfigError(h.child("type").path(),
+                              "unknown heat flux '" + type + "' (known: none, scaled, prandtl, constant)");
+        heat_coefficient_ = positive_or_zero(h, "coefficient", 1.0);
+        prandtl_ = h.get<Real>("prandtl", 0.72);
+        if (!(prandtl_ > 0 && prandtl_ <= 1))
+            throw ConfigError(h.path() + ".prandtl", "must be in (0, 1] (kappa = eps rho c_p (1 - Pr) / Pr)");
+        if (heat_ == Heat::Constant) {
+            if (!h.has("value")) throw ConfigError(h.path(), "the constant heat flux needs 'value'");
+            heat_value_ = positive_or_zero(h, "value", 0.0);
+        }
+    }
     const auto face = c.get<std::string>("face", "mean");
     if (face == "mean") face_max_ = false;
     else if (face == "max") face_max_ = true;
@@ -178,29 +472,44 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     else if (limiter == "van-albada") limiter_ = Limiter::VanAlbada;
     else if (limiter == "jameson") limiter_ = Limiter::Jameson;
     else if (limiter == "compression") limiter_ = Limiter::Compression;
+    else if (limiter == "second-difference") limiter_ = Limiter::SecondDifference;
     else
         throw ConfigError(c.child("limiter").path(),
                           "unknown limiter '" + limiter +
-                              "' (known: none, minbee, van-leer, van-albada, jameson, compression)");
+                              "' (known: none, minbee, van-leer, van-albada, jameson, compression, second-difference)");
     if (limiter_ == Limiter::Jameson) switch_scale_ = positive_or_zero(c, "switch_scale", 4.0);
     if (limiter_ == Limiter::Compression) compression_threshold_ = positive_or_zero(c, "compression_threshold", 0.01);
-    if (limiter_ != Limiter::None && limiter_ != Limiter::Compression) {
+    if (limiter_ == Limiter::SecondDifference && c.has("limiter_variable"))
+        throw ConfigError(c.child("limiter_variable").path(),
+                          "second-difference reads the density, the pressure and the Mach numbers u_k / c");
+    const auto target = block.get<std::string>("target", "diffusion");
+    if (target == "guermond-popov") gp_target_ = true;
+    else if (target != "diffusion")
+        throw ConfigError(block.child("target").path(), "unknown target '" + target + "' (known: diffusion, guermond-popov)");
+    convex_limiter_ = block.get<bool>("convex_limiter", false);
+    if (convex_limiter_ && !gp_target_)
+        throw ConfigError(block.child("convex_limiter").path(), "the convex limiter needs target: guermond-popov");
+    if (gp_target_) {
+        const std::string where = block.child("target").path();
+        if (stress_ != Stress::Full) throw ConfigError(where, "guermond-popov needs stress: full");
+        if (heat_ != Heat::None) throw ConfigError(where, "guermond-popov has no extra heat flux");
+        if (coefficient_ == Coefficient::Constant)
+            throw ConfigError(where, "guermond-popov needs a wave-speed viscosity (coefficient type wavespeed or "
+                                     "entropy-viscosity)");
+        if (c.has("face") && !face_max_)
+            throw ConfigError(c.child("face").path(), "guermond-popov uses the larger wave speed of the two cells (face: max)");
+        face_max_ = true;
+    }
+    if (limiter_ != Limiter::None && limiter_ != Limiter::Compression && limiter_ != Limiter::SecondDifference) {
         const bool jameson = limiter_ == Limiter::Jameson;
         const auto variable = c.get<std::string>("limiter_variable", jameson ? "pressure" : "energy");
         if (variable == "energy") indicator_ = Indicator::Energy;
         else if (variable == "density") indicator_ = Indicator::Density;
         else if (variable == "pressure") indicator_ = Indicator::Pressure;
-        else if (variable == "channel") indicator_ = Indicator::Channel;
         else
             throw ConfigError(c.child("limiter_variable").path(),
-                              "unknown limiter variable '" + variable + "' (known: energy, density, pressure, channel)");
+                              "unknown limiter variable '" + variable + "' (known: energy, density, pressure)");
     }
-    if (stress_ == Stress::SymmetricGradient && (limiter_ != Limiter::None || face_max_))
-        throw ConfigError(c.child(limiter_ != Limiter::None ? "limiter" : "face").path(),
-                          "scales face viscosities and needs stress: velocity-jump");
-    w_mass_ = positive_or_zero(block, "mass", 1.0);
-    w_momentum_ = positive_or_zero(block, "momentum", 1.0);
-    w_entropy_ = positive_or_zero(block, "entropy", 1.0);
 }
 
 ViscousRegularization::~ViscousRegularization() = default;
@@ -221,9 +530,7 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     o.M = vars.dual_space("m");
     if (vars.space("m")->local_size() != o.C->local_size() * static_cast<std::size_t>(n))
         throw ConfigError(path_, "m and the densities do not share their cells (use twisted-on-primal)");
-    o.volume = 1;
-    for (int a = 0; a < n; ++a) o.volume *= ctx_->spacing(a);
-    o.h = ctx_->min_spacing();
+    o.mapped = ctx_->mapped();
     try {
         o.ip = declib::InteriorProduct::create(o.M, o.C, declib::ExtrusionScheme::centered());
         o.F = o.ip->range();
@@ -232,13 +539,26 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         o.ones_x->fill(1);
         o.avg = o.ip->fix_left(*o.ones_x);
         o.grad = declib::VelocityGradient::create(o.M, o.C);
+        if (gp_target_) {
+            o.vol = std::make_unique<declib::Form>(o.C->zeros());
+            o.vol->fill(0).axpy(1, ctx_->cell_volumes());
+            o.G = o.ip->fix_right(*o.vol);
+        }
+        o.fm = std::make_unique<FaceMean>(*ctx_, o.M, o.C, o.ip->range(), declib::ExtrusionScheme::centered());
     } catch (const declib::Error& e) {
         throw ConfigError(path_, e.what());
     }
     o.cells = static_cast<PetscInt>(o.C->local_size());
     {
+        Read v(ctx_->cell_volumes());
+        o.volume.assign(static_cast<std::size_t>(o.cells), 0);
+        for (PetscInt c = 0; c < o.cells; ++c) o.volume[c] = PetscRealPart(v.a[c]);
+    }
+    o.h = ctx_->cell_widths();
+    if (o.h.size() != static_cast<std::size_t>(o.cells)) throw Error("viscous-regularization: cell widths do not match the cells");
+    {
         declib::Form vol = o.C->zeros();
-        vol.fill(o.volume);
+        vol.fill(0).axpy(1, ctx_->cell_volumes());
         o.avg_den = std::make_unique<declib::Form>(o.F->zeros());
         o.avg->apply(vol, *o.avg_den);
     }
@@ -254,8 +574,11 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         declib::boundary_projection(o.F, regions)->apply(ones, *o.mask);
     }
     // |f| / h_f on every face.
+    o.faxis.assign(static_cast<std::size_t>(o.faces), -1);
+    o.forient.assign(static_cast<std::size_t>(o.faces), 0);
+    o.fh.assign(static_cast<std::size_t>(o.faces), 1);
     o.wface = std::make_unique<declib::Form>(o.F->zeros());
-    for (int b = 0; b < n; ++b) {
+    for (int b = 0; b < n && !o.mapped; ++b) {
         auto e = o.F->from_function(
             [b](std::span<const Real>, std::span<Scalar> v) {
                 for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b) ? 1 : 0;
@@ -263,8 +586,16 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
             declib::FieldKind::NMinusOneForm);
         Read er(e);
         Write w(*o.wface);
-        for (PetscInt f = 0; f < o.faces; ++f) w.a[f] += std::abs(PetscRealPart(er.a[f])) / ctx_->spacing(b);
-        if (limiter_ != Limiter::None) {
+        for (PetscInt f = 0; f < o.faces; ++f) {
+            const Real e = PetscRealPart(er.a[f]);
+            w.a[f] += std::abs(e) / ctx_->spacing(b);
+            if (e != 0) {
+                o.faxis[f] = b;
+                o.forient[f] = e > 0 ? 1 : -1;
+                o.fh[f] = ctx_->spacing(b);
+            }
+        }
+        if (limiter_ != Limiter::None || convex_limiter_) {
             o.axis.push_back(std::make_unique<declib::Form>(o.F->zeros()));
             Write ax(*o.axis.back());
             for (PetscInt f = 0; f < o.faces; ++f) ax.a[f] = std::abs(PetscRealPart(er.a[f])) > 0 ? 1 : 0;
@@ -272,11 +603,88 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     }
     o.sign_m = declib::TopologicalPairing::signs(*vars.space("m"));
     o.sign_rho = declib::TopologicalPairing::signs(*o.C);
-    for (auto* f : {&o.dmu, &o.Tface, &o.Tgeo, &o.Wmass, &o.Went, &o.Wmom, &o.f1, &o.f2}) *f = std::make_unique<declib::Form>(o.F->zeros());
+    for (auto* f : {&o.Tface, &o.Tgeo, &o.Went, &o.f1, &o.f2}) *f = std::make_unique<declib::Form>(o.F->zeros());
     for (auto* f : {&o.c1, &o.c2}) *f = std::make_unique<declib::Form>(o.C->zeros());
     for (auto* f : {&o.gm, &o.gm2}) *f = std::make_unique<declib::Form>(o.M->zeros());
     o.gsu = std::make_unique<declib::Form>(o.grad->range()->zeros());
     o.t1 = std::make_unique<declib::Form>(o.grad->range()->zeros());
+    o.hf = o.fmean(o.h);
+    o.volf = o.fmean(o.volume);
+    if (o.mapped) bind_mapped_faces();
+}
+
+void ViscousRegularization::bind_mapped_faces()
+{
+    // Mapped grids: the reference axis and orientation of every face from the reference manifold (fluxes
+    // of e_b there are nonzero exactly on the faces normal to xi_b), the physical area vector from the
+    // fluxes of e_k, and the vector between the centroids of the two cells.
+    auto& o = *ops_;
+    const int n = o.n;
+    const auto F = static_cast<std::size_t>(o.faces);
+    const auto Fref = ctx_->reference_manifold().space(o.F->type());
+    auto flux_of = [n](int b) {
+        return [b, n](std::span<const Real>, std::span<Scalar> v) {
+            for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b && b < n) ? 1 : 0;
+        };
+    };
+    std::vector<Real> area(F * static_cast<std::size_t>(n), 0);
+    for (int b = 0; b < n; ++b) {
+        auto er = Fref->from_function(flux_of(b), declib::FieldKind::NMinusOneForm);
+        auto ep = o.F->from_function(flux_of(b), declib::FieldKind::NMinusOneForm);
+        Read r(er), p(ep);
+        for (std::size_t f = 0; f < F; ++f) {
+            const Real e = PetscRealPart(r.a[f]);
+            if (e != 0) {
+                o.faxis[f] = b;
+                o.forient[f] = e > 0 ? 1 : -1;
+            }
+            area[f * n + b] = PetscRealPart(p.a[f]);
+        }
+        if (limiter_ != Limiter::None || convex_limiter_) {
+            o.axis.push_back(std::make_unique<declib::Form>(o.F->zeros()));
+            Write ax(*o.axis.back());
+            for (std::size_t f = 0; f < F; ++f) ax.a[f] = std::abs(PetscRealPart(r.a[f])) > 0 ? 1 : 0;
+        }
+    }
+    // The vector from the cell behind to the cell ahead along +xi_b: kNormalSign forient [x] (the jump
+    // of the centroids). Periodic perturbed-line axes wrap by their length.
+    const auto& xc = ctx_->cell_centroids();
+    std::vector<std::vector<Real>> dx(static_cast<std::size_t>(n));
+    for (int k = 0; k < n; ++k) dx[k] = o.jump(xc, n, k);
+    const bool wrap = ctx_->geometry().type == MeshGeometry::Type::PerturbedLine;
+    o.nrm.assign(F * static_cast<std::size_t>(n), 0);
+    o.tc.assign(F * static_cast<std::size_t>(n), 0);
+    const std::vector<Real> mask = Ops::values(*o.mask);
+    Write w(*o.wface);
+    for (std::size_t f = 0; f < F; ++f) {
+        Real a2 = 0, l2 = 0, d[3] = {0, 0, 0};
+        for (int k = 0; k < n; ++k) {
+            a2 += area[f * n + k] * area[f * n + k];
+            d[k] = Ops::kNormalSign * o.forient[f] * dx[k][f];
+            if (wrap && ctx_->periodic()[k]) d[k] -= ctx_->lengths()[k] * std::round(d[k] / ctx_->lengths()[k]);
+            l2 += d[k] * d[k];
+        }
+        const Real A = std::sqrt(a2);
+        // On boundary faces the jump is the inside cell alone: no distance, and no flux crosses them.
+        const Real ell = mask[f] != 0 && l2 > 0 ? std::sqrt(l2) : o.hf[f];
+        o.fh[f] = ell;
+        w.a[f] = A / ell;
+        for (int k = 0; k < n; ++k) {
+            // The area vector carries the face's own orientation: forient turns it to +xi_b.
+            o.nrm[f * n + k] = A > 0 ? o.forient[f] * area[f * n + k] / A : 0;
+            o.tc[f * n + k] = mask[f] != 0 && l2 > 0 ? d[k] / ell : o.nrm[f * n + k];
+        }
+    }
+}
+
+void ViscousRegularization::bind_poisson(const std::vector<const PoissonBracket*>& brackets)
+{
+    if (!gp_target_) return;
+    for (const auto* b : brackets)
+        if (const auto* lp = dynamic_cast<const LiePoissonBracket*>(b)) lp_ = lp;
+    if (!lp_ || !lp_->has_conservative_fluxes())
+        throw ConfigError(path_ + ".target", "guermond-popov is defined relative to the fluxes of the lie-poisson bracket "
+                                             "with face_means: gibbs-duhem (and momentum_advection: adjoint-fiber)");
 }
 
 void ViscousRegularization::prepare(const State& x, const Gradient& dH, const State& poisson) const
@@ -288,31 +696,20 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
     fluid_->thermodynamics(x, th);
     o.u.assign(static_cast<std::size_t>(N * n), 0);
     o.T.assign(static_cast<std::size_t>(N), 0);
-    o.k.assign(static_cast<std::size_t>(N), 0);
-    o.Lmom.assign(static_cast<std::size_t>(N), 0);
+    o.r.assign(static_cast<std::size_t>(N), 0);
     nu_.assign(static_cast<std::size_t>(N), 0);
 
-    // u, T and mu = phi(dH) from the frozen gradient.
+    // u = dH/dm, T = dH/ds and r = dH/drho from the frozen gradient.
     {
         Read gm(dH[im_]), gr(dH[irho_]), gs(dH[is_]), sm(o.sign_m), sr(o.sign_rho);
-        Write mu(*o.c1);
         for (PetscInt c = 0; c < N; ++c) {
-            Real u2 = 0;
-            for (int a = 0; a < n; ++a) {
-                const Real ua = PetscRealPart(sm.a[c * n + a] * gm.a[c * n + a]);
-                o.u[c * n + a] = ua;
-                u2 += ua * ua;
-            }
+            for (int a = 0; a < n; ++a) o.u[c * n + a] = PetscRealPart(sm.a[c * n + a] * gm.a[c * n + a]);
             const Real T = PetscRealPart(sr.a[c] * gs.a[c]);
             if (!(T > 0)) throw Error("viscous-regularization: nonpositive temperature " + std::to_string(T));
             o.T[c] = T;
-            o.k[c] = 0.5 * u2 / T;
-            Real ug = 0;
-            for (int a = 0; a < n; ++a) ug += o.u[c * n + a] * o.u[c * n + a];
-            mu.a[c] = PetscRealPart(sr.a[c] * gr.a[c]) + ug - o.k[c] * T;
+            o.r[c] = PetscRealPart(sr.a[c] * gr.a[c]);
         }
     }
-    o.d->apply_transpose(*o.c1, *o.dmu);
     {
         Write t(*o.c2);
         for (PetscInt c = 0; c < N; ++c) t.a[c] = o.T[c];
@@ -358,63 +755,193 @@ void ViscousRegularization::prepare(const State& x, const Gradient& dH, const St
         Real u2 = 0;
         for (int a = 0; a < n; ++a) u2 += o.u[c * n + a] * o.u[c * n + a];
         o.lam[c] = std::sqrt(u2) + std::sqrt(std::max<Real>(0, th.sound_speed2[c]));
-        nu_[c] = coefficient_ == Coefficient::Constant ? value_ : c_max_ * o.h * o.lam[c];
+        nu_[c] = coefficient_ == Coefficient::Constant ? value_ : c_max_ * o.h[c] * o.lam[c];
     }
     if (coefficient_ == Coefficient::EntropyViscosity) residual_viscosity(x, poisson, dH, th);
     max_nu_ = 0;
     for (PetscInt c = 0; c < N; ++c) max_nu_ = std::max(max_nu_, nu_[c]);
     MPI_Allreduce(MPI_IN_PLACE, &max_nu_, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
 
-    // Channel weights.
-    for (PetscInt c = 0; c < N; ++c) o.Lmom[c] = w_momentum_ * o.volume * nu_[c] * th.density[c] * o.T[c];
-    auto face_mean = [&](auto value, declib::Form& out) { o.face_mean_of(value, out); };
-    declib::Form nuf = o.F->zeros(), rhof = o.F->zeros(), c2f = o.F->zeros(), Cf = o.F->zeros();
-    // The face viscosity: the mean of nu over the two cells, or the larger value (Rusanov).
+    // The face viscosity eps: the mean of nu over the two cells, or the larger value (Rusanov),
+    // scaled by the limiter factor; one value per face shared by every channel.
+    declib::Form nuf = o.F->zeros();
     if (face_max_) o.face_max_of([&](PetscInt c) { return nu_[c]; }, nuf);
-    else face_mean([&](PetscInt c) { return nu_[c]; }, nuf);
-    // Per-channel face viscosities, scaled by the limiter factors.
-    declib::Form nuf_mass = nuf.copy(), nuf_mom = nuf.copy(), nuf_ent = nuf.copy();
+    else o.face_mean_of([&](PetscInt c) { return nu_[c]; }, nuf);
     if (limiter_ != Limiter::None) {
         limit(th);
-        VecPointwiseMult(nuf_mass.global_vec(), nuf.global_vec(), o.fac[0]->global_vec());
-        VecPointwiseMult(nuf_mom.global_vec(), nuf.global_vec(), o.fac[1]->global_vec());
-        VecPointwiseMult(nuf_ent.global_vec(), nuf.global_vec(), o.fac[2]->global_vec());
+        VecPointwiseMult(nuf.global_vec(), nuf.global_vec(), o.fac->global_vec());
     }
-    face_mean([&](PetscInt c) { return th.density[c]; }, rhof);
-    face_mean([&](PetscInt c) { return th.sound_speed2[c]; }, c2f);
-    face_mean([&](PetscInt c) { return th.heat_capacity[c]; }, Cf);
-    // The mass channel's force for G = dS, X = [-|u|^2/(2T)] - [mu] / mean(T), and the density jump.
-    // The weight makes the mass flux W X equal to -kappa [rho] (Guermond-Popov), capped by the
-    // weight rho T / c^2 that gives that flux for isentropic variations; it is zero where X and
-    // [rho] have the same sign.
-    declib::Form X = o.F->zeros(), jrho = o.F->zeros();
+    if (gp_target_) prepare_target(x, dH, poisson, th, nuf);
+    else prepare_channels(th, nuf);
+}
+
+void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, const State& poisson,
+                                           const CellThermodynamics& th, const declib::Form& nuf) const
+{
+    // target: guermond-popov. At factor 1 the flux of the bracket on dS is F_c - F* - W [U], with F_c the mean of
+    // the two cells' Euler fluxes, F* the Lie-Poisson bracket's flux and W = c_max max(|u| + c) over the two
+    // cells, so that the Poisson and the metric part together are the local Lax-Friedrichs scheme. The factor of
+    // a face is c = 1 - theta (1 - c_H), with c_H the ratio of the coefficient block's face viscosity to h W.
+    auto& o = *ops_;
+    const int n = o.n, k = n + 2;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    declib::Form Wform = o.F->zeros();
+    o.face_max_of([&](PetscInt c) { return c_max_ * o.lam[c]; }, Wform);
+    const std::vector<Real> W = Ops::values(Wform), nuh = Ops::values(nuf), mask = Ops::values(*o.mask);
+    o.cH.assign(F, 1);
+    declib::Form nuf0 = o.F->zeros();
     {
+        Write w(nuf0);
+        for (std::size_t f = 0; f < F; ++f) {
+            w.a[f] = o.fh[f] * W[f]; // wface nuf0 = |f| W
+            if (W[f] > 0) o.cH[f] = std::clamp<Real>(nuh[f] / (o.hf[f] * W[f]), 0, 1);
+        }
+    }
+    // The central fluxes G(q u) of the cell densities q = rho, m_a, E + p, and the pressure flux mean(p) |f| nu_a.
+    lp_->conservative_fluxes(x, dH, o.fstar);
+    if (local_size(o.fstar[0]) != o.faces) throw Error("viscous-regularization: the flux spaces do not match");
+    // Expanding faces of the Lie-Poisson bracket carry their upwinding in the transport: the target leaves
+    // them without dissipation (c_H chi), which only the convex limiter restores.
+    if (const auto* chi = lp_->compression_indicator())
+        for (std::size_t f = 0; f < F; ++f) o.cH[f] *= (*chi)[f];
+    o.dF.assign(static_cast<std::size_t>(k), std::vector<Real>(F, 0));
+    Read sm(o.sign_m);
+    auto central = [&](auto q, int pressure_axis, std::vector<Real>& out) {
         {
-            Write a(*o.c2);
-            for (PetscInt c = 0; c < N; ++c) a.a[c] = -o.k[c];
+            Write g(*o.gm2);
+            for (PetscInt c = 0; c < N; ++c)
+                for (int a = 0; a < n; ++a)
+                    g.a[c * n + a] = sm.a[c * n + a] * (q(c) * o.u[c * n + a] + (a == pressure_axis ? th.pressure[c] : 0));
         }
-        o.d->apply_transpose(*o.c2, X);
-        Write x(X);
-        Read tf(*o.Tface), dmu(*o.dmu);
-        for (PetscInt f = 0; f < o.faces; ++f) x.a[f] -= dmu.a[f] / tf.a[f];
+        o.G->apply(*o.gm2, *o.f1);
+        out = Ops::values(*o.f1);
+    };
+    central([&](PetscInt c) { return th.density[c]; }, -1, o.dF[0]);
+    for (int a = 0; a < n; ++a) central([&](PetscInt c) { return th.density[c] * o.u[c * n + a]; }, a, o.dF[1 + a]);
+    central([&](PetscInt c) { return th.energy[c] + th.pressure[c]; }, -1, o.dF[k - 1]);
+    for (int i = 0; i < k; ++i) {
+        Read fs(o.fstar[static_cast<std::size_t>(i)]);
+        for (std::size_t f = 0; f < F; ++f) o.dF[i][f] = mask[f] * (o.dF[i][f] - PetscRealPart(fs.a[f]));
     }
-    {
-        Write a(*o.c2);
-        for (PetscInt c = 0; c < N; ++c) a.a[c] = th.density[c];
-    }
-    o.d->apply_transpose(*o.c2, jrho);
-    {
-        Read m(*o.mask), w(*o.wface), nm(nuf_mass), nv(nuf_mom), ne(nuf_ent), rf(rhof), cf(c2f), hc(Cf), Tf(*o.Tface),
-            x(X), jr(jrho);
-        Write wm(*o.Wmass), we(*o.Went), wv(*o.Wmom);
-        for (PetscInt f = 0; f < o.faces; ++f) {
-            const PetscScalar base = m.a[f] * w.a[f];
-            wv.a[f] = w_momentum_ * base * nv.a[f] * rf.a[f] * Tf.a[f];
-            const Real cap = PetscRealPart(rf.a[f] * Tf.a[f] / cf.a[f]);
-            const Real xf = PetscRealPart(x.a[f]), ratio = -PetscRealPart(jr.a[f]) * xf / (xf * xf + 1e-300);
-            wm.a[f] = w_mass_ * base * nm.a[f] * std::clamp<Real>(ratio, 0, cap);
-            we.a[f] = w_entropy_ * base * ne.a[f] * hc.a[f];
+    prepare_channels(th, nuf0);
+
+    o.theta.assign(F, 1);
+    low_order_violations_ = 0;
+    if (convex_limiter_) convex_limit(x, poisson, th);
+    const auto kk = static_cast<std::size_t>(k * k);
+    Real loc[2] = {0, 0}, tmin = 1;
+    for (std::size_t f = 0; f < F; ++f) {
+        const Real c = 1 - o.theta[f] * (1 - o.cH[f]);
+        for (std::size_t e = 0; e < kk; ++e) o.Lfull[kk * f + e] *= c;
+        if (mask[f] != 0) {
+            loc[0] += o.theta[f];
+            loc[1] += 1;
+            tmin = std::min(tmin, o.theta[f]);
         }
+    }
+    MPI_Allreduce(MPI_IN_PLACE, loc, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
+    MPI_Allreduce(MPI_IN_PLACE, &tmin, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
+    MPI_Allreduce(MPI_IN_PLACE, &low_order_violations_, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
+    mean_theta_ = loc[1] > 0 ? loc[0] / loc[1] : 1;
+    min_theta_ = tmin;
+}
+
+void ViscousRegularization::convex_limit(const State& x, const State& poisson, const CellThermodynamics& th) const
+{
+    // The limited tendency of a cell is R = R_L - sum_f inc_f theta_f a_f, with R_L the tendency at factor 1
+    // (Poisson part included), a_f = (1 - c_H) Y1_f the part of the face flux the high-order target removes and
+    // inc_f = +-1 the incidence of the cell with the face. With tau the largest forward-Euler step of the
+    // low-order scheme in the cell, tau sum_f 2 |f| W_f = |cell|, the update x + tau R is the mean over the
+    // cell's 2 n faces of x_L - 2 n tau inc_f theta_f a_f, x_L = x + tau R_L. theta_f is the largest value in
+    // [0, 1] for which every such term, for both cells of the face, keeps the two linear constraints
+    // rho >= 0 and s - sigma_min rho >= 0 (sigma_min the smallest specific entropy of the cell and its face
+    // neighbours). The entropy increment of a flux a is (a_E - r a_rho - u . a_m) / T with the cell's r, u, T.
+    // For any step dt <= tau, x + dt R is a convex combination of x and x + tau R, so the factor needs no dt.
+    // The entropy constraint is given a slack of 1e-13 of the heat capacity, so that round-off does not limit
+    // faces between cells of equal specific entropy.
+    auto& o = *ops_;
+    const int n = o.n, k = n + 2;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    const auto nc = static_cast<std::size_t>(N);
+    const std::vector<Real> mask = Ops::values(*o.mask);
+    std::vector<Real> pr(nc, 0), pm(nc * static_cast<std::size_t>(n), 0), pe(nc, 0), lamsum(nc, 0);
+    o.add_div(o.Y1[0], pr);
+    for (int a = 0; a < n; ++a) o.add_div(o.Y1[1 + a], pm, n, a);
+    o.add_div(o.Y1[k - 1], pe);
+    o.add_mean_transpose(o.base0, lamsum); // sum_f |f| W_f / 2
+
+    Read xr(x[irho_]), xs(x[is_]), jr(poisson[irho_]), js(poisson[is_]);
+    std::vector<Real> sig(nc), smin(nc), tau(nc), rL(nc), qL(nc);
+    for (PetscInt c = 0; c < N; ++c) smin[c] = sig[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
+    {
+        // Along every axis: the face means m of sigma on the cell's interior faces give the neighbours'
+        // values 2 m - sigma. With two faces, S = (m_- + m_+) / 2 and d(m) = +-(m_+ - m_-).
+        const auto sm = o.fmean(sig);
+        std::vector<Real> y(F), w(F);
+        for (const auto& axis : o.axis) {
+            const auto ax = Ops::values(*axis);
+            for (std::size_t f = 0; f < F; ++f) {
+                w[f] = mask[f] * ax[f];
+                y[f] = w[f] * sm[f];
+            }
+            std::vector<Real> S(nc, 0), cnt(nc, 0), dd(nc, 0);
+            o.add_mean_transpose(y, S);
+            o.add_mean_transpose(w, cnt);
+            o.add_div(y, dd);
+            for (PetscInt c = 0; c < N; ++c) {
+                Real m;
+                if (cnt[c] > 0.75) m = S[c] - 0.5 * std::abs(dd[c]);
+                else if (cnt[c] > 0.25) m = 2 * S[c];
+                else continue;
+                smin[c] = std::min(smin[c], 2 * m - sig[c]);
+            }
+        }
+    }
+    for (PetscInt c = 0; c < N; ++c) {
+        tau[c] = lamsum[c] > 0 ? o.volume[c] / (4 * lamsum[c]) : 0;
+        Real up = 0;
+        for (int a = 0; a < n; ++a) up += o.u[c * n + a] * pm[c * n + a];
+        const Real ds = (pe[c] - o.r[c] * pr[c] - up) / o.T[c];
+        const Real r1 = PetscRealPart(xr.a[c]) + tau[c] * (PetscRealPart(jr.a[c]) + pr[c]);
+        const Real s1 = PetscRealPart(xs.a[c]) + tau[c] * (PetscRealPart(js.a[c]) + ds);
+        rL[c] = r1;
+        qL[c] = s1 - smin[c] * r1;
+        // Round-off of s - sigma_min rho is measured against the heat capacity, an entropy density that does
+        // not vanish where s does.
+        const Real tol = 1e-13 * th.heat_capacity[c] * o.volume[c];
+        if (!(r1 > 0) || qL[c] < -1e-12 * (std::abs(s1) + std::abs(smin[c] * r1)) - 10 * tol) low_order_violations_ += 1;
+        qL[c] = std::max<Real>(0, qL[c]) + tol;
+    }
+    // Cell values on the two sides of every face: mean + 1/2 jump (incidence +1) and mean - 1/2 jump (-1).
+    struct Sides {
+        std::vector<Real> mean, jump;
+        Real at(std::size_t f, Real sg) const { return mean[f] + 0.5 * sg * jump[f]; }
+    };
+    auto sides = [&](const std::vector<Real>& v, int stride = 1, int comp = 0) {
+        return Sides{o.fmean(v, stride, comp), o.jump(v, stride, comp)};
+    };
+    const Sides tS = sides(tau), rS = sides(rL), qS = sides(qL), mS = sides(smin), gS = sides(o.r), TS = sides(o.T);
+    std::vector<Sides> uS;
+    for (int a = 0; a < n; ++a) uS.push_back(sides(o.u, n, a));
+    const Real share = 2.0 * n;
+    std::vector<Real> a(static_cast<std::size_t>(k));
+    for (std::size_t f = 0; f < F; ++f) {
+        if (mask[f] == 0) continue;
+        for (int i = 0; i < k; ++i) a[i] = (1 - o.cH[f]) * o.Y1[i][f];
+        Real lim = 1;
+        for (const Real sg : {1.0, -1.0}) {
+            Real ua = 0;
+            for (int b = 0; b < n; ++b) ua += uS[b].at(f, sg) * a[1 + b];
+            const Real step = share * tS.at(f, sg);
+            const Real drho = -sg * step * a[0];
+            const Real dq = -sg * step * ((a[k - 1] - gS.at(f, sg) * a[0] - ua) / TS.at(f, sg) - mS.at(f, sg) * a[0]);
+            const Real rl = rS.at(f, sg);
+            if (drho < 0) lim = std::min(lim, std::max<Real>(0, rl - 1e-12 * std::abs(rl)) / (-drho));
+            if (dq < 0) lim = std::min(lim, std::max<Real>(0, qS.at(f, sg)) / (-dq));
+        }
+        o.theta[f] = std::clamp<Real>(lim, 0, 1);
     }
 }
 
@@ -435,156 +962,8 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
     }
     std::vector<Real> drho(static_cast<std::size_t>(N), 0), ds(static_cast<std::size_t>(N), 0),
         dm(static_cast<std::size_t>(N * n), 0);
-
-    // Mass channel.
-    if (w_mass_ > 0) {
-        {
-            Write phi(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) {
-                Real ua = 0;
-                for (int a = 0; a < n; ++a) ua += o.u[c * n + a] * gm[c * n + a];
-                phi.a[c] = gr[c] + ua - o.k[c] * gs[c];
-            }
-        }
-        o.d->apply_transpose(*o.c1, *o.f1); // [phi]
-        // avg(a_s / T) = mean(a_s) / mean(T): a temperature-weighted mean of a_s / T, which keeps
-        // the entropy carried by the mass flux bounded across temperature jumps.
-        {
-            Write th(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) th.a[c] = gs[c];
-        }
-        declib::Form theta = o.F->zeros();
-        {
-            declib::Form tc = o.c1->copy();
-            o.mean(tc, theta);
-        }
-        {
-            Write y(*o.f1);
-            Read t(theta), tf(*o.Tface), dmu(*o.dmu), w(*o.Wmass);
-            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = w.a[f] * (y.a[f] - t.a[f] / tf.a[f] * dmu.a[f]);
-        }
-        o.d->apply(*o.f1, *o.c1); // d Y
-        {
-            Read z(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) {
-                const Real zc = PetscRealPart(z.a[c]);
-                drho[c] += zc;
-                for (int a = 0; a < n; ++a) dm[c * n + a] += o.u[c * n + a] * zc;
-                ds[c] -= o.k[c] * zc;
-            }
-        }
-        {
-            Write y(*o.f1);
-            Read dmu(*o.dmu), tf(*o.Tface);
-            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] *= dmu.a[f] / tf.a[f];
-        }
-        o.mean_transpose(*o.f1, *o.c1);
-        {
-            Read z(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) ds[c] -= PetscRealPart(z.a[c]);
-        }
-    }
-
-    // Momentum channel, velocity jumps: Phi_k = [a_m,k] - mean(a_s) / mean(T) [u_k] on every face.
-    if (w_momentum_ > 0 && stress_ == Stress::VelocityJump) {
-        std::fill(o.ftmp.begin(), o.ftmp.end(), 0.0);
-        for (int a = 0; a < n; ++a) {
-            {
-                Write g(*o.c1);
-                for (PetscInt c = 0; c < N; ++c) g.a[c] = gm[c * n + a];
-            }
-            o.d->apply_transpose(*o.c1, *o.f1); // [a_m,a]
-            {
-                Write g(*o.c1);
-                for (PetscInt c = 0; c < N; ++c) g.a[c] = o.u[c * n + a];
-            }
-            o.d->apply_transpose(*o.c1, *o.f2); // [u_a]
-            {
-                Write g(*o.c1);
-                for (PetscInt c = 0; c < N; ++c) g.a[c] = gs[c];
-            }
-            declib::Form theta = o.F->zeros();
-            {
-                declib::Form tc = o.c1->copy();
-                o.mean(tc, theta);
-            }
-            {
-                Write y(*o.f1);
-                Read ju(*o.f2), t(theta), tf(*o.Tface), w(*o.Wmom);
-                for (PetscInt f = 0; f < o.faces; ++f) {
-                    y.a[f] = w.a[f] * (y.a[f] - t.a[f] / tf.a[f] * ju.a[f]);
-                    o.ftmp[f] += PetscRealPart(y.a[f] * ju.a[f] / tf.a[f]);
-                }
-            }
-            o.d->apply(*o.f1, *o.c1);
-            {
-                Read z(*o.c1);
-                for (PetscInt c = 0; c < N; ++c) dm[c * n + a] += PetscRealPart(z.a[c]);
-            }
-        }
-        {
-            Write y(*o.f1);
-            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = o.ftmp[f];
-        }
-        o.mean_transpose(*o.f1, *o.c1);
-        {
-            Read z(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) ds[c] -= PetscRealPart(z.a[c]);
-        }
-    }
-
-    // Momentum channel, symmetric gradient.
-    if (w_momentum_ > 0 && stress_ == Stress::SymmetricGradient) {
-        {
-            Write g(*o.gm2);
-            for (PetscInt i = 0; i < N * n; ++i) g.a[i] = gm[i];
-        }
-        o.grad->apply(*o.gm2, *o.t1);
-        const int nn = n * n;
-        {
-            Write y(*o.t1);
-            Read s(*o.gsu);
-            for (PetscInt c = 0; c < N; ++c) {
-                const Real th = gs[c] / o.T[c];
-                Real contract = 0;
-                // Y = L (sym(grad a_m) - theta grad^s u), symmetric.
-                for (int a = 0; a < n; ++a)
-                    for (int b = a; b < n; ++b) {
-                        const PetscInt i = c * nn + a * n + b, j = c * nn + b * n + a;
-                        const PetscScalar sym = 0.5 * (y.a[i] + y.a[j]);
-                        const PetscScalar v = o.Lmom[c] * (sym - th * s.a[i]);
-                        y.a[i] = y.a[j] = v;
-                    }
-                for (int a = 0; a < n; ++a)
-                    for (int b = 0; b < n; ++b) contract += PetscRealPart(s.a[c * nn + a * n + b] * y.a[c * nn + a * n + b]);
-                ds[c] -= contract / o.T[c];
-            }
-        }
-        o.grad->apply_transpose(*o.t1, *o.gm2);
-        {
-            Read g(*o.gm2);
-            for (PetscInt i = 0; i < N * n; ++i) dm[i] += PetscRealPart(g.a[i]);
-        }
-    }
-
-    // Entropy channel.
-    if (w_entropy_ > 0) {
-        {
-            Write psi(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) psi.a[c] = gs[c] / o.T[c];
-        }
-        o.d->apply_transpose(*o.c1, *o.f1);
-        {
-            Write y(*o.f1);
-            Read t(*o.Tgeo), w(*o.Went); // Tgeo^2 [1/T] = -[T] across a face
-            for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = t.a[f] * w.a[f] * t.a[f] * y.a[f];
-        }
-        o.d->apply(*o.f1, *o.c1);
-        {
-            Read z(*o.c1);
-            for (PetscInt c = 0; c < N; ++c) ds[c] += PetscRealPart(z.a[c]) / o.T[c];
-        }
-    }
+    apply_channels(gr, gm, gs, drho, dm, ds);
+    if (heat_ != Heat::None) apply_heat(gs, ds);
 
     Write xr(xdot[irho_]), xs(xdot[is_]), xm(xdot[im_]);
     for (PetscInt c = 0; c < N; ++c) {
@@ -592,6 +971,292 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
         xs.a[c] += ds[c];
     }
     for (PetscInt i = 0; i < N * n; ++i) xm.a[i] += dm[i];
+}
+
+void ViscousRegularization::prepare_channels(const CellThermodynamics& th, const declib::Form& nuf_form) const
+{
+    auto& o = *ops_;
+    const int n = o.n;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    const std::vector<Real> nuf = Ops::values(nuf_form), mask = Ops::values(*o.mask), wface = Ops::values(*o.wface);
+    std::vector<Real> base(F);
+    for (std::size_t f = 0; f < F; ++f) base[f] = mask[f] * wface[f] * nuf[f];
+    o.Tf = Ops::values(*o.Tface);
+
+    // Cell values: |u|^2, the internal energy density rho e, and the inverse entropy Hessian
+    // K^-1 = -d(rho, rho e)/d(-g/T, 1/T) of the internal-energy variables, from the pressure
+    // p(g, T) (dp = rho dg + s dT) and its Hessian P: P_gg = rho / p_rho, P_gT = (s - p_T) / p_rho,
+    // P_TT = C / T + (s - p_T)^2 / (rho p_rho), with p_rho = (dp/drho)_T = c^2 - T p_T^2 / (rho C)
+    // and p_T = (dp/dT)_rho.
+    std::vector<Real> u2(N), rhoe(N), Kw(static_cast<std::size_t>(3 * N));
+    for (PetscInt c = 0; c < N; ++c) {
+        Real q = 0;
+        for (int a = 0; a < n; ++a) q += o.u[c * n + a] * o.u[c * n + a];
+        u2[c] = q;
+        const Real rho = th.density[c], T = o.T[c], C = th.heat_capacity[c], pT = th.pressure_temperature[c];
+        rhoe[c] = th.energy[c] - 0.5 * rho * q;
+        const Real g = o.r[c] + 0.5 * q, sig = (th.pressure[c] + rhoe[c] - rho * g) / T;
+        const Real prho = th.sound_speed2[c] - T * pT * pT / (rho * C);
+        if (!(prho > 0 && C > 0)) throw Error("viscous-regularization: the entropy is not strictly concave here");
+        const Real Pgg = rho / prho, PgT = (sig - pT) / prho, PTT = C / T + (sig - pT) * (sig - pT) / (rho * prho);
+        Kw[3 * c] = T * Pgg;
+        Kw[3 * c + 1] = T * (g * Pgg + T * PgT);
+        Kw[3 * c + 2] = g * T * (g * Pgg + T * PgT) + T * T * (g * PgT + T * PTT);
+    }
+
+    // Face means of the velocity, for the momentum and kinetic energy carried by the mass flux.
+    o.ub.assign(static_cast<std::size_t>(n), {});
+    for (int a = 0; a < n; ++a) o.ub[a] = o.fmean(o.u, n, a);
+    {
+        const auto m2 = o.fmean(u2);
+        o.Kt.assign(F, 0);
+        for (std::size_t f = 0; f < F; ++f) {
+            Real q = 0;
+            for (int a = 0; a < n; ++a) q += o.ub[a][f] * o.ub[a][f];
+            o.Kt[f] = q - 0.5 * m2[f];
+        }
+    }
+
+    if (stress_ == Stress::Symmetric) {
+        // Mass and internal energy: L z = d with z = -(X_rho, X_E)(dS) = ([g/T], -[1/T]) and
+        // d = ([rho], [rho e]).
+        std::vector<Real> zero(static_cast<std::size_t>(N * n), 0), one(N, 1), zr(N, 0);
+        std::vector<Real> X1, X2;
+        o.thermo_forces(zr, zero, one, X1, X2);
+        const auto jr = o.jump(th.density), je = o.jump(rhoe);
+        std::vector<std::vector<Real>> L0(3);
+        for (int i = 0; i < 3; ++i) L0[i] = o.fmean(Kw, 3, i);
+        o.Lth.assign(4 * F, 0);
+        std::vector<Real> L(4);
+        for (std::size_t f = 0; f < F; ++f) {
+            L = {L0[0][f], L0[1][f], L0[1][f], L0[2][f]};
+            const Real z[2] = {-X1[f], -X2[f]}, d[2] = {jr[f], je[f]};
+            secant_update(2, L, z, d);
+            for (int i = 0; i < 4; ++i) o.Lth[4 * f + i] = base[f] * L[i];
+        }
+        // Stress: weight |cell| factor eps mean(rho) mean(T), and the frozen face gradient of u.
+        const auto rhof = o.fmean(th.density);
+        o.Wst.assign(F, 0);
+        for (std::size_t f = 0; f < F; ++f)
+            o.Wst[f] = mask[f] * o.volf[f] * stress_factor_ * nuf[f] * rhof[f] * o.Tf[f];
+        o.psiu = o.face_sym_gradient(o.u);
+    } else {
+        // The Abgrall-Busto-Dumbser bracket: L z = d on the conservative variables (rho, m, E), z the jump of
+        // the entropy variables -(-r/T, -u/T, 1/T), d = ([rho], [m], [E]). The cell K^-1 = -dU/dv
+        // follows from the internal-energy K^-1 by a Galilean boost.
+        const int k = n + 2;
+        const auto kk = static_cast<std::size_t>(k * k);
+        std::vector<Real> KU(static_cast<std::size_t>(N) * kk);
+        std::vector<Real> Rm(kk), Q(kk);
+        for (PetscInt c = 0; c < N; ++c) {
+            const Real rho = th.density[c], y2 = 1 / o.T[c], h2 = 0.5 * u2[c];
+            const Real D11 = Kw[3 * c], D12 = Kw[3 * c + 1], D22 = Kw[3 * c + 2];
+            std::fill(Rm.begin(), Rm.end(), 0);
+            std::fill(Q.begin(), Q.end(), 0);
+            // Columns: (a_1, a_2) = d(-g/T, 1/T), then du. Rows of R: rho, m, E; of Q: v_rho, v_m, v_E.
+            Rm[0] = -D11;
+            Rm[1] = -D12;
+            Rm[(k - 1) * k + 0] = -D12 - h2 * D11;
+            Rm[(k - 1) * k + 1] = -D22 - h2 * D12;
+            Q[0] = 1;
+            Q[1] = h2;
+            Q[(k - 1) * k + 1] = 1;
+            for (int i = 0; i < n; ++i) {
+                const Real ui = o.u[c * n + i];
+                Rm[(1 + i) * k + 0] = -ui * D11;
+                Rm[(1 + i) * k + 1] = -ui * D12;
+                Rm[(1 + i) * k + 2 + i] = rho;
+                Rm[(k - 1) * k + 2 + i] = rho * ui;
+                Q[2 + i] = y2 * ui;
+                Q[(1 + i) * k + 1] = -ui;
+                Q[(1 + i) * k + 2 + i] = -y2;
+            }
+            std::vector<Real> Qi(kk, 0);
+            for (int i = 0; i < k; ++i) Qi[i * k + i] = 1;
+            solve_dense(k, k, Q, Qi);
+            Real* K = &KU[static_cast<std::size_t>(c) * kk];
+            for (int i = 0; i < k; ++i)
+                for (int j = 0; j < k; ++j) {
+                    Real v = 0;
+                    for (int l = 0; l < k; ++l) v -= Rm[i * k + l] * Qi[l * k + j];
+                    K[i * k + j] = v;
+                }
+            for (int i = 0; i < k; ++i)
+                for (int j = i + 1; j < k; ++j) K[i * k + j] = K[j * k + i] = 0.5 * (K[i * k + j] + K[j * k + i]);
+        }
+        std::vector<std::vector<Real>> L0(kk);
+        for (int i = 0; i < k; ++i)
+            for (int j = i; j < k; ++j) {
+                L0[i * k + j] = o.fmean(KU, k * k, i * k + j);
+                if (j != i) L0[j * k + i] = L0[i * k + j];
+            }
+        // Entropy variables and conservative variables per cell, then their jumps.
+        std::vector<std::vector<Real>> zj(k), dj(k);
+        {
+            std::vector<Real> v(N), w(N);
+            for (PetscInt c = 0; c < N; ++c) {
+                v[c] = o.r[c] / o.T[c];
+                w[c] = th.density[c];
+            }
+            zj[0] = o.jump(v);
+            dj[0] = o.jump(w);
+            for (int a = 0; a < n; ++a) {
+                for (PetscInt c = 0; c < N; ++c) {
+                    v[c] = o.u[c * n + a] / o.T[c];
+                    w[c] = th.density[c] * o.u[c * n + a];
+                }
+                zj[1 + a] = o.jump(v);
+                dj[1 + a] = o.jump(w);
+            }
+            for (PetscInt c = 0; c < N; ++c) {
+                v[c] = -1 / o.T[c];
+                w[c] = th.energy[c];
+            }
+            zj[k - 1] = o.jump(v);
+            dj[k - 1] = o.jump(w);
+        }
+        o.Lfull.assign(kk * F, 0);
+        if (gp_target_) {
+            o.Y1.assign(static_cast<std::size_t>(k), std::vector<Real>(F, 0));
+            o.base0 = base;
+        }
+        std::vector<Real> L(kk), z(k), d(k);
+        for (std::size_t f = 0; f < F; ++f) {
+            for (std::size_t e = 0; e < kk; ++e) L[e] = L0[e][f];
+            for (int i = 0; i < k; ++i) {
+                z[i] = zj[i][f];
+                d[i] = dj[i][f];
+            }
+            // target: guermond-popov adds the flux difference F_c - F* to the diffusive flux base [U]. The
+            // secant mobility reproduces the sum where it produces entropy (z . d > 0) and is the mean
+            // mobility L0 elsewhere.
+            if (gp_target_ && base[f] > 0)
+                for (int i = 0; i < k; ++i) d[i] += o.dF[i][f] / base[f];
+            secant_update(k, L, z.data(), d.data());
+            for (std::size_t e = 0; e < kk; ++e) o.Lfull[kk * f + e] = base[f] * L[e];
+            if (gp_target_)
+                for (int i = 0; i < k; ++i) {
+                    Real v = 0;
+                    for (int j = 0; j < k; ++j) v += L[i * k + j] * z[j];
+                    o.Y1[i][f] = -base[f] * v;
+                }
+        }
+    }
+
+    // Svärd's heat flux div(kappa grad T): weight |f| / h kappa.
+    if (heat_ != Heat::None) {
+        std::vector<Real> kap(F, heat_value_);
+        if (heat_ == Heat::Scaled) {
+            const auto Cf = o.fmean(th.heat_capacity);
+            for (std::size_t f = 0; f < F; ++f) kap[f] = heat_coefficient_ * nuf[f] * Cf[f];
+        } else if (heat_ == Heat::Prandtl) {
+            // rho c_p = C + T p_T^2 / (rho p_rho).
+            std::vector<Real> cp(N);
+            for (PetscInt c = 0; c < N; ++c) {
+                const Real rho = th.density[c], T = o.T[c], C = th.heat_capacity[c], pT = th.pressure_temperature[c];
+                const Real prho = th.sound_speed2[c] - T * pT * pT / (rho * C);
+                cp[c] = C + T * pT * pT / (rho * prho);
+            }
+            const auto cpf = o.fmean(cp);
+            for (std::size_t f = 0; f < F; ++f) kap[f] = nuf[f] * cpf[f] * (1 - prandtl_) / prandtl_;
+        }
+        Write we(*o.Went);
+        for (std::size_t f = 0; f < F; ++f) we.a[f] = mask[f] * wface[f] * kap[f];
+    }
+}
+
+void ViscousRegularization::apply_channels(const std::vector<Real>& gr, const std::vector<Real>& gm, const std::vector<Real>& gs,
+                                      std::vector<Real>& drho, std::vector<Real>& dm, std::vector<Real>& ds) const
+{
+    auto& o = *ops_;
+    const int n = o.n;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    // The conservative-variable gradient phi = (a_rho - r a_s/T, a_m - u a_s/T, a_s/T) per cell, and
+    // the adjoints (pr, pm, pe) of its channels, mapped back to (a_rho, a_m, a_s) at the end.
+    std::vector<Real> pr(N, 0), pm(static_cast<std::size_t>(N * n), 0), pe(N, 0);
+    if (stress_ == Stress::Symmetric) {
+        std::vector<Real> X1, X2;
+        o.thermo_forces(gr, gm, gs, X1, X2);
+        std::vector<Real> Y1(F), Y2(F), y(F);
+        for (std::size_t f = 0; f < F; ++f) {
+            const Real* L = &o.Lth[4 * f];
+            Y1[f] = L[0] * X1[f] + L[1] * X2[f];
+            Y2[f] = L[2] * X1[f] + L[3] * X2[f];
+        }
+        o.add_div(Y1, pr);
+        for (int a = 0; a < n; ++a) {
+            for (std::size_t f = 0; f < F; ++f) y[f] = o.ub[a][f] * Y1[f];
+            o.add_div(y, pm, n, a);
+        }
+        for (std::size_t f = 0; f < F; ++f) y[f] = o.Kt[f] * Y1[f] + Y2[f];
+        o.add_div(y, pe);
+
+        // Stress: Psi_k = sym(G(a_m))_kb - mean(a_s) / mean(T) sym(G(u))_kb.
+        if (stress_factor_ > 0) {
+            const auto theta = o.fmean(gs);
+            auto psi = o.face_sym_gradient(gm);
+            std::vector<Real> work(F, 0);
+            for (int k = 0; k < n; ++k)
+                for (std::size_t f = 0; f < F; ++f) {
+                    psi[k][f] = o.Wst[f] * (psi[k][f] - theta[f] / o.Tf[f] * o.psiu[k][f]);
+                    work[f] -= psi[k][f] * o.psiu[k][f] / o.Tf[f];
+                }
+            o.add_face_sym_gradient_transpose(psi, dm);
+            o.add_mean_transpose(work, ds);
+        }
+    } else {
+        const int k = n + 2;
+        const auto kk = static_cast<std::size_t>(k * k);
+        std::vector<Real> phi(N);
+        std::vector<std::vector<Real>> X(k), Y(k, std::vector<Real>(F, 0));
+        for (PetscInt c = 0; c < N; ++c) phi[c] = gr[c] - o.r[c] * gs[c] / o.T[c];
+        X[0] = o.jump(phi);
+        for (int a = 0; a < n; ++a) {
+            for (PetscInt c = 0; c < N; ++c) phi[c] = gm[c * n + a] - o.u[c * n + a] * gs[c] / o.T[c];
+            X[1 + a] = o.jump(phi);
+        }
+        for (PetscInt c = 0; c < N; ++c) phi[c] = gs[c] / o.T[c];
+        X[k - 1] = o.jump(phi);
+        for (std::size_t f = 0; f < F; ++f) {
+            const Real* L = &o.Lfull[kk * f];
+            for (int i = 0; i < k; ++i)
+                for (int j = 0; j < k; ++j) Y[i][f] += L[i * k + j] * X[j][f];
+        }
+        o.add_div(Y[0], pr);
+        for (int a = 0; a < n; ++a) o.add_div(Y[1 + a], pm, n, a);
+        o.add_div(Y[k - 1], pe);
+    }
+    for (PetscInt c = 0; c < N; ++c) {
+        drho[c] += pr[c];
+        Real up = 0;
+        for (int a = 0; a < n; ++a) {
+            dm[c * n + a] += pm[c * n + a];
+            up += o.u[c * n + a] * pm[c * n + a];
+        }
+        ds[c] += (pe[c] - o.r[c] * pr[c] - up) / o.T[c];
+    }
+}
+
+void ViscousRegularization::apply_heat(const std::vector<Real>& gs, std::vector<Real>& ds) const
+{
+    // Phi = Tg [a_s / T] with weights Went; Tg^2 [1/T] = -[T] across a face.
+    auto& o = *ops_;
+    const PetscInt N = o.cells;
+    {
+        Write psi(*o.c1);
+        for (PetscInt c = 0; c < N; ++c) psi.a[c] = gs[c] / o.T[c];
+    }
+    o.d->apply_transpose(*o.c1, *o.f1);
+    {
+        Write y(*o.f1);
+        Read t(*o.Tgeo), w(*o.Went);
+        for (PetscInt f = 0; f < o.faces; ++f) y.a[f] = t.a[f] * w.a[f] * t.a[f] * y.a[f];
+    }
+    o.d->apply(*o.f1, *o.c1);
+    Read z(*o.c1);
+    for (PetscInt c = 0; c < N; ++c) ds[c] += PetscRealPart(z.a[c]) / o.T[c];
 }
 
 void ViscousRegularization::residual_viscosity(const State& x, const State& poisson, const Gradient& dH,
@@ -608,7 +1273,7 @@ void ViscousRegularization::residual_viscosity(const State& x, const State& pois
     auto flux_divergence = [&](auto value) {
         {
             Write a(*o.c2);
-            for (PetscInt c = 0; c < N; ++c) a.a[c] = value(c) * o.volume;
+            for (PetscInt c = 0; c < N; ++c) a.a[c] = value(c) * o.volume[c];
         }
         o.ip->apply(*o.gm, *o.c2, *o.f1);
         VecPointwiseMult(o.f1->global_vec(), o.f1->global_vec(), o.mask->global_vec());
@@ -631,7 +1296,7 @@ void ViscousRegularization::residual_viscosity(const State& x, const State& pois
             for (PetscInt c = 0; c < N; ++c) {
                 Real dE = PetscRealPart(sr.a[c] * gr.a[c] * pr.a[c]) + o.T[c] * PetscRealPart(ps.a[c]);
                 for (int a = 0; a < n; ++a) dE += o.u[c * n + a] * PetscRealPart(pm.a[c * n + a]);
-                R[c] = std::abs(dE + div[c]) / o.volume;
+                R[c] = std::abs(dE + div[c]) / o.volume[c];
                 q[c] = th.energy[c];
             }
         } else if (residual == Residual::SpecificEntropy) {
@@ -642,7 +1307,7 @@ void ViscousRegularization::residual_viscosity(const State& x, const State& pois
             for (PetscInt c = 0; c < N; ++c) {
                 const Real r = PetscRealPart(xr.a[c]);
                 const Real dsig = (PetscRealPart(ps.a[c]) - sigma[c] * PetscRealPart(pr.a[c])) / r;
-                R[c] = std::abs(dsig + (dsu[c] - sigma[c] * du[c]) / o.volume);
+                R[c] = std::abs(dsig + (dsu[c] - sigma[c] * du[c]) / o.volume[c]);
                 q[c] = sigma[c];
             }
         } else {
@@ -659,7 +1324,7 @@ void ViscousRegularization::residual_viscosity(const State& x, const State& pois
             for (PetscInt c = 0; c < N; ++c) {
                 const Real deta = 2 * (sigma[c] - s0) * PetscRealPart(ps.a[c]) +
                                   (s0 * s0 - sigma[c] * sigma[c]) * PetscRealPart(pr.a[c]);
-                R[c] = std::abs(deta + div[c]) / o.volume;
+                R[c] = std::abs(deta + div[c]) / o.volume[c];
             }
         }
         Real loc = 0;
@@ -680,7 +1345,7 @@ void ViscousRegularization::residual_viscosity(const State& x, const State& pois
         const auto Rk = normalized(r);
         for (PetscInt c = 0; c < N; ++c) R[c] = std::max(R[c], Rk[c]);
     }
-    for (PetscInt c = 0; c < N; ++c) nu_[c] = std::min(nu_[c], c_E_ * o.h * o.h * R[c]);
+    for (PetscInt c = 0; c < N; ++c) nu_[c] = std::min(nu_[c], c_E_ * o.h[c] * o.h[c] * R[c]);
 }
 
 void ViscousRegularization::limit(const CellThermodynamics& th) const
@@ -700,61 +1365,47 @@ void ViscousRegularization::limit(const CellThermodynamics& th) const
     //
     // Compression switch: psi = (div u)^2 / ((div u)^2 + |curl u|^2 + (t lambda / h)^2) where
     // div u < 0 and 0 elsewhere (t = compression_threshold); the factor is max(psi_1, psi_2).
+    //
+    // Second difference: psi = |j_+ - j_-| / (|j_+| + |j_-|) per cell and axis, with j_-, j_+ the jumps of
+    // q on the cell's two faces along the axis (1 with a single interior face); the factor on a face
+    // normal to the axis is max(psi_1, psi_2), the largest over the indicators q.
     auto& o = *ops_;
-    const int n = o.n;
     const PetscInt N = o.cells;
-    for (auto& f : o.fac) {
-        if (!f) f = std::make_unique<declib::Form>(o.F->zeros());
-        f->fill(1);
-    }
+    if (!o.fac) o.fac = std::make_unique<declib::Form>(o.F->zeros());
+    o.fac->fill(1);
     if (limiter_ == Limiter::Compression) {
         std::vector<Real> psi(static_cast<std::size_t>(N), 0);
         for (PetscInt c = 0; c < N; ++c) {
-            const Real d = o.divu[c], eps = compression_threshold_ * o.lam[c] / o.h;
+            const Real d = o.divu[c], eps = compression_threshold_ * o.lam[c] / o.h[c];
             if (d < 0) psi[c] = d * d / (d * d + o.curl2[c] + eps * eps + 1e-300);
         }
-        o.face_max_of([&](PetscInt c) { return psi[c]; }, *o.fac[0]);
-        o.fac[1] = std::make_unique<declib::Form>(o.fac[0]->copy());
-        o.fac[2] = std::make_unique<declib::Form>(o.fac[0]->copy());
+        o.face_max_of([&](PetscInt c) { return psi[c]; }, *o.fac);
+    } else if (limiter_ == Limiter::SecondDifference) {
+        // Indicators: the density, the pressure and the Mach numbers u_k / c (shifted by 10, so that a
+        // fluid at rest has a scale).
+        std::vector<std::vector<Real>> qs{th.density, th.pressure};
+        for (int a = 0; a < o.n; ++a) {
+            std::vector<Real> q(static_cast<std::size_t>(N));
+            for (PetscInt c = 0; c < N; ++c)
+                q[c] = o.u[c * o.n + a] / std::sqrt(std::max<Real>(1e-300, th.sound_speed2[c])) + 10;
+            qs.push_back(std::move(q));
+        }
+        indicator_factor(qs, *o.fac);
     } else {
-        const auto field = [&](Indicator ind) -> std::vector<Real> {
-            switch (ind) {
-            case Indicator::Density: return th.density;
-            case Indicator::Pressure: return th.pressure;
-            default: return th.energy;
-            }
-        };
-        std::vector<std::vector<Real>> mass, mom, ent;
-        if (indicator_ == Indicator::Channel) {
-            mass.push_back(th.density);
-            ent.push_back(o.T);
-            if (limiter_ == Limiter::Jameson) {
-                mom.push_back(th.pressure);
-            } else {
-                for (int a = 0; a < n; ++a) {
-                    std::vector<Real> ua(static_cast<std::size_t>(N));
-                    for (PetscInt c = 0; c < N; ++c) ua[c] = o.u[c * n + a];
-                    mom.push_back(std::move(ua));
-                }
-            }
-            indicator_factor(mass, *o.fac[0]);
-            indicator_factor(mom, *o.fac[1]);
-            indicator_factor(ent, *o.fac[2]);
-        } else {
-            mass.push_back(field(indicator_));
-            indicator_factor(mass, *o.fac[0]);
-            o.fac[1] = std::make_unique<declib::Form>(o.fac[0]->copy());
-            o.fac[2] = std::make_unique<declib::Form>(o.fac[0]->copy());
+        switch (indicator_) {
+        case Indicator::Density: indicator_factor({th.density}, *o.fac); break;
+        case Indicator::Pressure: indicator_factor({th.pressure}, *o.fac); break;
+        default: indicator_factor({th.energy}, *o.fac); break;
         }
     }
     phi_.assign(static_cast<std::size_t>(o.faces), 0);
     Real loc[2] = {0, 0};
     {
-        Read m(*o.mask), f0(*o.fac[0]), f1(*o.fac[1]), f2(*o.fac[2]);
+        Read m(*o.mask), f0(*o.fac);
         for (PetscInt f = 0; f < o.faces; ++f) {
             phi_[f] = 1 - PetscRealPart(f0.a[f]);
             if (PetscRealPart(m.a[f]) != 0) {
-                loc[0] += PetscRealPart(f0.a[f] + f1.a[f] + f2.a[f]) / 3;
+                loc[0] += PetscRealPart(f0.a[f]);
                 loc[1] += 1;
             }
         }
@@ -784,6 +1435,37 @@ void ViscousRegularization::indicator_factor(const std::vector<std::vector<Real>
         for (PetscInt c = 0; c < N; ++c) qmax = std::max(qmax, std::abs(q[c]));
         MPI_Allreduce(MPI_IN_PLACE, &qmax, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
         const Real tiny = 1e-12 * (qmax > 0 ? qmax : 1);
+        if (limiter_ == Limiter::SecondDifference) {
+            {
+                declib::Form qc = o.C->zeros();
+                {
+                    Write a(qc);
+                    for (PetscInt c = 0; c < N; ++c) a.a[c] = q[c];
+                }
+                o.d->apply_transpose(qc, J);
+            }
+            VecPointwiseMult(J.global_vec(), J.global_vec(), o.mask->global_vec());
+            for (const auto& axis : o.axis) {
+                VecPointwiseMult(Jb.global_vec(), J.global_vec(), axis->global_vec());
+                o.d->apply(Jb, S); // j_+ - j_- up to a sign
+                VecAbs(Jb.global_vec());
+                o.mean_transpose(Jb, cnt); // (|j_-| + |j_+|) / 2
+                std::vector<Real> psi(static_cast<std::size_t>(N), 0);
+                {
+                    Read sa(S), ca(cnt);
+                    for (PetscInt c = 0; c < N; ++c) {
+                        const Real den = 2 * PetscRealPart(ca.a[c]) + 1e-14 * std::abs(q[c]);
+                        if (den > 0) psi[c] = std::min<Real>(1, std::abs(PetscRealPart(sa.a[c])) / den);
+                    }
+                }
+                o.face_max_of([&](PetscInt c) { return psi[c]; }, A);
+                Read ax(*axis), m(*o.mask), a(A);
+                for (PetscInt f = 0; f < o.faces; ++f)
+                    if (PetscRealPart(ax.a[f]) != 0 && PetscRealPart(m.a[f]) != 0)
+                        best[f] = std::max(best[f], std::clamp<Real>(PetscRealPart(a.a[f]), 0, 1));
+            }
+            continue;
+        }
         if (limiter_ == Limiter::Jameson) {
             o.face_mean_of([&](PetscInt c) { return q[c]; }, m1);
             VecPointwiseMult(m1.global_vec(), m1.global_vec(), o.mask->global_vec());
@@ -846,6 +1528,11 @@ void ViscousRegularization::statistics(const State&, StatsRow& row) const
 {
     row.add("max_viscosity", max_nu_);
     if (limiter_ != Limiter::None) row.add("mean_limiter_factor", mean_factor_);
+    if (convex_limiter_) {
+        row.add("mean_limiter_theta", mean_theta_);
+        row.add("min_limiter_theta", min_theta_);
+        row.add("low_order_violations", low_order_violations_);
+    }
 }
 
 } // namespace gemina

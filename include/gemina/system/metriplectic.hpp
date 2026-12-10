@@ -121,6 +121,10 @@ public:
     bool boundary_term(const State& x, State& beta) const;
     /// @brief Discretize every variable from the fields of @p ic at time 0 (no side effects).
     void discretize_state(const InitialCondition& ic, State& x) const;
+    /// @brief Discretize every variable from the fields of @p ic at time @p t; false if a field is not defined then.
+    bool discretize_state_at(const InitialCondition& ic, Real t, State& x) const;
+    /// @brief Bring the exterior states of the `moving` inflow segments to time @p t (once per time).
+    void update_inflow(Real t) const;
 
     /// @brief H(x).
     [[nodiscard]] Real energy(const State& x) const;
@@ -202,6 +206,21 @@ private:
     std::string obstacle_;
     mutable Real H0_ = 0;
     mutable bool have_H0_ = false;
+    // Inflow segments and the sources of their exterior states.
+    struct Inflow {
+        std::size_t segment = 0;
+        const InitialCondition* source = nullptr;
+        bool moving = false;
+        std::string name;
+        mutable Real speed = 0; // largest characteristic speed of the exterior state
+    };
+    void set_inflow(const Inflow& in, Real t) const;
+    mutable std::vector<Inflow> inflows_;
+    mutable std::vector<std::unique_ptr<InitialCondition>> inflow_sources_;
+    mutable bool any_moving_ = false;
+    mutable Real inflow_time_ = 0;
+    mutable std::unique_ptr<State> inflow_scratch_;
+    mutable std::unique_ptr<Gradient> inflow_dH_;
 };
 
 /**

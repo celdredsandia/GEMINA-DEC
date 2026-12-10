@@ -4,6 +4,7 @@
 
 #include "gemina/brackets/born_infeld.hpp"
 #include "gemina/brackets/dissipative_em.hpp"
+#include "gemina/brackets/entropy_dissipation.hpp"
 #include "gemina/forcings/current.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
@@ -139,7 +140,13 @@ void register_builtin_components()
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<ViscousRegularization>(std::move(ctx), b);
         },
-        "Guermond-Popov viscous regularization in mass, momentum and entropy channels (symmetric, positive, degenerate)");
+        "Abgrall-Busto-Dumbser / Svärd viscous regularization: common diffusion of (rho, m, E) with a symmetric or full stress and optional heat flux (symmetric, positive, degenerate)");
+    MetricBracketRegistry::instance().add(
+        "entropy-dissipation",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<EntropyDissipation>(std::move(ctx), b);
+        },
+        "Rusanov dissipation in entropy variables on WENO-reconstructed jumps (conservative, degenerate)");
     ForcingRegistry::instance().add(
         "current",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
@@ -218,6 +225,42 @@ void register_builtin_components()
             return std::make_unique<IsentropicVortex>(std::move(ctx), params);
         },
         "translating isentropic vortex in a doubly periodic box (compressible Euler, 2D, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "piecewise",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<PiecewiseProblem>(std::move(ctx), params);
+        },
+        "planar piecewise-constant states {rho, u, p} with optional density waves (compressible Euler)");
+    InitialConditionRegistry::instance().add(
+        "simple-wave",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<SimpleWave>(std::move(ctx), params);
+        },
+        "right-moving isentropic simple wave of an ideal gas (compressible Euler, exact before it steepens)");
+    InitialConditionRegistry::instance().add(
+        "uniform",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<UniformState>(std::move(ctx), params);
+        },
+        "one constant state {rho, u, v, w, p} everywhere (compressible Euler, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "oblique-shock",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<ObliqueShock>(std::move(ctx), params);
+        },
+        "planar ideal-gas shock at an angle to the x axis, defined at every time (double Mach reflection, 2D/3D)");
+    InitialConditionRegistry::instance().add(
+        "noh",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<NohProblem>(std::move(ctx), params);
+        },
+        "Noh's implosion, planar/cylindrical/spherical by dimension (compressible Euler, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "sedov",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<SedovBlast>(std::move(ctx), params);
+        },
+        "Sedov's point blast as a hot ball in gas at rest (compressible Euler)");
     register_builtin_integrators();
 }
 

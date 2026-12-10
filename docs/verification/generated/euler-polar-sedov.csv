@@ -1,0 +1,3 @@
+run,status,min_rho,min_T,max_mach,drift:energy
+viscous-regularization,completed,0.009167611961607787,0.009999999999999993,1.4707072971590427,8.982963569787218e-08
+entropy-dissipation,failed: entropy-dissipation: no state on the path between two cells (T = 0.000001),nan,nan,nan,nan

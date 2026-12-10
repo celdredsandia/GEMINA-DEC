@@ -6,7 +6,7 @@ example `timestepping.cfl: must be positive`).
 
 | Section | Contents |
 |---|---|
-| `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `boundaries` (the type of each face of a non-periodic axis: `slip-wall` (default), `transmissive` or `inflow`, keyed by `default`, `x-low`, `x-high`, ...; see {ref}`lp-boundaries`), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
+| `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `boundaries` (the type of each face of a non-periodic axis: `slip-wall` (default), `transmissive` or `inflow`, keyed by `default`, `x-low`, `x-high`, ...; a face may instead hold one segment or a list of segments `{type, x/y/z: [lo, hi], state, moving}`; see {ref}`lp-boundaries`), `geometry` (`rectilinear` (default), `{type: annulus, radii, angles, center}` or `{type: perturbed-line, axis, position, amplitude}`; see {ref}`lp-mapped-meshes`), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
 | `model` | `type` and that model's own keys (see [Models](models.md)); metriplectic models also take `variables` (passive tracers) and `forcings` |
 | `initial-conditions` | `name` and `params` |
 | `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, and exactly one of `num_steps` and `final_time` |
@@ -47,6 +47,6 @@ profiles describe spatially varying coefficients, such as Maxwell's
 `matched-pulse`, `layered-pulse` and `layered-cavity` give the
 electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,
 `shallow-water-gaussian`, `zonal-flow`, `lake-at-rest` and
-`geostrophic-adjustment` give the shallow water fields; `riemann`, `riemann-2d`, `entropy-wave`,
-`acoustic-wave` and `isentropic-vortex` give the compressible Euler fields;
+`geostrophic-adjustment` give the shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,
+`acoustic-wave`, `simple-wave` and `isentropic-vortex` give the compressible Euler fields;
 see [Models](models.md).

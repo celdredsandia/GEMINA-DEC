@@ -1,0 +1,229 @@
+group,mesh.cells.0,status,riemann:rho,riemann:u,riemann:p
+"contact-100, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,5.405373677983048,0.006498365499404053,0.01711804208019205
+"contact-100, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,3.83706384295971,0.002697732855676921,0.008115930423978346
+"contact-100, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,2.563719476543628,0.0006760782172203081,0.0034756960981788196
+"contact-100, coefficient=type-entropy-viscosity",100.0,completed,4.182597049884325,0.012359520490662938,0.028564341714774948
+"contact-100, coefficient=type-entropy-viscosity",200.0,completed,2.35998202072504,0.0037973111176656457,0.012811965530427434
+"contact-100, coefficient=type-entropy-viscosity",400.0,completed,1.2520065033625956,0.0017668912937946063,0.005173048292608091
+"contact-10000, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"contact-10000, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 328758493846773344202561867680008041596896237676448366218642556441795759643567551382104158517349278201686435553511138607063714515636487741445488423165742553122201479445527787386978984867770169829455828233486336.000000",nan,nan,nan
+"contact-10000, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"contact-10000, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"contact-10000, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"contact-10000, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 20282409603651670423947251286016.000000",nan,nan,nan
+"jwl-blast, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 20282409603651670423947251286016.000000",nan,nan,nan
+"jwl-blast, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -2147483648.000000, T = 0.000000",nan,nan,nan
+"jwl-blast, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"jwl-shock-tube, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,10.922110707327791,4.805011314910567,13.139977642772566
+"jwl-shock-tube, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,7.467027677629496,2.604087003112706,7.449663025632571
+"jwl-shock-tube, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,5.394512248698227,1.3744745649326724,4.053421071469551
+"jwl-shock-tube, coefficient=type-entropy-viscosity",100.0,completed,6.515218606146992,4.411997154113284,15.355550392046371
+"jwl-shock-tube, coefficient=type-entropy-viscosity",200.0,completed,4.303224388745372,2.892753098218596,9.735418251045347
+"jwl-shock-tube, coefficient=type-entropy-viscosity",400.0,completed,2.733833874096411,1.552544837007399,5.241934911238316
+"lax, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.054334276748605186,0.04177188180683199,0.04609950540959631
+"lax, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.038456186350411224,0.021268110883042052,0.023942432727942737
+"lax, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.027068654414570827,0.011171661035061006,0.013309035936197675
+"lax, coefficient=type-entropy-viscosity",100.0,completed,0.028567304232096285,0.03942985401319888,0.05733322567810111
+"lax, coefficient=type-entropy-viscosity",200.0,completed,0.01872558841194105,0.02340453048877547,0.03322203674853591
+"lax, coefficient=type-entropy-viscosity",400.0,completed,0.011162714093354668,0.01343307054540578,0.019349170394178838
+"leblanc, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"mie-gruneisen-shock-tube, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"mie-gruneisen-shock-tube, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"mie-gruneisen-shock-tube, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"mie-gruneisen-shock-tube, coefficient=type-entropy-viscosity",100.0,completed,26.228666372785835,45.85692165290694,919669834.8790908
+"mie-gruneisen-shock-tube, coefficient=type-entropy-viscosity",200.0,completed,15.066052975314035,25.770410739593405,524168250.20454127
+"mie-gruneisen-shock-tube, coefficient=type-entropy-viscosity",400.0,completed,8.776550954051354,14.928086136912293,304232569.6356551
+"modified-sod, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.01950082637723536,0.025430560051858255,0.012512971643277415
+"modified-sod, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.012840956529758078,0.012825914274554436,0.006401967405418164
+"modified-sod, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.008735843663340733,0.0063343916937168634,0.0032487822502507546
+"modified-sod, coefficient=type-entropy-viscosity",100.0,completed,0.014023439906346358,0.029868964719980646,0.015331814530635007
+"modified-sod, coefficient=type-entropy-viscosity",200.0,completed,0.007753431608148513,0.01604055503693707,0.00848511675790427
+"modified-sod, coefficient=type-entropy-viscosity",400.0,completed,0.004469497543292284,0.008012656799569955,0.004387039085786635
+"nasg-water-shock-tube, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,11.71921592122691,7.9982072526538195,16606760.795892844
+"nasg-water-shock-tube, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,7.561065940353262,4.283887288455502,8915222.18785938
+"nasg-water-shock-tube, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,4.922007412477348,2.2940332065432094,4873774.976939676
+"nasg-water-shock-tube, coefficient=type-entropy-viscosity",100.0,completed,7.170207686547883,10.34312899170307,21922162.20151106
+"nasg-water-shock-tube, coefficient=type-entropy-viscosity",200.0,completed,4.100053117559956,5.658805343956647,12082488.651570018
+"nasg-water-shock-tube, coefficient=type-entropy-viscosity",400.0,completed,2.2589484947965217,2.9874634417940604,6511514.414125933
+"noh-noble-abel, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-noble-abel, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar-gamma-7-5, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar-gamma-7-5, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar-gamma-7-5, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar-gamma-7-5, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar-gamma-7-5, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-planar-gamma-7-5, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"noh-stiffened, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.014532114034639195,0.020314306915351205,0.058266963645985395
+"noh-stiffened, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.007480121693458144,0.010786408276461134,0.03293326027976216
+"noh-stiffened, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.0036448805159227655,0.004892630965844921,0.014553652089739338
+"noh-stiffened, coefficient=type-entropy-viscosity",100.0,completed,0.013481080271397439,0.02545733137187526,0.0842209740444288
+"noh-stiffened, coefficient=type-entropy-viscosity",200.0,completed,0.007313481335245112,0.014353403628799543,0.04497348669202399
+"noh-stiffened, coefficient=type-entropy-viscosity",400.0,completed,0.00338260326810821,0.005703893200231484,0.021081403631698293
+"peak, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"peak, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"peak, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"peak, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"peak, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"peak, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"shock-contact-shock, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.025026172846399308,0.010268991208989928,0.015256920322445407
+"shock-contact-shock, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.014214098766427902,0.004662198625294614,0.007525041249863043
+"shock-contact-shock, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.009533149511559962,0.0027165584471077957,0.004130342019585182
+"shock-contact-shock, coefficient=type-entropy-viscosity",100.0,completed,0.023664158619419038,0.017183985901710132,0.03096770045381738
+"shock-contact-shock, coefficient=type-entropy-viscosity",200.0,completed,0.012408889362099688,0.00862793433344854,0.016139595132378753
+"shock-contact-shock, coefficient=type-entropy-viscosity",400.0,completed,0.0062984958508029215,0.004490668316710422,0.00826437766003555
+"shu-osher, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,1.3580852923748634,0.6794558559583829,3.248595796183212
+"shu-osher, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,1.2984897019568384,0.4883126927903966,2.7372387703887715
+"shu-osher, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.972965218581454,0.27367982036356303,1.643772022602386
+"shu-osher, coefficient=type-entropy-viscosity",100.0,completed,1.0215890977504194,0.48903314750014837,2.656331577224039
+"shu-osher, coefficient=type-entropy-viscosity",200.0,completed,0.8970954368755882,0.2899282936681133,1.640100297846177
+"shu-osher, coefficient=type-entropy-viscosity",400.0,completed,0.6715691256957267,0.15855442489268476,0.9661308511539596
+"slow-shock, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.028628359748072114,0.03145693127659737,0.08418949870415046
+"slow-shock, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.013124182335530138,0.014790205674974272,0.03853108329532687
+"slow-shock, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.005873304428549705,0.007552620925307953,0.01593740231608752
+"slow-shock, coefficient=type-entropy-viscosity",100.0,completed,0.13874250528805243,0.13338467265074777,0.5465590284524705
+"slow-shock, coefficient=type-entropy-viscosity",200.0,completed,0.05121603530718839,0.034962583402451744,0.1919958315399432
+"slow-shock, coefficient=type-entropy-viscosity",400.0,completed,0.07083271087622434,0.07011575411889646,0.2863198097986711
+"sod, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.015774104775952393,0.023833072557593066,0.011841286172078453
+"sod, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.010439947525605554,0.012674147847124048,0.0065809904192243385
+"sod, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.006705102446907765,0.006656207507205294,0.0036293257929652114
+"sod, coefficient=type-entropy-viscosity",100.0,completed,0.012824910821182757,0.029085549605003636,0.013993529324397458
+"sod, coefficient=type-entropy-viscosity",200.0,completed,0.007416417595302153,0.01546354279162958,0.0077459954381188315
+"sod, coefficient=type-entropy-viscosity",400.0,completed,0.004159519391574001,0.007987500867810299,0.004189848584188677
+"sod-galilean, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.015042464091839668,0.024085207689574638,0.012582211780890284
+"sod-galilean, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.009834316063358895,0.013151458982274015,0.0072483200332177965
+"sod-galilean, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.006160256145369338,0.007084765626719381,0.0040814496835041006
+"sod-galilean, coefficient=type-entropy-viscosity",100.0,completed,0.014035332795628328,0.031590150539037784,0.01590587913528579
+"sod-galilean, coefficient=type-entropy-viscosity",200.0,completed,0.00843738033506458,0.018296555566683526,0.00932317584722715
+"sod-galilean, coefficient=type-entropy-viscosity",400.0,completed,0.004843213166744408,0.009857971264807192,0.005289824659079954
+"sod-gamma-3, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.024242700859106885,0.019159975901348485,0.013890833705154482
+"sod-gamma-3, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.01608027145352004,0.010744054851760578,0.007945911805008893
+"sod-gamma-3, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.011221999067135122,0.006037362507833184,0.004518744345751888
+"sod-gamma-3, coefficient=type-entropy-viscosity",100.0,completed,0.013588435583832143,0.02130657490770373,0.01467210140760171
+"sod-gamma-3, coefficient=type-entropy-viscosity",200.0,completed,0.007704250620447906,0.011902669535208537,0.008489599965166716
+"sod-gamma-3, coefficient=type-entropy-viscosity",400.0,completed,0.004433111669878861,0.006315103637088955,0.004759590944158673
+"sod-gamma-5-3, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.019312568132603184,0.02183812757414963,0.012300111282357796
+"sod-gamma-5-3, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.012406432699572747,0.011262311135033832,0.006784180785754173
+"sod-gamma-5-3, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.008383848078658192,0.006280425647399984,0.003768975604471767
+"sod-gamma-5-3, coefficient=type-entropy-viscosity",100.0,completed,0.01327188651153261,0.027408098604711124,0.014353742734948147
+"sod-gamma-5-3, coefficient=type-entropy-viscosity",200.0,completed,0.0076148674332487155,0.01447806876969048,0.007980507454595885
+"sod-gamma-5-3, coefficient=type-entropy-viscosity",400.0,completed,0.004289307261101629,0.007292505642935666,0.004352267879693987
+"sod-gamma-6-5, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.01206117472951505,0.02223822537543294,0.010998721394904046
+"sod-gamma-6-5, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.007144181860605793,0.012538588659184982,0.0061024468880936066
+"sod-gamma-6-5, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.004461391309566631,0.00636896104363189,0.0034437447622897546
+"sod-gamma-6-5, coefficient=type-entropy-viscosity",100.0,completed,0.012405316375624649,0.030228749191349946,0.014046380529387949
+"sod-gamma-6-5, coefficient=type-entropy-viscosity",200.0,completed,0.007127701199206134,0.015429924925476695,0.007655726497654604
+"sod-gamma-6-5, coefficient=type-entropy-viscosity",400.0,completed,0.004238536543380753,0.009009447539469796,0.004422617888899234
+"stationary-contact, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-shock-m2, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.023959944601010478,0.01937456069564409,0.03895696785142811
+"stationary-shock-m2, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.012282087769577387,0.009680356997829286,0.019458803950475233
+"stationary-shock-m2, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.006163694243863308,0.004840126225953101,0.009729549062101205
+"stationary-shock-m2, coefficient=type-entropy-viscosity",100.0,completed,0.016831857610826808,0.013431351377313825,0.02584506824427318
+"stationary-shock-m2, coefficient=type-entropy-viscosity",200.0,completed,0.00851962762299369,0.0067629165680148625,0.013145361144413538
+"stationary-shock-m2, coefficient=type-entropy-viscosity",400.0,completed,0.004260105657516938,0.003370966052844082,0.006524366437715592
+"stationary-shock-m20, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m20, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m20, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m20, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m20, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m20, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m5, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-shock-m5, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-shock-m5, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-shock-m5, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -1208925819614629174706176.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m5, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -75557863725914323419136.000000, T = 0.000000",nan,nan,nan
+"stationary-shock-m5, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 18889465931478580854784.000000, T = 0.000000",nan,nan,nan
+"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.09392163807994695,0.07987443665849434,0.12564230888521843
+"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.18510502281440824,0.06598212963050357,0.115474855696511
+"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.22102480903121502,0.05205982402350384,0.09607021677671161
+"titarev-toro, coefficient=type-entropy-viscosity",100.0,completed,0.1294149602337187,0.12017399601827701,0.2038336202014003
+"titarev-toro, coefficient=type-entropy-viscosity",200.0,completed,0.23133409840510957,0.22993602740880068,0.35637665452302647
+"titarev-toro, coefficient=type-entropy-viscosity",400.0,completed,0.21976181669107914,0.05940515568840885,0.10506813025655853
+"toro-1, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.01727535625268921,0.022564476668184442,0.012006824090270573
+"toro-1, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.010881308774079779,0.011742809733245168,0.0065505529365542416
+"toro-1, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.007289157304352313,0.006743701148210824,0.0037388382066254468
+"toro-1, coefficient=type-entropy-viscosity",100.0,completed,0.013257066103084936,0.029628255023226913,0.014647854233579971
+"toro-1, coefficient=type-entropy-viscosity",200.0,completed,0.007613618870087376,0.015456618075264368,0.008096408642749506
+"toro-1, coefficient=type-entropy-viscosity",400.0,completed,0.0043069710410378,0.0078703317066814,0.0042390000075191205
+"toro-2, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.02026322883059681,0.07059982630698983,0.014782636932269447
+"toro-2, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.011948216402314672,0.04048109851113703,0.007755186773510226
+"toro-2, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.0072503996469013106,0.026204065069612117,0.004152008688749719
+"toro-2, coefficient=type-entropy-viscosity",100.0,completed,0.017742921749559958,0.041226814405840195,0.010525008990746805
+"toro-2, coefficient=type-entropy-viscosity",200.0,completed,0.011124590366276242,0.028919192711336302,0.005876017664902798
+"toro-2, coefficient=type-entropy-viscosity",400.0,completed,0.006592732053861679,0.02097997916214302,0.0032866076772913038
+"toro-3, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-5, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"toro-5, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"toro-5, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"toro-5, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -4096.000000, T = 0.000000",nan,nan,nan
+"toro-5, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"toro-5, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"vacuum-generation, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.019473551861116392,0.07248312382923933,0.02164534675094135
+"vacuum-generation, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.015118746056685737,0.05399760971570225,0.011304829721752301
+"vacuum-generation, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.013484624831315089,0.050122041262967064,0.007466602843491928
+"vacuum-generation, coefficient=type-entropy-viscosity",100.0,completed,0.017674873334314403,0.08996045787781345,0.01592435078243259
+"vacuum-generation, coefficient=type-entropy-viscosity",200.0,completed,0.013506506739689639,0.06207364563902846,0.007772147850642883
+"vacuum-generation, coefficient=type-entropy-viscosity",400.0,completed,0.00895422726534741,0.045544896939011724,0.004051562142355651
+"vdw-bzt, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.007146308797962422,0.009939440317994585,0.00478626383749081
+"vdw-bzt, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.004462373484845026,0.0060917608064913285,0.002923586044711567
+"vdw-bzt, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.002735779996471872,0.0037440188732387586,0.0017953779724357397
+"vdw-bzt, coefficient=type-entropy-viscosity",100.0,completed,0.007916819110749622,0.012650223538378098,0.006157184824578144
+"vdw-bzt, coefficient=type-entropy-viscosity",200.0,completed,0.005093966973251378,0.007976577032146695,0.003893232528137929
+"vdw-bzt, coefficient=type-entropy-viscosity",400.0,completed,0.0031184168758195013,0.004844053003435951,0.002360946402844513
+"vdw-shock-tube, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.019727550051498847,0.0314132318628933,0.03500405210943501
+"vdw-shock-tube, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.01130255198895766,0.017011470211824364,0.019862943634905594
+"vdw-shock-tube, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.006498756207670433,0.008794859109203745,0.010726164812528102
+"vdw-shock-tube, coefficient=type-entropy-viscosity",100.0,completed,0.022276624866791828,0.03704171171343876,0.0457105786715316
+"vdw-shock-tube, coefficient=type-entropy-viscosity",200.0,completed,0.012073236199521458,0.02008286661273381,0.024647455256121026
+"vdw-shock-tube, coefficient=type-entropy-viscosity",400.0,completed,0.007072787987764089,0.010332816567618159,0.013596247456711001
+"water-expansion, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,2.7193663769190897,3.972059807222832,6030503.462735436
+"water-expansion, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,1.7596262046194304,2.557788761160795,3888809.121955055
+"water-expansion, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,1.115901194950236,1.617932593911318,2460877.1888971715
+"water-expansion, coefficient=type-entropy-viscosity",100.0,completed,3.138151803069972,5.152804721110076,7112985.5038549835
+"water-expansion, coefficient=type-entropy-viscosity",200.0,completed,2.101747253259375,3.2201624865590666,4823310.361499447
+"water-expansion, coefficient=type-entropy-viscosity",400.0,completed,1.3011293658697476,2.090244350774742,2998451.4571176856
+"water-shock-tube, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,11.545733932994926,8.63078656307424,19303488.087381616
+"water-shock-tube, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,7.612800876009581,5.171995187999975,11407965.035399904
+"water-shock-tube, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,4.717750771004805,2.8467811151907956,6318060.951666469
+"water-shock-tube, coefficient=type-entropy-viscosity",100.0,completed,6.706831797061949,10.48164504755486,23255366.118995085
+"water-shock-tube, coefficient=type-entropy-viscosity",200.0,completed,4.036755258711788,6.260390831293797,13817077.054862486
+"water-shock-tube, coefficient=type-entropy-viscosity",400.0,completed,2.454136989749505,3.458117957845683,7733270.898119049
+"woodward-colella, coefficient=type-wavespeed-limiter-second-difference",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"woodward-colella, coefficient=type-wavespeed-limiter-second-difference",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"woodward-colella, coefficient=type-wavespeed-limiter-second-difference",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"woodward-colella, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"woodward-colella, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"woodward-colella, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan

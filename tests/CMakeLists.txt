@@ -15,6 +15,7 @@ add_executable(gemina-tests
   test_dissipative_em.cpp
   test_shallow_water.cpp
   test_compressible_euler.cpp
+  test_equation_of_state.cpp
   test_problems.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
@@ -123,12 +124,18 @@ foreach(np IN ITEMS 1 2 4)
 endforeach()
 
 # Compressible Euler through the driver, against stored baselines (measured errors plus about 10%).
-# Sod's shock tube at 400 cells: L1 errors against the exact solution (measured rho 5.30e-3,
-# u 1.36e-2, p 5.10e-3); the entropy never decreases and mass is conserved, since no wave reaches
+# Sod's shock tube at 400 cells: L1 errors against the exact solution (measured rho 5.14e-3,
+# u 1.19e-2, p 4.67e-3); the entropy never decreases and mass is conserved, since no wave reaches
 # the transmissive ends by t = 0.2. The same with the minbee-limited wavespeed viscosity (measured
-# rho 5.19e-3, u 9.25e-3, p 4.47e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
+# rho 4.14e-3, u 5.67e-3, p 2.69e-3). Lax-Liu configuration 3 at 64^2: L1 differences from a
 # 256^2 run of the same config averaged down to 64^2 (workflows/gemina_workflows/data/lax_liu;
-# measured rho 4.85e-2, u and v 3.91e-2, p 5.48e-2).
+# measured rho 5.98e-2, u and v 4.66e-2, p 6.91e-2). All with Gibbs-Duhem face means and the
+# symmetric-stress viscous regularization. Sod's tube with the Guermond-Popov target, the
+# second-difference sensor and the convex limiter (measured rho 6.70e-3, u 6.66e-3, p 3.63e-3): also no
+# cell whose low-order update leaves the invariant set at the end. Toro's double rarefaction with that
+# scheme and expanding_faces (measured rho 6.33e-3, u 1.41e-2, p 2.90e-3; without expanding_faces
+# 7.25e-3, 2.62e-2, 4.15e-3). The gas leaves through both ends there, so its mass and entropy are not
+# checked; at most a quarter of the faces is upwinded at the end (measured 0.19).
 if(Python3_FOUND)
   execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
                   RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)
@@ -148,6 +155,23 @@ foreach(np IN ITEMS 1 2 4)
                    --set output.stats_every=1 --output-dir ${_mdir})
   set_tests_properties(gemina-run-riemann-sod-minbee-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP riemann-sod-minbee-np${np})
+  set(_cdir ${CMAKE_CURRENT_BINARY_DIR}/runs/riemann-sod-convex-limiter-np${np})
+  add_test(NAME gemina-run-riemann-sod-convex-limiter-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/compressible-euler/riemann-sod-convex-limiter.yaml
+                   --set output.stats_every=1 --output-dir ${_cdir})
+  set_tests_properties(gemina-run-riemann-sod-convex-limiter-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver"
+                       FIXTURES_SETUP riemann-sod-convex-limiter-np${np})
+  set(_edir ${CMAKE_CURRENT_BINARY_DIR}/runs/riemann-toro-2-expanding-faces-np${np})
+  add_test(NAME gemina-run-riemann-toro-2-expanding-faces-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run>
+                   ${PROJECT_SOURCE_DIR}/configs/compressible-euler/riemann-toro-2-expanding-faces.yaml
+                   --set output.stats_every=1 --output-dir ${_edir})
+  set_tests_properties(gemina-run-riemann-toro-2-expanding-faces-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver"
+                       FIXTURES_SETUP riemann-toro-2-expanding-faces-np${np})
   set(_ldir ${CMAKE_CURRENT_BINARY_DIR}/runs/lax-liu-3-np${np})
   add_test(NAME gemina-run-lax-liu-3-np${np}
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
@@ -165,8 +189,32 @@ foreach(np IN ITEMS 1 2 4)
                      --nondecreasing entropy --conserved mass_rho --rtol 1e-13)
     set_tests_properties(check-riemann-sod-minbee-stats-np${np} PROPERTIES FIXTURES_REQUIRED riemann-sod-minbee-np${np}
                          LABELS "driver")
+    add_test(NAME check-riemann-sod-convex-limiter-stats-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_cdir}/statistics.csv
+                     --nondecreasing entropy --conserved mass_rho --rtol 1e-13 --max low_order_violations=0)
+    set_tests_properties(check-riemann-sod-convex-limiter-stats-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-sod-convex-limiter-np${np} LABELS "driver")
+  endif()
+  if(Python3_FOUND)
+    add_test(NAME check-riemann-toro-2-expanding-faces-stats-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_edir}/statistics.csv
+                     --max low_order_violations=0 --max expanding_faces=0.25)
+    set_tests_properties(check-riemann-toro-2-expanding-faces-stats-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-toro-2-expanding-faces-np${np} LABELS "driver")
   endif()
   if(Python3_FOUND AND _gemina_numpy_missing EQUAL 0)
+    add_test(NAME check-riemann-toro-2-expanding-faces-error-np${np}
+             COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_edir}
+                     --max rho=7.0e-3 --max u=1.6e-2 --max p=3.2e-3
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
+    set_tests_properties(check-riemann-toro-2-expanding-faces-error-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-toro-2-expanding-faces-np${np} LABELS "driver")
+    add_test(NAME check-riemann-sod-convex-limiter-error-np${np}
+             COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_cdir}
+                     --max rho=7.4e-3 --max u=7.4e-3 --max p=4.0e-3
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
+    set_tests_properties(check-riemann-sod-convex-limiter-error-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-sod-convex-limiter-np${np} LABELS "driver")
     add_test(NAME check-riemann-sod-error-np${np}
              COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_dir}
                      --max rho=5.8e-3 --max u=1.5e-2 --max p=5.6e-3
@@ -181,7 +229,7 @@ foreach(np IN ITEMS 1 2 4)
     add_test(NAME check-lax-liu-3-np${np}
              COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler compare ${_ldir}
                      --reference gemina_workflows/data/lax_liu/config-3-64.npz
-                     --max rho=5.3e-2 --max u=4.3e-2 --max v=4.3e-2 --max p=6.0e-2
+                     --max rho=6.6e-2 --max u=5.1e-2 --max v=5.1e-2 --max p=7.6e-2
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
     set_tests_properties(check-lax-liu-3-np${np} PROPERTIES FIXTURES_REQUIRED lax-liu-3-np${np} LABELS "driver")
   endif()

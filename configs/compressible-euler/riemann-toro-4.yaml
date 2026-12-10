@@ -12,6 +12,7 @@ model:
   poisson_brackets:
   - type: lie-poisson
     transport: {reconstruction: centered}
+    face_means: gibbs-duhem
   metric_brackets:
   - type: viscous-regularization
     coefficient: {type: entropy-viscosity}

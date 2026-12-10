@@ -17,6 +17,9 @@
 
 namespace gemina {
 
+class Hamiltonian;
+class Entropy;
+
 /**
  * @brief A Poisson bracket {A, G} = <dA, J(x) dG>, given by the action of J.
  *
@@ -37,6 +40,12 @@ public:
 
     /// @brief Look up variable indices and build operators once the variable set is complete.
     virtual void bind(const VariableSet& vars) = 0;
+
+    /**
+     * @brief Called after bind() with the model's energy, for brackets whose
+     *        frozen weights read its thermodynamics. The default ignores it.
+     */
+    virtual void bind_energy(const Hamiltonian& H) { (void)H; }
 
     /**
      * @brief Freeze the state-dependent parts of J at (@p x, @p frozen).
@@ -92,22 +101,21 @@ public:
     }
 
     /**
-     * @brief The exterior state of the `inflow` face @p side (0 low, 1 high)
-     *        of @p axis: @p g, the state discretized one cell beyond that face
-     *        (so the boundary cells of @p g hold the exterior cells), and its
-     *        energy gradient @p dg. The default ignores it.
+     * @brief The exterior state of the `inflow` boundary segment @p segment
+     *        (DecContext::boundary_segments()): @p g, the state discretized one
+     *        cell beyond that face (so the boundary cells of @p g hold the
+     *        exterior cells), and its energy gradient @p dg. Called once at the
+     *        start, and before each right-hand side for a `moving` segment
+     *        (so it is const, like the right-hand side). The default ignores it.
      */
-    virtual void set_inflow_state(int axis, int side, const State& g, const Gradient& dg)
+    virtual void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const
     {
-        (void)axis, (void)side, (void)g, (void)dg;
+        (void)segment, (void)g, (void)dg;
     }
 
     /// @brief Extra statistics (for example constraint residuals).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };
-
-class Hamiltonian;
-class Entropy;
 
 /**
  * @brief A metric bracket (A, G) = <dA, M(x; dH) dG>, symmetric, positive and degenerate on H.
@@ -119,6 +127,12 @@ public:
     [[nodiscard]] virtual std::string name() const = 0;
     /// @brief Look up variable indices and build operators once the variable set is complete; @p H is the model's energy.
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
+    /**
+     * @brief Called after bind() with the model's Poisson brackets (bound, with their energy), for
+     *        metric brackets whose fluxes are defined relative to the fluxes of a Poisson bracket.
+     *        The default ignores them.
+     */
+    virtual void bind_poisson(const std::vector<const PoissonBracket*>& brackets) { (void)brackets; }
     /**
      * @brief Freeze the state-dependent coefficients of M before apply():
      *        @p x the state, @p dH the energy gradient M is degenerate on, and
