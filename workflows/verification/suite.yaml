@@ -288,6 +288,44 @@ sections:
           resolution: mesh.cells.0
           values: [riemann:rho, riemann:u, riemann:p]
 
+      - name: euler-riemann-conservative
+        title: every 1D problem with the Guermond–Popov target and the convex limiter
+        sweep: euler-riemann-conservative.yaml
+        text: |
+          The problems of `tools/riemann/problems.toml` and `problems-general.toml` (ideal gas and other
+          equations of state) with the fully conservative scheme: Gibbs–Duhem face values on every face, the
+          viscous regularization with `stress: full`, `target: guermond-popov` and `convex_limiter: true`
+          (transmissive ends unless the problem sets others, cfl 0.3, 100 to 400 cells). The high-order
+          factor of the target comes from the `wavespeed` coefficient with the `second-difference` sensor or
+          from the `entropy-viscosity` coefficient. Values are L1 errors against the exact cell averages, or
+          against the fine-grid reference where the problem has no exact solution. The scheme conserves
+          mass, momentum and energy with local fluxes, and the limiter keeps the density positive and the
+          specific entropy above its local minimum.
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
+      - name: euler-riemann-expanding-faces
+        title: every 1D problem with upwinding on expanding faces
+        sweep: euler-riemann-expanding-faces.yaml
+        text: |
+          The problems and the scheme of the previous study with `expanding_faces: {width: 0.1}` in the
+          Lie–Poisson bracket: faces that the velocity expands by more than 0.1 mean sound speeds take
+          bounded WENO5 face values (the specific entropy as a mixing ratio) in place of the Gibbs–Duhem
+          ones and no dissipation from the target, with a linear blend below that
+          ([Discrete brackets](../../theory/discrete-brackets.md#upwinding-on-expanding-faces)). Mass and
+          energy keep their local fluxes; the momentum is conserved up to the defect of the expanding
+          faces.
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
       - name: euler-riemann-weno5
         title: 1D Riemann problems with WENO5 transport
         sweep: euler-riemann-weno5.yaml

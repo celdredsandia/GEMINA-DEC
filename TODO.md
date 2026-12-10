@@ -89,8 +89,13 @@
       state is faster; `low_order_violations` counts the cells this costs); the boundary terms of open
       faces in the limiter's low-order update; an upper bound on the entropy update or an energy-conserving
       step, without which Toro's tests 3, 4 and 5 (at CFL 0.3), LeBlanc's tube and the stationary contact
-      still fail with explicit stages in (rho, m, s); the Lie-Poisson bracket's upwinding on expanding
-      faces as a per-face alternative to the dissipation
+      still fail with explicit stages in (rho, m, s)
+- [ ] Compressible Euler, `expanding_faces` of the Lie-Poisson bracket: the momentum defect of the
+      expanding faces is measured, not bounded; the convex limiter's low-order update is not the local
+      Lax-Friedrichs one on the cells of expanding faces, so its bounds are not proved there
+      (`low_order_violations` counts failures); the one-sided values need DecLib++'s pencil stencil (the
+      block and directional stencils take no bound or mixing ratio); no upwinding of the momentum
+      face value (m_f = rho_f mean(u)); not on mapped grids
 - [ ] Compressible Euler with the minbee-limited `wavespeed` coefficient: the slow shock is worse than
       with the plain coefficient (L1 density error 0.85 against 0.32 at 400 cells, growing with
       resolution) and fails at 50 to 200 cells with WENO5; with centered transport the velocity order

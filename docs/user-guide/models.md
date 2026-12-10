@@ -597,6 +597,7 @@ model:
     - type: lie-poisson
       transport: {reconstruction: centered}
       face_means: gibbs-duhem                  # momentum-conserving face values (default reconstruction)
+      # expanding_faces: {width: 0.1}          # optional: upwind inside the bracket on expanding faces
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
@@ -874,6 +875,67 @@ entropy (up to the production) and energy. It needs the
 `compressible-euler` Hamiltonian and `centered` transport for $\rho$, $s$
 and $m$ (other reconstructions are refused). The generated
 `configs/compressible-euler/` examples use it.
+
+### Upwinding on expanding faces
+
+The Gibbs–Duhem face values are symmetric: every bit of upwinding comes
+from the metric brackets and heats the gas, also in rarefactions, where
+the exact flow is isentropic. `expanding_faces` (with
+`face_means: gibbs-duhem` and the default `momentum_advection`) moves the
+upwinding of expanding faces into the bracket, where it produces no
+entropy
+([Discrete brackets](../theory/discrete-brackets.md#upwinding-on-expanding-faces)):
+
+```yaml
+poisson_brackets:
+  - type: lie-poisson
+    transport: {reconstruction: centered}
+    face_means: gibbs-duhem
+    expanding_faces:
+      width: 0.1                # ramp of the compression indicator, in mean sound speeds
+      switch_width: 0.05        # tanh upwind switch, in mean sound speeds (0: sign)
+      transport: {reconstruction: weno5, bound: positive}   # scheme of the upwind-biased values
+```
+
+| key | default | meaning |
+|---|---|---|
+| `width` | 0.1 | $\chi_f = 1 - \mathrm{clamp}(-[u_n]_f/(w\bar c_f), 0, 1)$: the face is fully upwinded where it expands by more than `width` mean sound speeds; 0 switches at $[u_n] = 0$ |
+| `switch_width` | 0.05 | width $\delta$ of the upwind switch $\tfrac12(1 + \tanh(\bar u_n/(\delta\bar c_f)))$ between the reconstructions from the two sides; 0 is the sign switch |
+| `transport` | WENO5, `bound: positive` | scheme block (the keys of `transport` under `prescribed-advection` above) of the one-sided values of $\rho$ and of $s$ as a mixing ratio of $\rho$; `upwind`, `weno3` or `weno5` with the sign switch and `velocity_order: 2` |
+
+On a face the values are
+$\chi_f\times$ Gibbs–Duhem $+ (1 - \chi_f)\times$ upwind-biased. Compressed
+faces ($\chi_f = 1$), and so shocks, contacts and shear layers, keep the
+Gibbs–Duhem values. For every $\chi_f$ the bracket stays skew, conserves
+energy with a local flux, conserves mass, and keeps a constant specific
+entropy constant. Where $\chi_f < 1$ the momentum update is no longer a
+difference of face fluxes: total momentum is conserved only up to a defect
+on the expanding faces, which the statistics show (`momentum_x`). With
+`target: guermond-popov` the viscous regularization multiplies its
+high-order factor by $\chi_f$, so that fully expanding faces carry no
+dissipation unless the convex limiter restores it. The statistic
+`expanding_faces` is the mean of $1 - \chi_f$ over the interior faces.
+
+`configs/compressible-euler/riemann-toro-2-expanding-faces.yaml` is Toro's
+double rarefaction with this scheme.
+
+Measured with the Guermond–Popov target, the `second-difference` sensor and
+the convex limiter at 400 cells (SSPRK3, cfl 0.3; L1 errors of $\rho$, $u$,
+$p$ without and with `expanding_faces`): on the double rarefaction (Toro
+test 2) 7.25e-3, 2.62e-2, 4.15e-3 become 6.33e-3, 1.41e-2, 2.90e-3; on Sod's
+tube 6.71e-3, 6.66e-3, 3.63e-3 become 6.38e-3, 6.36e-3, 3.25e-3; on Lax's
+tube and the modified Sod problem the density error changes by 2% or less
+and the velocity and pressure errors fall by 5 to 10%; the density error of
+the slow shock is unchanged. The
+total momentum of Sod's tube, exact to round-off without the option, is off
+by 2.7e-3, 1.3e-3, 6.7e-4 and 3.3e-4 at 100, 200, 400 and 800 cells (of 0.18
+gained by $t = 0.2$): the defect falls at first order. `width: 0` upwinds
+more than half of the faces of these problems, lowers the density errors by
+a further 3 to 18% and raises the velocity and pressure errors of Lax's
+tube by 45%; with `width: 1` the errors of the double rarefaction are
+7.7e-3, 1.70e-2 and 3.7e-3. The problems that fail in the first step without the option
+(pressure ratios of $10^4$ and more) fail with it too: there the explicit
+entropy update of the regularization overshoots.
 
 ### Entropy-variable dissipation
 

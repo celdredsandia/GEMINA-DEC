@@ -119,7 +119,42 @@ namespace gemina {
  * G w is DecLib++'s centered normal face velocity. Boundary faces carry no
  * correction.
  *
- * Statistics: `mass_<a>` (the total of every advected density).
+ * Expanding faces (`expanding_faces`, with `face_means: gibbs-duhem` and the
+ * adjoint fiber term). The Gibbs-Duhem values have no upwinding, so all
+ * oscillation control is left to the metric brackets, which heat. This block
+ * moves the upwinding of the faces that the frozen velocity expands into the
+ * bracket itself, where it is entropy-neutral: on a face f between the cells
+ * A and B, with nu the unit normal from A to B, c the mean sound speed and
+ *
+ *     chi_f = 1 - clamp(-(u_A - u_B) . nu / (width c), 0, 1)
+ *
+ * (1 on compressed faces; `width: 0` gives the sharp switch), the face values
+ * are
+ *
+ *     rho_f = chi_f rho_GD + (1 - chi_f) rho_w,   s_f = chi_f s_GD + (1 - chi_f) s_w,
+ *     m_f   = rho_f mean(u),
+ *
+ * where (rho_w, s_w) = theta (rho, s)^L + (1 - theta) (rho, s)^R blends the
+ * reconstructions from the two sides of the face (DecLib++'s interior
+ * products of the unit fields +e and -e with the scheme `transport`, default
+ * WENO5 with `bound: positive`; s as a mixing ratio of rho) with the upwind
+ * switch theta = (1 + tanh(u_n / (switch_width c))) / 2 of the centered
+ * normal velocity (`switch_width: 0`: the sign switch). For every chi the
+ * bracket stays skew, the mass and the energy tendencies stay differences of
+ * the face fluxes of conservative_fluxes() (with rho_f [mu] + s_f [T] in
+ * place of [p] in the energy flux), and cells of equal specific entropy keep
+ * s_f = sigma rho_f. Where chi_f < 1 the Gibbs-Duhem relation does not hold
+ * and the momentum tendency is not a difference of face fluxes: total
+ * momentum is conserved only up to the defect of the expanding faces. A
+ * `viscous-regularization` bracket with `target: guermond-popov` multiplies
+ * its high-order factor c_H by chi_f (compression_indicator()), so that
+ * fully expanding faces carry no dissipation unless the convex limiter
+ * asks for it. Keys: `transport` (an upwind-biased scheme block with the sign
+ * switch and `velocity_order: 2`), `switch_width` (0.05), `width` (0.1).
+ *
+ * Statistics: `mass_<a>` (the total of every advected density) and, with
+ * `expanding_faces`, `expanding_faces` (the mean of 1 - chi_f over the
+ * interior faces).
  */
 class LiePoissonBracket final : public PoissonBracket {
 public:
@@ -163,11 +198,20 @@ public:
      * Faces on the boundary of the domain carry zero. The call prepares the
      * bracket at (@p x, @p frozen).
      *
+     * With `expanding_faces` the mass and energy fluxes are those of the
+     * blended face values, with rho_f [mu] + s_f [T] in place of [p]; the
+     * momentum flux is exact only on faces with chi_f = 1.
+     *
      * @return false (and @p flux untouched) without `face_means: gibbs-duhem`.
      * @throws Error with `momentum_advection: velocity-gradient`, whose
      *         momentum tendency is not in this flux form.
      */
     bool conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const;
+    /**
+     * @brief The compression indicator chi of every face of the flux space at the last prepare()
+     *        (1 on compressed and boundary faces), or null without `expanding_faces`.
+     */
+    [[nodiscard]] const std::vector<Real>* compression_indicator() const noexcept;
     /// @brief True when conservative_fluxes() is available (after bind_energy()).
     [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
 
@@ -214,6 +258,9 @@ private:
     std::unique_ptr<declib::Form> face_volume_;       // on boundary faces: |cell| of the cell inside
     std::unique_ptr<OpenScratch> open_scratch_;
     bool gibbs_duhem_ = false;
+    bool expanding_ = false;          // `expanding_faces`: upwind-biased face values on expanding faces
+    Config expanding_transport_;
+    Real switch_width_ = 0.05, expanding_width_ = 0.1;
     const VariableSet* vars_ = nullptr;
     std::unique_ptr<GibbsDuhem> gd_;
 };

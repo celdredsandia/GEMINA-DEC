@@ -146,8 +146,16 @@ def test_generated_studies_are_committed():
 
     for study, spec in ((euler.EXTENDED_STUDY, euler.riemann_sweep(euler.study_problems(euler.EXTENDED_STUDY))),
                         (euler.EOS_STUDY, euler.riemann_sweep(euler.study_problems(euler.EOS_STUDY))),
-                        (euler.EOS_SMOOTH_STUDY, euler.eos_smooth_sweep())):
+                        (euler.EOS_SMOOTH_STUDY, euler.eos_smooth_sweep()),
+                        (euler.CONSERVATIVE_STUDY, euler.limited_sweep(False)),
+                        (euler.EXPANDING_STUDY, euler.limited_sweep(True))):
         committed = yaml.safe_load((ROOT / "workflows" / "verification" / f"{study}.yaml").read_text())
         assert committed == yaml.safe_load(yaml.safe_dump(spec)), study
     assert set(euler.study_problems(euler.EXTENDED_STUDY)) | set(euler.study_problems(euler.EOS_STUDY)) == \
         set(riemann.available("general"))
+    for expanding in (False, True):
+        spec = euler.limited_sweep(expanding)
+        assert set(spec["variants"]) == set(riemann.available())
+        template = yaml.safe_load((ROOT / "workflows" / "verification" / spec["template"]).read_text())
+        assert ("expanding_faces" in template["model"]["poisson_brackets"][0]) == expanding
+        assert template["model"]["metric_brackets"][0]["convex_limiter"] is True

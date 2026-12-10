@@ -963,6 +963,171 @@ std::vector<Real> energy_rate(const MetriplecticSystem& sys, const State& xdot, 
     return out;
 }
 
+std::string expanding_bracket(const std::string& block)
+{
+    return "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem, expanding_faces: " + block + "}]";
+}
+
+TEST_F(CompressibleEuler, ExpandingFacesUpwindInsideTheSkewBracket)
+{
+    // expanding_faces blends the Gibbs-Duhem face values with bounded upwind-biased ones where the frozen
+    // velocity expands a face. For every blend the bracket stays skew and conserves energy, and the mass and
+    // the energy tendencies stay differences of the face fluxes of conservative_fluxes(), cell by cell.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const char* block : {"{}", "{width: 0}", "{width: 1.0, switch_width: 0, transport: {reconstruction: weno3}}",
+                                  "{transport: {reconstruction: upwind}}"}) {
+            Config c = Config::load_string(cfg);
+            c.set("mesh.periodic", "true");
+            c.set("model.poisson_brackets", expanding_bracket(block));
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const int n = c.child("mesh").get<int>("dim");
+            const std::string what = std::to_string(n) + "D " + block;
+            const State x = random_state(sys, 51, cell_volume(c));
+            Gradient dH = vars.make_gradient(), a = vars.make_gradient(), b = vars.make_gradient();
+            sys.energy_gradient(x, dH);
+            randomize(a, 52);
+            randomize(b, 53);
+            State ja = vars.make_state(), jb = vars.make_state(), xdot = vars.make_state();
+            ja.fill(0);
+            jb.fill(0);
+            xdot.fill(0);
+            const auto& lp = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().front());
+            lp.prepare(x, dH);
+            lp.apply(x, a, ja);
+            lp.apply(x, b, jb);
+            lp.apply(x, dH, xdot);
+            const Real ab = sys.pair(jb, a), ba = sys.pair(ja, b);
+            EXPECT_LT(std::abs(ab + ba), 1e-13 * (ja.norm2() * b.norm2() + jb.norm2() * a.norm2())) << what;
+            EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13 * xdot.norm2() * dH.norm2()) << what;
+            // Both kinds of faces are present.
+            const auto* chi = lp.compression_indicator();
+            ASSERT_NE(chi, nullptr);
+            Real count[3] = {0, 0, 0};
+            for (const Real v : *chi) {
+                EXPECT_GE(v, 0);
+                EXPECT_LE(v, 1);
+                count[0] += v == 1;
+                count[1] += v < 1;
+                count[2] += v == 0;
+            }
+            MPI_Allreduce(MPI_IN_PLACE, count, 3, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
+            EXPECT_GT(count[0], 0) << what;
+            EXPECT_GT(count[1], 0) << what;
+            if (std::string(block).find("width: 0}") != std::string::npos) EXPECT_EQ(count[1], count[2]) << what;
+            // Flux form of mass and energy.
+            std::vector<declib::Form> flux;
+            ASSERT_TRUE(lp.conservative_fluxes(x, dH, flux));
+            const auto d = declib::ExteriorDerivative::create(flux[0].space_ptr());
+            declib::Form dm = d->range()->zeros(), dE = d->range()->zeros();
+            d->apply(flux.front(), dm);
+            d->apply(flux.back(), dE);
+            const auto divm = gather(dm), divE = gather(dE), dr = gather(xdot[vars.index("rho")]);
+            const auto rate = energy_rate(sys, xdot, dH);
+            Real err[2] = {0, 0}, mag[2] = {0, 0};
+            for (std::size_t k = 0; k < dr.size(); ++k) {
+                err[0] = std::max(err[0], std::abs(dr[k] + divm[k]));
+                mag[0] = std::max(mag[0], std::abs(dr[k]));
+                err[1] = std::max(err[1], std::abs(rate[k] + divE[k]));
+                mag[1] = std::max(mag[1], std::abs(divE[k]));
+            }
+            for (int k = 0; k < 2; ++k) {
+                EXPECT_GT(mag[k], 0) << what;
+                EXPECT_LT(err[k], 1e-11 * mag[k]) << what << (k ? " energy" : " mass");
+            }
+            // The momentum is no longer conserved (the price of upwinding without heat).
+            State rhs = vars.make_state();
+            sys.rhs(0, x, rhs);
+            std::vector<Real> sum, mg;
+            momentum_sums(rhs[vars.index("m")], n, sum, mg);
+            EXPECT_GT(std::abs(sum[0]), 1e-8 * mg[0]) << what;
+        }
+}
+
+TEST_F(CompressibleEuler, ExpandingFacesLeaveCompressedCellsAndConstantSpecificEntropyAlone)
+{
+    // u = sin(2 pi x) compresses the faces in (1/4, 3/4) and expands the others. (1) The tendencies of the
+    // cells whose faces are all compressed are those of the Gibbs-Duhem bracket, so the momentum defect is
+    // confined to the expanding faces. (2) Between cells of equal specific entropy the blended face values
+    // satisfy s_f = sigma rho_f, so s_t = sigma rho_t in every cell, with density jumps of 10^3. (3) With the
+    // Guermond-Popov target the metric bracket leaves fully expanding faces without dissipation.
+    const Real sigma = 0.7, cv = 1 / 0.4, pi = std::acos(-1.0);
+    const auto rho = [](Real x) { return (x < 0.5 ? 1.0 : 1e-3) * std::exp(std::sin(150 * x)); };
+    const auto vel = [pi](Real x) { return std::sin(2 * pi * x); };
+    const auto homentropic = [&](Real x) { return std::exp(sigma / cv) * std::pow(rho(x), 1.4); };
+    const auto rough = [](Real x) { return (x < 0.4 ? 10.0 : 1.0) * (1 + 0.5 * std::sin(70 * x)); };
+    for (const char* block : {"{}", "{width: 0}", "{width: 0, transport: {reconstruction: upwind}}"}) {
+        std::vector<State> xdot;
+        std::vector<Real> chi;
+        for (const bool expanding : {false, true})
+            for (const bool hom : {false, true}) {
+                Config c = Config::load_string(kSod);
+                c.set("mesh.periodic", "true");
+                c.set("model.poisson_brackets", expanding ? expanding_bracket(block) : std::string(kGibbsDuhem));
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = hom ? profile_state(sys, cell_volume(c), rho, homentropic, vel)
+                                    : profile_state(sys, cell_volume(c), rho, rough, vel);
+                Gradient dH = vars.make_gradient();
+                sys.energy_gradient(x, dH);
+                State t = vars.make_state();
+                t.fill(0);
+                for (const auto& br : sys.poisson_brackets()) {
+                    br->prepare(x, dH);
+                    br->apply(x, dH, t);
+                }
+                const auto dr = gather(t[vars.index("rho")]), ds = gather(t[vars.index("s")]), dm = gather(t[vars.index("m")]);
+                if (hom) {
+                    Real defect = 0, scale = 0;
+                    for (std::size_t k = 0; k < dr.size(); ++k) {
+                        defect = std::max(defect, std::abs(ds[k] - sigma * dr[k]));
+                        scale = std::max(scale, std::abs(ds[k]));
+                    }
+                    EXPECT_GT(scale, 0);
+                    EXPECT_LT(defect, 1e-12 * scale) << block << " expanding " << expanding;
+                    continue;
+                }
+                static std::vector<Real> ref_r, ref_s, ref_m;
+                if (!expanding) {
+                    ref_r = dr, ref_s = ds, ref_m = dm;
+                    continue;
+                }
+                // Cells 20..43 (x in (0.31, 0.69)) have compressed faces only; cells 0..11 and 52..63 differ.
+                Real inside = 0, outside = 0, scale = 0;
+                for (std::size_t k = 0; k < 64; ++k) {
+                    const Real diff = std::abs(dr[k] - ref_r[k]) + std::abs(ds[k] - ref_s[k]) + std::abs(dm[k] - ref_m[k]);
+                    scale = std::max(scale, std::abs(ref_m[k]));
+                    if (k >= 20 && k <= 43) inside = std::max(inside, diff);
+                    if (k <= 11 || k >= 52) outside = std::max(outside, diff);
+                }
+                EXPECT_EQ(inside, 0) << block;
+                EXPECT_GT(outside, 1e-3 * scale) << block;
+            }
+    }
+    // The metric bracket with the Guermond-Popov target and the full wave-speed viscosity (c_H = 1): no
+    // tendency where every face is fully expanding (width: 0), the local Lax-Friedrichs dissipation elsewhere.
+    Config c = Config::load_string(kSod);
+    c.set("mesh.periodic", "true");
+    c.set("model.poisson_brackets", expanding_bracket("{width: 0}"));
+    c.set("model.metric_brackets", "[{type: viscous-regularization, stress: full, target: guermond-popov}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const State x = profile_state(sys, cell_volume(c), rho, rough, vel);
+    const State mt = metric_tendency(sys, x);
+    const auto dr = gather(mt[vars.index("rho")]), ds = gather(mt[vars.index("s")]), dm = gather(mt[vars.index("m")]);
+    Real expanding = 0, compressed = 0;
+    for (std::size_t k = 0; k < 64; ++k) {
+        const Real v = std::abs(dr[k]) + std::abs(ds[k]) + std::abs(dm[k]);
+        if (k <= 11 || k >= 52) expanding = std::max(expanding, v);
+        if (k >= 20 && k <= 43) compressed = std::max(compressed, v);
+    }
+    EXPECT_EQ(expanding, 0);
+    EXPECT_GT(compressed, 0);
+}
+
 TEST_F(CompressibleEuler, GuermondPopovTargetIsTheLocalLaxFriedrichsScheme)
 {
     // target: guermond-popov at factor 1: the Lie-Poisson bracket and the metric bracket together advance
@@ -1566,6 +1731,15 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     fails("model.metric_brackets", "[{type: entropy-dissipation, reconstruction: centered}]");
     fails("model.metric_brackets", "[{type: entropy-dissipation, coefficient: -1}]");
     fails("model.poisson_brackets", "[{type: lie-poisson, face_means: gibbs-duhem}]"); // upwind transport
+    // expanding_faces needs the Gibbs-Duhem face means, an upwind-biased scheme with the sign switch, and
+    // the adjoint fiber term.
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, expanding_faces: {}}]");
+    for (const char* block : {"{bogus: 1}", "{width: -1}", "{switch_width: -0.1}", "{transport: {reconstruction: centered}}",
+                              "{transport: {reconstruction: weno5, upwind_switch: tanh, switch_width: 0.1}}",
+                              "{transport: {reconstruction: weno5, velocity_order: 4}}", "{transport: {bogus: 1}}"})
+        fails("model.poisson_brackets", expanding_bracket(block));
+    fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem, "
+                                    "momentum_advection: velocity-gradient, expanding_faces: {}}]");
     fails("model.poisson_brackets",
           "[{type: lie-poisson, transport: {reconstruction: centered}, per_variable: {s: {reconstruction: weno3}}, "
           "face_means: gibbs-duhem}]");

@@ -132,6 +132,89 @@ pairing adjoint; the bracket stays skew. Boundary faces keep the centered
 values. Like centered transport, the means have no upwinding: oscillation
 control comes entirely from the metric brackets.
 
+(expanding-faces)=
+## Upwinding on expanding faces
+
+An upwind correction of a face value can enter the scheme in two places.
+In the metric bracket it is a diffusive flux of $(\rho, m, E)$: it keeps
+the momentum update a difference of face fluxes and it heats. In the skew
+bracket it changes the face values $\hat\rho_f, \hat s_f$ of the transport
+and, through the adjoint, of the diamond terms: it produces no entropy, but
+the face values no longer satisfy the Gibbs–Duhem relation and the momentum
+update is no longer a difference of face fluxes. Shocks need the first
+(they must produce entropy, and the Rankine–Hugoniot relations need the
+conservative form); in rarefactions the heat of the first is an error
+(the anomalous heating of the double rarefaction), and the second is
+exact there in the sense that it keeps the flow isentropic.
+`expanding_faces` of the `lie-poisson` bracket makes that choice per face
+with a compression indicator from the frozen velocity,
+
+$$
+\chi_f = 1 - \operatorname{clamp}\Big(\frac{-(u_A - u_B)\cdot\nu_f}{w\,\bar c_f},\, 0,\, 1\Big),
+$$
+
+with $\nu_f$ the unit normal from cell $A$ to cell $B$, $\bar c_f$ the mean
+sound speed and $w$ the key `width`: $\chi_f = 1$ on every compressed face,
+and it falls to 0 where the velocity difference of an expanding face
+reaches $w\bar c_f$ ($w = 0$ is the sharp switch). In a smooth flow the
+velocity difference is $O(h)$, so for $w > 0$ the scheme tends to the
+Gibbs–Duhem one as the mesh is refined, except where a rarefaction is not
+resolved. The face values are
+
+$$
+\hat\rho_f = \chi_f\hat\rho_f^{GD} + (1 - \chi_f)\rho_f^w,\qquad
+\hat s_f = \chi_f\hat s_f^{GD} + (1 - \chi_f)s_f^w,\qquad
+\hat m_f = \hat\rho_f\,\overline u_f .
+$$
+
+$\rho^w_f = \theta\rho_f^L + (1-\theta)\rho_f^R$ blends the reconstructions
+from the two sides of the face with the upwind switch
+$\theta = \tfrac12\big(1 + \tanh(\overline u_n/(\delta\bar c_f))\big)$ of the
+centered normal velocity ($\delta$ = `switch_width`; 0 gives the sign
+switch). The one-sided values are DecLib++'s: the interior products of the
+unit fields $\pm e = \pm(1, \dots, 1)$, whose upwind cells are the two cells
+of every face, divided by the face flux of $\pm e$. The default scheme is
+WENO5 with `bound: positive` ($0 \le \rho_f^{L,R} \le \kappa\rho_{up}$),
+and $s$ is reconstructed as a mixing ratio of $\rho$ with the local ratio
+bounds, $s_f^{L,R} = \sigma_f^{L,R}\rho_f^{L,R}$ with $\sigma_f^{L,R}$
+between the specific entropies of the neighbouring cells.
+
+What holds for every $\chi_f$:
+
+- The correction block $d\big((\hat a - \bar a)\odot G w\big)$ and its
+  adjoint take any face values, so the bracket stays skew and conserves
+  energy.
+- $\rho_t = -d(\hat\rho_f U_f)$: mass is in flux form.
+- The energy density $E_t = B\rho_t + u\cdot m_t + T s_t$ is in flux form
+  with
+
+  $$
+  F_E = \big(\hat\rho_f(\overline B + |\overline u|^2) + \hat s_f\overline T\big) U_f
+        - \tfrac14 |f|\,[u_n]\,\big(\hat\rho_f[\mu] + \hat s_f[T]\big),
+  $$
+
+  the flux of {ref}`the Gibbs–Duhem bracket <guermond-popov-target>` with
+  $\hat\rho_f[\mu] + \hat s_f[T]$ in place of $[p]$.
+- Between cells of equal specific entropy $\sigma$ both parts give
+  $\hat s_f = \sigma\hat\rho_f$, so $s_t = \sigma\rho_t$: the transport
+  keeps a constant specific entropy constant, and no part of the bracket
+  produces entropy.
+
+What is given up where $\chi_f < 1$: the diamond and fiber terms give the
+force $\hat\rho_f[\mu] + \hat s_f[T]$ in place of $[p]$, so the momentum
+tendency of the two cells of the face is not a difference of face fluxes.
+The defect is second order in the jumps for the upwind values (third for
+the centered ones). At a contact with $[u] = 0$, $\chi_f = 1$: contacts and
+shear layers keep the Gibbs–Duhem values and the exact pressure flux.
+
+A `viscous-regularization` bracket with `target: guermond-popov` reads
+$\chi_f$ and uses $c_{H,f}\chi_f$ as its high-order factor, so a fully
+expanding face carries no dissipation unless the convex limiter restores
+it. The limiter's low-order update is then the local Lax–Friedrichs update
+plus the momentum defect of the expanding faces, so its bounds are no
+longer proved on the cells of such faces; the statistic
+`low_order_violations` counts the cells where they fail.
+
 ## Boundaries of the Lie–Poisson bracket
 
 On a bounded mesh the transport would otherwise carry flux through the
