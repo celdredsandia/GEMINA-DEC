@@ -541,6 +541,30 @@ sections:
           resolution: mesh.cells.0
           values: [riemann:rho, riemann:u, riemann:p]
 
+      - name: euler-riemann-energy-conserving
+        title: every 1D problem with the energy-conserving step and its limited sweeps
+        sweep: euler-riemann-energy-conserving.yaml
+        text: |
+          The problems and the scheme of `euler-riemann-conservative` with the average vector field step in
+          place of SSPRK3: `method: energy-conserving` with `solver: sweeps` and three sweeps per step, the
+          state still (rho, m, s). Every sweep takes the entropy of each cell from the cell's energy
+          balance and conserves mass, momentum and energy to round-off, and the convex limiter bounds the
+          step itself ([Time integration](../../theory/time-integration.md#a-bound-preserving-iteration-for-the-energy-conserving-step)).
+          All 38 problems run, with the sensor and with `entropy-viscosity`, among them the fourteen that
+          fail in every run of the two previous studies and the Mie–Grüneisen shock tube with the sensor.
+          With the sensor at 200 cells the density errors lie between 15% below (water expansion) and 9%
+          above (contact of density ratio 100) those of SSPRK3 on the 23 problems that both run, and
+          within 2% on 10 of them. Density errors of the strong problems at 200 cells with the sensor:
+          0.194 (Toro's test 3), 0.184 (test 4), 0.754 (test 5), 6.0e-2 (LeBlanc), 3.7e-2 (planar Noh),
+          0.325 (Woodward–Colella), 2.2e-2 and 2.8e-2 (stationary shocks of Mach 5 and 20). No problem
+          carries an expected order.
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
       - name: euler-riemann-weno5
         title: 1D Riemann problems with WENO5 transport
         sweep: euler-riemann-weno5.yaml

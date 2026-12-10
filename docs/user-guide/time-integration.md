@@ -255,7 +255,7 @@ timestepping:
     stages: 2               # s (default 1)
     nodes: gauss            # gauss (order 2s, s = 1..8) | lobatto (order 2s - 2, s = 2..5)
     quadrature_points: auto # Gauss-Legendre points for the integrals; auto = ceil(p s / 2), exact for degree-p functionals
-    solver: newton          # newton (matrix-free Newton-Krylov, PETSc prefix ec_) | picard
+    solver: newton          # newton (matrix-free Newton-Krylov, PETSc prefix ec_) | picard | sweeps (below)
     rtol: 1.0e-12
     atol: 1.0e-14
     max_iterations: 50
@@ -282,3 +282,64 @@ Measured on the discrete plane wave as above: Gauss $s = 1, 2, 3$ give
 orders 2.00, 4.00, 6.00; Lobatto $s = 2, 3$ give 2.00 and 4.00; `yoshida4`
 composed with $s = 1$ gives 3.98. On a cavity in an inhomogeneous medium the
 relative energy change stays below $10^{-12}$ over 100 steps at CFL 0.5.
+
+### Sweeps that keep the energy and the bounds
+
+`solver: sweeps` is an iteration for the average vector field step
+(`stages: 1`, Gauss node) of a model whose energy is a sum of cell energies
+with an entropy variable; `compressible-euler` is the one such model. The
+state stays $(\rho, m, s)$. Each sweep applies the brackets at the
+midpoint of the previous iterate with the averaged gradient, as `picard`
+does, and then takes the entropy of every cell from that cell's energy
+balance, a scalar equation solved with values of the energy. Every sweep
+conserves mass and energy to round-off, converged or not, and a
+`viscous-regularization` bracket with `target: guermond-popov` and
+`convex_limiter: true` limits inside the step, so that every sweep keeps
+$\rho > 0$ and the specific entropy above its local minimum
+({ref}`theory <bounded-energy-conserving-step>`).
+
+```yaml
+timestepping:
+  method: energy-conserving
+  cfl: 0.3
+  energy-conserving:
+    solver: sweeps
+    sweeps: 3               # converged (default) | a number of sweeps
+    quadrature_points: 5    # an equation of state is not polynomial: give a number
+    rtol: 1.0e-10           # sweeps: converged only (these are the defaults with solver: sweeps)
+    atol: 1.0e-14
+    max_iterations: 50
+```
+
+With `sweeps: converged` the iteration stops when the change of an iterate
+is below `rtol` times the size of the state plus `atol`; the entropy of a
+cell counts with the precision its energy gives it (`rtol` times the terms
+of the cell's energy balance over its temperature), since in cold fast gas
+the entropy is known no better. A step that does not get there in
+`max_iterations` sweeps is accepted, because it conserves and keeps the
+bounds all the same, and is counted in the statistic `solver_unconverged`.
+With a number, every step takes that many sweeps: one sweep is the
+forward-Euler step of the conservative scheme, two or more are second-order
+accurate. The bounds need the step of the low-order scheme,
+$\Delta t\sum_f 2|f|W_f \le |{\rm cell}|$ (a CFL number of $1/2$ in one
+dimension); `cfl` fixes $\Delta t$ from the initial state, so leave room
+for wave speeds that grow.
+
+`configs/compressible-euler/riemann-toro-3-energy-conserving.yaml` is Toro's
+third problem (pressure ratio $10^5$), which no explicit method in
+$(\rho, m, s)$ runs. Measured on the 38 one-dimensional Riemann problems
+at 200 cells and `cfl: 0.3` with the scheme of that file: `ssprk3` fails on
+15 of them in the first steps; `solver: sweeps` runs all 38, converged and
+with three sweeps. On the 23 problems that `ssprk3` runs, the density
+errors of three sweeps lie between 15% below and 9% above those of
+`ssprk3` (within 2% on 10 of them), and those of the converged iteration within
+1.7% of three sweeps. Three sweeps cost about as much as `ssprk3`; the
+converged iteration takes 5 to 18 sweeps per step on average (32 on
+LeBlanc's tube). On the stationary shocks 10 to 17% of the steps, and on
+LeBlanc's tube 6%, end unconverged at 50 sweeps. Without boundary fluxes
+the relative energy change is at round-off ($3\cdot 10^{-15}$ on Sod's
+tube over 158 steps), and so is that of the momentum on a periodic domain.
+With `expanding_faces` in the Lie–Poisson bracket three sweeps run all 38
+problems too, but the bounds are not proved on the cells of expanding faces
+(`low_order_violations` is nonzero on 25 problems), and the converged
+iteration fails on the contact of density ratio $10^4$.

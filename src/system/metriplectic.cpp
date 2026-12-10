@@ -376,6 +376,20 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
     H_->constrain(xdot, all_);
 }
 
+bool MetriplecticSystem::step_sweep(int sweep, Real dt) const
+{
+    bool any = false;
+    for (const auto& b : metric_) any = b->step_sweep(sweep, dt) || any;
+    return any;
+}
+
+bool MetriplecticSystem::has_local_energy() const { return H_->has_local_energy(); }
+
+Real MetriplecticSystem::restore_local_energy(const State& x0, const Gradient& g, State& x) const
+{
+    return H_->restore_local_energy(x0, g, x);
+}
+
 bool MetriplecticSystem::boundary_term(const State& x, State& beta) const
 {
     beta.fill(0);

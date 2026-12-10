@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "gemina/core/errors.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/io/statistics.hpp"
@@ -102,6 +103,35 @@ public:
     {
         (void)var;
         return true;
+    }
+
+    /// @brief True when restore_local_energy() is available: H is a sum of cell energies and has an
+    ///        entropy density to shift.
+    [[nodiscard]] virtual bool has_local_energy() const { return false; }
+
+    /**
+     * @brief Shift the entropy density of @p x in every cell so that the
+     *        cell's energy is H_c(x0) + <g, x - x0>_c, the energy that a
+     *        tendency paired with the gradient @p g gives the cell.
+     *
+     * For g the average of grad H along the segment from @p x0 to @p x the
+     * relation holds as it stands, so this changes nothing at the fixed
+     * point of an energy-conserving step. Inside the iteration for that
+     * step it replaces the entropy that the lagged gradient predicts with
+     * the one the cell's energy balance gives, a scalar equation per cell
+     * that uses values of H only. The other variables are not touched.
+     * Returns the entropy scale of the energy balance: the 2-norm over
+     * the cells of the size of the terms of a cell's balance divided by
+     * dH/ds. An entropy is known from an energy to a relative tolerance
+     * times this scale only, which is far more than that tolerance times
+     * the entropy where the thermal energy is a small part of the
+     * balance. The default throws (see has_local_energy()).
+     * @throws Error if a cell has no state with the required energy.
+     */
+    virtual Real restore_local_energy(const State& x0, const Gradient& g, State& x) const
+    {
+        (void)x0, (void)g, (void)x;
+        throw Error("this Hamiltonian has no local energy balance to restore");
     }
 
     /**

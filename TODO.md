@@ -53,13 +53,14 @@
       heat conduction is c T_t = div(C_qq T grad T), not Fourier's law (which needs C_qq = kappa/T)
 - [ ] Rotating 3D Lie–Poisson models (the bracket takes `coriolis: [2 Omega]` in 3D, but no 3D
       Hamiltonian uses it yet)
-- [ ] Compressible Euler with strong temperature jumps: Toro's tests 3 and 4, the stationary contact and
-      LeBlanc's tube fail in the first step (heat conducted into a cold cell changes its entropy density
-      by an amount whose exponential overflows); options are an implicit or IMEX treatment of the entropy
-      channel, or limiting the entropy update
+- [ ] Compressible Euler with strong temperature jumps: with explicit methods Toro's tests 3 and 4, the
+      stationary contact and LeBlanc's tube fail in the first step (heat conducted into a cold cell
+      changes its entropy density by an amount whose exponential overflows). They run with
+      `energy-conserving` and `solver: sweeps`; an explicit method that runs them is open
 - [ ] Compressible Euler, problems of `problems-general.toml` that fail in the first steps with the
-      generated configuration (a cell reaches a nonpositive temperature, reported by the Gibbs–Duhem face
-      means): the contact with density ratio 10^4, the Noh problems (ideal gas and Noble–Abel; the
+      generated configuration, which uses `ssprk3` (a cell reaches a nonpositive temperature, reported by
+      the Gibbs–Duhem face means; the 1D ones run with `energy-conserving` and `solver: sweeps`, the 2D/3D
+      ones were not tried with it): the contact with density ratio 10^4, the Noh problems (ideal gas and Noble–Abel; the
       stiffened-gas one runs), the peak problem, the Mach 20 stationary shock, the Woodward–Colella blast
       waves (ideal gas and JWL) and the vacuum problem below 100 cells (all of it with `wavespeed`); in
       2D/3D the same happens to Noh's implosion at the usual p0 = 1e-6 (the studies use 1e-2), to the
@@ -103,9 +104,17 @@
 - [ ] Compressible Euler, `target: guermond-popov` with `convex_limiter`: a guaranteed bound of the wave
       speeds of each face's Riemann problem in place of max(|u| + c) (a strong shock moving into a quiet
       state is faster; `low_order_violations` counts the cells this costs); the boundary terms of open
-      faces in the limiter's low-order update; an upper bound on the entropy update or an energy-conserving
-      step, without which Toro's tests 3, 4 and 5 (at CFL 0.3), LeBlanc's tube and the stationary contact
-      still fail with explicit stages in (rho, m, s)
+      faces in the limiter's low-order update
+- [ ] `energy-conserving` with `solver: sweeps`: steps that end unconverged at `max_iterations` on the
+      stationary shocks (10 to 17% of the steps at 200 cells) and on LeBlanc's tube (6%); on limited faces
+      the flux is not of bracket form (it mixes in the low-order flux of the start of the step); the bounds
+      hold up to the low-order scheme's step only (an implicit low-order update would lift that), and
+      `cfl` fixes the step from the initial wave speeds (Titarev–Toro and the blast waves leave the
+      budget: `low_order_violations`); not measured in 2D/3D; only `compressible-euler` offers the cell
+      energy balance (`Hamiltonian::restore_local_energy`); no strong-stability theory for the collocation
+      methods with more than one stage; with `expanding_faces` the low-order update of the step leaves
+      its bounds on most 1D problems (a few cell updates each) and the converged iteration fails on the
+      contact of density ratio 10^4
 - [ ] Compressible Euler, `expanding_faces` of the Lie-Poisson bracket: the momentum defect is
       bounded per face (`defect_bound`) but its sum over time is only measured; the convex limiter's low-order update is not the local
       Lax-Friedrichs one on the cells of expanding faces, so its bounds are not proved there

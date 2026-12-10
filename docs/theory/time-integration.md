@@ -86,6 +86,155 @@ quickly with the number of points. The stage equations are solved by
 matrix-free Newton–Krylov to a set tolerance, which sets the energy error
 in practice.
 
+(bounded-energy-conserving-step)=
+## A bound-preserving iteration for the energy-conserving step
+
+Explicit steps in $(\rho, m, s)$ fail on strong shocks: the entropy rate of
+the metric bracket is $s_t = (E_t - B\rho_t - u\cdot m_t)/T$, and a cold
+cell that receives much more energy than it holds overshoots the entropy of
+the conservative update without bound (see
+[the unified scheme](unified-scheme.md)). The average vector field step
+($s = 1$) does not have this defect, but Newton's method and the plain
+fixed-point iteration for it do, because their first iterate is the
+explicit step. `solver: sweeps` is an iteration for the same step that
+stays in $(\rho, m, s)$, conserves mass and energy in every sweep, and
+carries the convex limiter of the metric bracket inside the step.
+
+### The step is a conservative update
+
+The energy is a sum of cell energies, $H = \sum_c H_c(x_c)$. With
+$\bar g = \int_0^1 \nabla H(x^n + \tau(x^{n+1} - x^n))\,d\tau$ the chain
+rule holds cell by cell,
+
+$$
+H_c(x^{n+1}) - H_c(x^n) = \langle \bar g, x^{n+1} - x^n\rangle_c ,
+$$
+
+and for the Lie–Poisson bracket with Gibbs–Duhem face values the pairing of
+the bracket's tendency with the gradient it was applied to is, in every
+cell, a difference of face fluxes, for any frozen face values and any
+gradient. So the converged step with $Y = (x^n + x^{n+1})/2$ is an implicit
+conservative update of $U = (\rho, m, E)$,
+
+$$
+U^{n+1} = U^n - \frac{\Delta t}{|c|}\sum_{f\in\partial c} F_f(Y; \bar g),
+\qquad s^{n+1} = s(U^{n+1}),
+$$
+
+with the mass and momentum fluxes of the bracket and its local energy flux.
+The metric bracket adds its own fluxes of $(\rho, m, E)$ in the same form.
+
+### Sweeps with the entropy from the cell's energy balance
+
+The fixed-point iteration $x^{k+1} = x^n + \Delta t\,R(Y^k; \bar g^k)$ sets
+the entropy from the lagged average temperature,
+$\Delta s = Q/\bar T^k$. Its first sweep is the explicit step. For an ideal
+gas at fixed density its contraction factor at the fixed point is
+$1 - r\ln r/(r - 1)$ with $r = e^{n+1}/e^n$ the ratio of internal energies,
+so it diverges once a cell's internal energy rises by more than a factor of
+about 4.9 in a step. Taking $\bar T$ implicitly does not help: the lagged
+$Q$ can ask for more cooling than the cell holds, and the scalar equation
+then has no root.
+
+`solver: sweeps` keeps the bracket's update of every variable but the
+entropy, and takes the entropy of each cell from that cell's own energy
+balance:
+
+$$
+\tilde x = x^n + \Delta t\,R(Y^k; \bar g^k),\qquad
+(\rho, m)^{k+1} = (\tilde\rho, \tilde m),\qquad
+H_c(\rho^{k+1}, m^{k+1}, s^{k+1}) = H_c(x^n) + \langle\bar g^k, \tilde x - x^n\rangle_c .
+$$
+
+The last relation is one scalar equation per cell. $H_c$ is increasing and
+convex in $s$, and the equation is solved with values of $H$ only: for the
+equations of state $e = e_0(\rho) + c_v T$ with $T \propto e^{\eta/c_v}$ one
+step $\Delta\eta = c_v\ln\big((e^* - e_0)/(e - e_0)\big)$ is exact, and it
+is Newton's method in $\ln(e - e_0)$ otherwise. No state in $(\rho, m, E)$
+is formed and the equation of state is not inverted. In metriplectic terms
+the sweep is followed by a shift along $\nabla S$ onto the local energy
+balance.
+
+- At the fixed point the chain rule above makes the energy balance an
+  identity, so the fixed point is the energy-conserving step.
+- Every sweep conserves the total energy to round-off, for any number of
+  quadrature points in $\bar g$ and any number of sweeps, because the
+  pairing $\langle\bar g, R(Y; \bar g)\rangle$ vanishes for the brackets.
+  Mass is conserved because the bracket's update of $\rho$ is in flux form.
+- One sweep is the forward-Euler step of the conservative scheme. Two
+  sweeps are second-order accurate; so is the converged step.
+
+### The limiter inside the step
+
+With `target: guermond-popov` and `convex_limiter` the metric bracket
+limits the step itself. Write $\Phi_f = -F^*_f + c_{H,f}\,Y^1_f$ for the
+flux of a sweep through a face (the Lie–Poisson flux and the metric
+bracket's flux at the high-order factor), and $\Phi^0_f$ for the flux of
+the low-order scheme at the start of the step ($c_H = 1$, state $x^n$,
+gradient $\nabla H(x^n)$): the forward-Euler local Lax–Friedrichs flux. The
+sweep uses
+
+$$
+\Phi^0_f + \theta_f\,(\Phi_f - \Phi^0_f),\qquad 0 \le \theta_f \le 1 .
+$$
+
+The low-order update $U^L = U^n + \Delta t\,d(\Phi^0)$ does not depend on
+the iterate. It keeps $\rho > 0$ and the specific entropy above its
+smallest value $\sigma_{\min}$ over the cell and its face neighbours when
+$\Delta t\sum_{f\in\partial c} 2|f|W_f \le |c|$ and $W_f$ bounds the wave
+speeds of the face (a CFL number of $1/2$ in one dimension with
+$c_{\max} = 1/2$). The update of a cell with $2n$ faces is the mean of the
+states $U^L + 2n\,\Delta t\,\theta_f\,(\Phi_f - \Phi^0_f)$, and $\theta_f$ is
+the largest factor for which these states keep both bounds in the two cells
+of the face. The set is convex in $U$, so the update keeps the bounds in
+every sweep, whether or not the iteration has converged. The entropy bound
+is evaluated as
+
+$$
+E - \frac{|m|^2}{2\rho} \ge U_{\rm int}(\rho, \sigma_{\min}\rho),
+$$
+
+a concave condition along the segment, found by bisection with values of
+the internal energy alone.
+
+Three choices make the iteration settle. The high-order factor $c_H$ (the
+sensor or the entropy viscosity) and $\sigma_{\min}$ are those of $x^n$, and
+from the fourth sweep on $\theta_f$ can only decrease. Smaller factors are
+admissible, so the bounds are not affected.
+
+The Gibbs–Duhem face values are built from the chemical potential and the
+temperature of the gradient the bracket is applied to, here $\bar g$, so
+the momentum balance of every face closes in the step as it does
+semi-discretely, and the step conserves momentum to round-off (measured
+$2\cdot 10^{-15}$ relative on a periodic Sod problem moving at $u = -1$,
+200 cells, converged and with three sweeps). What the bracket's tendency
+has outside the divergence of $F^*$ is left unlimited: the boundary term
+of open faces, and what the projection of the face values leaves of the
+Gibbs–Duhem defect (round-off, or the bounded defect of
+{ref}`expanding faces <expanding-faces>`). On limited
+faces the flux mixes in the fluxes of $x^n$ and is no longer of bracket
+form: conservation of mass and energy and the two bounds hold, and the
+entropy inequality is the minimum principle rather than the positivity of
+the metric bracket.
+
+### Strong stability of the collocation family
+
+No strong-stability theory was found for continuous-stage Runge–Kutta
+methods. For the average vector field method applied to $y_t = F(y)$,
+$y^{n+1} = \int_0^1 \big(y_\xi + \tfrac{\Delta t}{2}F(y_\xi)\big)\,d\xi$
+with $y_\xi$ on the segment from $y^n$ to $y^{n+1}$: the step is an average
+of forward-Euler steps of size $\Delta t/2$ from states on the segment, so
+a convex set that forward Euler keeps for $\Delta t \le \tau$ and that
+contains the segment is kept for $\Delta t \le 2\tau$. The collocation
+methods with $s \ge 2$ have a kernel that changes sign and no such
+property, which is why `solver: sweeps` is restricted to $s = 1$. The
+energy-conserving step of a bracket freezes $J$ at $Y$ and applies it to
+$\bar g$, so it is partitioned, and the argument needs a forward-Euler
+property that is uniform in the gradient. Limited transport has it; the
+local Lax–Friedrichs flux does not, because the entropy-conservative part
+uses $\bar g$ and not $\nabla H(Y)$. The limiter above therefore bounds
+each sweep directly.
+
 ## Splitting
 
 A model with forcings is advanced by Lie or Strang splitting over groups of

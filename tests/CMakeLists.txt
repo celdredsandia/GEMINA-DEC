@@ -172,6 +172,15 @@ foreach(np IN ITEMS 1 2 4)
   set_tests_properties(gemina-run-riemann-toro-2-expanding-faces-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver"
                        FIXTURES_SETUP riemann-toro-2-expanding-faces-np${np})
+  set(_tdir ${CMAKE_CURRENT_BINARY_DIR}/runs/riemann-toro-3-energy-conserving-np${np})
+  add_test(NAME gemina-run-riemann-toro-3-energy-conserving-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run>
+                   ${PROJECT_SOURCE_DIR}/configs/compressible-euler/riemann-toro-3-energy-conserving.yaml
+                   --set output.stats_every=1 --output-dir ${_tdir})
+  set_tests_properties(gemina-run-riemann-toro-3-energy-conserving-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver"
+                       FIXTURES_SETUP riemann-toro-3-energy-conserving-np${np})
   set(_ldir ${CMAKE_CURRENT_BINARY_DIR}/runs/lax-liu-3-np${np})
   add_test(NAME gemina-run-lax-liu-3-np${np}
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
@@ -202,7 +211,20 @@ foreach(np IN ITEMS 1 2 4)
     set_tests_properties(check-riemann-toro-2-expanding-faces-stats-np${np} PROPERTIES
                          FIXTURES_REQUIRED riemann-toro-2-expanding-faces-np${np} LABELS "driver")
   endif()
+  if(Python3_FOUND)
+    add_test(NAME check-riemann-toro-3-energy-conserving-stats-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_tdir}/statistics.csv
+                     --nondecreasing entropy --max low_order_violations=0 --max solver_iterations=3)
+    set_tests_properties(check-riemann-toro-3-energy-conserving-stats-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-toro-3-energy-conserving-np${np} LABELS "driver")
+  endif()
   if(Python3_FOUND AND _gemina_numpy_missing EQUAL 0)
+    add_test(NAME check-riemann-toro-3-energy-conserving-error-np${np}
+             COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_tdir}
+                     --max rho=1.45e-1 --max u=2.3e-1 --max p=4.8
+             WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/workflows)
+    set_tests_properties(check-riemann-toro-3-energy-conserving-error-np${np} PROPERTIES
+                         FIXTURES_REQUIRED riemann-toro-3-energy-conserving-np${np} LABELS "driver")
     add_test(NAME check-riemann-toro-2-expanding-faces-error-np${np}
              COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_edir}
                      --max rho=7.0e-3 --max u=1.6e-2 --max p=3.2e-3

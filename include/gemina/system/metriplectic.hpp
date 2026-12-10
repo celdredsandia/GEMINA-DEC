@@ -114,6 +114,18 @@ public:
     void rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const;
 
     /**
+     * @brief Announce to the metric brackets that the next rhs_frozen() is
+     *        sweep @p sweep (from 0) of an iteration for one step of size
+     *        @p dt (MetricBracket::step_sweep()); a negative @p sweep ends
+     *        the step. Returns true if a bracket limits inside the step.
+     */
+    bool step_sweep(int sweep, Real dt) const;
+    /// @brief True when the Hamiltonian can restore the cells' energy balance (Hamiltonian::has_local_energy()).
+    [[nodiscard]] bool has_local_energy() const;
+    /// @brief Hamiltonian::restore_local_energy() of the model's energy.
+    Real restore_local_energy(const State& x0, const Gradient& g, State& x) const;
+
+    /**
      * @brief Overwrite @p beta with the boundary term of the open faces
      *        (`transmissive`, `inflow`), the part of the tendency outside the
      *        brackets. Returns false when the model has none.

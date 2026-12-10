@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <sstream>
 
 #include <petscvec.h>
@@ -67,6 +68,9 @@ void EnergyConserving::check(const System& system, const std::string& path) cons
                                 "energy-conserving.forcings: midpoint");
     if (const auto* sub = dynamic_cast<const TermSubsystem*>(&system); sub && !sub->terms().at(0))
         throw ConfigError(path, "energy-conserving needs the 'model' term in its group");
+    if (opt_.solver == "sweeps" && !sys->has_local_energy())
+        throw ConfigError(path, "energy-conserving.solver: sweeps takes the entropy of every cell from the cell's energy "
+                                "balance, which the model's Hamiltonian does not provide (compressible-euler does)");
     if (opt_.quadrature_points == 0 && sys->functional_degree() < 0)
         throw ConfigError(path, "the Hamiltonian or entropy is not a polynomial, so quadrature_points cannot be "
                                 "chosen automatically; give an integer");
@@ -76,6 +80,7 @@ void EnergyConserving::statistics(StatsRow& row) const
 {
     row.add("solver_iterations", iterations_);
     row.add("solver_residual", residual_);
+    if (opt_.solver == "sweeps") row.add("solver_unconverged", unconverged_);
 }
 
 void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
@@ -225,6 +230,37 @@ void EnergyConserving::solve_picard()
     throw Error(msg.str());
 }
 
+void EnergyConserving::solve_sweeps()
+{
+    // x^{k+1} = x + dt F(Y^k; g^k), then the entropy of every cell from its energy balance with g^k. K_ holds
+    // (x^k - x) / dt and starts from zero, so that the first sweep is evaluated at x with its own gradient.
+    struct End {
+        const MetriplecticSystem* sys;
+        ~End() { sys->step_sweep(-1, 0); }
+    } end{sys_};
+    const int sweeps = opt_.sweeps > 0 ? opt_.sweeps : opt_.max_iterations;
+    K_[0].fill(0);
+    for (int it = 0; it < sweeps; ++it) {
+        sys_->step_sweep(it, dt_);
+        stage_tendencies();
+        VecCopy(x_->global_vec(), u_->global_vec());
+        u_->axpy(dt_, F_[0]);
+        const Real scale = sys_->restore_local_energy(*x_, G_[0], *u_);
+        const Real norm = u_->norm2();
+        u_->axpy(-1, *x_);
+        u_->scale(1 / dt_);
+        K_[0].axpy(-1, *u_);
+        residual_ = dt_ * K_[0].norm2();
+        VecCopy(u_->global_vec(), K_[0].global_vec());
+        iterations_ = it + 1;
+        // The entropies come from energies: they are converged to the tolerance times their scale in the
+        // energy balance (and to no less than round-off).
+        const Real rtol = std::max(opt_.rtol, 50 * std::numeric_limits<Real>::epsilon());
+        if (opt_.sweeps == 0 && residual_ <= rtol * (norm + scale) + opt_.atol) return;
+    }
+    if (opt_.sweeps == 0) unconverged_ += 1;
+}
+
 PetscErrorCode EnergyConserving::residual(SNES, Vec k, Vec r, void* ctx)
 {
     auto* self = static_cast<EnergyConserving*>(ctx);
@@ -287,6 +323,12 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
         if (!grad_force_) grad_force_ = std::make_unique<State>(x.space_ptr()->zeros());
     }
     const std::size_t s = basis_.size();
+    if (opt_.solver == "sweeps") {
+        solve_sweeps();
+        x.axpy(dt, K_[0]);
+        x_ = nullptr;
+        return;
+    }
     // Initial guess: the previous step's stage polynomial extrapolated, or rhs(x).
     if (have_old_ && key_.matches(system, x, t, dt)) {
         for (std::size_t i = 0; i < s; ++i) {
@@ -308,7 +350,7 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
 
 std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
 {
-    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "rtol", "atol", "max_iterations", "forcings"});
+    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "sweeps", "rtol", "atol", "max_iterations", "forcings"});
     EnergyConserving::Options o;
     o.stages = block.get<int>("stages", 1);
     o.nodes = block.get<std::string>("nodes", "gauss");
@@ -327,7 +369,26 @@ std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
         block.note_default("quadrature_points", std::string("auto"));
     }
     o.solver = block.get<std::string>("solver", "newton");
-    if (o.solver != "newton" && o.solver != "picard") throw ConfigError(block.child("solver").path(), "must be newton or picard");
+    if (o.solver != "newton" && o.solver != "picard" && o.solver != "sweeps")
+        throw ConfigError(block.child("solver").path(), "must be newton, picard or sweeps");
+    if (o.solver == "sweeps") {
+        if (o.stages != 1 || o.nodes != "gauss")
+            throw ConfigError(block.child("solver").path(), "sweeps is the average vector field method: it needs stages: 1 "
+                                                            "with Gauss nodes");
+        // The tolerance is relative to the state.
+        o.rtol = 1e-10;
+        if (block.has("sweeps") && !block.child("sweeps").is_null()) {
+            const Config q = block.child("sweeps");
+            if (q.as<std::string>() != "converged") {
+                o.sweeps = q.as<int>();
+                if (o.sweeps < 1) throw ConfigError(q.path(), "must be converged or a positive integer");
+            }
+        } else {
+            block.note_default("sweeps", std::string("converged"));
+        }
+    } else if (block.has("sweeps")) {
+        throw ConfigError(block.child("sweeps").path(), "is a key of solver: sweeps");
+    }
     o.rtol = block.get<Real>("rtol", o.rtol);
     o.atol = block.get<Real>("atol", o.atol);
     o.max_iterations = block.get<int>("max_iterations", o.max_iterations);
@@ -346,7 +407,7 @@ void register_energy_conserving_integrators()
         "energy-conserving",
         [](const Config& block) { return make_energy_conserving(block); },
         "Cohen-Hairer energy-conserving collocation (s = 1: average vector field); keys stages, nodes, "
-        "quadrature_points, solver, rtol, atol, max_iterations, forcings");
+        "quadrature_points, solver, sweeps, rtol, atol, max_iterations, forcings");
 }
 
 } // namespace gemina

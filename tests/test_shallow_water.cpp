@@ -496,6 +496,19 @@ TEST_F(ShallowWater, SplitConfigurationErrorsNameTheKey)
     fails("model.forcings", "[{type: three-way-physics}]", "model.forcings[0].tau");
 }
 
+TEST_F(ShallowWater, SweepsSolverNeedsAHamiltonianWithALocalEnergyBalance)
+{
+    Config c = Config::load_string(kDoubleVortex);
+    c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, quadrature_points: 6}, "
+                          "dt: 1800.0, num_steps: 1}");
+    try {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        ADD_FAILURE() << "no error for solver: sweeps";
+    } catch (const ConfigError& e) {
+        EXPECT_NE(std::string(e.what()).find("energy-conserving.solver"), std::string::npos) << e.what();
+    }
+}
+
 TEST_F(ShallowWater, StrangSplittingIsSecondOrder)
 {
     // Physics off the precipitation kinks: a short window of smooth condensation.
