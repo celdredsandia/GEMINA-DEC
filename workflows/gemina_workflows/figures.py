@@ -448,7 +448,7 @@ def _radial(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]
         c = [float(v) for v in (spec.get("center") or [0.0] * len(X))]
         rad = np.sqrt(sum((X[a] - c[a]) ** 2 for a in range(len(X)))).ravel()
         ex = euler.exact_solution(run) if k == len(done) - 1 and spec.get("exact", True) else None
-        lab = _res_text(ctx, r) if ctx.resolution else ctx.label(r, keys)
+        lab = ", ".join(v for v in (ctx.label(r, keys), _res_text(ctx, r) if ctx.resolution else "") if v and v != "all")
         for j, name in enumerate(fields):
             ax = axes[0][j]
             ax.scatter(rad, np.asarray(run.field(name)).ravel(), s=2, color=cmap(0.9 * k / max(1, len(done) - 1)),

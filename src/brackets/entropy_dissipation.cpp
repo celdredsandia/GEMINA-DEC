@@ -393,7 +393,7 @@ void EntropyDissipation::prepare(const State& x, const Gradient& dH, const State
         }
     }
     // Slip walls: c |f| lambda rho T of the cell behind the face.
-    if (!o.wall.empty()) {
+    if (o.orient) { // on every rank: the face operators are collective, a rank may hold no wall face
         std::vector<Real> lamc(N), rhoT(N);
         for (PetscInt c = 0; c < N; ++c) {
             Real u2 = 0;
@@ -596,7 +596,7 @@ void EntropyDissipation::apply(const State&, const Gradient&, const Gradient& G,
         }
     }
     for (int k = 0; k < K; ++k) o.jump_transpose(static_cast<std::size_t>(k), Y[k], Ud[k]);
-    if (!o.wall.empty()) {
+    if (o.orient) { // on every rank: the face operators are collective, a rank may hold no wall face
         // Against the mirror state: [A] = 2 (A_m . n) n on the momentum and W [A] = c / 2 |f| lambda rho T [A].
         std::vector<std::vector<Real>> Aw(static_cast<std::size_t>(n));
         for (int a = 0; a < n; ++a) Aw[a] = o.at_walls(A[1 + a]);
