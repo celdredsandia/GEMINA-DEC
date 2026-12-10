@@ -13,7 +13,8 @@
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] `gemina-run --print-schema` generated from the registries
 - [ ] Characteristic (non-reflecting) open boundaries. Moving inflow segments re-discretize their
-      exterior state on the whole grid at every stage time (only the boundary layer is needed); the
+      exterior state on the whole grid at every stage time (only the boundary layer is needed; on a
+      mapped grid the quadrature makes this most of polar Noh's run time); the
       energy-conserving integrators read the exterior state of the last right-hand side (the step
       start), not of each collocation point
 - [ ] Tracers of intermediate degree
@@ -60,9 +61,10 @@
       branch (phase transitions are not modelled)
 - [ ] Reference solutions: exact Riemann solutions for non-convex equations of state (composite waves
       such as the BZT rarefaction shock, now a fine-grid reference), and 2D/3D problems of the test-problem
-      survey still missing: Sedov, Gresho, implosion, carbuncle, Taylor-Green, Guderley, and the
-      mapped-geometry ones (Quirk's duct, the bow shock over a cylinder, polar-grid Noh and Sedov); no
-      reference solution yet for the double Mach reflection and the jets
+      survey still missing: Sedov on a Cartesian grid, Gresho, implosion, carbuncle, Taylor-Green,
+      Guderley; no reference solution yet for the double Mach reflection, the jets, the bow shock over
+      a cylinder (only Billig's stand-off correlation) and Sedov's blast (the similarity solution is not
+      evaluated, only its shock radius)
 - [ ] Compressible Euler: `toro-5` shocks sit ahead of the exact positions at every resolution (worse
       with WENO5 than centered transport), and the slow shock fails at 50 cells with WENO5
 - [ ] Compressible Euler: upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors)
@@ -120,6 +122,27 @@
 - [ ] `entropy-dissipation`: explicit steps need CFL about 0.1 with coefficient 1 (an implicit or
       local-time-step treatment of the bracket); WENO5 reconstructed jumps; positivity of rho and T is
       not guaranteed (Toro test 3 still fails, as it does with every metric bracket)
+- [ ] Mapped meshes (`mesh.geometry`): a uniform flow is not exactly steady (DecLib++ evaluates the
+      Jacobian at face centres; no discrete geometric conservation law). On the annulus the error
+      converges; on the perturbed grid line it is proportional to the amplitude and does not fall with
+      the cells (the piecewise bilinear map's Jacobian jumps across the moved plane)
+- [ ] Mapped meshes: the viscous regularization has no wall term (no mirror stress), so polar Noh
+      leaves 2-4% artefacts next to the slip-wall rays; the entropy-variable dissipation's wall term
+      skips the slip-wall segments of mixed faces, and neither bracket dissipates on transmissive or
+      inflow faces
+- [ ] Mapped meshes: `entropy-dissipation` needs `linearization: path` and reconstructed face means on
+      strong shocks (Quirk's Mach 6 duct fails in the first step with the mean linearization or the
+      Gibbs-Duhem face means), and polar Sedov (p0 = 1e-2) fails with either linearization ("no state
+      on the path"); the Sedov blast needs p0 = 1e-2 with the viscous regularization (at 1e-5 the
+      Gibbs-Duhem face means find no state)
+- [ ] Mapped meshes cost about three times a rectilinear cell-stage (DecLib++'s interior products
+      build their quadrature plans at every application); the face means are an assembled matrix, the
+      Lie derivatives are not. Python's reader takes the volumes of 3D perturbed-line cells as the
+      reference volumes
+- [ ] `entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which
+      is round-off where q is uniform (Noh's initial energy), so the coefficient there is round-off
+      amplified (up to c_max h lambda) and not invariant under rotations of the grid; a floor relative
+      to |mean q|
 - [ ] Compressible Euler with gravity (a geopotential in the Hamiltonian), and the thermal shallow water
       model with the viscous regularization
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about

@@ -402,4 +402,32 @@ NohProblem::NohProblem(std::shared_ptr<const DecContext> ctx, const Config& para
         true);
 }
 
+SedovBlast::SedovBlast(std::shared_ptr<const DecContext> ctx, const Config& params) : EulerFields(std::move(ctx))
+{
+    params.expect_keys({"gamma", "rho0", "p0", "energy", "radius", "center"});
+    const int n = ctx_->dim();
+    const Real gamma = params.get<Real>("gamma", 1.4), rho0 = params.get<Real>("rho0", 1.0),
+               p0 = params.get<Real>("p0", 1e-5), E = params.get<Real>("energy", 1.0),
+               R = params.get<Real>("radius", 0.05);
+    if (!(gamma > 1)) throw ConfigError(params.path() + ".gamma", "must be greater than 1");
+    if (!(rho0 > 0)) throw ConfigError(params.path() + ".rho0", "must be positive");
+    if (!(p0 > 0)) throw ConfigError(params.path() + ".p0", "must be positive (the entropy is singular at p = 0)");
+    if (!(E > 0)) throw ConfigError(params.path() + ".energy", "must be positive");
+    if (!(R > 0)) throw ConfigError(params.path() + ".radius", "must be positive");
+    const std::vector<Real> c = per_axis(params, "center", n, std::vector<Real>(n, 0.0));
+    const Real ball = n == 1 ? 2 * R : n == 2 ? std::numbers::pi * R * R : 4 * std::numbers::pi * R * R * R / 3;
+    const Real p_in = (gamma - 1) * E / ball;
+    auto inside = [c, R](std::span<const Real> x) {
+        Real r2 = 0;
+        for (std::size_t b = 0; b < x.size(); ++b) r2 += (x[b] - c[b]) * (x[b] - c[b]);
+        return r2 < R * R;
+    };
+    set([rho0](std::span<const Real>, Real) { return rho0; },
+        [=](std::span<const Real> x, Real) { return inside(x) ? p_in + p0 : p0; },
+        [](std::span<const Real>, Real, std::span<Scalar> v) {
+            for (auto& q : v) q = 0;
+        },
+        false);
+}
+
 } // namespace gemina

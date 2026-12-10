@@ -229,4 +229,23 @@ public:
     NohProblem(std::shared_ptr<const DecContext> ctx, const Config& params);
 };
 
+/**
+ * @brief `sedov`: Sedov's point blast, as a hot ball in gas at rest (not exact).
+ *
+ * Gas of density `rho0` (1) and pressure `p0` (1e-5) at rest, with the
+ * pressure p0 + (gamma - 1) energy / |B_R| inside the ball (disc) of radius
+ * `radius` (0.05) around `center` (default the zero vector), |B_R| the volume
+ * of the whole ball: `energy` (1) is the energy of the whole blast, so a
+ * domain that holds part of the ball (a quadrant with slip walls through the
+ * centre, an annulus around a small hole) holds that part of it. The shock
+ * then follows R(t) = xi0 (energy t^2 / rho0)^(1/(d + 2)), xi0 = 1.004
+ * (cylindrical) or 1.033 (spherical) for gamma = 1.4. `gamma` (default 1.4)
+ * is the ratio of specific heats the energy is converted with.
+ */
+class SedovBlast final : public EulerFields {
+public:
+    /// @brief Build from the `params` block.
+    SedovBlast(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
 } // namespace gemina

@@ -32,6 +32,7 @@ add_library(gemina
   src/core/logging.cpp
   src/core/petsc_options.cpp
   src/discrete/dec_context.cpp
+  src/discrete/face_mean.cpp
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp

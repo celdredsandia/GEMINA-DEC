@@ -56,6 +56,28 @@ struct BoundarySegment {
 };
 
 /**
+ * @brief The map of the grid: the identity, or a map of the reference box
+ *        (`mesh.lengths`, `mesh.origin`) into physical space (`mesh.geometry`).
+ */
+struct MeshGeometry {
+    enum class Type {
+        Rectilinear,  ///< The reference box itself.
+        Annulus,      ///< Polar coordinates: axis 0 to the radius, axis 1 to the angle (axis 2 unchanged).
+        PerturbedLine ///< The box with the vertices of one grid plane moved alternately along its normal.
+    };
+    Type type = Type::Rectilinear;
+    std::string name = "rectilinear"; ///< YAML name of the type.
+    /// Annulus: r = radii[0] + (radii[1] - radii[0]) (xi_0 - o_0) / L_0, from radii[0] > 0.
+    std::array<Real, 2> radii{1, 2};
+    /// Annulus: theta = angles[0] + (angles[1] - angles[0]) (xi_1 - o_1) / L_1, in radians.
+    std::array<Real, 2> angles{0, 0};
+    std::array<Real, 2> center{0, 0}; ///< Annulus: the centre of the circles.
+    int axis = 1;                     ///< PerturbedLine: normal axis of the moved plane.
+    Real position = 0;                ///< PerturbedLine: its coordinate (a vertex plane).
+    Real amplitude = 0;               ///< PerturbedLine: the shift, in cell widths along `axis`.
+};
+
+/**
  * @brief The DecLib++ manifold of a run, built from the `mesh` section.
  *
  * Keys of the `mesh` section:
@@ -77,6 +99,19 @@ struct BoundarySegment {
  *   `initial-conditions` block, default the run's) and `moving` (default
  *   false: the exterior state of the initial time; true: the state's fields
  *   at the stage time). See BoundarySegment.
+ *
+ * - `geometry`: the map of the grid (MeshGeometry), a type name or a map
+ *   with `type` and its keys: `rectilinear` (the default); `annulus` with
+ *   `radii: [r0, r1]` (0 < r0 < r1), `angles: [a0, a1]` in degrees and
+ *   `center` (default the origin), mapping axis 0 to the radius and axis 1
+ *   to the angle (a DecLib++ AnalyticGeometry, orthogonal); and
+ *   `perturbed-line` with `axis` (default 1), `position` (a vertex plane,
+ *   default the middle one) and `amplitude` (in cell widths), which moves
+ *   the vertices of that plane alternately by +-amplitude (a degree-1
+ *   PolynomialGeometry). On a mapped grid `lengths` and `origin` describe
+ *   the reference box, boundary faces keep their reference names (`x-low`
+ *   is the inner circle of an annulus) and segment ranges are physical
+ *   coordinates of the face centres.
  *
  * Which boundary types a model supports is up to its components: the
  * Lie-Poisson bracket takes all three, Maxwell's conducting walls only
@@ -119,10 +154,33 @@ public:
     [[nodiscard]] std::vector<declib::BoundaryRegion> boundary_regions() const;
     /// @brief Name of a face in `mesh.boundaries` (`x-low`, ...).
     [[nodiscard]] static std::string face_name(int axis, int side);
-    /// @brief Cell width along @p axis.
+    /// @brief Cell width along @p axis (of the reference grid on a mapped mesh).
     [[nodiscard]] Real spacing(int axis) const { return lengths_[axis] / static_cast<Real>(cells_[axis]); }
-    /// @brief Smallest cell width over all axes.
+    /// @brief Smallest cell width over all axes; on a mapped mesh the shortest primal edge.
     [[nodiscard]] Real min_spacing() const;
+    /// @brief The map of the grid.
+    [[nodiscard]] const MeshGeometry& geometry() const noexcept { return geometry_; }
+    /// @brief True unless the grid is the rectilinear reference box.
+    [[nodiscard]] bool mapped() const noexcept { return geometry_.type != MeshGeometry::Type::Rectilinear; }
+    /**
+     * @brief The measures of the primal n-cells, as the twisted scalar n-form
+     *        whose value on each cell is its volume (the discrete density of 1).
+     */
+    [[nodiscard]] const declib::Form& cell_volumes() const { return *volumes_; }
+    /// @brief Centroid of every local primal n-cell, dim() entries per cell.
+    [[nodiscard]] const std::vector<Real>& cell_centroids() const noexcept { return centroids_; }
+    /**
+     * @brief The smallest width of every local primal n-cell: min_spacing() on a
+     *        rectilinear grid; on an annulus min(dr, r_c dtheta[, dz]) with r_c the
+     *        centroid radius; on a perturbed-line grid the smallest reference width.
+     */
+    [[nodiscard]] const std::vector<Real>& cell_widths() const noexcept { return widths_; }
+    /**
+     * @brief The point one cell beyond the @p side face of @p axis from @p x:
+     *        x +- h e_axis on a rectilinear grid, the next reference cell's image
+     *        on a mapped one (the radius or angle moved by one cell on an annulus).
+     */
+    void beyond_face(int axis, int side, std::span<const Real> x, std::span<Real> y) const;
     /// @brief The grid mapping name as given in YAML.
     [[nodiscard]] const std::string& grid_mapping_name() const noexcept { return mapping_name_; }
 
@@ -133,6 +191,14 @@ public:
     {
         return manifold_;
     }
+    /**
+     * @brief The manifold of the same topology with the rectilinear reference
+     *        geometry (the run's own manifold when the mesh is not mapped).
+     *        Its spaces share the layout of the run's spaces, so a cochain built on
+     *        one can be read entry by entry on the other: reference fluxes of e_a are
+     *        nonzero exactly on the faces normal to reference axis a.
+     */
+    [[nodiscard]] const declib::DiscreteManifold& reference_manifold() const noexcept { return *reference_; }
     /// @brief The (cached) space of forms of type @p type.
     [[nodiscard]] declib::SpacePtr space(const declib::FormType& type) const { return manifold_->space(type); }
 
@@ -147,7 +213,12 @@ private:
     std::vector<BoundaryType> boundaries_; // 2 per axis: low, high
     std::vector<BoundarySegment> segments_;
     std::string mapping_name_;
+    MeshGeometry geometry_;
+    Real min_spacing_ = 0;
     std::shared_ptr<const declib::DiscreteManifold> manifold_;
+    std::shared_ptr<const declib::DiscreteManifold> reference_;
+    std::shared_ptr<const declib::Form> volumes_;
+    std::vector<Real> centroids_, widths_;
 };
 
 /// @brief Parse "straight" or "twisted". @throws ConfigError otherwise.

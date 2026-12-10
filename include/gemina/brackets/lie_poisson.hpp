@@ -211,7 +211,7 @@ private:
     std::vector<std::unique_ptr<declib::Form>> area_; // per axis: |f| n_b on boundary faces (outward)
     Vec sign_m_ = nullptr;                            // pairing signs of m (u = sign * dH/dm)
     std::vector<Vec> sign_q_;                         // pairing signs of each quantity
-    Real cell_volume_ = 1;
+    std::unique_ptr<declib::Form> face_volume_;       // on boundary faces: |cell| of the cell inside
     std::unique_ptr<OpenScratch> open_scratch_;
     bool gibbs_duhem_ = false;
     const VariableSet* vars_ = nullptr;

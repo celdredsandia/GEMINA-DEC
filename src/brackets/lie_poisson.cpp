@@ -8,6 +8,7 @@
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/face_mean.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
 #include "gemina/system/functional.hpp"
 #include "gemina/ic/scalar_field.hpp"
@@ -136,13 +137,14 @@ struct LiePoissonBracket::GibbsDuhem {
     const FluidHamiltonian* fluid = nullptr;
     std::size_t irho = 0, is = 0;
     int n = 1;
-    Real volume = 1;
+    std::vector<Real> volume; // |cell| per local cell
     PetscInt cells = 0, faces = 0;
     declib::SpacePtr C, F;
     declib::OpPtr G;   // U -> F: w -> |f| (centered normal face velocity of w)
     declib::OpPtr avg; // C -> F: |f| x the face mean of a density
     declib::OpPtr d;   // F -> C
     std::unique_ptr<declib::Form> vol, ones, avg_den, mask, drho, ds, Gw, Y, f1, c1, c2;
+    std::unique_ptr<FaceMean> fm;
     std::vector<std::unique_ptr<declib::Form>> dm; // per component
     std::vector<std::unique_ptr<declib::Form>> area; // per component k: |f| nu_k, the flux of the unit field e_k
     Vec sign_c = nullptr, sign_m = nullptr;
@@ -157,12 +159,7 @@ struct LiePoissonBracket::GibbsDuhem {
         if (sign_m) VecDestroy(&sign_m);
     }
     /// Face means of point values @p cell into @p face.
-    void mean(const declib::Form& cell, declib::Form& face) const
-    {
-        c2->fill(0).axpy(volume, cell);
-        avg->apply(*c2, face);
-        VecPointwiseDivide(face.global_vec(), face.global_vec(), avg_den->global_vec());
-    }
+    void mean(const declib::Form& cell, declib::Form& face) const { fm->mean(cell, face); }
 };
 
 LiePoissonBracket::~LiePoissonBracket()
@@ -435,21 +432,25 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
         throw ConfigError(path_ + ".face_means", "gibbs-duhem: the mass or entropy density is not in the model");
     g.C = vars_->space(rname);
     const auto block = !per_variable_.is_null() && per_variable_.has(rname) ? per_variable_.child(rname) : transport_;
-    g.volume = 1;
-    for (int a = 0; a < g.n; ++a) g.volume *= ctx_->spacing(a);
     try {
         const auto ip = declib::InteriorProduct::create(U_, g.C, make_transport_scheme(block));
         g.F = ip->range();
         g.d = declib::ExteriorDerivative::create(g.F);
         // fix_right() and fix_left() hold their forms by reference: keep them.
         g.vol = std::make_unique<declib::Form>(g.C->zeros());
-        g.vol->fill(g.volume);
+        g.vol->fill(0).axpy(1, ctx_->cell_volumes());
+        {
+            ReadArray v(*g.vol);
+            g.volume.assign(static_cast<std::size_t>(local_size(*g.vol)), 0);
+            for (std::size_t c = 0; c < g.volume.size(); ++c) g.volume[c] = PetscRealPart(v.a[c]);
+        }
         g.G = ip->fix_right(*g.vol);
         g.ones = std::make_unique<declib::Form>(U_->zeros());
         g.ones->fill(1);
         g.avg = ip->fix_left(*g.ones);
         g.avg_den = std::make_unique<declib::Form>(g.F->zeros());
         g.avg->apply(*g.vol, *g.avg_den);
+        g.fm = std::make_unique<FaceMean>(*ctx_, U_, g.C, g.F, make_transport_scheme(block));
     } catch (const declib::Error& e) {
         throw ConfigError(path_ + ".face_means", e.what());
     }
@@ -496,13 +497,14 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
         VecGetArrayRead(g.sign_c, &sc);
         VecGetArrayRead(g.sign_m, &sm);
         for (PetscInt c = 0; c < N; ++c) {
-            rho[c] = PetscRealPart(xr.a[c]) / g.volume;
-            s[c] = PetscRealPart(xs.a[c]) / g.volume;
+            const Real V = g.volume[static_cast<std::size_t>(c)];
+            rho[c] = PetscRealPart(xr.a[c]) / V;
+            s[c] = PetscRealPart(xs.a[c]) / V;
             Real u2 = 0;
             for (int a = 0; a < n; ++a) {
                 const PetscInt i = c * n + a;
                 u[i] = PetscRealPart(sm[i] * gm.a[i]);
-                m[i] = PetscRealPart(xm.a[i]) / g.volume;
+                m[i] = PetscRealPart(xm.a[i]) / V;
                 u2 += u[i] * u[i];
             }
             mu[c] = PetscRealPart(sc[c] * gr.a[c]) + 0.5 * u2;
@@ -778,8 +780,13 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
         VecPointwiseMult(e.global_vec(), e.global_vec(), orient_->global_vec());
         area_.push_back(std::make_unique<declib::Form>(std::move(e)));
     }
-    cell_volume_ = 1;
-    for (int a = 0; a < n; ++a) cell_volume_ *= ctx_->spacing(a);
+    face_volume_ = std::make_unique<declib::Form>(F_->zeros());
+    {
+        declib::Form vol = C->zeros();
+        vol.fill(0).axpy(1, ctx_->cell_volumes());
+        dF_->apply_transpose(vol, *face_volume_);
+        VecPointwiseMult(face_volume_->global_vec(), face_volume_->global_vec(), orient_->global_vec());
+    }
     for (const auto& seg : ctx_->boundary_segments()) {
         if (seg.type != BoundaryType::Transmissive && seg.type != BoundaryType::Inflow) continue;
         const int a = seg.axis, side = seg.side;
@@ -796,33 +803,38 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
         P->apply(ones, *f.mask);
         VecAYPX(f.mask->global_vec(), -1.0, ones.global_vec()); // 1 - P 1: the faces of this side
         // A face belongs to the first segment of its side whose box holds the face centre: the
-        // fraction of each face's flux of e_a inside, rounded.
+        // fraction of each face's area inside, rounded. With A_b the flux of e_b through the face and
+        // I_b the flux of e_b times the indicator, the fraction is sum_b I_b A_b / sum_b A_b^2 (exact
+        // for a plane face; on a rectilinear face only b = a contributes).
         const auto side_segments = ctx_->segments(a, side);
         if (side_segments.size() > 1 || seg.bounded) {
-            auto inside = F_->from_function(
-                [&](std::span<const Real> x, std::span<Scalar> v) {
-                    const BoundarySegment* first = nullptr;
-                    for (const auto* s : side_segments)
-                        if (s->contains(x)) {
-                            first = s;
-                            break;
-                        }
-                    for (std::size_t k = 0; k < v.size(); ++k)
-                        v[k] = (static_cast<int>(k) == a && first == &seg) ? 1 : 0;
-                },
-                declib::FieldKind::NMinusOneForm);
-            auto whole = F_->from_function(
-                [a](std::span<const Real>, std::span<Scalar> v) {
-                    for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == a) ? 1 : 0;
-                },
-                declib::FieldKind::NMinusOneForm);
-            ReadArray in(inside), wh(whole);
-            WriteArray m(*f.mask);
             const PetscInt nfl = local_size(*f.mask);
+            std::vector<Real> num(static_cast<std::size_t>(nfl), 0), den(static_cast<std::size_t>(nfl), 0);
+            for (int b = 0; b < n; ++b) {
+                auto inside = F_->from_function(
+                    [&](std::span<const Real> x, std::span<Scalar> v) {
+                        const BoundarySegment* first = nullptr;
+                        for (const auto* s : side_segments)
+                            if (s->contains(x)) {
+                                first = s;
+                                break;
+                            }
+                        for (std::size_t k = 0; k < v.size(); ++k)
+                            v[k] = (static_cast<int>(k) == b && first == &seg) ? 1 : 0;
+                    },
+                    declib::FieldKind::NMinusOneForm);
+                ReadArray in(inside), wh(*area_[b]), o(*orient_);
+                for (PetscInt i = 0; i < nfl; ++i) {
+                    // area_ carries the incidence o = +-1 on boundary faces: undo it.
+                    const Real w = PetscRealPart(wh.a[i] * o.a[i]);
+                    num[i] += PetscRealPart(in.a[i]) * w;
+                    den[i] += w * w;
+                }
+            }
+            WriteArray m(*f.mask);
             for (PetscInt i = 0; i < nfl; ++i) {
                 if (PetscRealPart(m.a[i]) == 0) continue;
-                const Real w = PetscRealPart(wh.a[i]);
-                m.a[i] = (w != 0 && PetscRealPart(in.a[i]) / w >= 0.5) ? m.a[i] : PetscScalar(0);
+                m.a[i] = (den[i] != 0 && num[i] / den[i] >= 0.5) ? m.a[i] : PetscScalar(0);
             }
         }
         if (f.inflow) {
@@ -851,7 +863,6 @@ bool LiePoissonBracket::open_boundary(const State& x, const Gradient& dH, State&
     if (open_.empty()) return false;
     const int n = ctx_->dim();
     const std::size_t nq = quantities_.size();
-    const Real V = cell_volume_;
     const Real fiber_weight = velocity_gradient_ ? 0.5 : 1.0;
     const PetscInt nf = local_size(*orient_);
 
@@ -925,14 +936,16 @@ bool LiePoissonBracket::open_boundary(const State& x, const Gradient& dH, State&
         std::deque<ReadArray> ri, re, ar;
         for (const auto& f : fin) ri.emplace_back(f);
         for (const auto& f : *fext) re.emplace_back(f);
+        ReadArray vol(*face_volume_);
         for (int b = 0; b < n; ++b) ar.emplace_back(*area_[b]);
         std::deque<WriteArray> wd;
         for (auto& f : dep) wd.emplace_back(f);
         for (PetscInt f = 0; f < nf; ++f) {
             if (PetscRealPart(mask.a[f]) == 0) continue;
-            PetscScalar area = 0;
-            for (int b = 0; b < n; ++b) area += std::abs(PetscRealPart(ar[b].a[f]));
-            if (area == PetscScalar(0)) continue;
+            Real area2 = 0;
+            for (int b = 0; b < n; ++b) area2 += PetscRealPart(ar[b].a[f]) * PetscRealPart(ar[b].a[f]);
+            if (area2 == 0) continue;
+            const PetscScalar area = std::sqrt(area2), V = vol.a[f];
             PetscScalar nrm[3] = {0, 0, 0};
             for (int b = 0; b < n; ++b) nrm[b] = ar[b].a[f] / area;
             PetscScalar uci = 0, uge = 0;

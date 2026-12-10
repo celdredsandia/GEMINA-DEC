@@ -507,13 +507,69 @@ copied ghost only the advective fluxes remain. The energy and mass budgets
 close exactly: $dH/dt = \langle \nabla H, \beta\rangle$, reported as the
 statistics `boundary_energy_rate` and `boundary_mass_rate_<a>` (one per
 advected density). Open faces need every advected quantity to be a density.
-Metric brackets carry no diffusive flux through any boundary face.
+The viscous regularization carries no diffusive flux through any boundary
+face; the entropy-variable dissipation dissipates at slip walls against the
+mirror state ([below](#entropy-variable-dissipation)).
 
 Problems that use segments and moving inflow
 (`configs/compressible-euler/`, studies in the verification report):
 `double-mach-reflection.yaml` (segmented bottom face, moving top face),
 `mach-80-jet.yaml` and `mach-2000-jet.yaml` (inflow segment with its own
 `uniform` state), `noh-2d.yaml` and `noh-3d.yaml` (moving exact inflow).
+
+(lp-mapped-meshes)=
+### Mapped meshes
+
+`mesh.geometry` maps the logical box of cells onto a curved grid (DecLib++'s
+mapped manifolds); the cells keep their indices, faces and boundary names,
+and `cells` still counts them per logical axis:
+
+```yaml
+mesh:
+  dim: 2
+  cells: [40, 80]
+  periodic: false
+  geometry: {type: annulus, radii: [0.5, 2.0], angles: [90, 270], center: [0, 0]}
+  boundaries: {x-low: slip-wall, x-high: inflow, y-low: transmissive, y-high: transmissive}
+```
+
+- `rectilinear` (default): the box of `lengths` and `origin`.
+- `annulus` (2D, or a cylindrical shell in 3D with z along axis 2): axis 0 is
+  the radius from `radii[0]` to `radii[1]` (> 0), axis 1 the angle from
+  `angles[0]` to `angles[1]` in degrees counterclockwise from the x axis,
+  around `center` (the origin); `lengths` and `origin` are ignored on these
+  axes. So `x-low` is the inner circle and `y-low` the first ray. A full
+  circle needs `angles[1] = angles[0] + 360` and `periodic: [false, true]`;
+  the radial axis cannot be periodic. The map is orthogonal with an analytic
+  Jacobian.
+- `perturbed-line`: the rectilinear box with the vertices of one grid plane
+  normal to `axis` (1) at `position` (an interior vertex plane; default the
+  middle one) moved along `axis` by `+-amplitude` cell widths in alternation
+  (|amplitude| < 0.5; an even cell count on periodic axes), as in Quirk's
+  odd-even decoupling test. Each cell is a bilinear (trilinear) map.
+
+On a mapped mesh the cell volumes, widths and centroids come from the map,
+the face means of the Lie–Poisson bracket (arithmetic and Gibbs–Duhem) are
+taken on the rectilinear reference grid of the same topology, and an
+`inflow` face evaluates its exterior state one cell beyond the face in the
+logical coordinates (one radial or angular step on the annulus). Both metric
+brackets apply: the viscous regularization with each face's normal, area and
+the distance between the two cell centroids (the symmetric stress uses the
+face-normal difference of the velocity plus the tangential part of the mean
+of the cells' velocity gradients), and the entropy-variable dissipation with
+the physical face areas. Momentum stays in Cartesian components.
+
+A uniform flow is not exactly steady on a curved grid (DecLib++ evaluates the
+Jacobian at face centres): on the annulus its error falls at second order; on
+the perturbed grid line the Jacobian jumps by O(amplitude) across the moved
+plane and the error is proportional to the amplitude, not to the cell size.
+
+Problems (`configs/compressible-euler/`, studies in the verification report):
+`quirk-duct.yaml` (a Mach 6 shock along a duct with a perturbed centre line),
+`cylinder-bow-shock.yaml` (Mach 3 flow past a cylinder on a half annulus),
+`polar-noh.yaml` (Noh's implosion on a quarter annulus with moving exact
+inflow on both circles) and `polar-sedov.yaml` (Sedov's blast on a quarter
+annulus around a small hole).
 
 ## Compressible Euler (Lie–Poisson with a viscous regularization)
 
@@ -842,8 +898,25 @@ metric_brackets:
 ```
 
 With `coefficient: 1` alone it needs `cfl` of about 0.1; with 0.5 next to
-an `entropy-viscosity` regularization `cfl` 0.3 runs. Boundary faces carry
-no dissipation.
+an `entropy-viscosity` regularization `cfl` 0.3 runs.
+
+`linearization` chooses the face's dissipation matrix (the Hessian of the
+entropy function that maps the jump of the entropy variables to the jump of
+the conserved variables): `mean` (default) at the mean of the two cells'
+entropy variables, `path` (ideal gas only) averaged over three Gauss points
+on the straight path between them in entropy variables, which keeps a strong
+jump (Quirk's Mach 6 duct, pressure ratio 42) from the nonpositive
+temperatures of the mean state.
+
+Slip-wall faces dissipate against the mirror state of the cell inside (the
+normal momentum reversed): the jump of the entropy variables is
+$2(A_m\cdot n)\,n$ in the momentum components, with weight
+$c\,|f|\,\lambda\,\rho T$ of the cell, so walls damp the normal velocity
+as a Rusanov wall flux would and the bracket stays symmetric, positive and
+degenerate (it conserves energy and produces entropy); it acts as a force
+normal to the wall. Without it, curved walls left an O(dtheta) angular
+artefact on the polar Noh problem. Transmissive and inflow faces, and the
+slip-wall segments of a segmented face, carry no dissipation.
 
 Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
 `upwind` transport). Measured L1 errors at 400 cells with centered transport,
@@ -918,6 +991,15 @@ at later times):
   $\rho = \rho_0((\gamma + 1)/(\gamma - 1))^d$ and
   $p = (\gamma - 1)\rho\,\text{speed}^2/2$ behind it, and
   $\rho = \rho_0(1 + \text{speed}\,t/r)^{d - 1}$ ahead; `gamma` (5/3).
+- `sedov` (not exact): Sedov's point blast as a hot ball (disc) in gas at
+  rest: density `rho0` (1), pressure `p0` (1e-5) outside and
+  $p_0 + (\gamma - 1)E/|B_R|$ inside the ball of `radius` (0.05) around
+  `center` (the zero vector), where `energy` $E$ (1) is the energy of the whole
+  blast and $|B_R|$ the volume of the whole ball, so a domain that holds part
+  of it (a quadrant, an annulus around a small hole) holds that part of the
+  energy; `gamma` (1.4). The shock follows
+  $R(t) = \xi_0 (E t^2/\rho_0)^{1/(d+2)}$ with $\xi_0$ = 1.004 (cylindrical)
+  or 1.033 (spherical) for $\gamma$ = 1.4.
 
 Examples: `riemann-<problem>.yaml` (every problem of
 [Reference solutions](reference-solutions.md), with its equation of state),

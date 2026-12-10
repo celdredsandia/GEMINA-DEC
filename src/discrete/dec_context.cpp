@@ -1,6 +1,11 @@
 #include "gemina/discrete/dec_context.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include <declib/stag/analytic_geometry.hpp>
+#include <declib/stag/polynomial_geometry.hpp>
 
 namespace gemina {
 
@@ -11,20 +16,159 @@ std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::
                                                       const std::vector<Real>& lengths,
                                                       const std::vector<Real>& origin,
                                                       const std::vector<bool>& periodic, int stencil_width,
-                                                      declib::GridMapping mapping)
+                                                      declib::GridMapping mapping, const MeshGeometry& mg,
+                                                      const declib::Topology* reuse = nullptr)
 {
     typename declib::stag::Topology<Dim>::Options topt;
-    typename declib::stag::RectilinearGeometry<Dim>::Options gopt;
     for (int a = 0; a < Dim; ++a) {
         topt.cells[a] = cells[a];
         topt.boundary[a] = periodic[a] ? declib::stag::Boundary::Periodic : declib::stag::Boundary::Ghosted;
-        gopt.lengths[a] = lengths[a];
-        gopt.origin[a] = origin[a];
     }
     topt.stencil_width = stencil_width;
-    auto topo = declib::stag::Topology<Dim>::create(comm, topt);
-    auto geom = declib::stag::RectilinearGeometry<Dim>::create(topo, gopt);
+    // A second geometry on an existing topology shares its layouts (the reference manifold).
+    auto topo = reuse ? std::static_pointer_cast<const declib::stag::Topology<Dim>>(reuse->shared_from_this())
+                      : declib::stag::Topology<Dim>::create(comm, topt);
+    std::shared_ptr<const declib::Geometry> geom;
+    if (mg.type == MeshGeometry::Type::Rectilinear) {
+        typename declib::stag::RectilinearGeometry<Dim>::Options gopt;
+        for (int a = 0; a < Dim; ++a) {
+            gopt.lengths[a] = lengths[a];
+            gopt.origin[a] = origin[a];
+        }
+        geom = declib::stag::RectilinearGeometry<Dim>::create(topo, gopt);
+    } else if (mg.type == MeshGeometry::Type::Annulus) {
+        typename declib::stag::AnalyticGeometry<Dim>::Options gopt;
+        for (int a = 0; a < Dim; ++a) {
+            gopt.lengths[a] = lengths[a];
+            gopt.origin[a] = origin[a];
+        }
+        gopt.orthogonal = true;
+        const MeshGeometry g = mg;
+        const std::vector<Real> o = origin, L = lengths;
+        // (xi_0, xi_1[, xi_2]) -> r = r0 + (r1 - r0) s_0, theta = a0 + (a1 - a0) s_1, s = (xi - o) / L.
+        gopt.map = [g, o, L](std::span<const Real> in, std::span<Real> out) {
+            const std::size_t P = in.size() / Dim;
+            for (std::size_t p = 0; p < P; ++p) {
+                const Real s0 = (in[p * Dim] - o[0]) / L[0], s1 = (in[p * Dim + 1] - o[1]) / L[1];
+                const Real r = g.radii[0] + (g.radii[1] - g.radii[0]) * s0;
+                const Real th = g.angles[0] + (g.angles[1] - g.angles[0]) * s1;
+                out[p * Dim] = g.center[0] + r * std::cos(th);
+                out[p * Dim + 1] = g.center[1] + r * std::sin(th);
+                if constexpr (Dim == 3) out[p * Dim + 2] = in[p * Dim + 2];
+            }
+        };
+        gopt.jacobian = [g, o, L](std::span<const Real> in, std::span<Real> out) {
+            const std::size_t P = in.size() / Dim;
+            const Real dr = (g.radii[1] - g.radii[0]) / L[0], dth = (g.angles[1] - g.angles[0]) / L[1];
+            for (std::size_t p = 0; p < P; ++p) {
+                const Real s0 = (in[p * Dim] - o[0]) / L[0], s1 = (in[p * Dim + 1] - o[1]) / L[1];
+                const Real r = g.radii[0] + (g.radii[1] - g.radii[0]) * s0;
+                const Real th = g.angles[0] + (g.angles[1] - g.angles[0]) * s1;
+                Real* J = &out[p * Dim * Dim];
+                for (int k = 0; k < Dim * Dim; ++k) J[k] = 0;
+                J[0 * Dim + 0] = dr * std::cos(th);
+                J[0 * Dim + 1] = -r * dth * std::sin(th);
+                J[1 * Dim + 0] = dr * std::sin(th);
+                J[1 * Dim + 1] = r * dth * std::cos(th);
+                if constexpr (Dim == 3) J[2 * Dim + 2] = 1;
+            }
+        };
+        geom = declib::stag::AnalyticGeometry<Dim>::create(topo, gopt);
+    } else {
+        // A rectilinear box whose vertices on one grid line (plane) are moved alternately by
+        // +-amplitude h_axis along `axis` (Quirk's odd-even decoupling test).
+        typename declib::stag::PolynomialGeometry<Dim>::Options gopt;
+        gopt.degree = 1;
+        for (int a = 0; a < Dim; ++a) {
+            gopt.lengths[a] = lengths[a];
+            gopt.origin[a] = origin[a];
+        }
+        const MeshGeometry g = mg;
+        std::vector<Real> h(Dim);
+        for (int a = 0; a < Dim; ++a) h[a] = lengths[a] / static_cast<Real>(cells[a]);
+        const std::vector<Real> o = origin;
+        auto map = [g, h, o](std::span<const Real> in, std::span<Real> out) {
+            const std::size_t P = in.size() / Dim;
+            const int ax = g.axis;
+            for (std::size_t p = 0; p < P; ++p) {
+                Real parity = 0;
+                for (int b = 0; b < Dim; ++b) {
+                    out[p * Dim + b] = in[p * Dim + b];
+                    if (b != ax) parity += std::llround((in[p * Dim + b] - o[b]) / h[b]);
+                }
+                if (std::abs(in[p * Dim + ax] - g.position) < 1e-9 * h[ax])
+                    out[p * Dim + ax] += (std::fmod(parity, 2.0) == 0 ? 1 : -1) * g.amplitude * h[ax];
+            }
+        };
+        geom = declib::stag::PolynomialGeometry<Dim>::interpolate(topo, map, gopt);
+    }
     return declib::DiscreteManifold::create(topo, geom, mapping);
+}
+
+/// Two numbers `[a, b]` at @p c.
+std::array<Real, 2> pair(const Config& c)
+{
+    if (!c.is_sequence() || c.size() != 2) throw ConfigError(c.path(), "expected two numbers [a, b]");
+    return {c.at(0).as<Real>(), c.at(1).as<Real>()};
+}
+
+/// The `mesh.geometry` key.
+MeshGeometry parse_geometry(const Config& mesh, int n, const std::vector<PetscInt>& cells,
+                            const std::vector<Real>& lengths, const std::vector<Real>& origin,
+                            const std::vector<bool>& periodic)
+{
+    MeshGeometry g;
+    if (!mesh.has("geometry")) return g;
+    const Config c = mesh.child("geometry");
+    const bool block = c.is_map();
+    g.name = block ? c.get<std::string>("type") : c.as<std::string>();
+    const std::string tpath = block ? c.child("type").path() : c.path();
+    if (g.name == "rectilinear") {
+        if (block) c.expect_keys({"type"});
+        return g;
+    }
+    if (g.name == "annulus") {
+        g.type = MeshGeometry::Type::Annulus;
+        if (n < 2) throw ConfigError(tpath, "annulus needs dim 2 or 3");
+        if (!block) throw ConfigError(c.path(), "annulus needs radii and angles: {type: annulus, radii: [r0, r1], angles: [a0, a1]}");
+        c.expect_keys({"type", "radii", "angles", "center"});
+        g.radii = pair(c.child("radii"));
+        if (!(g.radii[0] > 0 && g.radii[1] > g.radii[0]))
+            throw ConfigError(c.child("radii").path(), "needs 0 < r0 < r1 (the map is singular at r = 0)");
+        const auto deg = pair(c.child("angles"));
+        if (!(deg[1] > deg[0]) || deg[1] - deg[0] > 360)
+            throw ConfigError(c.child("angles").path(), "needs a0 < a1 <= a0 + 360 (degrees)");
+        if (periodic[1] && std::abs(deg[1] - deg[0] - 360) > 1e-12)
+            throw ConfigError(c.child("angles").path(), "a periodic angle axis needs a1 = a0 + 360");
+        if (!periodic[1] && std::abs(deg[1] - deg[0] - 360) <= 1e-12)
+            throw ConfigError(c.child("angles").path(), "a full circle needs mesh.periodic true on axis 1");
+        if (periodic[0]) throw ConfigError(mesh.path() + ".periodic", "the radial axis of an annulus cannot be periodic");
+        for (int k = 0; k < 2; ++k) g.angles[k] = deg[k] * std::numbers::pi / 180;
+        if (c.has("center")) g.center = pair(c.child("center"));
+        return g;
+    }
+    if (g.name == "perturbed-line") {
+        g.type = MeshGeometry::Type::PerturbedLine;
+        if (n < 2) throw ConfigError(tpath, "perturbed-line needs dim 2 or 3");
+        if (!block) throw ConfigError(c.path(), "perturbed-line needs an amplitude: {type: perturbed-line, amplitude: 1e-3}");
+        c.expect_keys({"type", "axis", "position", "amplitude"});
+        g.axis = c.get<int>("axis", 1);
+        if (g.axis < 0 || g.axis >= n) throw ConfigError(c.child("axis").path(), "must be an axis of the mesh");
+        const int a = g.axis;
+        const Real h = lengths[a] / static_cast<Real>(cells[a]);
+        g.position = c.get<Real>("position", origin[a] + h * static_cast<Real>(cells[a] / 2));
+        const Real k = (g.position - origin[a]) / h;
+        if (std::abs(k - std::round(k)) > 1e-9 || std::round(k) < 1 || std::round(k) > static_cast<Real>(cells[a] - 1))
+            throw ConfigError(c.path() + ".position", "must be an interior vertex plane of axis " + std::to_string(a));
+        g.position = origin[a] + h * std::round(k);
+        g.amplitude = c.get<Real>("amplitude");
+        if (!(std::abs(g.amplitude) < 0.5)) throw ConfigError(c.child("amplitude").path(), "needs |amplitude| < 0.5 (cell widths)");
+        for (int b = 0; b < n; ++b)
+            if (b != a && periodic[b] && cells[b] % 2 != 0)
+                throw ConfigError(c.path(), "the alternating shift needs an even cell count on periodic axis " + std::to_string(b));
+        return g;
+    }
+    throw ConfigError(tpath, "unknown geometry '" + g.name + "' (known: rectilinear, annulus, perturbed-line)");
 }
 
 template <class T>
@@ -47,7 +191,8 @@ std::vector<T> per_axis(const Config& mesh, const std::string& key, int dim, con
 
 std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config& mesh)
 {
-    mesh.expect_keys({"dim", "cells", "lengths", "origin", "periodic", "grid_mapping", "stencil_width", "boundaries"});
+    mesh.expect_keys({"dim", "cells", "lengths", "origin", "periodic", "grid_mapping", "stencil_width", "boundaries",
+                      "geometry"});
     auto ctx = std::shared_ptr<DecContext>(new DecContext());
     ctx->comm_ = comm;
     ctx->dim_ = mesh.get<int>("dim");
@@ -185,14 +330,81 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
     else if (ctx->mapping_name_ != "twisted-on-primal")
         throw ConfigError(mesh.child("grid_mapping").path(),
                           "unknown mapping '" + ctx->mapping_name_ + "' (known: twisted-on-primal, straight-on-primal)");
+    ctx->geometry_ = parse_geometry(mesh, n, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_);
+    const auto& mg = ctx->geometry_;
     try {
         switch (n) {
-        case 1: ctx->manifold_ = build<1>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping); break;
-        case 2: ctx->manifold_ = build<2>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping); break;
-        default: ctx->manifold_ = build<3>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping); break;
+        case 1: ctx->manifold_ = build<1>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, mg); break;
+        case 2: ctx->manifold_ = build<2>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, mg); break;
+        default: ctx->manifold_ = build<3>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, mg); break;
         }
     } catch (const declib::Error& e) {
-        throw ConfigError(mesh.path().empty() ? "mesh" : mesh.path(), e.what());
+        throw ConfigError(mesh.has("geometry") ? mesh.child("geometry").path() : (mesh.path().empty() ? "mesh" : mesh.path()),
+                          e.what());
+    }
+    ctx->reference_ = ctx->manifold_;
+    if (ctx->mapped()) {
+        MeshGeometry box;
+        switch (n) {
+        case 2: ctx->reference_ = build<2>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, box, &ctx->manifold_->topology()); break;
+        default: ctx->reference_ = build<3>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, box, &ctx->manifold_->topology()); break;
+        }
+    }
+    const declib::FormType density{n, declib::Orientation::Twisted, declib::Bundle::scalar()};
+    if (ctx->mapped()) {
+        ctx->volumes_ = std::make_shared<const declib::Form>(
+            ctx->manifold_->space(density)->from_function([](std::span<const Real>, std::span<Scalar> v) { v[0] = 1; }));
+    } else {
+        // The exact product of the widths (bitwise the volume the uniform code paths used).
+        Real V = 1;
+        for (int a = 0; a < n; ++a) V *= ctx->lengths_[a] / static_cast<Real>(ctx->cells_[a]);
+        auto vol = std::make_shared<declib::Form>(ctx->manifold_->space(density)->zeros());
+        vol->fill(V);
+        ctx->volumes_ = vol;
+    }
+    ctx->min_spacing_ = ctx->lengths_[0] / static_cast<Real>(ctx->cells_[0]);
+    for (int a = 1; a < n; ++a) ctx->min_spacing_ = std::min(ctx->min_spacing_, ctx->lengths_[a] / static_cast<Real>(ctx->cells_[a]));
+    if (mg.type == MeshGeometry::Type::Annulus) {
+        // The shortest primal edge: radial dr, or the arc r0 dtheta of the inner circle (or dz).
+        const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(ctx->cells_[0]);
+        const Real arc = mg.radii[0] * (mg.angles[1] - mg.angles[0]) / static_cast<Real>(ctx->cells_[1]);
+        ctx->min_spacing_ = std::min(dr, arc);
+        if (n == 3) ctx->min_spacing_ = std::min(ctx->min_spacing_, ctx->lengths_[2] / static_cast<Real>(ctx->cells_[2]));
+    } else if (mg.type == MeshGeometry::Type::PerturbedLine) {
+        // Edges across the moved plane are shortened by up to amplitude h_axis.
+        const Real h = ctx->lengths_[mg.axis] / static_cast<Real>(ctx->cells_[mg.axis]);
+        ctx->min_spacing_ = std::min(ctx->min_spacing_, (1 - std::abs(mg.amplitude)) * h);
+    }
+    {
+        // Centroids (the cell integrals of x_k over the volumes) and widths.
+        const auto space = ctx->manifold_->space(density);
+        Vec vv = ctx->volumes_->global_vec();
+        PetscInt cells = 0;
+        VecGetLocalSize(vv, &cells);
+        const auto N = static_cast<std::size_t>(cells);
+        ctx->centroids_.assign(N * static_cast<std::size_t>(n), 0);
+        const PetscScalar* va = nullptr;
+        VecGetArrayRead(vv, &va);
+        for (int k = 0; k < n; ++k) {
+            declib::Form xk = space->from_function([k](std::span<const Real> x, std::span<Scalar> v) { v[0] = x[k]; });
+            const PetscScalar* xa = nullptr;
+            VecGetArrayRead(xk.global_vec(), &xa);
+            for (std::size_t c = 0; c < N; ++c)
+                ctx->centroids_[c * n + k] = PetscRealPart(xa[c]) / PetscRealPart(va[c]);
+            VecRestoreArrayRead(xk.global_vec(), &xa);
+        }
+        VecRestoreArrayRead(vv, &va);
+        ctx->widths_.assign(N, ctx->min_spacing_);
+        if (mg.type == MeshGeometry::Type::Annulus) {
+            const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(ctx->cells_[0]);
+            const Real dth = (mg.angles[1] - mg.angles[0]) / static_cast<Real>(ctx->cells_[1]);
+            for (std::size_t c = 0; c < N; ++c) {
+                const Real r = std::hypot(ctx->centroids_[c * n] - mg.center[0], ctx->centroids_[c * n + 1] - mg.center[1]);
+                Real w = std::min(dr, r * dth);
+                if (n == 3) w = std::min(w, ctx->lengths_[2] / static_cast<Real>(ctx->cells_[2]));
+                ctx->widths_[c] = w;
+            }
+        }
     }
     return ctx;
 }
@@ -263,11 +475,27 @@ std::vector<declib::BoundaryRegion> DecContext::boundary_regions() const
     return out;
 }
 
-Real DecContext::min_spacing() const
+Real DecContext::min_spacing() const { return min_spacing_; }
+
+void DecContext::beyond_face(int axis, int side, std::span<const Real> x, std::span<Real> y) const
 {
-    Real h = lengths_[0] / static_cast<Real>(cells_[0]);
-    for (int a = 1; a < dim_; ++a) h = std::min(h, lengths_[a] / static_cast<Real>(cells_[a]));
-    return h;
+    const Real sign = side == 0 ? -1 : 1;
+    for (std::size_t b = 0; b < x.size(); ++b) y[b] = x[b];
+    if (geometry_.type != MeshGeometry::Type::Annulus || axis > 1) {
+        // The perturbed plane of a perturbed-line grid is interior: the boundary cells are rectilinear.
+        y[axis] += sign * spacing(axis);
+        return;
+    }
+    const auto& g = geometry_;
+    const Real dx = x[0] - g.center[0], dy = x[1] - g.center[1];
+    Real r = std::hypot(dx, dy), th = std::atan2(dy, dx);
+    if (axis == 0) {
+        r += sign * (g.radii[1] - g.radii[0]) / static_cast<Real>(cells_[0]);
+    } else {
+        th += sign * (g.angles[1] - g.angles[0]) / static_cast<Real>(cells_[1]);
+    }
+    y[0] = g.center[0] + r * std::cos(th);
+    y[1] = g.center[1] + r * std::sin(th);
 }
 
 declib::Orientation parse_orientation(const Config& value)

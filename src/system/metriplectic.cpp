@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <span>
 
@@ -13,40 +14,43 @@ namespace gemina {
 namespace {
 
 /// A scalar profile read at x + offset.
+/// y = where(x): the point at which a shifted field is read.
+using PointMap = std::function<void(std::span<const Real> x, std::span<Real> y)>;
+
 class ShiftedField final : public ScalarField {
 public:
-    ShiftedField(const ScalarField& f, std::vector<Real> offset) : f_(f), offset_(std::move(offset)) {}
+    ShiftedField(const ScalarField& f, PointMap where) : f_(f), where_(std::move(where)) {}
     [[nodiscard]] Real operator()(std::span<const Real> x) const override
     {
         Real y[3] = {0, 0, 0};
-        for (std::size_t a = 0; a < x.size(); ++a) y[a] = x[a] + (a < offset_.size() ? offset_[a] : 0);
+        where_(x, std::span<Real>(y, x.size()));
         return f_(std::span<const Real>(y, x.size()));
     }
 
 private:
     const ScalarField& f_;
-    std::vector<Real> offset_;
+    PointMap where_;
 };
 
-/// An initial condition read at x + offset: the fields one cell beyond an inflow face.
+/// An initial condition read at where(x): the fields one cell beyond an inflow face.
 class ShiftedIC final : public InitialCondition {
 public:
-    ShiftedIC(const InitialCondition& ic, std::vector<Real> offset) : ic_(ic), offset_(std::move(offset)) {}
+    ShiftedIC(const InitialCondition& ic, PointMap where) : ic_(ic), where_(std::move(where)) {}
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override
     {
         const auto it = cache_.find(name);
         if (it != cache_.end()) return it->second.get();
         const ScalarField* f = ic_.scalar(name);
         if (!f) return nullptr;
-        return (cache_[name] = std::make_unique<ShiftedField>(*f, offset_)).get();
+        return (cache_[name] = std::make_unique<ShiftedField>(*f, where_)).get();
     }
     bool scalar_at(const std::string& name, Real t, ScalarFunction& f) const override
     {
         ScalarFunction g;
         if (!ic_.scalar_at(name, t, g)) return false;
-        f = [g, off = offset_](std::span<const Real> x) {
+        f = [g, where = where_](std::span<const Real> x) {
             Real y[3] = {0, 0, 0};
-            for (std::size_t a = 0; a < x.size(); ++a) y[a] = x[a] + (a < off.size() ? off[a] : 0);
+            where(x, std::span<Real>(y, x.size()));
             return g(std::span<const Real>(y, x.size()));
         };
         return true;
@@ -55,9 +59,9 @@ public:
     {
         VectorFunction g;
         if (!ic_.vector_field(name, t, g)) return false;
-        f = [g, off = offset_](std::span<const Real> x, std::span<Scalar> v) {
+        f = [g, where = where_](std::span<const Real> x, std::span<Scalar> v) {
             Real y[3] = {0, 0, 0};
-            for (std::size_t a = 0; a < x.size(); ++a) y[a] = x[a] + (a < off.size() ? off[a] : 0);
+            where(x, std::span<Real>(y, x.size()));
             g(std::span<const Real>(y, x.size()), v);
         };
         return true;
@@ -66,7 +70,7 @@ public:
 
 private:
     const InitialCondition& ic_;
-    std::vector<Real> offset_;
+    PointMap where_;
     mutable std::map<std::string, std::unique_ptr<ScalarField>> cache_;
 };
 
@@ -237,9 +241,11 @@ bool MetriplecticSystem::discretize_state_at(const InitialCondition& ic, Real t,
 void MetriplecticSystem::set_inflow(const Inflow& in, Real t) const
 {
     const auto& seg = ctx_->boundary_segments().at(in.segment);
-    std::vector<Real> offset(ctx_->dim(), 0.0);
-    offset[seg.axis] = (seg.side == 0 ? -1 : 1) * ctx_->spacing(seg.axis);
-    ShiftedIC shifted(*in.source, offset);
+    // Read the state one cell beyond the face (x +- h e_axis, or the next cell's image on a mapped grid).
+    ShiftedIC shifted(*in.source, [ctx = ctx_.get(), a = seg.axis, side = seg.side](std::span<const Real> x,
+                                                                                    std::span<Real> y) {
+        ctx->beyond_face(a, side, x, y);
+    });
     if (!inflow_scratch_) {
         inflow_scratch_ = std::make_unique<State>(vars_.make_state());
         inflow_dH_ = std::make_unique<Gradient>(vars_.make_gradient());
