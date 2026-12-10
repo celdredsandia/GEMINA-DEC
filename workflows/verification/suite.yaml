@@ -550,14 +550,20 @@ sections:
           state still (rho, m, s). Every sweep takes the entropy of each cell from the cell's energy
           balance and conserves mass, momentum and energy to round-off, and the convex limiter bounds the
           step itself ([Time integration](../../theory/time-integration.md#a-bound-preserving-iteration-for-the-energy-conserving-step)).
-          All 38 problems run, with the sensor and with `entropy-viscosity`, among them the fourteen that
-          fail in every run of the two previous studies and the Mie–Grüneisen shock tube with the sensor.
-          With the sensor at 200 cells the density errors lie between 15% below (water expansion) and 9%
-          above (contact of density ratio 100) those of SSPRK3 on the 23 problems that both run, and
-          within 2% on 10 of them. Density errors of the strong problems at 200 cells with the sensor:
-          0.194 (Toro's test 3), 0.184 (test 4), 0.754 (test 5), 6.0e-2 (LeBlanc), 3.7e-2 (planar Noh),
-          0.325 (Woodward–Colella), 2.2e-2 and 2.8e-2 (stationary shocks of Mach 5 and 20). No problem
-          carries an expected order.
+          With the sensor all 38 problems run at every resolution, among them the fourteen that fail in
+          every run of the two previous studies and the Mie–Grüneisen shock tube. With `entropy-viscosity`
+          every problem runs except LeBlanc's tube at 200 and 400 cells: there the low-order update of the
+          step leaves its bounds (`low_order_violations`), and a cell is then left without a state in its
+          energy balance; it runs at cfl 0.2. With the sensor the density errors at 400 cells are 6.2e-3
+          (Sod), 2.7e-2 (Lax), 6.7e-3 and 6.8e-3 (Toro's tests 1 and 2), 5.8e-3 (slow shock) and 2.96
+          (contact of density ratio 100), against 6.7e-3, 2.7e-2, 7.3e-3, 7.3e-3, 5.9e-3 and 2.56 with
+          SSPRK3. Those of the strong problems are 0.139 (Toro's test 3), 0.132 (test 4), 0.541 (test 5),
+          3.5e-2 (LeBlanc), 1.9e-2 (planar Noh), 0.264 (Woodward–Colella), 1.1e-2 and 1.4e-2 (stationary
+          shocks of Mach 5 and 20). `entropy-viscosity` gives lower density errors on most problems (Sod
+          3.7e-3, Toro's test 3 6.4e-2, Woodward–Colella 0.143) but does not converge on the slow shock
+          (9.2e-2, 0.122, 9.3e-2), on the Mach 20 stationary shock (0.315, 0.345, 0.222) and on the contact
+          of density ratio 10^4 (251, 260, 293). The Titarev–Toro density does not converge at these
+          resolutions. No problem carries an expected order.
         solutions:
           - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
         analysis:

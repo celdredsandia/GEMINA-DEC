@@ -110,7 +110,8 @@
       the flux is not of bracket form (it mixes in the low-order flux of the start of the step); the bounds
       hold up to the low-order scheme's step only (an implicit low-order update would lift that), and
       `cfl` fixes the step from the initial wave speeds (Titarev–Toro and the blast waves leave the
-      budget: `low_order_violations`); not measured in 2D/3D; only `compressible-euler` offers the cell
+      budget: `low_order_violations`; LeBlanc's tube with `entropy-viscosity` fails at cfl 0.3 from 200
+      cells on for that reason); not measured in 2D/3D; only `compressible-euler` offers the cell
       energy balance (`Hamiltonian::restore_local_energy`); no strong-stability theory for the collocation
       methods with more than one stage; with `expanding_faces` the low-order update of the step leaves
       its bounds on most 1D problems (a few cell updates each) and the converged iteration fails on the

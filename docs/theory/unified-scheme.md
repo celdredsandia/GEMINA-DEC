@@ -513,6 +513,14 @@ its bounds in 515 cell updates on the Titarev–Toro problem and in 1 to 3
 on Noh's problem, LeBlanc's tube and the JWL blast wave: the step is fixed
 from the initial wave speeds, and $\max(|u| + c)$ is not a bound.
 
+The study
+[`euler-riemann-energy-conserving`](../verification/generated/euler-riemann-energy-conserving.md)
+has these runs at 100, 200 and 400 cells with both high-order targets.
+With the sensor all 114 runs complete. With the entropy viscosity every
+problem runs except LeBlanc's tube at 200 and 400 cells, where the
+low-order update leaves its bounds and a cell is then left without a state
+in its energy balance; it runs at CFL 0.2.
+
 B runs all 38 with three sweeps as well. Its density errors lie between
 19% below (LeBlanc) and 1.4% above (Toro's test 3) those of A with the same
 step, lower by more than 2% on 15 problems, and on Toro's test 2 the
@@ -582,5 +590,7 @@ $$
   (A), `riemann-toro-2-expanding-faces.yaml` (B) and
   `riemann-toro-3-energy-conserving.yaml` (A with the energy-conserving
   step).
-- **Studies.** `euler-riemann-conservative` (A) and
-  `euler-riemann-expanding-faces` (B) of the verification report.
+- **Studies.** `euler-riemann-conservative` (A),
+  `euler-riemann-expanding-faces` (B) and
+  `euler-riemann-energy-conserving` (A with the energy-conserving step) of
+  the verification report.
