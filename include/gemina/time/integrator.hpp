@@ -28,6 +28,9 @@ public:
     [[nodiscard]] virtual std::string name() const = 0;
     /// @brief Largest stable dt * (wavespeed / h) for pure transport, if known (0 = unknown); used to warn.
     [[nodiscard]] virtual Real stability_hint() const { return 0; }
+    /// @brief Whether consecutive steps may have different lengths (`timestepping.adaptive`). One-step
+    ///        methods without state between steps can; the staggered integrators cannot.
+    [[nodiscard]] virtual bool variable_step() const { return false; }
 
     /**
      * @brief Check that the integrator can step @p system.

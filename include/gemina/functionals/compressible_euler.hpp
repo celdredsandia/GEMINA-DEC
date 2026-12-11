@@ -68,12 +68,19 @@ public:
     [[nodiscard]] bool has_intensive_state() const override { return true; }
     bool ideal_gas(Real& gamma, Real& R) const override { return eos_->ideal_gas(gamma, R); }
     [[nodiscard]] Real internal_energy(Real rho, Real s) const override;
+    [[nodiscard]] Real entropy_at_energy(Real rho, Real U, Real s_guess) const override;
 
     [[nodiscard]] bool has_local_energy() const override { return true; }
     /// @brief The entropy of every cell from its energy balance: e(rho, eta) = (H_c(x0) + <g, x - x0>_c
     ///        - |m|^2 / (2 rho)) / rho, solved for eta by Newton's method in ln(e - e_0), with e_0 the
     ///        energy at zero temperature estimated from c_v T (one step for a constant c_v).
     Real restore_local_energy(const State& x0, const Gradient& g, State& x) const override;
+
+    /// @brief True if every density is positive and every entry of @p x is finite.
+    [[nodiscard]] bool admissible(const State& x) const override;
+    /// @brief Per cell, 1 / q^2 with q = rho for the mass, sqrt(2 rho E) for every momentum component and
+    ///        U / T for the entropy (cell integrals; E the cell's energy, U its internal energy).
+    void state_weights(const State& x, State& w) const override;
 
     /// @brief The equation of state.
     [[nodiscard]] const EquationOfState& eos() const noexcept { return *eos_; }
@@ -88,6 +95,9 @@ private:
         Real momentum[3] = {0, 0, 0};
     };
     [[nodiscard]] Parts parts(const State& x) const;
+    /// e(rho, eta) = target solved for eta from the guess in @p eta (from @p fallback if that guess is not
+    /// a state); @p T is the temperature of the solution. False if there is none.
+    bool solve_entropy(Real rho, Real target, Real fallback, Real& eta, Real& T) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;

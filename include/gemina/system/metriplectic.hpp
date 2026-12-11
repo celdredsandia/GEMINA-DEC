@@ -124,6 +124,11 @@ public:
     [[nodiscard]] bool has_local_energy() const;
     /// @brief Hamiltonian::restore_local_energy() of the model's energy.
     Real restore_local_energy(const State& x0, const Gradient& g, State& x) const;
+    /// @brief Hamiltonian::admissible() of the model's energy and, inside a step, MetricBracket::step_admissible()
+    ///        of every metric bracket.
+    [[nodiscard]] bool admissible(const State& x) const;
+    /// @brief Hamiltonian::state_weights() of the model's energy.
+    void state_weights(const State& x, State& w) const;
 
     /**
      * @brief Overwrite @p beta with the boundary term of the open faces

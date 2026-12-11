@@ -212,6 +212,24 @@ class LiePoissonBracket;
  * energy flux implies. The bounds hold in every sweep for
  * dt sum_f 2 |f| W_f <= |cell|.
  *
+ * `low_order_substeps: K` (default 1; needs `convex_limiter: true`) lifts
+ * that limit on dt. When the step is longer than the budget above, the
+ * low-order update becomes up to K forward-Euler steps of the local
+ * Lax-Friedrichs scheme (flux: the mean of the two cells' Euler fluxes plus
+ * |f| W [U], W = c_max max(|u| + c)), each within the budget of its own
+ * state and as few as the step needs, and Phi0 the time average of their
+ * fluxes, so the step stays one flux-form update. Every substep keeps
+ * rho > 0 and the smallest specific entropy of a cell and its face
+ * neighbours, so sigma_min is then taken over the cells within as many
+ * neighbours as there were substeps. A substep whose state has no
+ * temperature is taken again with half its length. If K substeps within
+ * their budgets do not cover the step, the bounds are not guaranteed: the
+ * last substep takes the rest of the step (or, where that leaves the
+ * equation of state, the update stays the single step of the start
+ * state), and the cells outside the set are counted in
+ * `low_order_violations`. A step within the budget is not changed by the
+ * key.
+ *
  * h is the smallest cell width. Needs a FluidHamiltonian (such as
  * `compressible-euler`), the `lie-poisson` momentum m, and
  * `twisted-on-primal`.
@@ -219,13 +237,16 @@ class LiePoissonBracket;
  * YAML: `coefficient` (block above), `stress` (`symmetric` or `full`),
  * `stress_factor` (symmetric only, default 1), `heat_flux` (`type`,
  * `coefficient`, `prandtl`, `value`), `target` (`diffusion` or
- * `guermond-popov`), `convex_limiter` (default false).
+ * `guermond-popov`), `convex_limiter` (default false),
+ * `low_order_substeps` (default 1).
  *
  * Statistics: `max_viscosity` (the largest nu of the last application),
  * with a limiter `mean_limiter_factor` (the mean factor over the interior
  * faces), and with the convex limiter `mean_limiter_theta`,
  * `min_limiter_theta` and `low_order_violations` (the number of cells whose
- * low-order update left the invariant set, which the limiter cannot repair).
+ * low-order update left the invariant set, which the limiter cannot repair);
+ * with `low_order_substeps` above 1, `low_order_substeps`, the number of
+ * substeps of the last step.
  */
 class ViscousRegularization final : public MetricBracket {
 public:
@@ -242,6 +263,10 @@ public:
     /// @brief With `target: guermond-popov`: true, and the following prepare() belongs to sweep @p sweep of a
     ///        step of size @p dt (see the class description); a negative @p sweep ends the step.
     bool step_sweep(int sweep, Real dt) const override;
+    /// @brief Inside a step with the convex limiter: true if every cell of @p x has rho > 0 and a specific
+    ///        entropy of at least the step's bound sigma_min less ln(2) c_v (half the bound's temperature
+    ///        for an ideal gas).
+    [[nodiscard]] bool step_admissible(const State& x) const override;
 
     /// @brief The base viscosity nu per cell of the last prepare() (for tests).
     [[nodiscard]] const std::vector<Real>& viscosity() const noexcept { return nu_; }
@@ -253,6 +278,8 @@ public:
     [[nodiscard]] Real mean_theta() const noexcept { return mean_theta_; }
     [[nodiscard]] Real min_theta() const noexcept { return min_theta_; }
     [[nodiscard]] Real low_order_violations() const noexcept { return low_order_violations_; }
+    /// @brief The number of substeps of the low-order update of the last step (`low_order_substeps`; for tests).
+    [[nodiscard]] int low_order_substeps() const noexcept { return substeps_; }
 
 private:
     /// Mapped grids: face axes, orientations, normals, centroid distances and |f| / h_f.
@@ -280,6 +307,11 @@ private:
     void step_limit(const State& x, const Gradient& dH, const State& poisson, const CellThermodynamics& th) const;
     /// The smallest specific entropy s / rho over every cell and its face neighbours.
     [[nodiscard]] std::vector<Real> min_specific_entropy(const State& x) const;
+    /// The smallest of the cell values @p v over every cell and its face neighbours.
+    [[nodiscard]] std::vector<Real> neighbour_min(const std::vector<Real>& v) const;
+    /// `low_order_substeps`: replaces the low-order flux and rate of the step that starts at @p x by those
+    /// of forward-Euler substeps within the low-order scheme's budget, and widens the entropy bound.
+    void subcycle_low_order(const State& x) const;
     /// The face mobilities and weights of the channels for the face viscosity @p nuf.
     void prepare_channels(const CellThermodynamics& th, const declib::Form& nuf) const;
     /// The tendency of the mass, internal-energy and stress channels for the physical gradient
@@ -304,6 +336,7 @@ private:
     Real switch_scale_ = 4, compression_threshold_ = 0.01;
     Real c_max_ = 0.5, c_E_ = 8, value_ = 0;
     bool gp_target_ = false, convex_limiter_ = false;
+    int low_order_substeps_ = 1;
     const LiePoissonBracket* lp_ = nullptr;
     const FluidHamiltonian* fluid_ = nullptr;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
@@ -313,6 +346,7 @@ private:
     mutable std::vector<Real> phi_;
     mutable Real mean_factor_ = 1;
     mutable Real mean_theta_ = 1, min_theta_ = 1, low_order_violations_ = 0;
+    mutable int substeps_ = 1;
 };
 
 } // namespace gemina

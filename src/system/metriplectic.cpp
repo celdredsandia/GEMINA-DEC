@@ -390,6 +390,16 @@ Real MetriplecticSystem::restore_local_energy(const State& x0, const Gradient& g
     return H_->restore_local_energy(x0, g, x);
 }
 
+bool MetriplecticSystem::admissible(const State& x) const
+{
+    if (!H_->admissible(x)) return false;
+    for (const auto& b : metric_)
+        if (!b->step_admissible(x)) return false;
+    return true;
+}
+
+void MetriplecticSystem::state_weights(const State& x, State& w) const { H_->state_weights(x, w); }
+
 bool MetriplecticSystem::boundary_term(const State& x, State& beta) const
 {
     beta.fill(0);

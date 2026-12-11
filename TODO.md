@@ -106,12 +106,18 @@
       state is faster; `low_order_violations` counts the cells this costs); the boundary terms of open
       faces in the limiter's low-order update
 - [ ] `energy-conserving` with `solver: sweeps`: steps that end unconverged at `max_iterations` on the
-      stationary shocks (10 to 17% of the steps at 200 cells) and on LeBlanc's tube (6%); on limited faces
-      the flux is not of bracket form (it mixes in the low-order flux of the start of the step); the bounds
-      hold up to the low-order scheme's step only (an implicit low-order update would lift that), and
-      `cfl` fixes the step from the initial wave speeds (Titarev–Toro and the blast waves leave the
-      budget: `low_order_violations`; LeBlanc's tube with `entropy-viscosity` fails at cfl 0.3 from 200
-      cells on for that reason); not measured in 2D/3D; only `compressible-euler` offers the cell
+      stationary shocks (10 to 17% of the steps at 200 cells, 6 to 12% with `anderson: 3`) and, without
+      `anderson`, on LeBlanc's tube (6%); on limited faces
+      the flux is not of bracket form (it mixes in the low-order flux of the start of the step); with
+      `low_order_substeps` the entropy bound is that of a neighbourhood as wide as the number of substeps
+      (a sharper bound needs a low-order update that is not subcycled); three sweeps are unstable above a
+      CFL number of about 1, and the converged iteration has not been run there; `adaptive` follows
+      max(|u| + c) of the state before the step, with no reserve for speeds that grow within it and no
+      step rejection; `low_order_violations` stays nonzero with `adaptive` on Titarev–Toro (about one
+      cell per step) and on the blast waves, so the step size is not its cause there; LeBlanc's tube
+      with `entropy-viscosity` at fixed `cfl: 0.3` has not been rerun with `adaptive`; `anderson` is
+      measured in 1D only, and its depth and the three plain sweeps are not tuned; not measured in
+      2D/3D; only `compressible-euler` offers the cell
       energy balance (`Hamiltonian::restore_local_energy`); no strong-stability theory for the collocation
       methods with more than one stage; with `expanding_faces` the low-order update of the step leaves
       its bounds on most 1D problems (a few cell updates each) and the converged iteration fails on the

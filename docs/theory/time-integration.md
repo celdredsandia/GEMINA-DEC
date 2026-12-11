@@ -217,6 +217,72 @@ form: conservation of mass and energy and the two bounds hold, and the
 entropy inequality is the minimum principle rather than the positivity of
 the metric bracket.
 
+(ec-steps-above-the-limit)=
+### Steps above the low-order limit
+
+The limit $\Delta t\sum_f 2|f|W_f \le |c|$ belongs to the low-order update,
+not to the sweeps. `low_order_substeps` replaces the single forward-Euler
+step $U^L = U^n + \Delta t\,d(\Phi^0)$ by $K$ substeps of the local
+Lax–Friedrichs scheme,
+
+$$
+U^{j+1} = U^j + \delta_j\,d\big(\Phi^{LF}(U^j)\big),\qquad
+\sum_j \delta_j = \Delta t,\qquad
+\delta_j\sum_{f\in\partial c} 2|f|W_f(U^j) \le |c| ,
+$$
+
+each within the budget of its own state, with the entropy of $U^j$
+recovered from its energy. The update is still one flux-form step,
+$U^L = U^n + \Delta t\,d(\Phi^0)$ with the time average
+$\Phi^0 = \sum_j \delta_j\Phi^{LF}(U^j)/\Delta t$, so the limiter is used
+unchanged. Every substep keeps $\rho > 0$ and the smallest specific entropy
+of a cell and its face neighbours; after $K$ substeps the bound of $U^L$ is
+the smallest specific entropy of $x^n$ within $K$ neighbours, and that is
+the $\sigma_{\min}$ the limiter then enforces. The substeps are equal parts
+of what is left of the step, as few as the current budget allows, so a step
+within the budget of $x^n$ takes one and is the scheme above. The cost is
+$K$ evaluations of the equation of state and of a two-point flux per
+step, small next to a sweep.
+
+How far the sweeps themselves can go follows from the test equation
+$y' = \lambda y$: one sweep maps the iterate $y^k$ to
+$y^n + z\,(y^n + y^k)/2$, $z = \lambda\Delta t$, so $k$ sweeps have the
+stability function $R_k = 1 + z\,(1 + R_{k-1})/2$, $R_0 = 1$. Three sweeps
+give $R_3 = 1 + z + z^2/2 + z^3/4$, with $|R_3| \le 1$ for $|z| \le 2$ both
+on the imaginary axis (transport) and on the negative real axis
+(dissipation). Viscosity of local Lax–Friedrichs strength has $z$ down to
+$-2\,{\rm CFL}$, so three sweeps are stable up to a CFL number of about 1
+of the current state; three and four sweeps are stable on the imaginary
+axis, one, two, five and six are not. The converged step is the implicit
+average vector field step and has no such limit, but its iteration
+converges more slowly as the step grows.
+
+### Anderson acceleration of the sweeps
+
+One limited sweep is a map $x^{k+1} = \Phi(x^k)$ whose output conserves
+mass and energy and satisfies the bounds for any input it can be evaluated
+at. A solver for the fixed point is therefore free in how it chooses the
+inputs, as long as the step ends with an output. `anderson: m` uses the
+type-II Anderson step: with $f_j = \Phi(x_j) - x_j$ and $g_j = \Phi(x_j)$,
+
+$$
+x_{k+1} = g_k - \sum_{j=k-m}^{k-1}\gamma_j\,(g_{j+1} - g_j),\qquad
+\gamma = \arg\min\Big\|f_k - \sum_j \gamma_j\,(f_{j+1} - f_j)\Big\|_w ,
+$$
+
+a multisecant quasi-Newton step without a Jacobian. The norm weights every
+entry of the state by its size (per cell $\rho$, $\sqrt{2\rho E}$ for the
+momentum and $U_{\rm int}/T$ for the entropy), and the least-squares
+problem is solved by modified Gram–Schmidt on the differences, newest
+first, dropping columns that are dependent to $10^{-10}$. Two safeguards
+keep the iteration that of the plain sweeps where it matters: the first
+three sweeps are plain, because the limiter's factors only become
+monotone from the fourth, and an extrapolated input is replaced by $g_k$
+when it has a nonpositive density or a specific entropy below the bound of
+the step by more than $c_v\ln 2$ (half the temperature at the bound for an
+ideal gas). The rule that $\theta_f$ only decreases from the fourth sweep
+on applies to the accelerated iteration as it does to the plain one.
+
 ### Strong stability of the collocation family
 
 No strong-stability theory was found for continuous-stage Runge–Kutta

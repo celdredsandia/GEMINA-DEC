@@ -54,9 +54,9 @@ public:
     [[nodiscard]] const DecContext& context() const noexcept { return *ctx_; }
     /// @brief The current state.
     [[nodiscard]] State& state() noexcept { return *state_; }
-    /// @brief The time step.
+    /// @brief The time step (with `timestepping.adaptive`: of the last step taken, or the first before run()).
     [[nodiscard]] Real dt() const noexcept { return dt_; }
-    /// @brief Number of steps run() takes.
+    /// @brief Number of steps run() takes (with `timestepping.adaptive`: an estimate before run(), the count after).
     [[nodiscard]] long num_steps() const noexcept { return num_steps_; }
     /// @brief Model time.
     [[nodiscard]] Real time() const noexcept { return t_; }
@@ -82,6 +82,8 @@ private:
     bool exact_fields_ = false; ///< output.exact_fields: also write the exact solution to exact.h5
     Real dt_ = 0, t_ = 0;
     long num_steps_ = 0;
+    bool adaptive_ = false; ///< timestepping.adaptive: dt from cfl and the current wave speeds before every step
+    Real cfl_ = 0, final_time_ = 0;
     int stats_every_ = 1, fields_every_ = 0;
     std::string directory_;
     std::vector<StatsRow> history_;

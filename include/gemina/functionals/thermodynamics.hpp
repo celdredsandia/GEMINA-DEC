@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,14 @@ public:
     /// @brief The internal energy per unit volume U(rho, s) of the point state with mass density @p rho
     ///        and entropy density @p s (NaN where the equation of state has no such state).
     [[nodiscard]] virtual Real internal_energy(Real rho, Real s) const = 0;
+    /// @brief The entropy density of the point state with mass density @p rho and internal energy per unit
+    ///        volume @p U, found from the guess @p s_guess (which may be NaN). NaN if there is no such
+    ///        state, or if the fluid cannot invert its energy (the default).
+    [[nodiscard]] virtual Real entropy_at_energy(Real rho, Real U, Real s_guess) const
+    {
+        (void)rho, (void)U, (void)s_guess;
+        return std::numeric_limits<Real>::quiet_NaN();
+    }
     /// @brief Whether intensive_state() can invert (mu, T).
     [[nodiscard]] virtual bool has_intensive_state() const { return false; }
     /// @brief If the fluid is an ideal gas: true, with its ratio of specific heats and gas constant.

@@ -405,6 +405,24 @@ What this suggests for the C++ code:
 
 Limits of the study: 1D, ideal gas, candidate A with the sensor target only (no entropy viscosity, no candidate B). Converged steps still fail to converge on the stationary shocks above CFL 0.5. The low-order wave speed max(|u| + c) is not a guaranteed bound, as in the merged code. Scripts and results: `lpNK.py`, `sweepNK.py`, `nk200_*.txt` in the project files, folder `unified-lp`.
 
+### The C++ version (PR 40)
+
+Built after the study, at Chris's choice of the subcycled update and Anderson acceleration (no Newton, no backward Euler):
+
+- `low_order_substeps: K` in the `viscous-regularization` block. Unlike the prototype's fixed K = ceil(2 CFL), the substeps are equal parts of what is left of the step, as few as the budget of the current substep state allows, so a step within the budget is the merged scheme bit for bit. A substep whose state has no temperature is taken again with half its length. The entropy bound is widened by one ring of face neighbours per substep taken.
+- `timestepping.adaptive: true`. `cfl` otherwise fixes the step from the initial state (a `cfl` of 0.3 on Sod is a CFL number of 0.56 once the gas moves), so a CFL number of 0.8 could not be set without it. The rest of the run is divided into equal steps within `cfl` of the current state before every step.
+- `anderson: m` in the `energy-conserving` block. Type-II Anderson in a norm that weights each cell's entries by rho, sqrt(2 rho E) and U / T, solved by modified Gram-Schmidt. An extrapolated input with a specific entropy more than c_v ln 2 below the bound of the step is replaced by the last output: without this check one input on LeBlanc's tube made the Gibbs-Duhem face means fail.
+
+Measured with the C++ driver on all 38 one-dimensional problems, 200 cells, candidate A with the sensor:
+
+| Run | Result |
+| --- | --- |
+| Converged, AA(3) against plain sweeps, `cfl: 0.3` | Sweeps per step 0.50 to 0.98 of plain (median 0.86), fewer on all 38. Unconverged steps 835 in place of 1426 of 30697 (stationary shocks 6 to 12% in place of 10 to 17%, LeBlanc none in place of 6%). Density errors within 0.8%. |
+| Three sweeps, adaptive CFL 0.8 with substeps, against adaptive CFL 0.3 | All 38 run in 2.7 times fewer steps, two substeps per step. Density errors -7.5% to +7.5%, median +1.5%. |
+| Three sweeps, adaptive CFL 0.8 without substeps | All 38 run as well. Density errors -6.7% to +12.5%. More cells outside the bounds of the low-order update (Woodward-Colella 31 in place of 0, LeBlanc 6 in place of 1). |
+
+The last row corrects the picture of the prototype study: in one dimension the single local Lax-Friedrichs step keeps density and energy positive up to CFL 1, so three sweeps at CFL 0.8 do not fail without the substeps. What the substeps add there is the entropy bound with a proof, fewer cells outside the bounds and the smaller worst case. In two and three dimensions neither variant is measured on problems; a unit test checks the bounds of one step at 1.7 and 2.5 times the limit in 1D and 2D. Result files: `aa_all_cfl03.txt`, `aa3_all_cfl03_v2.txt`, `ec3_adapt_cfl03.txt`, `ec3s_adapt_cfl08.txt`, `ec3_adapt_cfl08.txt`, script `cpp_ec_sub.py`, in the project files, folder `unified-lp`.
+
 ## Open points
 
 - **Proof for a time-centered low-order flux.** It would let the limiter be a pure scaling of the metric coefficient with a guarantee. It needs the mixed forward-Euler property for Lax-Friedrichs with the gradient ḡ.

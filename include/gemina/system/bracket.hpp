@@ -159,6 +159,18 @@ public:
         (void)sweep, (void)dt;
         return false;
     }
+    /**
+     * @brief Inside a step announced with step_sweep(): true if @p x is in
+     *        the set the bracket's limiter keeps in this step, decided for
+     *        all ranks together. The outputs of the sweeps are; an iteration
+     *        that extrapolates from them asks before it uses such a state as
+     *        the input of a sweep. True by default and outside a step.
+     */
+    [[nodiscard]] virtual bool step_admissible(const State& x) const
+    {
+        (void)x;
+        return true;
+    }
     /// @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare().
     virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const = 0;
     /// @brief Extra statistics.

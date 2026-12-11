@@ -55,7 +55,7 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
 
     const Config ts = config_.child("timestepping");
     const auto method = ts.get<std::string>("method");
-    std::vector<std::string> allowed{"method", "dt", "cfl", "num_steps", "final_time", method};
+    std::vector<std::string> allowed{"method", "dt", "cfl", "adaptive", "num_steps", "final_time", method};
     ts.expect_keys(allowed);
     integrator_ = IntegratorRegistry::instance().create(method, ts.child("method").path(), ts.child_or_empty(method));
     integrator_->check(*system_, ts.child("method").path());
@@ -82,6 +82,17 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
         if (!(T >= 0)) throw ConfigError(ts.child("final_time").path(), "must be 0 or more");
         num_steps_ = static_cast<long>(std::ceil(T / dt_ - 1e-12));
         if (num_steps_ > 0) dt_ = T / static_cast<Real>(num_steps_);
+        final_time_ = T;
+    }
+    // adaptive: the step follows the wave speeds of the current state.
+    adaptive_ = ts.get<bool>("adaptive", false);
+    if (adaptive_) {
+        const std::string where = ts.child("adaptive").path();
+        if (!given("cfl")) throw ConfigError(where, "an adaptive step needs cfl");
+        if (!given("final_time")) throw ConfigError(where, "an adaptive step needs final_time");
+        if (!integrator_->variable_step())
+            throw ConfigError(where, "'" + method + "' needs steps of equal length");
+        cfl_ = ts.get<Real>("cfl");
     }
 }
 
@@ -139,7 +150,7 @@ void Simulation::run()
     {
         std::ostringstream msg;
         msg << "gemina-run: " << system_->variables().size() << " variable(s), " << integrator_->name() << ", dt = " << dt_
-            << ", " << num_steps_ << " steps";
+            << ", " << num_steps_ << " steps" << (adaptive_ ? " (adaptive: of the initial state)" : "");
         log(comm_, LogLevel::Info, msg.str());
     }
 
@@ -157,7 +168,16 @@ void Simulation::run()
     try {
         record(0);
         write_fields();
-        for (long n = 1; n <= num_steps_; ++n) {
+        for (long n = 1; adaptive_ ? t_ < final_time_ : n <= num_steps_; ++n) {
+            if (adaptive_) {
+                // The rest of the run in equal steps within the budget of the current state.
+                const Real speed = system_->max_wavespeed(t_, *state_);
+                if (!(speed > 0)) throw Error("adaptive time step: the state has no wave speed");
+                const Real left = final_time_ - t_;
+                const Real k = std::max<Real>(1, std::ceil(left * speed / (cfl_ * ctx_->min_spacing()) - 1e-12));
+                dt_ = left / k;
+                num_steps_ = n + static_cast<long>(k) - 1;
+            }
             try {
                 integrator_->step(*system_, *state_, t_, dt_);
             } catch (const std::exception& e) {
@@ -179,8 +199,8 @@ void Simulation::run()
                 }
                 throw;
             }
-            t_ = n * dt_;
             const bool last = n == num_steps_;
+            t_ = adaptive_ ? (last ? final_time_ : t_ + dt_) : n * dt_;
             if (n % stats_every_ == 0 || last) record(n);
             if ((fields_every_ > 0 && n % fields_every_ == 0) || (last && (fields_every_ == 0 || n % fields_every_ != 0)))
                 write_fields();

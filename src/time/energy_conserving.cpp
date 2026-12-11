@@ -81,6 +81,7 @@ void EnergyConserving::statistics(StatsRow& row) const
     row.add("solver_iterations", iterations_);
     row.add("solver_residual", residual_);
     if (opt_.solver == "sweeps") row.add("solver_unconverged", unconverged_);
+    if (opt_.anderson > 0) row.add("solver_fallbacks", fallbacks_);
 }
 
 void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
@@ -111,6 +112,18 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
     }
     u_ = std::make_unique<State>(x.space_ptr()->zeros());
     grad_ = std::make_unique<Gradient>(sys.variables().make_gradient());
+    af_.clear();
+    ag_.clear();
+    aq_.clear();
+    for (int j = 0; j < opt_.anderson; ++j) aq_.push_back(x.space_ptr()->zeros());
+    for (int j = 0; j < opt_.anderson + 1 && opt_.anderson > 0; ++j) {
+        af_.push_back(x.space_ptr()->zeros());
+        ag_.push_back(x.space_ptr()->zeros());
+    }
+    if (opt_.anderson > 0) {
+        weight_ = std::make_unique<State>(x.space_ptr()->zeros());
+        work_ = std::make_unique<State>(x.space_ptr()->zeros());
+    }
     have_old_ = false;
 
     if (opt_.solver == "newton") {
@@ -239,6 +252,9 @@ void EnergyConserving::solve_sweeps()
         ~End() { sys->step_sweep(-1, 0); }
     } end{sys_};
     const int sweeps = opt_.sweeps > 0 ? opt_.sweeps : opt_.max_iterations;
+    // Anderson acceleration: the pairs (residual, output) of the last sweeps, oldest first in `slots`.
+    std::vector<std::size_t> slots;
+    if (opt_.anderson > 0) sys_->state_weights(*x_, *weight_);
     K_[0].fill(0);
     for (int it = 0; it < sweeps; ++it) {
         sys_->step_sweep(it, dt_);
@@ -249,16 +265,91 @@ void EnergyConserving::solve_sweeps()
         const Real norm = u_->norm2();
         u_->axpy(-1, *x_);
         u_->scale(1 / dt_);
-        K_[0].axpy(-1, *u_);
+        K_[0].axpy(-1, *u_); // input - output
         residual_ = dt_ * K_[0].norm2();
-        VecCopy(u_->global_vec(), K_[0].global_vec());
         iterations_ = it + 1;
         // The entropies come from energies: they are converged to the tolerance times their scale in the
         // energy balance (and to no less than round-off).
         const Real rtol = std::max(opt_.rtol, 50 * std::numeric_limits<Real>::epsilon());
-        if (opt_.sweeps == 0 && residual_ <= rtol * (norm + scale) + opt_.atol) return;
+        const bool done = opt_.sweeps == 0 && residual_ <= rtol * (norm + scale) + opt_.atol;
+        // The step ends with the output of a sweep, never with an extrapolated input: only outputs carry
+        // the conservation and the bounds of the limited sweep.
+        if (done || it + 1 == sweeps || opt_.anderson == 0 || !anderson_mix(it, slots))
+            VecCopy(u_->global_vec(), K_[0].global_vec());
+        if (done) return;
     }
     if (opt_.sweeps == 0) unconverged_ += 1;
+}
+
+bool EnergyConserving::anderson_mix(int it, std::vector<std::size_t>& slots)
+{
+    // On entry K_[0] = input - output = -f and u_ = output g of sweep `it`, both as (state - x) / dt.
+    // Keep the pair, and with at least two pairs replace the next input g by
+    //   g - sum_j gamma_j (g_{j+1} - g_j),  gamma = argmin |f - sum_j gamma_j (f_{j+1} - f_j)|_w,
+    // the type-II Anderson step over the last `anderson` differences in the weighted norm of
+    // Hamiltonian::state_weights(). Returns false when the next input is the plain output.
+    const std::size_t depth = static_cast<std::size_t>(opt_.anderson);
+    std::size_t slot = slots.size();
+    if (slots.size() == depth + 1) {
+        slot = slots.front();
+        slots.erase(slots.begin());
+    }
+    slots.push_back(slot);
+    VecCopy(K_[0].global_vec(), af_[slot].global_vec());
+    af_[slot].scale(-1);
+    VecCopy(u_->global_vec(), ag_[slot].global_vec());
+    // The first sweeps run plain: the limiter's factors are free to move until its fourth evaluation.
+    if (slots.size() < 2 || it < 2) return false;
+
+    const auto wdot = [this](const State& a, const State& b) {
+        VecPointwiseMult(work_->global_vec(), weight_->global_vec(), a.global_vec());
+        return PetscRealPart(work_->dot(b));
+    };
+    // Modified Gram-Schmidt on the differences of f, newest first, so that a nearly dependent column that
+    // is dropped is an old one. col[k] is the index j of the k-th kept column.
+    const std::size_t n = slots.size() - 1;
+    std::vector<std::size_t> col;
+    std::vector<std::vector<Real>> R(n, std::vector<Real>(n, 0));
+    std::vector<Real> rhs;
+    Real largest = 0;
+    for (std::size_t jj = n; jj-- > 0;) {
+        const std::size_t k = col.size();
+        State& q = aq_[k];
+        VecCopy(af_[slots[jj + 1]].global_vec(), q.global_vec());
+        q.axpy(-1, af_[slots[jj]]);
+        for (std::size_t i = 0; i < k; ++i) {
+            R[i][k] = wdot(aq_[i], q);
+            q.axpy(-R[i][k], aq_[i]);
+        }
+        const Real d = std::sqrt(std::max(wdot(q, q), Real(0)));
+        if (!std::isfinite(d)) return false;
+        largest = std::max(largest, d);
+        if (!(d > 1e-10 * largest)) continue;
+        q.scale(1 / d);
+        R[k][k] = d;
+        rhs.push_back(wdot(q, af_[slot]));
+        col.push_back(jj);
+    }
+    if (col.empty()) return false;
+    std::vector<Real> gamma(col.size());
+    for (std::size_t k = col.size(); k-- > 0;) {
+        Real v = rhs[k];
+        for (std::size_t i = k + 1; i < col.size(); ++i) v -= R[k][i] * gamma[i];
+        gamma[k] = v / R[k][k];
+    }
+    VecCopy(u_->global_vec(), K_[0].global_vec());
+    for (std::size_t k = 0; k < col.size(); ++k) {
+        K_[0].axpy(-gamma[k], ag_[slots[col[k] + 1]]);
+        K_[0].axpy(gamma[k], ag_[slots[col[k]]]);
+    }
+    // An extrapolated state outside the model's domain is not evaluated: the plain output is.
+    VecCopy(x_->global_vec(), work_->global_vec());
+    work_->axpy(dt_, K_[0]);
+    if (!sys_->admissible(*work_)) {
+        fallbacks_ += 1;
+        return false;
+    }
+    return true;
 }
 
 PetscErrorCode EnergyConserving::residual(SNES, Vec k, Vec r, void* ctx)
@@ -350,7 +441,8 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
 
 std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
 {
-    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "sweeps", "rtol", "atol", "max_iterations", "forcings"});
+    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "sweeps", "anderson", "rtol", "atol", "max_iterations",
+                       "forcings"});
     EnergyConserving::Options o;
     o.stages = block.get<int>("stages", 1);
     o.nodes = block.get<std::string>("nodes", "gauss");
@@ -386,8 +478,12 @@ std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
         } else {
             block.note_default("sweeps", std::string("converged"));
         }
+        o.anderson = block.get<int>("anderson", 0);
+        if (o.anderson < 0 || o.anderson > 10) throw ConfigError(block.child("anderson").path(), "must be 0 to 10");
     } else if (block.has("sweeps")) {
         throw ConfigError(block.child("sweeps").path(), "is a key of solver: sweeps");
+    } else if (block.has("anderson")) {
+        throw ConfigError(block.child("anderson").path(), "is a key of solver: sweeps");
     }
     o.rtol = block.get<Real>("rtol", o.rtol);
     o.atol = block.get<Real>("atol", o.atol);

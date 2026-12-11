@@ -1027,6 +1027,20 @@ step with the step's own $\Delta t$, mixing the sweep's flux with the
 low-order flux of the state at the start of the step, and the bounds then
 hold for $\Delta t \le \tau_i$ in every sweep.
 
+`low_order_substeps: K` (default 1) lifts that limit on the step of the
+sweeps. A step longer than the smallest $\tau_i$ takes its low-order
+update in up to $K$ forward-Euler substeps of the local Lax–Friedrichs
+scheme, each within the budget of its own state and as few as the step
+needs, and the low-order flux of the step is the time average of theirs.
+Every substep keeps $\rho > 0$ and the smallest specific entropy of a cell
+and its face neighbours, so the bounds of the step become $\rho > 0$ and
+$s \ge \sigma_{\min}\rho$ with $\sigma_{\min}$ over the cells within as
+many neighbours as there were substeps (two at a CFL number of 0.8 in one
+dimension). A step within the budget is unchanged. If $K$ substeps do not
+cover the step, the last one takes the rest without a guarantee, and
+`low_order_violations` counts the cells that leave the set. Explicit
+Runge–Kutta steps do not use the key: their limiter is step-free.
+
 ```yaml
 poisson_brackets:
   - {type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}
@@ -1039,13 +1053,16 @@ metric_brackets:
 ```
 
 `configs/compressible-euler/riemann-sod-convex-limiter.yaml` is Sod's problem
-with this scheme, and `riemann-toro-3-energy-conserving.yaml` Toro's third
-problem with it and the energy-conserving step.
+with this scheme, `riemann-toro-3-energy-conserving.yaml` Toro's third
+problem with it and the energy-conserving step, and
+`riemann-toro-3-energy-conserving-large-step.yaml` the same at a CFL
+number of 0.8 with `low_order_substeps: 4`.
 
 Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
 factor over the interior faces), with the convex limiter
 `mean_limiter_theta`, `min_limiter_theta` and `low_order_violations` (cells
-whose low-order update left the invariant set); from the Hamiltonian `kinetic_energy`,
+whose low-order update left the invariant set), with `low_order_substeps`
+above 1 `low_order_substeps` (the substeps of the last step); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 

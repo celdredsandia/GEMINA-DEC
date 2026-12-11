@@ -135,6 +135,31 @@ public:
     }
 
     /**
+     * @brief True if H and its gradient can be evaluated at @p x (for
+     *        instance, every density is positive), decided for all ranks
+     *        together. An iteration that extrapolates from earlier iterates
+     *        (EnergyConserving's Anderson acceleration) asks this before it
+     *        evaluates the model at such a state. True by default.
+     */
+    [[nodiscard]] virtual bool admissible(const State& x) const
+    {
+        (void)x;
+        return true;
+    }
+
+    /**
+     * @brief Fill @p w with weights 1 / q^2, q the size of each entry of
+     *        the state near @p x, so that sum w d^2 measures a change d of
+     *        the state without units. Used for the least-squares problems of
+     *        an accelerated iteration; the default is 1 everywhere.
+     */
+    virtual void state_weights(const State& x, State& w) const
+    {
+        (void)x;
+        w.fill(1);
+    }
+
+    /**
      * @brief Project the components of @p v listed in @p vars onto the
      *        constrained subspace of a boundary condition the Hamiltonian owns.
      *

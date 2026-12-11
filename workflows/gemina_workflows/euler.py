@@ -461,6 +461,8 @@ def example_configs() -> dict[str, dict]:
     double rarefaction with that scheme and upwinding inside the Lie-Poisson bracket on expanding faces
     (``riemann-toro-2-expanding-faces``), Toro's third problem with the scheme of
     ``riemann-sod-convex-limiter`` and the energy-conserving step (``riemann-toro-3-energy-conserving``),
+    the same at a CFL number of 0.8 of the current state with a subcycled low-order update
+    (``riemann-toro-3-energy-conserving-large-step``),
     and the 2D/3D problems of :func:`boundary_problem_configs` and :func:`mapped_problem_configs`.
     """
     out = {f"riemann-{n}": riemann_config(n) for n in riemann.available()}
@@ -486,6 +488,11 @@ def example_configs() -> dict[str, dict]:
                           **{k: v for k, v in ts.items() if k != "method"}}
     ec["output"]["directory"] = "runs/riemann-toro-3-energy-conserving"
     out["riemann-toro-3-energy-conserving"] = ec
+    ls = copy.deepcopy(ec)
+    ls["model"]["metric_brackets"][0]["low_order_substeps"] = 4
+    ls["timestepping"].update({"cfl": 0.8, "adaptive": True})
+    ls["output"]["directory"] = "runs/riemann-toro-3-energy-conserving-large-step"
+    out["riemann-toro-3-energy-conserving-large-step"] = ls
     out.update({f"lax-liu-{n}": lax_liu_config(n) for n in sorted(LAX_LIU)})
     out.update({f"eos-entropy-wave-{k}": eos_entropy_wave_config(k) for k in EOS_ENTROPY_WAVES})
     out.update({stem: cfg for stem, (_, cfg) in boundary_problem_configs().items()})
@@ -511,6 +518,9 @@ def write_configs(directory: str | os.PathLike) -> list[Path]:
         elif stem == "riemann-toro-3-energy-conserving":
             what = (riemann.load("toro-3").description + ", Guermond-Popov target with the convex limiter "
                     "inside the energy-conserving step")
+        elif stem == "riemann-toro-3-energy-conserving-large-step":
+            what = (riemann.load("toro-3").description + ", the energy-conserving step at a CFL number of 0.8 "
+                    "of the current state with a subcycled low-order update")
         elif stem.startswith("riemann-"):
             what = riemann.load(stem[len("riemann-"):]).description
         elif stem in BOUNDARY_PROBLEMS:
