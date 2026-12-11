@@ -417,7 +417,11 @@ product for a parametric family). `trajectory` is the problem above.
   stored times; from a finer grid with `coarsen: r`, the restriction of
   the cochains to a nested coarser grid (sums of fine cells and faces
   over each coarse one), which keeps every conserved integral exactly.
-  DecLib++ has no grid transfer operator now; this is a request to it;
+  This is DecLib++'s `Restriction` (the DecLib++ plan's L.2 and step
+  9). It is exact for any integer ratio for variables on the primal
+  complex and for odd ratios only for variables on the dual complex, so
+  a model in the Yee layout coarsens by 3 or 5, and an even ratio there
+  is a `ConfigError`;
 - an exact solution, through the initial condition's fields at `t > 0`;
 - for `pointwise`: tables in HDF5.
 
@@ -491,9 +495,9 @@ class Optimizer {
   express. The adapter therefore gives the optimizer one tensor per
   parameter tensor of each model, with its shape, as a view of that
   model's block of the control vector on rank 0 (`from_blob`; the PETSc
-  vector stays the truth, as the DecLib++ plan's G.3 has it). This asks
-  one thing of DecLib++: the model description must list each tensor's
-  name, shape and offset in `theta`, not only the order.
+  vector stays the truth, as the DecLib++ plan's G.3 has it). The views
+  are built from the layout in the model description, which lists each
+  tensor's name, shape and offset in `theta` (the DecLib++ plan's C.4).
 - **A step** is a closure that evaluates the objective, copies the
   control gradient into each tensor's `grad`, and returns the loss; then
   `optimizer.step(closure)`. The optimizer runs on rank 0 only (L.15),
@@ -648,8 +652,8 @@ bumps `DECLIB_REF`. "DecLib++ step n" is a step of the DecLib++ plan.
    windows, the loss, batches, the collective failure path, checkpoints
    and restart; first a learned forcing on moist shallow water with
    explicit integrators, then a learned energy term. Needs steps 2 to 4,
-   and the restriction between nested grids from DecLib++ for coarsened
-   reference data.
+   and DecLib++ step 9 (the restriction between nested grids) for
+   coarsened reference data.
 9. **Scale and robustness.** Batches on sub-communicators, validation
    and early stopping, the `tao` optimizer, `energy-conserving` stepping
    in training (the adjoint plan's step 6).
