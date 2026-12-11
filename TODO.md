@@ -18,6 +18,10 @@
       energy-conserving integrators read the exterior state of the last right-hand side (the step
       start), not of each collocation point
 - [ ] Tracers of intermediate degree
+- [ ] PDE-constrained optimization over initial conditions, model coefficients and the weights of
+      data-driven components (`gemina-optimize`; TAO and ROL behind one solver interface; native Adam,
+      SOAP and Shampoo that work under MPI): planned in `plans/TODO-pde-constrained-optimization.md`,
+      whose section P holds the open questions
 
 ## Models
 
