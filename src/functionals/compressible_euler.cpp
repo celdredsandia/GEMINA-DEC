@@ -177,6 +177,87 @@ void CompressibleEulerHamiltonian::gradient(const State& x, Gradient& g) const
     }
 }
 
+Real CompressibleEulerHamiltonian::internal_energy(Real rho, Real s) const
+{
+    Scalar e, T, p;
+    eos_->evaluate(rho, s / rho, e, T, p);
+    return rho * PetscRealPart(e);
+}
+
+Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const Gradient& g, State& x) const
+{
+    Real scale2 = 0;
+    std::string bad;
+    const int n = ctx_->dim();
+    Read m0(x0[im_].global_vec()), rho0(x0[irho_].global_vec()), s0(x0[is_].global_vec());
+    Read gm(g[im_].global_vec()), gr(g[irho_].global_vec()), gs(g[is_].global_vec()), sm(sign_m_), sr(sign_rho_);
+    Read m(x[im_].global_vec()), rho(x[irho_].global_vec());
+    Write s(x[is_].global_vec());
+    const PetscInt cells = local_size(x[irho_].global_vec());
+    for (PetscInt c = 0; c < cells; ++c) {
+        const Real w = inv_volume_[static_cast<std::size_t>(c)];
+        const Real ra = PetscRealPart(rho0.a[c]), rb = PetscRealPart(rho.a[c]);
+        const Real sa = PetscRealPart(s0.a[c]), sb = PetscRealPart(s.a[c]);
+        if (!(rb > 0)) {
+            bad = "compressible-euler: nonpositive density " + std::to_string(rb * w) + " in the energy balance";
+            break;
+        }
+        // The cell's energy before, and the energy the tendency x - x0 paired with g gives it.
+        Scalar es, Ts, ps;
+        eos_->evaluate(ra * w, sa / ra, es, Ts, ps);
+        Real ka = 0, kb = 0, work = PetscRealPart(sr.a[c] * gr.a[c]) * (rb - ra) + PetscRealPart(sr.a[c] * gs.a[c]) * (sb - sa);
+        for (int a = 0; a < n; ++a) {
+            const Real ma = PetscRealPart(m0.a[c * n + a]), mb = PetscRealPart(m.a[c * n + a]);
+            ka += ma * ma;
+            kb += mb * mb;
+            work += PetscRealPart(sm.a[c * n + a] * gm.a[c * n + a]) * (mb - ma);
+        }
+        const Real E0 = 0.5 * ka / ra + ra * PetscRealPart(es);
+        const Real target = (E0 + work - 0.5 * kb / rb) / rb;
+        // e(rho, eta) = target for eta. With e = e_0(rho) + c_v T and T proportional to exp(eta / c_v) the step
+        // d = c_v ln((target - e_0) / (e - e_0)) is exact; for a variable c_v it is Newton's method in
+        // ln(e - e_0) with e_0 estimated as e - c_v T.
+        Real eta = sb / rb;
+        if (!std::isfinite(eta)) eta = sa / ra;
+        bool found = false;
+        Real Tnew = 0;
+        for (int it = 0; it < 60 && !found; ++it) {
+            eos_->evaluate(rb * w, eta, es, Ts, ps);
+            Real c2, cv, pT;
+            eos_->response(rb * w, eta, c2, cv, pT);
+            const Real e = PetscRealPart(es), T = PetscRealPart(Ts);
+            if (!(std::isfinite(e) && T > 0 && cv > 0)) {
+                if (it > 0 || eta == sa / ra) break;
+                eta = sa / ra; // the predicted entropy is outside the equation of state: start from the old one
+                continue;
+            }
+            // q = (target - e_0) / (e - e_0), formed with e_0 = e - c_v T so that an iterate far too hot (the entropy
+            // the lagged gradient predicts for a strongly heated cell) still gives a positive ratio.
+            const Real q = (target - (e - cv * T)) / (cv * T);
+            // q <= 0: no state of this model has so little energy; halve the thermal energy and try again.
+            const Real d = cv * (q > 0 ? std::log(q) : -std::log(2.0));
+            eta += d;
+            found = q > 0 && std::abs(d) <= 8 * std::numeric_limits<Real>::epsilon() * (cv + std::abs(eta));
+            Tnew = T * (q > 0 ? q : 0.5);
+        }
+        if (!found) {
+            bad = "compressible-euler: no state with density " + std::to_string(rb * w) + " and specific internal energy " +
+                  std::to_string(target) + " in the energy balance of a cell";
+            break;
+        }
+        s.a[c] = rb * eta;
+        // The internal energy is a difference of the cell's energy and its kinetic energy: an error of these
+        // terms, as an entropy, is divided by the temperature.
+        const Real scale = (std::abs(E0) + std::abs(work) + 0.5 * kb / rb) / Tnew;
+        scale2 += scale * scale;
+    }
+    // A cell without a state fails the step on every rank, not only on the one that holds it.
+    Real sums[2] = {scale2, bad.empty() ? 0.0 : 1.0};
+    MPI_Allreduce(MPI_IN_PLACE, sums, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
+    if (sums[1] > 0) throw Error(bad.empty() ? "compressible-euler: no state in the energy balance of a cell (on another rank)" : bad);
+    return std::sqrt(sums[0]);
+}
+
 void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodynamics& out) const
 {
     const int n = ctx_->dim();

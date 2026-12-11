@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -123,6 +124,21 @@ struct ViscousRegularization::Ops {
     std::vector<Real> theta;           // per face: the convex limiter's theta
     std::vector<std::unique_ptr<declib::Form>> axis; // 1 on the faces normal to axis b, 0 elsewhere
     Vec sign_m = nullptr, sign_rho = nullptr;
+
+    // The convex limiter inside a time step (step_sweep()). Components are (rho, m_1..m_n, E): cell integrals
+    // per cell, fluxes per face (the cell tendency of a flux y is d(y)).
+    struct Step {
+        int sweep = -1;                        // < 0: no step
+        Real dt = 0;
+        std::vector<std::vector<Real>> U0;     // per component, per cell: the state at the start of the step
+        std::vector<std::vector<Real>> low;    // per component, per cell: the low-order rate at the start state
+        std::vector<std::vector<Real>> rem0;   // per component, per cell: Poisson rate + d(F*) at the start state
+        std::vector<std::vector<Real>> flux0;  // per component, per face: the low-order flux -F* + Y1 at the start state
+        std::vector<std::vector<Real>> corr;   // per component, per face: the flux the limiter adds in this sweep
+        std::vector<Real> cH, smin, cap;       // per face: frozen target factor; per cell: entropy bound; per face: last theta
+        bool limited = false;                  // corr is set for the current sweep
+        std::unique_ptr<State> scratch;        // Poisson tendency with the open-boundary term
+    } step;
 
     // Frozen by prepare().
     std::vector<Real> u, T;            // per cell (u: n per cell)
@@ -828,11 +844,14 @@ void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, c
 
     o.theta.assign(F, 1);
     low_order_violations_ = 0;
-    if (convex_limiter_) convex_limit(x, poisson, th);
+    const bool in_step = o.step.sweep >= 0;
+    if (in_step) step_limit(x, dH, poisson, th);
+    else if (convex_limiter_) convex_limit(x, poisson, th);
     const auto kk = static_cast<std::size_t>(k * k);
     Real loc[2] = {0, 0}, tmin = 1;
     for (std::size_t f = 0; f < F; ++f) {
-        const Real c = 1 - o.theta[f] * (1 - o.cH[f]);
+        // Inside a step the bracket keeps the target's factor c_H; the limiter's part is the flux Step::corr.
+        const Real c = in_step ? o.cH[f] : 1 - o.theta[f] * (1 - o.cH[f]);
         for (std::size_t e = 0; e < kk; ++e) o.Lfull[kk * f + e] *= c;
         if (mask[f] != 0) {
             loc[0] += o.theta[f];
@@ -845,6 +864,220 @@ void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, c
     MPI_Allreduce(MPI_IN_PLACE, &low_order_violations_, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
     mean_theta_ = loc[1] > 0 ? loc[0] / loc[1] : 1;
     min_theta_ = tmin;
+}
+
+std::vector<Real> ViscousRegularization::min_specific_entropy(const State& x) const
+{
+    auto& o = *ops_;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    const auto nc = static_cast<std::size_t>(N);
+    const std::vector<Real> mask = Ops::values(*o.mask);
+    Read xr(x[irho_]), xs(x[is_]);
+    std::vector<Real> sig(nc), smin(nc);
+    for (PetscInt c = 0; c < N; ++c) smin[c] = sig[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
+    // Along every axis: the face means m of sigma on the cell's interior faces give the neighbours'
+    // values 2 m - sigma. With two faces, S = (m_- + m_+) / 2 and d(m) = +-(m_+ - m_-).
+    const auto sm = o.fmean(sig);
+    std::vector<Real> y(F), w(F);
+    for (const auto& axis : o.axis) {
+        const auto ax = Ops::values(*axis);
+        for (std::size_t f = 0; f < F; ++f) {
+            w[f] = mask[f] * ax[f];
+            y[f] = w[f] * sm[f];
+        }
+        std::vector<Real> S(nc, 0), cnt(nc, 0), dd(nc, 0);
+        o.add_mean_transpose(y, S);
+        o.add_mean_transpose(w, cnt);
+        o.add_div(y, dd);
+        for (PetscInt c = 0; c < N; ++c) {
+            Real m;
+            if (cnt[c] > 0.75) m = S[c] - 0.5 * std::abs(dd[c]);
+            else if (cnt[c] > 0.25) m = 2 * S[c];
+            else continue;
+            smin[c] = std::min(smin[c], 2 * m - sig[c]);
+        }
+    }
+    return smin;
+}
+
+bool ViscousRegularization::step_sweep(int sweep, Real dt) const
+{
+    if (!gp_target_) return false;
+    auto& st = ops_->step;
+    st.sweep = sweep;
+    st.dt = dt;
+    st.limited = false;
+    return true;
+}
+
+void ViscousRegularization::step_limit(const State& x, const Gradient& dH, const State& poisson,
+                                       const CellThermodynamics& th) const
+{
+    // One sweep of an iteration for the step x0 -> x0 + dt R. In the components U = (rho, m, E) of a cell (E the
+    // pairing of the tendency with the frozen gradient) the sweep's update is
+    //   U = U0 + dt (rem + d(-F* + c_H Y1)),   rem = Poisson rate + d(F*),
+    // with F* the Lie-Poisson bracket's fluxes and rem what the bracket has outside them (open boundaries, the
+    // momentum defect of the frozen gradient). The low-order update is the forward-Euler step of the factor-1
+    // scheme at x0, U_L = U0 + dt (rem0 + d(flux0)), flux0 = -F*_0 + Y1_0, plus dt (rem - rem0). The face flux
+    // becomes flux0 + theta A, A = (-F* + c_H Y1) - flux0, with theta the largest value in [0, 1] for which
+    // U_L + 2 n dt inc theta A keeps rho > 0 and s >= sigma_min rho in both cells of the face: the update is
+    // the mean of these states over the cell's faces. The entropy bound is E - |m|^2 / (2 rho) >=
+    // U(rho, sigma_min rho), a concave condition found by bisection with values of the internal energy only.
+    // c_H and sigma_min are those of x0, and from the fourth sweep on theta does not increase, so that the
+    // iteration settles.
+    auto& o = *ops_;
+    auto& st = o.step;
+    const int n = o.n, k = n + 2;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    const auto nc = static_cast<std::size_t>(N);
+    const auto kc = static_cast<std::size_t>(k);
+    const std::vector<Real> mask = Ops::values(*o.mask);
+
+    // rem: the Poisson tendency (with the open-boundary term) as rates of (rho, m, E), plus d(F*).
+    if (!st.scratch) st.scratch = std::make_unique<State>(poisson.space_ptr()->zeros());
+    VecCopy(poisson.global_vec(), st.scratch->global_vec());
+    lp_->open_boundary(x, dH, *st.scratch);
+    std::vector<std::vector<Real>> rem(kc, std::vector<Real>(nc, 0)), fs(kc);
+    {
+        Read jr((*st.scratch)[irho_]), js((*st.scratch)[is_]), jm((*st.scratch)[im_]);
+        for (PetscInt c = 0; c < N; ++c) {
+            const Real dr = PetscRealPart(jr.a[c]);
+            Real e = o.r[c] * dr + o.T[c] * PetscRealPart(js.a[c]);
+            for (int a = 0; a < n; ++a) {
+                const Real dm = PetscRealPart(jm.a[c * n + a]);
+                rem[1 + a][c] = dm;
+                e += o.u[c * n + a] * dm;
+            }
+            rem[0][c] = dr;
+            rem[k - 1][c] = e;
+        }
+    }
+    for (int i = 0; i < k; ++i) {
+        fs[i] = Ops::values(o.fstar[static_cast<std::size_t>(i)]);
+        o.add_div(fs[i], rem[i]);
+    }
+
+    if (st.sweep == 0) {
+        st.cH = o.cH;
+        st.rem0 = rem;
+        st.flux0.assign(kc, std::vector<Real>(F, 0));
+        st.low = rem;
+        for (int i = 0; i < k; ++i) {
+            for (std::size_t f = 0; f < F; ++f) st.flux0[i][f] = mask[f] * (o.Y1[i][f] - fs[i][f]);
+            o.add_div(st.flux0[i], st.low[i]);
+        }
+        st.U0.assign(kc, std::vector<Real>(nc, 0));
+        {
+            Read xr(x[irho_]), xm(x[im_]);
+            for (PetscInt c = 0; c < N; ++c) {
+                st.U0[0][c] = PetscRealPart(xr.a[c]);
+                for (int a = 0; a < n; ++a) st.U0[1 + a][c] = PetscRealPart(xm.a[c * n + a]);
+                st.U0[k - 1][c] = th.energy[c] * o.volume[c];
+            }
+        }
+        st.smin = min_specific_entropy(x);
+        st.cap.assign(F, 1);
+    }
+    if (st.cH.size() != F || st.U0.size() != kc)
+        throw Error("viscous-regularization: a sweep of a step was announced without its first sweep");
+    o.cH = st.cH;
+
+    // The antidiffusive flux and the low-order state of the sweep.
+    std::vector<std::vector<Real>> A(kc, std::vector<Real>(F, 0)), UL(kc, std::vector<Real>(nc, 0));
+    for (int i = 0; i < k; ++i) {
+        for (std::size_t f = 0; f < F; ++f) A[i][f] = mask[f] * (o.cH[f] * o.Y1[i][f] - fs[i][f]) - st.flux0[i][f];
+        for (PetscInt c = 0; c < N; ++c) UL[i][c] = st.U0[i][c] + st.dt * (st.low[i][c] + rem[i][c] - st.rem0[i][c]);
+    }
+    st.corr.assign(kc, std::vector<Real>(F, 0));
+    st.limited = false;
+    if (!convex_limiter_) return;
+
+    // psi >= 0 is the entropy bound of cell c at the cell integrals (rho, m, E) = U.
+    const Real eps = std::numeric_limits<Real>::epsilon();
+    std::vector<Real> U(kc);
+    auto psi = [&](PetscInt c, const std::vector<Real>& v) {
+        Real m2 = 0;
+        for (int a = 0; a < n; ++a) m2 += v[1 + a] * v[1 + a];
+        const Real ke = 0.5 * m2 / v[0], ei = v[k - 1] - ke, w = 1 / o.volume[c];
+        const Real bound = o.volume[c] * fluid_->internal_energy(v[0] * w, st.smin[c] * v[0] * w);
+        return ei - bound + 1e-13 * std::abs(ei) + 8 * eps * (std::abs(v[k - 1]) + ke);
+    };
+    std::vector<char> ok(nc, 1);
+    for (PetscInt c = 0; c < N; ++c) {
+        for (int i = 0; i < k; ++i) U[i] = UL[i][c];
+        if (!(U[0] > 0) || !(psi(c, U) >= 0)) {
+            ok[c] = 0;
+            low_order_violations_ += 1;
+        }
+    }
+    // The largest factor for the flux a (incidence sg) seen from cell c.
+    const Real share = 2.0 * n;
+    std::vector<Real> a(kc), P(kc);
+    auto limit_side = [&](PetscInt c, Real sg) -> Real {
+        bool any = false;
+        for (int i = 0; i < k; ++i) {
+            P[i] = share * st.dt * sg * a[i];
+            any = any || P[i] != 0;
+        }
+        if (!any) return 1;
+        if (!ok[c]) return 0;
+        Real t = 1;
+        const Real rl = UL[0][c];
+        if (P[0] < 0) t = std::min(t, (rl - 1e-12 * std::abs(rl)) / (-P[0]));
+        t = std::clamp<Real>(t, 0, 1);
+        auto good = [&](Real tt) {
+            for (int i = 0; i < k; ++i) U[i] = UL[i][c] + tt * P[i];
+            return U[0] > 0 && psi(c, U) >= 0;
+        };
+        if (good(t)) return t;
+        Real lo = 0, hi = t;
+        for (int it = 0; it < 40; ++it) {
+            const Real mid = 0.5 * (lo + hi);
+            (good(mid) ? lo : hi) = mid;
+        }
+        return lo;
+    };
+    // Along every axis a cell has a face with incidence +1 and one with -1 (one of them at a wall): their fluxes
+    // are S + D / 2 and S - D / 2 from the mean S and the difference D = d(y) of the face values.
+    std::vector<Real> w(F), y(F);
+    for (const auto& axis : o.axis) {
+        const auto ax = Ops::values(*axis);
+        for (std::size_t f = 0; f < F; ++f) w[f] = mask[f] * ax[f];
+        std::vector<Real> cnt(nc, 0), dw(nc, 0);
+        o.add_mean_transpose(w, cnt);
+        o.add_div(w, dw);
+        std::vector<std::vector<Real>> S(kc, std::vector<Real>(nc, 0)), D(kc, std::vector<Real>(nc, 0));
+        for (int i = 0; i < k; ++i) {
+            for (std::size_t f = 0; f < F; ++f) y[f] = w[f] * A[i][f];
+            o.add_mean_transpose(y, S[i]);
+            o.add_div(y, D[i]);
+        }
+        std::vector<Real> tp(nc, 1), tm(nc, 1);
+        for (PetscInt c = 0; c < N; ++c) {
+            if (cnt[c] > 0.75) {
+                for (int i = 0; i < k; ++i) a[i] = S[i][c] + 0.5 * D[i][c];
+                tp[c] = limit_side(c, 1);
+                for (int i = 0; i < k; ++i) a[i] = S[i][c] - 0.5 * D[i][c];
+                tm[c] = limit_side(c, -1);
+            } else if (cnt[c] > 0.25) {
+                for (int i = 0; i < k; ++i) a[i] = 2 * S[i][c];
+                if (dw[c] > 0) tp[c] = limit_side(c, 1);
+                else tm[c] = limit_side(c, -1);
+            }
+        }
+        // theta of a face: the smaller of the values of its two cells (jump = value at incidence +1 minus -1).
+        const auto mp = o.fmean(tp), jp = o.jump(tp), mm = o.fmean(tm), jm = o.jump(tm);
+        for (std::size_t f = 0; f < F; ++f)
+            if (w[f] != 0) o.theta[f] = std::clamp<Real>(std::min(mp[f] + 0.5 * jp[f], mm[f] - 0.5 * jm[f]), 0, 1);
+    }
+    for (std::size_t f = 0; f < F; ++f) {
+        if (st.sweep >= 3) o.theta[f] = std::min(o.theta[f], st.cap[f]);
+        st.cap[f] = o.theta[f];
+        for (int i = 0; i < k; ++i) st.corr[i][f] = -(1 - o.theta[f]) * A[i][f];
+    }
+    st.limited = true;
 }
 
 void ViscousRegularization::convex_limit(const State& x, const State& poisson, const CellThermodynamics& th) const
@@ -873,32 +1106,8 @@ void ViscousRegularization::convex_limit(const State& x, const State& poisson, c
     o.add_mean_transpose(o.base0, lamsum); // sum_f |f| W_f / 2
 
     Read xr(x[irho_]), xs(x[is_]), jr(poisson[irho_]), js(poisson[is_]);
-    std::vector<Real> sig(nc), smin(nc), tau(nc), rL(nc), qL(nc);
-    for (PetscInt c = 0; c < N; ++c) smin[c] = sig[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
-    {
-        // Along every axis: the face means m of sigma on the cell's interior faces give the neighbours'
-        // values 2 m - sigma. With two faces, S = (m_- + m_+) / 2 and d(m) = +-(m_+ - m_-).
-        const auto sm = o.fmean(sig);
-        std::vector<Real> y(F), w(F);
-        for (const auto& axis : o.axis) {
-            const auto ax = Ops::values(*axis);
-            for (std::size_t f = 0; f < F; ++f) {
-                w[f] = mask[f] * ax[f];
-                y[f] = w[f] * sm[f];
-            }
-            std::vector<Real> S(nc, 0), cnt(nc, 0), dd(nc, 0);
-            o.add_mean_transpose(y, S);
-            o.add_mean_transpose(w, cnt);
-            o.add_div(y, dd);
-            for (PetscInt c = 0; c < N; ++c) {
-                Real m;
-                if (cnt[c] > 0.75) m = S[c] - 0.5 * std::abs(dd[c]);
-                else if (cnt[c] > 0.25) m = 2 * S[c];
-                else continue;
-                smin[c] = std::min(smin[c], 2 * m - sig[c]);
-            }
-        }
-    }
+    std::vector<Real> tau(nc), rL(nc), qL(nc);
+    const std::vector<Real> smin = min_specific_entropy(x);
     for (PetscInt c = 0; c < N; ++c) {
         tau[c] = lamsum[c] > 0 ? o.volume[c] / (4 * lamsum[c]) : 0;
         Real up = 0;
@@ -964,6 +1173,24 @@ void ViscousRegularization::apply(const State&, const Gradient&, const Gradient&
         dm(static_cast<std::size_t>(N * n), 0);
     apply_channels(gr, gm, gs, drho, dm, ds);
     if (heat_ != Heat::None) apply_heat(gs, ds);
+    if (o.step.sweep >= 0 && o.step.limited) {
+        // The limiter's flux of (rho, m, E) inside a step; its entropy rate is (a_E - r a_rho - u . a_m) / T.
+        const int k = n + 2;
+        const auto& K = o.step.corr;
+        std::vector<Real> pr(static_cast<std::size_t>(N), 0), pe(pr), pm(static_cast<std::size_t>(N * n), 0);
+        o.add_div(K[0], pr);
+        for (int a = 0; a < n; ++a) o.add_div(K[1 + a], pm, n, a);
+        o.add_div(K[k - 1], pe);
+        for (PetscInt c = 0; c < N; ++c) {
+            Real up = 0;
+            for (int a = 0; a < n; ++a) {
+                up += o.u[c * n + a] * pm[c * n + a];
+                dm[c * n + a] += pm[c * n + a];
+            }
+            drho[c] += pr[c];
+            ds[c] += (pe[c] - o.r[c] * pr[c] - up) / o.T[c];
+        }
+    }
 
     Write xr(xdot[irho_]), xs(xdot[is_]), xm(xdot[im_]);
     for (PetscInt c = 0; c < N; ++c) {
@@ -997,7 +1224,9 @@ void ViscousRegularization::prepare_channels(const CellThermodynamics& th, const
         const Real rho = th.density[c], T = o.T[c], C = th.heat_capacity[c], pT = th.pressure_temperature[c];
         rhoe[c] = th.energy[c] - 0.5 * rho * q;
         const Real g = o.r[c] + 0.5 * q, sig = (th.pressure[c] + rhoe[c] - rho * g) / T;
-        const Real prho = th.sound_speed2[c] - T * pT * pT / (rho * C);
+        // p_rho is a property of the state: with the state's own temperature it is positive for any frozen
+        // gradient, and the Hessian P stays positive definite for any g and T > 0.
+        const Real prho = th.sound_speed2[c] - th.temperature[c] * pT * pT / (rho * C);
         if (!(prho > 0 && C > 0)) throw Error("viscous-regularization: the entropy is not strictly concave here");
         const Real Pgg = rho / prho, PgT = (sig - pT) / prho, PTT = C / T + (sig - pT) * (sig - pT) / (rho * prho);
         Kw[3 * c] = T * Pgg;
@@ -1155,7 +1384,7 @@ void ViscousRegularization::prepare_channels(const CellThermodynamics& th, const
             std::vector<Real> cp(N);
             for (PetscInt c = 0; c < N; ++c) {
                 const Real rho = th.density[c], T = o.T[c], C = th.heat_capacity[c], pT = th.pressure_temperature[c];
-                const Real prho = th.sound_speed2[c] - T * pT * pT / (rho * C);
+                const Real prho = th.sound_speed2[c] - th.temperature[c] * pT * pT / (rho * C);
                 cp[c] = C + T * pT * pT / (rho * prho);
             }
             const auto cpf = o.fmean(cp);

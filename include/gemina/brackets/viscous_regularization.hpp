@@ -198,6 +198,20 @@ class LiePoissonBracket;
  * prepare() enters the low-order update; boundary terms of open faces do
  * not. The limiter bounds the specific entropy from below only.
  *
+ * Inside a step of an integrator that announces its sweeps (step_sweep();
+ * `energy-conserving` with `solver: sweeps`) the limiter bounds the step
+ * instead, with the step's dt: the flux of a sweep through a face is
+ * Phi0 + theta (Phi - Phi0), Phi the flux of the sweep (Lie-Poisson plus
+ * c_H times the flux at factor 1) and Phi0 the low-order flux of the state
+ * and gradient at the start of the step. theta_f is the largest value for
+ * which U0 + dt d(Phi0) + 2 n dt theta_f (Phi - Phi0)_f keeps rho > 0 and
+ * E - |m|^2 / (2 rho) >= U_int(rho, sigma_min rho) in both cells of the
+ * face, U = (rho, m, E) being formed from the fluxes only; c_H and sigma_min
+ * are those of the start of the step, and from the fourth sweep on theta can
+ * only decrease. The entropy rate of the limited part is the one that the
+ * energy flux implies. The bounds hold in every sweep for
+ * dt sum_f 2 |f| W_f <= |cell|.
+ *
  * h is the smallest cell width. Needs a FluidHamiltonian (such as
  * `compressible-euler`), the `lie-poisson` momentum m, and
  * `twisted-on-primal`.
@@ -225,6 +239,9 @@ public:
     void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
     void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
     void statistics(const State& x, StatsRow& row) const override;
+    /// @brief With `target: guermond-popov`: true, and the following prepare() belongs to sweep @p sweep of a
+    ///        step of size @p dt (see the class description); a negative @p sweep ends the step.
+    bool step_sweep(int sweep, Real dt) const override;
 
     /// @brief The base viscosity nu per cell of the last prepare() (for tests).
     [[nodiscard]] const std::vector<Real>& viscosity() const noexcept { return nu_; }
@@ -258,6 +275,11 @@ private:
                         const declib::Form& nuf) const;
     /// The convex limiter's theta per face (Ops::theta), from the fluxes at factor 1 and the Poisson tendency.
     void convex_limit(const State& x, const State& poisson, const CellThermodynamics& th) const;
+    /// The limiter inside a step (step_sweep()): freezes c_H at the start state and sets theta per face and
+    /// the flux the limiter adds (Ops::Step::corr) from the step's own low-order update.
+    void step_limit(const State& x, const Gradient& dH, const State& poisson, const CellThermodynamics& th) const;
+    /// The smallest specific entropy s / rho over every cell and its face neighbours.
+    [[nodiscard]] std::vector<Real> min_specific_entropy(const State& x) const;
     /// The face mobilities and weights of the channels for the face viscosity @p nuf.
     void prepare_channels(const CellThermodynamics& th, const declib::Form& nuf) const;
     /// The tendency of the mass, internal-energy and stress channels for the physical gradient

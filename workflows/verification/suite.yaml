@@ -541,6 +541,36 @@ sections:
           resolution: mesh.cells.0
           values: [riemann:rho, riemann:u, riemann:p]
 
+      - name: euler-riemann-energy-conserving
+        title: every 1D problem with the energy-conserving step and its limited sweeps
+        sweep: euler-riemann-energy-conserving.yaml
+        text: |
+          The problems and the scheme of `euler-riemann-conservative` with the average vector field step in
+          place of SSPRK3: `method: energy-conserving` with `solver: sweeps` and three sweeps per step, the
+          state still (rho, m, s). Every sweep takes the entropy of each cell from the cell's energy
+          balance and conserves mass, momentum and energy to round-off, and the convex limiter bounds the
+          step itself ([Time integration](../../theory/time-integration.md#a-bound-preserving-iteration-for-the-energy-conserving-step)).
+          With the sensor all 38 problems run at every resolution, among them the fourteen that fail in
+          every run of the two previous studies and the Mie–Grüneisen shock tube. With `entropy-viscosity`
+          every problem runs except LeBlanc's tube at 200 and 400 cells: there the low-order update of the
+          step leaves its bounds (`low_order_violations`), and a cell is then left without a state in its
+          energy balance; it runs at cfl 0.2. With the sensor the density errors at 400 cells are 6.2e-3
+          (Sod), 2.7e-2 (Lax), 6.7e-3 and 6.8e-3 (Toro's tests 1 and 2), 5.8e-3 (slow shock) and 2.96
+          (contact of density ratio 100), against 6.7e-3, 2.7e-2, 7.3e-3, 7.3e-3, 5.9e-3 and 2.56 with
+          SSPRK3. Those of the strong problems are 0.139 (Toro's test 3), 0.132 (test 4), 0.541 (test 5),
+          3.5e-2 (LeBlanc), 1.9e-2 (planar Noh), 0.264 (Woodward–Colella), 1.1e-2 and 1.4e-2 (stationary
+          shocks of Mach 5 and 20). `entropy-viscosity` gives lower density errors on most problems (Sod
+          3.7e-3, Toro's test 3 6.4e-2, Woodward–Colella 0.143) but does not converge on the slow shock
+          (9.2e-2, 0.122, 9.3e-2), on the Mach 20 stationary shock (0.315, 0.345, 0.222) and on the contact
+          of density ratio 10^4 (251, 260, 293). The Titarev–Toro density does not converge at these
+          resolutions. No problem carries an expected order.
+        solutions:
+          - {type: profiles, fields: [rho, u, T, p, e, s], figure_by: variant}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [riemann:rho, riemann:u, riemann:p]
+
       - name: euler-riemann-weno5
         title: 1D Riemann problems with WENO5 transport
         sweep: euler-riemann-weno5.yaml

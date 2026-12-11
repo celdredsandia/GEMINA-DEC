@@ -1019,7 +1019,13 @@ step. In one dimension with $c_{\max} = 1/2$ that is a CFL number of $1/2$;
 in $n$ dimensions $1/(2n)$. The limiter bounds the specific entropy from
 below only, so Toro's tests 3 and 4, LeBlanc's tube and the stationary
 contact still fail with explicit steps in $(\rho, m, s)$ (the entropy
-overshoots upwards).
+overshoots upwards). They run with the `energy-conserving` integrator and
+`solver: sweeps`
+([Time integration](time-integration.md#sweeps-that-keep-the-energy-and-the-bounds)).
+Inside its steps the limiter is not step-free: it bounds each sweep of the
+step with the step's own $\Delta t$, mixing the sweep's flux with the
+low-order flux of the state at the start of the step, and the bounds then
+hold for $\Delta t \le \tau_i$ in every sweep.
 
 ```yaml
 poisson_brackets:
@@ -1033,7 +1039,8 @@ metric_brackets:
 ```
 
 `configs/compressible-euler/riemann-sod-convex-limiter.yaml` is Sod's problem
-with this scheme.
+with this scheme, and `riemann-toro-3-energy-conserving.yaml` Toro's third
+problem with it and the energy-conserving step.
 
 Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
 factor over the interior faces), with the convex limiter

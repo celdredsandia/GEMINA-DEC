@@ -144,6 +144,21 @@ public:
     {
         (void)x, (void)dH, (void)poisson;
     }
+    /**
+     * @brief Announce that the next prepare() and apply() are sweep @p sweep
+     *        (from 0) of an iteration for one time step of size @p dt, for
+     *        brackets whose limiter bounds the step itself. Sweep 0 is
+     *        evaluated at the state at the start of the step with its own
+     *        energy gradient; later sweeps at a state inside the step with an
+     *        averaged gradient. A negative @p sweep ends the step: prepare()
+     *        is then again independent of any step. Returns true if the
+     *        bracket uses the announcement; the default does not.
+     */
+    virtual bool step_sweep(int sweep, Real dt) const
+    {
+        (void)sweep, (void)dt;
+        return false;
+    }
     /// @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare().
     virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const = 0;
     /// @brief Extra statistics.

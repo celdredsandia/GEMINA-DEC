@@ -67,6 +67,13 @@ public:
     bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal = nullptr) const override;
     [[nodiscard]] bool has_intensive_state() const override { return true; }
     bool ideal_gas(Real& gamma, Real& R) const override { return eos_->ideal_gas(gamma, R); }
+    [[nodiscard]] Real internal_energy(Real rho, Real s) const override;
+
+    [[nodiscard]] bool has_local_energy() const override { return true; }
+    /// @brief The entropy of every cell from its energy balance: e(rho, eta) = (H_c(x0) + <g, x - x0>_c
+    ///        - |m|^2 / (2 rho)) / rho, solved for eta by Newton's method in ln(e - e_0), with e_0 the
+    ///        energy at zero temperature estimated from c_v T (one step for a constant c_v).
+    Real restore_local_energy(const State& x0, const Gradient& g, State& x) const override;
 
     /// @brief The equation of state.
     [[nodiscard]] const EquationOfState& eos() const noexcept { return *eos_; }

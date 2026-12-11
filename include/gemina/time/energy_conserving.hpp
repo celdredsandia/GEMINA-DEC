@@ -39,8 +39,10 @@ namespace gemina {
  * - `nodes` (`gauss`): `gauss` or `lobatto` (s = 2..5),
  * - `quadrature_points` (`auto`): an integer or `auto`,
  * - `solver` (`newton`): `newton` (matrix-free Newton-Krylov through SNES,
- *   options prefix `ec_`) or `picard` (fixed point),
- * - `rtol` (1e-12), `atol` (1e-14), `max_iterations` (50),
+ *   options prefix `ec_`), `picard` (fixed point) or `sweeps` (below),
+ * - `sweeps` (`converged`): with `solver: sweeps`, `converged` or the
+ *   number of sweeps of every step,
+ * - `rtol` (1e-12; 1e-10 with `sweeps`), `atol` (1e-14), `max_iterations` (50),
  * - `forcings` (`none`): `none` refuses a model with forcings (advance them
  *   with a split integrator); `midpoint` adds the forcings to every stage,
  *   evaluated at the stage state Y_i and time t + c_i dt. For s = 1 Gauss
@@ -48,6 +50,22 @@ namespace gemina {
  *   The forcing is outside the bracket structure, so the energy then
  *   changes by dt sum_i b_i <g_i, f(Y_i)>, the forcing's work with the
  *   averaged gradient.
+ *
+ * `solver: sweeps` (s = 1 with a Gauss node; a Hamiltonian with
+ * Hamiltonian::has_local_energy()) iterates x^{k+1} = x + dt F(Y^k; g^k)
+ * as `picard` does and then replaces the entropy of every cell by the one
+ * its energy balance gives (Hamiltonian::restore_local_energy()), which is
+ * an identity at the fixed point. Every sweep conserves the energy to
+ * round-off for any number of sweeps and quadrature points, and metric
+ * brackets are told the sweep and the step (MetricBracket::step_sweep()) so
+ * that they can limit inside it. With `sweeps: converged` the iteration
+ * ends when the change of an iterate is below rtol (|x| + q) + atol, q the
+ * entropy scale that restore_local_energy() returns; a step that does not
+ * get there in `max_iterations` sweeps is accepted and counted.
+ *
+ * Statistics: `solver_iterations` and `solver_residual` of the last step,
+ * and with `solver: sweeps` `solver_unconverged`, the number of such steps
+ * so far.
  */
 class EnergyConserving final : public Integrator {
 public:
@@ -57,6 +75,7 @@ public:
         std::string nodes = "gauss";
         int quadrature_points = 0; ///< 0 = auto
         std::string solver = "newton";
+        int sweeps = 0; ///< `solver: sweeps`: the number of sweeps, 0 = until converged
         Real rtol = 1e-12;
         Real atol = 1e-14;
         int max_iterations = 50;
@@ -83,6 +102,7 @@ private:
     void stage_tendencies(); // F_i(K) for the current K_, into F_
     void solve_picard();
     void solve_newton();
+    void solve_sweeps();
     void pack(const std::vector<State>& stages, Vec v) const;
     void unpack(Vec v, std::vector<State>& stages) const;
     static PetscErrorCode residual(SNES snes, Vec k, Vec r, void* ctx);
@@ -109,6 +129,7 @@ private:
     Mat jmf_ = nullptr;
     int iterations_ = 0;
     Real residual_ = 0;
+    Real unconverged_ = 0; // steps of solver: sweeps that ended at max_iterations
     bool have_old_ = false;
     std::string callback_error_;
     StepKey key_;

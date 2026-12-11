@@ -60,6 +60,9 @@ public:
         (void)mu, (void)T, (void)rho, (void)s, (void)p, (void)p_thermal;
         return false;
     }
+    /// @brief The internal energy per unit volume U(rho, s) of the point state with mass density @p rho
+    ///        and entropy density @p s (NaN where the equation of state has no such state).
+    [[nodiscard]] virtual Real internal_energy(Real rho, Real s) const = 0;
     /// @brief Whether intensive_state() can invert (mu, T).
     [[nodiscard]] virtual bool has_intensive_state() const { return false; }
     /// @brief If the fluid is an ideal gas: true, with its ratio of specific heats and gas constant.

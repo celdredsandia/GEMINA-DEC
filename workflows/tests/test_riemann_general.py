@@ -148,7 +148,8 @@ def test_generated_studies_are_committed():
                         (euler.EOS_STUDY, euler.riemann_sweep(euler.study_problems(euler.EOS_STUDY))),
                         (euler.EOS_SMOOTH_STUDY, euler.eos_smooth_sweep()),
                         (euler.CONSERVATIVE_STUDY, euler.limited_sweep(False)),
-                        (euler.EXPANDING_STUDY, euler.limited_sweep(True))):
+                        (euler.EXPANDING_STUDY, euler.limited_sweep(True)),
+                        (euler.ENERGY_CONSERVING_STUDY, euler.limited_sweep(False, energy_conserving=True))):
         committed = yaml.safe_load((ROOT / "workflows" / "verification" / f"{study}.yaml").read_text())
         assert committed == yaml.safe_load(yaml.safe_dump(spec)), study
     assert set(euler.study_problems(euler.EXTENDED_STUDY)) | set(euler.study_problems(euler.EOS_STUDY)) == \
@@ -159,3 +160,11 @@ def test_generated_studies_are_committed():
         template = yaml.safe_load((ROOT / "workflows" / "verification" / spec["template"]).read_text())
         assert ("expanding_faces" in template["model"]["poisson_brackets"][0]) == expanding
         assert template["model"]["metric_brackets"][0]["convex_limiter"] is True
+    spec = euler.limited_sweep(False, energy_conserving=True)
+    assert set(spec["variants"]) == set(riemann.available())
+    template = yaml.safe_load((ROOT / "workflows" / "verification" / spec["template"]).read_text())
+    assert template["timestepping"]["energy-conserving"] == {"solver": "sweeps", "sweeps": 3, "quadrature_points": 5}
+    assert template["model"]["metric_brackets"][0]["convex_limiter"] is True
+    assert "expanding_faces" not in template["model"]["poisson_brackets"][0]
+    with pytest.raises(euler.EulerRunError):
+        euler.limited_sweep(True, energy_conserving=True)

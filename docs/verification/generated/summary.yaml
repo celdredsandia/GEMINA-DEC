@@ -21,6 +21,7 @@ euler-riemann-extended: {runs: 170, failed_runs: 67, checks: 0, failures: 0}
 euler-riemann-eos: {runs: 100, failed_runs: 20, checks: 0, failures: 0}
 euler-riemann-conservative: {runs: 228, failed_runs: 87, checks: 0, failures: 0}
 euler-riemann-expanding-faces: {runs: 228, failed_runs: 87, checks: 0, failures: 0}
+euler-riemann-energy-conserving: {runs: 228, failed_runs: 2, checks: 0, failures: 0}
 euler-riemann-weno5: {runs: 55, failed_runs: 21, checks: 9, failures: 0}
 euler-riemann-minbee: {runs: 110, failed_runs: 43, checks: 18, failures: 1}
 euler-riemann-viscosity: {runs: 3850, failed_runs: 1548, checks: 0, failures: 0}

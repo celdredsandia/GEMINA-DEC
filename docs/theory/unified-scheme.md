@@ -41,14 +41,17 @@ cells the density error of B lies between 22% below and 0.6% above that of
 A. Neither variant runs the 14 strongest ones at CFL 0.3 (Toro's tests 3, 4 and 5, LeBlanc's tube, the stationary
 contact, Noh's problems and others, [listed below](#what-fails-and-why)).
 They fail in the first steps because of the explicit entropy update, not
-because of the spatial scheme.
+because of the spatial scheme: with the
+{ref}`energy-conserving step and its limited sweeps <bounded-energy-conserving-step>`
+in place of SSPRK3, still in $(\rho, m, s)$, all 38 run
+([below](#what-fails-and-why)).
 
 ## Choices
 
 | Question | Choice | Consequence |
 |---|---|---|
 | Variables | $(\rho, m, s)$ with explicit Runge–Kutta steps. No energy coordinates and no entropy floor. | The constraints of the invariant domain ($\rho \ge 0$, $s \ge \sigma_{\min}\rho$) are linear, so the limiter has a closed form. A constant specific entropy holds to round-off. |
-| Local energy conservation | Semi-discretely, for any Runge–Kutta method. | Both variants have a local energy flux. The fully discrete energy defect of SSPRK3 is third order in the step. An energy-conserving step in these variables is not part of the scheme. |
+| Local energy conservation | Semi-discretely, for any Runge–Kutta method. | Both variants have a local energy flux. The fully discrete energy defect of SSPRK3 is third order in the step. The energy-conserving step with `solver: sweeps` conserves the energy to round-off in these variables; it is an option of the time integrator. |
 | Constant specific entropy | A requirement on the transport only. The metric bracket necessarily produces entropy. | Both variants meet it exactly. |
 | Limiter of the metric bracket | Step-free: from each cell's CFL budget, with no time step in the bracket. | The bracket depends on the state alone, and the bounds hold for every step up to the budget. |
 | Conservative form (Lax–Wendroff) | Kept on every face by A; given up by B on expanding faces. | A needs no assumption on a momentum defect. B has one, bounded per face. |
@@ -151,6 +154,14 @@ $(\rho, m, s)$. The entropy is advanced by the bracket's own rate,
 $s_t = (E_t - B\rho_t - u\cdot m_t)/T$. Semi-discretely the energy is
 conserved with the local flux above; with SSPRK3 the fully discrete energy
 defect is third order in the step.
+
+The alternative is the average vector field step with
+{ref}`limited sweeps <bounded-energy-conserving-step>`
+(`method: energy-conserving`, `solver: sweeps`). It stays in
+$(\rho, m, s)$, takes the entropy of each cell from the cell's energy
+balance, conserves mass, momentum and energy to round-off in every sweep,
+and applies the convex limiter to the step itself. Three sweeps cost about
+as much as SSPRK3.
 
 ### Variant B: upwinding on expanding faces
 
@@ -467,6 +478,59 @@ The spatial scheme of A, with each stage formed in $(\rho, m, E)$, runs all
 is not what fails. Within $(\rho, m, s)$ this needs a step that is not
 linear in $s$.
 
+The energy-conserving step with `solver: sweeps` is such a step
+({ref}`theory <bounded-energy-conserving-step>`): the entropy of a cell is
+the root of the cell's energy balance, which exists whenever the
+conservative update has a positive internal energy, and the convex limiter
+inside the step sees to that. With A, the sensor, 200 cells and CFL 0.3,
+SSPRK3 fails on 15 problems (the 14 above and the Mie–Grüneisen tube); the
+energy-conserving step runs all 38, with three sweeps per step and with the
+converged iteration. L1 errors of the 15 with three sweeps:
+
+| Problem | $\rho$ | $u$ | $p$ |
+|---|---|---|---|
+| Contact, density ratio $10^4$ | 375 | 3.23e-05 | 1.26e-03 |
+| JWL blast wave | 1.38e-01 | 7.00e-01 | 11.3 |
+| LeBlanc | 5.98e-02 | 3.44e-01 | 3.58e-03 |
+| Mie–Grüneisen tube | 24.2 | 18.6 | 3.72e+08 |
+| Noh, Noble–Abel | 1.06e-02 | 5.30e-03 | 6.35e-03 |
+| Noh, planar | 3.73e-02 | 9.72e-03 | 9.10e-03 |
+| Noh, planar, $\gamma = 7/5$ | 5.27e-02 | 9.91e-03 | 8.14e-03 |
+| Peak | 3.21e-01 | 2.32e-01 | 4.41 |
+| Stationary contact | 1.35e-01 | 4.17e-01 | 8.83 |
+| Stationary shock, Mach 20 | 2.75e-02 | 1.42e-01 | 2.21 |
+| Stationary shock, Mach 5 | 2.24e-02 | 3.23e-02 | 1.33e-01 |
+| Toro 3 | 1.94e-01 | 4.32e-01 | 9.05 |
+| Toro 4 | 1.84e-01 | 1.38e-01 | 9.35e-01 |
+| Toro 5 | 7.54e-01 | 1.24e-01 | 9.04 |
+| Woodward–Colella | 3.25e-01 | 5.90e-01 | 14.9 |
+
+On the 23 problems that SSPRK3 runs, the density errors with three sweeps
+lie between 15% below (water expansion) and 9% above (contact of density
+ratio 100, whose velocity error falls from 2.7e-3 to 1.0e-4) those of
+SSPRK3, and within 2% on 10 of them. The limiter's low-order update left
+its bounds in 515 cell updates on the Titarev–Toro problem and in 1 to 3
+on Noh's problem, LeBlanc's tube and the JWL blast wave: the step is fixed
+from the initial wave speeds, and $\max(|u| + c)$ is not a bound.
+
+The study
+[`euler-riemann-energy-conserving`](../verification/generated/euler-riemann-energy-conserving.md)
+has these runs at 100, 200 and 400 cells with both high-order targets.
+With the sensor all 114 runs complete. With the entropy viscosity every
+problem runs except LeBlanc's tube at 200 and 400 cells, where the
+low-order update leaves its bounds and a cell is then left without a state
+in its energy balance; it runs at CFL 0.2.
+
+B runs all 38 with three sweeps as well. Its density errors lie between
+19% below (LeBlanc) and 1.4% above (Toro's test 3) those of A with the same
+step, lower by more than 2% on 15 problems, and on Toro's test 2 the
+velocity error falls from 4.0e-2 to 1.7e-2. The bounds of the step are not
+proved on the cells of expanding faces, where the low-order update is not
+the local Lax–Friedrichs one: the low-order update left its bounds at
+least once on 25 of the 38 problems (1 to 8 cell updates, apart from
+Titarev–Toro), and with the converged iteration the contact of density
+ratio $10^4$ fails (a cell is left without a state in its energy balance).
+
 ## Extension to MHD, Euler–Maxwell and GPR
 
 The Gibbs–Duhem relation is a discrete chain rule, and that is the form in
@@ -494,8 +558,10 @@ $$
 
 ## Open points
 
-1. **Time stepping for strong pressure jumps.** See above. This decides the
-   14 failing problems.
+1. **Time stepping for strong pressure jumps.** The energy-conserving step
+   with limited sweeps runs the 14 failing problems. Open there: steps that
+   end unconverged on stationary shocks, bounds beyond the low-order
+   scheme's step, and an explicit method with the same property.
 2. **A guaranteed wave-speed bound.** $\max(|u| + c)$ over the two cells is
    not a bound for the Riemann problem of a face. The statistic
    `low_order_violations` counts the cells this costs.
@@ -521,6 +587,10 @@ $$
   `coefficient.limiter: second-difference` of `viscous-regularization`
   ([Models](../user-guide/models.md)).
 - **Examples.** `configs/compressible-euler/riemann-sod-convex-limiter.yaml`
-  (A) and `riemann-toro-2-expanding-faces.yaml` (B).
-- **Studies.** `euler-riemann-conservative` (A) and
-  `euler-riemann-expanding-faces` (B) of the verification report.
+  (A), `riemann-toro-2-expanding-faces.yaml` (B) and
+  `riemann-toro-3-energy-conserving.yaml` (A with the energy-conserving
+  step).
+- **Studies.** `euler-riemann-conservative` (A),
+  `euler-riemann-expanding-faces` (B) and
+  `euler-riemann-energy-conserving` (A with the energy-conserving step) of
+  the verification report.

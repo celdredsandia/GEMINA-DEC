@@ -17,6 +17,7 @@
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
+#include "gemina/time/energy_conserving.hpp"
 
 using namespace gemina;
 
@@ -1646,6 +1647,272 @@ TEST_F(CompressibleEuler, EnergyConservingIntegratorConservesEnergyAndProducesEn
     EXPECT_GT(sys.entropy(sim.state()), S0);
 }
 
+TEST_F(CompressibleEuler, EnergyBalanceGivesEveryCellTheEnergyOfItsTendency)
+{
+    // Hamiltonian::restore_local_energy(): for a start state x0, a gradient g and a candidate x, the entropy of
+    // every cell becomes the one with H_c(x) = H_c(x0) + <g, x - x0>_c; rho and m are not touched. With g = 0
+    // every cell keeps its energy (checked cell by cell), with a random g the total changes by the pairing, also
+    // from a candidate whose entropy is far too high, for every equation of state. A candidate with more kinetic
+    // energy than the cell may hold has no such state.
+    const std::vector<std::string> eos = {
+        "{type: ideal-gas, gamma: 1.4}",
+        "{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}",
+        "{type: noble-abel-stiffened-gas, gamma: 1.4, p_inf: 0.5, b: 0.2, q: 0.3}",
+        "{type: van-der-waals, a: 0.1, b: 0.075, gamma: 1.4}",
+        "{type: jwl, A: 1.0, B: -1.0, R1: 2.0, R2: 1.0, omega: 1.0, rho0: 1.0}"};
+    for (const auto& block : eos) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.periodic", "true");
+        c.set("model.hamiltonian", "{type: compressible-euler, eos: " + block + "}");
+        c.set("model.poisson_brackets", kGibbsDuhem);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const auto& fluid = dynamic_cast<const FluidHamiltonian&>(sys.hamiltonian());
+        ASSERT_TRUE(sys.has_local_energy());
+        const Real vol = cell_volume(c);
+        const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+        const State x0 = random_state(sys, 31, vol);
+        State d = vars.make_state();
+        randomize(d, 32);
+        d.scale(0.05 * vol);
+        State x = x0.copy();
+        x.axpy(1, d);
+        Gradient g = vars.make_gradient();
+        CellThermodynamics th0, th1;
+        fluid.thermodynamics(x0, th0);
+        for (const bool hot : {false, true})
+            for (const bool zero : {true, false}) {
+                State y = x.copy();
+                if (hot) VecShift(y[is].global_vec(), 200 * vol);
+                if (zero) g.fill(0);
+                else sys.energy_gradient(x0, g);
+                State dy = y.copy();
+                dy.axpy(-1, x0);
+                const Real work = sys.pair(dy, g);
+                sys.restore_local_energy(x0, g, y);
+                const std::string what = block + (hot ? " hot" : "") + (zero ? " g = 0" : "");
+                State same = y.copy();
+                same.axpy(-1, x);
+                EXPECT_EQ(same[ir].norm2(), 0) << what;
+                EXPECT_EQ(same[im].norm2(), 0) << what;
+                EXPECT_LT(std::abs(sys.energy(y) - sys.energy(x0) - work), 1e-12 * std::abs(sys.energy(x0))) << what;
+                if (zero) {
+                    fluid.thermodynamics(y, th1);
+                    Real worst = 0;
+                    for (std::size_t k = 0; k < th0.energy.size(); ++k)
+                        worst = std::max(worst, std::abs(th1.energy[k] - th0.energy[k]) / std::abs(th0.energy[k]));
+                    MPI_Allreduce(MPI_IN_PLACE, &worst, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+                    EXPECT_LT(worst, 1e-12) << what;
+                }
+            }
+        if (block.find("ideal-gas") != std::string::npos) {
+            State y = x0.copy();
+            VecScale(y[im].global_vec(), 100.0);
+            g.fill(0);
+            EXPECT_THROW(sys.restore_local_energy(x0, g, y), Error);
+        }
+    }
+}
+
+namespace {
+
+/// The smallest specific entropy s / rho and the smallest rho / |cell| of @p x.
+std::array<Real, 2> entropy_and_density_floor(const MetriplecticSystem& sys, const State& x, Real volume)
+{
+    const auto& vars = sys.variables();
+    const auto r = gather(x[vars.index("rho")]), s = gather(x[vars.index("s")]);
+    Real sig = 1e300, rho = 1e300;
+    for (std::size_t k = 0; k < r.size(); ++k) {
+        sig = std::min(sig, s[k] / r[k]);
+        rho = std::min(rho, r[k] / volume);
+    }
+    return {sig, rho};
+}
+
+const char* kLimited = "[{type: viscous-regularization, stress: full, target: guermond-popov, convex_limiter: true, "
+                       "coefficient: {type: wavespeed, limiter: second-difference}}]";
+
+} // namespace
+
+TEST_F(CompressibleEuler, SweepsSolverRunsAStrongShockTubeThatExplicitStepsCannot)
+{
+    // A shock tube with a pressure ratio of 10^5 between walls (Toro's third problem): the explicit step in
+    // (rho, m, s) overshoots the entropy of the cold cells next to the hot gas and fails. energy-conserving
+    // with solver: sweeps takes the entropy of every cell from its energy balance and limits inside the step:
+    // it runs, conserves energy and mass to round-off, produces entropy, keeps rho > 0 and the specific entropy
+    // above its initial minimum, converged and with a fixed number of sweeps.
+    Config base = Config::load_string(kSod);
+    base.set("mesh.boundaries", "{default: slip-wall}");
+    base.set("model.poisson_brackets", kGibbsDuhem);
+    base.set("model.metric_brackets", kLimited);
+    base.set("initial-conditions.params", "{left: {rho: 1.0, u: 0.0, p: 1000.0}, right: {rho: 1.0, u: 0.0, p: 0.01}}");
+    PetscMPIInt ranks;
+    MPI_Comm_size(PETSC_COMM_WORLD, &ranks);
+    if (ranks == 1) { // the explicit step fails on the rank that holds the cell only
+        Config c = base.clone();
+        c.set("timestepping", "{method: ssprk3, cfl: 0.3, num_steps: 30}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        EXPECT_THROW(sim.run(), Error);
+    }
+    for (const char* sweeps : {"converged", "3", "1"}) {
+        Config c = base.clone();
+        c.set("timestepping", std::string("{method: energy-conserving, energy-conserving: {solver: sweeps, quadrature_points: 5, "
+                                          "sweeps: ") + sweeps + "}, cfl: 0.3, num_steps: 30}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const Real vol = cell_volume(c);
+        const Real H0 = sys.energy(sim.state()), S0 = sys.entropy(sim.state());
+        const auto floor0 = entropy_and_density_floor(sys, sim.state(), vol);
+        PetscScalar m0, m1;
+        VecSum(sim.state()[vars.index("rho")].global_vec(), &m0);
+        sim.run();
+        VecSum(sim.state()[vars.index("rho")].global_vec(), &m1);
+        const auto floor1 = entropy_and_density_floor(sys, sim.state(), vol);
+        EXPECT_LT(std::abs(sys.energy(sim.state()) - H0), 1e-12 * H0) << sweeps;
+        EXPECT_LT(std::abs(PetscRealPart(m1 - m0)), 1e-13 * std::abs(PetscRealPart(m0))) << sweeps;
+        EXPECT_GT(sys.entropy(sim.state()), S0) << sweeps;
+        EXPECT_GT(floor1[1], 0.1) << sweeps;
+        EXPECT_GT(floor1[0], floor0[0] - 1e-9) << sweeps;
+        EXPECT_EQ(regularization(sys).low_order_violations(), 0) << sweeps;
+        const auto& last = sim.history().back();
+        EXPECT_EQ(last.get("solver_unconverged"), 0) << sweeps;
+        if (std::string(sweeps) == "converged") EXPECT_GT(last.get("solver_iterations"), 3);
+        else EXPECT_EQ(last.get("solver_iterations"), std::stod(sweeps));
+    }
+}
+
+TEST_F(CompressibleEuler, LimiterInsideTheStepKeepsTheLocalBoundsInEverySweep)
+{
+    // One energy-conserving step with solver: sweeps on rough periodic data (density and pressure over a factor
+    // 9, |u| up to 1) at 0.9 of the low-order scheme's limit, dt = 0.9 h / (2 n max(|u| + c)), with the
+    // entropy-conservative flux as the high-order target (c_E = 0). After one sweep and after the iteration, the
+    // step keeps rho > 0 and s >= sigma_min rho (sigma_min over the cell and its face neighbours at the start
+    // of the step) with the convex limiter and leaves the set without it. Energy and mass are conserved in
+    // every case.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const bool limited : {false, true})
+            for (const char* sweeps : {"1", "converged"}) {
+                Config c = Config::load_string(cfg);
+                c.set("mesh.periodic", "true");
+                c.set("model.poisson_brackets", kGibbsDuhem);
+                c.set("model.metric_brackets", std::string("[{type: viscous-regularization, stress: full, target: guermond-popov, "
+                                                           "convex_limiter: ") +
+                                                   (limited ? "true" : "false") + ", coefficient: {type: entropy-viscosity, c_E: 0}}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const Real vol = cell_volume(c);
+                const int n = c.child("mesh").get<int>("dim");
+                const long nx = c.child("mesh").child("cells").at(0).as<long>();
+                const Real h = c.child("mesh").child("lengths").at(0).as<Real>() / static_cast<Real>(nx);
+                State x = vars.make_state();
+                randomize(x, 51);
+                const std::size_t ir = vars.index("rho"), is = vars.index("s"), im = vars.index("m");
+                Real lam = 0;
+                {
+                    PetscScalar *ra, *sa, *ma;
+                    PetscInt nl;
+                    VecGetLocalSize(x[ir].global_vec(), &nl);
+                    VecGetArray(x[ir].global_vec(), &ra);
+                    VecGetArray(x[is].global_vec(), &sa);
+                    VecGetArray(x[im].global_vec(), &ma);
+                    for (PetscInt k = 0; k < nl; ++k) {
+                        const Real rho = std::pow(3.0, PetscRealPart(ra[k])), p = std::pow(3.0, PetscRealPart(sa[k]));
+                        ra[k] = rho * vol;
+                        sa[k] = rho * 2.5 * std::log(p / std::pow(rho, 1.4)) * vol;
+                        Real u2 = 0;
+                        for (int a = 0; a < n; ++a) {
+                            u2 += PetscRealPart(ma[k * n + a] * ma[k * n + a]) / n;
+                            ma[k * n + a] *= rho * vol / std::sqrt(static_cast<Real>(n));
+                        }
+                        lam = std::max(lam, std::sqrt(u2) + std::sqrt(1.4 * p / rho));
+                    }
+                    VecRestoreArray(x[ir].global_vec(), &ra);
+                    VecRestoreArray(x[is].global_vec(), &sa);
+                    VecRestoreArray(x[im].global_vec(), &ma);
+                }
+                MPI_Allreduce(MPI_IN_PLACE, &lam, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+                const State x0 = x.copy();
+                const Real dt = 0.9 * h / (2 * n * lam);
+                const auto integrator = make_energy_conserving(Config::load_string(
+                    std::string("{solver: sweeps, quadrature_points: 5, sweeps: ") + sweeps + "}"));
+                integrator->step(sys, x, 0, dt);
+                const std::string what = std::string(n == 1 ? "1D" : "2D") + (limited ? " limited " : " ") + sweeps;
+                EXPECT_LT(std::abs(sys.energy(x) - sys.energy(x0)), 1e-13 * std::abs(sys.energy(x0))) << what;
+                PetscScalar m0, m1;
+                VecSum(x0[ir].global_vec(), &m0);
+                VecSum(x[ir].global_vec(), &m1);
+                EXPECT_LT(std::abs(PetscRealPart(m1 - m0)), 1e-13 * std::abs(PetscRealPart(m0))) << what;
+
+                const auto ids = cell_ids(sys, c);
+                const auto rg0 = gather(x0[ir]), sg0 = gather(x0[is]), rg1 = gather(x[ir]), sg1 = gather(x[is]);
+                const std::size_t N = rg0.size();
+                std::vector<Real> sig0(N), rho1(N), s1(N);
+                for (std::size_t k = 0; k < N; ++k) {
+                    sig0[ids[k]] = sg0[k] / rg0[k];
+                    rho1[ids[k]] = rg1[k];
+                    s1[ids[k]] = sg1[k];
+                }
+                Real worst = 1, minrho = 1e300;
+                for (std::size_t k = 0; k < N; ++k) {
+                    Real smin = sig0[k];
+                    std::size_t stride = 1;
+                    for (int a = 0; a < n; ++a) {
+                        const std::size_t i = (k / stride) % static_cast<std::size_t>(nx);
+                        for (const std::size_t j : {(i + 1) % nx, (i + static_cast<std::size_t>(nx) - 1) % nx})
+                            smin = std::min(smin, sig0[k + (j - i) * stride]);
+                        stride *= static_cast<std::size_t>(nx);
+                    }
+                    minrho = std::min(minrho, rho1[k]);
+                    worst = std::min(worst, (s1[k] - smin * rho1[k]) / (std::abs(s1[k]) + std::abs(smin * rho1[k])));
+                }
+                const auto& reg = regularization(sys);
+                if (limited) {
+                    EXPECT_EQ(reg.low_order_violations(), 0) << what;
+                    EXPECT_GT(minrho, 0) << what;
+                    EXPECT_GE(worst, -1e-11) << what;
+                    EXPECT_LT(reg.min_theta(), 0.9) << what;
+                } else {
+                    EXPECT_LT(worst, -1e-3) << what;
+                }
+            }
+}
+
+TEST_F(CompressibleEuler, SweepsSolverHasTheFixedPointOfTheEnergyConservingStep)
+{
+    // Without a limiter that reads the step, solver: sweeps iterates to the same step as the Newton solver: the
+    // energy balance of a cell holds at that fixed point, so restoring it changes nothing there.
+    std::vector<std::vector<Real>> ref;
+    for (const char* solver : {"newton", "sweeps"}) {
+        Config c = Config::load_string(kSod);
+        c.set("mesh.boundaries", "{default: slip-wall}");
+        c.set("mesh.cells", "[32]");
+        c.set("timestepping", std::string("{method: energy-conserving, energy-conserving: {solver: ") + solver +
+                                  ", quadrature_points: 8, rtol: 1.0e-13, atol: 1.0e-14}, dt: 0.002, num_steps: 10}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const Real H0 = sys.energy(sim.state());
+        sim.run();
+        EXPECT_LT(std::abs(sys.energy(sim.state()) - H0), 1e-10 * H0) << solver;
+        std::vector<std::vector<Real>> x;
+        for (const char* name : {"rho", "m", "s"}) x.push_back(gather(sim.state()[sys.variables().index(name)]));
+        if (ref.empty()) {
+            ref = x;
+            continue;
+        }
+        for (std::size_t v = 0; v < x.size(); ++v) {
+            Real diff = 0, size = 0;
+            for (std::size_t k = 0; k < x[v].size(); ++k) {
+                diff = std::max(diff, std::abs(x[v][k] - ref[v][k]));
+                size = std::max(size, std::abs(ref[v][k]));
+            }
+            EXPECT_LT(diff, 1e-8 * size) << v;
+        }
+    }
+}
+
 TEST_F(CompressibleEuler, MixingRatioTransportCarriesTheSpecificEntropy)
 {
     // s transported as s/rho by the mass flux (bounded WENO5): J stays skew,
@@ -1745,6 +2012,12 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
                                     "mixing_ratios: {s: {carrier: rho}}}]");
     fails("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5}, per_variable: "
                                     "{s: {reconstruction: weno3}}, mixing_ratios: {s: {carrier: rho}}}]");
+    fails("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, stages: 2, quadrature_points: 5}, "
+                          "dt: 0.001, num_steps: 1}");
+    fails("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 0, quadrature_points: 5}, "
+                          "dt: 0.001, num_steps: 1}");
+    fails("timestepping", "{method: energy-conserving, energy-conserving: {solver: newton, sweeps: 3, quadrature_points: 5}, "
+                          "dt: 0.001, num_steps: 1}");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: bogus}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, mass: 1}]");
