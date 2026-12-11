@@ -2,6 +2,9 @@
 
 ## Framework
 
+- [ ] Adjoints, tangent linear models and Hessian-vector products of a whole run (discrete, following
+      PETSc TSAdjoint), on DecLib++'s differentiable operators: planned in `TODO-adjoints.md`, whose
+      section K holds the open questions. PDE-constrained optimization follows it and is not planned yet
 - [ ] Blanes–Moan RKN splittings (they need the second group's tendency to be linear in the first)
 - [ ] Energy-conserving methods: an assembled frozen-bracket Jacobian (the Lie–Poisson bracket's frozen
       blocks are assembled matrices already) and a preconditioner for Newton,
