@@ -20,8 +20,8 @@
 - [ ] Tracers of intermediate degree
 - [ ] Data-driven components (learned Hamiltonians and energy terms, forcings, materials and dissipation
       coefficients, with trainable parameters as controls of a sensitivity run), on DecLib++'s learned
-      expressions: planned in `plans/TODO-data-driven-components.md`, whose section J holds the open
-      questions. Training (the optimizer and its data) is not planned yet
+      expressions, and their training (`gemina-train`; libtorch's optimizers, SOAP, Shampoo and TAO):
+      planned in `plans/TODO-data-driven-components.md`, whose section L holds the open questions
 
 ## Models
 
