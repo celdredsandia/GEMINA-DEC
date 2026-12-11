@@ -21,9 +21,10 @@ Plans this one refers to and does not change:
 - data-driven components: GEMINA-DEC PR 39
   (`plans/TODO-data-driven-components.md`) and DecLib++ PR 109
   (`plans/TODO-learned-expressions.md`), "the learned-components plans";
-- PDE-constrained optimization in GEMINA-DEC: being written in a parallel
-  thread at the time of writing, with no branch pushed yet; "the
-  optimization plan". Section I says what this plan hands it.
+- PDE-constrained optimization: GEMINA-DEC PR 41
+  (`plans/TODO-pde-constrained-optimization.md`), "the optimization
+  plan", written in parallel with this one. Section I says what this plan
+  hands it.
 
 Contents
 
@@ -616,12 +617,16 @@ other plans, and the one seam it adds.
   slots are the same `declib::Material`s the learned-components plans
   replace by learned materials (PR 39 D.1), so a learned conductivity or
   permittivity works in `hodge-laplacian` without model code.
-- **First problems for the optimization plan** that the move makes
-  available: recovering a conductivity from observations of a steady
-  diffusion problem (linear state equation, exact Gauss-Newton Hessian,
-  manufactured truth); recovering an initial form or a velocity from a
-  later state of the advection model; the heat equation as the parabolic
-  version of the first.
+- **Problems for the optimization plan.** Its first twin experiment is
+  the initial tracer of linear advection (its section L); after the move
+  that experiment can also use implicit steppers, forms of any degree and
+  a velocity as the control. New ones the move makes available:
+  recovering a conductivity from observations of a steady diffusion
+  problem (linear state equation, exact Gauss-Newton Hessian,
+  manufactured truth), and the heat equation as its parabolic version.
+  That plan leaves full-space methods out and notes that they pay for
+  steady and implicit problems (its section O); the steady Hodge problem
+  is the natural test if they are taken up.
 - **Eigenvalue sensitivities** (`d lambda = x^T (dK - lambda dW) x` for a
   simple eigenvalue) are not in any plan. `EigenRun` keeps `K`, `W` and
   the modes so that they can be added; recorded in `TODO.md`.
