@@ -305,6 +305,7 @@ timestepping:
   energy-conserving:
     solver: sweeps
     sweeps: 3               # converged (default) | a number of sweeps
+    anderson: 0             # depth of the Anderson acceleration of the sweeps (0: none; 0 to 10)
     quadrature_points: 5    # an equation of state is not polynomial: give a number
     rtol: 1.0e-10           # sweeps: converged only (these are the defaults with solver: sweeps)
     atol: 1.0e-14
@@ -320,10 +321,49 @@ the entropy is known no better. A step that does not get there in
 bounds all the same, and is counted in the statistic `solver_unconverged`.
 With a number, every step takes that many sweeps: one sweep is the
 forward-Euler step of the conservative scheme, two or more are second-order
-accurate. The bounds need the step of the low-order scheme,
+accurate.
+
+`anderson: m` accelerates the converged iteration: the input of a sweep is
+extrapolated from the last $m + 1$ sweeps (a least-squares problem of size
+$m$, with whole-state vector operations only) instead of being the last
+output. The first three sweeps run plain. An extrapolated input outside
+the domain of the model, or well outside the bounds of the step, is
+replaced by the last output (counted in the statistic `solver_fallbacks`),
+and the step always ends with the output of a sweep, so conservation and
+the bounds are those of the plain sweeps. The converged states of the two
+iterations differ where the limiter acts, since its factors depend on the
+path of the iteration.
+
+The bounds need the step of the low-order scheme,
 $\Delta t\sum_f 2|f|W_f \le |{\rm cell}|$ (a CFL number of $1/2$ in one
-dimension); `cfl` fixes $\Delta t$ from the initial state, so leave room
-for wave speeds that grow.
+dimension). `cfl` alone fixes $\Delta t$ from the initial state, so either
+leave room for wave speeds that grow or set `adaptive: true`
+([Configuration](configuration.md)). For longer steps give the limiter
+substeps for its low-order update, `low_order_substeps` in the
+`viscous-regularization` block
+([Models](models.md#viscous-regularization)):
+the bounds then hold for the step the substeps cover, over a
+correspondingly wider neighbourhood. Three sweeps are themselves stable up
+to a CFL number of about 1 ({ref}`theory <ec-steps-above-the-limit>`), so
+the practical setting is three sweeps at `cfl: 0.8` with `adaptive: true`
+and a few substeps:
+
+```yaml
+model:
+  metric_brackets:
+    - type: viscous-regularization
+      stress: full
+      target: guermond-popov
+      convex_limiter: true
+      low_order_substeps: 4
+      coefficient: {type: wavespeed, limiter: second-difference}
+timestepping:
+  method: energy-conserving
+  energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 5}
+  cfl: 0.8
+  adaptive: true
+  final_time: 0.012
+```
 
 `configs/compressible-euler/riemann-toro-3-energy-conserving.yaml` is Toro's
 third problem (pressure ratio $10^5$), which no explicit method in
@@ -343,3 +383,27 @@ With `expanding_faces` in the Lie–Poisson bracket three sweeps run all 38
 problems too, but the bounds are not proved on the cells of expanding faces
 (`low_order_violations` is nonzero on 25 problems), and the converged
 iteration fails on the contact of density ratio $10^4$.
+
+With `anderson: 3` the converged iteration runs the same 38 problems in
+fewer sweeps on every one: between 0.50 (LeBlanc's tube, 16 sweeps per step
+in place of 32) and 0.98 times those of the plain sweeps, 0.86 in the
+median. The steps that end unconverged drop from 1426 to 835 of 30697: none
+is left on LeBlanc's tube, and 6 to 12% of the steps on the stationary
+shocks. One extrapolated input in all these runs was replaced (on
+LeBlanc's tube). The density errors are within 0.8% of those of the plain
+sweeps, within 0.5% on 36 problems.
+
+Three sweeps with `adaptive: true`, 200 cells: at `cfl: 0.8` with
+`low_order_substeps: 8` (two substeps in nearly every step) all 38 problems
+run in 2.7 times fewer steps than at `cfl: 0.3`, with density errors
+between 7.5% below and 7.5% above those at `cfl: 0.3` (1.5% above in the
+median). Without substeps the same runs complete too, since in one
+dimension the single local Lax–Friedrichs step keeps the density and the
+energy positive up to a CFL number of 1, but without a proved entropy
+bound: the errors then lie between 6.7% below and 12.5% above, and
+`low_order_violations` counts more cells (31 in place of none on the
+Woodward–Colella blast waves, 6 in place of 1 on LeBlanc's tube).
+`configs/compressible-euler/riemann-toro-3-energy-conserving-large-step.yaml`
+is Toro's third problem this way: 317 steps at 400 cells in place of the
+599 of `riemann-toro-3-energy-conserving.yaml`, with a density error of
+0.138 in place of 0.139.

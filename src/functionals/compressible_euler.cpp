@@ -184,6 +184,88 @@ Real CompressibleEulerHamiltonian::internal_energy(Real rho, Real s) const
     return rho * PetscRealPart(e);
 }
 
+bool CompressibleEulerHamiltonian::solve_entropy(Real rho, Real target, Real fallback, Real& eta, Real& Tnew) const
+{
+    // e(rho, eta) = target for eta. With e = e_0(rho) + c_v T and T proportional to exp(eta / c_v) the step
+    // d = c_v ln((target - e_0) / (e - e_0)) is exact; for a variable c_v it is Newton's method in
+    // ln(e - e_0) with e_0 estimated as e - c_v T.
+    if (!std::isfinite(eta)) eta = fallback;
+    Scalar es, Ts, ps;
+    Tnew = 0;
+    for (int it = 0; it < 60; ++it) {
+        eos_->evaluate(rho, eta, es, Ts, ps);
+        Real c2, cv, pT;
+        eos_->response(rho, eta, c2, cv, pT);
+        const Real e = PetscRealPart(es), T = PetscRealPart(Ts);
+        if (!(std::isfinite(e) && T > 0 && cv > 0)) {
+            if (it > 0 || eta == fallback) return false;
+            eta = fallback; // the first guess is outside the equation of state: start from the fallback
+            continue;
+        }
+        // q = (target - e_0) / (e - e_0), formed with e_0 = e - c_v T so that an iterate far too hot (the entropy
+        // the lagged gradient predicts for a strongly heated cell) still gives a positive ratio.
+        const Real q = (target - (e - cv * T)) / (cv * T);
+        // q <= 0: no state of this model has so little energy; halve the thermal energy and try again.
+        const Real d = cv * (q > 0 ? std::log(q) : -std::log(2.0));
+        eta += d;
+        Tnew = T * (q > 0 ? q : 0.5);
+        if (q > 0 && std::abs(d) <= 8 * std::numeric_limits<Real>::epsilon() * (cv + std::abs(eta))) return true;
+    }
+    return false;
+}
+
+Real CompressibleEulerHamiltonian::entropy_at_energy(Real rho, Real U, Real s_guess) const
+{
+    if (!(rho > 0)) return std::numeric_limits<Real>::quiet_NaN();
+    Real eta = s_guess / rho, T = 0;
+    // Without a usable guess: the entropy of the state with this density and unit pressure, if there is one.
+    Real fallback = eta;
+    if (!std::isfinite(fallback) && !eos_->entropy(rho, 1.0, fallback)) return std::numeric_limits<Real>::quiet_NaN();
+    if (!solve_entropy(rho, U / rho, fallback, eta, T)) return std::numeric_limits<Real>::quiet_NaN();
+    return rho * eta;
+}
+
+bool CompressibleEulerHamiltonian::admissible(const State& x) const
+{
+    const int n = ctx_->dim();
+    int bad = 0;
+    {
+        Read m(x[im_].global_vec()), rho(x[irho_].global_vec()), s(x[is_].global_vec());
+        const PetscInt cells = local_size(x[irho_].global_vec());
+        for (PetscInt c = 0; c < cells && !bad; ++c) {
+            const Real r = PetscRealPart(rho.a[c]);
+            bool ok = r > 0 && std::isfinite(r) && std::isfinite(PetscRealPart(s.a[c]));
+            for (int a = 0; a < n; ++a) ok = ok && std::isfinite(PetscRealPart(m.a[c * n + a]));
+            if (!ok) bad = 1;
+        }
+    }
+    MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_MAX, ctx_->comm());
+    return bad == 0;
+}
+
+void CompressibleEulerHamiltonian::state_weights(const State& x, State& w) const
+{
+    const int n = ctx_->dim();
+    w.fill(1);
+    Read m(x[im_].global_vec()), rho(x[irho_].global_vec()), s(x[is_].global_vec());
+    Write wm(w[im_].global_vec()), wr(w[irho_].global_vec()), ws(w[is_].global_vec());
+    const PetscInt cells = local_size(x[irho_].global_vec());
+    for (PetscInt c = 0; c < cells; ++c) {
+        const Real r = PetscRealPart(rho.a[c]);
+        if (!(r > 0)) continue;
+        Scalar es, Ts, ps;
+        eos_->evaluate(r * inv_volume_[static_cast<std::size_t>(c)], s.a[c] / r, es, Ts, ps);
+        const Real U = r * PetscRealPart(es), T = PetscRealPart(Ts);
+        Real k = 0;
+        for (int a = 0; a < n; ++a) k += PetscRealPart(m.a[c * n + a]) * PetscRealPart(m.a[c * n + a]);
+        const Real qm2 = 2 * r * std::abs(U) + k; // = 2 rho E
+        if (!(qm2 > 0) || !(T > 0) || !std::isfinite(U)) continue;
+        wr.a[c] = 1 / (r * r);
+        for (int a = 0; a < n; ++a) wm.a[c * n + a] = 1 / qm2;
+        ws.a[c] = (T / U) * (T / U);
+    }
+}
+
 Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const Gradient& g, State& x) const
 {
     Real scale2 = 0;
@@ -214,33 +296,8 @@ Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const G
         }
         const Real E0 = 0.5 * ka / ra + ra * PetscRealPart(es);
         const Real target = (E0 + work - 0.5 * kb / rb) / rb;
-        // e(rho, eta) = target for eta. With e = e_0(rho) + c_v T and T proportional to exp(eta / c_v) the step
-        // d = c_v ln((target - e_0) / (e - e_0)) is exact; for a variable c_v it is Newton's method in
-        // ln(e - e_0) with e_0 estimated as e - c_v T.
-        Real eta = sb / rb;
-        if (!std::isfinite(eta)) eta = sa / ra;
-        bool found = false;
-        Real Tnew = 0;
-        for (int it = 0; it < 60 && !found; ++it) {
-            eos_->evaluate(rb * w, eta, es, Ts, ps);
-            Real c2, cv, pT;
-            eos_->response(rb * w, eta, c2, cv, pT);
-            const Real e = PetscRealPart(es), T = PetscRealPart(Ts);
-            if (!(std::isfinite(e) && T > 0 && cv > 0)) {
-                if (it > 0 || eta == sa / ra) break;
-                eta = sa / ra; // the predicted entropy is outside the equation of state: start from the old one
-                continue;
-            }
-            // q = (target - e_0) / (e - e_0), formed with e_0 = e - c_v T so that an iterate far too hot (the entropy
-            // the lagged gradient predicts for a strongly heated cell) still gives a positive ratio.
-            const Real q = (target - (e - cv * T)) / (cv * T);
-            // q <= 0: no state of this model has so little energy; halve the thermal energy and try again.
-            const Real d = cv * (q > 0 ? std::log(q) : -std::log(2.0));
-            eta += d;
-            found = q > 0 && std::abs(d) <= 8 * std::numeric_limits<Real>::epsilon() * (cv + std::abs(eta));
-            Tnew = T * (q > 0 ? q : 0.5);
-        }
-        if (!found) {
+        Real eta = sb / rb, Tnew = 0;
+        if (!solve_entropy(rb * w, target, sa / ra, eta, Tnew)) {
             bad = "compressible-euler: no state with density " + std::to_string(rb * w) + " and specific internal energy " +
                   std::to_string(target) + " in the energy balance of a cell";
             break;

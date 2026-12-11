@@ -9,13 +9,22 @@ example `timestepping.cfl: must be positive`).
 | `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `boundaries` (the type of each face of a non-periodic axis: `slip-wall` (default), `transmissive` or `inflow`, keyed by `default`, `x-low`, `x-high`, ...; a face may instead hold one segment or a list of segments `{type, x/y/z: [lo, hi], state, moving}`; see {ref}`lp-boundaries`), `geometry` (`rectilinear` (default), `{type: annulus, radii, angles, center}` or `{type: perturbed-line, axis, position, amplitude}`; see {ref}`lp-mapped-meshes`), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
 | `model` | `type` and that model's own keys (see [Models](models.md)); metriplectic models also take `variables` (passive tracers) and `forcings` |
 | `initial-conditions` | `name` and `params` |
-| `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, and exactly one of `num_steps` and `final_time` |
+| `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, exactly one of `num_steps` and `final_time`, and `adaptive` (default false) |
 | `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `log_level` |
 | `petsc` | `options`: a string or a map of PETSc options; the command line wins |
 
 A null value counts as absent, so a sweep can switch a template from `cfl`
 to `dt` by setting `timestepping.cfl: null`. With `final_time`, the step is
 shortened so that a whole number of steps ends exactly at that time.
+
+`cfl` fixes the step once, from the wave speeds of the initial state. With
+`adaptive: true` (needs `cfl` and `final_time`) the step is recomputed
+before every step from the wave speeds of the current state: the rest of
+the run is divided into the smallest number of equal steps within `cfl`,
+and the next step is one of them, so the run ends exactly at `final_time`.
+The Runge–Kutta methods and `energy-conserving` take steps of varying
+length; the staggered and composition integrators need equal steps and
+refuse the key.
 
 ## Command line
 

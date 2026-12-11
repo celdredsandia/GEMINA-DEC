@@ -136,8 +136,10 @@ struct ViscousRegularization::Ops {
         std::vector<std::vector<Real>> flux0;  // per component, per face: the low-order flux -F* + Y1 at the start state
         std::vector<std::vector<Real>> corr;   // per component, per face: the flux the limiter adds in this sweep
         std::vector<Real> cH, smin, cap;       // per face: frozen target factor; per cell: entropy bound; per face: last theta
+        std::vector<Real> slack;               // per cell: ln(2) c_v, the specific entropy of a factor 2 in temperature
         bool limited = false;                  // corr is set for the current sweep
         std::unique_ptr<State> scratch;        // Poisson tendency with the open-boundary term
+        std::unique_ptr<State> sub;            // the state of a substep of the low-order update
     } step;
 
     // Frozen by prepare().
@@ -410,7 +412,8 @@ struct ViscousRegularization::Ops {
 ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "coefficient", "stress", "stress_factor", "heat_flux", "target", "convex_limiter"});
+    block.expect_keys({"type", "coefficient", "stress", "stress_factor", "heat_flux", "target", "convex_limiter",
+                       "low_order_substeps"});
     const Config c = block.child_or_empty("coefficient");
     if (!c.is_null())
         c.expect_keys({"type", "c_max", "c_E", "residual", "value", "face", "limiter", "limiter_variable", "switch_scale",
@@ -505,6 +508,11 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     convex_limiter_ = block.get<bool>("convex_limiter", false);
     if (convex_limiter_ && !gp_target_)
         throw ConfigError(block.child("convex_limiter").path(), "the convex limiter needs target: guermond-popov");
+    low_order_substeps_ = block.get<int>("low_order_substeps", 1);
+    if (low_order_substeps_ < 1)
+        throw ConfigError(block.child("low_order_substeps").path(), "must be at least 1");
+    if (low_order_substeps_ > 1 && !convex_limiter_)
+        throw ConfigError(block.child("low_order_substeps").path(), "substeps of the low-order update need convex_limiter: true");
     if (gp_target_) {
         const std::string where = block.child("target").path();
         if (stress_ != Stress::Full) throw ConfigError(where, "guermond-popov needs stress: full");
@@ -868,14 +876,21 @@ void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, c
 
 std::vector<Real> ViscousRegularization::min_specific_entropy(const State& x) const
 {
+    const PetscInt N = ops_->cells;
+    Read xr(x[irho_]), xs(x[is_]);
+    std::vector<Real> sig(static_cast<std::size_t>(N));
+    for (PetscInt c = 0; c < N; ++c) sig[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
+    return neighbour_min(sig);
+}
+
+std::vector<Real> ViscousRegularization::neighbour_min(const std::vector<Real>& sig) const
+{
     auto& o = *ops_;
     const PetscInt N = o.cells;
     const auto F = static_cast<std::size_t>(o.faces);
     const auto nc = static_cast<std::size_t>(N);
     const std::vector<Real> mask = Ops::values(*o.mask);
-    Read xr(x[irho_]), xs(x[is_]);
-    std::vector<Real> sig(nc), smin(nc);
-    for (PetscInt c = 0; c < N; ++c) smin[c] = sig[c] = PetscRealPart(xs.a[c]) / PetscRealPart(xr.a[c]);
+    std::vector<Real> smin = sig;
     // Along every axis: the face means m of sigma on the cell's interior faces give the neighbours'
     // values 2 m - sigma. With two faces, S = (m_- + m_+) / 2 and d(m) = +-(m_+ - m_-).
     const auto sm = o.fmean(sig);
@@ -901,6 +916,158 @@ std::vector<Real> ViscousRegularization::min_specific_entropy(const State& x) co
     return smin;
 }
 
+void ViscousRegularization::subcycle_low_order(const State& x) const
+{
+    // The low-order update of a step longer than the local Lax-Friedrichs scheme allows: forward-Euler substeps
+    // U^{j+1} = U^j + d_j (rem0 + d(flux(U^j))) with flux = -(F_c + |f| W [U]) on the faces inside the domain, F_c
+    // the mean of the two cells' Euler fluxes and W = c_max max(|u| + c), each within the budget
+    // d_j sum_f 2 |f| W_f <= |cell| of its own state. The time average of the fluxes replaces the flux of the
+    // start state, so that the update stays one flux-form step; every substep keeps rho > 0 and the smallest
+    // specific entropy of a cell and its face neighbours, so the bound of the whole update is the smallest
+    // specific entropy within as many neighbours as there were substeps.
+    auto& o = *ops_;
+    auto& st = o.step;
+    const int n = o.n, k = n + 2;
+    const PetscInt N = o.cells;
+    const auto F = static_cast<std::size_t>(o.faces);
+    const auto nc = static_cast<std::size_t>(N);
+    const auto kc = static_cast<std::size_t>(k);
+    const std::vector<Real> mask = Ops::values(*o.mask), wface = Ops::values(*o.wface);
+    const Real inf = std::numeric_limits<Real>::infinity();
+    // The largest step every cell allows with the face coefficients base = |f| W.
+    auto budget = [&](const std::vector<Real>& base) {
+        std::vector<Real> lamsum(nc, 0);
+        o.add_mean_transpose(base, lamsum); // sum_f |f| W_f / 2
+        Real tau = inf;
+        for (PetscInt c = 0; c < N; ++c)
+            if (lamsum[c] > 0) tau = std::min(tau, o.volume[c] / (4 * lamsum[c]));
+        MPI_Allreduce(MPI_IN_PLACE, &tau, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
+        return tau;
+    };
+    Real tau = budget(o.base0);
+    const Real slack = 1 + 1e-12;
+    if (!(st.dt > slack * tau)) return;
+
+    if (!st.sub) st.sub = std::make_unique<State>(x.space_ptr()->zeros());
+    std::vector<std::vector<Real>> U = st.U0, flux(kc, std::vector<Real>(F, 0)), avg(kc, std::vector<Real>(F, 0));
+    std::vector<Real> sg(nc), div(nc), base(F), u(nc * static_cast<std::size_t>(n)), lam(nc), q(nc);
+    {
+        Read xs(x[is_]);
+        for (PetscInt c = 0; c < N; ++c) sg[c] = PetscRealPart(xs.a[c]);
+    }
+    const std::vector<Real> s0 = sg;
+    CellThermodynamics th;
+    Real left = st.dt, safety = 1;
+    int count = 0, last_m = 0;
+    // The state before the last substep, to take it again with half its length if it leaves the states of the
+    // equation of state (max(|u| + c) is not a bound of the wave speeds of every Riemann problem).
+    std::vector<std::vector<Real>> Uprev, avgprev;
+    Real leftprev = left;
+    for (;;) {
+        // The state of the substep in (rho, m, s), its wave speeds and its local Lax-Friedrichs flux. The first
+        // substep starts from the state of the step, with the same flux formula as the later ones.
+        Real bad = 0;
+        {
+            Write wr((*st.sub)[irho_]), wm((*st.sub)[im_]), ws((*st.sub)[is_]);
+            for (PetscInt c = 0; c < N; ++c) {
+                const Real rho = U[0][c], w = 1 / o.volume[c];
+                Real m2 = 0;
+                for (int a = 0; a < n; ++a) m2 += U[1 + a][c] * U[1 + a][c];
+                Real s = count == 0 ? s0[c] : std::numeric_limits<Real>::quiet_NaN();
+                if (count > 0 && rho > 0)
+                    s = fluid_->entropy_at_energy(rho * w, (U[k - 1][c] - 0.5 * m2 / rho) * w, sg[c] * w) * o.volume[c];
+                if (!std::isfinite(s)) {
+                    bad += 1;
+                    continue;
+                }
+                sg[c] = s;
+                wr.a[c] = rho;
+                ws.a[c] = s;
+                for (int a = 0; a < n; ++a) wm.a[c * n + a] = U[1 + a][c];
+            }
+        }
+        MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPIU_REAL, MPI_SUM, ctx_->comm());
+        if (bad > 0) {
+            // The last substep left the states of the equation of state: take it again with half its length. If
+            // that is not possible the update stays the single step of the start state, whose cells outside
+            // the bounds the limiter counts.
+            safety *= 0.5;
+            if (count == 0 || safety < 1.0 / 64 || low_order_substeps_ - (count - 1) <= last_m) {
+                return;
+            }
+            U = Uprev;
+            avg = avgprev;
+            left = leftprev;
+            --count;
+        } else {
+            fluid_->thermodynamics(*st.sub, th);
+            {
+                Read sm(o.sign_m);
+                for (PetscInt c = 0; c < N; ++c) {
+                    Real u2 = 0;
+                    for (int a = 0; a < n; ++a) {
+                        u[c * n + a] = PetscRealPart(sm.a[c * n + a]) * U[1 + a][c] / U[0][c];
+                        u2 += u[c * n + a] * u[c * n + a];
+                    }
+                    lam[c] = std::sqrt(u2) + std::sqrt(std::max<Real>(0, th.sound_speed2[c]));
+                }
+                declib::Form Wform = o.F->zeros();
+                o.face_max_of([&](PetscInt c) { return c_max_ * lam[c]; }, Wform);
+                const std::vector<Real> W = Ops::values(Wform);
+                for (std::size_t f = 0; f < F; ++f) base[f] = mask[f] * wface[f] * o.fh[f] * W[f];
+                auto central = [&](auto dens, int pressure_axis, std::vector<Real>& out) {
+                    {
+                        Write g(*o.gm2);
+                        for (PetscInt c = 0; c < N; ++c)
+                            for (int a = 0; a < n; ++a)
+                                g.a[c * n + a] = sm.a[c * n + a] * (dens(c) * u[c * n + a] + (a == pressure_axis ? th.pressure[c] : 0));
+                    }
+                    o.G->apply(*o.gm2, *o.f1);
+                    out = Ops::values(*o.f1);
+                };
+                auto set = [&](int i, const std::vector<Real>& jump) {
+                    for (std::size_t f = 0; f < F; ++f) flux[i][f] = -(mask[f] * flux[i][f] + base[f] * jump[f]);
+                };
+                central([&](PetscInt c) { return th.density[c]; }, -1, flux[0]);
+                set(0, o.jump(th.density));
+                for (int a = 0; a < n; ++a) {
+                    central([&](PetscInt c) { return th.density[c] * u[c * n + a]; }, a, flux[1 + a]);
+                    for (PetscInt c = 0; c < N; ++c) q[c] = th.density[c] * u[c * n + a];
+                    set(1 + a, o.jump(q));
+                }
+                central([&](PetscInt c) { return th.energy[c] + th.pressure[c]; }, -1, flux[k - 1]);
+                set(k - 1, o.jump(th.energy));
+            }
+            tau = budget(base);
+        }
+
+        // As many equal substeps as the rest of the step needs with the present budget, up to the limit.
+        const Real need = std::ceil(left / (slack * safety * tau));
+        const int m = static_cast<int>(std::min<Real>(std::max<Real>(need, 1), low_order_substeps_ - count));
+        const Real dj = left / m;
+        Uprev = U;
+        avgprev = avg;
+        leftprev = left;
+        last_m = m;
+        for (int i = 0; i < k; ++i) {
+            std::fill(div.begin(), div.end(), 0);
+            o.add_div(flux[i], div);
+            for (PetscInt c = 0; c < N; ++c) U[i][c] += dj * (st.rem0[i][c] + div[c]);
+            for (std::size_t f = 0; f < F; ++f) avg[i][f] += dj * flux[i][f];
+        }
+        left -= dj;
+        ++count;
+        if (m == 1) break;
+    }
+    for (int i = 0; i < k; ++i) {
+        for (std::size_t f = 0; f < F; ++f) st.flux0[i][f] = avg[i][f] / st.dt;
+        st.low[i] = st.rem0[i];
+        o.add_div(st.flux0[i], st.low[i]);
+    }
+    for (int j = 1; j < count; ++j) st.smin = neighbour_min(st.smin);
+    substeps_ = count;
+}
+
 bool ViscousRegularization::step_sweep(int sweep, Real dt) const
 {
     if (!gp_target_) return false;
@@ -909,6 +1076,26 @@ bool ViscousRegularization::step_sweep(int sweep, Real dt) const
     st.dt = dt;
     st.limited = false;
     return true;
+}
+
+bool ViscousRegularization::step_admissible(const State& x) const
+{
+    const auto& st = ops_->step;
+    const PetscInt N = ops_->cells;
+    if (st.sweep < 0 || !convex_limiter_ || st.smin.size() != static_cast<std::size_t>(N)) return true;
+    // The state only has to be one the sweep can be evaluated at, so the entropy bound is relaxed by the
+    // entropy of a factor 2 in temperature at the heat capacity of the start of the step: a cell on the
+    // bound moves across it by the size of the iteration's residual.
+    int bad = 0;
+    {
+        Read xr(x[irho_]), xs(x[is_]);
+        for (PetscInt c = 0; c < N && !bad; ++c) {
+            const Real rho = PetscRealPart(xr.a[c]), s = PetscRealPart(xs.a[c]);
+            if (!(rho > 0) || !(s >= (st.smin[c] - st.slack[c]) * rho)) bad = 1;
+        }
+    }
+    MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_MAX, ctx_->comm());
+    return bad == 0;
 }
 
 void ViscousRegularization::step_limit(const State& x, const Gradient& dH, const State& poisson,
@@ -978,7 +1165,11 @@ void ViscousRegularization::step_limit(const State& x, const Gradient& dH, const
             }
         }
         st.smin = min_specific_entropy(x);
+        st.slack.resize(nc);
+        for (PetscInt c = 0; c < N; ++c) st.slack[c] = std::log(2.0) * th.heat_capacity[c] / th.density[c];
         st.cap.assign(F, 1);
+        substeps_ = 1;
+        if (low_order_substeps_ > 1) subcycle_low_order(x);
     }
     if (st.cH.size() != F || st.U0.size() != kc)
         throw Error("viscous-regularization: a sweep of a step was announced without its first sweep");
@@ -1761,6 +1952,7 @@ void ViscousRegularization::statistics(const State&, StatsRow& row) const
         row.add("mean_limiter_theta", mean_theta_);
         row.add("min_limiter_theta", min_theta_);
         row.add("low_order_violations", low_order_violations_);
+        if (low_order_substeps_ > 1) row.add("low_order_substeps", substeps_);
     }
 }
 

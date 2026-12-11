@@ -450,6 +450,14 @@ timestepping: {method: stormer-verlet, dt: 0.01, num_steps: 1}
         c.set("timestepping.method", m);
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << m;
     }
+    {
+        // adaptive: the staggered integrators need steps of equal length.
+        Config c = Config::load_string(kPlaneWave);
+        c.set("timestepping", "{method: yee, cfl: 0.3, final_time: 0.1}");
+        EXPECT_NO_THROW(Simulation(PETSC_COMM_WORLD, c));
+        c.set("timestepping.adaptive", "true");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    }
     for (const auto& [method, blk] : std::vector<std::pair<std::string, std::string>>{
              {"composition", "{table: nope}"},
              {"composition", "{table: blanes-moan-prk4, base: energy-conserving}"},

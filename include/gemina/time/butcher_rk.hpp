@@ -27,6 +27,7 @@ public:
     void step(const System& system, State& x, Real t, Real dt) override;
     [[nodiscard]] std::string name() const override { return tableau_.name; }
     [[nodiscard]] Real stability_hint() const override { return tableau_.imaginary_stability; }
+    [[nodiscard]] bool variable_step() const override { return true; }
     /// @brief The tableau.
     [[nodiscard]] const Tableau& tableau() const noexcept { return tableau_; }
 

@@ -42,6 +42,8 @@ namespace gemina {
  *   options prefix `ec_`), `picard` (fixed point) or `sweeps` (below),
  * - `sweeps` (`converged`): with `solver: sweeps`, `converged` or the
  *   number of sweeps of every step,
+ * - `anderson` (0): with `solver: sweeps`, the depth of the Anderson
+ *   acceleration of the sweeps (0 to 10; 0 is the plain iteration),
  * - `rtol` (1e-12; 1e-10 with `sweeps`), `atol` (1e-14), `max_iterations` (50),
  * - `forcings` (`none`): `none` refuses a model with forcings (advance them
  *   with a split integrator); `midpoint` adds the forcings to every stage,
@@ -63,9 +65,25 @@ namespace gemina {
  * entropy scale that restore_local_energy() returns; a step that does not
  * get there in `max_iterations` sweeps is accepted and counted.
  *
+ * `anderson: m` chooses the input of a sweep from the last m + 1 sweeps
+ * instead of taking the last output: with f_j = g_j - x_j the change of
+ * sweep j from its input x_j to its output g_j, the next input is
+ * g_k - sum_j gamma_j (g_{j+1} - g_j), gamma the least-squares solution of
+ * f_k = sum_j gamma_j (f_{j+1} - f_j) over the last m differences in the
+ * norm of Hamiltonian::state_weights(). The first three sweeps run plain,
+ * an input outside the model's domain or far outside the bounds of a
+ * limiter (MetriplecticSystem::admissible()) is
+ * replaced by the last output, and the step always ends with the output
+ * of a sweep, so what holds for every sweep (the energy balance, a
+ * limiter's bounds) holds for the accelerated step. Only the number of
+ * sweeps to convergence changes; with a limiter that keeps a history
+ * inside the step the converged states of the two iterations can differ
+ * by more than the tolerance.
+ *
  * Statistics: `solver_iterations` and `solver_residual` of the last step,
- * and with `solver: sweeps` `solver_unconverged`, the number of such steps
- * so far.
+ * with `solver: sweeps` `solver_unconverged`, the number of such steps
+ * so far, and with `anderson` `solver_fallbacks`, the number of inputs
+ * replaced so far.
  */
 class EnergyConserving final : public Integrator {
 public:
@@ -76,6 +94,7 @@ public:
         int quadrature_points = 0; ///< 0 = auto
         std::string solver = "newton";
         int sweeps = 0; ///< `solver: sweeps`: the number of sweeps, 0 = until converged
+        int anderson = 0; ///< `solver: sweeps`: depth of the Anderson acceleration, 0 = plain sweeps
         Real rtol = 1e-12;
         Real atol = 1e-14;
         int max_iterations = 50;
@@ -86,6 +105,7 @@ public:
     ~EnergyConserving() override;
     void step(const System& system, State& x, Real t, Real dt) override;
     [[nodiscard]] std::string name() const override { return "energy-conserving"; }
+    [[nodiscard]] bool variable_step() const override { return true; }
     void check(const System& system, const std::string& path) const override;
     /// @brief Adds `solver_iterations` (of the last step) and `solver_residual` (its final residual norm).
     void statistics(StatsRow& row) const override;
@@ -103,6 +123,7 @@ private:
     void solve_picard();
     void solve_newton();
     void solve_sweeps();
+    bool anderson_mix(int it, std::vector<std::size_t>& slots);
     void pack(const std::vector<State>& stages, Vec v) const;
     void unpack(Vec v, std::vector<State>& stages) const;
     static PetscErrorCode residual(SNES snes, Vec k, Vec r, void* ctx);
@@ -130,6 +151,9 @@ private:
     int iterations_ = 0;
     Real residual_ = 0;
     Real unconverged_ = 0; // steps of solver: sweeps that ended at max_iterations
+    std::vector<State> af_, ag_, aq_;       // Anderson: residuals and outputs of the last sweeps, QR columns
+    std::unique_ptr<State> weight_, work_;  // Anderson: weights of the least-squares norm, scratch
+    Real fallbacks_ = 0;                    // Anderson: extrapolated inputs outside the domain, replaced
     bool have_old_ = false;
     std::string callback_error_;
     StepKey key_;
