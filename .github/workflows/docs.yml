@@ -5,7 +5,10 @@ name: Docs
 on:
   push:
     branches: [main]
+    # Planning documents are not part of the docs.
+    paths-ignore: ["plans/**"]
   pull_request:
+    paths-ignore: ["plans/**"]
   workflow_dispatch:
 
 permissions:
