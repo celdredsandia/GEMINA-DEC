@@ -18,6 +18,10 @@
       energy-conserving integrators read the exterior state of the last right-hand side (the step
       start), not of each collocation point
 - [ ] Tracers of intermediate degree
+- [ ] Data-driven components (learned Hamiltonians and energy terms, forcings, materials and dissipation
+      coefficients, with trainable parameters as controls of a sensitivity run), on DecLib++'s learned
+      expressions, and their training (`gemina-train`; libtorch's optimizers, SOAP, Shampoo and TAO):
+      planned in `plans/TODO-data-driven-components.md`, whose section L holds the open questions
 
 ## Models
 
