@@ -4,7 +4,7 @@ This page records the plan behind the moist thermal shallow water (MTSWE)
 problems M1 to M5 and the Maxwell problems X1 to X19: what each problem
 sets up, what it stresses, its reference, and the discretization choices
 made for it. The initial conditions themselves are documented in
-[Models](../user-guide/models.md); the configs are in `configs/maxwell/` and
+[Models](../docs/user-guide/models.md); the configs are in `configs/maxwell/` and
 `configs/shallow-water/`. The last section lists what is not done yet, which
 `TODO.md` tracks too.
 
@@ -169,7 +169,7 @@ What each stresses:
 ## Verification studies
 
 Nine studies in `workflows/verification/suite.yaml` cover the new problems
-(pages in the [verification report](../verification/generated/index.md)):
+(pages in the [verification report](../docs/verification/generated/index.md)):
 
 | Study | Problems | What it checks |
 |---|---|---|

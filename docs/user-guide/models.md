@@ -192,7 +192,7 @@ Both converge at second order. Examples: `configs/maxwell/plane-wave.yaml`
 medium).
 
 The test problems X1 to X19 (see the
-[plan](../developer/test-problems-plan.md) for setups and references) have
+[plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md) for setups and references) have
 one config each in `configs/maxwell/`. Measured errors of the inviscid ones
 at the configs' resolutions:
 
@@ -588,7 +588,7 @@ brackets conserve both totals, so it is conserved to round-off),
 `total_cloud` and `total_rain`.
 
 The test problems M1 to M5 (see the
-[plan](../developer/test-problems-plan.md)) have configs in
+[plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md)) have configs in
 `configs/shallow-water/`. Measured (WENO3, split RK4 sub-cycles and Euler
 physics):
 

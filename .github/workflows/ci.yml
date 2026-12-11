@@ -4,7 +4,10 @@ on:
   push:
     # Feature branches run CI when pushed, so long runs can go to CI before a pull request exists.
     branches: [main, "claude/**"]
+    # Planning documents are not built, tested or published.
+    paths-ignore: ["plans/**"]
   pull_request:
+    paths-ignore: ["plans/**"]
   workflow_dispatch:
     inputs:
       report_level:

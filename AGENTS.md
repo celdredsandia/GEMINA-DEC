@@ -54,6 +54,9 @@ sphinx-build -W --keep-going docs docs/_build/html
   accuracy with measured rates where known) and an example in `configs/`.
 - Describe what the code does now. Do not refer to development phases in the
   README, docs or code comments; remaining work belongs in `TODO.md`.
+- Plans and design memos go in `plans/` (Markdown, listed in
+  `plans/README.md`), never in `docs/`. The docs build and CI ignore that
+  folder, so plans may refer to phases and PRs.
 - Style: 4-space indent, braces on the next line for functions, `snake_case`
   functions, `PascalCase` types; Python follows PEP 8 with 120 columns.
 
