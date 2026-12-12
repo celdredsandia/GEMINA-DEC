@@ -51,7 +51,7 @@ void SplitIntegrator::check(const System& system, const std::string& path) const
     const auto* sys = dynamic_cast<const MetriplecticSystem*>(&system);
     if (!sys) throw ConfigError(path, "split needs a metriplectic model (its terms are the brackets and the forcings)");
     build_views(*sys, path);
-    for (std::size_t i = 0; i < groups_.size(); ++i) groups_[i].integrator->check(*views_[i], path);
+    for (std::size_t i = 0; i < groups_.size(); ++i) check_integrator(*groups_[i].integrator, *views_[i], path);
 }
 
 void SplitIntegrator::advance(std::size_t g, State& x, Real t, Real dt)

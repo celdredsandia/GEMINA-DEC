@@ -180,6 +180,26 @@ void PrescribedAdvection::rhs(Real, const State& x, State& xdot) const
     }
 }
 
+declib::MultiOpPtr PrescribedAdvection::linearization(Real, const State& x) const
+{
+    std::vector<declib::OpPtr> blocks;
+    for (std::size_t i = 0; i < vars_.size(); ++i) blocks.push_back(lie_[i]->jacobian(x[i]));
+    return -1.0 * declib::block_diag(std::move(blocks));
+}
+
+LinearizationQuality PrescribedAdvection::linearization_quality() const
+{
+    const bool exact = std::all_of(lie_.begin(), lie_.end(), [](const auto& l) { return l->has_exact_jacobian(); });
+    return exact ? LinearizationQuality::Exact : LinearizationQuality::Approximate;
+}
+
+bool PrescribedAdvection::linear() const
+{
+    // A face bound makes even the upwind reconstruction nonlinear; it also makes the Jacobian inexact.
+    return std::all_of(lie_.begin(), lie_.end(),
+                       [](const auto& l) { return l->scheme().is_linear_in_form() && l->has_exact_jacobian(); });
+}
+
 Real PrescribedAdvection::max_wavespeed(Real, const State&) const
 {
     if (velocity_type_ == "uniform") {

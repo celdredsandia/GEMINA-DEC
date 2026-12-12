@@ -58,7 +58,7 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
     std::vector<std::string> allowed{"method", "dt", "cfl", "adaptive", "num_steps", "final_time", method};
     ts.expect_keys(allowed);
     integrator_ = IntegratorRegistry::instance().create(method, ts.child("method").path(), ts.child_or_empty(method));
-    integrator_->check(*system_, ts.child("method").path());
+    check_integrator(*integrator_, *system_, ts.child("method").path());
 
     // A null value counts as absent, so a sweep can switch from cfl to dt with "cfl: null".
     auto given = [&ts](const char* key) { return ts.has(key) && !ts.child(key).is_null(); };

@@ -52,6 +52,7 @@ add_library(gemina
   src/ic/scalar_fields.cpp
   src/time/tableaux.cpp
   src/time/butcher_rk.cpp
+  src/time/dirk.cpp
   src/time/integrator.cpp
   src/time/collocation.cpp
   src/time/staggered.cpp
