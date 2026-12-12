@@ -2,11 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <limits>
 #include <sstream>
 
-#include <petscvec.h>
+#include <petscsys.h>
 
 #include "gemina/core/errors.hpp"
 
@@ -38,13 +37,7 @@ EnergyConserving::EnergyConserving(Options options) : opt_(std::move(options)), 
     }
 }
 
-EnergyConserving::~EnergyConserving()
-{
-    if (snes_) SNESDestroy(&snes_);
-    if (jmf_) MatDestroy(&jmf_);
-    if (kvec_) VecDestroy(&kvec_);
-    if (rvec_) VecDestroy(&rvec_);
-}
+EnergyConserving::~EnergyConserving() = default;
 
 int EnergyConserving::order() const noexcept
 {
@@ -127,65 +120,61 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
     have_old_ = false;
 
     if (opt_.solver == "newton") {
-        if (snes_) SNESDestroy(&snes_);
-        if (jmf_) MatDestroy(&jmf_);
-        if (kvec_) VecDestroy(&kvec_);
-        if (rvec_) VecDestroy(&rvec_);
-        MPI_Comm comm;
-        check_petsc(PetscObjectGetComm(reinterpret_cast<PetscObject>(x.global_vec()), &comm), "PetscObjectGetComm");
-        PetscInt nloc;
-        check_petsc(VecGetLocalSize(x.global_vec(), &nloc), "VecGetLocalSize");
-        check_petsc(VecCreateMPI(comm, static_cast<PetscInt>(s) * nloc, PETSC_DETERMINE, &kvec_), "VecCreateMPI");
-        check_petsc(VecDuplicate(kvec_, &rvec_), "VecDuplicate");
-        check_petsc(SNESCreate(comm, &snes_), "SNESCreate");
-        check_petsc(SNESSetOptionsPrefix(snes_, "ec_"), "SNESSetOptionsPrefix");
-        check_petsc(SNESSetFunction(snes_, rvec_, &EnergyConserving::residual, this), "SNESSetFunction");
-        check_petsc(MatCreateSNESMF(snes_, &jmf_), "MatCreateSNESMF");
-        check_petsc(SNESSetJacobian(snes_, jmf_, jmf_, MatMFFDComputeJacobian, nullptr), "SNESSetJacobian");
-        KSP ksp;
-        PC pc;
-        check_petsc(SNESGetKSP(snes_, &ksp), "SNESGetKSP");
-        check_petsc(KSPSetType(ksp, KSPGMRES), "KSPSetType");
-        check_petsc(KSPGetPC(ksp, &pc), "KSPGetPC");
-        check_petsc(PCSetType(pc, PCNONE), "PCSetType");
-        check_petsc(SNESSetTolerances(snes_, opt_.atol, opt_.rtol, 0.0, opt_.max_iterations, PETSC_UNLIMITED),
-                    "SNESSetTolerances");
-        check_petsc(SNESSetFromOptions(snes_), "SNESSetFromOptions");
+        // The s stages as one multi-form: every component of the state once per stage.
+        const auto& space = x.space();
+        std::vector<declib::SpacePtr> components;
+        std::vector<std::string> names;
+        for (std::size_t i = 0; i < s; ++i)
+            for (std::size_t c = 0; c < space.size(); ++c) {
+                components.push_back(space.component(c));
+                names.push_back(space.name(c) + "_" + std::to_string(i + 1));
+            }
+        const auto stacked = declib::MultiFormSpace::create(std::move(components), std::move(names));
+        // Phi(K): the stage tendencies at the stages K; the problem is K - Phi(K) = 0.
+        const auto phi = declib::NonlinearOperator::from_functions(
+            stacked, stacked,
+            [this](const declib::MultiForm& k, declib::MultiForm& y) {
+                try {
+                    unpack(k, K_);
+                    stage_tendencies();
+                    pack(F_, y);
+                } catch (const std::exception& e) {
+                    callback_error_ = e.what();
+                    throw;
+                }
+            },
+            {}, {}, declib::Structure::Nonlinear, "energy-conserving stage tendencies");
+        kstack_ = std::make_unique<declib::MultiForm>(stacked);
+        problem_ = declib::NonlinearProblem::create(phi, *kstack_);
+        problem_->set_coefficients(1, -1);
+        // No linearization: Jacobian-free Newton-Krylov with unpreconditioned GMRES.
+        problem_->set_jacobian(declib::JacobianMode::FiniteDifference);
+        solver_ = std::make_unique<declib::NonlinearSolver>(
+            space.comm(), declib::NonlinearSolverOptions{.prefix = "ec_",
+                                                         .rtol = opt_.rtol,
+                                                         .atol = opt_.atol,
+                                                         .stol = 0,
+                                                         .max_it = opt_.max_iterations,
+                                                         .throw_on_divergence = false,
+                                                         .essential_conditions = false});
+        solver_->set_problem(problem_);
     }
 }
 
-void EnergyConserving::pack(const std::vector<State>& stages, Vec v) const
+void EnergyConserving::pack(const std::vector<State>& stages, declib::MultiForm& k) const
 {
-    PetscScalar* out;
-    check_petsc(VecGetArray(v, &out), "VecGetArray");
-    PetscInt offset = 0;
-    for (const auto& k : stages) {
-        const PetscScalar* in;
-        PetscInt n;
-        check_petsc(VecGetLocalSize(k.global_vec(), &n), "VecGetLocalSize");
-        check_petsc(VecGetArrayRead(k.global_vec(), &in), "VecGetArrayRead");
-        std::memcpy(out + offset, in, sizeof(PetscScalar) * static_cast<std::size_t>(n));
-        check_petsc(VecRestoreArrayRead(k.global_vec(), &in), "VecRestoreArrayRead");
-        offset += n;
-    }
-    check_petsc(VecRestoreArray(v, &out), "VecRestoreArray");
+    const std::size_t m = stages.at(0).size();
+    for (std::size_t i = 0; i < stages.size(); ++i)
+        for (std::size_t c = 0; c < m; ++c)
+            check_petsc(VecCopy(stages[i][c].global_vec(), k[i * m + c].global_vec()), "VecCopy");
 }
 
-void EnergyConserving::unpack(Vec v, std::vector<State>& stages) const
+void EnergyConserving::unpack(const declib::MultiForm& k, std::vector<State>& stages) const
 {
-    const PetscScalar* in;
-    check_petsc(VecGetArrayRead(v, &in), "VecGetArrayRead");
-    PetscInt offset = 0;
-    for (auto& k : stages) {
-        PetscScalar* out;
-        PetscInt n;
-        check_petsc(VecGetLocalSize(k.global_vec(), &n), "VecGetLocalSize");
-        check_petsc(VecGetArray(k.global_vec(), &out), "VecGetArray");
-        std::memcpy(out, in + offset, sizeof(PetscScalar) * static_cast<std::size_t>(n));
-        check_petsc(VecRestoreArray(k.global_vec(), &out), "VecRestoreArray");
-        offset += n;
-    }
-    check_petsc(VecRestoreArrayRead(v, &in), "VecRestoreArrayRead");
+    const std::size_t m = stages.at(0).size();
+    for (std::size_t i = 0; i < stages.size(); ++i)
+        for (std::size_t c = 0; c < m; ++c)
+            check_petsc(VecCopy(k[i * m + c].global_vec(), stages[i][c].global_vec()), "VecCopy");
 }
 
 void EnergyConserving::stage_tendencies()
@@ -352,48 +341,28 @@ bool EnergyConserving::anderson_mix(int it, std::vector<std::size_t>& slots)
     return true;
 }
 
-PetscErrorCode EnergyConserving::residual(SNES, Vec k, Vec r, void* ctx)
-{
-    auto* self = static_cast<EnergyConserving*>(ctx);
-    try {
-        self->unpack(k, self->K_);
-        self->stage_tendencies();
-        for (std::size_t i = 0; i < self->K_.size(); ++i) {
-            self->F_[i].scale(-1);
-            self->F_[i].axpy(1, self->K_[i]);
-        }
-        self->pack(self->F_, r);
-    } catch (const std::exception& e) {
-        self->callback_error_ = e.what();
-        return PETSC_ERR_LIB;
-    }
-    return PETSC_SUCCESS;
-}
-
 void EnergyConserving::solve_newton()
 {
-    pack(K_, kvec_);
+    pack(K_, *kstack_);
     callback_error_.clear();
+    declib::NonlinearSolveResult r;
     PetscPushErrorHandler(PetscReturnErrorHandler, nullptr);
-    const PetscErrorCode ierr = SNESSolve(snes_, nullptr, kvec_);
+    try {
+        r = solver_->solve(*kstack_);
+    } catch (const std::exception& e) {
+        PetscPopErrorHandler();
+        throw Error("energy-conserving: " + (callback_error_.empty() ? std::string(e.what()) : callback_error_));
+    }
     PetscPopErrorHandler();
-    if (!callback_error_.empty()) throw Error("energy-conserving: " + callback_error_);
-    check_petsc(ierr, "SNESSolve");
-    SNESConvergedReason reason;
-    check_petsc(SNESGetConvergedReason(snes_, &reason), "SNESGetConvergedReason");
-    PetscInt its;
-    check_petsc(SNESGetIterationNumber(snes_, &its), "SNESGetIterationNumber");
-    PetscReal fnorm;
-    check_petsc(SNESGetFunctionNorm(snes_, &fnorm), "SNESGetFunctionNorm");
-    iterations_ = static_cast<int>(its);
-    residual_ = fnorm;
-    if (reason < 0) {
+    iterations_ = static_cast<int>(r.iterations);
+    residual_ = r.residual_norm;
+    if (!r.converged) {
         std::ostringstream msg;
-        msg << "energy-conserving: Newton did not converge (" << SNESConvergedReasons[reason] << ", residual " << fnorm
-            << "); reduce dt or adjust the ec_ solver options";
+        msg << "energy-conserving: Newton did not converge (" << SNESConvergedReasons[r.reason] << ", residual "
+            << r.residual_norm << "); reduce dt or adjust the ec_ solver options";
         throw Error(msg.str());
     }
-    unpack(kvec_, K_);
+    unpack(*kstack_, K_);
 }
 
 void EnergyConserving::step(const System& system, State& x, Real t, Real dt)

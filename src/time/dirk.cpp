@@ -5,7 +5,8 @@
 #include <map>
 #include <sstream>
 
-#include <petscvec.h>
+#include <petscksp.h>
+#include <petscsnes.h>
 
 #include "gemina/core/errors.hpp"
 
@@ -95,14 +96,7 @@ DiagonallyImplicitRK::DiagonallyImplicitRK(ImplicitTableau tableau, Options opti
 {
 }
 
-DiagonallyImplicitRK::~DiagonallyImplicitRK()
-{
-    if (snes_) SNESDestroy(&snes_);
-    if (mf_) MatDestroy(&mf_);
-    if (P_) MatDestroy(&P_);
-    if (sol_) VecDestroy(&sol_);
-    if (res_) VecDestroy(&res_);
-}
+DiagonallyImplicitRK::~DiagonallyImplicitRK() = default;
 
 void DiagonallyImplicitRK::check(const System& system, const std::string& path) const
 {
@@ -126,126 +120,145 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
     for (int i = 0; i < tableau_.stages; ++i) k_.push_back(x.space_ptr()->zeros());
     rhs_ = std::make_unique<State>(x.space_ptr()->zeros());
     y_ = std::make_unique<State>(x.space_ptr()->zeros());
-    f_ = std::make_unique<State>(x.space_ptr()->zeros());
+    nonlinear_ = nullptr;
+    newton_ = nullptr;
+    krylov_ = nullptr;
+    have_linear_ = false;
 
-    if (snes_) SNESDestroy(&snes_);
-    if (mf_) MatDestroy(&mf_);
-    if (P_) MatDestroy(&P_);
-    if (sol_) VecDestroy(&sol_);
-    if (res_) VecDestroy(&res_);
-    check_petsc(VecDuplicate(x.global_vec(), &sol_), "VecDuplicate");
-    check_petsc(VecDuplicate(x.global_vec(), &res_), "VecDuplicate");
-    // A first matrix with the pattern of I - h J; the Jacobian callback refills it.
-    assign(*y_, x);
-    assemble_preconditioner(nullptr, nullptr);
-    assembled_h_ = 0;
+    // Monolithic AIJ unless the options database names a type.
+    PetscBool named = PETSC_FALSE;
+    check_petsc(PetscOptionsHasName(nullptr, "time_", "-declib_mat_type", &named), "PetscOptionsHasName");
+    mat_type_ = named ? "" : MATAIJ;
+    const auto& W = x.space_ptr();
+    const MPI_Comm comm = x.space().comm();
 
-    MPI_Comm comm;
-    check_petsc(PetscObjectGetComm(reinterpret_cast<PetscObject>(x.global_vec()), &comm), "PetscObjectGetComm");
-    check_petsc(SNESCreate(comm, &snes_), "SNESCreate");
-    check_petsc(SNESSetOptionsPrefix(snes_, "time_"), "SNESSetOptionsPrefix");
-    check_petsc(SNESSetFunction(snes_, res_, &DiagonallyImplicitRK::residual, this), "SNESSetFunction");
-    const bool linear = lin.linear();
-    const bool matrix_free = !linear && lin.linearization_quality() == LinearizationQuality::Approximate;
-    if (matrix_free) {
-        check_petsc(MatCreateSNESMF(snes_, &mf_), "MatCreateSNESMF");
-        check_petsc(SNESSetJacobian(snes_, mf_, P_, &DiagonallyImplicitRK::jacobian, this), "SNESSetJacobian");
-    } else {
-        check_petsc(SNESSetJacobian(snes_, P_, P_, &DiagonallyImplicitRK::jacobian, this), "SNESSetJacobian");
+    if (lin.linear()) {
+        krylov_ = std::make_unique<declib::LinearSolver>(comm, declib::LinearSolverOptions{
+                                                                   .prefix = "time_",
+                                                                   .rtol = 1e-12,
+                                                                   .atol = 1e-14,
+                                                                   .max_it = 1000,
+                                                                   .throw_on_divergence = false,
+                                                                   .initial_guess_nonzero = true,
+                                                                   .essential_conditions = false,
+                                                                   .mat_type = mat_type_,
+                                                                   .ksp_type = KSPGMRES,
+                                                               });
+        return;
     }
-    check_petsc(SNESSetType(snes_, linear ? SNESKSPONLY : SNESNEWTONLS), "SNESSetType");
-    check_petsc(SNESSetTolerances(snes_, opt_.atol, opt_.rtol, 0.0, opt_.max_iterations, PETSC_UNLIMITED),
-                "SNESSetTolerances");
-    KSP ksp;
-    check_petsc(SNESGetKSP(snes_, &ksp), "SNESGetKSP");
-    check_petsc(KSPSetType(ksp, KSPGMRES), "KSPSetType");
-    check_petsc(KSPSetTolerances(ksp, 1e-12, 1e-14, PETSC_CURRENT, 1000), "KSPSetTolerances");
-    check_petsc(SNESSetFromOptions(snes_), "SNESSetFromOptions");
+
+    // F(t_i, .) by its action, with the model's linearization as its exact
+    // Jacobian (Exact, Piecewise) or as the approximate one that
+    // preconditions Jacobian-free Newton-Krylov (Approximate).
+    const declib::NonlinearOperator::MultiFormJacobian linearization = [this](const declib::MultiForm& y) {
+        assemblies_ += 1;
+        return lin_->linearization(ti_, y);
+    };
+    const bool exact = lin.linearization_quality() != LinearizationQuality::Approximate;
+    const auto F = declib::NonlinearOperator::from_functions(
+        W, W,
+        [this](const declib::MultiForm& y, declib::MultiForm& f) {
+            try {
+                system_->rhs(ti_, y, f);
+            } catch (const std::exception& e) {
+                callback_error_ = e.what();
+                throw;
+            }
+        },
+        exact ? linearization : declib::NonlinearOperator::MultiFormJacobian{},
+        exact ? declib::NonlinearOperator::MultiFormJacobian{} : linearization, declib::Structure::Nonlinear,
+        "model tendency");
+    nonlinear_ = declib::NonlinearProblem::create(F, *rhs_);
+    nonlinear_->set_coefficients(1, -1);
+    newton_ = std::make_unique<declib::NonlinearSolver>(comm, declib::NonlinearSolverOptions{
+                                                                  .prefix = "time_",
+                                                                  .rtol = opt_.rtol,
+                                                                  .atol = opt_.atol,
+                                                                  .stol = 0,
+                                                                  .max_it = opt_.max_iterations,
+                                                                  .linear_rtol = 1e-12,
+                                                                  .throw_on_divergence = false,
+                                                                  .essential_conditions = false,
+                                                                  .mat_type = mat_type_,
+                                                              });
+    newton_->set_problem(nonlinear_);
+    // The Krylov solves stop at an absolute residual of 1e-14 too (the stage
+    // residuals are small near convergence); -time_ksp_* options still win.
+    check_petsc(KSPSetTolerances(newton_->ksp(), 1e-12, 1e-14, PETSC_CURRENT, 1000), "KSPSetTolerances");
+    check_petsc(KSPSetFromOptions(newton_->ksp()), "KSPSetFromOptions");
 }
 
-void DiagonallyImplicitRK::assemble_preconditioner(Vec y, Mat P)
+void DiagonallyImplicitRK::diverged(Real ti, const char* what, int reason, int ksp_reason, Real residual) const
 {
-    if (y) check_petsc(VecCopy(y, y_->global_vec()), "VecCopy");
-    // The linearization holds y_ by reference; it is assembled before y_ changes.
-    const auto J = lin_->linearization(ti_, *y_);
-    const auto M = declib::identity(y_->space_ptr()) - (P ? h_ : 1.0) * J;
-    Mat m = M->assemble(MATAIJ);
-    if (P) check_petsc(MatHeaderReplace(P, &m), "MatHeaderReplace");
-    else P_ = m;
+    std::ostringstream msg;
+    msg << tableau_.name << ": the stage solve at t = " << ti << " did not converge (" << what;
+    if (reason) msg << " " << (std::string(what) == "SNES" ? SNESConvergedReasons[reason] : KSPConvergedReasons[reason]);
+    if (ksp_reason) msg << ", KSP " << KSPConvergedReasons[ksp_reason];
+    msg << ", residual " << residual << "); reduce dt or adjust the time_ solver options";
+    throw Error(msg.str());
 }
 
-PetscErrorCode DiagonallyImplicitRK::residual(SNES, Vec y, Vec r, void* ctx)
+void DiagonallyImplicitRK::solve_linear_stage(Real ti, Real h)
 {
-    auto* self = static_cast<DiagonallyImplicitRK*>(ctx);
+    // (I - h J) Y = R_i: the stage map Y - h F(t_i, Y) is linear, with
+    // Jacobian I - h J; the problem stays while h (and t_i, unless the
+    // system is autonomous) does.
+    if (!have_linear_ || h != linear_h_ || (!lin_->autonomous() && ti != linear_t_)) {
+        const auto& W = y_->space_ptr();
+        const auto stage = declib::NonlinearOperator::from_functions(
+            W, W,
+            [this, h](const declib::MultiForm& y, declib::MultiForm& r) {
+                system_->rhs(ti_, y, r);
+                r.scale(-h);
+                r.axpy(1, y);
+            },
+            [this, W, h](const declib::MultiForm& y) {
+                return declib::identity(W) - h * lin_->linearization(ti_, y);
+            },
+            {}, declib::Structure::Linear, "stage map");
+        krylov_->set_problem(declib::LinearProblem::create(stage, *rhs_));
+        have_linear_ = true;
+        linear_h_ = h;
+        linear_t_ = ti;
+        assemblies_ += 1;
+    }
+    check_petsc(VecCopy(rhs_->global_vec(), y_->global_vec()), "VecCopy");
+    const declib::SolveResult r = krylov_->solve(*rhs_, *y_);
+    nonlinear_iterations_ += 1;
+    linear_iterations_ += r.iterations;
+    if (!r.converged) diverged(ti, "KSP", r.reason, 0, r.residual_norm);
+}
+
+void DiagonallyImplicitRK::solve_nonlinear_stage(Real ti, Real h)
+{
+    nonlinear_->set_coefficients(1, -h);
+    check_petsc(VecCopy(rhs_->global_vec(), nonlinear_->rhs().global_vec()), "VecCopy");
+    check_petsc(VecCopy(rhs_->global_vec(), y_->global_vec()), "VecCopy");
+    callback_error_.clear();
+    declib::NonlinearSolveResult r;
+    PetscPushErrorHandler(PetscReturnErrorHandler, nullptr);
     try {
-        // r = y - h F(t_i, y) - R_i
-        PetscCall(VecCopy(y, self->y_->global_vec()));
-        self->system_->rhs(self->ti_, *self->y_, *self->f_);
-        PetscCall(VecWAXPY(r, -self->h_, self->f_->global_vec(), y));
-        PetscCall(VecAXPY(r, -1.0, self->rhs_->global_vec()));
+        r = newton_->solve(*y_);
     } catch (const std::exception& e) {
-        self->callback_error_ = e.what();
-        return PETSC_ERR_LIB;
+        PetscPopErrorHandler();
+        throw Error(tableau_.name + ": " + (callback_error_.empty() ? std::string(e.what()) : callback_error_));
     }
-    return PETSC_SUCCESS;
-}
-
-PetscErrorCode DiagonallyImplicitRK::jacobian(SNES, Vec y, Mat A, Mat P, void* ctx)
-{
-    auto* self = static_cast<DiagonallyImplicitRK*>(ctx);
-    try {
-        if (A != P) { // the matrix-free operator takes the new base point
-            PetscCall(MatAssemblyBegin(A, MAT_FINAL_ASSEMBLY));
-            PetscCall(MatAssemblyEnd(A, MAT_FINAL_ASSEMBLY));
-        }
-        self->assemble_preconditioner(y, P);
-        self->assemblies_ += 1;
-    } catch (const std::exception& e) {
-        self->callback_error_ = e.what();
-        return PETSC_ERR_LIB;
+    PetscPopErrorHandler();
+    nonlinear_iterations_ += r.iterations;
+    linear_iterations_ += r.linear_iterations;
+    if (!r.converged) {
+        KSPConvergedReason kreason;
+        check_petsc(KSPGetConvergedReason(newton_->ksp(), &kreason), "KSPGetConvergedReason");
+        diverged(ti, "SNES", r.reason, static_cast<int>(kreason), r.residual_norm);
     }
-    return PETSC_SUCCESS;
 }
 
 void DiagonallyImplicitRK::solve_stage(Real ti, Real h)
 {
     ti_ = ti;
     h_ = h;
-    if (lin_->linear() && lin_->autonomous()) {
-        // I - h J is constant while h is: assemble it (and set up the preconditioner) once.
-        if (h != assembled_h_) {
-            check_petsc(SNESSetLagJacobian(snes_, -2), "SNESSetLagJacobian");
-            assembled_h_ = h;
-        }
-    }
-    check_petsc(VecCopy(rhs_->global_vec(), sol_), "VecCopy");
-    callback_error_.clear();
-    PetscPushErrorHandler(PetscReturnErrorHandler, nullptr);
-    const PetscErrorCode ierr = SNESSolve(snes_, nullptr, sol_);
-    PetscPopErrorHandler();
-    if (!callback_error_.empty()) throw Error(tableau_.name + ": " + callback_error_);
-    check_petsc(ierr, "SNESSolve");
-    SNESConvergedReason reason;
-    check_petsc(SNESGetConvergedReason(snes_, &reason), "SNESGetConvergedReason");
-    PetscInt its, lits;
-    check_petsc(SNESGetIterationNumber(snes_, &its), "SNESGetIterationNumber");
-    check_petsc(SNESGetLinearSolveIterations(snes_, &lits), "SNESGetLinearSolveIterations");
-    nonlinear_iterations_ += its;
-    linear_iterations_ += lits;
-    if (reason < 0) {
-        KSP ksp;
-        KSPConvergedReason kreason;
-        check_petsc(SNESGetKSP(snes_, &ksp), "SNESGetKSP");
-        check_petsc(KSPGetConvergedReason(ksp, &kreason), "KSPGetConvergedReason");
-        PetscReal fnorm;
-        check_petsc(SNESGetFunctionNorm(snes_, &fnorm), "SNESGetFunctionNorm");
-        std::ostringstream msg;
-        msg << tableau_.name << ": the stage solve at t = " << ti << " did not converge (SNES "
-            << SNESConvergedReasons[reason] << ", KSP " << KSPConvergedReasons[kreason] << ", residual " << fnorm
-            << "); reduce dt or adjust the time_ solver options";
-        throw Error(msg.str());
-    }
-    check_petsc(VecCopy(sol_, y_->global_vec()), "VecCopy");
+    if (krylov_) solve_linear_stage(ti, h);
+    else solve_nonlinear_stage(ti, h);
 }
 
 void DiagonallyImplicitRK::step(const System& system, State& x, Real t, Real dt)

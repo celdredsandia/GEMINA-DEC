@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include <petscsnes.h>
+#include <declib/solvers/nonlinear_solver.hpp>
 
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/time/collocation.hpp"
@@ -38,8 +38,8 @@ namespace gemina {
  * - `stages` (1): s,
  * - `nodes` (`gauss`): `gauss` or `lobatto` (s = 2..5),
  * - `quadrature_points` (`auto`): an integer or `auto`,
- * - `solver` (`newton`): `newton` (matrix-free Newton-Krylov through SNES,
- *   options prefix `ec_`), `picard` (fixed point) or `sweeps` (below),
+ * - `solver` (`newton`): `newton` (Jacobian-free Newton-Krylov on the stacked stages through
+ *   DecLib++'s NonlinearProblem, options prefix `ec_`), `picard` (fixed point) or `sweeps` (below),
  * - `sweeps` (`converged`): with `solver: sweeps`, `converged` or the
  *   number of sweeps of every step,
  * - `anderson` (0): with `solver: sweeps`, the depth of the Anderson
@@ -124,9 +124,8 @@ private:
     void solve_newton();
     void solve_sweeps();
     bool anderson_mix(int it, std::vector<std::size_t>& slots);
-    void pack(const std::vector<State>& stages, Vec v) const;
-    void unpack(Vec v, std::vector<State>& stages) const;
-    static PetscErrorCode residual(SNES snes, Vec k, Vec r, void* ctx);
+    void pack(const std::vector<State>& stages, declib::MultiForm& k) const;
+    void unpack(const declib::MultiForm& k, std::vector<State>& stages) const;
 
     Options opt_;
     LagrangeBasis basis_;
@@ -145,9 +144,10 @@ private:
     std::unique_ptr<State> u_;
     std::unique_ptr<Gradient> grad_;
     std::unique_ptr<State> grad_force_; // forcing tendency scratch
-    SNES snes_ = nullptr;
-    Vec kvec_ = nullptr, rvec_ = nullptr;
-    Mat jmf_ = nullptr;
+    // solver: newton: the stage equations K - Phi(K) = 0 on the stacked stages.
+    declib::NonlinearProblemPtr problem_;
+    std::unique_ptr<declib::NonlinearSolver> solver_;
+    std::unique_ptr<declib::MultiForm> kstack_;
     int iterations_ = 0;
     Real residual_ = 0;
     Real unconverged_ = 0; // steps of solver: sweeps that ended at max_iterations
