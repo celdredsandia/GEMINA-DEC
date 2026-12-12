@@ -21,10 +21,16 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
 | `model.poisson_brackets[0].momentum_advection` | swept: `adjoint-fiber`, `velocity-gradient` |
+| `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | swept: `upwind`, `centered`, `weno3`, `weno5` |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.bound` | `none` (default) |
+| `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
+| `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
+| `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
 | `model.hamiltonian.type` | `thermal-shallow-water` |
 | `initial-conditions.name` | `double-vortex` |
@@ -33,6 +39,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.dt` | `1800` |
 | `timestepping.final_time` | `–` |
 | `timestepping.num_steps` | `8` |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.energy-conserving.stages` | `1` (only where it applies) |
 | `timestepping.energy-conserving.quadrature_points` | `6` (only where it applies) |
 | `timestepping.energy-conserving.rtol` | `1e-13` (only where it applies) |
@@ -40,6 +47,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.energy-conserving.nodes` | `gauss` (default, only where it applies) |
 | `timestepping.energy-conserving.solver` | `newton` (default, only where it applies) |
 | `timestepping.energy-conserving.max_iterations` | `50` (default, only where it applies) |
+| `timestepping.energy-conserving.forcings` | `none` (default, only where it applies) |
 
 ## Solutions
 

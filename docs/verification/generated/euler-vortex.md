@@ -16,10 +16,16 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `true` |
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
+| `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | swept: `centered`, `weno5` |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
+| `model.poisson_brackets[0].transport.bound` | `none` (default) |
+| `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
+| `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
+| `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
 | `model.hamiltonian.type` | `compressible-euler` |
@@ -31,6 +37,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.4` |
 | `timestepping.final_time` | `1` |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 

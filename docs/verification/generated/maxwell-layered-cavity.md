@@ -30,6 +30,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `leapfrog-me4` |
 | `timestepping.cfl` | `0.5` |
 | `timestepping.final_time` | `1` |
+| `timestepping.adaptive` | `false` (default) |
 | `mesh.boundaries.default` | `slip-wall` (default) |
 
 ## Solutions

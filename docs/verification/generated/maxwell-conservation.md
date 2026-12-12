@@ -49,6 +49,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.num_steps` | `200` |
 | `timestepping.stormer-verlet` | `–` (only where it applies) |
 | `timestepping.yee` | `–` (only where it applies) |
+| `timestepping.adaptive` | `false` (default) |
 | `mesh.boundaries.default` | `slip-wall` (default) |
 | `timestepping.stormer-verlet.order` | swept: `2`, `4` |
 | `timestepping.stormer-verlet.half_steps` | swept: `""`, `D` |
@@ -63,6 +64,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.energy-conserving.solver` | `newton` (default, only where it applies) |
 | `timestepping.energy-conserving.atol` | `1e-14` (default, only where it applies) |
 | `timestepping.energy-conserving.max_iterations` | `50` (default, only where it applies) |
+| `timestepping.energy-conserving.forcings` | `none` (default, only where it applies) |
 
 ## Solutions
 
@@ -78,23 +80,23 @@ Final D, B (t = 4.12742) on the mid-plane of the last axis: for each form the co
 
 | Run | `drift:energy` | `drift:shadow_energy` | `max_divB` | `charge_drift` |
 |---|---|---|---|---|
-| stormer-verlet | 1.003e-03 | 1.266e-14 ✓ | 1.475e-17 ✓ | 1.561e-17 ✓ |
-| stormer-verlet-half-D | 1.004e-03 | 1.946e-14 ✓ | 7.806e-18 ✓ | 4.163e-17 ✓ |
-| yee | 3.050e-02 | 1.932e-14 ✓ | 7.481e-18 ✓ | 1.908e-17 ✓ |
-| yee-half-D | 3.132e-02 | 1.622e-14 ✓ | 9.378e-18 ✓ | 1.735e-17 ✓ |
-| yoshida4 | 1.412e-06 | 8.762e-15 ✓ | 1.762e-17 ✓ | 2.776e-17 ✓ |
-| suzuki4 | 1.324e-07 | 1.185e-14 ✓ | 2.200e-17 ✓ | 4.510e-17 ✓ |
-| blanes-moan-prk4 | 5.168e-09 | 1.298e-14 ✓ | 2.374e-17 ✓ | 5.898e-17 ✓ |
-| yoshida6 | 4.702e-10 | 1.249e-14 ✓ | 2.526e-17 ✓ | 6.418e-17 ✓ |
-| kahan-li6 | 5.596e-11 | 1.509e-14 ✓ | 2.797e-17 ✓ | 6.765e-17 ✓ |
-| blanes-moan-prk6 | 9.081e-13 | 1.314e-14 ✓ | 2.927e-17 ✓ | 6.072e-17 ✓ |
-| kahan-li8 | 2.659e-14 | 1.071e-14 ✓ | 3.339e-17 ✓ | 9.368e-17 ✓ |
-| leapfrog-me4 | 4.811e-07 | 1.623e-14 ✓ | 9.148e-18 ✓ | 2.082e-17 ✓ |
-| stormer-verlet-4 | 9.634e-08 | 1.591e-14 ✓ | 1.681e-17 ✓ | 1.735e-17 ✓ |
-| yee-4 | 3.050e-02 | 1.623e-14 ✓ | 7.806e-18 ✓ | 1.908e-17 ✓ |
-| energy-conserving-s1 | 1.686e-14 ✓ | – | 7.969e-18 ✓ | 1.561e-17 ✓ |
-| energy-conserving-s2 | 1.832e-14 ✓ | – | 1.106e-17 ✓ | 2.255e-17 ✓ |
-| rk4 | 4.077e-07 | – | 2.060e-17 ✓ | 3.643e-17 ✓ |
+| stormer-verlet | 1.004e-03 | 1.022e-14 ✓ | 1.605e-17 ✓ | 1.908e-17 ✓ |
+| stormer-verlet-half-D | 1.005e-03 | 1.474e-14 ✓ | 7.752e-18 ✓ | 3.123e-17 ✓ |
+| yee | 3.054e-02 | 1.444e-14 ✓ | 7.102e-18 ✓ | 2.082e-17 ✓ |
+| yee-half-D | 3.134e-02 | 1.248e-14 ✓ | 7.915e-18 ✓ | 1.388e-17 ✓ |
+| yoshida4 | 1.418e-06 | 1.021e-14 ✓ | 2.046e-17 ✓ | 3.469e-17 ✓ |
+| suzuki4 | 1.329e-07 | 2.270e-14 ✓ | 2.233e-17 ✓ | 3.990e-17 ✓ |
+| blanes-moan-prk4 | 5.189e-09 | 1.070e-14 ✓ | 2.534e-17 ✓ | 3.469e-17 ✓ |
+| yoshida6 | 4.769e-10 | 1.313e-14 ✓ | 2.320e-17 ✓ | 4.510e-17 ✓ |
+| kahan-li6 | 5.675e-11 | 1.330e-14 ✓ | 2.454e-17 ✓ | 5.725e-17 ✓ |
+| blanes-moan-prk6 | 9.145e-13 | 1.411e-14 ✓ | 2.906e-17 ✓ | 5.551e-17 ✓ |
+| kahan-li8 | 3.824e-14 | 2.043e-14 ✓ | 3.101e-17 ✓ | 6.765e-17 ✓ |
+| leapfrog-me4 | 4.831e-07 | 1.606e-14 ✓ | 1.035e-17 ✓ | 2.168e-17 ✓ |
+| stormer-verlet-4 | 9.673e-08 | 1.622e-14 ✓ | 2.122e-17 ✓ | 2.429e-17 ✓ |
+| yee-4 | 3.053e-02 | 1.606e-14 ✓ | 1.041e-17 ✓ | 2.168e-17 ✓ |
+| energy-conserving-s1 | 1.701e-14 ✓ | – | 7.996e-18 ✓ | 1.908e-17 ✓ |
+| energy-conserving-s2 | 1.442e-14 ✓ | – | 1.214e-17 ✓ | 2.949e-17 ✓ |
+| rk4 | 4.128e-07 | – | 1.615e-17 ✓ | 2.949e-17 ✓ |
 
 Limits: `max_divB` ≤ 1e-13; `charge_drift` ≤ 1e-13; `drift:energy` ≤ 1e-11 (energy-conserving-s1), 1e-11 (energy-conserving-s2); `drift:shadow_energy` ≤ 1e-12 (stormer-verlet), 1e-12 (stormer-verlet-half-D), 1e-12 (yee), 1e-12 (yee-half-D), 1e-12 (stormer-verlet-4), 1e-12 (yee-4), 1e-12 (yoshida4), 1e-12 (suzuki4), 1e-12 (blanes-moan-prk4), 1e-12 (yoshida6), 1e-12 (kahan-li6), 1e-12 (blanes-moan-prk6), 1e-12 (kahan-li8), 1e-12 (leapfrog-me4).
 

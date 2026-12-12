@@ -25,19 +25,27 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.boundaries.x-low` | `inflow` (only where it applies) |
 | `mesh.boundaries.x-high` | `slip-wall` (only where it applies) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
+| `model.poisson_brackets[0].face_means` | `gibbs-duhem` |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `centered` |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
+| `model.poisson_brackets[0].transport.bound` | `none` (default) |
+| `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
+| `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
+| `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
 | `model.metric_brackets[0].type` | `viscous-regularization` |
-| `model.metric_brackets[0].stress` | `velocity-jump` (default) |
-| `model.metric_brackets[0].mass` | `1` (default) |
-| `model.metric_brackets[0].momentum` | `1` (default) |
-| `model.metric_brackets[0].entropy` | `1` (default) |
+| `model.metric_brackets[0].stress` | `symmetric` (default) |
+| `model.metric_brackets[0].target` | `diffusion` (default) |
+| `model.metric_brackets[0].convex_limiter` | `false` (default) |
+| `model.metric_brackets[0].low_order_substeps` | `1` (default) |
 | `model.metric_brackets[0].coefficient.type` | `entropy-viscosity` |
 | `model.metric_brackets[0].coefficient.c_max` | `0.5` (default) |
 | `model.metric_brackets[0].coefficient.c_E` | `8` (default) |
 | `model.metric_brackets[0].coefficient.residual` | `energy` (default) |
+| `model.metric_brackets[0].coefficient.face` | `mean` (default) |
+| `model.metric_brackets[0].coefficient.limiter` | `none` (default) |
 | `model.hamiltonian.type` | `compressible-euler` |
 | `model.hamiltonian.gamma` | `1.4` |
 | `model.hamiltonian.gas_constant` | `1` (default) |
@@ -47,6 +55,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.final_time` | swept: `0.6`, `0.2`, `0.5` |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 
@@ -56,7 +65,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 ![boundary budgets](euler-boundaries-solution-2.png)
 
-**sod-transmissive**: final rho, u, T, p, e, s (t = 0.2); black: exact solution.
+**sod-transmissive**: final rho, u, T, p, e, s (t = 0.2); black: exact or reference solution.
 
 ![boundary budgets](euler-boundaries-solution-3.png)
 
@@ -70,9 +79,9 @@ Final rho, u, v, T, p, e, s (t = 0.5).
 
 | Run | `drift:mass_rho` | `decrease:entropy` | `boundary_mass_rate_rho` |
 |---|---|---|---|
-| sod-walls | 2.605e-14 ✓ | 0 ✓ | – |
-| sod-transmissive | 8.882e-15 ✓ | 0 ✓ | 2.173e-14 |
-| wall-reflection-inflow | 5.000e-01 | 3.742e-04 | 9.930e-01 |
+| sod-walls | 4.796e-14 ✓ | 0 ✓ | – |
+| sod-transmissive | 1.362e-14 ✓ | 0 ✓ | 9.913e-14 |
+| wall-reflection-inflow | 5.000e-01 | 3.741e-04 | 9.939e-01 |
 | quadrant-walls | 9.851e-15 ✓ | 0 ✓ | – |
 
 Limits: `drift:mass_rho` ≤ 1e-13 (sod-walls), 1e-13 (quadrant-walls), 1e-13 (sod-transmissive); `decrease:entropy` ≤ 1e-13 (sod-walls), 1e-13 (quadrant-walls), 1e-13 (sod-transmissive).

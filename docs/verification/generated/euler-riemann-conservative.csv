@@ -89,12 +89,12 @@ group,mesh.cells.0,status,riemann:rho,riemann:u,riemann:p
 "shock-contact-shock, coefficient=type-entropy-viscosity",100.0,completed,0.023664158619419038,0.017183985901710132,0.03096770045381738
 "shock-contact-shock, coefficient=type-entropy-viscosity",200.0,completed,0.012408889362099688,0.00862793433344854,0.016139595132378753
 "shock-contact-shock, coefficient=type-entropy-viscosity",400.0,completed,0.0062984958508029215,0.004490668316710422,0.00826437766003555
-"shu-osher, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,1.3580852923748634,0.6794558559583829,3.248595796183212
-"shu-osher, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,1.2984897019568384,0.4883126927903966,2.7372387703887715
-"shu-osher, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.972965218581454,0.27367982036356303,1.643772022602386
-"shu-osher, coefficient=type-entropy-viscosity",100.0,completed,1.0215890977504194,0.48903314750014837,2.656331577224039
-"shu-osher, coefficient=type-entropy-viscosity",200.0,completed,0.8970954368755882,0.2899282936681133,1.640100297846177
-"shu-osher, coefficient=type-entropy-viscosity",400.0,completed,0.6715691256957267,0.15855442489268476,0.9661308511539596
+"shu-osher, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,1.358085292373653,0.6794558559584604,3.248595796185216
+"shu-osher, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,1.2984897019173716,0.4883126927893792,2.7372387703926213
+"shu-osher, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.9731047988596327,0.27366845263170997,1.6436776426874833
+"shu-osher, coefficient=type-entropy-viscosity",100.0,completed,1.0215890977707427,0.4890331474670044,2.656331577294792
+"shu-osher, coefficient=type-entropy-viscosity",200.0,completed,0.8970954324478104,0.28992829141273796,1.64010028134075
+"shu-osher, coefficient=type-entropy-viscosity",400.0,completed,0.6715691235626585,0.15855442388209004,0.9661308438997221
 "slow-shock, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.028628359748072114,0.03145693127659737,0.08418949870415046
 "slow-shock, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.013124182335530138,0.014790205674974272,0.03853108329532687
 "slow-shock, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.005873304428549705,0.007552620925307953,0.01593740231608752
@@ -155,12 +155,12 @@ group,mesh.cells.0,status,riemann:rho,riemann:u,riemann:p
 "stationary-shock-m5, coefficient=type-entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -1208925819614629174706176.000000, T = 0.000000",nan,nan,nan
 "stationary-shock-m5, coefficient=type-entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -75557863725914323419136.000000, T = 0.000000",nan,nan,nan
 "stationary-shock-m5, coefficient=type-entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 18889465931478580854784.000000, T = 0.000000",nan,nan,nan
-"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.09392163807994695,0.07987443665849434,0.12564230888521843
-"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.18510502281440824,0.06598212963050357,0.115474855696511
-"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.22102480903121502,0.05205982402350384,0.09607021677671161
-"titarev-toro, coefficient=type-entropy-viscosity",100.0,completed,0.1294149602337187,0.12017399601827701,0.2038336202014003
-"titarev-toro, coefficient=type-entropy-viscosity",200.0,completed,0.23133409840510957,0.22993602740880068,0.35637665452302647
-"titarev-toro, coefficient=type-entropy-viscosity",400.0,completed,0.21976181669107914,0.05940515568840885,0.10506813025655853
+"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.09392164349721766,0.07987444061549981,0.1256423165714369
+"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.18510594689678805,0.06598193676348463,0.11547469821427056
+"titarev-toro, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.22102335459441663,0.05205982067366386,0.09607017077710371
+"titarev-toro, coefficient=type-entropy-viscosity",100.0,completed,0.1294149601615123,0.12017399595470345,0.20383361988364102
+"titarev-toro, coefficient=type-entropy-viscosity",200.0,completed,0.2313340983907271,0.2299360274074103,0.3563766545054001
+"titarev-toro, coefficient=type-entropy-viscosity",400.0,completed,0.21976182505747804,0.05940515452317476,0.10506813772028753
 "toro-1, coefficient=type-wavespeed-limiter-second-difference",100.0,completed,0.01727535625268921,0.022564476668184442,0.012006824090270573
 "toro-1, coefficient=type-wavespeed-limiter-second-difference",200.0,completed,0.010881308774079779,0.011742809733245168,0.0065505529365542416
 "toro-1, coefficient=type-wavespeed-limiter-second-difference",400.0,completed,0.007289157304352313,0.006743701148210824,0.0037388382066254468

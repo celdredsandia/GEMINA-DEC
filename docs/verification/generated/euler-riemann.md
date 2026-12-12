@@ -29,17 +29,25 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `mesh.boundaries.default` | `transmissive` |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
+| `model.poisson_brackets[0].face_means` | `gibbs-duhem` |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `centered` |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
+| `model.poisson_brackets[0].transport.bound` | `none` (default) |
+| `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
+| `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
+| `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
 | `model.metric_brackets[0].type` | `viscous-regularization` |
-| `model.metric_brackets[0].stress` | `velocity-jump` (default) |
-| `model.metric_brackets[0].mass` | `1` (default) |
-| `model.metric_brackets[0].momentum` | `1` (default) |
-| `model.metric_brackets[0].entropy` | `1` (default) |
+| `model.metric_brackets[0].stress` | `symmetric` (default) |
+| `model.metric_brackets[0].target` | `diffusion` (default) |
+| `model.metric_brackets[0].convex_limiter` | `false` (default) |
+| `model.metric_brackets[0].low_order_substeps` | `1` (default) |
 | `model.metric_brackets[0].coefficient.type` | swept: `wavespeed`, `entropy-viscosity` |
 | `model.metric_brackets[0].coefficient.c_max` | `0.5` (default) |
+| `model.metric_brackets[0].coefficient.face` | `mean` (default) |
+| `model.metric_brackets[0].coefficient.limiter` | `none` (default) |
 | `model.metric_brackets[0].coefficient.c_E` | `8` (default, only where it applies) |
 | `model.metric_brackets[0].coefficient.residual` | `energy` (default, only where it applies) |
 | `model.hamiltonian.type` | `compressible-euler` |
@@ -51,36 +59,37 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.final_time` | swept: `0.14`, `6`, `0.2`, `2`, `0.012`, `0.25`, `0.15`, `0.035` |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 
 ![1D Riemann problems](euler-riemann-solution-1.png)
 
-**lax**: final rho, u, T, p, e, s (t = 0.14), every resolution; black: exact solution.
+**lax**: final rho, u, T, p, e, s (t = 0.14), every resolution; black: exact or reference solution.
 
 ![1D Riemann problems](euler-riemann-solution-2.png)
 
-**modified-sod**: final rho, u, T, p, e, s (t = 0.2), every resolution; black: exact solution.
+**modified-sod**: final rho, u, T, p, e, s (t = 0.2), every resolution; black: exact or reference solution.
 
 ![1D Riemann problems](euler-riemann-solution-3.png)
 
-**slow-shock**: final rho, u, T, p, e, s (t = 2), every resolution; black: exact solution. Failed runs (not shown): slow-shock, type=entropy-viscosity, cells = 100; slow-shock, type=entropy-viscosity, cells = 400.
+**slow-shock**: final rho, u, T, p, e, s (t = 2), every resolution; black: exact or reference solution.
 
 ![1D Riemann problems](euler-riemann-solution-4.png)
 
-**sod**: final rho, u, T, p, e, s (t = 0.2), every resolution; black: exact solution.
+**sod**: final rho, u, T, p, e, s (t = 0.2), every resolution; black: exact or reference solution.
 
 ![1D Riemann problems](euler-riemann-solution-5.png)
 
-**toro-1**: final rho, u, T, p, e, s (t = 0.25), every resolution; black: exact solution.
+**toro-1**: final rho, u, T, p, e, s (t = 0.25), every resolution; black: exact or reference solution.
 
 ![1D Riemann problems](euler-riemann-solution-6.png)
 
-**toro-2**: final rho, u, T, p, e, s (t = 0.15), every resolution; black: exact solution.
+**toro-2**: final rho, u, T, p, e, s (t = 0.15), every resolution; black: exact or reference solution.
 
 ![1D Riemann problems](euler-riemann-solution-7.png)
 
-**toro-5**: final rho, u, T, p, e, s (t = 0.035), every resolution; black: exact solution.
+**toro-5**: final rho, u, T, p, e, s (t = 0.035), every resolution; black: exact or reference solution.
 
 No solution figure for leblanc, stationary-contact, toro-3, toro-4: every run failed.
 
@@ -93,21 +102,21 @@ No solution figure for leblanc, stationary-contact, toro-3, toro-4: every run fa
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 1.386e-01 | – | 2.312e-01 | – | 1.724e-01 | – |
-| 50 | 9.979e-02 | 0.36 | 1.278e-01 | 0.65 | 9.814e-02 | 0.61 |
-| 100 | 7.632e-02 | 0.39 | 8.210e-02 | 0.64 | 7.163e-02 | 0.45 |
-| 200 | 5.585e-02 | 0.45 | 5.922e-02 | 0.47 | 5.575e-02 | 0.36 |
-| 400 | 4.214e-02 | 0.41 | 4.961e-02 | 0.26 | 5.298e-02 | 0.07 |
+| 20 | 1.348e-01 | – | 1.822e-01 | – | 2.200e-01 | – |
+| 50 | 9.051e-02 | 0.44 | 1.104e-01 | 0.55 | 1.277e-01 | 0.59 |
+| 100 | 6.558e-02 | 0.46 | 6.999e-02 | 0.66 | 8.174e-02 | 0.64 |
+| 200 | 4.731e-02 | 0.47 | 4.386e-02 | 0.67 | 5.176e-02 | 0.66 |
+| 400 | 3.199e-02 | 0.56 | 2.573e-02 | 0.77 | 3.143e-02 | 0.72 |
 
 **lax, type=entropy-viscosity**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 8.178e-02 | – | 1.629e-01 | – | 2.194e-01 | – |
-| 50 | 5.620e-02 | 0.41 | 1.218e-01 | 0.32 | 1.638e-01 | 0.32 |
-| 100 | 4.387e-02 | 0.36 | 9.564e-02 | 0.35 | 1.314e-01 | 0.32 |
-| 200 | 3.518e-02 | 0.32 | 7.839e-02 | 0.29 | 1.074e-01 | 0.29 |
-| 400 | 2.862e-02 | 0.30 | 6.733e-02 | 0.22 | 8.966e-02 | 0.26 |
+| 20 | 7.337e-02 | – | 1.175e-01 | – | 1.469e-01 | – |
+| 50 | 4.363e-02 | 0.57 | 6.307e-02 | 0.68 | 8.905e-02 | 0.55 |
+| 100 | 3.043e-02 | 0.52 | 4.532e-02 | 0.48 | 6.927e-02 | 0.36 |
+| 200 | 2.273e-02 | 0.42 | 3.313e-02 | 0.45 | 5.137e-02 | 0.43 |
+| 400 | 1.593e-02 | 0.51 | 2.599e-02 | 0.35 | 4.019e-02 | 0.35 |
 
 **leblanc, type=wavespeed**
 
@@ -133,73 +142,73 @@ No solution figure for leblanc, stationary-contact, toro-3, toro-4: every run fa
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 3.798e-02 | – | 1.241e-01 | – | 5.885e-02 | – |
-| 50 | 3.532e-02 | 0.08 | 6.719e-02 | 0.67 | 3.990e-02 | 0.42 |
-| 100 | 2.965e-02 | 0.25 | 4.885e-02 | 0.46 | 2.962e-02 | 0.43 |
-| 200 | 2.200e-02 | 0.43 | 3.463e-02 | 0.50 | 2.202e-02 | 0.43 |
-| 400 | 1.692e-02 | 0.38 | 3.065e-02 | 0.18 | 1.760e-02 | 0.32 |
+| 20 | 4.645e-02 | – | 1.535e-01 | – | 6.423e-02 | – |
+| 50 | 3.832e-02 | 0.21 | 8.431e-02 | 0.65 | 4.143e-02 | 0.48 |
+| 100 | 3.114e-02 | 0.30 | 5.318e-02 | 0.66 | 2.801e-02 | 0.57 |
+| 200 | 2.197e-02 | 0.50 | 3.070e-02 | 0.79 | 1.741e-02 | 0.69 |
+| 400 | 1.511e-02 | 0.54 | 1.764e-02 | 0.80 | 1.069e-02 | 0.70 |
 
 **modified-sod, type=entropy-viscosity**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 4.085e-02 | – | 6.982e-02 | – | 5.024e-02 | – |
-| 50 | 2.530e-02 | 0.52 | 5.530e-02 | 0.25 | 3.733e-02 | 0.32 |
-| 100 | 2.415e-02 | 0.07 | 4.423e-02 | 0.32 | 2.816e-02 | 0.41 |
-| 200 | 1.916e-02 | 0.33 | 3.439e-02 | 0.36 | 2.409e-02 | 0.23 |
-| 400 | 1.693e-02 | 0.18 | 3.100e-02 | 0.15 | 2.165e-02 | 0.15 |
+| 20 | 3.658e-02 | – | 6.657e-02 | – | 4.323e-02 | – |
+| 50 | 2.073e-02 | 0.62 | 4.544e-02 | 0.42 | 2.917e-02 | 0.43 |
+| 100 | 1.895e-02 | 0.13 | 3.501e-02 | 0.38 | 2.065e-02 | 0.50 |
+| 200 | 1.300e-02 | 0.54 | 2.279e-02 | 0.62 | 1.420e-02 | 0.54 |
+| 400 | 1.005e-02 | 0.37 | 1.584e-02 | 0.53 | 1.080e-02 | 0.40 |
 
 **slow-shock, type=wavespeed**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 1.531e+00 | – | 2.075e+00 | – | 4.922e+00 | – |
-| 50 | 3.296e-01 | 1.68 | 3.166e-01 | 2.05 | 9.738e-01 | 1.77 |
-| 100 | 3.188e-01 | 0.05 | 2.844e-01 | 0.15 | 9.361e-01 | 0.06 |
-| 200 | 3.169e-01 | 0.01 | 2.688e-01 | 0.08 | 9.243e-01 | 0.02 |
-| 400 | 3.162e-01 | 0.00 | 2.611e-01 | 0.04 | 9.184e-01 | 0.01 |
+| 20 | 8.030e-01 | – | 4.991e-01 | – | 1.402e+00 | – |
+| 50 | 1.101e-01 | 2.17 | 1.200e-01 | 1.56 | 3.265e-01 | 1.59 |
+| 100 | 5.368e-02 | 1.04 | 5.850e-02 | 1.04 | 1.590e-01 | 1.04 |
+| 200 | 2.548e-02 | 1.08 | 2.777e-02 | 1.07 | 7.531e-02 | 1.08 |
+| 400 | 1.155e-02 | 1.14 | 1.393e-02 | 0.99 | 3.360e-02 | 1.16 |
 
 **slow-shock, type=entropy-viscosity**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 2.431e+00 | – | 2.623e+00 | – | 6.827e+00 | – |
-| 50 | 1.288e+00 | 0.69 | 3.256e+00 | -0.24 | 4.499e+00 | 0.46 |
-| 100 | failed | – | failed | – | failed | – |
-| 200 | 2.195e+00 | – | 1.277e+00 | – | 6.447e+00 | – |
-| 400 | failed | – | failed | – | failed | – |
+| 20 | 1.581e+00 | – | 2.494e+00 | – | 5.227e+00 | – |
+| 50 | 2.053e+00 | -0.28 | 3.631e+00 | -0.41 | 7.401e+00 | -0.38 |
+| 100 | 1.858e+00 | 0.14 | 2.322e+00 | 0.64 | 6.096e+00 | 0.28 |
+| 200 | 1.526e+00 | 0.28 | 2.734e+00 | -0.24 | 5.072e+00 | 0.27 |
+| 400 | 1.876e+00 | -0.30 | 3.479e+00 | -0.35 | 6.366e+00 | -0.33 |
 
 **sod, type=wavespeed**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 4.834e-02 | – | 1.286e-01 | – | 6.510e-02 | – |
-| 50 | 3.491e-02 | 0.36 | 6.609e-02 | 0.73 | 3.759e-02 | 0.60 |
-| 100 | 2.630e-02 | 0.41 | 4.464e-02 | 0.57 | 2.550e-02 | 0.56 |
-| 200 | 1.799e-02 | 0.55 | 2.784e-02 | 0.68 | 1.641e-02 | 0.64 |
-| 400 | 1.179e-02 | 0.61 | 1.813e-02 | 0.62 | 1.075e-02 | 0.61 |
+| 20 | 4.609e-02 | – | 1.470e-01 | – | 6.470e-02 | – |
+| 50 | 3.347e-02 | 0.35 | 7.690e-02 | 0.71 | 3.727e-02 | 0.60 |
+| 100 | 2.574e-02 | 0.38 | 4.997e-02 | 0.62 | 2.454e-02 | 0.60 |
+| 200 | 1.799e-02 | 0.52 | 2.942e-02 | 0.76 | 1.508e-02 | 0.70 |
+| 400 | 1.174e-02 | 0.62 | 1.692e-02 | 0.80 | 9.064e-03 | 0.73 |
 
-`riemann:rho`: last observed order 0.61 (expected ≥ 0.45) ✓
+`riemann:rho`: last observed order 0.62 (expected ≥ 0.45) ✓
 
-`riemann:u`: last observed order 0.62 (expected ≥ 0.45) ✓
+`riemann:u`: last observed order 0.80 (expected ≥ 0.45) ✓
 
-`riemann:p`: last observed order 0.61 (expected ≥ 0.45) ✓
+`riemann:p`: last observed order 0.73 (expected ≥ 0.45) ✓
 
 **sod, type=entropy-viscosity**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 2.995e-02 | – | 7.643e-02 | – | 3.394e-02 | – |
-| 50 | 1.466e-02 | 0.78 | 3.736e-02 | 0.78 | 1.708e-02 | 0.75 |
-| 100 | 1.166e-02 | 0.33 | 3.048e-02 | 0.29 | 1.168e-02 | 0.55 |
-| 200 | 7.830e-03 | 0.57 | 1.988e-02 | 0.62 | 7.549e-03 | 0.63 |
-| 400 | 5.296e-03 | 0.56 | 1.358e-02 | 0.55 | 5.096e-03 | 0.57 |
+| 20 | 3.278e-02 | – | 7.674e-02 | – | 3.522e-02 | – |
+| 50 | 1.655e-02 | 0.75 | 4.116e-02 | 0.68 | 1.957e-02 | 0.64 |
+| 100 | 1.271e-02 | 0.38 | 3.036e-02 | 0.44 | 1.241e-02 | 0.66 |
+| 200 | 7.983e-03 | 0.67 | 1.909e-02 | 0.67 | 7.534e-03 | 0.72 |
+| 400 | 5.143e-03 | 0.63 | 1.194e-02 | 0.68 | 4.669e-03 | 0.69 |
 
-`riemann:rho`: last observed order 0.56 (expected ≥ 0.45) ✓
+`riemann:rho`: last observed order 0.63 (expected ≥ 0.45) ✓
 
-`riemann:u`: last observed order 0.55 (expected ≥ 0.45) ✓
+`riemann:u`: last observed order 0.68 (expected ≥ 0.45) ✓
 
-`riemann:p`: last observed order 0.57 (expected ≥ 0.45) ✓
+`riemann:p`: last observed order 0.69 (expected ≥ 0.45) ✓
 
 **stationary-contact, type=wavespeed**
 
@@ -225,65 +234,65 @@ No solution figure for leblanc, stationary-contact, toro-3, toro-4: every run fa
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 5.153e-02 | – | 1.078e-01 | – | 6.662e-02 | – |
-| 50 | 4.050e-02 | 0.26 | 7.363e-02 | 0.42 | 4.215e-02 | 0.50 |
-| 100 | 2.917e-02 | 0.47 | 4.614e-02 | 0.67 | 2.741e-02 | 0.62 |
-| 200 | 1.924e-02 | 0.60 | 2.895e-02 | 0.67 | 1.771e-02 | 0.63 |
-| 400 | 1.301e-02 | 0.56 | 2.018e-02 | 0.52 | 1.192e-02 | 0.57 |
+| 20 | 4.879e-02 | – | 1.244e-01 | – | 6.570e-02 | – |
+| 50 | 3.891e-02 | 0.25 | 8.209e-02 | 0.45 | 4.112e-02 | 0.51 |
+| 100 | 2.873e-02 | 0.44 | 5.056e-02 | 0.70 | 2.591e-02 | 0.67 |
+| 200 | 1.921e-02 | 0.58 | 2.963e-02 | 0.77 | 1.568e-02 | 0.72 |
+| 400 | 1.276e-02 | 0.59 | 1.764e-02 | 0.75 | 9.574e-03 | 0.71 |
 
-`riemann:rho`: last observed order 0.56 (expected ≥ 0.45) ✓
+`riemann:rho`: last observed order 0.59 (expected ≥ 0.45) ✓
 
-`riemann:u`: last observed order 0.52 (expected ≥ 0.45) ✓
+`riemann:u`: last observed order 0.75 (expected ≥ 0.45) ✓
 
-`riemann:p`: last observed order 0.57 (expected ≥ 0.45) ✓
+`riemann:p`: last observed order 0.71 (expected ≥ 0.45) ✓
 
 **toro-1, type=entropy-viscosity**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 3.281e-02 | – | 7.098e-02 | – | 3.307e-02 | – |
-| 50 | 2.022e-02 | 0.53 | 4.941e-02 | 0.40 | 2.031e-02 | 0.53 |
-| 100 | 1.253e-02 | 0.69 | 3.147e-02 | 0.65 | 1.258e-02 | 0.69 |
-| 200 | 8.361e-03 | 0.58 | 2.092e-02 | 0.59 | 8.137e-03 | 0.63 |
-| 400 | 5.934e-03 | 0.49 | 1.501e-02 | 0.48 | 5.654e-03 | 0.53 |
+| 20 | 3.473e-02 | – | 7.723e-02 | – | 3.485e-02 | – |
+| 50 | 2.147e-02 | 0.53 | 4.842e-02 | 0.51 | 2.111e-02 | 0.55 |
+| 100 | 1.299e-02 | 0.72 | 3.176e-02 | 0.61 | 1.325e-02 | 0.67 |
+| 200 | 8.514e-03 | 0.61 | 2.020e-02 | 0.65 | 8.135e-03 | 0.70 |
+| 400 | 5.721e-03 | 0.57 | 1.292e-02 | 0.65 | 5.029e-03 | 0.69 |
 
-`riemann:rho`: last observed order 0.49 (expected ≥ 0.45) ✓
+`riemann:rho`: last observed order 0.57 (expected ≥ 0.45) ✓
 
-`riemann:u`: last observed order 0.48 (expected ≥ 0.45) ✓
+`riemann:u`: last observed order 0.65 (expected ≥ 0.45) ✓
 
-`riemann:p`: last observed order 0.53 (expected ≥ 0.45) ✓
+`riemann:p`: last observed order 0.69 (expected ≥ 0.45) ✓
 
 **toro-2, type=wavespeed**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 1.487e-01 | – | 2.050e-01 | – | 1.092e-01 | – |
-| 50 | 8.501e-02 | 0.61 | 1.592e-01 | 0.28 | 6.035e-02 | 0.65 |
-| 100 | 5.125e-02 | 0.73 | 1.151e-01 | 0.47 | 3.791e-02 | 0.67 |
-| 200 | 3.015e-02 | 0.77 | 7.686e-02 | 0.58 | 2.355e-02 | 0.69 |
-| 400 | 1.789e-02 | 0.75 | 4.980e-02 | 0.63 | 1.435e-02 | 0.71 |
+| 20 | 1.402e-01 | – | 2.892e-01 | – | 9.789e-02 | – |
+| 50 | 7.392e-02 | 0.70 | 2.297e-01 | 0.25 | 5.250e-02 | 0.68 |
+| 100 | 4.459e-02 | 0.73 | 1.597e-01 | 0.52 | 3.286e-02 | 0.68 |
+| 200 | 2.799e-02 | 0.67 | 9.972e-02 | 0.68 | 2.067e-02 | 0.67 |
+| 400 | 1.898e-02 | 0.56 | 5.864e-02 | 0.77 | 1.278e-02 | 0.69 |
 
-`riemann:rho`: last observed order 0.75 (expected ≥ 0.45) ✓
+`riemann:rho`: last observed order 0.56 (expected ≥ 0.45) ✓
 
-`riemann:u`: last observed order 0.63 (expected ≥ 0.45) ✓
+`riemann:u`: last observed order 0.77 (expected ≥ 0.45) ✓
 
-`riemann:p`: last observed order 0.71 (expected ≥ 0.45) ✓
+`riemann:p`: last observed order 0.69 (expected ≥ 0.45) ✓
 
 **toro-2, type=entropy-viscosity**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 7.481e-02 | – | 1.316e-01 | – | 6.328e-02 | – |
-| 50 | 2.830e-02 | 1.06 | 9.866e-02 | 0.31 | 2.388e-02 | 1.06 |
-| 100 | 1.426e-02 | 0.99 | 7.065e-02 | 0.48 | 1.131e-02 | 1.08 |
-| 200 | 6.963e-03 | 1.03 | 4.764e-02 | 0.57 | 5.397e-03 | 1.07 |
-| 400 | 4.401e-03 | 0.66 | 3.217e-02 | 0.57 | 2.607e-03 | 1.05 |
+| 20 | 8.815e-02 | – | 1.934e-01 | – | 7.025e-02 | – |
+| 50 | 2.953e-02 | 1.19 | 1.167e-01 | 0.55 | 2.734e-02 | 1.03 |
+| 100 | 1.650e-02 | 0.84 | 7.133e-02 | 0.71 | 1.333e-02 | 1.04 |
+| 200 | 9.063e-03 | 0.86 | 4.405e-02 | 0.70 | 6.392e-03 | 1.06 |
+| 400 | 4.898e-03 | 0.89 | 3.035e-02 | 0.54 | 3.065e-03 | 1.06 |
 
-`riemann:rho`: last observed order 0.66 (expected ≥ 0.45) ✓
+`riemann:rho`: last observed order 0.89 (expected ≥ 0.45) ✓
 
-`riemann:u`: last observed order 0.57 (expected ≥ 0.45) ✓
+`riemann:u`: last observed order 0.54 (expected ≥ 0.45) ✓
 
-`riemann:p`: last observed order 1.05 (expected ≥ 0.45) ✓
+`riemann:p`: last observed order 1.06 (expected ≥ 0.45) ✓
 
 **toro-3, type=wavespeed**
 
@@ -329,20 +338,20 @@ No solution figure for leblanc, stationary-contact, toro-3, toro-4: every run fa
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 2.040e+00 | – | 1.620e+00 | – | 1.425e+02 | – |
-| 50 | 2.454e+00 | -0.20 | 1.049e+00 | 0.47 | 1.195e+02 | 0.19 |
-| 100 | 2.177e+00 | 0.17 | 7.724e-01 | 0.44 | 1.004e+02 | 0.25 |
-| 200 | 1.876e+00 | 0.21 | 6.687e-01 | 0.21 | 8.876e+01 | 0.18 |
-| 400 | 1.579e+00 | 0.25 | 6.235e-01 | 0.10 | 8.182e+01 | 0.12 |
+| 20 | 2.367e+00 | – | 1.740e+00 | – | 1.501e+02 | – |
+| 50 | 1.863e+00 | 0.26 | 8.868e-01 | 0.74 | 7.956e+01 | 0.69 |
+| 100 | 1.351e+00 | 0.46 | 4.849e-01 | 0.87 | 4.556e+01 | 0.80 |
+| 200 | 9.148e-01 | 0.56 | 2.369e-01 | 1.03 | 2.020e+01 | 1.17 |
+| 400 | 6.279e-01 | 0.54 | 1.250e-01 | 0.92 | 1.138e+01 | 0.83 |
 
 **toro-5, type=entropy-viscosity**
 
 | cells | `riemann:rho` | order | `riemann:u` | order | `riemann:p` | order |
 |---|---|---|---|---|---|---|
-| 20 | 2.266e+00 | – | 3.309e+00 | – | 2.198e+02 | – |
-| 50 | 3.142e+00 | -0.36 | 5.898e+00 | -0.63 | 3.023e+02 | -0.35 |
-| 100 | 6.698e+00 | -1.09 | 4.469e+00 | 0.40 | 7.152e+02 | -1.24 |
-| 200 | 9.731e+00 | -0.54 | 4.267e+00 | 0.07 | 1.208e+03 | -0.76 |
-| 400 | 1.176e+01 | -0.27 | 5.417e+00 | -0.34 | 1.510e+03 | -0.32 |
+| 20 | 1.562e+00 | – | 1.546e+00 | – | 8.794e+01 | – |
+| 50 | 1.244e+00 | 0.25 | 9.054e-01 | 0.58 | 6.818e+01 | 0.28 |
+| 100 | 1.154e+00 | 0.11 | 1.484e+00 | -0.71 | 9.308e+01 | -0.45 |
+| 200 | 1.176e+00 | -0.03 | 1.584e+00 | -0.09 | 9.513e+01 | -0.03 |
+| 400 | 1.021e+00 | 0.20 | 1.631e+00 | -0.04 | 8.699e+01 | 0.13 |
 
 Data: [euler-riemann.csv](euler-riemann.csv); sweep spec `workflows/verification/euler-riemann.yaml`.

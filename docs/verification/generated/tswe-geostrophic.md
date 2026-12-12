@@ -21,6 +21,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.origin` | `[0, 0]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `0.0001` |
+| `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | swept: `weno3`, `centered` |
@@ -37,6 +38,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.4` |
 | `timestepping.final_time` | `43200` |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 
