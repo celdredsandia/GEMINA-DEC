@@ -16,12 +16,13 @@ namespace gemina {
  * @brief Writes every variable of the state to `fields.h5` (or another basename) and describes it in `fields.xmf`.
  *
  * Uses declib::CheckpointFile, so files do not depend on the number of ranks
- * and declib.post reads them without PETSc. When DecLib++ is built without
- * HDF5, enabled() is false and write() does nothing.
+ * and declib.post reads them without PETSc. GEMINA-DEC needs DecLib++ built
+ * with HDF5; without it the constructor throws for a non-empty directory.
  */
 class FieldWriter {
 public:
     /// @brief Open `<directory>/<basename>.h5` and save the mesh. Writes nothing if @p directory is empty.
+    /// @throws Error if DecLib++ was built without HDF5.
     FieldWriter(const VariableSet& vars, const std::string& directory, const std::string& basename = "fields");
     ~FieldWriter();
     FieldWriter(const FieldWriter&) = delete;

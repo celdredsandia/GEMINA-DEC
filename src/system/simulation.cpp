@@ -136,7 +136,7 @@ void Simulation::run()
         if (rank == 0) std::filesystem::create_directories(directory_);
         MPI_Barrier(comm_);
     }
-    StatisticsWriter stats(comm_, directory_.empty() ? "" : directory_ + "/statistics.csv");
+    StatisticsWriter stats(comm_, directory_.empty() ? "" : directory_ + "/statistics.h5");
     FieldWriter fields(system_->variables(), directory_);
     FieldWriter exact_fields(system_->variables(), exact_fields_ ? directory_ : std::string(), "exact");
     // The exact solution at the current time, next to the state in fields.h5.
@@ -215,7 +215,7 @@ void Simulation::run()
         write_run_files(comm_, directory_, config_, meta);
         throw;
     }
-    stats.flush();
+    stats.close();
     fields.close();
     exact_fields.close();
     meta.wall_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

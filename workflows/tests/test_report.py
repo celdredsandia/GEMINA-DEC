@@ -8,7 +8,7 @@ import yaml
 
 from gemina_workflows import report
 
-from conftest import ROOT
+from conftest import ROOT, write_statistics
 
 
 def test_the_verification_suite_loads_and_every_sweep_expands():
@@ -55,8 +55,8 @@ def test_levels_replace_keys_and_select_variants(tmp_path):
 
 
 def test_values_from_statistics(tmp_path):
-    (tmp_path / "statistics.csv").write_text("step,energy,entropy\n0,2.0,1.0\n1,2.002,1.5\n2,1.999,1.4\n")
-    row = {"energy": "1.999"}
+    write_statistics(tmp_path, {"step": [0, 1, 2], "energy": [2.0, 2.002, 1.999], "entropy": [1.0, 1.5, 1.4]})
+    row = {"energy": 1.999}
     assert report.value("energy", row, tmp_path) == 1.999
     assert report.value("drift:energy", row, tmp_path) == pytest.approx(0.001)
     assert report.value("decrease:entropy", row, tmp_path) == pytest.approx(0.1 / 1.5)
@@ -139,7 +139,7 @@ def test_a_comparison_and_a_study_skipped_at_a_level(tmp_path, fake_gemina_run, 
 
 
 def test_a_failed_run_fails_every_limit_of_a_table(tmp_path):
-    (tmp_path / "statistics.csv").write_text("step,mass\n0,1.0\n1,1.0\n")
+    write_statistics(tmp_path, {"step": [0, 1], "mass": [1.0, 1.0]})
     study = report.Study("t", "T", tmp_path / "t.yaml", {"type": "table"})
     runs = [{"name": "good", "variant": "good", "overrides": {}, "ok": True, "row": {"mass": "1.0"}, "dir": tmp_path},
             {"name": "bad", "variant": "bad", "overrides": {}, "ok": False, "row": {"status": "failed"}, "dir": tmp_path}]
@@ -202,7 +202,7 @@ def test_solution_maps_and_histories(tmp_path):
     assert a[1, 0] == pytest.approx(2 * 2 / 0.25)  # x index 1, y index 0, divided by the cell area
     ratio = figures.cell_field(r["dir"], "S/h")[0]
     assert np.allclose(ratio, 3.0)
-    (r["dir"] / "statistics.csv").write_text("step,time,energy\n0,0,2.0\n1,0.5,2.0000002\n2,1.0,1.9999998\n")
+    write_statistics(r["dir"], {"step": [0, 1, 2], "time": [0, 0.5, 1.0], "energy": [2.0, 2.0000002, 1.9999998]})
     ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
     out = figures.draw({"type": "maps", "fields": ["h", "S/h"]}, [r], ctx)
     # A column only some runs have (shadow_energy) is skipped for the others.
