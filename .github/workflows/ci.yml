@@ -29,7 +29,7 @@ concurrency:
 
 env:
   # DecLib++ commit to build against. Bump it when GEMINA-DEC needs newer DecLib++ features.
-  DECLIB_REF: e1358a11bf5cef1e64e43c06e5d902b1e105a9f2
+  DECLIB_REF: 89665e2a0e5359988c40a133bb4b6984cdd44d24  # DecLib++ PR 132 (multi-form residuals); back to main after it merges
   # DecLib++'s prebuilt PETSc 3.26 + Kokkos (OpenMP) + HDF5, rebuilt twice a month.
   PETSC_TARBALL: https://github.com/celdredsandia/DecLib/releases/download/petsc-cache/petsc-kokkos-openmp-py3.13-ubuntu24.04-x86_64.tar.gz
 
