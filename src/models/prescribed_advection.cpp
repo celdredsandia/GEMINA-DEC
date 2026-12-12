@@ -58,6 +58,36 @@ std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Confi
     }
 }
 
+namespace {
+
+declib::Bundle parse_bundle(const Config& t, int n)
+{
+    const auto kind = t.get<std::string>("bundle", "scalar");
+    if (kind != "trivial" && t.has("rank")) throw ConfigError(t.child("rank").path(), "only for bundle: trivial");
+    if (kind != "cotangent" && t.has("fiber_orientation"))
+        throw ConfigError(t.child("fiber_orientation").path(), "only for bundle: cotangent");
+    if (kind == "scalar") return declib::Bundle::scalar();
+    if (kind == "trivial") {
+        const int r = t.get<int>("rank", 1);
+        if (r < 1) throw ConfigError(t.child("rank").path(), "must be at least 1");
+        return r == 1 ? declib::Bundle::scalar() : declib::Bundle::trivial(r);
+    }
+    if (kind == "tangent") return declib::Bundle::tangent(n);
+    if (kind == "cotangent")
+        return declib::Bundle::cotangent(n, t.has("fiber_orientation") ? parse_orientation(t.child("fiber_orientation"))
+                                                                         : declib::Orientation::Straight);
+    throw ConfigError(t.child("bundle").path(),
+                      "unknown bundle '" + kind + "' (known: scalar, trivial, tangent, cotangent)");
+}
+
+bool all_periodic(const DecContext& ctx)
+{
+    const auto& per = ctx.periodic();
+    return std::all_of(per.begin(), per.end(), [](bool p) { return p; });
+}
+
+} // namespace
+
 PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, const Config& model)
     : ctx_(std::move(ctx)), vars_(ctx_)
 {
@@ -66,125 +96,175 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
 
     // Velocity.
     const Config vel = model.child("velocity");
-    velocity_type_ = vel.get<std::string>("type");
-    VectorField u;
-    if (velocity_type_ == "uniform") {
-        vel.expect_keys({"type", "value"});
-        const Config v = vel.child("value");
-        if (!v.is_sequence() || static_cast<int>(v.size()) != n)
-            throw ConfigError(v.path(), "expected " + std::to_string(n) + " components");
-        for (int a = 0; a < n; ++a) uniform_.push_back(v.at(a).as<Real>());
-        u = [this, n](std::span<const Real>, std::span<Scalar> out) {
-            for (int a = 0; a < n; ++a) out[a] = uniform_[a];
-        };
-    } else if (velocity_type_ == "solid-body") {
-        if (n != 2) throw ConfigError(vel.child("type").path(), "solid-body rotation needs dim: 2");
-        vel.expect_keys({"type", "angular_velocity", "center"});
-        omega_ = vel.get<Real>("angular_velocity");
-        center_ = {ctx_->origin()[0] + 0.5 * ctx_->lengths()[0], ctx_->origin()[1] + 0.5 * ctx_->lengths()[1]};
-        if (vel.has("center")) {
-            const Config c = vel.child("center");
-            if (!c.is_sequence() || c.size() != 2) throw ConfigError(c.path(), "expected 2 numbers");
-            center_ = {c.at(0).as<Real>(), c.at(1).as<Real>()};
-        }
-        u = [this](std::span<const Real> x, std::span<Scalar> out) {
-            out[0] = -omega_ * (x[1] - center_[1]);
-            out[1] = omega_ * (x[0] - center_[0]);
-        };
-    } else {
-        throw ConfigError(vel.child("type").path(),
-                          "unknown velocity '" + velocity_type_ + "' (known: uniform, solid-body)");
-    }
-    auto flux_space = ctx_->space({n - 1, declib::Orientation::Twisted, declib::Bundle::scalar()});
-    if (n == 1) {
+    velocity_ = make_velocity(vel, *ctx_, {"representation"});
+    const auto rep = vel.get<std::string>("representation", "flux");
+    declib::SpacePtr velocity_space;
+    if (rep == "flux") {
+        velocity_space = ctx_->space({n - 1, declib::Orientation::Twisted, declib::Bundle::scalar()});
         // In 1D the flux is a twisted 0-form: the velocity at each point.
-        X_ = std::make_unique<declib::Form>(flux_space->from_function(u));
+        velocity_kind_ = n == 1 ? declib::FieldKind::Components : declib::FieldKind::NMinusOneForm;
+    } else if (rep == "vector") {
+        velocity_space = ctx_->space({0, declib::Orientation::Straight, declib::Bundle::tangent(n)});
+        velocity_kind_ = declib::FieldKind::Components;
     } else {
-        X_ = std::make_unique<declib::Form>(flux_space->from_function(u, declib::FieldKind::NMinusOneForm));
+        throw ConfigError(vel.child("representation").path(),
+                          "unknown representation '" + rep + "' (known: flux, vector)");
+    }
+    X_ = std::make_unique<declib::Form>(velocity_space->zeros());
+    {
+        const VelocityField* u = velocity_.get();
+        declib::Form X0 = velocity_space->from_function(
+            [u, n](std::span<const Real> x, std::span<Scalar> v) {
+                std::array<Real, 3> w{};
+                u->velocity(x, 0.0, std::span<Real>(w.data(), n));
+                for (int a = 0; a < n; ++a) v[a] = w[a];
+            },
+            velocity_kind_);
+        X_->fill(0).axpy(1, X0);
     }
 
-    // Tracers.
+    // Variables.
     const Config vars = model.child("variables");
     vars.expect_keys({"tracers"});
     const Config tracers = vars.child("tracers");
     if (!tracers.is_sequence() || tracers.size() == 0) throw ConfigError(tracers.path(), "expected a non-empty list");
     for (std::size_t i = 0; i < tracers.size(); ++i) {
         const Config t = tracers.at(i);
-        t.expect_keys({"name", "degree", "orientation"});
+        t.expect_keys({"name", "degree", "orientation", "bundle", "rank", "fiber_orientation"});
         StateVariable v;
         v.name = t.get<std::string>("name");
         v.type.degree = t.get<int>("degree", n);
+        if (v.type.degree < 0 || v.type.degree > n)
+            throw ConfigError(t.child("degree").path(), "must be between 0 and " + std::to_string(n));
         v.type.orientation = t.has("orientation") ? parse_orientation(t.child("orientation"))
                                                   : (v.type.degree == n ? declib::Orientation::Twisted
                                                                         : declib::Orientation::Straight);
+        v.type.bundle = parse_bundle(t, n);
         v.role = Role::Inactive;
-        if (v.type.degree != 0 && v.type.degree != n)
-            throw ConfigError(t.path(), "prescribed-advection tracers are 0-forms or " + std::to_string(n) +
-                                            "-forms; other degrees are not implemented yet");
         vars_.add(v, t.path());
         field_paths_.push_back(t.path());
     }
 
+    // The tendency -L_X alpha of every variable, as one expression graph.
     auto scheme = make_transport_scheme(model.child_or_empty("transport"));
-    for (const auto& v : vars_.all()) {
+    std::vector<declib::Expr> args, outputs;
+    for (std::size_t i = 0; i < vars_.size(); ++i) {
+        const auto& v = vars_[i];
         try {
             lie_.push_back(declib::LieDerivative::create(*X_, ctx_->space(v.type), scheme));
         } catch (const declib::Error& e) {
-            throw ConfigError(model.child_or_empty("transport").path(), std::string(e.what()));
+            throw ConfigError(field_paths_[i], declib::to_string(v.type) + ": " + e.what());
         }
+        args.push_back(declib::Expr::argument(ctx_->space(v.type), v.name));
+        outputs.push_back(-(*lie_.back())(args.back()));
     }
+    tendency_ = declib::ComposedOperator::create(outputs, args, "prescribed-advection");
     (void)vars_.state_space();
+
+    // Statistics.
+    for (std::size_t i = 0; i < vars_.size(); ++i) {
+        const auto& t = vars_[i].type;
+        const auto kind = t.bundle.kind();
+        measures_.push_back(FormMeasures::available(*ctx_) ? std::make_unique<FormMeasures>(ctx_->space(t)) : nullptr);
+        // Each component of a trivial bundle is a transported scalar or density; tangent and cotangent fibers mix.
+        const bool scalar_fiber = kind == declib::BundleKind::Scalar || kind == declib::BundleKind::Trivial;
+        bounded_.push_back(measures_.back() && scalar_fiber &&
+                           (t.degree == 0 || (t.degree == n && velocity_->divergence_free())));
+    }
+    min0_.resize(vars_.size());
+    max0_.resize(vars_.size());
+}
+
+PrescribedAdvection::~PrescribedAdvection() = default;
+
+void PrescribedAdvection::set_time(Real t) const
+{
+    if (velocity_->steady() || t == t_X_) return;
+    const VelocityField* u = velocity_.get();
+    const int n = ctx_->dim();
+    declib::Form Xt = X_->space().from_function(
+        [u, n, t](std::span<const Real> x, std::span<Scalar> v) {
+            std::array<Real, 3> w{};
+            u->velocity(x, t, std::span<Real>(w.data(), n));
+            for (int a = 0; a < n; ++a) v[a] = w[a];
+        },
+        velocity_kind_);
+    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X_->global_vec()));
+    t_X_ = t;
+}
+
+std::optional<FormProfile> PrescribedAdvection::profile(const InitialCondition& ic, std::size_t i, int& quad_order) const
+{
+    const auto& name = vars_[i].name;
+    if (const FormProfile* p = ic.form(name)) {
+        quad_order = 6;
+        return *p;
+    }
+    if (const ScalarField* f = ic.scalar(name)) {
+        // A scalar profile: f times every basis form. Not owned: the initial condition outlives the use.
+        quad_order = declib::Quadrature{}.order;
+        FormProfile p;
+        p.parts.push_back({std::shared_ptr<const ScalarField>(f, [](const ScalarField*) {}), {}});
+        return p;
+    }
+    return std::nullopt;
 }
 
 void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
 {
+    const int n = ctx_->dim();
     for (std::size_t i = 0; i < vars_.size(); ++i) {
-        const ScalarField* f = ic.scalar(vars_[i].name);
-        if (!f) throw ConfigError("initial-conditions", "no profile for tracer '" + vars_[i].name + "'");
-        discretize_scalar(*f, x[i], field_paths_[i]);
+        const auto& v = vars_[i];
+        const ScalarField* f = ic.form(v.name) ? nullptr : ic.scalar(v.name);
+        if (f && v.type.bundle.rank() == 1 && (v.type.degree == 0 || v.type.degree == n)) {
+            discretize_scalar(*f, x[i], field_paths_[i]);
+        } else {
+            int quad = 0;
+            const auto p = profile(ic, i, quad);
+            if (!p) throw ConfigError("initial-conditions", "no profile for tracer '" + v.name + "'");
+            declib::Form g = x[i].space().from_function(p->function(v.type, n, "initial-conditions.params." + v.name),
+                                                       components_kind(v.type, n), declib::Quadrature{quad});
+            x[i].fill(0).axpy(1, g);
+        }
+        if (bounded_[i]) {
+            const declib::Form d = measures_[i]->density(x[i]);
+            min0_[i] = measures_[i]->component_min(d);
+            max0_[i] = measures_[i]->component_max(d);
+        }
     }
 }
 
 bool PrescribedAdvection::exact_state(const InitialCondition& ic, Real t, State& x) const
 {
-    if (velocity_type_ != "uniform") return false;
-    const auto& per = ctx_->periodic();
-    if (!std::all_of(per.begin(), per.end(), [](bool p) { return p; })) return false;
+    // Inflow data on open grids is not set yet, so the exact solution is the numerical one's only when periodic.
+    if (!all_periodic(*ctx_)) return false;
     const int n = ctx_->dim();
     for (std::size_t i = 0; i < vars_.size(); ++i) {
-        const ScalarField* f = ic.scalar(vars_[i].name);
+        int quad = 0;
+        const auto p = profile(ic, i, quad);
+        if (!p) return false;
+        const auto f = pullback(*p, vars_[i].type, n, *velocity_, t);
         if (!f) return false;
-        // The profiles are periodic, so the translated profile is exact.
-        struct Shifted final : ScalarField {
-            const ScalarField* f;
-            std::vector<Real> shift;
-            Real operator()(std::span<const Real> x) const override
-            {
-                std::array<Real, 3> y{};
-                for (std::size_t a = 0; a < shift.size(); ++a) y[a] = x[a] - shift[a];
-                return (*f)(std::span<const Real>(y.data(), shift.size()));
-            }
-        } g;
-        g.f = f;
-        for (int a = 0; a < n; ++a) g.shift.push_back(uniform_[a] * t);
-        discretize_scalar(g, x[i]);
+        declib::Form g = x[i].space().from_function(*f, components_kind(vars_[i].type, n), declib::Quadrature{quad});
+        x[i].fill(0).axpy(1, g);
     }
     return true;
 }
 
-void PrescribedAdvection::rhs(Real, const State& x, State& xdot) const
+bool PrescribedAdvection::exact_at_some_times_only() const { return !velocity_->flow_known_at_all_times(); }
+
+void PrescribedAdvection::rhs(Real t, const State& x, State& xdot) const
 {
-    for (std::size_t i = 0; i < vars_.size(); ++i) {
-        lie_[i]->apply(x[i], xdot[i]);
-        xdot[i].scale(-1);
-    }
+    set_time(t);
+    tendency_->apply(x, xdot);
 }
 
-declib::MultiOpPtr PrescribedAdvection::linearization(Real, const State& x) const
+declib::MultiOpPtr PrescribedAdvection::linearization(Real t, const State& x) const
 {
-    std::vector<declib::OpPtr> blocks;
-    for (std::size_t i = 0; i < vars_.size(); ++i) blocks.push_back(lie_[i]->jacobian(x[i]));
-    return -1.0 * declib::block_diag(std::move(blocks));
+    set_time(t);
+    return tendency_->jacobian(x, linearization_quality() == LinearizationQuality::Exact
+                                      ? declib::Linearization::Exact
+                                      : declib::Linearization::Approximate);
 }
 
 LinearizationQuality PrescribedAdvection::linearization_quality() const
@@ -200,21 +280,9 @@ bool PrescribedAdvection::linear() const
                        [](const auto& l) { return l->scheme().is_linear_in_form() && l->has_exact_jacobian(); });
 }
 
-Real PrescribedAdvection::max_wavespeed(Real, const State&) const
-{
-    if (velocity_type_ == "uniform") {
-        Real s = 0;
-        for (Real u : uniform_) s += std::abs(u);
-        return s;
-    }
-    // Solid body: |u_x| + |u_y| <= |omega| (max |y - cy| + max |x - cx|).
-    Real s = 0;
-    for (int a = 0; a < 2; ++a) {
-        const Real lo = ctx_->origin()[a], hi = lo + ctx_->lengths()[a];
-        s += std::max(std::abs(lo - center_[a]), std::abs(hi - center_[a]));
-    }
-    return std::abs(omega_) * s;
-}
+bool PrescribedAdvection::autonomous() const { return velocity_->steady(); }
+
+Real PrescribedAdvection::max_wavespeed(Real t, const State&) const { return velocity_->max_speed(t); }
 
 void PrescribedAdvection::statistics(Real, const State& x, StatsRow& row) const
 {
@@ -233,6 +301,19 @@ void PrescribedAdvection::statistics(Real, const State& x, StatsRow& row) const
         row.add("min_" + v.name, mn);
         row.add("max_" + v.name, mx);
         row.add("norm2_" + v.name, q.norm2());
+        if (!measures_[i]) continue;
+        row.add("energy_" + v.name, measures_[i]->energy(q));
+        if (bounded_[i]) {
+            const declib::Form d = measures_[i]->density(q);
+            const auto lo = measures_[i]->component_min(d), hi = measures_[i]->component_max(d);
+            Real under = 0, over = 0;
+            for (std::size_t c = 0; c < lo.size(); ++c) {
+                under = std::max(under, min0_[i][c] - lo[c]);
+                over = std::max(over, hi[c] - max0_[i][c]);
+            }
+            row.add("undershoot_" + v.name, under);
+            row.add("overshoot_" + v.name, over);
+        }
     }
 }
 

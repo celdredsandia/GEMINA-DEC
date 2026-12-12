@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gemina/core/config.hpp"
+#include "gemina/discrete/form_measures.hpp"
 #include "gemina/io/field_writer.hpp"
 #include "gemina/io/statistics.hpp"
 #include "gemina/system/system.hpp"
@@ -30,7 +31,15 @@ namespace gemina {
  *
  * `output` keys: `directory` (empty or absent: nothing written), `stats_every`
  * (default 1), `fields_every` (default 0: initial and final state only),
- * `log_level`.
+ * `exact_fields`, `log_level`.
+ *
+ * When the model has an exact solution, each statistics row holds, per
+ * variable, `error_<var>` (the relative coefficient 2-norm of the error) and,
+ * on rectilinear meshes, `error_l1_<var>`, `error_l2_<var>` and
+ * `error_linf_<var>` (FormMeasures), with `error_l1_<var>_<c>` and so on per
+ * fiber component c of bundles of rank above 1. Where the exact solution is
+ * known at some times only (System::exact_at_some_times_only()) the errors
+ * are NaN at the other times.
  */
 class Simulation {
 public:
@@ -79,6 +88,8 @@ private:
     std::unique_ptr<State> state_;
     std::unique_ptr<State> exact_;
     bool has_exact_ = false;
+    bool exact_now_ = false; ///< the exact solution is known at t_ (exact_ holds it)
+    std::vector<std::unique_ptr<FormMeasures>> measures_; ///< per variable, for the error norms (rectilinear meshes)
     bool exact_fields_ = false; ///< output.exact_fields: also write the exact solution to exact.h5
     Real dt_ = 0, t_ = 0;
     long num_steps_ = 0;

@@ -17,6 +17,8 @@
 
 namespace gemina {
 
+struct FormProfile;
+
 /**
  * @brief Pointwise physical fields for a model to discretize.
  *
@@ -36,6 +38,16 @@ public:
 
     /// @brief The scalar profile of field @p name, or null if this IC does not define it.
     [[nodiscard]] virtual const ScalarField* scalar(const std::string& name) const
+    {
+        (void)name;
+        return nullptr;
+    }
+
+    /**
+     * @brief The k-form profile of field @p name (any degree and bundle; see FormFields), or null if
+     *        this IC does not define one. Models that advect forms ask for it before scalar().
+     */
+    [[nodiscard]] virtual const FormProfile* form(const std::string& name) const
     {
         (void)name;
         return nullptr;
