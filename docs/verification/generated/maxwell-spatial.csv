@@ -1,13 +1,13 @@
 group,mesh.cells.0,status,error_D,error_B
-"plane-wave, method=stormer-verlet",8.0,completed,0.09738627325875455,0.0864843387934542
-"plane-wave, method=stormer-verlet",16.0,completed,0.021302242149826914,0.020642620511075425
-"plane-wave, method=stormer-verlet",32.0,completed,0.005237775245844843,0.005196695515313111
-"plane-wave, method=leapfrog-me4",8.0,completed,0.16443995069254852,0.15610569143752576
-"plane-wave, method=leapfrog-me4",16.0,completed,0.040569575161967804,0.040046843395383475
-"plane-wave, method=leapfrog-me4",32.0,completed,0.010105631942403609,0.01007307736582972
+"plane-wave, method=stormer-verlet",8.0,completed,0.0973862732587546,0.08648433879345425
+"plane-wave, method=stormer-verlet",16.0,completed,0.02130224214982693,0.020642620511075398
+"plane-wave, method=stormer-verlet",32.0,completed,0.0052377752458448515,0.005196695515313132
+"plane-wave, method=leapfrog-me4",8.0,completed,0.16443995069254855,0.15610569143752578
+"plane-wave, method=leapfrog-me4",16.0,completed,0.040569575161967825,0.04004684339538347
+"plane-wave, method=leapfrog-me4",32.0,completed,0.010105631942403619,0.010073077365829654
 "cavity, method=stormer-verlet",8.0,completed,0.00993528963496019,0.00663378965007608
 "cavity, method=stormer-verlet",16.0,completed,0.002455902913097577,0.0016615966759470284
 "cavity, method=stormer-verlet",32.0,completed,0.00061225035610814,0.0004155955633930857
-"cavity, method=leapfrog-me4",8.0,completed,0.03971576635486226,0.03039992618494447
-"cavity, method=leapfrog-me4",16.0,completed,0.00982281799822712,0.007755697690897023
-"cavity, method=leapfrog-me4",32.0,completed,0.0024489641303868004,0.0019485304239581424
+"cavity, method=leapfrog-me4",8.0,completed,0.03971576635486226,0.030399926184944474
+"cavity, method=leapfrog-me4",16.0,completed,0.00982281799822712,0.00775569769089702
+"cavity, method=leapfrog-me4",32.0,completed,0.0024489641303868004,0.0019485304239581418

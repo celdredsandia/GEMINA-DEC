@@ -35,6 +35,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `energy-conserving` |
 | `timestepping.dt` | swept: `0.04`, `0.02`, `0.01` |
 | `timestepping.final_time` | `1` |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.energy-conserving.stages` | `2` |
 | `timestepping.energy-conserving.quadrature_points` | `6` |
 | `timestepping.energy-conserving.rtol` | `1e-13` |
