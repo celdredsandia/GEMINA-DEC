@@ -1,7 +1,8 @@
 # Plan: the advection and Hodge Laplacian models in GEMINA-DEC
 
 2026-12-11, revised 2026-12-12 with Chris's answers from the two rounds of
-the review of PR 42 (section L). A plan, not documentation: nothing here is implemented.
+the review of PR 42 (section L), and extended the same day with the move of
+all of GEMINA-DEC to DecLib++ expressions and solvers (section M). A plan, not documentation: nothing here is implemented.
 
 It moves the solvers of two repositories,
 [AdvectionModelDEC](https://github.com/celdredsandia/AdvectionModelDEC) and
@@ -44,6 +45,7 @@ Contents
 - J. CI: building against DecLib++ `main`
 - K. Order of work
 - L. Decisions
+- M. Everything through DecLib++ expressions and solvers
 
 ---
 
@@ -913,6 +915,9 @@ independent of each other. The adjoint plan starts after this one (L.12).
     chosen (L.17), the last commits of the two repositories and their
     archiving.
 
+Steps G1 to G7 (section M.7) move all of GEMINA-DEC to DecLib++
+expressions and solvers; steps 3 to 9 are written that way from the start.
+
 Not in these steps, recorded in `TODO.md`: the Hodge wave equation in
 first-order form, advection-diffusion and wave-diffusion (L.4). The
 sensitivity work on the two models belongs to the adjoint plan's steps.
@@ -982,3 +987,213 @@ equation in L.4.
     singular `B`, the multiplicity check, a Python mirror, SLEPc
     optional); non-Hermitian problems are accepted by the interface and
     tested on one small case only (H).
+
+---
+
+## M. Everything through DecLib++ expressions and solvers
+
+Added 2026-12-12 at Chris's request, during step 3: "as part of this plan
+and in preparation for the differentiability work, let's move all the
+gemina code (including the new advection model and Hodge laplacian)
+entirely over to DecLib operators (i.e. elements of Expr graphs) and
+solvers. This should replace all the 'imperative' code that currently
+exists. This should also include making sure all DecLib operators can be
+used as part of an Expr graph." The questions this raises are in M.8,
+with recommendations; nothing in this section is decided beyond the quote.
+
+### M.1 What the move means
+
+- **Every tendency is a graph.** Each model builds its tendency once, when
+  it is bound, as `declib::Expr` graphs of the state (argument leaves),
+  its data (parameter leaves: velocities, materials, boundary data, frozen
+  points) and DecLib++ operators, and `System::rhs` evaluates one
+  `declib::ComposedOperator` per term set. Hamiltonians and entropies are
+  scalar graphs whose gradients DecLib++ derives; brackets and forcings
+  are form-valued graphs.
+- **Every solve is a DecLib++ problem.** Linear and nonlinear solves go
+  through `LinearProblem`/`NonlinearProblem` and their solvers, eigen
+  solves through the DecLib++ `EigenSolver` of step 5. The DIRK stages
+  and the energy-conserving Newton already do (GEMINA-DEC PR 47, on
+  DecLib++ PR 132).
+- **No host loops in models.** No `VecGetArray` loop computes physics:
+  pointwise physics is a pointwise node (DecLib++'s fused kernels, or a
+  `PointwiseMap` with its own Kokkos functors), reductions are scalar nodes.
+- **Linearizations come from the graph.** `LinearizableSystem` gets a
+  default from the `ComposedOperator`'s Jacobian (exact, or approximate
+  by the nodes' rules), so no model writes one by hand.
+- **What stays imperative, by design (M.8, question 1):** the time loop
+  and the integrators (whole-state vector programs over `rhs`, as the
+  adjoint plan differentiates them), configuration, output and the
+  driver. Initial conditions keep evaluating profiles pointwise through
+  DecLib++'s de Rham maps, which are not part of any tendency.
+
+### M.2 GEMINA-DEC today
+
+Read on `main` at 2026-12-12 (after PR 44). No source file uses
+`declib::Expr` or `ComposedOperator`.
+
+| Component | Imperative today | Needs from DecLib++ (M.3) |
+|---|---|---|
+| `MetriplecticSystem` | calls `gradient`, `prepare`, `apply` of each part in turn | scalar graphs, gradient expressions (1) |
+| Hamiltonians: Maxwell, thermal shallow water, compressible Euler (+ EOS, entropy) | hand-written values and gradients; host loops in Maxwell's internal energy; Euler's EOS as host scalar functions | scalar nodes (1); EOS as pointwise functors (4) |
+| `lie-poisson` bracket | frozen transport `T_a` and its pairing adjoint `T_a^+ B_a` applied by hand; host loops in the Gibbs–Duhem terms and open boundaries | adjoint of a frozen linearization as a node (2); boundary data as leaves (3) |
+| `born-infeld` bracket | operator applications in sequence | nothing new |
+| `dissipative-em` bracket | 13 host loops in `prepare` (coefficients, products of forms) | pointwise nodes on 1- and 2-forms (4); wedges are nodes already |
+| `entropy-dissipation`, `viscous-regularization` | interior products and face means applied by hand; the subcycled low-order update | face mean as an operator (GEMINA `FaceMean` built from DecLib++ nodes); reductions (1) |
+| forcings: `current`, `current-source`, `three-way-physics` | host loops in the moist physics | pointwise nodes with `min`/`max` (exist) |
+| `FaceMean` (`discrete/`) | three host loops over interior-product data | pointwise nodes (4) |
+| `prescribed-advection` | applies `LieDerivative` per tracer; hand-built linearization | nothing new (step 3 is written graph-first) |
+| energy-conserving integrator: limited sweeps, Anderson with the admissibility safeguard | own fixed-point and Anderson loops | Anderson through `NonlinearSolver` with a step check hook (5) |
+| statistics of the models (mass, extrema, norms) | `VecSum`, `VecMin`, `VecMax` | reductions as scalar nodes (1) |
+
+### M.3 DecLib++: making every operator a graph node
+
+Read on DecLib++ `main` `c0ddde4` plus PRs 132 and 133. A graph node is
+a `LinearOperator`, `BilinearOperator`, `NonlinearOperator` (which
+`LieDerivative`, `SkewLieDerivative` and `PointwiseMap` are), a pointwise
+function, a sum or a parameter. These are not:
+
+1. **Scalars.** `TopologicalPairing`, `CrossPairing`, `InnerProduct`, the
+   boundary pairings, `Functional` (no concrete one), reductions (sum,
+   integral, min, max, norms). New: scalar nodes `pair`, `inner`,
+   `integral`, `boundary_pair`, `reduce_min`/`reduce_max` (piecewise),
+   sums and products of scalars, and scalars that scale forms; a
+   `ComposedFunctional` with `value`, `gradient` (the reverse sweep seeded
+   with 1, in the dual space) and `gradient_expression()`, which puts the
+   gradient inside another graph. This is the forward and first-order part
+   of section H of the DecLib++ derivative plan.
+2. **Adjoints of frozen linearizations.** `Expr::frozen()` freezes a node
+   for approximate Jacobians, but a graph cannot contain
+   `T_a^+ B = (D_a L_w a)^+ B` as a function of `a` and `B`. New: a node
+   for the transposed (and pairing-adjoint) action of a node's
+   linearization at a point, frozen or not (item 2 of section B of the
+   DecLib++ derivative plan).
+3. **Boundary data and closures.** Exterior values, natural and essential
+   values are set on forms by hand (`set_exterior_values`,
+   `set_natural_values`, `set_essential_values`, `apply_essential`),
+   `SkewLieDerivative::impose_inflow` and the TRiSK closures
+   (`TriskWallClosure`, `TriskOpenBoundary`) are classes of their own. New:
+   `Expr::with_exterior(x, data)` and its natural/essential siblings (the
+   data a parameter leaf, so inflow data that change with time are a
+   parameter that the model refills), and the closures as linear or
+   nonlinear operators.
+4. **Pointwise functions beyond 0- and n-forms.** `PointwiseMap` acts on
+   0-forms and n-forms only and throws on other degrees. New: pointwise
+   functions on the proxies of k-forms where a model needs them (the
+   dissipative electrodynamics coefficients act on 1- and 2-forms), or a
+   rewrite of those terms with Hodge stars and wedges; decided per term
+   when step G4 starts.
+5. **Solver hooks.** The energy-conserving Anderson iteration rejects
+   inputs below an entropy bound (`MetricBracket::step_admissible()`).
+   New: a step check on `NonlinearSolver` (PETSc's `SNESLineSearchSetPostCheck`
+   or `SNESSetUpdate`), so the iteration can be `SNESANDERSON` with the
+   safeguard.
+6. **Python.** Each new node gets its mirror in `declib.composed`, by
+   DecLib++'s rules.
+
+Each is a DecLib++ pull request with the operator contract tests
+(Jacobian, transpose, Taylor test), on 1, 2 and 4 ranks.
+
+### M.4 GEMINA-DEC interfaces
+
+- `Hamiltonian::expression(leaves)` returns a `ComposedFunctional`;
+  `gradient` becomes its gradient (hand-written gradients are deleted
+  once the graph matches them). `Entropy` the same.
+- `PoissonBracket::expression(x, dH, frozen)` and
+  `MetricBracket::expression(x, dH, dS)` return form-valued `Expr`s;
+  frozen points (the state in `rhs`, the averaged state and gradient of
+  the energy-conserving method) are parameter leaves that the caller
+  sets, so `prepare` disappears.
+- `Forcing::expression(t, x)`, with time-dependent data as parameters
+  refilled at each evaluation.
+- `MetriplecticSystem` assembles one `ComposedOperator` per term set
+  (`rhs`, `rhs_terms`, `group_tendency`, `rhs_frozen`) and takes
+  `linearization()` from it. This is the "as a DecLib++ expression" route
+  of section C of the adjoint plan, done here rather than there.
+- `prescribed-advection` (steps 3 and 4) and `hodge-laplacian` (steps 6
+  to 8) are written this way from the start: the advection tendency is
+  `-L_X(alpha)` with `X` a parameter refilled when the velocity depends
+  on time; the Hodge Laplacian is DecLib++'s `hodge_laplacian(Expr)`, its
+  steady problem a `LinearProblem` of that graph and its eigenproblem the
+  `EigenSolver`'s.
+
+### M.5 Results and speed
+
+- **Same numbers.** Each port reproduces the current tendency to round-off
+  on the existing tests and on the verification report's runs; the report
+  is regenerated in the port's pull request. A port that replaces a
+  hand-written approximation by the graph's exact derivative (a Jacobian
+  that becomes exact) says so and shows the changed numbers.
+- **Not slower.** Each port times `rhs` per step against the current code
+  on the cases the adjoint plan names (2D 64^2 and a 3D case) and does not
+  land more than 10% slower without Chris's agreement. The Lie–Poisson
+  bracket assembles frozen matrices every stage today, so it has room.
+
+### M.6 Fit with the other plans
+
+- **Adjoint plan (GEMINA-DEC PR 33).** Its section C ("As a DecLib++
+  expression") is done here; its derivative interfaces
+  (`DifferentiableSystem`: tangent, adjoint, second-order adjoint) then
+  come from the graphs, and the hand-written fallback it keeps is not
+  needed for any component that this section converts.
+- **DecLib++ derivative plan (DecLib++ PR 98).** Items 1, 2 and 3 of M.3
+  are the forward and first-order parts of its sections H and B.2; second
+  derivatives, derivatives in parameters, exact WENO derivatives and
+  differentiating through solves stay there.
+- **Stencil language (DecLib++ PR 99).** Its input is exactly these
+  graphs, so a model converted here is ready for it.
+- **Learned components (GEMINA-DEC PR 39, DecLib++ PR 109).** A learned
+  Hamiltonian or forcing is one more node in the same graphs.
+
+### M.7 Steps
+
+The G steps join section K. G1 and G2 are DecLib++ pull requests and can
+start at once; step 3 goes on, written graph-first, and needs neither.
+
+- **G1. DecLib++ scalar nodes and `ComposedFunctional`** (M.3 items 1
+  and 6): pairings, inner products, integrals, reductions, value,
+  gradient, `gradient_expression()`.
+- **G2. DecLib++ graph coverage** (M.3 items 2, 3, 5 and 6): adjoints of
+  linearizations as nodes, boundary data and closures as nodes, the
+  solver step check.
+- **G3. GEMINA-DEC framework** (M.4): the `expression` interfaces,
+  `MetriplecticSystem` as `ComposedOperator`s, linearizations from the
+  graph, model statistics through scalar nodes. After G1.
+- **G4. Maxwell family**: the Maxwell Hamiltonian, `born-infeld`,
+  `dissipative-em`, the current forcings (and M.3 item 4). After G2.
+- **G5. Shallow water family**: the thermal shallow-water Hamiltonian,
+  the CF bracket, `three-way-physics`. After G2.
+- **G6. Compressible Euler family**: the Hamiltonian with every EOS as
+  pointwise functors, the LP bracket with the Gibbs–Duhem terms and open
+  boundaries, `entropy-dissipation`, `viscous-regularization` with
+  `FaceMean` and the low-order substeps, and the energy-conserving
+  iteration on `NonlinearSolver`. After G2; the largest.
+- **G7. Clean-up**: the hand-written gradients and `prepare` methods
+  deleted, `docs/developer/architecture.md` rewritten around the graphs,
+  a CMake check that no model source calls `VecGetArray`.
+
+Steps 3 and 4 (advection) and 6 to 9 (Hodge) are written graph-first and
+need none of G1 to G7; the adjoint plan starts after G7.
+
+### M.8 Open questions, with recommendations
+
+1. **Integrators.** Keep the integrators as whole-state vector programs
+   over graph tendencies (recommended: the adjoint plan differentiates
+   them as such, and a step is not a spatial operator), or make each step
+   a graph too?
+2. **Taking over parts of the other plans.** Do M.3 items 1 and 2 here,
+   ahead of the DecLib++ derivative plan, and the expression route of the
+   adjoint plan's section C (recommended: they are what "all DecLib
+   operators can be used as part of an Expr graph" needs), with those
+   plans edited later to point here?
+3. **Same numbers.** Hold every port to the current results to round-off,
+   except where a Jacobian becomes exact (recommended)?
+4. **Speed.** At most 10% slower per `rhs` without your agreement
+   (recommended), or another bound?
+5. **Order.** G1 and G2 now, alongside steps 3 and 4, then G3 to G7
+   before the Hodge steps (recommended: the Hodge steps need neither, so
+   either order works, and the conversion unblocks the adjoint plan
+   sooner), or the Hodge steps first?
+6. **Diagnostics.** Statistics through scalar nodes as well (recommended,
+   once G1 lands), or leave diagnostics as vector reductions, which are
+   never differentiated?
