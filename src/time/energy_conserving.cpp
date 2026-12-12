@@ -156,7 +156,9 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
                                                          .stol = 0,
                                                          .max_it = opt_.max_iterations,
                                                          .throw_on_divergence = false,
-                                                         .essential_conditions = false});
+                                                         .essential_conditions = false,
+                                                         .mat_type = {},
+                                                         .field_splits = {}});
         solver_->set_problem(problem_);
     }
 }

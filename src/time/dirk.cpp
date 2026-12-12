@@ -142,7 +142,9 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
                                                                    .initial_guess_nonzero = true,
                                                                    .essential_conditions = false,
                                                                    .mat_type = mat_type_,
+                                                                   .pc_type = {},
                                                                    .ksp_type = KSPGMRES,
+                                                                   .field_splits = {},
                                                                });
         return;
     }
@@ -180,6 +182,7 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
                                                                   .throw_on_divergence = false,
                                                                   .essential_conditions = false,
                                                                   .mat_type = mat_type_,
+                                                                  .field_splits = {},
                                                               });
     newton_->set_problem(nonlinear_);
     // The Krylov solves stop at an absolute residual of 1e-14 too (the stage
