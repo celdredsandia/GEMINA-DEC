@@ -38,6 +38,16 @@ uses `$GEMINA_RUN` or `build/gemina-run`, and is skipped when neither exists).
 Tests must pass on 1, 2 and 4 ranks; use grids with at least 4 cells per
 axis per rank.
 
+CI builds DecLib++ `main` at the commit of the moment, not a pinned commit, so
+that a DecLib++ change that breaks GEMINA-DEC shows at once. It runs on every
+push and pull request, and every night on `main` (build and tests only), which
+catches a DecLib++ change when GEMINA-DEC itself did not change. The job
+summary names the DecLib++ commit, every `run-metadata.yaml` records it as
+`declib_git_hash`, and the verification report's front page shows it. When CI
+turns red without a GEMINA-DEC change, compare the DecLib++ commits of the last
+green and the first red run. To build against a DecLib++ branch that is not
+merged yet, start the `CI` workflow by hand with the input `declib_ref`.
+
 CI also runs the job `riemann-reference`, which regenerates the 1D Riemann
 reference data with Julia and compares it with the committed files (see
 {doc}`../user-guide/reference-solutions`).

@@ -37,7 +37,7 @@ execute_process(
 if(NOT GEMINA_GIT_HASH)
   set(GEMINA_GIT_HASH "unknown")
 endif()
-# DecLib++ installs no commit hash, so the build is told it (CI passes the pinned commit).
+# DecLib++ installs no commit hash, so the build is told it (CI passes the commit of DecLib++ main it built).
 set(GEMINA_DECLIB_GIT_HASH "unknown" CACHE STRING "DecLib++ commit recorded in run-metadata.yaml")
 configure_file(include/gemina/core/version.hpp.in ${PROJECT_BINARY_DIR}/include/gemina/core/version.hpp @ONLY)
 

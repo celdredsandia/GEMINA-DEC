@@ -45,6 +45,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.metric_brackets[0].stress` | `symmetric` (default, only where it applies) |
 | `model.metric_brackets[0].target` | `diffusion` (default, only where it applies) |
 | `model.metric_brackets[0].convex_limiter` | `false` (default, only where it applies) |
+| `model.metric_brackets[0].low_order_substeps` | `1` (default, only where it applies) |
 | `model.metric_brackets[0].reconstruction` | `jump` (only where it applies) |
 | `model.metric_brackets[0].coefficient` | `1` (only where it applies) |
 | `model.metric_brackets[0].linearization` | `path` (only where it applies) |
@@ -64,6 +65,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.final_time` | `4` |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 

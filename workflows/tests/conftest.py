@@ -36,7 +36,8 @@ with h5py.File(os.path.join(out, "statistics.h5"), "w") as f:
     for k, v in cols.items():
         g.create_dataset(k, data=v)
 with open(os.path.join(out, "run-metadata.yaml"), "w") as f:
-    yaml.safe_dump({{"status": "completed", "mpi_ranks": 1, "wall_seconds": 0.1}}, f)
+    yaml.safe_dump({{"status": "completed", "mpi_ranks": 1, "wall_seconds": 0.1,
+                    "declib_git_hash": "0123456789abcdef0123456789abcdef01234567"}}, f)
 '''
 
 
