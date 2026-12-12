@@ -13,6 +13,20 @@ find_package(DecLib 0.1 REQUIRED)
 find_package(yaml-cpp 0.7 REQUIRED)
 find_package(MPI REQUIRED COMPONENTS CXX)
 
+# Statistics are written with the HDF5 C API and fields with DecLib++'s CheckpointFile, so DecLib++ must
+# be built with HDF5 (it then links the HDF5 that PETSc was built with).
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_LIBRARIES DecLib::declib)
+check_cxx_source_compiles([=[
+  #include <hdf5.h>
+  int main() { return H5Fis_accessible("x.h5", H5P_DEFAULT) > 1; }
+]=] GEMINA_DECLIB_HAS_HDF5)
+unset(CMAKE_REQUIRED_LIBRARIES)
+if(NOT GEMINA_DECLIB_HAS_HDF5)
+  message(FATAL_ERROR "GEMINA-DEC needs DecLib++ built with HDF5: configure DecLib++ with -DDECLIB_ENABLE_HDF5=ON "
+                      "on a PETSc with HDF5 (--download-hdf5)")
+endif()
+
 # Provenance: the git hash of this checkout, written into run-metadata.yaml.
 execute_process(
   COMMAND git rev-parse --short=12 HEAD

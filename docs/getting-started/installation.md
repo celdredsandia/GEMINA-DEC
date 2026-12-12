@@ -33,7 +33,9 @@ ctest --test-dir build --output-on-failure
 `-DGEMINA_DECLIB_GIT_HASH=<commit>` records the DecLib++ commit in every
 run's `run-metadata.yaml` (DecLib++ does not install it).
 
-The Python workflow tools need Python 3.9 or later and PyYAML:
+The Python workflow tools need Python 3.9 or later, PyYAML, numpy and h5py
+(which also reads statistics for `tools/check_stats.py` and the driver checks
+of CTest):
 
 ```bash
 pip install -e "workflows[test]"

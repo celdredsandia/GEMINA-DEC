@@ -1,10 +1,10 @@
 /**
  * @file statistics.hpp
- * @brief Per-step diagnostics and their CSV writer.
+ * @brief Per-step diagnostics and their HDF5 writer.
  */
 #pragma once
 
-#include <fstream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,26 +32,51 @@ private:
 };
 
 /**
- * @brief Writes statistics rows to a CSV file on rank 0.
+ * @brief Writes statistics rows to an HDF5 file (`statistics.h5`) on rank 0.
  *
- * The header is taken from the first row; later rows must have the same
- * names in the same order. Values are written with 17 significant digits so
- * that round-off level conservation can be checked from the file.
+ * Layout: a group `/statistics` with one extendable double-precision dataset per
+ * column, one entry per row, and an attribute `columns` that lists the column
+ * names in the order of the first row. Later rows must have the same names in
+ * the same order.
+ *
+ * The file is flushed after every row, so a run that fails or is killed leaves
+ * the rows written so far readable. A row cut short by a kill leaves some columns
+ * one entry longer than others; readers keep the rows that every column has
+ * (read_statistics() does). The file is not locked, so it can be read while the
+ * run goes on.
  */
 class StatisticsWriter {
 public:
-    /// @brief Open @p path for writing (rank 0 only). An empty path writes nothing.
+    /// @brief Create @p path (rank 0 only). An empty path writes nothing. @throws Error if it cannot be created.
     StatisticsWriter(MPI_Comm comm, const std::string& path);
-    /// @brief Write @p row. @throws Error if its names differ from the header.
+    ~StatisticsWriter();
+    StatisticsWriter(const StatisticsWriter&) = delete;
+    StatisticsWriter& operator=(const StatisticsWriter&) = delete;
+
+    /// @brief Write @p row and flush the file. @throws Error if its names differ from the first row's.
     void write(const StatsRow& row);
-    /// @brief Flush the file.
+    /// @brief Flush the file (every row is flushed already).
     void flush();
+    /// @brief Close the file; later writes are an error.
+    void close();
 
 private:
+    struct File;
     MPI_Comm comm_;
     int rank_ = 0;
-    std::ofstream out_;
     std::vector<std::string> header_;
+    std::unique_ptr<File> file_;
 };
+
+/// @brief The columns of a statistics file, in order, with their values.
+using StatisticsTable = std::vector<std::pair<std::string, std::vector<double>>>;
+
+/**
+ * @brief Read a file written by StatisticsWriter, on the calling rank.
+ *
+ * Every column is cut to the number of rows that all columns have.
+ * @throws Error if the file cannot be read.
+ */
+[[nodiscard]] StatisticsTable read_statistics(const std::string& path);
 
 } // namespace gemina

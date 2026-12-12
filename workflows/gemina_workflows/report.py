@@ -66,6 +66,7 @@ from . import collect as _collect
 from . import figures as _figures
 from . import generate_cfgs, run_batch
 from .common import SweepError, deep_get, dump_yaml, format_value, load_yaml
+from .statistics import statistics_rows
 
 ANALYSES = ("convergence", "self-convergence", "table", "comparison")
 
@@ -153,11 +154,7 @@ def effective_spec(study: Study, level: str) -> dict:
 
 
 def _stats_rows(run_dir: Path) -> list[dict]:
-    path = run_dir / "statistics.csv"
-    if not path.is_file():
-        return []
-    with open(path, newline="") as f:
-        return list(csv.DictReader(f))
+    return statistics_rows(run_dir)
 
 
 def _float(v) -> float:

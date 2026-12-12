@@ -2,18 +2,30 @@
 
 Each run writes into `output.directory` (or `--output-dir`):
 
-`statistics.csv`
-: Written by rank 0 every `stats_every` steps and at the last step, with 17
-  significant digits. Columns: `step`, `time`, `dt`, the model's statistics,
-  the integrator's statistics (such as `shadow_energy` and
-  `shadow_energy_change` of the staggered methods), and `error_<var>` when an
-  exact solution exists. A non-finite statistic
-  stops the run.
+`statistics.h5`
+: Written by rank 0 every `stats_every` steps and at the last step. The group
+  `/statistics` holds one double-precision dataset per column, with one entry
+  per recorded step, and the attribute `columns` lists the columns in order:
+  `step`, `time`, `dt`, the model's statistics, the integrator's statistics
+  (such as `shadow_energy` and `shadow_energy_change` of the staggered
+  methods), and `error_<var>` when an exact solution exists. A non-finite
+  statistic stops the run. The file is flushed after every row and is not
+  locked, so it can be read while the run goes on, and a run that fails or is
+  killed leaves the rows it wrote (a row cut short by a kill leaves some
+  columns one entry longer; readers keep the rows every column has). Read it
+  with `gemina_workflows.statistics.read_statistics(run_dir)`, or with h5py:
+
+  ```python
+  import h5py
+  with h5py.File("runs/quickstart/statistics.h5", "r") as f:
+      mass = f["statistics/mass_q"][()]
+  ```
 
 `fields.h5`, `fields.xmf`
 : Every variable at the first step, every `fields_every` steps and at the
-  last step, through DecLib++'s `CheckpointFile` (when DecLib++ was built with
-  HDF5). The XDMF file opens in ParaView.
+  last step, through DecLib++'s `CheckpointFile`. The XDMF file opens in
+  ParaView. GEMINA-DEC needs DecLib++ built with HDF5; its configure step
+  checks that.
 
 `exact.h5`, `exact.xmf`
 : With `output.exact_fields: true`, the exact solution at the same steps as
@@ -31,5 +43,6 @@ Each run writes into `output.directory` (or `--output-dir`):
   (list entries as `[i]`), with the value the run used, for example
   `model.poisson_brackets[0].transport.velocity_order: 2`.
 
-`tools/check_stats.py statistics.csv --conserved mass_q --rtol 1e-13 --max error_q=0.1`
-checks a statistics file from the shell or from CTest.
+`tools/check_stats.py runs/quickstart --conserved mass_q --rtol 1e-13 --max error_q=0.1`
+checks the statistics of a run (its directory or its `statistics.h5`) from the
+shell or from CTest.
