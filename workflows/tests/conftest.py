@@ -31,7 +31,8 @@ n = cfg["mesh"]["cells"][0]
 with open(os.path.join(out, "statistics.csv"), "w") as f:
     f.write("step,time,mass_q,error_q\n0,0,1.0,0\n10,1,1.0,%r\n" % (1.0 / n ** 2))
 with open(os.path.join(out, "run-metadata.yaml"), "w") as f:
-    yaml.safe_dump({{"status": "completed", "mpi_ranks": 1, "wall_seconds": 0.1}}, f)
+    yaml.safe_dump({{"status": "completed", "mpi_ranks": 1, "wall_seconds": 0.1,
+                    "declib_git_hash": "0123456789abcdef0123456789abcdef01234567"}}, f)
 '''
 
 

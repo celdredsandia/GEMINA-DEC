@@ -8,6 +8,10 @@ on:
     paths-ignore: ["plans/**"]
   pull_request:
     paths-ignore: ["plans/**"]
+  # Nightly (02:17 in Denver, winter time): build and test main against the DecLib++ main of the day, so a
+  # DecLib++ change that breaks GEMINA-DEC shows within a day without a GEMINA-DEC push. No report.
+  schedule:
+    - cron: "17 9 * * *"
   workflow_dispatch:
     inputs:
       report_level:
@@ -19,17 +23,25 @@ on:
         description: "Run only these studies of the report (space-separated names; empty: every study)"
         default: ""
         type: string
+      declib_ref:
+        description: "DecLib++ branch, tag or commit to build against (empty: main)"
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # The nightly run has its own group: it must not cancel a run of main that is writing the report.
+  group: ci-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: true
 
 env:
-  # DecLib++ commit to build against. Bump it when GEMINA-DEC needs newer DecLib++ features.
-  DECLIB_REF: e1358a11bf5cef1e64e43c06e5d902b1e105a9f2
+  # DecLib++ branch to build against. It is main and not a pinned commit, so a DecLib++ change that
+  # breaks GEMINA-DEC shows at once. Each run resolves it to a commit (DECLIB_SHA), which keys the
+  # DecLib++ build cache and is recorded in every run-metadata.yaml and in the verification report.
+  # A run started by hand can name another branch, tag or commit (input declib_ref).
+  DECLIB_REF: main
   # DecLib++'s prebuilt PETSc 3.26 + Kokkos (OpenMP) + HDF5, rebuilt twice a month.
   PETSC_TARBALL: https://github.com/celdredsandia/DecLib/releases/download/petsc-cache/petsc-kokkos-openmp-py3.13-ubuntu24.04-x86_64.tar.gz
 
@@ -66,12 +78,31 @@ jobs:
           # setup-python writes its own PKG_CONFIG_PATH to GITHUB_ENV, which overrides a job-level value.
           echo "PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
 
+      - name: Resolve the DecLib++ commit
+        env:
+          DECLIB_REF_INPUT: ${{ inputs.declib_ref }}
+        run: |
+          ref="${DECLIB_REF_INPUT:-$DECLIB_REF}"
+          url=https://github.com/celdredsandia/DecLib.git
+          # A branch, then a tag (peeled if annotated); a full commit hash is used as it is.
+          sha=$(git ls-remote "$url" "refs/heads/$ref" | cut -f1)
+          if [ -z "$sha" ]; then sha=$(git ls-remote "$url" "refs/tags/$ref^{}" | cut -f1); fi
+          if [ -z "$sha" ]; then sha=$(git ls-remote "$url" "refs/tags/$ref" | cut -f1); fi
+          if [ -z "$sha" ] && echo "$ref" | grep -Eq '^[0-9a-f]{40}$'; then sha="$ref"; fi
+          if [ -z "$sha" ]; then
+            echo "::error::DecLib++ has no branch or tag '$ref', and it is not a full commit hash"
+            exit 1
+          fi
+          echo "DECLIB_SHA=$sha" >> "$GITHUB_ENV"
+          echo "DecLib++ \`$ref\` at [\`${sha:0:7}\`](https://github.com/celdredsandia/DecLib/commit/$sha)" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Restore DecLib++
         id: declib-cache
         uses: actions/cache@v4
         with:
           path: ~/declib-install
-          key: declib-${{ env.DECLIB_REF }}-petsc-${{ env.PETSC_CACHE_ID }}-v1
+          key: declib-${{ env.DECLIB_SHA }}-petsc-${{ env.PETSC_CACHE_ID }}-v1
 
       - name: Build DecLib++
         if: steps.declib-cache.outputs.cache-hit != 'true'
@@ -79,7 +110,7 @@ jobs:
           git init "$RUNNER_TEMP/declib"
           cd "$RUNNER_TEMP/declib"
           git remote add origin https://github.com/celdredsandia/DecLib.git
-          git fetch --depth 1 origin "$DECLIB_REF"
+          git fetch --depth 1 origin "$DECLIB_SHA"
           git checkout FETCH_HEAD
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx \
@@ -92,7 +123,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH="$HOME/declib-install" \
-            -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe -DGEMINA_DECLIB_GIT_HASH="$DECLIB_REF" \
+            -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe -DGEMINA_DECLIB_GIT_HASH="$DECLIB_SHA" \
             -DPython3_EXECUTABLE="$(which python)"
 
       - name: Build
@@ -101,9 +132,10 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
-      # On main (and on demand) rebuild the verification report and publish it with the docs.
+      # On pushes to main (and on demand) rebuild the verification report and publish it with the docs.
+      # The nightly run stops after the tests.
       - name: Verification report
-        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'schedule') || github.event_name == 'workflow_dispatch'
         working-directory: workflows
         env:
           REPORT_ONLY: ${{ inputs.report_only }}
@@ -119,20 +151,20 @@ jobs:
           echo "report-tar-gz-base64-begin"; cat "$RUNNER_TEMP/report.b64"; echo; echo "report-tar-gz-base64-end"
 
       - name: Build the docs with the new report
-        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        if: (github.ref == 'refs/heads/main' && github.event_name != 'schedule') || github.event_name == 'workflow_dispatch'
         run: |
           sudo apt-get install -y --no-install-recommends doxygen graphviz
           pip install -r docs/requirements.txt
           sphinx-build -W --keep-going -b html docs docs/_build/html
 
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
         with:
           path: docs/_build/html
 
   deploy-docs:
     name: Publish the docs to GitHub Pages
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event_name != 'schedule'
     needs: build-and-test
     runs-on: ubuntu-24.04
     permissions:
@@ -147,6 +179,7 @@ jobs:
 
   riemann-reference:
     name: Riemann reference data (exact solver)
+    if: github.event_name != 'schedule'  # it does not depend on DecLib++
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

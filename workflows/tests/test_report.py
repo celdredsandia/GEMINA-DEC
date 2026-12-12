@@ -94,6 +94,7 @@ def test_a_report_with_a_stand_in_gemina_run(tmp_path, fake_gemina_run, template
     assert "expected ≥ 1.9) ✓" in page and "expected ≥ 2.5) ✗" in page
     index = (out / "index.md").read_text()
     assert "| 6 | 0 | 1 of 2 |" in index and "| 6 | 0 | 6 of 6 |" in index
+    assert "DecLib++ 0123456," in index  # the DecLib++ commit of the runs, from run-metadata.yaml
     assert (out / "conv.csv").is_file() and "drift:mass_q" in (out / "mass.md").read_text()
     # --strict turns the failed expectation into a nonzero exit; completed runs are reused, and the
     # index keeps the study that was not rerun.
