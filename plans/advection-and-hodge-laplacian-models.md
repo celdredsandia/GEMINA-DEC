@@ -45,7 +45,7 @@ Contents
 - J. CI: building against DecLib++ `main`
 - K. Order of work
 - L. Decisions
-- M. Everything through DecLib++ expressions and solvers
+- M. Everything through DecLib++ expressions and solvers (decided)
 
 ---
 
@@ -998,8 +998,8 @@ gemina code (including the new advection model and Hodge laplacian)
 entirely over to DecLib operators (i.e. elements of Expr graphs) and
 solvers. This should replace all the 'imperative' code that currently
 exists. This should also include making sure all DecLib operators can be
-used as part of an Expr graph." The questions this raises are in M.8,
-with recommendations; nothing in this section is decided beyond the quote.
+used as part of an Expr graph." Chris's answers to the questions this
+raised are in M.8 (decided in review, 2026-12-12).
 
 ### M.1 What the move means
 
@@ -1124,10 +1124,13 @@ Each is a DecLib++ pull request with the operator contract tests
   is regenerated in the port's pull request. A port that replaces a
   hand-written approximation by the graph's exact derivative (a Jacobian
   that becomes exact) says so and shows the changed numbers.
-- **Not slower.** Each port times `rhs` per step against the current code
-  on the cases the adjoint plan names (2D 64^2 and a 3D case) and does not
-  land more than 10% slower without Chris's agreement. The Lie–Poisson
-  bracket assembles frozen matrices every stage today, so it has room.
+- **Speed measured, not bounded** (decided, M.8 item 4). Each port times
+  `rhs` per step against the current code on the cases the adjoint plan
+  names (2D 64^2 and a 3D case), reports the ratio in its pull request and
+  is made as fast as the graph allows. A port more than 10% slower may
+  still land: the real speed comes with the stencil DSL (DecLib++ PR 99).
+  The Lie–Poisson bracket assembles frozen matrices every stage today, so
+  it has room.
 
 ### M.6 Fit with the other plans
 
@@ -1175,25 +1178,19 @@ start at once; step 3 goes on, written graph-first, and needs neither.
 Steps 3 and 4 (advection) and 6 to 9 (Hodge) are written graph-first and
 need none of G1 to G7; the adjoint plan starts after G7.
 
-### M.8 Open questions, with recommendations
+### M.8 Decisions
 
-1. **Integrators.** Keep the integrators as whole-state vector programs
-   over graph tendencies (recommended: the adjoint plan differentiates
-   them as such, and a step is not a spatial operator), or make each step
-   a graph too?
-2. **Taking over parts of the other plans.** Do M.3 items 1 and 2 here,
-   ahead of the DecLib++ derivative plan, and the expression route of the
-   adjoint plan's section C (recommended: they are what "all DecLib
-   operators can be used as part of an Expr graph" needs), with those
-   plans edited later to point here?
-3. **Same numbers.** Hold every port to the current results to round-off,
-   except where a Jacobian becomes exact (recommended)?
-4. **Speed.** At most 10% slower per `rhs` without your agreement
-   (recommended), or another bound?
-5. **Order.** G1 and G2 now, alongside steps 3 and 4, then G3 to G7
-   before the Hodge steps (recommended: the Hodge steps need neither, so
-   either order works, and the conversion unblocks the adjoint plan
-   sooner), or the Hodge steps first?
-6. **Diagnostics.** Statistics through scalar nodes as well (recommended,
-   once G1 lands), or leave diagnostics as vector reductions, which are
-   never differentiated?
+Chris answered the six questions in review of this section (2026-12-12):
+
+1. **Integrators** stay whole-state vector programs over graph tendencies.
+   Making a step a graph is recorded in `TODO.md` as later work: it may
+   open optimizations once the stencil DSL has landed.
+2. **Taking over parts of the other plans**: yes. M.3 items 1 and 2 and
+   the expression route of the adjoint plan's section C are done here,
+   and those plans are edited later to point here.
+3. **Same numbers**: yes, to round-off, except where a Jacobian becomes
+   exact (M.5).
+4. **Speed**: measured in every port and made as fast as possible, but
+   more than 10% slower is acceptable (M.5).
+5. **Order**: G1 and G2 now, alongside steps 3 and 4.
+6. **Diagnostics**: statistics through scalar nodes as well.

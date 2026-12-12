@@ -11,6 +11,10 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
+- [ ] Time steps as DecLib++ expression graphs (a stage or a whole step as one `ComposedOperator`
+      over the model's tendency graph): the integrators stay whole-state vector programs for now
+      (plan section M.8); graphs may open optimizations (fused stages) once the stencil DSL
+      (DecLib++ PR 99) has landed
 - [ ] `gemina-run --print-schema` generated from the registries
 - [ ] Characteristic (non-reflecting) open boundaries. Moving inflow segments re-discretize their
       exterior state on the whole grid at every stage time (only the boundary layer is needed; on a
