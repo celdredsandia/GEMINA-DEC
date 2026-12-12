@@ -15,12 +15,14 @@ namespace {
 
 constexpr Real pi = std::numbers::pi_v<Real>;
 
-/// A periodic box [0, 1]^n (or with @p lengths) with 8 cells per axis.
+/// A periodic box [0, 1]^n (or with @p lengths) with 8 cells per axis (16 in
+/// 1D), so 4 ranks get at least 4 cells per axis.
 std::shared_ptr<const DecContext> box(int n, const std::string& lengths = "")
 {
     std::string cells, L;
+    const std::string N = n == 1 ? "16" : "8";
     for (int a = 0; a < n; ++a) {
-        cells += a ? ", 8" : "8";
+        cells += a ? ", " + N : N;
         L += a ? ", 1.0" : "1.0";
     }
     return DecContext::create(PETSC_COMM_WORLD,
