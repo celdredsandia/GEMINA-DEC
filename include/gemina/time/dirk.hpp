@@ -8,7 +8,8 @@
 #include <string>
 #include <vector>
 
-#include <petscsnes.h>
+#include <declib/solvers/linear_solver.hpp>
+#include <declib/solvers/nonlinear_solver.hpp>
 
 #include "gemina/system/linearizable.hpp"
 #include "gemina/time/integrator.hpp"
@@ -44,17 +45,19 @@ struct ImplicitTableau {
  * K_i = (Y_i - R_i) / h; a stage with a_ii = 0 evaluates K_i = F(t_i, R_i).
  * The new state is x + dt sum_i b_i K_i, constrained at t + dt.
  *
- * The stage equations are solved by a PETSc SNES (options prefix `time_`)
- * on the monolithic state vector, with the matrix I - h J assembled from
- * LinearizableSystem::linearization():
- * - a linear system takes one Krylov solve per stage (`SNESKSPONLY`), and an
- *   autonomous one reuses the matrix and preconditioner while h is unchanged;
- * - an `Exact` or `Piecewise` linearization gives Newton's method with the
- *   assembled matrix;
- * - an `Approximate` one gives Jacobian-free Newton-Krylov, the assembled
- *   matrix preconditioning the finite-difference Jacobian.
- * The default Krylov method is GMRES with ILU (block Jacobi in parallel).
- * A stage that does not converge throws Error with the SNES and KSP reasons.
+ * The stage equations go through DecLib++'s problem interfaces, with the
+ * tendency as a declib::NonlinearOperator on the state (options prefix `time_`):
+ * - a linear system solves (I - h J) Y_i = R_i as a declib::LinearProblem
+ *   (one Krylov solve per stage); an autonomous one keeps the problem, so
+ *   the matrix and preconditioner, while h is unchanged;
+ * - otherwise a declib::NonlinearProblem with coefficients sigma = 1,
+ *   tau = -h solves Y_i - h F(t_i, Y_i) = R_i by Newton's method: an `Exact`
+ *   or `Piecewise` linearization is its Jacobian, an `Approximate` one
+ *   preconditions Jacobian-free Newton-Krylov.
+ * Matrices are monolithic AIJ unless `-time_declib_mat_type` chooses
+ * another type; the Krylov method is GMRES, and a state of several
+ * components gets DecLib++'s field split by component.
+ * A stage that does not converge throws Error with the solver's reasons.
  *
  * YAML (the method's block, all keys optional):
  * `{rtol: 1e-10, atol: 1e-12, max_iterations: 100}`.
@@ -84,15 +87,19 @@ public:
 
     /// @brief The tableau.
     [[nodiscard]] const ImplicitTableau& tableau() const noexcept { return tableau_; }
-    /// @brief Number of times I - h J was assembled since the integrator was built.
+    /**
+     * @brief Number of stage operators built since the integrator was built:
+     *        the linear problems I - h J of a linear system, the
+     *        linearizations of a nonlinear one (refilled at every Newton step).
+     */
     [[nodiscard]] long assemblies() const noexcept { return assemblies_; }
 
 private:
     void setup(const System& system, const LinearizableSystem& lin, const State& x);
     void solve_stage(Real ti, Real h);
-    void assemble_preconditioner(Vec y, Mat P);
-    static PetscErrorCode residual(SNES snes, Vec y, Vec r, void* ctx);
-    static PetscErrorCode jacobian(SNES snes, Vec y, Mat A, Mat P, void* ctx);
+    void solve_linear_stage(Real ti, Real h);
+    void solve_nonlinear_stage(Real ti, Real h);
+    [[noreturn]] void diverged(Real ti, const char* what, int reason, int ksp_reason, Real residual) const;
 
     ImplicitTableau tableau_;
     Options opt_;
@@ -100,15 +107,16 @@ private:
     const LinearizableSystem* lin_ = nullptr;
     std::vector<State> k_;          // stage derivatives K_i
     std::unique_ptr<State> rhs_;    // R_i
-    std::unique_ptr<State> y_;      // the iterate, as a State
-    std::unique_ptr<State> f_;      // F(t_i, y)
-    SNES snes_ = nullptr;
-    Vec sol_ = nullptr;
-    Vec res_ = nullptr;
-    Mat mf_ = nullptr;              // matrix-free Jacobian (Approximate linearizations)
-    Mat P_ = nullptr;               // assembled I - h J
+    std::unique_ptr<State> y_;      // the stage value Y_i
+    std::string mat_type_;          // matrix type of the stage solvers
+    // Nonlinear systems: Y - h F(t_i, Y) = R_i, F given by its action.
+    declib::NonlinearProblemPtr nonlinear_;
+    std::unique_ptr<declib::NonlinearSolver> newton_;
+    // Linear systems: (I - h J) Y = R_i, kept while h (and, if not autonomous, t_i) is unchanged.
+    std::unique_ptr<declib::LinearSolver> krylov_;
+    bool have_linear_ = false;
     Real ti_ = 0, h_ = 0;
-    Real assembled_h_ = 0;          // h of the matrix reused for linear autonomous systems
+    Real linear_h_ = 0, linear_t_ = 0; // h and t_i of the linear problem
     long nonlinear_iterations_ = 0, linear_iterations_ = 0;
     long assemblies_ = 0;
     std::string callback_error_;

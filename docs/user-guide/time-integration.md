@@ -88,21 +88,26 @@ petsc:
 
 Stage $i$ solves $Y_i - h F(t_i, Y_i) = R_i$ with $h = a_{ii} \Delta t$ and
 $R_i = x^n + \Delta t \sum_{j<i} a_{ij} K_j$, then sets $K_i = (Y_i - R_i)/h$.
-The solver is a PETSc SNES with the options prefix `time_`, and the matrix
-$I - hJ$ is assembled from the model's linearization $J$:
+The stage equations go through DecLib++'s linear and nonlinear problems
+(options prefix `time_`), with the model's tendency as a
+`declib::NonlinearOperator` on the state and the matrix $I - hJ$ assembled
+from the model's linearization $J$:
 
-- a linear model (`centered` or `upwind` transport) takes one Krylov solve
-  per stage, and reuses the matrix and its preconditioner while $h$ is
-  unchanged;
-- an exact linearization gives Newton's method with the assembled matrix;
-- an approximate one (WENO transport, a face bound: the reconstruction
-  frozen at the iterate) gives Jacobian-free Newton–Krylov, with the
-  assembled matrix as the preconditioner.
+- a linear model (`centered` or `upwind` transport) solves
+  $(I - hJ) Y_i = R_i$ as a `LinearProblem`, one Krylov solve per stage,
+  and reuses the matrix and its preconditioner while $h$ is unchanged;
+- otherwise a `NonlinearProblem` with $\sigma = 1$, $\tau = -h$ is solved by
+  Newton's method: with the assembled matrix for an exact linearization,
+  and for an approximate one (WENO transport, a face bound: the
+  reconstruction frozen at the iterate) by Jacobian-free Newton–Krylov
+  with the assembled matrix as the preconditioner.
 
-The defaults are GMRES with ILU (block Jacobi in parallel), Krylov
+The defaults are monolithic AIJ matrices (`-time_declib_mat_type` chooses
+another type), GMRES with ILU (block Jacobi in parallel) for one state
+component and DecLib++'s field split by component for several, Krylov
 tolerances $10^{-12}$ relative and $10^{-14}$ absolute; `rtol`, `atol` and
 `max_iterations` are the Newton tolerances. A stage that does not converge
-stops the run with the SNES and KSP reasons. The statistics add
+stops the run with the solver's reasons. The statistics add
 `nonlinear_iterations` and `linear_iterations`, summed over the stages of
 the last step. Other models fail when the run is built with a message that
 they have no linearization.
@@ -339,9 +344,11 @@ midpoint rule). The energy then changes by the forcing's work
 $\Delta t\sum_i b_i\langle g_i, f(Y_i)\rangle$; for the `current` forcing,
 whose tendency only touches $D$ while $E$ is linear in $D$, the averaged
 gradient is $E$ at the midpoint, so with $s = 1$ the budget
-$H + \sum W_J$ closes to the solver tolerance. `newton` runs PETSc SNES with a
-finite-difference Jacobian action and unpreconditioned GMRES; any `-ec_snes_*`
-or `-ec_ksp_*` option changes it. `picard` iterates the stage equations; it
+$H + \sum W_J$ closes to the solver tolerance. `newton` solves the stacked stages $K - \Phi(K) = 0$ as a DecLib++
+`NonlinearProblem` (the stage tendencies $\Phi$ as a
+`declib::NonlinearOperator` with no linearization): Jacobian-free
+Newton–Krylov with unpreconditioned GMRES; any `-ec_snes_*` or `-ec_ksp_*`
+option changes it. `picard` iterates the stage equations; it
 contracts by about $\omega\Delta t/2$, so it needs smaller steps. The next
 step's initial guess extrapolates the previous stage polynomial. Statistics
 add `solver_iterations` and `solver_residual` of the last step.

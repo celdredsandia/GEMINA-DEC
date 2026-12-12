@@ -19,8 +19,10 @@
       start), not of each collocation point
 - [ ] Tracers of intermediate degree
 - [ ] Fully implicit Gauss–Legendre Runge–Kutta methods for a `LinearizableSystem` (the collocation
-      code of `energy-conserving` is the place to start); the stage solves of `DiagonallyImplicitRK`
-      through DecLib++'s `NonlinearProblem` once it takes a multi-form residual callback
+      code of `energy-conserving` is the place to start: its Newton solver already solves the
+      stacked stages as one DecLib++ `NonlinearProblem`)
+- [ ] `energy-conserving` with `solver: newton`: precondition the stacked stage system (it runs
+      unpreconditioned GMRES), for example with the stage-diagonal blocks of a linearization
 - [ ] `DiagonallyImplicitRK` with WENO transport: lag the assembled Picard preconditioner across
       stages and steps (it is reassembled at every Newton iteration)
 
