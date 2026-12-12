@@ -22,6 +22,7 @@ did not export: the two in the v1 plan are marked where they stood.
 | [mtswe-maxwell-test-problems.md](mtswe-maxwell-test-problems.md) | 2026-12-09 | The same plan as implemented, with X15-X19 and the choices made (was `docs/developer/test-problems-plan.md`) |
 | [unified-lp-scheme.md](unified-lp-scheme.md) | 2026-12-08 | One Lie–Poisson scheme for general Euler: which choices are compatible, candidates A and B |
 | [bound-preserving-energy-conserving-stepping.md](bound-preserving-energy-conserving-stepping.md) | 2026-12-10 | Bound-preserving energy-conserving time stepping for the unified scheme; since 2026-12-11 also other solvers (Anderson, Newton) and steps above CFL 1/2, and the C++ version of the subcycled low-order update and Anderson acceleration |
+| [TODO-curl-form-thermal-shallow-water.md](TODO-curl-form-thermal-shallow-water.md) | 2026-12-12 | The curl-form bracket (the first roadmap's phase 3, now P5): thermal shallow water in 2D on DecLib++'s TRiSK operators, with Lie derivative options, on both grid mappings; semi-discrete equations written out. Not started |
 
 `docs/theory/unified-scheme.md` is the published description of the unified
 scheme and stays in the docs; `unified-lp-scheme.md` here is the memo that led
