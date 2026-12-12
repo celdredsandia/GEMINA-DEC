@@ -186,6 +186,19 @@
       60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
 - [ ] Curl-form (CF) versions, once DecLib++ provides the PV and KE wedge products
+- [ ] The advection and Hodge Laplacian models of AdvectionModelDEC and HodgeLaplacianDEC, moved here
+      with implicit integrators, `steady` and `eigen` runs, HDF5 statistics and a DecLib++
+      `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; nothing is
+      implemented)
+- [ ] After that plan, on its `hodge-laplacian` and `prescribed-advection` models:
+  - [ ] the Hodge wave equation in first-order form (`sigma_t = delta mu`,
+        `mu_t = -(d sigma + delta rho)`, `rho_t = d mu` for `mu = u_t`, `sigma = delta u`, `rho = d u`),
+        a Poisson-bracket model with `H = 1/2 (|sigma|^2 + |mu|^2 + |rho|^2)`, so the staggered and
+        energy-conserving integrators apply
+  - [ ] advection-diffusion (`alpha_t + L_X alpha = -nu L_w alpha`), with implicit-explicit time
+        stepping
+  - [ ] wave-diffusion (the wave equation with a Hodge Laplacian diffusion term; the exact equation
+        is to be fixed)
 
 ## Workflows
 

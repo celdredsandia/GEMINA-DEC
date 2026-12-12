@@ -1,6 +1,7 @@
 # Plan: the advection and Hodge Laplacian models in GEMINA-DEC
 
-2026-12-11. A plan, not documentation: nothing here is implemented.
+2026-12-11, revised 2026-12-12 with Chris's answers from the review of
+PR 42 (section L). A plan, not documentation: nothing here is implemented.
 
 It moves the solvers of two repositories,
 [AdvectionModelDEC](https://github.com/celdredsandia/AdvectionModelDEC) and
@@ -9,7 +10,7 @@ GEMINA-DEC as two models, so that time integrators, sensitivities,
 PDE-constrained optimization and learned components are built once, here,
 and not once per repository. Read against AdvectionModelDEC `fc600dd`,
 HodgeLaplacianDEC `d56bac0`, GEMINA-DEC `93c36bb` and DecLib++ `dfc1e14`
-(GEMINA-DEC's CI pin is DecLib++ `e1358a1`).
+(GEMINA-DEC's CI pin was DecLib++ `e1358a1`).
 
 Plans this one refers to and does not change:
 
@@ -23,58 +24,63 @@ Plans this one refers to and does not change:
   (`plans/TODO-learned-expressions.md`), "the learned-components plans";
 - PDE-constrained optimization: GEMINA-DEC PR 41
   (`plans/TODO-pde-constrained-optimization.md`), "the optimization
-  plan", written in parallel with this one. Section I says what this plan
-  hands it.
+  plan", written in parallel with this one.
+
+This plan is carried out before the adjoint plan (L.12). Section D.1 says
+how its interfaces are shaped for that plan, and section I lists what the
+other plans should know about it.
 
 Contents
 
-- A. Summary of what is proposed
+- A. Summary of what is decided
 - B. What is duplicated today
 - C. What exists in the two repositories
 - D. Framework work in GEMINA-DEC
 - E. The advection model
 - F. The Hodge Laplacian model
 - G. Workflows, tests, examples and documentation
-- H. What stays in DecLib++, and the fate of the two repositories
+- H. DecLib++: what stays, what it gains, and the fate of the two repositories
 - I. Sensitivities, optimization and learned components
-- J. CI and the DecLib++ pin
+- J. CI: building against DecLib++ `main`
 - K. Order of work
-- L. Open questions, with recommendations
+- L. Decisions, and the questions that remain
 
 ---
 
-## A. Summary of what is proposed
+## A. Summary of what is decided
 
 1. **Advection becomes GEMINA-DEC's `prescribed-advection` model, grown to
    AdvectionModelDEC's feature set.** GEMINA-DEC already has that model
    (tracers of degree 0 and n, uniform and solid-body velocities, explicit
    Runge-Kutta). It gains forms of every degree, orientation and bundle,
    the velocity fields and exact solutions of AdvectionModelDEC, the skew
-   form, density-weighted velocities and inflow data.
+   form with SAT and strong inflow, density-weighted velocities and inflow
+   data.
 2. **The Hodge Laplacian becomes a model `hodge-laplacian` that is an
    ordinary GEMINA-DEC `System`**, the heat flow `u_t = -(L_w u - f)` of the
    weighted Hodge Laplacian. The source problem is its steady state and the
    eigenproblem is the spectrum of its linearization, so GEMINA-DEC gets
    two new *run kinds* next to time stepping, `steady` and `eigen`, that
    every model with a linearization can use. Time stepping the same system
-   is the Hodge heat equation, which neither repository has today.
-3. **Four framework pieces carry the deduplication** (section D): a
-   linearization interface on `System`, diagonally implicit Runge-Kutta
-   methods and the missing SSP families on top of it, the two run kinds,
-   and variables and initial conditions for forms of every degree and
-   bundle. Each is used at once by the two models and is what the adjoint
-   and optimization plans attach to.
-4. **Nothing moves into or out of DecLib++'s operator layers.** Both models
-   already call DecLib++ for every operator and solver; those calls move
-   with them. Three sentences in DecLib++ that name the two repositories
-   are updated (section H).
-5. **The Python tool sets fold into `gemina_workflows`**, the convergence
-   studies into the verification report, and the documentation into
-   GEMINA-DEC's docs. Both repositories are archived once GEMINA-DEC passes
-   every test they pass now.
-6. **No DecLib++ pin bump is needed to start.** Both repositories build
-   against the pinned DecLib++ `e1358a1` (checked, section J). A bump to
-   the current DecLib++ is still recommended as its own pull request.
+   is the Hodge heat equation, which neither repository has today. The
+   primal and the mixed formulation are both ported.
+3. **Framework pieces that carry the deduplication** (section D): a
+   linearization interface on `System`, built here first and shaped so
+   that the adjoint plan extends it; diagonally implicit Runge-Kutta
+   methods and the missing SSP families; the two run kinds; variables and
+   initial conditions for forms of every degree and bundle.
+4. **DecLib++ keeps every operator and gains two things** (section H): an
+   `EigenSolver` class on SLEPc next to `LinearSolver`, and whatever
+   `declib.post` lacks for the new plots.
+5. **GEMINA-DEC's statistics move from CSV to HDF5 for every model**
+   (D.5), with `run-metadata.yaml` kept, before the ports.
+6. **The Python tool sets fold into `gemina_workflows`** with GEMINA-DEC's
+   configuration schema as the only one, the convergence studies into the
+   verification report, and the documentation into GEMINA-DEC's docs. Both
+   repositories are archived once GEMINA-DEC passes every test they pass
+   now and a license is chosen.
+7. **GEMINA-DEC's CI builds DecLib++ `main`** in place of a pinned commit
+   (section J), so a DecLib++ change that breaks GEMINA-DEC shows at once.
 
 ## B. What is duplicated today
 
@@ -184,19 +190,20 @@ support, a license, tensor and interface test cases, and two DecLib++ items
 
 ### C.3 Conventions that differ
 
-| Topic | The two repositories | GEMINA-DEC (kept) |
+| Topic | The two repositories | GEMINA-DEC |
 |---|---|---|
 | Key names | `snake_case`, `straight_on_primal` | kebab-case names of components and values (`straight-on-primal`), `snake_case` option keys |
 | Validation | Python schema plus C++ reader | the C++ reader only, through `gemina-run --validate` |
 | CFL number | Euclidean speed, scaled by the SSP coefficient by default | sum over axes of `|u_a|`, not scaled |
-| Statistics | HDF5 (`/diagnostics`), "no CSV anywhere" | `statistics.csv` with 17 digits |
+| Statistics | HDF5 (`/diagnostics`), "no CSV anywhere" | `statistics.csv` with 17 digits today; HDF5 after step 1 (D.5) |
 | Fields | `run.h5` | `fields.h5` and `exact.h5` (also `CheckpointFile`) |
 | Completion mark | attribute in `run.h5` | `run-metadata.yaml` |
 | Refinement | Hodge: levels inside one run | one run per resolution, grouped by the sweep |
 | Test ranks | 1 and 2 (advection); 1, 2, 4 (Hodge) | 1, 2, 4 |
-| Field plots | `declib.post` | `figures.py` reads `fields.h5` itself |
+| Field plots | `declib.post` | `figures.py` reads `fields.h5` itself; new figure kinds use `declib.post` |
 
-L.8 to L.11 ask about the ones that are real choices.
+GEMINA-DEC's convention is kept in every row but two: statistics move to
+HDF5 for all of GEMINA-DEC (L.8), and new plots use `declib.post` (L.10).
 
 ## D. Framework work in GEMINA-DEC
 
@@ -207,14 +214,16 @@ the tendency. AdvectionModelDEC's `RightHandSide` already has the right
 shape. In GEMINA-DEC it becomes an optional interface of a `System`:
 
 ```cpp
+enum class LinearizationQuality { Exact, Piecewise, Approximate };
+
 class LinearizableSystem {            // optional interface of a System
-    // df/dx at (t, x), or an approximation good enough for Newton, as a DecLib++ operator on the
-    // state's MultiFormSpace: it applies matrix-free and assembles for a preconditioner
+    // df/dx at (t, x) as a DecLib++ operator on the state's MultiFormSpace: apply() is the tangent
+    // product, apply_transpose() the adjoint product, assemble() the matrix for a preconditioner
     virtual declib::MultiOpPtr linearization(Real t, const State& x) const = 0;
-    virtual bool linear() const;                    // f is affine in x
-    virtual bool exact_linearization() const;       // not a Picard (frozen-weight) approximation
+    virtual bool linear() const;                              // f is affine in x
+    virtual LinearizationQuality linearization_quality() const;
     virtual bool autonomous() const;
-    virtual declib::NullSpace null_space() const;   // of the linearization, for singular solves
+    virtual declib::NullSpace null_space() const;             // of the linearization, for singular solves
 };
 ```
 
@@ -224,12 +233,52 @@ of the tendency are zero. `ButcherRK` and the new implicit methods call it
 on every stage value; integrators that do not call it refuse, in `check()`,
 a system that constrains.
 
-This is the forward half of the adjoint plan's `DifferentiableSystem`
-(`rhs_tangent` is this operator's action, `rhs_adjoint` its transpose). The
-two are one interface: whichever lands first defines the class, and the
-other extends it (L.12). When components become DecLib++ expressions
-(adjoint plan, section C), `linearization()` is the `tangent()` of the
-tendency graph and is no longer written by hand.
+**Fit with the adjoint plan.** This plan runs first (L.12), so the
+interface is fixed here and has to be the one the adjoint plan extends.
+Checked against that plan's sections C and D and the DecLib++ derivative
+plan's sections J and O, that asks for the following, all part of step 2:
+
+- *One operator, both products.* `linearization(t, x)` returns a
+  `declib::MultiOperator`, which already has `apply`, a matrix-free
+  `apply_transpose` and `assemble`. Its action is the adjoint plan's
+  `rhs_tangent` and its transpose is `rhs_adjoint`. `DifferentiableSystem`
+  then derives from `LinearizableSystem`, gets both products from it by
+  default, and adds only what is new there: the second-order product, the
+  derivatives with respect to parameters, and the versions per term set
+  (`rhs_terms`, `group_tendency`, `rhs_frozen`).
+- *Transposes are algebraic*, of coefficient vectors in the layout of the
+  `MultiFormSpace`, which is the covector convention the DecLib++
+  derivative plan proposes (its P.9).
+- *Three qualities, not a boolean.* `Exact`, `Piecewise` (the derivative
+  of the active branch: upwind sides) and `Approximate` (frozen WENO
+  weights, Picard) are the values of DecLib++'s planned
+  `DerivativeQuality`; the enum becomes an alias of it when it exists.
+  Implicit solves use Newton with the assembled operator for `Exact` and
+  `Piecewise`, and Jacobian-free Newton-Krylov preconditioned by it for
+  `Approximate`. A sensitivity run will refuse `Approximate` unless asked.
+- *Prescribed data are named forms of the model*, not values captured in
+  closures: the velocity, the inflow state, the source and the
+  coefficients. The adjoint plan's controls ("a prescribed velocity",
+  "material coefficients") then attach to them as leaves without a
+  rewrite of the model.
+- *Integrators use three kinds of instruction only*: linear combinations
+  of state vectors, evaluations of the system (`rhs`, `constrain`) and
+  solves declared by their residual. The new implicit integrator and the
+  steady run are written that way, so moving them onto the adjoint plan's
+  `StepOps` is a mechanical change. `constrain` is an affine projection,
+  whose tangent and transpose are the projection. Matrices kept across
+  steps are caches that do not change results.
+- *Fixed steps.* The new integrators take the step they are given, as the
+  adjoint plan assumes; no step-size control inside them.
+- *The checks exist before the adjoint plan starts.* Both models get the
+  dot-product test `<J v, w> = <v, J^T w>` to round-off and the Taylor
+  test of `linearization` against `rhs` (order 2; `Piecewise` operators
+  away from their switches), on 1, 2 and 4 ranks. These are the
+  model-level tests of the adjoint plan's section H.
+
+When components become DecLib++ expressions (adjoint plan, section C),
+`linearization()` is the `tangent()` of the tendency graph and is no
+longer written by hand.
 
 ### D.2 Integrators
 
@@ -247,13 +296,15 @@ state: each stage is a `declib::NonlinearProblem` solved by a
 `NonlinearSolver` (options prefix `time_`), one Krylov solve when the
 system is linear, with the matrix kept across steps when it is also
 autonomous, Newton with the assembled matrix when the linearization is
-exact, Jacobian-free Newton-Krylov preconditioned by it otherwise. It
-requires `LinearizableSystem` and says so when the run is built. If the
-adjoint plan's `StepOps` exists by then, the integrator is written on it
-(a stage solve is its "solve" instruction); if not, it is moved onto it
-with the other integrators in that plan's step 6.
+`Exact` or `Piecewise`, Jacobian-free Newton-Krylov preconditioned by it
+when it is `Approximate`. It requires `LinearizableSystem` and says so
+when the run is built. The adjoint plan's `StepOps` does not exist yet,
+so the integrator is written directly, under the rules of D.1 (a stage
+solve is declared by its residual), and moves onto `StepOps` with the
+other integrators in that plan's step 6.
 
-Not ported: the CFL scaling by the SSP coefficient (L.11). Recorded in
+Not ported: the CFL scaling by the SSP coefficient (L.11); each converted
+study's `cfl` is recomputed for GEMINA-DEC's CFL number. Recorded in
 `TODO.md`: fully implicit Gauss-Legendre methods for a general `System`
 (the collocation code of `energy-conserving` is the place to start), and
 lagging the frozen-WENO matrix across steps.
@@ -276,16 +327,17 @@ Exactly one of the three is given.
   statistics, errors against `exact_state`, and the solver's iterations
   and residual.
 - **`eigen:`** the lowest `count` eigenpairs of `-f_x v = lambda v` at
-  the initial state, with SLEPc. A model with a symmetric form supplies
-  `K` and `W` with `-f_x = W^-1 K` (a `SymmetricForm` interface: the
-  generalized Hermitian problem `K v = lambda W v`, shift-and-invert below
-  the spectrum);
+  the initial state, with DecLib++'s `EigenSolver` (H; options prefix
+  `eigen_`). A model with a symmetric form supplies `K` and `W` with
+  `-f_x = W^-1 K` (a `SymmetricForm` interface: the generalized Hermitian
+  problem `K v = lambda W v`, shift-and-invert below the spectrum).
   HodgeLaplacianDEC's solver, with its check for missed copies of repeated
-  eigenvalues, is ported as it is. Output: `spectrum.csv` (computed
-  eigenvalues, exact ones and errors where the model knows them) and the
-  modes as fields `mode_<i>` in `fields.h5`. SLEPc is an optional
-  dependency (`GEMINA_ENABLE_SLEPC`, on when found); without it an `eigen`
-  block is a `ConfigError`.
+  eigenvalues, moves to DecLib++ and is called from here. Output: a group
+  `/spectrum` in the statistics file (D.5: computed eigenvalues, exact
+  ones and errors where the model knows them, residuals) and the modes as
+  fields `mode_<i>` in `fields.h5`. GEMINA-DEC does not link SLEPc itself:
+  when `declib::EigenSolver::available()` is false, an `eigen` block is a
+  `ConfigError`.
 
 `Simulation` keeps the time loop; `SteadyRun` and `EigenRun` are small
 classes beside it, and the shared construction (context, model, initial
@@ -299,7 +351,7 @@ have once D.1 exists, so every linearizable model gets steady solves and
 normal modes (cavity modes of Maxwell, linear waves of the shallow-water
 models, steady advection with inflow), and the adjoint of a steady run is
 one transposed solve, the same instruction the adjoint plan already has
-for implicit stages (section I). L.3 asks.
+for implicit stages (section I). Decided in L.3.
 
 ### D.4 Variables, initial conditions and boundary types
 
@@ -323,6 +375,38 @@ for implicit stages (section I). L.3 asks.
   `error_linf_<var>`, computed once in the run classes with DecLib++'s
   inner products. `error_<var>` stays, since every existing study checks
   it.
+
+### D.5 Statistics in HDF5
+
+Decided in review (L.8): GEMINA-DEC writes its statistics to HDF5 for
+every model, as AdvectionModelDEC does, and keeps `run-metadata.yaml`.
+This changes existing code and is its own step (K.1), before the ports, so
+that the ported studies are written once.
+
+- **File.** `statistics.csv` becomes `statistics.h5`: a group
+  `/statistics` with one extendable double-precision dataset per column,
+  under the column names used now, one entry per statistics row. This is
+  AdvectionModelDEC's `/diagnostics` layout. Eigen runs add a group
+  `/spectrum` (D.3). L.18 asks whether it is a file of its own or a group
+  of `fields.h5`.
+- **Writer.** `StatisticsWriter` keeps its interface (`StatsRow`), so no
+  model or integrator changes. It writes from rank 0 and flushes the file
+  at every row, so a run that fails or is killed leaves the rows written
+  so far readable. The verification report relies on that today for the
+  runs that are expected to fail; a test kills a run and reads the file.
+- **Completion and provenance** stay in `run-metadata.yaml`
+  (`completed`, the failure record, the commit hashes), which
+  `run_batch --skip-existing` reads. AdvectionModelDEC's `complete`
+  attribute is not ported.
+- **HDF5 becomes a required dependency.** Today field output is skipped
+  without a message when DecLib++ was built without HDF5; with statistics
+  in HDF5 the build fails at configure time instead.
+- **Readers.** One function in `gemina_workflows` reads a run's
+  statistics, and `collect`, `report`, `figures` (the history plots) and
+  `tools/check_stats.py` (the driver checks of CTest) use it. The docs
+  pages that show `statistics.csv` (quickstart, output, workflows) and
+  four workflow test files change with them. L.19 asks about the
+  summaries that `collect` and the report write.
 
 ## E. The advection model
 
@@ -382,7 +466,7 @@ output: {directory: runs/vortex, stats_every: 10, fields_every: 50, exact_fields
   divergence-free field, and on open grids a primal-hosted 0-form; the
   adjoint fiber term needs covector-valued twisted top-degree forms;
   `moving` inflow needs a flow map known at all times.
-- **Statistics** keep GEMINA-DEC's column names (`mass_<var>`,
+- **Statistics** (in HDF5, D.5) keep GEMINA-DEC's column names (`mass_<var>`,
   `min_<var>`, `max_<var>`, `norm2_<var>`) and add `energy_<var>`,
   `undershoot_<var>`, `overshoot_<var>`, the per-fiber errors and
   `boundary_flux_<var>`.
@@ -444,11 +528,12 @@ steady: {}                           # or  eigen: {count: 10}
 | `DiscreteProblem` (spaces, traces, harmonic forms, weights) | the model's constructor and its `null_space()` |
 | `assembly` (primal, composed, mixed) | the model's `SteadyProblem` and `SymmetricForm` |
 | `source_solver` | `SteadyRun` (generic) |
-| `eigen_solver`, `spectrum` | `EigenRun` (generic) and the model's exact spectra |
+| `eigen_solver` | DecLib++ `EigenProblem` and `EigenSolver` (H), called by `EigenRun` (generic) |
+| `spectrum` | the model's exact spectra |
 | `manufactured`, `trig_term`, `form_basis`, `WeightedExact` | the `hodge-manufactured` initial condition and `exact_state` |
 | `coefficient_spec`, `coefficient` | GEMINA-DEC's profile blocks (the Maxwell Hamiltonian already builds `declib::Material`s from them), plus what they lack: a phase per axis, layered and box profiles per cell, a coefficient read from a checkpoint, and derivatives of smooth profiles for the weighted manufactured source |
 | `convergence_study`, `eigen_study`, `observed_rates` | removed: one run per level, rates from `gemina_workflows.report` |
-| `output` | `fields.h5`, `statistics.csv`, `spectrum.csv` |
+| `output` | `fields.h5` and the statistics file with its `/spectrum` group (D.5) |
 
 The mixed formulation stays (L.7): with DecLib++'s diagonal star it
 duplicates the primal one, but DecLib++ now has Galerkin, MGD and
@@ -461,19 +546,16 @@ check that enforces it comes along (L.16).
 
 ### F.3 Time-dependent Hodge problems
 
-- **Heat equation.** Comes with the system: step K.7 adds the tests (exact
+- **Heat equation.** Comes with the system: step K.9 adds the tests (exact
   decay of box modes at the rate of each eigenvalue, every degree and
   boundary set, temporal orders of the implicit methods) and an example.
   It is the stiff, linear test problem the implicit integrators lack, and
   the first parabolic problem for the adjoint and optimization plans.
-- **Wave equation** `u_tt + L_w u = 0` is a canonical Hamiltonian system
-  in `(u, p)` with `H = 1/2 (p, p) + 1/2 (du, du) + 1/2 (delta u, delta u)`,
-  so it belongs in the bracket framework (a `canonical` Poisson bracket
-  and a `hodge-energy` Hamiltonian), where the staggered and
-  energy-conserving integrators apply unchanged. Not in this plan's steps;
-  recorded in `TODO.md` (L.4).
-- A bracket form of the heat flow (a metric bracket with the entropy
-  `-F`) is possible and not proposed (L.5).
+- **Later models** (L.4), recorded in `TODO.md` and not in this plan's
+  steps: the Hodge wave equation in first-order form, advection-diffusion
+  and wave-diffusion.
+- The heat flow stays a plain `System`; it is not written as a metric
+  bracket (L.5).
 
 ## G. Workflows, tests, examples and documentation
 
@@ -487,10 +569,10 @@ functions map onto `gemina_workflows`, and the gaps are closed there:
 | Schema and validation | `config.py` (both), JSON Schema | `gemina-run --validate` on every generated config | none; the Python mirrors and the drift tests go away |
 | Sweeps | products, `zip`, labelled options, `exclude`, `where` rules, sub-sweeps | `parameters`, `tied_parameter_sets`, `variants`, `fixed`, `exclude` | labelled options on more than one key (GEMINA-DEC has one `variants` axis); check that a parameter value may be a whole block |
 | Batch runs | thread pool, `mpiexec`, skip finished runs | `run_batch` | none |
-| Summaries | `summary.h5`, results tables | `collect` (CSV) | none |
+| Summaries | `summary.h5`, results tables | `collect` (CSV) | `collect` reads HDF5 statistics (D.5); whether it also writes HDF5 is L.19 |
 | Convergence | `converge` with expected orders; errors against the finest level with `declib.post.restrict` | `report`: `convergence`, `self-convergence`, `min_order` | `self-convergence` across grids needs the restriction of the finest run (`declib.post.restrict`); an analysis for spectra (eigenvalue errors and rates per mode) |
-| Plots | solution against exact, per-fiber panels, diagnostics series, sweep and convergence plots, mode and spectrum plots, 3D screenshots | `figures.py`: profiles, maps, slices, lines, histories | figure kinds for k-forms and bundles drawn with `declib.post` (L.10), spectrum and mode plots |
-| Reading a run | `Run` (`advectiondec_tools.io`) | none as a public class | a small `Run` reader of GEMINA-DEC run directories |
+| Plots | solution against exact, per-fiber panels, diagnostics series, sweep and convergence plots, mode and spectrum plots, 3D screenshots | `figures.py`: profiles, maps, slices, lines, histories | figure kinds for k-forms and bundles drawn with `declib.post`, with missing features added to `declib.post` in DecLib++ (L.10, H); spectrum and mode plots |
+| Reading a run | `Run` (`advectiondec_tools.io`) | none as a public class | a small `Run` reader of GEMINA-DEC run directories (metadata, HDF5 statistics, spectrum, fields through `declib.post`); the one statistics reader of D.5 |
 
 ### G.2 Tests
 
@@ -508,12 +590,15 @@ carries that ledger test by test. By file:
 | advection `test_config`, `test_output` | 13 | `tests/test_config.cpp` and `tests/test_advection.cpp`; the tests of the reader itself (round trip through YAML, the SSP scaling) are dropped with the reader |
 | advection pytest | 50 | `workflows/tests/` for sweep, runner, collect and plots; the convergence orders become studies of the verification report with `min_order`; the schema drift tests are dropped with the Python schema |
 | Hodge `test_source`, `test_bc_solve`, `test_bc_plan`, `test_basis`, `test_manufactured` | 21 | `tests/test_hodge_laplacian.cpp` |
-| Hodge `test_eigen`, `test_coefficient` | 14 | `tests/test_hodge_eigen.cpp`, `tests/test_hodge_coefficients.cpp` |
+| Hodge `test_eigen`, `test_coefficient` | 14 | `tests/test_hodge_eigen.cpp`, `tests/test_hodge_coefficients.cpp`; `Eigen.ExactSpectra` and `Eigen.FormulationsAgree` also become DecLib++ tests of `EigenSolver` (H), and stay here as tests of the `eigen` run |
 | Hodge `test_spec`, `test_output`, `test_mesh_factory` | 10 | `tests/test_config.cpp` and `tests/test_hodge_laplacian.cpp`; the mock mesh factory tests become tests against `DecContext` |
 | Hodge pytest | 24 | `workflows/tests/`; the option-translation tests are dropped with the translator |
 
 Advection's C++ tests run on 1 and 2 ranks today; in GEMINA-DEC they run
 on 1, 2 and 4, so a few grids grow to keep 4 cells per axis per rank.
+Tests that read `/diagnostics` of `run.h5` read the HDF5 statistics
+instead; GEMINA-DEC's own tests and driver checks that read
+`statistics.csv` change in step 1 without a change of what they assert.
 
 ### G.3 Examples and studies
 
@@ -545,9 +630,11 @@ pages are converted, not copied.
 
 `docs/developer/architecture.md` gains the run kinds and the
 linearization interface, `README.md` the two models, and `TODO.md` the
-open items of both repositories that are not DecLib++'s.
+open items of both repositories that are not DecLib++'s. The pages that
+describe `statistics.csv` (quickstart, output, workflows, and one passage
+of `docs/theory/weak-solutions.md`) change in step 1.
 
-## H. What stays in DecLib++, and the fate of the two repositories
+## H. DecLib++: what stays, what it gains, and the fate of the two repositories
 
 **Stays in DecLib++, unchanged:** every operator and solver the two models
 call (`LieDerivative`, `SkewLieDerivative`, `ExtrusionScheme`,
@@ -561,17 +648,66 @@ that step in time in user code (`advection.cpp`, `explicit_advection.py`,
 `trisk_shallow_water.cpp`) stay too: they are short, they show operators,
 and DecLib++ decided that time integration belongs to user libraries.
 
-**Changes in DecLib++** are three sentences: `TODO.md` cites
+**DecLib++ gains an eigensolver** (L.6). HodgeLaplacianDEC's
+`eigen_solver` moves into DecLib++'s `solvers/` as two classes shaped like
+`LinearProblem` and `LinearSolver`, in a DecLib++ pull request with its
+tests, Python mirror and docs, as DecLib++'s conventions ask:
+
+```cpp
+class EigenProblem {      // A x = lambda B x on a FormSpace or a MultiFormSpace
+    static EigenProblemPtr create(OpPtr A, OpPtr B = nullptr);            // B null: the identity
+    static EigenProblemPtr create(MultiOpPtr A, MultiOpPtr B);            // block pencils
+    // the kind (Hermitian, generalized Hermitian, non-Hermitian), essential conditions eliminated
+    // by restriction to the free unknowns, and the components on which B vanishes
+};
+struct EigenSolverOptions { PetscInt count; Real shift; bool check_multiplicity; std::string prefix; /* ... */ };
+class EigenSolver {
+    static bool available();                       // false when DecLib++ was built without SLEPc
+    void set_problem(EigenProblemPtr problem);
+    EigenResult solve();                           // converged pairs, iterations, residuals
+    Real eigenvalue(std::size_t i) const;
+    void eigenvector(std::size_t i, Form& x) const;   // and a MultiForm overload
+    EPS eps() const;                               // for what the options do not cover
+};
+```
+
+- What is ported as it is: the generalized Hermitian problem restricted to
+  the free unknowns with shift-and-invert below the spectrum; the mixed
+  pencil whose `B` vanishes on the `sigma` block, shift-inverted by hand
+  on the block where `B` is definite so that infinite eigenvalues never
+  appear; the factorization defaults (MUMPS `LDL^T` when PETSc has it);
+  and the second, deflated solve that checks no copy of a repeated
+  eigenvalue was missed.
+- SLEPc is an optional dependency of DecLib++ (`DECLIB_ENABLE_SLEPC`, on
+  when found), as HDF5 is for `CheckpointFile`. The PETSc cache already
+  holds SLEPc and slepc4py.
+- Tests in DecLib++: the exact box spectra of `hodge_laplacian` for every
+  degree, orientation, mapping and boundary set, the agreement of the
+  primal and mixed pencils, repeated eigenvalues, on 1, 2 and 4 ranks.
+  These are HodgeLaplacianDEC's `Eigen.ExactSpectra` and
+  `Eigen.FormulationsAgree`; the model-level eigen tests (the convergence
+  matrix, coefficients) go to GEMINA-DEC.
+- GEMINA-DEC's `EigenRun` is then thin: it takes the pencil from the
+  model, calls `declib::EigenSolver`, and writes the spectrum and the
+  modes.
+
+**`declib.post` gains what the plots need** (L.10). New figure kinds in
+`gemina_workflows` draw fields with `declib.post`, and a generic feature
+that is missing goes into `declib.post` in a DecLib++ pull request, not
+into GEMINA-DEC. That was AdvectionModelDEC's rule and becomes
+GEMINA-DEC's. Known gaps: `restrict` handles only primal-hosted forms,
+which limits errors against the finest level; the rest is listed as each
+port step meets it.
+
+**Three sentences in DecLib++ change:** `TODO.md` cites
 AdvectionModelDEC's measurement of the WENO5 outflow closure, the
 `petsc-cache.yml` header names HodgeLaplacianDEC as the user of SLEPc and
 MUMPS, and `AGENTS.md` mentions "downstream codes". They point to
 GEMINA-DEC after the move.
 
-**Moves into DecLib++:** nothing in this plan. Three things are candidates
-and are left in GEMINA-DEC unless L.6 is answered otherwise: a wrapper of
-SLEPc next to `LinearSolver`, the cohomology of a box
-(`harmonic_masks`), and the manufactured forms with exact `d`, `delta`,
-`star` and `Delta`, which DecLib++'s own tests could use.
+**Left in GEMINA-DEC:** the cohomology of a box (`harmonic_masks`) and the
+manufactured forms with exact `d`, `delta`, `star` and `Delta`, although
+DecLib++'s own tests could use the latter.
 
 **DecLib++ items the two repositories wait for** stay in DecLib++'s
 `TODO.md`, where they already are, and GEMINA-DEC's `TODO.md` names them:
@@ -580,220 +716,278 @@ dual-hosted forms on open grids, a higher-order fiber term,
 `BoundaryHodgeStar` with a material, saving a material in a checkpoint,
 and a direct natural condition for dual-hosted forms.
 
-**The two repositories.** The code is rewritten onto GEMINA-DEC's
-interfaces, so their git history is not imported; each porting pull
-request names the source commit. When GEMINA-DEC passes the ledger of G.2
-for a repository, that repository gets a last commit (a README that points
-to GEMINA-DEC and to the page that replaces its docs) and is archived,
-which also freezes its GitHub Pages site. Archiving is a repository
-setting, so it is Chris's step; the last commit needs the repository
-attached to a project, since this project reads them only.
+**The two repositories** are moved and archived (L.1). The code is
+rewritten onto GEMINA-DEC's interfaces, so their git history is not
+imported; each porting pull request names the source commit. When
+GEMINA-DEC passes the ledger of G.2 for a repository, that repository gets
+a last commit (a README that points to GEMINA-DEC and to the page that
+replaces its docs) and is archived, which also freezes its GitHub Pages
+site. A license is chosen before either is archived (L.17); the move does
+not wait for it. Archiving is a repository setting, so it is Chris's
+step; the last commit needs the repository attached to a project, since
+this project reads them only.
 
 ## I. Sensitivities, optimization and learned components
 
-Nothing here is designed in this plan. It lists what the move gives the
-other plans, and the one seam it adds.
+Nothing here is designed in this plan. Since this plan now runs before
+the adjoint plan (L.12), the section lists what the other plans can
+assume once it is done. Those plans are not edited here.
 
-- **Advection** is the adjoint plan's step 1 model. After the move that
-  step can also cover forms of every degree and bundles, time-dependent
-  velocities, the implicit methods (whose adjoint is one transposed solve
-  per stage with the same matrix) and inflow data. Centered transport and
-  the skew form are linear, so their derivatives are exact; upwind and
-  WENO are piecewise smooth and fall under that plan's K.6. Controls: the
-  initial forms and the velocity, as that plan lists, and later the inflow
-  data.
+- **For the adjoint plan (PR 33).** `LinearizableSystem` exists and is
+  what `DifferentiableSystem` extends (D.1); its step 1 does not create
+  that interface from nothing. Its step 1 model, `prescribed-advection`,
+  is by then the full model: forms of every degree and bundle,
+  time-dependent velocities, inflow data, and the implicit methods, whose
+  adjoint is one transposed solve per stage with the same matrix. Centered
+  transport and the skew form are linear, so their derivatives are exact;
+  upwind and WENO are piecewise smooth and fall under that plan's K.6. The
+  implicit integrator and the steady run move onto `StepOps` with the
+  other integrators (D.1 keeps that mechanical).
 - **A steady run** is, in the adjoint plan's terms, a run of one step
-  whose step is one solve. `SteadyRun` is written on that plan's solve
-  instruction, so `sensitivity` blocks work with `steady` without a
-  trajectory: the adjoint is one transposed solve
+  whose step is one solve. Its adjoint is one transposed solve
   (`LinearSolver::solve_transpose`, or `solve_linearized_transpose` of the
   DecLib++ derivative plan, section I), and for the symmetric Hodge system
-  it reuses the forward solver. `ReducedFunctional` then needs no second
-  form for stationary problems, which is what the optimization plan should
-  be able to assume.
+  it reuses the forward solver. No trajectory is stored.
+  `ReducedFunctional` then needs no second form for stationary problems,
+  which is what the optimization plan should be able to assume.
 - **The Hodge model's controls** are the source, the coefficients and the
   boundary data. Coefficients enter through the two-argument material star
   (DecLib++ derivative plan G.2, its step 6). The model's coefficient
   slots are the same `declib::Material`s the learned-components plans
   replace by learned materials (PR 39 D.1), so a learned conductivity or
   permittivity works in `hodge-laplacian` without model code.
-- **Problems for the optimization plan.** Its first twin experiment is
-  the initial tracer of linear advection (its section L); after the move
-  that experiment can also use implicit steppers, forms of any degree and
-  a velocity as the control. New ones the move makes available:
-  recovering a conductivity from observations of a steady diffusion
-  problem (linear state equation, exact Gauss-Newton Hessian,
+- **Problems for the optimization plan (PR 41).** Its first twin
+  experiment is the initial tracer of linear advection (its section L);
+  after the move that experiment can also use implicit steppers, forms of
+  any degree and a velocity as the control. New ones the move makes
+  available: recovering a conductivity from observations of a steady
+  diffusion problem (linear state equation, exact Gauss-Newton Hessian,
   manufactured truth), and the heat equation as its parabolic version.
   That plan leaves full-space methods out and notes that they pay for
   steady and implicit problems (its section O); the steady Hodge problem
   is the natural test if they are taken up.
+- **Statistics.** The adjoint and optimization plans describe new
+  statistics columns and CSV output; after D.5 those are datasets of
+  `statistics.h5`.
 - **Eigenvalue sensitivities** (`d lambda = x^T (dK - lambda dW) x` for a
-  simple eigenvalue) are not in any plan. `EigenRun` keeps `K`, `W` and
-  the modes so that they can be added; recorded in `TODO.md`.
+  simple eigenvalue) are not in any plan. With the eigensolver in DecLib++
+  (H), they belong to the DecLib++ derivative plan's later work; recorded
+  in `TODO.md`.
 
-## J. CI and the DecLib++ pin
+## J. CI: building against DecLib++ `main`
 
-- **The pin.** GEMINA-DEC builds DecLib++ at `DECLIB_REF = e1358a1`
-  (DecLib++ PR 64); DecLib++ `main` is at PR 121. The two repositories
-  build DecLib++ `main` in CI, with no pin. Checked for this plan on
+Decided in review (L.13): GEMINA-DEC builds against DecLib++ `main`, not
+against a pinned commit, so that a DecLib++ change that breaks GEMINA-DEC
+shows at once. This is step 0, before any port.
+
+- **What changes in `ci.yml`.** `DECLIB_REF` becomes `main`. A first step
+  of the job resolves it to a commit hash
+  (`git ls-remote https://github.com/celdredsandia/DecLib.git main`), and
+  that hash is used where `DECLIB_REF` is used now: the key of the
+  DecLib++ build cache, the checkout, and `GEMINA_DECLIB_GIT_HASH`, which
+  puts it in every `run-metadata.yaml` and in the verification report's
+  index. A run therefore still says exactly which DecLib++ it used, and
+  DecLib++ is rebuilt only when `main` moved. The sentence of `AGENTS.md`
+  about the pinned commit changes with it.
+- **The first switch is the jump from `e1358a1`**, 28 merged DecLib++ pull
+  requests. DecLib++ changed the extrusion reconstructions in that range,
+  so the verification report's numbers can move. The step regenerates the
+  report and its pull request shows what moved, before anything else is
+  mixed in.
+- **What it costs.** GEMINA-DEC's `main` can turn red without a
+  GEMINA-DEC commit, and a pull request can fail for a reason that is not
+  in its diff. The report's numbers follow DecLib++ and are no longer a
+  function of the GEMINA-DEC commit alone; the recorded hash is what makes
+  a change traceable. That is the price of the early signal and it is the
+  one the two repositories pay today.
+- **"At once" needs a trigger.** CI runs on GEMINA-DEC pushes, so a
+  DecLib++ merge would show only at GEMINA-DEC's next push. Two ways to
+  close that, asked in L.20: a scheduled run of the build and tests (not
+  the report) on GEMINA-DEC's `main`, or a step in DecLib++'s CI that
+  starts GEMINA-DEC's workflow after a merge to `main`, which needs a
+  token stored as a secret in DecLib++.
+- **Work that needs an unmerged DecLib++ branch** uses a
+  `workflow_dispatch` input `declib_ref` (and, while a pull request
+  depends on one, the same value in the file, removed before merging).
+  This is how step 6 is developed against the DecLib++ `EigenSolver`
+  branch of step 5.
+- **Evidence kept from the first version of this plan.** Checked on
   2026-12-11 in a cloud session: both repositories at the commits above
   configure and build, tests and drivers included, against DecLib++
-  `e1358a1` with the current PETSc cache (PETSc 3.26, SLEPc 3.26).
-  Their C++ suites pass against it on one rank: AdvectionModelDEC's 63
-  tests in 106 s, HodgeLaplacianDEC's 45 tests in 578 s and its driver
-  checks. Not run: 2 and 4 ranks, the advection example runs and the two
-  pytest suites. So the port can start on the current pin.
-- **A bump is still due**, as its own pull request before or beside the
-  port: the pin is 28 merged pull requests behind, and DecLib++ changed the
-  extrusion reconstructions in that range, so the verification report's
-  numbers can move and need review on their own, not mixed into a port.
-- **What the pin changes for the two models.** Today a DecLib++ change
-  that breaks them shows at their next CI run against `main`. After the
-  move it shows at GEMINA-DEC's next pin bump. A scheduled build of
-  GEMINA-DEC against DecLib++ `main`, weekly and not required for merging,
-  keeps the early signal (L.13). A DecLib++ feature a model needs is used
-  as GEMINA-DEC does now: the pull request pins to the DecLib++ branch
-  until it merges.
-- **SLEPc.** The PETSc cache GEMINA-DEC's CI downloads already holds SLEPc
-  and MUMPS. CI asserts that SLEPc was found, so the eigen tests cannot be
-  skipped silently.
+  `e1358a1` with the current PETSc cache (PETSc 3.26, SLEPc 3.26). Their
+  C++ suites pass against it on one rank: AdvectionModelDEC's 63 tests in
+  106 s, HodgeLaplacianDEC's 45 tests in 578 s and its driver checks. Not
+  run: 2 and 4 ranks, the advection example runs and the two pytest
+  suites. Both repositories' own CI builds DecLib++ `main`, so the ports
+  start from code that is known to work on both.
+- **SLEPc** comes through DecLib++ (H). The PETSc cache GEMINA-DEC's CI
+  downloads already holds SLEPc and MUMPS. CI asserts
+  `declib::EigenSolver::available()`, so the eigen tests cannot be skipped
+  silently.
 - **`declib.post`.** The workflow tests that plot k-forms need it; CI
-  installs it from the pinned DecLib++ checkout (`pip install ./python`
-  installs it without the compiled extension).
-- **Time.** GEMINA-DEC's verification report takes about 2 h 10 min at the
-  `ci` level. The new sections are split by level: at `ci`, the 1D and 2D
-  advection orders on the two finest grids of each study and the 2D Hodge
-  source and eigen matrices; at `full`, everything the two repositories
-  run today (3D, the 256^2 bundle studies, the material sweeps). The C++
-  tests of both repositories run in full in CTest; on one rank they take
-  about 2 and 10 minutes today (4 cores, one OpenMP thread), so the Hodge
-  convergence matrices are the part to watch on 1, 2 and 4 ranks.
+  installs it from the same DecLib++ checkout it builds
+  (`pip install ./python` installs it without the compiled extension), so
+  the C++ library and the Python package are of one commit.
+- **HDF5** is required (D.5); the DecLib++ build of CI already enables it.
+- **Time** (L.14, as proposed). GEMINA-DEC's verification report takes
+  about 2 h 10 min at the `ci` level. The new sections are split by level:
+  at `ci`, the 1D and 2D advection orders on the two finest grids of each
+  study and the 2D Hodge source and eigen matrices; at `full`, everything
+  the two repositories run today (3D, the 256^2 bundle studies, the
+  material sweeps). The split is adjusted after the first measured run.
+  The C++ tests of both repositories run in full in CTest; on one rank
+  they take about 2 and 10 minutes today (4 cores, one OpenMP thread), so
+  the Hodge convergence matrices are the part to watch on 1, 2 and 4
+  ranks.
 - **Docs.** The strict Sphinx build covers the new pages. The Pages sites
   of the two repositories stop changing when they are archived.
-- This plan's pull request touches only `plans/`, so it starts no
-  workflow.
+- This plan's pull request touches `plans/` and `TODO.md`. `plans/` is
+  ignored by the workflows; the `TODO.md` change starts the build and the
+  tests, not the report.
 
 ## K. Order of work
 
 Each step is one pull request on a new branch, started on Chris's go.
-Steps 1 to 3 (advection) and 4 to 6 (Hodge) are independent tracks; 4
-needs only D.1 from step 1.
+Steps 0 and 1 change existing GEMINA-DEC code and come first. After step
+2, the advection track (3, 4) and the Hodge track (5 to 9) are
+independent of each other. The adjoint plan starts after this one (L.12).
 
-0. **Pin bump** (recommended, independent): `DECLIB_REF` to the current
-   DecLib++ `main`, the verification report regenerated and its changes
-   reviewed.
-1. **Linearization and integrators.** `LinearizableSystem`,
-   `System::constrain`, `DiagonallyImplicitRK`, the SSP families; the
-   existing tracer model implements the interface from
+0. **Build against DecLib++ `main`** (J). `DECLIB_REF: main` with the
+   resolved hash in the cache key and the provenance, the `declib_ref`
+   input, the trigger chosen in L.20; the verification report regenerated
+   on the new DecLib++ and its changes reviewed.
+1. **Statistics in HDF5** (D.5). The writer, the one reader in
+   `gemina_workflows`, `collect`, `report`, `figures`,
+   `tools/check_stats.py`, the workflow tests and the docs pages that show
+   the file. No model changes; the report's numbers do not change.
+2. **Linearization and integrators.** `LinearizableSystem` with the
+   quality enum, `System::constrain`, `DiagonallyImplicitRK`, the SSP
+   families; the existing tracer model implements the interface from
    `LieDerivative::jacobian`. Tests: orders on scalar ODEs and on
-   advection, implicit steps beyond the explicit limit.
-2. **Advection, periodic.** Variables of every degree and bundle,
+   advection, implicit steps beyond the explicit limit, and the
+   dot-product and Taylor tests of D.1.
+3. **Advection, periodic.** Variables of every degree and bundle,
    `form-fields`, the velocity registry with both representations and time
    dependence, exact solutions by pullback, the new statistics and error
    norms. Ports `test_fields` and the periodic part of `test_solver`.
-3. **Advection, complete.** Inflow data on `mesh.boundaries`, the skew
+4. **Advection, complete.** Inflow data on `mesh.boundaries`, the skew
    form with SAT and strong inflow, density-weighted velocities, the
    adjoint fiber term; the remaining tests, the example configs, the 15
    studies in the report, the docs pages, the workflow gaps of G.1 that
-   advection needs. AdvectionModelDEC reaches parity and is archived.
-4. **Run kinds.** `steady` and `eigen`, the shared run construction,
-   boundary types `essential` and `natural`, SLEPc as an optional
-   dependency, `spectrum.csv` and mode output; a first `hodge-laplacian`
-   restricted to 0-forms (the Poisson problem) so the run kinds land with
-   a user and tests.
-5. **Hodge Laplacian, complete without coefficients.** Every degree,
+   advection needs (with their `declib.post` additions in DecLib++).
+   AdvectionModelDEC reaches parity.
+5. **DecLib++ `EigenSolver`** (H). A DecLib++ pull request:
+   `EigenProblem`, `EigenSolver`, optional SLEPc, the Python mirror, the
+   spectrum tests, docs. Independent of steps 1 to 4; it can start first.
+6. **Run kinds.** `steady` and `eigen`, the shared run construction,
+   boundary types `essential` and `natural`, `/spectrum` and mode output;
+   a first `hodge-laplacian` restricted to 0-forms (the Poisson problem)
+   so the run kinds land with a user and tests.
+7. **Hodge Laplacian, complete without coefficients.** Every degree,
    orientation and mapping, the boundary plan with the Hodge-dual route,
    manufactured solutions with nonzero data, primal and mixed
-   formulations, harmonic forms, exact box spectra. Ports the source,
-   boundary and eigen tests.
-6. **Coefficients.** The material slots on GEMINA-DEC's profile blocks,
+   formulations, harmonic forms, exact box spectra, the backend check for
+   all of GEMINA-DEC (L.16). Ports the source, boundary and eigen tests.
+8. **Coefficients.** The material slots on GEMINA-DEC's profile blocks,
    layered and checkpoint coefficients, weighted manufactured solutions,
    the coefficient eigenproblem; the sweeps in the report, the theory
    pages, the workflow gaps of G.1 for spectra. HodgeLaplacianDEC reaches
-   parity and is archived.
-7. **Heat equation.** Tests and an example of time stepping
+   parity.
+9. **Heat equation.** Tests and an example of time stepping
    `hodge-laplacian` with the implicit methods (F.3).
-8. **Wrap-up.** `README.md`, `docs/developer/architecture.md`,
-   `TODO.md`; the three sentences in DecLib++; the last commits of the two
-   repositories.
+10. **Wrap-up.** `README.md`, `docs/developer/architecture.md`,
+    `TODO.md`; the three sentences in DecLib++; then, once a license is
+    chosen (L.17), the last commits of the two repositories and their
+    archiving.
 
-The sensitivity work on the two models belongs to the adjoint plan's
-steps and starts when its step 1 and the DecLib++ derivative plan's
-solver step exist.
+Not in these steps, recorded in `TODO.md`: the Hodge wave equation in
+first-order form, advection-diffusion and wave-diffusion (L.4). The
+sensitivity work on the two models belongs to the adjoint plan's steps.
 
-## L. Open questions, with recommendations
+## L. Decisions, and the questions that remain
 
-1. **One repository.** Move both solvers into GEMINA-DEC and archive the
-   two repositories at parity, or keep them as thin applications that link
-   GEMINA-DEC?
-   *Recommended: move and archive. A thin application would still need its
-   own CI, docs and pin, which is the duplication this removes.*
-2. **Advection.** Extend `prescribed-advection`, or add a second model
-   beside it?
-   *Recommended: extend. It is the same equation, the gate tests keep
-   guarding it, and the adjoint plan already names it as its first model.*
-3. **Shape of the Hodge Laplacian.** A `System` (the heat flow) with
-   `steady` and `eigen` run kinds that any linearizable model can use, or
-   a separate class of stationary problems with its own registry?
-   *Recommended: the `System` with run kinds. One model object, steady
-   solves and normal modes for every model, and the adjoint of a steady
-   run reuses the adjoint plan's solve instruction.*
-4. **Time-dependent Hodge problems.** The heat equation as step 7, and the
-   wave equation later as a canonical bracket model?
-   *Recommended: yes to both, in that order. The heat equation costs
-   little once steps 1 and 5 exist and gives the implicit methods and the
-   optimization plan a parabolic problem.*
-5. **Brackets for the heat flow.** Write it as a metric bracket, or keep
-   it a plain `System`?
-   *Recommended: a plain `System` now. The functional is written so that a
-   bracket form can use it later.*
-6. **Where the eigensolver lives.** `EigenRun` in GEMINA-DEC calling SLEPc,
-   or a DecLib++ `EigenSolver` next to `LinearSolver`?
-   *Recommended: GEMINA-DEC first. Move the wrapper to DecLib++ when
-   eigenvalue derivatives are planned, since they need its graph.*
-7. **The mixed formulation.** Port it, or keep only the primal one?
-   *Recommended: port it. DecLib++'s non-diagonal stars are the case it is
-   for, and it checks the primal form.*
-8. **Output.** GEMINA-DEC's `statistics.csv`, `fields.h5` and
-   `run-metadata.yaml` for the two models, although AdvectionModelDEC
-   chose HDF5 for everything?
-   *Recommended: yes, unchanged. The verification report reads them. HDF5
-   statistics for all models would be a change of its own.*
-9. **Configuration.** GEMINA-DEC's names and the C++ reader as the only
-   schema, with no converter for old configs?
-   *Recommended: yes. The shipped configs and studies are converted by
-   hand in the port; there are 13 configs and 21 sweep and study files.*
-10. **Field plots.** Draw the new figure kinds (k-forms, bundles, modes)
-    with `declib.post`, making it an optional dependency of
-    `gemina_workflows`, or extend `figures.py`'s own readers?
-    *Recommended: `declib.post`. It already reconstructs proxies of
-    k-forms; the existing figure kinds stay as they are.*
-11. **CFL.** GEMINA-DEC's CFL number (sum over axes, not scaled by the SSP
-    coefficient), with each converted study's `cfl` recomputed?
-    *Recommended: yes. Sweeps tie `cfl` to the method where they compare
-    SSP methods. AdvectionModelDEC's own notes prefer the sum over axes.*
-12. **Order against the adjoint plan.** Steps 1 to 3 before that plan's
-    step 1, with `LinearizableSystem` and `DifferentiableSystem` settled
-    as one interface?
-    *Recommended: yes. The port is forward-only and gives that step the
-    full model; doing it after would mean differentiating the small model
-    and then again the large one.*
-13. **The pin.** Bump `DECLIB_REF` as step 0, and add a weekly build
-    against DecLib++ `main` that does not block merging?
-    *Recommended: both.*
-14. **CI budget.** The split of J between the `ci` and `full` report
-    levels?
-    *Recommended: as in J, adjusted after the first measured run.*
-15. **Strong inflow.** Port the skew form's strong inflow, which needs
-    `System::constrain` in the integrators, or only the SAT version?
-    *Recommended: port it. Essential data that depend on time (the heat
-    equation, Maxwell) need the same hook.*
-16. **Backend rule.** Make HodgeLaplacianDEC's rule, that only the mesh
-    layer names `declib::stag`, a rule of all of GEMINA-DEC, with its CMake
-    check? GEMINA-DEC already follows it: `src/discrete/dec_context.cpp`
-    is the only file that names the backend.
-    *Recommended: yes, for every file outside `discrete/`.*
-17. **License.** HodgeLaplacianDEC lists a license as open, and none of
-    the four repositories has a license file. Does the move wait for one?
-    *Recommended: no, but decide it before the repositories are
-    archived.*
+### Decided
+
+Chris answered the 17 questions of the first version in the review of
+PR 42 (2026-12-11). They keep their numbers, since the sections above
+refer to them. Text in quotation marks is his.
+
+1. **One repository.** "Move and archive." Both solvers move into
+   GEMINA-DEC and the two repositories are archived at parity (H).
+2. **Advection.** "Extend." `prescribed-advection` is extended; no second
+   model (E).
+3. **Shape of the Hodge Laplacian.** "System with run kinds." (D.3, F.1)
+4. **Time-dependent Hodge problems.** "We will do the (1st) order Hodge
+   wave equation and other models such as advection-diffusion and
+   wave-diffusion as future steps. Put this in TODO.md." They are in
+   `TODO.md` under Models and not in this plan's steps. The heat equation
+   stays as step 9: the answer names the other models only, and the heat
+   flow is the `System` of L.3 itself, so the step adds tests and an
+   example and no model. Say so if it should wait with the others.
+5. **Brackets for the heat flow.** "Keep it as a plain system." (F.3)
+6. **Where the eigensolver lives.** "Let's actually do this in DecLib as a
+   new EigenSolver class." This reverses the recommendation: step 5 is a
+   DecLib++ pull request and GEMINA-DEC's `EigenRun` calls it (H, D.3).
+7. **The mixed formulation.** "Port it." (F.2)
+8. **Output.** "Let's actually swap GEMINA-DEC over to HDF5 statistics
+   plus a run-metadata.yaml file." This reverses the recommendation: all
+   of GEMINA-DEC moves to HDF5 statistics in step 1 (D.5).
+9. **Configuration.** Yes: GEMINA-DEC's schema is the only one. No
+   Python mirror and no converter; the 13 configs and 21 sweep and study
+   files are converted by hand (G.1).
+10. **Field plots.** "Use declib.post, and add new features to it as
+    required." New features go into DecLib++ (H, G.1).
+11. **CFL.** "Yes." GEMINA-DEC's CFL number, with each converted study's
+    `cfl` recomputed (D.2).
+12. **Order against the adjoint plan.** "Yes, we will actually do this
+    plan before the adjoint plan so make sure that the interface developed
+    here will also work for the adjoint plan." The whole plan runs first;
+    D.1 lists what that asks of the interface.
+13. **The pin.** "Let's just pin GEMINA-DEC against DecLib++ main so we
+    catch issues immediately." This goes further than the recommendation
+    (a bump and a weekly build): CI builds DecLib++ `main` (J, step 0).
+14. **CI budget.** "As in J."
+15. **Strong inflow.** "Port it." (D.1, E)
+16. **Backend rule.** "Yes." Only `discrete/` names `declib::stag`, in all
+    of GEMINA-DEC, with the CMake check (step 7).
+17. **License.** "No, but yes decide on a license before archiving the
+    repositories." The move does not wait; archiving does (H, step 10).
+
+### Open
+
+Four questions that the answers above raise. None blocks steps 0, 2, 3 or
+5; L.18 and L.19 are needed for step 1 and L.20 for step 0.
+
+18. **The statistics file.** A file of its own, `statistics.h5`, or a
+    group `/statistics` inside `fields.h5`, as AdvectionModelDEC keeps
+    both in `run.h5`?
+    *Recommended: its own file. It is written at every statistics row and
+    must stay readable when a run is killed; `fields.h5` is written by
+    DecLib++'s `CheckpointFile` in parallel and can be large or absent
+    (`fields_every: 0`). A run directory is then `statistics.h5`,
+    `fields.h5`, `exact.h5` and `run-metadata.yaml`.*
+19. **How far HDF5 goes.** Only the statistics of a run, or also what the
+    tools write: `collect`'s summary table and the tables the verification
+    report commits under `docs/verification/generated/`?
+    *Recommended: `collect` writes `summary.h5` (AdvectionModelDEC's
+    layout, with `--csv` for a copy to look at). The report's committed
+    tables stay Markdown and YAML, since they are documentation that is
+    read and diffed in pull requests.*
+20. **Learning of a DecLib++ merge.** With CI on DecLib++ `main`, what
+    starts a GEMINA-DEC run when DecLib++ changes: a scheduled run, or a
+    dispatch from DecLib++'s CI?
+    *Recommended: a nightly scheduled run of the build and tests on
+    GEMINA-DEC's `main`, which needs no secret, plus the `declib_ref`
+    input for branches. A dispatch from DecLib++ is faster by hours and
+    needs a token with access to GEMINA-DEC stored in DecLib++; add it
+    later if nightly is too slow. The verification report keeps running
+    on pushes to GEMINA-DEC's `main` only.*
+21. **Scope of the DecLib++ `EigenSolver`.** The sketch in H carries
+    everything HodgeLaplacianDEC's solver does (generalized Hermitian
+    problems, the mixed pencil with a singular `B`, the multiplicity
+    check, a Python mirror, SLEPc optional). Is that the wanted first
+    version, and should non-Hermitian problems be in it?
+    *Recommended: yes to the first, with non-Hermitian problems accepted
+    by the interface and tested on one small case only. GEMINA-DEC's
+    `eigen` run on models that are not symmetric (advection, linear
+    waves) is not in this plan's steps.*
