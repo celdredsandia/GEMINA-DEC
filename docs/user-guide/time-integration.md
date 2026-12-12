@@ -12,6 +12,8 @@ Butcher form otherwise.
 | `ssprk3` | 3 | 3 | Shu–Osher, SSP coefficient 1, imaginary axis to $\sqrt 3$ |
 | `ssprk43` | 4 | 3 | Kraaijevanger, SSP coefficient 2 |
 | `ssprk104` | 10 | 4 | Ketcheson, SSP coefficient 6, low storage |
+| `ssprkS2` | S = 3–10 | 2 | Ketcheson's optimal family, SSP coefficient S − 1 (`ssprk32` … `ssprk102`) |
+| `ssprkS3` | S = 9, 16, 25 | 3 | Ketcheson's optimal family, SSP coefficient $S - \sqrt S$ (`ssprk93`, `ssprk163`, `ssprk253`; `ssprk43` is S = 4) |
 | `rk4` | 4 | 4 | classical, imaginary axis to $2\sqrt 2$ |
 | `kinnmark-gray-sS-pP` | S = 3–5 | 2 (linear P) | low-storage, maximal imaginary-axis stability |
 | `kinnmark-gray-s3-n3`, `kinnmark-gray-s5-n3` | 3, 5 | 3 | near-optimal imaginary-axis stability, nonlinear order 3 |
@@ -54,6 +56,72 @@ $y^{n+1} = (1 - a)\,y^n + a\,Y_2 + b\,\Delta t\, f(Y_S)$.
 With `cfl: C`, the step is $C\, h_{\min} / s$ where $s$ is the model's maximum
 wave speed (for advection, $\sum_a |u_a|$; for Maxwell, the largest light
 speed $1/\sqrt{\varepsilon\mu}$; for shallow water, $\max(\sum_a |u_a| + \sqrt{hs})$).
+
+Every explicit Runge–Kutta method passes each stage value and the new state
+through the model's constraints (`System::constrain`, strong boundary values)
+at that stage's time. Integrators that do not (the staggered,
+energy-conserving and split methods) refuse a model that has constraints when
+the run is built.
+
+## Diagonally implicit methods
+
+For models that provide the linearization of their tendency
+(`prescribed-advection` does), four diagonally implicit Runge–Kutta methods
+take steps beyond the explicit stability limit:
+
+| Method | Stages | Order | Notes |
+|---|---|---|---|
+| `implicit-midpoint` | 1 | 2 | A-stable, symplectic; keeps quadratic invariants |
+| `crank-nicolson` | 2 | 2 | trapezoidal rule, A-stable; first stage explicit |
+| `sdirk2` | 2 | 2 | $\gamma = 1 - 1/\sqrt 2$, L-stable |
+| `sdirk3` | 2 | 3 | Crouzeix, $\gamma = 1/2 + \sqrt 3/6$, A-stable |
+
+```yaml
+timestepping:
+  method: sdirk2
+  sdirk2: {rtol: 1.0e-10, atol: 1.0e-12, max_iterations: 100}   # the defaults
+  cfl: 2.0
+  final_time: 1.0
+petsc:
+  options: "-time_ksp_type gmres -time_pc_type ilu"              # the stage solver, prefix time_
+```
+
+Stage $i$ solves $Y_i - h F(t_i, Y_i) = R_i$ with $h = a_{ii} \Delta t$ and
+$R_i = x^n + \Delta t \sum_{j<i} a_{ij} K_j$, then sets $K_i = (Y_i - R_i)/h$.
+The solver is a PETSc SNES with the options prefix `time_`, and the matrix
+$I - hJ$ is assembled from the model's linearization $J$:
+
+- a linear model (`centered` or `upwind` transport) takes one Krylov solve
+  per stage, and reuses the matrix and its preconditioner while $h$ is
+  unchanged;
+- an exact linearization gives Newton's method with the assembled matrix;
+- an approximate one (WENO transport, a face bound: the reconstruction
+  frozen at the iterate) gives Jacobian-free Newton–Krylov, with the
+  assembled matrix as the preconditioner.
+
+The defaults are GMRES with ILU (block Jacobi in parallel), Krylov
+tolerances $10^{-12}$ relative and $10^{-14}$ absolute; `rtol`, `atol` and
+`max_iterations` are the Newton tolerances. A stage that does not converge
+stops the run with the SNES and KSP reasons. The statistics add
+`nonlinear_iterations` and `linear_iterations`, summed over the stages of
+the last step. Other models fail when the run is built with a message that
+they have no linearization.
+
+Measured temporal orders (tests in `tests/test_implicit.cpp`): $y' = -y^3$
+gives 2.00 for the three second-order methods and 2.99 for `sdirk3`; centered
+advection of a Gaussian on 64 cells (CFL 0.8 against 0.4, compared with a
+fine RK4 solution of the same semi-discretization) gives 1.99, 1.99, 2.00 and
+2.86. On centered advection `implicit-midpoint` and `crank-nicolson` keep the
+$\ell^2$ norm to the solver tolerance at any step; with upwind transport
+every method is contractive at CFL 4. Mass is conserved to the solver
+tolerance (about $10^{-12}$ relative), not to round-off.
+
+For transport alone implicit steps cost more than explicit ones of the same
+accuracy. On the 2D Gaussian of `configs/tracer-advection/tracer-2d-implicit.yaml`
+(32², WENO5, $t = 1$), `sdirk2` at CFL 2 takes about 4 Newton and 28 GMRES
+iterations per stage and ends with an $\ell^2$ error of 0.27, where `ssprk3`
+blows up and `ssprk104` has 0.07; at CFL 1, `sdirk2` has 0.11 and `ssprk3`
+0.09. The implicit methods are for stiff terms such as diffusion.
 
 ## Split methods
 

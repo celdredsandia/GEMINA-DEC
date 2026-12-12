@@ -18,6 +18,40 @@ nonlinear order 3. Every Runge–Kutta method conserves linear invariants
 tendencies. Quadratic invariants such as the energy change by the truncation
 error.
 
+The SSP families `ssprkS2` and `ssprkS3` are Ketcheson's optimal methods
+(SIAM J. Sci. Comput. 30, 2008): $S - 1$ forward Euler steps of
+$\Delta t/(S-1)$ averaged with the initial state (SSP coefficient $S - 1$),
+and for $S = m^2$ a chain of Euler steps of $\Delta t/(S - m)$ with one
+stage that blends in an earlier one (SSP coefficient $S - m$). Their
+effective SSP coefficients $C/S$ approach 1 as $S$ grows.
+
+## Diagonally implicit Runge–Kutta methods
+
+A diagonally implicit method solves its stages one after the other, each a
+system $Y - hF(t_i, Y) = R$ of the size of the state. Linear invariants are
+kept to the solver tolerance, because the stage derivatives
+$K_i = (Y_i - R_i)/h$ equal $F(t_i, Y_i)$ only up to the residual. The
+implicit midpoint rule is symplectic and conserves every quadratic invariant
+of the semi-discrete system; on a linear system the trapezoidal rule
+(`crank-nicolson`) is the same map, $(I - \tfrac{h}{2}L)^{-1}(I + \tfrac{h}{2}L)$,
+so both keep the $\ell^2$ norm of skew-symmetric transport. For a linear
+system $x' = Lx$ whose $L$ is dissipative ($\langle Lx, x\rangle \le 0$),
+von Neumann's theorem makes every A-stable method contractive,
+$\lVert x^{n+1}\rVert \le \lVert x^n\rVert$, at every step size; upwind
+transport is such a system. `sdirk2` is also L-stable, so it damps the
+stiffest modes in one step, which the midpoint and trapezoidal rules do not.
+
+The methods see the model through `LinearizableSystem`, whose
+`linearization(t, x)` is a DecLib++ `MultiOperator` with both its action
+and a matrix-free transpose. Its quality is `Exact` (the derivative),
+`Piecewise` (the derivative of the active branch of a switch) or
+`Approximate` (a Picard linearization, such as WENO weights frozen at $x$,
+which still satisfies $J(x)\,x = f(x)$). Newton's method converges
+quadratically for the first two; for the third the assembled operator only
+preconditions a Jacobian-free Newton–Krylov solve. The tests check
+$\langle Jv, w\rangle = \langle v, J^T w\rangle$ to round-off and the
+Taylor remainder of the linearization against the tendency.
+
 ## Staggered methods for partitioned systems
 
 Maxwell's system is partitioned: $D_t = f_0(B)$, $B_t = f_1(D)$.

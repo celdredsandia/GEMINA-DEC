@@ -95,9 +95,69 @@ Tableau kinnmark_gray_n3(int s, std::vector<Real> c, Real a, Real bs, std::strin
     return from_butcher("kinnmark-gray-s" + std::to_string(s) + "-n3", 3, 3, A, b, imag, std::move(description));
 }
 
+/// Rows i = 1..s of an empty Shu-Osher form.
+ShuOsher empty_shu_osher(int s)
+{
+    ShuOsher so;
+    so.alpha.assign(s, {});
+    so.beta.assign(s, {});
+    for (int i = 1; i <= s; ++i) {
+        so.alpha[i - 1].assign(i, 0.0);
+        so.beta[i - 1].assign(i, 0.0);
+    }
+    return so;
+}
+
+/**
+ * The optimal second-order SSP method with s stages, C = s - 1 (Ketcheson,
+ * SIAM J. Sci. Comput. 30, 2008): s - 1 Euler steps of dt/(s - 1), then the
+ * average u^(s) = u^n / s + (s - 1)/s (u^(s-1) + dt/(s - 1) F(u^(s-1))).
+ */
+Tableau ssprk_s2(int s)
+{
+    ShuOsher so = empty_shu_osher(s);
+    for (int i = 0; i < s - 1; ++i) {
+        so.alpha[i][i] = 1.0;
+        so.beta[i][i] = 1.0 / (s - 1);
+    }
+    so.alpha[s - 1][0] = 1.0 / s;
+    so.alpha[s - 1][s - 1] = (s - 1.0) / s;
+    so.beta[s - 1][s - 1] = 1.0 / s;
+    const std::string name = "ssprk" + std::to_string(s) + "2";
+    return from_shu_osher(name, 2, so, s - 1.0, 0.0,
+                          "SSPRK(" + std::to_string(s) + ",2) of Ketcheson, C = " + std::to_string(s - 1));
+}
+
+/**
+ * The optimal third-order SSP method with s = m^2 stages, C = s - m
+ * (Ketcheson 2008): Euler steps of dt/(s - m), except that stage
+ * k = m(m+1)/2 blends in u^(k1), k1 = (m-1)(m-2)/2.
+ */
+Tableau ssprk_m2_3(int m)
+{
+    const int s = m * m;
+    const Real r = s - m;
+    ShuOsher so = empty_shu_osher(s);
+    const int k = m * (m + 1) / 2, k1 = (m - 1) * (m - 2) / 2;
+    for (int i = 1; i <= s; ++i) {
+        if (i == k) {
+            so.alpha[i - 1][k1] = m / (2.0 * m - 1);
+            so.alpha[i - 1][i - 1] = (m - 1) / (2.0 * m - 1);
+            so.beta[i - 1][i - 1] = (m - 1) / ((2.0 * m - 1) * r);
+        } else {
+            so.alpha[i - 1][i - 1] = 1.0;
+            so.beta[i - 1][i - 1] = 1.0 / r;
+        }
+    }
+    const std::string name = "ssprk" + std::to_string(s) + "3";
+    return from_shu_osher(name, 3, so, r, 0.0,
+                          "SSPRK(" + std::to_string(s) + ",3) of Ketcheson, C = " + std::to_string(s - m));
+}
+
 const std::map<std::string, std::function<Tableau()>>& catalogue()
 {
-    static const std::map<std::string, std::function<Tableau()>> cat = {
+    static const std::map<std::string, std::function<Tableau()>> cat = [] {
+    std::map<std::string, std::function<Tableau()>> c = {
         {"euler",
          [] {
              return from_shu_osher("euler", 1, ShuOsher{{{1.0}}, {{1.0}}}, 1.0, 0.0, "forward Euler (testing only)");
@@ -185,6 +245,12 @@ const std::map<std::string, std::function<Tableau()>>& catalogue()
                                      "Ullrich 2016), imaginary axis to sqrt(15)");
          }},
     };
+    // The SSP families: ssprk<s>2 for s = 3..10 (ssprk2 has two stages) and ssprk<m^2>3 for m = 3..5
+    // (ssprk43 is the member m = 2).
+    for (int st = 3; st <= 10; ++st) c.emplace("ssprk" + std::to_string(st) + "2", [st] { return ssprk_s2(st); });
+    for (int m = 3; m <= 5; ++m) c.emplace("ssprk" + std::to_string(m * m) + "3", [m] { return ssprk_m2_3(m); });
+    return c;
+    }();
     return cat;
 }
 

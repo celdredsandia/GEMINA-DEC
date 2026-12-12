@@ -42,10 +42,13 @@ void ButcherRK::step_butcher(const System& system, State& x, Real t, Real dt)
         assign(*y_, x);
         for (int j = 0; j < i; ++j)
             if (tableau_.A[i][j] != 0) axpy(*y_, dt * tableau_.A[i][j], k_[j]);
-        system.rhs(t + tableau_.c[i] * dt, *y_, k_[i]);
+        const Real ti = t + tableau_.c[i] * dt;
+        system.constrain(ti, *y_);
+        system.rhs(ti, *y_, k_[i]);
     }
     for (int i = 0; i < s; ++i)
         if (tableau_.b[i] != 0) axpy(x, dt * tableau_.b[i], k_[i]);
+    system.constrain(t + dt, x);
 }
 
 void ButcherRK::step_shu_osher(const System& system, State& x, Real t, Real dt)
@@ -55,7 +58,9 @@ void ButcherRK::step_shu_osher(const System& system, State& x, Real t, Real dt)
     assign(u_[0], x);
     for (int i = 1; i <= s; ++i) {
         // F(u^(i-1)) is needed from here on; earlier ones are stored.
-        system.rhs(t + tableau_.c[i - 1] * dt, u_[i - 1], k_[i - 1]);
+        const Real ti = t + tableau_.c[i - 1] * dt;
+        system.constrain(ti, u_[i - 1]);
+        system.rhs(ti, u_[i - 1], k_[i - 1]);
         VecZeroEntries(u_[i].global_vec());
         for (int k = 0; k < i; ++k) {
             if (so.alpha[i - 1][k] != 0) axpy(u_[i], so.alpha[i - 1][k], u_[k]);
@@ -63,6 +68,7 @@ void ButcherRK::step_shu_osher(const System& system, State& x, Real t, Real dt)
         }
     }
     assign(x, u_[s]);
+    system.constrain(t + dt, x);
 }
 
 } // namespace gemina

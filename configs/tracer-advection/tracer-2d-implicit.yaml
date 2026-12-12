@@ -1,0 +1,42 @@
+# A tracer advected beyond the explicit stability limit: the two-stage L-stable
+# SDIRK method at CFL 2, where ssprk3 blows up. WENO5 makes the stage equations
+# nonlinear, so each stage is a Jacobian-free Newton-Krylov solve preconditioned
+# by the assembled Picard linearization (time_ solver options). For transport
+# alone this costs more than an explicit method of the same accuracy; implicit
+# steps pay off for stiff terms such as diffusion.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  lengths: [1.0, 1.0]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity:
+    type: uniform
+    value: [1.0, 0.5]
+  transport:
+    reconstruction: weno5
+  variables:
+    tracers:
+      - name: q
+        degree: 2
+
+initial-conditions:
+  name: tracer-fields
+  params:
+    q:
+      shape: gaussian
+      center: [0.5, 0.5]
+      width: 0.1
+
+timestepping:
+  method: sdirk2
+  sdirk2: {rtol: 1.0e-10, atol: 1.0e-12, max_iterations: 50}
+  cfl: 2.0
+  final_time: 1.0
+
+output:
+  directory: runs/tracer-2d-implicit
+  stats_every: 1
+  fields_every: 0

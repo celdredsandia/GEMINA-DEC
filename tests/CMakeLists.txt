@@ -18,6 +18,7 @@ add_executable(gemina-tests
   test_equation_of_state.cpp
   test_problems.cpp
   test_statistics.cpp
+  test_implicit.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -61,6 +62,24 @@ foreach(np IN ITEMS 1 2 4)
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
                      --conserved mass_q --rtol 1e-13 --max error_q=0.08)
     set_tests_properties(check-tracer-2d-np${np} PROPERTIES FIXTURES_REQUIRED tracer2d-np${np} LABELS "driver")
+  endif()
+endforeach()
+
+# The implicit example through the driver: Newton-Krylov stages at CFL 2 keep the mass to the solver tolerance.
+foreach(np IN ITEMS 1 2 4)
+  set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/tracer-2d-implicit-np${np})
+  add_test(NAME gemina-run-tracer-2d-implicit-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/tracer-advection/tracer-2d-implicit.yaml
+                   --output-dir ${_dir})
+  set_tests_properties(gemina-run-tracer-2d-implicit-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP tracer2d-implicit-np${np})
+  if(_gemina_h5py_found)
+    add_test(NAME check-tracer-2d-implicit-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
+                     --conserved mass_q --rtol 1e-10 --max error_q=0.3)
+    set_tests_properties(check-tracer-2d-implicit-np${np} PROPERTIES FIXTURES_REQUIRED tracer2d-implicit-np${np}
+                         LABELS "driver")
   endif()
 endforeach()
 

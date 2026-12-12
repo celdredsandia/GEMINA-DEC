@@ -45,9 +45,11 @@ struct Tableau {
 /**
  * @brief Look up a tableau by YAML name.
  *
- * Names: `euler`, `ssprk2`, `ssprk3`, `ssprk43`, `ssprk104`, `rk4`, and the
- * Kinnmark-Gray family `kinnmark-gray-s<stages>-p<order>` for stages 3..5 and
- * linear order 2 or 3 (order <= stages).
+ * Names: `euler`, `ssprk2`, `ssprk3`, `ssprk43`, `ssprk104`, `rk4`, the
+ * optimal SSP families of Ketcheson `ssprk<s>2` (s = 3..10, C = s - 1) and
+ * `ssprk<s>3` (s = 9, 16, 25, C = s - sqrt(s)), and the Kinnmark-Gray family
+ * `kinnmark-gray-s<stages>-p<order>` for stages 3..5 and linear order 2 or 3
+ * (order <= stages).
  * @throws ConfigError if @p name is unknown.
  */
 [[nodiscard]] Tableau tableau(const std::string& name);

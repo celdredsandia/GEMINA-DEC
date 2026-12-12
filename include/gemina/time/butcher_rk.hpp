@@ -18,7 +18,9 @@ namespace gemina {
  * stage is a convex combination of forward Euler steps and inherits their
  * positivity and TVD properties. The others step in Butcher form, one rhs
  * evaluation per stage plus axpy on the MultiForm. DEC tendencies are
- * explicit with diagonal stars, so no stage needs a linear solve.
+ * explicit with diagonal stars, so no stage needs a linear solve. Every
+ * stage value and the new state pass through System::constrain() at their
+ * own time.
  */
 class ButcherRK final : public Integrator {
 public:
@@ -28,6 +30,7 @@ public:
     [[nodiscard]] std::string name() const override { return tableau_.name; }
     [[nodiscard]] Real stability_hint() const override { return tableau_.imaginary_stability; }
     [[nodiscard]] bool variable_step() const override { return true; }
+    [[nodiscard]] bool applies_constraints() const override { return true; }
     /// @brief The tableau.
     [[nodiscard]] const Tableau& tableau() const noexcept { return tableau_; }
 
