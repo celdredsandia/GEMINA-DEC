@@ -1,7 +1,7 @@
 # Plan: the advection and Hodge Laplacian models in GEMINA-DEC
 
-2026-12-11, revised 2026-12-12 with Chris's answers from the review of
-PR 42 (section L). A plan, not documentation: nothing here is implemented.
+2026-12-11, revised 2026-12-12 with Chris's answers from the two rounds of
+the review of PR 42 (section L). A plan, not documentation: nothing here is implemented.
 
 It moves the solvers of two repositories,
 [AdvectionModelDEC](https://github.com/celdredsandia/AdvectionModelDEC) and
@@ -43,7 +43,7 @@ Contents
 - I. Sensitivities, optimization and learned components
 - J. CI: building against DecLib++ `main`
 - K. Order of work
-- L. Decisions, and the questions that remain
+- L. Decisions
 
 ---
 
@@ -387,8 +387,11 @@ that the ported studies are written once.
   `/statistics` with one extendable double-precision dataset per column,
   under the column names used now, one entry per statistics row. This is
   AdvectionModelDEC's `/diagnostics` layout. Eigen runs add a group
-  `/spectrum` (D.3). L.18 asks whether it is a file of its own or a group
-  of `fields.h5`.
+  `/spectrum` (D.3). It is a file of its own, not a group of `fields.h5`
+  (L.18): it is written at every row and must stay readable when a run is
+  killed, while `fields.h5` is written in parallel by DecLib++'s
+  `CheckpointFile` and can be large or absent. A run directory is
+  `statistics.h5`, `fields.h5`, `exact.h5` and `run-metadata.yaml`.
 - **Writer.** `StatisticsWriter` keeps its interface (`StatsRow`), so no
   model or integrator changes. It writes from rank 0 and flushes the file
   at every row, so a run that fails or is killed leaves the rows written
@@ -405,8 +408,12 @@ that the ported studies are written once.
   statistics, and `collect`, `report`, `figures` (the history plots) and
   `tools/check_stats.py` (the driver checks of CTest) use it. The docs
   pages that show `statistics.csv` (quickstart, output, workflows) and
-  four workflow test files change with them. L.19 asks about the
-  summaries that `collect` and the report write.
+  four workflow test files change with them.
+- **Summaries** (L.19). `collect` writes `summary.h5`, in
+  AdvectionModelDEC's layout, with `--csv` for a copy to look at. The
+  tables the verification report commits under
+  `docs/verification/generated/` stay Markdown and YAML: they are
+  documentation that is read and diffed in pull requests.
 
 ## E. The advection model
 
@@ -569,7 +576,7 @@ functions map onto `gemina_workflows`, and the gaps are closed there:
 | Schema and validation | `config.py` (both), JSON Schema | `gemina-run --validate` on every generated config | none; the Python mirrors and the drift tests go away |
 | Sweeps | products, `zip`, labelled options, `exclude`, `where` rules, sub-sweeps | `parameters`, `tied_parameter_sets`, `variants`, `fixed`, `exclude` | labelled options on more than one key (GEMINA-DEC has one `variants` axis); check that a parameter value may be a whole block |
 | Batch runs | thread pool, `mpiexec`, skip finished runs | `run_batch` | none |
-| Summaries | `summary.h5`, results tables | `collect` (CSV) | `collect` reads HDF5 statistics (D.5); whether it also writes HDF5 is L.19 |
+| Summaries | `summary.h5`, results tables | `collect` (CSV) | `collect` reads HDF5 statistics and writes `summary.h5`, with `--csv` for a copy (D.5, L.19) |
 | Convergence | `converge` with expected orders; errors against the finest level with `declib.post.restrict` | `report`: `convergence`, `self-convergence`, `min_order` | `self-convergence` across grids needs the restriction of the finest run (`declib.post.restrict`); an analysis for spectra (eigenvalue errors and rates per mode) |
 | Plots | solution against exact, per-fiber panels, diagnostics series, sweep and convergence plots, mode and spectrum plots, 3D screenshots | `figures.py`: profiles, maps, slices, lines, histories | figure kinds for k-forms and bundles drawn with `declib.post`, with missing features added to `declib.post` in DecLib++ (L.10, H); spectrum and mode plots |
 | Reading a run | `Run` (`advectiondec_tools.io`) | none as a public class | a small `Run` reader of GEMINA-DEC run directories (metadata, HDF5 statistics, spectrum, fields through `declib.post`); the one statistics reader of D.5 |
@@ -681,6 +688,10 @@ class EigenSolver {
 - SLEPc is an optional dependency of DecLib++ (`DECLIB_ENABLE_SLEPC`, on
   when found), as HDF5 is for `CheckpointFile`. The PETSc cache already
   holds SLEPc and slepc4py.
+- The first version carries all of that (L.21). Non-Hermitian problems
+  are accepted by the interface and tested on one small case only;
+  GEMINA-DEC's `eigen` run on models that are not symmetric (advection,
+  linear waves) is not in this plan's steps.
 - Tests in DecLib++: the exact box spectra of `hodge_laplacian` for every
   degree, orientation, mapping and boundary set, the agreement of the
   primal and mixed pencils, repeated eigenvalues, on 1, 2 and 4 ranks.
@@ -800,12 +811,14 @@ shows at once. This is step 0, before any port.
   function of the GEMINA-DEC commit alone; the recorded hash is what makes
   a change traceable. That is the price of the early signal and it is the
   one the two repositories pay today.
-- **"At once" needs a trigger.** CI runs on GEMINA-DEC pushes, so a
-  DecLib++ merge would show only at GEMINA-DEC's next push. Two ways to
-  close that, asked in L.20: a scheduled run of the build and tests (not
-  the report) on GEMINA-DEC's `main`, or a step in DecLib++'s CI that
-  starts GEMINA-DEC's workflow after a merge to `main`, which needs a
-  token stored as a secret in DecLib++.
+- **A nightly run** (L.20). CI runs on GEMINA-DEC pushes, so a DecLib++
+  merge would show only at GEMINA-DEC's next push. A scheduled run of the
+  build and tests (not the report) on GEMINA-DEC's `main` every night
+  closes that; it needs no secret. A step in DecLib++'s CI that starts
+  GEMINA-DEC's workflow after a merge would be faster by hours and needs
+  a token stored in DecLib++; it is added only if nightly proves too
+  slow. The verification report keeps running on pushes to GEMINA-DEC's
+  `main` only.
 - **Work that needs an unmerged DecLib++ branch** uses a
   `workflow_dispatch` input `declib_ref` (and, while a pull request
   depends on one, the same value in the file, removed before merging).
@@ -854,7 +867,7 @@ independent of each other. The adjoint plan starts after this one (L.12).
 
 0. **Build against DecLib++ `main`** (J). `DECLIB_REF: main` with the
    resolved hash in the cache key and the provenance, the `declib_ref`
-   input, the trigger chosen in L.20; the verification report regenerated
+   input, the nightly scheduled run; the verification report regenerated
    on the new DecLib++ and its changes reviewed.
 1. **Statistics in HDF5** (D.5). The writer, the one reader in
    `gemina_workflows`, `collect`, `report`, `figures`,
@@ -904,13 +917,14 @@ Not in these steps, recorded in `TODO.md`: the Hodge wave equation in
 first-order form, advection-diffusion and wave-diffusion (L.4). The
 sensitivity work on the two models belongs to the adjoint plan's steps.
 
-## L. Decisions, and the questions that remain
-
-### Decided
+## L. Decisions
 
 Chris answered the 17 questions of the first version in the review of
-PR 42 (2026-12-11). They keep their numbers, since the sections above
-refer to them. Text in quotation marks is his.
+PR 42 (2026-12-11), and the four that his answers raised (18 to 21) in a
+second round on the same day. They keep their numbers, since the sections
+above refer to them. Text in quotation marks is his. No numbered question
+is open; the one reading of mine that is not confirmed is the heat
+equation in L.4.
 
 1. **One repository.** "Move and archive." Both solvers move into
    GEMINA-DEC and the two repositories are archived at parity (H).
@@ -952,42 +966,19 @@ refer to them. Text in quotation marks is his.
     of GEMINA-DEC, with the CMake check (step 7).
 17. **License.** "No, but yes decide on a license before archiving the
     repositories." The move does not wait; archiving does (H, step 10).
-
-### Open
-
-Four questions that the answers above raise. None blocks steps 0, 2, 3 or
-5; L.18 and L.19 are needed for step 1 and L.20 for step 0.
-
-18. **The statistics file.** A file of its own, `statistics.h5`, or a
-    group `/statistics` inside `fields.h5`, as AdvectionModelDEC keeps
-    both in `run.h5`?
-    *Recommended: its own file. It is written at every statistics row and
-    must stay readable when a run is killed; `fields.h5` is written by
-    DecLib++'s `CheckpointFile` in parallel and can be large or absent
-    (`fields_every: 0`). A run directory is then `statistics.h5`,
-    `fields.h5`, `exact.h5` and `run-metadata.yaml`.*
-19. **How far HDF5 goes.** Only the statistics of a run, or also what the
-    tools write: `collect`'s summary table and the tables the verification
-    report commits under `docs/verification/generated/`?
-    *Recommended: `collect` writes `summary.h5` (AdvectionModelDEC's
-    layout, with `--csv` for a copy to look at). The report's committed
-    tables stay Markdown and YAML, since they are documentation that is
-    read and diffed in pull requests.*
-20. **Learning of a DecLib++ merge.** With CI on DecLib++ `main`, what
-    starts a GEMINA-DEC run when DecLib++ changes: a scheduled run, or a
-    dispatch from DecLib++'s CI?
-    *Recommended: a nightly scheduled run of the build and tests on
-    GEMINA-DEC's `main`, which needs no secret, plus the `declib_ref`
-    input for branches. A dispatch from DecLib++ is faster by hours and
-    needs a token with access to GEMINA-DEC stored in DecLib++; add it
-    later if nightly is too slow. The verification report keeps running
-    on pushes to GEMINA-DEC's `main` only.*
-21. **Scope of the DecLib++ `EigenSolver`.** The sketch in H carries
-    everything HodgeLaplacianDEC's solver does (generalized Hermitian
-    problems, the mixed pencil with a singular `B`, the multiplicity
-    check, a Python mirror, SLEPc optional). Is that the wanted first
-    version, and should non-Hermitian problems be in it?
-    *Recommended: yes to the first, with non-Hermitian problems accepted
-    by the interface and tested on one small case only. GEMINA-DEC's
-    `eigen` run on models that are not symmetric (advection, linear
-    waves) is not in this plan's steps.*
+18. **The statistics file.** A file of its own or a group of
+    `fields.h5`? "yes this run directory structure": `statistics.h5`,
+    `fields.h5`, `exact.h5` and `run-metadata.yaml` (D.5).
+19. **How far HDF5 goes.** "Follow the recommended path": `collect`
+    writes `summary.h5`, with `--csv` for a copy to look at; the tables
+    the verification report commits stay Markdown and YAML (D.5).
+20. **Learning of a DecLib++ merge.** "A nightly run is good": a nightly
+    scheduled run of the build and tests on GEMINA-DEC's `main`, plus the
+    `declib_ref` input for branches; no dispatch from DecLib++ for now
+    (J).
+21. **Scope of the DecLib++ `EigenSolver`.** "Follow the recommended
+    path": the first version carries everything HodgeLaplacianDEC's
+    solver does (generalized Hermitian problems, the mixed pencil with a
+    singular `B`, the multiplicity check, a Python mirror, SLEPc
+    optional); non-Hermitian problems are accepted by the interface and
+    tested on one small case only (H).
