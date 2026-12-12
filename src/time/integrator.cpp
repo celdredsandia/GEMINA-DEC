@@ -1,11 +1,20 @@
 #include "gemina/time/integrator.hpp"
 
 #include "gemina/time/butcher_rk.hpp"
+#include "gemina/time/dirk.hpp"
 #include "gemina/time/energy_conserving.hpp"
 #include "gemina/time/split.hpp"
 #include "gemina/time/staggered.hpp"
 
 namespace gemina {
+
+void check_integrator(const Integrator& integrator, const System& system, const std::string& path)
+{
+    integrator.check(system, path);
+    if (system.constrained() && !integrator.applies_constraints())
+        throw ConfigError(path, "'" + integrator.name() + "' does not apply the model's constraints (strong boundary "
+                                "values) to its stage values; use an explicit Runge-Kutta or diagonally implicit method");
+}
 
 void register_builtin_integrators()
 {
@@ -42,6 +51,7 @@ void register_builtin_integrators()
         },
         "Kinnmark-Gray family; block keys stages (3..5), order (linear order 2 or 3) and nonlinear_order (2, or 3 for "
         "the near-optimal methods)");
+    register_implicit_integrators();
     register_staggered_integrators();
     register_energy_conserving_integrators();
     register_split_integrator();

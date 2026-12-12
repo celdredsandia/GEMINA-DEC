@@ -49,6 +49,24 @@ public:
     /// @brief Overwrite @p xdot with the tendency f(t, x).
     virtual void rhs(Real t, const State& x, State& xdot) const = 0;
 
+    /**
+     * @brief True when the system imposes constraints on its state (strong
+     *        boundary values) through constrain().
+     *
+     * Integrators that do not call constrain() on every stage value
+     * (Integrator::applies_constraints()) refuse such a system.
+     */
+    [[nodiscard]] virtual bool constrained() const { return false; }
+
+    /**
+     * @brief Impose the system's constraints at time @p t on @p x (overwrite
+     *        the constrained values, for instance inflow boundary values).
+     *
+     * Integrators that apply constraints call it on every stage value and on
+     * the new state. Does nothing by default.
+     */
+    virtual void constrain(Real t, State& x) const { (void)t, (void)x; }
+
     /// @brief A bound on the fastest signal speed (sum over axes of |u_a|), for CFL-based steps.
     [[nodiscard]] virtual Real max_wavespeed(Real t, const State& x) const = 0;
 

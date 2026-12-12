@@ -31,6 +31,13 @@ reconstruction and rank count. With a uniform velocity on a fully periodic
 grid the exact solution is the translated profile, and the statistics include
 the relative $\ell^2$ error `error_<name>`.
 
+The model provides its linearization, so the diagonally implicit methods
+(`sdirk2` and others, see [Time integration](time-integration.md)) step it:
+the tendency is linear with `centered` and `upwind` transport (one Krylov
+solve per stage), and with `weno3`, `weno5` or `bound: positive` the
+linearization freezes the reconstruction at the state (Jacobian-free
+Newton–Krylov stages).
+
 Measured convergence for the translated `sine` profile (RK4, CFL 0.2, $t = 1$):
 
 | Reconstruction | Observed order |

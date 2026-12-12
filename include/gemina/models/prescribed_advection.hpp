@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-#include "gemina/system/system.hpp"
+#include "gemina/system/linearizable.hpp"
 
 namespace gemina {
 
@@ -31,6 +31,12 @@ namespace gemina {
  * total mass of each density is conserved to round-off on periodic grids for
  * every reconstruction.
  *
+ * The model is a LinearizableSystem, so the implicit integrators step it:
+ * the linearization is -L_X's Jacobian for each tracer (block diagonal). It
+ * is exact for the centered and upwind reconstructions, for which the
+ * tendency is linear, and a Picard linearization (WENO weights frozen at the
+ * state) for WENO and bound-limited reconstructions.
+ *
  * YAML (`model` block):
  * ```yaml
  * type: prescribed-advection
@@ -41,7 +47,7 @@ namespace gemina {
  *     - {name: q, degree: 2, orientation: twisted}   # degree n (density) or 0 (mixing ratio)
  * ```
  */
-class PrescribedAdvection final : public System {
+class PrescribedAdvection final : public System, public LinearizableSystem {
 public:
     /// @brief Build from the `model` block.
     PrescribedAdvection(std::shared_ptr<const DecContext> ctx, const Config& model);
@@ -52,6 +58,11 @@ public:
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
+
+    [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override;
+    [[nodiscard]] LinearizationQuality linearization_quality() const override;
+    [[nodiscard]] bool linear() const override;
+    [[nodiscard]] bool autonomous() const override { return true; }
 
     /// @brief The flux X.
     [[nodiscard]] const declib::Form& flux() const noexcept { return *X_; }

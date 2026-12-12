@@ -33,6 +33,13 @@ public:
     [[nodiscard]] virtual bool variable_step() const { return false; }
 
     /**
+     * @brief True when the integrator calls System::constrain() on every
+     *        stage value and on the new state, so it can step a constrained
+     *        system (System::constrained()).
+     */
+    [[nodiscard]] virtual bool applies_constraints() const { return false; }
+
+    /**
      * @brief Check that the integrator can step @p system.
      * @throws ConfigError (naming @p path) for an unsupported system, so a bad
      *         combination fails when the run is built, not at its first step.
@@ -60,7 +67,15 @@ public:
 /// @brief Registry of integrators, keyed by `timestepping.method`; factories get the method's own block.
 using IntegratorRegistry = Registry<Integrator, const Config&>;
 
-/// @brief Register ButcherRK under every tableau name, `kinnmark-gray`, the staggered integrators and `energy-conserving`.
+/**
+ * @brief The checks every integrator needs: Integrator::check(), and a
+ *        ConfigError (naming @p path) when @p system is constrained and the
+ *        integrator does not apply constraints.
+ */
+void check_integrator(const Integrator& integrator, const System& system, const std::string& path);
+
+/// @brief Register ButcherRK under every tableau name, `kinnmark-gray`, the diagonally implicit methods, the
+///        staggered integrators and `energy-conserving`.
 void register_builtin_integrators();
 
 } // namespace gemina

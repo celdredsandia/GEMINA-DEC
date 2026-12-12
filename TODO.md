@@ -18,6 +18,11 @@
       energy-conserving integrators read the exterior state of the last right-hand side (the step
       start), not of each collocation point
 - [ ] Tracers of intermediate degree
+- [ ] Fully implicit Gauss–Legendre Runge–Kutta methods for a `LinearizableSystem` (the collocation
+      code of `energy-conserving` is the place to start); the stage solves of `DiagonallyImplicitRK`
+      through DecLib++'s `NonlinearProblem` once it takes a multi-form residual callback
+- [ ] `DiagonallyImplicitRK` with WENO transport: lag the assembled Picard preconditioner across
+      stages and steps (it is reassembled at every Newton iteration)
 
 ## Models
 
@@ -188,8 +193,9 @@
 - [ ] Curl-form (CF) versions, once DecLib++ provides the PV and KE wedge products
 - [ ] The advection and Hodge Laplacian models of AdvectionModelDEC and HodgeLaplacianDEC, moved here
       with implicit integrators, `steady` and `eigen` runs, HDF5 statistics and a DecLib++
-      `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; nothing is
-      implemented)
+      `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; done: CI on
+      DecLib++ `main`, HDF5 statistics, `LinearizableSystem` with the diagonally implicit methods
+      and the SSP families)
 - [ ] After that plan, on its `hodge-laplacian` and `prescribed-advection` models:
   - [ ] the Hodge wave equation in first-order form (`sigma_t = delta mu`,
         `mu_t = -(d sigma + delta rho)`, `rho_t = d mu` for `mu = u_t`, `sigma = delta u`, `rho = d u`),
