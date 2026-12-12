@@ -19,12 +19,18 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.origin` | `[0, 0]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
+| `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default) |
 | `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default) |
+| `model.poisson_brackets[0].transport.bound` | `none` (default) |
+| `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
+| `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
+| `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
 | `model.forcings[0].type` | `three-way-physics` |
 | `model.forcings[0].tau` | `400` |
@@ -39,6 +45,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.dt` | `400` |
 | `timestepping.final_time` | `–` |
 | `timestepping.num_steps` | `20` |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.split.scheme` | swept: `lie`, `strang` |
 | `timestepping.split.groups[0].terms` | `[model]` |
 | `timestepping.split.groups[0].method` | swept: `rk4`, `ssprk3` |

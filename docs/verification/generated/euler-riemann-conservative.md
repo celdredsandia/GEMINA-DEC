@@ -51,6 +51,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.metric_brackets[0].stress` | `full` |
 | `model.metric_brackets[0].target` | `guermond-popov` |
 | `model.metric_brackets[0].convex_limiter` | `true` |
+| `model.metric_brackets[0].low_order_substeps` | `1` (default) |
 | `model.metric_brackets[0].coefficient.type` | swept: `wavespeed`, `entropy-viscosity` |
 | `model.metric_brackets[0].coefficient.limiter` | swept: `second-difference`, `none` |
 | `model.metric_brackets[0].coefficient.c_max` | `0.5` (default) |
@@ -66,6 +67,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.final_time` | swept: `0.5`, `0.038`, `12`, `0.14`, `6`, `6e-05`, `0.2`, `0.00012`, … |
+| `timestepping.adaptive` | `false` (default) |
 | `model.hamiltonian.eos.A` | swept: `6321`, `8.545` |
 | `model.hamiltonian.eos.B` | swept: `-4.472`, `0.205` |
 | `model.hamiltonian.eos.R1` | swept: `11.3`, `4.6` |
@@ -436,7 +438,7 @@ No solution figure for contact-10000, jwl-blast, leblanc, noh-noble-abel, noh-pl
 |---|---|---|---|---|---|---|
 | 100 | 1.358e+00 | – | 6.795e-01 | – | 3.249e+00 | – |
 | 200 | 1.298e+00 | 0.06 | 4.883e-01 | 0.48 | 2.737e+00 | 0.25 |
-| 400 | 9.730e-01 | 0.42 | 2.737e-01 | 0.84 | 1.644e+00 | 0.74 |
+| 400 | 9.731e-01 | 0.42 | 2.737e-01 | 0.84 | 1.644e+00 | 0.74 |
 
 **shu-osher, coefficient=type-entropy-viscosity**
 
