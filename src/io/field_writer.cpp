@@ -1,11 +1,15 @@
 #include "gemina/io/field_writer.hpp"
 
+#include "gemina/core/errors.hpp"
+
 namespace gemina {
 
 FieldWriter::FieldWriter(const VariableSet& vars, const std::string& directory, const std::string& basename)
     : vars_(vars), directory_(directory), basename_(basename)
 {
-    if (directory.empty() || !declib::CheckpointFile::available()) return;
+    if (directory.empty()) return;
+    if (!declib::CheckpointFile::available())
+        throw Error("field output needs DecLib++ built with HDF5 (-DDECLIB_ENABLE_HDF5=ON)");
     file_ = declib::CheckpointFile::open(vars.context().comm(), directory + "/" + basename + ".h5", declib::FileMode::Write);
     file_->save(vars.context().manifold(), "mesh");
 }

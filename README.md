@@ -44,7 +44,7 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   Lax–Liu 2D Riemann problems, the double Mach reflection, astrophysical jets and 2D/3D Noh implosions
 - Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a
   Lie/Strang `split` integrator with a method and substeps per group of terms
-- Output: statistics CSV, HDF5/XDMF fields, resolved config and run provenance
+- Output: statistics and fields in HDF5 (fields with XDMF), resolved config and run provenance
 - Python workflows: sweep generation with validation, local batch runs, result collection
 
 Remaining work is in [TODO.md](TODO.md).

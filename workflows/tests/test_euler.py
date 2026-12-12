@@ -7,6 +7,7 @@ import pytest
 import yaml
 
 from gemina_workflows import euler, riemann
+from gemina_workflows.statistics import final_statistics
 
 from conftest import ROOT
 
@@ -206,6 +207,4 @@ def test_noh_with_moving_exact_inflow(tmp_path, real_gemina_run):
     run = euler.read_run(out)
     ex = euler.exact_solution(run)
     assert abs(ex["rho"].max() - 16.0) < 1e-12  # the shocked state
-    rows = (out / "statistics.csv").read_text().splitlines()
-    head, last = rows[0].split(","), rows[-1].split(",")
-    assert float(last[head.index("boundary_mass_rate_rho")]) > 0
+    assert final_statistics(out)["boundary_mass_rate_rho"] > 0
