@@ -50,6 +50,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.metric_brackets[0].stress` | `symmetric` (default) |
 | `model.metric_brackets[0].target` | `diffusion` (default) |
 | `model.metric_brackets[0].convex_limiter` | `false` (default) |
+| `model.metric_brackets[0].low_order_substeps` | `1` (default) |
 | `model.metric_brackets[0].coefficient.type` | swept: `wavespeed`, `entropy-viscosity` |
 | `model.metric_brackets[0].coefficient.c_max` | `0.5` (default) |
 | `model.metric_brackets[0].coefficient.face` | `mean` (default) |
@@ -65,6 +66,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.final_time` | swept: `0.5`, `0.6`, `0.0039`, `0.3`, `1.8`, `0.2`, `0.15`, `5`, … |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 

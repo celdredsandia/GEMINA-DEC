@@ -22,6 +22,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.origin` | `[0, 0]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
+| `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
@@ -51,6 +52,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `split` |
 | `timestepping.dt` | swept: `1600`, `800`, `400` |
 | `timestepping.final_time` | `21600` |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.split.scheme` | `lie` |
 | `timestepping.split.groups[0].terms` | `[model]` |
 | `timestepping.split.groups[0].method` | `rk4` |

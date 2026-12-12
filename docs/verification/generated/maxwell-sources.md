@@ -38,6 +38,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | swept: `yee`, `energy-conserving` |
 | `timestepping.cfl` | `0.5` |
 | `timestepping.final_time` | `1.5` |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.yee.order` | `2` (default, only where it applies) |
 | `timestepping.yee.half_steps` | `""` (default, only where it applies) |
 | `model.metric_brackets[0].type` | `dissipative-em` (only where it applies) |

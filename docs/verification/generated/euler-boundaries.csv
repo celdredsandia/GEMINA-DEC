@@ -1,5 +1,5 @@
 run,status,drift:mass_rho,decrease:entropy,boundary_mass_rate_rho
-sod-walls,completed,2.6053233644537586e-14,0.0,nan
-sod-transmissive,completed,8.881784197001451e-15,0.0,2.172664298823457e-14
-wall-reflection-inflow,completed,0.4999538130708127,0.00037422288082223254,0.9929552185500445
+sod-walls,completed,4.7961634663806964e-14,0.0,nan
+sod-transmissive,completed,1.361873576873531e-14,0.0,9.913448465416639e-14
+wall-reflection-inflow,completed,0.49996025760957846,0.000374135871418917,0.993926053018212
 quadrant-walls,completed,9.850706109401391e-15,0.0,nan

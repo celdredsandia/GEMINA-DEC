@@ -35,8 +35,10 @@ sphinx-build -W --keep-going docs docs/_build/html
   `OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1`.
 - One C++ test: `./build/tests/gemina-tests --gtest_filter='Gate*'`.
   Python: `python -m pytest workflows/tests`.
-- CI (`.github/workflows/ci.yml`) builds DecLib++ at the commit pinned in
-  `DECLIB_REF` there; bump it when GEMINA-DEC needs newer DecLib++ features.
+- CI (`.github/workflows/ci.yml`) builds DecLib++ `main` (`DECLIB_REF` there), at the commit of the
+  moment, and runs every night as well, so a DecLib++ change can turn CI red without a GEMINA-DEC
+  commit: compare the DecLib++ commits of the last green and the first red run (job summary). To
+  build a DecLib++ branch that is not merged, start CI by hand with the input `declib_ref`.
 
 ## Conventions
 

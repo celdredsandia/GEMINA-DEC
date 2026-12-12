@@ -41,6 +41,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `stormer-verlet` |
 | `timestepping.cfl` | `0.5` |
 | `timestepping.final_time` | swept: `3`, `1.4`, `2` |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.stormer-verlet.order` | `2` (default) |
 | `timestepping.stormer-verlet.half_steps` | `""` (default) |
 | `model.hamiltonian.mu.shape` | swept: `step`, `sine` |
