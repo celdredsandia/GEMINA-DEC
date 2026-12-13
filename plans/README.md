@@ -23,6 +23,7 @@ did not export: the two in the v1 plan are marked where they stood.
 | [unified-lp-scheme.md](unified-lp-scheme.md) | 2026-12-08 | One Lie–Poisson scheme for general Euler: which choices are compatible, candidates A and B |
 | [bound-preserving-energy-conserving-stepping.md](bound-preserving-energy-conserving-stepping.md) | 2026-12-10 | Bound-preserving energy-conserving time stepping for the unified scheme; since 2026-12-11 also other solvers (Anderson, Newton) and steps above CFL 1/2, and the C++ version of the subcycled low-order update and Anderson acceleration |
 | [advection-and-hodge-laplacian-models.md](advection-and-hodge-laplacian-models.md) | 2026-12-11 | Moving the AdvectionModelDEC and HodgeLaplacianDEC solvers into GEMINA-DEC as models: implicit integrators, `steady` and `eigen` runs, HDF5 statistics, a DecLib++ `EigenSolver`, CI on DecLib++ `main`; revised 2026-12-12 with the review's decisions |
+| [TODO-pde-constrained-optimization.md](TODO-pde-constrained-optimization.md) | 2026-12-11 | PDE-constrained optimization over initial conditions, model coefficients and network weights: the problem description, a solver interface with TAO and ROL backends, MPI-capable Adam, SOAP and Shampoo; builds on the adjoint and data-driven components plans (pull requests 33 and 39) |
 
 `docs/theory/unified-scheme.md` is the published description of the unified
 scheme and stays in the docs; `unified-lp-scheme.md` here is the memo that led

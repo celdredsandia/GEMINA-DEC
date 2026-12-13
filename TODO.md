@@ -52,6 +52,10 @@
       unpreconditioned GMRES), for example with the stage-diagonal blocks of a linearization
 - [ ] `DiagonallyImplicitRK` with WENO transport: lag the assembled Picard preconditioner across
       stages and steps (it is reassembled at every Newton iteration)
+- [ ] PDE-constrained optimization over initial conditions, model coefficients and the weights of
+      data-driven components (`gemina-optimize`; TAO and ROL behind one solver interface; native Adam,
+      SOAP and Shampoo that work under MPI): planned in `plans/TODO-pde-constrained-optimization.md`,
+      whose section P holds the open questions
 
 ## Models
 
