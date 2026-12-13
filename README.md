@@ -16,7 +16,9 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
 - `prescribed-advection`: forms of every degree and bundle carried by a prescribed velocity
   (uniform, solid-body, vortex, deformation, compressible; flux or vector representation) through
   DecLib++'s Lie derivative (centered, upwind, WENO3, WENO5), written as one DecLib++ expression
-  graph; exact solutions by pullback along the flow map; densities conserve mass to round-off
+  graph; exact solutions by pullback along the flow map; densities conserve mass to round-off;
+  inflow data on open boundaries, the energy-conserving skew form (SAT or strong inflow),
+  density-weighted and advected densities, and the adjoint fiber term of momentum densities
 - Metriplectic models assembled from YAML: Poisson and metric brackets, Hamiltonians, entropies,
   and boundary constraints owned by the Hamiltonian
 - Maxwell's equations on the Yee grid (`born-infeld` bracket, `maxwell` Hamiltonian): linear

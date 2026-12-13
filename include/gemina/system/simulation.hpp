@@ -63,6 +63,8 @@ public:
     [[nodiscard]] const DecContext& context() const noexcept { return *ctx_; }
     /// @brief The current state.
     [[nodiscard]] State& state() noexcept { return *state_; }
+    /// @brief The initial condition of the run (also the source of its exact solution).
+    [[nodiscard]] const InitialCondition& initial_condition() const noexcept { return *ic_; }
     /// @brief The time step (with `timestepping.adaptive`: of the last step taken, or the first before run()).
     [[nodiscard]] Real dt() const noexcept { return dt_; }
     /// @brief Number of steps run() takes (with `timestepping.adaptive`: an estimate before run(), the count after).

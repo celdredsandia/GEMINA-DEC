@@ -2,15 +2,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <petscvec.h>
 
 namespace gemina {
 
-std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport)
+std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport,
+                                                                   const std::vector<std::string>& extra_keys)
 {
-    transport.expect_keys({"reconstruction", "velocity_order", "weno_epsilon", "upwind_switch", "switch_width", "bound",
-                           "bound_kappa", "ratio_bounds", "ratio_band", "ratio_relaxation"});
+    std::vector<std::string> keys{"reconstruction", "velocity_order", "weno_epsilon", "upwind_switch", "switch_width",
+                                  "bound", "bound_kappa", "ratio_bounds", "ratio_band", "ratio_relaxation"};
+    keys.insert(keys.end(), extra_keys.begin(), extra_keys.end());
+    transport.expect_keys(keys);
     declib::ExtrusionOptions opt;
     const auto rec = transport.get<std::string>("reconstruction", "upwind");
     if (rec == "centered") opt.reconstruction = declib::Reconstruction::Centered;
@@ -93,10 +97,13 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
 {
     model.expect_keys({"type", "velocity", "transport", "variables"});
     const int n = ctx_->dim();
+    open_ = !all_periodic(*ctx_);
+    if (open_ && ctx_->mapped())
+        throw ConfigError("mesh.geometry", "prescribed-advection takes open boundaries on rectilinear meshes only");
 
     // Velocity.
     const Config vel = model.child("velocity");
-    velocity_ = make_velocity(vel, *ctx_, {"representation"});
+    velocity_ = make_velocity(vel, *ctx_, {"representation", "density"});
     const auto rep = vel.get<std::string>("representation", "flux");
     declib::SpacePtr velocity_space;
     if (rep == "flux") {
@@ -110,17 +117,29 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
         throw ConfigError(vel.child("representation").path(),
                           "unknown representation '" + rep + "' (known: flux, vector)");
     }
+
+    // Density-weighted velocity: X is the mass flux of rho u.
+    if (vel.has("density")) {
+        const Config d = vel.child("density");
+        if (!d.is_map() && d.as<std::string>() == "advected") {
+            density_ = DensityKind::Advected;
+        } else if (d.is_map()) {
+            density_ = DensityKind::Prescribed;
+            density_profile_ = make_scalar_field(d, *ctx_);
+        } else {
+            throw ConfigError(d.path(), "expected a profile block or 'advected'");
+        }
+    }
+    velocity_steady_ = velocity_->steady() && density_ != DensityKind::Advected;
     X_ = std::make_unique<declib::Form>(velocity_space->zeros());
-    {
-        const VelocityField* u = velocity_.get();
-        declib::Form X0 = velocity_space->from_function(
-            [u, n](std::span<const Real> x, std::span<Scalar> v) {
-                std::array<Real, 3> w{};
-                u->velocity(x, 0.0, std::span<Real>(w.data(), n));
-                for (int a = 0; a < n; ++a) v[a] = w[a];
-            },
-            velocity_kind_);
-        X_->fill(0).axpy(1, X0);
+    // An advected density's mass flux needs the initial density: it is set in initialize().
+    if (density_ != DensityKind::Advected) discretize_velocity(0.0, *X_);
+    if (density_ == DensityKind::Prescribed) {
+        const ScalarField* r = density_profile_.get();
+        const auto f = [r](std::span<const Real> x, std::span<Scalar> v) { v[0] = (*r)(x); };
+        const auto space = ctx_->space({n, declib::Orientation::Twisted, declib::Bundle::scalar()});
+        rho_ = std::make_unique<declib::Form>(space->from_function(f, declib::Quadrature{6}));
+        if (open_) rho_->set_exterior_values(f, declib::Quadrature{6});
     }
 
     // Variables.
@@ -144,19 +163,118 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
         vars_.add(v, t.path());
         field_paths_.push_back(t.path());
     }
+    const auto twisted_scalar_density = [n](const declib::FormType& t) {
+        return t.degree == n && t.orientation == declib::Orientation::Twisted &&
+               t.bundle.kind() == declib::BundleKind::Scalar;
+    };
+    if (density_ == DensityKind::Advected) {
+        if (vars_.size() != 1 || !twisted_scalar_density(vars_[0].type))
+            throw ConfigError(vel.child("density").path(),
+                              "an advected density needs exactly one tracer, a twisted scalar " + std::to_string(n) +
+                                  "-form");
+        if (!velocity_->flow_known_at_all_times())
+            throw ConfigError(vel.child("density").path(),
+                              "an advected density takes its mass flux from the exact density, which the '" +
+                                  velocity_->name() + "' field knows only at some times");
+    }
+
+    // Transport: the scheme and the model's own keys.
+    const Config transport = model.child_or_empty("transport");
+    auto scheme = make_transport_scheme(transport, {"lie_form", "fiber_term", "density_order", "inflow"});
+    const auto lie_form = transport.get<std::string>("lie_form", "cartan");
+    if (lie_form != "cartan" && lie_form != "skew")
+        throw ConfigError(transport.child("lie_form").path(), "unknown lie_form '" + lie_form + "' (known: cartan, skew)");
+    const bool use_skew = lie_form == "skew";
+    const auto fiber = transport.get<std::string>("fiber_term", "gradient");
+    if (fiber != "gradient" && fiber != "adjoint")
+        throw ConfigError(transport.child("fiber_term").path(),
+                          "unknown fiber_term '" + fiber + "' (known: gradient, adjoint)");
+    const int density_order = transport.get<int>("density_order", 2);
+    if (density_order != 2 && density_order != 4)
+        throw ConfigError(transport.child("density_order").path(), "must be 2 or 4");
+    if (transport.has("density_order") && density_ == DensityKind::None)
+        throw ConfigError(transport.child("density_order").path(), "only with velocity.density");
+    if (transport.has("inflow")) {
+        if (!use_skew) throw ConfigError(transport.child("inflow").path(), "only with lie_form: skew");
+        const auto in = transport.get<std::string>("inflow");
+        if (in == "strong") skew_inflow_ = declib::SkewInflow::Strong;
+        else if (in != "sat")
+            throw ConfigError(transport.child("inflow").path(), "unknown inflow '" + in + "' (known: sat, strong)");
+    }
+    if (use_skew) {
+        const auto path = transport.child("lie_form").path();
+        if (transport.get<std::string>("reconstruction", "upwind") != "centered")
+            throw ConfigError(path, "the skew form needs reconstruction: centered");
+        if (transport.has("bound")) throw ConfigError(path, "the skew form takes no bound limiter");
+        if (!velocity_->steady() || !velocity_->divergence_free())
+            throw ConfigError(path, "the skew form needs a steady, divergence-free velocity ('" + velocity_->name() +
+                                        "' is not)");
+        if (density_ != DensityKind::None) throw ConfigError(path, "the skew form takes no velocity.density");
+        if (transport.has("fiber_term")) throw ConfigError(path, "the skew form has no fiber_term");
+    }
+    if (fiber == "adjoint")
+        for (std::size_t i = 0; i < vars_.size(); ++i) {
+            const auto& t = vars_[i].type;
+            if (!(t.degree == n && t.orientation == declib::Orientation::Twisted &&
+                  t.bundle.kind() == declib::BundleKind::Cotangent))
+                throw ConfigError(transport.child("fiber_term").path(),
+                                  "the adjoint fiber term needs covector-valued twisted " + std::to_string(n) +
+                                      "-forms; '" + vars_[i].name + "' is " + declib::to_string(t));
+        }
+
+    // Open boundaries: which segments take data, and the velocity on the slip walls.
+    segment_inflow_.assign(ctx_->boundary_segments().size(), -1);
+    for (const auto& seg : ctx_->boundary_segments()) {
+        if (seg.type != BoundaryType::Inflow) {
+            if (seg.type == BoundaryType::Transmissive) exact_open_ = false;
+            continue;
+        }
+        if (seg.moving && !velocity_->flow_known_at_all_times())
+            throw ConfigError(seg.path, "a moving inflow takes the exact solution, which the '" + velocity_->name() +
+                                            "' field knows only at some times");
+        moving_ = moving_ || seg.moving;
+        if (!seg.state.is_null() || !seg.moving) exact_open_ = false;
+    }
+    if (open_) check_slip_walls(model);
 
     // The tendency -L_X alpha of every variable, as one expression graph.
-    auto scheme = make_transport_scheme(model.child_or_empty("transport"));
     std::vector<declib::Expr> args, outputs;
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         const auto& v = vars_[i];
+        std::shared_ptr<const declib::NonlinearOperator> L;
         try {
-            lie_.push_back(declib::LieDerivative::create(*X_, ctx_->space(v.type), scheme));
+            if (use_skew) {
+                skew_.push_back(declib::SkewLieDerivative::create(*X_, ctx_->space(v.type), scheme, skew_inflow_));
+                L = skew_.back();
+            } else {
+                declib::LieOptions o;
+                if (fiber == "adjoint") o.fiber = declib::LieFiber::Adjoint;
+                if (rho_) o.density = rho_.get();
+                o.advected_density = density_ == DensityKind::Advected;
+                o.density_order = density_order;
+                lie_.push_back(declib::LieDerivative::create(*X_, ctx_->space(v.type), scheme, o));
+                L = lie_.back();
+            }
         } catch (const declib::Error& e) {
-            throw ConfigError(field_paths_[i], declib::to_string(v.type) + ": " + e.what());
+            std::string hint;
+            if (use_skew && open_) hint = " (on grids with a boundary the skew form takes primal-hosted 0-forms only)";
+            throw ConfigError(field_paths_[i], declib::to_string(v.type) + ": " + e.what() + hint);
+        }
+        if (open_) {
+            // Exterior values need a wider halo than the scheme alone: find out now, not mid-run.
+            declib::Form probe = ctx_->space(v.type)->zeros(), out = ctx_->space(v.type)->zeros();
+            probe.set_exterior_values(
+                [](std::span<const Real>, std::span<Scalar> o) { std::fill(o.begin(), o.end(), Scalar(0)); },
+                components_kind(v.type, n));
+            try {
+                L->apply(probe, out);
+            } catch (const std::exception& e) {
+                throw ConfigError(field_paths_[i], declib::to_string(v.type) + " with inflow data: " + e.what() +
+                                                       " (set mesh.stencil_width)");
+            }
         }
         args.push_back(declib::Expr::argument(ctx_->space(v.type), v.name));
-        outputs.push_back(-(*lie_.back())(args.back()));
+        outputs.push_back(-(*L)(args.back()));
     }
     tendency_ = declib::ComposedOperator::create(outputs, args, "prescribed-advection");
     (void)vars_.state_space();
@@ -175,21 +293,89 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     max0_.resize(vars_.size());
 }
 
+void PrescribedAdvection::check_slip_walls(const Config& model) const
+{
+    // Sample each face of a non-periodic axis on a grid of points; on the parts that are slip walls (no segment,
+    // or a slip-wall segment) the normal velocity must vanish at a few times.
+    const int n = ctx_->dim();
+    const auto& lo = ctx_->origin();
+    const auto& len = ctx_->lengths();
+    constexpr int samples = 17;
+    const Real tol = 1e-10 * std::max(Real(1), velocity_->max_speed(0));
+    for (int a = 0; a < n; ++a) {
+        if (ctx_->periodic()[a]) continue;
+        for (int side = 0; side < 2; ++side) {
+            const auto segs = ctx_->segments(a, side);
+            const int count = n == 1 ? 1 : (n == 2 ? samples : samples * samples);
+            for (int s = 0; s < count; ++s) {
+                std::array<Real, 3> x{};
+                int r = s;
+                for (int b = 0; b < n; ++b) {
+                    if (b == a) {
+                        x[b] = lo[b] + (side ? len[b] : 0);
+                        continue;
+                    }
+                    x[b] = lo[b] + len[b] * (r % samples + 0.5) / samples;
+                    r /= samples;
+                }
+                const std::span<const Real> xs(x.data(), n);
+                const BoundarySegment* seg = nullptr;
+                for (const auto* sg : segs)
+                    if (sg->contains(xs)) {
+                        seg = sg;
+                        break;
+                    }
+                if (seg && seg->type != BoundaryType::SlipWall) continue;
+                for (Real t : {0.0, 0.125, 0.25, 0.5, 1.0}) {
+                    std::array<Real, 3> u{};
+                    velocity_->velocity(xs, t, std::span<Real>(u.data(), n));
+                    if (std::abs(u[a]) > tol)
+                        throw ConfigError(seg ? seg->path : std::string("mesh.boundaries"),
+                                          "the " + DecContext::face_name(a, side) +
+                                              " face is a slip wall, but the '" + velocity_->name() +
+                                              "' velocity crosses it (use inflow or transmissive)");
+                    if (velocity_->steady()) break;
+                }
+            }
+        }
+    }
+    (void)model;
+}
+
+void PrescribedAdvection::discretize_velocity(Real t, declib::Form& X) const
+{
+    const VelocityField* u = velocity_.get();
+    const ScalarField* rho = density_profile_.get();
+    const int n = ctx_->dim();
+    // With an advected density the mass flux carries the exact density at t.
+    std::optional<declib::FormFunction> rho_t;
+    if (density_ == DensityKind::Advected) {
+        rho_t = pullback(*advected_profile_, vars_[0].type, n, *velocity_, t);
+        if (!rho_t) throw Error("prescribed-advection: the exact density is not known at t = " + std::to_string(t));
+    }
+    const declib::FormFunction* re = rho_t ? &*rho_t : nullptr;
+    const auto f = [u, rho, re, n, t](std::span<const Real> x, std::span<Scalar> v) {
+        std::array<Real, 3> w{};
+        u->velocity(x, t, std::span<Real>(w.data(), n));
+        Real r = rho ? (*rho)(x) : Real(1);
+        if (re) {
+            Scalar d = 0;
+            (*re)(x, std::span<Scalar>(&d, 1));
+            r = PetscRealPart(d);
+        }
+        for (int a = 0; a < n; ++a) v[a] = r * w[a];
+    };
+    declib::Form Xt = X.space().from_function(f, velocity_kind_);
+    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X.global_vec()));
+    if (open_) X.set_exterior_values(f, velocity_kind_);
+}
+
 PrescribedAdvection::~PrescribedAdvection() = default;
 
 void PrescribedAdvection::set_time(Real t) const
 {
-    if (velocity_->steady() || t == t_X_) return;
-    const VelocityField* u = velocity_.get();
-    const int n = ctx_->dim();
-    declib::Form Xt = X_->space().from_function(
-        [u, n, t](std::span<const Real> x, std::span<Scalar> v) {
-            std::array<Real, 3> w{};
-            u->velocity(x, t, std::span<Real>(w.data(), n));
-            for (int a = 0; a < n; ++a) v[a] = w[a];
-        },
-        velocity_kind_);
-    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X_->global_vec()));
+    if (velocity_steady_ || t == t_X_) return;
+    discretize_velocity(t, *X_);
     t_X_ = t;
 }
 
@@ -232,12 +418,118 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
             max0_[i] = measures_[i]->component_max(d);
         }
     }
+    if (density_ == DensityKind::Advected) {
+        int quad = 0;
+        advected_profile_ = profile(ic, 0, quad);
+        if (!advected_profile_) throw ConfigError("initial-conditions", "no profile for the advected density");
+        t_X_ = 0;
+        discretize_velocity(0.0, *X_);
+    }
+    if (!open_) return;
+
+    // Inflow segments: the profiles of their states (the run's or their own), held for the whole run.
+    inflows_.clear();
+    segment_states_.clear();
+    segment_inflow_.assign(ctx_->boundary_segments().size(), -1);
+    for (const auto& seg : ctx_->boundary_segments()) {
+        if (seg.type != BoundaryType::Inflow) continue;
+        InflowSource src;
+        src.segment = &seg;
+        src.moving = seg.moving;
+        const InitialCondition* state = &ic;
+        if (!seg.state.is_null()) {
+            segment_states_.push_back(InitialConditionRegistry::instance().create(
+                seg.state.get<std::string>("name"), seg.state.child("name").path(), ctx_,
+                seg.state.child_or_empty("params")));
+            state = segment_states_.back().get();
+        }
+        for (std::size_t i = 0; i < vars_.size(); ++i) {
+            int quad = 0;
+            auto p = profile(*state, i, quad);
+            if (!p)
+                throw ConfigError(seg.state.is_null() ? seg.path : seg.state.path(),
+                                  "the inflow state has no profile for tracer '" + vars_[i].name + "'");
+            src.profiles.push_back(std::move(p));
+        }
+        segment_inflow_[seg.index] = static_cast<int>(inflows_.size());
+        inflows_.push_back(std::move(src));
+    }
+    w_ = std::make_unique<State>(vars_.make_state());
+    wj_ = std::make_unique<State>(vars_.make_state());
+    set_inflow(0.0, *w_);
+    set_inflow(0.0, *wj_);
+    t_w_ = t_wj_ = 0;
+    have_inflow_ = true;
+}
+
+int PrescribedAdvection::inflow_at(std::span<const Real> x) const
+{
+    // The face the point lies beyond (the axis it is farthest out along, in cells), then the first segment of
+    // that face whose box holds it.
+    const int n = ctx_->dim();
+    int axis = -1, side = 0;
+    Real far = -std::numeric_limits<Real>::infinity();
+    for (int a = 0; a < n; ++a) {
+        if (ctx_->periodic()[a]) continue;
+        const Real h = ctx_->spacing(a);
+        const Real below = (ctx_->origin()[a] - x[a]) / h;
+        const Real above = (x[a] - ctx_->origin()[a] - ctx_->lengths()[a]) / h;
+        if (below > far) far = below, axis = a, side = 0;
+        if (above > far) far = above, axis = a, side = 1;
+    }
+    if (axis < 0) return -1;
+    for (const auto* seg : ctx_->segments(axis, side))
+        if (seg->contains(x)) return segment_inflow_[seg->index];
+    return -1; // a slip wall
+}
+
+void PrescribedAdvection::set_inflow(Real t, State& w) const
+{
+    const int n = ctx_->dim();
+    for (std::size_t i = 0; i < vars_.size(); ++i) {
+        const auto& type = vars_[i].type;
+        // The data of each inflow segment at t: its profile, pulled back by the flow when moving.
+        std::vector<declib::FormFunction> data;
+        for (const auto& src : inflows_) {
+            const FormProfile& p = *src.profiles[i];
+            if (!src.moving) {
+                data.push_back(p.function(type, n, src.segment->path));
+            } else {
+                auto f = pullback(p, type, n, *velocity_, t);
+                if (!f) throw ConfigError(src.segment->path, "the exact solution is not known at t = " + std::to_string(t));
+                data.push_back(std::move(*f));
+            }
+        }
+        const auto omega = [this, &data](std::span<const Real> x, std::span<Scalar> v) {
+            const int k = inflow_at(x);
+            if (k < 0) {
+                std::fill(v.begin(), v.end(), Scalar(0));
+                return;
+            }
+            data[static_cast<std::size_t>(k)](x, v);
+        };
+        // Dual-hosted forms close their cut boundary cells with the data, so every face gets some (zero off inflow).
+        w[i].set_exterior_values(omega, components_kind(type, n), declib::Quadrature{6});
+    }
+}
+
+const State& PrescribedAdvection::with_inflow(Real t, const State& x, State& w, Real& tw) const
+{
+    if (!open_) return x;
+    if (!have_inflow_) throw Error("prescribed-advection: the inflow data are set by initialize()");
+    for (std::size_t i = 0; i < vars_.size(); ++i)
+        PetscCallAbort(PETSC_COMM_WORLD, VecCopy(x[i].global_vec(), w[i].global_vec()));
+    if (moving_ && t != tw) {
+        set_inflow(t, w);
+        tw = t;
+    }
+    return w;
 }
 
 bool PrescribedAdvection::exact_state(const InitialCondition& ic, Real t, State& x) const
 {
-    // Inflow data on open grids is not set yet, so the exact solution is the numerical one's only when periodic.
-    if (!all_periodic(*ctx_)) return false;
+    // On open grids the pullback is the solution only if the run's own exact solution flows in everywhere.
+    if (open_ && !exact_open_) return false;
     const int n = ctx_->dim();
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         int quad = 0;
@@ -256,35 +548,66 @@ bool PrescribedAdvection::exact_at_some_times_only() const { return !velocity_->
 void PrescribedAdvection::rhs(Real t, const State& x, State& xdot) const
 {
     set_time(t);
-    tendency_->apply(x, xdot);
+    tendency_->apply(with_inflow(t, x, *w_, t_w_), xdot);
 }
 
 declib::MultiOpPtr PrescribedAdvection::linearization(Real t, const State& x) const
 {
     set_time(t);
-    return tendency_->jacobian(x, linearization_quality() == LinearizationQuality::Exact
+    // A copy of its own: the Picard linearization of WENO holds its state.
+    return tendency_->jacobian(with_inflow(t, x, *wj_, t_wj_), linearization_quality() == LinearizationQuality::Exact
                                       ? declib::Linearization::Exact
                                       : declib::Linearization::Approximate);
 }
 
 LinearizationQuality PrescribedAdvection::linearization_quality() const
 {
+    if (!skew_.empty()) return LinearizationQuality::Exact; // affine
     const bool exact = std::all_of(lie_.begin(), lie_.end(), [](const auto& l) { return l->has_exact_jacobian(); });
     return exact ? LinearizationQuality::Exact : LinearizationQuality::Approximate;
 }
 
 bool PrescribedAdvection::linear() const
 {
+    if (ctx_->has_inflow()) return false;                    // inflow data make it affine, rhs(t, 0) != 0
+    if (!skew_.empty()) return true;
+    if (density_ == DensityKind::Advected) return false;     // F / rho_bar(q) for every scheme
     // A face bound makes even the upwind reconstruction nonlinear; it also makes the Jacobian inexact.
     return std::all_of(lie_.begin(), lie_.end(),
                        [](const auto& l) { return l->scheme().is_linear_in_form() && l->has_exact_jacobian(); });
 }
 
-bool PrescribedAdvection::autonomous() const { return velocity_->steady(); }
+bool PrescribedAdvection::autonomous() const { return velocity_steady_ && !moving_; }
+
+bool PrescribedAdvection::constrained() const
+{
+    return open_ && !skew_.empty() && skew_inflow_ == declib::SkewInflow::Strong;
+}
+
+void PrescribedAdvection::constrain(Real t, State& x) const
+{
+    if (!constrained()) return;
+    if (!have_inflow_) throw Error("prescribed-advection: the inflow data are set by initialize()");
+    if (moving_ && t != t_w_) {
+        set_inflow(t, *w_);
+        t_w_ = t;
+    }
+    for (std::size_t i = 0; i < vars_.size(); ++i) {
+        x[i].set_exterior_values((*w_)[i]);
+        skew_[i]->impose_inflow(x[i]);
+        x[i].clear_exterior_values();
+    }
+}
+
+std::optional<Real> PrescribedAdvection::boundary_flux(std::size_t i, Real t, const State& x) const
+{
+    if (skew_.empty() || !skew_.at(i)->bounded()) return std::nullopt;
+    return skew_[i]->boundary_energy_rate(with_inflow(t, x, *w_, t_w_)[i]);
+}
 
 Real PrescribedAdvection::max_wavespeed(Real t, const State&) const { return velocity_->max_speed(t); }
 
-void PrescribedAdvection::statistics(Real, const State& x, StatsRow& row) const
+void PrescribedAdvection::statistics(Real t, const State& x, StatsRow& row) const
 {
     const int n = ctx_->dim();
     for (std::size_t i = 0; i < vars_.size(); ++i) {
@@ -301,6 +624,7 @@ void PrescribedAdvection::statistics(Real, const State& x, StatsRow& row) const
         row.add("min_" + v.name, mn);
         row.add("max_" + v.name, mx);
         row.add("norm2_" + v.name, q.norm2());
+        if (const auto flux = boundary_flux(i, t, x)) row.add("boundary_flux_" + v.name, *flux);
         if (!measures_[i]) continue;
         row.add("energy_" + v.name, measures_[i]->energy(q));
         if (bounded_[i]) {
