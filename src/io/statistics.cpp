@@ -106,6 +106,12 @@ struct StatisticsWriter::File {
                                                 H5P_DEFAULT),
                                      ("create the dataset '" + name + "'").c_str(), path));
 
+        write_columns(group, names);
+    }
+
+    /// @brief The attribute `columns` of @p g: the dataset names in order.
+    void write_columns(hid_t g, const std::vector<std::string>& names) const
+    {
         std::vector<const char*> cstr;
         for (const auto& n : names) cstr.push_back(n.c_str());
         Handle type(check(H5Tcopy(H5T_C_S1), "copy a string type", path), H5Tclose);
@@ -113,10 +119,33 @@ struct StatisticsWriter::File {
         check(H5Tset_cset(type.id, H5T_CSET_UTF8), "make a string type", path);
         const hsize_t n = names.size();
         Handle aspace(check(H5Screate_simple(1, &n, nullptr), "create a dataspace", path), H5Sclose);
-        Handle attr(check(H5Acreate2(group, kColumns, type.id, aspace.id, H5P_DEFAULT, H5P_DEFAULT),
+        Handle attr(check(H5Acreate2(g, kColumns, type.id, aspace.id, H5P_DEFAULT, H5P_DEFAULT),
                           "create the attribute 'columns'", path),
                     H5Aclose);
         check(H5Awrite(attr.id, type.id, cstr.data()), "write the attribute 'columns'", path);
+    }
+
+    /// @brief A group of fixed-length datasets, one per column, with its `columns` attribute.
+    void write_table(const std::string& name, const StatisticsTable& table)
+    {
+        Handle g(check(H5Gcreate2(file, name.c_str(), H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT),
+                       ("create the group /" + name).c_str(), path),
+                 H5Gclose);
+        std::vector<std::string> names;
+        for (const auto& [column, values] : table) {
+            const hsize_t n = values.size();
+            Handle space(check(H5Screate_simple(1, &n, nullptr), "create a dataspace", path), H5Sclose);
+            Handle d(check(H5Dcreate2(g.id, column.c_str(), H5T_IEEE_F64LE, space.id, H5P_DEFAULT, H5P_DEFAULT,
+                                      H5P_DEFAULT),
+                           ("create the dataset '" + column + "'").c_str(), path),
+                     H5Dclose);
+            if (n > 0)
+                check(H5Dwrite(d.id, H5T_NATIVE_DOUBLE, H5S_ALL, H5S_ALL, H5P_DEFAULT, values.data()),
+                      "write a dataset", path);
+            names.push_back(column);
+        }
+        write_columns(g.id, names);
+        flush();
     }
 
     void append(const StatsRow& row)
@@ -170,6 +199,23 @@ void StatisticsWriter::write(const StatsRow& row)
     }
 }
 
+void StatisticsWriter::write_table(const std::string& group, const StatisticsTable& table)
+{
+    if (group.empty() || group == kGroup || group.find('/') != std::string::npos)
+        throw Error("statistics table name '" + group + "' cannot name its own HDF5 group");
+    std::vector<std::string> seen;
+    for (const auto& [k, v] : table) {
+        if (k.empty() || k == "." || k.find('/') != std::string::npos)
+            throw Error("column name '" + k + "' cannot name an HDF5 dataset");
+        if (std::find(seen.begin(), seen.end(), k) != seen.end()) throw Error("column '" + k + "' appears twice");
+        seen.push_back(k);
+    }
+    if (file_) {
+        if (file_->file < 0) throw Error("statistics file '" + file_->path + "' is closed");
+        file_->write_table(group, table);
+    }
+}
+
 void StatisticsWriter::flush()
 {
     if (file_) file_->flush();
@@ -180,12 +226,13 @@ void StatisticsWriter::close()
     if (file_) file_->close();
 }
 
-StatisticsTable read_statistics(const std::string& path)
+StatisticsTable read_statistics(const std::string& path, const std::string& group_name)
 {
+    const std::string where = "open the group /" + group_name;
     if (!std::filesystem::is_regular_file(path)) throw Error("no statistics file '" + path + "'");
     Handle fapl(file_access(path), H5Pclose);
     Handle file(check(H5Fopen(path.c_str(), H5F_ACC_RDONLY, fapl.id), "open the file", path), H5Fclose);
-    Handle group(check(H5Gopen2(file.id, kGroup, H5P_DEFAULT), "open the group /statistics", path), H5Gclose);
+    Handle group(check(H5Gopen2(file.id, group_name.c_str(), H5P_DEFAULT), where.c_str(), path), H5Gclose);
     Handle attr(check(H5Aopen(group.id, kColumns, H5P_DEFAULT), "open the attribute 'columns'", path), H5Aclose);
     Handle aspace(check(H5Aget_space(attr.id), "get a dataspace", path), H5Sclose);
     const hssize_t n = H5Sget_simple_extent_npoints(aspace.id);

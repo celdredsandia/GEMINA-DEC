@@ -219,11 +219,20 @@
       and the SSP families; periodic advection of every degree and bundle with the velocity
       registry, exact solutions by pullback and the L1/L2/max errors; inflow data on open
       boundaries, the skew form with SAT and strong inflow, density-weighted and advected
-      densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples).
+      densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples;
+      DecLib++'s `EigenSolver`; the `steady` and `eigen` run kinds with `hodge-laplacian` on 0-forms,
+      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`).
       Next for advection: its 15 convergence studies as verification-report specs with `min_order`,
       with the workflow gaps they need (expected orders per parameter value, a parameter tied to
       another such as the mapping that hosts a form on the primal complex, figures of k-forms and
       bundles through `declib.post`)
+  - [ ] `hodge-laplacian` (steps 7 and 8 of the plan): k-forms of every degree, the mixed
+        formulation, coefficients (materials), mapped meshes, and natural faces of a 0-form on the dual
+        complex (through the Hodge dual: they are essential faces of the dual (n)-form); the model's
+        statistics as scalar graph nodes
+  - [ ] Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
+        `max_eigenvalue_error` is given only when the target lies below the spectrum), and
+        `declib.post` figures of the modes and spectra
   - [ ] `prescribed-advection`: the inflow data enter as a copy of the state with exterior values;
         as DecLib++ `with_exterior_values` nodes (DecLib++ PR 136) the data become a parameter of
         the graph, and strong inflow an `impose_inflow` node instead of `constrain()`

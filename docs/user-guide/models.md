@@ -166,6 +166,72 @@ density-weighted velocity, the adjoint fiber term and the skew form with
 either inflow, and 4.8 with `density_order: 4`. See
 [Advection of differential forms](../theory/advection.md) for the table.
 
+## `hodge-laplacian`
+
+One variable `u`, a 0-form, with the heat flow
+
+$$u_t = -(L u - f), \qquad L = \delta d \;(= -\Delta \text{ on 0-forms}),$$
+
+the gradient flow of $F[u] = \tfrac12 (du, du) - (f, u)$. The operator is
+DecLib++'s `hodge_laplacian` expression of the solved space, with the
+boundary data as its constant part. The model is meant for all three
+[run kinds](run-kinds.md): `steady` solves the Poisson problem $L u = f$,
+`eigen` finds the spectrum of $L$ (the generalized Hermitian problem
+$W L v = \lambda W v$ with the diagonal weights $W$ of the inner product), and
+`timestepping` runs the heat equation (the linearization is exact, so the
+implicit methods apply; the model has no wave speed, so give `dt`).
+
+```yaml
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  grid_mapping: straight-on-primal   # u on the primal vertices: natural faces need it
+  boundaries: {x-low: essential, x-high: essential, y-low: natural, y-high: natural}
+model:
+  type: hodge-laplacian
+  source: manufactured               # none (default) | manufactured | a number
+  variables: {u: {degree: 0, orientation: straight}}   # the default
+initial-conditions:
+  name: hodge-manufactured
+  params: {modes: [1, 2], phases: [0.3, 0]}
+steady: {}
+```
+
+**Source.** `none` (the default), a constant, or `manufactured`: the initial
+condition's scalar `source`.
+
+**Boundaries.** Every face of a non-periodic axis is `essential` ($u$
+prescribed: the initial condition's exact `u`, or zero when it has none) or
+`natural` (the normal derivative prescribed: the initial condition's
+`grad_u`, or zero), one type per face. A 0-form on the primal vertices (a
+straight 0-form with `grid_mapping: straight-on-primal`) takes both. One on
+the dual complex (the default mapping) takes `essential` faces only; its
+boundary values sit on the dual boundary cells. Other boundary types are a
+configuration error, and the other models refuse `essential` and `natural`.
+With no essential face the constants are the kernel of $L$: steady runs
+solve on its complement and eigen runs find the zero eigenvalue.
+
+**Statistics.** `u_min`, `u_max` and `u_norm` ($\sqrt{u^T W u}$), plus the
+errors when the initial condition has an exact solution and the source is
+`manufactured`. Eigen runs of rectilinear boxes also give the exact
+eigenvalues of $-\Delta$ with the faces' conditions (per axis
+$(\pi(m+1)/L)^2$ between essential faces, $(\pi m/L)^2$ between natural ones,
+$(\pi(m+\tfrac12)/L)^2$ between one of each, $(2\pi m/L)^2$ twice on a periodic
+axis; sums over the axes).
+
+**`hodge-manufactured`.** $u = A \prod_a \cos(\pi m_a (x_a - o_a)/L_a + \phi_a)$
+in the mesh's box, with $f = -\Delta u$, the same at every time (the exact
+solution of the steady problem and of the heat flow it starts). `params`:
+`modes` (one $m_a$ per axis; even on a periodic axis; default 1, and 2 on
+periodic axes), `phases` ($\phi_a$, default 0) and `amplitude` (1). With phase
+0 its natural data are zero, and with phase $-\pi/2$ and whole modes its
+essential data are. Mapped meshes are refused.
+
+The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady,
+second order in the mesh size), `eigen-2d.yaml` (the six lowest eigenvalues,
+errors below 0.4 % at $32^2$) and `heat-2d.yaml` (implicit midpoint).
+
 ## Metriplectic models
 
 A model without `type` (or with `type: metriplectic`) is assembled from

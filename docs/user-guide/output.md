@@ -29,9 +29,14 @@ Each run writes into `output.directory` (or `--output-dir`):
       mass = f["statistics/mass_q"][()]
   ```
 
+  Steady and eigen runs write one row with their own columns, and eigen runs
+  also the group `/spectrum`, one entry per eigenpair; see
+  [Run kinds](run-kinds.md).
+
 `fields.h5`, `fields.xmf`
 : Every variable at the first step, every `fields_every` steps and at the
-  last step, through DecLib++'s `CheckpointFile`. The XDMF file opens in
+  last step, through DecLib++'s `CheckpointFile`. A steady run writes its
+  solution, and an eigen run its modes (`<var>_mode_<i>`). The XDMF file opens in
   ParaView. GEMINA-DEC needs DecLib++ built with HDF5; its configure step
   checks that.
 

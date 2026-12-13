@@ -6,12 +6,16 @@ example `timestepping.cfl: must be positive`).
 
 | Section | Contents |
 |---|---|
-| `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `boundaries` (the type of each face of a non-periodic axis: `slip-wall` (default), `transmissive` or `inflow`, keyed by `default`, `x-low`, `x-high`, ...; a face may instead hold one segment or a list of segments `{type, x/y/z: [lo, hi], state, moving}`, and `default` one segment without ranges such as `{type: inflow, moving: true}`; see {ref}`lp-boundaries`), `geometry` (`rectilinear` (default), `{type: annulus, radii, angles, center}` or `{type: perturbed-line, axis, position, amplitude}`; see {ref}`lp-mapped-meshes`), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
+| `mesh` | `dim` (1–3), `cells`, `lengths`, `origin`, `periodic` (bool or one per axis), `boundaries` (the type of each face of a non-periodic axis: `slip-wall` (default), `transmissive` or `inflow` for the transport models, `essential` or `natural` for `hodge-laplacian` (each model refuses the others), keyed by `default`, `x-low`, `x-high`, ...; a face may instead hold one segment or a list of segments `{type, x/y/z: [lo, hi], state, moving}`, and `default` one segment without ranges such as `{type: inflow, moving: true}`; see {ref}`lp-boundaries`), `geometry` (`rectilinear` (default), `{type: annulus, radii, angles, center}` or `{type: perturbed-line, axis, position, amplitude}`; see {ref}`lp-mapped-meshes`), `grid_mapping` (`twisted-on-primal` or `straight-on-primal`), `stencil_width` (default 3) |
 | `model` | `type` and that model's own keys (see [Models](models.md)); metriplectic models also take `variables` (passive tracers) and `forcings` |
 | `initial-conditions` | `name` and `params` |
 | `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, exactly one of `num_steps` and `final_time`, and `adaptive` (default false) |
+| `steady` | instead of `timestepping`: a steady run, `rtol`, `atol`, `max_iterations`, `time` (see [Run kinds](run-kinds.md)) |
+| `eigen` | instead of `timestepping`: an eigen run, `count`, `target`, `tol`, `max_iterations`, `complete_eigenspaces`, `check_multiplicity`, `time` (see [Run kinds](run-kinds.md)) |
 | `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `log_level` |
 | `petsc` | `options`: a string or a map of PETSc options; the command line wins |
+
+Exactly one of `timestepping`, `steady` and `eigen` is given.
 
 A null value counts as absent, so a sweep can switch a template from `cfl`
 to `dt` by setting `timestepping.cfl: null`. With `final_time`, the step is
@@ -81,4 +85,5 @@ electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,
 `shallow-water-gaussian`, `zonal-flow`, `lake-at-rest` and
 `geostrophic-adjustment` give the shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,
 `acoustic-wave`, `simple-wave` and `isentropic-vortex` give the compressible Euler fields;
-see [Models](models.md).
+see [Models](models.md). `hodge-manufactured` gives the manufactured
+solutions of `hodge-laplacian`.
