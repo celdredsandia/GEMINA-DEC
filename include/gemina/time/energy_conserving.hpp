@@ -123,7 +123,11 @@ private:
     void solve_picard();
     void solve_newton();
     void solve_sweeps();
-    bool anderson_mix(int it, std::vector<std::size_t>& slots);
+    void setup_fixed_point(const declib::MultiSpacePtr& space);
+    declib::NonlinearSolveResult solve_fixed_point();
+    void sweep(const declib::MultiForm& k, declib::MultiForm& y);
+    static PetscErrorCode fixed_point_converged(SNES snes, PetscInt it, PetscReal xnorm, PetscReal snorm,
+                                                PetscReal fnorm, SNESConvergedReason* reason, void* ctx);
     void pack(const std::vector<State>& stages, declib::MultiForm& k) const;
     void unpack(const declib::MultiForm& k, std::vector<State>& stages) const;
 
@@ -148,11 +152,18 @@ private:
     declib::NonlinearProblemPtr problem_;
     std::unique_ptr<declib::NonlinearSolver> solver_;
     std::unique_ptr<declib::MultiForm> kstack_;
+    declib::MultiSpacePtr stacked_;
+    // solver: picard and sweeps: K = g(K) by DecLib++'s fixed-point iteration (plain or Anderson).
+    declib::NonlinearProblemPtr fp_problem_;
+    std::unique_ptr<declib::NonlinearSolver> fp_solver_;
+    std::unique_ptr<declib::MultiForm> fp_x_;
+    int evaluations_ = 0;            // evaluations of g in the current solve
+    Real out_norm_ = 0, out_scale_ = 0; // of the last output: its norm, and the sweep's entropy scale
     int iterations_ = 0;
     Real residual_ = 0;
     Real unconverged_ = 0; // steps of solver: sweeps that ended at max_iterations
-    std::vector<State> af_, ag_, aq_;       // Anderson: residuals and outputs of the last sweeps, QR columns
-    std::unique_ptr<State> weight_, work_;  // Anderson: weights of the least-squares norm, scratch
+    std::shared_ptr<State> weight_;         // Anderson: weights of the least-squares norm
+    std::unique_ptr<State> work_;           // scratch of the admissibility check
     Real fallbacks_ = 0;                    // Anderson: extrapolated inputs outside the domain, replaced
     bool have_old_ = false;
     std::string callback_error_;
