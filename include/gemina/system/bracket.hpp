@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gemina/core/config.hpp"
+#include "gemina/core/errors.hpp"
 #include "gemina/core/registry.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
@@ -59,8 +60,16 @@ public:
      */
     virtual void prepare(const State& x, const Gradient& frozen) const { (void)x, (void)frozen; }
 
-    /// @brief @p xdot += J(x) @p a, with the parts frozen by the last prepare().
-    virtual void apply(const State& x, const Gradient& a, State& xdot) const = 0;
+    /**
+     * @brief @p xdot += J(x) @p a, with the parts frozen by the last prepare(): the hand-written bracket,
+     *        for a bracket without an expression(). A bracket with one is only a graph, and the default
+     *        throws.
+     */
+    virtual void apply(const State& x, const Gradient& a, State& xdot) const
+    {
+        (void)x, (void)a, (void)xdot;
+        throw Error("Poisson bracket '" + name() + "' is an expression graph; it has no hand-written apply()");
+    }
 
     /**
      * @brief J(x; frozen) a as expressions, one per state variable (an empty
@@ -220,8 +229,16 @@ public:
      *        (frozen_linear_metric()), with an approximate linearization. False by default.
      */
     [[nodiscard]] virtual bool frozen_linear() const { return false; }
-    /// @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare().
-    virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const = 0;
+    /**
+     * @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare(): the
+     *        hand-written bracket, for a bracket without an expression() and for a frozen_linear() one
+     *        (its kernel). A bracket with an expression is only a graph, and the default throws.
+     */
+    virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const
+    {
+        (void)x, (void)dH, (void)dS, (void)xdot;
+        throw Error("metric bracket '" + name() + "' is an expression graph; it has no hand-written apply()");
+    }
     /// @brief Extra statistics.
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };

@@ -168,69 +168,129 @@ either inflow, and 4.8 with `density_order: 4`. See
 
 ## `hodge-laplacian`
 
-One variable `u`, a 0-form, with the heat flow
+A $k$-form $u$ of any degree $0 \le k \le n$ and either orientation, with the
+heat flow
 
-$$u_t = -(L u - f), \qquad L = \delta d \;(= -\Delta \text{ on 0-forms}),$$
+$$u_t = -(L u - f), \qquad L = d\delta + \delta d \;(= -\nabla^2 \text{ componentwise}),$$
 
-the gradient flow of $F[u] = \tfrac12 (du, du) - (f, u)$. The operator is
-DecLib++'s `hodge_laplacian` expression of the solved space, with the
-boundary data as its constant part. The model is meant for all three
-[run kinds](run-kinds.md): `steady` solves the Poisson problem $L u = f$,
+the gradient flow of $F[u] = \tfrac12 (du, du) + \tfrac12 (\delta u, \delta u) - (f, u)$.
+The operator is DecLib++'s `hodge_laplacian` expression of the solved space,
+with the boundary data as its constant part. The model is meant for all three
+[run kinds](run-kinds.md): `steady` solves the source problem $L u = f$,
 `eigen` finds the spectrum of $L$ (the generalized Hermitian problem
-$W L v = \lambda W v$ with the diagonal weights $W$ of the inner product), and
-`timestepping` runs the heat equation (the linearization is exact, so the
-implicit methods apply; the model has no wave speed, so give `dt`).
+$K v = \lambda W v$, $K = W L$, with the diagonal weights $W$ of the inner
+product: pairing signs times the diagonal Hodge star), and `timestepping`
+runs the heat equation (the linearization is exact, so the implicit methods
+apply; the model has no wave speed, so give `dt`).
 
 ```yaml
 mesh:
   dim: 2
   cells: [32, 32]
   periodic: false
-  grid_mapping: straight-on-primal   # u on the primal vertices: natural faces need it
-  boundaries: {x-low: essential, x-high: essential, y-low: natural, y-high: natural}
+  boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
 model:
   type: hodge-laplacian
-  source: manufactured               # none (default) | manufactured | a number
-  variables: {u: {degree: 0, orientation: straight}}   # the default
+  source: manufactured               # none (default) | manufactured | a number (0-forms)
+  variables: {u: {degree: 1, orientation: straight}}   # default: a straight 0-form
+  formulation: mixed                 # primal (default) | mixed
 initial-conditions:
   name: hodge-manufactured
-  params: {modes: [1, 2], phases: [0.3, 0]}
+  params: {family: trig}              # trig: any degree; product (default): 0-forms
 steady: {}
 ```
 
-**Source.** `none` (the default), a constant, or `manufactured`: the initial
-condition's scalar `source`.
+**Source.** `none` (the default), a constant (0-forms only), or
+`manufactured`: $\Delta u$ of the initial condition's manufactured form.
 
-**Boundaries.** Every face of a non-periodic axis is `essential` ($u$
-prescribed: the initial condition's exact `u`, or zero when it has none) or
-`natural` (the normal derivative prescribed: the initial condition's
-`grad_u`, or zero), one type per face. A 0-form on the primal vertices (a
-straight 0-form with `grid_mapping: straight-on-primal`) takes both. One on
-the dual complex (the default mapping) takes `essential` faces only; its
-boundary values sit on the dual boundary cells. Other boundary types are a
-configuration error, and the other models refuse `essential` and `natural`.
-With no essential face the constants are the kernel of $L$: steady runs
-solve on its complement and eigen runs find the zero eigenvalue.
+**Formulations.** `primal` (the default) solves for $u$ with
+$K = W_k L$; `primal_operator: declib` (the default) builds it as $W_k$ times
+DecLib++'s `hodge_laplacian`, `composed` as the product
+$W_k D_{k-1} P W_{k-1}^{-1} D_{k-1}^T W_k + D_k^T W_{k+1} D_k$ of the
+exterior derivatives $D_j$ and weights $W_j$ ($P$ zeroes the essential values
+of $\delta u$); the two agree to round-off. `mixed` adds the unknown
+$\sigma = \delta u$ (a state variable `sigma`, before `u`) and solves the
+symmetric indefinite system
 
-**Statistics.** `u_min`, `u_max` and `u_norm` ($\sqrt{u^T W u}$), plus the
-errors when the initial condition has an exact solution and the source is
-`manufactured`. Eigen runs of rectilinear boxes also give the exact
-eigenvalues of $-\Delta$ with the faces' conditions (per axis
-$(\pi(m+1)/L)^2$ between essential faces, $(\pi m/L)^2$ between natural ones,
-$(\pi(m+\tfrac12)/L)^2$ between one of each, $(2\pi m/L)^2$ twice on a periodic
-axis; sums over the axes).
+$$
+\begin{pmatrix} -W_{k-1} & D_{k-1}^T W_k \\ W_k D_{k-1} & D_k^T W_{k+1} D_k \end{pmatrix}
+\begin{pmatrix} \sigma \\ u \end{pmatrix} = \begin{pmatrix} 0 \\ W_k f \end{pmatrix}
++ \text{boundary data},
+$$
 
-**`hodge-manufactured`.** $u = A \prod_a \cos(\pi m_a (x_a - o_a)/L_a + \phi_a)$
-in the mesh's box, with $f = -\Delta u$, the same at every time (the exact
-solution of the steady problem and of the heat flow it starts). `params`:
-`modes` (one $m_a$ per axis; even on a periodic axis; default 1, and 2 on
-periodic axes), `phases` ($\phi_a$, default 0) and `amplitude` (1). With phase
-0 its natural data are zero, and with phase $-\pi/2$ and whole modes its
-essential data are. Mapped meshes are refused.
+whose Schur complement is $K$ exactly (the same discrete solution), with
+FGMRES and the exact Schur complement as preconditioner. Its eigen runs solve
+the pencil with mass $\mathrm{diag}(0, W_k)$. The mixed formulation needs a
+solved form of degree $k \ge 1$ and runs `steady` and `eigen` only.
 
-The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady,
-second order in the mesh size), `eigen-2d.yaml` (the six lowest eigenvalues,
-errors below 0.4 % at $32^2$) and `heat-2d.yaml` (implicit midpoint).
+**Boundaries.** Every face of a non-periodic axis is `essential`
+($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
+($\mathrm{tr}\star u$ and $\mathrm{tr}\star du$ prescribed), one type per
+face, with the traces of the initial condition's manufactured form, or zero
+when it has none. How DecLib++ imposes them depends on the complex that hosts
+the form:
+
+| Host | `essential` | `natural` |
+|---|---|---|
+| primal | constrained boundary values (`with_essential`) | implicit: the data of $\star u$ and $\star du$ on the dual boundary cells |
+| dual | values on the extended dual boundary cells | none directly: solve for $\star u$ |
+
+For the last cell the model solves for $v = \star u$, a form of degree
+$n-k$ and the opposite orientation on the primal complex, with every face's
+type swapped ($\star$ commutes with $L$ and swaps the conditions); the state
+variable is then `star_u`. Under the default `twisted-on-primal` mapping a
+straight 0-form with a `natural` face is solved as a twisted $n$-form, for
+instance. Other boundary types are a configuration error, and the other
+models refuse `essential` and `natural`.
+
+**Harmonic forms.** The kernel of $L$ is the constant forms $dx^A$ that the
+faces allow: per axis a factor $1 + t$ (periodic), $1$ (natural on both
+faces), $t$ (essential on both) or $0$ (one of each) of the Poincaré
+polynomial, whose $t^k$ coefficient counts them. Steady runs solve on their
+complement and then set the solution's harmonic part to the manufactured
+solution's (or zero); eigen runs find them as zero eigenvalues.
+
+**Statistics.** `<u>_min`, `<u>_max` and `<u>_norm` ($\sqrt{u^T W u}$) of the
+solved form `<u>` (`u` or `star_u`), plus the errors when the source is
+`manufactured`: `error_weighted_<u>` and `error_max_<u>` (relative, in the
+$W$ norm and the largest value), `error_du` ($k < n$) and `error_delta_u`
+($k > 0$, from `sigma` in the mixed formulation), relative in the $W$ norms
+of their degrees, besides the run's `error_<var>` columns. Eigen runs of
+rectilinear boxes also give the exact eigenvalues of $L$ on $k$-forms with
+the faces' conditions: each component $u_A$ is a product of 1D modes, with
+$\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
+essential faces, $a \in A$ on natural ones) and $\cos$-type factors
+otherwise.
+
+**`hodge-manufactured`.** An exact steady solution in the mesh's box, the
+same at every time (the solution of the steady problem and of the heat flow
+it starts); rectilinear meshes only. `params.family`:
+
+- `product` (the default): the 0-form
+  $u = A \prod_a \cos(\pi m_a (x_a - o_a)/L_a + \phi_a)$, with `modes` (one
+  $m_a$ per axis; even on a periodic axis; default 1, and 2 on periodic axes),
+  `phases` ($\phi_a$, default 0) and `amplitude` (1). With phase 0 its natural
+  data are zero, and with phase $-\pi/2$ and whole modes its essential data
+  are.
+- `trig`: a $k$-form of the model's degree whose components are sums of
+  separable trigonometric terms fitted to the faces' types, with
+  `boundary_data`: `inhomogeneous` (the default; each of the four traces is
+  nonzero on its faces) or `homogeneous`.
+
+**Accuracy.** The $W$-norm errors of $u$, $du$ and $\delta u$ converge at
+second order for every degree, orientation, mapping and boundary set, with
+two boundary-cell exceptions with nonzero data: a dual-hosted form with
+essential faces converges at 3/2 in the $W$ norm and first order in the
+largest value (its data sit on half cells), and a primal-hosted $k$-form
+($k \ge 1$) with natural faces on two or more axes has a first-order largest
+error at the corners (quarter cells; the $W$ norm stays second order).
+Eigenvalues converge at second order.
+
+The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady
+0-form, second order in the mesh size), `poisson-1form-mixed-2d.yaml` (a
+mixed 1-form through the Hodge-dual route), `eigen-2d.yaml` (the six lowest
+eigenvalues, errors below 0.4 % at $32^2$), `eigen-1form-3d.yaml` (1-forms in
+a cube with one harmonic form) and `heat-2d.yaml` (implicit midpoint).
 
 ## Metriplectic models
 

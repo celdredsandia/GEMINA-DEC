@@ -58,6 +58,7 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
     const std::string type = model.get<std::string>("type", "metriplectic");
     system_ = SystemRegistry::instance().create(type, model.has("type") ? model.child("type").path() : model.path(), ctx_,
                                                 model);
+    system_->check_run_kind(kind, config_);
 
     const Config icc = config_.child("initial-conditions");
     icc.expect_keys({"name", "params"});

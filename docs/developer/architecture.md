@@ -9,10 +9,10 @@
 | system | `include/gemina/system/` | the `System` interface ($x_t = f(t, x)$, with optional constraints `constrain(t, x)`), the optional `LinearizableSystem` interface (the linearization of $f$ as a DecLib++ `MultiOperator`, its quality, linearity and null space), the optional `SteadySystem` (a model's own steady problem) and `SymmetricSystem` (a symmetric form $-f_x = W^{-1}K$) interfaces, the component registrations, and the runs: `ModelRun` (the construction they share), `Simulation` (the time loop), `SteadyRun` and `EigenRun`, chosen by `make_run()` from the configuration's run block |
 | models | `include/gemina/models/` | concrete systems that are not assembled from brackets (`prescribed-advection`, `hodge-laplacian`) |
 | system (metriplectic) | `include/gemina/system/{bracket,functional,metriplectic}.hpp` | `PoissonBracket`, `MetricBracket`, `Hamiltonian`, `Entropy` and their registries; `MetriplecticSystem`, which assembles a model from them and exposes the partitioned structure (`PartitionedSystem`) that staggered integrators use |
-| system (forcings) | `include/gemina/system/forcing.hpp` | `Forcing`: physics outside the brackets, added to the tendency as a term of its own; `MetriplecticSystem::rhs_terms` evaluates any subset of the terms, and `TermSubsystem` is a view of one subset that split integrators advance |
-| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, and the metric bracket `viscous-regularization`) |
+| system (forcings) | `include/gemina/system/forcing.hpp` | `Forcing`: physics outside the brackets, added to the tendency as a term of its own; `MetriplecticSystem::rhs_terms` evaluates any subset of the terms through its graph, and `TermSubsystem` is a view of one subset that split integrators advance |
+| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, and the metric brackets `dissipative-em`, `entropy-dissipation` and `viscous-regularization`) |
 | functionals | `include/gemina/functionals/` | concrete Hamiltonians and entropies (`maxwell`, `thermal-shallow-water`, `compressible-euler`, `total-entropy`); `FluidHamiltonian` gives metric brackets the thermodynamic state |
-| forcings | `include/gemina/forcings/` | concrete forcings (`three-way-physics`) |
+| forcings | `include/gemina/forcings/` | concrete forcings (`three-way-physics`, `current`) |
 | time | `include/gemina/time/` | tableaux, `ButcherRK`, `DiagonallyImplicitRK` (stage solves through DecLib++'s `LinearProblem` and `NonlinearProblem`, the tendency as a `declib::NonlinearOperator`), the staggered integrators, the energy-conserving collocation methods, quadrature and collocation polynomials, the `Integrator` interface and registry |
 | io | `include/gemina/io/` | statistics (`statistics.h5`), field output, run metadata |
 
@@ -20,123 +20,135 @@ The state is a DecLib++ `MultiForm`, so integrators work on whole-state
 PETSc vectors while models address each variable as a `Form`. Staggered
 integrators are the exception: they update the variables of one group at a
 time, through the group indices that `PartitionedSystem` reports.
+Integrators stay whole-state vector programs over the graph tendencies
+below (making a step a graph waits for the stencil DSL, see `TODO.md`).
 
-Implicit integrators find `LinearizableSystem` with `dynamic_cast` and
-refuse, in `Integrator::check()`, a model without it or one whose
-`linearization_obstacle()` is not empty. They use only linear
-combinations of state vectors, evaluations of the system (`rhs`,
-`constrain`) and solves declared by their residual, so they need nothing
-from a model beyond these two interfaces. `check_integrator()` adds the
-check that a constrained model (`System::constrained()`) gets an integrator
-that applies the constraints to every stage value.
+## Models are expression graphs
 
-Brackets that depend on the state, such as `lie-poisson`, freeze their
-linearizations in `PoissonBracket::prepare(x, frozen)` before every
-`apply`, from the state and the frozen gradient rather than from the
-argument, so $\langle a, J b\rangle = -\langle b, J a\rangle$ holds exactly
-for any pair of gradients. A Hamiltonian may declare the variables it owns
-(`Functional::variables()`, such as $h$ and $S$), and the system adds them
-after those of the brackets. Metric brackets freeze their coefficients in
-`MetricBracket::prepare(x, dH, poisson)`, which also sees the Poisson
-tendency (the entropy-viscosity residual uses it), so symmetry, positivity and
-degeneracy hold exactly for the frozen operator. Boundary types live in
-`DecContext` (`mesh.boundaries`); a Poisson bracket closes its fluxes at slip
-walls itself and returns the flux through open faces from
-`PoissonBracket::open_boundary`, which the system adds to the tendency outside
-the bracket and reports in its energy and mass budgets. Components
-register explicitly in `register_builtin_components()` (no static
-initializers), and each registry entry carries a one-line description that
-`gemina-run --list-components` prints.
+A model's mathematics is a set of DecLib++ expression graphs
+(`declib::Expr`, `declib::ComposedOperator`, `declib::ComposedFunctional`),
+built once when the model is bound. Components do not read or write vector
+entries: they describe their energy, bracket or forcing as nodes (DecLib++
+operators, value-wise maps, reductions and pairings), and DecLib++ evaluates
+and differentiates them. The `no-host-loops` CTest test enforces this: no
+source outside `src/discrete/` (the DecLib++ backend layer) names
+`VecGetArray`, except the loops listed in `cmake/host-loop-allowlist.txt`
+(below).
 
-## Expression graphs
+**Functionals.** `Functional::expression()` returns the energy or entropy
+as a `declib::ScalarExpr` of one argument leaf per state variable
+(`StateExprs`). `Functional::value()` and `gradient()` evaluate that graph by
+default (a `ComposedFunctional` built on first use, with the gradient as its
+reverse sweep), so a model writes its energy once. Inside the tendency
+graphs the system takes the gradient as the functional's
+`gradient_expression()`. An energy whose gradient must be projected (the
+`maxwell` energy's wall constraint) gives the projection as
+`Functional::constraint_expression()`.
 
-`MetriplecticSystem` evaluates every tendency through DecLib++ expression
-graphs (`declib::Expr`, `declib::ComposedOperator`), built once when the
-model is bound: one graph per set of terms (`rhs`, `rhs_terms`), one for
-the bracket part at frozen gradients (`rhs_frozen`, used by the
-energy-conserving methods), one per group of a partitioned bracket
-(`group_tendency`) and one for the boundary term of open faces. Their
-arguments are the state variables (`StateExprs`, one leaf per variable)
-and, for `rhs_frozen`, the frozen energy and entropy gradients.
+**Brackets and forcings.** `PoissonBracket::expression(x, frozen, a)`,
+`MetricBracket::expression(x, dH, dS, poisson)` and
+`Forcing::expression(x, dH)` return one expression per state variable. The
+brackets are linear in their last gradient argument; the state and the
+frozen gradient enter as coefficients, so $\langle a, J b\rangle =
+-\langle b, J a\rangle$ and the symmetry, positivity and degeneracy of the
+metric brackets hold to round-off for any pair of gradients. The metric
+brackets also see the Poisson tendency (the entropy-viscosity residual uses
+it). `MetriplecticSystem::poisson_bilinear()` and `metric_bilinear()`
+evaluate these properties through the graphs for tests. Boundary types live
+in `DecContext` (`mesh.boundaries`); a Poisson bracket closes its fluxes at
+slip walls itself and returns the flux through open faces from
+`PoissonBracket::boundary_expression()`, which the system adds outside the
+bracket and reports in its energy and mass budgets.
 
-A component takes part in two ways:
+**Building blocks.** Beyond DecLib++'s exterior derivatives, Hodge stars,
+wedges and Lie derivatives, models use:
 
-- **With an expression.** `Functional::expression()` returns the
-  functional as a `declib::ScalarExpr` of the state leaves; the system
-  builds a `declib::ComposedFunctional` from it and takes the gradient as
-  that functional's reverse sweep (`gradient_expression()`), inside the
-  tendency graphs. `PoissonBracket::expression(x, frozen, a)`,
-  `MetricBracket::expression(x, dH, dS, poisson)` and
-  `Forcing::expression(x, dH)` return one expression per state variable
-  (a forcing reads the energy gradient: the `current` forcing's heating is
-  $\sigma(\star E)\cdot J$). An energy whose gradient must be projected
-  (the `maxwell` energy's wall constraint) gives the projection as
-  `Functional::constraint_expression()`. The Maxwell family has
-  expressions: the `maxwell` energy (periodic or with walls, with or
-  without an internal energy), `total-entropy`, the `born-infeld` and
-  `dissipative-em` brackets and the `current` forcing. Value-wise maps
-  (`declib::valuewise`, functions of the coefficients of any degree),
-  layout identities between a space and its dual and transposed wedge
-  products (`declib::transpose_left`) carry the dissipative bracket's
-  weights and forces.
-  Shallow water has expressions too: the `thermal-shallow-water` and
-  `moist-thermal-shallow-water` energies (value-wise products, with the
-  per-cell sum and copy between the momentum and the densities as
-  `declib::fiber_map` nodes), the `lie-poisson` bracket without Gibbs–Duhem
-  face means or open faces, and `three-way-physics`. The bracket's
-  operators freeze their upwind sides and reconstruction weights at the
-  state and the frozen gradient: each (the transport of every quantity,
-  its pairing adjoint, the momentum advection) is a `declib::frozen_apply`
-  node on the copies of the state and gradient it holds, so the transport
-  and its adjoint see the same coefficients and the bracket stays skew; the
-  Coriolis term is a value-wise product with a per-cell rotation
-  (`fiber_map`).
-  Compressible Euler has expressions for every component: the
-  `compressible-euler` energy for every equation of state (the specific
-  energy $e(\rho, \eta)$ of a Grüneisen-form equation of state as
-  value-wise functors, the Mie–Grüneisen cold curve as a
-  `PointwiseMap::on_values` functor with its derivatives), and the
-  `lie-poisson` bracket with Gibbs–Duhem face means and open faces. The
-  per-face and per-cell algorithms that have no closed form (the
-  Gibbs–Duhem quadrature with its equation-of-state inversions, the upwind
-  sides of open faces) are frozen nodes (`frozen_nodes()` in
-  `system/graph.hpp`): coefficients computed by hand from their inputs,
-  again when an input changes (a new vector or state, decided on all
-  ranks), held fixed in approximate Jacobians and without an exact
-  derivative. The metric brackets `entropy-dissipation` and
-  `viscous-regularization` are linear in $dS$ with coefficients
-  computed from the state and $dH$ by their `prepare()` (limiters,
-  sensors, the low-order substeps): `MetricBracket::frozen_linear()`
-  makes them frozen-linear nodes (`frozen_linear_nodes()`,
-  `frozen_linear_metric()`), linear in $dS$ with exact derivatives there
-  and frozen in their coefficients.
-- **Hand-written.** A component without an expression enters as a
-  hand-written node (`hand_written_nodes()` in `system/graph.hpp`): one
-  node per output, all computed by one call of the component's
-  `gradient()`, `prepare()` and `apply()` (or `open_boundary()`,
-  `apply_group()`, `constrain()`). The nodes recompute once per count of
-  a `GraphEpoch`, which the system advances before each evaluation at a
-  new point, so a component's outputs are computed once per evaluation
-  and its hidden inputs (the time, inflow data, step announcements) stay
-  fixed during one count. Hand-written nodes have no derivatives.
+- value-wise maps (`declib::valuewise`): functions of the coefficients of
+  forms of any degree, including custom functors with their derivatives
+  (`PointwiseMap::on_values`, the Mie–Grüneisen cold curve);
+- `declib::fiber_map`: per-cell sums, copies and components between the
+  momentum and the densities;
+- layout identities between a space and its dual, and transposed wedges
+  (`declib::transpose_left`), for the dissipative electrodynamics bracket;
+- `declib::frozen_apply`: an operator whose coefficients (upwind sides,
+  reconstruction weights) are frozen at copies of the state and the frozen
+  gradient, so that the transport and its pairing adjoint see the same
+  coefficients (the `lie-poisson` bracket);
+- frozen nodes (`frozen_nodes()` in `system/graph.hpp`): coefficients that a
+  per-face or per-cell algorithm without a closed form computes from its
+  inputs, again when an input changes (a new vector or state, decided on
+  all ranks); no exact derivative, held fixed in approximate Jacobians (the
+  Gibbs–Duhem quadrature, the upwind sides of open faces);
+- frozen-linear nodes (`frozen_linear_nodes()`, `frozen_linear_metric()`):
+  a metric bracket with `MetricBracket::frozen_linear()` is linear in $dS$
+  with coefficients its `prepare()` computes from the state and $dH$
+  (limiters, sensors, low-order substeps); exact in $dS$, frozen in the
+  coefficients (`entropy-dissipation`, `viscous-regularization`);
+- hand-written nodes (`hand_written_nodes()`): the extension point for a
+  component that has no expression yet. One node per output, all computed
+  by one call of the component's `apply()` (or `gradient()`,
+  `open_boundary()`), once per count of a `GraphEpoch`, which the system
+  advances before each evaluation at a new point. They have no derivatives.
+  The only built-in user is the `current` forcing on a grid where the
+  electric field and D do not share a layout (off the Yee layout); the
+  tests use one (`tests/hand_written_forcing.hpp`) to check the refusals
+  below.
 
-`rhs_terms_reference()` keeps the hand-written sequence of calls, without
-graphs; tests check that the graphs give the same numbers to round-off on
-every kind of example configuration. The linearization that implicit
-integrators need is the Jacobian of a tendency graph, so a
-`MetriplecticSystem` (and a `TermSubsystem`) is a `LinearizableSystem`
-whose `linearization_obstacle()` names the hand-written components that
-keep it from being one; an implicit method on such a model is a
-configuration error that names them. The linearization is exact when
+The per-face and per-cell loops inside the frozen and frozen-linear nodes
+are the only hand-written vector code left in the models, allowlisted in
+`cmake/host-loop-allowlist.txt` until the stencil DSL (DecLib++ PR 99) can
+express them; so are the per-cell equation-of-state evaluations of
+`compressible-euler` (temperature, pressure and Mach statistics, the energy
+balance and state weights of the energy-conserving methods), since the
+equation of state's virtual functions are not Kokkos kernels.
+
+**The system's graphs.** `MetriplecticSystem` builds one graph per set of
+terms (`rhs`, `rhs_terms`), one for the bracket part at frozen gradients
+(`rhs_frozen`, used by the energy-conserving methods), one per group of a
+partitioned bracket (`group_tendency`) and one for the boundary term of open
+faces. Their arguments are the state leaves and, for `rhs_frozen`, the
+frozen energy and entropy gradients.
+
+**Linearizations.** The linearization that implicit integrators need is
+the Jacobian of a tendency graph: a `MetriplecticSystem` (and a
+`TermSubsystem`) is a `LinearizableSystem` whose
+`linearization_obstacle()` names any hand-written component that keeps it
+from being one, and an implicit method on such a model is a configuration
+error that names it. Implicit integrators find `LinearizableSystem` with
+`dynamic_cast` and refuse, in `Integrator::check()`, a model without it.
+They use only linear combinations of state vectors, evaluations of the
+system (`rhs`, `constrain`) and solves through DecLib++'s `LinearProblem`
+and `NonlinearProblem`. `check_integrator()` adds the check that a
+constrained model (`System::constrained()`) gets an integrator that applies
+the constraints to every stage value. The linearization is exact when
 every node has an exact derivative; with `frozen_apply`, frozen or
 frozen-linear nodes (the Lie–Poisson bracket, the Euler metric brackets)
-it is the graph's approximate one, which freezes
-the operators' coefficients (a Picard linearization), and the
-implicit methods use it to precondition Jacobian-free Newton–Krylov. The model's energy, entropy and the
-boundary energy and mass rates in `statistics()` are scalar nodes
-(`ComposedFunctional`s) of the same graphs.
+it is the graph's approximate one, which freezes the coefficients (a Picard
+linearization), and the implicit methods use it to precondition
+Jacobian-free Newton–Krylov.
+
+**Statistics.** The model's energy, entropy and boundary energy and mass
+rates are scalar nodes of the same graphs. Components compute their own
+statistics through `ScalarNodes` (`system/graph.hpp`): a scalar graph of
+the state leaves per statistic (`sum_of`, `min_of`, `max_of`, pairings),
+built on first use. The wave speed of the CFL condition is one too, except
+for `compressible-euler`, whose sound speed needs the equation of state per
+cell.
+
+**Same numbers.** The graphs replaced hand-written code that computed the
+same quantities; tests keep those numbers through fingerprints
+(`tests/fingerprints.hpp`, data in `tests/data/graph-*.yaml`), recorded
+while both existed: a norm of every energy gradient and tendency and its
+pairing with a generic form that does not depend on the decomposition, so
+the same data checks 1, 2 and 4 ranks.
+
+A Hamiltonian may declare the variables it owns (`Functional::variables()`,
+such as $h$ and $S$), and the system adds them after those of the brackets.
+Components register explicitly in `register_builtin_components()` (no
+static initializers), and each registry entry carries a one-line
+description that `gemina-run --list-components` prints.
 
 Adding a component: implement the interface (`System`, `InitialCondition` or
-`Integrator`), validate its YAML block with `Config::expect_keys`, throw
+`Integrator`; for a metriplectic component its `expression()`), validate its YAML block with `Config::expect_keys`, throw
 `ConfigError` with the dotted path for bad values, register it in
 `src/system/components.cpp`, and add tests and an example config.

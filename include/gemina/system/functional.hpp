@@ -40,11 +40,17 @@ public:
     /// @brief Look up variable indices and build operators once the variable set is complete.
     virtual void bind(const VariableSet& vars) = 0;
 
-    /// @brief F(x), reduced over all ranks.
-    [[nodiscard]] virtual Real value(const State& x) const = 0;
+    /**
+     * @brief F(x), reduced over all ranks.
+     *
+     * By default the value of the expression() graph (a declib::ComposedFunctional built on first use
+     * for the state's space); a functional without an expression overrides it.
+     */
+    [[nodiscard]] virtual Real value(const State& x) const;
 
-    /// @brief Overwrite @p g with the gradient of F at @p x (zero in the components F does not read).
-    virtual void gradient(const State& x, Gradient& g) const = 0;
+    /// @brief Overwrite @p g with the gradient of F at @p x (zero in the components F does not read): by
+    ///        default the reverse sweep of the expression() graph.
+    virtual void gradient(const State& x, Gradient& g) const;
 
     /**
      * @brief F as a scalar expression of the state, or nothing when the
@@ -55,8 +61,9 @@ public:
      * system builds a declib::ComposedFunctional from the expression once,
      * after bind(), and takes the gradient as its reverse sweep
      * (ComposedFunctional::gradient_expression()), inside the graphs of the
-     * tendency. The expression must give the same value as value(), and
-     * its gradient the same as gradient(), to round-off. Empty by default.
+     * tendency; value() and gradient() evaluate the same graph. A functional
+     * without an expression (empty by default) overrides value() and
+     * gradient() instead.
      */
     [[nodiscard]] virtual std::optional<declib::ScalarExpr> expression(const StateExprs& x) const
     {
@@ -69,6 +76,12 @@ public:
 
     /// @brief Extra statistics (for example the parts of the energy).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
+
+private:
+    /// The graph of expression() for the space of @p x (built on first use).
+    const declib::ComposedFunctional& graph(const State& x) const;
+    mutable std::shared_ptr<const declib::ComposedFunctional> graph_;
+    mutable declib::MultiSpacePtr graph_space_;
 };
 
 /**

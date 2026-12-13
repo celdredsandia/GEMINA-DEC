@@ -6,6 +6,7 @@
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "bracket_graph.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/models/prescribed_advection.hpp"
@@ -244,7 +245,7 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
             w[vars.index("h")].fill(0);
             w[vars.index("S")].fill(0);
             State xdot = vars.make_state();
-            br.apply(x, w, xdot);
+            gemina::test::apply_poisson(br, vars, x, g, w, xdot);
             auto L = declib::LieDerivative::create(g[0], vars.space("m"), scheme,
                                                    declib::LieOptions{.fiber = declib::LieFiber::Adjoint});
             declib::Form ref = vars.space("m")->zeros();

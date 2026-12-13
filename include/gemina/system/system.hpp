@@ -80,6 +80,13 @@ public:
 
     /// @brief Append this system's diagnostics of @p x to @p row.
     virtual void statistics(Real t, const State& x, StatsRow& row) const = 0;
+
+    /**
+     * @brief Refuse a run kind (`timestepping`, `steady`, `eigen`) that this
+     *        system cannot do, with a ConfigError naming a key of @p config
+     *        (the whole run configuration). Accepts every kind by default.
+     */
+    virtual void check_run_kind(const std::string& kind, const Config& config) const { (void)kind, (void)config; }
 };
 
 /// @brief Registry of models, keyed by `model.type`; factories get the context and the `model` block.

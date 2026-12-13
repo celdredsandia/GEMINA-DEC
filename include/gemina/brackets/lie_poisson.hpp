@@ -177,15 +177,13 @@ public:
     void bind(const VariableSet& vars) override;
     void bind_energy(const Hamiltonian& H) override;
     void prepare(const State& x, const Gradient& frozen) const override;
-    void apply(const State& x, const Gradient& a, State& xdot) const override;
     /**
      * @brief The bracket as expressions: every frozen operator (the transport
      *        of each quantity, its pairing adjoint, the momentum advection)
      *        as a declib::frozen_apply() node on the copies of the state and
      *        the frozen gradient it holds, and the Coriolis term as value-wise
-     *        products with a per-cell rotation (declib::fiber_map). Empty with
-     *        `face_means: gibbs-duhem` and on open boundaries (those stay
-     *        hand-written).
+     *        products with a per-cell rotation (declib::fiber_map), and the
+     *        Gibbs-Duhem correction with its face values as frozen nodes.
      */
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
                                                        const GradientExprs& a) const override;
@@ -250,7 +248,6 @@ private:
     struct OpenScratch;
     struct GibbsDuhem;
     void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
-    void apply_gibbs_duhem(const Gradient& a, State& xdot) const;
     /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as frozen nodes of
     /// (x, frozen), the block linear in @p a.
     void gibbs_duhem_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
@@ -259,8 +256,6 @@ private:
     struct OpenGraph;
     std::unique_ptr<OpenGraph> open_graph_; // the constants of boundary_expression()
     [[nodiscard]] const Quantity& quantity(std::size_t var) const;
-    void momentum_advection(const declib::Form& w, declib::Form& out) const;
-    void coriolis(const State& x, const declib::Form& w, declib::Form& mdot) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -283,7 +278,6 @@ private:
     std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)
     std::unique_ptr<declib::Form> f_rho_;             // f (2D) or 1 (3D) in the layout of the density, for expression()
     declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
-    mutable std::unique_ptr<declib::Form> tmpM_, tmpM2_;
     // Open boundaries: one entry per transmissive or inflow face of the domain.
     std::vector<OpenFace> open_;
     declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities

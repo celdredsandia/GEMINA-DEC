@@ -55,19 +55,22 @@ public:
     [[nodiscard]] std::string name() const override { return "three-way-physics"; }
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "S", "Qv", "Qc", "Qr"}; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
-    void apply(Real t, const State& x, State& xdot) const override;
-    /// @brief apply() as value-wise expressions of h, S, Qv and Qc (one fused chain per tendency).
+    /// @brief The physics as value-wise expressions of h, S, Qv and Qc (one fused chain per tendency).
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH) const override;
     void adjust_initial_state(State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
 
 private:
+    /// q_sat(h / |c| + b, S / h) as a value-wise node.
+    [[nodiscard]] declib::Expr saturation(const declib::Expr& h, const declib::Expr& S) const;
+
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Real tau_ = 0, gamma_r_ = 1e-3, qprecip_ = 1e-4, L_ = 10, g_ = 9.80616, q0_ = 0.002, H0_ = 750;
     Real initial_rh_ = -1; // < 0: keep the initial condition's vapour
     std::size_t ih_ = 0, iS_ = 0, iv_ = 0, ic_ = 0, ir_ = 0;
     const ThermalShallowWaterHamiltonian* H_ = nullptr;
+    ScalarNodes stats_; // the totals as scalar graphs
 };
 
 } // namespace gemina

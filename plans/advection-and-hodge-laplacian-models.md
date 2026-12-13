@@ -915,6 +915,20 @@ independent of each other. The adjoint plan starts after this one (L.12).
    manufactured solutions with nonzero data, primal and mixed
    formulations, harmonic forms, exact box spectra, the backend check for
    all of GEMINA-DEC (L.16). Ports the source, boundary and eigen tests.
+   *Done as:* `HodgeProblem` (`include/gemina/models/hodge_problem.hpp`:
+   the plan, spaces with the four traces, weights, harmonic forms, primal,
+   composed and mixed operators) under the `hodge-laplacian` model
+   (`formulation`, `primal_operator`, any degree; the solved form is
+   `star_u` on the Hodge-dual route, the mixed state `(sigma, u)`);
+   `ManufacturedForm` and the exact spectra in
+   `include/gemina/ic/manufactured_form.hpp`; `hodge-manufactured`
+   `family: trig`; `System::check_run_kind` (mixed has no time stepping) and
+   the `SteadySystem` hooks `steady_solver_options` and `steady_solution`
+   (the harmonic part); the CTest `backend-rule`. Deviations: the generated
+   40-row mechanism table is a 2x2 host table in the docs (the mechanism
+   depends only on the host and the face type; `HodgeKForms.Plan` tests it);
+   the mixed formulation on a solved 0-form is a configuration error where
+   HodgeLaplacianDEC fell back to the primal one.
 8. **Coefficients.** The material slots on GEMINA-DEC's profile blocks,
    layered and checkpoint coefficients, weighted manufactured solutions,
    the coefficient eigenproblem; the sweeps in the report, the theory
@@ -1191,7 +1205,18 @@ start at once; step 3 goes on, written graph-first, and needs neither.
   sweep iterations on `NonlinearSolver`'s safeguarded Anderson iteration.
 - **G7. Clean-up**: the hand-written gradients and `prepare` methods
   deleted, `docs/developer/architecture.md` rewritten around the graphs,
-  a CMake check that no model source calls `VecGetArray`.
+  a CMake check that no model source calls `VecGetArray`. *Done as:* the
+  hand-written energies, gradients, bracket and forcing applies and
+  `rhs_terms_reference()` deleted (functionals evaluate their graphs, and
+  the base classes refuse an `apply()` of a graph-only component); tests
+  keep the numbers through fingerprints recorded while both existed; the
+  components' statistics as scalar nodes (`ScalarNodes`); the `no-host-loops`
+  CTest test. By Chris's choice (2026-12-13) the per-face loops inside the
+  frozen and frozen-linear nodes (Gibbs–Duhem quadrature, open-face upwind
+  sides, the metric brackets' limiters, sensors and low-order substeps) and
+  the per-cell equation-of-state evaluations stay hand-written, allowlisted
+  in `cmake/host-loop-allowlist.txt`, until the stencil DSL (DecLib++ PR 99)
+  can express them; no face-kernel API in DecLib++ now.
 
 Steps 3 and 4 (advection) and 6 to 9 (Hodge) are written graph-first and
 need none of G1 to G7; the adjoint plan starts after G7.

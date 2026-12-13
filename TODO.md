@@ -11,13 +11,13 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
-- [ ] Expression graphs, the clean-up (plan section M, step G7; G3 to G6 are done, and every
-      component is a graph or a frozen node): the hand-written gradients, `prepare()` methods,
-      `rhs_terms_reference()` and `poisson_bilinear()`'s hand-written path deleted, the
-      per-component statistics (`dissipative-em`'s dissipation rates, the forcings' work) moved to
-      scalar nodes, and the hand-written loops inside frozen nodes (the Gibbs–Duhem quadrature, the
-      metric brackets' limiters, sensors and low-order substeps) moved to DecLib++ functors so that
-      no model source calls `VecGetArray`
+- [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
+      `no-host-loops` test): the Gibbs–Duhem face quadrature and open-face upwind sides of
+      `lie-poisson`, the limiters, sensors and low-order substeps of `entropy-dissipation` and
+      `viscous-regularization` (frozen and frozen-linear nodes), and `compressible-euler`'s per-cell
+      equation-of-state evaluations. Chris chose (2026-12-13) to keep them until the stencil DSL
+      (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
+      of state needs Kokkos-callable kernels first
 - [ ] Exact derivatives of the frozen nodes (the Gibbs–Duhem face means in the state, the metric
       brackets' coefficients in the state and $dH$): Euler's linearizations are Picard ones, and
       Newton–Krylov uses them as preconditioners only
@@ -229,14 +229,18 @@
       boundaries, the skew form with SAT and strong inflow, density-weighted and advected
       densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples;
       DecLib++'s `EigenSolver`; the `steady` and `eigen` run kinds with `hodge-laplacian` on 0-forms,
-      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`).
-      AdvectionModelDEC's 15 convergence studies and its example sweep in the verification report,
-      with sweep `links`). Left for advection: figures of k-forms and bundles drawn with
-      `declib.post` in the report (the advection studies have tables and convergence plots only)
-  - [ ] `hodge-laplacian` (steps 7 and 8 of the plan): k-forms of every degree, the mixed
-        formulation, coefficients (materials), mapped meshes, and natural faces of a 0-form on the dual
-        complex (through the Hodge dual: they are essential faces of the dual (n)-form); the model's
-        statistics as scalar graph nodes
+      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`;
+      `hodge-laplacian` on k-forms of every degree and orientation with the Hodge-dual route,
+      harmonic forms, the composed primal operator and the mixed formulation, and
+      HodgeLaplacianDEC's tests without coefficients; AdvectionModelDEC's 15 convergence studies
+      and its example sweep in the verification report, with sweep `links`). Left for advection:
+      figures of k-forms and bundles drawn with `declib.post` in the report (the advection studies
+      have tables and convergence plots only)
+  - [ ] `hodge-laplacian` (step 8 of the plan): coefficients (materials), mapped meshes (the
+        manufactured forms and exact spectra assume a rectilinear box), and the model's statistics
+        as scalar graph nodes
+  - [ ] `hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a
+        matrix-free primal solve option (HodgeLaplacianDEC's `matrix_free`)
   - [ ] Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
         `max_eigenvalue_error` is given only when the target lies below the spectrum), and
         `declib.post` figures of the modes and spectra

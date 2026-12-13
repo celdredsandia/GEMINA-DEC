@@ -88,7 +88,7 @@ TEST(RunKinds, ExactlyOneRunBlock)
 
 TEST(RunKinds, BoundaryTypesBelongToTheirModels)
 {
-    // hodge-laplacian: essential and natural only, one type per face; natural faces need a primal-hosted 0-form.
+    // hodge-laplacian: essential and natural only, one type per face.
     auto config = [](const std::string& boundaries, const std::string& mapping = "straight-on-primal") {
         return Config::load_string(poisson(2, 8, boundaries, "steady: {}", "{}", mapping));
     };
@@ -100,7 +100,8 @@ TEST(RunKinds, BoundaryTypesBelongToTheirModels)
                                    "default: essential}"))),
                  ConfigError);
     EXPECT_NO_THROW((SteadyRun(PETSC_COMM_WORLD, config("{default: essential}", "twisted-on-primal"))));
-    EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, config(mixed2d, "twisted-on-primal"))), ConfigError);
+    // A dual-hosted 0-form with natural faces is solved for its Hodge dual (test_hodge_laplacian.cpp).
+    EXPECT_NO_THROW((SteadyRun(PETSC_COMM_WORLD, config(mixed2d, "twisted-on-primal"))));
     EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, config("{x-low: essentiall, default: essential}"))), ConfigError);
     // The hyperbolic models refuse the elliptic types.
     const std::string advection =

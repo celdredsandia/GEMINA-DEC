@@ -59,6 +59,7 @@ add_library(gemina
   src/ic/scalar_fields.cpp
   src/ic/form_fields.cpp
   src/ic/hodge_manufactured.cpp
+  src/ic/manufactured_form.cpp
   src/time/tableaux.cpp
   src/time/butcher_rk.cpp
   src/time/dirk.cpp
@@ -70,6 +71,7 @@ add_library(gemina
   src/models/prescribed_advection.cpp
   src/models/velocity_fields.cpp
   src/models/hodge_laplacian.cpp
+  src/models/hodge_problem.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp
@@ -78,6 +80,7 @@ add_library(gemina
   src/system/simulation.cpp
   src/system/steady_run.cpp
   src/system/eigen_run.cpp
+  src/system/functional.cpp
   src/system/graph.cpp
   src/system/bracket.cpp
   src/system/metriplectic.cpp

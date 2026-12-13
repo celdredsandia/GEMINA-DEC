@@ -1,9 +1,10 @@
-// The expression graphs of MetriplecticSystem: the same numbers as the
-// hand-written sequence of the components on every example configuration,
-// hand-written components as graph nodes, the native graphs of the Maxwell
-// family (energy with walls and internal energy, wall constraint,
-// Born-Infeld and dissipative electrodynamics brackets, current forcing)
-// and linearizations from the graph.
+// The expression graphs of MetriplecticSystem: every kind of example keeps the
+// numbers recorded when the graphs agreed with the hand-written components
+// (tests/fingerprints.hpp), the bracket parts and groups add up, hand-written
+// and frozen components as graph nodes, the native graphs of the Maxwell family
+// (energy with walls and internal energy, wall constraint, Born-Infeld and
+// dissipative electrodynamics brackets, current forcing), the Euler energy for
+// every equation of state, and linearizations from the graph.
 // CTest runs this file on 1, 2 and 4 ranks.
 #include <gtest/gtest.h>
 
@@ -12,12 +13,16 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <span>
 #include <map>
 #include <set>
 #include <petscvec.h>
 
 #include <declib/declib.hpp>
+#include <yaml-cpp/yaml.h>
 
+#include "fingerprints.hpp"
 #include "hand_written_forcing.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
@@ -29,6 +34,7 @@
 #include "gemina/time/integrator.hpp"
 
 using namespace gemina;
+using test::perturb_generic;
 
 namespace {
 
@@ -76,6 +82,30 @@ void perturb(State& x, unsigned seed, Real e = 1e-3)
     State f = x.copy();
     randomize(f, seed, 1 - e, 1 + e);
     VecPointwiseMult(x.global_vec(), x.global_vec(), f.global_vec());
+}
+
+/// Every component of @p x set to generic_form(): a generic state of order one, the same on any number of ranks.
+void generic_state(declib::MultiForm& x, unsigned seed)
+{
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const declib::Form g = test::generic_form(x[i].space(), seed + 7 * static_cast<unsigned>(i));
+        VecCopy(g.global_vec(), x[i].global_vec());
+    }
+}
+
+/// The energy (and entropy) of @p sys at @p x and their gradients, as fingerprints under @p key.
+void energy_fingerprints(test::Fingerprints& fp, const std::string& key, const MetriplecticSystem& sys, const State& x)
+{
+    const auto& vars = sys.variables();
+    Gradient g = vars.make_gradient();
+    fp.scalar(key + "/energy", sys.energy(x), 1e-10); // a difference of large terms for some equations of state
+    sys.energy_gradient(x, g);
+    fp.state(key + "/energy gradient", g, vars);
+    if (sys.entropy_functional()) {
+        fp.scalar(key + "/entropy", sys.entropy(x), 1e-10);
+        sys.entropy_gradient(x, g);
+        fp.state(key + "/entropy gradient", g, vars);
+    }
 }
 
 /// Largest difference of a component, relative to the largest entry of that component of @p ref (or 1 if zero).
@@ -255,7 +285,7 @@ TEST_F(Graph, FrozenLinearNodesAreExactInTheirArgumentsAndFrozenInTheirCoefficie
 
 // ---------------------------------------------------------------- same numbers
 
-TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
+TEST_F(Graph, BracketPartsAndGroupsAddUpOnEveryKindOfExample)
 {
     int checked = 0;
     for (const auto& path : metriplectic_configs()) {
@@ -281,35 +311,21 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
         State x = sim.state().copy();
         perturb(x, 7);
         State graph = vars.make_state(), ref = vars.make_state();
-        // Every term together, and each term alone.
-        std::vector<std::vector<bool>> sets{sys->all_terms()};
-        if (sys->has_forcings())
-            for (std::size_t k = 0; k < sys->term_names().size(); ++k) {
-                std::vector<bool> one(sys->term_names().size(), false);
-                one[k] = true;
-                sets.push_back(one);
-            }
-        // Round-off as the hand-written sequence amplifies it: its own change under a relative perturbation
-        // of the state of 1e-14. Limiters, sensors and the Gibbs-Duhem inversions make that up to 1e-8 on
-        // shock problems, where the graph's energy gradient (equal to 1e-13) moves the tendency as much.
+        // Round-off as the tendency amplifies it: its own change under a relative perturbation of the state
+        // of 1e-14 (limiters, sensors and the Gibbs-Duhem inversions make that up to 1e-8 on shock problems).
         Real slack = 0;
         {
             State y = x.copy(), a = vars.make_state(), b = vars.make_state();
             perturb(y, 9, 1e-14);
-            sys->rhs_terms_reference(0.05, x, a, sys->all_terms());
-            sys->rhs_terms_reference(0.05, y, b, sys->all_terms());
+            sys->rhs_terms(0.05, x, a, sys->all_terms());
+            sys->rhs_terms(0.05, y, b, sys->all_terms());
             slack = component_distance(b, a);
         }
         const Real tol = std::max<Real>(1e-12, 100 * slack);
-        for (const auto& terms : sets) {
-            sys->rhs_terms(0.05, x, graph, terms);
-            sys->rhs_terms_reference(0.05, x, ref, terms);
-            EXPECT_LE(component_distance(graph, ref), tol);
-        }
         // The bracket part at the state's own gradients is the `model` term.
         std::vector<bool> model(sys->term_names().size(), false);
         model[0] = true;
-        sys->rhs_terms_reference(0.05, x, ref, model);
+        sys->rhs_terms(0.05, x, ref, model);
         Gradient dH = vars.make_gradient(), dS = vars.make_gradient();
         sys->energy_gradient(x, dH);
         sys->entropy_gradient(x, dS);
@@ -326,6 +342,59 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
     }
     EXPECT_GT(checked, 15);
     if (checked) std::printf("  %d example configurations, one of each kind\n", checked);
+}
+
+TEST_F(Graph, TendenciesKeepTheirFingerprints)
+{
+    // The numbers of every kind of example (tests/fingerprints.hpp): per configuration the energy, the
+    // entropy and their gradients at a generic state, and the tendency of every term set.
+    test::Fingerprints fp("graph-tendencies");
+    int checked = 0;
+    for (const auto& path : metriplectic_configs()) {
+        const std::string name = path.parent_path().filename().string() + "/" + path.filename().string();
+        SCOPED_TRACE(name);
+        std::unique_ptr<Simulation> owned;
+        try {
+            owned = std::make_unique<Simulation>(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());
+        } catch (const std::exception& e) {
+            int size = 1;
+            MPI_Comm_size(PETSC_COMM_WORLD, &size);
+            if (size > 1 && std::string(e.what()).rfind("mesh:", 0) == 0) continue;
+            throw;
+        }
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&owned->system());
+        if (!sys) continue;
+        const auto& vars = sys->variables();
+        State x = owned->state().copy();
+        perturb_generic(x, 7);
+        energy_fingerprints(fp, name, *sys, x);
+        std::vector<std::vector<bool>> sets{sys->all_terms()};
+        if (sys->has_forcings())
+            for (std::size_t k = 0; k < sys->term_names().size(); ++k) {
+                std::vector<bool> one(sys->term_names().size(), false);
+                one[k] = true;
+                sets.push_back(one);
+            }
+        // Round-off as the tendency amplifies it: its change under a relative perturbation of 1e-14, per
+        // variable (limiters, sensors and the Gibbs-Duhem inversions make it up to 1e-8 on shock problems).
+        State y = vars.make_state(), a = vars.make_state(), b = vars.make_state();
+        {
+            State xp = x.copy();
+            perturb(xp, 9, 1e-14);
+            sys->rhs_terms(0.05, x, a, sys->all_terms());
+            sys->rhs_terms(0.05, xp, b, sys->all_terms());
+            b.axpy(-1, a);
+        }
+        for (const auto& terms : sets) {
+            std::string key;
+            for (std::size_t k = 0; k < terms.size(); ++k)
+                if (terms[k]) key += (key.empty() ? "" : "+") + sys->term_names()[k];
+            sys->rhs_terms(0.05, x, y, terms);
+            fp.state(name + "/" + key, y, vars, &b);
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 15);
 }
 
 TEST_F(Graph, BoundaryRatesAreScalarNodesOfTheBoundaryTerm)
@@ -365,14 +434,11 @@ TEST_F(Graph, MaxwellEnergyIsAFunctionalGraphInPeriodicBoxes)
     ASSERT_TRUE(sys.energy_functional());
     const auto& vars = sys.variables();
     State x = vars.make_state(), v = vars.make_state();
-    randomize(x, 1);
+    generic_state(x, 1);
     randomize(v, 2);
-    // The graph's value and reverse-sweep gradient are the hand-written ones.
-    EXPECT_NEAR(sys.energy(x), sys.hamiltonian().value(x), 1e-13 * std::abs(sys.energy(x)));
-    Gradient g = vars.make_gradient(), h = vars.make_gradient();
-    sys.energy_gradient(x, g);
-    sys.hamiltonian().gradient(x, h);
-    EXPECT_LE(component_distance(g, h), 1e-14);
+    test::Fingerprints fp("graph-maxwell-energy");
+    energy_fingerprints(fp, "periodic", sys, x);
+    // The graph's value and reverse-sweep gradient keep their recorded numbers (tests/fingerprints.hpp).
     // Taylor remainders of a quadratic: h^2 times a constant, falling by 4 per halving.
     const auto r = sys.energy_functional()->check_gradient(x, v, 1e-1, 3);
     EXPECT_NEAR(r[0] / r[1], 4.0, 1e-6);
@@ -383,12 +449,8 @@ TEST_F(Graph, MaxwellEnergyIsAFunctionalGraphInPeriodicBoxes)
     ASSERT_TRUE(cs.energy_functional());
     EXPECT_EQ(cs.linearization_obstacle(), "");
     State xc = cs.variables().make_state();
-    randomize(xc, 5);
-    EXPECT_NEAR(cs.energy(xc), cs.hamiltonian().value(xc), 1e-13 * std::abs(cs.energy(xc)));
-    Gradient gc = cs.variables().make_gradient(), hc = cs.variables().make_gradient();
-    cs.energy_gradient(xc, gc);
-    cs.hamiltonian().gradient(xc, hc);
-    EXPECT_LE(component_distance(gc, hc), 1e-14);
+    generic_state(xc, 5);
+    energy_fingerprints(fp, "walls", cs, xc);
 }
 
 namespace {
@@ -450,6 +512,7 @@ TEST_F(Graph, ShallowWaterIsNative)
     // Every shallow water example (dry, moist with three-way-physics, Coriolis, topography, walls) has no
     // hand-written component left; its linearization is the graph's approximate one (frozen transport).
     int checked = 0;
+    test::Fingerprints fp("graph-shallow-water-energy");
     for (const auto& e :
          std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "shallow-water")) {
         if (e.path().extension() != ".yaml") continue;
@@ -467,14 +530,10 @@ TEST_F(Graph, ShallowWaterIsNative)
         EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
         EXPECT_EQ(sys.linearization_obstacle(), "");
         EXPECT_EQ(sys.linearization_quality(), LinearizationQuality::Approximate);
-        // The energy graph's value and gradient are the hand-written ones at the initial state.
+        // The energy graph's value and gradient keep their recorded numbers at the initial state.
         ASSERT_TRUE(sys.energy_functional());
         const State& x = sim->state();
-        EXPECT_NEAR(sys.energy(x), sys.hamiltonian().value(x), 1e-13 * std::abs(sys.energy(x)));
-        Gradient g = sys.variables().make_gradient(), h = sys.variables().make_gradient();
-        sys.energy_gradient(x, g);
-        sys.hamiltonian().gradient(x, h);
-        EXPECT_LE(component_distance(g, h), 1e-13);
+        energy_fingerprints(fp, e.path().filename().string(), sys, x);
     }
     EXPECT_GE(checked, 15);
 }
@@ -482,9 +541,11 @@ TEST_F(Graph, ShallowWaterIsNative)
 TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
 {
     // The compressible Euler energy of every example (every equation of state, 1D to 3D) is an expression
-    // graph whose value and gradient (mu - |u|^2 / 2, T and u) are the hand-written ones.
+    // graph whose value and gradient (mu - |u|^2 / 2, T and u) keep their recorded numbers (recorded when they
+    // were the hand-written ones to round-off), and whose gradient passes the Taylor test.
     std::set<std::string> types;
     int checked = 0;
+    test::Fingerprints fp("graph-euler-energy");
     for (const auto& e :
          std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler")) {
         if (e.path().extension() != ".yaml") continue;
@@ -506,19 +567,22 @@ TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
         types.insert(H->eos().type());
         ++checked;
         State x = sim->state().copy();
-        perturb(x, 3);
-        EXPECT_NEAR(sys->energy(x), sys->hamiltonian().value(x), 1e-13 * std::abs(sys->energy(x)));
-        Gradient g = sys->variables().make_gradient(), h = sys->variables().make_gradient();
-        sys->energy_gradient(x, g);
-        sys->hamiltonian().gradient(x, h);
-        EXPECT_LE(component_distance(g, h), 1e-12);
+        perturb_generic(x, 3);
+        energy_fingerprints(fp, e.path().filename().string(), *sys, x);
+        // A relative direction: x times generic factors of order one.
+        State v = x.copy();
+        perturb_generic(v, 5, 1.0);
+        v.axpy(-1, x);
+        const auto r = sys->energy_functional()->check_gradient(x, v, 1e-3, 3);
+        EXPECT_NEAR(r[1] / r[2], 4.0, 0.2);
     }
     EXPECT_EQ(types.size(), EquationOfState::types().size());
     EXPECT_GE(checked, 45);
 }
 
-TEST_F(Graph, DissipativeElectrodynamicsGraphsGiveTheHandWrittenNumbers)
+TEST_F(Graph, DissipativeElectrodynamicsGraphsKeepTheirNumbers)
 {
+    test::Fingerprints fp("graph-dissipative-em");
     for (bool ottinger : {false, true})
         for (bool periodic : {false, true}) {
             SCOPED_TRACE(std::string(ottinger ? "ottinger" : "hat") + (periodic ? " periodic" : " walls"));
@@ -531,27 +595,27 @@ TEST_F(Graph, DissipativeElectrodynamicsGraphsGiveTheHandWrittenNumbers)
             // A temperature field that varies (s away from 0) and fields of order one.
             {
                 State noise = vars.make_state();
-                randomize(noise, 11, -0.5, 0.5);
+                generic_state(noise, 11);
+                noise.scale(0.5);
                 noise[vars.index("s")].scale(1.0 / 512); // s integrates over the 8^3 dual cells: T in [0.6, 1.1]
                 x.axpy(1, noise);
             }
             // Energy, internal energy and gradients.
-            EXPECT_NEAR(sys.energy(x), sys.hamiltonian().value(x), 1e-13 * std::abs(sys.energy(x)));
-            Gradient g = vars.make_gradient(), h = vars.make_gradient();
-            sys.energy_gradient(x, g);
-            sys.hamiltonian().gradient(x, h);
-            EXPECT_LE(component_distance(g, h), 1e-13);
+            const std::string key = std::string(ottinger ? "ottinger" : "hat") + (periodic ? " periodic" : " walls");
+            energy_fingerprints(fp, key, sys, x);
             State v = vars.make_state();
             randomize(v, 12);
             const auto r = sys.energy_functional()->check_gradient(x, v, 1e-2, 3);
             EXPECT_GT(r[0] / r[1], 3.5);
             // Each term and all together, at a time where the current is on.
-            State graph = vars.make_state(), ref = vars.make_state();
+            State graph = vars.make_state();
             std::vector<std::vector<bool>> sets{sys.all_terms(), {true, false}, {false, true}};
             for (const auto& terms : sets) {
                 sys.rhs_terms(0.3, x, graph, terms);
-                sys.rhs_terms_reference(0.3, x, ref, terms);
-                EXPECT_LE(component_distance(graph, ref), 1e-12);
+                std::string name = key;
+                for (std::size_t k = 0; k < terms.size(); ++k)
+                    if (terms[k]) name += " " + sys.term_names()[k];
+                fp.state(name, graph, vars);
             }
             // The linearization from the graph against central differences of the tendency.
             ASSERT_EQ(sys.linearization_obstacle(), "");
@@ -634,26 +698,20 @@ TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
 
 TEST_F(Graph, TendencySpeedIsReported)
 {
-    // Times rhs() through the graph against the hand-written sequence; the
-    // ratio is printed (the pull request records the measured ratios).
-    for (const char* name : {"maxwell/plane-wave.yaml", "maxwell/cavity.yaml", "shallow-water/double-vortex.yaml", "compressible-euler/isentropic-vortex.yaml", "maxwell/dissipative-plane-wave.yaml",
+    // Times rhs() through the graphs; the time per call is printed (the pull requests record them, and
+    // G3 to G6 the ratios to the hand-written sequence, which is gone).
+    for (const char* name : {"maxwell/plane-wave.yaml", "maxwell/cavity.yaml", "shallow-water/double-vortex.yaml",
+                             "compressible-euler/isentropic-vortex.yaml", "maxwell/dissipative-plane-wave.yaml",
                              "compressible-euler/lax-liu-1.yaml", "compressible-euler/riemann-sod-entropy-dissipation.yaml"}) {
         const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / name;
         if (!std::filesystem::exists(path)) continue;
         Simulation sim(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());
         const auto& sys = metriplectic(sim);
         State y = sys.variables().make_state();
-        auto time = [&](bool graph) {
-            const auto t0 = std::chrono::steady_clock::now();
-            for (int k = 0; k < 10; ++k) {
-                if (graph) sys.rhs(0, sim.state(), y);
-                else sys.rhs_terms_reference(0, sim.state(), y, sys.all_terms());
-            }
-            return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        };
-        (void)time(true);
-        (void)time(false);
-        const double g = time(true), r = time(false);
-        std::printf("  rhs %-45s graph %.4f s  hand-written %.4f s  ratio %.3f\n", name, g / 10, r / 10, g / r);
+        sys.rhs(0, sim.state(), y);
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int k = 0; k < 10; ++k) sys.rhs(0, sim.state(), y);
+        const double g = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("  rhs %-55s %.4f s\n", name, g / 10);
     }
 }

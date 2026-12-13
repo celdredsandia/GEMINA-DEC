@@ -44,7 +44,6 @@ struct DissipativeEM::Ops {
     declib::SpacePtr T1, T2;     // twisted 1- and 2-forms on the dual complex (H and D)
     declib::OpPtr d0, d1, dt1;   // S0 -> S1, S1 -> S2, T1 -> T2
     std::shared_ptr<const declib::Wedge> w01, w02;
-    declib::OpPtr R_dT, R_E, R_dE, R_dH; // a_s -> a_s ^ (dT, E, dE, c(dH)), holding the frozen forms below
     Vec sign_s = nullptr, sign_D = nullptr, sign_B = nullptr;
     // Graph operators: transposes of the wedges in their left argument, layout identities
     // (dual faces <-> primal edges, dual edges -> primal faces, primal vertices -> dual cells)
@@ -53,15 +52,7 @@ struct DissipativeEM::Ops {
     declib::OpPtr T2_to_S1, S1_to_T2, T1_to_S2, S0_to_s, sigma_s, sigma_D, sigma_B;
     std::unique_ptr<declib::Form> star1, star2, starE, wall; // starE: |star| of the dual faces, in the edge layout // |star| on edges and faces; 0 on wall edges, 1 elsewhere
     std::unique_ptr<declib::Form> ones1, ones2;
-
-    // Frozen by prepare().
-    std::unique_ptr<declib::Form> T, E, dT, dE, Tbar1, Tbar2; // Tbar: T averaged to edges, faces
-    std::unique_ptr<declib::Form> dH;                         // c(d H): d of the magnetic intensity, in the edge layout
-    std::unique_ptr<declib::Form> kqq, kqj, kjj, kH, kE;      // weights per edge (heat/Ohmic block), face, dual face
-
-    // Scratch.
-    std::unique_ptr<declib::Form> fq, fj, fH, fE, e1, e2, f1, v0, v0b;
-    std::unique_ptr<declib::Form> h1, t2; // scratch in the layouts of H (T1) and D (T2)
+    std::unique_ptr<declib::Form> dS; // the gradient of the total entropy (the pairing signs of s), for statistics
     bool heat = false, ohmic = false, magnetic = false, polarization = false;
 
     ~Ops()
@@ -108,7 +99,6 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     iB_ = vars.index("B");
     is_ = vars.index("s");
     H_ = &H;
-    vars_ = &vars;
     const auto& ts = vars[is_].type;
     if (!(ts.degree == 3 && ts.orientation == declib::Orientation::Twisted))
         throw ConfigError(path_, "dissipative-em needs s to be a twisted 3-form");
@@ -163,33 +153,8 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
         }
     if (!walls.empty()) declib::boundary_projection(o.S1, walls)->apply(*o.ones1, *o.wall);
 
-    o.T = make(o.S0);
-    o.E = make(o.S1);
-    o.dT = make(o.S1);
-    o.dE = make(o.S2);
-    o.Tbar1 = make(o.S1);
-    o.Tbar2 = make(o.S2);
-    o.kqq = make(o.S1);
-    o.kqj = make(o.S1);
-    o.kjj = make(o.S1);
-    o.kH = make(o.S2);
-    o.kE = make(o.S1);
-    o.dH = make(o.S1);
-    o.fE = make(o.S1);
-    o.h1 = make(o.T1);
-    o.t2 = make(o.T2);
-    o.fq = make(o.S1);
-    o.fj = make(o.S1);
-    o.fH = make(o.S2);
-    o.e1 = make(o.S1);
-    o.e2 = make(o.S1);
-    o.f1 = make(o.S2);
-    o.v0 = make(o.S0);
-    o.v0b = make(o.S0);
-    o.R_dT = o.w01->fix_right(*o.dT);
-    o.R_E = o.w01->fix_right(*o.E);
-    o.R_dE = o.w02->fix_right(*o.dE);
-    o.R_dH = o.w01->fix_right(*o.dH);
+    o.dS = make(o.S0);
+    check(VecCopy(o.sign_s, o.dS->global_vec()));
     o.w01T = declib::transpose_left(o.w01);
     o.w02T = declib::transpose_left(o.w02);
     o.T2_to_S1 = declib::layout_identity(o.T2, o.S1);
@@ -208,87 +173,6 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     o.ohmic = Cjj_ > 0;
     o.magnetic = CHH_ > 0;
     o.polarization = CEE_ > 0;
-}
-
-void DissipativeEM::prepare(const State&, const Gradient& dH, const State&) const
-{
-    auto& o = *ops_;
-    check(VecCopy(dH[is_].global_vec(), o.T->global_vec()));
-    check(VecCopy(dH[iD_].global_vec(), o.E->global_vec()));
-    o.d0->apply(*o.T, *o.dT);
-    o.d1->apply(*o.E, *o.dE);
-    if (o.polarization) {
-        o.dt1->apply(dH[iB_], *o.t2);
-        check(VecCopy(o.t2->global_vec(), o.dH->global_vec()));
-    }
-    o.w01->apply(*o.T, *o.ones1, *o.Tbar1);
-    o.w02->apply(*o.T, *o.ones2, *o.Tbar2);
-
-    // Edge block [C_qq C_qj; C_qj C_jj] / T times |star|, Ohmic and cross terms off on wall edges.
-    {
-        PetscInt n = 0;
-        check(VecGetLocalSize(o.Tbar1->global_vec(), &n));
-        const PetscScalar *Tb = nullptr, *w = nullptr, *m = nullptr;
-        PetscScalar *qq = nullptr, *qj = nullptr, *jj = nullptr;
-        check(VecGetArrayRead(o.Tbar1->global_vec(), &Tb));
-        check(VecGetArrayRead(o.star1->global_vec(), &w));
-        check(VecGetArrayRead(o.wall->global_vec(), &m));
-        check(VecGetArray(o.kqq->global_vec(), &qq));
-        check(VecGetArray(o.kqj->global_vec(), &qj));
-        check(VecGetArray(o.kjj->global_vec(), &jj));
-        for (PetscInt i = 0; i < n; ++i) {
-            const Real T = std::abs(PetscRealPart(Tb[i]));
-            const Real s = PetscRealPart(w[i]) / T;
-            const Real wall = PetscRealPart(m[i]);
-            const Real cqq = ottinger_ ? Cqq_ / (T * T * T) : Cqq_;
-            const Real cqj = ottinger_ ? -Cqj_ / (T * T) : Cqj_;
-            const Real cjj = ottinger_ ? Cjj_ / T : Cjj_;
-            qq[i] = s * cqq;
-            qj[i] = s * cqj * wall;
-            jj[i] = s * cjj * wall;
-        }
-        check(VecRestoreArray(o.kjj->global_vec(), &jj));
-        check(VecRestoreArray(o.kqj->global_vec(), &qj));
-        check(VecRestoreArray(o.kqq->global_vec(), &qq));
-        check(VecRestoreArrayRead(o.wall->global_vec(), &m));
-        check(VecRestoreArrayRead(o.star1->global_vec(), &w));
-        check(VecRestoreArrayRead(o.Tbar1->global_vec(), &Tb));
-    }
-    if (o.polarization) {
-        // Dual faces, in the layout of their primal edges: |star| C_EE / Tbar1, off on wall edges.
-        PetscInt n = 0;
-        check(VecGetLocalSize(o.Tbar1->global_vec(), &n));
-        const PetscScalar *Tb = nullptr, *w = nullptr, *m = nullptr;
-        PetscScalar* k = nullptr;
-        check(VecGetArrayRead(o.Tbar1->global_vec(), &Tb));
-        check(VecGetArrayRead(o.starE->global_vec(), &w));
-        check(VecGetArrayRead(o.wall->global_vec(), &m));
-        check(VecGetArray(o.kE->global_vec(), &k));
-        for (PetscInt i = 0; i < n; ++i) {
-            const Real T = std::abs(PetscRealPart(Tb[i]));
-            k[i] = PetscRealPart(w[i]) / T * (ottinger_ ? CEE_ / T : CEE_) * PetscRealPart(m[i]);
-        }
-        check(VecRestoreArray(o.kE->global_vec(), &k));
-        check(VecRestoreArrayRead(o.wall->global_vec(), &m));
-        check(VecRestoreArrayRead(o.starE->global_vec(), &w));
-        check(VecRestoreArrayRead(o.Tbar1->global_vec(), &Tb));
-    }
-    if (o.magnetic) {
-        PetscInt n = 0;
-        check(VecGetLocalSize(o.Tbar2->global_vec(), &n));
-        const PetscScalar *Tb = nullptr, *w = nullptr;
-        PetscScalar* k = nullptr;
-        check(VecGetArrayRead(o.Tbar2->global_vec(), &Tb));
-        check(VecGetArrayRead(o.star2->global_vec(), &w));
-        check(VecGetArray(o.kH->global_vec(), &k));
-        for (PetscInt i = 0; i < n; ++i) {
-            const Real T = std::abs(PetscRealPart(Tb[i]));
-            k[i] = PetscRealPart(w[i]) / T * (ottinger_ ? CHH_ / T : CHH_);
-        }
-        check(VecRestoreArray(o.kH->global_vec(), &k));
-        check(VecRestoreArrayRead(o.star2->global_vec(), &w));
-        check(VecRestoreArrayRead(o.Tbar2->global_vec(), &Tb));
-    }
 }
 
 std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const GradientExprs& dH,
@@ -394,132 +278,20 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
     return out;
 }
 
-void DissipativeEM::forces(const Gradient& a) const
-{
-    auto& o = *ops_;
-    const declib::Form& as = a[is_];
-    // a_s and a_D live in the dual spaces of s and D, which share the layouts of S0 and S1.
-    check(VecCopy(as.global_vec(), o.v0->global_vec()));
-    check(VecCopy(a[iD_].global_vec(), o.e2->global_vec()));
-    if (o.heat || Cqj_ != 0) {
-        // f_q = a_s ^ dT - Tbar1 (d a_s)
-        o.R_dT->apply(*o.v0, *o.fq);
-        o.d0->apply(*o.v0, *o.e1);
-        check(VecPointwiseMult(o.e1->global_vec(), o.e1->global_vec(), o.Tbar1->global_vec()));
-        o.fq->axpy(-1, *o.e1);
-    }
-    if (o.ohmic || Cqj_ != 0) {
-        // f_j = a_s ^ E - Tbar1 a_D
-        o.R_E->apply(*o.v0, *o.fj);
-        check(VecPointwiseMult(o.e1->global_vec(), o.e2->global_vec(), o.Tbar1->global_vec()));
-        o.fj->axpy(-1, *o.e1);
-    }
-    if (o.magnetic) {
-        // f_H = a_s ^ dE - Tbar2 (d a_D)
-        o.R_dE->apply(*o.v0, *o.fH);
-        o.d1->apply(*o.e2, *o.f1);
-        check(VecPointwiseMult(o.f1->global_vec(), o.f1->global_vec(), o.Tbar2->global_vec()));
-        o.fH->axpy(-1, *o.f1);
-    }
-    if (o.polarization) {
-        // f_E = a_s ^ c(dH) - Tbar1 c(d a_B), on the dual faces in the layout of their primal edges
-        o.R_dH->apply(*o.v0, *o.fE);
-        check(VecCopy(a[iB_].global_vec(), o.h1->global_vec()));
-        o.dt1->apply(*o.h1, *o.t2);
-        check(VecPointwiseMult(o.e1->global_vec(), o.t2->global_vec(), o.Tbar1->global_vec()));
-        o.fE->axpy(-1, *o.e1);
-    }
-}
-
-void DissipativeEM::apply(const State&, const Gradient&, const Gradient& dS, State& xdot) const
-{
-    auto& o = *ops_;
-    const bool edges = o.heat || o.ohmic;
-    if (!edges && !o.magnetic && !o.polarization) return;
-    forces(dS);
-
-    // r_s, r_D: L^T W f, accumulated in the layouts of S0 and S1.
-    o.v0->fill(0);
-    o.e2->fill(0);
-    if (edges) {
-        // y_q = kqq f_q + kqj f_j, y_j = kqj f_q + kjj f_j
-        declib::Form yq = o.S1->zeros(), yj = o.S1->zeros();
-        if (o.heat || Cqj_ != 0) {
-            check(VecPointwiseMult(yq.global_vec(), o.kqq->global_vec(), o.fq->global_vec()));
-            check(VecPointwiseMult(yj.global_vec(), o.kqj->global_vec(), o.fq->global_vec()));
-        }
-        if (o.ohmic || Cqj_ != 0) {
-            check(VecPointwiseMult(o.e1->global_vec(), o.kqj->global_vec(), o.fj->global_vec()));
-            yq.axpy(1, *o.e1);
-            check(VecPointwiseMult(o.e1->global_vec(), o.kjj->global_vec(), o.fj->global_vec()));
-            yj.axpy(1, *o.e1);
-        }
-        // heat: R_dT^T y_q - d0^T (Tbar1 y_q)
-        o.R_dT->apply_transpose(yq, *o.v0b);
-        o.v0->axpy(1, *o.v0b);
-        check(VecPointwiseMult(o.e1->global_vec(), yq.global_vec(), o.Tbar1->global_vec()));
-        o.d0->apply_transpose(*o.e1, *o.v0b);
-        o.v0->axpy(-1, *o.v0b);
-        // Ohmic: R_E^T y_j into s, -Tbar1 y_j into D
-        o.R_E->apply_transpose(yj, *o.v0b);
-        o.v0->axpy(1, *o.v0b);
-        check(VecPointwiseMult(o.e1->global_vec(), yj.global_vec(), o.Tbar1->global_vec()));
-        o.e2->axpy(-1, *o.e1);
-    }
-    if (o.magnetic) {
-        // y_H = kH f_H: R_dE^T y_H into s, -d1^T (Tbar2 y_H) into D
-        declib::Form yH = o.S2->zeros();
-        check(VecPointwiseMult(yH.global_vec(), o.kH->global_vec(), o.fH->global_vec()));
-        o.R_dE->apply_transpose(yH, *o.v0b);
-        o.v0->axpy(1, *o.v0b);
-        check(VecPointwiseMult(o.f1->global_vec(), yH.global_vec(), o.Tbar2->global_vec()));
-        o.d1->apply_transpose(*o.f1, *o.e1);
-        o.e2->axpy(-1, *o.e1);
-    }
-    if (o.polarization) {
-        // y_E = kE f_E: R_dH^T y_E into s, -dt1^T c^T (Tbar1 y_E) into B
-        declib::Form yE = o.S1->zeros();
-        check(VecPointwiseMult(yE.global_vec(), o.kE->global_vec(), o.fE->global_vec()));
-        o.R_dH->apply_transpose(yE, *o.v0b);
-        o.v0->axpy(1, *o.v0b);
-        check(VecPointwiseMult(o.e1->global_vec(), yE.global_vec(), o.Tbar1->global_vec()));
-        check(VecCopy(o.e1->global_vec(), o.t2->global_vec()));
-        o.dt1->apply_transpose(*o.t2, *o.h1);
-        check(VecPointwiseMult(o.h1->global_vec(), o.h1->global_vec(), o.sign_B));
-        check(VecAXPY(xdot[iB_].global_vec(), -1.0, o.h1->global_vec()));
-    }
-    // xdot_v += sigma_v r_v: <xdot_v, a_v> = sum sigma_v xdot_v a_v = a_v^T r_v.
-    check(VecPointwiseMult(o.v0->global_vec(), o.v0->global_vec(), o.sign_s));
-    check(VecAXPY(xdot[is_].global_vec(), 1.0, o.v0->global_vec()));
-    check(VecPointwiseMult(o.e2->global_vec(), o.e2->global_vec(), o.sign_D));
-    check(VecAXPY(xdot[iD_].global_vec(), 1.0, o.e2->global_vec()));
-}
-
 void DissipativeEM::statistics(const State& x, StatsRow& row) const
 {
-    // (S, S) = sum of the weighted squares of the forces of dS.
-    auto& o = *ops_;
-    Gradient dH = vars_->make_gradient();
-    H_->gradient(x, dH);
-    prepare(x, dH, x);
-    Gradient dS = vars_->make_gradient();
-    dS.fill(0);
-    check(VecCopy(o.sign_s, dS[is_].global_vec()));
-    forces(dS);
-    auto wdot = [](const declib::Form& k, const declib::Form& a, const declib::Form& b) {
-        declib::Form t = a.copy();
-        check(VecPointwiseMult(t.global_vec(), t.global_vec(), k.global_vec()));
-        PetscScalar v;
-        check(VecDot(t.global_vec(), b.global_vec(), &v));
-        return PetscRealPart(v);
-    };
-    Real P = 0;
-    if (o.heat || Cqj_ != 0) P += wdot(*o.kqq, *o.fq, *o.fq);
-    if (Cqj_ != 0) P += 2 * wdot(*o.kqj, *o.fq, *o.fj);
-    if (o.ohmic) P += wdot(*o.kjj, *o.fj, *o.fj);
-    if (o.magnetic) P += wdot(*o.kH, *o.fH, *o.fH);
-    if (o.polarization) P += wdot(*o.kE, *o.fE, *o.fE);
-    row.add("entropy_production", P);
+    // (S, S) = <dS, M(x; dH) dS>, with dH the energy graph's gradient: a scalar node of the bracket's graph.
+    row.add("entropy_production", stats_(x, "entropy production", [this](const StateExprs& v) {
+        const auto energy = H_->expression(v);
+        if (!energy) throw Error("dissipative-em: the energy has no graph");
+        const auto Hf = declib::ComposedFunctional::create(*energy, v, "energy");
+        GradientExprs dH(v.size()), dS(v.size());
+        for (std::size_t j = 0; j < v.size(); ++j) dH[j] = Hf->gradient_expression(static_cast<int>(j));
+        dS[is_] = declib::Expr::constant(ops_->dS->copy(), "dS");
+        const StateExprs r = expression(v, dH, dS, StateExprs(v.size()));
+        if (r.empty() || !r[is_]) return 0.0 * declib::sum_of(v.at(is_));
+        return declib::pair(r[is_], dS[is_]);
+    }));
 }
 
 } // namespace gemina
