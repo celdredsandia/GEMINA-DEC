@@ -494,11 +494,13 @@ TEST_F(Implicit, ImplicitMethodsRefuseSystemsWithoutALinearization)
     PlainODE ode(small_context());
     for (const auto& name : implicit_tableau_names()) EXPECT_THROW(make(name)->check(ode, "m"), ConfigError) << name;
     // A metriplectic model with hand-written components has no linearization: the run fails
-    // when it is built. The Maxwell family and shallow water are all graphs, so they have one.
-    Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/compressible-euler/isentropic-vortex.yaml");
+    // when it is built (lax-liu-1: Gibbs-Duhem face means). The Maxwell family, shallow water and Euler
+    // with the plain Lie-Poisson bracket are all graphs, so they have one.
+    Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/compressible-euler/lax-liu-1.yaml");
     c.set("timestepping", "{method: sdirk3, dt: 0.01, num_steps: 1}");
     EXPECT_THROW((Simulation(PETSC_COMM_WORLD, c)), ConfigError);
-    for (const char* name : {"maxwell/cavity.yaml", "shallow-water/double-vortex.yaml"}) {
+    for (const char* name : {"maxwell/cavity.yaml", "shallow-water/double-vortex.yaml",
+                             "compressible-euler/isentropic-vortex.yaml"}) {
         Config m = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/" + name);
         m.set("timestepping", "{method: sdirk3, dt: 0.01, num_steps: 1}");
         EXPECT_NO_THROW((Simulation(PETSC_COMM_WORLD, m))) << name;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,11 @@ public:
     void bind(const VariableSet& vars) override;
     [[nodiscard]] Real value(const State& x) const override;
     void gradient(const State& x, Gradient& g) const override;
+    /**
+     * @brief The energy as a scalar expression: 1/2 sum_c |m_c|^2 / rho_c + sum_c rho_c e(rho_c / |c|,
+     *        s_c / rho_c), with e the equation of state's specific_energy().
+     */
+    [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
@@ -105,6 +111,8 @@ private:
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
     std::vector<Real> inv_volume_; // 1 / |cell| per local cell
     Vec sign_m_ = nullptr, sign_rho_ = nullptr;
+    std::unique_ptr<declib::Form> inv_vol_rho_; // 1 / |cell| in the layout of rho, for expression()
+    declib::OpPtr fiber_sum_, fiber_copy_;      // m -> rho (sum of components) and rho -> m (copy)
 };
 
 /**

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <petscvec.h>
 
 #include <declib/declib.hpp>
@@ -21,6 +22,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/graph.hpp"
+#include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
 #include "gemina/time/integrator.hpp"
@@ -230,10 +232,22 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
                 one[k] = true;
                 sets.push_back(one);
             }
+        // Round-off as the hand-written sequence amplifies it: its own change under a relative perturbation
+        // of the state of 1e-14. Limiters, sensors and the Gibbs-Duhem inversions make that up to 1e-8 on
+        // shock problems, where the graph's energy gradient (equal to 1e-13) moves the tendency as much.
+        Real slack = 0;
+        {
+            State y = x.copy(), a = vars.make_state(), b = vars.make_state();
+            perturb(y, 9, 1e-14);
+            sys->rhs_terms_reference(0.05, x, a, sys->all_terms());
+            sys->rhs_terms_reference(0.05, y, b, sys->all_terms());
+            slack = component_distance(b, a);
+        }
+        const Real tol = std::max<Real>(1e-12, 100 * slack);
         for (const auto& terms : sets) {
             sys->rhs_terms(0.05, x, graph, terms);
             sys->rhs_terms_reference(0.05, x, ref, terms);
-            EXPECT_LE(component_distance(graph, ref), 1e-12);
+            EXPECT_LE(component_distance(graph, ref), tol);
         }
         // The bracket part at the state's own gradients is the `model` term.
         std::vector<bool> model(sys->term_names().size(), false);
@@ -243,13 +257,13 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
         sys->energy_gradient(x, dH);
         sys->entropy_gradient(x, dS);
         sys->rhs_frozen(x, dH, sys->has_metric() ? &dS : nullptr, graph);
-        EXPECT_LE(component_distance(graph, ref), 1e-12);
+        EXPECT_LE(component_distance(graph, ref), tol);
         // The groups of a partitioned bracket add up to it.
         if (sys->brackets_partitioned()) {
             graph.fill(0);
             sys->group_tendency(0, x, graph);
             sys->group_tendency(1, x, graph);
-            EXPECT_LE(component_distance(graph, ref), 1e-12);
+            EXPECT_LE(component_distance(graph, ref), tol);
         }
         ++checked;
     }
@@ -408,6 +422,44 @@ TEST_F(Graph, ShallowWaterIsNative)
     EXPECT_GE(checked, 15);
 }
 
+TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
+{
+    // The compressible Euler energy of every example (every equation of state, 1D to 3D) is an expression
+    // graph whose value and gradient (mu - |u|^2 / 2, T and u) are the hand-written ones.
+    std::set<std::string> types;
+    int checked = 0;
+    for (const auto& e :
+         std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler")) {
+        if (e.path().extension() != ".yaml") continue;
+        SCOPED_TRACE(e.path().filename().string());
+        Config c = Config::load_file(e.path().string());
+        const int dim = c.get<int>("mesh.dim", 1);
+        c.set("mesh.cells", dim == 1 ? "[32]" : dim == 2 ? "[16, 16]" : "[8, 8, 8]");
+        std::unique_ptr<Simulation> sim;
+        try {
+            sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
+        } catch (const std::exception&) {
+            continue; // needs its own mesh (the same-numbers test runs those)
+        }
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim->system());
+        if (!sys) continue;
+        const auto* H = dynamic_cast<const CompressibleEulerHamiltonian*>(&sys->hamiltonian());
+        if (!H) continue;
+        ASSERT_TRUE(sys->energy_functional());
+        types.insert(H->eos().type());
+        ++checked;
+        State x = sim->state().copy();
+        perturb(x, 3);
+        EXPECT_NEAR(sys->energy(x), sys->hamiltonian().value(x), 1e-13 * std::abs(sys->energy(x)));
+        Gradient g = sys->variables().make_gradient(), h = sys->variables().make_gradient();
+        sys->energy_gradient(x, g);
+        sys->hamiltonian().gradient(x, h);
+        EXPECT_LE(component_distance(g, h), 1e-12);
+    }
+    EXPECT_EQ(types.size(), EquationOfState::types().size());
+    EXPECT_GE(checked, 45);
+}
+
 TEST_F(Graph, DissipativeElectrodynamicsGraphsGiveTheHandWrittenNumbers)
 {
     for (bool ottinger : {false, true})
@@ -508,26 +560,19 @@ TEST_F(Graph, ImplicitMidpointConservesTheMaxwellEnergy)
 
 TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
 {
-    // The compressible Euler energy is hand-written; so is the Lie-Poisson bracket with Gibbs-Duhem face means
-    // (without them the bracket is a graph and only the Hamiltonian is named).
-    struct Case {
-        const char* config;
-        bool bracket;
-    };
-    for (const Case& k : {Case{"lax-liu-1.yaml", true}, Case{"isentropic-vortex.yaml", false}}) {
-        SCOPED_TRACE(k.config);
-        const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / k.config;
-        Config c = Config::load_file(path.string());
-        c.set("timestepping", "{method: sdirk2, dt: 0.001, num_steps: 1}");
-        try {
-            Simulation sim(PETSC_COMM_WORLD, c);
-            ADD_FAILURE() << "expected a ConfigError";
-        } catch (const ConfigError& e) {
-            const std::string what = e.what();
-            EXPECT_EQ(what.find("'lie-poisson'") != std::string::npos, k.bracket) << what;
-            EXPECT_NE(what.find("the Hamiltonian"), std::string::npos) << what;
-            EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
-        }
+    // The Lie-Poisson bracket with Gibbs-Duhem face means is hand-written; the compressible Euler energy is a
+    // graph (so is the bracket without them: isentropic-vortex runs implicitly, see test_implicit.cpp).
+    const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / "lax-liu-1.yaml";
+    Config c = Config::load_file(path.string());
+    c.set("timestepping", "{method: sdirk2, dt: 0.001, num_steps: 1}");
+    try {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        ADD_FAILURE() << "expected a ConfigError";
+    } catch (const ConfigError& e) {
+        const std::string what = e.what();
+        EXPECT_NE(what.find("'lie-poisson'"), std::string::npos) << what;
+        EXPECT_EQ(what.find("the Hamiltonian"), std::string::npos) << what;
+        EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
     }
 }
 
