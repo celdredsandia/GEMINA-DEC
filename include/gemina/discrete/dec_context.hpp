@@ -22,10 +22,12 @@ enum class BoundaryType {
     SlipWall,     ///< No normal flux (a conducting wall for Maxwell).
     Transmissive, ///< Outflow: the exterior state is the zero-gradient extrapolation of the interior.
     Inflow,       ///< The exterior state is given by the initial condition (or a segment's own state).
+    Essential,    ///< The form's boundary values are prescribed (an elliptic model's Dirichlet face).
+    Natural,      ///< The flux is prescribed through the weak form (an elliptic model's Neumann face).
     Mixed,        ///< Segments of different types on one face (see DecContext::segments()).
 };
 
-/// @brief YAML name of @p t (`periodic`, `slip-wall`, `transmissive`, `inflow`, `mixed`).
+/// @brief YAML name of @p t (`periodic`, `slip-wall`, `transmissive`, `inflow`, `essential`, `natural`, `mixed`).
 [[nodiscard]] std::string to_string(BoundaryType t);
 
 /**
@@ -92,7 +94,8 @@ struct MeshGeometry {
  *   map with the keys `x-low`, `x-high`, `y-low`, `y-high`, `z-low`,
  *   `z-high` and `default` (for the faces not named: a type name, or one
  *   segment without ranges, such as `{type: inflow, moving: true}`). Types:
- *   `slip-wall` (the default), `transmissive` and `inflow` (see
+ *   `slip-wall` (the default), `transmissive` and `inflow` for the
+ *   hyperbolic models, `essential` and `natural` for the elliptic ones (see
  *   BoundaryType). Naming a face of a periodic axis is an error. A face is
  *   either a type name, one segment, or a list of segments; a segment is a
  *   map with `type`, optional ranges of the tangential coordinates (`x`,
@@ -115,8 +118,9 @@ struct MeshGeometry {
  *   coordinates of the face centres.
  *
  * Which boundary types a model supports is up to its components: the
- * Lie-Poisson bracket takes all three, Maxwell's conducting walls only
- * `slip-wall`.
+ * Lie-Poisson bracket takes `slip-wall`, `transmissive` and `inflow`,
+ * Maxwell's conducting walls only `slip-wall`, `hodge-laplacian` only
+ * `essential` and `natural` (check_boundary_types()).
  */
 class DecContext {
 public:
@@ -149,6 +153,11 @@ public:
     [[nodiscard]] bool has_open_boundaries() const noexcept;
     /// @brief True when some segment is `inflow`.
     [[nodiscard]] bool has_inflow() const noexcept;
+    /**
+     * @brief Refuse the segments whose type is not in @p allowed.
+     * @throws ConfigError at the first such segment, naming @p who and the allowed types.
+     */
+    void check_boundary_types(const std::vector<BoundaryType>& allowed, const std::string& who) const;
     /// @brief The DecLib++ regions of the faces whose boundary() is @p t.
     [[nodiscard]] std::vector<declib::BoundaryRegion> regions(BoundaryType t) const;
     /// @brief The DecLib++ regions of every face of the non-periodic axes.

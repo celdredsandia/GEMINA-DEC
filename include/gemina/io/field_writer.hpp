@@ -32,6 +32,8 @@ public:
     [[nodiscard]] bool enabled() const noexcept { return file_ != nullptr; }
     /// @brief Append @p x at time @p t.
     void write(const State& x, Real t);
+    /// @brief Save @p f once (no time) under @p name, as an eigen run saves its modes.
+    void write_form(const declib::Form& f, const std::string& name);
     /// @brief Write the XDMF description and close the file.
     void close();
 

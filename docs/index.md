@@ -7,8 +7,9 @@ YAML: its variables, the brackets and functionals that define its dynamics,
 an initial condition, a time integrator and the outputs to write.
 
 The library provides the framework (configuration, registries, state,
-integrators, output and the `gemina-run` driver), a tracer model advected by
-a prescribed velocity, Maxwell's equations on the Yee grid (with dissipative
+integrators, steady and eigen runs, output and the `gemina-run` driver), a
+tracer model advected by a prescribed velocity, the Hodge Laplacian (Poisson,
+eigenvalue and heat problems), Maxwell's equations on the Yee grid (with dissipative
 electrodynamics as a metric bracket), thermal and moist
 shallow water and compressible Euler in Lie–Poisson form (with a viscous
 regularization as a metric bracket), and the Python tooling for parameter
@@ -29,6 +30,7 @@ getting-started/quickstart
 user-guide/configuration
 user-guide/models
 user-guide/time-integration
+user-guide/run-kinds
 user-guide/output
 user-guide/workflows
 user-guide/reference-solutions

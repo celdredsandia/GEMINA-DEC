@@ -23,6 +23,7 @@ add_executable(gemina-tests
   test_statistics.cpp
   test_implicit.cpp
   test_graph.cpp
+  test_run_kinds.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -100,28 +101,43 @@ set(_gemina_advection_examples
     "skew-midpoint-2d|--conserved energy_q --rtol 1e-11"
     "vortex-vectors-2d|--max error_l2_y=0.021"
     "advected-density-2d|--max error_l2_rho=2e-4")
-foreach(entry IN LISTS _gemina_advection_examples)
-  string(FIND "${entry}" "|" _bar)
-  string(SUBSTRING "${entry}" 0 ${_bar} _name)
-  math(EXPR _bar "${_bar} + 1")
-  string(SUBSTRING "${entry}" ${_bar} -1 _checks)
-  separate_arguments(_checks UNIX_COMMAND "${_checks}")
-  foreach(np IN ITEMS 1 2 4)
-    set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/${_name}-np${np})
-    add_test(NAME gemina-run-${_name}-np${np}
-             COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
-                     $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/tracer-advection/${_name}.yaml
-                     --output-dir ${_dir})
-    set_tests_properties(gemina-run-${_name}-np${np} PROPERTIES PROCESSORS ${np}
-                         ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP ${_name}-np${np})
-    if(_gemina_h5py_found)
-      add_test(NAME check-${_name}-np${np}
-               COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
-                       ${_checks})
-      set_tests_properties(check-${_name}-np${np} PROPERTIES FIXTURES_REQUIRED ${_name}-np${np} LABELS "driver")
-    endif()
+# Runs configs/<dir>/<name>.yaml through the driver on 1, 2 and 4 ranks and checks its statistics with
+# tools/check_stats.py and the arguments in <entry> ("<name>|<checks>").
+function(gemina_example_runs dir)
+  foreach(entry IN LISTS ARGN)
+    string(FIND "${entry}" "|" _bar)
+    string(SUBSTRING "${entry}" 0 ${_bar} _name)
+    math(EXPR _bar "${_bar} + 1")
+    string(SUBSTRING "${entry}" ${_bar} -1 _checks)
+    separate_arguments(_checks UNIX_COMMAND "${_checks}")
+    foreach(np IN ITEMS 1 2 4)
+      set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/${_name}-np${np})
+      add_test(NAME gemina-run-${_name}-np${np}
+               COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                       $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/${dir}/${_name}.yaml
+                       --output-dir ${_dir})
+      set_tests_properties(gemina-run-${_name}-np${np} PROPERTIES PROCESSORS ${np}
+                           ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP ${_name}-np${np})
+      if(_gemina_h5py_found)
+        add_test(NAME check-${_name}-np${np}
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
+                         ${_checks})
+        set_tests_properties(check-${_name}-np${np} PROPERTIES FIXTURES_REQUIRED ${_name}-np${np} LABELS "driver")
+      endif()
+    endforeach()
   endforeach()
-endforeach()
+endfunction()
+gemina_example_runs(tracer-advection ${_gemina_advection_examples})
+
+# The Hodge Laplacian examples: a steady run (error against the manufactured solution), an eigen run (eigenvalue
+# errors and residuals; it needs SLEPc) and a heat flow whose maximum stays below the start's.
+set(_gemina_hodge_examples
+    "poisson-2d|--max error_l2_u=0.0012 --max converged=1"
+    "heat-2d|--max u_max=0.998")
+if(GEMINA_DECLIB_HAS_SLEPC)
+  list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9")
+endif()
+gemina_example_runs(hodge-laplacian ${_gemina_hodge_examples})
 
 # Every example config must at least validate.
 file(GLOB _gemina_configs ${PROJECT_SOURCE_DIR}/configs/*/*.yaml)

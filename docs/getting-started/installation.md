@@ -15,9 +15,13 @@ export PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig
 export Kokkos_DIR=/opt/petsc/lib/cmake/Kokkos
 cmake -S DecLib -B DecLib/build -G Ninja -DCMAKE_CXX_COMPILER=mpicxx \
       -DDECLIB_BUILD_TESTS=OFF -DDECLIB_BUILD_EXAMPLES=OFF -DDECLIB_ENABLE_HDF5=ON \
-      -DCMAKE_INSTALL_PREFIX=/opt/declib
+      -DDECLIB_ENABLE_SLEPC=ON -DCMAKE_INSTALL_PREFIX=/opt/declib
 cmake --build DecLib/build -j && cmake --install DecLib/build
 ```
+
+HDF5 is required. SLEPc (in the prebuilt PETSc; otherwise configure PETSc
+with `--download-slepc`) is needed for eigen runs only: without it an `eigen`
+block is a configuration error and the eigen tests skip.
 
 ## GEMINA-DEC
 

@@ -28,6 +28,11 @@ void FieldWriter::write(const State& x, Real t)
     for (std::size_t i = 0; i < vars_.size(); ++i) file_->save(x[i], vars_[i].name, t);
 }
 
+void FieldWriter::write_form(const declib::Form& f, const std::string& name)
+{
+    if (file_) file_->save(f, name);
+}
+
 void FieldWriter::close()
 {
     if (!file_) return;

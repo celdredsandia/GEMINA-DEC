@@ -96,6 +96,7 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     : ctx_(std::move(ctx)), vars_(ctx_)
 {
     model.expect_keys({"type", "velocity", "transport", "variables"});
+    ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "prescribed-advection");
     const int n = ctx_->dim();
     open_ = !all_periodic(*ctx_);
     if (open_ && ctx_->mapped())

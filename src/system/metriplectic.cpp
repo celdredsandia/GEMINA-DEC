@@ -80,6 +80,7 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
     : ctx_(std::move(ctx)), vars_(ctx_)
 {
     model.expect_keys({"type", "poisson_brackets", "metric_brackets", "hamiltonian", "entropy", "variables", "forcings"});
+    ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "a metriplectic model");
 
     auto add_variable = [this](const StateVariable& v, const std::string& path) {
         if (vars_.contains(v.name)) {

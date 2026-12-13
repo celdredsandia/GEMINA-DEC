@@ -26,11 +26,12 @@ def statistics_path(run: str | Path) -> Path:
     return p / STATISTICS_FILE if p.is_dir() else p
 
 
-def read_statistics(run: str | Path) -> dict:
+def read_statistics(run: str | Path, group: str = "statistics") -> dict:
     """Every column of a run's statistics, in the order gemina-run wrote them, as float arrays.
 
-    Returns an empty dict when the run has no statistics file. Columns are cut to the number of
-    rows that every column has.
+    ``group`` names another table of the file, such as ``"spectrum"`` (the eigenpairs of an eigen
+    run). Returns an empty dict when the run has no statistics file or no such group. Columns are
+    cut to the number of rows that every column has.
     """
     import h5py
     import numpy as np
@@ -40,7 +41,9 @@ def read_statistics(run: str | Path) -> dict:
         return {}
     # The writer does not lock the file; do not ask for a lock either, so a running run can be read.
     with h5py.File(path, "r", locking=False) as f:
-        g = f["statistics"]
+        if group not in f:
+            return {}
+        g = f[group]
         names = [n.decode() if isinstance(n, bytes) else str(n) for n in g.attrs.get("columns", sorted(g))]
         cols = {n: np.asarray(g[n][()], dtype=float) for n in names}
     rows = min((len(v) for v in cols.values()), default=0)
