@@ -350,6 +350,18 @@ void LiePoissonBracket::bind(const VariableSet& vars)
             throw ConfigError(path_ + ".density", "'" + rho + "' is not a twisted scalar density");
         if (local_size(vars.space(rho)->zeros()) * n != static_cast<PetscInt>(M_->local_size()))
             throw ConfigError(path_, "the density and the momentum do not share their cells (use twisted-on-primal)");
+        // The graph's Coriolis term: the density copied to every momentum component times a rotation of w.
+        const auto rspace = vars.space(rho);
+        fiber_copy_ = declib::fiber_map(rspace, M_, std::vector<Scalar>(static_cast<std::size_t>(n), 1));
+        f_rho_ = std::make_unique<declib::Form>(rspace->zeros());
+        if (coriolis_kind_ == 2) {
+            coriolis_rotation_ = declib::fiber_map(U_, M_, {0, 1, -1, 0});
+        } else {
+            const auto& O = two_omega_;
+            // -(2 Omega x w), row by row.
+            coriolis_rotation_ = declib::fiber_map(U_, M_, {0, O[2], -O[1], -O[2], 0, O[0], O[1], -O[0], 0});
+            f_rho_->fill(1);
+        }
         if (coriolis_kind_ == 2) {
             // f at the cell centers: a straight 0-form, the dual of the densities.
             auto centers = vars.space(rho)->dual_space();
@@ -357,6 +369,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
             const Real value = f_value_;
             f_ = std::make_unique<declib::Form>(centers->from_function(
                 [prof, value](std::span<const Real> x, std::span<Scalar> out) { out[0] = prof ? (*prof)(x) : value; }));
+            check(VecCopy(f_->global_vec(), f_rho_->global_vec()));
         }
     }
 }
@@ -420,6 +433,42 @@ void LiePoissonBracket::coriolis(const State& x, const declib::Form& w, declib::
             md.a[c * n + 2] -= r * (O[0] * u[1] - O[1] * u[0]);
         }
     }
+}
+
+std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, const GradientExprs& frozen,
+                                                         const GradientExprs& a) const
+{
+    if (gd_ || !open_.empty()) return {};
+    namespace vw = declib::valuewise;
+    std::vector<declib::Expr> out(x.size());
+    auto add = [&out](std::size_t i, const declib::Expr& e) { out[i] = out[i] ? out[i] + e : e; };
+    const declib::Expr& w = a.at(im_);
+    // The operators read the frozen velocity and the frozen state; the nodes copy them in before every use.
+    const std::pair<declib::Form*, declib::Expr> u{u_frozen_.get(), frozen.at(im_)};
+    const std::pair<declib::Form*, declib::Expr> m{m_frozen_.get(), x.at(im_)};
+    if (w) {
+        if (velocity_gradient_) {
+            // 1/2 (A - A^+) w: the skew part of the Lie derivative with the velocity-gradient fiber term.
+            add(im_, -0.5 * declib::frozen_apply(A_, {u, m}, w, "momentum advection") +
+                         0.5 * declib::frozen_apply(AT_, {u, m}, w, "momentum advection adjoint"));
+        } else {
+            add(im_, -declib::frozen_apply(A_, {u, m}, w, "momentum advection"));
+        }
+    }
+    for (const auto& q : quantities_) {
+        std::vector<std::pair<declib::Form*, declib::Expr>> c{u, {q.frozen.get(), x.at(q.index)}};
+        if (q.mixing.carrier)
+            for (const auto& cq : quantities_)
+                if (cq.name == q.carrier_name) c.emplace_back(const_cast<declib::Form*>(q.mixing.carrier), x.at(cq.index));
+        if (w) add(q.index, -declib::frozen_apply(q.T, c, w, "transport of " + q.name));
+        if (a.at(q.index)) add(im_, declib::frozen_apply(q.TT, c, a.at(q.index), "diamond of " + q.name));
+    }
+    if (coriolis_kind_ && w) {
+        const declib::Expr rf =
+            vw::multiply(x.at(irho_), declib::Expr::constant(f_rho_->copy(), coriolis_kind_ == 2 ? "f" : "1"));
+        add(im_, vw::multiply((*fiber_copy_)(rf), (*coriolis_rotation_)(w)));
+    }
+    return out;
 }
 
 void LiePoissonBracket::apply(const State& x, const Gradient& a, State& xdot) const

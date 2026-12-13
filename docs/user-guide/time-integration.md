@@ -75,6 +75,11 @@ or without an internal energy) with the `born-infeld` and `dissipative-em`
 brackets and `current` forcings. On the driven damped cavity
 (`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
 `sdirk2` takes two Newton iterations and three GMRES iterations per stage.
+Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`
+and `three-way-physics`) also has graphs, but its transport freezes the
+upwind sides and reconstruction weights, so its linearization is only
+approximate: the stage solves are Jacobian-free Newton–Krylov preconditioned
+by it, and on the double vortex they do not converge yet (see `TODO.md`).
 
 | Method | Stages | Order | Notes |
 |---|---|---|---|

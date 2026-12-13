@@ -374,6 +374,40 @@ TEST_F(Graph, MaxwellFamilyIsNative)
     }
 }
 
+TEST_F(Graph, ShallowWaterIsNative)
+{
+    // Every shallow water example (dry, moist with three-way-physics, Coriolis, topography, walls) has no
+    // hand-written component left; its linearization is the graph's approximate one (frozen transport).
+    int checked = 0;
+    for (const auto& e :
+         std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "shallow-water")) {
+        if (e.path().extension() != ".yaml") continue;
+        SCOPED_TRACE(e.path().filename().string());
+        Config c = Config::load_file(e.path().string());
+        c.set("mesh.cells", c.get<int>("mesh.dim", 2) == 1 ? "[32]" : "[16, 16]");
+        std::unique_ptr<Simulation> sim;
+        try {
+            sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
+        } catch (const ConfigError& err) {
+            continue; // a configuration that needs its own mesh is checked by the same-numbers test
+        }
+        const auto& sys = metriplectic(*sim);
+        ++checked;
+        EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
+        EXPECT_EQ(sys.linearization_obstacle(), "");
+        EXPECT_EQ(sys.linearization_quality(), LinearizationQuality::Approximate);
+        // The energy graph's value and gradient are the hand-written ones at the initial state.
+        ASSERT_TRUE(sys.energy_functional());
+        const State& x = sim->state();
+        EXPECT_NEAR(sys.energy(x), sys.hamiltonian().value(x), 1e-13 * std::abs(sys.energy(x)));
+        Gradient g = sys.variables().make_gradient(), h = sys.variables().make_gradient();
+        sys.energy_gradient(x, g);
+        sys.hamiltonian().gradient(x, h);
+        EXPECT_LE(component_distance(g, h), 1e-13);
+    }
+    EXPECT_GE(checked, 15);
+}
+
 TEST_F(Graph, DissipativeElectrodynamicsGraphsGiveTheHandWrittenNumbers)
 {
     for (bool ottinger : {false, true})
@@ -474,17 +508,26 @@ TEST_F(Graph, ImplicitMidpointConservesTheMaxwellEnergy)
 
 TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
 {
-    const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / "isentropic-vortex.yaml";
-    Config c = Config::load_file(path.string());
-    c.set("timestepping", "{method: sdirk2, dt: 0.01, num_steps: 1}");
-    try {
-        Simulation sim(PETSC_COMM_WORLD, c);
-        ADD_FAILURE() << "expected a ConfigError";
-    } catch (const ConfigError& e) {
-        const std::string what = e.what();
-        EXPECT_NE(what.find("'lie-poisson'"), std::string::npos) << what;
-        EXPECT_NE(what.find("the Hamiltonian"), std::string::npos) << what;
-        EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
+    // The compressible Euler energy is hand-written; so is the Lie-Poisson bracket with Gibbs-Duhem face means
+    // (without them the bracket is a graph and only the Hamiltonian is named).
+    struct Case {
+        const char* config;
+        bool bracket;
+    };
+    for (const Case& k : {Case{"lax-liu-1.yaml", true}, Case{"isentropic-vortex.yaml", false}}) {
+        SCOPED_TRACE(k.config);
+        const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / k.config;
+        Config c = Config::load_file(path.string());
+        c.set("timestepping", "{method: sdirk2, dt: 0.001, num_steps: 1}");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            ADD_FAILURE() << "expected a ConfigError";
+        } catch (const ConfigError& e) {
+            const std::string what = e.what();
+            EXPECT_EQ(what.find("'lie-poisson'") != std::string::npos, k.bracket) << what;
+            EXPECT_NE(what.find("the Hamiltonian"), std::string::npos) << what;
+            EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
+        }
     }
 }
 

@@ -79,6 +79,18 @@ A component takes part in two ways:
   layout identities between a space and its dual and transposed wedge
   products (`declib::transpose_left`) carry the dissipative bracket's
   weights and forces.
+  Shallow water has expressions too: the `thermal-shallow-water` and
+  `moist-thermal-shallow-water` energies (value-wise products, with the
+  per-cell sum and copy between the momentum and the densities as
+  `declib::fiber_map` nodes), the `lie-poisson` bracket without Gibbs–Duhem
+  face means or open faces, and `three-way-physics`. The bracket's
+  operators freeze their upwind sides and reconstruction weights at the
+  state and the frozen gradient: each (the transport of every quantity,
+  its pairing adjoint, the momentum advection) is a `declib::frozen_apply`
+  node on the copies of the state and gradient it holds, so the transport
+  and its adjoint see the same coefficients and the bracket stays skew; the
+  Coriolis term is a value-wise product with a per-cell rotation
+  (`fiber_map`).
 - **Hand-written.** A component without an expression enters as a
   hand-written node (`hand_written_nodes()` in `system/graph.hpp`): one
   node per output, all computed by one call of the component's
@@ -92,11 +104,15 @@ A component takes part in two ways:
 `rhs_terms_reference()` keeps the hand-written sequence of calls, without
 graphs; tests check that the graphs give the same numbers to round-off on
 every kind of example configuration. The linearization that implicit
-integrators need is the exact Jacobian of a tendency graph, so a
+integrators need is the Jacobian of a tendency graph, so a
 `MetriplecticSystem` (and a `TermSubsystem`) is a `LinearizableSystem`
 whose `linearization_obstacle()` names the hand-written components that
 keep it from being one; an implicit method on such a model is a
-configuration error that names them. The model's energy, entropy and the
+configuration error that names them. The linearization is exact when
+every node has an exact derivative; with `frozen_apply` nodes (the
+Lie–Poisson bracket) it is the graph's approximate one, which freezes
+the operators' coefficients (a Picard linearization), and the
+implicit methods use it to precondition Jacobian-free Newton–Krylov. The model's energy, entropy and the
 boundary energy and mass rates in `statistics()` are scalar nodes
 (`ComposedFunctional`s) of the same graphs.
 

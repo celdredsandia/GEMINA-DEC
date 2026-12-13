@@ -59,6 +59,13 @@ public:
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
+    /**
+     * @brief The energy as a scalar expression,
+     *        \f$\tfrac12 \sum_c |m_c|^2 / h_c + \sum_c S_c (\tfrac12 h_c / |c| + b_c)\f$:
+     *        value-wise products of the coefficients, with the fiber sum
+     *        and copy (declib::fiber_map) between m and h.
+     */
+    [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
     /// @brief The topography b at the cell centers (a straight 0-form, the dual of h).
     [[nodiscard]] const declib::Form& topography() const { return *b_; }
@@ -78,6 +85,8 @@ private:
     std::size_t im_ = 0, ih_ = 0, iS_ = 0;
     std::vector<std::string> names_; // variable names, for exact scalar fields
     std::unique_ptr<declib::Form> b_, inv_vol_;
+    std::unique_ptr<declib::Form> half_inv_vol_h_, b_h_; // 1/(2|c|) and b in the layout of h, for expression()
+    declib::OpPtr fiber_sum_, fiber_copy_;                // m -> h (sum of components) and h -> m (copy)
     Vec sign_m_ = nullptr, sign_h_ = nullptr; // pairing signs of m and of h (= S)
 };
 

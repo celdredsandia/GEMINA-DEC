@@ -142,6 +142,13 @@ public:
     /// @brief Why rhs_terms() for @p terms has no linearization, or empty.
     [[nodiscard]] std::string linearization_obstacle(const std::vector<bool>& terms) const;
     /// @brief True when rhs_terms() for @p terms is linear in the state.
+    /**
+     * @brief Exact when every node of the tendency graph of @p terms has an
+     *        exact derivative; Approximate otherwise (the graph's Approximate
+     *        linearization: frozen upwind sides and reconstruction weights,
+     *        a Picard linearization of the Lie-Poisson bracket).
+     */
+    [[nodiscard]] LinearizationQuality linearization_quality(const std::vector<bool>& terms) const;
     [[nodiscard]] bool linear(const std::vector<bool>& terms) const;
     /// @brief True when rhs_terms() for @p terms does not depend on time (no forcing, no moving inflow).
     [[nodiscard]] bool autonomous(const std::vector<bool>& terms) const;
@@ -151,7 +158,11 @@ public:
     {
         return linearization(t, x, all_terms());
     }
-    [[nodiscard]] LinearizationQuality linearization_quality() const override { return LinearizationQuality::Exact; }
+    /// @brief Exact, or Approximate when a node of the graph has no exact derivative (frozen upwinding and weights).
+    [[nodiscard]] LinearizationQuality linearization_quality() const override
+    {
+        return linearization_quality(all_terms());
+    }
     [[nodiscard]] bool linear() const override { return linear(all_terms()); }
     [[nodiscard]] bool autonomous() const override { return autonomous(all_terms()); }
     [[nodiscard]] std::string linearization_obstacle() const override { return linearization_obstacle(all_terms()); }
@@ -382,7 +393,10 @@ public:
     {
         return sys_.linearization(t, x, terms_);
     }
-    [[nodiscard]] LinearizationQuality linearization_quality() const override { return LinearizationQuality::Exact; }
+    [[nodiscard]] LinearizationQuality linearization_quality() const override
+    {
+        return sys_.linearization_quality(terms_);
+    }
     [[nodiscard]] bool linear() const override { return sys_.linear(terms_); }
     [[nodiscard]] bool autonomous() const override { return sys_.autonomous(terms_); }
     [[nodiscard]] std::string linearization_obstacle() const override { return sys_.linearization_obstacle(terms_); }

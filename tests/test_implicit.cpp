@@ -469,13 +469,15 @@ TEST_F(Implicit, ImplicitMethodsRefuseSystemsWithoutALinearization)
     PlainODE ode(small_context());
     for (const auto& name : implicit_tableau_names()) EXPECT_THROW(make(name)->check(ode, "m"), ConfigError) << name;
     // A metriplectic model with hand-written components has no linearization: the run fails
-    // when it is built. The Maxwell family is all graphs, so it has one.
-    Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex.yaml");
+    // when it is built. The Maxwell family and shallow water are all graphs, so they have one.
+    Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/compressible-euler/isentropic-vortex.yaml");
     c.set("timestepping", "{method: sdirk3, dt: 0.01, num_steps: 1}");
     EXPECT_THROW((Simulation(PETSC_COMM_WORLD, c)), ConfigError);
-    Config m = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/maxwell/cavity.yaml");
-    m.set("timestepping", "{method: sdirk3, dt: 0.01, num_steps: 1}");
-    EXPECT_NO_THROW((Simulation(PETSC_COMM_WORLD, m)));
+    for (const char* name : {"maxwell/cavity.yaml", "shallow-water/double-vortex.yaml"}) {
+        Config m = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/" + name);
+        m.set("timestepping", "{method: sdirk3, dt: 0.01, num_steps: 1}");
+        EXPECT_NO_THROW((Simulation(PETSC_COMM_WORLD, m))) << name;
+    }
 }
 
 TEST_F(Implicit, SolverOptionsAreChecked)
