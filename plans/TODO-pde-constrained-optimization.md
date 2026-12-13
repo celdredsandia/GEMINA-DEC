@@ -38,8 +38,11 @@ plans are driven from the DecLib project and are not edited here.
 Decisions that stay from earlier work: local MPI only, no Python
 bindings of GEMINA-DEC, plans in `plans/`.
 
-Section P holds the open questions, each with a recommendation. When the
-work is done this file is deleted and `TODO.md` keeps what remains.
+Section P holds the open questions, each with a recommendation. This
+file is kept when the work is done (Chris, 2026-12-13): it stays in
+`plans/` as the record of the design and of the decisions, with a note
+at the top saying what was built and where it differs, and `TODO.md`
+keeps what remains.
 
 Contents
 
@@ -834,7 +837,8 @@ the components plan.
     condition.
 11. **Wrap-up.** Theory and user-guide pages, example configs, the
     verification studies in the report, `README.md`, remaining items in
-    `TODO.md`, this file deleted.
+    `TODO.md`. This file is kept, with a note at its top on what was
+    built and where it differs from the plan.
 
 Steps 1 to 3 can start now: they depend on no open plan. Steps 4 to 6
 follow the adjoint plan; 7 can run any time after 2; 8 and 9 follow the
