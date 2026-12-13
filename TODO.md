@@ -11,13 +11,13 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
-- [ ] Expression graphs, the clean-up (plan section M, step G7; G3 to G6 are done, and every
-      component is a graph or a frozen node): the hand-written gradients, `prepare()` methods,
-      `rhs_terms_reference()` and `poisson_bilinear()`'s hand-written path deleted, the
-      per-component statistics (`dissipative-em`'s dissipation rates, the forcings' work) moved to
-      scalar nodes, and the hand-written loops inside frozen nodes (the Gibbs–Duhem quadrature, the
-      metric brackets' limiters, sensors and low-order substeps) moved to DecLib++ functors so that
-      no model source calls `VecGetArray`
+- [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
+      `no-host-loops` test): the Gibbs–Duhem face quadrature and open-face upwind sides of
+      `lie-poisson`, the limiters, sensors and low-order substeps of `entropy-dissipation` and
+      `viscous-regularization` (frozen and frozen-linear nodes), and `compressible-euler`'s per-cell
+      equation-of-state evaluations. Chris chose (2026-12-13) to keep them until the stencil DSL
+      (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
+      of state needs Kokkos-callable kernels first
 - [ ] Exact derivatives of the frozen nodes (the Gibbs–Duhem face means in the state, the metric
       brackets' coefficients in the state and $dH$): Euler's linearizations are Picard ones, and
       Newton–Krylov uses them as preconditioners only

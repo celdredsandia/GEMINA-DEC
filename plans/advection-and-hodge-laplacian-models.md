@@ -1179,7 +1179,18 @@ start at once; step 3 goes on, written graph-first, and needs neither.
   sweep iterations on `NonlinearSolver`'s safeguarded Anderson iteration.
 - **G7. Clean-up**: the hand-written gradients and `prepare` methods
   deleted, `docs/developer/architecture.md` rewritten around the graphs,
-  a CMake check that no model source calls `VecGetArray`.
+  a CMake check that no model source calls `VecGetArray`. *Done as:* the
+  hand-written energies, gradients, bracket and forcing applies and
+  `rhs_terms_reference()` deleted (functionals evaluate their graphs, and
+  the base classes refuse an `apply()` of a graph-only component); tests
+  keep the numbers through fingerprints recorded while both existed; the
+  components' statistics as scalar nodes (`ScalarNodes`); the `no-host-loops`
+  CTest test. By Chris's choice (2026-12-13) the per-face loops inside the
+  frozen and frozen-linear nodes (Gibbs–Duhem quadrature, open-face upwind
+  sides, the metric brackets' limiters, sensors and low-order substeps) and
+  the per-cell equation-of-state evaluations stay hand-written, allowlisted
+  in `cmake/host-loop-allowlist.txt`, until the stencil DSL (DecLib++ PR 99)
+  can express them; no face-kernel API in DecLib++ now.
 
 Steps 3 and 4 (advection) and 6 to 9 (Hodge) are written graph-first and
 need none of G1 to G7; the adjoint plan starts after G7.
