@@ -789,28 +789,6 @@ void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const st
     evaluate(tendency_graph(terms), components(x), components(xdot));
 }
 
-void MetriplecticSystem::rhs_terms_reference(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const
-{
-    update_inflow(t);
-    xdot.fill(0);
-    if (terms.at(0)) {
-        H_->gradient(x, *scratch_dH_);
-        for (const auto& b : poisson_) {
-            b->prepare(x, *scratch_dH_);
-            b->apply(x, *scratch_dH_, xdot);
-        }
-        if (!metric_.empty()) {
-            S_->gradient(x, *scratch_dS_);
-            for (const auto& b : metric_) b->prepare(x, *scratch_dH_, xdot);
-            for (const auto& b : metric_) b->apply(x, *scratch_dH_, *scratch_dS_, xdot);
-        }
-        for (const auto& b : poisson_) b->open_boundary(x, *scratch_dH_, xdot);
-    }
-    for (std::size_t i = 0; i < forcings_.size(); ++i)
-        if (terms.at(i + 1)) forcings_[i]->apply(t, x, xdot);
-    H_->constrain(xdot, all_);
-}
-
 void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const
 {
     std::vector<const declib::Form*> in = components(Y);
@@ -909,13 +887,26 @@ Real MetriplecticSystem::poisson_bilinear(const State& x, const Gradient& a, con
     Gradient pa = a.copy(), pb = b.copy();
     H_->constrain(pa, all_);
     H_->constrain(pb, all_);
-    State jb = vars_.make_state();
-    H_->gradient(x, *scratch_dH_);
-    for (const auto& br : poisson_) {
-        br->prepare(x, *scratch_dH_);
-        br->apply(x, pb, jb);
+    if (!bilinear_graph_) {
+        // J(x; dH(x)) applied to a gradient argument (the leaves g_), without the open faces' term.
+        const std::size_t m = vars_.size();
+        std::vector<PoissonExprs> parts;
+        for (std::size_t k = 0; k < poisson_.size(); ++k) parts.push_back(poisson_exprs(k, dH_, g_));
+        StateExprs y(m);
+        for (std::size_t i = 0; i < m; ++i) {
+            std::vector<declib::Expr> terms;
+            for (const auto& p : parts) terms.push_back(p.tendency[i]);
+            y[i] = sum_of_terms(terms, vars_.space(vars_[i].name));
+        }
+        y = constrained(y, all_);
+        std::vector<declib::Expr> args = x_;
+        args.insert(args.end(), g_.begin(), g_.end());
+        bilinear_graph_ = declib::ComposedOperator::create(y, args, "Poisson bracket applied to a gradient");
     }
-    H_->constrain(jb, all_);
+    State jb = vars_.make_state();
+    std::vector<const declib::Form*> in = components(x);
+    for (const auto* f : components(pb)) in.push_back(f);
+    evaluate(*bilinear_graph_, in, components(jb));
     return pair(jb, pa);
 }
 
