@@ -82,6 +82,32 @@ using HandWrittenFunction =
 [[nodiscard]] std::vector<declib::Expr> frozen_nodes(std::string name, const std::vector<declib::Expr>& inputs,
                                                      std::vector<declib::Form*> out, HandWrittenFunction f);
 
+/// @brief Compute a block's frozen coefficients from its coefficient inputs.
+using FrozenPrepare = std::function<void(const std::vector<const declib::Form*>& coefficients)>;
+
+/**
+ * @brief The outputs of a map linear in its arguments with frozen coefficients, as nodes of an
+ *        expression graph: y_i = L_i(c) a.
+ *
+ * The inputs of every node are @p coefficients followed by @p arguments. @p prepare computes the
+ * frozen data of L from the coefficient inputs (again when one of them changes: a new vector or
+ * state, decided on all ranks); @p apply then fills every output from the arguments (at once, and
+ * again when an input changes). The nodes are linear in the arguments, with exact derivatives there
+ * (operators that apply L with one argument and zeros elsewhere; they assemble by DecLib++'s
+ * generic probing), and hold the coefficients frozen: no exact derivative, and none in approximate
+ * Jacobians (a Picard linearization). With @p epoch, @p prepare and @p apply also run again when
+ * its count has moved (for functions that read data outside their inputs, held fixed during one
+ * count, as hand_written_nodes()).
+ *
+ * @p out must outlive the nodes.
+ */
+[[nodiscard]] std::vector<declib::Expr> frozen_linear_nodes(std::string name,
+                                                            const std::vector<declib::Expr>& coefficients,
+                                                            const std::vector<declib::Expr>& arguments,
+                                                            std::vector<declib::Form*> out, FrozenPrepare prepare,
+                                                            HandWrittenFunction apply,
+                                                            std::shared_ptr<const GraphEpoch> epoch = nullptr);
+
 /**
  * @brief The sum of the non-empty entries of @p terms, in order
  *        (((t_0 + t_1) + t_2) + ...), or the constant zero of @p space when all are empty.

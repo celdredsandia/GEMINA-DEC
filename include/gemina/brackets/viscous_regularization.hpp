@@ -258,6 +258,8 @@ public:
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
     void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
+    /// @brief True: apply() is linear in dS with the coefficients of prepare() (frozen linear graph nodes).
+    [[nodiscard]] bool frozen_linear() const override { return true; }
     void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
     void statistics(const State& x, StatsRow& row) const override;
     /// @brief With `target: guermond-popov`: true, and the following prepare() belongs to sweep @p sweep of a

@@ -214,11 +214,31 @@ public:
         (void)x, (void)dH, (void)dS, (void)poisson;
         return {};
     }
+    /**
+     * @brief True when apply() is linear in dS and reads x, dH and the Poisson part only through
+     *        prepare(): the system then puts the bracket into its graphs as frozen linear nodes
+     *        (frozen_linear_metric()), with an approximate linearization. False by default.
+     */
+    [[nodiscard]] virtual bool frozen_linear() const { return false; }
     /// @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare().
     virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const = 0;
     /// @brief Extra statistics.
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };
+
+/**
+ * @brief A metric bracket as frozen linear nodes (frozen_linear_nodes()): for a bracket whose apply() is
+ *        linear in dS and reads x, dH and the Poisson part only through prepare()
+ *        (MetricBracket::frozen_linear()). The nodes are exact in dS and hold the coefficients of
+ *        prepare() frozen, so the system has an approximate (Picard) linearization of the bracket.
+ *        prepare() and apply() also run again when @p epoch moves (the step hooks of the
+ *        energy-conserving method change them between evaluations). @p M and @p vars must outlive the
+ *        nodes.
+ */
+[[nodiscard]] std::vector<declib::Expr> frozen_linear_metric(const MetricBracket& M, const VariableSet& vars,
+                                                             const StateExprs& x, const GradientExprs& dH,
+                                                             const GradientExprs& dS, const StateExprs& poisson,
+                                                             std::shared_ptr<const GraphEpoch> epoch);
 
 /// @brief Poisson brackets by `model.poisson_brackets[i].type`.
 using PoissonBracketRegistry = Registry<PoissonBracket, std::shared_ptr<const DecContext>, const Config&>;

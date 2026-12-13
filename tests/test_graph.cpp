@@ -18,6 +18,7 @@
 
 #include <declib/declib.hpp>
 
+#include "hand_written_forcing.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/system/components.hpp"
@@ -199,6 +200,59 @@ TEST_F(Graph, HandWrittenNodesComputeOncePerEvaluation)
     }
 }
 
+TEST_F(Graph, FrozenLinearNodesAreExactInTheirArgumentsAndFrozenInTheirCoefficients)
+{
+    // y0 = c a and y1 = 2 c a with c = u^2 computed by hand: the metric brackets' pattern.
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
+    const auto V = metriplectic(sim).variables().space("B");
+    declib::Form c = V->zeros(), o0 = V->zeros(), o1 = V->zeros();
+    int prepared = 0, applied = 0;
+    auto u = declib::Expr::argument(V, "u"), a = declib::Expr::argument(V, "a");
+    auto nodes = frozen_linear_nodes(
+        "scaled", {u}, {a}, {&o0, &o1},
+        [&](const std::vector<const declib::Form*>& coef) {
+            ++prepared;
+            VecPointwiseMult(c.global_vec(), coef[0]->global_vec(), coef[0]->global_vec());
+        },
+        [&](const std::vector<const declib::Form*>& args, const std::vector<declib::Form*>& out) {
+            ++applied;
+            VecPointwiseMult(out[0]->global_vec(), c.global_vec(), args[0]->global_vec());
+            VecPointwiseMult(out[1]->global_vec(), c.global_vec(), args[0]->global_vec());
+            VecScale(out[1]->global_vec(), 2);
+        });
+    auto G = declib::ComposedOperator::create(nodes[0] + nodes[1], {u, a}, "test");
+    declib::Form x = V->zeros(), v = V->zeros(), y = V->zeros();
+    x.fill(2);
+    v.fill(5);
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(prepared, 1);
+    EXPECT_EQ(applied, 1);
+    EXPECT_DOUBLE_EQ(y.norm_max(), 60);
+    // Unchanged inputs: nothing again; a new argument: applied again with the same coefficients.
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(applied, 1);
+    v.fill(1);
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(prepared, 1);
+    EXPECT_EQ(applied, 2);
+    EXPECT_DOUBLE_EQ(y.norm_max(), 12);
+    // Exact in the argument (3 c), frozen in the coefficient (zero in approximate Jacobians, none exact).
+    EXPECT_FALSE(G->has_exact_jacobian());
+    const std::vector<const declib::Form*> at{&x, &v};
+    declib::Form w = V->zeros(), z = V->zeros();
+    w.fill(1);
+    G->jacobian(at, 1, declib::Linearization::Approximate)->apply(w, z);
+    EXPECT_DOUBLE_EQ(z.norm_max(), 12);
+    G->jacobian(at, 0, declib::Linearization::Approximate)->apply(w, z);
+    EXPECT_DOUBLE_EQ(z.norm_max(), 0);
+    EXPECT_THROW((void)G->jacobian(at, 0), std::exception);
+    // A new coefficient state: prepared again.
+    x.fill(1);
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(prepared, 2);
+    EXPECT_DOUBLE_EQ(y.norm_max(), 3);
+}
+
 // ---------------------------------------------------------------- same numbers
 
 TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
@@ -220,6 +274,9 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
         Simulation& sim = *owned;
         const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim.system());
         if (!sys) continue;
+        // Every component is a graph (or a graph node with frozen coefficients): implicit methods accept it.
+        EXPECT_TRUE(sys->hand_written_components(sys->all_terms()).empty());
+        EXPECT_EQ(sys->linearization_obstacle(), "");
         const auto& vars = sys->variables();
         State x = sim.state().copy();
         perturb(x, 7);
@@ -560,18 +617,16 @@ TEST_F(Graph, ImplicitMidpointConservesTheMaxwellEnergy)
 
 TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
 {
-    // The viscous regularization is hand-written; the compressible Euler energy and the Lie-Poisson bracket
-    // with Gibbs-Duhem face means are graphs (isentropic-vortex runs implicitly, see test_implicit.cpp).
-    const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / "lax-liu-1.yaml";
-    Config c = Config::load_file(path.string());
-    c.set("timestepping", "{method: sdirk2, dt: 0.001, num_steps: 1}");
+    // No component of the examples is hand-written any more (SameNumbersAsTheHandWrittenSequence...); a forcing
+    // without an expression is named when an implicit method is asked for.
+    test::register_hand_written_forcing();
     try {
-        Simulation sim(PETSC_COMM_WORLD, c);
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(test::hand_written_plane_wave()));
         ADD_FAILURE() << "expected a ConfigError";
     } catch (const ConfigError& e) {
         const std::string what = e.what();
-        EXPECT_NE(what.find("'viscous-regularization'"), std::string::npos) << what;
-        EXPECT_EQ(what.find("'lie-poisson'"), std::string::npos) << what;
+        EXPECT_NE(what.find("'test-hand-written'"), std::string::npos) << what;
+        EXPECT_EQ(what.find("'born-infeld'"), std::string::npos) << what;
         EXPECT_EQ(what.find("the Hamiltonian"), std::string::npos) << what;
         EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
     }
@@ -581,7 +636,8 @@ TEST_F(Graph, TendencySpeedIsReported)
 {
     // Times rhs() through the graph against the hand-written sequence; the
     // ratio is printed (the pull request records the measured ratios).
-    for (const char* name : {"maxwell/plane-wave.yaml", "maxwell/cavity.yaml", "shallow-water/double-vortex.yaml", "compressible-euler/isentropic-vortex.yaml", "maxwell/dissipative-plane-wave.yaml"}) {
+    for (const char* name : {"maxwell/plane-wave.yaml", "maxwell/cavity.yaml", "shallow-water/double-vortex.yaml", "compressible-euler/isentropic-vortex.yaml", "maxwell/dissipative-plane-wave.yaml",
+                             "compressible-euler/lax-liu-1.yaml", "compressible-euler/riemann-sod-entropy-dissipation.yaml"}) {
         const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / name;
         if (!std::filesystem::exists(path)) continue;
         Simulation sim(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());

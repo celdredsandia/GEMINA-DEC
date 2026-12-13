@@ -184,7 +184,9 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
                                                                   .mat_type = mat_type_,
                                                                   .field_splits = {},
                                                               });
-    newton_->set_problem(nonlinear_);
+    // The first Jacobian is assembled at the current state: the Euler and
+    // shallow-water linearizations are not defined at the zero state.
+    newton_->set_problem(nonlinear_, x);
     // The Krylov solves stop at an absolute residual of 1e-14 too (the stage
     // residuals are small near convergence); -time_ksp_* options still win.
     check_petsc(KSPSetTolerances(newton_->ksp(), 1e-12, 1e-14, PETSC_CURRENT, 1000), "KSPSetTolerances");
