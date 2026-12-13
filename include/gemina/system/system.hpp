@@ -39,6 +39,14 @@ public:
         return false;
     }
 
+    /**
+     * @brief True when the exact solution is known at some times only (a flow
+     *        map known at multiples of its period): exact_state() then
+     *        returns false at the other times, and the run reports the errors
+     *        as NaN there.
+     */
+    [[nodiscard]] virtual bool exact_at_some_times_only() const { return false; }
+
     /// @brief False for a variable that exact_state() leaves unset (no error is reported for it).
     [[nodiscard]] virtual bool has_exact_variable(std::size_t var) const
     {

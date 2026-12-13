@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <sstream>
 
 #include "gemina/core/logging.hpp"
@@ -49,7 +50,19 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
     exact_ = std::make_unique<State>(system_->variables().make_state());
     // An exact solution has to hold after the start too: in an inhomogeneous medium the Maxwell
     // initial conditions only give the initial state.
-    has_exact_ = system_->exact_state(*ic_, 1.0, *exact_) && system_->exact_state(*ic_, 0.0, *exact_);
+    // A flow map known at multiples of its period only gives the exact solution at those times.
+    has_exact_ = (system_->exact_state(*ic_, 1.0, *exact_) || system_->exact_at_some_times_only()) &&
+                 system_->exact_state(*ic_, 0.0, *exact_);
+    exact_now_ = has_exact_;
+    if (has_exact_ && FormMeasures::available(*ctx_)) {
+        try {
+            for (const auto& v : system_->variables().all())
+                measures_.push_back(std::make_unique<FormMeasures>(ctx_->space(v.type)));
+        } catch (const std::exception&) {
+            // A space whose dual cells are laid out differently has no measures: only error_<var> then.
+            measures_.clear();
+        }
+    }
     if (exact_fields_ && !has_exact_)
         throw ConfigError(output.child("exact_fields").path(), "the initial condition has no exact solution to write");
 
@@ -116,10 +129,35 @@ StatsRow Simulation::collect(long step) const
     if (has_exact_) {
         for (std::size_t i = 0; i < system_->variables().size(); ++i) {
             if (!system_->has_exact_variable(i)) continue;
+            const std::string& name = system_->variables()[i].name;
+            const FormMeasures* m = measures_.empty() ? nullptr : measures_[i].get();
+            const int r = m ? m->rank() : 1;
+            if (!exact_now_) {
+                const Real nan = std::numeric_limits<Real>::quiet_NaN();
+                row.add("error_" + name, nan);
+                if (!m) continue;
+                for (const char* norm : {"l1", "l2", "linf"}) {
+                    row.add(std::string("error_") + norm + "_" + name, nan);
+                    for (int c = 0; c < r && r > 1; ++c)
+                        row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), nan);
+                }
+                continue;
+            }
             declib::Form diff = (*state_)[i].copy();
             diff.axpy(-1, (*exact_)[i]);
             const Real ref = (*exact_)[i].norm2();
-            row.add("error_" + system_->variables()[i].name, ref > 0 ? diff.norm2() / ref : diff.norm2());
+            row.add("error_" + name, ref > 0 ? diff.norm2() / ref : diff.norm2());
+            if (!m) continue;
+            const std::vector<std::pair<const char*, std::vector<Real>>> fibers{
+                {"l1", r > 1 ? m->fiber_l1(diff) : std::vector<Real>{}},
+                {"l2", r > 1 ? m->fiber_l2(diff) : std::vector<Real>{}},
+                {"linf", r > 1 ? m->fiber_linf(diff) : std::vector<Real>{}}};
+            row.add("error_l1_" + name, m->l1(diff));
+            row.add("error_l2_" + name, m->l2(diff));
+            row.add("error_linf_" + name, m->linf(diff));
+            for (const auto& [norm, values] : fibers)
+                for (std::size_t c = 0; c < values.size(); ++c)
+                    row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), values[c]);
         }
     }
     return row;
@@ -142,10 +180,7 @@ void Simulation::run()
     // The exact solution at the current time, next to the state in fields.h5.
     auto write_fields = [&]() {
         fields.write(*state_, t_);
-        if (exact_fields_) {
-            system_->exact_state(*ic_, t_, *exact_);
-            exact_fields.write(*exact_, t_);
-        }
+        if (exact_fields_ && system_->exact_state(*ic_, t_, *exact_)) exact_fields.write(*exact_, t_);
     };
     {
         std::ostringstream msg;
@@ -155,10 +190,13 @@ void Simulation::run()
     }
 
     auto record = [&](long step) {
-        if (has_exact_) system_->exact_state(*ic_, t_, *exact_);
+        exact_now_ = has_exact_ && system_->exact_state(*ic_, t_, *exact_);
         StatsRow row = collect(step);
-        for (const auto& [k, v] : row.entries())
+        for (const auto& [k, v] : row.entries()) {
+            // Errors are NaN where the exact solution is not known.
+            if (!exact_now_ && k.rfind("error_", 0) == 0) continue;
             if (!std::isfinite(v)) throw Error("statistic '" + k + "' is not finite at step " + std::to_string(step));
+        }
         stats.write(row);
         history_.push_back(std::move(row));
     };

@@ -191,17 +191,22 @@ private:
 
 std::vector<std::string> scalar_field_shapes() { return {"constant", "cone", "cosine-bell", "gaussian", "linear", "sine", "step"}; }
 
-std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx)
+std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx,
+                                               const std::vector<std::string>& extra_keys)
 {
     Frame f(ctx);
+    auto expect = [&](std::vector<std::string> keys) {
+        keys.insert(keys.end(), extra_keys.begin(), extra_keys.end());
+        spec.expect_keys(keys);
+    };
     const auto shape = spec.get<std::string>("shape");
     const Real tenth = 0.1 * f.min_length();
     if (shape == "constant") {
-        spec.expect_keys({"shape", "value"});
+        expect({"shape", "value"});
         return std::make_unique<Constant>(spec.get<Real>("value"));
     }
     if (shape == "gaussian") {
-        spec.expect_keys({"shape", "center", "width", "widths", "amplitude", "background"});
+        expect({"shape", "center", "width", "widths", "amplitude", "background"});
         std::vector<Real> inv2(f.dim);
         if (spec.has("widths")) {
             if (spec.has("width")) throw ConfigError(spec.path(), "give either width or widths, not both");
@@ -222,14 +227,14 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
                                           spec.get<Real>("amplitude", 1.0), spec.get<Real>("background", 0.0));
     }
     if (shape == "cone") {
-        spec.expect_keys({"shape", "center", "radius", "amplitude", "background"});
+        expect({"shape", "center", "radius", "amplitude", "background"});
         const Real r = spec.get<Real>("radius", 2 * tenth);
         if (!(r > 0)) throw ConfigError(spec.child("radius").path(), "must be positive");
         return std::make_unique<Cone>(f, read_point(spec, "center", f.centre()), r, spec.get<Real>("amplitude", 1.0),
                                       spec.get<Real>("background", 0.0));
     }
     if (shape == "linear") {
-        spec.expect_keys({"shape", "center", "gradient", "background"});
+        expect({"shape", "center", "gradient", "background"});
         const std::vector<Real> grad = read_point(spec, "gradient", std::vector<Real>(f.dim, 0.0));
         for (int a = 0; a < f.dim; ++a)
             if (grad[a] != 0 && f.periodic[a])
@@ -239,14 +244,14 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
                                         spec.get<Real>("background", 0.0));
     }
     if (shape == "cosine-bell") {
-        spec.expect_keys({"shape", "center", "radius", "amplitude", "background"});
+        expect({"shape", "center", "radius", "amplitude", "background"});
         const Real r = spec.get<Real>("radius", 2 * tenth);
         if (!(r > 0)) throw ConfigError(spec.child("radius").path(), "must be positive");
         return std::make_unique<CosineBell>(f, read_point(spec, "center", f.centre()), r,
                                             spec.get<Real>("amplitude", 1.0), spec.get<Real>("background", 0.0));
     }
     if (shape == "sine") {
-        spec.expect_keys({"shape", "wavenumbers", "amplitude", "background", "phase"});
+        expect({"shape", "wavenumbers", "amplitude", "background", "phase"});
         std::vector<Real> k(f.dim, 1);
         if (spec.has("wavenumbers")) {
             const Config c = spec.child("wavenumbers");
@@ -263,7 +268,7 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
                                       spec.get<Real>("phase", 0.0));
     }
     if (shape == "step") {
-        spec.expect_keys({"shape", "low", "high", "inside", "outside"});
+        expect({"shape", "low", "high", "inside", "outside"});
         const std::vector<Real> c = f.centre();
         std::vector<Real> lo(f.dim), hi(f.dim);
         for (int a = 0; a < f.dim; ++a) {
