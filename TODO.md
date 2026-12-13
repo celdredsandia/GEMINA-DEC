@@ -11,14 +11,16 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
-- [ ] Expression graphs for the remaining components (plan section M, steps G6 and G7; G5,
-      shallow water, is done): the Euler energy and entropy with every equation of state,
-      `lie-poisson` with Gibbs–Duhem face means and open boundaries,
-      `entropy-dissipation`, `viscous-regularization` and the energy-conserving iteration (G6);
-      then the hand-written gradients, `prepare()` methods, `rhs_terms_reference()` and
-      `poisson_bilinear()`'s hand-written path deleted, and the per-component statistics
-      (`dissipative-em`'s dissipation rates, the forcings' work) moved to scalar nodes (G7). Each
-      component converted makes implicit methods available to its models
+- [ ] Expression graphs, the clean-up (plan section M, step G7; G3 to G6 are done, and every
+      component is a graph or a frozen node): the hand-written gradients, `prepare()` methods,
+      `rhs_terms_reference()` and `poisson_bilinear()`'s hand-written path deleted, the
+      per-component statistics (`dissipative-em`'s dissipation rates, the forcings' work) moved to
+      scalar nodes, and the hand-written loops inside frozen nodes (the Gibbs–Duhem quadrature, the
+      metric brackets' limiters, sensors and low-order substeps) moved to DecLib++ functors so that
+      no model source calls `VecGetArray`
+- [ ] Exact derivatives of the frozen nodes (the Gibbs–Duhem face means in the state, the metric
+      brackets' coefficients in the state and $dH$): Euler's linearizations are Picard ones, and
+      Newton–Krylov uses them as preconditioners only
 - [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
       double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
       1e15, SI units integrated over cells) leave PETSc's finite-difference products with few

@@ -1170,7 +1170,13 @@ start at once; step 3 goes on, written graph-first, and needs neither.
   pointwise functors, the LP bracket with the Gibbs–Duhem terms and open
   boundaries, `entropy-dissipation`, `viscous-regularization` with
   `FaceMean` and the low-order substeps, and the energy-conserving
-  iteration on `NonlinearSolver`. After G2; the largest.
+  iteration on `NonlinearSolver`. After G2; the largest. *Done as:* the
+  energy as value-wise functors for every EOS; the per-face and per-cell
+  algorithms without a closed form (the Gibbs–Duhem quadrature, open-face
+  upwind sides, the metric brackets' limiters, sensors and low-order
+  substeps) as frozen and frozen-linear nodes whose loops stay
+  hand-written until G7 moves them to DecLib++ functors; the Picard and
+  sweep iterations on `NonlinearSolver`'s safeguarded Anderson iteration.
 - **G7. Clean-up**: the hand-written gradients and `prepare` methods
   deleted, `docs/developer/architecture.md` rewritten around the graphs,
   a CMake check that no model source calls `VecGetArray`.
