@@ -13,6 +13,26 @@ find_package(DecLib 0.1 REQUIRED)
 find_package(yaml-cpp 0.7 REQUIRED)
 find_package(MPI REQUIRED COMPONENTS CXX)
 
+# Statistics are written with the HDF5 C API and fields with DecLib++'s CheckpointFile, so DecLib++ must
+# be built with HDF5 (it then links the HDF5 that PETSc was built with).
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_LIBRARIES DecLib::declib)
+check_cxx_source_compiles([=[
+  #include <hdf5.h>
+  int main() { return H5Fis_accessible("x.h5", H5P_DEFAULT) > 1; }
+]=] GEMINA_DECLIB_HAS_HDF5)
+# Eigen runs need DecLib++ built with SLEPc (it then links libslepc); without it they are a ConfigError and the
+# eigen tests skip.
+check_cxx_source_compiles([=[
+  #include <slepceps.h>
+  int main() { EPS eps = nullptr; return EPSCreate(PETSC_COMM_SELF, &eps) != 0; }
+]=] GEMINA_DECLIB_HAS_SLEPC)
+unset(CMAKE_REQUIRED_LIBRARIES)
+if(NOT GEMINA_DECLIB_HAS_HDF5)
+  message(FATAL_ERROR "GEMINA-DEC needs DecLib++ built with HDF5: configure DecLib++ with -DDECLIB_ENABLE_HDF5=ON "
+                      "on a PETSc with HDF5 (--download-hdf5)")
+endif()
+
 # Provenance: the git hash of this checkout, written into run-metadata.yaml.
 execute_process(
   COMMAND git rev-parse --short=12 HEAD
@@ -23,7 +43,7 @@ execute_process(
 if(NOT GEMINA_GIT_HASH)
   set(GEMINA_GIT_HASH "unknown")
 endif()
-# DecLib++ installs no commit hash, so the build is told it (CI passes the pinned commit).
+# DecLib++ installs no commit hash, so the build is told it (CI passes the commit of DecLib++ main it built).
 set(GEMINA_DECLIB_GIT_HASH "unknown" CACHE STRING "DecLib++ commit recorded in run-metadata.yaml")
 configure_file(include/gemina/core/version.hpp.in ${PROJECT_BINARY_DIR}/include/gemina/core/version.hpp @ONLY)
 
@@ -33,22 +53,36 @@ add_library(gemina
   src/core/petsc_options.cpp
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
+  src/discrete/form_measures.cpp
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp
+  src/ic/form_fields.cpp
+  src/ic/hodge_manufactured.cpp
+  src/ic/manufactured_form.cpp
   src/time/tableaux.cpp
   src/time/butcher_rk.cpp
+  src/time/dirk.cpp
   src/time/integrator.cpp
   src/time/collocation.cpp
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp
+  src/models/velocity_fields.cpp
+  src/models/hodge_laplacian.cpp
+  src/models/hodge_problem.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp
   src/system/components.cpp
+  src/system/run.cpp
   src/system/simulation.cpp
+  src/system/steady_run.cpp
+  src/system/eigen_run.cpp
+  src/system/functional.cpp
+  src/system/graph.cpp
+  src/system/bracket.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
   src/brackets/dissipative_em.cpp

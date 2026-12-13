@@ -82,6 +82,33 @@ void CurrentForcing::bind(const VariableSet& vars, const Hamiltonian& H)
     spattern_ = std::make_unique<declib::Form>(pattern_->copy());
     PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(spattern_->global_vec(), spattern_->global_vec(), sign));
     PetscCallAbort(PETSC_COMM_WORLD, VecDestroy(&sign));
+    gJ_ = std::make_unique<declib::Form>(space->zeros());
+    gsJ_ = std::make_unique<declib::Form>(vars.space("W_J")->zeros());
+    // E (straight 1-form on the primal edges) and D (twisted 2-form on their dual faces) share a
+    // layout only on the Yee grid; without it the forcing stays a hand-written node.
+    try {
+        E_as_D_ = declib::layout_identity(vars.dual_space("D"), vars.space("W_J"));
+    } catch (const declib::TypeError&) {
+        E_as_D_ = nullptr;
+    }
+}
+
+void CurrentForcing::set_time(Real t) const
+{
+    const Real g = time_factor(t);
+    PetscCallAbort(PETSC_COMM_WORLD, VecAXPBY(gJ_->global_vec(), g, 0.0, pattern_->global_vec()));
+    PetscCallAbort(PETSC_COMM_WORLD, VecAXPBY(gsJ_->global_vec(), g, 0.0, spattern_->global_vec()));
+}
+
+std::vector<declib::Expr> CurrentForcing::expression(const StateExprs& x, const GradientExprs& dH) const
+{
+    if (!E_as_D_ || !dH.at(iD_)) return {};
+    StateExprs out(x.size());
+    const declib::Expr gJ = declib::Expr::parameter(*gJ_, "g J");
+    out[iD_] = -gJ;
+    out[iQ_] = gJ;
+    out[iW_] = declib::valuewise::multiply(declib::Expr::parameter(*gsJ_, "g sigma J"), (*E_as_D_)(dH[iD_]));
+    return out;
 }
 
 void CurrentForcing::initialized(const State& x)

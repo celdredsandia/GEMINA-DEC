@@ -1,0 +1,21 @@
+# Steady Poisson problem -Δu = f on the unit square with a manufactured solution: u is given on the x faces
+# (essential) and its normal derivative on the y faces (natural). The run solves once and writes one statistics
+# row with the error against the manufactured solution.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  grid_mapping: straight-on-primal
+  boundaries: {x-low: essential, x-high: essential, y-low: natural, y-high: natural}
+
+model:
+  type: hodge-laplacian
+  source: manufactured
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {modes: [1, 2], phases: [0.3, 0]}
+
+steady: {}
+
+output: {directory: runs/poisson-2d}

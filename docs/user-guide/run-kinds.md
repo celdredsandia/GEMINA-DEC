@@ -1,0 +1,87 @@
+# Run kinds
+
+A configuration has exactly one run block, and it decides what `gemina-run`
+does with the model:
+
+| Block | Run | Needs from the model |
+|---|---|---|
+| `timestepping` | the time run of [Time integration](time-integration.md): many steps of an integrator | a `System` (implicit methods: a linearization) |
+| `steady` | the steady state $f(t_0, x) = 0$, one solve | its own steady problem, or a linearization |
+| `eigen` | the eigenpairs of the linearization, one solve | a symmetric form, or a linearization; DecLib++ built with SLEPc |
+
+The other sections (`mesh`, `model`, `initial-conditions`, `output`,
+`petsc`) mean the same in every run kind. A steady or eigen run writes one
+statistics row, so `output.stats_every` and `output.fields_every` do not
+matter there.
+
+## Steady runs
+
+```yaml
+steady: {rtol: 1e-10, atol: 1e-12, max_iterations: 50, time: 0}
+```
+
+All keys are optional (the values above are the defaults). The run starts
+from the initial condition and solves for the state at which the tendency
+vanishes at time `time`:
+
+- a model with its own steady problem solves it with one DecLib++
+  `LinearSolver` (the `hodge-laplacian` model: the symmetric system
+  $W L u = W f$, with the boundary data in the operator's constant part);
+- any other model needs a linearization: the run solves the DecLib++
+  `NonlinearProblem` $f(t_0, x) = 0$ by Newton's method with the
+  linearization as Jacobian, and with the model's null space (for example
+  the constants of a Neumann Laplacian).
+
+Its PETSc options prefix is `steady_` (`-steady_ksp_type cg`,
+`-steady_pc_type gamg`, `-steady_snes_monitor`). A run that does not
+converge fails with the solver's reason.
+
+The statistics row has `time`, the model's statistics, the errors against
+the exact solution when there is one (as in a time run), and
+`nonlinear_iterations`, `linear_iterations`, `residual` ($\|f(t_0, x)\|_2$
+at the solution) and `converged` (1 or 0). `fields.h5` holds the solution.
+
+## Eigen runs
+
+```yaml
+eigen: {count: 6, target: -1, tol: 1e-11, max_iterations: 1000,
+        complete_eigenspaces: true, check_multiplicity: true, time: 0}
+```
+
+All keys are optional (the values above are the defaults). The run finds
+the `count` eigenvalues nearest `target` of the linearization at the initial
+state, through DecLib++'s `EigenSolver` (SLEPc, shift-and-invert about
+`target`):
+
+- a model with a symmetric form $-f_x = W^{-1} K$ ($K$ symmetric, $W$
+  symmetric positive definite; the `hodge-laplacian` model) gives the
+  generalized Hermitian problem $K v = \lambda W v$, with real eigenvalues
+  and $W$-orthonormal modes;
+- any other model needs a linearization and gives the non-Hermitian problem
+  $-f_x v = \lambda v$, whose eigenvalues can come in complex pairs.
+
+The default `target` lies below the spectrum of a positive operator, so the
+run finds the lowest eigenvalues. With `complete_eigenspaces` the run also
+returns every further copy of the last wanted eigenvalue, and with
+`check_multiplicity` it checks that no copy is missing. Essential boundary
+conditions are homogeneous in the eigenproblem: the solver works on the
+values they leave free. Its PETSc options prefix is `eigen_` (the
+shift-and-invert solve: `eigen_st_`). Without SLEPc an `eigen` block is a
+configuration error.
+
+The statistics row has `time`, the model's statistics, `eigenpairs` (the
+number found), `converged`, `iterations`, `size` (of the eigenproblem),
+`max_eigenvalue_error` (when the model knows the exact eigenvalues) and
+`max_residual`. The group `/spectrum` of `statistics.h5` holds one entry
+per eigenpair in the datasets `index`, `eigenvalue`, `imaginary`, `residual`
+($\|K v - \lambda W v\| / (\max_j |\lambda_j|\, \|W v\|)$ on the free values:
+relative to the spectrum's scale, so a zero eigenvalue has a residual too)
+and, when the model knows them, `exact` and `error`
+($|\lambda - \lambda_{exact}| / \max(1, |\lambda_{exact}|)$). `fields.h5`
+holds the modes as `<var>_mode_<i>` (and `<var>_mode_<i>_imaginary` for a
+complex pair).
+
+```python
+from gemina_workflows.statistics import read_statistics
+spectrum = read_statistics("runs/eigen-2d", group="spectrum")
+```

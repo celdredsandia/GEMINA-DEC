@@ -1,0 +1,25 @@
+# A density carried once around by solid-body rotation on an open box. The Gaussian straddles the top
+# edge: what leaves through the outflow faces comes back in through the inflow faces, as inflow data
+# from the exact solution.
+mesh:
+  dim: 2
+  cells: [48, 48]
+  periodic: false
+  boundaries: {default: {type: inflow, moving: true}}
+
+model:
+  type: prescribed-advection
+  velocity: {type: solid-body, representation: vector}
+  transport: {reconstruction: weno5}
+  variables:
+    tracers:
+      - {name: q, degree: 2}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: gaussian, center: [0.5, 0.9], width: 0.08}
+
+timestepping: {method: ssprk3, cfl: 0.5, final_time: 1.0}
+
+output: {directory: runs/inflow-rotation-2d, stats_every: 10, fields_every: 50}

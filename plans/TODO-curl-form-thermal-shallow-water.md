@@ -32,8 +32,30 @@ its output are in the project files folder, `curl-form-tswe/`
 (`tswe_check.cpp`, `results.txt`), not in the repository. Every "measured"
 statement below comes from it. Nothing was implemented in GEMINA-DEC.
 
-Section N holds the open questions, each with a recommendation. When the
-work is done this file is marked finished and `TODO.md` keeps what remains.
+Section N holds the open questions, each with a recommendation.
+
+**This file is kept.** When the work is done it stays in `plans/` as the
+record of the scheme and of why it was chosen (Chris, 2026-12-13): it is
+marked finished at the top, its row in `plans/README.md` says so, and it
+is not deleted or folded into another file. `TODO.md` keeps what remains
+open.
+
+**Changed since it was written (2026-12-13).** Two things on `main` moved
+after this plan was written, and the text below still describes the state
+of 2026-12-12 where it mentions them:
+
+- CI now builds DecLib++ `main` (`DECLIB_REF: main`), so the TRiSK
+  operators are available and there is no pin to bump. Read "bump the pin"
+  in sections A, B.1, J (row 1), K.5 and M (step 1) as done.
+- The model consolidation plan (`advection-and-hodge-laplacian-models.md`,
+  pull request 42) merged, and its section M moves all of GEMINA-DEC to
+  DecLib++ expression graphs with no imperative tendency code. The
+  semi-discrete equations here do not change, but section I describes
+  the bracket as hand-written tendency code; under that decision the
+  tendency of sections E to G is built as a graph of TRiSK nodes instead,
+  and the DecLib++ asks of section J gain "usable as graph nodes" where
+  an operator is not one yet. Section I is to be revised to that before
+  step 1 starts.
 
 Contents
 

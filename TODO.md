@@ -11,6 +11,33 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
+- [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
+      `no-host-loops` test): the Gibbs–Duhem face quadrature and open-face upwind sides of
+      `lie-poisson`, the limiters, sensors and low-order substeps of `entropy-dissipation` and
+      `viscous-regularization` (frozen and frozen-linear nodes), and `compressible-euler`'s per-cell
+      equation-of-state evaluations. Chris chose (2026-12-13) to keep them until the stencil DSL
+      (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
+      of state needs Kokkos-callable kernels first
+- [ ] Exact derivatives of the frozen nodes (the Gibbs–Duhem face means in the state, the metric
+      brackets' coefficients in the state and $dH$): Euler's linearizations are Picard ones, and
+      Newton–Krylov uses them as preconditioners only
+- [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
+      double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
+      1e15, SI units integrated over cells) leave PETSc's finite-difference products with few
+      digits. A scaled matrix-free product in DecLib++ (differencing in variables scaled per
+      component), nondimensional shallow water, or exact derivatives of the frozen transport in its
+      coefficients would each fix it
+- [ ] The `dissipative-em` graph recomputes the wedges of its weights as separate nodes:
+      its `rhs` is about 1.4 times the hand-written one at $8^3$ (measured under load); fusing the
+      weight chain into one kernel (the stencil DSL) would remove it
+- [ ] The `maxwell` energy's graph gradient applies both Hodge stars twice (the reverse sweep of
+      $\tfrac12\langle D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$): periodic
+      Maxwell's `rhs` is about 1.25 times the hand-written one at $16^3$; a symmetric-operator rule in
+      DecLib++'s pairing node would remove it
+- [ ] Time steps as DecLib++ expression graphs (a stage or a whole step as one `ComposedOperator`
+      over the model's tendency graph): the integrators stay whole-state vector programs for now
+      (plan section M.8); graphs may open optimizations (fused stages) once the stencil DSL
+      (DecLib++ PR 99) has landed
 - [ ] `gemina-run --print-schema` generated from the registries
 - [ ] Characteristic (non-reflecting) open boundaries. Moving inflow segments re-discretize their
       exterior state on the whole grid at every stage time (only the boundary layer is needed; on a
@@ -18,6 +45,13 @@
       energy-conserving integrators read the exterior state of the last right-hand side (the step
       start), not of each collocation point
 - [ ] Tracers of intermediate degree
+- [ ] Fully implicit Gauss–Legendre Runge–Kutta methods for a `LinearizableSystem` (the collocation
+      code of `energy-conserving` is the place to start: its Newton solver already solves the
+      stacked stages as one DecLib++ `NonlinearProblem`)
+- [ ] `energy-conserving` with `solver: newton`: precondition the stacked stage system (it runs
+      unpreconditioned GMRES), for example with the stage-diagonal blocks of a linearization
+- [ ] `DiagonallyImplicitRK` with WENO transport: lag the assembled Picard preconditioner across
+      stages and steps (it is reassembled at every Newton iteration)
 
 ## Models
 
@@ -188,8 +222,9 @@
 - [ ] Curl-form (CF) bracket, thermal shallow water in 2D: planned in
       `plans/TODO-curl-form-thermal-shallow-water.md` (state `(v, h, S)` on DecLib++'s TRiSK
       operators, options for the Lie derivative and interior product with their adjoints, both grid
-      mappings, walls). Not started; its open questions (section N) are unanswered. Step 1 bumps
-      `DECLIB_REF`, which predates the TRiSK operators
+      mappings, walls). Not started; its open questions (section N) are unanswered. The plan file
+      is kept when the work is finished (marked finished, not deleted). Its section I predates the
+      move to DecLib++ expression graphs and is to be revised to graph nodes before step 1
 - [ ] Curl form, asks of DecLib++ (section J of that plan): the ratio of a second density to the
       edge depth in `MassFluxRatio` (upwind or WENO edge buoyancy on the TRiSK path); advected
       pairs `(sigma, B)` in `TriskWallClosure` (the thermal wall term on `twisted-on-primal`);
@@ -197,6 +232,50 @@
       `straight-on-primal` walls); open boundaries for the TRiSK operators (DecLib++ PR 123 is a study)
 - [ ] Curl-form compressible Euler and MHD, and curl forms in 1D and 3D (the TRiSK operators are 2D
       only)
+- [ ] The advection and Hodge Laplacian models of AdvectionModelDEC and HodgeLaplacianDEC, moved here
+      with implicit integrators, `steady` and `eigen` runs, HDF5 statistics and a DecLib++
+      `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; done: CI on
+      DecLib++ `main`, HDF5 statistics, `LinearizableSystem` with the diagonally implicit methods
+      and the SSP families; periodic advection of every degree and bundle with the velocity
+      registry, exact solutions by pullback and the L1/L2/max errors; inflow data on open
+      boundaries, the skew form with SAT and strong inflow, density-weighted and advected
+      densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples;
+      DecLib++'s `EigenSolver`; the `steady` and `eigen` run kinds with `hodge-laplacian` on 0-forms,
+      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`;
+      `hodge-laplacian` on k-forms of every degree and orientation with the Hodge-dual route,
+      harmonic forms, the composed primal operator and the mixed formulation, and
+      HodgeLaplacianDEC's tests without coefficients).
+      Next for advection: its 15 convergence studies as verification-report specs with `min_order`,
+      with the workflow gaps they need (expected orders per parameter value, a parameter tied to
+      another such as the mapping that hosts a form on the primal complex, figures of k-forms and
+      bundles through `declib.post`)
+  - [ ] `hodge-laplacian` (step 8 of the plan): coefficients (materials), mapped meshes (the
+        manufactured forms and exact spectra assume a rectilinear box), and the model's statistics
+        as scalar graph nodes
+  - [ ] `hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a
+        matrix-free primal solve option (HodgeLaplacianDEC's `matrix_free`)
+  - [ ] Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
+        `max_eigenvalue_error` is given only when the target lies below the spectrum), and
+        `declib.post` figures of the modes and spectra
+  - [ ] `prescribed-advection`: the inflow data enter as a copy of the state with exterior values;
+        as DecLib++ `with_exterior_values` nodes (DecLib++ PR 136) the data become a parameter of
+        the graph, and strong inflow an `impose_inflow` node instead of `constrain()`
+  - [ ] `prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior
+        state), and `undershoot`/`overshoot` measure against the initial range even where inflow
+        data bring other values
+- [ ] All of GEMINA-DEC on DecLib++ expressions and solvers, with no imperative tendency code
+      (section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7). Done:
+      `prescribed-advection` (one `ComposedOperator`). The statistics' per-fiber reductions
+      (`FormMeasures`) still read the vectors on the host
+- [ ] After that plan, on its `hodge-laplacian` and `prescribed-advection` models:
+  - [ ] the Hodge wave equation in first-order form (`sigma_t = delta mu`,
+        `mu_t = -(d sigma + delta rho)`, `rho_t = d mu` for `mu = u_t`, `sigma = delta u`, `rho = d u`),
+        a Poisson-bracket model with `H = 1/2 (|sigma|^2 + |mu|^2 + |rho|^2)`, so the staggered and
+        energy-conserving integrators apply
+  - [ ] advection-diffusion (`alpha_t + L_X alpha = -nu L_w alpha`), with implicit-explicit time
+        stepping
+  - [ ] wave-diffusion (the wave equation with a Hodge Laplacian diffusion term; the exact equation
+        is to be fixed)
 
 ## Workflows
 

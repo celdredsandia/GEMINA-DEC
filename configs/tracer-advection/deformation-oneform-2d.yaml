@@ -1,0 +1,22 @@
+# A straight 1-form through LeVeque's reversing deformation; exact again at t = T.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity: {type: deformation, period: 1.0, representation: flux}
+  transport: {reconstruction: weno3}
+  variables:
+    tracers:
+      - {name: a, degree: 1, orientation: straight}
+
+initial-conditions:
+  name: form-fields
+  params:
+    a: {shape: gaussian, center: [0.5, 0.3], width: 0.1, components: [1.0, 0.5]}
+
+timestepping: {method: ssprk3, cfl: 0.8, final_time: 1.0}
+
+output: {directory: runs/deformation-oneform-2d, stats_every: 10}

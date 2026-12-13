@@ -586,7 +586,7 @@ initial-conditions:
 timestepping: {method: ssprk3, cfl: 0.3, final_time: 0.15}
 ```
 
-The drift is `momentum_x` at the last row of `statistics.csv` minus the
+The drift is `momentum_x` at the last row of `statistics.h5` minus the
 first. A 3200-cell run takes about two minutes on one core.
 
 **Riemann problems.** The 1D problems of

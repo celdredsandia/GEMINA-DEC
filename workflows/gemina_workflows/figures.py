@@ -43,13 +43,13 @@ ratio of two of them (``S/h``).
 
 from __future__ import annotations
 
-import csv
 import dataclasses
 import math
 from pathlib import Path
 from typing import Any, Callable
 
 from .common import deep_get, load_yaml
+from .statistics import read_statistics
 
 TYPES = ("profiles", "maps", "lines", "slices", "history", "radial")
 
@@ -623,19 +623,10 @@ def _lines(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
 
 
 def _series(run_dir: Path, column: str) -> tuple[list[float], list[float]]:
-    p = Path(run_dir) / "statistics.csv"
-    ts, vs = [], []
-    if not p.is_file():
-        return ts, vs
-    with open(p, newline="") as f:
-        for row in csv.DictReader(f):
-            try:
-                t, v = float(row["time"]), float(row[column])
-            except (KeyError, TypeError, ValueError):
-                continue
-            ts.append(t)
-            vs.append(v)
-    return ts, vs
+    cols = read_statistics(run_dir)
+    if "time" not in cols or column not in cols:
+        return [], []
+    return [float(t) for t in cols["time"]], [float(v) for v in cols[column]]
 
 
 def _history(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:

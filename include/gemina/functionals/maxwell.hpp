@@ -59,13 +59,10 @@ public:
     [[nodiscard]] std::vector<std::string> required_variables() const override;
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
-    [[nodiscard]] Real value(const State& x) const override;
-    void gradient(const State& x, Gradient& g) const override;
     [[nodiscard]] int polynomial_degree() const override { return thermal_ ? -1 : 2; }
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     [[nodiscard]] bool separable(const std::vector<std::size_t>& group) const override;
-    void partial_gradient(const State& x, const std::vector<std::size_t>& vars, Gradient& g) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
     [[nodiscard]] bool exact_variable(std::size_t var) const override { return !(thermal_ && var == is_); }
 
@@ -76,6 +73,18 @@ public:
     [[nodiscard]] bool has_walls() const noexcept { return projection_ != nullptr; }
     /// @brief Zero D (and its gradient E) on the wall edges.
     void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const override;
+    [[nodiscard]] bool has_constraint() const override { return wall_mask_ != nullptr; }
+    /// @brief constrain() as a graph: the wall mask on D, a diagonal operator.
+    [[nodiscard]] std::vector<declib::Expr> constraint_expression(const StateExprs& v,
+                                                                  const std::vector<std::size_t>& vars) const override;
+    /**
+     * @brief The energy as a scalar expression:
+     *        1/2 <D, P star_(1/eps) D> + 1/2 <B, star_(1/mu) B> (P the wall
+     *        projection, the identity in a periodic box), plus the internal
+     *        energy c T0 sum_i |V_i| exp(s_i / (c V_i)) as value-wise nodes
+     *        on s when there is one.
+     */
+    [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
 private:
     struct Coefficient {
@@ -85,10 +94,8 @@ private:
     };
     Coefficient read_coefficient(const Config& block, const std::string& key) const;
     std::shared_ptr<const declib::Material> material(const Coefficient& c) const;
-    void electric(const State& x, declib::Form& E) const;
-    void magnetic(const State& x, declib::Form& H) const;
-    /// Internal energy and the temperature gradient (into @p g if non-null); also min/max T.
-    Real internal(const State& x, declib::Form* g, Real* min_T = nullptr, Real* max_T = nullptr) const;
+    /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
+    [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -97,12 +104,12 @@ private:
     bool thermal_ = false;
     Real heat_capacity_ = 1, T0_ = 1;
     std::unique_ptr<declib::Form> volume_; // signed dual-cell volumes in the layout of s
-    Vec s_sign_ = nullptr;                 // pairing signs of s
     declib::OpPtr starE_, starH_, projection_;
-    std::shared_ptr<const declib::TopologicalPairing> pairD_, pairB_;
-    std::unique_ptr<declib::Form> E_, H_;
     std::unique_ptr<declib::Form> wall_mask_; // 0 on wall edges, 1 elsewhere (layout shared by D and E)
+    declib::OpPtr wall_mask_D_;               // the mask as a diagonal operator on the space of D
+    std::unique_ptr<declib::Form> abs_volume_, inv_cV_; // |V_i| and 1 / (c V_i) in the layout of s
     Real speed_ = 1;
+    ScalarNodes stats_;
 };
 
 } // namespace gemina

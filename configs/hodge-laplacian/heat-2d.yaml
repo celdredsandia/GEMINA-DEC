@@ -1,0 +1,19 @@
+# Heat flow du/dt = Δu (source none): the initial profile decays towards the harmonic function with its boundary
+# values, which the essential faces hold fixed. The Hodge Laplacian is a plain system, so every time integrator
+# applies; implicit-midpoint takes steps far above the explicit stability limit.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  boundaries: {default: essential}
+
+model:
+  type: hodge-laplacian
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {modes: [1, 1]}
+
+timestepping: {method: implicit-midpoint, dt: 0.005, final_time: 0.1}
+
+output: {directory: runs/heat-2d, stats_every: 2}

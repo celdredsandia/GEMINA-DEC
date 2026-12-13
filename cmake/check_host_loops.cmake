@@ -1,0 +1,42 @@
+# Fails if a model source reads or writes vector entries by hand (VecGetArray and its variants)
+# outside the allowlist cmake/host-loop-allowlist.txt, or names it on more lines than allowed there.
+# Run as: cmake -DSOURCE_DIR=<GEMINA-DEC source tree> -P cmake/check_host_loops.cmake
+if(NOT SOURCE_DIR)
+  message(FATAL_ERROR "check_host_loops: pass -DSOURCE_DIR=<source tree>")
+endif()
+
+file(STRINGS "${SOURCE_DIR}/cmake/host-loop-allowlist.txt" _entries REGEX "^[^#].*")
+set(_allowed_files "")
+foreach(_entry IN LISTS _entries)
+  string(REGEX MATCH "^([^ ]+) +([0-9]+)" _m "${_entry}")
+  if(NOT _m)
+    continue()
+  endif()
+  list(APPEND _allowed_files "${CMAKE_MATCH_1}")
+  set(_max_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
+endforeach()
+
+file(GLOB_RECURSE _sources RELATIVE "${SOURCE_DIR}"
+     "${SOURCE_DIR}/src/*.cpp" "${SOURCE_DIR}/src/*.hpp" "${SOURCE_DIR}/include/*.hpp")
+set(_failures "")
+foreach(_src IN LISTS _sources)
+  if(_src MATCHES "^src/discrete/")
+    continue() # the DecLib++ backend layer
+  endif()
+  file(STRINGS "${SOURCE_DIR}/${_src}" _hits REGEX "VecGetArray")
+  list(LENGTH _hits _n)
+  if(_n EQUAL 0)
+    continue()
+  endif()
+  list(FIND _allowed_files "${_src}" _i)
+  if(_i EQUAL -1)
+    string(APPEND _failures "\n  ${_src}: ${_n} line(s) name VecGetArray; use DecLib++ operators or value-wise functors")
+  elseif(_n GREATER _max_${_src})
+    string(APPEND _failures "\n  ${_src}: ${_n} line(s) name VecGetArray, the allowlist allows ${_max_${_src}}")
+  endif()
+endforeach()
+
+if(_failures)
+  message(FATAL_ERROR "Hand-written vector loops in model sources (see cmake/host-loop-allowlist.txt):${_failures}")
+endif()
+message(STATUS "check_host_loops: no hand-written vector loops outside the allowlist")

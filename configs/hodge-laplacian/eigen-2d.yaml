@@ -1,0 +1,19 @@
+# The lowest eigenvalues of the Laplacian on the unit square with Dirichlet x faces and Neumann y faces. The
+# exact spectrum is π²((m+1)² + n²); the run writes the eigenvalues, their errors and residuals to the
+# /spectrum group of statistics.h5 and the modes to fields.h5.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  grid_mapping: straight-on-primal
+  boundaries: {x-low: essential, x-high: essential, y-low: natural, y-high: natural}
+
+model:
+  type: hodge-laplacian
+
+initial-conditions:
+  name: hodge-manufactured
+
+eigen: {count: 6}
+
+output: {directory: runs/eigen-2d}

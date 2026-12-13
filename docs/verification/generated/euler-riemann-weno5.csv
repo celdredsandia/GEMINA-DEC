@@ -1,56 +1,56 @@
 group,mesh.cells.0,status,riemann:rho,riemann:u,riemann:p
-lax,20.0,completed,0.1474933153330704,0.2249373285259641,0.212777416340504
-lax,50.0,completed,0.10902284449860646,0.1434605271842365,0.13485902001437258
-lax,100.0,completed,0.0827648469540953,0.09508178435504379,0.08750724265102208
-lax,200.0,completed,0.058382339106657424,0.062158465751044244,0.0585501645360726
-lax,400.0,completed,0.04105290396165333,0.04625649660822607,0.04820847670328191
-leblanc,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-leblanc,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-leblanc,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-leblanc,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-leblanc,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-modified-sod,20.0,completed,0.039876280318284725,0.12917172768448817,0.05834601999408044
-modified-sod,50.0,completed,0.035314165147369285,0.06928242660564994,0.04011738515532425
-modified-sod,100.0,completed,0.029547227469688467,0.04967808133045372,0.029991887064322598
-modified-sod,200.0,completed,0.02206407977835221,0.035457403234029454,0.022441838554903854
-modified-sod,400.0,completed,0.01710413351076011,0.031801614138551905,0.018092707974948746
-slow-shock,20.0,completed,1.7192171489675465,3.118683403482474,5.765048928593016
-slow-shock,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-slow-shock,100.0,completed,0.9644161487757832,0.8410148291244438,2.855979902972035
-slow-shock,200.0,completed,0.3035812902127089,0.11247034646617725,0.7675325925177883
-slow-shock,400.0,completed,0.27780212791060527,0.20788026474092816,0.8911554645850958
-sod,20.0,completed,0.050755324695838905,0.13164757031226296,0.06702043088810254
-sod,50.0,completed,0.03571623442107241,0.06897161760193604,0.03850174598263647
-sod,100.0,completed,0.026372979313324347,0.04572888336601995,0.02578205734024143
-sod,200.0,completed,0.017972199054372414,0.028287433810000075,0.016540519729396658
-sod,400.0,completed,0.011777819902968441,0.018242532185262204,0.010811719163057511
-stationary-contact,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-stationary-contact,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-stationary-contact,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-stationary-contact,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-stationary-contact,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-1,20.0,completed,0.05261844863669717,0.10620098074751681,0.06688425913308653
-toro-1,50.0,completed,0.04084700970074363,0.0750450523265639,0.04262063004099757
-toro-1,100.0,completed,0.02917335450245125,0.046915690875169266,0.027607323404931737
-toro-1,200.0,completed,0.01918764914273535,0.029089382172401364,0.01778243796772939
-toro-1,400.0,completed,0.012984299814295707,0.020272716479123334,0.011980247284223037
-toro-2,20.0,completed,0.14824666024550676,0.21218856315629103,0.10523781955914029
-toro-2,50.0,completed,0.08442922112229077,0.1620619011646203,0.05884205309869424
-toro-2,100.0,completed,0.0506841876501837,0.11434839483492773,0.03723960347584792
-toro-2,200.0,completed,0.02970668806759274,0.0747851549170906,0.0232299076359289
-toro-2,400.0,completed,0.0176201783455704,0.04803469537046807,0.014187897668896575
-toro-3,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-3,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-3,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-3,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-3,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-4,20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-4,50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-4,100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-4,200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-4,400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-toro-5,20.0,completed,2.9631591578573024,2.4720489330428546,261.81042058551003
-toro-5,50.0,completed,3.286731191095853,2.0215691147789996,222.35464243394136
-toro-5,100.0,completed,2.9630623571070616,1.5414103817347151,177.1712722749313
-toro-5,200.0,completed,2.402287851164048,1.125457327687629,136.3240735636682
-toro-5,400.0,completed,1.8874716560547244,0.8546765365962867,105.94257613956024
+lax,20.0,completed,0.1395700131102128,0.1907273414592551,0.22479701049176212
+lax,50.0,completed,0.09566990109152312,0.12012846948182662,0.13761162823508996
+lax,100.0,completed,0.06960892889033728,0.0759438850816677,0.08753097267264744
+lax,200.0,completed,0.049507470038013146,0.047047747986388076,0.055747360724625626
+lax,400.0,completed,0.03293636599970352,0.027630370118662664,0.03337005993070891
+leblanc,20.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+leblanc,50.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+leblanc,100.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+leblanc,200.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+leblanc,400.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+modified-sod,20.0,completed,0.051573119633211754,0.1657737284789167,0.06810208581073958
+modified-sod,50.0,completed,0.0395438850401363,0.08968895470594751,0.043278364818947895
+modified-sod,100.0,completed,0.031586954700340654,0.05554448657577056,0.028810308887179333
+modified-sod,200.0,completed,0.022218074179535568,0.03197810688973038,0.01788377365018281
+modified-sod,400.0,completed,0.015265363175236343,0.018424019968631786,0.011014256248941758
+slow-shock,20.0,completed,0.6735387298371056,0.416377214973496,1.1665066696669728
+slow-shock,50.0,completed,0.14359530218617264,0.13049771688829812,0.5403947266821779
+slow-shock,100.0,completed,0.07760923055327103,0.06818695486830707,0.2916764428721751
+slow-shock,200.0,completed,0.04550080470983798,0.03726791321458679,0.16782118473842988
+slow-shock,400.0,completed,0.03125929416362244,0.023920180097228252,0.109966408876982
+sod,20.0,completed,0.049301579952757524,0.15248169674000014,0.0673447468933971
+sod,50.0,completed,0.03467672065380861,0.08136741664885706,0.038531492834017425
+sod,100.0,completed,0.026119648422080404,0.05188584535269332,0.02502713035116536
+sod,200.0,completed,0.01815902058288229,0.030482323394405063,0.015332916168977754
+sod,400.0,completed,0.011830252143549115,0.017504246657407938,0.009200105632189766
+stationary-contact,20.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+stationary-contact,50.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+stationary-contact,100.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+stationary-contact,200.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+stationary-contact,400.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-1,20.0,completed,0.04993271680942837,0.1240698712615364,0.06615426271776433
+toro-1,50.0,completed,0.039515418073704255,0.08405141481174512,0.0418261721359989
+toro-1,100.0,completed,0.029065763018223924,0.05218490743893488,0.026307116718980433
+toro-1,200.0,completed,0.01942602223332311,0.03094572650820391,0.0159939652509106
+toro-1,400.0,completed,0.012841797052538587,0.018248593653385055,0.00971586445140115
+toro-2,20.0,completed,0.13614873276290596,0.2762916410433582,0.09386670830502304
+toro-2,50.0,completed,0.07171857022991032,0.22508342877309867,0.050860213283324206
+toro-2,100.0,completed,0.04326663152466733,0.1578240077360598,0.032100223424021926
+toro-2,200.0,completed,0.027339174126213922,0.09860009734338615,0.02025211284768764
+toro-2,400.0,completed,0.018619851226221205,0.057875025096851676,0.01257617893046933
+toro-3,20.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-3,50.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-3,100.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-3,200.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-3,400.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-4,20.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-4,50.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-4,100.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-4,200.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-4,400.0,failed: viscous-regularization: the entropy is not strictly concave here,nan,nan,nan
+toro-5,20.0,completed,2.546925805362196,2.0746682449057716,216.44045110526667
+toro-5,50.0,completed,2.411954064667723,1.4243795205061205,141.65203546224535
+toro-5,100.0,completed,1.7893308048748509,0.8975562996070771,88.17879585442336
+toro-5,200.0,completed,1.3046676657807483,0.5745008349746087,59.83401659582226
+toro-5,400.0,completed,0.9412018471388794,0.4043202389993517,44.592120978344994

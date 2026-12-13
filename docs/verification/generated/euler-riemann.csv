@@ -1,111 +1,111 @@
 group,mesh.cells.0,status,riemann:rho,riemann:u,riemann:p
-"lax, type=wavespeed",20.0,completed,0.13862137121676965,0.23119875121920874,0.17237979189675512
-"lax, type=wavespeed",50.0,completed,0.09979432509727613,0.12780022962482523,0.09814146935549058
-"lax, type=wavespeed",100.0,completed,0.07631899166944817,0.08209897082452357,0.07163336756833881
-"lax, type=wavespeed",200.0,completed,0.05584957348397726,0.059219623044717486,0.05574976205760335
-"lax, type=wavespeed",400.0,completed,0.042141666334612804,0.04960632626404742,0.05298108740470103
-"lax, type=entropy-viscosity",20.0,completed,0.08178158087394428,0.1628797818444422,0.21943505054793308
-"lax, type=entropy-viscosity",50.0,completed,0.05619907114485982,0.12176697193313633,0.16379990919801668
-"lax, type=entropy-viscosity",100.0,completed,0.04386867593643173,0.09564424091824696,0.13138059099498953
-"lax, type=entropy-viscosity",200.0,completed,0.035182098389190626,0.07838558274791584,0.1073734902785518
-"lax, type=entropy-viscosity",400.0,completed,0.028616060237237218,0.06732873024892504,0.0896615293942796
-"leblanc, type=wavespeed",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=wavespeed",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=wavespeed",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=wavespeed",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=wavespeed",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=entropy-viscosity",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=entropy-viscosity",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=entropy-viscosity",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=entropy-viscosity",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"leblanc, type=entropy-viscosity",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"modified-sod, type=wavespeed",20.0,completed,0.03798237893749758,0.12414898009826615,0.05884553430608964
-"modified-sod, type=wavespeed",50.0,completed,0.03531975787170619,0.0671850994944195,0.03990053669844472
-"modified-sod, type=wavespeed",100.0,completed,0.029651660615036286,0.04884502193694888,0.02961623955376548
-"modified-sod, type=wavespeed",200.0,completed,0.02199816977795707,0.03462914024315512,0.0220167655377259
-"modified-sod, type=wavespeed",400.0,completed,0.016924461605682613,0.030651278015654194,0.017601717820407595
-"modified-sod, type=entropy-viscosity",20.0,completed,0.040851254946511754,0.06982056928334246,0.05023935944355773
-"modified-sod, type=entropy-viscosity",50.0,completed,0.025299877731414594,0.055302840753274,0.03732678171184129
-"modified-sod, type=entropy-viscosity",100.0,completed,0.024151981120443432,0.044232018928652896,0.02815575017447782
-"modified-sod, type=entropy-viscosity",200.0,completed,0.01915813923534445,0.034390070057867386,0.024085333294707443
-"modified-sod, type=entropy-viscosity",400.0,completed,0.016932614721434633,0.031003506748385177,0.021652864784673324
-"slow-shock, type=wavespeed",20.0,completed,1.5310570243137587,2.0753684675675776,4.9222615356343695
-"slow-shock, type=wavespeed",50.0,completed,0.3296290631167072,0.3166405171632558,0.9738094385493621
-"slow-shock, type=wavespeed",100.0,completed,0.318754553146281,0.28443016407863725,0.9361329469066489
-"slow-shock, type=wavespeed",200.0,completed,0.3169197447506601,0.26880664176604324,0.9242979470007286
-"slow-shock, type=wavespeed",400.0,completed,0.3161536910158794,0.2610908538508027,0.9184476245067856
-"slow-shock, type=entropy-viscosity",20.0,completed,2.4307910878986805,2.6231222048458505,6.826667148640901
-"slow-shock, type=entropy-viscosity",50.0,completed,1.2880164641085106,3.2563615220598083,4.4985457245911125
-"slow-shock, type=entropy-viscosity",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"slow-shock, type=entropy-viscosity",200.0,completed,2.1946491831689685,1.2768152414834544,6.446659929733001
-"slow-shock, type=entropy-viscosity",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"sod, type=wavespeed",20.0,completed,0.048343325414957054,0.12859024130246702,0.06509524299482458
-"sod, type=wavespeed",50.0,completed,0.034913706955785,0.06609166882132421,0.03758918823961813
-"sod, type=wavespeed",100.0,completed,0.02630191650954825,0.044642964775856595,0.02550102578445351
-"sod, type=wavespeed",200.0,completed,0.01798606690543766,0.02783880961881465,0.01640939129704053
-"sod, type=wavespeed",400.0,completed,0.011793270693376046,0.018132032996571953,0.010748843932537803
-"sod, type=entropy-viscosity",20.0,completed,0.02994519416903027,0.07642860722805592,0.03394326178865795
-"sod, type=entropy-viscosity",50.0,completed,0.014660694169887916,0.037363260062180347,0.017084049478643004
-"sod, type=entropy-viscosity",100.0,completed,0.01165901080909335,0.030484302334585062,0.011678166660406636
-"sod, type=entropy-viscosity",200.0,completed,0.007829737989823725,0.01988220035479894,0.007548815629905073
-"sod, type=entropy-viscosity",400.0,completed,0.005296016977053164,0.013580507126983709,0.0050961653192267255
-"stationary-contact, type=wavespeed",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=wavespeed",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=wavespeed",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=wavespeed",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=wavespeed",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=entropy-viscosity",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=entropy-viscosity",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=entropy-viscosity",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=entropy-viscosity",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"stationary-contact, type=entropy-viscosity",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-1, type=wavespeed",20.0,completed,0.0515288586578415,0.1077749161283262,0.06662004750566755
-"toro-1, type=wavespeed",50.0,completed,0.040496837614204986,0.07362550956434513,0.042149991415566766
-"toro-1, type=wavespeed",100.0,completed,0.029167680732878013,0.046141504577519823,0.02741474653404606
-"toro-1, type=wavespeed",200.0,completed,0.01924323323681577,0.02894779296294428,0.01771363778537508
-"toro-1, type=wavespeed",400.0,completed,0.013011161834716942,0.02017963419044006,0.011924595221942266
-"toro-1, type=entropy-viscosity",20.0,completed,0.03281218437508519,0.07098470144985948,0.03307200177892877
-"toro-1, type=entropy-viscosity",50.0,completed,0.0202165511013403,0.049407125852610013,0.020313572386362732
-"toro-1, type=entropy-viscosity",100.0,completed,0.012528168541080596,0.03147426489539963,0.012576353014623544
-"toro-1, type=entropy-viscosity",200.0,completed,0.008360852393779063,0.02092267972144697,0.008136821391372966
-"toro-1, type=entropy-viscosity",400.0,completed,0.005933696505176353,0.015011438249135176,0.005653912903453564
-"toro-2, type=wavespeed",20.0,completed,0.14872267506737402,0.2050187301378161,0.10918074060136006
-"toro-2, type=wavespeed",50.0,completed,0.08500914542428266,0.15916062082426327,0.06034855494213791
-"toro-2, type=wavespeed",100.0,completed,0.051248614279792735,0.11509644804851864,0.0379080291961072
-"toro-2, type=wavespeed",200.0,completed,0.030154378922728868,0.07686026673646175,0.023551395979614333
-"toro-2, type=wavespeed",400.0,completed,0.017885822449120948,0.049795194003528685,0.014348278210164605
-"toro-2, type=entropy-viscosity",20.0,completed,0.07481217321065549,0.13164099907315518,0.06327977246009091
-"toro-2, type=entropy-viscosity",50.0,completed,0.02830059297779607,0.09865948485843429,0.023882787894804317
-"toro-2, type=entropy-viscosity",100.0,completed,0.014260896652527475,0.07065434796371554,0.011306322425749813
-"toro-2, type=entropy-viscosity",200.0,completed,0.006963009199238521,0.047643091733490996,0.0053965510042992245
-"toro-2, type=entropy-viscosity",400.0,completed,0.0044014095939071,0.03216696956359315,0.0026068134762154485
-"toro-3, type=wavespeed",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=wavespeed",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=wavespeed",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=wavespeed",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=wavespeed",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=entropy-viscosity",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=entropy-viscosity",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=entropy-viscosity",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=entropy-viscosity",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-3, type=entropy-viscosity",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=wavespeed",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=wavespeed",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=wavespeed",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=wavespeed",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=wavespeed",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=entropy-viscosity",20.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=entropy-viscosity",50.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=entropy-viscosity",100.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=entropy-viscosity",200.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-4, type=entropy-viscosity",400.0,failed: viscous-regularization: nonpositive temperature -nan,nan,nan,nan
-"toro-5, type=wavespeed",20.0,completed,2.0397526331373093,1.619741615836491,142.48318693165012
-"toro-5, type=wavespeed",50.0,completed,2.454318906846727,1.049338988470376,119.48821808574357
-"toro-5, type=wavespeed",100.0,completed,2.17689233863444,0.772436730233701,100.35855380940231
-"toro-5, type=wavespeed",200.0,completed,1.8762980708553236,0.6686962623847069,88.75798228895154
-"toro-5, type=wavespeed",400.0,completed,1.5787422694681157,0.6234550349226876,81.8245071411594
-"toro-5, type=entropy-viscosity",20.0,completed,2.2655448320525577,3.3089296152857393,219.83770345098526
-"toro-5, type=entropy-viscosity",50.0,completed,3.1418452927085525,5.898176358777838,302.3225940822419
-"toro-5, type=entropy-viscosity",100.0,completed,6.698028757912145,4.4691366374300605,715.2048754222435
-"toro-5, type=entropy-viscosity",200.0,completed,9.731370493073998,4.266957509631318,1208.492909324063
-"toro-5, type=entropy-viscosity",400.0,completed,11.758161740240999,5.417102729297129,1509.8572981121397
+"lax, type=wavespeed",20.0,completed,0.13484244210958574,0.18223741009516822,0.21996688821866892
+"lax, type=wavespeed",50.0,completed,0.09050930154698138,0.1104468282242959,0.12769164826501875
+"lax, type=wavespeed",100.0,completed,0.06558336990490546,0.06998790178930402,0.08173675814971385
+"lax, type=wavespeed",200.0,completed,0.04730765933110484,0.04385628995538632,0.05175558289963392
+"lax, type=wavespeed",400.0,completed,0.031992992471254755,0.02573103832660619,0.0314339506650604
+"lax, type=entropy-viscosity",20.0,completed,0.07336873862071004,0.11752951672990852,0.14692658354090837
+"lax, type=entropy-viscosity",50.0,completed,0.043634493311170613,0.06307328657573401,0.08905173106524401
+"lax, type=entropy-viscosity",100.0,completed,0.030431039082661714,0.04531518334189346,0.06926606921448263
+"lax, type=entropy-viscosity",200.0,completed,0.022728053119394055,0.033133764763813855,0.051366613035672984
+"lax, type=entropy-viscosity",400.0,completed,0.015931390959822975,0.025988958297756132,0.040193051977754315
+"leblanc, type=wavespeed",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=wavespeed",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=wavespeed",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=wavespeed",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=wavespeed",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=entropy-viscosity",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=entropy-viscosity",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"leblanc, type=entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"modified-sod, type=wavespeed",20.0,completed,0.046454383440872125,0.15352836088294994,0.0642333569096534
+"modified-sod, type=wavespeed",50.0,completed,0.03831810420837548,0.08430975388926175,0.0414313273979234
+"modified-sod, type=wavespeed",100.0,completed,0.031135118679563204,0.05318010687788442,0.028005548076552405
+"modified-sod, type=wavespeed",200.0,completed,0.021969965353686866,0.03069871934769024,0.017413832089249445
+"modified-sod, type=wavespeed",400.0,completed,0.015109493941613235,0.017638287893659507,0.01069031041708591
+"modified-sod, type=entropy-viscosity",20.0,completed,0.03657725580038418,0.06656821454904657,0.04322996136496938
+"modified-sod, type=entropy-viscosity",50.0,completed,0.02073104516337837,0.04543958359912154,0.02917335462329674
+"modified-sod, type=entropy-viscosity",100.0,completed,0.018954732997409462,0.035007041510555746,0.020648160725242965
+"modified-sod, type=entropy-viscosity",200.0,completed,0.012998015162602594,0.022793205947602667,0.014203165587628826
+"modified-sod, type=entropy-viscosity",400.0,completed,0.010051538587210132,0.015835746277352833,0.010796773223572318
+"slow-shock, type=wavespeed",20.0,completed,0.8030308991071327,0.49907779669163393,1.402212990972654
+"slow-shock, type=wavespeed",50.0,completed,0.11013205561070634,0.11998303517222568,0.3265498901678685
+"slow-shock, type=wavespeed",100.0,completed,0.05368374007033294,0.0584962109213031,0.1590040614003958
+"slow-shock, type=wavespeed",200.0,completed,0.02547679508117023,0.027770365216023187,0.07531378628803188
+"slow-shock, type=wavespeed",400.0,completed,0.011547154223636,0.01393436987516702,0.033600094278992784
+"slow-shock, type=entropy-viscosity",20.0,completed,1.5814014509880971,2.493917607544295,5.227246515465698
+"slow-shock, type=entropy-viscosity",50.0,completed,2.05266515271141,3.630820565524205,7.400750421823792
+"slow-shock, type=entropy-viscosity",100.0,completed,1.8583849516160522,2.3221357109552954,6.0959371665059985
+"slow-shock, type=entropy-viscosity",200.0,completed,1.5262642658579706,2.7341004771415,5.072347489482289
+"slow-shock, type=entropy-viscosity",400.0,completed,1.8757695154585772,3.479008834374579,6.366317302753814
+"sod, type=wavespeed",20.0,completed,0.04608793443437453,0.14704950876775233,0.06470355126978165
+"sod, type=wavespeed",50.0,completed,0.033470128780792856,0.07690212084294087,0.037267632086752794
+"sod, type=wavespeed",100.0,completed,0.025739407597137907,0.049969559758360045,0.024538911177789037
+"sod, type=wavespeed",200.0,completed,0.01798824443316095,0.029420369958890146,0.015079562741979835
+"sod, type=wavespeed",400.0,completed,0.011744383554167162,0.0169150928457726,0.009063845990228013
+"sod, type=entropy-viscosity",20.0,completed,0.03278194729000068,0.07673605794476282,0.035223151407096524
+"sod, type=entropy-viscosity",50.0,completed,0.016545454170449274,0.04115760181980053,0.019569955591614226
+"sod, type=entropy-viscosity",100.0,completed,0.012709193145897989,0.030362791984902295,0.012406011015256192
+"sod, type=entropy-viscosity",200.0,completed,0.00798301284382773,0.01908843432263224,0.007533722686672989
+"sod, type=entropy-viscosity",400.0,completed,0.0051426057803803694,0.011938594842418493,0.0046688099887927294
+"stationary-contact, type=wavespeed",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=wavespeed",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=wavespeed",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=wavespeed",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=wavespeed",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=entropy-viscosity",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=entropy-viscosity",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"stationary-contact, type=entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-1, type=wavespeed",20.0,completed,0.0487936890664644,0.12441886892097419,0.06569983874467024
+"toro-1, type=wavespeed",50.0,completed,0.038910779166452476,0.08209361402255196,0.04112081734151727
+"toro-1, type=wavespeed",100.0,completed,0.02872801109314087,0.05056378036573334,0.025908318791307117
+"toro-1, type=wavespeed",200.0,completed,0.019209653303039236,0.029630503588806468,0.01567871726775978
+"toro-1, type=wavespeed",400.0,completed,0.012758436304624405,0.017637884036761677,0.009574082857102909
+"toro-1, type=entropy-viscosity",20.0,completed,0.03473029017381866,0.07723387120436478,0.03485141122656974
+"toro-1, type=entropy-viscosity",50.0,completed,0.021465761069913002,0.04841736034395212,0.02110760823570919
+"toro-1, type=entropy-viscosity",100.0,completed,0.012990468135162891,0.031756456405583236,0.013246798869817831
+"toro-1, type=entropy-viscosity",200.0,completed,0.008513988733646831,0.020201005926801314,0.008134616566939182
+"toro-1, type=entropy-viscosity",400.0,completed,0.005720750204027136,0.012915624098813984,0.005029485632059797
+"toro-2, type=wavespeed",20.0,completed,0.14023359380979192,0.2891755358857322,0.097893924013493
+"toro-2, type=wavespeed",50.0,completed,0.07391694674808962,0.2296869516027953,0.05249935340256199
+"toro-2, type=wavespeed",100.0,completed,0.04459198746469195,0.15974721524757574,0.03285990362521048
+"toro-2, type=wavespeed",200.0,completed,0.02798754654384454,0.09972030750526922,0.020666895797570424
+"toro-2, type=wavespeed",400.0,completed,0.018975445610384844,0.05864024172903752,0.012784945524838186
+"toro-2, type=entropy-viscosity",20.0,completed,0.08815144642914652,0.19344164969110197,0.07025071595401707
+"toro-2, type=entropy-viscosity",50.0,completed,0.02953181645400004,0.11669873488245842,0.027338218596037554
+"toro-2, type=entropy-viscosity",100.0,completed,0.01650257315870757,0.07133214219594385,0.013326245318382996
+"toro-2, type=entropy-viscosity",200.0,completed,0.009062602011902865,0.044054716340760705,0.006391503801639968
+"toro-2, type=entropy-viscosity",400.0,completed,0.004897919045343388,0.030349252231647215,0.0030649419507238584
+"toro-3, type=wavespeed",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=wavespeed",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=wavespeed",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=wavespeed",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=wavespeed",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=entropy-viscosity",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=entropy-viscosity",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-3, type=entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=wavespeed",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=wavespeed",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=wavespeed",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=wavespeed",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=wavespeed",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=entropy-viscosity",20.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=entropy-viscosity",50.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = -nan, T = -nan",nan,nan,nan
+"toro-4, type=entropy-viscosity",100.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"toro-4, type=entropy-viscosity",200.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 0.000000, T = 0.000000",nan,nan,nan
+"toro-4, type=entropy-viscosity",400.0,"failed: lie-poisson: gibbs-duhem face means: no state with mu = 1942668892225729070919461906823518906642406839052139521251812409738904285205208498176.000000, T = 0.000000",nan,nan,nan
+"toro-5, type=wavespeed",20.0,completed,2.3670307115764477,1.7400353802221944,150.05778502959117
+"toro-5, type=wavespeed",50.0,completed,1.8626984365254535,0.886796959883332,79.56391540141071
+"toro-5, type=wavespeed",100.0,completed,1.3512128809055437,0.4849317771038541,45.557911459323634
+"toro-5, type=wavespeed",200.0,completed,0.9148250838402715,0.23686220449436904,20.202799773035288
+"toro-5, type=wavespeed",400.0,completed,0.6279451203386467,0.1250429530906033,11.380300265291542
+"toro-5, type=entropy-viscosity",20.0,completed,1.5615497622854055,1.5463999806875497,87.93935826403134
+"toro-5, type=entropy-viscosity",50.0,completed,1.2443968036419122,0.9053747097209809,68.18394692068975
+"toro-5, type=entropy-viscosity",100.0,completed,1.1537207132835694,1.4836292591742757,93.0799668806231
+"toro-5, type=entropy-viscosity",200.0,completed,1.1755997746443794,1.583506131462442,95.12541568046659
+"toro-5, type=entropy-viscosity",400.0,completed,1.021002123376382,1.6306174922363397,86.99118121680257

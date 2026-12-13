@@ -4,6 +4,9 @@
 #include <cmath>
 #include <limits>
 
+#include <Kokkos_Core.hpp>
+#include <declib/operators/pointwise.hpp>
+
 #include "gemina/core/errors.hpp"
 
 namespace gemina {
@@ -13,6 +16,24 @@ namespace {
 constexpr Real inf = std::numeric_limits<Real>::infinity();
 
 Real re(Scalar x) { return PetscRealPart(x); }
+
+namespace vw = declib::valuewise;
+
+/// The value form of @p like's space with every value @p c, as a constant of the graph.
+declib::Expr constant_like(const declib::Expr& like, Real c, const std::string& name)
+{
+    declib::Form f = like.space()->zeros();
+    f.fill(c);
+    return declib::Expr::constant(std::move(f), name);
+}
+
+/// a ln(rho / (1 - b rho)) + L0.
+declib::Expr log_covolume(const declib::Expr& rho, Real a, Real b, Real L0)
+{
+    declib::Expr l = vw::log(rho);
+    if (b != 0) l = l - vw::log(vw::plus(-b * rho, 1.0));
+    return vw::plus(a * l, L0);
+}
 
 Real positive(const Config& b, const std::string& key, Real fallback)
 {
@@ -64,6 +85,15 @@ public:
         c.L = (g_ - 1) * std::log(rho / w) + L0_;
         c.L1 = (g_ - 1) / (rho * w);
         c.L2 = -(g_ - 1) * (1.0 - 2.0 * b_ * rho) / (rho * rho * w * w);
+    }
+    [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
+    {
+        if (pinf_ == 0) return q_ == 0 ? declib::Expr{} : constant_like(rho, q_, "q");
+        return vw::plus(pinf_ * vw::divide(1.0, rho), q_ - pinf_ * b_);
+    }
+    [[nodiscard]] declib::Expr log_temperature(const declib::Expr& rho) const override
+    {
+        return log_covolume(rho, g_ - 1, b_, L0_);
     }
     [[nodiscard]] Real max_density() const override { return b_ > 0 ? 1 / b_ : inf; }
     bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override
@@ -149,6 +179,14 @@ public:
         c.L1 = d_ / (rho * w);
         c.L2 = -d_ * (1.0 - 2.0 * b_ * rho) / (rho * rho * w * w);
     }
+    [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
+    {
+        return a_ == 0 ? declib::Expr{} : -a_ * rho;
+    }
+    [[nodiscard]] declib::Expr log_temperature(const declib::Expr& rho) const override
+    {
+        return log_covolume(rho, d_, b_, L0_);
+    }
     [[nodiscard]] Real max_density() const override { return b_ > 0 ? 1 / b_ : inf; }
 
 private:
@@ -179,9 +217,48 @@ public:
         c.L1 = w_ / rho;
         c.L2 = -w_ / (rho * rho);
     }
+    [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
+    {
+        const declib::Expr x1 = vw::exp(vw::divide(-R1_ * r0_, rho)), x2 = vw::exp(vw::divide(-R2_ * r0_, rho));
+        return vw::plus(A_ / (R1_ * r0_) * x1 + B_ / (R2_ * r0_) * x2, q_);
+    }
+    [[nodiscard]] declib::Expr log_temperature(const declib::Expr& rho) const override
+    {
+        return log_covolume(rho, w_, 0, L0_);
+    }
 
 private:
     Real A_, B_, R1_, R2_, w_, r0_, q_, L0_;
+};
+
+/// The tabulated cold curve of MieGruneisenEos and its first two derivatives in rho, as a Kokkos
+/// functor (cubic Hermite in chi = 1 - rho0 / rho); NaN outside the table.
+struct HermiteColdCurve {
+    Kokkos::View<const Real*, declib::MemSpace> e, d; // node values and chi-derivatives
+    Real r0 = 1, lo = 0, h = 1;
+    int n = 1, order = 0;
+
+    KOKKOS_INLINE_FUNCTION Scalar operator()(Scalar rho) const
+    {
+        const Scalar chi = 1.0 - r0 / rho;
+        const Real xr = PetscRealPart(chi);
+        if (!(xr >= lo && xr <= lo + n * h)) return Kokkos::Experimental::quiet_NaN<Real>::value;
+        int i = static_cast<int>((xr - lo) / h);
+        if (i > n - 1) i = n - 1;
+        const Scalar t = (chi - (lo + i * h)) / h;
+        const Real e0 = e(i), e1 = e(i + 1), m0 = d(i) * h, m1 = d(i + 1) * h;
+        const Scalar t2 = t * t, t3 = t2 * t;
+        if (order == 0)
+            return (2.0 * t3 - 3.0 * t2 + 1.0) * e0 + (t3 - 2.0 * t2 + t) * m0 + (-2.0 * t3 + 3.0 * t2) * e1 +
+                   (t3 - t2) * m1;
+        const Scalar d1 = ((6.0 * t2 - 6.0 * t) * e0 + (3.0 * t2 - 4.0 * t + 1.0) * m0 + (-6.0 * t2 + 6.0 * t) * e1 +
+                           (3.0 * t2 - 2.0 * t) * m1) / h;
+        const Scalar r2 = rho * rho;
+        if (order == 1) return d1 * r0 / r2;
+        const Scalar d2 =
+            ((12.0 * t - 6.0) * e0 + (6.0 * t - 4.0) * m0 + (-12.0 * t + 6.0) * e1 + (6.0 * t - 2.0) * m1) / (h * h);
+        return d2 * r0 * r0 / (r2 * r2) - 2.0 * d1 * r0 / (r2 * rho);
+    }
 };
 
 /**
@@ -247,6 +324,21 @@ public:
         c.L = G0_ * chi + L0_;
         c.L1 = G0_ * r0_ / r2;
         c.L2 = -2.0 * G0_ * r0_ / (r2 * rho);
+    }
+    [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
+    {
+        Kokkos::View<Real*, declib::MemSpace> e("mie-gruneisen e_c", e_.size()), d("mie-gruneisen e_c'", d_.size());
+        Kokkos::deep_copy(e, Kokkos::View<const Real*, Kokkos::HostSpace>(e_.data(), e_.size()));
+        Kokkos::deep_copy(d, Kokkos::View<const Real*, Kokkos::HostSpace>(d_.data(), d_.size()));
+        HermiteColdCurve c{e, d, r0_, lo_, h_, n_, 0};
+        HermiteColdCurve c1 = c, c2 = c;
+        c1.order = 1;
+        c2.order = 2;
+        return (*declib::PointwiseMap::on_values(rho.space(), c, c1, c2, "mie-gruneisen cold curve"))(rho);
+    }
+    [[nodiscard]] declib::Expr log_temperature(const declib::Expr& rho) const override
+    {
+        return vw::plus(vw::divide(-G0_ * r0_, rho), G0_ + L0_);
     }
     [[nodiscard]] Real max_density() const override { return r0_ / (1 - hi_); }
     [[nodiscard]] Real min_density() const override { return r0_ / (1 - lo_); }
@@ -411,6 +503,13 @@ void GruneisenEquationOfState::evaluate(Scalar rho, Scalar eta, Scalar& e, Scala
     T = std::exp(c.L + eta / cv_);
     e = c.ec + cv_ * T;
     p = rho * rho * (c.ec1 + cv_ * T * c.L1);
+}
+
+declib::Expr GruneisenEquationOfState::specific_energy(const declib::Expr& rho, const declib::Expr& eta) const
+{
+    const declib::Expr e = cv_ * vw::exp(log_temperature(rho) + (1 / cv_) * eta);
+    const declib::Expr ec = cold_energy(rho);
+    return ec ? ec + e : e;
 }
 
 void GruneisenEquationOfState::response(Real rho, Real eta, Real& c2, Real& cv, Real& pT) const
