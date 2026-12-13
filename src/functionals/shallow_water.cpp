@@ -102,6 +102,14 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
         b_ = std::make_unique<declib::Form>(centers->zeros());
         b_->fill(topography_.as<Real>());
     }
+    // The graph's coefficients in the layout of h, and the per-cell maps between m and h.
+    half_inv_vol_h_ = std::make_unique<declib::Form>(hspace->zeros());
+    check(VecAXPY(half_inv_vol_h_->global_vec(), 0.5, inv_vol_->global_vec()));
+    b_h_ = std::make_unique<declib::Form>(hspace->zeros());
+    check(VecCopy(b_->global_vec(), b_h_->global_vec()));
+    const std::vector<Scalar> unit(static_cast<std::size_t>(n), 1);
+    fiber_sum_ = declib::fiber_map(vars.space("m"), hspace, unit);
+    fiber_copy_ = declib::fiber_map(hspace, vars.space("m"), unit);
     sign_m_ = declib::TopologicalPairing::signs(*vars.space("m"));
     sign_h_ = declib::TopologicalPairing::signs(*hspace);
 }
@@ -137,6 +145,20 @@ ThermalShallowWaterHamiltonian::Parts ThermalShallowWaterHamiltonian::parts(cons
     p.kinetic = glob[0];
     p.potential = glob[1];
     return p;
+}
+
+std::optional<declib::ScalarExpr> ThermalShallowWaterHamiltonian::expression(const StateExprs& x) const
+{
+    namespace vw = declib::valuewise;
+    const declib::Expr& m = x.at(im_);
+    const declib::Expr& h = x.at(ih_);
+    const declib::Expr& S = x.at(iS_);
+    // Kinetic: 1/2 sum_c sum_a m_ca^2 / h_c. Potential: sum_c S_c (h_c / (2|c|) + b_c).
+    const declib::Expr kinetic = (*fiber_sum_)(vw::divide(vw::multiply(m, m), (*fiber_copy_)(h)));
+    const declib::Expr potential =
+        vw::multiply(S, vw::multiply(h, declib::Expr::constant(half_inv_vol_h_->copy(), "1/(2|c|)")) +
+                            declib::Expr::constant(b_h_->copy(), "b"));
+    return 0.5 * declib::sum_of(kinetic) + declib::sum_of(potential);
 }
 
 Real ThermalShallowWaterHamiltonian::value(const State& x) const

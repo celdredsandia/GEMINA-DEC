@@ -75,6 +75,19 @@ or without an internal energy) with the `born-infeld` and `dissipative-em`
 brackets and `current` forcings. On the driven damped cavity
 (`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
 `sdirk2` takes two Newton iterations and three GMRES iterations per stage.
+Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`
+and `three-way-physics`) also has graphs, but its transport freezes the
+upwind sides and reconstruction weights, so its linearization is only
+approximate. Its state is in SI units integrated over cells (values of
+$10^{12}$ to $10^{15}$ on the double vortex), where the finite-difference
+products of Jacobian-free Newton–Krylov lose most of their digits: the
+default stage solve converges, but slowly (about 20 iterations per stage at
+CFL 0.3 on $32^2$ cells). Use `jacobian: picard` there: the assembled
+linearization alone takes 7 iterations per stage at CFL 0.3, 9 at CFL 1 and
+about 18 at CFL 3, and the run is about 12 times faster
+(`timestepping: {method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0}`; the
+test `Implicit.ShallowWaterStagesConvergeWithThePicardIteration` runs it on
+$16^2$ cells against `ssprk3` with small steps).
 
 | Method | Stages | Order | Notes |
 |---|---|---|---|

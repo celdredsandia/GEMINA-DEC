@@ -11,14 +11,20 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
-- [ ] Expression graphs for the remaining components (plan section M, steps G5 to G7): the
-      shallow-water energy, `lie-poisson` and `three-way-physics` (G5); the Euler energy and
-      entropy with every equation of state, `lie-poisson` with open boundaries,
+- [ ] Expression graphs for the remaining components (plan section M, steps G6 and G7; G5,
+      shallow water, is done): the Euler energy and entropy with every equation of state,
+      `lie-poisson` with Gibbs–Duhem face means and open boundaries,
       `entropy-dissipation`, `viscous-regularization` and the energy-conserving iteration (G6);
       then the hand-written gradients, `prepare()` methods, `rhs_terms_reference()` and
       `poisson_bilinear()`'s hand-written path deleted, and the per-component statistics
       (`dissipative-em`'s dissipation rates, the forcings' work) moved to scalar nodes (G7). Each
       component converted makes implicit methods available to its models
+- [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
+      double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
+      1e15, SI units integrated over cells) leave PETSc's finite-difference products with few
+      digits. A scaled matrix-free product in DecLib++ (differencing in variables scaled per
+      component), nondimensional shallow water, or exact derivatives of the frozen transport in its
+      coefficients would each fix it
 - [ ] The `dissipative-em` graph recomputes the wedges of its weights as separate nodes:
       its `rhs` is about 1.4 times the hand-written one at $8^3$ (measured under load); fusing the
       weight chain into one kernel (the stencil DSL) would remove it

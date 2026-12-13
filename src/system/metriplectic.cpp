@@ -604,8 +604,13 @@ std::string MetriplecticSystem::linearization_obstacle(const std::vector<bool>& 
     if (!hw.empty())
         return "the linearization comes from the model's expression graph, and " + join(hw) +
                (hw.size() == 1 ? " has" : " have") + " no expression graph yet";
-    if (!tendency_graph(terms).has_exact_jacobian()) return "a node of the model's expression graph has no exact derivative";
     return {};
+}
+
+LinearizationQuality MetriplecticSystem::linearization_quality(const std::vector<bool>& terms) const
+{
+    if (!hand_written_components(terms).empty()) return LinearizationQuality::Exact; // none: see linearization_obstacle()
+    return tendency_graph(terms).has_exact_jacobian() ? LinearizationQuality::Exact : LinearizationQuality::Approximate;
 }
 
 declib::MultiOpPtr MetriplecticSystem::linearization(Real t, const State& x, const std::vector<bool>& terms) const
@@ -617,7 +622,9 @@ declib::MultiOpPtr MetriplecticSystem::linearization(Real t, const State& x, con
     for (std::size_t f = 0; f < forcings_.size(); ++f)
         if (terms.at(f + 1)) forcings_[f]->set_time(t);
     epoch_->next();
-    return tendency_graph(terms).jacobian(x);
+    return tendency_graph(terms).jacobian(x, linearization_quality(terms) == LinearizationQuality::Exact
+                                                 ? declib::Linearization::Exact
+                                                 : declib::Linearization::Approximate);
 }
 
 bool MetriplecticSystem::linear(const std::vector<bool>& terms) const

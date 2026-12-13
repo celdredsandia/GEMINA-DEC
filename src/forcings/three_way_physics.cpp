@@ -108,6 +108,40 @@ void ThreeWayPhysics::apply(Real, const State& x, State& xdot) const
     }
 }
 
+std::vector<declib::Expr> ThreeWayPhysics::expression(const StateExprs& x, const GradientExprs& dH) const
+{
+    (void)dH;
+    namespace vw = declib::valuewise;
+    const auto hspace = x.at(ih_).space();
+    // 1/|cell| and the topography in the layout of h.
+    declib::Form w = hspace->zeros(), b = hspace->zeros();
+    check(VecCopy(H_->inverse_volumes().global_vec(), w.global_vec()));
+    check(VecCopy(H_->topography().global_vec(), b.global_vec()));
+    const declib::Expr& H = x.at(ih_);
+    const declib::Expr depth = vw::multiply(H, declib::Expr::constant(std::move(w), "1/|c|"));
+    const declib::Expr s = vw::divide(x.at(iS_), H), qv = vw::divide(x.at(iv_), H), qc = vw::divide(x.at(ic_), H);
+    const Real beta2 = g_ * L_;
+    // q_sat = q0 H0 / (depth + b) exp(20 (1 - s / g)), with the operations of apply() in its order, so that a
+    // state saturated by adjust_initial_state() has no tendency here either.
+    declib::Form g = hspace->zeros();
+    g.fill(g_);
+    const declib::Expr s_over_g = vw::divide(s, declib::Expr::constant(std::move(g), "g"));
+    const declib::Expr qsat = vw::multiply(vw::divide(q0_ * H0_, depth + declib::Expr::constant(std::move(b), "b")),
+                                           vw::exp(20.0 * vw::plus(-s_over_g, 1.0)));
+    const declib::Expr gamma_v = vw::divide(1.0, vw::plus(qsat * (20.0 * beta2 / g_), 1.0));
+    const declib::Expr Dqv = vw::max(vw::multiply(gamma_v, qv - qsat) / tau_, 0.0);
+    const declib::Expr Dqc = vw::min(qc / tau_, vw::max(vw::multiply(gamma_v, qsat - qv) / tau_, 0.0));
+    const declib::Expr Dqr = vw::min(vw::max(vw::plus(qc, -qprecip_) * (gamma_r_ / tau_), 0.0),
+                                     vw::max(qc / tau_ - Dqc, 0.0));
+    const declib::Expr Sv = Dqc - Dqv;
+    std::vector<declib::Expr> out(x.size());
+    out[iv_] = vw::multiply(H, Sv);
+    out[ir_] = vw::multiply(H, Dqr);
+    out[ic_] = vw::multiply(H, Dqv - Dqc - Dqr);
+    out[iS_] = vw::multiply(H, Sv) * beta2;
+    return out;
+}
+
 void ThreeWayPhysics::statistics(Real, const State& x, StatsRow& row) const
 {
     PetscScalar sv, sc, sr;

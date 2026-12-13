@@ -56,6 +56,8 @@ public:
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "S", "Qv", "Qc", "Qr"}; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void apply(Real t, const State& x, State& xdot) const override;
+    /// @brief apply() as value-wise expressions of h, S, Qv and Qc (one fused chain per tendency).
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH) const override;
     void adjust_initial_state(State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
 

@@ -177,6 +177,17 @@ public:
     void bind_energy(const Hamiltonian& H) override;
     void prepare(const State& x, const Gradient& frozen) const override;
     void apply(const State& x, const Gradient& a, State& xdot) const override;
+    /**
+     * @brief The bracket as expressions: every frozen operator (the transport
+     *        of each quantity, its pairing adjoint, the momentum advection)
+     *        as a declib::frozen_apply() node on the copies of the state and
+     *        the frozen gradient it holds, and the Coriolis term as value-wise
+     *        products with a per-cell rotation (declib::fiber_map). Empty with
+     *        `face_means: gibbs-duhem` and on open boundaries (those stay
+     *        hand-written).
+     */
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
+                                                       const GradientExprs& a) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
     void statistics(const State& x, StatsRow& row) const override;
@@ -256,6 +267,8 @@ private:
     std::shared_ptr<const declib::LieDerivative> Lm_; // L_u on m, with the chosen fiber term
     declib::OpPtr A_, AT_;                            // w -> L_w m (frozen) and its pairing adjoint
     std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)
+    std::unique_ptr<declib::Form> f_rho_;             // f (2D) or 1 (3D) in the layout of the density, for expression()
+    declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
     mutable std::unique_ptr<declib::Form> tmpM_, tmpM2_;
     // Open boundaries: one entry per transmissive or inflow face of the domain.
     std::vector<OpenFace> open_;
