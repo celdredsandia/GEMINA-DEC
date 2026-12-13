@@ -560,8 +560,8 @@ TEST_F(Graph, ImplicitMidpointConservesTheMaxwellEnergy)
 
 TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
 {
-    // The Lie-Poisson bracket with Gibbs-Duhem face means is hand-written; the compressible Euler energy is a
-    // graph (so is the bracket without them: isentropic-vortex runs implicitly, see test_implicit.cpp).
+    // The viscous regularization is hand-written; the compressible Euler energy and the Lie-Poisson bracket
+    // with Gibbs-Duhem face means are graphs (isentropic-vortex runs implicitly, see test_implicit.cpp).
     const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / "lax-liu-1.yaml";
     Config c = Config::load_file(path.string());
     c.set("timestepping", "{method: sdirk2, dt: 0.001, num_steps: 1}");
@@ -570,7 +570,8 @@ TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
         ADD_FAILURE() << "expected a ConfigError";
     } catch (const ConfigError& e) {
         const std::string what = e.what();
-        EXPECT_NE(what.find("'lie-poisson'"), std::string::npos) << what;
+        EXPECT_NE(what.find("'viscous-regularization'"), std::string::npos) << what;
+        EXPECT_EQ(what.find("'lie-poisson'"), std::string::npos) << what;
         EXPECT_EQ(what.find("the Hamiltonian"), std::string::npos) << what;
         EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
     }

@@ -67,6 +67,22 @@ using HandWrittenFunction =
                                                            std::shared_ptr<const GraphEpoch> epoch);
 
 /**
+ * @brief Coefficients computed from several forms by a hand-written function, as nodes of an
+ *        expression graph whose derivatives are frozen.
+ *
+ * Like hand_written_nodes(), node @c i has every entry of @p inputs as its inputs and the value of
+ * @p out[i] after @p f has run, and @p f fills every output at once. @p f must depend on its inputs
+ * only: it runs again when one of them has changed (a new vector or a new state, decided on all
+ * ranks together). The nodes are frozen coefficients, like the upwind sides and weights of a
+ * transport: they have no exact derivative, and an approximate Jacobian holds them at their values
+ * (a Picard linearization), so a component built on them has an approximate linearization.
+ *
+ * @p out must outlive the nodes.
+ */
+[[nodiscard]] std::vector<declib::Expr> frozen_nodes(std::string name, const std::vector<declib::Expr>& inputs,
+                                                     std::vector<declib::Form*> out, HandWrittenFunction f);
+
+/**
  * @brief The sum of the non-empty entries of @p terms, in order
  *        (((t_0 + t_1) + t_2) + ...), or the constant zero of @p space when all are empty.
  */

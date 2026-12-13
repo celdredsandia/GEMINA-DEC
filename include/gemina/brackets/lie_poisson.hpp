@@ -12,6 +12,7 @@
 
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
+#include "gemina/system/graph.hpp"
 
 namespace declib {
 class LieDerivative;
@@ -188,6 +189,13 @@ public:
      */
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
                                                        const GradientExprs& a) const override;
+    /**
+     * @brief The open-boundary term as expressions: the upwind side of each open face is a frozen node of
+     *        the mean normal velocity, everything else (face values, inflow data as parameters, the
+     *        density, momentum and diamond fluxes) is the graph's.
+     */
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x,
+                                                                const GradientExprs& frozen) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
     void statistics(const State& x, StatsRow& row) const override;
@@ -243,7 +251,13 @@ private:
     struct GibbsDuhem;
     void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
     void apply_gibbs_duhem(const Gradient& a, State& xdot) const;
+    /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as frozen nodes of
+    /// (x, frozen), the block linear in @p a.
+    void gibbs_duhem_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                std::vector<declib::Expr>& out) const;
     void build_open_boundaries(const VariableSet& vars);
+    struct OpenGraph;
+    std::unique_ptr<OpenGraph> open_graph_; // the constants of boundary_expression()
     [[nodiscard]] const Quantity& quantity(std::size_t var) const;
     void momentum_advection(const declib::Form& w, declib::Form& out) const;
     void coriolis(const State& x, const declib::Form& w, declib::Form& mdot) const;

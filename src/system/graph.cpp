@@ -64,7 +64,89 @@ private:
     std::size_t i_;
 };
 
+/// The shared part of the nodes of one frozen block: the function and what it last ran on.
+struct FrozenBlock {
+    std::string name;
+    std::vector<declib::SpacePtr> inputs;
+    std::vector<declib::Form*> out;
+    HandWrittenFunction f;
+    mutable std::vector<PetscObjectId> ids;
+    mutable std::vector<PetscObjectState> states;
+
+    void update(const std::vector<const declib::Form*>& x) const
+    {
+        int stale = ids.size() != x.size();
+        std::vector<PetscObjectId> now(x.size());
+        std::vector<PetscObjectState> st(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            check_petsc(PetscObjectGetId(reinterpret_cast<PetscObject>(x[i]->global_vec()), &now[i]), "PetscObjectGetId");
+            st[i] = x[i]->state();
+            if (!stale && (now[i] != ids[i] || st[i] != states[i])) stale = 1;
+        }
+        // States are rank-local: decide together, or the outputs' next ghost exchange deadlocks.
+        MPI_Allreduce(MPI_IN_PLACE, &stale, 1, MPI_INT, MPI_LOR,
+                      PetscObjectComm(reinterpret_cast<PetscObject>(out.at(0)->global_vec())));
+        if (!stale) return;
+        f(x, out);
+        ids = std::move(now);
+        states = std::move(st);
+    }
+};
+
+/// Output @c i of a frozen block.
+class FrozenNode final : public declib::NaryOperator {
+public:
+    FrozenNode(std::shared_ptr<FrozenBlock> block, std::size_t i) : block_(std::move(block)), i_(i) {}
+
+    [[nodiscard]] int num_inputs() const noexcept override { return static_cast<int>(block_->inputs.size()); }
+    [[nodiscard]] const declib::SpacePtr& input(int s) const override { return block_->inputs.at(static_cast<std::size_t>(s)); }
+    [[nodiscard]] const declib::SpacePtr& range() const noexcept override { return block_->out[i_]->space_ptr(); }
+
+    void apply(const std::vector<const declib::Form*>& x, declib::Form& y) const override
+    {
+        block_->update(x);
+        check_petsc(VecCopy(block_->out[i_]->global_vec(), y.global_vec()), "VecCopy");
+    }
+
+    [[nodiscard]] bool has_exact_derivative(int) const noexcept override { return false; }
+    [[nodiscard]] bool has_approximate_derivative(int) const noexcept override { return false; }
+
+    [[nodiscard]] declib::OpPtr derivative(int, const std::vector<const declib::Form*>&) const override
+    {
+        throw Error(name() + " is a frozen coefficient: it has no derivative");
+    }
+
+    [[nodiscard]] std::string name() const override
+    {
+        return block_->name + (block_->out.size() > 1 ? "[" + std::to_string(i_) + "]" : std::string());
+    }
+
+private:
+    std::shared_ptr<FrozenBlock> block_;
+    std::size_t i_;
+};
+
 } // namespace
+
+std::vector<declib::Expr> frozen_nodes(std::string name, const std::vector<declib::Expr>& inputs,
+                                       std::vector<declib::Form*> out, HandWrittenFunction f)
+{
+    auto block = std::make_shared<FrozenBlock>();
+    block->name = std::move(name);
+    for (const auto& e : inputs) {
+        if (!e) throw Error(block->name + ": a frozen node needs every input (use zero_expr())");
+        block->inputs.push_back(e.space());
+    }
+    if (out.empty()) throw Error(block->name + ": a frozen block needs an output");
+    block->out = std::move(out);
+    block->f = std::move(f);
+    std::vector<declib::Expr> nodes;
+    for (std::size_t i = 0; i < block->out.size(); ++i) {
+        auto node = std::make_shared<const FrozenNode>(block, i);
+        nodes.push_back((*node)(inputs));
+    }
+    return nodes;
+}
 
 std::vector<declib::Expr> hand_written_nodes(std::string name, const std::vector<declib::Expr>& inputs,
                                              std::vector<declib::Form*> out, HandWrittenFunction f,
