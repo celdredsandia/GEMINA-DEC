@@ -79,7 +79,7 @@ take steps beyond the explicit stability limit:
 ```yaml
 timestepping:
   method: sdirk2
-  sdirk2: {rtol: 1.0e-10, atol: 1.0e-12, max_iterations: 100}   # the defaults
+  sdirk2: {rtol: 1.0e-10, atol: 1.0e-12, max_iterations: 100, jacobian: newton}   # the defaults
   cfl: 2.0
   final_time: 1.0
 petsc:
@@ -100,7 +100,12 @@ from the model's linearization $J$:
   Newton's method: with the assembled matrix for an exact linearization,
   and for an approximate one (WENO transport, a face bound: the
   reconstruction frozen at the iterate) by Jacobian-free Newton–Krylov
-  with the assembled matrix as the preconditioner.
+  with the assembled matrix as the preconditioner; `jacobian: picard`
+  iterates with the assembled matrix itself (a Picard iteration, more
+  iterations but no extra residual evaluations per Krylov step). A model
+  whose tendency is affine (advection with inflow data) is not linear, so
+  it runs Newton's method, which converges in one iteration with an exact
+  linearization.
 
 The defaults are monolithic AIJ matrices (`-time_declib_mat_type` chooses
 another type), GMRES with ILU (block Jacobi in parallel) for one state
