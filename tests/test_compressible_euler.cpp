@@ -9,6 +9,7 @@
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "bracket_graph.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/core/config.hpp"
@@ -707,9 +708,8 @@ TEST_F(CompressibleEuler, GibbsDuhemFaceMeansConserveMomentumAndStaySkew)
                 ja.fill(0);
                 jb.fill(0);
                 for (const auto& br : sys.poisson_brackets()) {
-                    br->prepare(x, dH);
-                    br->apply(x, a, ja);
-                    br->apply(x, b, jb);
+                    gemina::test::apply_poisson(*br, vars, x, dH, a, ja);
+                    gemina::test::apply_poisson(*br, vars, x, dH, b, jb);
                 }
                 const Real ab = sys.pair(jb, a), ba = sys.pair(ja, b);
                 EXPECT_LT(std::abs(ab + ba), 1e-13 * (ja.norm2() * b.norm2() + jb.norm2() * a.norm2())) << what;
@@ -845,8 +845,7 @@ TEST_F(CompressibleEuler, GibbsDuhemTransportKeepsConstantSpecificEntropyAcrossS
         State xdot = vars.make_state();
         xdot.fill(0);
         for (const auto& br : sys.poisson_brackets()) {
-            br->prepare(x, dH);
-            br->apply(x, dH, xdot);
+            gemina::test::apply_poisson(*br, vars, x, dH, dH, xdot);
         }
         EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-12 * xdot.norm2() * dH.norm2()) << homentropic;
         std::vector<Real> sum, mag;
@@ -897,8 +896,7 @@ TEST_F(CompressibleEuler, GibbsDuhemBracketIsADifferenceOfConservativeFaceFluxes
         State xdot = vars.make_state();
         xdot.fill(0);
         const auto& lp = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().front());
-        lp.prepare(x, dH);
-        lp.apply(x, dH, xdot);
+        gemina::test::apply_poisson(lp, vars, x, dH, dH, xdot);
         std::vector<declib::Form> flux;
         ASSERT_TRUE(lp.conservative_fluxes(x, dH, flux));
         ASSERT_EQ(flux.size(), static_cast<std::size_t>(n) + 2);
@@ -996,10 +994,9 @@ TEST_F(CompressibleEuler, ExpandingFacesUpwindInsideTheSkewBracket)
             jb.fill(0);
             xdot.fill(0);
             const auto& lp = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().front());
-            lp.prepare(x, dH);
-            lp.apply(x, a, ja);
-            lp.apply(x, b, jb);
-            lp.apply(x, dH, xdot);
+            gemina::test::apply_poisson(lp, vars, x, dH, a, ja);
+            gemina::test::apply_poisson(lp, vars, x, dH, b, jb);
+            gemina::test::apply_poisson(lp, vars, x, dH, dH, xdot);
             const Real ab = sys.pair(jb, a), ba = sys.pair(ja, b);
             EXPECT_LT(std::abs(ab + ba), 1e-13 * (ja.norm2() * b.norm2() + jb.norm2() * a.norm2())) << what;
             EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13 * xdot.norm2() * dH.norm2()) << what;
@@ -1078,8 +1075,7 @@ TEST_F(CompressibleEuler, ExpandingFacesLeaveCompressedCellsAndConstantSpecificE
                 State t = vars.make_state();
                 t.fill(0);
                 for (const auto& br : sys.poisson_brackets()) {
-                    br->prepare(x, dH);
-                    br->apply(x, dH, t);
+                    gemina::test::apply_poisson(*br, vars, x, dH, dH, t);
                 }
                 const auto dr = gather(t[vars.index("rho")]), ds = gather(t[vars.index("s")]), dm = gather(t[vars.index("m")]);
                 if (hom) {
@@ -1165,8 +1161,7 @@ TEST_F(CompressibleEuler, ExpandingFacesKeepTheMomentumDefectWithinItsBudget)
         State t = vars.make_state();
         t.fill(0);
         for (const auto& br : sys.poisson_brackets()) {
-            br->prepare(x, dH);
-            br->apply(x, dH, t);
+            gemina::test::apply_poisson(*br, vars, x, dH, dH, t);
         }
         EXPECT_LT(std::abs(sys.pair(t, dH)), 1e-12 * t.norm2() * dH.norm2()) << block;
         std::vector<Real> sum, mag;

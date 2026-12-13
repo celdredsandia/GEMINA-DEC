@@ -100,8 +100,6 @@ public:
 
     [[nodiscard]] std::string name() const override { return "dissipative-em"; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
-    void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
-    void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
     /**
      * @brief M(x; dH) dS as a graph: the forces as wedge and exterior
      *        derivative nodes, the weights as value-wise nodes of the
@@ -115,17 +113,15 @@ public:
 
 private:
     struct Ops;
-    /// The forces of the gradient @p a into the Ops force scratch.
-    void forces(const Gradient& a) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     bool ottinger_ = false;
     Real Cqq_ = 0, Cqj_ = 0, Cjj_ = 0, CHH_ = 0, CEE_ = 0;
     const Hamiltonian* H_ = nullptr;
-    const VariableSet* vars_ = nullptr;
     std::size_t iD_ = 0, iB_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
+    ScalarNodes stats_; // the entropy production as a scalar graph
 };
 
 } // namespace gemina

@@ -127,12 +127,6 @@ public:
 
     /// @brief Overwrite @p xdot with the selected terms (index 0 = `model`, then the forcings in order).
     void rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const;
-    /**
-     * @brief rhs_terms() as the sequence of the components' hand-written
-     *        prepare() and apply() calls, without the graphs: the reference
-     *        that the graphs reproduce to round-off (tests and timings).
-     */
-    void rhs_terms_reference(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const;
     /// @brief The graph of rhs_terms() for @p terms (built on first use): arguments the state variables.
     [[nodiscard]] const declib::ComposedOperator& tendency_graph(const std::vector<bool>& terms) const;
     /// @brief The components without an expression graph that the terms @p terms use (empty when there are none).
@@ -231,8 +225,12 @@ public:
     /// @brief The Poisson brackets, in the order of `model.poisson_brackets`.
     [[nodiscard]] const std::vector<std::unique_ptr<PoissonBracket>>& poisson_brackets() const noexcept { return poisson_; }
 
-    /// @brief <a, P J(x) P b> summed over the Poisson brackets, P the Hamiltonian's constraint (for tests).
+    /// @brief <a, P J(x) P b> summed over the Poisson brackets, P the Hamiltonian's constraint, through the
+    ///        brackets' graphs (for tests: skew symmetry, the energy's Casimir property).
     [[nodiscard]] Real poisson_bilinear(const State& x, const Gradient& a, const Gradient& b) const;
+    /// @brief <a, P M(x; dH(x)) P b> summed over the metric brackets, P the Hamiltonian's constraint, through
+    ///        the brackets' graphs with a zero Poisson tendency (for tests: symmetry, positivity, degeneracy).
+    [[nodiscard]] Real metric_bilinear(const State& x, const Gradient& a, const Gradient& b) const;
     /// @brief Sum of <x_i, g_i> over the variables: the pairing of a state with a gradient.
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
@@ -334,6 +332,8 @@ private:
     bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     declib::ComposedPtr frozen_graph_, boundary_graph_;
+    mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
+    mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use
     std::array<declib::ComposedPtr, 2> group_graphs_;
     declib::ComposedFunctionalPtr boundary_energy_rate_;
     std::vector<std::pair<std::size_t, declib::ComposedFunctionalPtr>> boundary_mass_rates_;

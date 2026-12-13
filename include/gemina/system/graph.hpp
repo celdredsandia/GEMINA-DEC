@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -119,5 +120,24 @@ using FrozenPrepare = std::function<void(const std::vector<const declib::Form*>&
 
 /// @brief @p e, or the constant zero of @p space if @p e is empty.
 [[nodiscard]] declib::Expr or_zero(const declib::Expr& e, const declib::SpacePtr& space);
+
+/**
+ * @brief Scalar nodes of a component's statistics: the value at a state of a scalar graph of the state
+ *        leaves, built once per key (and again for a state of another space).
+ *
+ * A component keeps one as a member and calls it from statistics(); @p build receives one argument leaf
+ * per state variable, in VariableSet order. Reductions (sum_of, max_of, min_of) and pairings are scalar
+ * nodes, so statistics read no vector by hand.
+ */
+class ScalarNodes {
+public:
+    Real operator()(const State& x, const std::string& key,
+                    const std::function<declib::ScalarExpr(const StateExprs& x)>& build) const;
+
+private:
+    mutable std::map<std::string, declib::ComposedFunctionalPtr> graphs_;
+    mutable declib::MultiSpacePtr space_;
+    mutable StateExprs leaves_;
+};
 
 } // namespace gemina

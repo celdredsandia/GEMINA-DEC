@@ -78,6 +78,7 @@ add_library(gemina
   src/system/simulation.cpp
   src/system/steady_run.cpp
   src/system/eigen_run.cpp
+  src/system/functional.cpp
   src/system/graph.cpp
   src/system/bracket.cpp
   src/system/metriplectic.cpp

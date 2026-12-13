@@ -325,4 +325,19 @@ declib::Expr sum_of_terms(const std::vector<declib::Expr>& terms, const declib::
     return s ? s : zero_expr(space);
 }
 
+Real ScalarNodes::operator()(const State& x, const std::string& key,
+                             const std::function<declib::ScalarExpr(const StateExprs& x)>& build) const
+{
+    if (!space_ || !space_->same_type_as(x.space())) {
+        graphs_.clear();
+        leaves_.clear();
+        for (std::size_t i = 0; i < x.size(); ++i)
+            leaves_.push_back(declib::Expr::argument(x.space().component(i), x.space().name(i)));
+        space_ = x.space_ptr();
+    }
+    auto it = graphs_.find(key);
+    if (it == graphs_.end()) it = graphs_.emplace(key, declib::ComposedFunctional::create(build(leaves_), leaves_, key)).first;
+    return PetscRealPart(it->second->value(x));
+}
+
 } // namespace gemina

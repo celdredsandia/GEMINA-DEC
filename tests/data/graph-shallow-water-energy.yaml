@@ -1,0 +1,285 @@
+# Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+density-wave.yaml/energy:
+  - 2.7543208018491745
+density-wave.yaml/energy gradient/S:
+  - 8.0120183217042271
+  - -1.183535056828263
+density-wave.yaml/energy gradient/h:
+  - 36.22557698344491
+  - -4.2467891942116394
+density-wave.yaml/energy gradient/m:
+  - 11.241152022826816
+  - -4.5956704099141827
+double-vortex-ec.yaml/energy:
+  - 6.9445774053178073e+19
+double-vortex-ec.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 1222.9855184659768
+double-vortex-ec.yaml/energy gradient/h:
+  - 58844.478160271465
+  - 11819.361775446318
+double-vortex-ec.yaml/energy gradient/m:
+  - 85.177906760255681
+  - 58.541997103972491
+double-vortex-moist.yaml/energy:
+  - 6.9445774053178073e+19
+double-vortex-moist.yaml/energy gradient/Qc:
+  - 0
+  - 0
+double-vortex-moist.yaml/energy gradient/Qr:
+  - 0
+  - 0
+double-vortex-moist.yaml/energy gradient/Qv:
+  - 0
+  - 0
+double-vortex-moist.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 1222.9855184659768
+double-vortex-moist.yaml/energy gradient/h:
+  - 58844.478160271465
+  - 11819.361775446318
+double-vortex-moist.yaml/energy gradient/m:
+  - 85.177906760255681
+  - 58.541997103972491
+double-vortex.yaml/energy:
+  - 6.9445774053178073e+19
+double-vortex.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 1222.9855184659768
+double-vortex.yaml/energy gradient/h:
+  - 58844.478160271465
+  - 11819.361775446318
+double-vortex.yaml/energy gradient/m:
+  - 85.177906760255681
+  - 58.541997103972491
+geostrophic-adjustment-moist.yaml/energy:
+  - 2.7846414787633965e+20
+geostrophic-adjustment-moist.yaml/energy gradient/Qc:
+  - 0
+  - 0
+geostrophic-adjustment-moist.yaml/energy gradient/Qr:
+  - 0
+  - 0
+geostrophic-adjustment-moist.yaml/energy gradient/Qv:
+  - 0
+  - 0
+geostrophic-adjustment-moist.yaml/energy gradient/S:
+  - 6028.9286092888206
+  - -185.78495046872399
+geostrophic-adjustment-moist.yaml/energy gradient/h:
+  - 59120.638571263611
+  - -1654.6089679550382
+geostrophic-adjustment-moist.yaml/energy gradient/m:
+  - 0
+  - 0
+geostrophic-adjustment.yaml/energy:
+  - 2.7592598995103914e+20
+geostrophic-adjustment.yaml/energy gradient/S:
+  - 6001.389332564424
+  - -184.41524448960269
+geostrophic-adjustment.yaml/energy gradient/h:
+  - 58850.584017419875
+  - -1654.3542712240774
+geostrophic-adjustment.yaml/energy gradient/m:
+  - 0
+  - 0
+moist-galewsky-channel.yaml/energy:
+  - 1.4691372733699863e+23
+moist-galewsky-channel.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-galewsky-channel.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-galewsky-channel.yaml/energy gradient/Qv:
+  - 0
+  - 0
+moist-galewsky-channel.yaml/energy gradient/S:
+  - 80095.821959635985
+  - 1254.6758016411527
+moist-galewsky-channel.yaml/energy gradient/h:
+  - 820535.75148655707
+  - 17088.986966324257
+moist-galewsky-channel.yaml/energy gradient/m:
+  - 364.54996791102974
+  - -10.727395969500552
+moist-galewsky-diagonal.yaml/energy:
+  - 4.1490520330405502e+23
+moist-galewsky-diagonal.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-galewsky-diagonal.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-galewsky-diagonal.yaml/energy gradient/Qv:
+  - 0
+  - 0
+moist-galewsky-diagonal.yaml/energy gradient/S:
+  - 80084.3498710188
+  - 776.59221018920857
+moist-galewsky-diagonal.yaml/energy gradient/h:
+  - 821395.91991790244
+  - 12356.985882068982
+moist-galewsky-diagonal.yaml/energy gradient/m:
+  - 317.95491933420334
+  - 188.10221611553075
+moist-galewsky-double.yaml/energy:
+  - 2.9333748976004813e+23
+moist-galewsky-double.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-galewsky-double.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-galewsky-double.yaml/energy gradient/Qv:
+  - 0
+  - 0
+moist-galewsky-double.yaml/energy gradient/S:
+  - 80090.927572294444
+  - -1027.8534925110243
+moist-galewsky-double.yaml/energy gradient/h:
+  - 821719.28746101877
+  - 3282.2500312939364
+moist-galewsky-double.yaml/energy gradient/m:
+  - 303.49665666384249
+  - -43.313155131675082
+moist-w2-channel.yaml/energy:
+  - 1.4354073277788471e+22
+moist-w2-channel.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-w2-channel.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-w2-channel.yaml/energy gradient/Qv:
+  - 0
+  - 0
+moist-w2-channel.yaml/energy gradient/S:
+  - 24969.001101435479
+  - 251.0278542110114
+moist-w2-channel.yaml/energy gradient/h:
+  - 253524.0311116527
+  - 3386.0747912976203
+moist-w2-channel.yaml/energy gradient/m:
+  - 320
+  - 3.2836320379200599
+moist-w2-diagonal.yaml/energy:
+  - 3.970338091360655e+22
+moist-w2-diagonal.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-w2-diagonal.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-w2-diagonal.yaml/energy gradient/Qv:
+  - 0
+  - 0
+moist-w2-diagonal.yaml/energy gradient/S:
+  - 24757.999433739111
+  - 267.39815631881368
+moist-w2-diagonal.yaml/energy gradient/h:
+  - 253136.25742491416
+  - 2363.2624387636761
+moist-w2-diagonal.yaml/energy gradient/m:
+  - 223.45058026885962
+  - -0.17993633891054139
+moist-w2-periodic.yaml/energy:
+  - 2.8085109395920043e+22
+moist-w2-periodic.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-w2-periodic.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-w2-periodic.yaml/energy gradient/Qv:
+  - 0
+  - 0
+moist-w2-periodic.yaml/energy gradient/S:
+  - 24761.679376979209
+  - -372.50660712256092
+moist-w2-periodic.yaml/energy gradient/h:
+  - 253147.54166301442
+  - 1082.3820386269508
+moist-w2-periodic.yaml/energy gradient/m:
+  - 224.85840925933292
+  - 3.6097435345263196
+moist-w5-mountain.yaml/energy:
+  - 5.2631898026794107e+22
+moist-w5-mountain.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-w5-mountain.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-w5-mountain.yaml/energy gradient/Qv:
+  - 0
+  - 0
+moist-w5-mountain.yaml/energy gradient/S:
+  - 48280.756023991387
+  - 630.49933357455325
+moist-w5-mountain.yaml/energy gradient/h:
+  - 487179.58124607976
+  - 8212.4662272699425
+moist-w5-mountain.yaml/energy gradient/m:
+  - 320
+  - 3.2836320379200719
+thermal-lake-at-rest-a.yaml/energy:
+  - 6.8906326514537669e+19
+thermal-lake-at-rest-a.yaml/energy gradient/Qc:
+  - 0
+  - 0
+thermal-lake-at-rest-a.yaml/energy gradient/Qr:
+  - 0
+  - 0
+thermal-lake-at-rest-a.yaml/energy gradient/Qv:
+  - 0
+  - 0
+thermal-lake-at-rest-a.yaml/energy gradient/S:
+  - 6039.5771934502727
+  - 1327.3576715440304
+thermal-lake-at-rest-a.yaml/energy gradient/h:
+  - 58483.559407951878
+  - 9675.5774283385672
+thermal-lake-at-rest-a.yaml/energy gradient/m:
+  - 0
+  - 0
+thermal-lake-at-rest-b.yaml/energy:
+  - 6.8954003493225144e+19
+thermal-lake-at-rest-b.yaml/energy gradient/Qc:
+  - 0
+  - 0
+thermal-lake-at-rest-b.yaml/energy gradient/Qr:
+  - 0
+  - 0
+thermal-lake-at-rest-b.yaml/energy gradient/Qv:
+  - 0
+  - 0
+thermal-lake-at-rest-b.yaml/energy gradient/S:
+  - 6014.7899938557784
+  - 1156.0702129661129
+thermal-lake-at-rest-b.yaml/energy gradient/h:
+  - 59280.220399869737
+  - 10939.259638912481
+thermal-lake-at-rest-b.yaml/energy gradient/m:
+  - 0
+  - 0
+thermal-lake-at-rest-c.yaml/energy:
+  - 6.8881365760513925e+19
+thermal-lake-at-rest-c.yaml/energy gradient/Qc:
+  - 0
+  - 0
+thermal-lake-at-rest-c.yaml/energy gradient/Qr:
+  - 0
+  - 0
+thermal-lake-at-rest-c.yaml/energy gradient/Qv:
+  - 0
+  - 0
+thermal-lake-at-rest-c.yaml/energy gradient/S:
+  - 6082.3725117733475
+  - 1458.2139501363977
+thermal-lake-at-rest-c.yaml/energy gradient/h:
+  - 58216.12653508519
+  - 8854.5077590956735
+thermal-lake-at-rest-c.yaml/energy gradient/m:
+  - 0
+  - 0
