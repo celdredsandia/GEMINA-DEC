@@ -1,0 +1,23 @@
+# Steady Hodge Laplacian of a straight 1-form on the unit square in the mixed formulation (unknowns sigma = δu and
+# u), with a manufactured solution whose four boundary traces are nonzero. With the default C-grid mapping the
+# straight 1-form sits on the dual complex, and its natural faces send it through the Hodge-dual route: the model
+# solves for star_u, a twisted 1-form on the primal complex, with the faces' types swapped.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+
+model:
+  type: hodge-laplacian
+  source: manufactured
+  formulation: mixed
+  variables: {u: {degree: 1, orientation: straight}}
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig, boundary_data: inhomogeneous}
+
+steady: {}
+
+output: {directory: runs/poisson-1form-mixed-2d}

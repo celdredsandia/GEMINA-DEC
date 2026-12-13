@@ -24,13 +24,13 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
     if (ctx_->mapped()) throw ConfigError(params.path(), "hodge-manufactured needs a rectilinear mesh (no mesh.geometry map)");
     const int n = ctx_->dim();
     const auto family = params.get<std::string>("family", "product");
-    if (family != "product" && family != "box") throw ConfigError(params.child("family").path(), "must be product or box");
+    if (family != "product" && family != "trig") throw ConfigError(params.child("family").path(), "must be product or trig");
     product_ = family == "product";
     for (const char* key : {"modes", "phases", "amplitude"})
         if (!product_ && params.has(key))
             throw ConfigError(params.child(key).path(), "belongs to family: product");
     if (product_ && params.has("boundary_data"))
-        throw ConfigError(params.child("boundary_data").path(), "belongs to family: box");
+        throw ConfigError(params.child("boundary_data").path(), "belongs to family: trig");
 
     if (product_) {
         auto per_axis = [&](const char* key, Real fallback) {
@@ -69,7 +69,7 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
             for (int side = 0; side < 2; ++side) {
                 const BoundaryType b = ctx_->boundary(a, side);
                 if (b != BoundaryType::Periodic && b != BoundaryType::Essential && b != BoundaryType::Natural)
-                    throw ConfigError(params.path(), "family: box needs essential or natural faces (" +
+                    throw ConfigError(params.path(), "family: trig needs essential or natural faces (" +
                                                          DecContext::face_name(a, side) + " is " + to_string(b) + ")");
             }
         u0_ = ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), 0, inhomogeneous_);
@@ -88,7 +88,7 @@ std::optional<ManufacturedForm> HodgeManufactured::manufactured_form(int degree)
 {
     if (degree == 0) return u0_;
     if (product_)
-        throw ConfigError(path_ + ".family", "family: product gives 0-forms; use family: box for a " +
+        throw ConfigError(path_ + ".family", "family: product gives 0-forms; use family: trig for a " +
                                                  std::to_string(degree) + "-form");
     return ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), degree, inhomogeneous_);
 }

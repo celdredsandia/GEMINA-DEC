@@ -355,9 +355,11 @@ void HodgeLaplacian::steady_solver_options(declib::LinearSolverOptions& options)
     default_option(p, "pc_fieldsplit_schur_fact_type", "full");
     default_option(p, "fieldsplit_sigma_ksp_type", "preonly");
     default_option(p, "fieldsplit_sigma_pc_type", "jacobi");
-    default_option(p, "fieldsplit_u_ksp_type", "cg");
-    default_option(p, "fieldsplit_u_pc_type", "gamg");
-    default_option(p, "fieldsplit_u_ksp_rtol", "1e-13");
+    // The splits are named after the components: sigma and u (or star_u).
+    const std::string u = "fieldsplit_" + uname_ + "_";
+    default_option(p, (u + "ksp_type").c_str(), "cg");
+    default_option(p, (u + "pc_type").c_str(), "gamg");
+    default_option(p, (u + "ksp_rtol").c_str(), "1e-13");
 }
 
 void HodgeLaplacian::steady_solution(Real t, State& x) const

@@ -1,270 +1,103 @@
 // The hodge-laplacian model on k-forms, ported from HodgeLaplacianDEC: the form basis and manufactured forms,
 // the boundary-condition plan and the Hodge-dual route, harmonic forms, the primal (DecLib++ and composed) and
-// mixed formulations, convergence of source problems and box spectra.
+// mixed formulations and the convergence of source problems. Spectra: test_hodge_eigen.cpp.
 // CTest runs this file on 1, 2 and 4 ranks.
-#include <gtest/gtest.h>
-
-#include <bit>
-#include <cstdlib>
-#include <cmath>
-#include <numbers>
-#include <random>
-#include <string>
-#include <vector>
-
-#include <declib/operators/derived.hpp>
-#include <declib/operators/hodge_star.hpp>
-#include <declib/solvers/eigen_solver.hpp>
-#include <petscmat.h>
-#include <petscvec.h>
-
-#include "gemina/core/config.hpp"
-#include "gemina/ic/manufactured_form.hpp"
-#include "gemina/models/hodge_laplacian.hpp"
-#include "gemina/models/hodge_problem.hpp"
-#include "gemina/system/eigen_run.hpp"
-#include "gemina/system/run.hpp"
-#include "gemina/system/simulation.hpp"
-#include "gemina/system/steady_run.hpp"
+#include "hodge_case.hpp"
 
 using namespace gemina;
+using namespace gemina::test::hodge;
 
 namespace {
 
-constexpr BoundaryType E = BoundaryType::Essential, N = BoundaryType::Natural, Per = BoundaryType::Periodic;
-
-// The conditions of one axis: periodic, or the types of its low and high faces.
-struct Axis {
-    BoundaryType low = Per, high = Per;
-};
-const Axis P{}, EE{E, E}, NN{N, N}, EN{E, N}, NE{N, E};
-
-// One problem: dimension, degree, orientation, grid mapping, the axes' conditions.
-struct Case {
-    int n = 2, k = 0;
-    std::string orientation = "straight", mapping = "straight-on-primal";
-    std::vector<Axis> axes;
-    std::string formulation = "primal", op = "declib";
-    int cells = 16;
-
-    [[nodiscard]] std::string label() const
-    {
-        std::string s = "n=" + std::to_string(n) + " k=" + std::to_string(k) + " " + orientation + " " + mapping + " ";
-        for (const auto& a : axes)
-            s += a.low == Per ? "P" : std::string(a.low == E ? "E" : "N") + (a.high == E ? "E" : "N"), s += " ";
-        return s + formulation + (op == "composed" ? " composed" : "") + " cells " + std::to_string(cells);
-    }
+// The boundary data written out by hand: the data of *u and *du on the boundary cells of the intermediate forms
+// (a_sigma, a_delta), tr delta u on the essential (k-1)-values (g_sigma) and on the dual boundary cells of sigma
+// (a_dsigma).
+struct HandBuiltParts {
+    std::optional<declib::Form> a_sigma, a_delta, g_sigma, a_dsigma;
 };
 
-const char* name_of(BoundaryType t) { return t == E ? "essential" : "natural"; }
-
-// The configuration of @p c with the run block @p run.
-std::string config(const Case& c, const std::string& run, const std::string& data = "inhomogeneous")
+declib::Form codifferential_of_data(const declib::Form& z, int n, int k)
 {
-    std::string cells = "[", periodic = "[", boundaries;
-    const char* axis_names = "xyz";
-    for (int a = 0; a < c.n; ++a) {
-        const Axis& ax = c.axes[static_cast<std::size_t>(a)];
-        cells += (a ? ", " : "") + std::to_string(c.cells);
-        periodic += std::string(a ? ", " : "") + (ax.low == Per ? "true" : "false");
-        if (ax.low == Per) continue;
-        boundaries += std::string(boundaries.empty() ? "" : ", ") + axis_names[a] + "-low: " + name_of(ax.low) + ", " +
-                      axis_names[a] + "-high: " + name_of(ax.high);
-    }
-    cells += "]", periodic += "]";
-    std::string mesh = "mesh: {dim: " + std::to_string(c.n) + ", cells: " + cells + ", periodic: " + periodic +
-                       ", grid_mapping: " + c.mapping;
-    if (!boundaries.empty()) mesh += ", boundaries: {" + boundaries + "}";
-    mesh += "}\n";
-    std::string model = "model: {type: hodge-laplacian, source: manufactured, formulation: " + c.formulation +
-                        ", variables: {u: {degree: " + std::to_string(c.k) + ", orientation: " + c.orientation + "}}";
-    if (c.formulation == "primal") model += ", primal_operator: " + c.op;
-    model += "}\n";
-    return mesh + model + "initial-conditions: {name: hodge-manufactured, params: {family: box, boundary_data: " + data +
-           "}}\n" + run + "\n";
+    const auto d = declib::ExteriorDerivative::create(z.space_ptr());
+    const auto s = declib::HodgeStar::create(d->range(), declib::HodgeScheme::Diagonal);
+    declib::Form r = (*s)((*d)(z));
+    r.scale(((n * (k + 1) + 1) % 2 == 0) ? 1 : -1);
+    return r;
 }
 
-// The model of @p c, initialized from its manufactured solution.
-struct Built {
-    std::unique_ptr<SteadyRun> run;
-    const HodgeLaplacian* model = nullptr;
-};
-
-Built build(const Case& c)
+// On the (k-1)-forms: 0 on the values of essential faces, 1 elsewhere.
+declib::Form low_mask(const HodgeProblem& P)
 {
-    Built b;
-    b.run = std::make_unique<SteadyRun>(PETSC_COMM_WORLD, Config::load_string(config(c, "steady: {rtol: 1e-12}")));
-    b.model = dynamic_cast<const HodgeLaplacian*>(&b.run->system());
-    return b;
-}
-
-// The errors of a steady solve.
-struct Errors {
-    Real u = 0, max = 0, du = 0, delta = 0;
-    bool converged = false;
-    int harmonic = 0;
-};
-
-Errors steady(const Case& c)
-{
-    Built b = build(c);
-    b.run->run();
-    const StatsRow& r = b.run->history().back();
-    const std::string u = b.model->plan().hodge_dual ? "star_u" : "u";
-    Errors e;
-    e.u = r.get("error_weighted_" + u);
-    e.max = r.get("error_max_" + u);
-    e.du = r.contains("error_du") ? r.get("error_du") : 0;
-    e.delta = r.contains("error_delta_u") ? r.get("error_delta_u") : 0;
-    e.converged = r.get("converged") == 1.0;
-    e.harmonic = static_cast<int>(b.model->problem().harmonic().size());
-    return e;
-}
-
-Real rate(Real coarse, Real fine) { return coarse == 0 && fine == 0 ? 2 : std::log2(coarse / fine); }
-
-// Boundary sets: periodic, essential, natural and one per-face mix.
-std::vector<std::vector<Axis>> boundary_sets(int n)
-{
-    auto all = [n](Axis a) { return std::vector<Axis>(static_cast<std::size_t>(n), a); };
-    std::vector<std::vector<Axis>> s{all(P), all(EE), all(NN)};
-    if (n == 1) s.push_back({EN});
-    if (n == 2) s.push_back({EN, NE});
-    if (n == 3) s.push_back({EN, P, NE});
-    return s;
-}
-
-// Boundary cells of the dual complex are half cells (quarter cells at corners), and the diagonal star places each
-// at its primal partner on the boundary. With nonzero data: a dual-hosted form with data on its extended dual
-// boundary cells converges at 3/2 in L2 and 1 in the max norm (half_cells); a primal-hosted k-form (k >= 1) with
-// natural data on two or more axes has a first-order max-norm error at the corners, L2 stays 2 (corners).
-struct RateClass {
-    bool half_cells = false, corners = false;
-};
-
-RateClass classify(const HodgePlan& plan)
-{
-    RateClass c;
-    unsigned natural_axes = 0;
-    for (const auto& f : plan.faces) {
-        c.half_cells = c.half_cells || f.mechanism == HodgeMechanism::DualBoundaryCells;
-        if (f.mechanism == HodgeMechanism::ImplicitNatural) natural_axes |= 1u << f.axis;
-    }
-    c.corners = plan.solve_type.degree >= 1 && std::popcount(natural_axes) >= 2;
-    return c;
-}
-
-// Second order on two grids, with the boundary-cell exceptions of RateClass.
-void expect_convergence(Case c)
-{
-    SCOPED_TRACE(c.label());
-    const Built probe = build(c);
-    const RateClass cls = classify(probe.model->plan());
-    const Errors coarse = steady(c);
-    c.cells *= 2;
-    const Errors fine = steady(c);
-    EXPECT_TRUE(coarse.converged && fine.converged);
-    if (std::getenv("GEMINA_HODGE_VERBOSE"))
-        PetscPrintf(PETSC_COMM_WORLD, "  %-70s harm %d err %.2e rates max %.2f l2 %.2f d %.2f delta %.2f%s\n",
-                    c.label().c_str(), fine.harmonic, (double)fine.u, (double)rate(coarse.max, fine.max),
-                    (double)rate(coarse.u, fine.u), (double)rate(coarse.du, fine.du),
-                    (double)rate(coarse.delta, fine.delta), cls.half_cells ? " half-cells" : (cls.corners ? " corners" : ""));
-    const Real l2_min = cls.half_cells ? 1.4 : 1.7, max_min = cls.half_cells || cls.corners ? 0.9 : 1.7;
-    EXPECT_GT(rate(coarse.u, fine.u), l2_min) << coarse.u << " " << fine.u;
-    EXPECT_GT(rate(coarse.du, fine.du), l2_min) << coarse.du << " " << fine.du;
-    EXPECT_GT(rate(coarse.delta, fine.delta), l2_min) << coarse.delta << " " << fine.delta;
-    EXPECT_GT(rate(coarse.max, fine.max), max_min) << coarse.max << " " << fine.max;
-    EXPECT_LT(fine.max, 0.1);
-}
-
-// The DecLib++ context of @p c's mesh.
-std::shared_ptr<const DecContext> context(const Case& c)
-{
-    return DecContext::create(PETSC_COMM_WORLD, Config::load_string(config(c, "steady: {}")).child("mesh"));
-}
-
-declib::FormType form_type(const Case& c)
-{
-    return declib::FormType{c.k, c.orientation == "twisted" ? declib::Orientation::Twisted : declib::Orientation::Straight,
-                            declib::Bundle::scalar()};
-}
-
-// The discrete problem of @p c with its manufactured solution.
-std::unique_ptr<HodgeProblem> discrete(const Case& c)
-{
-    const auto ctx = context(c);
-    return std::make_unique<HodgeProblem>(ctx, form_type(c),
-                                          ManufacturedForm::exact_solution(BoxDomain::of(*ctx), c.k, true));
-}
-
-// The lowest eigenvalues of @p c (count 8), the exact ones, and the discrete harmonic count.
-struct Spectrum {
-    std::vector<Real> computed, exact;
-    int harmonic = 0;
-    Real residual = 0;
-};
-
-Spectrum spectrum(const Case& c, int count = 8)
-{
-    EigenRun run(PETSC_COMM_WORLD,
-                 Config::load_string(config(c, "eigen: {count: " + std::to_string(count) + ", target: -1}", "homogeneous")));
-    run.run();
-    Spectrum s;
-    s.computed = run.eigenvalues();
-    s.exact = run.exact_eigenvalues();
-    s.harmonic = static_cast<int>(dynamic_cast<const HodgeLaplacian&>(run.system()).problem().harmonic().size());
-    for (Real r : run.residuals()) s.residual = std::max(s.residual, r);
-    return s;
-}
-
-std::vector<Case> all_types(int n, const std::vector<Axis>& axes, int cells)
-{
-    std::vector<Case> out;
-    for (int k = 0; k <= n; ++k)
-        for (const char* o : {"straight", "twisted"})
-            for (const char* m : {"straight-on-primal", "twisted-on-primal"}) out.push_back(Case{n, k, o, m, axes, "primal", "declib", cells});
-    return out;
-}
-
-// The largest |a - b| over the free values of two forms of one space.
-Real diff_max(const declib::Form& a, const declib::Form& b)
-{
-    declib::Form e = a.copy();
-    e.axpy(-1, b);
-    return e.norm_max();
-}
-
-Real max_abs(const ManufacturedForm& f, const std::vector<Real>& lengths, unsigned seed = 7)
-{
-    std::mt19937 gen(seed);
-    const int n = f.dimension();
-    std::vector<Scalar> v(static_cast<std::size_t>(binomial(n, f.degree())));
-    Real m = 0;
-    for (int s = 0; s < 20; ++s) {
-        Real x[3] = {0, 0, 0};
-        for (int a = 0; a < n; ++a) x[a] = std::uniform_real_distribution<Real>(0, lengths[static_cast<std::size_t>(a)])(gen);
-        f.evaluate(x, v.data());
-        for (auto c : v) m = std::max(m, std::abs(c));
-    }
+    declib::Form m = P.low_space()->zeros();
+    m.fill(1);
+    for (const auto& f : P.plan().faces)
+        if (f.mechanism == HodgeMechanism::EssentialDofs) {
+            IS is = P.low_space()->boundary_indices(f.region);
+            VecISSet(m.global_vec(), is, 0);
+            ISDestroy(&is);
+        }
     return m;
 }
 
-BoxDomain box(int n, int which)
+HandBuiltParts hand_built_parts(const HodgeProblem& P)
 {
-    // A few boundary configurations exercising every face type.
-    BoxDomain b;
-    b.dim = n;
-    for (int a = 0; a < n; ++a) {
-        b.lengths.push_back(1 + 0.25 * a);
-        b.origin.push_back(0.5 * a);
-        switch ((which + a) % 4) {
-        case 0: b.boundary.push_back({E, N}); break;
-        case 1: b.boundary.push_back({E, E}); break;
-        case 2: b.boundary.push_back({N, N}); break;
-        default: b.boundary.push_back({}); break;
-        }
+    HandBuiltParts out;
+    const int n = P.dimension(), k = P.degree();
+    const ManufacturedForm& u = *P.exact();
+    const ManufacturedForm su = u.star(), sdu = u.d().star(), delta = u.codifferential();
+    std::vector<declib::BoundaryRegion> natural, dual;
+    for (const auto& f : P.plan().faces) {
+        if (f.mechanism == HodgeMechanism::ImplicitNatural) natural.push_back(f.region);
+        if (f.mechanism == HodgeMechanism::DualBoundaryCells) dual.push_back(f.region);
     }
-    return b;
+    if (!natural.empty() && k > 0) {
+        declib::Form z = declib::HodgeStar::create(P.plain_space())->range()->zeros();
+        for (const auto& r : natural) z.set_boundary_values(r, su.function(), su.field_kind());
+        out.a_sigma.emplace(codifferential_of_data(z, n, k));
+    }
+    if (!natural.empty() && k < n) {
+        declib::Form z = declib::HodgeStar::create(P.high_space())->range()->zeros();
+        for (const auto& r : natural) z.set_boundary_values(r, sdu.function(), sdu.field_kind());
+        out.a_delta.emplace(codifferential_of_data(z, n, k + 1));
+    }
+    if (k > 0 && P.plan().uses(HodgeMechanism::EssentialDofs)) {
+        declib::Form g = P.low_space()->from_function(delta.function(), delta.field_kind());
+        declib::Form t = low_mask(P);
+        VecPointwiseMult(t.global_vec(), t.global_vec(), g.global_vec());
+        g.axpy(-1, t); // (1 - P) g
+        out.g_sigma.emplace(std::move(g));
+    }
+    if (k > 0 && !dual.empty()) {
+        declib::Form lift = P.low_space()->zeros();
+        for (const auto& r : dual) lift.set_boundary_values(r, delta.function(), delta.field_kind());
+        out.a_dsigma.emplace((*declib::ExteriorDerivative::create(P.low_space()))(lift));
+    }
+    return out;
+}
+
+// Solve K x = W b (primal, DecLib++ operator) with the harmonic forms as the null space, and remove their part.
+declib::Form solve_primal(const HodgeProblem& P, const declib::Form& b)
+{
+    declib::Form rhs = b.copy();
+    VecPointwiseMult(rhs.global_vec(), rhs.global_vec(), P.weights().global_vec());
+    auto problem = declib::LinearProblem::create(P.primal_affine_operator(HodgePrimalOperator::DecLib), rhs);
+    if (!P.harmonic().empty()) problem->set_null_space(P.harmonic_null_space(), P.harmonic_null_space());
+    declib::LinearSolver solver(PETSC_COMM_WORLD, {.prefix = "hodge_test_",
+                                                   .rtol = 1e-12,
+                                                   .atol = 1e-50,
+                                                   .max_it = 20000,
+                                                   .throw_on_divergence = true,
+                                                   .mat_type = MATAIJ,
+                                                   .pc_type = PCGAMG,
+                                                   .ksp_type = KSPCG,
+                                                   .field_splits = {}});
+    solver.set_problem(problem);
+    declib::Form x = P.space()->zeros();
+    solver.solve(x);
+    declib::Form u = P.plain_space()->zeros();
+    VecCopy(x.global_vec(), u.global_vec());
+    for (const auto& h : P.harmonic()) u.axpy(-weighted_dot(P.weights(), h, u), h);
+    return u;
 }
 
 } // namespace
@@ -597,106 +430,6 @@ TEST(ManufacturedForm, MatchesDecLibLaplacianOnPeriodicGrids)
         }
 }
 
-TEST(HodgeEigen, ExactSpectra)
-{
-    const Real pi2 = std::numbers::pi * std::numbers::pi;
-    auto make = [](std::vector<AxisBoundary> b) {
-        BoxDomain d;
-        d.dim = static_cast<int>(b.size());
-        d.lengths.assign(b.size(), 1.0);
-        d.origin.assign(b.size(), 0.0);
-        d.boundary = std::move(b);
-        return d;
-    };
-    // 1D Dirichlet 0-forms: (m pi)^2, m >= 1.
-    auto d = exact_modes(make({{E, E}}), 0, 3);
-    ASSERT_EQ(d.size(), 3u);
-    EXPECT_NEAR(d[0].lambda, pi2, 1e-12);
-    EXPECT_NEAR(d[2].lambda, 9 * pi2, 1e-12);
-    // 1D periodic 0-forms: 0, then pairs (2 m pi)^2.
-    auto p = exact_modes(make({{}}), 0, 3);
-    ASSERT_EQ(p.size(), 3u);
-    EXPECT_EQ(p[0].lambda, 0);
-    EXPECT_NEAR(p[1].lambda, 4 * pi2, 1e-12);
-    EXPECT_NEAR(p[2].lambda, 4 * pi2, 1e-12);
-    // The 3-torus has C(3, k) harmonic k-forms, and no eigenspace is cut.
-    for (int k = 0; k <= 3; ++k) {
-        const auto t = exact_modes(make({{}, {}, {}}), k, 5);
-        int zeros = 0;
-        std::vector<Real> l;
-        for (const auto& m : t) zeros += m.lambda == 0, l.push_back(m.lambda);
-        EXPECT_EQ(zeros, binomial(3, k));
-        EXPECT_GE(t.size(), 5u);
-        EXPECT_EQ(eigenspaces(l).back().second, static_cast<int>(l.size()));
-    }
-    // Mixed ends: ((m + 1/2) pi)^2.
-    auto mx = exact_modes(make({{E, N}}), 0, 2);
-    EXPECT_NEAR(mx[0].lambda, 0.25 * pi2, 1e-12);
-    EXPECT_NEAR(mx[1].lambda, 2.25 * pi2, 1e-12);
-}
-
-// Primal and mixed are the same discrete eigenproblem (the mixed one eliminates sigma = delta u exactly).
-TEST(HodgeEigen, FormulationsAgree)
-{
-    if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
-    const std::vector<Case> cases{
-        {1, 1, "twisted", "twisted-on-primal", {EN}, "primal", "declib", 16},
-        {2, 1, "straight", "twisted-on-primal", {EN, NE}, "primal", "declib", 16},
-        {2, 2, "straight", "straight-on-primal", {P, P}, "primal", "declib", 16},
-        {3, 2, "twisted", "straight-on-primal", {EE, P, NN}, "primal", "declib", 8},
-    };
-    for (Case c : cases) {
-        SCOPED_TRACE(c.label());
-        const Spectrum primal = spectrum(c);
-        c.formulation = "mixed";
-        const Spectrum mixed = spectrum(c);
-        ASSERT_EQ(primal.computed.size(), mixed.computed.size());
-        for (std::size_t i = 0; i < primal.computed.size(); ++i)
-            EXPECT_NEAR(primal.computed[i], mixed.computed[i], 1e-8 * (1 + primal.computed[i]));
-        EXPECT_LT(mixed.residual, 1e-8);
-    }
-}
-
-// The spectra of every degree, orientation, mapping and boundary set in 1D and 2D: the zero modes are the harmonic
-// forms, every exact eigenvalue appears once (no spurious or missing modes), and the eigenvalues converge at second
-// order.
-TEST(HodgeEigen, ConvergenceMatrix)
-{
-    if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
-    for (int n = 1; n <= 2; ++n)
-        for (const auto& axes : boundary_sets(n))
-            for (Case c : all_types(n, axes, 16)) {
-                for (const char* f : {"primal", "mixed"}) {
-                    c.formulation = f;
-                    if (c.formulation == "mixed" && build(Case{c.n, c.k, c.orientation, c.mapping, c.axes}).model->plan().solve_type.degree == 0)
-                        continue;
-                    SCOPED_TRACE(c.label());
-                    Case fine = c;
-                    fine.cells *= 2;
-                    const Spectrum a = spectrum(c), b = spectrum(fine);
-                    ASSERT_GE(a.exact.size(), a.computed.size());
-                    ASSERT_GE(b.exact.size(), b.computed.size());
-                    int zeros = 0;
-                    Real worst_rate = 10, worst_err = 0;
-                    for (std::size_t i = 0; i < a.computed.size() && i < b.computed.size(); ++i) {
-                        if (a.exact[i] == 0) {
-                            ++zeros;
-                            EXPECT_LT(std::abs(a.computed[i]), 1e-8);
-                            continue;
-                        }
-                        const Real ea = std::abs(a.computed[i] - a.exact[i]) / a.exact[i];
-                        const Real eb = std::abs(b.computed[i] - b.exact[i]) / b.exact[i];
-                        worst_err = std::max(worst_err, eb);
-                        worst_rate = std::min(worst_rate, std::log2(ea / eb));
-                    }
-                    EXPECT_EQ(zeros, a.harmonic);
-                    EXPECT_GT(worst_rate, 1.8);
-                    EXPECT_LT(worst_err, 0.1);
-                    EXPECT_LT(a.residual, 1e-8);
-                }
-            }
-}
-
 TEST(HodgeKForms, ConfigErrors)
 {
     const Case c{2, 1, "straight", "straight-on-primal", {EN, NE}};
@@ -712,7 +445,7 @@ TEST(HodgeKForms, ConfigErrors)
     EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, with("formulation: primal", "formulation: dual"))), ConfigError);
     EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, with("primal_operator: declib", "primal_operator: dense"))), ConfigError);
     EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, with("source: manufactured", "source: 1"))), ConfigError);
-    EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, with("family: box", "family: product"))), ConfigError);
+    EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, with("family: trig", "family: product"))), ConfigError);
     EXPECT_THROW((SteadyRun(PETSC_COMM_WORLD, with("boundary_data: inhomogeneous", "boundary_data: some"))), ConfigError);
     // The mixed formulation: k >= 1 for the solved form, no time stepping, no primal_operator.
     {
@@ -744,4 +477,114 @@ TEST(HodgeKForms, HeatFlowKeepsTheSteadyState)
         EXPECT_EQ(sim.history().front().get("error_weighted_" + u), 0);
         EXPECT_LT(sim.history().back().get("error_weighted_" + u), 1.5 * steady(c).u);
     }
+}
+
+// The affine operators built from the conditions declared on the spaces reproduce the hand-built affine parts:
+// G(x0) = K x0 + W_k a_L for the primal formulation, with a_L = d(P a_sigma + g_sigma) + a_dsigma + a_delta, and
+// G(x0) = A x0 + (W_{k-1} a_sigma, W_k a_delta) for the mixed one, on the lift x0 that the solver builds (essential
+// values and declared natural values written in).
+TEST(HodgeKForms, DeclaredTracesMatchTheHandBuiltAffineParts)
+{
+    int cases = 0;
+    for (int n = 1; n <= 3; ++n)
+        for (const auto& axes : boundary_sets(n))
+            for (const Case& c : all_types(n, axes, n == 1 ? 16 : 8)) {
+                SCOPED_TRACE(c.label());
+                const auto Pb = discrete(c);
+                const HodgeProblem& P = *Pb;
+                const HandBuiltParts h = hand_built_parts(P);
+                if (h.a_sigma || h.a_delta || h.g_sigma || h.a_dsigma) ++cases;
+                // Primal.
+                declib::Form lap = P.plain_space()->zeros();
+                if (h.a_sigma || h.g_sigma) {
+                    declib::Form s = P.low_space()->zeros();
+                    if (h.a_sigma) {
+                        s.axpy(1, *h.a_sigma);
+                        const declib::Form m = low_mask(P);
+                        VecPointwiseMult(s.global_vec(), s.global_vec(), m.global_vec());
+                    }
+                    if (h.g_sigma) s.axpy(1, *h.g_sigma);
+                    lap.axpy(1, (*declib::ExteriorDerivative::create(P.low_space()))(s));
+                }
+                if (h.a_dsigma) lap.axpy(1, *h.a_dsigma);
+                if (h.a_delta) lap.axpy(1, *h.a_delta);
+                VecPointwiseMult(lap.global_vec(), lap.global_vec(), P.weights().global_vec());
+                declib::Form x0 = P.space()->zeros();
+                declib::set_essential_values(*P.space(), x0);
+                declib::set_natural_values(*P.space(), x0);
+                for (auto op : {HodgePrimalOperator::DecLib, HodgePrimalOperator::Composed}) {
+                    declib::Form want = (*P.primal_operator(op))(x0);
+                    want.axpy(1, lap);
+                    const declib::Form got = (*P.primal_affine_operator(op))(x0);
+                    EXPECT_LT(diff_max(got, want), 1e-11 * std::max<Real>(want.norm_max(), 1))
+                        << (op == HodgePrimalOperator::DecLib ? "declib" : "composed");
+                }
+                if (!P.low_space()) continue; // k = 0 has no mixed form
+                // Mixed.
+                const auto A = P.mixed_operator();
+                declib::MultiForm y0 = A->domains()->zeros();
+                declib::set_essential_values(*A->domains(), y0);
+                declib::set_natural_values(*A->domains(), y0);
+                declib::MultiForm want = A->ranges()->zeros();
+                A->apply(y0, want);
+                if (h.a_sigma) {
+                    declib::Form t = h.a_sigma->copy();
+                    VecPointwiseMult(t.global_vec(), t.global_vec(), P.low_weights()->global_vec());
+                    want[0].axpy(1, t);
+                }
+                if (h.a_delta) {
+                    declib::Form t = h.a_delta->copy();
+                    VecPointwiseMult(t.global_vec(), t.global_vec(), P.weights().global_vec());
+                    want[1].axpy(1, t);
+                }
+                const auto G = P.mixed_affine_operator();
+                declib::MultiForm got = G->ranges()->zeros();
+                G->apply(y0, got);
+                for (int i = 0; i < 2; ++i)
+                    EXPECT_LT(diff_max(got[i], want[i]), 1e-11 * std::max<Real>(want[i].norm_max(), 1)) << "mixed row " << i;
+            }
+    EXPECT_GT(cases, 0);
+}
+
+// Under the Hodge star the twisted k-form problem is the straight (n-k)-form problem with the dual conditions: the
+// operators, boundary data and harmonic forms correspond exactly. Given the starred source, the starred solution
+// is the conjugate solution to solver tolerance; when both are solved for the same form the problems coincide.
+TEST(HodgeKForms, TwistedIsStarOfStraight)
+{
+    for (int n = 1; n <= 3; ++n)
+        for (const auto& axes : boundary_sets(n))
+            for (int k = 0; k <= n; ++k)
+                for (const char* m : {"straight-on-primal", "twisted-on-primal"}) {
+                    const int cells = n == 1 ? 16 : 8;
+                    const Case tw{n, k, "twisted", m, axes, "primal", "declib", cells};
+                    std::vector<Axis> dual_axes;
+                    for (const auto& a : axes)
+                        dual_axes.push_back(a.low == Per ? a : Axis{hodge_dual(a.low), hodge_dual(a.high)});
+                    const Case st{n, n - k, "straight", m, dual_axes, "primal", "declib", cells};
+                    SCOPED_TRACE(tw.label());
+                    const auto ct = context(tw), cs = context(st);
+                    const ManufacturedForm u = ManufacturedForm::exact_solution(BoxDomain::of(*ct), k, true);
+                    const HodgeProblem Pt(ct, form_type(tw), u);
+                    const HodgeProblem Ps(cs, form_type(st), u.star());
+                    const bool same = Pt.plan().solve_type == Ps.plan().solve_type;
+                    declib::Form fs = Ps.source().copy();
+                    std::optional<declib::Form> star_sol;
+                    if (!same) {
+                        // The source of the straight problem: the star of the twisted one.
+                        const auto star = declib::HodgeStar::create(Pt.plain_space());
+                        const declib::Form f = (*star)(Pt.source());
+                        VecCopy(f.global_vec(), fs.global_vec());
+                        star_sol.emplace((*star)(Pt.solution()));
+                    }
+                    const declib::Form& ref = same ? Pt.solution() : *star_sol;
+                    // The two exact forms agree up to the sign of the double star.
+                    const Real sign = weighted_dot(Ps.weights(), ref, Ps.solution()) > 0 ? 1 : -1;
+                    EXPECT_EQ(Pt.harmonic().size(), Ps.harmonic().size());
+                    const declib::Form xt = solve_primal(Pt, Pt.source());
+                    const declib::Form xs = solve_primal(Ps, fs);
+                    declib::Form y = same ? xt.copy() : (*declib::HodgeStar::create(Pt.plain_space()))(xt);
+                    declib::Form d = xs.copy();
+                    VecAXPY(d.global_vec(), -sign, y.global_vec());
+                    EXPECT_LT(d.norm_max(), 1e-8 * xs.norm_max()) << (same ? "same solved form" : "starred");
+                }
 }

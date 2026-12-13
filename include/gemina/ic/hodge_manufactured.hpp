@@ -28,7 +28,7 @@ namespace gemina {
  *   (\f$\phi_a\f$ in radians, default 0) and `amplitude` (default 1). With
  *   phase 0 the normal derivative vanishes on the faces, with phase
  *   \f$-\pi/2\f$ and integer \f$m_a\f$ the profile does.
- * - `box`: a \f$k\f$-form of any degree, ManufacturedForm::exact_solution()
+ * - `trig`: a \f$k\f$-form of any degree, ManufacturedForm::exact_solution()
  *   for the faces' types (`essential` and `natural`), with `boundary_data`:
  *   `inhomogeneous` (the default; each of the four traces \f$\mathrm{tr}\,u\f$,
  *   \f$\mathrm{tr}\,\delta u\f$, \f$\mathrm{tr}\star u\f$,
