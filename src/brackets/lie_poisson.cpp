@@ -62,7 +62,6 @@ struct LiePoissonBracket::Quantity {
     std::unique_ptr<declib::Form> frozen;     // the form the linearizations hold
     std::shared_ptr<const declib::LieDerivative> L;
     declib::OpPtr T, TT;                      // w -> L_w a (frozen) and its pairing adjoint
-    std::unique_ptr<declib::Form> range_tmp;
     declib::MixingRatio mixing;               // a density carried by another (mixing_ratios), or none
     std::string carrier_name;
 };
@@ -247,8 +246,6 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     U_ = vars.dual_space("m");
     u_frozen_ = std::make_unique<declib::Form>(U_->zeros());
     m_frozen_ = std::make_unique<declib::Form>(M_->zeros());
-    tmpM_ = std::make_unique<declib::Form>(M_->zeros());
-    tmpM2_ = std::make_unique<declib::Form>(M_->zeros());
 
     auto scheme_for = [this](const std::string& name) {
         if (!per_variable_.is_null() && per_variable_.has(name)) return make_transport_scheme(per_variable_.child(name));
@@ -317,7 +314,6 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         q.density = v.type.degree == ctx_->dim() && v.type.orientation == declib::Orientation::Twisted;
         auto space = vars.space(v.name);
         q.frozen = std::make_unique<declib::Form>(space->zeros());
-        q.range_tmp = std::make_unique<declib::Form>(space->zeros());
         quantities_.push_back(std::move(q));
     }
     if (!mixing_ratios_.is_null())
@@ -424,42 +420,6 @@ void LiePoissonBracket::diamond(std::size_t var, const declib::Form& B, declib::
     quantity(var).TT->apply(B, out);
 }
 
-void LiePoissonBracket::momentum_advection(const declib::Form& w, declib::Form& out) const
-{
-    A_->apply(w, out);
-    if (velocity_gradient_) {
-        // 1/2 (A - A^+): the skew part of the Lie derivative with the velocity-gradient fiber term.
-        AT_->apply(w, *tmpM2_);
-        out.scale(0.5).axpy(-0.5, *tmpM2_);
-    }
-    // With the adjoint fiber term A = K_m - K_m^+ is skew already.
-}
-
-void LiePoissonBracket::coriolis(const State& x, const declib::Form& w, declib::Form& mdot) const
-{
-    const int n = ctx_->dim();
-    ReadArray rho(x[irho_]), ww(w);
-    WriteArray md(mdot);
-    const PetscInt cells = local_size(x[irho_]);
-    if (coriolis_kind_ == 2) {
-        ReadArray f(*f_);
-        for (PetscInt c = 0; c < cells; ++c) {
-            const PetscScalar rf = rho.a[c] * f.a[c];
-            md.a[c * n + 0] += rf * ww.a[c * n + 1];
-            md.a[c * n + 1] -= rf * ww.a[c * n + 0];
-        }
-    } else {
-        const auto& O = two_omega_;
-        for (PetscInt c = 0; c < cells; ++c) {
-            const PetscScalar* u = ww.a + c * n;
-            const PetscScalar r = rho.a[c];
-            md.a[c * n + 0] -= r * (O[1] * u[2] - O[2] * u[1]);
-            md.a[c * n + 1] -= r * (O[2] * u[0] - O[0] * u[2]);
-            md.a[c * n + 2] -= r * (O[0] * u[1] - O[1] * u[0]);
-        }
-    }
-}
-
 std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, const GradientExprs& frozen,
                                                          const GradientExprs& a) const
 {
@@ -557,22 +517,6 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
         }
     }
     if (!Y.empty()) add(im, vw::multiply((*g.UtoM)((*g.GT)(sum_of_terms(Y, g.F))), sm));
-}
-
-void LiePoissonBracket::apply(const State& x, const Gradient& a, State& xdot) const
-{
-    const declib::Form& w = a[im_];
-    declib::Form& mdot = xdot[im_];
-    momentum_advection(w, *tmpM_);
-    mdot.axpy(-1, *tmpM_);
-    for (const auto& q : quantities_) {
-        q.T->apply(w, *q.range_tmp);
-        xdot[q.index].axpy(-1, *q.range_tmp);
-        q.TT->apply(a[q.index], *tmpM_);
-        mdot.axpy(1, *tmpM_);
-    }
-    if (gd_) apply_gibbs_duhem(a, xdot);
-    if (coriolis_kind_) coriolis(x, w, mdot);
 }
 
 void LiePoissonBracket::bind_energy(const Hamiltonian& H)
@@ -1004,53 +948,6 @@ bool LiePoissonBracket::conservative_fluxes(const State& x, const Gradient& froz
         out[nc - 1].a[f] = (rf * (g.Bbar[f] + ub2) + g.sf[f] * g.Tbar[f]) * U - 0.25 * jun * g.jp[f];
     }
     return true;
-}
-
-void LiePoissonBracket::apply_gibbs_duhem(const Gradient& a, State& xdot) const
-{
-    // The correction block: a_t -= d(delta_a G w), m_k,t -= d(delta_m,k G w), and the adjoints
-    // m_t += S G^T (sum_a delta_a d^T B_a + sum_k delta_m,k d^T w_k), with S the pairing signs of m.
-    auto& g = *gd_;
-    const int n = g.n;
-    const PetscInt N = g.cells;
-    g.G->apply(a[im_], *g.Gw);
-    g.Y->fill(0);
-    auto density = [&](std::size_t var, const declib::Form& delta) {
-        VecPointwiseMult(g.f1->global_vec(), delta.global_vec(), g.Gw->global_vec());
-        g.d->apply(*g.f1, *g.c1);
-        xdot[var].axpy(-1, *g.c1);
-        VecPointwiseMult(g.c1->global_vec(), a[var].global_vec(), g.sign_c);
-        g.d->apply_transpose(*g.c1, *g.f1);
-        VecPointwiseMult(g.f1->global_vec(), g.f1->global_vec(), delta.global_vec());
-        g.Y->axpy(1, *g.f1);
-    };
-    density(g.irho, *g.drho);
-    density(g.is, *g.ds);
-    for (int k = 0; k < n; ++k) {
-        VecPointwiseMult(g.f1->global_vec(), g.dm[k]->global_vec(), g.Gw->global_vec());
-        g.d->apply(*g.f1, *g.c1);
-        {
-            ReadArray z(*g.c1);
-            WriteArray md(xdot[im_]);
-            for (PetscInt c = 0; c < N; ++c) md.a[c * n + k] -= z.a[c];
-        }
-        {
-            ReadArray w(a[im_]);
-            WriteArray c1(*g.c1);
-            const PetscScalar* sm;
-            VecGetArrayRead(g.sign_m, &sm);
-            for (PetscInt c = 0; c < N; ++c) c1.a[c] = sm[c * n + k] * w.a[c * n + k];
-            VecRestoreArrayRead(g.sign_m, &sm);
-        }
-        g.d->apply_transpose(*g.c1, *g.f1);
-        VecPointwiseMult(g.f1->global_vec(), g.f1->global_vec(), g.dm[k]->global_vec());
-        g.Y->axpy(1, *g.f1);
-    }
-    declib::Form r = U_->zeros();
-    g.G->apply_transpose(*g.Y, r);
-    VecPointwiseMult(r.global_vec(), r.global_vec(), g.sign_m);
-    VecAXPY(xdot[im_].global_vec(), 1.0, r.global_vec()); // same layout: U is the dual of M
-
 }
 
 void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
