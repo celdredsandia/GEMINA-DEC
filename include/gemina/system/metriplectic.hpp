@@ -228,6 +228,9 @@ public:
     /// @brief <a, P J(x) P b> summed over the Poisson brackets, P the Hamiltonian's constraint, through the
     ///        brackets' graphs (for tests: skew symmetry, the energy's Casimir property).
     [[nodiscard]] Real poisson_bilinear(const State& x, const Gradient& a, const Gradient& b) const;
+    /// @brief <a, P M(x; dH(x)) P b> summed over the metric brackets, P the Hamiltonian's constraint, through
+    ///        the brackets' graphs with a zero Poisson tendency (for tests: symmetry, positivity, degeneracy).
+    [[nodiscard]] Real metric_bilinear(const State& x, const Gradient& a, const Gradient& b) const;
     /// @brief Sum of <x_i, g_i> over the variables: the pairing of a state with a gradient.
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
@@ -329,7 +332,8 @@ private:
     bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     declib::ComposedPtr frozen_graph_, boundary_graph_;
-    mutable declib::ComposedPtr bilinear_graph_; // poisson_bilinear(), built on first use
+    mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
+    mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use
     std::array<declib::ComposedPtr, 2> group_graphs_;
     declib::ComposedFunctionalPtr boundary_energy_rate_;
     std::vector<std::pair<std::size_t, declib::ComposedFunctionalPtr>> boundary_mass_rates_;

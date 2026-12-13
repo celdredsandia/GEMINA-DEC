@@ -910,6 +910,36 @@ Real MetriplecticSystem::poisson_bilinear(const State& x, const Gradient& a, con
     return pair(jb, pa);
 }
 
+Real MetriplecticSystem::metric_bilinear(const State& x, const Gradient& a, const Gradient& b) const
+{
+    Gradient pa = a.copy(), pb = b.copy();
+    H_->constrain(pa, all_);
+    H_->constrain(pb, all_);
+    if (!metric_bilinear_graph_) {
+        // M(x; dH(x)) applied to a gradient argument (the leaves g_), with a zero Poisson tendency.
+        const std::size_t m = vars_.size();
+        StateExprs zero(m);
+        for (std::size_t i = 0; i < m; ++i) zero[i] = zero_expr(vars_.space(vars_[i].name));
+        std::vector<StateExprs> parts;
+        for (std::size_t k = 0; k < metric_.size(); ++k) parts.push_back(metric_exprs(k, dH_, g_, zero));
+        StateExprs y(m);
+        for (std::size_t i = 0; i < m; ++i) {
+            std::vector<declib::Expr> terms;
+            for (const auto& p : parts) terms.push_back(p[i]);
+            y[i] = sum_of_terms(terms, vars_.space(vars_[i].name));
+        }
+        y = constrained(y, all_);
+        std::vector<declib::Expr> args = x_;
+        args.insert(args.end(), g_.begin(), g_.end());
+        metric_bilinear_graph_ = declib::ComposedOperator::create(y, args, "metric brackets applied to a gradient");
+    }
+    State mb = vars_.make_state();
+    std::vector<const declib::Form*> in = components(x);
+    for (const auto* f : components(pb)) in.push_back(f);
+    evaluate(*metric_bilinear_graph_, in, components(mb));
+    return pair(mb, pa);
+}
+
 void MetriplecticSystem::group_tendency(std::size_t g, const State& x, State& xdot) const
 {
     if (!brackets_partitioned()) throw Error("group_tendency: " + obstacle_);
