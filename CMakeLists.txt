@@ -21,6 +21,12 @@ check_cxx_source_compiles([=[
   #include <hdf5.h>
   int main() { return H5Fis_accessible("x.h5", H5P_DEFAULT) > 1; }
 ]=] GEMINA_DECLIB_HAS_HDF5)
+# Eigen runs need DecLib++ built with SLEPc (it then links libslepc); without it they are a ConfigError and the
+# eigen tests skip.
+check_cxx_source_compiles([=[
+  #include <slepceps.h>
+  int main() { EPS eps = nullptr; return EPSCreate(PETSC_COMM_SELF, &eps) != 0; }
+]=] GEMINA_DECLIB_HAS_SLEPC)
 unset(CMAKE_REQUIRED_LIBRARIES)
 if(NOT GEMINA_DECLIB_HAS_HDF5)
   message(FATAL_ERROR "GEMINA-DEC needs DecLib++ built with HDF5: configure DecLib++ with -DDECLIB_ENABLE_HDF5=ON "
@@ -52,6 +58,7 @@ add_library(gemina
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp
   src/ic/form_fields.cpp
+  src/ic/hodge_manufactured.cpp
   src/time/tableaux.cpp
   src/time/butcher_rk.cpp
   src/time/dirk.cpp
@@ -62,11 +69,15 @@ add_library(gemina
   src/time/split.cpp
   src/models/prescribed_advection.cpp
   src/models/velocity_fields.cpp
+  src/models/hodge_laplacian.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp
   src/system/components.cpp
+  src/system/run.cpp
   src/system/simulation.cpp
+  src/system/steady_run.cpp
+  src/system/eigen_run.cpp
   src/system/graph.cpp
   src/system/bracket.cpp
   src/system/metriplectic.cpp

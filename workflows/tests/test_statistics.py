@@ -31,6 +31,19 @@ def test_a_row_cut_short_is_dropped_and_a_missing_file_is_empty(tmp_path):
     assert read_statistics(tmp_path / "missing") == {} and final_statistics(tmp_path / "missing") == {}
 
 
+def test_other_tables_of_the_file(tmp_path):
+    write_statistics(tmp_path, {"time": [0.0], "eigenpairs": [2.0]})
+    with h5py.File(tmp_path / "statistics.h5", "a") as f:
+        g = f.create_group("spectrum")
+        for name, values in {"index": [0, 1], "eigenvalue": [9.87, 19.7]}.items():
+            g.create_dataset(name, data=np.asarray(values, dtype=float))
+        g.attrs["columns"] = ["index", "eigenvalue"]
+    spectrum = read_statistics(tmp_path, group="spectrum")
+    assert list(spectrum) == ["index", "eigenvalue"] and spectrum["eigenvalue"][1] == 19.7
+    assert read_statistics(tmp_path, group="missing") == {}
+    assert list(read_statistics(tmp_path)) == ["time", "eigenpairs"]
+
+
 def test_a_file_written_by_gemina_run(tmp_path, real_gemina_run):
     out = tmp_path / "run"
     subprocess.run([real_gemina_run, str(ROOT / "configs" / "tracer-advection" / "tracer-2d.yaml"),

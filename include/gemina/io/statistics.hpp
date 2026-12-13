@@ -59,6 +59,12 @@ public:
     void flush();
     /// @brief Close the file; later writes are an error.
     void close();
+    /**
+     * @brief Write @p table as the group `/<group>` (one dataset per column, of any
+     *        length, and the `columns` attribute), as an eigen run writes `/spectrum`.
+     * @throws Error for a group or column name that cannot name an HDF5 object, or a repeated column.
+     */
+    void write_table(const std::string& group, const std::vector<std::pair<std::string, std::vector<double>>>& table);
 
 private:
     struct File;
@@ -72,11 +78,12 @@ private:
 using StatisticsTable = std::vector<std::pair<std::string, std::vector<double>>>;
 
 /**
- * @brief Read a file written by StatisticsWriter, on the calling rank.
+ * @brief Read a file written by StatisticsWriter, on the calling rank: the rows of
+ *        `/statistics`, or another group such as `/spectrum`.
  *
  * Every column is cut to the number of rows that all columns have.
  * @throws Error if the file cannot be read.
  */
-[[nodiscard]] StatisticsTable read_statistics(const std::string& path);
+[[nodiscard]] StatisticsTable read_statistics(const std::string& path, const std::string& group = "statistics");
 
 } // namespace gemina

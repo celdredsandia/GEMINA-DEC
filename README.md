@@ -19,6 +19,12 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   graph; exact solutions by pullback along the flow map; densities conserve mass to round-off;
   inflow data on open boundaries, the energy-conserving skew form (SAT or strong inflow),
   density-weighted and advected densities, and the adjoint fiber term of momentum densities
+- `hodge-laplacian`: the Laplacian of 0-forms on either complex, with essential and natural faces, as a
+  DecLib++ expression; Poisson problems (second order), spectra against the exact box eigenvalues, and
+  the heat equation with the implicit methods; manufactured solutions (`hodge-manufactured`)
+- Run kinds: time runs (`timestepping`), steady runs (`steady`: a model's own linear problem, or
+  Newton on the tendency) and eigen runs (`eigen`: DecLib++'s `EigenSolver` on a symmetric pencil or the
+  linearization; needs SLEPc)
 - Metriplectic models assembled from YAML: Poisson and metric brackets, Hamiltonians, entropies,
   and boundary constraints owned by the Hamiltonian
 - Maxwell's equations on the Yee grid (`born-infeld` bracket, `maxwell` Hamiltonian): linear
@@ -48,7 +54,8 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   Lax–Liu 2D Riemann problems, the double Mach reflection, astrophysical jets and 2D/3D Noh implosions
 - Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a
   Lie/Strang `split` integrator with a method and substeps per group of terms
-- Output: statistics and fields in HDF5 (fields with XDMF), resolved config and run provenance
+- Output: statistics and fields in HDF5 (fields with XDMF; eigen runs add the `/spectrum` table and the
+  modes), resolved config and run provenance
 - Python workflows: sweep generation with validation, local batch runs, result collection
 
 Remaining work is in [TODO.md](TODO.md).

@@ -23,6 +23,8 @@
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/system.hpp"
 #include "gemina/time/integrator.hpp"
+#include "gemina/models/hodge_laplacian.hpp"
+#include "gemina/ic/hodge_manufactured.hpp"
 
 namespace gemina {
 
@@ -31,6 +33,18 @@ void register_builtin_components()
     static bool done = false;
     if (done) return;
     done = true;
+    SystemRegistry::instance().add(
+        "hodge-laplacian",
+        [](std::shared_ptr<const DecContext> ctx, const Config& model) {
+            return std::make_unique<HodgeLaplacian>(std::move(ctx), model);
+        },
+        "the heat flow u_t = -(L u - f) of a 0-form, with steady (Poisson) and eigen runs; essential and natural faces");
+    InitialConditionRegistry::instance().add(
+        "hodge-manufactured",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<HodgeManufactured>(std::move(ctx), params);
+        },
+        "a product of cosines u with the source -Laplacian(u) and grad_u; params modes, phases, amplitude");
     SystemRegistry::instance().add(
         "prescribed-advection",
         [](std::shared_ptr<const DecContext> ctx, const Config& model) {
