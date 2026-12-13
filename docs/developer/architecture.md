@@ -22,7 +22,8 @@ integrators are the exception: they update the variables of one group at a
 time, through the group indices that `PartitionedSystem` reports.
 
 Implicit integrators find `LinearizableSystem` with `dynamic_cast` and
-refuse, in `Integrator::check()`, a model without it. They use only linear
+refuse, in `Integrator::check()`, a model without it or one whose
+`linearization_obstacle()` is not empty. They use only linear
 combinations of state vectors, evaluations of the system (`rhs`,
 `constrain`) and solves declared by their residual, so they need nothing
 from a model beyond these two interfaces. `check_integrator()` adds the
@@ -46,6 +47,49 @@ the bracket and reports in its energy and mass budgets. Components
 register explicitly in `register_builtin_components()` (no static
 initializers), and each registry entry carries a one-line description that
 `gemina-run --list-components` prints.
+
+## Expression graphs
+
+`MetriplecticSystem` evaluates every tendency through DecLib++ expression
+graphs (`declib::Expr`, `declib::ComposedOperator`), built once when the
+model is bound: one graph per set of terms (`rhs`, `rhs_terms`), one for
+the bracket part at frozen gradients (`rhs_frozen`, used by the
+energy-conserving methods), one per group of a partitioned bracket
+(`group_tendency`) and one for the boundary term of open faces. Their
+arguments are the state variables (`StateExprs`, one leaf per variable)
+and, for `rhs_frozen`, the frozen energy and entropy gradients.
+
+A component takes part in two ways:
+
+- **With an expression.** `Functional::expression()` returns the
+  functional as a `declib::ScalarExpr` of the state leaves; the system
+  builds a `declib::ComposedFunctional` from it and takes the gradient as
+  that functional's reverse sweep (`gradient_expression()`), inside the
+  tendency graphs. `PoissonBracket::expression(x, frozen, a)`,
+  `MetricBracket::expression(x, dH, dS, poisson)` and
+  `Forcing::expression(x)` return one expression per state variable. The
+  `maxwell` energy (linear media in a periodic box) and the `born-infeld`
+  bracket have expressions.
+- **Hand-written.** A component without an expression enters as a
+  hand-written node (`hand_written_nodes()` in `system/graph.hpp`): one
+  node per output, all computed by one call of the component's
+  `gradient()`, `prepare()` and `apply()` (or `open_boundary()`,
+  `apply_group()`, `constrain()`). The nodes recompute once per count of
+  a `GraphEpoch`, which the system advances before each evaluation at a
+  new point, so a component's outputs are computed once per evaluation
+  and its hidden inputs (the time, inflow data, step announcements) stay
+  fixed during one count. Hand-written nodes have no derivatives.
+
+`rhs_terms_reference()` keeps the hand-written sequence of calls, without
+graphs; tests check that the graphs give the same numbers to round-off on
+every kind of example configuration. The linearization that implicit
+integrators need is the exact Jacobian of a tendency graph, so a
+`MetriplecticSystem` (and a `TermSubsystem`) is a `LinearizableSystem`
+whose `linearization_obstacle()` names the hand-written components that
+keep it from being one; an implicit method on such a model is a
+configuration error that names them. The model's energy, entropy and the
+boundary energy and mass rates in `statistics()` are scalar nodes
+(`ComposedFunctional`s) of the same graphs.
 
 Adding a component: implement the interface (`System`, `InitialCondition` or
 `Integrator`), validate its YAML block with `Config::expect_keys`, throw

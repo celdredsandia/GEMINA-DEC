@@ -1,0 +1,398 @@
+// The expression graphs of MetriplecticSystem: the same numbers as the
+// hand-written sequence of the components on every example configuration,
+// hand-written components as graph nodes, the native graphs of the Maxwell
+// energy and the Born-Infeld bracket, and linearizations from the graph.
+// CTest runs this file on 1, 2 and 4 ranks.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <map>
+#include <petscvec.h>
+
+#include <declib/declib.hpp>
+
+#include "gemina/core/config.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/system/components.hpp"
+#include "gemina/system/graph.hpp"
+#include "gemina/system/metriplectic.hpp"
+#include "gemina/system/simulation.hpp"
+#include "gemina/time/integrator.hpp"
+
+using namespace gemina;
+
+namespace {
+
+const char* kPlaneWave = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}
+timestepping: {method: rk4, dt: 0.01, num_steps: 10}
+)";
+
+const char* kCavity = R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: false, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 1], polarization: [1, -2, 1]}
+timestepping: {method: rk4, dt: 0.01, num_steps: 10}
+)";
+
+const MetriplecticSystem& metriplectic(const Simulation& sim)
+{
+    return dynamic_cast<const MetriplecticSystem&>(sim.system());
+}
+
+void randomize(declib::MultiForm& f, unsigned seed, Real lo = -1, Real hi = 1)
+{
+    PetscRandom r;
+    PetscRandomCreate(PETSC_COMM_WORLD, &r);
+    PetscRandomSetSeed(r, seed);
+    PetscRandomSeed(r);
+    PetscRandomSetInterval(r, lo, hi);
+    VecSetRandom(f.global_vec(), r);
+    PetscRandomDestroy(&r);
+}
+
+/// Multiply every entry of @p x by a random factor in [1 - e, 1 + e]: a generic state of the same signs.
+void perturb(State& x, unsigned seed, Real e = 1e-3)
+{
+    State f = x.copy();
+    randomize(f, seed, 1 - e, 1 + e);
+    VecPointwiseMult(x.global_vec(), x.global_vec(), f.global_vec());
+}
+
+/// Largest difference of a component, relative to the largest entry of that component of @p ref (or 1 if zero).
+Real component_distance(const State& a, const State& ref)
+{
+    Real worst = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        declib::Form d = a[i].copy();
+        d.axpy(-1, ref[i]);
+        const Real scale = std::max<Real>(ref[i].norm_max(), 1e-300);
+        worst = std::max(worst, d.norm_max() / (ref[i].norm_max() > 0 ? scale : 1));
+    }
+    return worst;
+}
+
+/// The kinds of components and of mesh a configuration uses: the types of
+/// its brackets, energy, entropy and forcings, its tracers, and the mesh's
+/// boundaries, geometry and dimension. Options inside a component change its
+/// numbers, not how the system wires it into the graphs.
+std::string signature(const Config& c)
+{
+    std::string key;
+    const Config model = c.child_or_empty("model");
+    for (const char* k : {"poisson_brackets", "metric_brackets", "hamiltonian", "entropy", "forcings", "variables"})
+        if (model.has(k)) {
+            const Config b = model.child(k);
+            if (b.is_sequence())
+                for (std::size_t i = 0; i < b.size(); ++i)
+                    key += std::string(k) + ":" + (b.at(i).has("type") ? b.at(i).child("type").dump() : b.at(i).dump());
+            else key += std::string(k) + ":" + (b.has("type") ? b.child("type").dump() : b.dump());
+        }
+    if (model.child_or_empty("hamiltonian").has("internal_energy")) key += "internal_energy";
+    const Config mesh = c.child("mesh");
+    for (const char* k : {"dim", "periodic", "boundaries", "geometry", "grid_mapping"})
+        if (mesh.has(k)) key += std::string(k) + ":" + mesh.child(k).dump();
+    return key;
+}
+
+Real cells(const Config& c)
+{
+    Real n = 1;
+    const Config m = c.child("mesh").child("cells");
+    for (std::size_t i = 0; i < m.size(); ++i) n *= m.at(i).as<Real>();
+    return n;
+}
+
+/// One example configuration per signature() (the one with the fewest cells): every kind of
+/// component and boundary that the examples use, at the cost of the smallest of them.
+std::vector<std::filesystem::path> metriplectic_configs()
+{
+    std::map<std::string, std::pair<Real, std::filesystem::path>> best;
+    for (const char* dir : {"maxwell", "shallow-water", "compressible-euler"})
+        for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / dir)) {
+            if (e.path().extension() != ".yaml") continue;
+            const Config c = Config::load_file(e.path().string());
+            const std::string key = signature(c);
+            const Real n = cells(c);
+            auto it = best.find(key);
+            if (it == best.end() || n < it->second.first ||
+                (n == it->second.first && e.path() < it->second.second))
+                best[key] = {n, e.path()};
+        }
+    std::vector<std::filesystem::path> out;
+    for (const auto& [key, v] : best) out.push_back(v.second);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+class Graph : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+// ---------------------------------------------------------------- hand-written nodes
+
+TEST_F(Graph, HandWrittenNodesComputeOncePerEvaluation)
+{
+    auto ctx_cfg = Config::load_string(kPlaneWave);
+    Simulation sim(PETSC_COMM_WORLD, ctx_cfg);
+    const auto& vars = metriplectic(sim).variables();
+    const auto V = vars.space("B");
+    auto epoch = std::make_shared<GraphEpoch>();
+    declib::Form o0 = V->zeros(), o1 = V->zeros(), o2 = V->zeros();
+    int calls = 0;
+    auto a = declib::Expr::argument(V, "a");
+    auto nodes = hand_written_nodes(
+        "three outputs", {a}, {&o0, &o1, &o2},
+        [&calls](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>& out) {
+            ++calls;
+            for (std::size_t k = 0; k < out.size(); ++k) {
+                out[k]->fill(0);
+                out[k]->axpy(static_cast<Real>(k + 1), *in[0]);
+            }
+        },
+        epoch);
+    auto G = declib::ComposedOperator::create({nodes[0] + nodes[1], nodes[2]}, {a}, "test");
+    declib::Form x = V->zeros(), y0 = V->zeros(), y1 = V->zeros();
+    x.fill(2);
+    epoch->next();
+    G->apply(std::vector<const declib::Form*>{&x}, std::vector<declib::Form*>{&y0, &y1});
+    EXPECT_EQ(calls, 1);
+    EXPECT_DOUBLE_EQ(y0.norm_max(), 6);
+    EXPECT_DOUBLE_EQ(y1.norm_max(), 6);
+    // The same count: the cached outputs; a new count: computed again.
+    G->apply(std::vector<const declib::Form*>{&x}, std::vector<declib::Form*>{&y0, &y1});
+    EXPECT_EQ(calls, 1);
+    epoch->next();
+    x.fill(1);
+    G->apply(std::vector<const declib::Form*>{&x}, std::vector<declib::Form*>{&y0, &y1});
+    EXPECT_EQ(calls, 2);
+    EXPECT_DOUBLE_EQ(y1.norm_max(), 3);
+    // No derivative: an exact Jacobian names the node.
+    EXPECT_FALSE(G->has_exact_jacobian());
+    const auto one = declib::ComposedOperator::create(nodes[2], {a}, "one output");
+    try {
+        (void)one->jacobian(x);
+        ADD_FAILURE() << "expected an exception";
+    } catch (const std::exception& e) {
+        EXPECT_NE(std::string(e.what()).find("three outputs"), std::string::npos) << e.what();
+    }
+}
+
+// ---------------------------------------------------------------- same numbers
+
+TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
+{
+    int checked = 0;
+    for (const auto& path : metriplectic_configs()) {
+        SCOPED_TRACE(path.filename().string());
+        std::unique_ptr<Simulation> owned;
+        try {
+            owned = std::make_unique<Simulation>(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());
+        } catch (const std::exception& e) {
+            // Some small examples cannot be split over this many ranks (the
+            // run on one rank checks them).
+            int size = 1;
+            MPI_Comm_size(PETSC_COMM_WORLD, &size);
+            if (size > 1 && std::string(e.what()).rfind("mesh:", 0) == 0) continue;
+            throw;
+        }
+        Simulation& sim = *owned;
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim.system());
+        if (!sys) continue;
+        const auto& vars = sys->variables();
+        State x = sim.state().copy();
+        perturb(x, 7);
+        State graph = vars.make_state(), ref = vars.make_state();
+        // Every term together, and each term alone.
+        std::vector<std::vector<bool>> sets{sys->all_terms()};
+        if (sys->has_forcings())
+            for (std::size_t k = 0; k < sys->term_names().size(); ++k) {
+                std::vector<bool> one(sys->term_names().size(), false);
+                one[k] = true;
+                sets.push_back(one);
+            }
+        for (const auto& terms : sets) {
+            sys->rhs_terms(0.05, x, graph, terms);
+            sys->rhs_terms_reference(0.05, x, ref, terms);
+            EXPECT_LE(component_distance(graph, ref), 1e-12);
+        }
+        // The bracket part at the state's own gradients is the `model` term.
+        std::vector<bool> model(sys->term_names().size(), false);
+        model[0] = true;
+        sys->rhs_terms_reference(0.05, x, ref, model);
+        Gradient dH = vars.make_gradient(), dS = vars.make_gradient();
+        sys->energy_gradient(x, dH);
+        sys->entropy_gradient(x, dS);
+        sys->rhs_frozen(x, dH, sys->has_metric() ? &dS : nullptr, graph);
+        EXPECT_LE(component_distance(graph, ref), 1e-12);
+        // The groups of a partitioned bracket add up to it.
+        if (sys->brackets_partitioned()) {
+            graph.fill(0);
+            sys->group_tendency(0, x, graph);
+            sys->group_tendency(1, x, graph);
+            EXPECT_LE(component_distance(graph, ref), 1e-12);
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 15);
+    if (checked) std::printf("  %d example configurations, one of each kind\n", checked);
+}
+
+TEST_F(Graph, BoundaryRatesAreScalarNodesOfTheBoundaryTerm)
+{
+    int checked = 0;
+    for (const auto& path : metriplectic_configs()) {
+        Simulation sim(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim.system());
+        if (!sys) continue;
+        const auto& vars = sys->variables();
+        State beta = vars.make_state();
+        if (!sys->boundary_term(sim.state(), beta)) continue;
+        SCOPED_TRACE(path.filename().string());
+        Gradient dH = vars.make_gradient();
+        sys->energy_gradient(sim.state(), dH);
+        StatsRow row;
+        sys->statistics(0, sim.state(), row);
+        const Real rate = sys->pair(beta, dH);
+        bool found = false;
+        for (const auto& [name, value] : row.entries())
+            if (name == "boundary_energy_rate") {
+                found = true;
+                EXPECT_NEAR(value, rate, 1e-12 * (std::abs(rate) + beta.norm2() * dH.norm2()));
+            }
+        EXPECT_TRUE(found);
+        if (++checked == 3) break;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// ---------------------------------------------------------------- native graphs: Maxwell
+
+TEST_F(Graph, MaxwellEnergyIsAFunctionalGraphInPeriodicBoxes)
+{
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
+    const auto& sys = metriplectic(sim);
+    ASSERT_TRUE(sys.energy_functional());
+    const auto& vars = sys.variables();
+    State x = vars.make_state(), v = vars.make_state();
+    randomize(x, 1);
+    randomize(v, 2);
+    // The graph's value and reverse-sweep gradient are the hand-written ones.
+    EXPECT_NEAR(sys.energy(x), sys.hamiltonian().value(x), 1e-13 * std::abs(sys.energy(x)));
+    Gradient g = vars.make_gradient(), h = vars.make_gradient();
+    sys.energy_gradient(x, g);
+    sys.hamiltonian().gradient(x, h);
+    EXPECT_LE(component_distance(g, h), 1e-14);
+    // Taylor remainders of a quadratic: h^2 times a constant, falling by 4 per halving.
+    const auto r = sys.energy_functional()->check_gradient(x, v, 1e-1, 3);
+    EXPECT_NEAR(r[0] / r[1], 4.0, 1e-6);
+    EXPECT_NEAR(r[1] / r[2], 4.0, 1e-6);
+    // With walls the energy keeps its hand-written gradient (and its constraint).
+    Simulation cavity(PETSC_COMM_WORLD, Config::load_string(kCavity));
+    EXPECT_FALSE(metriplectic(cavity).energy_functional());
+    EXPECT_FALSE(metriplectic(cavity).linearization_obstacle().empty());
+}
+
+TEST_F(Graph, MaxwellLinearizationIsTheTendency)
+{
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
+    const auto& sys = metriplectic(sim);
+    EXPECT_EQ(sys.linearization_obstacle(), "");
+    EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
+    EXPECT_TRUE(sys.linear());
+    EXPECT_TRUE(sys.autonomous());
+    ASSERT_NE(as_linearizable(sys), nullptr);
+    const auto& vars = sys.variables();
+    State x = vars.make_state(), v = vars.make_state(), Jv = vars.make_state(), fv = vars.make_state();
+    randomize(x, 3);
+    randomize(v, 4);
+    // A linear tendency: J(x) v = f(v) for any x.
+    auto J = sys.linearization(0, x);
+    J->apply(v, Jv);
+    sys.rhs(0, v, fv);
+    EXPECT_LE(component_distance(Jv, fv), 1e-13);
+}
+
+TEST_F(Graph, ImplicitMidpointConservesTheMaxwellEnergy)
+{
+    // Implicit midpoint on the graph's linearization: energy to round-off, second order in time.
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
+    const auto& sys = metriplectic(sim);
+    auto run = [&](const std::string& method, Real dt, int n) {
+        auto I = IntegratorRegistry::instance().create(method, "timestepping.method",
+                                                       Config::load_string("{rtol: 1e-12, atol: 1e-14}"));
+        I->check(sim.system(), "timestepping");
+        State x = sim.state().copy();
+        for (int k = 0; k < n; ++k) I->step(sim.system(), x, dt * k, dt);
+        return x;
+    };
+    const Real H0 = sys.energy(sim.state());
+    const State a = run("implicit-midpoint", 0.02, 10), b = run("implicit-midpoint", 0.01, 20);
+    EXPECT_NEAR(sys.energy(a), H0, 1e-11 * H0);
+    EXPECT_NEAR(sys.energy(b), H0, 1e-11 * H0);
+    State ref = sim.state().copy();
+    auto R = IntegratorRegistry::instance().create("rk4", "timestepping.method", Config::load_string("{}"));
+    for (int k = 0; k < 200; ++k) R->step(sim.system(), ref, 0.001 * k, 0.001);
+    State da = a.copy(), db = b.copy();
+    da.axpy(-1, ref);
+    db.axpy(-1, ref);
+    EXPECT_GT(da.norm2() / db.norm2(), 3.8);
+}
+
+TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
+{
+    const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / "isentropic-vortex.yaml";
+    Config c = Config::load_file(path.string());
+    c.set("timestepping", "{method: sdirk2, dt: 0.01, num_steps: 1}");
+    try {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        ADD_FAILURE() << "expected a ConfigError";
+    } catch (const ConfigError& e) {
+        const std::string what = e.what();
+        EXPECT_NE(what.find("'lie-poisson'"), std::string::npos) << what;
+        EXPECT_NE(what.find("the Hamiltonian"), std::string::npos) << what;
+        EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
+    }
+}
+
+TEST_F(Graph, TendencySpeedIsReported)
+{
+    // Times rhs() through the graph against the hand-written sequence; the
+    // ratio is printed (the pull request records the measured ratios).
+    for (const char* name : {"maxwell/plane-wave.yaml", "maxwell/cavity.yaml", "shallow-water/double-vortex.yaml", "compressible-euler/isentropic-vortex.yaml", "maxwell/dissipative-plane-wave.yaml"}) {
+        const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / name;
+        if (!std::filesystem::exists(path)) continue;
+        Simulation sim(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());
+        const auto& sys = metriplectic(sim);
+        State y = sys.variables().make_state();
+        auto time = [&](bool graph) {
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int k = 0; k < 10; ++k) {
+                if (graph) sys.rhs(0, sim.state(), y);
+                else sys.rhs_terms_reference(0, sim.state(), y, sys.all_terms());
+            }
+            return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        };
+        (void)time(true);
+        (void)time(false);
+        const double g = time(true), r = time(false);
+        std::printf("  rhs %-45s graph %.4f s  hand-written %.4f s  ratio %.3f\n", name, g / 10, r / 10, g / r);
+    }
+}

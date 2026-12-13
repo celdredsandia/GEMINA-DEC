@@ -21,6 +21,7 @@ add_executable(gemina-tests
   test_problems.cpp
   test_statistics.cpp
   test_implicit.cpp
+  test_graph.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

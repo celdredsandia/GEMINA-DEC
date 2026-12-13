@@ -13,6 +13,7 @@
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
@@ -61,6 +62,35 @@ public:
     /// @brief @p xdot += J(x) @p a, with the parts frozen by the last prepare().
     virtual void apply(const State& x, const Gradient& a, State& xdot) const = 0;
 
+    /**
+     * @brief J(x; frozen) a as expressions, one per state variable (an empty
+     *        entry is zero), or an empty list when the bracket has no
+     *        expression graph.
+     *
+     * @p x, @p frozen and @p a hold one expression per variable (an empty
+     * entry is zero). The upwind sides and reconstruction weights come from
+     * @p x and @p frozen only, as for prepare(), so the bracket is skew in
+     * @p a for every @p x and @p frozen. Without an expression the system
+     * calls prepare() and apply() inside its graphs, as one hand-written
+     * node (hand_written_nodes()). Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
+                                                               const GradientExprs& a) const
+    {
+        (void)x, (void)frozen, (void)a;
+        return {};
+    }
+    /**
+     * @brief The boundary term of open_boundary() as expressions, for a
+     *        bracket with expression(): an empty list when it has none.
+     *        Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> boundary_expression(const StateExprs& x,
+                                                                        const GradientExprs& frozen) const
+    {
+        (void)x, (void)frozen;
+        return {};
+    }
     /// @brief True when J does not depend on the state.
     [[nodiscard]] virtual bool state_independent() const { return false; }
 
@@ -170,6 +200,19 @@ public:
     {
         (void)x;
         return true;
+    }
+    /**
+     * @brief M(x; dH) dS as expressions, one per state variable (an empty
+     *        entry is zero), or an empty list when the bracket has no
+     *        expression graph (the system then calls prepare() and apply()
+     *        as one hand-written node). @p poisson is the Poisson part of the
+     *        tendency, as for prepare(). Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
+                                                               const GradientExprs& dS, const StateExprs& poisson) const
+    {
+        (void)x, (void)dH, (void)dS, (void)poisson;
+        return {};
     }
     /// @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare().
     virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const = 0;

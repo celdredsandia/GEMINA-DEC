@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "gemina/core/types.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
@@ -43,6 +45,24 @@ public:
 
     /// @brief Overwrite @p g with the gradient of F at @p x (zero in the components F does not read).
     virtual void gradient(const State& x, Gradient& g) const = 0;
+
+    /**
+     * @brief F as a scalar expression of the state, or nothing when the
+     *        functional has no expression graph (then value() and gradient()
+     *        are its only definition).
+     *
+     * @p x holds one leaf per state variable, in VariableSet order. The
+     * system builds a declib::ComposedFunctional from the expression once,
+     * after bind(), and takes the gradient as its reverse sweep
+     * (ComposedFunctional::gradient_expression()), inside the graphs of the
+     * tendency. The expression must give the same value as value(), and
+     * its gradient the same as gradient(), to round-off. Empty by default.
+     */
+    [[nodiscard]] virtual std::optional<declib::ScalarExpr> expression(const StateExprs& x) const
+    {
+        (void)x;
+        return std::nullopt;
+    }
 
     /// @brief Polynomial degree of F in the state, or -1 if F is not polynomial.
     [[nodiscard]] virtual int polynomial_degree() const { return -1; }
@@ -169,6 +189,9 @@ public:
      * the bracket acts as P J P and stays skew. The default does nothing.
      */
     virtual void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const { (void)v, (void)vars; }
+
+    /// @brief True when constrain() changes anything (after bind()). False by default.
+    [[nodiscard]] virtual bool has_constraint() const { return false; }
 };
 
 /// @brief The entropy of a model with metric brackets.

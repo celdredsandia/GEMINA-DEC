@@ -1,0 +1,81 @@
+/**
+ * @file graph.hpp
+ * @brief Helpers for the DecLib++ expression graphs of a model: leaves,
+ *        sums, and hand-written components as graph nodes.
+ */
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <declib/operators/composed.hpp>
+#include <declib/operators/composed_functional.hpp>
+
+#include "gemina/core/types.hpp"
+
+namespace gemina {
+
+/// @brief One expression per state variable, in VariableSet order (an empty Expr is zero).
+using StateExprs = std::vector<declib::Expr>;
+
+/// @brief One expression per state variable in its dual space (an empty Expr is zero).
+using GradientExprs = std::vector<declib::Expr>;
+
+/**
+ * @brief A counter of the evaluations of a system's graphs.
+ *
+ * A hand-written component inside a graph (hand_written_nodes()) computes
+ * all its outputs at once and gives one per node; it computes again when
+ * the counter has moved. The system moves it before every evaluation at a
+ * new point (a new state, time, frozen gradient or step announcement), and
+ * every graph evaluated under one count is evaluated at the same point.
+ */
+class GraphEpoch {
+public:
+    /// @brief The current count.
+    [[nodiscard]] std::uint64_t value() const noexcept { return value_; }
+    /// @brief Start a new evaluation.
+    void next() const noexcept { ++value_; }
+
+private:
+    mutable std::uint64_t value_ = 1;
+};
+
+/// @brief Fill @p out (persistent forms) from @p in, the values of the inputs.
+using HandWrittenFunction =
+    std::function<void(const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>& out)>;
+
+/**
+ * @brief The outputs of a hand-written function of several forms, as nodes of an expression graph.
+ *
+ * Node @c i has every entry of @p inputs as its inputs (empty entries are
+ * not allowed) and the value of @p out[i] after @p f has run. @p f runs
+ * once per count of @p epoch, when the first of the nodes is evaluated, and
+ * may read data outside its inputs (time, frozen coefficients, boundary
+ * data) that the system holds fixed during one count. The nodes have no
+ * derivatives: an exact Jacobian names the node (@p name) and refuses, and
+ * an approximate one throws. This is how a component whose graph is not
+ * written yet (it keeps its hand-written apply()) joins a system's graph.
+ *
+ * @p out must outlive the nodes.
+ */
+[[nodiscard]] std::vector<declib::Expr> hand_written_nodes(std::string name, const std::vector<declib::Expr>& inputs,
+                                                           std::vector<declib::Form*> out, HandWrittenFunction f,
+                                                           std::shared_ptr<const GraphEpoch> epoch);
+
+/**
+ * @brief The sum of the non-empty entries of @p terms, in order
+ *        (((t_0 + t_1) + t_2) + ...), or the constant zero of @p space when all are empty.
+ */
+[[nodiscard]] declib::Expr sum_of_terms(const std::vector<declib::Expr>& terms, const declib::SpacePtr& space);
+
+/// @brief The constant zero of @p space.
+[[nodiscard]] declib::Expr zero_expr(const declib::SpacePtr& space);
+
+/// @brief @p e, or the constant zero of @p space if @p e is empty.
+[[nodiscard]] declib::Expr or_zero(const declib::Expr& e, const declib::SpacePtr& space);
+
+} // namespace gemina

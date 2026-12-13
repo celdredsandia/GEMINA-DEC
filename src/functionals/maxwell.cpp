@@ -196,6 +196,14 @@ Real MaxwellHamiltonian::value(const State& x) const
     return H;
 }
 
+std::optional<declib::ScalarExpr> MaxwellHamiltonian::expression(const StateExprs& x) const
+{
+    if (thermal_ || projection_) return std::nullopt;
+    const declib::Expr& D = x.at(iD_);
+    const declib::Expr& B = x.at(iB_);
+    return 0.5 * declib::pair(D, (*starE_)(D)) + 0.5 * declib::pair(B, (*starH_)(B));
+}
+
 void MaxwellHamiltonian::gradient(const State& x, Gradient& g) const
 {
     g.fill(0);
