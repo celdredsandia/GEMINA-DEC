@@ -229,15 +229,19 @@
       boundaries, the skew form with SAT and strong inflow, density-weighted and advected
       densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples;
       DecLib++'s `EigenSolver`; the `steady` and `eigen` run kinds with `hodge-laplacian` on 0-forms,
-      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`).
+      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`;
+      `hodge-laplacian` on k-forms of every degree and orientation with the Hodge-dual route,
+      harmonic forms, the composed primal operator and the mixed formulation, and
+      HodgeLaplacianDEC's tests without coefficients).
       Next for advection: its 15 convergence studies as verification-report specs with `min_order`,
       with the workflow gaps they need (expected orders per parameter value, a parameter tied to
       another such as the mapping that hosts a form on the primal complex, figures of k-forms and
       bundles through `declib.post`)
-  - [ ] `hodge-laplacian` (steps 7 and 8 of the plan): k-forms of every degree, the mixed
-        formulation, coefficients (materials), mapped meshes, and natural faces of a 0-form on the dual
-        complex (through the Hodge dual: they are essential faces of the dual (n)-form); the model's
-        statistics as scalar graph nodes
+  - [ ] `hodge-laplacian` (step 8 of the plan): coefficients (materials), mapped meshes (the
+        manufactured forms and exact spectra assume a rectilinear box), and the model's statistics
+        as scalar graph nodes
+  - [ ] `hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a
+        matrix-free primal solve option (HodgeLaplacianDEC's `matrix_free`)
   - [ ] Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
         `max_eigenvalue_error` is given only when the target lies below the spectrum), and
         `declib.post` figures of the modes and spectra

@@ -24,6 +24,8 @@ add_executable(gemina-tests
   test_implicit.cpp
   test_graph.cpp
   test_run_kinds.cpp
+  test_hodge_laplacian.cpp
+  test_hodge_eigen.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -35,6 +37,10 @@ set(_gemina_test_env "OMP_NUM_THREADS=1;OMP_PROC_BIND=false")
 add_test(NAME no-host-loops COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P
                                     ${PROJECT_SOURCE_DIR}/cmake/check_host_loops.cmake)
 set_tests_properties(no-host-loops PROPERTIES LABELS "lint")
+# Only the backend layer (src/discrete/, include/gemina/discrete/) names DecLib++'s structured-grid backend.
+add_test(NAME backend-rule COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P
+                                   ${PROJECT_SOURCE_DIR}/cmake/check_backend.cmake)
+set_tests_properties(backend-rule PROPERTIES LABELS "lint")
 
 # The whole GoogleTest suite on 1, 2 and 4 ranks: every test is collective.
 foreach(np IN ITEMS 1 2 4)
@@ -135,13 +141,16 @@ function(gemina_example_runs dir)
 endfunction()
 gemina_example_runs(tracer-advection ${_gemina_advection_examples})
 
-# The Hodge Laplacian examples: a steady run (error against the manufactured solution), an eigen run (eigenvalue
-# errors and residuals; it needs SLEPc) and a heat flow whose maximum stays below the start's.
+# The Hodge Laplacian examples: steady runs (errors against the manufactured solution; a mixed 1-form through the
+# Hodge-dual route), eigen runs (eigenvalue errors and residuals; they need SLEPc) and a heat flow whose maximum stays
+# below the start's.
 set(_gemina_hodge_examples
     "poisson-2d|--max error_l2_u=0.0012 --max converged=1"
-    "heat-2d|--max u_max=0.998")
+    "heat-2d|--max u_max=0.998"
+    "poisson-1form-mixed-2d|--max error_weighted_star_u=0.005 --max error_du=0.006 --max error_delta_u=0.003 --max converged=1")
 if(GEMINA_DECLIB_HAS_SLEPC)
-  list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9")
+  list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9"
+       "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9")
 endif()
 gemina_example_runs(hodge-laplacian ${_gemina_hodge_examples})
 

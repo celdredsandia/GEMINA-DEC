@@ -7,12 +7,14 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/registry.hpp"
 #include "gemina/discrete/dec_context.hpp"
+#include "gemina/ic/manufactured_form.hpp"
 #include "gemina/ic/scalar_field.hpp"
 
 namespace gemina {
@@ -90,6 +92,17 @@ public:
      *        uniform medium ask this before they use one in a varying medium.
      */
     [[nodiscard]] virtual bool exact_in_medium() const { return false; }
+
+    /**
+     * @brief The exact steady \f$k\f$-form of a Hodge Laplacian problem in the mesh's box (its
+     *        traces are the boundary data and its Laplacian the source), or nothing if this IC
+     *        has none for @p degree.
+     */
+    [[nodiscard]] virtual std::optional<ManufacturedForm> manufactured_form(int degree) const
+    {
+        (void)degree;
+        return std::nullopt;
+    }
 };
 
 /// @brief Registry of initial conditions, keyed by `initial-conditions.name`; factories get the `params` block.

@@ -903,6 +903,20 @@ independent of each other. The adjoint plan starts after this one (L.12).
    manufactured solutions with nonzero data, primal and mixed
    formulations, harmonic forms, exact box spectra, the backend check for
    all of GEMINA-DEC (L.16). Ports the source, boundary and eigen tests.
+   *Done as:* `HodgeProblem` (`include/gemina/models/hodge_problem.hpp`:
+   the plan, spaces with the four traces, weights, harmonic forms, primal,
+   composed and mixed operators) under the `hodge-laplacian` model
+   (`formulation`, `primal_operator`, any degree; the solved form is
+   `star_u` on the Hodge-dual route, the mixed state `(sigma, u)`);
+   `ManufacturedForm` and the exact spectra in
+   `include/gemina/ic/manufactured_form.hpp`; `hodge-manufactured`
+   `family: trig`; `System::check_run_kind` (mixed has no time stepping) and
+   the `SteadySystem` hooks `steady_solver_options` and `steady_solution`
+   (the harmonic part); the CTest `backend-rule`. Deviations: the generated
+   40-row mechanism table is a 2x2 host table in the docs (the mechanism
+   depends only on the host and the face type; `HodgeKForms.Plan` tests it);
+   the mixed formulation on a solved 0-form is a configuration error where
+   HodgeLaplacianDEC fell back to the primal one.
 8. **Coefficients.** The material slots on GEMINA-DEC's profile blocks,
    layered and checkpoint coefficients, weighted manufactured solutions,
    the coefficient eigenproblem; the sweeps in the report, the theory
