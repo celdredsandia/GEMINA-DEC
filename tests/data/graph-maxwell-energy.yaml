@@ -1,0 +1,17 @@
+# Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+periodic/energy:
+  - 1915.9260058978284
+periodic/energy gradient/B:
+  - 120.85448746358975
+  - -84.294801795442069
+periodic/energy gradient/D:
+  - 126.68468318734622
+  - 119.71422066853297
+walls/energy:
+  - 1296.3006430130972
+walls/energy gradient/B:
+  - 108.1114512218973
+  - 258.98025655105323
+walls/energy gradient/D:
+  - 91.743058773139211
+  - -26.251884632186442
