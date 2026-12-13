@@ -11,6 +11,18 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
+- [ ] Expression graphs for the remaining components (plan section M, steps G4 to G7): the
+      `maxwell` energy with walls (its constraint as essential values) and with an internal energy,
+      `dissipative-em` and the current forcings (G4); the shallow-water energy, `lie-poisson`
+      and `three-way-physics` (G5); the Euler energy and entropy with every equation of state,
+      `lie-poisson` with open boundaries, `entropy-dissipation`, `viscous-regularization` and the
+      energy-conserving iteration (G6); then the hand-written gradients, `prepare()` methods,
+      `rhs_terms_reference()` and `poisson_bilinear()`'s hand-written path deleted (G7). Each
+      component converted makes implicit methods available to its models
+- [ ] The `maxwell` energy's graph gradient applies both Hodge stars twice (the reverse sweep of
+      $\tfrac12\langle D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$): periodic
+      Maxwell's `rhs` is about 1.25 times the hand-written one at $16^3$; a symmetric-operator rule in
+      DecLib++'s pairing node would remove it
 - [ ] Time steps as DecLib++ expression graphs (a stage or a whole step as one `ComposedOperator`
       over the model's tendency graph): the integrators stay whole-state vector programs for now
       (plan section M.8); graphs may open optimizations (fused stages) once the stencil DSL

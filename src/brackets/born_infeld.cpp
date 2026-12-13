@@ -57,6 +57,15 @@ void BornInfeldBracket::apply(const State&, const Gradient& a, State& xdot) cons
     dE_->apply_add(a[iD_], xdot[iB_], -1.0);
 }
 
+std::vector<declib::Expr> BornInfeldBracket::expression(const StateExprs& x, const GradientExprs&,
+                                                        const GradientExprs& a) const
+{
+    std::vector<declib::Expr> y(x.size());
+    if (a.at(iB_)) y[iD_] = (*dH_)(a[iB_]);
+    if (a.at(iD_)) y[iB_] = -(*dE_)(a[iD_]);
+    return y;
+}
+
 std::vector<std::vector<std::size_t>> BornInfeldBracket::partition() const { return {{iB_}, {iD_}}; }
 
 void BornInfeldBracket::apply_group(std::size_t g, const State&, const Gradient& a, State& xdot) const

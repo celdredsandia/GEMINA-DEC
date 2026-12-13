@@ -101,8 +101,8 @@ DiagonallyImplicitRK::~DiagonallyImplicitRK() = default;
 void DiagonallyImplicitRK::check(const System& system, const std::string& path) const
 {
     if (!as_linearizable(system))
-        throw ConfigError(path, "'" + tableau_.name + "' solves implicit stages and needs a model that provides the "
-                                "linearization of its tendency (prescribed-advection does); this model does not");
+        throw ConfigError(path, "'" + tableau_.name + "' solves implicit stages and needs the linearization of the "
+                                "model's tendency: " + linearization_obstacle(system));
 }
 
 void DiagonallyImplicitRK::statistics(StatsRow& row) const
@@ -267,7 +267,8 @@ void DiagonallyImplicitRK::solve_stage(Real ti, Real h)
 void DiagonallyImplicitRK::step(const System& system, State& x, Real t, Real dt)
 {
     const auto* lin = as_linearizable(system);
-    if (!lin) throw Error(tableau_.name + " needs a model that provides its linearization");
+    if (!lin) throw Error(tableau_.name + " needs the linearization of the model's tendency: " +
+                          linearization_obstacle(system));
     setup(system, *lin, x);
     nonlinear_iterations_ = linear_iterations_ = 0;
     const int s = tableau_.stages;

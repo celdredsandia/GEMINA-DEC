@@ -204,6 +204,424 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
             partitioned_ = true;
     }
     linear_ = partitioned_ && poisson_[0]->state_independent() && H_->polynomial_degree() == 2;
+    build_graphs();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Expression graphs
+
+namespace {
+
+void copy_into(const std::vector<const declib::Form*>& in, std::size_t offset, declib::MultiForm& dst)
+{
+    for (std::size_t i = 0; i < dst.size(); ++i)
+        if (VecCopy(in.at(offset + i)->global_vec(), dst[i].global_vec()))
+            throw Error("expression graph: PETSc error in VecCopy");
+}
+
+std::vector<declib::Form*> components(declib::MultiForm& v)
+{
+    std::vector<declib::Form*> out;
+    for (std::size_t i = 0; i < v.size(); ++i) out.push_back(&v[i]);
+    return out;
+}
+
+std::vector<const declib::Form*> components(const declib::MultiForm& v)
+{
+    std::vector<const declib::Form*> out;
+    for (std::size_t i = 0; i < v.size(); ++i) out.push_back(&v[i]);
+    return out;
+}
+
+bool same_nodes(const std::vector<declib::Expr>& a, const std::vector<declib::Expr>& b)
+{
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (a[i].node() != b[i].node()) return false;
+    return true;
+}
+
+std::string join(const std::vector<std::string>& v)
+{
+    std::string out;
+    for (std::size_t i = 0; i < v.size(); ++i) out += (i ? (i + 1 == v.size() ? " and " : ", ") : "") + v[i];
+    return out;
+}
+
+} // namespace
+
+declib::MultiForm& MetriplecticSystem::scratch(bool gradient) const
+{
+    scratch_.push_back(std::make_unique<declib::MultiForm>(gradient ? vars_.make_gradient() : vars_.make_state()));
+    return *scratch_.back();
+}
+
+GradientExprs MetriplecticSystem::functional_gradient(const Functional& F, const declib::ComposedFunctionalPtr& graph,
+                                                      const std::string& name,
+                                                      const std::vector<std::size_t>* vars) const
+{
+    const std::size_t m = vars_.size();
+    GradientExprs g(m);
+    if (graph) {
+        for (std::size_t j = 0; j < m; ++j)
+            if (!vars || std::find(vars->begin(), vars->end(), j) != vars->end())
+                g[j] = graph->gradient_expression(static_cast<int>(j));
+        return g;
+    }
+    declib::MultiForm& xs = scratch(false);
+    declib::MultiForm& out = scratch(true);
+    const Hamiltonian* H = vars ? dynamic_cast<const Hamiltonian*>(&F) : nullptr;
+    std::vector<std::size_t> partial = vars ? *vars : std::vector<std::size_t>{};
+    auto nodes = hand_written_nodes(
+        name, x_, components(out),
+        [&F, H, partial, &xs, &out](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>&) {
+            copy_into(in, 0, xs);
+            if (H) {
+                out.fill(0);
+                H->partial_gradient(xs, partial, out);
+            } else {
+                F.gradient(xs, out);
+            }
+        },
+        epoch_);
+    for (std::size_t j = 0; j < m; ++j)
+        if (!vars || std::find(vars->begin(), vars->end(), j) != vars->end()) g[j] = nodes[j];
+    return g;
+}
+
+MetriplecticSystem::PoissonExprs MetriplecticSystem::poisson_exprs(std::size_t b, const GradientExprs& frozen,
+                                                                   const GradientExprs& a) const
+{
+    const std::size_t m = vars_.size();
+    const PoissonBracket& B = *poisson_[b];
+    const bool open = ctx_->has_open_boundaries();
+    PoissonExprs out;
+    out.tendency = B.expression(x_, frozen, a);
+    if (!out.tendency.empty()) {
+        if (out.tendency.size() != m) throw Error(B.name() + ": expression() must give one entry per state variable");
+        if (open) out.boundary = B.boundary_expression(x_, frozen);
+        if (!out.boundary.empty()) poisson_open_[b] = 1;
+        return out;
+    }
+    std::vector<declib::Expr> inputs = x_;
+    GradientExprs fz(m), az(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        fz[i] = or_zero(frozen[i], vars_.dual_space(vars_[i].name));
+        az[i] = or_zero(a[i], vars_.dual_space(vars_[i].name));
+    }
+    const bool distinct = !same_nodes(fz, az);
+    inputs.insert(inputs.end(), fz.begin(), fz.end());
+    if (distinct) inputs.insert(inputs.end(), az.begin(), az.end());
+    declib::MultiForm& xs = scratch(false);
+    declib::MultiForm& fs = scratch(true);
+    declib::MultiForm* as = distinct ? &scratch(true) : &fs;
+    declib::MultiForm& tend = scratch(false);
+    declib::MultiForm* bdry = open ? &scratch(false) : nullptr;
+    std::vector<declib::Form*> outs = components(tend);
+    if (bdry)
+        for (auto* f : components(*bdry)) outs.push_back(f);
+    auto nodes = hand_written_nodes(
+        "Poisson bracket '" + B.name() + "'", inputs, outs,
+        [this, b, &B, m, distinct, &xs, &fs, as, &tend, bdry](const std::vector<const declib::Form*>& in,
+                                                             const std::vector<declib::Form*>&) {
+            copy_into(in, 0, xs);
+            copy_into(in, m, fs);
+            if (distinct) copy_into(in, 2 * m, *as);
+            B.prepare(xs, fs);
+            tend.fill(0);
+            B.apply(xs, *as, tend);
+            if (bdry) {
+                bdry->fill(0);
+                poisson_open_[b] = B.open_boundary(xs, fs, *bdry) ? 1 : 0;
+            }
+        },
+        epoch_);
+    out.tendency.assign(nodes.begin(), nodes.begin() + static_cast<std::ptrdiff_t>(m));
+    if (bdry) out.boundary.assign(nodes.begin() + static_cast<std::ptrdiff_t>(m), nodes.end());
+    return out;
+}
+
+StateExprs MetriplecticSystem::metric_exprs(std::size_t k, const GradientExprs& dH, const GradientExprs& dS,
+                                            const StateExprs& poisson) const
+{
+    const std::size_t m = vars_.size();
+    const MetricBracket& M = *metric_[k];
+    StateExprs e = M.expression(x_, dH, dS, poisson);
+    if (!e.empty()) {
+        if (e.size() != m) throw Error(M.name() + ": expression() must give one entry per state variable");
+        return e;
+    }
+    std::vector<declib::Expr> inputs = x_;
+    for (std::size_t i = 0; i < m; ++i) inputs.push_back(or_zero(dH[i], vars_.dual_space(vars_[i].name)));
+    for (std::size_t i = 0; i < m; ++i) inputs.push_back(or_zero(dS[i], vars_.dual_space(vars_[i].name)));
+    for (std::size_t i = 0; i < m; ++i) inputs.push_back(or_zero(poisson[i], vars_.space(vars_[i].name)));
+    declib::MultiForm& xs = scratch(false);
+    declib::MultiForm& hs = scratch(true);
+    declib::MultiForm& ss = scratch(true);
+    declib::MultiForm& ps = scratch(false);
+    declib::MultiForm& out = scratch(false);
+    return hand_written_nodes(
+        "metric bracket '" + M.name() + "'", inputs, components(out),
+        [&M, m, &xs, &hs, &ss, &ps, &out](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>&) {
+            copy_into(in, 0, xs);
+            copy_into(in, m, hs);
+            copy_into(in, 2 * m, ss);
+            copy_into(in, 3 * m, ps);
+            M.prepare(xs, hs, ps);
+            out.fill(0);
+            M.apply(xs, hs, ss, out);
+        },
+        epoch_);
+}
+
+StateExprs MetriplecticSystem::forcing_exprs(std::size_t f) const
+{
+    const std::size_t m = vars_.size();
+    const Forcing& F = *forcings_[f];
+    StateExprs e = F.expression(x_);
+    if (!e.empty()) {
+        if (e.size() != m) throw Error(F.name() + ": expression() must give one entry per state variable");
+        return e;
+    }
+    declib::MultiForm& xs = scratch(false);
+    declib::MultiForm& out = scratch(false);
+    return hand_written_nodes(
+        "forcing '" + F.name() + "'", x_, components(out),
+        [this, &F, &xs, &out](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>&) {
+            copy_into(in, 0, xs);
+            out.fill(0);
+            F.apply(t_, xs, out);
+        },
+        epoch_);
+}
+
+StateExprs MetriplecticSystem::constrained(const StateExprs& v, const std::vector<std::size_t>& vars) const
+{
+    if (!H_->has_constraint()) return v;
+    std::vector<declib::Expr> inputs;
+    for (std::size_t i : vars) inputs.push_back(or_zero(v[i], vars_.space(vars_[i].name)));
+    declib::MultiForm& s = scratch(false);
+    std::vector<declib::Form*> outs;
+    for (std::size_t i : vars) outs.push_back(&s[i]);
+    auto nodes = hand_written_nodes(
+        "constraint of the Hamiltonian", inputs, outs,
+        [this, vars, &s](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>&) {
+            s.fill(0);
+            for (std::size_t k = 0; k < vars.size(); ++k)
+                if (VecCopy(in[k]->global_vec(), s[vars[k]].global_vec()))
+                    throw Error("expression graph: PETSc error in VecCopy");
+            H_->constrain(s, vars);
+        },
+        epoch_);
+    StateExprs out = v;
+    for (std::size_t k = 0; k < vars.size(); ++k) out[vars[k]] = nodes[k];
+    return out;
+}
+
+StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const GradientExprs* dS, bool boundary) const
+{
+    const std::size_t m = vars_.size();
+    std::vector<PoissonExprs> parts;
+    for (std::size_t b = 0; b < poisson_.size(); ++b) parts.push_back(poisson_exprs(b, frozen, frozen));
+    StateExprs P(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        std::vector<declib::Expr> terms;
+        for (const auto& p : parts) terms.push_back(p.tendency[i]);
+        P[i] = sum_of_terms(terms, vars_.space(vars_[i].name));
+    }
+    std::vector<StateExprs> metric;
+    if (dS)
+        for (std::size_t k = 0; k < metric_.size(); ++k) metric.push_back(metric_exprs(k, frozen, *dS, P));
+    StateExprs out(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        std::vector<declib::Expr> terms;
+        if (!boundary) {
+            for (const auto& p : parts) terms.push_back(p.tendency[i]);
+            for (const auto& e : metric) terms.push_back(e[i]);
+        }
+        for (const auto& p : parts)
+            if (!p.boundary.empty()) terms.push_back(p.boundary[i]);
+        out[i] = sum_of_terms(terms, vars_.space(vars_[i].name));
+    }
+    return out;
+}
+
+void MetriplecticSystem::build_graphs()
+{
+    const std::size_t m = vars_.size();
+    poisson_open_.assign(poisson_.size(), 0);
+    for (std::size_t i = 0; i < m; ++i) {
+        x_.push_back(declib::Expr::argument(vars_.space(vars_[i].name), vars_[i].name));
+        g_.push_back(declib::Expr::argument(vars_.dual_space(vars_[i].name), "g_" + vars_[i].name));
+        sigma_.push_back(declib::Expr::argument(vars_.dual_space(vars_[i].name), "sigma_" + vars_[i].name));
+    }
+    if (auto e = H_->expression(x_)) Hf_ = declib::ComposedFunctional::create(*e, x_, "energy");
+    else hand_written_energy_ = "the Hamiltonian";
+    if (S_) {
+        if (auto e = S_->expression(x_)) Sf_ = declib::ComposedFunctional::create(*e, x_, "entropy");
+        else hand_written_energy_ += hand_written_energy_.empty() ? "the entropy" : " and the entropy";
+    }
+    dH_ = functional_gradient(*H_, Hf_, "energy gradient", nullptr);
+    if (S_) dS_ = functional_gradient(*S_, Sf_, "entropy gradient", nullptr);
+    for (const auto& b : poisson_)
+        if (b->expression(x_, dH_, dH_).empty()) hand_written_poisson_.push_back("'" + b->name() + "'");
+    for (const auto& b : metric_)
+        if (b->expression(x_, dH_, dS_, StateExprs(m)).empty()) hand_written_metric_.push_back("'" + b->name() + "'");
+    for (const auto& f : forcings_)
+        if (f->expression(x_).empty()) hand_written_forcing_.push_back("'" + f->name() + "'");
+
+    // The `model` term and the forcings at the state.
+    model_ = bracket_part(dH_, S_ ? &dS_ : nullptr, false);
+    for (std::size_t f = 0; f < forcings_.size(); ++f) forcing_terms_.push_back(forcing_exprs(f));
+
+    // The bracket part at frozen gradients (energy-conserving methods).
+    {
+        StateExprs y = constrained(bracket_part(g_, metric_.empty() ? nullptr : &sigma_, false), all_);
+        std::vector<declib::Expr> args = x_;
+        args.insert(args.end(), g_.begin(), g_.end());
+        if (!metric_.empty()) args.insert(args.end(), sigma_.begin(), sigma_.end());
+        frozen_graph_ = declib::ComposedOperator::create(y, args, "bracket part at frozen gradients");
+    }
+
+    // The boundary term of open faces, and the rates of statistics().
+    if (ctx_->has_open_boundaries()) {
+        boundary_ = constrained(bracket_part(dH_, nullptr, true), all_);
+        boundary_graph_ = declib::ComposedOperator::create(boundary_, x_, "boundary term");
+        declib::ScalarExpr rate;
+        for (std::size_t i = 0; i < m; ++i) rate = rate + declib::pair(boundary_[i], dH_[i] ? dH_[i] : zero_expr(vars_.dual_space(vars_[i].name)));
+        boundary_energy_rate_ = declib::ComposedFunctional::create(rate, x_, "boundary energy rate");
+        const int n = ctx_->dim();
+        for (std::size_t i = 0; i < m; ++i) {
+            const auto& t = vars_[i].type;
+            if (t.degree != n || t.orientation != declib::Orientation::Twisted ||
+                t.bundle.kind() != declib::BundleKind::Scalar)
+                continue;
+            boundary_mass_rates_.emplace_back(
+                i, declib::ComposedFunctional::create(declib::sum_of(boundary_[i]), x_, "boundary mass rate"));
+        }
+    }
+
+    // The groups of a partitioned bracket (staggered integrators).
+    if (partitioned_) {
+        for (std::size_t g = 0; g < 2; ++g) {
+            const auto& other = groups_[1 - g];
+            const GradientExprs a = Hf_ ? [&] {
+                GradientExprs p(m);
+                for (std::size_t j : other) p[j] = dH_[j];
+                return p;
+            }()
+                                        : functional_gradient(*H_, nullptr, "energy gradient of a group", &other);
+            StateExprs y(m);
+            StateExprs e = poisson_[0]->expression(x_, a, a);
+            if (!e.empty()) {
+                for (std::size_t i : groups_[g]) y[i] = e[i];
+            } else {
+                std::vector<declib::Expr> inputs = x_;
+                for (std::size_t i = 0; i < m; ++i) inputs.push_back(or_zero(a[i], vars_.dual_space(vars_[i].name)));
+                declib::MultiForm& xs = scratch(false);
+                declib::MultiForm& as = scratch(true);
+                declib::MultiForm& out = scratch(false);
+                std::vector<declib::Form*> outs;
+                for (std::size_t i : groups_[g]) outs.push_back(&out[i]);
+                auto nodes = hand_written_nodes(
+                    "Poisson bracket '" + poisson_[0]->name() + "', group " + std::to_string(g), inputs, outs,
+                    [this, g, m, &xs, &as, &out](const std::vector<const declib::Form*>& in,
+                                                 const std::vector<declib::Form*>&) {
+                        copy_into(in, 0, xs);
+                        copy_into(in, m, as);
+                        poisson_[0]->prepare(xs, as);
+                        out.fill(0);
+                        poisson_[0]->apply_group(g, xs, as, out);
+                    },
+                    epoch_);
+                for (std::size_t k = 0; k < groups_[g].size(); ++k) y[groups_[g][k]] = nodes[k];
+            }
+            for (std::size_t i : groups_[g]) y[i] = or_zero(y[i], vars_.space(vars_[i].name));
+            y = constrained(y, groups_[g]);
+            std::vector<declib::Expr> outs;
+            for (std::size_t i : groups_[g]) outs.push_back(y[i]);
+            group_graphs_[g] = declib::ComposedOperator::create(outs, x_, "group " + std::to_string(g) + " tendency");
+        }
+    }
+}
+
+const declib::ComposedOperator& MetriplecticSystem::tendency_graph(const std::vector<bool>& terms) const
+{
+    if (terms.size() != term_names_.size()) throw Error("tendency_graph: one flag per term expected");
+    auto it = term_graphs_.find(terms);
+    if (it != term_graphs_.end()) return *it->second;
+    const std::size_t m = vars_.size();
+    StateExprs y(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        std::vector<declib::Expr> t;
+        if (terms[0]) t.push_back(model_[i]);
+        for (std::size_t f = 0; f < forcings_.size(); ++f)
+            if (terms[f + 1]) t.push_back(forcing_terms_[f][i]);
+        y[i] = sum_of_terms(t, vars_.space(vars_[i].name));
+    }
+    y = constrained(y, all_);
+    std::string name = "tendency";
+    for (std::size_t k = 0; k < terms.size(); ++k)
+        if (terms[k]) name += " " + term_names_[k];
+    auto G = declib::ComposedOperator::create(y, x_, name);
+    return *(term_graphs_[terms] = G);
+}
+
+std::vector<std::string> MetriplecticSystem::hand_written_components(const std::vector<bool>& terms) const
+{
+    std::vector<std::string> out;
+    if (terms.at(0)) {
+        if (!hand_written_energy_.empty()) out.push_back(hand_written_energy_);
+        for (const auto& b : hand_written_poisson_) out.push_back("the Poisson bracket " + b);
+        for (const auto& b : hand_written_metric_) out.push_back("the metric bracket " + b);
+    }
+    for (std::size_t f = 0; f < forcings_.size(); ++f)
+        if (terms.at(f + 1) && std::find(hand_written_forcing_.begin(), hand_written_forcing_.end(),
+                                         "'" + forcings_[f]->name() + "'") != hand_written_forcing_.end())
+            out.push_back("the forcing '" + forcings_[f]->name() + "'");
+    if (H_->has_constraint()) out.push_back("the constraint of the Hamiltonian");
+    return out;
+}
+
+std::string MetriplecticSystem::linearization_obstacle(const std::vector<bool>& terms) const
+{
+    const auto hw = hand_written_components(terms);
+    if (!hw.empty())
+        return "the linearization comes from the model's expression graph, and " + join(hw) +
+               (hw.size() == 1 ? " has" : " have") + " no expression graph yet";
+    if (!tendency_graph(terms).has_exact_jacobian()) return "a node of the model's expression graph has no exact derivative";
+    return {};
+}
+
+declib::MultiOpPtr MetriplecticSystem::linearization(Real t, const State& x, const std::vector<bool>& terms) const
+{
+    const std::string why = linearization_obstacle(terms);
+    if (!why.empty()) throw Error("linearization: " + why);
+    update_inflow(t);
+    t_ = t;
+    for (std::size_t f = 0; f < forcings_.size(); ++f)
+        if (terms.at(f + 1)) forcings_[f]->set_time(t);
+    epoch_->next();
+    return tendency_graph(terms).jacobian(x);
+}
+
+bool MetriplecticSystem::linear(const std::vector<bool>& terms) const
+{
+    return linearization_obstacle(terms).empty() && tendency_graph(terms).structure() == declib::Structure::Linear;
+}
+
+bool MetriplecticSystem::autonomous(const std::vector<bool>& terms) const
+{
+    for (std::size_t f = 0; f < forcings_.size(); ++f)
+        if (terms.at(f + 1)) return false;
+    return !any_moving_;
+}
+
+void MetriplecticSystem::evaluate(const declib::ComposedOperator& G, const std::vector<const declib::Form*>& in,
+                                  const std::vector<declib::Form*>& out) const
+{
+    epoch_->next();
+    G.apply(in, out);
 }
 
 void MetriplecticSystem::discretize_state(const InitialCondition& ic, State& x) const
@@ -301,7 +719,7 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
     inflow_time_ = 0;
     for (const auto& b : poisson_) b->initialized(x);
     for (const auto& f : forcings_) f->initialized(x);
-    H0_ = H_->value(x);
+    H0_ = energy(x);
     have_H0_ = true;
 }
 
@@ -341,6 +759,15 @@ std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string
 void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const
 {
     update_inflow(t);
+    t_ = t;
+    for (std::size_t f = 0; f < forcings_.size(); ++f)
+        if (terms.at(f + 1)) forcings_[f]->set_time(t);
+    evaluate(tendency_graph(terms), components(x), components(xdot));
+}
+
+void MetriplecticSystem::rhs_terms_reference(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const
+{
+    update_inflow(t);
     xdot.fill(0);
     if (terms.at(0)) {
         H_->gradient(x, *scratch_dH_);
@@ -362,18 +789,13 @@ void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const st
 
 void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const
 {
-    xdot.fill(0);
-    for (const auto& b : poisson_) {
-        b->prepare(Y, g);
-        b->apply(Y, g, xdot);
-    }
+    std::vector<const declib::Form*> in = components(Y);
+    for (const auto* f : components(g)) in.push_back(f);
     if (!metric_.empty()) {
         if (!sigma) throw Error("rhs_frozen: metric brackets need the entropy gradient");
-        for (const auto& b : metric_) b->prepare(Y, g, xdot);
-        for (const auto& b : metric_) b->apply(Y, g, *sigma, xdot);
+        for (const auto* f : components(*sigma)) in.push_back(f);
     }
-    for (const auto& b : poisson_) b->open_boundary(Y, g, xdot);
-    H_->constrain(xdot, all_);
+    evaluate(*frozen_graph_, in, components(xdot));
 }
 
 bool MetriplecticSystem::step_sweep(int sweep, Real dt) const
@@ -402,22 +824,35 @@ void MetriplecticSystem::state_weights(const State& x, State& w) const { H_->sta
 
 bool MetriplecticSystem::boundary_term(const State& x, State& beta) const
 {
-    beta.fill(0);
-    H_->gradient(x, *scratch_dH_);
+    if (!boundary_graph_) {
+        beta.fill(0);
+        return false;
+    }
+    evaluate(*boundary_graph_, components(x), components(beta));
     bool any = false;
-    for (const auto& b : poisson_) any = b->open_boundary(x, *scratch_dH_, beta) || any;
-    H_->constrain(beta, all_);
+    for (std::size_t b = 0; b < poisson_.size(); ++b) any = any || poisson_open_[b] != 0;
     return any;
 }
 
-Real MetriplecticSystem::energy(const State& x) const { return H_->value(x); }
-Real MetriplecticSystem::entropy(const State& x) const { return S_ ? S_->value(x) : 0.0; }
-void MetriplecticSystem::energy_gradient(const State& x, Gradient& g) const { H_->gradient(x, g); }
+Real MetriplecticSystem::energy(const State& x) const { return Hf_ ? PetscRealPart(Hf_->value(x)) : H_->value(x); }
+
+Real MetriplecticSystem::entropy(const State& x) const
+{
+    if (!S_) return 0.0;
+    return Sf_ ? PetscRealPart(Sf_->value(x)) : S_->value(x);
+}
+
+void MetriplecticSystem::energy_gradient(const State& x, Gradient& g) const
+{
+    if (Hf_) Hf_->gradient(x, g);
+    else H_->gradient(x, g);
+}
 
 void MetriplecticSystem::entropy_gradient(const State& x, Gradient& g) const
 {
-    if (S_) S_->gradient(x, g);
-    else g.fill(0);
+    if (!S_) g.fill(0);
+    else if (Sf_) Sf_->gradient(x, g);
+    else S_->gradient(x, g);
 }
 
 int MetriplecticSystem::functional_degree() const
@@ -463,18 +898,17 @@ Real MetriplecticSystem::poisson_bilinear(const State& x, const Gradient& a, con
 void MetriplecticSystem::group_tendency(std::size_t g, const State& x, State& xdot) const
 {
     if (!brackets_partitioned()) throw Error("group_tendency: " + obstacle_);
-    H_->partial_gradient(x, groups_.at(1 - g), *scratch_dH_);
-    poisson_[0]->prepare(x, *scratch_dH_);
-    poisson_[0]->apply_group(g, x, *scratch_dH_, xdot);
-    H_->constrain(xdot, groups_.at(g));
+    std::vector<declib::Form*> out;
+    for (std::size_t i : groups_.at(g)) out.push_back(&xdot[i]);
+    evaluate(*group_graphs_.at(g), components(x), out);
 }
 
 void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
 {
-    const Real H = H_->value(x);
+    const Real H = energy(x);
     row.add("energy", H);
     if (have_H0_) row.add("energy_change", H0_ != 0 ? (H - H0_) / std::abs(H0_) : H - H0_);
-    if (S_) row.add("entropy", S_->value(x));
+    if (S_) row.add("entropy", entropy(x));
     H_->statistics(x, row);
     if (S_) S_->statistics(x, row);
     for (const auto& b : poisson_) b->statistics(x, row);
@@ -483,18 +917,11 @@ void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
         update_inflow(t);
         State beta = vars_.make_state();
         if (boundary_term(x, beta)) {
-            H_->gradient(x, *scratch_dH_);
-            row.add("boundary_energy_rate", pair(beta, *scratch_dH_));
-            const int n = ctx_->dim();
-            for (std::size_t i = 0; i < vars_.size(); ++i) {
-                const auto& t = vars_[i].type;
-                if (t.degree != n || t.orientation != declib::Orientation::Twisted ||
-                    t.bundle.kind() != declib::BundleKind::Scalar)
-                    continue;
-                PetscScalar sum;
-                VecSum(beta[i].global_vec(), &sum);
-                row.add("boundary_mass_rate_" + vars_[i].name, PetscRealPart(sum));
-            }
+            // Scalar nodes of the boundary graph, at the count of boundary_term(): the
+            // hand-written nodes are not evaluated again.
+            row.add("boundary_energy_rate", PetscRealPart(boundary_energy_rate_->value(x)));
+            for (const auto& [i, rate] : boundary_mass_rates_)
+                row.add("boundary_mass_rate_" + vars_[i].name, PetscRealPart(rate->value(x)));
         }
     }
     for (const auto& f : forcings_) f->statistics(t, x, row);

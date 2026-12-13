@@ -14,6 +14,7 @@
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
@@ -63,6 +64,22 @@ public:
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
     /// @brief @p xdot += f(t, x).
     virtual void apply(Real t, const State& x, State& xdot) const = 0;
+    /**
+     * @brief f(t, x) as expressions of the state @p x, one per state
+     *        variable (an empty entry is zero), or an empty list when the
+     *        forcing has no expression graph (the system then calls apply()
+     *        as one hand-written node).
+     *
+     * Data that depend on time are parameters of the graph, which
+     * set_time() refills before each evaluation. Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x) const
+    {
+        (void)x;
+        return {};
+    }
+    /// @brief Bring the time-dependent parameters of expression() to time @p t. The default does nothing.
+    virtual void set_time(Real t) const { (void)t; }
 
     /**
      * @brief True when staggered integrators can advance the forcing with

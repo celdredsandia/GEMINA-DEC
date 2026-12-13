@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <string>
+
 #include <declib/operators/multi_operator.hpp>
 #include <declib/solvers/linear_solver.hpp>
 
@@ -77,12 +79,27 @@ public:
      *        operators (the constants of a periodic Laplacian). Empty by default.
      */
     [[nodiscard]] virtual declib::NullSpace null_space() const { return {}; }
+    /**
+     * @brief Why this system cannot give its linearization, or empty when it
+     *        can. A system that builds its tendency from components (a
+     *        MetriplecticSystem) can give it only when every component has an
+     *        expression graph. Empty by default.
+     */
+    [[nodiscard]] virtual std::string linearization_obstacle() const { return {}; }
 };
 
-/// @brief @p system as a LinearizableSystem, or null if it is not one.
-[[nodiscard]] inline const LinearizableSystem* as_linearizable(const System& system) noexcept
+/// @brief @p system as a LinearizableSystem that can give its linearization, or null.
+[[nodiscard]] inline const LinearizableSystem* as_linearizable(const System& system)
 {
-    return dynamic_cast<const LinearizableSystem*>(&system);
+    const auto* lin = dynamic_cast<const LinearizableSystem*>(&system);
+    return lin && lin->linearization_obstacle().empty() ? lin : nullptr;
+}
+
+/// @brief Why @p system has no linearization (linearization_obstacle(), or that it does not provide one).
+[[nodiscard]] inline std::string linearization_obstacle(const System& system)
+{
+    const auto* lin = dynamic_cast<const LinearizableSystem*>(&system);
+    return lin ? lin->linearization_obstacle() : "the model does not provide the linearization of its tendency";
 }
 
 } // namespace gemina

@@ -65,9 +65,13 @@ the run is built.
 
 ## Diagonally implicit methods
 
-For models that provide the linearization of their tendency
-(`prescribed-advection` does), four diagonally implicit Runge–Kutta methods
-take steps beyond the explicit stability limit:
+For models that provide the linearization of their tendency, four
+diagonally implicit Runge–Kutta methods take steps beyond the explicit
+stability limit. `prescribed-advection` provides it, and so does a
+metriplectic model whose components all have expression graphs (the
+linearization is then the exact Jacobian of the model's graph): today the
+`maxwell` energy in linear media in a periodic box with the `born-infeld`
+bracket.
 
 | Method | Stages | Order | Notes |
 |---|---|---|---|
@@ -110,7 +114,7 @@ tolerances $10^{-12}$ relative and $10^{-14}$ absolute; `rtol`, `atol` and
 stops the run with the solver's reasons. The statistics add
 `nonlinear_iterations` and `linear_iterations`, summed over the stages of
 the last step. Other models fail when the run is built with a message that
-they have no linearization.
+names the components without an expression graph.
 
 Measured temporal orders (tests in `tests/test_implicit.cpp`): $y' = -y^3$
 gives 2.00 for the three second-order methods and 2.99 for `sdirk3`; centered

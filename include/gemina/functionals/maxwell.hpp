@@ -76,6 +76,13 @@ public:
     [[nodiscard]] bool has_walls() const noexcept { return projection_ != nullptr; }
     /// @brief Zero D (and its gradient E) on the wall edges.
     void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const override;
+    [[nodiscard]] bool has_constraint() const override { return wall_mask_ != nullptr; }
+    /**
+     * @brief 1/2 <D, star_(1/eps) D> + 1/2 <B, star_(1/mu) B> as a scalar
+     *        expression, for linear media in a periodic box (no internal
+     *        energy, no walls); nothing otherwise.
+     */
+    [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
 private:
     struct Coefficient {
