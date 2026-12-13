@@ -52,6 +52,29 @@ the profile's vertex values; an n-form takes its cell integrals. The same
 profiles describe spatially varying coefficients, such as Maxwell's
 `epsilon` and `mu`.
 
+`form-fields` gives k-forms of any degree and bundle (for
+`prescribed-advection`): each field is a profile with the keys above plus
+`components`, the constant coefficients $a_I$ of the form
+$f(x) \sum_I a_I\, dx^I$ on the basis k-forms in lexicographic order
+(default all 1; a 1-form in 2D has two, a 2-form in 3D three), or a block
+`fiber` with one such profile per fiber component of a bundle-valued form.
+The form takes the de Rham map of these components with sixth-order
+quadrature; a 1-form in 2D reads them as a vector proxy.
+
+```yaml
+initial-conditions:
+  name: form-fields
+  params:
+    alpha: {shape: gaussian, width: 0.1, components: [1, 0]}   # f dx in 2D
+    v:                                                          # a vector-valued form
+      fiber:
+        - {shape: gaussian, center: [0.5, 0.7], width: 0.12}
+        - {shape: constant, value: 0}
+```
+
+An entry without `components` or `fiber` is also a scalar profile, so the
+models that read `tracer-fields` read it too.
+
 `plane-wave`, `cavity-mode`, `electrostatic`, `current-driven`,
 `matched-pulse`, `layered-pulse` and `layered-cavity` give the
 electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,

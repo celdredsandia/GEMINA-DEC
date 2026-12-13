@@ -2,14 +2,22 @@
 
 ## `prescribed-advection`
 
-Tracers advected by a prescribed velocity $u$: $\partial_t q + \mathcal{L}_X q = 0$,
-where the flux $X$ is the twisted $(n-1)$-form of $u$ and $\mathcal{L}_X$ is
-DecLib++'s `LieDerivative` with the extrusion interior product.
+Forms advected by a prescribed velocity $u$: $\partial_t \alpha + \mathcal{L}_X \alpha = 0$
+for k-forms $\alpha$ of any degree $0 \le k \le n$, scalar or valued in a
+trivial, tangent or cotangent bundle. $\mathcal{L}_X$ is DecLib++'s
+`LieDerivative` with the extrusion interior product and, for tangent and
+cotangent bundles, the fiber term of the velocity gradient. The tendency of
+all the variables is one DecLib++ expression graph (a `ComposedOperator`):
+the run applies it, and its Jacobian, formed by the chain rule over the
+graph, is the model's linearization.
 
 ```yaml
 model:
   type: prescribed-advection
-  velocity: {type: uniform, value: [1.0, 0.5]}     # or {type: solid-body, angular_velocity, center} in 2D
+  velocity:
+    type: vortex               # uniform | solid-body | vortex | deformation | compressible
+    representation: flux       # flux (twisted (n-1)-form, default) | vector (straight vector-valued 0-form)
+    inner_radius: 0.1          # the field's own keys, see below
   transport:
     reconstruction: weno5      # centered | upwind | weno3 | weno5 (default upwind)
     velocity_order: 2          # 2 | 4 | 6
@@ -22,21 +30,52 @@ model:
     ratio_relaxation: 0.5
   variables:
     tracers:
-      - {name: q}              # degree n (a twisted density) by default; degree 0 is a scalar
+      - {name: q}                                  # degree n (a twisted density) by default
+      - {name: a, degree: 1, bundle: cotangent}    # a covector-valued 1-form
 ```
+
+Tracer keys: `name`, `degree` (default $n$), `orientation` (default
+`twisted` for degree $n$, `straight` otherwise), `bundle` (`scalar`,
+`trivial`, `tangent` or `cotangent`; default `scalar`), `rank` (components of
+a `trivial` bundle, default 1) and `fiber_orientation` (`cotangent` only,
+default `straight`).
+
+Velocities ($c$ is the domain centre, $L$ the shortest side; defaults in
+brackets):
+
+| `type` | Keys | Field |
+|---|---|---|
+| `uniform` | `value` (one per axis) | $u$ constant |
+| `solid-body` | `angular_velocity` [$2\pi$], `center` [$c$], `axis` (3D) [$(0, 0, 1)$] | rotation about the centre; not periodic, so keep the solution inside the inscribed ball |
+| `vortex` | as `solid-body`, `inner_radius` [$0.2L$], `outer_radius` [$0.45L$, at most $L/2$] | rotation at $\omega S(r)$, $S$ a smooth step from 1 inside the inner radius to 0 outside the outer one: rigid inside, compactly supported, periodic and smooth |
+| `deformation` | `period` [1] | LeVeque's swirling flow (2D, 3D) times $\cos(\pi t/T)$; time-dependent, returns every point at multiples of $T$ |
+| `compressible` | `epsilon` [0.5], `speed` [1], `axis` [0] | $U(1 + \epsilon \sin(2\pi \xi_a))\, e_a$; every point returns after $L_a/(|U|\sqrt{1-\epsilon^2})$ |
+
+A time-dependent velocity is discretized again at every stage time, so the
+model is not autonomous for the implicit methods.
 
 For a density ($n$-form) $\mathcal{L}_X q = d\, i_X q$ is a flux divergence,
 so on periodic grids the total $\sum q$ is conserved to round-off for every
-reconstruction and rank count. With a uniform velocity on a fully periodic
-grid the exact solution is the translated profile, and the statistics include
-the relative $\ell^2$ error `error_<name>`.
+reconstruction, velocity and rank count.
+
+**Exact solutions.** On fully periodic grids the exact solution is the
+initial form pulled back by the inverse flow map $\psi_t$ of the velocity,
+with the fiber map of the bundle: $\alpha(t)_I(x) = \sum_J
+\alpha_{0,J}(\psi_t(x)) \det(\partial \psi_t^J / \partial x^I)$ per fiber
+component, then $D\psi_t^{-1}$ for tangent fibers and $D\psi_t^T$ for
+cotangent ones. `uniform`, `solid-body` and `vortex` know their flow map at
+every time; `deformation` and `compressible` only at multiples of their
+period, where the error columns are reported, and they are NaN at the other
+rows. The initial condition is `tracer-fields` (scalar profiles, for 0-forms
+and $n$-forms) or `form-fields` (any degree and bundle, see
+[Configuration](configuration.md)).
 
 The model provides its linearization, so the diagonally implicit methods
 (`sdirk2` and others, see [Time integration](time-integration.md)) step it:
 the tendency is linear with `centered` and `upwind` transport (one Krylov
 solve per stage), and with `weno3`, `weno5` or `bound: positive` the
-linearization freezes the reconstruction at the state (Jacobian-free
-Newton–Krylov stages).
+linearization is the derivative of the reconstruction where it is
+differentiable and freezes it at the state otherwise.
 
 Measured convergence for the translated `sine` profile (RK4, CFL 0.2, $t = 1$):
 
@@ -47,7 +86,20 @@ Measured convergence for the translated `sine` profile (RK4, CFL 0.2, $t = 1$):
 | `weno3` | ≈ 2.7 |
 | `weno5` | 5 |
 
-Statistics: `mass_<q>` (densities only), `min_<q>`, `max_<q>`, `norm2_<q>`.
+The tests in `tests/test_advection.cpp` measure, with SSPRK(3,3) at CFL 0.4
+to $t = 0.25$: order 2.0 for `centered` on every degree and orientation in
+2D (both grid mappings and velocity representations) and 1.9 in 3D; 4.8 for
+`weno5` in 2D at CFL 0.2; 3.7 in a compressible 1D flow over one period;
+about 1.9 for tangent and cotangent forms in the smooth part of a vortex
+(the fiber term is second order).
+
+Statistics, per variable: `mass_<q>` (degree $n$), `min_<q>`, `max_<q>` and
+`norm2_<q>` of the coefficients; on rectilinear meshes `energy_<q>`
+($\tfrac12\|\alpha\|_2^2$ with the measures of the diagonal Hodge star) and,
+for scalar and trivial bundles of degree 0 (and of degree $n$ in
+divergence-free flows), `undershoot_<q>` and `overshoot_<q>`: how far the
+densities of any fiber component leave that component's initial range. The
+run adds the errors (see [Output](output.md)).
 
 ## Metriplectic models
 

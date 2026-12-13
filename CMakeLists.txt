@@ -47,9 +47,11 @@ add_library(gemina
   src/core/petsc_options.cpp
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
+  src/discrete/form_measures.cpp
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp
+  src/ic/form_fields.cpp
   src/time/tableaux.cpp
   src/time/butcher_rk.cpp
   src/time/dirk.cpp
@@ -59,6 +61,7 @@ add_library(gemina
   src/time/energy_conserving.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp
+  src/models/velocity_fields.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp

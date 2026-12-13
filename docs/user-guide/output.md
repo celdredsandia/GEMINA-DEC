@@ -8,8 +8,16 @@ Each run writes into `output.directory` (or `--output-dir`):
   per recorded step, and the attribute `columns` lists the columns in order:
   `step`, `time`, `dt`, the model's statistics, the integrator's statistics
   (such as `shadow_energy` and `shadow_energy_change` of the staggered
-  methods), and `error_<var>` when an exact solution exists. A non-finite
-  statistic stops the run. The file is flushed after every row and is not
+  methods), and the errors when an exact solution exists: `error_<var>`
+  (the relative coefficient 2-norm) and, on rectilinear meshes,
+  `error_l1_<var>`, `error_l2_<var>` and `error_linf_<var>`, the continuous
+  $L^1$, $L^2$ and maximum norms of the components approximated with the
+  cell measures of the diagonal Hodge star ($\sum |e_\sigma|\,|\sigma^*|$,
+  $(\sum e_\sigma^2\, |\sigma^*|/|\sigma|)^{1/2}$, $\max |e_\sigma|/|\sigma|$),
+  with `error_l1_<var>_<c>` and so on per fiber component $c$ of a bundle of
+  rank above 1. Where the exact solution is known at some times only (a flow
+  that returns every point after a period) the errors are NaN at the other
+  rows. Any other non-finite statistic stops the run. The file is flushed after every row and is not
   locked, so it can be read while the run goes on, and a run that fails or is
   killed leaves the rows it wrote (a row cut short by a kill leaves some
   columns one entry longer; readers keep the rows every column has). Read it

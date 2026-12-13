@@ -216,7 +216,15 @@
       with implicit integrators, `steady` and `eigen` runs, HDF5 statistics and a DecLib++
       `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; done: CI on
       DecLib++ `main`, HDF5 statistics, `LinearizableSystem` with the diagonally implicit methods
-      and the SSP families)
+      and the SSP families; periodic advection of every degree and bundle with the velocity
+      registry, exact solutions by pullback and the L1/L2/max errors). Next for advection (step 4):
+      inflow data on open boundaries, the skew form, density-weighted velocities and the adjoint
+      fiber term, with AdvectionModelDEC's remaining tests (open boxes, adjoint fiber term,
+      density-weighted and advected densities)
+- [ ] All of GEMINA-DEC on DecLib++ expressions and solvers, with no imperative tendency code
+      (section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7). Done:
+      `prescribed-advection` (one `ComposedOperator`). The statistics' per-fiber reductions
+      (`FormMeasures`) still read the vectors on the host
 - [ ] After that plan, on its `hodge-laplacian` and `prescribed-advection` models:
   - [ ] the Hodge wave equation in first-order form (`sigma_t = delta mu`,
         `mu_t = -(d sigma + delta rho)`, `rho_t = d mu` for `mu = u_t`, `sigma = delta u`, `rho = d u`),

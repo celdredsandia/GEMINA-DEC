@@ -11,6 +11,8 @@ add_executable(gemina-tests
   test_integrators.cpp
   test_scalar_fields.cpp
   test_gate.cpp
+  test_advection.cpp
+  test_advection_fields.cpp
   test_maxwell.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp
