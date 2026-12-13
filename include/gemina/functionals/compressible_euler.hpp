@@ -56,8 +56,6 @@ public:
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"m", "rho", "s"}; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
-    [[nodiscard]] Real value(const State& x) const override;
-    void gradient(const State& x, Gradient& g) const override;
     /**
      * @brief The energy as a scalar expression: 1/2 sum_c |m_c|^2 / rho_c + sum_c rho_c e(rho_c / |c|,
      *        s_c / rho_c), with e the equation of state's specific_energy().
@@ -96,11 +94,13 @@ public:
     [[nodiscard]] Real entropy_density(Real rho, Real p, std::string* bad = nullptr) const;
 
 private:
-    struct Parts {
-        Real kinetic = 0, internal = 0, min_rho = 0, min_T = 0, min_p = 0, max_mach = 0, speed = 0;
-        Real momentum[3] = {0, 0, 0};
+    struct EosExtrema {
+        Real min_T = 0, min_p = 0, max_mach = 0, speed = 0;
     };
-    [[nodiscard]] Parts parts(const State& x) const;
+    /// The extrema that need the equation of state's temperature, pressure and sound speed per cell.
+    [[nodiscard]] EosExtrema eos_extrema(const State& x) const;
+    [[nodiscard]] declib::Expr density(const StateExprs& x) const;         ///< rho_c / |c|
+    [[nodiscard]] declib::Expr specific_energy(const StateExprs& x) const; ///< e(rho_c / |c|, s_c / rho_c)
     /// e(rho, eta) = target solved for eta from the guess in @p eta (from @p fallback if that guess is not
     /// a state); @p T is the temperature of the solution. False if there is none.
     bool solve_entropy(Real rho, Real target, Real fallback, Real& eta, Real& T) const;
@@ -113,6 +113,8 @@ private:
     Vec sign_m_ = nullptr, sign_rho_ = nullptr;
     std::unique_ptr<declib::Form> inv_vol_rho_; // 1 / |cell| in the layout of rho, for expression()
     declib::OpPtr fiber_sum_, fiber_copy_;      // m -> rho (sum of components) and rho -> m (copy)
+    std::vector<declib::OpPtr> component_;      // m -> its a-th component, in the layout of rho
+    ScalarNodes stats_;                         // statistics and admissibility as scalar graphs
 };
 
 /**
@@ -125,11 +127,8 @@ class TotalEntropy final : public Entropy {
 public:
     /// @brief Build from the `entropy` block.
     TotalEntropy(std::shared_ptr<const DecContext> ctx, const Config& block);
-    ~TotalEntropy() override;
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {name_}; }
     void bind(const VariableSet& vars) override;
-    [[nodiscard]] Real value(const State& x) const override;
-    void gradient(const State& x, Gradient& g) const override;
     [[nodiscard]] int polynomial_degree() const override { return 1; }
     /// @brief S = sum of the values of the density, a scalar node.
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
@@ -138,7 +137,6 @@ private:
     std::shared_ptr<const DecContext> ctx_;
     std::string name_;
     std::size_t index_ = 0;
-    Vec sign_ = nullptr;
 };
 
 } // namespace gemina
