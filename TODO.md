@@ -19,13 +19,12 @@
       `poisson_bilinear()`'s hand-written path deleted, and the per-component statistics
       (`dissipative-em`'s dissipation rates, the forcings' work) moved to scalar nodes (G7). Each
       component converted makes implicit methods available to its models
-- [ ] Implicit shallow water: the stage solves are Jacobian-free Newton–Krylov preconditioned by
-      the graph's Picard linearization (the `frozen_apply` transport nodes freeze their
-      coefficients). On the double vortex the stage Newton iteration converges only linearly (about
-      a factor 5 per iteration at CFL 0.3, with an LU preconditioner) and GMRES breaks down at the
-      default tolerances, so `sdirk*` runs fail. Exact derivatives of the frozen transport in its
-      coefficients (bilinear in the transported form at frozen weights) and a scaling of the stage
-      problem (coefficients of order 1e12) are the candidates
+- [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
+      double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
+      1e15, SI units integrated over cells) leave PETSc's finite-difference products with few
+      digits. A scaled matrix-free product in DecLib++ (differencing in variables scaled per
+      component), nondimensional shallow water, or exact derivatives of the frozen transport in its
+      coefficients would each fix it
 - [ ] The `dissipative-em` graph recomputes the wedges of its weights as separate nodes:
       its `rhs` is about 1.4 times the hand-written one at $8^3$ (measured under load); fusing the
       weight chain into one kernel (the stencil DSL) would remove it

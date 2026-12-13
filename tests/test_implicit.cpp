@@ -386,6 +386,31 @@ TEST_F(Implicit, WenoAdvectionUsesNewtonKrylovWithThePicardPreconditioner)
     EXPECT_GT(h.back().get("linear_iterations"), 0);
 }
 
+TEST_F(Implicit, ShallowWaterStagesConvergeWithThePicardIteration)
+{
+    // The shallow water state is in SI units integrated over cells (values of 1e12 to 1e15): the
+    // matrix-free products of Newton-Krylov drown in round-off there, while the Picard iteration
+    // with the graph's assembled linearization converges (about a factor 30 per iteration at CFL 1).
+    auto config = [](const std::string& timestepping) {
+        Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex.yaml");
+        c.set("mesh.cells", "[16, 16]");
+        c.set("timestepping", timestepping);
+        c.set("output.stats_every", "1");
+        return c;
+    };
+    Simulation sim(PETSC_COMM_WORLD, config("{method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0, final_time: 7500.0}"));
+    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Approximate);
+    ASSERT_NO_THROW(sim.run());
+    const auto& h = sim.history();
+    EXPECT_NEAR(h.back().get("mass_h"), h[0].get("mass_h"), 1e-12 * h[0].get("mass_h"));
+    for (std::size_t i = 1; i < h.size(); ++i) EXPECT_LE(h[i].get("nonlinear_iterations"), 24) << "step " << i;
+    // The same solution as an explicit run with small steps, to the implicit method's error (1.1e-4 in max_h).
+    Simulation ref(PETSC_COMM_WORLD, config("{method: ssprk3, cfl: 0.2, final_time: 7500.0}"));
+    ref.run();
+    EXPECT_NEAR(h.back().get("max_h"), ref.history().back().get("max_h"), 5e-4 * ref.history().back().get("max_h"));
+    EXPECT_NEAR(h.back().get("energy"), ref.history().back().get("energy"), 1e-6 * std::abs(ref.history().back().get("energy")));
+}
+
 TEST_F(Implicit, LinearizationPassesTheDotProductTest)
 {
     for (const char* rec : {"upwind", "centered", "weno5"}) {
