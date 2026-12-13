@@ -1,0 +1,162 @@
+#include "gemina/system/run.hpp"
+
+#include <cmath>
+#include <filesystem>
+#include <limits>
+
+#include "gemina/core/logging.hpp"
+#include "gemina/core/petsc_options.hpp"
+#include "gemina/system/components.hpp"
+#include "gemina/system/eigen_run.hpp"
+#include "gemina/system/simulation.hpp"
+#include "gemina/system/steady_run.hpp"
+
+namespace gemina {
+
+namespace {
+
+// The run block of @p config: exactly one of timestepping, steady and eigen.
+std::string run_kind(const Config& config)
+{
+    std::string kind;
+    int count = 0;
+    for (const char* k : {"timestepping", "steady", "eigen"})
+        if (config.has(k)) {
+            kind = k;
+            count += 1;
+        }
+    if (count != 1) throw ConfigError(config.path(), "give exactly one of timestepping, steady and eigen");
+    return kind;
+}
+
+} // namespace
+
+ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path, const std::string& kind)
+    : comm_(comm), config_(config), config_path_(std::move(config_path))
+{
+    register_builtin_components();
+    Config::clear_defaults_used();
+    config_.expect_keys({"mesh", "model", "initial-conditions", "timestepping", "steady", "eigen", "output", "petsc"});
+    if (run_kind(config_) != kind)
+        throw ConfigError(config_.path(), "expected a '" + kind + "' block, got '" + run_kind(config_) + "'");
+
+    const Config output = config_.child_or_empty("output");
+    output.expect_keys({"directory", "stats_every", "fields_every", "exact_fields", "log_level"});
+    if (output.has("log_level")) set_log_level(parse_log_level(output.get<std::string>("log_level")));
+    directory_ = output.get<std::string>("directory", "");
+    stats_every_ = output.get<int>("stats_every", 1);
+    fields_every_ = output.get<int>("fields_every", 0);
+    if (stats_every_ < 1) throw ConfigError(output.child("stats_every").path(), "must be at least 1");
+    if (fields_every_ < 0) throw ConfigError(output.child("fields_every").path(), "must be 0 or more");
+    exact_fields_ = output.get<bool>("exact_fields", false);
+
+    insert_petsc_options(config_.child_or_empty("petsc"));
+
+    ctx_ = DecContext::create(comm_, config_.child("mesh"));
+
+    const Config model = config_.child("model");
+    const std::string type = model.get<std::string>("type", "metriplectic");
+    system_ = SystemRegistry::instance().create(type, model.has("type") ? model.child("type").path() : model.path(), ctx_,
+                                                model);
+
+    const Config icc = config_.child("initial-conditions");
+    icc.expect_keys({"name", "params"});
+    ic_ = InitialConditionRegistry::instance().create(icc.get<std::string>("name"), icc.child("name").path(), ctx_,
+                                                      icc.child_or_empty("params"));
+
+    state_ = std::make_unique<State>(system_->variables().make_state());
+    system_->initialize(*ic_, *state_);
+    exact_ = std::make_unique<State>(system_->variables().make_state());
+    // An exact solution has to hold after the start too: in an inhomogeneous medium the Maxwell
+    // initial conditions only give the initial state.
+    // A flow map known at multiples of its period only gives the exact solution at those times.
+    has_exact_ = (system_->exact_state(*ic_, 1.0, *exact_) || system_->exact_at_some_times_only()) &&
+                 system_->exact_state(*ic_, 0.0, *exact_);
+    exact_now_ = has_exact_;
+    if (has_exact_ && FormMeasures::available(*ctx_)) {
+        try {
+            for (const auto& v : system_->variables().all())
+                measures_.push_back(std::make_unique<FormMeasures>(ctx_->space(v.type)));
+        } catch (const std::exception&) {
+            // A space whose dual cells are laid out differently has no measures: only error_<var> then.
+            measures_.clear();
+        }
+    }
+    if (exact_fields_ && !has_exact_)
+        throw ConfigError(output.child("exact_fields").path(), "the initial condition has no exact solution to write");
+
+}
+
+ModelRun::~ModelRun() = default;
+
+void ModelRun::add_errors(StatsRow& row) const
+{
+    if (has_exact_) {
+        for (std::size_t i = 0; i < system_->variables().size(); ++i) {
+            if (!system_->has_exact_variable(i)) continue;
+            const std::string& name = system_->variables()[i].name;
+            const FormMeasures* m = measures_.empty() ? nullptr : measures_[i].get();
+            const int r = m ? m->rank() : 1;
+            if (!exact_now_) {
+                const Real nan = std::numeric_limits<Real>::quiet_NaN();
+                row.add("error_" + name, nan);
+                if (!m) continue;
+                for (const char* norm : {"l1", "l2", "linf"}) {
+                    row.add(std::string("error_") + norm + "_" + name, nan);
+                    for (int c = 0; c < r && r > 1; ++c)
+                        row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), nan);
+                }
+                continue;
+            }
+            declib::Form diff = (*state_)[i].copy();
+            diff.axpy(-1, (*exact_)[i]);
+            const Real ref = (*exact_)[i].norm2();
+            row.add("error_" + name, ref > 0 ? diff.norm2() / ref : diff.norm2());
+            if (!m) continue;
+            const std::vector<std::pair<const char*, std::vector<Real>>> fibers{
+                {"l1", r > 1 ? m->fiber_l1(diff) : std::vector<Real>{}},
+                {"l2", r > 1 ? m->fiber_l2(diff) : std::vector<Real>{}},
+                {"linf", r > 1 ? m->fiber_linf(diff) : std::vector<Real>{}}};
+            row.add("error_l1_" + name, m->l1(diff));
+            row.add("error_l2_" + name, m->l2(diff));
+            row.add("error_linf_" + name, m->linf(diff));
+            for (const auto& [norm, values] : fibers)
+                for (std::size_t c = 0; c < values.size(); ++c)
+                    row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), values[c]);
+        }
+    }
+}
+
+bool ModelRun::refresh_exact(Real t)
+{
+    exact_now_ = has_exact_ && system_->exact_state(*ic_, t, *exact_);
+    return exact_now_;
+}
+
+void ModelRun::make_directory() const
+{
+    if (directory_.empty()) return;
+    int rank = 0;
+    MPI_Comm_rank(comm_, &rank);
+    if (rank == 0) std::filesystem::create_directories(directory_);
+    MPI_Barrier(comm_);
+}
+
+void ModelRun::check_finite(const StatsRow& row, const std::string& where) const
+{
+    for (const auto& [k, v] : row.entries()) {
+        // Errors are NaN where the exact solution is not known.
+        if (!exact_now_ && k.rfind("error_", 0) == 0) continue;
+        if (!std::isfinite(v)) throw Error("statistic '" + k + "' is not finite " + where);
+    }
+}
+
+std::unique_ptr<ModelRun> make_run(MPI_Comm comm, const Config& config, std::string config_path)
+{
+    const std::string kind = run_kind(config);
+    if (kind == "steady") return std::make_unique<SteadyRun>(comm, config, std::move(config_path));
+    if (kind == "eigen") return std::make_unique<EigenRun>(comm, config, std::move(config_path));
+    return std::make_unique<Simulation>(comm, config, std::move(config_path));
+}
+
+} // namespace gemina

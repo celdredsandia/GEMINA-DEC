@@ -232,7 +232,10 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
             if (s == "slip-wall") return BoundaryType::SlipWall;
             if (s == "transmissive") return BoundaryType::Transmissive;
             if (s == "inflow") return BoundaryType::Inflow;
-            throw ConfigError(c.path(), "unknown boundary type '" + s + "' (known: slip-wall, transmissive, inflow)");
+            if (s == "essential") return BoundaryType::Essential;
+            if (s == "natural") return BoundaryType::Natural;
+            throw ConfigError(c.path(), "unknown boundary type '" + s +
+                                            "' (known: slip-wall, transmissive, inflow, essential, natural)");
         };
         static const char* axis_names[] = {"x", "y", "z"};
         // One segment from a type name or a map {type, x, y, z, state, moving}.
@@ -422,9 +425,22 @@ std::string to_string(BoundaryType t)
     case BoundaryType::SlipWall: return "slip-wall";
     case BoundaryType::Transmissive: return "transmissive";
     case BoundaryType::Inflow: return "inflow";
+    case BoundaryType::Essential: return "essential";
+    case BoundaryType::Natural: return "natural";
     case BoundaryType::Mixed: return "mixed";
     }
     return "?";
+}
+
+void DecContext::check_boundary_types(const std::vector<BoundaryType>& allowed, const std::string& who) const
+{
+    for (const auto& seg : segments_) {
+        if (std::find(allowed.begin(), allowed.end(), seg.type) != allowed.end()) continue;
+        std::string names;
+        for (std::size_t i = 0; i < allowed.size(); ++i) names += (i ? ", " : "") + to_string(allowed[i]);
+        throw ConfigError(seg.path, who + " does not take '" + to_string(seg.type) + "' boundaries (it takes " + names +
+                                        ")");
+    }
 }
 
 std::string DecContext::face_name(int axis, int side)
