@@ -219,7 +219,19 @@
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about
       60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
-- [ ] Curl-form (CF) versions, once DecLib++ provides the PV and KE wedge products
+- [ ] Curl-form (CF) bracket, thermal shallow water in 2D: planned in
+      `plans/TODO-curl-form-thermal-shallow-water.md` (state `(v, h, S)` on DecLib++'s TRiSK
+      operators, options for the Lie derivative and interior product with their adjoints, both grid
+      mappings, walls). Not started; its open questions (section N) are unanswered. The plan file
+      is kept when the work is finished (marked finished, not deleted). Its section I predates the
+      move to DecLib++ expression graphs and is to be revised to graph nodes before step 1
+- [ ] Curl form, asks of DecLib++ (section J of that plan): the ratio of a second density to the
+      edge depth in `MassFluxRatio` (upwind or WENO edge buoyancy on the TRiSK path); advected
+      pairs `(sigma, B)` in `TriskWallClosure` (the thermal wall term on `twisted-on-primal`);
+      `vector_field_jacobian` and mixing ratios for forms on cut dual cells (Lie transport next to
+      `straight-on-primal` walls); open boundaries for the TRiSK operators (DecLib++ PR 123 is a study)
+- [ ] Curl-form compressible Euler and MHD, and curl forms in 1D and 3D (the TRiSK operators are 2D
+      only)
 - [ ] The advection and Hodge Laplacian models of AdvectionModelDEC and HodgeLaplacianDEC, moved here
       with implicit integrators, `steady` and `eigen` runs, HDF5 statistics and a DecLib++
       `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; done: CI on
