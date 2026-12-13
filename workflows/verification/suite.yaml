@@ -1,4 +1,4 @@
-# The verification report of the Maxwell and Lie-Poisson models.
+# The verification report of the Maxwell, Lie-Poisson and prescribed-advection models.
 #   python -m gemina_workflows.report workflows/verification/suite.yaml -o docs/verification/generated --jobs 4
 # Level `ci` (default) uses the sizes in the sweep specs; level `full` refines further.
 title: Verification report
@@ -985,3 +985,261 @@ sections:
           - {type: radial, fields: [rho, p], exact: false}
           - {type: maps, fields: [rho, p], exact: false}
         analysis: {type: table, values: [min_rho, min_T, max_mach, drift:energy]}
+
+  - title: Prescribed advection
+    studies:
+      - name: advection-rates-1d
+        title: observed orders in 1D
+        sweep: advection-rates-1d.yaml
+        text: |
+          The `sine` 0- and 1-form of either orientation translated around the periodic unit interval to t = 0.5 with
+          SSPRK(10,4), for every reconstruction. Values are relative L2 errors of the final form against the exact
+          solution. Upwind is first order, centered second, WENO3 third and WENO5 fourth or better (the time error
+          of SSPRK(10,4) is fourth order). The expected orders are AdvectionModelDEC's, less its tolerance.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16]}, {mesh.cells: [32]}, {mesh.cells: [64]}, {mesh.cells: [128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-rates-2d
+        title: observed orders in 2D
+        sweep: advection-rates-2d.yaml
+        text: |
+          The `sine` (product of sines) 0-, 1- and 2-forms of either orientation translated diagonally across the
+          periodic unit square to t = 0.5, for every reconstruction, with the orders of the 1D study.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-rates-3d
+        title: observed orders in 3D
+        sweep: advection-rates-3d.yaml
+        text: |
+          The same in 3D, every degree 0 to 3 and both orientations, to t = 0.1 (run at the `full` level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [8, 8, 8]}, {mesh.cells: [16, 16, 16]}, {mesh.cells: [32, 32, 32]}, {mesh.cells: [64, 64, 64]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-inflow-2d
+        title: translation through an open box
+        sweep: advection-inflow-2d.yaml
+        text: |
+          The translation of `advection-rates-2d` (velocity (1, -0.6)) through an open box whose every face is a
+          `moving` inflow of the exact solution, each form hosted on the primal complex (the grid mapping follows the
+          orientation). Upwind, centered and WENO3 keep their periodic orders; WENO5 has only its third-order
+          substencil at the last outflow face, so it tends to between third and fourth order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.25}
+
+      - name: advection-inflow-dual-2d
+        title: inflow onto the dual complex
+        sweep: advection-inflow-dual-2d.yaml
+        text: |
+          Straight forms hosted on the dual complex of the open box (`twisted-on-primal`): the boundary cuts the
+          boundary cells in half, and DecLib++ closes them with boundary fluxes. For 1- and 2-forms the cut cells
+          carry a first-order truncation error in one strip, so WENO3 and WENO5 lose about one order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.65, reconstruction=centered: 1.65, reconstruction=weno3: 2.4, reconstruction=weno5: 2.15}
+
+      - name: advection-inflow-rotation-2d
+        title: solid-body rotation through an open box
+        sweep: advection-inflow-rotation-2d.yaml
+        text: |
+          A Gaussian density (twisted 2-form) carried once around by solid-body rotation with SSPRK(3,3) to t = 1, on
+          an open box with the exact solution flowing in and on a periodic one, where the rotation is not periodic and
+          the part that crosses the edge is wrong: only the open box is checked (second order).
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [24, 24]}, {mesh.cells: [48, 48]}, {mesh.cells: [96, 96]}, {mesh.cells: [192, 192]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {open: 1.75}
+
+      - name: advection-skew-open-2d
+        title: energy-conserving skew form on an open box
+        sweep: advection-skew-open-2d.yaml
+        text: |
+          The skew form of the centered Lie derivative with implicit midpoint on an open box, with both treatments of
+          the inflow data (`sat` and `strong`), for a uniform and a solid-body velocity: second order in every case.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: 1.75
+
+      - name: advection-density-2d
+        title: density-weighted velocities
+        sweep: advection-density-2d.yaml
+        text: |
+          `velocity.density`: the run advects by F / rho_bar, with F the flux of rho u and rho_bar the second-order
+          face average of rho = 2 + sin(2 pi x) sin(2 pi y), on a periodic and an open box. F / rho_bar approximates u
+          at second order, so every reconstruction but upwind is second order, and WENO no faster.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-density4-2d
+        title: fourth-order face densities
+        sweep: advection-density4-2d.yaml
+        text: |
+          `density_order: 4` with `velocity_order: 4`: F / rho_bar approximates u at fourth order, so WENO5 reaches
+          fourth order on the periodic box and third on the open one (its last outflow face), for twisted 0-, 1- and
+          2-forms on the primal complex.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=centered: 1.7, periodic: 3.7, open: 2.7}
+
+      - name: advection-advected-density-2d
+        title: the advected density
+        sweep: advection-advected-density-2d.yaml
+        text: |
+          `velocity.density: advected`: the tracer, a twisted 2-form, is its own density, transported by
+          F / rho_bar(rho) with F the mass flux of the exact density (a nonlinear tendency). With the second-order
+          face density every reconstruction is second order; with the fourth-order one WENO5 reaches fourth order
+          (third on the open box). Centered with the second-order face density reproduces dF exactly, so only the
+          time error is left.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=centered: 1.7, density_order=2: 1.7, periodic: 3.7, open: 2.7}
+
+      - name: advection-bundles-2d
+        title: bundle-valued forms
+        sweep: advection-bundles-2d.yaml
+        text: |
+          Trivial (rank 2), tangent and cotangent bundles of 0-, 1- and 2-forms in the translation of
+          `advection-rates-2d`: the velocity-gradient term vanishes, so every bundle converges at the orders of its
+          scalar components. The two fiber components start as different sine waves; the error is over both.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-bundles-open-2d
+        title: vectors and covectors rotated through an open box
+        sweep: advection-bundles-open-2d.yaml
+        text: |
+          Bundles carried a quarter turn by solid-body rotation through an open box with the exact solution flowing in,
+          with `velocity_order: 4`. DecLib++'s VelocityGradient is one-sided at the boundary and the fiber term is
+          exact for the affine rotation, so every bundle converges at the orders of its components (run at the `full`
+          level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=centered: 1.7, reconstruction=weno3: 2.7, reconstruction=weno5: 2.7}
+
+      - name: advection-bundles-vortex-2d
+        title: vectors and covectors in a vortex
+        sweep: advection-bundles-vortex-2d.yaml
+        text: |
+          Bundles in the smooth, non-affine part of a vortex, where the velocity-gradient term matters. With the
+          second-order velocity interpolation and fiber term every reconstruction but upwind is second order, and the
+          tangent and cotangent bundles track the trivial baseline (run at the `full` level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-schemes-vortex-2d
+        title: fiber terms and upwind switches in a vortex
+        sweep: advection-schemes-vortex-2d.yaml
+        text: |
+          A covector-valued density (twisted 2-form, cotangent fibers) in the vortex, with both fiber terms
+          (`gradient`, `adjoint`) and the three upwind switches (`sign`, and the `tanh` and `algebraic` blends of width
+          0.05): every reconstruction but upwind is second order, and the smooth switches keep the order of the sign
+          switch (run at the `full` level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-adjoint-open-2d
+        title: the adjoint fiber term on an open box
+        sweep: advection-adjoint-open-2d.yaml
+        text: |
+          A covector-valued density rotating through an open box with the exact solution flowing in, with both fiber
+          terms. Rotation is affine, so the velocity-gradient term is exact and WENO5 runs above second order with it;
+          the adjoint term is second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-translate-1d
+        title: reconstructions, profiles and time methods in 1D
+        sweep: advection-translate-1d.yaml
+        text: |
+          A 0-form carried once around the periodic unit interval (64 cells) for every reconstruction, the `sine`,
+          `cosine-bell` and `step` profiles, and SSPRK(3,3), SSPRK(10,4) and the implicit SDIRK3 (cfl 2). `undershoot_q`
+          and `overshoot_q` are how far the final values leave the initial range: WENO keeps the step within a few
+          percent where upwind smears it, and centered transport is left out at the step, where it rings.
+        analysis: {type: table, values: [error_l2_q, undershoot_q, overshoot_q]}

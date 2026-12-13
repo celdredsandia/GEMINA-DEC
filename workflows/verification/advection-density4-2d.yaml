@@ -1,0 +1,22 @@
+# Fourth-order face densities with fourth-order velocity interpolation (AdvectionModelDEC density4_2d):
+# F / rho_bar approximates u at fourth order, so WENO5 is no longer capped at second order as in
+# advection-density-2d. Twisted 0-, 1- and 2-forms on the primal complex (as the density must be on an open
+# box), on a periodic and an open box. On the open box WENO5 has only its third-order substencil at the last
+# outflow face, so 1- and 2-forms tend to third order there (as in advection-inflow-2d).
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__n{mesh.cells.0}"
+variants:
+  periodic: {}
+  open: {mesh.periodic: false, mesh.stencil_width: 4, mesh.boundaries: {default: {type: inflow, moving: true}}}
+parameters:
+  model.variables.tracers.0.degree: [0, 1, 2]
+  model.transport.reconstruction: [centered, weno5]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  mesh.grid_mapping: twisted-on-primal
+  model.velocity: {type: uniform, value: [1.0, 0.5], representation: flux, density: {shape: sine, background: 2.0}}
+  model.transport: {reconstruction: weno5, velocity_order: 4, density_order: 4}
+  model.variables.tracers: [{name: q, degree: 0, orientation: twisted}]
+  timestepping: {method: ssprk104, cfl: 1.8, final_time: 0.25}

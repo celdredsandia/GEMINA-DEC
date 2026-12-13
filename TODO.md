@@ -230,10 +230,9 @@
       densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples;
       DecLib++'s `EigenSolver`; the `steady` and `eigen` run kinds with `hodge-laplacian` on 0-forms,
       essential and natural faces, the `/spectrum` table and the modes in `fields.h5`).
-      Next for advection: its 15 convergence studies as verification-report specs with `min_order`,
-      with the workflow gaps they need (expected orders per parameter value, a parameter tied to
-      another such as the mapping that hosts a form on the primal complex, figures of k-forms and
-      bundles through `declib.post`)
+      AdvectionModelDEC's 15 convergence studies and its example sweep in the verification report,
+      with sweep `links`). Left for advection: figures of k-forms and bundles drawn with
+      `declib.post` in the report (the advection studies have tables and convergence plots only)
   - [ ] `hodge-laplacian` (steps 7 and 8 of the plan): k-forms of every degree, the mixed
         formulation, coefficients (materials), mapped meshes, and natural faces of a 0-form on the dual
         complex (through the Hodge dual: they are essential faces of the dual (n)-form); the model's
@@ -244,6 +243,15 @@
   - [ ] `prescribed-advection`: the inflow data enter as a copy of the state with exterior values;
         as DecLib++ `with_exterior_values` nodes (DecLib++ PR 136) the data become a parameter of
         the graph, and strong inflow an `impose_inflow` node instead of `constrain()`
+  - [ ] `prescribed-advection`: WENO5 with `moving` inflow data onto the dual complex
+        (`advection-inflow-dual-2d` in the verification report) is second order for 0- and 1-forms at
+        AdvectionModelDEC's step size (64 to 128 cells), where AdvectionModelDEC measured 3.8 and 2.2 at
+        the same step. The spatial error alone is fifth order (0-form: 4.0e-5, 1.3e-6 at 32 and 64 cells
+        with a step 16 times smaller); the rest is a time error of the stage data that falls like
+        dt^2 at fixed cfl (the order reduction of Runge-Kutta methods with time-dependent boundary
+        data), with a constant about 50 times AdvectionModelDEC's. The profile is not the cause: the
+        plane wave sin(2 pi x) behaves the same (1.6e-5, 3.8e-6 at 64 and 128 cells). Compare the stage
+        data and the DecLib++ dual boundary closure with AdvectionModelDEC's run of the same case
   - [ ] `prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior
         state), and `undershoot`/`overshoot` measure against the initial range even where inflow
         data bring other values

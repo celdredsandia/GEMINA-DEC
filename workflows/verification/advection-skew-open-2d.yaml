@@ -1,0 +1,18 @@
+# The energy-conserving skew form on an open box (AdvectionModelDEC skew_open_2d): centered transport, implicit
+# midpoint, both treatments of the inflow data, a uniform and a solid-body velocity. AdvectionModelDEC's CFL 0.5
+# is GEMINA-DEC's cfl 1.0 (uniform) and 0.707 (solid body); t = 0.25.
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.inflow}__n{mesh.cells.0}"
+variants:
+  uniform: {timestepping.cfl: 1.0}
+  solid-body: {model.velocity: {type: solid-body, representation: flux}, timestepping.cfl: 0.707}
+parameters:
+  model.transport.inflow: [sat, strong]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  mesh.periodic: false
+  mesh.boundaries: {default: {type: inflow, moving: true}}
+  model.transport: {reconstruction: centered, lie_form: skew}
+  timestepping: {method: implicit-midpoint, cfl: 1.0, final_time: 0.25}

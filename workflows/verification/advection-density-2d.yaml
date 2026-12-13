@@ -1,0 +1,19 @@
+# Density-weighted velocities (AdvectionModelDEC density_2d): the run advects by F / rho_bar, with F the flux
+# of rho u and rho_bar the centered face average of rho = 2 + sin(2 pi x) sin(2 pi y), on a periodic and an
+# open box. X = F / rho_bar approximates u at second order, so every reconstruction but upwind converges at
+# second order (and WENO no faster). Velocity (1, 0.5), SSPRK(10,4) at AdvectionModelDEC's CFL 0.2
+# (GEMINA-DEC's cfl 1.8), t = 0.25.
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__n{mesh.cells.0}"
+variants:
+  periodic: {}
+  open: {mesh.periodic: false, mesh.stencil_width: 4, mesh.boundaries: {default: {type: inflow, moving: true}}}
+parameters:
+  model.variables.tracers.0.degree: [0, 1, 2]
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  model.velocity: {type: uniform, value: [1.0, 0.5], representation: flux, density: {shape: sine, background: 2.0}}
+  timestepping: {method: ssprk104, cfl: 1.8, final_time: 0.25}

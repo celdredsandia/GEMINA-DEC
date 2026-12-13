@@ -1,0 +1,22 @@
+# Bundle-valued forms in 2D at the orders of their scalar components (AdvectionModelDEC bundles_2d; compare
+# advection-rates-2d): a translation, so the velocity-gradient term of the tangent and cotangent bundles
+# vanishes and every bundle is advected componentwise. The two fiber components start as different sine
+# waves (amplitudes 1 and 1/2, the second on a background 0.5). SSPRK(10,4) at AdvectionModelDEC's CFL 0.2 (GEMINA-DEC's cfl 2.4), t = 0.5.
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__n{mesh.cells.0}"
+variants:
+  trivial: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: trivial, rank: 2}]}
+  tangent: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: tangent}]}
+  cotangent: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: cotangent}]}
+parameters:
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.variables.tracers.0.degree: [0, 1, 2]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  initial-conditions.params.q:
+    fiber:
+      - {shape: sine, wavenumbers: [1, 1]}
+      - {shape: sine, wavenumbers: [1, 1], amplitude: 0.5, background: 0.5}
+  timestepping.cfl: 2.4

@@ -891,6 +891,18 @@ independent of each other. The adjoint plan starts after this one (L.12).
    studies in the report, the docs pages, the workflow gaps of G.1 that
    advection needs (with their `declib.post` additions in DecLib++).
    AdvectionModelDEC reaches parity.
+   *Done as:* PR 50 (models, tests, examples) and step 4b (the studies):
+   16 specs in `workflows/verification/advection-*.yaml` and the
+   "Prescribed advection" section of `suite.yaml`, with `min_order` =
+   AdvectionModelDEC's expected order less its tolerance, keyed by
+   reconstruction or variant. The CFLs are converted (GEMINA-DEC's speed is
+   $\sum_a |X^a|$ and is not scaled by the SSP coefficient), and the sweep
+   gains `links` for the grid mapping that follows the orientation and for
+   profile keys. At `ci` the 2D studies run their two finest grids
+   (the `density` study 64 and 128); the 3D study and the three 256²
+   bundle studies (open box, vortex, schemes in the vortex) run at `full`
+   only. Deferred to `TODO.md`: figures of k-forms and
+   bundles through `declib.post`.
 5. **DecLib++ `EigenSolver`** (H). A DecLib++ pull request:
    `EigenProblem`, `EigenSolver`, optional SLEPc, the Python mirror, the
    spectrum tests, docs. Independent of steps 1 to 4; it can start first.

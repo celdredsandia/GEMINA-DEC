@@ -1,0 +1,19 @@
+# inflow_2d with the straight form hosted on the dual complex (AdvectionModelDEC inflow_dual_2d): the boundary
+# cuts the boundary cells in half, and DecLib++ closes them with boundary fluxes, from the inflow data on inflow
+# faces and extrapolated from inside on outflow faces. For 1- and 2-forms the cut cells carry a first-order
+# truncation error in one strip, so WENO3 and WENO5 lose about one order; 0-forms have no cut cells.
+template: templates/advection-2d.yaml
+run_name_template: "{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__n{mesh.cells.0}"
+parameters:
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.variables.tracers.0.degree: [0, 1, 2]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  mesh.periodic: false
+  mesh.grid_mapping: twisted-on-primal
+  mesh.stencil_width: 4
+  mesh.boundaries: {default: {type: inflow, moving: true}}
+  model.velocity.value: [1.0, -0.6]
+  timestepping.cfl: 1.92
