@@ -971,6 +971,19 @@ independent of each other. The adjoint plan starts after this one (L.12).
     `TODO.md`; the three sentences in DecLib++; then, once a license is
     chosen (L.17), the last commits of the two repositories and their
     archiving.
+    *Done as:* the README lists both models, the implicit methods and the
+    verification report; `docs/developer/architecture.md` has a section on
+    the two models and the run kinds; `TODO.md` keeps what is left of the
+    move (figures of k-forms, the DecLib++ items the models wait for) under
+    one item. DecLib++ PR 144 changes the three sentences, citing
+    GEMINA-DEC's own orders for the outflow closure (`advection-inflow-2d`:
+    WENO5 L2 3.4 and L-infinity 3.0, WENO3 L-infinity 2.8, from 64 to 128
+    cells). Both repositories were unchanged since the commits this plan was
+    read against (`fc600dd`, `d56bac0`), so the ledgers of steps 4 and 8
+    stand. Chris chose the BSD 3-Clause license (L.17): `LICENSE` here, and
+    in the last commits of the two repositories, pull requests on each with
+    a README banner and a table of where each part went. Archiving them
+    after those merge is Chris's step.
 
 Steps G1 to G7 (section M.7) move all of GEMINA-DEC to DecLib++
 expressions and solvers; steps 3 to 9 are written that way from the start.
