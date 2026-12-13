@@ -31,7 +31,8 @@ from a second plan, written separately for the same request and merged
 into this one on 2026-12-11 (pull request #38, closed).
 
 Section L holds the open questions, each with a recommendation. When the
-work is done this file is deleted and `TODO.md` keeps what remains.
+work is done this file stays in `plans/`, marked finished at the top, and
+`TODO.md` keeps what remains.
 
 Decisions that stay from earlier work: local MPI only, no Python
 bindings of GEMINA-DEC, forcings are terms outside the brackets.
@@ -659,7 +660,8 @@ bumps `DECLIB_REF`. "DecLib++ step n" is a step of the DecLib++ plan.
    in training (the adjoint plan's step 6).
 10. **Wrap-up.** `gemina_workflows.learn` (F.3), the user-guide and
     theory pages, example configs, the verification studies, the
-    `README.md` status, remaining items in `TODO.md`, this file deleted.
+    `README.md` status, remaining items in `TODO.md`, this file kept in
+    `plans/` and marked finished at the top.
 
 Steps 3 to 6 are independent of each other once 1 and 2 are in. Step 7
 depends on none of steps 1 to 6 except for its last fit and can run
