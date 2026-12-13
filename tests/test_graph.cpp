@@ -12,11 +12,14 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <span>
 #include <map>
 #include <set>
 #include <petscvec.h>
 
 #include <declib/declib.hpp>
+#include <yaml-cpp/yaml.h>
 
 #include "hand_written_forcing.hpp"
 #include "gemina/core/config.hpp"
@@ -76,6 +79,47 @@ void perturb(State& x, unsigned seed, Real e = 1e-3)
     State f = x.copy();
     randomize(f, seed, 1 - e, 1 + e);
     VecPointwiseMult(x.global_vec(), x.global_vec(), f.global_vec());
+}
+
+/// A smooth generic function of the position, the same on any number of ranks (unlike randomize()).
+Real generic_value(std::span<const Real> x, unsigned seed)
+{
+    const Real s = 0.37 * seed;
+    Real a = std::sin(7.3 * x[0] + 1.1 + s), b = 0.5 * std::sin(13.1 * x[0] + 0.3 - s);
+    if (x.size() > 1) {
+        a *= std::sin(5.9 * x[1] + 2.3 + s);
+        b *= std::cos(11.7 * x[1] + 0.9 + 2 * s);
+    }
+    if (x.size() > 2) {
+        a *= std::sin(4.7 * x[2] + 0.7 - s);
+        b *= std::cos(9.1 * x[2] + 1.9 + s);
+    }
+    return a + b;
+}
+
+/// Per component the de Rham map of generic_value() divided by that of 1: a generic value per element of
+/// order one, independent of the decomposition.
+declib::Form generic_form(const declib::FormSpace& V, unsigned seed)
+{
+    declib::Form f = V.from_function([seed](std::span<const Real> x, std::span<Scalar> o) {
+        for (std::size_t c = 0; c < o.size(); ++c) o[c] = generic_value(x, seed + 101 * static_cast<unsigned>(c));
+    });
+    const declib::Form one = V.from_function([](std::span<const Real>, std::span<Scalar> o) {
+        for (auto& c : o) c = 1;
+    });
+    VecPointwiseDivide(f.global_vec(), f.global_vec(), one.global_vec());
+    return f;
+}
+
+/// Multiply every entry of @p x by 1 + e g with g = generic_form(): perturb() independent of the decomposition.
+void perturb_generic(State& x, unsigned seed, Real e = 1e-3)
+{
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        declib::Form g = generic_form(x[i].space(), seed + 7 * static_cast<unsigned>(i));
+        VecScale(g.global_vec(), e);
+        VecShift(g.global_vec(), 1);
+        VecPointwiseMult(x[i].global_vec(), x[i].global_vec(), g.global_vec());
+    }
 }
 
 /// Largest difference of a component, relative to the largest entry of that component of @p ref (or 1 if zero).
@@ -326,6 +370,90 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
     }
     EXPECT_GT(checked, 15);
     if (checked) std::printf("  %d example configurations, one of each kind\n", checked);
+}
+
+TEST_F(Graph, TendenciesKeepTheirFingerprints)
+{
+    // The numbers of every kind of example, recorded: per configuration, term set and state variable the
+    // norm of the tendency at a generic state and its product with a generic form, independent of the
+    // decomposition. They were recorded when the graphs still had the hand-written sequence of the
+    // components to agree with (to round-off, on the same examples); GEMINA_WRITE_FINGERPRINTS=1 records
+    // them again, for a change that is meant to change the numbers.
+    const auto file = std::filesystem::path(GEMINA_SOURCE_DIR) / "tests" / "data" / "graph-fingerprints.yaml";
+    const bool write = std::getenv("GEMINA_WRITE_FINGERPRINTS") != nullptr;
+    YAML::Node recorded = write || !std::filesystem::exists(file) ? YAML::Node() : YAML::LoadFile(file.string());
+    YAML::Node out;
+    int checked = 0;
+    for (const auto& path : metriplectic_configs()) {
+        const std::string name = path.parent_path().filename().string() + "/" + path.filename().string();
+        SCOPED_TRACE(name);
+        std::unique_ptr<Simulation> owned;
+        try {
+            owned = std::make_unique<Simulation>(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());
+        } catch (const std::exception& e) {
+            int size = 1;
+            MPI_Comm_size(PETSC_COMM_WORLD, &size);
+            if (size > 1 && std::string(e.what()).rfind("mesh:", 0) == 0) continue;
+            throw;
+        }
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&owned->system());
+        if (!sys) continue;
+        const auto& vars = sys->variables();
+        State x = owned->state().copy();
+        perturb_generic(x, 7);
+        std::vector<std::vector<bool>> sets{sys->all_terms()};
+        if (sys->has_forcings())
+            for (std::size_t k = 0; k < sys->term_names().size(); ++k) {
+                std::vector<bool> one(sys->term_names().size(), false);
+                one[k] = true;
+                sets.push_back(one);
+            }
+        // Round-off as the tendency amplifies it: its change under a relative perturbation of 1e-14, per
+        // variable (limiters, sensors and the Gibbs-Duhem inversions make it up to 1e-8 on shock problems).
+        State y = vars.make_state(), a = vars.make_state(), b = vars.make_state();
+        {
+            State xp = x.copy();
+            perturb(xp, 9, 1e-14);
+            sys->rhs_terms(0.05, x, a, sys->all_terms());
+            sys->rhs_terms(0.05, xp, b, sys->all_terms());
+            b.axpy(-1, a);
+        }
+        for (const auto& terms : sets) {
+            std::string key;
+            for (std::size_t k = 0; k < terms.size(); ++k)
+                if (terms[k]) key += (key.empty() ? "" : "+") + sys->term_names()[k];
+            SCOPED_TRACE(key);
+            sys->rhs_terms(0.05, x, y, terms);
+            for (std::size_t i = 0; i < vars.size(); ++i) {
+                const declib::Form r = generic_form(y[i].space(), 31 + static_cast<unsigned>(i));
+                PetscScalar dot = 0;
+                VecDot(y[i].global_vec(), r.global_vec(), &dot);
+                const Real n = y[i].norm2(), p = PetscRealPart(dot);
+                out[name][key][vars[i].name] = std::vector<Real>{n, p};
+                if (write) continue;
+                const YAML::Node want = recorded[name][key][vars[i].name];
+                if (!want) {
+                    ADD_FAILURE() << "no fingerprint recorded for " << vars[i].name << " (GEMINA_WRITE_FINGERPRINTS=1)";
+                    continue;
+                }
+                const Real tol = std::max<Real>(1e-11 * std::max(n, Real(1e-300)), 100 * b[i].norm2());
+                EXPECT_NEAR(n, want[0].as<Real>(), tol) << vars[i].name << " norm";
+                EXPECT_NEAR(p, want[1].as<Real>(), tol * r.norm2()) << vars[i].name << " product";
+            }
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 15);
+    int rank = 0;
+    MPI_Comm_rank(PETSC_COMM_WORLD, &rank);
+    if (write && rank == 0) {
+        std::filesystem::create_directories(file.parent_path());
+        YAML::Emitter e;
+        e.SetDoublePrecision(17);
+        e << out;
+        std::ofstream(file) << "# Recorded by Graph.TendenciesKeepTheirFingerprints (GEMINA_WRITE_FINGERPRINTS=1).\n"
+                            << e.c_str() << "\n";
+    }
 }
 
 TEST_F(Graph, BoundaryRatesAreScalarNodesOfTheBoundaryTerm)
