@@ -1,8 +1,5 @@
 #include "gemina/functionals/shallow_water.hpp"
 
-#include <algorithm>
-#include <cmath>
-#include <limits>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -17,27 +14,6 @@ void check(PetscErrorCode ierr)
     if (ierr) throw Error("thermal-shallow-water: PETSc error");
 }
 
-struct Read {
-    Vec v;
-    const PetscScalar* a = nullptr;
-    explicit Read(Vec vec) : v(vec) { check(VecGetArrayRead(v, &a)); }
-    ~Read() { VecRestoreArrayRead(v, &a); }
-};
-
-struct Write {
-    Vec v;
-    PetscScalar* a = nullptr;
-    explicit Write(Vec vec) : v(vec) { check(VecGetArray(v, &a)); }
-    ~Write() { VecRestoreArray(v, &a); }
-};
-
-PetscInt local_size(Vec v)
-{
-    PetscInt n;
-    check(VecGetLocalSize(v, &n));
-    return n;
-}
-
 } // namespace
 
 ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<const DecContext> ctx,
@@ -50,12 +26,6 @@ ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<c
     topography_ = block.child_or_empty("topography");
     if (!topography_.is_null() && topography_.is_map()) (void)make_scalar_field(topography_, *ctx_); // validate now
     else if (!topography_.is_null()) (void)topography_.as<Real>();
-}
-
-ThermalShallowWaterHamiltonian::~ThermalShallowWaterHamiltonian()
-{
-    if (sign_m_) VecDestroy(&sign_m_);
-    if (sign_h_) VecDestroy(&sign_h_);
 }
 
 std::vector<StateVariable> ThermalShallowWaterHamiltonian::variables() const
@@ -102,79 +72,64 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
         b_ = std::make_unique<declib::Form>(centers->zeros());
         b_->fill(topography_.as<Real>());
     }
-    sign_m_ = declib::TopologicalPairing::signs(*vars.space("m"));
-    sign_h_ = declib::TopologicalPairing::signs(*hspace);
+    // The graph's coefficients in the layout of h, and the per-cell maps between m and h.
+    inv_vol_h_ = std::make_unique<declib::Form>(hspace->zeros());
+    check(VecCopy(inv_vol_->global_vec(), inv_vol_h_->global_vec()));
+    half_inv_vol_h_ = std::make_unique<declib::Form>(hspace->zeros());
+    check(VecAXPY(half_inv_vol_h_->global_vec(), 0.5, inv_vol_->global_vec()));
+    b_h_ = std::make_unique<declib::Form>(hspace->zeros());
+    check(VecCopy(b_->global_vec(), b_h_->global_vec()));
+    const std::vector<Scalar> unit(static_cast<std::size_t>(n), 1);
+    fiber_sum_ = declib::fiber_map(vars.space("m"), hspace, unit);
+    fiber_copy_ = declib::fiber_map(hspace, vars.space("m"), unit);
 }
 
-ThermalShallowWaterHamiltonian::Parts ThermalShallowWaterHamiltonian::parts(const State& x) const
+declib::Expr ThermalShallowWaterHamiltonian::kinetic_density(const StateExprs& x) const
 {
-    const int n = ctx_->dim();
-    Read m(x[im_].global_vec()), h(x[ih_].global_vec()), S(x[iS_].global_vec()), b(b_->global_vec()),
-        iv(inv_vol_->global_vec());
-    const PetscInt cells = local_size(x[ih_].global_vec());
-    Parts p;
-    Real loc[2] = {0, 0};
-    Real mn = std::numeric_limits<Real>::max(), mx = std::numeric_limits<Real>::lowest(), speed = 0;
-    for (PetscInt c = 0; c < cells; ++c) {
-        const Real H = PetscRealPart(h.a[c]), Sc = PetscRealPart(S.a[c]), w = PetscRealPart(iv.a[c]);
-        Real m2 = 0, u1 = 0;
-        for (int a = 0; a < n; ++a) {
-            const Real ma = PetscRealPart(m.a[c * n + a]);
-            m2 += ma * ma;
-            u1 += std::abs(ma / H);
-        }
-        loc[0] += 0.5 * m2 / H;
-        loc[1] += 0.5 * H * Sc * w + Sc * PetscRealPart(b.a[c]);
-        mn = std::min(mn, H * w);
-        mx = std::max(mx, H * w);
-        speed = std::max(speed, u1 + std::sqrt(std::max<Real>(0, Sc * w)));
-    }
-    Real glob[2];
-    MPI_Allreduce(loc, glob, 2, MPIU_REAL, MPI_SUM, ctx_->comm());
-    MPI_Allreduce(&mn, &p.min_h, 1, MPIU_REAL, MPI_MIN, ctx_->comm());
-    MPI_Allreduce(&mx, &p.max_h, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
-    MPI_Allreduce(&speed, &p.speed, 1, MPIU_REAL, MPI_MAX, ctx_->comm());
-    p.kinetic = glob[0];
-    p.potential = glob[1];
-    return p;
+    namespace vw = declib::valuewise;
+    // 1/2 sum_a m_ca^2 / h_c per cell, without the 1/2.
+    return (*fiber_sum_)(vw::divide(vw::multiply(x.at(im_), x.at(im_)), (*fiber_copy_)(x.at(ih_))));
 }
 
-Real ThermalShallowWaterHamiltonian::value(const State& x) const
+declib::Expr ThermalShallowWaterHamiltonian::potential_density(const StateExprs& x) const
 {
-    const Parts p = parts(x);
-    return p.kinetic + p.potential;
+    namespace vw = declib::valuewise;
+    // S_c (h_c / (2|c|) + b_c) per cell.
+    return vw::multiply(x.at(iS_),
+                        vw::multiply(x.at(ih_), declib::Expr::constant(half_inv_vol_h_->copy(), "1/(2|c|)")) +
+                            declib::Expr::constant(b_h_->copy(), "b"));
 }
 
-void ThermalShallowWaterHamiltonian::gradient(const State& x, Gradient& g) const
+declib::Expr ThermalShallowWaterHamiltonian::depth(const StateExprs& x) const
 {
-    const int n = ctx_->dim();
-    g.fill(0);
-    Read m(x[im_].global_vec()), h(x[ih_].global_vec()), S(x[iS_].global_vec()), b(b_->global_vec()),
-        iv(inv_vol_->global_vec()), sm(sign_m_), sh(sign_h_);
-    Write gu(g[im_].global_vec()), gh(g[ih_].global_vec()), gS(g[iS_].global_vec());
-    const PetscInt cells = local_size(x[ih_].global_vec());
-    for (PetscInt c = 0; c < cells; ++c) {
-        const PetscScalar H = h.a[c], w = iv.a[c];
-        PetscScalar u2 = 0;
-        for (int a = 0; a < n; ++a) {
-            const PetscScalar u = m.a[c * n + a] / H;
-            gu.a[c * n + a] = sm.a[c * n + a] * u;
-            u2 += u * u;
-        }
-        gh.a[c] = sh.a[c] * (-0.5 * u2 + 0.5 * S.a[c] * w);
-        gS.a[c] = sh.a[c] * (0.5 * H * w + b.a[c]);
-    }
+    return declib::valuewise::multiply(x.at(ih_), declib::Expr::constant(inv_vol_h_->copy(), "1/|c|"));
 }
 
-Real ThermalShallowWaterHamiltonian::max_wavespeed(const State& x) const { return parts(x).speed; }
+std::optional<declib::ScalarExpr> ThermalShallowWaterHamiltonian::expression(const StateExprs& x) const
+{
+    return 0.5 * declib::sum_of(kinetic_density(x)) + declib::sum_of(potential_density(x));
+}
+
+Real ThermalShallowWaterHamiltonian::max_wavespeed(const State& x) const
+{
+    return stats_(x, "wave speed", [this](const StateExprs& v) {
+        namespace vw = declib::valuewise;
+        // max_c sum_a |m_ca / h_c| + sqrt(S_c / |c|), the gravity wave speed clipped at 0.
+        const declib::Expr u = (*fiber_sum_)(vw::abs(vw::divide(v.at(im_), (*fiber_copy_)(v.at(ih_)))));
+        const declib::Expr c =
+            vw::sqrt(vw::max(vw::multiply(v.at(iS_), declib::Expr::constant(inv_vol_h_->copy(), "1/|c|")), 0));
+        return declib::max_of(u + c);
+    });
+}
 
 void ThermalShallowWaterHamiltonian::statistics(const State& x, StatsRow& row) const
 {
-    const Parts p = parts(x);
-    row.add("kinetic_energy", p.kinetic);
-    row.add("potential_energy", p.potential);
-    row.add("min_h", p.min_h);
-    row.add("max_h", p.max_h);
+    row.add("kinetic_energy", stats_(x, "kinetic energy",
+                                     [this](const StateExprs& v) { return 0.5 * declib::sum_of(kinetic_density(v)); }));
+    row.add("potential_energy", stats_(x, "potential energy",
+                                       [this](const StateExprs& v) { return declib::sum_of(potential_density(v)); }));
+    row.add("min_h", stats_(x, "min h", [this](const StateExprs& v) { return declib::min_of(depth(v)); }));
+    row.add("max_h", stats_(x, "max h", [this](const StateExprs& v) { return declib::max_of(depth(v)); }));
 }
 
 bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,

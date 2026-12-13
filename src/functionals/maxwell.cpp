@@ -32,7 +32,6 @@ MaxwellHamiltonian::MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, co
 
 MaxwellHamiltonian::~MaxwellHamiltonian()
 {
-    if (s_sign_) VecDestroy(&s_sign_);
 }
 
 std::vector<std::string> MaxwellHamiltonian::required_variables() const
@@ -110,18 +109,18 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         ones.fill(1);
         wall_mask_ = std::make_unique<declib::Form>(vars.dual_space("D")->zeros());
         projection_->apply(ones, *wall_mask_);
+        declib::Form mD = vars.space("D")->zeros();
+        PetscCallAbort(PETSC_COMM_WORLD, VecCopy(wall_mask_->global_vec(), mD.global_vec()));
+        wall_mask_D_ = declib::diagonal(std::move(mD));
     }
-    pairD_ = declib::TopologicalPairing::create(vars.space("D"));
-    pairB_ = declib::TopologicalPairing::create(vars.space("B"));
     if (thermal_) {
         is_ = vars.index("s");
         const auto& space = vars.space("s");
         volume_ = std::make_unique<declib::Form>(
             space->from_function([](std::span<const Real>, std::span<Scalar> v) { v[0] = 1; }));
-        s_sign_ = declib::TopologicalPairing::signs(*space);
+        abs_volume_ = std::make_unique<declib::Form>(declib::valuewise::abs(*volume_));
+        inv_cV_ = std::make_unique<declib::Form>(declib::valuewise::divide(1.0 / heat_capacity_, *volume_));
     }
-    E_ = std::make_unique<declib::Form>(vars.dual_space("D")->zeros());
-    H_ = std::make_unique<declib::Form>(vars.dual_space("B")->zeros());
 
     // Fastest light speed 1 / sqrt(eps mu), bounded by the smallest coefficients.
     auto min_of = [this](const Coefficient& c, const std::shared_ptr<const declib::Material>& m) {
@@ -134,15 +133,6 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
     speed_ = 1.0 / std::sqrt(min_of(eps_, eps) * min_of(mu_, mu));
 }
 
-void MaxwellHamiltonian::electric(const State& x, declib::Form& E) const
-{
-    starE_->apply(x[iD_], E);
-    if (projection_) {
-        declib::Form tmp = E.copy();
-        projection_->apply(tmp, E);
-    }
-}
-
 void MaxwellHamiltonian::constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const
 {
     if (!wall_mask_) return;
@@ -153,64 +143,30 @@ void MaxwellHamiltonian::constrain(declib::MultiForm& v, const std::vector<std::
         }
 }
 
-void MaxwellHamiltonian::magnetic(const State& x, declib::Form& H) const { starH_->apply(x[iB_], H); }
-
-Real MaxwellHamiltonian::internal(const State& x, declib::Form* g, Real* min_T, Real* max_T) const
+std::optional<declib::ScalarExpr> MaxwellHamiltonian::expression(const StateExprs& x) const
 {
-    // U = sum |V_i| u(s_i / V_i) with u = c T0 exp(s / c); dU/ds_i = sign(V_i) T_i, and the
-    // gradient in the pairing is that times the pairing sign.
-    const PetscScalar *s = nullptr, *V = nullptr, *sg = nullptr;
-    PetscScalar* out = nullptr;
-    PetscInt n = 0;
-    PetscCallAbort(PETSC_COMM_WORLD, VecGetLocalSize(x[is_].global_vec(), &n));
-    PetscCallAbort(PETSC_COMM_WORLD, VecGetArrayRead(x[is_].global_vec(), &s));
-    PetscCallAbort(PETSC_COMM_WORLD, VecGetArrayRead(volume_->global_vec(), &V));
-    PetscCallAbort(PETSC_COMM_WORLD, VecGetArrayRead(s_sign_, &sg));
-    if (g) PetscCallAbort(PETSC_COMM_WORLD, VecGetArray(g->global_vec(), &out));
-    Real U = 0, lo = std::numeric_limits<Real>::max(), hi = std::numeric_limits<Real>::lowest();
-    for (PetscInt i = 0; i < n; ++i) {
-        const Real v = PetscRealPart(V[i]);
-        const Real T = T0_ * std::exp(PetscRealPart(s[i]) / v / heat_capacity_);
-        U += std::abs(v) * heat_capacity_ * T;
-        lo = std::min(lo, T);
-        hi = std::max(hi, T);
-        if (out) out[i] = PetscRealPart(sg[i]) * (v < 0 ? -T : T);
+    namespace vw = declib::valuewise;
+    const declib::Expr& D = x.at(iD_);
+    const declib::Expr& B = x.at(iB_);
+    declib::Expr E = (*starE_)(D);
+    if (projection_) E = (*projection_)(E);
+    declib::ScalarExpr H = 0.5 * declib::pair(D, E) + 0.5 * declib::pair(B, (*starH_)(B));
+    if (thermal_) {
+        // U = c T0 sum_i |V_i| exp(s_i / (c V_i)), one fused value-wise chain.
+        const declib::Expr u = vw::multiply(declib::Expr::constant(abs_volume_->copy(), "|V|"), exp_s(x));
+        H = H + (heat_capacity_ * T0_) * declib::sum_of(u);
     }
-    if (g) PetscCallAbort(PETSC_COMM_WORLD, VecRestoreArray(g->global_vec(), &out));
-    PetscCallAbort(PETSC_COMM_WORLD, VecRestoreArrayRead(s_sign_, &sg));
-    PetscCallAbort(PETSC_COMM_WORLD, VecRestoreArrayRead(volume_->global_vec(), &V));
-    PetscCallAbort(PETSC_COMM_WORLD, VecRestoreArrayRead(x[is_].global_vec(), &s));
-    Real sum = 0;
-    MPI_Allreduce(&U, &sum, 1, MPIU_REAL, MPI_SUM, PETSC_COMM_WORLD);
-    if (min_T) MPI_Allreduce(&lo, min_T, 1, MPIU_REAL, MPI_MIN, PETSC_COMM_WORLD);
-    if (max_T) MPI_Allreduce(&hi, max_T, 1, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
-    return sum;
-}
-
-Real MaxwellHamiltonian::value(const State& x) const
-{
-    electric(x, *E_);
-    magnetic(x, *H_);
-    Real H = 0.5 * PetscRealPart((*pairD_)(x[iD_], *E_)) + 0.5 * PetscRealPart((*pairB_)(x[iB_], *H_));
-    if (thermal_) H += internal(x, nullptr);
     return H;
 }
 
-void MaxwellHamiltonian::gradient(const State& x, Gradient& g) const
+std::vector<declib::Expr> MaxwellHamiltonian::constraint_expression(const StateExprs& v,
+                                                                    const std::vector<std::size_t>& vars) const
 {
-    g.fill(0);
-    electric(x, g[iD_]);
-    magnetic(x, g[iB_]);
-    if (thermal_) internal(x, &g[is_]);
-}
-
-void MaxwellHamiltonian::partial_gradient(const State& x, const std::vector<std::size_t>& vars, Gradient& g) const
-{
-    for (std::size_t v : vars) {
-        if (v == iD_) electric(x, g[iD_]);
-        else if (v == iB_) magnetic(x, g[iB_]);
-        else if (thermal_ && v == is_) internal(x, &g[is_]);
-    }
+    if (!wall_mask_D_) return {};
+    StateExprs out = v;
+    for (const std::size_t i : vars)
+        if (i == iD_) out[i] = (*wall_mask_D_)(v[i]);
+    return out;
 }
 
 bool MaxwellHamiltonian::separable(const std::vector<std::size_t>& group) const
@@ -222,16 +178,30 @@ Real MaxwellHamiltonian::max_wavespeed(const State&) const { return speed_; }
 
 void MaxwellHamiltonian::statistics(const State& x, StatsRow& row) const
 {
-    electric(x, *E_);
-    magnetic(x, *H_);
-    row.add("electric_energy", 0.5 * PetscRealPart((*pairD_)(x[iD_], *E_)));
-    row.add("magnetic_energy", 0.5 * PetscRealPart((*pairB_)(x[iB_], *H_)));
+    // Scalar nodes of the state: the parts of the energy, and the extreme temperatures.
+    row.add("electric_energy", stats_(x, "electric energy", [this](const StateExprs& v) {
+        declib::Expr E = (*starE_)(v[iD_]);
+        if (projection_) E = (*projection_)(E);
+        return 0.5 * declib::pair(v[iD_], E);
+    }));
+    row.add("magnetic_energy", stats_(x, "magnetic energy", [this](const StateExprs& v) {
+        return 0.5 * declib::pair(v[iB_], (*starH_)(v[iB_]));
+    }));
     if (thermal_) {
-        Real lo = 0, hi = 0;
-        row.add("internal_energy", internal(x, nullptr, &lo, &hi));
-        row.add("min_T", lo);
-        row.add("max_T", hi);
+        row.add("internal_energy", stats_(x, "internal energy", [this](const StateExprs& v) {
+            return (heat_capacity_ * T0_) * declib::sum_of(declib::valuewise::multiply(
+                                                declib::Expr::constant(abs_volume_->copy(), "|V|"), exp_s(v)));
+        }));
+        row.add("min_T", stats_(x, "min T", [this](const StateExprs& v) { return T0_ * declib::min_of(exp_s(v)); }));
+        row.add("max_T", stats_(x, "max T", [this](const StateExprs& v) { return T0_ * declib::max_of(exp_s(v)); }));
     }
+}
+
+declib::Expr MaxwellHamiltonian::exp_s(const StateExprs& x) const
+{
+    // T / T0 = exp(s_i / (c V_i)) per dual cell.
+    return declib::valuewise::exp(
+        declib::valuewise::multiply(declib::Expr::constant(inv_cV_->copy(), "1/(cV)"), x.at(is_)));
 }
 
 bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const

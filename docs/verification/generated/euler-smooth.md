@@ -22,10 +22,16 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.origin` | `[0]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].momentum_advection` | swept: `adjoint-fiber`, `velocity-gradient` |
+| `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | swept: `upwind`, `centered`, `weno3`, `weno5` |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.bound` | `none` (default) |
+| `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
+| `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
+| `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
 | `model.hamiltonian.type` | `compressible-euler` |
 | `model.hamiltonian.gamma` | `1.4` |
@@ -36,12 +42,13 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.4` |
 | `timestepping.final_time` | `1` |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 
 ![convergence on a smooth wave](euler-smooth-solution-1.png)
 
-final rho (t = 1), every resolution; black: exact solution.
+final rho (t = 1), every resolution; black: exact or reference solution.
 
 ## Results
 

@@ -34,10 +34,11 @@ public:
     [[nodiscard]] std::string name() const override { return "born-infeld"; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
-    void apply(const State& x, const Gradient& a, State& xdot) const override;
+    /// @brief D_t = d a_B, B_t = -d a_D as expressions.
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
+                                                       const GradientExprs& a) const override;
     [[nodiscard]] bool state_independent() const override { return true; }
     [[nodiscard]] std::vector<std::vector<std::size_t>> partition() const override;
-    void apply_group(std::size_t g, const State& x, const Gradient& a, State& xdot) const override;
     void initialized(const State& x) override;
     void statistics(const State& x, StatsRow& row) const override;
 

@@ -1,0 +1,141 @@
+/**
+ * @file hodge_laplacian.hpp
+ * @brief The Hodge Laplacian model: the heat flow u_t = -(L u - f) of a k-form and its steady and eigen problems.
+ */
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include <declib/operators/composed.hpp>
+
+#include "gemina/core/config.hpp"
+#include "gemina/discrete/dec_context.hpp"
+#include "gemina/models/hodge_problem.hpp"
+#include "gemina/system/linearizable.hpp"
+#include "gemina/system/steady.hpp"
+#include "gemina/system/system.hpp"
+#include "gemina/variables/variable_set.hpp"
+
+namespace gemina {
+
+/**
+ * @brief `hodge-laplacian`: a \f$k\f$-form \f$u\f$ with
+ *        \f$u_t = -(L u - f)\f$, \f$L = d\delta + \delta d\f$ the positive
+ *        Hodge Laplacian.
+ *
+ * The gradient flow of \f$F[u] = \tfrac12 (du, du) + \tfrac12 (\delta u,
+ * \delta u) - (f, u)\f$. Run with `steady` for the source problem
+ * \f$L u = f\f$, with `eigen` for the spectrum of \f$L\f$ (generalized
+ * Hermitian \f$K v = \lambda W v\f$ with the diagonal weights \f$W\f$ of the
+ * inner product), or with `timestepping` for the heat equation (implicit
+ * methods: the linearization is exact).
+ *
+ * Model keys:
+ *
+ * - `variables`: `{u: {degree, orientation}}`, any degree \f$0 \le k \le n\f$,
+ *   `straight` or `twisted` (default a straight 0-form);
+ * - `source`: `none` (the default), `manufactured` (\f$\Delta u\f$ of the
+ *   initial condition's manufactured_form(), as `hodge-manufactured` gives)
+ *   or a number (0-forms only);
+ * - `formulation`: `primal` (the default; unknown \f$u\f$) or `mixed`
+ *   (unknowns \f$(\sigma, u)\f$ with \f$\sigma = \delta u\f$, \f$k \ge 1\f$,
+ *   steady and eigen runs only);
+ * - `primal_operator`: `declib` (the default; declib::hodge_laplacian()) or
+ *   `composed` (the product of \f$d\f$ and the weights), for steady and eigen
+ *   runs of the primal formulation.
+ *
+ * Boundaries: every face of a non-periodic axis is `essential`
+ * (\f$\mathrm{tr}\,u\f$ and \f$\mathrm{tr}\,\delta u\f$ prescribed) or
+ * `natural` (\f$\mathrm{tr}\star u\f$ and \f$\mathrm{tr}\star du\f$), with the
+ * data of the initial condition's manufactured form, or zero. See
+ * HodgePlan for how each is imposed: a form hosted on the dual complex with
+ * a natural face is solved for \f$\star u\f$, and its variable is `star_u`
+ * (the de Rham projection of \f$\star u\f$, degree \f$n-k\f$, the opposite
+ * orientation).
+ *
+ * The harmonic forms (constant forms \f$dx^A\f$ that the faces allow) are the
+ * kernel of \f$L\f$: a steady solution's harmonic part is that of the
+ * manufactured solution, or zero.
+ */
+class HodgeLaplacian final : public System,
+                             public LinearizableSystem,
+                             public SteadySystem,
+                             public SymmetricSystem {
+public:
+    /// @brief Build from the `model` block. @throws ConfigError for bad keys, boundaries or variables.
+    HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Config& model);
+    ~HodgeLaplacian() override;
+
+    [[nodiscard]] const VariableSet& variables() const override { return vars_; }
+    void initialize(const InitialCondition& ic, State& x) const override;
+    bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
+    /// @brief Primal: \f$f - L u\f$; mixed: the residuals \f$\delta u - \sigma\f$ and \f$f - d\sigma - \delta d u\f$.
+    void rhs(Real t, const State& x, State& xdot) const override;
+    [[nodiscard]] bool constrained() const override;
+    void constrain(Real t, State& x) const override;
+    /// @brief 0: a parabolic model has no wave speed (give `timestepping.dt`).
+    [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
+    /**
+     * @brief `<u>_min`, `<u>_max`, `<u>_norm` (\f$\sqrt{u^T W u}\f$) of the solved form `<u>` (`u`
+     *        or `star_u`), and with a manufactured source its errors: `error_weighted_<u>` (relative,
+     *        in the \f$W\f$ norm), `error_max_<u>` (relative, largest value), and the relative
+     *        \f$W\f$-norm errors `error_du` (\f$k < n\f$) and `error_delta_u` (\f$k > 0\f$) of its
+     *        derivative and codifferential.
+     */
+    void statistics(Real t, const State& x, StatsRow& row) const override;
+    /// @brief The mixed formulation has no time stepping.
+    void check_run_kind(const std::string& kind, const Config& config) const override;
+
+    [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override;
+    [[nodiscard]] LinearizationQuality linearization_quality() const override { return LinearizationQuality::Exact; }
+    [[nodiscard]] bool linear() const override;
+    [[nodiscard]] bool autonomous() const override { return true; }
+    /// @brief The harmonic forms (primal formulation).
+    [[nodiscard]] declib::NullSpace null_space() const override;
+
+    /// @brief \f$K u = W f\f$ (primal) or the mixed system, boundary data in the constant part.
+    [[nodiscard]] std::shared_ptr<declib::LinearProblem> steady_problem(Real t) const override;
+    /// @brief CG with algebraic multigrid (primal); FGMRES with the exact Schur complement (mixed).
+    void steady_solver_options(declib::LinearSolverOptions& options) const override;
+    /// @brief Set the harmonic part to the manufactured solution's (or zero).
+    void steady_solution(Real t, State& x) const override;
+    /// @brief \f$K\f$ (primal) or the mixed block operator, homogeneous conditions.
+    [[nodiscard]] declib::MultiOpPtr stiffness(Real t) const override;
+    /// @brief \f$W\f$, or \f$\mathrm{diag}(0, W)\f$ for the mixed formulation.
+    [[nodiscard]] declib::MultiOpPtr mass(Real t) const override;
+    /// @brief The lowest eigenvalues of \f$\Delta\f$ on \f$k\f$-forms in the box (rectilinear meshes).
+    [[nodiscard]] std::vector<Real> exact_eigenvalues(std::size_t count) const override;
+
+    /// @brief How the conditions are imposed.
+    [[nodiscard]] const HodgePlan& plan() const noexcept { return plan_; }
+    /// @brief The discrete problem (after initialize()).
+    [[nodiscard]] const HodgeProblem& problem() const;
+    /// @brief The solved space, with the boundary conditions (after initialize()).
+    [[nodiscard]] const declib::SpacePtr& space() const { return problem().space(); }
+    /// @brief True for `formulation: mixed`.
+    [[nodiscard]] bool mixed() const noexcept { return mixed_; }
+
+private:
+    void build(const InitialCondition* ic) const;
+    [[nodiscard]] declib::MultiForm with_data(const State& x) const;
+    [[nodiscard]] std::size_t iu() const noexcept { return mixed_ ? 1 : 0; }
+
+    std::shared_ptr<const DecContext> ctx_;
+    VariableSet vars_;
+    HodgePlan plan_;
+    Config source_;
+    std::string path_, uname_;
+    bool mixed_ = false;
+    HodgePrimalOperator primal_op_ = HodgePrimalOperator::DecLib;
+    // Built in initialize(), from the initial condition's boundary data and source.
+    mutable std::unique_ptr<HodgeProblem> problem_;
+    mutable bool manufactured_ = false;
+    mutable declib::MultiSpacePtr X_;
+    mutable std::unique_ptr<declib::Form> f_;
+    mutable std::unique_ptr<declib::MultiForm> lin_point_; ///< where linearization() holds its Jacobian
+    mutable declib::ComposedPtr tendency_;
+    mutable std::vector<declib::MultiForm> harmonic_states_;
+};
+
+} // namespace gemina

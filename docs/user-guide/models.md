@@ -2,14 +2,24 @@
 
 ## `prescribed-advection`
 
-Tracers advected by a prescribed velocity $u$: $\partial_t q + \mathcal{L}_X q = 0$,
-where the flux $X$ is the twisted $(n-1)$-form of $u$ and $\mathcal{L}_X$ is
-DecLib++'s `LieDerivative` with the extrusion interior product.
+Forms advected by a prescribed velocity $u$: $\partial_t \alpha + \mathcal{L}_X \alpha = 0$
+for k-forms $\alpha$ of any degree $0 \le k \le n$, scalar or valued in a
+trivial, tangent or cotangent bundle. $\mathcal{L}_X$ is DecLib++'s
+`LieDerivative` with the extrusion interior product and, for tangent and
+cotangent bundles, the fiber term of the velocity gradient. The tendency of
+all the variables is one DecLib++ expression graph (a `ComposedOperator`):
+the run applies it, and its Jacobian, formed by the chain rule over the
+graph, is the model's linearization. The discretization is described in
+[Advection of differential forms](../theory/advection.md).
 
 ```yaml
 model:
   type: prescribed-advection
-  velocity: {type: uniform, value: [1.0, 0.5]}     # or {type: solid-body, angular_velocity, center} in 2D
+  velocity:
+    type: vortex               # uniform | solid-body | vortex | deformation | compressible
+    representation: flux       # flux (twisted (n-1)-form, default) | vector (straight vector-valued 0-form)
+    inner_radius: 0.1          # the field's own keys, see below
+    # density: {shape: sine, background: 2}   # advect by F / rho_bar, F the flux of rho u; or: advected
   transport:
     reconstruction: weno5      # centered | upwind | weno3 | weno5 (default upwind)
     velocity_order: 2          # 2 | 4 | 6
@@ -20,16 +30,105 @@ model:
     ratio_bounds: local        # local | global | relaxed (mixing ratios, see lie-poisson)
     ratio_band: 1.0
     ratio_relaxation: 0.5
+    lie_form: cartan           # cartan | skew (energy-conserving split form, centered only)
+    fiber_term: gradient       # gradient | adjoint (covector-valued twisted n-forms)
+    density_order: 2           # 2 | 4: face density of velocity.density
+    inflow: sat                # sat | strong: inflow data of the skew form on open grids
   variables:
     tracers:
-      - {name: q}              # degree n (a twisted density) by default; degree 0 is a scalar
+      - {name: q}                                  # degree n (a twisted density) by default
+      - {name: a, degree: 1, bundle: cotangent}    # a covector-valued 1-form
 ```
+
+Tracer keys: `name`, `degree` (default $n$), `orientation` (default
+`twisted` for degree $n$, `straight` otherwise), `bundle` (`scalar`,
+`trivial`, `tangent` or `cotangent`; default `scalar`), `rank` (components of
+a `trivial` bundle, default 1) and `fiber_orientation` (`cotangent` only,
+default `straight`).
+
+Velocities ($c$ is the domain centre, $L$ the shortest side; defaults in
+brackets):
+
+| `type` | Keys | Field |
+|---|---|---|
+| `uniform` | `value` (one per axis) | $u$ constant |
+| `solid-body` | `angular_velocity` [$2\pi$], `center` [$c$], `axis` (3D) [$(0, 0, 1)$] | rotation about the centre; not periodic, so keep the solution inside the inscribed ball |
+| `vortex` | as `solid-body`, `inner_radius` [$0.2L$], `outer_radius` [$0.45L$, at most $L/2$] | rotation at $\omega S(r)$, $S$ a smooth step from 1 inside the inner radius to 0 outside the outer one: rigid inside, compactly supported, periodic and smooth |
+| `deformation` | `period` [1] | LeVeque's swirling flow (2D, 3D) times $\cos(\pi t/T)$; time-dependent, returns every point at multiples of $T$ |
+| `compressible` | `epsilon` [0.5], `speed` [1], `axis` [0] | $U(1 + \epsilon \sin(2\pi \xi_a))\, e_a$; every point returns after $L_a/(|U|\sqrt{1-\epsilon^2})$ |
+
+A time-dependent velocity is discretized again at every stage time, so the
+model is not autonomous for the implicit methods.
+
+**Transport options.**
+
+- `lie_form: skew` is the split form $\tfrac12 (A - M^{-1} A^\dagger M)$ of
+  the centered Lie derivative $A$ (DecLib++'s `SkewLieDerivative`): with
+  `implicit-midpoint` the energy `energy_<q>` is conserved to the solver
+  tolerance. It needs `reconstruction: centered` and a steady, divergence-free
+  velocity, and takes no density or fiber term; on open grids it takes
+  0-forms on the primal complex (scalar or trivial bundle).
+- `fiber_term: adjoint` builds the fiber term of covector-valued twisted
+  $n$-forms as the adjoint of the transport term, so that the Lie derivative
+  of a momentum density does no work on the velocity.
+- `velocity.density` (a profile block) makes the velocity form the mass flux
+  $F$ of $\rho u$ and advects by $F/\bar\rho$, with the face density
+  $\bar\rho$ of order `density_order` (2 or 4; with 4 and
+  `velocity_order: 4` WENO5 is fourth order). `density: advected` makes the
+  one tracer, a twisted scalar $n$-form, its own density, with $F$ from its
+  exact solution (a velocity whose flow map is known at all times): the
+  tendency is then nonlinear.
+
+**Open boundaries.** On a non-periodic axis the faces take their type from
+`mesh.boundaries` (see [Configuration](configuration.md)):
+
+| Type | In `prescribed-advection` |
+|---|---|
+| `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution at each stage time |
+| `transmissive` | an outflow face: nothing enters |
+| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
+
+```yaml
+mesh:
+  dim: 2
+  cells: [48, 48]
+  periodic: false
+  stencil_width: 4                            # WENO5 below degree n reads one cell more with inflow data
+  boundaries: {default: {type: inflow, moving: true}}   # the exact solution flows in everywhere
+```
+
+The data are written into DecLib++'s exterior values and read only where
+the velocity enters. A zero state (`state: {name: form-fields, params: {q:
+{shape: constant, value: 0}}}`) lets nothing in. With inflow data the
+tendency is affine, not linear, so the implicit methods run Newton's method
+(one iteration with an exact linearization). Open boundaries need a
+rectilinear mesh, and `moving` data a velocity whose flow map is known at all
+times. With WENO5 on forms below degree $n$, set `mesh.stencil_width: 4`;
+the model says so when the halo is too thin.
 
 For a density ($n$-form) $\mathcal{L}_X q = d\, i_X q$ is a flux divergence,
 so on periodic grids the total $\sum q$ is conserved to round-off for every
-reconstruction and rank count. With a uniform velocity on a fully periodic
-grid the exact solution is the translated profile, and the statistics include
-the relative $\ell^2$ error `error_<name>`.
+reconstruction, velocity and rank count.
+
+**Exact solutions.** On periodic grids, and on open grids whose every face is
+a slip wall or a `moving` inflow of the run's own state, the exact solution is the
+initial form pulled back by the inverse flow map $\psi_t$ of the velocity,
+with the fiber map of the bundle: $\alpha(t)_I(x) = \sum_J
+\alpha_{0,J}(\psi_t(x)) \det(\partial \psi_t^J / \partial x^I)$ per fiber
+component, then $D\psi_t^{-1}$ for tangent fibers and $D\psi_t^T$ for
+cotangent ones. `uniform`, `solid-body` and `vortex` know their flow map at
+every time; `deformation` and `compressible` only at multiples of their
+period, where the error columns are reported, and they are NaN at the other
+rows. The initial condition is `tracer-fields` (scalar profiles, for 0-forms
+and $n$-forms) or `form-fields` (any degree and bundle, see
+[Configuration](configuration.md)).
+
+The model provides its linearization, so the diagonally implicit methods
+(`sdirk2` and others, see [Time integration](time-integration.md)) step it:
+the tendency is linear with `centered` and `upwind` transport and the skew
+form on periodic grids (one Krylov solve per stage), and with `weno3`, `weno5` or `bound: positive` the
+linearization is the derivative of the reconstruction where it is
+differentiable and freezes it at the state otherwise.
 
 Measured convergence for the translated `sine` profile (RK4, CFL 0.2, $t = 1$):
 
@@ -40,7 +139,158 @@ Measured convergence for the translated `sine` profile (RK4, CFL 0.2, $t = 1$):
 | `weno3` | ≈ 2.7 |
 | `weno5` | 5 |
 
-Statistics: `mass_<q>` (densities only), `min_<q>`, `max_<q>`, `norm2_<q>`.
+The tests in `tests/test_advection.cpp` measure, with SSPRK(3,3) at CFL 0.4
+to $t = 0.25$: order 2.0 for `centered` on every degree and orientation in
+2D (both grid mappings and velocity representations) and 1.9 in 3D; 4.8 for
+`weno5` in 2D at CFL 0.2; 3.7 in a compressible 1D flow over one period;
+about 1.9 for tangent and cotangent forms in the smooth part of a vortex
+(the fiber term is second order).
+
+Statistics, per variable: `mass_<q>` (degree $n$), `min_<q>`, `max_<q>` and
+`norm2_<q>` of the coefficients; on rectilinear meshes `energy_<q>`
+($\tfrac12\|\alpha\|_2^2$ with the measures of the diagonal Hodge star) and,
+for scalar and trivial bundles of degree 0 (and of degree $n$ in
+divergence-free flows), `undershoot_<q>` and `overshoot_<q>`: how far the
+densities of any fiber component leave that component's initial range (on
+open grids inflow data may bring other values). With the skew form on an open
+grid, `boundary_flux_<q>` is the boundary terms of the energy rate: with
+`inflow: sat` and `implicit-midpoint` each step changes `energy_<q>` by
+exactly $\Delta t$ times it at the midpoint. The run adds the errors (see
+[Output](output.md)).
+
+On open boxes, the tests (`tests/test_advection_open.cpp`) measure the
+periodic orders for translation (upwind 0.94, centered 2.00, WENO3 2.8 to
+3.0; WENO5 3.6 on 0-forms and 3.25 on 1-forms in 1D, where the last outflow
+face has only WENO5's third-order substencil), second order for the
+density-weighted velocity, the adjoint fiber term and the skew form with
+either inflow, and 4.8 with `density_order: 4`. See
+[Advection of differential forms](../theory/advection.md) for the table.
+
+## `hodge-laplacian`
+
+A $k$-form $u$ of any degree $0 \le k \le n$ and either orientation, with the
+heat flow
+
+$$u_t = -(L u - f), \qquad L = d\delta + \delta d \;(= -\nabla^2 \text{ componentwise}),$$
+
+the gradient flow of $F[u] = \tfrac12 (du, du) + \tfrac12 (\delta u, \delta u) - (f, u)$.
+The operator is DecLib++'s `hodge_laplacian` expression of the solved space,
+with the boundary data as its constant part. The model is meant for all three
+[run kinds](run-kinds.md): `steady` solves the source problem $L u = f$,
+`eigen` finds the spectrum of $L$ (the generalized Hermitian problem
+$K v = \lambda W v$, $K = W L$, with the diagonal weights $W$ of the inner
+product: pairing signs times the diagonal Hodge star), and `timestepping`
+runs the heat equation (the linearization is exact, so the implicit methods
+apply; the model has no wave speed, so give `dt`).
+
+```yaml
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+model:
+  type: hodge-laplacian
+  source: manufactured               # none (default) | manufactured | a number (0-forms)
+  variables: {u: {degree: 1, orientation: straight}}   # default: a straight 0-form
+  formulation: mixed                 # primal (default) | mixed
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig}              # trig: any degree; product (default): 0-forms
+steady: {}
+```
+
+**Source.** `none` (the default), a constant (0-forms only), or
+`manufactured`: $\Delta u$ of the initial condition's manufactured form.
+
+**Formulations.** `primal` (the default) solves for $u$ with
+$K = W_k L$; `primal_operator: declib` (the default) builds it as $W_k$ times
+DecLib++'s `hodge_laplacian`, `composed` as the product
+$W_k D_{k-1} P W_{k-1}^{-1} D_{k-1}^T W_k + D_k^T W_{k+1} D_k$ of the
+exterior derivatives $D_j$ and weights $W_j$ ($P$ zeroes the essential values
+of $\delta u$); the two agree to round-off. `mixed` adds the unknown
+$\sigma = \delta u$ (a state variable `sigma`, before `u`) and solves the
+symmetric indefinite system
+
+$$
+\begin{pmatrix} -W_{k-1} & D_{k-1}^T W_k \\ W_k D_{k-1} & D_k^T W_{k+1} D_k \end{pmatrix}
+\begin{pmatrix} \sigma \\ u \end{pmatrix} = \begin{pmatrix} 0 \\ W_k f \end{pmatrix}
++ \text{boundary data},
+$$
+
+whose Schur complement is $K$ exactly (the same discrete solution), with
+FGMRES and the exact Schur complement as preconditioner. Its eigen runs solve
+the pencil with mass $\mathrm{diag}(0, W_k)$. The mixed formulation needs a
+solved form of degree $k \ge 1$ and runs `steady` and `eigen` only.
+
+**Boundaries.** Every face of a non-periodic axis is `essential`
+($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
+($\mathrm{tr}\star u$ and $\mathrm{tr}\star du$ prescribed), one type per
+face, with the traces of the initial condition's manufactured form, or zero
+when it has none. How DecLib++ imposes them depends on the complex that hosts
+the form:
+
+| Host | `essential` | `natural` |
+|---|---|---|
+| primal | constrained boundary values (`with_essential`) | implicit: the data of $\star u$ and $\star du$ on the dual boundary cells |
+| dual | values on the extended dual boundary cells | none directly: solve for $\star u$ |
+
+For the last cell the model solves for $v = \star u$, a form of degree
+$n-k$ and the opposite orientation on the primal complex, with every face's
+type swapped ($\star$ commutes with $L$ and swaps the conditions); the state
+variable is then `star_u`. Under the default `twisted-on-primal` mapping a
+straight 0-form with a `natural` face is solved as a twisted $n$-form, for
+instance. Other boundary types are a configuration error, and the other
+models refuse `essential` and `natural`.
+
+**Harmonic forms.** The kernel of $L$ is the constant forms $dx^A$ that the
+faces allow: per axis a factor $1 + t$ (periodic), $1$ (natural on both
+faces), $t$ (essential on both) or $0$ (one of each) of the Poincaré
+polynomial, whose $t^k$ coefficient counts them. Steady runs solve on their
+complement and then set the solution's harmonic part to the manufactured
+solution's (or zero); eigen runs find them as zero eigenvalues.
+
+**Statistics.** `<u>_min`, `<u>_max` and `<u>_norm` ($\sqrt{u^T W u}$) of the
+solved form `<u>` (`u` or `star_u`), plus the errors when the source is
+`manufactured`: `error_weighted_<u>` and `error_max_<u>` (relative, in the
+$W$ norm and the largest value), `error_du` ($k < n$) and `error_delta_u`
+($k > 0$, from `sigma` in the mixed formulation), relative in the $W$ norms
+of their degrees, besides the run's `error_<var>` columns. Eigen runs of
+rectilinear boxes also give the exact eigenvalues of $L$ on $k$-forms with
+the faces' conditions: each component $u_A$ is a product of 1D modes, with
+$\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
+essential faces, $a \in A$ on natural ones) and $\cos$-type factors
+otherwise.
+
+**`hodge-manufactured`.** An exact steady solution in the mesh's box, the
+same at every time (the solution of the steady problem and of the heat flow
+it starts); rectilinear meshes only. `params.family`:
+
+- `product` (the default): the 0-form
+  $u = A \prod_a \cos(\pi m_a (x_a - o_a)/L_a + \phi_a)$, with `modes` (one
+  $m_a$ per axis; even on a periodic axis; default 1, and 2 on periodic axes),
+  `phases` ($\phi_a$, default 0) and `amplitude` (1). With phase 0 its natural
+  data are zero, and with phase $-\pi/2$ and whole modes its essential data
+  are.
+- `trig`: a $k$-form of the model's degree whose components are sums of
+  separable trigonometric terms fitted to the faces' types, with
+  `boundary_data`: `inhomogeneous` (the default; each of the four traces is
+  nonzero on its faces) or `homogeneous`.
+
+**Accuracy.** The $W$-norm errors of $u$, $du$ and $\delta u$ converge at
+second order for every degree, orientation, mapping and boundary set, with
+two boundary-cell exceptions with nonzero data: a dual-hosted form with
+essential faces converges at 3/2 in the $W$ norm and first order in the
+largest value (its data sit on half cells), and a primal-hosted $k$-form
+($k \ge 1$) with natural faces on two or more axes has a first-order largest
+error at the corners (quarter cells; the $W$ norm stays second order).
+Eigenvalues converge at second order.
+
+The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady
+0-form, second order in the mesh size), `poisson-1form-mixed-2d.yaml` (a
+mixed 1-form through the Hodge-dual route), `eigen-2d.yaml` (the six lowest
+eigenvalues, errors below 0.4 % at $32^2$), `eigen-1form-3d.yaml` (1-forms in
+a cube with one harmonic form) and `heat-2d.yaml` (implicit midpoint).
 
 ## Metriplectic models
 
@@ -192,7 +442,7 @@ Both converge at second order. Examples: `configs/maxwell/plane-wave.yaml`
 medium).
 
 The test problems X1 to X19 (see the
-[plan](../developer/test-problems-plan.md) for setups and references) have
+[plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md) for setups and references) have
 one config each in `configs/maxwell/`. Measured errors of the inviscid ones
 at the configs' resolutions:
 
@@ -588,7 +838,7 @@ brackets conserve both totals, so it is conserved to round-off),
 `total_cloud` and `total_rain`.
 
 The test problems M1 to M5 (see the
-[plan](../developer/test-problems-plan.md)) have configs in
+[plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md)) have configs in
 `configs/shallow-water/`. Measured (WENO3, split RK4 sub-cycles and Euler
 physics):
 
@@ -1027,6 +1277,20 @@ step with the step's own $\Delta t$, mixing the sweep's flux with the
 low-order flux of the state at the start of the step, and the bounds then
 hold for $\Delta t \le \tau_i$ in every sweep.
 
+`low_order_substeps: K` (default 1) lifts that limit on the step of the
+sweeps. A step longer than the smallest $\tau_i$ takes its low-order
+update in up to $K$ forward-Euler substeps of the local Lax–Friedrichs
+scheme, each within the budget of its own state and as few as the step
+needs, and the low-order flux of the step is the time average of theirs.
+Every substep keeps $\rho > 0$ and the smallest specific entropy of a cell
+and its face neighbours, so the bounds of the step become $\rho > 0$ and
+$s \ge \sigma_{\min}\rho$ with $\sigma_{\min}$ over the cells within as
+many neighbours as there were substeps (two at a CFL number of 0.8 in one
+dimension). A step within the budget is unchanged. If $K$ substeps do not
+cover the step, the last one takes the rest without a guarantee, and
+`low_order_violations` counts the cells that leave the set. Explicit
+Runge–Kutta steps do not use the key: their limiter is step-free.
+
 ```yaml
 poisson_brackets:
   - {type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}
@@ -1039,13 +1303,16 @@ metric_brackets:
 ```
 
 `configs/compressible-euler/riemann-sod-convex-limiter.yaml` is Sod's problem
-with this scheme, and `riemann-toro-3-energy-conserving.yaml` Toro's third
-problem with it and the energy-conserving step.
+with this scheme, `riemann-toro-3-energy-conserving.yaml` Toro's third
+problem with it and the energy-conserving step, and
+`riemann-toro-3-energy-conserving-large-step.yaml` the same at a CFL
+number of 0.8 with `low_order_substeps: 4`.
 
 Statistics: `max_viscosity`, with a limiter `mean_limiter_factor` (the mean
 factor over the interior faces), with the convex limiter
 `mean_limiter_theta`, `min_limiter_theta` and `low_order_violations` (cells
-whose low-order update left the invariant set); from the Hamiltonian `kinetic_energy`,
+whose low-order update left the invariant set), with `low_order_substeps`
+above 1 `low_order_substeps` (the substeps of the last step); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 

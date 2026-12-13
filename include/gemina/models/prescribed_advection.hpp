@@ -6,10 +6,14 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <memory>
 #include <vector>
 
-#include "gemina/system/system.hpp"
+#include "gemina/discrete/form_measures.hpp"
+#include "gemina/ic/form_fields.hpp"
+#include "gemina/models/velocity_fields.hpp"
+#include "gemina/system/linearizable.hpp"
 
 namespace gemina {
 
@@ -18,56 +22,209 @@ namespace gemina {
  *
  * Keys: `reconstruction` (`centered`, `upwind`, `weno3`, `weno5`; default
  * `upwind`), `velocity_order` (2, 4, 6), `weno_epsilon`, `upwind_switch`
- * (`sign`, `tanh`, `algebraic`) and `switch_width`.
+ * (`sign`, `tanh`, `algebraic`), `switch_width` and the bound limiters
+ * (`bound`, `bound_kappa`, `ratio_bounds`, `ratio_band`,
+ * `ratio_relaxation`). @p extra_keys are keys of the block that the caller
+ * reads (the advection model's `lie_form`, `fiber_term`, `density_order` and
+ * `inflow`).
  */
-[[nodiscard]] std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport);
+[[nodiscard]] std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(
+    const Config& transport, const std::vector<std::string>& extra_keys = {});
 
 /**
- * @brief `prescribed-advection`: q_t = -L_X q for each tracer q, with a fixed vector field X.
+ * @brief `prescribed-advection`: \f$\partial_t \alpha = -L_X \alpha\f$ for each advected form, with a
+ *        prescribed velocity \f$X\f$.
  *
- * The velocity is the flux X (a twisted (n-1)-form) of a prescribed vector
- * field u, and each tracer is advected by DecLib++'s LieDerivative. For
- * densities (twisted n-forms) L_X q = d i_X q is a flux divergence, so the
- * total mass of each density is conserved to round-off on periodic grids for
- * every reconstruction.
+ * Each variable is a k-form of any degree \f$0 \le k \le n\f$, scalar or
+ * valued in a trivial, tangent or cotangent bundle, advected by DecLib++'s
+ * LieDerivative (with the fiber term of the bundle). The tendency is one
+ * DecLib++ expression graph (a ComposedOperator with one argument and one
+ * output per variable): rhs() applies it and linearization() is its
+ * Jacobian, formed by the chain rule over the graph. For densities (twisted
+ * n-forms) \f$L_X q = d\, i_X q\f$ is a flux divergence, so the total mass is
+ * conserved to round-off on periodic grids for every reconstruction.
+ *
+ * The velocity comes from a small registry (make_velocity(): `uniform`,
+ * `solid-body`, `vortex`, `deformation`, `compressible`), discretized as a
+ * flux (a twisted (n-1)-form, `representation: flux`, the default) or as a
+ * straight vector-valued 0-form (`representation: vector`). A time-dependent
+ * velocity is discretized again at each time rhs() and linearization() are
+ * called with.
+ *
+ * **Forms of the Lie derivative** (`transport.lie_form`):
+ * - `cartan` (default): \f$L_X = d\, i_X + i_X\, d\f$ with any
+ *   reconstruction. `fiber_term: adjoint` builds the fiber term of
+ *   covector-valued twisted n-forms as the adjoint of the transport term
+ *   (declib::LieFiber::Adjoint) instead of from the velocity gradient.
+ * - `skew`: DecLib++'s SkewLieDerivative, the split form
+ *   \f$\tfrac12 (A - M^{-1} A^\dagger M)\f$ of the centered \f$L_X\f$, which
+ *   implicit midpoint advances with the energy
+ *   \f$\tfrac12 \langle \alpha, M \alpha \rangle\f$ conserved to round-off
+ *   on periodic grids. It needs the centered reconstruction and a steady,
+ *   divergence-free velocity; on grids with a boundary, primal-hosted
+ *   0-forms. Inflow data enter by a SAT penalty (`inflow: sat`, default) or
+ *   strongly (`inflow: strong`: constrain() sets the inflow vertices to the
+ *   data).
+ *
+ * **Density-weighted velocities** (`velocity.density`): with a profile
+ * block (the keys of make_scalar_field()) X is the mass flux \f$F\f$, the
+ * de Rham map of \f$\rho u\f$, and the forms are advected by
+ * \f$F / \bar\rho\f$ with \f$\bar\rho\f$ the face density of order
+ * `transport.density_order` (2 or 4; declib::LieOptions::density). With
+ * `advected` the one tracer, a twisted scalar n-form, is its own density:
+ * \f$q \mapsto L_{F/\bar q}\, q\f$, nonlinear in \f$q\f$, with \f$F\f$ from
+ * the exact density at each time.
+ *
+ * **Open boundaries** come from `mesh.boundaries`. An `inflow` face takes
+ * its data from a state (the run's initial condition, or the segment's own
+ * `state`): the state's profile when not `moving`, and its exact solution
+ * (the pullback by the flow) at each stage time when `moving`. The data are
+ * written into DecLib++'s exterior values of a copy of the state, read only
+ * where the velocity enters, so the tendency is affine in the state and its
+ * linearization is the linear part. linear() is then false (rhs(t, 0) is
+ * not zero), and implicit methods run Newton's method, which converges in
+ * one iteration when the linearization is exact. A `transmissive` face takes no data: it
+ * is an outflow face, where nothing enters. A `slip-wall` face (the default)
+ * is accepted only where the velocity has no normal component. Open
+ * boundaries need a rectilinear mesh.
+ *
+ * **Exact solutions** (exact_state()) pull each initial form back by the
+ * velocity's inverse flow map and apply the fiber map of the bundle (see
+ * pullback()), at the times where the flow map is known (every time for
+ * `uniform`, `solid-body` and `vortex`, multiples of the period for
+ * `deformation` and `compressible`), on periodic grids and on open grids
+ * whose every face is a slip wall or a `moving` inflow of the run's own
+ * state.
+ *
+ * The linearization is exact for the centered and upwind reconstructions,
+ * the skew form and the differentiable WENO schemes, and a Picard
+ * linearization (WENO weights frozen at the state) otherwise.
  *
  * YAML (`model` block):
  * ```yaml
  * type: prescribed-advection
- * velocity: {type: uniform, value: [1.0, 0.5]}       # or solid-body (2D): angular_velocity, center
+ * velocity: {type: vortex, representation: flux}   # keys of the field inline, see make_velocity()
+ * # velocity.density: {shape: sine, background: 2}  # or: advected
  * transport: {reconstruction: weno5, velocity_order: 4}
+ * # transport keys of the model: lie_form (cartan | skew), fiber_term (gradient | adjoint),
+ * # density_order (2 | 4), inflow (sat | strong, skew form only)
  * variables:
  *   tracers:
- *     - {name: q, degree: 2, orientation: twisted}   # degree n (density) or 0 (mixing ratio)
+ *     - {name: q, degree: 2, orientation: twisted}  # a density
+ *     - {name: a, degree: 1, bundle: cotangent}      # bundle: scalar | trivial (with rank) | tangent | cotangent
  * ```
+ * Tracer keys: `name`, `degree` (default n), `orientation` (default twisted
+ * for degree n, straight otherwise), `bundle` (default scalar), `rank` (trivial
+ * bundles, default 1), `fiber_orientation` (cotangent bundles, default straight).
+ *
+ * Statistics per variable: `mass_<var>` (degree n), `min_<var>`, `max_<var>`
+ * and `norm2_<var>` of the coefficients; on rectilinear meshes also
+ * `energy_<var>` (\f$\tfrac12 \|\alpha\|_2^2\f$, see FormMeasures) and, for
+ * scalar and trivial bundles of degree 0, and of degree n in divergence-free
+ * flows, `undershoot_<var>` and `overshoot_<var>`: how far the densities of
+ * any fiber component fall below or rise above that component's initial
+ * range (0 if they do not). With the skew form on a grid with a boundary,
+ * `boundary_flux_<var>`: the boundary terms of the energy rate
+ * (SkewLieDerivative::boundary_energy_rate()).
  */
-class PrescribedAdvection final : public System {
+class PrescribedAdvection final : public System, public LinearizableSystem {
 public:
     /// @brief Build from the `model` block.
     PrescribedAdvection(std::shared_ptr<const DecContext> ctx, const Config& model);
+    ~PrescribedAdvection() override;
 
     [[nodiscard]] const VariableSet& variables() const override { return vars_; }
     void initialize(const InitialCondition& ic, State& x) const override;
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
+    [[nodiscard]] bool exact_at_some_times_only() const override;
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
 
-    /// @brief The flux X.
-    [[nodiscard]] const declib::Form& flux() const noexcept { return *X_; }
+    [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override;
+    [[nodiscard]] LinearizationQuality linearization_quality() const override;
+    [[nodiscard]] bool linear() const override;
+    [[nodiscard]] bool autonomous() const override;
+
+    /// @brief The discrete velocity X (a flux or a vector 0-form), at the last time it was set.
+    [[nodiscard]] const declib::Form& velocity_form() const noexcept { return *X_; }
+    /// @brief The prescribed velocity field.
+    [[nodiscard]] const VelocityField& velocity() const noexcept { return *velocity_; }
+    /// @brief The tendency \f$-L_X\f$ of every variable, as one expression graph.
+    [[nodiscard]] const declib::ComposedOperator& tendency() const noexcept { return *tendency_; }
+
+    [[nodiscard]] bool constrained() const override;
+    void constrain(Real t, State& x) const override;
+
+    /**
+     * @brief The boundary terms of the energy rate of variable @p i at (@p t, @p x):
+     *        SkewLieDerivative::boundary_energy_rate() with the inflow data at @p t.
+     *        Nothing unless the skew form runs on a grid with a boundary.
+     */
+    [[nodiscard]] std::optional<Real> boundary_flux(std::size_t i, Real t, const State& x) const;
+
+    /// @brief The skew form of variable @p i, or null for the Cartan form.
+    [[nodiscard]] const declib::SkewLieDerivative* skew(std::size_t i) const
+    {
+        return skew_.empty() ? nullptr : skew_.at(i).get();
+    }
 
 private:
-    using VectorField = std::function<void(std::span<const Real>, std::span<Scalar>)>;
+    /// Where a density-weighted velocity takes its density.
+    enum class DensityKind { None, Prescribed, Advected };
+    /// The data of one inflow segment: its state's profile per variable.
+    struct InflowSource {
+        const BoundarySegment* segment = nullptr;
+        bool moving = false;
+        std::vector<std::optional<FormProfile>> profiles; // per variable
+    };
+
+    /// Discretize X at @p t (a time-dependent velocity or an advected density only).
+    void set_time(Real t) const;
+    /// The velocity (or mass flux) X at @p t into @p X, with its exterior values on open grids.
+    void discretize_velocity(Real t, declib::Form& X) const;
+    /// @p x with the inflow data at @p t in the exterior values, in @p w (or @p x itself on periodic grids).
+    [[nodiscard]] const State& with_inflow(Real t, const State& x, State& w, Real& tw) const;
+    /// Write the inflow data at @p t into the exterior values of @p w.
+    void set_inflow(Real t, State& w) const;
+    /// Check that the velocity has no normal component on the slip-wall faces.
+    void check_slip_walls(const Config& model) const;
+    /// The inflow segment (index into inflows_) whose data hold at the exterior point @p x, or -1.
+    [[nodiscard]] int inflow_at(std::span<const Real> x) const;
+    /// The initial profile of variable @p i, from form() or scalar() of @p ic; the order of its quadrature.
+    [[nodiscard]] std::optional<FormProfile> profile(const InitialCondition& ic, std::size_t i, int& quad_order) const;
 
     std::shared_ptr<const DecContext> ctx_;
     VariableSet vars_;
-    std::string velocity_type_;
-    std::vector<Real> uniform_;     // uniform velocity
-    Real omega_ = 0;                // solid-body angular velocity
-    std::vector<Real> center_;      // solid-body centre
+    std::unique_ptr<VelocityField> velocity_;
+    declib::FieldKind velocity_kind_ = declib::FieldKind::NMinusOneForm;
     std::unique_ptr<declib::Form> X_;
-    std::vector<std::shared_ptr<const declib::LieDerivative>> lie_;
+    mutable Real t_X_ = 0;
+    bool velocity_steady_ = true;
+    std::vector<std::shared_ptr<const declib::LieDerivative>> lie_;       // Cartan form
+    std::vector<std::shared_ptr<const declib::SkewLieDerivative>> skew_;  // skew form
+    declib::SkewInflow skew_inflow_ = declib::SkewInflow::Sat;
+    declib::ComposedPtr tendency_;
+    // Density-weighted velocity.
+    DensityKind density_ = DensityKind::None;
+    std::unique_ptr<ScalarField> density_profile_;
+    std::unique_ptr<declib::Form> rho_;
+    mutable std::optional<FormProfile> advected_profile_;
+    // Open boundaries.
+    bool open_ = false;
+    bool moving_ = false;
+    bool exact_open_ = true;
+    mutable std::vector<InflowSource> inflows_;
+    mutable std::vector<std::unique_ptr<InitialCondition>> segment_states_;
+    mutable std::vector<int> segment_inflow_; // per segment: index into inflows_, or -1
+    mutable std::unique_ptr<State> w_, wj_;   // the state with inflow data, for rhs() and linearization()
+    mutable Real t_w_ = -1, t_wj_ = -1;
+    mutable bool have_inflow_ = false;
     std::vector<std::string> field_paths_;
+    // Statistics: measures per variable (rectilinear meshes), reference bounds of the densities.
+    std::vector<std::unique_ptr<FormMeasures>> measures_;
+    std::vector<bool> bounded_;
+    mutable std::vector<std::vector<Real>> min0_, max0_;
 };
 
 } // namespace gemina

@@ -71,7 +71,9 @@ TEST_P(Gate, SolidBodyRotationConservesMassToRoundOff)
     Simulation sim(PETSC_COMM_WORLD, c);
     sim.run();
     EXPECT_LT(max_relative_drift(sim, "mass_q"), 1e-13);
-    EXPECT_FALSE(sim.history().back().contains("error_q")) << "no exact solution for rotation";
+    // The exact solution is the initial bell pulled back by the rotation, which stays inside the domain.
+    ASSERT_TRUE(sim.history().back().contains("error_q"));
+    EXPECT_TRUE(std::isfinite(sim.history().back().get("error_q")));
 }
 
 INSTANTIATE_TEST_SUITE_P(Reconstructions, Gate, ::testing::Values("centered", "upwind", "weno3", "weno5"));
@@ -130,6 +132,9 @@ TEST(GateConfig, MistakesAreConfigErrors)
     expect_config_error("timestepping.method", "rk7");
     expect_config_error("model.type", "shallow-water");
     expect_config_error("model.transport.reconstruction", "weno9");
-    expect_config_error("model.variables.tracers", "[{name: q, degree: 1}]");
+    expect_config_error("model.variables.tracers", "[{name: q, degree: 3}]");          // above the dimension
+    expect_config_error("model.variables.tracers", "[{name: q, bundle: tangential}]");
+    expect_config_error("model.variables.tracers", "[{name: q, rank: 2}]");            // rank without bundle: trivial
+    expect_config_error("model.velocity.representation", "covector");
     expect_config_error("initial-conditions.params.q.shape", "square");
 }

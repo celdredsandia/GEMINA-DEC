@@ -1,4 +1,4 @@
-// The Maxwell and moist thermal shallow water test problems (docs/developer/test-problems-plan.md):
+// The Maxwell and moist thermal shallow water test problems (plans/mtswe-maxwell-test-problems.md):
 // their initial conditions, exact solutions and the options they need. CTest runs this file on 1, 2
 // and 4 ranks, so every mesh has at least 4 cells per axis on each rank.
 #include <gtest/gtest.h>

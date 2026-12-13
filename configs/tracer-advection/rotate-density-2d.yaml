@@ -1,0 +1,22 @@
+# A twisted 2-form (a density) carried once around by solid-body rotation with SSPRK3.
+mesh:
+  dim: 2
+  cells: [48, 48]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity: {type: solid-body, representation: vector}
+  transport: {reconstruction: weno5}
+  variables:
+    tracers:
+      - {name: q, degree: 2}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: cosine-bell, center: [0.5, 0.75], radius: 0.15}
+
+timestepping: {method: ssprk3, cfl: 0.5, final_time: 1.0}
+
+output: {directory: runs/rotate-density-2d, stats_every: 10, fields_every: 50}

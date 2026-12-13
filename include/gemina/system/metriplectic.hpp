@@ -5,12 +5,20 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
+
+#include <declib/operators/composed.hpp>
+#include <declib/operators/composed_functional.hpp>
 
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/forcing.hpp"
 #include "gemina/system/functional.hpp"
+#include "gemina/system/graph.hpp"
+#include "gemina/system/linearizable.hpp"
 #include "gemina/system/system.hpp"
 
 namespace gemina {
@@ -77,8 +85,26 @@ public:
  * boundary term of open faces, see boundary_term()) and one per forcing,
  * named by its type. rhs_terms() evaluates a subset, which is what
  * split integrators advance separately.
+ *
+ * **Expression graphs.** Every evaluation goes through DecLib++
+ * expression graphs, built once after the components are bound: one
+ * declib::ComposedOperator per term set (rhs(), rhs_terms()), for the
+ * bracket part at frozen gradients (rhs_frozen()), for each group of a
+ * partitioned bracket (group_tendency()) and for the boundary term. A
+ * component with an expression (Functional::expression(),
+ * PoissonBracket::expression(), MetricBracket::expression(),
+ * Forcing::expression()) enters as its graph: the energy and entropy as
+ * declib::ComposedFunctional%s whose gradients are reverse sweeps of
+ * their graphs. A component without one enters as a hand-written node
+ * (hand_written_nodes()) that calls its prepare() and apply() as before.
+ * The system is a LinearizableSystem when every component of a term set
+ * has an expression: the linearization is the graph's exact Jacobian, so
+ * implicit integrators accept the model (linearization_obstacle() names
+ * the components that keep it from that otherwise). The model's energy,
+ * entropy and boundary rates in statistics() are scalar nodes of the
+ * same graphs.
  */
-class MetriplecticSystem final : public System, public PartitionedSystem {
+class MetriplecticSystem final : public System, public PartitionedSystem, public LinearizableSystem {
 public:
     /// @brief Assemble from the `model` block.
     MetriplecticSystem(std::shared_ptr<const DecContext> ctx, const Config& model);
@@ -101,6 +127,39 @@ public:
 
     /// @brief Overwrite @p xdot with the selected terms (index 0 = `model`, then the forcings in order).
     void rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const;
+    /// @brief The graph of rhs_terms() for @p terms (built on first use): arguments the state variables.
+    [[nodiscard]] const declib::ComposedOperator& tendency_graph(const std::vector<bool>& terms) const;
+    /// @brief The components without an expression graph that the terms @p terms use (empty when there are none).
+    [[nodiscard]] std::vector<std::string> hand_written_components(const std::vector<bool>& terms) const;
+    /// @brief The linearization of rhs_terms() at (@p t, @p x): the exact Jacobian of tendency_graph().
+    [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x, const std::vector<bool>& terms) const;
+    /// @brief Why rhs_terms() for @p terms has no linearization, or empty.
+    [[nodiscard]] std::string linearization_obstacle(const std::vector<bool>& terms) const;
+    /// @brief True when rhs_terms() for @p terms is linear in the state.
+    /**
+     * @brief Exact when every node of the tendency graph of @p terms has an
+     *        exact derivative; Approximate otherwise (the graph's Approximate
+     *        linearization: frozen upwind sides and reconstruction weights,
+     *        a Picard linearization of the Lie-Poisson bracket).
+     */
+    [[nodiscard]] LinearizationQuality linearization_quality(const std::vector<bool>& terms) const;
+    [[nodiscard]] bool linear(const std::vector<bool>& terms) const;
+    /// @brief True when rhs_terms() for @p terms does not depend on time (no forcing, no moving inflow).
+    [[nodiscard]] bool autonomous(const std::vector<bool>& terms) const;
+
+    // LinearizableSystem (every term)
+    [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override
+    {
+        return linearization(t, x, all_terms());
+    }
+    /// @brief Exact, or Approximate when a node of the graph has no exact derivative (frozen upwinding and weights).
+    [[nodiscard]] LinearizationQuality linearization_quality() const override
+    {
+        return linearization_quality(all_terms());
+    }
+    [[nodiscard]] bool linear() const override { return linear(all_terms()); }
+    [[nodiscard]] bool autonomous() const override { return autonomous(all_terms()); }
+    [[nodiscard]] std::string linearization_obstacle() const override { return linearization_obstacle(all_terms()); }
     /// @brief Term names: `model`, then the forcings' types.
     [[nodiscard]] const std::vector<std::string>& term_names() const noexcept { return term_names_; }
     /// @brief Every term switched on.
@@ -124,6 +183,11 @@ public:
     [[nodiscard]] bool has_local_energy() const;
     /// @brief Hamiltonian::restore_local_energy() of the model's energy.
     Real restore_local_energy(const State& x0, const Gradient& g, State& x) const;
+    /// @brief Hamiltonian::admissible() of the model's energy and, inside a step, MetricBracket::step_admissible()
+    ///        of every metric bracket.
+    [[nodiscard]] bool admissible(const State& x) const;
+    /// @brief Hamiltonian::state_weights() of the model's energy.
+    void state_weights(const State& x, State& w) const;
 
     /**
      * @brief Overwrite @p beta with the boundary term of the open faces
@@ -142,8 +206,10 @@ public:
     [[nodiscard]] Real energy(const State& x) const;
     /// @brief S(x), or 0 without an entropy.
     [[nodiscard]] Real entropy(const State& x) const;
-    /// @brief Gradient of H.
+    /// @brief Gradient of H (the reverse sweep of its graph when the Hamiltonian has an expression).
     void energy_gradient(const State& x, Gradient& g) const;
+    /// @brief The energy as a functional graph, or null when the Hamiltonian has no expression.
+    [[nodiscard]] const declib::ComposedFunctionalPtr& energy_functional() const noexcept { return Hf_; }
     /// @brief Gradient of S (zero without an entropy).
     void entropy_gradient(const State& x, Gradient& g) const;
     /// @brief True when the model has metric brackets.
@@ -159,8 +225,12 @@ public:
     /// @brief The Poisson brackets, in the order of `model.poisson_brackets`.
     [[nodiscard]] const std::vector<std::unique_ptr<PoissonBracket>>& poisson_brackets() const noexcept { return poisson_; }
 
-    /// @brief <a, P J(x) P b> summed over the Poisson brackets, P the Hamiltonian's constraint (for tests).
+    /// @brief <a, P J(x) P b> summed over the Poisson brackets, P the Hamiltonian's constraint, through the
+    ///        brackets' graphs (for tests: skew symmetry, the energy's Casimir property).
     [[nodiscard]] Real poisson_bilinear(const State& x, const Gradient& a, const Gradient& b) const;
+    /// @brief <a, P M(x; dH(x)) P b> summed over the metric brackets, P the Hamiltonian's constraint, through
+    ///        the brackets' graphs with a zero Poisson tendency (for tests: symmetry, positivity, degeneracy).
+    [[nodiscard]] Real metric_bilinear(const State& x, const Gradient& a, const Gradient& b) const;
     /// @brief Sum of <x_i, g_i> over the variables: the pairing of a state with a gradient.
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
@@ -233,6 +303,43 @@ private:
     mutable Real inflow_time_ = 0;
     mutable std::unique_ptr<State> inflow_scratch_;
     mutable std::unique_ptr<Gradient> inflow_dH_;
+
+    // Expression graphs (see the class comment).
+    struct PoissonExprs {
+        StateExprs tendency, boundary;
+    };
+    void build_graphs();
+    [[nodiscard]] PoissonExprs poisson_exprs(std::size_t b, const GradientExprs& frozen, const GradientExprs& a) const;
+    [[nodiscard]] StateExprs metric_exprs(std::size_t k, const GradientExprs& dH, const GradientExprs& dS,
+                                          const StateExprs& poisson) const;
+    [[nodiscard]] StateExprs forcing_exprs(std::size_t f) const;
+    [[nodiscard]] GradientExprs functional_gradient(const Functional& F, const declib::ComposedFunctionalPtr& graph,
+                                                    const std::string& name, const std::vector<std::size_t>* vars) const;
+    [[nodiscard]] StateExprs constrained(const StateExprs& v, const std::vector<std::size_t>& vars) const;
+    [[nodiscard]] StateExprs bracket_part(const GradientExprs& frozen, const GradientExprs* dS, bool boundary) const;
+    [[nodiscard]] declib::MultiForm& scratch(bool gradient) const;
+    void evaluate(const declib::ComposedOperator& G, const std::vector<const declib::Form*>& in,
+                  const std::vector<declib::Form*>& out) const;
+    std::shared_ptr<GraphEpoch> epoch_ = std::make_shared<GraphEpoch>();
+    StateExprs x_;                  // argument leaves: the state
+    GradientExprs g_, sigma_;       // argument leaves: frozen energy and entropy gradients
+    GradientExprs dH_, dS_;         // gradients of the energy and entropy at x_
+    declib::ComposedFunctionalPtr Hf_, Sf_;
+    StateExprs model_, boundary_;   // the `model` term and its boundary part, at x_
+    std::vector<StateExprs> forcing_terms_;
+    std::vector<std::string> hand_written_poisson_, hand_written_metric_, hand_written_forcing_;
+    std::string hand_written_energy_;
+    bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
+    mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
+    declib::ComposedPtr frozen_graph_, boundary_graph_;
+    mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
+    mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use
+    std::array<declib::ComposedPtr, 2> group_graphs_;
+    declib::ComposedFunctionalPtr boundary_energy_rate_;
+    std::vector<std::pair<std::size_t, declib::ComposedFunctionalPtr>> boundary_mass_rates_;
+    mutable std::vector<std::unique_ptr<declib::MultiForm>> scratch_;
+    mutable std::vector<char> poisson_open_;
+    mutable Real t_ = 0; // time of the current evaluation, read by hand-written forcings
 };
 
 /**
@@ -242,7 +349,7 @@ private:
  * full system. It is partitioned when only `model` is selected and the
  * brackets are.
  */
-class TermSubsystem final : public System, public PartitionedSystem {
+class TermSubsystem final : public System, public PartitionedSystem, public LinearizableSystem {
 public:
     /// @brief The terms @p terms of @p system (held by reference).
     TermSubsystem(const MetriplecticSystem& system, std::vector<bool> terms);
@@ -281,6 +388,18 @@ public:
     void group_tendency(std::size_t g, const State& x, State& xdot) const override { sys_.group_tendency(g, x, xdot); }
     [[nodiscard]] bool is_linear() const override { return sys_.is_linear(); }
     [[nodiscard]] std::string partition_obstacle() const override;
+    // LinearizableSystem (the selected terms)
+    [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override
+    {
+        return sys_.linearization(t, x, terms_);
+    }
+    [[nodiscard]] LinearizationQuality linearization_quality() const override
+    {
+        return sys_.linearization_quality(terms_);
+    }
+    [[nodiscard]] bool linear() const override { return sys_.linear(terms_); }
+    [[nodiscard]] bool autonomous() const override { return sys_.autonomous(terms_); }
+    [[nodiscard]] std::string linearization_obstacle() const override { return sys_.linearization_obstacle(terms_); }
 
 private:
     const MetriplecticSystem& sys_;

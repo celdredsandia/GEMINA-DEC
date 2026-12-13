@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Check a gemina-run statistics.csv: conserved columns and bounds on others.
+"""Check the statistics of a gemina-run run: conserved columns and bounds on others.
+
+The run is its output directory or its statistics.h5 (needs numpy and h5py).
 
 Examples:
-    check_stats.py runs/tracer-2d/statistics.csv --conserved mass_q --rtol 1e-13
-    check_stats.py statistics.csv --max error_q=0.08
-    check_stats.py statistics.csv --nondecreasing entropy
+    check_stats.py runs/tracer-2d --conserved mass_q --rtol 1e-13
+    check_stats.py runs/tracer-2d/statistics.h5 --max error_q=0.08
+    check_stats.py runs/riemann-sod --nondecreasing entropy
 """
 import argparse
-import csv
 import math
 import sys
+from pathlib import Path
+
+# The reader of gemina_workflows, from this checkout (it need not be installed).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflows"))
+from gemina_workflows.statistics import statistics_path, statistics_rows  # noqa: E402
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("csv", help="statistics.csv written by gemina-run")
+    p.add_argument("run", help="output directory of a gemina-run run, or its statistics.h5")
     p.add_argument("--conserved", action="append", default=[], metavar="COLUMN",
                    help="column whose relative drift from the first row must stay below --rtol")
     p.add_argument("--rtol", type=float, default=1e-13, help="relative drift tolerance (default 1e-13)")
@@ -24,10 +30,12 @@ def main(argv=None):
                    help="column that must never decrease by more than --rtol times its size between rows")
     args = p.parse_args(argv)
 
-    with open(args.csv, newline="") as f:
-        rows = list(csv.DictReader(f))
+    if not statistics_path(args.run).is_file():
+        print(f"{statistics_path(args.run)}: no such file", file=sys.stderr)
+        return 1
+    rows = statistics_rows(args.run)
     if not rows:
-        print(f"{args.csv}: no rows", file=sys.stderr)
+        print(f"{statistics_path(args.run)}: no rows", file=sys.stderr)
         return 1
 
     ok = True

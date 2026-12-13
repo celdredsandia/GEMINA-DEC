@@ -9,10 +9,12 @@
 #include <vector>
 
 #include "gemina/core/config.hpp"
+#include "gemina/core/errors.hpp"
 #include "gemina/core/registry.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
@@ -58,9 +60,46 @@ public:
      */
     virtual void prepare(const State& x, const Gradient& frozen) const { (void)x, (void)frozen; }
 
-    /// @brief @p xdot += J(x) @p a, with the parts frozen by the last prepare().
-    virtual void apply(const State& x, const Gradient& a, State& xdot) const = 0;
+    /**
+     * @brief @p xdot += J(x) @p a, with the parts frozen by the last prepare(): the hand-written bracket,
+     *        for a bracket without an expression(). A bracket with one is only a graph, and the default
+     *        throws.
+     */
+    virtual void apply(const State& x, const Gradient& a, State& xdot) const
+    {
+        (void)x, (void)a, (void)xdot;
+        throw Error("Poisson bracket '" + name() + "' is an expression graph; it has no hand-written apply()");
+    }
 
+    /**
+     * @brief J(x; frozen) a as expressions, one per state variable (an empty
+     *        entry is zero), or an empty list when the bracket has no
+     *        expression graph.
+     *
+     * @p x, @p frozen and @p a hold one expression per variable (an empty
+     * entry is zero). The upwind sides and reconstruction weights come from
+     * @p x and @p frozen only, as for prepare(), so the bracket is skew in
+     * @p a for every @p x and @p frozen. Without an expression the system
+     * calls prepare() and apply() inside its graphs, as one hand-written
+     * node (hand_written_nodes()). Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
+                                                               const GradientExprs& a) const
+    {
+        (void)x, (void)frozen, (void)a;
+        return {};
+    }
+    /**
+     * @brief The boundary term of open_boundary() as expressions, for a
+     *        bracket with expression(): an empty list when it has none.
+     *        Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> boundary_expression(const StateExprs& x,
+                                                                        const GradientExprs& frozen) const
+    {
+        (void)x, (void)frozen;
+        return {};
+    }
     /// @brief True when J does not depend on the state.
     [[nodiscard]] virtual bool state_independent() const { return false; }
 
@@ -159,11 +198,64 @@ public:
         (void)sweep, (void)dt;
         return false;
     }
-    /// @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare().
-    virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const = 0;
+    /**
+     * @brief Inside a step announced with step_sweep(): true if @p x is in
+     *        the set the bracket's limiter keeps in this step, decided for
+     *        all ranks together. The outputs of the sweeps are; an iteration
+     *        that extrapolates from them asks before it uses such a state as
+     *        the input of a sweep. True by default and outside a step.
+     */
+    [[nodiscard]] virtual bool step_admissible(const State& x) const
+    {
+        (void)x;
+        return true;
+    }
+    /**
+     * @brief M(x; dH) dS as expressions, one per state variable (an empty
+     *        entry is zero), or an empty list when the bracket has no
+     *        expression graph (the system then calls prepare() and apply()
+     *        as one hand-written node). @p poisson is the Poisson part of the
+     *        tendency, as for prepare(). Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
+                                                               const GradientExprs& dS, const StateExprs& poisson) const
+    {
+        (void)x, (void)dH, (void)dS, (void)poisson;
+        return {};
+    }
+    /**
+     * @brief True when apply() is linear in dS and reads x, dH and the Poisson part only through
+     *        prepare(): the system then puts the bracket into its graphs as frozen linear nodes
+     *        (frozen_linear_metric()), with an approximate linearization. False by default.
+     */
+    [[nodiscard]] virtual bool frozen_linear() const { return false; }
+    /**
+     * @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare(): the
+     *        hand-written bracket, for a bracket without an expression() and for a frozen_linear() one
+     *        (its kernel). A bracket with an expression is only a graph, and the default throws.
+     */
+    virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const
+    {
+        (void)x, (void)dH, (void)dS, (void)xdot;
+        throw Error("metric bracket '" + name() + "' is an expression graph; it has no hand-written apply()");
+    }
     /// @brief Extra statistics.
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };
+
+/**
+ * @brief A metric bracket as frozen linear nodes (frozen_linear_nodes()): for a bracket whose apply() is
+ *        linear in dS and reads x, dH and the Poisson part only through prepare()
+ *        (MetricBracket::frozen_linear()). The nodes are exact in dS and hold the coefficients of
+ *        prepare() frozen, so the system has an approximate (Picard) linearization of the bracket.
+ *        prepare() and apply() also run again when @p epoch moves (the step hooks of the
+ *        energy-conserving method change them between evaluations). @p M and @p vars must outlive the
+ *        nodes.
+ */
+[[nodiscard]] std::vector<declib::Expr> frozen_linear_metric(const MetricBracket& M, const VariableSet& vars,
+                                                             const StateExprs& x, const GradientExprs& dH,
+                                                             const GradientExprs& dS, const StateExprs& poisson,
+                                                             std::shared_ptr<const GraphEpoch> epoch);
 
 /// @brief Poisson brackets by `model.poisson_brackets[i].type`.
 using PoissonBracketRegistry = Registry<PoissonBracket, std::shared_ptr<const DecContext>, const Config&>;
