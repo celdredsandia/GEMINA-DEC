@@ -83,3 +83,6 @@ docs/_build/
 # Generated API pages (Exhale, autosummary)
 docs/api/cpp/
 docs/api/generated/
+
+# Verification report runs (the default --work directory)
+docs/verification/verification-runs/

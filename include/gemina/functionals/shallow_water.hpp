@@ -48,17 +48,21 @@ class ThermalShallowWaterHamiltonian final : public Hamiltonian {
 public:
     /// @brief Build from the `hamiltonian` block. @throws ConfigError on a 3D mesh or bad keys.
     ThermalShallowWaterHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block, bool moist);
-    ~ThermalShallowWaterHamiltonian() override;
 
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"m", "h", "S"}; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
-    [[nodiscard]] Real value(const State& x) const override;
-    void gradient(const State& x, Gradient& g) const override;
     [[nodiscard]] int polynomial_degree() const override { return -1; }
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
+    /**
+     * @brief The energy as a scalar expression,
+     *        \f$\tfrac12 \sum_c |m_c|^2 / h_c + \sum_c S_c (\tfrac12 h_c / |c| + b_c)\f$:
+     *        value-wise products of the coefficients, with the fiber sum
+     *        and copy (declib::fiber_map) between m and h.
+     */
+    [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
     /// @brief The topography b at the cell centers (a straight 0-form, the dual of h).
     [[nodiscard]] const declib::Form& topography() const { return *b_; }
@@ -66,10 +70,9 @@ public:
     [[nodiscard]] const declib::Form& inverse_volumes() const { return *inv_vol_; }
 
 private:
-    struct Parts {
-        Real kinetic = 0, potential = 0, min_h = 0, max_h = 0, speed = 0;
-    };
-    [[nodiscard]] Parts parts(const State& x) const;
+    [[nodiscard]] declib::Expr kinetic_density(const StateExprs& x) const;   ///< |m_c|^2 / h_c per cell
+    [[nodiscard]] declib::Expr potential_density(const StateExprs& x) const; ///< S_c (h_c / (2|c|) + b_c)
+    [[nodiscard]] declib::Expr depth(const StateExprs& x) const;             ///< h_c / |c|
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -78,7 +81,9 @@ private:
     std::size_t im_ = 0, ih_ = 0, iS_ = 0;
     std::vector<std::string> names_; // variable names, for exact scalar fields
     std::unique_ptr<declib::Form> b_, inv_vol_;
-    Vec sign_m_ = nullptr, sign_h_ = nullptr; // pairing signs of m and of h (= S)
+    std::unique_ptr<declib::Form> inv_vol_h_, half_inv_vol_h_, b_h_; // 1/|c|, 1/(2|c|) and b in the layout of h
+    declib::OpPtr fiber_sum_, fiber_copy_;                // m -> h (sum of components) and h -> m (copy)
+    ScalarNodes stats_;                                   // statistics and the wave speed as scalar graphs
 };
 
 } // namespace gemina

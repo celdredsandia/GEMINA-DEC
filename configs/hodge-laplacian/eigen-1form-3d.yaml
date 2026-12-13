@@ -1,0 +1,21 @@
+# The lowest eigenvalues of the Hodge Laplacian on 1-forms in the unit cube: essential faces on x, a periodic y
+# axis and natural faces on z. The first Betti number of this box is 1 (dy is harmonic), so the spectrum starts
+# with one zero eigenvalue; the exact eigenvalues are sums of per-axis modes.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  periodic: [false, true, false]
+  grid_mapping: straight-on-primal
+  boundaries: {x-low: essential, x-high: essential, z-low: natural, z-high: natural}
+
+model:
+  type: hodge-laplacian
+  variables: {u: {degree: 1, orientation: straight}}
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig, boundary_data: homogeneous}
+
+eigen: {count: 8, target: -1}
+
+output: {directory: runs/eigen-1form-3d}

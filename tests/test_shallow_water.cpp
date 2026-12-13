@@ -6,6 +6,7 @@
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "bracket_graph.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/models/prescribed_advection.hpp"
@@ -244,7 +245,7 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
             w[vars.index("h")].fill(0);
             w[vars.index("S")].fill(0);
             State xdot = vars.make_state();
-            br.apply(x, w, xdot);
+            gemina::test::apply_poisson(br, vars, x, g, w, xdot);
             auto L = declib::LieDerivative::create(g[0], vars.space("m"), scheme,
                                                    declib::LieOptions{.fiber = declib::LieFiber::Adjoint});
             declib::Form ref = vars.space("m")->zeros();
@@ -494,6 +495,19 @@ TEST_F(ShallowWater, SplitConfigurationErrorsNameTheKey)
     fails("timestepping.split.scheme", "yoshida", "timestepping.split.scheme");
     fails("timestepping.method", "energy-conserving", "split");
     fails("model.forcings", "[{type: three-way-physics}]", "model.forcings[0].tau");
+}
+
+TEST_F(ShallowWater, SweepsSolverNeedsAHamiltonianWithALocalEnergyBalance)
+{
+    Config c = Config::load_string(kDoubleVortex);
+    c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, quadrature_points: 6}, "
+                          "dt: 1800.0, num_steps: 1}");
+    try {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        ADD_FAILURE() << "no error for solver: sweeps";
+    } catch (const ConfigError& e) {
+        EXPECT_NE(std::string(e.what()).find("energy-conserving.solver"), std::string::npos) << e.what();
+    }
 }
 
 TEST_F(ShallowWater, StrangSplittingIsSecondOrder)

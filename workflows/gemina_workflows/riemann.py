@@ -1,10 +1,13 @@
 """Exact solutions of 1D Riemann problems for the Euler equations, for comparison with runs.
 
-The reference data in ``data/riemann_1d/`` comes from the exact Riemann solver in
-``third_party/ExactRiemannProblemSolver`` (run by ``tools/riemann/generate_reference.jl``). Each file
-holds the problem, its star state and wave speeds, and the solution sampled at 1000 cell centres.
-:class:`RiemannSolution` evaluates the exact solution from the stored wave structure at any points or
-time, and averages it over arbitrary cells, so runs at any resolution can be compared::
+The ideal-gas reference data in ``data/riemann_1d/`` comes from the exact Riemann solver in
+``third_party/ExactRiemannProblemSolver`` (run by ``tools/riemann/generate_reference.jl`` on
+``tools/riemann/problems.toml``). Each file holds the problem, its star state and wave speeds, and the
+solution sampled at 1000 cell centres. :class:`RiemannSolution` evaluates the exact solution from the
+stored wave structure at any points or time, and averages it over arbitrary cells, so runs at any
+resolution can be compared. The problems of ``tools/riemann/problems-general.toml`` (general equations
+of state, vacuum, problems with numerical references) live in ``data/riemann_1d_general/`` and load as
+:class:`gemina_workflows.riemann_general.GeneralSolution`, with the same interface::
 
     from gemina_workflows import riemann
     sod = riemann.load("sod")
@@ -30,6 +33,7 @@ from pathlib import Path
 from typing import Sequence
 
 DATA_DIR = Path(__file__).resolve().parent / "data" / "riemann_1d"
+GENERAL_DIR = Path(__file__).resolve().parent / "data" / "riemann_1d_general"
 
 FIELDS = ("rho", "u", "p", "e")
 """Primitive fields of a profile (density, velocity, pressure, specific internal energy)."""
@@ -83,6 +87,24 @@ class RiemannSolution:
     head_speed_right: float
     profile: dict[str, list[float]] = field(default_factory=dict, repr=False)
     """The stored samples, ``x`` and :data:`FIELDS` at time ``t``."""
+
+    kind = "exact"
+    boundaries = ("transmissive", "transmissive")
+
+    @property
+    def eos_block(self) -> dict:
+        return {"type": "ideal-gas", "gamma": self.gamma}
+
+    @property
+    def eos(self):
+        from . import eos
+
+        return eos.create(self.eos_block)
+
+    @property
+    def ic(self) -> dict:
+        st = lambda s: {"rho": s.rho, "u": s.u, "p": s.p}  # noqa: E731
+        return {"name": "riemann", "params": {"x0": self.x0, "left": st(self.left), "right": st(self.right)}}
 
     # ------------------------------------------------------------------ pointwise solution
 
@@ -184,9 +206,16 @@ class RiemannSolution:
 # ---------------------------------------------------------------------- reading reference files
 
 
-def available() -> list[str]:
-    """Names of the problems in the reference data."""
-    return sorted(p.stem for p in DATA_DIR.glob("*.csv"))
+def available(kind: str | None = None) -> list[str]:
+    """Names of the problems in the reference data (both directories); ``kind`` ``ideal`` keeps the
+    problems of ``problems.toml``, ``general`` those of ``problems-general.toml``."""
+    ideal = [p.stem for p in DATA_DIR.glob("*.csv")]
+    general = [p.stem for p in GENERAL_DIR.glob("*.csv")]
+    if kind == "ideal":
+        return sorted(ideal)
+    if kind == "general":
+        return sorted(general)
+    return sorted(ideal + general)
 
 
 def _floats(text: str, n: int, key: str, path: Path) -> list[float]:
@@ -196,11 +225,22 @@ def _floats(text: str, n: int, key: str, path: Path) -> list[float]:
     return [float(v) for v in parts]
 
 
-def load(name_or_path: str | os.PathLike) -> RiemannSolution:
-    """Read a reference file by problem name (see :func:`available`) or path."""
+def load(name_or_path: str | os.PathLike):
+    """Read a reference file by problem name (see :func:`available`) or path: a :class:`RiemannSolution`
+    for the ideal-gas problems of ``problems.toml``, a :class:`~gemina_workflows.riemann_general.GeneralSolution`
+    for those of ``problems-general.toml``."""
     path = Path(name_or_path)
     if path.suffix != ".csv":
         path = DATA_DIR / f"{name_or_path}.csv"
+        if not path.is_file() and (GENERAL_DIR / f"{name_or_path}.csv").is_file():
+            path = GENERAL_DIR / f"{name_or_path}.csv"
+    if path.is_file() and path.read_text().find("generate_general.py") >= 0:
+        from . import riemann_general
+
+        try:
+            return riemann_general.load_file(path)
+        except (KeyError, IndexError, ValueError) as exc:
+            raise RiemannDataError(f"{path}: malformed reference file ({exc})") from None
     if not path.is_file():
         raise RiemannDataError(f"no reference data '{name_or_path}' (available: {', '.join(available())})")
     meta: dict[str, str] = {}
@@ -278,7 +318,7 @@ def main(argv=None) -> int:
         sol = load(args.name)
         if args.command == "show":
             for k, v in vars(sol).items():
-                if k != "profile":
+                if k not in ("profile", "_exact"):
                     print(f"{k:18s} {v}")
             return 0
         if args.cells < 1:

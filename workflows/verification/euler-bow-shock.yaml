@@ -1,0 +1,11 @@
+# Mach 3 flow past a cylinder of radius 0.5 on the half annulus 0.5 < r < 2 (40 x 80 cells), to t = 4.
+template: ../../configs/compressible-euler/cylinder-bow-shock.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  viscous-regularization: {}
+  entropy-dissipation:
+    model.poisson_brackets.0.face_means: reconstruction
+    model.metric_brackets: [{type: entropy-dissipation, reconstruction: jump, coefficient: 1.0, linearization: path}]
+tied_parameter_sets:
+  - {mesh.cells: [40, 80]}
+fixed: {output.stats_every: 100}

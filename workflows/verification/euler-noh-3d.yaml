@@ -1,0 +1,8 @@
+# Noh's spherical implosion in the octant (gamma 5/3, t = 0.6, p0 = 1e-2), moving exact inflow on the
+# three outer faces.
+template: ../../configs/compressible-euler/noh-3d.yaml
+run_name_template: "n{mesh.cells.0}"
+tied_parameter_sets:
+  - {mesh.cells: [16, 16, 16]}
+  - {mesh.cells: [32, 32, 32]}
+fixed: {initial-conditions.params.p0: 0.01, output.stats_every: 100}

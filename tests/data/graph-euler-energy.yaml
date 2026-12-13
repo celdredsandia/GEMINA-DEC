@@ -1,0 +1,1123 @@
+# Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+entropy-wave.yaml/energy:
+  - 2.9996783514745848
+entropy-wave.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 2.729101854389909
+entropy-wave.yaml/energy gradient/rho:
+  - 16.759015981891718
+  - 12.024128146671817
+entropy-wave.yaml/energy gradient/s:
+  - 5.8319096544537112
+  - 3.607525741345218
+entropy-wave.yaml/entropy:
+  - -0.035173772234369051
+entropy-wave.yaml/entropy gradient/m:
+  - 0
+  - 0
+entropy-wave.yaml/entropy gradient/rho:
+  - 0
+  - 0
+entropy-wave.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+eos-entropy-wave-jwl.yaml/energy:
+  - 1.4274711339688113
+eos-entropy-wave-jwl.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 2.729101854389909
+eos-entropy-wave-jwl.yaml/energy gradient/rho:
+  - 6.4964735128713338
+  - 5.1885472292925847
+eos-entropy-wave-jwl.yaml/energy gradient/s:
+  - 7.1423739130709532
+  - 4.547336502712219
+eos-entropy-wave-jwl.yaml/entropy:
+  - 0.1875735695567074
+eos-entropy-wave-jwl.yaml/entropy gradient/m:
+  - 0
+  - 0
+eos-entropy-wave-jwl.yaml/entropy gradient/rho:
+  - 0
+  - 0
+eos-entropy-wave-jwl.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+eos-entropy-wave-mie-gruneisen.yaml/energy:
+  - 221942991654.51691
+eos-entropy-wave-mie-gruneisen.yaml/energy gradient/m:
+  - 56577.444699572741
+  - 27291.018543899118
+eos-entropy-wave-mie-gruneisen.yaml/energy gradient/rho:
+  - 1252512472.2208126
+  - -419935466.78833282
+eos-entropy-wave-mie-gruneisen.yaml/energy gradient/s:
+  - 80597.226581635565
+  - 53911.505743629197
+eos-entropy-wave-mie-gruneisen.yaml/entropy:
+  - 52287668.232439473
+eos-entropy-wave-mie-gruneisen.yaml/entropy gradient/m:
+  - 0
+  - 0
+eos-entropy-wave-mie-gruneisen.yaml/entropy gradient/rho:
+  - 0
+  - 0
+eos-entropy-wave-mie-gruneisen.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+eos-entropy-wave-stiffened-gas.yaml/energy:
+  - 781004917.29519916
+eos-entropy-wave-stiffened-gas.yaml/energy gradient/m:
+  - 565.77444699572732
+  - 272.91018543899094
+eos-entropy-wave-stiffened-gas.yaml/energy gradient/rho:
+  - 14717438.829639593
+  - 6100324.7419624412
+eos-entropy-wave-stiffened-gas.yaml/energy gradient/s:
+  - 564.65148559302179
+  - 315.33683080387749
+eos-entropy-wave-stiffened-gas.yaml/entropy:
+  - -18572561.873183083
+eos-entropy-wave-stiffened-gas.yaml/entropy gradient/m:
+  - 0
+  - 0
+eos-entropy-wave-stiffened-gas.yaml/entropy gradient/rho:
+  - 0
+  - 0
+eos-entropy-wave-stiffened-gas.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+eos-entropy-wave-van-der-waals.yaml/energy:
+  - 13.397979432343782
+eos-entropy-wave-van-der-waals.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 2.729101854389909
+eos-entropy-wave-van-der-waals.yaml/energy gradient/rho:
+  - 39.93805489423044
+  - 11.08232568964886
+eos-entropy-wave-van-der-waals.yaml/energy gradient/s:
+  - 32.172367690457406
+  - 21.645411773715402
+eos-entropy-wave-van-der-waals.yaml/entropy:
+  - 4.1882112344469036
+eos-entropy-wave-van-der-waals.yaml/entropy gradient/m:
+  - 0
+  - 0
+eos-entropy-wave-van-der-waals.yaml/entropy gradient/rho:
+  - 0
+  - 0
+eos-entropy-wave-van-der-waals.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-contact-100.yaml/energy:
+  - 15.382856247486149
+riemann-contact-100.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 2.729101854389909
+riemann-contact-100.yaml/energy gradient/rho:
+  - 14.723919164863853
+  - -14.009772712620077
+riemann-contact-100.yaml/energy gradient/s:
+  - 4.89927147927287
+  - -4.1022933639478438
+riemann-contact-100.yaml/entropy:
+  - -403.38205592678355
+riemann-contact-100.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-contact-100.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-contact-100.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-contact-10000.yaml/energy:
+  - 1254.423195925832
+riemann-contact-10000.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 2.729101854389909
+riemann-contact-10000.yaml/energy gradient/rho:
+  - 14.765515193023923
+  - -15.494525275236221
+riemann-contact-10000.yaml/energy gradient/s:
+  - 4.8991917954180293
+  - -4.187879629143092
+riemann-contact-10000.yaml/entropy:
+  - -80676.41118535673
+riemann-contact-10000.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-contact-10000.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-contact-10000.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-jwl-blast.yaml/energy:
+  - 117.62030966028928
+riemann-jwl-blast.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-jwl-blast.yaml/energy gradient/rho:
+  - 9937.8753555922704
+  - -20359.488071530766
+riemann-jwl-blast.yaml/energy gradient/s:
+  - 1981.0353801566944
+  - 4939.9096573111674
+riemann-jwl-blast.yaml/entropy:
+  - 1.4362364571979453
+riemann-jwl-blast.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-jwl-blast.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-jwl-blast.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-jwl-shock-tube.yaml/energy:
+  - 2177.5147087743899
+riemann-jwl-shock-tube.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-jwl-shock-tube.yaml/energy gradient/rho:
+  - 40.236703881232181
+  - -3.1297108546313943
+riemann-jwl-shock-tube.yaml/energy gradient/s:
+  - 94.430132599517748
+  - 0.88079899869041123
+riemann-jwl-shock-tube.yaml/entropy:
+  - 137.47723723980795
+riemann-jwl-shock-tube.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-jwl-shock-tube.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-jwl-shock-tube.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - -0.17153996583443176
+riemann-lax.yaml/energy:
+  - 5.1781704022010295
+riemann-lax.yaml/energy gradient/m:
+  - 2.7903166981386507
+  - 5.9678083547972012
+riemann-lax.yaml/energy gradient/rho:
+  - 80.586781271811688
+  - -154.12352401510336
+riemann-lax.yaml/energy gradient/s:
+  - 32.038131066076311
+  - 38.569424053637086
+riemann-lax.yaml/entropy:
+  - 1.5882973497882689
+riemann-lax.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-lax.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-lax.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-leblanc.yaml/energy:
+  - 0.29749629808945482
+riemann-leblanc.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-leblanc.yaml/energy gradient/rho:
+  - 1.4271333246363902
+  - 0.47812552487975429
+riemann-leblanc.yaml/energy gradient/s:
+  - 0.21746440397987843
+  - 0.063463224639122698
+riemann-leblanc.yaml/entropy:
+  - -12.357249344841462
+riemann-leblanc.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-leblanc.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-leblanc.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 0.98050348067607251
+riemann-mie-gruneisen-shock-tube.yaml/energy:
+  - 8022019872.4647512
+riemann-mie-gruneisen-shock-tube.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-mie-gruneisen-shock-tube.yaml/energy gradient/rho:
+  - 218348484.0763922
+  - -403751141.78718311
+riemann-mie-gruneisen-shock-tube.yaml/energy gradient/s:
+  - 20284.260620064582
+  - 26567.962625419364
+riemann-mie-gruneisen-shock-tube.yaml/entropy:
+  - 38770710.662589066
+riemann-mie-gruneisen-shock-tube.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-mie-gruneisen-shock-tube.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-mie-gruneisen-shock-tube.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-modified-sod.yaml/energy:
+  - 1.0140528450494872
+riemann-modified-sod.yaml/energy gradient/m:
+  - 2.3623337812791432
+  - 4.9554611621787537
+riemann-modified-sod.yaml/energy gradient/rho:
+  - 12.51807754353057
+  - 19.461346236567106
+riemann-modified-sod.yaml/energy gradient/s:
+  - 4.8907530660221781
+  - 5.3913697644596317
+riemann-modified-sod.yaml/entropy:
+  - 0.13239228496906769
+riemann-modified-sod.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-modified-sod.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-modified-sod.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-nasg-water-shock-tube.yaml/energy:
+  - 856687595.2015065
+riemann-nasg-water-shock-tube.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-nasg-water-shock-tube.yaml/energy gradient/rho:
+  - 115022373.95238073
+  - -155965619.5914273
+riemann-nasg-water-shock-tube.yaml/energy gradient/s:
+  - 3020.3142922506286
+  - 3488.4140391026458
+riemann-nasg-water-shock-tube.yaml/entropy:
+  - 41224239.39191325
+riemann-nasg-water-shock-tube.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-nasg-water-shock-tube.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-nasg-water-shock-tube.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-noh-noble-abel.yaml/energy:
+  - 0.5001019856784138
+riemann-noh-noble-abel.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 14.370635551905799
+riemann-noh-noble-abel.yaml/energy gradient/rho:
+  - 2.8292285066349119
+  - -1.9655579853699936
+riemann-noh-noble-abel.yaml/energy gradient/s:
+  - 4.2290267237384477e-06
+  - 3.0643541502991455e-06
+riemann-noh-noble-abel.yaml/entropy:
+  - -21.445557139870409
+riemann-noh-noble-abel.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-noh-noble-abel.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-noh-noble-abel.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-noh-planar-gamma-7-5.yaml/energy:
+  - 0.50010335614228363
+riemann-noh-planar-gamma-7-5.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 14.370635551905799
+riemann-noh-planar-gamma-7-5.yaml/energy gradient/rho:
+  - 2.8291166614176388
+  - -1.9654855861265768
+riemann-noh-planar-gamma-7-5.yaml/energy gradient/s:
+  - 5.6394053401480411e-06
+  - 4.1085355695187665e-06
+riemann-noh-planar-gamma-7-5.yaml/entropy:
+  - -34.54374741110091
+riemann-noh-planar-gamma-7-5.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-noh-planar-gamma-7-5.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-noh-planar-gamma-7-5.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-noh-planar.yaml/energy:
+  - 0.50010235952658411
+riemann-noh-planar.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 14.370635551905799
+riemann-noh-planar.yaml/energy gradient/rho:
+  - 2.8292002071392837
+  - -1.965539525675192
+riemann-noh-planar.yaml/energy gradient/s:
+  - 5.6392918698590883e-06
+  - 4.104877924814098e-06
+riemann-noh-planar.yaml/entropy:
+  - -20.726248446660534
+riemann-noh-planar.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-noh-planar.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-noh-planar.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-noh-stiffened.yaml/energy:
+  - 1.7940772506180362
+riemann-noh-stiffened.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 14.370635551905799
+riemann-noh-stiffened.yaml/energy gradient/rho:
+  - 4.4886855245924124
+  - 3.0848925390403856
+riemann-noh-stiffened.yaml/energy gradient/s:
+  - 5.6547714220590155
+  - 4.5317587773010395
+riemann-noh-stiffened.yaml/entropy:
+  - 2.9415983103122042e-07
+riemann-noh-stiffened.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-noh-stiffened.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-noh-stiffened.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-peak.yaml/energy:
+  - 764.83151985037159
+riemann-peak.yaml/energy gradient/m:
+  - 44.892266847600595
+  - 102.19025332953547
+riemann-peak.yaml/energy gradient/rho:
+  - 629453.53815126559
+  - -952346.74731441319
+riemann-peak.yaml/energy gradient/s:
+  - 30860.486241421127
+  - 11342.078479242935
+riemann-peak.yaml/entropy:
+  - -1.1979346780107925
+riemann-peak.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-peak.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-peak.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - -2.0935402238853191
+riemann-shock-contact-shock.yaml/energy:
+  - 2.6400635771119707
+riemann-shock-contact-shock.yaml/energy gradient/m:
+  - 2.828872234978637
+  - 7.1853177759528997
+riemann-shock-contact-shock.yaml/energy gradient/rho:
+  - 18.878653101924399
+  - 13.481939126941022
+riemann-shock-contact-shock.yaml/energy gradient/s:
+  - 5.1220474526314508
+  - 4.6244148596057304
+riemann-shock-contact-shock.yaml/entropy:
+  - -0.48820901681302192
+riemann-shock-contact-shock.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-shock-contact-shock.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-shock-contact-shock.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-shu-osher.yaml/energy:
+  - 61.574719839261022
+riemann-shu-osher.yaml/energy gradient/m:
+  - 4.8342604417802377
+  - 1.7638479823540478
+riemann-shu-osher.yaml/energy gradient/rho:
+  - 19.329587575894791
+  - -0.70869141400527447
+riemann-shu-osher.yaml/energy gradient/s:
+  - 7.3298452179197442
+  - -0.57605998540281966
+riemann-shu-osher.yaml/entropy:
+  - 4.1517570705913913
+riemann-shu-osher.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-shu-osher.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-shu-osher.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - -0.53743374107633468
+riemann-slow-shock.yaml/energy:
+  - 17.764510727586437
+riemann-slow-shock.yaml/energy gradient/m:
+  - 14.148721386299727
+  - 13.092649343025883
+riemann-slow-shock.yaml/energy gradient/rho:
+  - 26.133063552100424
+  - 51.495141075634869
+riemann-slow-shock.yaml/energy gradient/s:
+  - 11.438487195428808
+  - 12.727700087488714
+riemann-slow-shock.yaml/entropy:
+  - 2.1480915304391734
+riemann-slow-shock.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-slow-shock.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-slow-shock.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod-convex-limiter.yaml/energy:
+  - 1.3752890663805173
+riemann-sod-convex-limiter.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-sod-convex-limiter.yaml/energy gradient/rho:
+  - 15.365180395084913
+  - 19.971928968101093
+riemann-sod-convex-limiter.yaml/energy gradient/s:
+  - 5.1230983205062621
+  - 4.629309402408845
+riemann-sod-convex-limiter.yaml/entropy:
+  - 0.095114989139814685
+riemann-sod-convex-limiter.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod-convex-limiter.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod-convex-limiter.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod-entropy-dissipation.yaml/energy:
+  - 1.3752890663805173
+riemann-sod-entropy-dissipation.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-sod-entropy-dissipation.yaml/energy gradient/rho:
+  - 15.365180395084913
+  - 19.971928968101093
+riemann-sod-entropy-dissipation.yaml/energy gradient/s:
+  - 5.1230983205062621
+  - 4.629309402408845
+riemann-sod-entropy-dissipation.yaml/entropy:
+  - 0.095114989139814685
+riemann-sod-entropy-dissipation.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod-entropy-dissipation.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod-entropy-dissipation.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod-galilean.yaml/energy:
+  - 1.6563266110909383
+riemann-sod-galilean.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - -2.729101854389909
+riemann-sod-galilean.yaml/energy gradient/rho:
+  - 12.759061145895883
+  - 18.006305017719292
+riemann-sod-galilean.yaml/energy gradient/s:
+  - 5.1230983205062621
+  - 4.629309402408845
+riemann-sod-galilean.yaml/entropy:
+  - 0.095114989139814685
+riemann-sod-galilean.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod-galilean.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod-galilean.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod-gamma-3.yaml/energy:
+  - 0.27516215459068294
+riemann-sod-gamma-3.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-sod-gamma-3.yaml/energy gradient/rho:
+  - 6.1875011931702266
+  - 11.95386102125846
+riemann-sod-gamma-3.yaml/energy gradient/s:
+  - 5.126537364643255
+  - 4.6252076452922992
+riemann-sod-gamma-3.yaml/entropy:
+  - 0.12301264724341593
+riemann-sod-gamma-3.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod-gamma-3.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod-gamma-3.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod-gamma-5-3.yaml/energy:
+  - 0.82522543580915053
+riemann-sod-gamma-5-3.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-sod-gamma-5-3.yaml/energy gradient/rho:
+  - 10.288565122145762
+  - 15.971916138340202
+riemann-sod-gamma-5-3.yaml/energy gradient/s:
+  - 5.1236687047784759
+  - 4.6286213506538898
+riemann-sod-gamma-5-3.yaml/entropy:
+  - 0.1090638181916153
+riemann-sod-gamma-5-3.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod-gamma-5-3.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod-gamma-5-3.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod-gamma-6-5.yaml/energy:
+  - 2.7504482955849934
+riemann-sod-gamma-6-5.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-sod-gamma-6-5.yaml/energy gradient/rho:
+  - 28.908966096532179
+  - 29.964075653581247
+riemann-sod-gamma-6-5.yaml/energy gradient/s:
+  - 5.1226712639917666
+  - 4.6298266012031215
+riemann-sod-gamma-6-5.yaml/entropy:
+  - 0.060242916510313133
+riemann-sod-gamma-6-5.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod-gamma-6-5.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod-gamma-6-5.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod-minbee.yaml/energy:
+  - 1.3752890663805173
+riemann-sod-minbee.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-sod-minbee.yaml/energy gradient/rho:
+  - 15.365180395084913
+  - 19.971928968101093
+riemann-sod-minbee.yaml/energy gradient/s:
+  - 5.1230983205062621
+  - 4.629309402408845
+riemann-sod-minbee.yaml/entropy:
+  - 0.095114989139814685
+riemann-sod-minbee.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod-minbee.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod-minbee.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-sod.yaml/energy:
+  - 1.3752890663805173
+riemann-sod.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-sod.yaml/energy gradient/rho:
+  - 15.365180395084913
+  - 19.971928968101093
+riemann-sod.yaml/energy gradient/s:
+  - 5.1230983205062621
+  - 4.629309402408845
+riemann-sod.yaml/entropy:
+  - 0.095114989139814685
+riemann-sod.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-sod.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-sod.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-stationary-contact.yaml/energy:
+  - 2148.3588283073591
+riemann-stationary-contact.yaml/energy gradient/m:
+  - 110.87736436276418
+  - -53.483437136313484
+riemann-stationary-contact.yaml/energy gradient/rho:
+  - 69815.30667847018
+  - -3845.6934110865495
+riemann-stationary-contact.yaml/energy gradient/s:
+  - 5000.3900314750099
+  - 173.79316043379336
+riemann-stationary-contact.yaml/entropy:
+  - 11.621180404168062
+riemann-stationary-contact.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-stationary-contact.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-stationary-contact.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-stationary-shock-m2.yaml/energy:
+  - 8.796887011584138
+riemann-stationary-shock-m2.yaml/energy gradient/m:
+  - 10.105202283644703
+  - 15.067263991728662
+riemann-stationary-shock-m2.yaml/energy gradient/rho:
+  - 20.033535638333802
+  - -11.188324495867793
+riemann-stationary-shock-m2.yaml/energy gradient/s:
+  - 7.8458257914054546
+  - 4.393154932205956
+riemann-stationary-shock-m2.yaml/entropy:
+  - 0.43646189587101331
+riemann-stationary-shock-m2.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-stationary-shock-m2.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-stationary-shock-m2.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-stationary-shock-m20.yaml/energy:
+  - 748.78124287854632
+riemann-stationary-shock-m20.yaml/energy gradient/m:
+  - 95.941739869241289
+  - 179.08243980504719
+riemann-stationary-shock-m20.yaml/energy gradient/rho:
+  - 2121.8148923283898
+  - -532.25503520356904
+riemann-stationary-shock-m20.yaml/energy gradient/s:
+  - 315.52219581515004
+  - -14.037698292320698
+riemann-stationary-shock-m20.yaml/entropy:
+  - 27.072621376057278
+riemann-stationary-shock-m20.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-stationary-shock-m20.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-stationary-shock-m20.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-stationary-shock-m5.yaml/energy:
+  - 47.996502396139775
+riemann-stationary-shock-m5.yaml/energy gradient/m:
+  - 24.119827048834374
+  - 43.694481167634478
+riemann-stationary-shock-m5.yaml/energy gradient/rho:
+  - 57.580743088870484
+  - -112.20830909744151
+riemann-stationary-shock-m5.yaml/energy gradient/s:
+  - 23.553235947798939
+  - 3.3485324532831475
+riemann-stationary-shock-m5.yaml/entropy:
+  - 6.9641940238721354
+riemann-stationary-shock-m5.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-stationary-shock-m5.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-stationary-shock-m5.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-titarev-toro.yaml/energy:
+  - 26.12229841874322
+riemann-titarev-toro.yaml/energy gradient/m:
+  - 0.67204382565851528
+  - -0.073016965130489941
+riemann-titarev-toro.yaml/energy gradient/rho:
+  - 19.939658954677089
+  - -0.80342468660039335
+riemann-titarev-toro.yaml/energy gradient/s:
+  - 5.711136068058055
+  - -0.6602584214470727
+riemann-titarev-toro.yaml/entropy:
+  - -0.13048360020594721
+riemann-titarev-toro.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-titarev-toro.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-titarev-toro.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - -0.53743374107633468
+riemann-toro-1.yaml/energy:
+  - 1.3752890663805173
+riemann-toro-1.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-toro-1.yaml/energy gradient/rho:
+  - 15.365180395084913
+  - 19.971928968101093
+riemann-toro-1.yaml/energy gradient/s:
+  - 5.1230983205062621
+  - 4.629309402408845
+riemann-toro-1.yaml/entropy:
+  - 0.095114989139814685
+riemann-toro-1.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-1.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-1.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-toro-2-expanding-faces.yaml/energy:
+  - 3.000017258885582
+riemann-toro-2-expanding-faces.yaml/energy gradient/m:
+  - 11.315488939914548
+  - -28.741271103811599
+riemann-toro-2-expanding-faces.yaml/energy gradient/rho:
+  - 1.7840062501649336
+  - 1.1973550677761771
+riemann-toro-2-expanding-faces.yaml/energy gradient/s:
+  - 2.2621182035277845
+  - 1.8169013011473831
+riemann-toro-2-expanding-faces.yaml/entropy:
+  - -2.2910565240563616
+riemann-toro-2-expanding-faces.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-2-expanding-faces.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-2-expanding-faces.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-toro-2.yaml/energy:
+  - 3.000017258885582
+riemann-toro-2.yaml/energy gradient/m:
+  - 11.315488939914548
+  - -28.741271103811599
+riemann-toro-2.yaml/energy gradient/rho:
+  - 1.7840062501649336
+  - 1.1973550677761771
+riemann-toro-2.yaml/energy gradient/s:
+  - 2.2621182035277845
+  - 1.8169013011473831
+riemann-toro-2.yaml/entropy:
+  - -2.2910565240563616
+riemann-toro-2.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-2.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-2.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-toro-3-energy-conserving-large-step.yaml/energy:
+  - 1249.913177225689
+riemann-toro-3-energy-conserving-large-step.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-toro-3-energy-conserving-large-step.yaml/energy gradient/rho:
+  - 55068.987970441667
+  - -100865.81980647203
+riemann-toro-3-energy-conserving-large-step.yaml/energy gradient/s:
+  - 3999.3863020098843
+  - 5025.825279636897
+riemann-toro-3-energy-conserving-large-step.yaml/entropy:
+  - 2.8782846234387676
+riemann-toro-3-energy-conserving-large-step.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-3-energy-conserving-large-step.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-3-energy-conserving-large-step.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-toro-3-energy-conserving.yaml/energy:
+  - 1249.913177225689
+riemann-toro-3-energy-conserving.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-toro-3-energy-conserving.yaml/energy gradient/rho:
+  - 55068.987970441667
+  - -100865.81980647203
+riemann-toro-3-energy-conserving.yaml/energy gradient/s:
+  - 3999.3863020098843
+  - 5025.825279636897
+riemann-toro-3-energy-conserving.yaml/entropy:
+  - 2.8782846234387676
+riemann-toro-3-energy-conserving.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-3-energy-conserving.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-3-energy-conserving.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-toro-3.yaml/energy:
+  - 1249.913177225689
+riemann-toro-3.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-toro-3.yaml/energy gradient/rho:
+  - 55068.987970441667
+  - -100865.81980647203
+riemann-toro-3.yaml/energy gradient/s:
+  - 3999.3863020098843
+  - 5025.825279636897
+riemann-toro-3.yaml/entropy:
+  - 2.8782846234387676
+riemann-toro-3.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-3.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-3.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-toro-4.yaml/energy:
+  - 125.27178600636036
+riemann-toro-4.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-toro-4.yaml/energy gradient/rho:
+  - 3215.795474360682
+  - 2587.7974268008829
+riemann-toro-4.yaml/energy gradient/s:
+  - 400.99359599358218
+  - -23.294635011069715
+riemann-toro-4.yaml/entropy:
+  - 0.00028879532238307304
+riemann-toro-4.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-4.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-4.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-toro-5.yaml/energy:
+  - 1266.8072897148184
+riemann-toro-5.yaml/energy gradient/m:
+  - 82.176785116061737
+  - 203.62344415790437
+riemann-toro-5.yaml/energy gradient/rho:
+  - 2477.2463404404311
+  - -4433.3259839774291
+riemann-toro-5.yaml/energy gradient/s:
+  - 308.81085542629836
+  - 377.25563913240126
+riemann-toro-5.yaml/entropy:
+  - 37.105616863671685
+riemann-toro-5.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-toro-5.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-toro-5.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-vacuum-generation.yaml/energy:
+  - 9.0012276352292844
+riemann-vacuum-generation.yaml/energy gradient/m:
+  - 22.630977879829096
+  - -57.482542207623197
+riemann-vacuum-generation.yaml/energy gradient/rho:
+  - 32.168851204257884
+  - -22.390132336805479
+riemann-vacuum-generation.yaml/energy gradient/s:
+  - 2.2621182035277845
+  - 1.8169013011473831
+riemann-vacuum-generation.yaml/entropy:
+  - -2.2910565240563616
+riemann-vacuum-generation.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-vacuum-generation.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-vacuum-generation.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-vdw-bzt.yaml/energy:
+  - 129.61814026290691
+riemann-vdw-bzt.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-vdw-bzt.yaml/energy gradient/rho:
+  - 10.945759041838439
+  - -5.8568546869564422
+riemann-vdw-bzt.yaml/energy gradient/s:
+  - 5.7847684438885194
+  - 4.7083805072124694
+riemann-vdw-bzt.yaml/entropy:
+  - 128.65286455765715
+riemann-vdw-bzt.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-vdw-bzt.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-vdw-bzt.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-vdw-shock-tube.yaml/energy:
+  - 4.881739722543152
+riemann-vdw-shock-tube.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-vdw-shock-tube.yaml/energy gradient/rho:
+  - 8.9438760584404768
+  - 5.5151989790676001
+riemann-vdw-shock-tube.yaml/energy gradient/s:
+  - 12.925703395846856
+  - 14.131135960508956
+riemann-vdw-shock-tube.yaml/entropy:
+  - 1.8814477402006529
+riemann-vdw-shock-tube.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-vdw-shock-tube.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-vdw-shock-tube.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-water-expansion.yaml/energy:
+  - 780989737.03598917
+riemann-water-expansion.yaml/energy gradient/m:
+  - 565.77444699572732
+  - -1437.0635551905798
+riemann-water-expansion.yaml/energy gradient/rho:
+  - 14494181.989185473
+  - 9483856.016412789
+riemann-water-expansion.yaml/energy gradient/s:
+  - 548.3553423667621
+  - 407.13436600980947
+riemann-water-expansion.yaml/entropy:
+  - -18492294.845332287
+riemann-water-expansion.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-water-expansion.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-water-expansion.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-water-shock-tube.yaml/energy:
+  - 923259549.47492468
+riemann-water-shock-tube.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-water-shock-tube.yaml/energy gradient/rho:
+  - 27605027.432405133
+  - 36354394.610995434
+riemann-water-shock-tube.yaml/energy gradient/s:
+  - 1107.6833416590066
+  - 1146.4755127975343
+riemann-water-shock-tube.yaml/entropy:
+  - -17601747.383152913
+riemann-water-shock-tube.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-water-shock-tube.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-water-shock-tube.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+riemann-woodward-colella.yaml/energy:
+  - 261.58357912251432
+riemann-woodward-colella.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-woodward-colella.yaml/energy gradient/rho:
+  - 24351.147639818391
+  - -50004.71573787606
+riemann-woodward-colella.yaml/energy gradient/s:
+  - 1768.8924994972929
+  - 4398.9147039593381
+riemann-woodward-colella.yaml/entropy:
+  - -6.2014408213607055
+riemann-woodward-colella.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-woodward-colella.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-woodward-colella.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+simple-wave.yaml/energy:
+  - 2.509702458396732
+simple-wave.yaml/energy gradient/m:
+  - 0.3995043076963164
+  - 1.2304151517378514
+simple-wave.yaml/energy gradient/rho:
+  - 19.792631506938715
+  - 14.81110699355963
+simple-wave.yaml/energy gradient/s:
+  - 5.6590662525445898
+  - 4.7311464818995965
+simple-wave.yaml/entropy:
+  - 0
+simple-wave.yaml/entropy gradient/m:
+  - 0
+  - 0
+simple-wave.yaml/entropy gradient/rho:
+  - 0
+  - 0
+simple-wave.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
+wall-reflection.yaml/energy:
+  - 2.2853868079785373
+wall-reflection.yaml/energy gradient/m:
+  - 5.6577444699572741
+  - 2.729101854389909
+wall-reflection.yaml/energy gradient/rho:
+  - 14.710295912967677
+  - 10.189115554111915
+wall-reflection.yaml/energy gradient/s:
+  - 4.0400862299678808
+  - 3.2584768808233768
+wall-reflection.yaml/entropy:
+  - -0.84130165902489906
+wall-reflection.yaml/entropy gradient/m:
+  - 0
+  - 0
+wall-reflection.yaml/entropy gradient/rho:
+  - 0
+  - 0
+wall-reflection.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744

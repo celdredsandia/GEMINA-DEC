@@ -1,0 +1,124 @@
+#include "gemina/ic/hodge_manufactured.hpp"
+
+#include <cmath>
+#include <numbers>
+
+#include "gemina/ic/scalar_field.hpp"
+
+namespace gemina {
+
+struct HodgeManufactured::Field final : ScalarField {
+    const ManufacturedForm* form = nullptr;
+    Real operator()(std::span<const Real> x) const override
+    {
+        Scalar v;
+        form->evaluate(x.data(), &v);
+        return v;
+    }
+};
+
+HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, const Config& params)
+    : ctx_(std::move(ctx)), path_(params.path())
+{
+    params.expect_keys({"family", "modes", "phases", "amplitude", "boundary_data"});
+    if (ctx_->mapped()) throw ConfigError(params.path(), "hodge-manufactured needs a rectilinear mesh (no mesh.geometry map)");
+    const int n = ctx_->dim();
+    const auto family = params.get<std::string>("family", "product");
+    if (family != "product" && family != "trig") throw ConfigError(params.child("family").path(), "must be product or trig");
+    product_ = family == "product";
+    for (const char* key : {"modes", "phases", "amplitude"})
+        if (!product_ && params.has(key))
+            throw ConfigError(params.child(key).path(), "belongs to family: product");
+    if (product_ && params.has("boundary_data"))
+        throw ConfigError(params.child("boundary_data").path(), "belongs to family: trig");
+
+    if (product_) {
+        auto per_axis = [&](const char* key, Real fallback) {
+            std::vector<Real> v(static_cast<std::size_t>(n), fallback);
+            if (!params.has(key)) return v;
+            const Config c = params.child(key);
+            if (!c.is_sequence() || static_cast<int>(c.size()) != n)
+                throw ConfigError(c.path(), "expected " + std::to_string(n) + " numbers, one per axis");
+            for (int a = 0; a < n; ++a) v[static_cast<std::size_t>(a)] = c.at(static_cast<std::size_t>(a)).as<Real>();
+            return v;
+        };
+        std::vector<Real> modes = per_axis("modes", 1);
+        if (!params.has("modes"))
+            for (int a = 0; a < n; ++a)
+                if (ctx_->periodic()[static_cast<std::size_t>(a)]) modes[static_cast<std::size_t>(a)] = 2;
+        const std::vector<Real> phase = per_axis("phases", 0);
+        TrigTerm t;
+        t.amplitude = params.get<Real>("amplitude", 1.0);
+        for (int a = 0; a < n; ++a) {
+            const auto i = static_cast<std::size_t>(a);
+            const Real m = modes[i];
+            if (ctx_->periodic()[i] && (m != std::round(m) || std::lround(m) % 2 != 0))
+                throw ConfigError(params.path() + ".modes",
+                                  "axis " + std::to_string(a) + " is periodic: its mode must be an even integer");
+            t.omega[i] = std::numbers::pi * m / ctx_->lengths()[i];
+            t.phase[i] = phase[i] + std::numbers::pi / 2; // cos(z) = sin(z + pi/2)
+        }
+        u0_ = ManufacturedForm(n, 0, ctx_->origin());
+        u0_.add(0, t);
+    } else {
+        const auto data = params.get<std::string>("boundary_data", "inhomogeneous");
+        if (data != "inhomogeneous" && data != "homogeneous")
+            throw ConfigError(params.child("boundary_data").path(), "must be inhomogeneous or homogeneous");
+        inhomogeneous_ = data == "inhomogeneous";
+        for (int a = 0; a < n; ++a)
+            for (int side = 0; side < 2; ++side) {
+                const BoundaryType b = ctx_->boundary(a, side);
+                if (b != BoundaryType::Periodic && b != BoundaryType::Essential && b != BoundaryType::Natural)
+                    throw ConfigError(params.path(), "family: trig needs essential or natural faces (" +
+                                                         DecContext::face_name(a, side) + " is " + to_string(b) + ")");
+            }
+        u0_ = ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), 0, inhomogeneous_);
+    }
+    f0_ = u0_.laplacian();
+    du0_ = u0_.d();
+    u_ = std::make_unique<Field>();
+    u_->form = &u0_;
+    f_ = std::make_unique<Field>();
+    f_->form = &f0_;
+}
+
+HodgeManufactured::~HodgeManufactured() = default;
+
+std::optional<ManufacturedForm> HodgeManufactured::manufactured_form(int degree) const
+{
+    if (degree == 0) return u0_;
+    if (product_)
+        throw ConfigError(path_ + ".family", "family: product gives 0-forms; use family: trig for a " +
+                                                 std::to_string(degree) + "-form");
+    return ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), degree, inhomogeneous_);
+}
+
+Real HodgeManufactured::value(std::span<const Real> x) const { return (*u_)(x); }
+
+void HodgeManufactured::gradient(std::span<const Real> x, std::span<Scalar> g) const { du0_.evaluate(x.data(), g.data()); }
+
+const ScalarField* HodgeManufactured::scalar(const std::string& name) const
+{
+    if (name == "u") return u_.get();
+    if (name == "source") return f_.get();
+    return nullptr;
+}
+
+bool HodgeManufactured::scalar_at(const std::string& name, Real t, ScalarFunction& f) const
+{
+    (void)t;
+    const ScalarField* s = scalar(name);
+    if (!s) return false;
+    f = [s](std::span<const Real> x) { return (*s)(x); };
+    return true;
+}
+
+bool HodgeManufactured::vector_field(const std::string& name, Real t, VectorFunction& f) const
+{
+    (void)t;
+    if (name != "grad_u") return false;
+    f = [this](std::span<const Real> x, std::span<Scalar> g) { gradient(x, g); };
+    return true;
+}
+
+} // namespace gemina

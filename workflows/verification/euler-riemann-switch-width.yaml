@@ -128,3 +128,5 @@ tied_parameter_sets:
 - mesh.cells: [400]
 fixed:
   output.stats_every: 1000
+  # The template's gibbs-duhem face means need centered transport; WENO5 uses the reconstructed face values.
+  model.poisson_brackets.0.face_means: reconstruction

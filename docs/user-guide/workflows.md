@@ -1,14 +1,15 @@
 # Parameter sweeps and batch runs
 
-The `gemina_workflows` package (in `workflows/`, needs PyYAML) writes YAML
-and launches `gemina-run`; it never imports PETSc.
+The `gemina_workflows` package (in `workflows/`, needs PyYAML, numpy and
+h5py) writes YAML, launches `gemina-run` and reads its output; it never
+imports PETSc.
 
 ```bash
 cd workflows
 python -m gemina_workflows.generate_cfgs examples/tracer-weno-refinement.yaml
 python -m gemina_workflows.run_batch ../runs/tracer-weno-refinement/manifest.yaml \
     --backend local-parallel --jobs 4 --ranks 1
-python -m gemina_workflows.collect ../runs/tracer-weno-refinement/manifest.yaml -o results.csv
+python -m gemina_workflows.collect ../runs/tracer-weno-refinement/manifest.yaml --csv results.csv
 ```
 
 ## Sweep specs
@@ -44,8 +45,20 @@ refinement scaling. Every generated config is checked with
 and the batch writes `batch-<time>.yaml` with every command, exit code and
 wall time.
 
-`collect` writes one CSV row per run: name, variant, status, the run's
-overrides, wall time, ranks, and the last row of its `statistics.csv`.
+`collect` writes `summary.h5` beside the manifest (`-o` for another path),
+with one entry per run in each dataset: `name`, `variant`, `status` and
+`output_dir` (strings), `wall_seconds` (NaN where unknown), `mpi_ranks` (-1
+where unknown), `params/<dotted key>` (the run's overrides: numbers where
+every run's value is a number, otherwise their text) and `final/<column>`
+(the last row of the run's `statistics.h5`, NaN where a run lacks the
+column). `--csv FILE` also writes the table as CSV (`-` for standard
+output), one row per run. `gemina_workflows.collect.read_summary` reads the
+file back.
+
+To read one run, `gemina_workflows.statistics` has `read_statistics(run)`
+(every column as an array, in the order gemina-run wrote them),
+`statistics_rows(run)` and `final_statistics(run)`, for a run directory or
+its `statistics.h5`.
 
 ## Verification report
 

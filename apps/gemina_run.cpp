@@ -16,7 +16,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/core/version.hpp"
 #include "gemina/system/components.hpp"
-#include "gemina/system/simulation.hpp"
+#include "gemina/system/run.hpp"
 
 namespace {
 
@@ -80,9 +80,12 @@ int main(int argc, char** argv)
                     cfg.set(s.substr(0, eq), s.substr(eq + 1));
                 }
                 if (!output_dir.empty()) cfg.set("output.directory", output_dir);
-                gemina::Simulation sim(comm, cfg, config_path);
+                const auto run = gemina::make_run(comm, cfg, config_path);
                 if (validate) PetscPrintf(comm, "%s: valid\n", config_path.c_str());
-                else sim.run();
+                else {
+                    run->set_abort_on_local_error(true);
+                    run->run();
+                }
             }
         } catch (const gemina::ConfigError& e) {
             PetscPrintf(comm, "configuration error: %s\n", e.what());

@@ -11,6 +11,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include "gemina/core/config.hpp"
+#include "gemina/io/statistics.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
@@ -450,6 +451,14 @@ timestepping: {method: stormer-verlet, dt: 0.01, num_steps: 1}
         c.set("timestepping.method", m);
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << m;
     }
+    {
+        // adaptive: the staggered integrators need steps of equal length.
+        Config c = Config::load_string(kPlaneWave);
+        c.set("timestepping", "{method: yee, cfl: 0.3, final_time: 0.1}");
+        EXPECT_NO_THROW(Simulation(PETSC_COMM_WORLD, c));
+        c.set("timestepping.adaptive", "true");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    }
     for (const auto& [method, blk] : std::vector<std::pair<std::string, std::string>>{
              {"composition", "{table: nope}"},
              {"composition", "{table: blanes-moan-prk4, base: energy-conserving}"},
@@ -480,7 +489,17 @@ TEST_F(Maxwell, WritesTheExactSolutionAndTheDefaultsItUsed)
     Simulation sim(PETSC_COMM_WORLD, c);
     sim.run();
     if (rank == 0) {
-        EXPECT_EQ(std::filesystem::exists(dir / "exact.h5"), declib::CheckpointFile::available());
+        EXPECT_TRUE(std::filesystem::exists(dir / "exact.h5"));
+        // statistics.h5 holds every row the run recorded, column by column.
+        const auto table = gemina::read_statistics((dir / "statistics.h5").string());
+        const auto& history = sim.history();
+        ASSERT_EQ(table.size(), history.front().entries().size());
+        for (std::size_t c = 0; c < table.size(); ++c) {
+            EXPECT_EQ(table[c].first, history.front().entries()[c].first);
+            ASSERT_EQ(table[c].second.size(), history.size());
+            for (std::size_t r = 0; r < history.size(); ++r)
+                EXPECT_EQ(table[c].second[r], history[r].entries()[c].second) << table[c].first << " row " << r;
+        }
         const YAML::Node meta = YAML::LoadFile((dir / "run-metadata.yaml").string());
         EXPECT_EQ(meta["defaults"]["mesh.origin"].size(), 3u);
         EXPECT_DOUBLE_EQ(meta["defaults"]["initial-conditions.params.amplitude"].as<double>(), 1.0);

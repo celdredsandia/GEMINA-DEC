@@ -85,6 +85,11 @@ public:
     void initialized(const State& x) override;
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void apply(Real t, const State& x, State& xdot) const override;
+    /// @brief D_t = -g J, Q_J_t = g J, W_J_t = g sigma J E as a graph: g J and g sigma J are parameters, E the
+    ///        energy gradient in D read in the layout of D.
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH) const override;
+    /// @brief Refill g J and g sigma J for time @p t.
+    void set_time(Real t) const override;
     [[nodiscard]] bool staggered() const override { return true; }
     void substep(const std::vector<std::size_t>& group, Real t, Real h, const State& before, State& x) const override;
     void derivative(Real t, int k, State& out) const override;
@@ -107,6 +112,8 @@ private:
     std::size_t iD_ = 0, iQ_ = 0, iW_ = 0;
     std::unique_ptr<declib::Form> pattern_;  // J at g = 1, zero on wall edges
     std::unique_ptr<declib::Form> spattern_; // sigma J at g = 1 (the work density per unit E)
+    std::unique_ptr<declib::Form> gJ_, gsJ_;  // g(t) J and g(t) sigma J, parameters of expression()
+    declib::OpPtr E_as_D_;                   // the energy gradient in D read in the layout of D
     std::unique_ptr<declib::Form> charge0_;  // d D at the start
     std::unique_ptr<declib::Form> interior_; // 1 on dual cells away from walls (null if periodic)
     declib::OpPtr div_;

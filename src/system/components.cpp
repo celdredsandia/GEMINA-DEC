@@ -4,6 +4,7 @@
 
 #include "gemina/brackets/born_infeld.hpp"
 #include "gemina/brackets/dissipative_em.hpp"
+#include "gemina/brackets/entropy_dissipation.hpp"
 #include "gemina/forcings/current.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
@@ -12,14 +13,18 @@
 #include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/ic/euler_fields.hpp"
+#include "gemina/ic/form_fields.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/ic/maxwell_fields.hpp"
 #include "gemina/ic/shallow_water_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
+#include "gemina/models/velocity_fields.hpp"
 #include "gemina/system/forcing.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/system.hpp"
 #include "gemina/time/integrator.hpp"
+#include "gemina/models/hodge_laplacian.hpp"
+#include "gemina/ic/hodge_manufactured.hpp"
 
 namespace gemina {
 
@@ -29,11 +34,23 @@ void register_builtin_components()
     if (done) return;
     done = true;
     SystemRegistry::instance().add(
+        "hodge-laplacian",
+        [](std::shared_ptr<const DecContext> ctx, const Config& model) {
+            return std::make_unique<HodgeLaplacian>(std::move(ctx), model);
+        },
+        "the heat flow u_t = -(L u - f) of a 0-form, with steady (Poisson) and eigen runs; essential and natural faces");
+    InitialConditionRegistry::instance().add(
+        "hodge-manufactured",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<HodgeManufactured>(std::move(ctx), params);
+        },
+        "a product of cosines u with the source -Laplacian(u) and grad_u; params modes, phases, amplitude");
+    SystemRegistry::instance().add(
         "prescribed-advection",
         [](std::shared_ptr<const DecContext> ctx, const Config& model) {
             return std::make_unique<PrescribedAdvection>(std::move(ctx), model);
         },
-        "tracers advected by a prescribed velocity");
+        "forms of any degree and bundle advected by a prescribed velocity (L_X as a DecLib++ expression)");
     SystemRegistry::instance().add(
         "metriplectic",
         [](std::shared_ptr<const DecContext> ctx, const Config& model) {
@@ -64,6 +81,12 @@ void register_builtin_components()
             return std::make_unique<TracerFields>(std::move(ctx), params);
         },
         "one scalar profile per field; params maps field names (or 'default') to profiles");
+    InitialConditionRegistry::instance().add(
+        "form-fields",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<FormFields>(std::move(ctx), params);
+        },
+        "k-forms of any degree and bundle: a profile times coefficients on the basis k-forms, per fiber component");
     InitialConditionRegistry::instance().add(
         "plane-wave",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {
@@ -139,7 +162,13 @@ void register_builtin_components()
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<ViscousRegularization>(std::move(ctx), b);
         },
-        "Guermond-Popov viscous regularization in mass, momentum and entropy channels (symmetric, positive, degenerate)");
+        "Abgrall-Busto-Dumbser / Svärd viscous regularization: common diffusion of (rho, m, E) with a symmetric or full stress and optional heat flux (symmetric, positive, degenerate)");
+    MetricBracketRegistry::instance().add(
+        "entropy-dissipation",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<EntropyDissipation>(std::move(ctx), b);
+        },
+        "Rusanov dissipation in entropy variables on WENO-reconstructed jumps (conservative, degenerate)");
     ForcingRegistry::instance().add(
         "current",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
@@ -218,6 +247,42 @@ void register_builtin_components()
             return std::make_unique<IsentropicVortex>(std::move(ctx), params);
         },
         "translating isentropic vortex in a doubly periodic box (compressible Euler, 2D, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "piecewise",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<PiecewiseProblem>(std::move(ctx), params);
+        },
+        "planar piecewise-constant states {rho, u, p} with optional density waves (compressible Euler)");
+    InitialConditionRegistry::instance().add(
+        "simple-wave",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<SimpleWave>(std::move(ctx), params);
+        },
+        "right-moving isentropic simple wave of an ideal gas (compressible Euler, exact before it steepens)");
+    InitialConditionRegistry::instance().add(
+        "uniform",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<UniformState>(std::move(ctx), params);
+        },
+        "one constant state {rho, u, v, w, p} everywhere (compressible Euler, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "oblique-shock",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<ObliqueShock>(std::move(ctx), params);
+        },
+        "planar ideal-gas shock at an angle to the x axis, defined at every time (double Mach reflection, 2D/3D)");
+    InitialConditionRegistry::instance().add(
+        "noh",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<NohProblem>(std::move(ctx), params);
+        },
+        "Noh's implosion, planar/cylindrical/spherical by dimension (compressible Euler, exact solution)");
+    InitialConditionRegistry::instance().add(
+        "sedov",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<SedovBlast>(std::move(ctx), params);
+        },
+        "Sedov's point blast as a hot ball in gas at rest (compressible Euler)");
     register_builtin_integrators();
 }
 
@@ -238,6 +303,8 @@ std::string describe_components()
     section("timestepping.method", IntegratorRegistry::instance().entries());
     out << "scalar profile shapes:\n";
     for (const auto& s : scalar_field_shapes()) out << "  " << s << "\n";
+    out << "prescribed-advection velocities (model.velocity.type):\n";
+    for (const auto& s : velocity_field_names()) out << "  " << s << "\n";
     return out.str();
 }
 

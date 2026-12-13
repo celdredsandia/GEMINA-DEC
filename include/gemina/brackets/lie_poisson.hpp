@@ -5,12 +5,14 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
+#include "gemina/system/graph.hpp"
 
 namespace declib {
 class LieDerivative;
@@ -70,8 +72,14 @@ namespace gemina {
  *
  * - `transmissive`: the exterior state is the zero-gradient extrapolation of
  *   the interior (a copy of the boundary cell);
- * - `inflow`: the exterior state is the initial condition evaluated one
- *   cell beyond the boundary (set_inflow_state()).
+ * - `inflow`: the exterior state is the initial condition (or the
+ *   segment's own `state`) evaluated one cell beyond the boundary, at the
+ *   initial time or, for a `moving` segment, at each stage time
+ *   (set_inflow_state()).
+ *
+ * A face of the domain may be split into segments of different types
+ * (DecContext::segments()); each boundary face of the grid takes the type of
+ * the first segment that contains its centre.
  *
  * On an open face f of the boundary cell c, with outward normal n, area
  * |f|, the exterior (ghost) state g and the normal velocity
@@ -91,7 +99,73 @@ namespace gemina {
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
  *
- * Statistics: `mass_<a>` (the total of every advected density).
+ * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler with
+ * centered transport). The centered face values of rho, s and m are replaced
+ * by face values that satisfy, on every face f between cells A and B,
+ *
+ *     rho_f [mu]_f + s_f [T]_f = [p]_f,     m_f = rho_f mean(u)_f,
+ *
+ * with mu = B_rho + |u|^2 / 2, T and u taken from the frozen gradient and
+ * p = p(mu, T) from the equation of state (FluidHamiltonian::intensive_state()).
+ * rho_f and s_f are the line integrals of rho = dp/dmu and s = dp/dT along
+ * the straight path from (mu_B, T_B) to (mu_A, T_A) (5-point Gauss; the
+ * average-vector-field discrete gradient of p), projected along
+ * ([mu], [T]) so that the identity holds to round-off. On the straight path
+ * mu / T, and so the specific entropy, stays between its end values, so the
+ * equation of state is never evaluated outside the range of the two cells.
+ * Then the diamond and fiber terms telescope into the pressure
+ * flux mean(p) and the momentum update is a difference of face fluxes:
+ * total momentum is conserved exactly, as are mass, entropy and energy.
+ * The bracket stays skew: the difference from the centered face values
+ * enters as an extra block d (delta_a G w) with its pairing adjoint, where
+ * G w is DecLib++'s centered normal face velocity. Boundary faces carry no
+ * correction.
+ *
+ * Expanding faces (`expanding_faces`, with `face_means: gibbs-duhem` and the
+ * adjoint fiber term). The Gibbs-Duhem values have no upwinding, so all
+ * oscillation control is left to the metric brackets, which heat. This block
+ * moves the upwinding of the faces that the frozen velocity expands into the
+ * bracket itself, where it is entropy-neutral: on a face f between the cells
+ * A and B, with nu the unit normal from A to B, c the mean sound speed and
+ *
+ *     chi_f = 1 - clamp(-(u_A - u_B) . nu / (width c), 0, 1)
+ *
+ * (1 on compressed faces; `width: 0` gives the sharp switch), raised where
+ * needed so that the momentum defect of the face stays within a budget,
+ *
+ *     (1 - chi_f) |rho_w [mu] + s_w [T] - [p]|  <=  defect_bound mean(rho) c (-(u_A - u_B) . nu),
+ *
+ * the acoustic momentum flux of the expansion (at `defect_bound: 0.5`, the
+ * momentum flux of the wave-speed viscosity the face would otherwise carry).
+ * At a contact, where [p] = 0 while mu and T jump, any upwind value leaves a
+ * pressure force: the budget returns such faces to the Gibbs-Duhem values.
+ * The face values are
+ *
+ *     rho_f = chi_f rho_GD + (1 - chi_f) rho_w,   s_f = chi_f s_GD + (1 - chi_f) s_w,
+ *     m_f   = rho_f mean(u),
+ *
+ * where (rho_w, s_w) = theta (rho, s)^L + (1 - theta) (rho, s)^R blends the
+ * reconstructions from the two sides of the face (DecLib++'s interior
+ * products of the unit fields +e and -e with the scheme `transport`, default
+ * WENO5 with `bound: positive`; s as a mixing ratio of rho) with the upwind
+ * switch theta = (1 + tanh(u_n / (switch_width c))) / 2 of the centered
+ * normal velocity (`switch_width: 0`: the sign switch). For every chi the
+ * bracket stays skew, the mass and the energy tendencies stay differences of
+ * the face fluxes of conservative_fluxes() (with rho_f [mu] + s_f [T] in
+ * place of [p] in the energy flux), and cells of equal specific entropy keep
+ * s_f = sigma rho_f. Where chi_f < 1 the Gibbs-Duhem relation does not hold
+ * and the momentum tendency is not a difference of face fluxes: total
+ * momentum is conserved only up to the defect of the expanding faces. A
+ * `viscous-regularization` bracket with `target: guermond-popov` multiplies
+ * its high-order factor c_H by chi_f (compression_indicator()), so that
+ * fully expanding faces carry no dissipation unless the convex limiter
+ * asks for it. Keys: `transport` (an upwind-biased scheme block with the sign
+ * switch and `velocity_order: 2`), `switch_width` (0.05), `width` (0.1),
+ * `defect_bound` (0.5; 0 turns the option off).
+ *
+ * Statistics: `mass_<a>` (the total of every advected density) and, with
+ * `expanding_faces`, `expanding_faces` (the mean of 1 - chi_f over the
+ * interior faces).
  */
 class LiePoissonBracket final : public PoissonBracket {
 public:
@@ -101,10 +175,27 @@ public:
     [[nodiscard]] std::string name() const override { return "lie-poisson"; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
+    void bind_energy(const Hamiltonian& H) override;
     void prepare(const State& x, const Gradient& frozen) const override;
-    void apply(const State& x, const Gradient& a, State& xdot) const override;
+    /**
+     * @brief The bracket as expressions: every frozen operator (the transport
+     *        of each quantity, its pairing adjoint, the momentum advection)
+     *        as a declib::frozen_apply() node on the copies of the state and
+     *        the frozen gradient it holds, and the Coriolis term as value-wise
+     *        products with a per-cell rotation (declib::fiber_map), and the
+     *        Gibbs-Duhem correction with its face values as frozen nodes.
+     */
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
+                                                       const GradientExprs& a) const override;
+    /**
+     * @brief The open-boundary term as expressions: the upwind side of each open face is a frozen node of
+     *        the mean normal velocity, everything else (face values, inflow data as parameters, the
+     *        density, momentum and diamond fluxes) is the graph's.
+     */
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x,
+                                                                const GradientExprs& frozen) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
-    void set_inflow_state(int axis, int side, const State& g, const Gradient& dg) override;
+    void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
     /// @brief The transport T_a w of variable @p var in direction @p w, with the prepared weights (for tests).
@@ -112,14 +203,59 @@ public:
     /// @brief The diamond term T_a^+ B of variable @p var (for tests).
     void diamond(std::size_t var, const declib::Form& B, declib::Form& out) const;
 
+    /**
+     * @brief The face fluxes of mass, momentum and energy of the bracket with
+     *        `face_means: gibbs-duhem`, at the state @p x and the gradient @p frozen.
+     *
+     * With the Gibbs-Duhem face values (rho_f, s_f, m_f = rho_f mean(u)) the
+     * tendency J(x) frozen is a difference of face fluxes for the mass
+     * density, every momentum component and the energy density
+     * E_t = B rho_t + u . m_t + T s_t (B, u, T the frozen gradient). On a face
+     * with oriented area |f| nu, normal velocity u_n = u . nu and U_f the
+     * centered normal face velocity |f| mean(u_n), the fluxes are
+     *
+     *     F_rho = rho_f U_f,
+     *     F_m,k = rho_f mean(u_k) U_f + mean(p) |f| nu_k,
+     *     F_E   = (rho_f (mean(B) + |mean(u)|^2) + s_f mean(T)) U_f - |f| [u_n] [p] / 4,
+     *
+     * the entropy-conservative two-point flux of Tadmor in the variables
+     * (rho, m, E) that belongs to these face values. @p flux receives n + 2
+     * forms on the flux space of the densities, in this order (mass, the n
+     * momentum components, energy), such that the tendencies are -d flux.
+     * Faces on the boundary of the domain carry zero. The call prepares the
+     * bracket at (@p x, @p frozen).
+     *
+     * With `expanding_faces` the mass and energy fluxes are those of the
+     * blended face values, with rho_f [mu] + s_f [T] in place of [p]; the
+     * momentum flux is exact only on faces with chi_f = 1.
+     *
+     * @return false (and @p flux untouched) without `face_means: gibbs-duhem`.
+     * @throws Error with `momentum_advection: velocity-gradient`, whose
+     *         momentum tendency is not in this flux form.
+     */
+    bool conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const;
+    /**
+     * @brief The compression indicator chi of every face of the flux space at the last prepare()
+     *        (1 on compressed and boundary faces), or null without `expanding_faces`.
+     */
+    [[nodiscard]] const std::vector<Real>* compression_indicator() const noexcept;
+    /// @brief True when conservative_fluxes() is available (after bind_energy()).
+    [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
+
 private:
     struct Quantity;
     struct OpenFace;
     struct OpenScratch;
+    struct GibbsDuhem;
+    void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
+    /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as frozen nodes of
+    /// (x, frozen), the block linear in @p a.
+    void gibbs_duhem_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                std::vector<declib::Expr>& out) const;
     void build_open_boundaries(const VariableSet& vars);
+    struct OpenGraph;
+    std::unique_ptr<OpenGraph> open_graph_; // the constants of boundary_expression()
     [[nodiscard]] const Quantity& quantity(std::size_t var) const;
-    void momentum_advection(const declib::Form& w, declib::Form& out) const;
-    void coriolis(const State& x, const declib::Form& w, declib::Form& mdot) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -140,7 +276,8 @@ private:
     std::shared_ptr<const declib::LieDerivative> Lm_; // L_u on m, with the chosen fiber term
     declib::OpPtr A_, AT_;                            // w -> L_w m (frozen) and its pairing adjoint
     std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)
-    mutable std::unique_ptr<declib::Form> tmpM_, tmpM2_;
+    std::unique_ptr<declib::Form> f_rho_;             // f (2D) or 1 (3D) in the layout of the density, for expression()
+    declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
     // Open boundaries: one entry per transmissive or inflow face of the domain.
     std::vector<OpenFace> open_;
     declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities
@@ -149,8 +286,15 @@ private:
     std::vector<std::unique_ptr<declib::Form>> area_; // per axis: |f| n_b on boundary faces (outward)
     Vec sign_m_ = nullptr;                            // pairing signs of m (u = sign * dH/dm)
     std::vector<Vec> sign_q_;                         // pairing signs of each quantity
-    Real cell_volume_ = 1;
+    std::unique_ptr<declib::Form> face_volume_;       // on boundary faces: |cell| of the cell inside
     std::unique_ptr<OpenScratch> open_scratch_;
+    bool gibbs_duhem_ = false;
+    bool expanding_ = false;          // `expanding_faces`: upwind-biased face values on expanding faces
+    Config expanding_transport_;
+    Real switch_width_ = 0.05, expanding_width_ = 0.1;
+    Real defect_bound_ = 0.5;
+    const VariableSet* vars_ = nullptr;
+    std::unique_ptr<GibbsDuhem> gd_;
 };
 
 } // namespace gemina

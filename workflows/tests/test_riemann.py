@@ -10,7 +10,7 @@ from gemina_workflows.riemann import RiemannDataError, State
 
 from conftest import ROOT
 
-NAMES = riemann.available()
+NAMES = riemann.available("ideal")  # problems.toml; problems-general.toml is in test_riemann_general.py
 EXPECTED = ["lax", "leblanc", "modified-sod", "slow-shock", "sod", "stationary-contact",
             "toro-1", "toro-2", "toro-3", "toro-4", "toro-5"]
 

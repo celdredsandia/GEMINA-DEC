@@ -113,4 +113,6 @@ tied_parameter_sets:
 - mesh.cells: [400]
 fixed:
   output.stats_every: 1000
+  # Reconstructed face values for both transports, as these runs had before the template took gibbs-duhem.
+  model.poisson_brackets.0.face_means: reconstruction
   model.metric_brackets.0.coefficient: {type: wavespeed, limiter: minbee}

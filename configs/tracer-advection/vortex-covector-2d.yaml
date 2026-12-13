@@ -1,0 +1,38 @@
+# A covector-valued 1-form (a straight 1-form with cotangent fibers) in the smooth part of a vortex:
+# the Lie derivative carries the form and turns its fibers with the velocity gradient. The exact
+# solution is the initial form pulled back by the vortex's flow map, so the run reports error_l2_a.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [1.0, 1.0]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity:
+    type: vortex
+    inner_radius: 0.1
+    representation: flux
+  transport:
+    reconstruction: weno5
+  variables:
+    tracers:
+      - {name: a, degree: 1, bundle: cotangent}
+
+initial-conditions:
+  name: form-fields
+  params:
+    a:
+      fiber:
+        - {shape: gaussian, center: [0.5, 0.7], width: 0.12, components: [1.0, 0.0]}
+        - {shape: gaussian, center: [0.52, 0.7], width: 0.11, components: [0.0, 1.0]}
+
+timestepping:
+  method: ssprk104
+  cfl: 0.5
+  final_time: 0.5
+
+output:
+  directory: runs/vortex-covector-2d
+  stats_every: 10
+  exact_fields: true

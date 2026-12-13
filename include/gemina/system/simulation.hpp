@@ -10,8 +10,7 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/io/field_writer.hpp"
-#include "gemina/io/statistics.hpp"
-#include "gemina/system/system.hpp"
+#include "gemina/system/run.hpp"
 #include "gemina/time/integrator.hpp"
 
 namespace gemina {
@@ -19,10 +18,10 @@ namespace gemina {
 /**
  * @brief Everything gemina-run does, as a class that tests can drive directly.
  *
- * Top-level sections: `mesh`, `model`, `initial-conditions`, `timestepping`,
- * `output`, `petsc`. Construction builds and validates every component (so
- * `--validate` is construction without run()); run() advances the state and
- * writes statistics, fields and provenance.
+ * The time run of a configuration with a `timestepping` block (see
+ * ModelRun for the shared sections). Construction builds and validates every
+ * component (so `--validate` is construction without run()); run() advances
+ * the state and writes statistics, fields and provenance.
  *
  * `timestepping` keys: `method`, an optional block named after the method,
  * `dt` or `cfl` (dt = cfl h / wavespeed), and `num_steps` or `final_time`
@@ -30,51 +29,38 @@ namespace gemina {
  *
  * `output` keys: `directory` (empty or absent: nothing written), `stats_every`
  * (default 1), `fields_every` (default 0: initial and final state only),
- * `log_level`.
+ * `exact_fields`, `log_level`.
+ *
+ * When the model has an exact solution, each statistics row holds, per
+ * variable, `error_<var>` (the relative coefficient 2-norm of the error) and,
+ * on rectilinear meshes, `error_l1_<var>`, `error_l2_<var>` and
+ * `error_linf_<var>` (FormMeasures), with `error_l1_<var>_<c>` and so on per
+ * fiber component c of bundles of rank above 1. Where the exact solution is
+ * known at some times only (System::exact_at_some_times_only()) the errors
+ * are NaN at the other times.
  */
-class Simulation {
+class Simulation final : public ModelRun {
 public:
     /// @brief Assemble a run. @throws ConfigError for any problem in @p config.
     Simulation(MPI_Comm comm, const Config& config, std::string config_path = "");
-    ~Simulation();
+    ~Simulation() override;
 
     /// @brief Run to the end and write all output. @throws Error if the state stops being finite.
-    void run();
+    void run() override;
 
-    /// @brief The model.
-    [[nodiscard]] const System& system() const noexcept { return *system_; }
-    /// @brief The current state.
-    [[nodiscard]] State& state() noexcept { return *state_; }
-    /// @brief The time step.
+    /// @brief The time step (with `timestepping.adaptive`: of the last step taken, or the first before run()).
     [[nodiscard]] Real dt() const noexcept { return dt_; }
-    /// @brief Number of steps run() takes.
+    /// @brief Number of steps run() takes (with `timestepping.adaptive`: an estimate before run(), the count after).
     [[nodiscard]] long num_steps() const noexcept { return num_steps_; }
-    /// @brief Model time.
-    [[nodiscard]] Real time() const noexcept { return t_; }
-    /// @brief Statistics rows written so far (kept in memory as well).
-    [[nodiscard]] const std::vector<StatsRow>& history() const noexcept { return history_; }
-    /// @brief The resolved configuration.
-    [[nodiscard]] const Config& config() const noexcept { return config_; }
 
 private:
     StatsRow collect(long step) const;
 
-    MPI_Comm comm_;
-    Config config_;
-    std::string config_path_;
-    std::shared_ptr<const DecContext> ctx_;
-    std::unique_ptr<System> system_;
-    std::unique_ptr<InitialCondition> ic_;
     std::unique_ptr<Integrator> integrator_;
-    std::unique_ptr<State> state_;
-    std::unique_ptr<State> exact_;
-    bool has_exact_ = false;
-    bool exact_fields_ = false; ///< output.exact_fields: also write the exact solution to exact.h5
-    Real dt_ = 0, t_ = 0;
+    Real dt_ = 0;
     long num_steps_ = 0;
-    int stats_every_ = 1, fields_every_ = 0;
-    std::string directory_;
-    std::vector<StatsRow> history_;
+    bool adaptive_ = false; ///< timestepping.adaptive: dt from cfl and the current wave speeds before every step
+    Real cfl_ = 0, final_time_ = 0;
 };
 
 } // namespace gemina

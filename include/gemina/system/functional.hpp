@@ -4,12 +4,15 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "gemina/core/errors.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
@@ -37,17 +40,48 @@ public:
     /// @brief Look up variable indices and build operators once the variable set is complete.
     virtual void bind(const VariableSet& vars) = 0;
 
-    /// @brief F(x), reduced over all ranks.
-    [[nodiscard]] virtual Real value(const State& x) const = 0;
+    /**
+     * @brief F(x), reduced over all ranks.
+     *
+     * By default the value of the expression() graph (a declib::ComposedFunctional built on first use
+     * for the state's space); a functional without an expression overrides it.
+     */
+    [[nodiscard]] virtual Real value(const State& x) const;
 
-    /// @brief Overwrite @p g with the gradient of F at @p x (zero in the components F does not read).
-    virtual void gradient(const State& x, Gradient& g) const = 0;
+    /// @brief Overwrite @p g with the gradient of F at @p x (zero in the components F does not read): by
+    ///        default the reverse sweep of the expression() graph.
+    virtual void gradient(const State& x, Gradient& g) const;
+
+    /**
+     * @brief F as a scalar expression of the state, or nothing when the
+     *        functional has no expression graph (then value() and gradient()
+     *        are its only definition).
+     *
+     * @p x holds one leaf per state variable, in VariableSet order. The
+     * system builds a declib::ComposedFunctional from the expression once,
+     * after bind(), and takes the gradient as its reverse sweep
+     * (ComposedFunctional::gradient_expression()), inside the graphs of the
+     * tendency; value() and gradient() evaluate the same graph. A functional
+     * without an expression (empty by default) overrides value() and
+     * gradient() instead.
+     */
+    [[nodiscard]] virtual std::optional<declib::ScalarExpr> expression(const StateExprs& x) const
+    {
+        (void)x;
+        return std::nullopt;
+    }
 
     /// @brief Polynomial degree of F in the state, or -1 if F is not polynomial.
     [[nodiscard]] virtual int polynomial_degree() const { return -1; }
 
     /// @brief Extra statistics (for example the parts of the energy).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
+
+private:
+    /// The graph of expression() for the space of @p x (built on first use).
+    const declib::ComposedFunctional& graph(const State& x) const;
+    mutable std::shared_ptr<const declib::ComposedFunctional> graph_;
+    mutable declib::MultiSpacePtr graph_space_;
 };
 
 /**
@@ -104,6 +138,60 @@ public:
         return true;
     }
 
+    /// @brief True when restore_local_energy() is available: H is a sum of cell energies and has an
+    ///        entropy density to shift.
+    [[nodiscard]] virtual bool has_local_energy() const { return false; }
+
+    /**
+     * @brief Shift the entropy density of @p x in every cell so that the
+     *        cell's energy is H_c(x0) + <g, x - x0>_c, the energy that a
+     *        tendency paired with the gradient @p g gives the cell.
+     *
+     * For g the average of grad H along the segment from @p x0 to @p x the
+     * relation holds as it stands, so this changes nothing at the fixed
+     * point of an energy-conserving step. Inside the iteration for that
+     * step it replaces the entropy that the lagged gradient predicts with
+     * the one the cell's energy balance gives, a scalar equation per cell
+     * that uses values of H only. The other variables are not touched.
+     * Returns the entropy scale of the energy balance: the 2-norm over
+     * the cells of the size of the terms of a cell's balance divided by
+     * dH/ds. An entropy is known from an energy to a relative tolerance
+     * times this scale only, which is far more than that tolerance times
+     * the entropy where the thermal energy is a small part of the
+     * balance. The default throws (see has_local_energy()).
+     * @throws Error if a cell has no state with the required energy.
+     */
+    virtual Real restore_local_energy(const State& x0, const Gradient& g, State& x) const
+    {
+        (void)x0, (void)g, (void)x;
+        throw Error("this Hamiltonian has no local energy balance to restore");
+    }
+
+    /**
+     * @brief True if H and its gradient can be evaluated at @p x (for
+     *        instance, every density is positive), decided for all ranks
+     *        together. An iteration that extrapolates from earlier iterates
+     *        (EnergyConserving's Anderson acceleration) asks this before it
+     *        evaluates the model at such a state. True by default.
+     */
+    [[nodiscard]] virtual bool admissible(const State& x) const
+    {
+        (void)x;
+        return true;
+    }
+
+    /**
+     * @brief Fill @p w with weights 1 / q^2, q the size of each entry of
+     *        the state near @p x, so that sum w d^2 measures a change d of
+     *        the state without units. Used for the least-squares problems of
+     *        an accelerated iteration; the default is 1 everywhere.
+     */
+    virtual void state_weights(const State& x, State& w) const
+    {
+        (void)x;
+        w.fill(1);
+    }
+
     /**
      * @brief Project the components of @p v listed in @p vars onto the
      *        constrained subspace of a boundary condition the Hamiltonian owns.
@@ -114,6 +202,24 @@ public:
      * the bracket acts as P J P and stays skew. The default does nothing.
      */
     virtual void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const { (void)v, (void)vars; }
+
+    /// @brief True when constrain() changes anything (after bind()). False by default.
+    [[nodiscard]] virtual bool has_constraint() const { return false; }
+
+    /**
+     * @brief constrain() as expressions: @p v (one entry per state
+     *        variable, each in the space of its variable) with the entries
+     *        @p vars projected, or an empty list when the constraint has no
+     *        expression graph (the system then applies constrain() as one
+     *        hand-written node). Entries not in @p vars are returned as they
+     *        are. Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> constraint_expression(const StateExprs& v,
+                                                                          const std::vector<std::size_t>& vars) const
+    {
+        (void)v, (void)vars;
+        return {};
+    }
 };
 
 /// @brief The entropy of a model with metric brackets.
