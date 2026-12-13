@@ -922,6 +922,27 @@ independent of each other. The adjoint plan starts after this one (L.12).
    the coefficient eigenproblem; the sweeps in the report, the theory
    pages, the workflow gaps of G.1 for spectra. HodgeLaplacianDEC reaches
    parity.
+   *Done as:* `model.coefficients` (`include/gemina/models/hodge_coefficients.hpp`:
+   the physical slot table, `HodgeWeights` per straight degree, `WeightedForm`
+   for the weighted traces and source from the jets of the profiles,
+   `weighted_exact_modes`) on DecLib++ `Material` and `MaterialSet`, with the
+   layered series side chosen per slot; values are numbers, profile blocks
+   (new `layers` shape, per-axis `sine` phase, `ScalarField::jet`), lists for
+   diagonal tensors, or `{checkpoint, dataset}`; weighted harmonic forms by
+   MINRES; `System::static_fields` writes `coefficient_<name>` to `fields.h5`;
+   the theory page `docs/theory/hodge-laplacian.md`; four studies in a
+   "Hodge Laplacian" section of the report and the value kind
+   `spectrum:<column>:<i>` (eigenvalue errors per mode, the G.1 spectrum gap).
+   `test_coefficient` and `Output.CoefficientFields` are
+   `tests/test_hodge_coefficients.cpp`. Deviations: the HodgeLaplacianDEC
+   string coefficient types (`trig:`, `layers:`, `box:`) are GEMINA-DEC profile
+   blocks (`box` is `step`); the 24 `hodge_flow` pytest tests are not ported,
+   because their subjects are GEMINA-DEC's workflows now (config schema and
+   options translation: `--validate` and the ConfigError tests; sweeps and the
+   run, collect and plot workflow: `workflows/tests`; the shipped sweeps: the
+   four report studies); `declib.post` field plots of k-forms stay in
+   `TODO.md`; variable-coefficient spectra are checked by self-convergence in
+   the unit tests only (the report compares eigenvalues with exact spectra).
 9. **Heat equation.** Tests and an example of time stepping
    `hodge-laplacian` with the implicit methods (F.3).
 10. **Wrap-up.** `README.md`, `docs/developer/architecture.md`,

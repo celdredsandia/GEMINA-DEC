@@ -133,6 +133,8 @@ public:
     [[nodiscard]] int dimension() const noexcept { return n_; }
     /// @brief Degree \f$k\f$.
     [[nodiscard]] int degree() const noexcept { return k_; }
+    /// @brief The origin of the coordinates of the terms.
+    [[nodiscard]] const std::vector<Real>& origin() const noexcept { return origin_; }
     /// @brief Terms of component @p i.
     [[nodiscard]] const std::vector<TrigTerm>& terms(int i) const { return comps_.at(static_cast<std::size_t>(i)); }
     /// @brief Add a term to component @p i.

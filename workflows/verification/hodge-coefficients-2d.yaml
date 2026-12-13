@@ -1,0 +1,46 @@
+# Variable material coefficients: the weighted source problem L_w u = f on the unit square with essential and
+# natural faces mixed, a different positive sine profile in every weight, and diagonal tensors where the
+# physical names allow them (the diffusive flux and the electric field of 1-forms). Diffusion for 0-, 1- and
+# 2-forms and electromagnetics for 1-forms, both orientations, primal-hosted. u, du and delta_w u converge at
+# second order in the weighted norms.
+template: templates/hodge-steady-2d.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  straight-k0-diffusion:
+    model.variables.u: {degree: 0, orientation: straight}
+    mesh.grid_mapping: straight-on-primal
+    model.coefficients: {physics: diffusion, density: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}, conductivity: {shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}}
+  straight-k1-diffusion:
+    model.variables.u: {degree: 1, orientation: straight}
+    mesh.grid_mapping: straight-on-primal
+    model.coefficients: {physics: diffusion, gauge: {shape: sine, background: 1.6, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.4, 0.9]}, density: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}, conductivity: [{shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}, {shape: sine, background: 2.0, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.1, 0.5]}]}
+  straight-k1-electromagnetics:
+    model.variables.u: {degree: 1, orientation: straight}
+    mesh.grid_mapping: straight-on-primal
+    model.coefficients: {physics: electromagnetics, gauge: {shape: sine, background: 1.6, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.4, 0.9]}, permittivity: [{shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}, {shape: sine, background: 2.0, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.1, 0.5]}], permeability: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}}
+  straight-k2-diffusion:
+    model.variables.u: {degree: 2, orientation: straight}
+    mesh.grid_mapping: straight-on-primal
+    model.coefficients: {physics: diffusion, density: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}, conductivity: {shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}}
+  twisted-k0-diffusion:
+    model.variables.u: {degree: 0, orientation: twisted}
+    mesh.grid_mapping: twisted-on-primal
+    model.coefficients: {physics: diffusion, density: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}, conductivity: {shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}}
+  twisted-k1-diffusion:
+    model.variables.u: {degree: 1, orientation: twisted}
+    mesh.grid_mapping: twisted-on-primal
+    model.coefficients: {physics: diffusion, gauge: {shape: sine, background: 1.6, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.4, 0.9]}, density: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}, conductivity: [{shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}, {shape: sine, background: 2.0, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.1, 0.5]}]}
+  twisted-k1-electromagnetics:
+    model.variables.u: {degree: 1, orientation: twisted}
+    mesh.grid_mapping: twisted-on-primal
+    model.coefficients: {physics: electromagnetics, gauge: {shape: sine, background: 1.6, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.4, 0.9]}, permittivity: [{shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}, {shape: sine, background: 2.0, amplitude: 0.5, wavenumbers: [2, 1], phase: [0.1, 0.5]}], permeability: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}}
+  twisted-k2-diffusion:
+    model.variables.u: {degree: 2, orientation: twisted}
+    mesh.grid_mapping: twisted-on-primal
+    model.coefficients: {physics: diffusion, density: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.1]}, conductivity: {shape: sine, background: 1.75, amplitude: 0.5, wavenumbers: [1, 2], phase: [0.7, 0.2]}}
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+fixed:
+  mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}

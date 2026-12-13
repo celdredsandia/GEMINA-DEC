@@ -237,9 +237,11 @@
       with the workflow gaps they need (expected orders per parameter value, a parameter tied to
       another such as the mapping that hosts a form on the primal complex, figures of k-forms and
       bundles through `declib.post`)
-  - [ ] `hodge-laplacian` (step 8 of the plan): coefficients (materials), mapped meshes (the
-        manufactured forms and exact spectra assume a rectilinear box), and the model's statistics
-        as scalar graph nodes
+  - [ ] `hodge-laplacian`: mapped meshes (the manufactured forms and exact spectra assume a
+        rectilinear box), and the model's statistics as scalar graph nodes. Material coefficients
+        are done (step 8); left there: variable-coefficient spectra in the verification report (an
+        eigenvalue self-convergence analysis; the unit tests check it), a material version of
+        DecLib++'s boundary Hodge stars, and an exact layered 1D spectrum as a reference
   - [ ] `hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a
         matrix-free primal solve option (HodgeLaplacianDEC's `matrix_free`)
   - [ ] Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now

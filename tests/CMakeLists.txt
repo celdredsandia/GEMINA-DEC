@@ -26,6 +26,7 @@ add_executable(gemina-tests
   test_run_kinds.cpp
   test_hodge_laplacian.cpp
   test_hodge_eigen.cpp
+  test_hodge_coefficients.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -142,15 +143,17 @@ endfunction()
 gemina_example_runs(tracer-advection ${_gemina_advection_examples})
 
 # The Hodge Laplacian examples: steady runs (errors against the manufactured solution; a mixed 1-form through the
-# Hodge-dual route), eigen runs (eigenvalue errors and residuals; they need SLEPc) and a heat flow whose maximum stays
-# below the start's.
+# Hodge-dual route; variable conductivity), eigen runs (eigenvalue errors and residuals; they need SLEPc; a layered
+# dielectric) and a heat flow whose maximum stays below the start's.
 set(_gemina_hodge_examples
     "poisson-2d|--max error_l2_u=0.0012 --max converged=1"
     "heat-2d|--max u_max=0.998"
-    "poisson-1form-mixed-2d|--max error_weighted_star_u=0.005 --max error_du=0.006 --max error_delta_u=0.003 --max converged=1")
+    "poisson-1form-mixed-2d|--max error_weighted_star_u=0.005 --max error_du=0.006 --max error_delta_u=0.003 --max converged=1"
+    "poisson-coefficients-2d|--max error_weighted_u=0.005 --max error_du=0.005 --max converged=1")
 if(GEMINA_DECLIB_HAS_SLEPC)
   list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9"
-       "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9")
+       "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9"
+       "cavity-layers-2d|--max max_residual=1e-9")
 endif()
 gemina_example_runs(hodge-laplacian ${_gemina_hodge_examples})
 

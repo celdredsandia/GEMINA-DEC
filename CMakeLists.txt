@@ -72,6 +72,7 @@ add_library(gemina
   src/models/velocity_fields.cpp
   src/models/hodge_laplacian.cpp
   src/models/hodge_problem.cpp
+  src/models/hodge_coefficients.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp

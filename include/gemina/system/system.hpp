@@ -5,6 +5,11 @@
 #pragma once
 
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <declib/forms/form.hpp>
 
 #include "gemina/core/registry.hpp"
 #include "gemina/core/types.hpp"
@@ -87,6 +92,10 @@ public:
      *        (the whole run configuration). Accepts every kind by default.
      */
     virtual void check_run_kind(const std::string& kind, const Config& config) const { (void)kind, (void)config; }
+
+    /// @brief Fields that do not change during a run (such as material coefficients), written once to
+    ///        `fields.h5` under their names by every run kind, after initialize().
+    [[nodiscard]] virtual std::vector<std::pair<std::string, declib::Form>> static_fields() const { return {}; }
 };
 
 /// @brief Registry of models, keyed by `model.type`; factories get the context and the `model` block.
