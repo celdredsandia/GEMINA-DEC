@@ -198,10 +198,19 @@
       `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; done: CI on
       DecLib++ `main`, HDF5 statistics, `LinearizableSystem` with the diagonally implicit methods
       and the SSP families; periodic advection of every degree and bundle with the velocity
-      registry, exact solutions by pullback and the L1/L2/max errors). Next for advection (step 4):
-      inflow data on open boundaries, the skew form, density-weighted velocities and the adjoint
-      fiber term, with AdvectionModelDEC's remaining tests (open boxes, adjoint fiber term,
-      density-weighted and advected densities)
+      registry, exact solutions by pullback and the L1/L2/max errors; inflow data on open
+      boundaries, the skew form with SAT and strong inflow, density-weighted and advected
+      densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples).
+      Next for advection: its 15 convergence studies as verification-report specs with `min_order`,
+      with the workflow gaps they need (expected orders per parameter value, a parameter tied to
+      another such as the mapping that hosts a form on the primal complex, figures of k-forms and
+      bundles through `declib.post`)
+  - [ ] `prescribed-advection`: the inflow data enter as a copy of the state with exterior values;
+        as DecLib++ `with_exterior_values` nodes (DecLib++ PR 136) the data become a parameter of
+        the graph, and strong inflow an `impose_inflow` node instead of `constrain()`
+  - [ ] `prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior
+        state), and `undershoot`/`overshoot` measure against the initial range even where inflow
+        data bring other values
 - [ ] All of GEMINA-DEC on DecLib++ expressions and solvers, with no imperative tendency code
       (section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7). Done:
       `prescribed-advection` (one `ComposedOperator`). The statistics' per-fiber reductions

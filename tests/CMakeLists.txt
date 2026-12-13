@@ -13,6 +13,7 @@ add_executable(gemina-tests
   test_gate.cpp
   test_advection.cpp
   test_advection_fields.cpp
+  test_advection_open.cpp
   test_maxwell.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp
@@ -83,6 +84,42 @@ foreach(np IN ITEMS 1 2 4)
     set_tests_properties(check-tracer-2d-implicit-np${np} PROPERTIES FIXTURES_REQUIRED tracer2d-implicit-np${np}
                          LABELS "driver")
   endif()
+endforeach()
+
+# The advection examples through the driver: each run's final error stays within about 1.5 times the
+# measured one, and the columns that are invariants of the scheme are conserved.
+set(_gemina_advection_examples
+    "translate-1d|--max error_l2_q=4e-5"
+    "compressible-scalar-3d|--max error_l2_q=0.08"
+    "deformation-oneform-2d|--max error_l2_a=0.07"
+    "density-rotation-2d|--max error_l2_q=0.027"
+    "inflow-rotation-2d|--max error_l2_q=0.012"
+    "momentum-vortex-2d|--max error_l2_m=0.035"
+    "rotate-density-2d|--max error_l2_q=0.009 --conserved mass_q --rtol 1e-13"
+    "skew-midpoint-2d|--conserved energy_q --rtol 1e-11"
+    "vortex-vectors-2d|--max error_l2_y=0.021"
+    "advected-density-2d|--max error_l2_rho=2e-4")
+foreach(entry IN LISTS _gemina_advection_examples)
+  string(FIND "${entry}" "|" _bar)
+  string(SUBSTRING "${entry}" 0 ${_bar} _name)
+  math(EXPR _bar "${_bar} + 1")
+  string(SUBSTRING "${entry}" ${_bar} -1 _checks)
+  separate_arguments(_checks UNIX_COMMAND "${_checks}")
+  foreach(np IN ITEMS 1 2 4)
+    set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/${_name}-np${np})
+    add_test(NAME gemina-run-${_name}-np${np}
+             COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                     $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/tracer-advection/${_name}.yaml
+                     --output-dir ${_dir})
+    set_tests_properties(gemina-run-${_name}-np${np} PROPERTIES PROCESSORS ${np}
+                         ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP ${_name}-np${np})
+    if(_gemina_h5py_found)
+      add_test(NAME check-${_name}-np${np}
+               COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
+                       ${_checks})
+      set_tests_properties(check-${_name}-np${np} PROPERTIES FIXTURES_REQUIRED ${_name}-np${np} LABELS "driver")
+    endif()
+  endforeach()
 endforeach()
 
 # Every example config must at least validate.
