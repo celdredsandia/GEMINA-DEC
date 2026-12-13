@@ -1,6 +1,7 @@
 /**
  * @file hodge_manufactured.hpp
- * @brief Manufactured solutions of the Hodge Laplacian on 0-forms: products of cosines in a box.
+ * @brief Manufactured solutions of the Hodge Laplacian: products of cosines (0-forms), and k-forms
+ *        adapted to the box's boundary conditions.
  */
 #pragma once
 
@@ -10,21 +11,31 @@
 #include "gemina/core/config.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/ic/initial_condition.hpp"
+#include "gemina/ic/manufactured_form.hpp"
 
 namespace gemina {
 
 /**
- * @brief \f$u = A \prod_a \cos(\pi m_a (x_a - o_a) / L_a + \phi_a)\f$ in the
- *        box of the mesh, with the source \f$f = -\Delta u = \sum_a (\pi m_a / L_a)^2 u\f$.
+ * @brief `initial-conditions.name: hodge-manufactured`: an exact steady
+ *        solution \f$u\f$ of \f$\Delta u = f\f$ in the box of the mesh
+ *        (rectilinear meshes), the same at every time.
  *
- * `initial-conditions.name: hodge-manufactured`, `params`: `modes` (one
- * \f$m_a\f$ per axis; an even integer on a periodic axis; default 1, and 2 on
- * periodic axes), `phases` (\f$\phi_a\f$ in radians, default 0) and
- * `amplitude` (default 1). Fields: the scalars `u` and `source`, and the
- * vector field `grad_u`, the same at every time (the exact solution of the
- * steady problem and of the heat flow it starts). With phase 0 the profile
- * has zero normal derivative on the faces (natural data zero); with phase
- * \f$-\pi/2\f$ and integer \f$m_a\f$ it vanishes on them (essential data zero).
+ * `params.family`:
+ *
+ * - `product` (the default): the 0-form \f$u = A \prod_a \cos(\pi m_a (x_a -
+ *   o_a) / L_a + \phi_a)\f$, with `modes` (one \f$m_a\f$ per axis; an even
+ *   integer on a periodic axis; default 1, and 2 on periodic axes), `phases`
+ *   (\f$\phi_a\f$ in radians, default 0) and `amplitude` (default 1). With
+ *   phase 0 the normal derivative vanishes on the faces, with phase
+ *   \f$-\pi/2\f$ and integer \f$m_a\f$ the profile does.
+ * - `box`: a \f$k\f$-form of any degree, ManufacturedForm::exact_solution()
+ *   for the faces' types (`essential` and `natural`), with `boundary_data`:
+ *   `inhomogeneous` (the default; each of the four traces \f$\mathrm{tr}\,u\f$,
+ *   \f$\mathrm{tr}\,\delta u\f$, \f$\mathrm{tr}\star u\f$,
+ *   \f$\mathrm{tr}\star du\f$ is nonzero on its faces) or `homogeneous`.
+ *
+ * Fields: manufactured_form() for the model; for 0-forms also the scalars
+ * `u` and `source` (\f$f = \Delta u\f$) and the vector field `grad_u`.
  */
 class HodgeManufactured final : public InitialCondition {
 public:
@@ -36,19 +47,20 @@ public:
     bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return true; }
+    /// @throws ConfigError for a degree other than 0 with `family: product`.
+    [[nodiscard]] std::optional<ManufacturedForm> manufactured_form(int degree) const override;
 
-    /// @brief \f$u(x)\f$.
+    /// @brief \f$u(x)\f$ of the 0-form.
     [[nodiscard]] Real value(std::span<const Real> x) const;
-    /// @brief \f$\nabla u(x)\f$ into @p g (dim entries).
+    /// @brief \f$\nabla u(x)\f$ of the 0-form into @p g (dim entries).
     void gradient(std::span<const Real> x, std::span<Scalar> g) const;
-    /// @brief \f$\sum_a (\pi m_a / L_a)^2\f$, so that \f$-\Delta u = \kappa u\f$.
-    [[nodiscard]] Real eigenvalue() const noexcept { return kappa_; }
 
 private:
     struct Field;
-    int n_;
-    std::vector<Real> k_, phase_, origin_;
-    Real amplitude_ = 1, kappa_ = 0;
+    std::shared_ptr<const DecContext> ctx_;
+    std::string path_;
+    bool product_ = true, inhomogeneous_ = true;
+    ManufacturedForm u0_{1, 0}, f0_{1, 0}, du0_{1, 1};
     std::unique_ptr<Field> u_, f_;
 };
 

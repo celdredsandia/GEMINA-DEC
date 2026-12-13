@@ -28,6 +28,22 @@ public:
     virtual ~SteadySystem() = default;
     /// @brief The steady problem at time @p t, on spaces with the state's layout.
     [[nodiscard]] virtual std::shared_ptr<declib::LinearProblem> steady_problem(Real t) const = 0;
+
+    /**
+     * @brief Adjust the solver's options before the solve: the defaults of
+     *        its `KSP` and preconditioner (`options.ksp_type`,
+     *        `options.pc_type`, or `-<options.prefix>...` entries that the
+     *        options database does not set yet) and the matrix type. Does
+     *        nothing by default.
+     */
+    virtual void steady_solver_options(declib::LinearSolverOptions& options) const { (void)options; }
+
+    /**
+     * @brief Finish the solution @p x (already in the state's layout) before
+     *        it is constrained and reported: pick the part in the null space,
+     *        for instance. Does nothing by default.
+     */
+    virtual void steady_solution(Real t, State& x) const { (void)t, (void)x; }
 };
 
 /**

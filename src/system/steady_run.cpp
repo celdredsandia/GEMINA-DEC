@@ -40,16 +40,18 @@ void SteadyRun::solve()
     State& x = *state_;
     if (const auto* own = dynamic_cast<const SteadySystem*>(system_.get())) {
         const auto problem = own->steady_problem(t_);
-        declib::LinearSolver solver(comm, declib::LinearSolverOptions{
-                                              .prefix = "steady_",
-                                              .rtol = rtol_,
-                                              .atol = atol_,
-                                              .max_it = 10000,
-                                              .throw_on_divergence = false,
-                                              .initial_guess_nonzero = false,
-                                              .mat_type = MATAIJ,
-                                              .field_splits = {},
-                                          });
+        declib::LinearSolverOptions options{
+            .prefix = "steady_",
+            .rtol = rtol_,
+            .atol = atol_,
+            .max_it = 10000,
+            .throw_on_divergence = false,
+            .initial_guess_nonzero = false,
+            .mat_type = MATAIJ,
+            .field_splits = {},
+        };
+        own->steady_solver_options(options);
+        declib::LinearSolver solver(comm, options);
         solver.set_problem(problem);
         declib::MultiForm u = problem->domain()->zeros();
         declib::SolveResult r;
@@ -65,6 +67,7 @@ void SteadyRun::solve()
         VecGetSize(x.global_vec(), &nx);
         if (nu != nx) throw Error("steady run: the model's steady problem does not have the state's layout");
         VecCopy(u.global_vec(), x.global_vec());
+        own->steady_solution(t_, x);
         nonlinear_iterations_ = 1;
         linear_iterations_ = r.iterations;
         converged_ = r.converged;
