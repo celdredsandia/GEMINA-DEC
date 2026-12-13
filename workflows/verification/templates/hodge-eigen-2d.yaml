@@ -1,0 +1,15 @@
+# The template of the Hodge Laplacian spectrum studies: the six lowest eigenvalues on a 2D box, with the exact
+# spectrum of the box (rectilinear meshes, no or constant scalar coefficients).
+mesh:
+  dim: 2
+  cells: [16, 16]
+  periodic: false
+  grid_mapping: straight-on-primal
+model:
+  type: hodge-laplacian
+  variables: {u: {degree: 0, orientation: straight}}
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig, boundary_data: homogeneous}
+eigen: {count: 6}
+output: {directory: runs/hodge-eigen}

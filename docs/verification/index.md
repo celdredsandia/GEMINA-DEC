@@ -48,6 +48,12 @@ discretization rather than set in the configuration:
   `van-albada`, `jameson`, `compression`) with the indicator
   `coefficient.limiter_variable`, and the weights of its mass, momentum and
   entropy channels.
+- **Hodge Laplacian**: the source and spectrum studies host each form on the
+  primal complex (`straight-on-primal` for straight forms, `twisted-on-primal`
+  for twisted ones); the dual-hosted cases and the Hodge-dual route are
+  covered by the unit tests. Material coefficients enter DecLib++'s material
+  Hodge star with the `layered` diamond average
+  ({doc}`../theory/hodge-laplacian`).
 
 A study states its expectations: minimum observed orders for convergence
 studies, and upper limits on drifts for conservation studies. The summary

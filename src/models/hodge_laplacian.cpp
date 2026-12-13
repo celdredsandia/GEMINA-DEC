@@ -50,7 +50,7 @@ Real relative(Real err2, Real ref2) { return ref2 > 1e-24 ? std::sqrt(err2 / ref
 HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Config& model)
     : ctx_(std::move(ctx)), vars_(ctx_), path_(model.path())
 {
-    model.expect_keys({"type", "variables", "source", "formulation", "primal_operator"});
+    model.expect_keys({"type", "variables", "source", "formulation", "primal_operator", "coefficients"});
     ctx_->check_boundary_types({BoundaryType::Essential, BoundaryType::Natural}, "hodge-laplacian");
     const int n = ctx_->dim();
 
@@ -77,6 +77,8 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
             }
     plan_ = HodgePlan::make(*ctx_, type);
     uname_ = plan_.hodge_dual ? "star_u" : "u";
+    coefficients_ = HodgeCoefficients::read(model.child_or_empty("coefficients"), *ctx_);
+    weights_ = HodgeWeights::build(coefficients_, n, type, plan_.solve_type);
 
     const auto formulation = model.get<std::string>("formulation", "primal");
     if (formulation != "primal" && formulation != "mixed")
@@ -113,6 +115,10 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
         if (number && type.degree != 0)
             throw ConfigError(source_.path(), "a constant source is for 0-forms; use manufactured for a " +
                                                   std::to_string(type.degree) + "-form");
+        if (!number && source_.as<std::string>() == "manufactured" && !coefficients_.smooth())
+            throw ConfigError(source_.path(), "a manufactured source needs smooth coefficients (numbers and sine "
+                                              "profiles); layers, steps, other profiles and checkpoints are for "
+                                              "eigen runs and other sources");
     }
 }
 
@@ -133,7 +139,7 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
     if (manufactured_ && !exact)
         throw ConfigError(source_.path(), "manufactured: the initial condition has no manufactured form "
                                           "(use hodge-manufactured)");
-    problem_ = std::make_unique<HodgeProblem>(ctx_, plan_.requested_type, exact);
+    problem_ = std::make_unique<HodgeProblem>(ctx_, plan_.requested_type, exact, coefficients_);
     const HodgeProblem& P = *problem_;
     const declib::SpacePtr& V = P.space();
 
@@ -145,13 +151,13 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
     if (!mixed_) {
         X_ = declib::MultiFormSpace::create({V}, {uname_});
         const auto u = declib::Expr::argument(V, uname_);
-        tendency_ = declib::ComposedOperator::create({(*free_values_mask(V))(f - declib::hodge_laplacian(u))}, {u},
-                                                     "hodge-laplacian tendency");
+        tendency_ = declib::ComposedOperator::create(
+            {(*free_values_mask(V))(f - declib::hodge_laplacian(u, P.materials()))}, {u}, "hodge-laplacian tendency");
     } else {
         X_ = declib::MultiFormSpace::create({P.sigma_space(), V}, {"sigma", uname_});
         const auto s = declib::Expr::argument(P.sigma_space(), "sigma");
         const auto u = declib::Expr::argument(V, uname_);
-        const auto t = declib::hodge_laplacian_terms(u);
+        const auto t = declib::hodge_laplacian_terms(u, P.materials());
         declib::Expr r1 = f - (*declib::ExteriorDerivative::create(P.sigma_space()))(s);
         if (t.codifferential_of_derivative) r1 = r1 - t.codifferential_of_derivative;
         tendency_ = declib::ComposedOperator::create(
@@ -186,9 +192,9 @@ void HodgeLaplacian::initialize(const InitialCondition& ic, State& x) const
     const HodgeProblem& P = *problem_;
     if (P.exact()) {
         check(VecCopy(P.solution().global_vec(), x[iu()].global_vec()), "VecCopy");
-        if (mixed_) {
-            const ManufacturedForm s = P.exact()->codifferential();
-            declib::Form g = P.low_space()->from_function(s.function(), s.field_kind());
+        if (mixed_ && P.weighted_data()) {
+            declib::Form g = P.low_space()->from_function(P.weighted_exact().codifferential(),
+                                                          form_field_kind(P.dimension(), P.degree() - 1));
             check(VecCopy(g.global_vec(), x[0].global_vec()), "VecCopy");
         }
     }
@@ -203,8 +209,8 @@ bool HodgeLaplacian::exact_state(const InitialCondition& ic, Real t, State& x) c
     const HodgeProblem& P = *problem_;
     check(VecCopy(P.solution().global_vec(), x[iu()].global_vec()), "VecCopy");
     if (mixed_) {
-        const ManufacturedForm s = P.exact()->codifferential();
-        declib::Form g = P.low_space()->from_function(s.function(), s.field_kind());
+        declib::Form g = P.low_space()->from_function(P.weighted_exact().codifferential(),
+                                                      form_field_kind(P.dimension(), P.degree() - 1));
         check(VecCopy(g.global_vec(), x[0].global_vec()), "VecCopy");
     }
     return true;
@@ -264,8 +270,8 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         row.add("error_du", relative(weighted_dot(*P.high_weights(), e, e), weighted_dot(*P.high_weights(), exact, exact)));
     }
     if (P.low_space()) {
-        const ManufacturedForm sw = w.codifferential();
-        const declib::Form exact = P.low_space()->from_function(sw.function(), sw.field_kind());
+        const declib::Form exact = P.low_space()->from_function(P.weighted_exact().codifferential(),
+                                                                form_field_kind(P.dimension(), P.degree() - 1));
         declib::Form e = P.low_space()->zeros();
         if (mixed_) check(VecCopy(x[0].global_vec(), e.global_vec()), "VecCopy");
         else check(VecCopy(P.codifferential_of(v).global_vec(), e.global_vec()), "VecCopy");
@@ -387,10 +393,33 @@ declib::MultiOpPtr HodgeLaplacian::mass(Real t) const
 std::vector<Real> HodgeLaplacian::exact_eigenvalues(std::size_t count) const
 {
     if (ctx_->mapped() || count == 0) return {};
+    std::vector<ExactMode> modes;
+    if (!weights_.active()) {
+        modes = exact_modes(BoxDomain::of(*ctx_), plan_.requested_type.degree, static_cast<int>(count));
+    } else if (weights_.scalar_constant()) {
+        // Each eigenspace of the solved form splits into exact and coexact forms, scaled by the weights.
+        BoxDomain box = BoxDomain::of(*ctx_);
+        if (plan_.hodge_dual) box.boundary = hodge_dual(box.boundary);
+        const int k = plan_.solve_type.degree;
+        modes = weighted_exact_modes(box, k, static_cast<int>(count), weights_.constant_value(k - 1),
+                                     weights_.constant_value(k), weights_.constant_value(k + 1));
+    } else {
+        return {};
+    }
     std::vector<Real> out;
-    for (const auto& m : exact_modes(BoxDomain::of(*ctx_), plan_.requested_type.degree, static_cast<int>(count)))
-        out.push_back(m.lambda);
+    for (const auto& m : modes) out.push_back(m.lambda);
     out.resize(std::min(out.size(), count));
+    return out;
+}
+
+std::vector<std::pair<std::string, declib::Form>> HodgeLaplacian::static_fields() const
+{
+    std::vector<std::pair<std::string, declib::Form>> out;
+    for (const auto& [name, c] : coefficients_.by_name) {
+        declib::MaterialOptions o;
+        o.average = coefficients_.average;
+        out.emplace_back("coefficient_" + name, coefficient_material(c, *ctx_, o)->cell_values(ctx_->manifold()));
+    }
     return out;
 }
 

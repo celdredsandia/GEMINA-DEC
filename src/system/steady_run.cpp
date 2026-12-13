@@ -131,6 +131,7 @@ void SteadyRun::run()
         stats.write(row);
         history_.push_back(std::move(row));
         fields.write(*state_, t_);
+        for (const auto& [name, f] : system_->static_fields()) fields.write_form(f, name);
         if (exact_fields_ && exact_now_) exact_fields.write(*exact_, t_);
         if (!converged_) {
             std::ostringstream msg;

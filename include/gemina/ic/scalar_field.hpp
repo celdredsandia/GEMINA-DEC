@@ -4,7 +4,9 @@
  */
 #pragma once
 
+#include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -13,6 +15,26 @@
 #include "gemina/discrete/dec_context.hpp"
 
 namespace gemina {
+
+/// @brief A value with its gradient and Hessian at a point (unused axes zero).
+struct ScalarJet {
+    Real v = 0;                             ///< Value.
+    std::array<Real, 3> g{};                ///< Gradient.
+    std::array<std::array<Real, 3>, 3> H{}; ///< Hessian.
+
+    /// @brief The constant @p c.
+    [[nodiscard]] static ScalarJet constant(Real c) noexcept
+    {
+        ScalarJet j;
+        j.v = c;
+        return j;
+    }
+};
+
+/// @brief \f$ab\f$ with the product rule.
+[[nodiscard]] ScalarJet operator*(const ScalarJet& a, const ScalarJet& b) noexcept;
+/// @brief \f$1/a\f$ with the chain rule.
+[[nodiscard]] ScalarJet reciprocal(const ScalarJet& a) noexcept;
 
 /**
  * @brief A scalar function of position.
@@ -26,6 +48,20 @@ public:
     virtual ~ScalarField() = default;
     /// @brief The value at @p x.
     [[nodiscard]] virtual Real operator()(std::span<const Real> x) const = 0;
+    /// @brief Value, gradient and Hessian at @p x for the smooth profiles that know them
+    ///        (`constant`, `sine`); empty for the others.
+    [[nodiscard]] virtual std::optional<ScalarJet> jet(std::span<const Real> x) const
+    {
+        (void)x;
+        return std::nullopt;
+    }
+    /// @brief True if the profile is exactly a constant.
+    [[nodiscard]] virtual bool constant() const { return false; }
+    /// @brief True for profiles that are constant on the pieces of a partition (`step`, `layers`): a
+    ///        material reads them once per cell.
+    [[nodiscard]] virtual bool piecewise_constant() const { return false; }
+    /// @brief The planes where a piecewise-constant profile jumps, per axis (empty for the others).
+    [[nodiscard]] virtual std::vector<std::vector<Real>> interfaces() const { return {}; }
 };
 
 /**
@@ -42,11 +78,14 @@ public:
  *   `r < radius`, else `background`;
  * - `linear`: `background + sum_a gradient_a (x_a - center_a)`, constant along
  *   periodic axes (a nonzero gradient along one is an error);
- * - `sine`: `background + amplitude * prod_a sin(2 pi k_a (x_a - origin_a) / L_a + phase)`
+ * - `sine`: `background + amplitude * prod_a sin(2 pi k_a (x_a - origin_a) / L_a + phase_a)`
  *   with `wavenumbers` k_a (0 means constant along that axis, where the
- *   factor is 1); periodic axes need whole k_a, bounded axes take any, so
+ *   factor is 1) and `phase` one number for every axis or one per axis;
+ *   periodic axes need whole k_a, bounded axes take any, so
  *   k_a = 1/2 gives the half wave sin(pi x / L) of a cavity mode;
- * - `step`: `inside` within the box `[low, high]`, `outside` elsewhere.
+ * - `step`: `inside` within the box `[low, high]`, `outside` elsewhere;
+ * - `layers`: piecewise constant along `axis` (0, 1, 2 or x, y, z): `values[i]` between
+ *   `interfaces[i-1]` and `interfaces[i]` (increasing coordinates; one more value than interfaces).
  *
  * Positions default to the domain centre and radii and widths to a tenth of
  * the shortest side. @p extra_keys are keys of @p spec that the caller reads

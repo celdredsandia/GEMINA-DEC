@@ -48,13 +48,16 @@ struct Case {
     std::vector<Axis> axes;
     std::string formulation = "primal", op = "declib";
     int cells = 16;
+    std::string coefficients = {}; // the body of model.coefficients ({...}), empty for none
+    std::string source = "manufactured";
 
     [[nodiscard]] std::string label() const
     {
         std::string s = "n=" + std::to_string(n) + " k=" + std::to_string(k) + " " + orientation + " " + mapping + " ";
         for (const auto& a : axes)
             s += a.low == Per ? "P" : std::string(a.low == E ? "E" : "N") + (a.high == E ? "E" : "N"), s += " ";
-        return s + formulation + (op == "composed" ? " composed" : "") + " cells " + std::to_string(cells);
+        return s + formulation + (op == "composed" ? " composed" : "") + " cells " + std::to_string(cells) +
+               (coefficients.empty() ? "" : " coefficients " + coefficients);
     }
 };
 
@@ -78,9 +81,10 @@ inline std::string config(const Case& c, const std::string& run, const std::stri
                        ", grid_mapping: " + c.mapping;
     if (!boundaries.empty()) mesh += ", boundaries: {" + boundaries + "}";
     mesh += "}\n";
-    std::string model = "model: {type: hodge-laplacian, source: manufactured, formulation: " + c.formulation +
+    std::string model = "model: {type: hodge-laplacian, source: " + c.source + ", formulation: " + c.formulation +
                         ", variables: {u: {degree: " + std::to_string(c.k) + ", orientation: " + c.orientation + "}}";
     if (c.formulation == "primal") model += ", primal_operator: " + c.op;
+    if (!c.coefficients.empty()) model += ", coefficients: " + c.coefficients;
     model += "}\n";
     return mesh + model + "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: " + data +
            "}}\n" + run + "\n";
@@ -123,7 +127,8 @@ inline Errors steady(const Case& c)
     return e;
 }
 
-inline Real rate(Real coarse, Real fine) { return coarse == 0 && fine == 0 ? 2 : std::log2(coarse / fine); }
+// The observed order; relative errors at round-off on both grids (a quantity the scheme gets exactly) count as 2.
+inline Real rate(Real coarse, Real fine) { return coarse < 1e-9 && fine < 1e-9 ? 2 : std::log2(coarse / fine); }
 
 // Boundary sets: periodic, essential, natural and one per-face mix.
 inline std::vector<std::vector<Axis>> boundary_sets(int n)
@@ -191,12 +196,15 @@ inline declib::FormType form_type(const Case& c)
                             declib::Bundle::scalar()};
 }
 
-// The discrete problem of @p c with its manufactured solution.
+// The discrete problem of @p c with its manufactured solution (and its coefficients).
 inline std::unique_ptr<HodgeProblem> discrete(const Case& c)
 {
     const auto ctx = context(c);
+    HodgeCoefficients coefficients;
+    if (!c.coefficients.empty())
+        coefficients = HodgeCoefficients::read(Config::load_string("c: " + c.coefficients).child("c"), *ctx);
     return std::make_unique<HodgeProblem>(ctx, form_type(c),
-                                          ManufacturedForm::exact_solution(BoxDomain::of(*ctx), c.k, true));
+                                          ManufacturedForm::exact_solution(BoxDomain::of(*ctx), c.k, true), coefficients);
 }
 
 // The lowest eigenvalues of @p c (count 8), the exact ones, and the discrete harmonic count.
@@ -206,8 +214,9 @@ struct Spectrum {
     Real residual = 0;
 };
 
-inline Spectrum spectrum(const Case& c, int count = 8)
+inline Spectrum spectrum(Case c, int count = 8)
 {
+    c.source = "none"; // the spectrum has no source; coefficients that are not smooth allow no manufactured one
     EigenRun run(PETSC_COMM_WORLD,
                  Config::load_string(config(c, "eigen: {count: " + std::to_string(count) + ", target: -1}", "homogeneous")));
     run.run();

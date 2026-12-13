@@ -223,6 +223,42 @@ FGMRES and the exact Schur complement as preconditioner. Its eigen runs solve
 the pencil with mass $\mathrm{diag}(0, W_k)$. The mixed formulation needs a
 solved form of degree $k \ge 1$ and runs `steady` and `eigen` only.
 
+**Coefficients.** `coefficients` weights the inner products by material
+coefficients: the model then solves $L_w u = w_k^{-1}\delta(w_{k+1} du) +
+d(w_{k-1}^{-1}\delta(w_k u))$, for example $-\nabla\cdot(\kappa\nabla T)$
+divided by $\rho c$, or $\varepsilon^{-1}\nabla\times(\mu^{-1}\nabla\times E)$
+plus a gauge term ([theory](../theory/hodge-laplacian.md#material-coefficients)).
+
+```yaml
+model:
+  type: hodge-laplacian
+  variables: {u: {degree: 1, orientation: straight}}
+  coefficients:
+    physics: electromagnetics          # diffusion | electromagnetics | none (default)
+    average: layered                   # point | arithmetic | harmonic | layered (default)
+    permittivity: {shape: layers, axis: x, interfaces: [0.5], values: [1, 4]}
+    permeability: 2                    # a number, a profile, a list (diagonal tensor) or a checkpoint
+```
+
+The names are physical: `diffusion` takes `density`, `conductivity` and
+`gauge`, `electromagnetics` takes `permittivity`, `permeability` and `gauge`.
+The physics and the degree of the problem's straight form decide which weight
+each name sets and whether it enters inverted (the
+[slot table](../theory/hodge-laplacian.md#physical-names)); a twisted form takes
+the names of its star conjugate. A name the problem has no weight for is a
+configuration error, and a weight without a name is 1. A value is a positive
+number, a [profile](configuration.md#initial-conditions) block (`sine`,
+`layers`, `step`, ...; it must stay positive), a list of $n$ of those
+(`conductivity`, `permittivity` and `permeability` only, a diagonal tensor,
+where their weight acts on 1-forms or $(n-1)$-forms), or
+`{checkpoint: FILE, dataset: NAME}`, a 0-form saved in a DecLib++ checkpoint
+such as the `coefficient_<name>` fields of an earlier run. The interfaces of
+`layers` and `step` profiles must lie on primal grid planes, where the
+`layered` average is exact, unless `allow_misaligned: true`. A manufactured
+source needs smooth coefficients (numbers, `constant` and `sine` profiles);
+the others are for eigen runs and `source: none`. Every run writes the
+coefficients to `fields.h5` as `coefficient_<name>`.
+
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
 ($\mathrm{tr}\star u$ and $\mathrm{tr}\star du$ prescribed), one type per
@@ -260,7 +296,9 @@ rectilinear boxes also give the exact eigenvalues of $L$ on $k$-forms with
 the faces' conditions: each component $u_A$ is a product of 1D modes, with
 $\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
 essential faces, $a \in A$ on natural ones) and $\cos$-type factors
-otherwise.
+otherwise. With coefficients that are all scalar constants each eigenvalue
+splits into an exact one scaled by $w_k/w_{k-1}$ and a coexact one scaled by
+$w_{k+1}/w_k$; other coefficients have no exact spectrum.
 
 **`hodge-manufactured`.** An exact steady solution in the mesh's box, the
 same at every time (the solution of the steady problem and of the heat flow
@@ -288,9 +326,11 @@ Eigenvalues converge at second order.
 
 The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady
 0-form, second order in the mesh size), `poisson-1form-mixed-2d.yaml` (a
-mixed 1-form through the Hodge-dual route), `eigen-2d.yaml` (the six lowest
+mixed 1-form through the Hodge-dual route), `poisson-coefficients-2d.yaml`
+(variable conductivity), `eigen-2d.yaml` (the six lowest
 eigenvalues, errors below 0.4 % at $32^2$), `eigen-1form-3d.yaml` (1-forms in
-a cube with one harmonic form) and `heat-2d.yaml` (implicit midpoint).
+a cube with one harmonic form), `cavity-layers-2d.yaml` (the modes of a cavity
+half filled with a dielectric) and `heat-2d.yaml` (implicit midpoint).
 
 ## Metriplectic models
 

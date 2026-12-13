@@ -24,8 +24,9 @@ analyse its runs, and the text of its section::
 
 Values are statistics columns of the final row (``error_D``), the largest relative drift of a column
 over the run (``drift:energy``), the largest relative decrease between rows (``decrease:entropy``),
-or L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
-smooth exact solution (``exact:rho``). ``self-convergence`` compares the final fields of every run with
+L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
+smooth exact solution (``exact:rho``), or entry ``i`` of a column of an eigen run's spectrum
+(``spectrum:error:0``, the relative error of the lowest eigenvalue). ``self-convergence`` compares the final fields of every run with
 the finest run of its group (relative L2 per form), for studies without an exact solution.
 
 ``comparison`` sets ``resolution`` and ``tables``, a list of ``{value, at}`` (``at``: a resolution, or
@@ -66,7 +67,7 @@ from . import collect as _collect
 from . import figures as _figures
 from . import generate_cfgs, run_batch
 from .common import SweepError, deep_get, dump_yaml, format_value, load_yaml
-from .statistics import statistics_rows
+from .statistics import read_statistics, statistics_rows
 
 ANALYSES = ("convergence", "self-convergence", "table", "comparison")
 
@@ -186,7 +187,13 @@ def value(spec: str, row: dict, run_dir: Path) -> float:
         except (euler.EulerRunError, OSError, KeyError, ValueError):
             return math.nan
         return errs.get(arg, math.nan)
-    raise ReportError(f"unknown value '{spec}' (column, drift:, decrease:, riemann:, exact:)")
+    if kind == "spectrum":
+        column, _, index = arg.partition(":")
+        try:
+            return float(read_statistics(run_dir, "spectrum")[column][int(index)])
+        except (KeyError, IndexError, ValueError):
+            return math.nan
+    raise ReportError(f"unknown value '{spec}' (column, drift:, decrease:, riemann:, exact:, spectrum:)")
 
 
 def final_fields(run_dir: Path) -> dict:

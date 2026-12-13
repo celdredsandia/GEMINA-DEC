@@ -1,4 +1,4 @@
-# The verification report of the Maxwell, Lie-Poisson and prescribed-advection models.
+# The verification report of the Maxwell, Lie-Poisson, prescribed-advection and Hodge Laplacian models.
 #   python -m gemina_workflows.report workflows/verification/suite.yaml -o docs/verification/generated --jobs 4
 # Level `ci` (default) uses the sizes in the sweep specs; level `full` refines further.
 title: Verification report
@@ -1243,3 +1243,88 @@ sections:
           and `overshoot_q` are how far the final values leave the initial range: WENO keeps the step within a few
           percent where upwind smears it, and centered transport is left out at the step, where it rings.
         analysis: {type: table, values: [error_l2_q, undershoot_q, overshoot_q]}
+
+  - title: Hodge Laplacian
+    studies:
+      - name: hodge-source-2d
+        title: source problems on k-forms
+        sweep: hodge-source-2d.yaml
+        text: |
+          The steady problem L u = f with L = d delta + delta d, for 0-, 1- and 2-forms of both orientations on
+          the unit square, with the manufactured k-form whose traces are nonzero on every face. The boundary
+          sets are periodic, essential (tr u and tr delta u given), natural (tr *u and tr *du given) and both
+          kinds of face mixed. Each orientation is hosted on the primal complex. `error_weighted_u`,
+          `error_du` and `error_delta_u` are relative errors in the weighted norms of the inner products;
+          all three converge at second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_weighted_u, error_du, error_delta_u]
+          min_order:
+            degree=0: {error_weighted_u: 1.8, error_du: 1.8}
+            degree=2: {error_weighted_u: 1.8, error_delta_u: 1.8}
+            default: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+
+      - name: hodge-eigen-2d
+        title: spectra on k-forms
+        sweep: hodge-eigen-2d.yaml
+        text: |
+          The six lowest eigenvalues of the same problems against the exact spectrum of the box, which is
+          made of products of 1D modes. `spectrum:error:i` is the relative error of eigenvalue i (absolute
+          for a zero eigenvalue, a harmonic form) and `max_eigenvalue_error` the largest. Eigenvalues
+          converge at second order; some are exact to round-off, so their columns show no order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
+          min_order: {default: {max_eigenvalue_error: 1.8}}
+
+      - name: hodge-coefficients-2d
+        title: variable material coefficients
+        sweep: hodge-coefficients-2d.yaml
+        text: |
+          The weighted problem L_w u = w_k^-1 delta (w_k+1 du) + d (w_k-1^-1 delta (w_k u)) = f with a
+          different positive sine profile in every weight and diagonal tensors where the physical names allow
+          them, on essential and natural faces mixed. Diffusion (density, conductivity, gauge) takes 0-, 1-
+          and 2-forms, and electromagnetics (permittivity, permeability, gauge) takes 1-forms. Each weight
+          enters the material Hodge star with the layered diamond average. u, du and delta_w u converge at
+          second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_weighted_u, error_du, error_delta_u]
+          min_order:
+            straight-k0-diffusion: {error_weighted_u: 1.8, error_du: 1.8}
+            straight-k1-diffusion: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            straight-k1-electromagnetics: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            straight-k2-diffusion: {error_weighted_u: 1.8, error_delta_u: 1.8}
+            twisted-k0-diffusion: {error_weighted_u: 1.8, error_du: 1.8}
+            twisted-k1-diffusion: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            twisted-k1-electromagnetics: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            twisted-k2-diffusion: {error_weighted_u: 1.8, error_delta_u: 1.8}
+
+      - name: hodge-eigen-weights-2d
+        title: spectra with constant coefficients
+        sweep: hodge-eigen-weights-2d.yaml
+        text: |
+          Constant coefficients scale the two halves of the Laplacian separately, so each eigenvalue lambda of
+          the box splits into an exact eigenvalue lambda w_k / w_k-1 and a coexact one lambda w_k+1 / w_k, the
+          reference spectrum here. Straight 0-, 1- and 2-forms, diffusion and electromagnetics, periodic and
+          with mixed faces. Eigenvalues converge at second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
+          min_order: {default: {max_eigenvalue_error: 1.8}}

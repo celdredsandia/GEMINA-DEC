@@ -65,6 +65,21 @@ def test_values_from_statistics(tmp_path):
         report.value("bogus:x", row, tmp_path)
 
 
+def test_values_from_the_spectrum_of_an_eigen_run(tmp_path):
+    import h5py
+
+    write_statistics(tmp_path, {"max_eigenvalue_error": [0.003]})
+    with h5py.File(tmp_path / "statistics.h5", "a") as f:
+        g = f.create_group("spectrum")
+        g.attrs["columns"] = ["index", "eigenvalue", "error"]
+        for k, v in {"index": [0, 1], "eigenvalue": [9.86, 19.72], "error": [8e-4, 3e-3]}.items():
+            g.create_dataset(k, data=v)
+    assert report.value("spectrum:error:1", {}, tmp_path) == pytest.approx(3e-3)
+    assert report.value("spectrum:eigenvalue:0", {}, tmp_path) == pytest.approx(9.86)
+    assert math.isnan(report.value("spectrum:error:2", {}, tmp_path))  # fewer eigenpairs
+    assert math.isnan(report.value("spectrum:exact:0", {}, tmp_path))  # no exact spectrum
+
+
 def test_a_report_with_a_stand_in_gemina_run(tmp_path, fake_gemina_run, template):
     (tmp_path / "conv.yaml").write_text(textwrap.dedent(f"""\
         template: {template}
