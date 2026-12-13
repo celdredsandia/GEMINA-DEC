@@ -123,6 +123,8 @@ public:
     [[nodiscard]] Real value(const State& x) const override;
     void gradient(const State& x, Gradient& g) const override;
     [[nodiscard]] int polynomial_degree() const override { return 1; }
+    /// @brief S = sum of the values of the density, a scalar node.
+    [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
 private:
     std::shared_ptr<const DecContext> ctx_;

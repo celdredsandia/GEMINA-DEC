@@ -70,8 +70,11 @@ diagonally implicit Runge–Kutta methods take steps beyond the explicit
 stability limit. `prescribed-advection` provides it, and so does a
 metriplectic model whose components all have expression graphs (the
 linearization is then the exact Jacobian of the model's graph): today the
-`maxwell` energy in linear media in a periodic box with the `born-infeld`
-bracket.
+Maxwell family, that is the `maxwell` energy (periodic or with walls, with
+or without an internal energy) with the `born-infeld` and `dissipative-em`
+brackets and `current` forcings. On the driven damped cavity
+(`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
+`sdirk2` takes two Newton iterations and three GMRES iterations per stage.
 
 | Method | Stages | Order | Notes |
 |---|---|---|---|

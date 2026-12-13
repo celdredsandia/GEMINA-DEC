@@ -192,6 +192,21 @@ public:
 
     /// @brief True when constrain() changes anything (after bind()). False by default.
     [[nodiscard]] virtual bool has_constraint() const { return false; }
+
+    /**
+     * @brief constrain() as expressions: @p v (one entry per state
+     *        variable, each in the space of its variable) with the entries
+     *        @p vars projected, or an empty list when the constraint has no
+     *        expression graph (the system then applies constrain() as one
+     *        hand-written node). Entries not in @p vars are returned as they
+     *        are. Empty by default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> constraint_expression(const StateExprs& v,
+                                                                          const std::vector<std::size_t>& vars) const
+    {
+        (void)v, (void)vars;
+        return {};
+    }
 };
 
 /// @brief The entropy of a model with metric brackets.

@@ -378,7 +378,7 @@ StateExprs MetriplecticSystem::forcing_exprs(std::size_t f) const
 {
     const std::size_t m = vars_.size();
     const Forcing& F = *forcings_[f];
-    StateExprs e = F.expression(x_);
+    StateExprs e = F.expression(x_, dH_);
     if (!e.empty()) {
         if (e.size() != m) throw Error(F.name() + ": expression() must give one entry per state variable");
         return e;
@@ -398,6 +398,16 @@ StateExprs MetriplecticSystem::forcing_exprs(std::size_t f) const
 StateExprs MetriplecticSystem::constrained(const StateExprs& v, const std::vector<std::size_t>& vars) const
 {
     if (!H_->has_constraint()) return v;
+    {
+        StateExprs filled = v;
+        for (std::size_t i : vars) filled[i] = or_zero(v[i], vars_.space(vars_[i].name));
+        StateExprs e = H_->constraint_expression(filled, vars);
+        if (!e.empty()) {
+            if (e.size() != v.size())
+                throw Error("constraint_expression() of the Hamiltonian must give one entry per state variable");
+            return e;
+        }
+    }
     std::vector<declib::Expr> inputs;
     for (std::size_t i : vars) inputs.push_back(or_zero(v[i], vars_.space(vars_[i].name)));
     declib::MultiForm& s = scratch(false);
@@ -468,7 +478,8 @@ void MetriplecticSystem::build_graphs()
     for (const auto& b : metric_)
         if (b->expression(x_, dH_, dS_, StateExprs(m)).empty()) hand_written_metric_.push_back("'" + b->name() + "'");
     for (const auto& f : forcings_)
-        if (f->expression(x_).empty()) hand_written_forcing_.push_back("'" + f->name() + "'");
+        if (f->expression(x_, dH_).empty()) hand_written_forcing_.push_back("'" + f->name() + "'");
+    hand_written_constraint_ = H_->has_constraint() && H_->constraint_expression(x_, all_).empty();
 
     // The `model` term and the forcings at the state.
     model_ = bracket_part(dH_, S_ ? &dS_ : nullptr, false);
@@ -570,8 +581,11 @@ const declib::ComposedOperator& MetriplecticSystem::tendency_graph(const std::ve
 std::vector<std::string> MetriplecticSystem::hand_written_components(const std::vector<bool>& terms) const
 {
     std::vector<std::string> out;
+    // Forcings read the energy gradient too (expression(x, dH)).
+    bool any = false;
+    for (bool t : terms) any = any || t;
+    if (any && !hand_written_energy_.empty()) out.push_back(hand_written_energy_);
     if (terms.at(0)) {
-        if (!hand_written_energy_.empty()) out.push_back(hand_written_energy_);
         for (const auto& b : hand_written_poisson_) out.push_back("the Poisson bracket " + b);
         for (const auto& b : hand_written_metric_) out.push_back("the metric bracket " + b);
     }
@@ -579,7 +593,7 @@ std::vector<std::string> MetriplecticSystem::hand_written_components(const std::
         if (terms.at(f + 1) && std::find(hand_written_forcing_.begin(), hand_written_forcing_.end(),
                                          "'" + forcings_[f]->name() + "'") != hand_written_forcing_.end())
             out.push_back("the forcing '" + forcings_[f]->name() + "'");
-    if (H_->has_constraint()) out.push_back("the constraint of the Hamiltonian");
+    if (hand_written_constraint_) out.push_back("the constraint of the Hamiltonian");
     return out;
 }
 

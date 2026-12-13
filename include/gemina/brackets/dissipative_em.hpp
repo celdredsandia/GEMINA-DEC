@@ -102,6 +102,15 @@ public:
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
     void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
+    /**
+     * @brief M(x; dH) dS as a graph: the forces as wedge and exterior
+     *        derivative nodes, the weights as value-wise nodes of the
+     *        averaged temperatures, the transposes as transposed wedges and
+     *        derivatives, the identification of dual faces with primal
+     *        edges as layout identities.
+     */
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
+                                                       const GradientExprs& dS, const StateExprs& poisson) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
 private:

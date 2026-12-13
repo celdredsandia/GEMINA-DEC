@@ -110,6 +110,9 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         ones.fill(1);
         wall_mask_ = std::make_unique<declib::Form>(vars.dual_space("D")->zeros());
         projection_->apply(ones, *wall_mask_);
+        declib::Form mD = vars.space("D")->zeros();
+        PetscCallAbort(PETSC_COMM_WORLD, VecCopy(wall_mask_->global_vec(), mD.global_vec()));
+        wall_mask_D_ = declib::diagonal(std::move(mD));
     }
     pairD_ = declib::TopologicalPairing::create(vars.space("D"));
     pairB_ = declib::TopologicalPairing::create(vars.space("B"));
@@ -119,6 +122,8 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         volume_ = std::make_unique<declib::Form>(
             space->from_function([](std::span<const Real>, std::span<Scalar> v) { v[0] = 1; }));
         s_sign_ = declib::TopologicalPairing::signs(*space);
+        abs_volume_ = std::make_unique<declib::Form>(declib::valuewise::abs(*volume_));
+        inv_cV_ = std::make_unique<declib::Form>(declib::valuewise::divide(1.0 / heat_capacity_, *volume_));
     }
     E_ = std::make_unique<declib::Form>(vars.dual_space("D")->zeros());
     H_ = std::make_unique<declib::Form>(vars.dual_space("B")->zeros());
@@ -198,10 +203,30 @@ Real MaxwellHamiltonian::value(const State& x) const
 
 std::optional<declib::ScalarExpr> MaxwellHamiltonian::expression(const StateExprs& x) const
 {
-    if (thermal_ || projection_) return std::nullopt;
+    namespace vw = declib::valuewise;
     const declib::Expr& D = x.at(iD_);
     const declib::Expr& B = x.at(iB_);
-    return 0.5 * declib::pair(D, (*starE_)(D)) + 0.5 * declib::pair(B, (*starH_)(B));
+    declib::Expr E = (*starE_)(D);
+    if (projection_) E = (*projection_)(E);
+    declib::ScalarExpr H = 0.5 * declib::pair(D, E) + 0.5 * declib::pair(B, (*starH_)(B));
+    if (thermal_) {
+        // U = c T0 sum_i |V_i| exp(s_i / (c V_i)), one fused value-wise chain.
+        const declib::Expr u = vw::multiply(declib::Expr::constant(abs_volume_->copy(), "|V|"),
+                                            vw::exp(vw::multiply(declib::Expr::constant(inv_cV_->copy(), "1/(cV)"),
+                                                                 x.at(is_))));
+        H = H + (heat_capacity_ * T0_) * declib::sum_of(u);
+    }
+    return H;
+}
+
+std::vector<declib::Expr> MaxwellHamiltonian::constraint_expression(const StateExprs& v,
+                                                                    const std::vector<std::size_t>& vars) const
+{
+    if (!wall_mask_D_) return {};
+    StateExprs out = v;
+    for (const std::size_t i : vars)
+        if (i == iD_) out[i] = (*wall_mask_D_)(v[i]);
+    return out;
 }
 
 void MaxwellHamiltonian::gradient(const State& x, Gradient& g) const
