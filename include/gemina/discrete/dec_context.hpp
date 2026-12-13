@@ -90,7 +90,8 @@ struct MeshGeometry {
  *   inflow data),
  * - `boundaries`: the boundary type of each face of a non-periodic axis, a
  *   map with the keys `x-low`, `x-high`, `y-low`, `y-high`, `z-low`,
- *   `z-high` and `default` (for the faces not named). Types:
+ *   `z-high` and `default` (for the faces not named: a type name, or one
+ *   segment without ranges, such as `{type: inflow, moving: true}`). Types:
  *   `slip-wall` (the default), `transmissive` and `inflow` (see
  *   BoundaryType). Naming a face of a periodic axis is an error. A face is
  *   either a type name, one segment, or a list of segments; a segment is a

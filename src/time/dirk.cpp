@@ -167,10 +167,10 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
                 throw;
             }
         },
-        exact ? linearization : declib::NonlinearOperator::MultiFormJacobian{},
-        exact ? declib::NonlinearOperator::MultiFormJacobian{} : linearization, declib::Structure::Nonlinear,
-        "model tendency");
+        exact ? linearization : declib::NonlinearOperator::MultiFormJacobian{}, linearization,
+        declib::Structure::Nonlinear, "model tendency");
     nonlinear_ = declib::NonlinearProblem::create(F, *rhs_);
+    if (opt_.picard) nonlinear_->set_jacobian(declib::JacobianMode::Approximate);
     nonlinear_->set_coefficients(1, -1);
     newton_ = std::make_unique<declib::NonlinearSolver>(comm, declib::NonlinearSolverOptions{
                                                                   .prefix = "time_",
@@ -301,17 +301,21 @@ void register_implicit_integrators()
         reg.add(
             name,
             [name](const Config& block) {
-                block.expect_keys({"rtol", "atol", "max_iterations"});
+                block.expect_keys({"rtol", "atol", "max_iterations", "jacobian"});
                 DiagonallyImplicitRK::Options o;
                 o.rtol = block.get<Real>("rtol", o.rtol);
                 o.atol = block.get<Real>("atol", o.atol);
                 o.max_iterations = block.get<int>("max_iterations", o.max_iterations);
+                const auto jac = block.get<std::string>("jacobian", "newton");
+                if (jac != "newton" && jac != "picard")
+                    throw ConfigError(block.path() + ".jacobian", "unknown '" + jac + "' (known: newton, picard)");
+                o.picard = jac == "picard";
                 if (!(o.rtol > 0)) throw ConfigError(block.path() + ".rtol", "must be positive");
                 if (!(o.atol >= 0)) throw ConfigError(block.path() + ".atol", "must be 0 or more");
                 if (o.max_iterations < 1) throw ConfigError(block.path() + ".max_iterations", "must be at least 1");
                 return std::make_unique<DiagonallyImplicitRK>(implicit_tableau(name), o);
             },
-            t.description + "; needs a model with a linearization; keys rtol, atol, max_iterations (options prefix "
+            t.description + "; needs a model with a linearization; keys rtol, atol, max_iterations, jacobian (newton | picard; options prefix "
                             "time_)");
     }
 }

@@ -1,0 +1,23 @@
+# Energy-conserving advection: the skew split form of the centered Lie derivative with implicit
+# midpoint, at CFL 2.8. The energy (energy_q) stays constant to the solver tolerance.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity: {type: solid-body, representation: flux}
+  transport: {reconstruction: centered, lie_form: skew}
+  variables:
+    tracers:
+      - {name: q, degree: 0}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: gaussian, center: [0.5, 0.7], width: 0.08}
+
+timestepping: {method: implicit-midpoint, cfl: 2.8, final_time: 1.0}
+
+output: {directory: runs/skew-midpoint-2d, stats_every: 4, fields_every: 16}

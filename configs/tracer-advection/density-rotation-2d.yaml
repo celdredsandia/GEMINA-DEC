@@ -1,0 +1,29 @@
+# Solid-body rotation of a Gaussian 0-form across an open box with a density-weighted velocity: X is
+# the mass flux F of rho u for the prescribed density rho = 2 + sin(2 pi x) sin(2 pi y), and the form
+# is advected by F / rho_bar. Every face takes the exact solution as inflow data.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  grid_mapping: straight-on-primal
+  stencil_width: 4
+  boundaries: {default: {type: inflow, moving: true}}
+
+model:
+  type: prescribed-advection
+  velocity:
+    type: solid-body
+    density: {shape: sine, background: 2}
+  transport: {reconstruction: weno5}
+  variables:
+    tracers:
+      - {name: q, degree: 0}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: gaussian, center: [0.5, 0.75], width: 0.08}
+
+timestepping: {method: ssprk3, cfl: 0.5, final_time: 0.25}
+
+output: {directory: runs/density-rotation-2d, stats_every: 5}
