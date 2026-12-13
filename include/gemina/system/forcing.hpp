@@ -70,12 +70,15 @@ public:
      *        forcing has no expression graph (the system then calls apply()
      *        as one hand-written node).
      *
-     * Data that depend on time are parameters of the graph, which
-     * set_time() refills before each evaluation. Empty by default.
+     * @p dH is the gradient of the Hamiltonian at @p x as expressions (one
+     * per variable), for forcings that read the energy's intensities (the
+     * work of a current on E). Data that depend on time are parameters of
+     * the graph, which set_time() refills before each evaluation. Empty by
+     * default.
      */
-    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x) const
+    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH) const
     {
-        (void)x;
+        (void)x, (void)dH;
         return {};
     }
     /// @brief Bring the time-dependent parameters of expression() to time @p t. The default does nothing.

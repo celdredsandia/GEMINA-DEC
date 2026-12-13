@@ -77,10 +77,15 @@ public:
     /// @brief Zero D (and its gradient E) on the wall edges.
     void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const override;
     [[nodiscard]] bool has_constraint() const override { return wall_mask_ != nullptr; }
+    /// @brief constrain() as a graph: the wall mask on D, a diagonal operator.
+    [[nodiscard]] std::vector<declib::Expr> constraint_expression(const StateExprs& v,
+                                                                  const std::vector<std::size_t>& vars) const override;
     /**
-     * @brief 1/2 <D, star_(1/eps) D> + 1/2 <B, star_(1/mu) B> as a scalar
-     *        expression, for linear media in a periodic box (no internal
-     *        energy, no walls); nothing otherwise.
+     * @brief The energy as a scalar expression:
+     *        1/2 <D, P star_(1/eps) D> + 1/2 <B, star_(1/mu) B> (P the wall
+     *        projection, the identity in a periodic box), plus the internal
+     *        energy c T0 sum_i |V_i| exp(s_i / (c V_i)) as value-wise nodes
+     *        on s when there is one.
      */
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
@@ -109,6 +114,8 @@ private:
     std::shared_ptr<const declib::TopologicalPairing> pairD_, pairB_;
     std::unique_ptr<declib::Form> E_, H_;
     std::unique_ptr<declib::Form> wall_mask_; // 0 on wall edges, 1 elsewhere (layout shared by D and E)
+    declib::OpPtr wall_mask_D_;               // the mask as a diagonal operator on the space of D
+    std::unique_ptr<declib::Form> abs_volume_, inv_cV_; // |V_i| and 1 / (c V_i) in the layout of s
     Real speed_ = 1;
 };
 

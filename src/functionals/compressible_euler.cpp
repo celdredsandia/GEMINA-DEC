@@ -442,6 +442,11 @@ Real TotalEntropy::value(const State& x) const
     return PetscRealPart(s);
 }
 
+std::optional<declib::ScalarExpr> TotalEntropy::expression(const StateExprs& x) const
+{
+    return declib::sum_of(x.at(index_));
+}
+
 void TotalEntropy::gradient(const State&, Gradient& g) const
 {
     g.fill(0);

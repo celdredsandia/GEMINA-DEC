@@ -320,6 +320,7 @@ private:
     std::vector<StateExprs> forcing_terms_;
     std::vector<std::string> hand_written_poisson_, hand_written_metric_, hand_written_forcing_;
     std::string hand_written_energy_;
+    bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     declib::ComposedPtr frozen_graph_, boundary_graph_;
     std::array<declib::ComposedPtr, 2> group_graphs_;

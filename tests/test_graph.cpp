@@ -1,7 +1,9 @@
 // The expression graphs of MetriplecticSystem: the same numbers as the
 // hand-written sequence of the components on every example configuration,
 // hand-written components as graph nodes, the native graphs of the Maxwell
-// energy and the Born-Infeld bracket, and linearizations from the graph.
+// family (energy with walls and internal energy, wall constraint,
+// Born-Infeld and dissipative electrodynamics brackets, current forcing)
+// and linearizations from the graph.
 // CTest runs this file on 1, 2 and 4 ranks.
 #include <gtest/gtest.h>
 
@@ -304,10 +306,124 @@ TEST_F(Graph, MaxwellEnergyIsAFunctionalGraphInPeriodicBoxes)
     const auto r = sys.energy_functional()->check_gradient(x, v, 1e-1, 3);
     EXPECT_NEAR(r[0] / r[1], 4.0, 1e-6);
     EXPECT_NEAR(r[1] / r[2], 4.0, 1e-6);
-    // With walls the energy keeps its hand-written gradient (and its constraint).
+    // With walls the energy and the wall constraint are graphs too.
     Simulation cavity(PETSC_COMM_WORLD, Config::load_string(kCavity));
-    EXPECT_FALSE(metriplectic(cavity).energy_functional());
-    EXPECT_FALSE(metriplectic(cavity).linearization_obstacle().empty());
+    const auto& cs = metriplectic(cavity);
+    ASSERT_TRUE(cs.energy_functional());
+    EXPECT_EQ(cs.linearization_obstacle(), "");
+    State xc = cs.variables().make_state();
+    randomize(xc, 5);
+    EXPECT_NEAR(cs.energy(xc), cs.hamiltonian().value(xc), 1e-13 * std::abs(cs.energy(xc)));
+    Gradient gc = cs.variables().make_gradient(), hc = cs.variables().make_gradient();
+    cs.energy_gradient(xc, gc);
+    cs.hamiltonian().gradient(xc, hc);
+    EXPECT_LE(component_distance(gc, hc), 1e-14);
+}
+
+namespace {
+
+// Dissipative electrodynamics with every process, both coefficient forms,
+// walls or a periodic box, and a current forcing.
+std::string dissipative_config(bool ottinger, bool periodic)
+{
+    return std::string(R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: )") +
+           (periodic ? "true" : "false") + R"(, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, coefficients: )" +
+           (ottinger ? "ottinger" : "hat") + R"(, heat_conduction: 0.3, thermoelectric: 0.1, conductivity: 0.5,
+       magnetization_relaxation: 0.2, polarization_relaxation: 0.15}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.5, reference_temperature: 0.8}
+  entropy: {type: total-entropy}
+  forcings:
+    - type: current
+      amplitude: 1.0
+      direction: [0, 0, 1]
+      profile: {shape: sine, wavenumbers: )" + (periodic ? "[1, 1, 0]" : "[0.5, 0.5, 0]") + R"(}
+      time: {shape: sine, frequency: 0.7}
+initial-conditions:
+)" + (periodic ? "  name: plane-wave\n  params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}\n"
+               : "  name: cavity-mode\n  params: {modes: [1, 1, 0], polarization: [0, 0, 1], amplitude: 1.0}\n") +
+           "timestepping: {method: rk4, dt: 0.01, num_steps: 1}\n";
+}
+
+} // namespace
+
+TEST_F(Graph, MaxwellFamilyIsNative)
+{
+    // Every example of the Maxwell family has no hand-written component left.
+    for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "maxwell")) {
+        if (e.path().extension() != ".yaml") continue;
+        SCOPED_TRACE(e.path().filename().string());
+        Config c = Config::load_file(e.path().string());
+        c.set("mesh.cells", "[8, 8, 8]");
+        std::unique_ptr<Simulation> sim;
+        try {
+            sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
+        } catch (const ConfigError& err) {
+            // A configuration that needs its own mesh (refined, graded) is checked by the same-numbers test.
+            continue;
+        }
+        const auto& sys = metriplectic(*sim);
+        EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
+        EXPECT_EQ(sys.linearization_obstacle(), "");
+    }
+}
+
+TEST_F(Graph, DissipativeElectrodynamicsGraphsGiveTheHandWrittenNumbers)
+{
+    for (bool ottinger : {false, true})
+        for (bool periodic : {false, true}) {
+            SCOPED_TRACE(std::string(ottinger ? "ottinger" : "hat") + (periodic ? " periodic" : " walls"));
+            Simulation sim(PETSC_COMM_WORLD, Config::load_string(dissipative_config(ottinger, periodic)));
+            const auto& sys = metriplectic(sim);
+            ASSERT_TRUE(sys.energy_functional());
+            EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
+            const auto& vars = sys.variables();
+            State x = sim.state().copy();
+            // A temperature field that varies (s away from 0) and fields of order one.
+            {
+                State noise = vars.make_state();
+                randomize(noise, 11, -0.5, 0.5);
+                noise[vars.index("s")].scale(1.0 / 512); // s integrates over the 8^3 dual cells: T in [0.6, 1.1]
+                x.axpy(1, noise);
+            }
+            // Energy, internal energy and gradients.
+            EXPECT_NEAR(sys.energy(x), sys.hamiltonian().value(x), 1e-13 * std::abs(sys.energy(x)));
+            Gradient g = vars.make_gradient(), h = vars.make_gradient();
+            sys.energy_gradient(x, g);
+            sys.hamiltonian().gradient(x, h);
+            EXPECT_LE(component_distance(g, h), 1e-13);
+            State v = vars.make_state();
+            randomize(v, 12);
+            const auto r = sys.energy_functional()->check_gradient(x, v, 1e-2, 3);
+            EXPECT_GT(r[0] / r[1], 3.5);
+            // Each term and all together, at a time where the current is on.
+            State graph = vars.make_state(), ref = vars.make_state();
+            std::vector<std::vector<bool>> sets{sys.all_terms(), {true, false}, {false, true}};
+            for (const auto& terms : sets) {
+                sys.rhs_terms(0.3, x, graph, terms);
+                sys.rhs_terms_reference(0.3, x, ref, terms);
+                EXPECT_LE(component_distance(graph, ref), 1e-12);
+            }
+            // The linearization from the graph against central differences of the tendency.
+            ASSERT_EQ(sys.linearization_obstacle(), "");
+            State Jv = vars.make_state(), fp = vars.make_state(), fm = vars.make_state();
+            sys.linearization(0.3, x)->apply(v, Jv);
+            const Real eps = 1e-6;
+            State xp = x.copy(), xm = x.copy();
+            xp.axpy(eps, v);
+            xm.axpy(-eps, v);
+            sys.rhs(0.3, xp, fp);
+            sys.rhs(0.3, xm, fm);
+            fp.axpy(-1, fm);
+            fp.scale(0.5 / eps);
+            EXPECT_LE(component_distance(Jv, fp), 1e-6);
+        }
 }
 
 TEST_F(Graph, MaxwellLinearizationIsTheTendency)

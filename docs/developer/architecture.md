@@ -67,9 +67,18 @@ A component takes part in two ways:
   that functional's reverse sweep (`gradient_expression()`), inside the
   tendency graphs. `PoissonBracket::expression(x, frozen, a)`,
   `MetricBracket::expression(x, dH, dS, poisson)` and
-  `Forcing::expression(x)` return one expression per state variable. The
-  `maxwell` energy (linear media in a periodic box) and the `born-infeld`
-  bracket have expressions.
+  `Forcing::expression(x, dH)` return one expression per state variable
+  (a forcing reads the energy gradient: the `current` forcing's heating is
+  $\sigma(\star E)\cdot J$). An energy whose gradient must be projected
+  (the `maxwell` energy's wall constraint) gives the projection as
+  `Functional::constraint_expression()`. The Maxwell family has
+  expressions: the `maxwell` energy (periodic or with walls, with or
+  without an internal energy), `total-entropy`, the `born-infeld` and
+  `dissipative-em` brackets and the `current` forcing. Value-wise maps
+  (`declib::valuewise`, functions of the coefficients of any degree),
+  layout identities between a space and its dual and transposed wedge
+  products (`declib::transpose_left`) carry the dissipative bracket's
+  weights and forces.
 - **Hand-written.** A component without an expression enters as a
   hand-written node (`hand_written_nodes()` in `system/graph.hpp`): one
   node per output, all computed by one call of the component's
