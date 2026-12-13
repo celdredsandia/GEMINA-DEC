@@ -9,7 +9,8 @@ trivial, tangent or cotangent bundle. $\mathcal{L}_X$ is DecLib++'s
 cotangent bundles, the fiber term of the velocity gradient. The tendency of
 all the variables is one DecLib++ expression graph (a `ComposedOperator`):
 the run applies it, and its Jacobian, formed by the chain rule over the
-graph, is the model's linearization.
+graph, is the model's linearization. The discretization is described in
+[Advection of differential forms](../theory/advection.md).
 
 ```yaml
 model:
@@ -18,6 +19,7 @@ model:
     type: vortex               # uniform | solid-body | vortex | deformation | compressible
     representation: flux       # flux (twisted (n-1)-form, default) | vector (straight vector-valued 0-form)
     inner_radius: 0.1          # the field's own keys, see below
+    # density: {shape: sine, background: 2}   # advect by F / rho_bar, F the flux of rho u; or: advected
   transport:
     reconstruction: weno5      # centered | upwind | weno3 | weno5 (default upwind)
     velocity_order: 2          # 2 | 4 | 6
@@ -28,6 +30,10 @@ model:
     ratio_bounds: local        # local | global | relaxed (mixing ratios, see lie-poisson)
     ratio_band: 1.0
     ratio_relaxation: 0.5
+    lie_form: cartan           # cartan | skew (energy-conserving split form, centered only)
+    fiber_term: gradient       # gradient | adjoint (covector-valued twisted n-forms)
+    density_order: 2           # 2 | 4: face density of velocity.density
+    inflow: sat                # sat | strong: inflow data of the skew form on open grids
   variables:
     tracers:
       - {name: q}                                  # degree n (a twisted density) by default
@@ -54,11 +60,58 @@ brackets):
 A time-dependent velocity is discretized again at every stage time, so the
 model is not autonomous for the implicit methods.
 
+**Transport options.**
+
+- `lie_form: skew` is the split form $\tfrac12 (A - M^{-1} A^\dagger M)$ of
+  the centered Lie derivative $A$ (DecLib++'s `SkewLieDerivative`): with
+  `implicit-midpoint` the energy `energy_<q>` is conserved to the solver
+  tolerance. It needs `reconstruction: centered` and a steady, divergence-free
+  velocity, and takes no density or fiber term; on open grids it takes
+  0-forms on the primal complex (scalar or trivial bundle).
+- `fiber_term: adjoint` builds the fiber term of covector-valued twisted
+  $n$-forms as the adjoint of the transport term, so that the Lie derivative
+  of a momentum density does no work on the velocity.
+- `velocity.density` (a profile block) makes the velocity form the mass flux
+  $F$ of $\rho u$ and advects by $F/\bar\rho$, with the face density
+  $\bar\rho$ of order `density_order` (2 or 4; with 4 and
+  `velocity_order: 4` WENO5 is fourth order). `density: advected` makes the
+  one tracer, a twisted scalar $n$-form, its own density, with $F$ from its
+  exact solution (a velocity whose flow map is known at all times): the
+  tendency is then nonlinear.
+
+**Open boundaries.** On a non-periodic axis the faces take their type from
+`mesh.boundaries` (see [Configuration](configuration.md)):
+
+| Type | In `prescribed-advection` |
+|---|---|
+| `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution at each stage time |
+| `transmissive` | an outflow face: nothing enters |
+| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
+
+```yaml
+mesh:
+  dim: 2
+  cells: [48, 48]
+  periodic: false
+  stencil_width: 4                            # WENO5 below degree n reads one cell more with inflow data
+  boundaries: {default: {type: inflow, moving: true}}   # the exact solution flows in everywhere
+```
+
+The data are written into DecLib++'s exterior values and read only where
+the velocity enters. A zero state (`state: {name: form-fields, params: {q:
+{shape: constant, value: 0}}}`) lets nothing in. With inflow data the
+tendency is affine, not linear, so the implicit methods run Newton's method
+(one iteration with an exact linearization). Open boundaries need a
+rectilinear mesh, and `moving` data a velocity whose flow map is known at all
+times. With WENO5 on forms below degree $n$, set `mesh.stencil_width: 4`;
+the model says so when the halo is too thin.
+
 For a density ($n$-form) $\mathcal{L}_X q = d\, i_X q$ is a flux divergence,
 so on periodic grids the total $\sum q$ is conserved to round-off for every
 reconstruction, velocity and rank count.
 
-**Exact solutions.** On fully periodic grids the exact solution is the
+**Exact solutions.** On periodic grids, and on open grids whose every face is
+a slip wall or a `moving` inflow of the run's own state, the exact solution is the
 initial form pulled back by the inverse flow map $\psi_t$ of the velocity,
 with the fiber map of the bundle: $\alpha(t)_I(x) = \sum_J
 \alpha_{0,J}(\psi_t(x)) \det(\partial \psi_t^J / \partial x^I)$ per fiber
@@ -72,8 +125,8 @@ and $n$-forms) or `form-fields` (any degree and bundle, see
 
 The model provides its linearization, so the diagonally implicit methods
 (`sdirk2` and others, see [Time integration](time-integration.md)) step it:
-the tendency is linear with `centered` and `upwind` transport (one Krylov
-solve per stage), and with `weno3`, `weno5` or `bound: positive` the
+the tendency is linear with `centered` and `upwind` transport and the skew
+form on periodic grids (one Krylov solve per stage), and with `weno3`, `weno5` or `bound: positive` the
 linearization is the derivative of the reconstruction where it is
 differentiable and freezes it at the state otherwise.
 
@@ -98,8 +151,20 @@ Statistics, per variable: `mass_<q>` (degree $n$), `min_<q>`, `max_<q>` and
 ($\tfrac12\|\alpha\|_2^2$ with the measures of the diagonal Hodge star) and,
 for scalar and trivial bundles of degree 0 (and of degree $n$ in
 divergence-free flows), `undershoot_<q>` and `overshoot_<q>`: how far the
-densities of any fiber component leave that component's initial range. The
-run adds the errors (see [Output](output.md)).
+densities of any fiber component leave that component's initial range (on
+open grids inflow data may bring other values). With the skew form on an open
+grid, `boundary_flux_<q>` is the boundary terms of the energy rate: with
+`inflow: sat` and `implicit-midpoint` each step changes `energy_<q>` by
+exactly $\Delta t$ times it at the midpoint. The run adds the errors (see
+[Output](output.md)).
+
+On open boxes, the tests (`tests/test_advection_open.cpp`) measure the
+periodic orders for translation (upwind 0.94, centered 2.00, WENO3 2.8 to
+3.0; WENO5 3.6 on 0-forms and 3.25 on 1-forms in 1D, where the last outflow
+face has only WENO5's third-order substencil), second order for the
+density-weighted velocity, the adjoint fiber term and the skew form with
+either inflow, and 4.8 with `density_order: 4`. See
+[Advection of differential forms](../theory/advection.md) for the table.
 
 ## Metriplectic models
 

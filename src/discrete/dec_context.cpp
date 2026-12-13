@@ -289,8 +289,14 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
             return out;
         };
         const bool have_default = !bc.is_null() && bc.has("default");
-        if (have_default && (bc.child("default").is_map() || bc.child("default").is_sequence()))
-            throw ConfigError(bc.child("default").path(), "expected a boundary type name (segments go on named faces)");
+        if (have_default) {
+            // The default is a type name or one segment covering the face, {type, state, moving}.
+            const Config d = bc.child("default");
+            if (d.is_sequence())
+                throw ConfigError(d.path(), "expected a boundary type name or one segment without ranges (segment "
+                                            "lists go on named faces)");
+            if (d.is_map()) d.expect_keys({"type", "state", "moving"});
+        }
         bool open_axis = false;
         for (int a = 0; a < n; ++a) open_axis = open_axis || !ctx->periodic_[a];
         if (open_axis && !have_default) bc.note_default("default", std::string("slip-wall"));
