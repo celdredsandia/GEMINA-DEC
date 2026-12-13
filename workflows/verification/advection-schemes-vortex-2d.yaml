@@ -1,0 +1,24 @@
+# A covector-valued density (a twisted 2-form with straight cotangent fibers, such as a momentum density) in
+# the smooth, non-affine part of a vortex (AdvectionModelDEC schemes_vortex_2d), with the two fiber terms of
+# L_X (the velocity gradient, or the adjoint of the transport term) and the three upwind switches (the sign,
+# or a tanh or algebraic blend of both sides of width 0.05). Both fiber terms are second order, so every
+# reconstruction but upwind is second order; the smooth switches keep the order of the sign switch.
+# SSPRK(10,4) at AdvectionModelDEC's CFL 0.2 (GEMINA-DEC's cfl 1.7), t = 0.25.
+template: templates/advection-2d.yaml
+run_name_template: "{model.transport.fiber_term}__{model.transport.upwind_switch}__{model.transport.reconstruction}__n{mesh.cells.0}"
+parameters:
+  model.transport.fiber_term: [gradient, adjoint]
+  model.transport.upwind_switch: [sign, tanh, algebraic]
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+tied_parameter_sets:
+  - {mesh.cells: [128, 128]}
+  - {mesh.cells: [256, 256]}
+fixed:
+  model.velocity: {type: vortex, representation: vector, inner_radius: 0.1, outer_radius: 0.45}
+  model.transport.switch_width: 0.05
+  model.variables.tracers: [{name: q, degree: 2, orientation: twisted, bundle: cotangent}]
+  initial-conditions.params.q:
+    fiber:
+      - {shape: gaussian, center: [0.5, 0.7], width: 0.12}
+      - {shape: gaussian, center: [0.52, 0.7], width: 0.11}
+  timestepping: {method: ssprk104, cfl: 1.7, final_time: 0.25}

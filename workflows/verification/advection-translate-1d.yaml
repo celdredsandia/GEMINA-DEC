@@ -1,0 +1,25 @@
+# Reconstruction x initial condition x time method on the 1D translation (AdvectionModelDEC's example sweep
+# translate_1d): a 0-form carried once around the periodic unit interval on 64 cells. The table shows the
+# error and the over- and undershoots of each reconstruction. AdvectionModelDEC's CFL 0.5 for both SSP
+# methods is GEMINA-DEC's cfl 0.5 (SSPRK(3,3)) and 3.0 (SSPRK(10,4)); the implicit SDIRK3 takes cfl 2.
+# Centered differences ring badly at a jump, so that pair is left out.
+template: templates/advection-1d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__{initial-conditions.params.q.shape}"
+variants:
+  ssprk3: {timestepping.method: ssprk3, timestepping.cfl: 0.5}
+  ssprk104: {timestepping.method: ssprk104, timestepping.cfl: 3.0}
+  sdirk3: {timestepping.method: sdirk3, timestepping.cfl: 2.0}
+parameters:
+  model.transport.reconstruction: [centered, upwind, weno3, weno5]
+  initial-conditions.params.q.shape: [sine, cosine-bell, step]
+tied_parameter_sets:
+  - {mesh.cells: [64]}
+fixed:
+  timestepping.final_time: 1.0
+links:
+  - when: {initial-conditions.params.q.shape: cosine-bell}
+    set: {initial-conditions.params.q.radius: 0.2}
+  - when: {initial-conditions.params.q.shape: step}
+    set: {initial-conditions.params.q.low: [0.35], initial-conditions.params.q.high: [0.65]}
+exclude:
+  - {model.transport.reconstruction: centered, initial-conditions.params.q.shape: step}

@@ -1,0 +1,20 @@
+# A Gaussian density carried once around by solid-body rotation (AdvectionModelDEC inflow_rotation_2d), on an
+# open box with the exact solution flowing in and on a periodic one, where the rotation is not periodic and the
+# part that crosses the edge is wrong: only the open box is expected to converge. SSPRK(3,3) at AdvectionModelDEC's
+# CFL 0.4 (GEMINA-DEC's cfl 0.566), t = 1.
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__n{mesh.cells.0}"
+variants:
+  open: {mesh.periodic: false, mesh.stencil_width: 4, mesh.boundaries: {default: {type: inflow, moving: true}}}
+  periodic: {}
+parameters:
+  model.transport.reconstruction: [centered, weno3, weno5]
+tied_parameter_sets:
+  - {mesh.cells: [96, 96]}
+  - {mesh.cells: [192, 192]}
+fixed:
+  mesh.grid_mapping: twisted-on-primal
+  model.velocity: {type: solid-body, representation: flux}
+  model.variables.tracers: [{name: q, degree: 2, orientation: twisted}]
+  initial-conditions.params.q: {shape: gaussian, center: [0.5, 0.9], width: 0.08}
+  timestepping: {method: ssprk3, cfl: 0.566, final_time: 1.0}

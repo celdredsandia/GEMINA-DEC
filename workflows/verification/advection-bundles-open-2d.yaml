@@ -1,0 +1,29 @@
+# Vectors and covectors carried a quarter turn by solid-body rotation on an open box with the exact solution
+# flowing in (AdvectionModelDEC bundles_open_2d), against a trivial bundle (two scalar forms, no fiber term).
+# On an open box DecLib++'s VelocityGradient uses one-sided stencils at the boundary, and the fiber term is
+# exact for the affine rotation field, so every bundle converges at the orders of its components.
+# Fourth-order velocity interpolation: with the second-order one, 1-forms are second order under any
+# non-constant velocity. SSPRK(10,4) at AdvectionModelDEC's CFL 0.2 (GEMINA-DEC's cfl 1.7), t = 0.25.
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__n{mesh.cells.0}"
+variants:
+  trivial: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: trivial, rank: 2}]}
+  tangent: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: tangent}]}
+  cotangent: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: cotangent}]}
+parameters:
+  model.transport.reconstruction: [centered, weno3, weno5]
+  model.variables.tracers.0.degree: [0, 1, 2]
+tied_parameter_sets:
+  - {mesh.cells: [128, 128]}
+  - {mesh.cells: [256, 256]}
+fixed:
+  mesh.periodic: false
+  mesh.stencil_width: 4
+  mesh.boundaries: {default: {type: inflow, moving: true}}
+  model.velocity: {type: solid-body, representation: flux}
+  model.transport.velocity_order: 4
+  initial-conditions.params.q:
+    fiber:
+      - {shape: sine, wavenumbers: [1, 1]}
+      - {shape: sine, wavenumbers: [1, 1], amplitude: 0.5, background: 0.5}
+  timestepping: {method: ssprk104, cfl: 1.7, final_time: 0.25}

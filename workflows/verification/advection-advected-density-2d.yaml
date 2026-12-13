@@ -1,0 +1,25 @@
+# The advected density (AdvectionModelDEC advected_density_2d): the tracer, a twisted 2-form, is its own
+# density, transported by F / rho_bar(rho) with F the mass flux of the exact density. With the second-order
+# face density every reconstruction converges at second order; with the fourth-order one and fourth-order
+# velocity interpolation WENO5 reaches fourth order (third on the open box, where WENO5 has only its
+# third-order substencil at the last outflow face). Centered with the second-order face density reproduces
+# dF exactly, so only the time error is left. The form sits on the dual complex of the periodic box and on
+# the primal complex of the open one, as in AdvectionModelDEC.
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__rho{model.transport.density_order}__n{mesh.cells.0}"
+variants:
+  periodic: {}
+  open: {mesh.periodic: false, mesh.grid_mapping: twisted-on-primal, mesh.stencil_width: 4,
+         mesh.boundaries: {default: {type: inflow, moving: true}}}
+parameters:
+  model.transport.density_order: [2, 4]
+  model.transport.reconstruction: [centered, weno5]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  model.velocity: {type: uniform, value: [1.0, 0.5], representation: flux, density: advected}
+  model.transport: {reconstruction: weno5, velocity_order: 4}
+  model.variables.tracers: [{name: q, degree: 2, orientation: twisted}]
+  initial-conditions.params.q: {shape: sine, background: 2.0}
+  timestepping: {method: ssprk104, cfl: 1.8, final_time: 0.25}

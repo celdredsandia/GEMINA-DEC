@@ -1,0 +1,24 @@
+# Template of the advection convergence studies (ported from AdvectionModelDEC's configs/convergence): a smooth
+# form translated diagonally across the periodic unit 1-box. The studies override what they sweep.
+mesh:
+  dim: 1
+  cells: [16]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  type: prescribed-advection
+  velocity: {type: uniform, value: [1.0], representation: flux}
+  transport: {reconstruction: upwind}
+  variables:
+    tracers:
+      - {name: q, degree: 0, orientation: straight}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: sine}
+
+timestepping: {method: ssprk104, cfl: 0.5, final_time: 0.5}
+
+output: {stats_every: 100000}
