@@ -72,6 +72,22 @@ with natural faces on two or more axes has a first-order largest error at the
 corners, where the cells are quarter cells; its $L^2$ error stays second order.
 Eigenvalues converge at second order.
 
+## The heat flow
+
+With a time-stepping run the model integrates $u_t = -(L u - f)$, the
+gradient flow of the energy, with the boundary data held fixed: the solution
+relaxes to the steady solution plus the harmonic part of the initial state.
+In semi-discrete form $W_k u_t = -(K u - W_k f)$ is linear and stiff (the
+largest eigenvalue grows like $h^{-2}$), so the diagonally implicit methods
+are the ones to use; the linearization is exact. A box eigenform $u_0$ with
+homogeneous traces and no source decays as $e^{-\lambda t} u_0$ (with
+constant coefficients, its exact and coexact parts at the two scaled rates
+below). On a uniform grid the projected eigenform is also an eigenvector of
+the discrete operator, with a discrete eigenvalue $\lambda_h$ that is a
+second-order approximation of $\lambda$, so $e^{-\lambda_h t} v$ is the
+exact semi-discrete solution: the tests measure the temporal order of each
+implicit method against it, free of spatial error.
+
 ## Material coefficients
 
 A coefficient problem weights the inner product of $j$-forms by a positive

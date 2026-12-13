@@ -232,7 +232,9 @@
       essential and natural faces, the `/spectrum` table and the modes in `fields.h5`;
       `hodge-laplacian` on k-forms of every degree and orientation with the Hodge-dual route,
       harmonic forms, the composed primal operator and the mixed formulation, and
-      HodgeLaplacianDEC's tests without coefficients; AdvectionModelDEC's 15 convergence studies
+      HodgeLaplacianDEC's tests without coefficients; material coefficients; the heat flow with
+      the exact decay of box modes and the temporal orders of the implicit methods;
+      AdvectionModelDEC's 15 convergence studies
       and its example sweep in the verification report, with sweep `links`). Left for advection:
       figures of k-forms and bundles drawn with `declib.post` in the report (the advection studies
       have tables and convergence plots only)

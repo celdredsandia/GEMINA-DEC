@@ -165,6 +165,33 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
             "mixed hodge-laplacian residual");
     }
 
+    // The heat flow of an eigenform with no source: u(t) = e^{-l_e t} E + e^{-l_c t} C, with the exact part
+    // E = d delta u / l and the coexact part C = delta d u / l of the solved form, which constant scalar
+    // weights scale differently.
+    decay_.reset();
+    const bool no_source = source_.is_null() || source_.as<std::string>() == "none";
+    const std::optional<Real> lambda = ic ? ic->manufactured_eigenvalue(plan_.requested_type.degree) : std::nullopt;
+    if (no_source && lambda && P.exact() && !mixed_ && (!weights_.active() || weights_.scalar_constant())) {
+        const ManufacturedForm& s = *P.exact();
+        const int k = P.degree();
+        const auto project = [&](const ManufacturedForm& g) {
+            return std::make_unique<declib::Form>(g.empty() ? P.plain_space()->zeros()
+                                                            : P.plain_space()->from_function(g.function(), g.field_kind()));
+        };
+        Decay d;
+        if (*lambda == 0) {
+            d.exact_part = project(ManufacturedForm(s.dimension(), k, s.origin()));
+            d.coexact_part = project(s);
+        } else {
+            const ManufacturedForm zero(s.dimension(), k, s.origin());
+            d.exact_part = project(k > 0 ? s.codifferential().d().combine(1 / *lambda, zero, 0) : zero);
+            d.coexact_part = project(k < s.dimension() ? s.d().codifferential().combine(1 / *lambda, zero, 0) : zero);
+            d.exact_rate = *lambda * weights_.constant_value(k) / weights_.constant_value(k - 1);
+            d.coexact_rate = *lambda * weights_.constant_value(k + 1) / weights_.constant_value(k);
+        }
+        decay_ = std::move(d);
+    }
+
     harmonic_states_.clear();
     for (const auto& h : P.harmonic()) {
         declib::MultiForm v = vars_.make_state();
@@ -201,9 +228,20 @@ void HodgeLaplacian::initialize(const InitialCondition& ic, State& x) const
     constrain(0, x);
 }
 
+void HodgeLaplacian::decaying_solution(Real t, declib::Form& u) const
+{
+    check(VecAXPBYPCZ(u.global_vec(), std::exp(-decay_->exact_rate * t), std::exp(-decay_->coexact_rate * t), 0,
+                      decay_->exact_part->global_vec(), decay_->coexact_part->global_vec()),
+          "VecAXPBYPCZ");
+}
+
 bool HodgeLaplacian::exact_state(const InitialCondition& ic, Real t, State& x) const
 {
-    (void)ic, (void)t;
+    (void)ic;
+    if (decay_) {
+        decaying_solution(t, x[iu()]);
+        return true;
+    }
     // The manufactured u is steady: the solution of L u = f and of the heat flow it starts.
     if (!manufactured_ || !problem_ || !problem_->exact()) return false;
     const HodgeProblem& P = *problem_;
@@ -242,7 +280,6 @@ Real HodgeLaplacian::max_wavespeed(Real t, const State& x) const
 
 void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
 {
-    (void)t;
     const HodgeProblem& P = problem();
     const declib::Form& u = x[iu()];
     PetscReal lo, hi;
@@ -251,6 +288,16 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
     row.add(uname_ + "_min", lo);
     row.add(uname_ + "_max", hi);
     row.add(uname_ + "_norm", std::sqrt(std::max<Real>(0, weighted_dot(P.weights(), u, u))));
+    if (decay_) {
+        // The heat flow of an eigenform: errors against its exact decay.
+        declib::Form exact = P.plain_space()->zeros(), e = P.plain_space()->zeros();
+        decaying_solution(t, exact);
+        check(VecWAXPY(e.global_vec(), -1, exact.global_vec(), u.global_vec()), "VecWAXPY");
+        row.add("error_weighted_" + uname_,
+                relative(weighted_dot(P.weights(), e, e), weighted_dot(P.weights(), exact, exact)));
+        row.add("error_max_" + uname_, e.norm_max() / std::max<Real>(exact.norm_max(), 1e-300));
+        return;
+    }
     if (!manufactured_) return;
     const ManufacturedForm& w = *P.exact();
     declib::Form v = P.space()->zeros();

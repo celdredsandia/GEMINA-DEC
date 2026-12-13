@@ -957,6 +957,16 @@ independent of each other. The adjoint plan starts after this one (L.12).
    the unit tests only (the report compares eigenvalues with exact spectra).
 9. **Heat equation.** Tests and an example of time stepping
    `hodge-laplacian` with the implicit methods (F.3).
+   *Done as:* `hodge-manufactured` `family: mode` (eigenform number `mode` of
+   the box, `InitialCondition::manufactured_eigenvalue`), whose heat flow
+   without a source the model compares with its exact decay
+   ($e^{-\lambda t}$, split into exact and coexact parts with constant
+   coefficients); `tests/test_hodge_heat.cpp` (decay at second order in space
+   for every degree and orientation, 1D and 2D on all four boundary sets, 3D
+   on the mixed one; constant coefficients; temporal orders 2, 2, 2 and 3 of
+   `implicit-midpoint`, `crank-nicolson`, `sdirk2` and `sdirk3` against the
+   semi-discrete exact decay of a discrete eigenvector; stiff steps); the
+   example `heat-mode-1form-2d.yaml`.
 10. **Wrap-up.** `README.md`, `docs/developer/architecture.md`,
     `TODO.md`; the three sentences in DecLib++; then, once a license is
     chosen (L.17), the last commits of the two repositories and their

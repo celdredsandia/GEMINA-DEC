@@ -20,17 +20,22 @@ struct HodgeManufactured::Field final : ScalarField {
 HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, const Config& params)
     : ctx_(std::move(ctx)), path_(params.path())
 {
-    params.expect_keys({"family", "modes", "phases", "amplitude", "boundary_data"});
+    params.expect_keys({"family", "modes", "phases", "amplitude", "boundary_data", "mode"});
     if (ctx_->mapped()) throw ConfigError(params.path(), "hodge-manufactured needs a rectilinear mesh (no mesh.geometry map)");
     const int n = ctx_->dim();
     const auto family = params.get<std::string>("family", "product");
-    if (family != "product" && family != "trig") throw ConfigError(params.child("family").path(), "must be product or trig");
+    if (family != "product" && family != "trig" && family != "mode")
+        throw ConfigError(params.child("family").path(), "must be product, trig or mode");
     product_ = family == "product";
-    for (const char* key : {"modes", "phases", "amplitude"})
+    mode_family_ = family == "mode";
+    for (const char* key : {"modes", "phases"})
         if (!product_ && params.has(key))
             throw ConfigError(params.child(key).path(), "belongs to family: product");
-    if (product_ && params.has("boundary_data"))
+    if (family == "trig" && params.has("amplitude"))
+        throw ConfigError(params.child("amplitude").path(), "belongs to family: product or mode");
+    if (family != "trig" && params.has("boundary_data"))
         throw ConfigError(params.child("boundary_data").path(), "belongs to family: trig");
+    if (!mode_family_ && params.has("mode")) throw ConfigError(params.child("mode").path(), "belongs to family: mode");
 
     if (product_) {
         auto per_axis = [&](const char* key, Real fallback) {
@@ -61,18 +66,24 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
         u0_ = ManufacturedForm(n, 0, ctx_->origin());
         u0_.add(0, t);
     } else {
-        const auto data = params.get<std::string>("boundary_data", "inhomogeneous");
-        if (data != "inhomogeneous" && data != "homogeneous")
-            throw ConfigError(params.child("boundary_data").path(), "must be inhomogeneous or homogeneous");
-        inhomogeneous_ = data == "inhomogeneous";
+        if (!mode_family_) {
+            const auto data = params.get<std::string>("boundary_data", "inhomogeneous");
+            if (data != "inhomogeneous" && data != "homogeneous")
+                throw ConfigError(params.child("boundary_data").path(), "must be inhomogeneous or homogeneous");
+            inhomogeneous_ = data == "inhomogeneous";
+        } else {
+            mode_ = params.get<int>("mode", 0);
+            if (mode_ < 0) throw ConfigError(params.child("mode").path(), "must be 0 or more");
+            amplitude_ = params.get<Real>("amplitude", 1.0);
+        }
         for (int a = 0; a < n; ++a)
             for (int side = 0; side < 2; ++side) {
                 const BoundaryType b = ctx_->boundary(a, side);
                 if (b != BoundaryType::Periodic && b != BoundaryType::Essential && b != BoundaryType::Natural)
-                    throw ConfigError(params.path(), "family: trig needs essential or natural faces (" +
+                    throw ConfigError(params.path(), "family: " + family + " needs essential or natural faces (" +
                                                          DecContext::face_name(a, side) + " is " + to_string(b) + ")");
             }
-        u0_ = ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), 0, inhomogeneous_);
+        u0_ = mode_family_ ? mode(0).form : ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), 0, inhomogeneous_);
     }
     f0_ = u0_.laplacian();
     du0_ = u0_.d();
@@ -84,8 +95,23 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
 
 HodgeManufactured::~HodgeManufactured() = default;
 
+ExactMode HodgeManufactured::mode(int degree) const
+{
+    const std::vector<ExactMode> modes = exact_modes(BoxDomain::of(*ctx_), degree, mode_ + 1);
+    ExactMode m = modes.at(static_cast<std::size_t>(mode_));
+    m.form = m.form.combine(amplitude_, ManufacturedForm(m.form.dimension(), m.form.degree(), m.form.origin()), 0);
+    return m;
+}
+
+std::optional<Real> HodgeManufactured::manufactured_eigenvalue(int degree) const
+{
+    if (!mode_family_) return std::nullopt;
+    return mode(degree).lambda;
+}
+
 std::optional<ManufacturedForm> HodgeManufactured::manufactured_form(int degree) const
 {
+    if (mode_family_) return mode(degree).form;
     if (degree == 0) return u0_;
     if (product_)
         throw ConfigError(path_ + ".family", "family: product gives 0-forms; use family: trig for a " +
