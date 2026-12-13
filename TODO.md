@@ -245,13 +245,17 @@
         the graph, and strong inflow an `impose_inflow` node instead of `constrain()`
   - [ ] `prescribed-advection`: WENO5 with `moving` inflow data onto the dual complex
         (`advection-inflow-dual-2d` in the verification report) is second order for 0- and 1-forms at
-        AdvectionModelDEC's step size (64 to 128 cells), where AdvectionModelDEC measured 3.8 and 2.2 at
-        the same step. The spatial error alone is fifth order (0-form: 4.0e-5, 1.3e-6 at 32 and 64 cells
-        with a step 16 times smaller); the rest is a time error of the stage data that falls like
-        dt^2 at fixed cfl (the order reduction of Runge-Kutta methods with time-dependent boundary
-        data), with a constant about 50 times AdvectionModelDEC's. The profile is not the cause: the
-        plane wave sin(2 pi x) behaves the same (1.6e-5, 3.8e-6 at 64 and 128 cells). Compare the stage
-        data and the DecLib++ dual boundary closure with AdvectionModelDEC's run of the same case
+        AdvectionModelDEC's step size (64 to 128 cells). The spatial error alone is fifth order
+        (0-form: 4.0e-5, 1.3e-6 at 32 and 64 cells with a step 16 times smaller); the rest is the order
+        reduction of Runge-Kutta methods with time-dependent boundary data (Carpenter, Gottlieb,
+        Abarbanel and Don 1995): the stages take the exact data g(t + c_i dt), SSPRK(10,4) has stage
+        order 1, and the error falls like dt^2. AdvectionModelDEC does the same: with the plane wave
+        sin(2 pi x) it measures 1.56e-5, 3.83e-6 (order 2.02) against GEMINA-DEC's 1.5e-5, 3.8e-6. Its
+        own study measured 3.8 and 2.2 only because its `sine` is sin(2 pi (x + y)), which changes in
+        time at 0.4 of the rate under the velocity (1, -0.6), so its time error is about 50 times
+        smaller. Fix: stage-consistent boundary data, g_i = sum_k alpha_ik g_k + dt sum_k beta_ik
+        dg/dt(t_k) (the exterior values stepped with the state, dg/dt = -L_X of the exact solution for
+        `moving` data), through a System hook for dg/dt in the explicit RK and DIRK integrators
   - [ ] `prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior
         state), and `undershoot`/`overshoot` measure against the initial range even where inflow
         data bring other values
