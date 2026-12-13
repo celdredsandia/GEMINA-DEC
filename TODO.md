@@ -220,24 +220,19 @@
       60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
 - [ ] Curl-form (CF) versions, once DecLib++ provides the PV and KE wedge products
-- [ ] The advection and Hodge Laplacian models of AdvectionModelDEC and HodgeLaplacianDEC, moved here
-      with implicit integrators, `steady` and `eigen` runs, HDF5 statistics and a DecLib++
-      `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; done: CI on
-      DecLib++ `main`, HDF5 statistics, `LinearizableSystem` with the diagonally implicit methods
-      and the SSP families; periodic advection of every degree and bundle with the velocity
-      registry, exact solutions by pullback and the L1/L2/max errors; inflow data on open
-      boundaries, the skew form with SAT and strong inflow, density-weighted and advected
-      densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples;
-      DecLib++'s `EigenSolver`; the `steady` and `eigen` run kinds with `hodge-laplacian` on 0-forms,
-      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`;
-      `hodge-laplacian` on k-forms of every degree and orientation with the Hodge-dual route,
-      harmonic forms, the composed primal operator and the mixed formulation, and
-      HodgeLaplacianDEC's tests without coefficients; material coefficients; the heat flow with
-      the exact decay of box modes and the temporal orders of the implicit methods;
-      AdvectionModelDEC's 15 convergence studies
-      and its example sweep in the verification report, with sweep `links`). Left for advection:
-      figures of k-forms and bundles drawn with `declib.post` in the report (the advection studies
-      have tables and convergence plots only)
+- [ ] Left from moving AdvectionModelDEC and HodgeLaplacianDEC here as the `prescribed-advection` and
+      `hodge-laplacian` models (`plans/advection-and-hodge-laplacian-models.md`, steps 0 to 10, done;
+      both repositories reached parity, with the deviations listed in the plan's steps 4, 7 and 8):
+  - [ ] Archiving the two repositories, once their last commits (a README that points here and the
+        BSD 3-Clause license that Chris chose, plan L.17) are merged; archiving is a repository
+        setting, so it is Chris's step
+  - [ ] Figures of k-forms and bundles drawn with `declib.post` in the report (the advection
+        studies have tables and convergence plots only)
+  - [ ] DecLib++ items the two models wait for, in DecLib++'s `TODO.md`: a WENO5 outflow closure of
+        full order (and one for the cut cells of dual-hosted forms), the skew form for k >= 1 and for
+        dual-hosted forms on open grids, a higher-order fiber term, `BoundaryHodgeStar` with a
+        material, saving a material in a checkpoint, and a direct natural condition for
+        dual-hosted forms
   - [ ] `hodge-laplacian`: mapped meshes (the manufactured forms and exact spectra assume a
         rectilinear box), and the model's statistics as scalar graph nodes. Material coefficients
         are done (step 8); left there: variable-coefficient spectra in the verification report (an
@@ -267,10 +262,10 @@
   - [ ] `prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior
         state), and `undershoot`/`overshoot` measure against the initial range even where inflow
         data bring other values
-- [ ] All of GEMINA-DEC on DecLib++ expressions and solvers, with no imperative tendency code
-      (section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7). Done:
-      `prescribed-advection` (one `ComposedOperator`). The statistics' per-fiber reductions
-      (`FormMeasures`) still read the vectors on the host
+- [ ] Left from moving all of GEMINA-DEC onto DecLib++ expressions and solvers (section M of
+      `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7, done): the statistics'
+      per-fiber reductions (`FormMeasures`) still read the vectors on the host. The hand-written
+      loops of the frozen nodes and time steps as graphs are under Framework
 - [ ] After that plan, on its `hodge-laplacian` and `prescribed-advection` models:
   - [ ] the Hodge wave equation in first-order form (`sigma_t = delta mu`,
         `mu_t = -(d sigma + delta rho)`, `rho_t = d mu` for `mu = u_t`, `sigma = delta u`, `rho = d u`),
