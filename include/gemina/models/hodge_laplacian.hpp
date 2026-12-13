@@ -148,6 +148,15 @@ private:
     mutable std::unique_ptr<declib::MultiForm> lin_point_; ///< where linearization() holds its Jacobian
     mutable declib::ComposedPtr tendency_;
     mutable std::vector<declib::MultiForm> harmonic_states_;
+    /// The heat flow of an eigenform (source none): its exact and coexact parts, projected on the
+    /// solved space, and their decay rates.
+    struct Decay {
+        std::unique_ptr<declib::Form> exact_part, coexact_part;
+        Real exact_rate = 0, coexact_rate = 0;
+    };
+    mutable std::optional<Decay> decay_;
+    /// @brief The decaying exact solution at @p t into @p u (needs decay_).
+    void decaying_solution(Real t, declib::Form& u) const;
 };
 
 } // namespace gemina
