@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "gemina/core/config.hpp"
+#include "gemina/core/errors.hpp"
 #include "gemina/core/registry.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
@@ -62,8 +63,13 @@ public:
     [[nodiscard]] virtual std::vector<StateVariable> variables() const { return {}; }
     /// @brief Look up variables and build operators; @p H is the model's Hamiltonian (for shared fields).
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
-    /// @brief @p xdot += f(t, x).
-    virtual void apply(Real t, const State& x, State& xdot) const = 0;
+    /// @brief @p xdot += f(t, x), by hand, for a forcing without an expression(); a forcing with one is only
+    ///        a graph, and the default throws.
+    virtual void apply(Real t, const State& x, State& xdot) const
+    {
+        (void)t, (void)x, (void)xdot;
+        throw Error("forcing '" + name() + "' is an expression graph; it has no hand-written apply()");
+    }
     /**
      * @brief f(t, x) as expressions of the state @p x, one per state
      *        variable (an empty entry is zero), or an empty list when the
