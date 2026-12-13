@@ -1,0 +1,32 @@
+# LeVeque's swirling deformation of a density: the flow reverses at t = T/2 and brings every point
+# back at t = T, the only times the exact solution is known (error columns are NaN at the others).
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [1.0, 1.0]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity:
+    type: deformation
+    period: 1.0
+  transport:
+    reconstruction: weno5
+  variables:
+    tracers:
+      - {name: q, degree: 2}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: cosine-bell, center: [0.5, 0.75], radius: 0.15}
+
+timestepping:
+  method: ssprk104
+  cfl: 1.0
+  final_time: 1.0
+
+output:
+  directory: runs/deformation-2d
+  stats_every: 10

@@ -50,6 +50,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.metric_brackets[0].stress` | `full` |
 | `model.metric_brackets[0].target` | `guermond-popov` |
 | `model.metric_brackets[0].convex_limiter` | `true` |
+| `model.metric_brackets[0].low_order_substeps` | `1` (default) |
 | `model.metric_brackets[0].coefficient.type` | swept: `wavespeed`, `entropy-viscosity` |
 | `model.metric_brackets[0].coefficient.limiter` | swept: `second-difference`, `none` |
 | `model.metric_brackets[0].coefficient.c_max` | `0.5` (default) |
@@ -65,11 +66,13 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `energy-conserving` |
 | `timestepping.cfl` | `0.3` |
 | `timestepping.final_time` | swept: `0.5`, `0.038`, `12`, `0.14`, `6`, `6e-05`, `0.2`, `0.00012`, … |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.energy-conserving.solver` | `sweeps` |
 | `timestepping.energy-conserving.sweeps` | `3` |
 | `timestepping.energy-conserving.quadrature_points` | `5` |
 | `timestepping.energy-conserving.stages` | `1` (default) |
 | `timestepping.energy-conserving.nodes` | `gauss` (default) |
+| `timestepping.energy-conserving.anderson` | `0` (default) |
 | `timestepping.energy-conserving.rtol` | `1e-10` (default) |
 | `timestepping.energy-conserving.atol` | `1e-14` (default) |
 | `timestepping.energy-conserving.max_iterations` | `50` (default) |

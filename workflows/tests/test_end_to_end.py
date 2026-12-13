@@ -21,4 +21,4 @@ def test_tracer_refinement_sweep_converges(tmp_path, real_gemina_run):
         assert math.log2(e32 / e64) > expected, (rec, e32, e64)
     # Refinement scaling kept every run ending at t = 1.
     for r in rows.values():
-        assert r["time"] == "1"
+        assert r["time"] == 1.0

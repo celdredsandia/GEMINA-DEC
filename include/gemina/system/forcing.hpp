@@ -10,10 +10,12 @@
 #include <vector>
 
 #include "gemina/core/config.hpp"
+#include "gemina/core/errors.hpp"
 #include "gemina/core/registry.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
@@ -61,8 +63,32 @@ public:
     [[nodiscard]] virtual std::vector<StateVariable> variables() const { return {}; }
     /// @brief Look up variables and build operators; @p H is the model's Hamiltonian (for shared fields).
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
-    /// @brief @p xdot += f(t, x).
-    virtual void apply(Real t, const State& x, State& xdot) const = 0;
+    /// @brief @p xdot += f(t, x), by hand, for a forcing without an expression(); a forcing with one is only
+    ///        a graph, and the default throws.
+    virtual void apply(Real t, const State& x, State& xdot) const
+    {
+        (void)t, (void)x, (void)xdot;
+        throw Error("forcing '" + name() + "' is an expression graph; it has no hand-written apply()");
+    }
+    /**
+     * @brief f(t, x) as expressions of the state @p x, one per state
+     *        variable (an empty entry is zero), or an empty list when the
+     *        forcing has no expression graph (the system then calls apply()
+     *        as one hand-written node).
+     *
+     * @p dH is the gradient of the Hamiltonian at @p x as expressions (one
+     * per variable), for forcings that read the energy's intensities (the
+     * work of a current on E). Data that depend on time are parameters of
+     * the graph, which set_time() refills before each evaluation. Empty by
+     * default.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH) const
+    {
+        (void)x, (void)dH;
+        return {};
+    }
+    /// @brief Bring the time-dependent parameters of expression() to time @p t. The default does nothing.
+    virtual void set_time(Real t) const { (void)t; }
 
     /**
      * @brief True when staggered integrators can advance the forcing with

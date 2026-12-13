@@ -65,25 +65,10 @@ void randomize(declib::MultiForm& f, unsigned seed, Real lo = -1, Real hi = 1)
     PetscRandomDestroy(&r);
 }
 
-/// <a, M(x; dH) g> of the metric brackets, with the Hamiltonian's wall constraint on both sides.
+/// <a, M(x; dH) g> of the metric brackets' graphs, with the Hamiltonian's wall constraint on both sides.
 Real metric_bilinear(const MetriplecticSystem& sys, const State& x, const Gradient& a, const Gradient& g)
 {
-    const auto& vars = sys.variables();
-    std::vector<std::size_t> all;
-    for (std::size_t i = 0; i < vars.size(); ++i) all.push_back(i);
-    Gradient pa = a.copy(), pg = g.copy();
-    sys.hamiltonian().constrain(pa, all);
-    sys.hamiltonian().constrain(pg, all);
-    Gradient dH = vars.make_gradient();
-    sys.energy_gradient(x, dH);
-    State out = vars.make_state();
-    out.fill(0);
-    for (const auto& b : sys.metric_brackets()) {
-        b->prepare(x, dH, out);
-        b->apply(x, dH, pg, out);
-    }
-    sys.hamiltonian().constrain(out, all);
-    return sys.pair(out, pa);
+    return sys.metric_bilinear(x, a, g);
 }
 
 /// A random state with a moderate entropy density (T within a factor of e of T0).

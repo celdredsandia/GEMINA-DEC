@@ -26,6 +26,9 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | swept: `stormer-verlet`, `leapfrog-me4` |
 | `timestepping.cfl` | `0.5` |
 | `timestepping.final_time` | swept: `0.707107`, `1` |
+| `timestepping.adaptive` | `false` (default) |
+| `timestepping.stormer-verlet.order` | `2` (default, only where it applies) |
+| `timestepping.stormer-verlet.half_steps` | `""` (default, only where it applies) |
 | `mesh.boundaries.default` | `slip-wall` (default, only where it applies) |
 
 ## Solutions

@@ -12,6 +12,8 @@ Butcher form otherwise.
 | `ssprk3` | 3 | 3 | Shu–Osher, SSP coefficient 1, imaginary axis to $\sqrt 3$ |
 | `ssprk43` | 4 | 3 | Kraaijevanger, SSP coefficient 2 |
 | `ssprk104` | 10 | 4 | Ketcheson, SSP coefficient 6, low storage |
+| `ssprkS2` | S = 3–10 | 2 | Ketcheson's optimal family, SSP coefficient S − 1 (`ssprk32` … `ssprk102`) |
+| `ssprkS3` | S = 9, 16, 25 | 3 | Ketcheson's optimal family, SSP coefficient $S - \sqrt S$ (`ssprk93`, `ssprk163`, `ssprk253`; `ssprk43` is S = 4) |
 | `rk4` | 4 | 4 | classical, imaginary axis to $2\sqrt 2$ |
 | `kinnmark-gray-sS-pP` | S = 3–5 | 2 (linear P) | low-storage, maximal imaginary-axis stability |
 | `kinnmark-gray-s3-n3`, `kinnmark-gray-s5-n3` | 3, 5 | 3 | near-optimal imaginary-axis stability, nonlinear order 3 |
@@ -54,6 +56,112 @@ $y^{n+1} = (1 - a)\,y^n + a\,Y_2 + b\,\Delta t\, f(Y_S)$.
 With `cfl: C`, the step is $C\, h_{\min} / s$ where $s$ is the model's maximum
 wave speed (for advection, $\sum_a |u_a|$; for Maxwell, the largest light
 speed $1/\sqrt{\varepsilon\mu}$; for shallow water, $\max(\sum_a |u_a| + \sqrt{hs})$).
+
+Every explicit Runge–Kutta method passes each stage value and the new state
+through the model's constraints (`System::constrain`, strong boundary values)
+at that stage's time. Integrators that do not (the staggered,
+energy-conserving and split methods) refuse a model that has constraints when
+the run is built.
+
+## Diagonally implicit methods
+
+For models that provide the linearization of their tendency, four
+diagonally implicit Runge–Kutta methods take steps beyond the explicit
+stability limit. `prescribed-advection` provides it, and so does a
+metriplectic model whose components all have expression graphs (the
+linearization is then the exact Jacobian of the model's graph): today the
+Maxwell family, that is the `maxwell` energy (periodic or with walls, with
+or without an internal energy) with the `born-infeld` and `dissipative-em`
+brackets and `current` forcings. On the driven damped cavity
+(`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
+`sdirk2` takes two Newton iterations and three GMRES iterations per stage.
+Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`
+and `three-way-physics`) also has graphs, but its transport freezes the
+upwind sides and reconstruction weights, so its linearization is only
+approximate. Its state is in SI units integrated over cells (values of
+$10^{12}$ to $10^{15}$ on the double vortex), where the finite-difference
+products of Jacobian-free Newton–Krylov lose most of their digits: the
+default stage solve converges, but slowly (about 20 iterations per stage at
+CFL 0.3 on $32^2$ cells). Use `jacobian: picard` there: the assembled
+linearization alone takes 7 iterations per stage at CFL 0.3, 9 at CFL 1 and
+about 18 at CFL 3, and the run is about 12 times faster
+(`timestepping: {method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0}`; the
+test `Implicit.ShallowWaterStagesConvergeWithThePicardIteration` runs it on
+$16^2$ cells against `ssprk3` with small steps).
+
+| Method | Stages | Order | Notes |
+|---|---|---|---|
+| `implicit-midpoint` | 1 | 2 | A-stable, symplectic; keeps quadratic invariants |
+| `crank-nicolson` | 2 | 2 | trapezoidal rule, A-stable; first stage explicit |
+| `sdirk2` | 2 | 2 | $\gamma = 1 - 1/\sqrt 2$, L-stable |
+| `sdirk3` | 2 | 3 | Crouzeix, $\gamma = 1/2 + \sqrt 3/6$, A-stable |
+
+```yaml
+timestepping:
+  method: sdirk2
+  sdirk2: {rtol: 1.0e-10, atol: 1.0e-12, max_iterations: 100, jacobian: newton}   # the defaults
+  cfl: 2.0
+  final_time: 1.0
+petsc:
+  options: "-time_ksp_type gmres -time_pc_type ilu"              # the stage solver, prefix time_
+```
+
+Stage $i$ solves $Y_i - h F(t_i, Y_i) = R_i$ with $h = a_{ii} \Delta t$ and
+$R_i = x^n + \Delta t \sum_{j<i} a_{ij} K_j$, then sets $K_i = (Y_i - R_i)/h$.
+The stage equations go through DecLib++'s linear and nonlinear problems
+(options prefix `time_`), with the model's tendency as a
+`declib::NonlinearOperator` on the state and the matrix $I - hJ$ assembled
+from the model's linearization $J$:
+
+- a linear model (`centered` or `upwind` transport) solves
+  $(I - hJ) Y_i = R_i$ as a `LinearProblem`, one Krylov solve per stage,
+  and reuses the matrix and its preconditioner while $h$ is unchanged;
+- otherwise a `NonlinearProblem` with $\sigma = 1$, $\tau = -h$ is solved by
+  Newton's method: with the assembled matrix for an exact linearization,
+  and for an approximate one (WENO transport, a face bound: the
+  reconstruction frozen at the iterate) by Jacobian-free Newton–Krylov
+  with the assembled matrix as the preconditioner; `jacobian: picard`
+  iterates with the assembled matrix itself (a Picard iteration, more
+  iterations but no extra residual evaluations per Krylov step). A model
+  whose tendency is affine (advection with inflow data) is not linear, so
+  it runs Newton's method, which converges in one iteration with an exact
+  linearization.
+
+Every example model has a linearization: shallow water, compressible
+Euler with any equation of state, Gibbs–Duhem face means, open faces,
+`entropy-dissipation` and `viscous-regularization` all have the graph's
+approximate one (frozen upwind sides, quadratures, limiters and
+viscosities). On Euler with the viscous regularization (`lax-liu-1`,
+16×16, CFL 0.5) Jacobian-free Newton–Krylov takes about five iterations
+per stage, the Picard iteration 16 to 40. The first matrix is assembled
+at the state the run starts from, since these linearizations are not
+defined at the zero state.
+
+The defaults are monolithic AIJ matrices (`-time_declib_mat_type` chooses
+another type), GMRES with ILU (block Jacobi in parallel) for one state
+component and DecLib++'s field split by component for several, Krylov
+tolerances $10^{-12}$ relative and $10^{-14}$ absolute; `rtol`, `atol` and
+`max_iterations` are the Newton tolerances. A stage that does not converge
+stops the run with the solver's reasons. The statistics add
+`nonlinear_iterations` and `linear_iterations`, summed over the stages of
+the last step. Other models fail when the run is built with a message that
+names the components without an expression graph.
+
+Measured temporal orders (tests in `tests/test_implicit.cpp`): $y' = -y^3$
+gives 2.00 for the three second-order methods and 2.99 for `sdirk3`; centered
+advection of a Gaussian on 64 cells (CFL 0.8 against 0.4, compared with a
+fine RK4 solution of the same semi-discretization) gives 1.99, 1.99, 2.00 and
+2.86. On centered advection `implicit-midpoint` and `crank-nicolson` keep the
+$\ell^2$ norm to the solver tolerance at any step; with upwind transport
+every method is contractive at CFL 4. Mass is conserved to the solver
+tolerance (about $10^{-12}$ relative), not to round-off.
+
+For transport alone implicit steps cost more than explicit ones of the same
+accuracy. On the 2D Gaussian of `configs/tracer-advection/tracer-2d-implicit.yaml`
+(32², WENO5, $t = 1$), `sdirk2` at CFL 2 takes about 4 Newton and 28 GMRES
+iterations per stage and ends with an $\ell^2$ error of 0.27, where `ssprk3`
+blows up and `ssprk104` has 0.07; at CFL 1, `sdirk2` has 0.11 and `ssprk3`
+0.09. The implicit methods are for stiff terms such as diffusion.
 
 ## Split methods
 
@@ -271,9 +379,11 @@ midpoint rule). The energy then changes by the forcing's work
 $\Delta t\sum_i b_i\langle g_i, f(Y_i)\rangle$; for the `current` forcing,
 whose tendency only touches $D$ while $E$ is linear in $D$, the averaged
 gradient is $E$ at the midpoint, so with $s = 1$ the budget
-$H + \sum W_J$ closes to the solver tolerance. `newton` runs PETSc SNES with a
-finite-difference Jacobian action and unpreconditioned GMRES; any `-ec_snes_*`
-or `-ec_ksp_*` option changes it. `picard` iterates the stage equations; it
+$H + \sum W_J$ closes to the solver tolerance. `newton` solves the stacked stages $K - \Phi(K) = 0$ as a DecLib++
+`NonlinearProblem` (the stage tendencies $\Phi$ as a
+`declib::NonlinearOperator` with no linearization): Jacobian-free
+Newton–Krylov with unpreconditioned GMRES; any `-ec_snes_*` or `-ec_ksp_*`
+option changes it. `picard` iterates the stage equations; it
 contracts by about $\omega\Delta t/2$, so it needs smaller steps. The next
 step's initial guess extrapolates the previous stage polynomial. Statistics
 add `solver_iterations` and `solver_residual` of the last step.
@@ -330,7 +440,10 @@ output. The first three sweeps run plain. An extrapolated input outside
 the domain of the model, or well outside the bounds of the step, is
 replaced by the last output (counted in the statistic `solver_fallbacks`),
 and the step always ends with the output of a sweep, so conservation and
-the bounds are those of the plain sweeps. The converged states of the two
+the bounds are those of the plain sweeps. The sweeps and the Picard
+iteration (`solver: picard`) are fixed-point problems $K = g(K)$ solved by
+DecLib++'s `NonlinearSolver` with its safeguarded Anderson iteration
+(options prefix `ec_`, so `-ec_snes_monitor` prints the residuals). The converged states of the two
 iterations differ where the limiter acts, since its factors depend on the
 path of the iteration.
 

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <sstream>
 
 #include "gemina/core/logging.hpp"
@@ -14,51 +15,14 @@
 namespace gemina {
 
 Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_path)
-    : comm_(comm), config_(config), config_path_(std::move(config_path))
+    : ModelRun(comm, config, std::move(config_path), "timestepping")
 {
-    register_builtin_components();
-    Config::clear_defaults_used();
-    config_.expect_keys({"mesh", "model", "initial-conditions", "timestepping", "output", "petsc"});
-
-    const Config output = config_.child_or_empty("output");
-    output.expect_keys({"directory", "stats_every", "fields_every", "exact_fields", "log_level"});
-    if (output.has("log_level")) set_log_level(parse_log_level(output.get<std::string>("log_level")));
-    directory_ = output.get<std::string>("directory", "");
-    stats_every_ = output.get<int>("stats_every", 1);
-    fields_every_ = output.get<int>("fields_every", 0);
-    if (stats_every_ < 1) throw ConfigError(output.child("stats_every").path(), "must be at least 1");
-    if (fields_every_ < 0) throw ConfigError(output.child("fields_every").path(), "must be 0 or more");
-    exact_fields_ = output.get<bool>("exact_fields", false);
-
-    insert_petsc_options(config_.child_or_empty("petsc"));
-
-    ctx_ = DecContext::create(comm_, config_.child("mesh"));
-
-    const Config model = config_.child("model");
-    const std::string type = model.get<std::string>("type", "metriplectic");
-    system_ = SystemRegistry::instance().create(type, model.has("type") ? model.child("type").path() : model.path(), ctx_,
-                                                model);
-
-    const Config icc = config_.child("initial-conditions");
-    icc.expect_keys({"name", "params"});
-    ic_ = InitialConditionRegistry::instance().create(icc.get<std::string>("name"), icc.child("name").path(), ctx_,
-                                                      icc.child_or_empty("params"));
-
-    state_ = std::make_unique<State>(system_->variables().make_state());
-    system_->initialize(*ic_, *state_);
-    exact_ = std::make_unique<State>(system_->variables().make_state());
-    // An exact solution has to hold after the start too: in an inhomogeneous medium the Maxwell
-    // initial conditions only give the initial state.
-    has_exact_ = system_->exact_state(*ic_, 1.0, *exact_) && system_->exact_state(*ic_, 0.0, *exact_);
-    if (exact_fields_ && !has_exact_)
-        throw ConfigError(output.child("exact_fields").path(), "the initial condition has no exact solution to write");
-
     const Config ts = config_.child("timestepping");
     const auto method = ts.get<std::string>("method");
     std::vector<std::string> allowed{"method", "dt", "cfl", "adaptive", "num_steps", "final_time", method};
     ts.expect_keys(allowed);
     integrator_ = IntegratorRegistry::instance().create(method, ts.child("method").path(), ts.child_or_empty(method));
-    integrator_->check(*system_, ts.child("method").path());
+    check_integrator(*integrator_, *system_, ts.child("method").path());
 
     // A null value counts as absent, so a sweep can switch from cfl to dt with "cfl: null".
     auto given = [&ts](const char* key) { return ts.has(key) && !ts.child(key).is_null(); };
@@ -113,15 +77,7 @@ StatsRow Simulation::collect(long step) const
         const Real s0 = history_.empty() ? s : history_.front().get("shadow_energy");
         row.add("shadow_energy_change", s0 != 0 ? (s - s0) / std::abs(s0) : s - s0);
     }
-    if (has_exact_) {
-        for (std::size_t i = 0; i < system_->variables().size(); ++i) {
-            if (!system_->has_exact_variable(i)) continue;
-            declib::Form diff = (*state_)[i].copy();
-            diff.axpy(-1, (*exact_)[i]);
-            const Real ref = (*exact_)[i].norm2();
-            row.add("error_" + system_->variables()[i].name, ref > 0 ? diff.norm2() / ref : diff.norm2());
-        }
-    }
+    add_errors(row);
     return row;
 }
 
@@ -130,22 +86,14 @@ void Simulation::run()
     RunMetadata meta;
     meta.config_path = config_path_;
     meta.started_at = utc_now();
-    if (!directory_.empty()) {
-        int rank = 0;
-        MPI_Comm_rank(comm_, &rank);
-        if (rank == 0) std::filesystem::create_directories(directory_);
-        MPI_Barrier(comm_);
-    }
-    StatisticsWriter stats(comm_, directory_.empty() ? "" : directory_ + "/statistics.csv");
+    make_directory();
+    StatisticsWriter stats(comm_, directory_.empty() ? "" : directory_ + "/statistics.h5");
     FieldWriter fields(system_->variables(), directory_);
     FieldWriter exact_fields(system_->variables(), exact_fields_ ? directory_ : std::string(), "exact");
     // The exact solution at the current time, next to the state in fields.h5.
     auto write_fields = [&]() {
         fields.write(*state_, t_);
-        if (exact_fields_) {
-            system_->exact_state(*ic_, t_, *exact_);
-            exact_fields.write(*exact_, t_);
-        }
+        if (exact_fields_ && system_->exact_state(*ic_, t_, *exact_)) exact_fields.write(*exact_, t_);
     };
     {
         std::ostringstream msg;
@@ -155,10 +103,9 @@ void Simulation::run()
     }
 
     auto record = [&](long step) {
-        if (has_exact_) system_->exact_state(*ic_, t_, *exact_);
+        refresh_exact(t_);
         StatsRow row = collect(step);
-        for (const auto& [k, v] : row.entries())
-            if (!std::isfinite(v)) throw Error("statistic '" + k + "' is not finite at step " + std::to_string(step));
+        check_finite(row, "at step " + std::to_string(step));
         stats.write(row);
         history_.push_back(std::move(row));
     };
@@ -215,7 +162,7 @@ void Simulation::run()
         write_run_files(comm_, directory_, config_, meta);
         throw;
     }
-    stats.flush();
+    stats.close();
     fields.close();
     exact_fields.close();
     meta.wall_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

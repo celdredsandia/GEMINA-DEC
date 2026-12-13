@@ -63,6 +63,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.4` |
 | `timestepping.final_time` | swept: `0.01`, `1`, `0.0001`, `0.6` |
+| `timestepping.adaptive` | `false` (default) |
 
 ## Solutions
 

@@ -415,7 +415,7 @@ public:
 - **Monitor.** One callback per iteration from every backend: the
   iteration, value and its parts, gradient norm in the dual norm, step
   size, counts of evaluations and runs, times. It writes
-  `optimization.csv`, saves the controls every so often, evaluates
+  `optimization.h5`, saves the controls every so often, evaluates
   held-out samples, and can stop the solve. The statistics columns are
   the same for every backend, so sweeps compare them.
 - **Stages.** `optimization.solver` may be a list run in order, each
@@ -727,7 +727,8 @@ optimization:
     - {type: tao, tao: {type: lmvm}}
 ```
 
-- **Output**: `optimization.csv` (section F's monitor columns);
+- **Output**: `optimization.h5` (section F's monitor columns, in the
+  layout of the run statistics, which are HDF5 since pull request 45);
   `controls.h5` and periodic copies through DecLib++'s `CheckpointFile`,
   with XDMF for field blocks; the optimized initial state as a file that
   `initial-conditions` reads; parameter files for learned models as the
@@ -745,7 +746,7 @@ optimization:
   with `GEMINA_ENABLE_TORCH`; ROL's and libtorch's headers stay inside
   their adapters' sources.
 - `gemina_workflows` learns the block for sweeps (solver comparisons,
-  regularization weights) and collects `optimization.csv`; it still only
+  regularization weights) and collects `optimization.h5`; it still only
   writes YAML and runs executables.
 
 ## L. Tests and verification

@@ -39,6 +39,14 @@ public:
         return false;
     }
 
+    /**
+     * @brief True when the exact solution is known at some times only (a flow
+     *        map known at multiples of its period): exact_state() then
+     *        returns false at the other times, and the run reports the errors
+     *        as NaN there.
+     */
+    [[nodiscard]] virtual bool exact_at_some_times_only() const { return false; }
+
     /// @brief False for a variable that exact_state() leaves unset (no error is reported for it).
     [[nodiscard]] virtual bool has_exact_variable(std::size_t var) const
     {
@@ -49,11 +57,36 @@ public:
     /// @brief Overwrite @p xdot with the tendency f(t, x).
     virtual void rhs(Real t, const State& x, State& xdot) const = 0;
 
+    /**
+     * @brief True when the system imposes constraints on its state (strong
+     *        boundary values) through constrain().
+     *
+     * Integrators that do not call constrain() on every stage value
+     * (Integrator::applies_constraints()) refuse such a system.
+     */
+    [[nodiscard]] virtual bool constrained() const { return false; }
+
+    /**
+     * @brief Impose the system's constraints at time @p t on @p x (overwrite
+     *        the constrained values, for instance inflow boundary values).
+     *
+     * Integrators that apply constraints call it on every stage value and on
+     * the new state. Does nothing by default.
+     */
+    virtual void constrain(Real t, State& x) const { (void)t, (void)x; }
+
     /// @brief A bound on the fastest signal speed (sum over axes of |u_a|), for CFL-based steps.
     [[nodiscard]] virtual Real max_wavespeed(Real t, const State& x) const = 0;
 
     /// @brief Append this system's diagnostics of @p x to @p row.
     virtual void statistics(Real t, const State& x, StatsRow& row) const = 0;
+
+    /**
+     * @brief Refuse a run kind (`timestepping`, `steady`, `eigen`) that this
+     *        system cannot do, with a ConfigError naming a key of @p config
+     *        (the whole run configuration). Accepts every kind by default.
+     */
+    virtual void check_run_kind(const std::string& kind, const Config& config) const { (void)kind, (void)config; }
 };
 
 /// @brief Registry of models, keyed by `model.type`; factories get the context and the `model` block.

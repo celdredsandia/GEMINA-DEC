@@ -1,0 +1,26 @@
+# A vector-valued 0-form (a vector field) carried by a smooth vortex: the vectors turn with the flow
+# (L_X Y = [X, Y]). The two fiber components start as different Gaussians.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity: {type: vortex, inner_radius: 0.1, outer_radius: 0.45, representation: flux}
+  transport: {reconstruction: weno5}
+  variables:
+    tracers:
+      - {name: y, degree: 0, bundle: tangent}
+
+initial-conditions:
+  name: form-fields
+  params:
+    y:
+      fiber:
+        - {shape: gaussian, center: [0.5, 0.7], width: 0.1}
+        - {shape: gaussian, center: [0.55, 0.7], width: 0.08, components: [-0.5]}
+
+timestepping: {method: ssprk104, cfl: 0.2, final_time: 0.25}
+
+output: {directory: runs/vortex-vectors-2d, stats_every: 5}

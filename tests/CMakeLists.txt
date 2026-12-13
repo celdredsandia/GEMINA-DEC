@@ -11,17 +11,36 @@ add_executable(gemina-tests
   test_integrators.cpp
   test_scalar_fields.cpp
   test_gate.cpp
+  test_advection.cpp
+  test_advection_fields.cpp
+  test_advection_open.cpp
   test_maxwell.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp
   test_compressible_euler.cpp
   test_equation_of_state.cpp
   test_problems.cpp
+  test_statistics.cpp
+  test_implicit.cpp
+  test_graph.cpp
+  test_run_kinds.cpp
+  test_hodge_laplacian.cpp
+  test_hodge_eigen.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 set(_gemina_test_env "OMP_NUM_THREADS=1;OMP_PROC_BIND=false")
+
+# Model sources read and write vectors through DecLib++ operators and graphs only: no VecGetArray outside
+# src/discrete/ and the allowlisted per-face and per-cell loops (cmake/host-loop-allowlist.txt).
+add_test(NAME no-host-loops COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P
+                                    ${PROJECT_SOURCE_DIR}/cmake/check_host_loops.cmake)
+set_tests_properties(no-host-loops PROPERTIES LABELS "lint")
+# Only the backend layer (src/discrete/, include/gemina/discrete/) names DecLib++'s structured-grid backend.
+add_test(NAME backend-rule COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P
+                                   ${PROJECT_SOURCE_DIR}/cmake/check_backend.cmake)
+set_tests_properties(backend-rule PROPERTIES LABELS "lint")
 
 # The whole GoogleTest suite on 1, 2 and 4 ranks: every test is collective.
 foreach(np IN ITEMS 1 2 4)
@@ -31,8 +50,22 @@ foreach(np IN ITEMS 1 2 4)
   set_tests_properties(unit-np${np} PROPERTIES PROCESSORS ${np} ENVIRONMENT "${_gemina_test_env}" LABELS "unit")
 endforeach()
 
-# The P0 gate through the driver: run the example and check its statistics file.
+# The driver checks read statistics.h5 with h5py (tools/check_stats.py), as do the workflow tests.
 find_package(Python3 COMPONENTS Interpreter)
+set(_gemina_h5py_found FALSE)
+if(Python3_FOUND)
+  execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
+                  RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)
+  if(_gemina_numpy_missing EQUAL 0)
+    set(_gemina_h5py_found TRUE)
+  endif()
+endif()
+if(NOT _gemina_h5py_found)
+  message(STATUS "Python with PyYAML, numpy and h5py not found: the statistics checks of the driver runs, "
+                 "the compressible Euler error checks and the workflow tests are not registered")
+endif()
+
+# The P0 gate through the driver: run the example and check its statistics file.
 foreach(np IN ITEMS 1 2 4)
   set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/tracer-2d-np${np})
   add_test(NAME gemina-run-tracer-2d-np${np}
@@ -41,13 +74,85 @@ foreach(np IN ITEMS 1 2 4)
                    --output-dir ${_dir})
   set_tests_properties(gemina-run-tracer-2d-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP tracer2d-np${np})
-  if(Python3_FOUND)
+  if(_gemina_h5py_found)
     add_test(NAME check-tracer-2d-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
                      --conserved mass_q --rtol 1e-13 --max error_q=0.08)
     set_tests_properties(check-tracer-2d-np${np} PROPERTIES FIXTURES_REQUIRED tracer2d-np${np} LABELS "driver")
   endif()
 endforeach()
+
+# The implicit example through the driver: Newton-Krylov stages at CFL 2 keep the mass to the solver tolerance.
+foreach(np IN ITEMS 1 2 4)
+  set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/tracer-2d-implicit-np${np})
+  add_test(NAME gemina-run-tracer-2d-implicit-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/tracer-advection/tracer-2d-implicit.yaml
+                   --output-dir ${_dir})
+  set_tests_properties(gemina-run-tracer-2d-implicit-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP tracer2d-implicit-np${np})
+  if(_gemina_h5py_found)
+    add_test(NAME check-tracer-2d-implicit-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
+                     --conserved mass_q --rtol 1e-10 --max error_q=0.3)
+    set_tests_properties(check-tracer-2d-implicit-np${np} PROPERTIES FIXTURES_REQUIRED tracer2d-implicit-np${np}
+                         LABELS "driver")
+  endif()
+endforeach()
+
+# The advection examples through the driver: each run's final error stays within about 1.5 times the
+# measured one, and the columns that are invariants of the scheme are conserved.
+set(_gemina_advection_examples
+    "translate-1d|--max error_l2_q=4e-5"
+    "compressible-scalar-3d|--max error_l2_q=0.08"
+    "deformation-oneform-2d|--max error_l2_a=0.07"
+    "density-rotation-2d|--max error_l2_q=0.027"
+    "inflow-rotation-2d|--max error_l2_q=0.012"
+    "momentum-vortex-2d|--max error_l2_m=0.035"
+    "rotate-density-2d|--max error_l2_q=0.009 --conserved mass_q --rtol 1e-13"
+    "skew-midpoint-2d|--conserved energy_q --rtol 1e-11"
+    "vortex-vectors-2d|--max error_l2_y=0.021"
+    "advected-density-2d|--max error_l2_rho=2e-4")
+# Runs configs/<dir>/<name>.yaml through the driver on 1, 2 and 4 ranks and checks its statistics with
+# tools/check_stats.py and the arguments in <entry> ("<name>|<checks>").
+function(gemina_example_runs dir)
+  foreach(entry IN LISTS ARGN)
+    string(FIND "${entry}" "|" _bar)
+    string(SUBSTRING "${entry}" 0 ${_bar} _name)
+    math(EXPR _bar "${_bar} + 1")
+    string(SUBSTRING "${entry}" ${_bar} -1 _checks)
+    separate_arguments(_checks UNIX_COMMAND "${_checks}")
+    foreach(np IN ITEMS 1 2 4)
+      set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/${_name}-np${np})
+      add_test(NAME gemina-run-${_name}-np${np}
+               COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                       $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/${dir}/${_name}.yaml
+                       --output-dir ${_dir})
+      set_tests_properties(gemina-run-${_name}-np${np} PROPERTIES PROCESSORS ${np}
+                           ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP ${_name}-np${np})
+      if(_gemina_h5py_found)
+        add_test(NAME check-${_name}-np${np}
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
+                         ${_checks})
+        set_tests_properties(check-${_name}-np${np} PROPERTIES FIXTURES_REQUIRED ${_name}-np${np} LABELS "driver")
+      endif()
+    endforeach()
+  endforeach()
+endfunction()
+gemina_example_runs(tracer-advection ${_gemina_advection_examples})
+
+# The Hodge Laplacian examples: steady runs (errors against the manufactured solution; a mixed 1-form through the
+# Hodge-dual route), eigen runs (eigenvalue errors and residuals; they need SLEPc) and a heat flow whose maximum stays
+# below the start's.
+set(_gemina_hodge_examples
+    "poisson-2d|--max error_l2_u=0.0012 --max converged=1"
+    "heat-2d|--max u_max=0.998"
+    "poisson-1form-mixed-2d|--max error_weighted_star_u=0.005 --max error_du=0.006 --max error_delta_u=0.003 --max converged=1")
+if(GEMINA_DECLIB_HAS_SLEPC)
+  list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9"
+       "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9")
+endif()
+gemina_example_runs(hodge-laplacian ${_gemina_hodge_examples})
 
 # Every example config must at least validate.
 file(GLOB _gemina_configs ${PROJECT_SOURCE_DIR}/configs/*/*.yaml)
@@ -58,8 +163,8 @@ foreach(cfg IN LISTS _gemina_configs)
 endforeach()
 
 # The Python workflow tests, including the example sweep through this gemina-run.
-if(Python3_FOUND)
-  execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pytest, yaml"
+if(_gemina_h5py_found)
+  execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pytest"
                   RESULT_VARIABLE _gemina_pytest_missing OUTPUT_QUIET ERROR_QUIET)
   if(_gemina_pytest_missing EQUAL 0)
     add_test(NAME workflows-pytest
@@ -68,7 +173,7 @@ if(Python3_FOUND)
     set_tests_properties(workflows-pytest PROPERTIES PROCESSORS 4 LABELS "workflows"
                          ENVIRONMENT "GEMINA_RUN=$<TARGET_FILE:gemina-run>;${_gemina_test_env}")
   else()
-    message(STATUS "pytest or PyYAML not found: the workflow tests are not registered")
+    message(STATUS "pytest not found: the workflow tests are not registered")
   endif()
 endif()
 
@@ -82,9 +187,9 @@ foreach(np IN ITEMS 1 2 4)
                    --set timestepping.num_steps=20 --output-dir ${_dir})
   set_tests_properties(gemina-run-dielectric-cavity-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP dielectric-np${np})
-  if(Python3_FOUND)
+  if(_gemina_h5py_found)
     add_test(NAME check-dielectric-cavity-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
                      --conserved energy --rtol 1e-12 --max max_divB=1e-13 --max charge_drift=1e-13)
     set_tests_properties(check-dielectric-cavity-np${np} PROPERTIES FIXTURES_REQUIRED dielectric-np${np} LABELS "driver")
   endif()
@@ -109,14 +214,14 @@ foreach(np IN ITEMS 1 2 4)
                    --output-dir ${_mdir})
   set_tests_properties(gemina-run-double-vortex-moist-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP double-vortex-moist-np${np})
-  if(Python3_FOUND)
+  if(_gemina_h5py_found)
     add_test(NAME check-double-vortex-ec-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
                      --conserved energy --conserved mass_h --conserved mass_S --rtol 1e-13)
     set_tests_properties(check-double-vortex-ec-np${np} PROPERTIES FIXTURES_REQUIRED double-vortex-ec-np${np}
                          LABELS "driver")
     add_test(NAME check-double-vortex-moist-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_mdir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_mdir}/statistics.h5
                      --conserved total_water --conserved mass_h --rtol 1e-13)
     set_tests_properties(check-double-vortex-moist-np${np} PROPERTIES FIXTURES_REQUIRED double-vortex-moist-np${np}
                          LABELS "driver")
@@ -136,10 +241,6 @@ endforeach()
 # scheme and expanding_faces (measured rho 6.33e-3, u 1.41e-2, p 2.90e-3; without expanding_faces
 # 7.25e-3, 2.62e-2, 4.15e-3). The gas leaves through both ends there, so its mass and entropy are not
 # checked; at most a quarter of the faces is upwinded at the end (measured 0.19).
-if(Python3_FOUND)
-  execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml, numpy, h5py"
-                  RESULT_VARIABLE _gemina_numpy_missing OUTPUT_QUIET ERROR_QUIET)
-endif()
 foreach(np IN ITEMS 1 2 4)
   set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/riemann-sod-np${np})
   add_test(NAME gemina-run-riemann-sod-np${np}
@@ -197,45 +298,45 @@ foreach(np IN ITEMS 1 2 4)
                    --output-dir ${_ldir})
   set_tests_properties(gemina-run-lax-liu-3-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP lax-liu-3-np${np})
-  if(Python3_FOUND)
+  if(_gemina_h5py_found)
     add_test(NAME check-riemann-sod-stats-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_dir}/statistics.h5
                      --nondecreasing entropy --conserved mass_rho --rtol 1e-13)
     set_tests_properties(check-riemann-sod-stats-np${np} PROPERTIES FIXTURES_REQUIRED riemann-sod-np${np} LABELS "driver")
     add_test(NAME check-riemann-sod-minbee-stats-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_mdir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_mdir}/statistics.h5
                      --nondecreasing entropy --conserved mass_rho --rtol 1e-13)
     set_tests_properties(check-riemann-sod-minbee-stats-np${np} PROPERTIES FIXTURES_REQUIRED riemann-sod-minbee-np${np}
                          LABELS "driver")
     add_test(NAME check-riemann-sod-convex-limiter-stats-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_cdir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_cdir}/statistics.h5
                      --nondecreasing entropy --conserved mass_rho --rtol 1e-13 --max low_order_violations=0)
     set_tests_properties(check-riemann-sod-convex-limiter-stats-np${np} PROPERTIES
                          FIXTURES_REQUIRED riemann-sod-convex-limiter-np${np} LABELS "driver")
   endif()
-  if(Python3_FOUND)
+  if(_gemina_h5py_found)
     add_test(NAME check-riemann-toro-2-expanding-faces-stats-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_edir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_edir}/statistics.h5
                      --max low_order_violations=0 --max expanding_faces=0.25)
     set_tests_properties(check-riemann-toro-2-expanding-faces-stats-np${np} PROPERTIES
                          FIXTURES_REQUIRED riemann-toro-2-expanding-faces-np${np} LABELS "driver")
   endif()
-  if(Python3_FOUND)
+  if(_gemina_h5py_found)
     add_test(NAME check-riemann-toro-3-energy-conserving-stats-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_tdir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_tdir}/statistics.h5
                      --nondecreasing entropy --max low_order_violations=0 --max solver_iterations=3)
     set_tests_properties(check-riemann-toro-3-energy-conserving-stats-np${np} PROPERTIES
                          FIXTURES_REQUIRED riemann-toro-3-energy-conserving-np${np} LABELS "driver")
   endif()
-  if(Python3_FOUND)
+  if(_gemina_h5py_found)
     add_test(NAME check-riemann-toro-3-energy-conserving-large-step-stats-np${np}
-             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_sdir}/statistics.csv
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_sdir}/statistics.h5
                      --nondecreasing entropy --max low_order_violations=0 --max solver_iterations=3
                      --max low_order_substeps=3)
     set_tests_properties(check-riemann-toro-3-energy-conserving-large-step-stats-np${np} PROPERTIES
                          FIXTURES_REQUIRED riemann-toro-3-energy-conserving-large-step-np${np} LABELS "driver")
   endif()
-  if(Python3_FOUND AND _gemina_numpy_missing EQUAL 0)
+  if(_gemina_h5py_found)
     add_test(NAME check-riemann-toro-3-energy-conserving-large-step-error-np${np}
              COMMAND ${Python3_EXECUTABLE} -m gemina_workflows.euler error ${_sdir}
                      --max rho=1.45e-1 --max u=2.3e-1 --max p=4.8
@@ -279,6 +380,3 @@ foreach(np IN ITEMS 1 2 4)
     set_tests_properties(check-lax-liu-3-np${np} PROPERTIES FIXTURES_REQUIRED lax-liu-3-np${np} LABELS "driver")
   endif()
 endforeach()
-if(NOT _gemina_numpy_missing EQUAL 0)
-  message(STATUS "numpy or h5py not found: the compressible Euler error checks are not registered")
-endif()

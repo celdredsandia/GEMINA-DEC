@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <declib/operators/composed.hpp>
+
 #include "gemina/core/config.hpp"
 #include "gemina/core/types.hpp"
 
@@ -84,6 +86,18 @@ public:
         return false;
     }
 
+    /**
+     * @brief The specific internal energy e(rho, eta) as an expression of two value forms of one
+     *        space (the density and the specific entropy, cell by cell), or an empty Expr when the
+     *        equation of state has none. Its derivatives are the graph's: e_rho = p / rho^2 and
+     *        e_eta = T to round-off.
+     */
+    [[nodiscard]] virtual declib::Expr specific_energy(const declib::Expr& rho, const declib::Expr& eta) const
+    {
+        (void)rho, (void)eta;
+        return {};
+    }
+
     /// @brief The pressure and the chemical potential at (rho, eta) (from evaluate()).
     void pressure_and_potential(Real rho, Real eta, Real& p, Real& mu) const;
 
@@ -123,6 +137,12 @@ public:
     virtual void curves(Scalar rho, Curves& c) const = 0;
 
     void evaluate(Scalar rho, Scalar eta, Scalar& e, Scalar& T, Scalar& p) const override;
+    /// @brief e_c(rho) + c_v exp(L(rho) + eta / c_v).
+    [[nodiscard]] declib::Expr specific_energy(const declib::Expr& rho, const declib::Expr& eta) const override;
+    /// @brief e_c of a value form of densities as an expression; empty when it is zero.
+    [[nodiscard]] virtual declib::Expr cold_energy(const declib::Expr& rho) const = 0;
+    /// @brief L of a value form of densities as an expression.
+    [[nodiscard]] virtual declib::Expr log_temperature(const declib::Expr& rho) const = 0;
     void response(Real rho, Real eta, Real& c2, Real& cv, Real& pT) const override;
     [[nodiscard]] bool entropy(Real rho, Real p, Real& eta) const override;
     [[nodiscard]] Real temperature(Real rho, Real eta) const override;

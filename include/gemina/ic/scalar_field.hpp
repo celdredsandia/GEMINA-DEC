@@ -49,10 +49,12 @@ public:
  * - `step`: `inside` within the box `[low, high]`, `outside` elsewhere.
  *
  * Positions default to the domain centre and radii and widths to a tenth of
- * the shortest side.
+ * the shortest side. @p extra_keys are keys of @p spec that the caller reads
+ * (such as the `components` of a FormProfile).
  * @throws ConfigError on an unknown shape or bad parameters.
  */
-[[nodiscard]] std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx);
+[[nodiscard]] std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx,
+                                                             const std::vector<std::string>& extra_keys = {});
 
 /// @brief Names of the available shapes, for `--list-components`.
 [[nodiscard]] std::vector<std::string> scalar_field_shapes();

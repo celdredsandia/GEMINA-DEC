@@ -13,14 +13,18 @@
 #include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/ic/euler_fields.hpp"
+#include "gemina/ic/form_fields.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/ic/maxwell_fields.hpp"
 #include "gemina/ic/shallow_water_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
+#include "gemina/models/velocity_fields.hpp"
 #include "gemina/system/forcing.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/system.hpp"
 #include "gemina/time/integrator.hpp"
+#include "gemina/models/hodge_laplacian.hpp"
+#include "gemina/ic/hodge_manufactured.hpp"
 
 namespace gemina {
 
@@ -30,11 +34,23 @@ void register_builtin_components()
     if (done) return;
     done = true;
     SystemRegistry::instance().add(
+        "hodge-laplacian",
+        [](std::shared_ptr<const DecContext> ctx, const Config& model) {
+            return std::make_unique<HodgeLaplacian>(std::move(ctx), model);
+        },
+        "the heat flow u_t = -(L u - f) of a 0-form, with steady (Poisson) and eigen runs; essential and natural faces");
+    InitialConditionRegistry::instance().add(
+        "hodge-manufactured",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<HodgeManufactured>(std::move(ctx), params);
+        },
+        "a product of cosines u with the source -Laplacian(u) and grad_u; params modes, phases, amplitude");
+    SystemRegistry::instance().add(
         "prescribed-advection",
         [](std::shared_ptr<const DecContext> ctx, const Config& model) {
             return std::make_unique<PrescribedAdvection>(std::move(ctx), model);
         },
-        "tracers advected by a prescribed velocity");
+        "forms of any degree and bundle advected by a prescribed velocity (L_X as a DecLib++ expression)");
     SystemRegistry::instance().add(
         "metriplectic",
         [](std::shared_ptr<const DecContext> ctx, const Config& model) {
@@ -65,6 +81,12 @@ void register_builtin_components()
             return std::make_unique<TracerFields>(std::move(ctx), params);
         },
         "one scalar profile per field; params maps field names (or 'default') to profiles");
+    InitialConditionRegistry::instance().add(
+        "form-fields",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<FormFields>(std::move(ctx), params);
+        },
+        "k-forms of any degree and bundle: a profile times coefficients on the basis k-forms, per fiber component");
     InitialConditionRegistry::instance().add(
         "plane-wave",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {
@@ -281,6 +303,8 @@ std::string describe_components()
     section("timestepping.method", IntegratorRegistry::instance().entries());
     out << "scalar profile shapes:\n";
     for (const auto& s : scalar_field_shapes()) out << "  " << s << "\n";
+    out << "prescribed-advection velocities (model.velocity.type):\n";
+    for (const auto& s : velocity_field_names()) out << "  " << s << "\n";
     return out.str();
 }
 

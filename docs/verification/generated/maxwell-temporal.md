@@ -32,6 +32,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.yee` | `–` (only where it applies) |
 | `timestepping.num_steps` | swept: `16`, `32`, `64`, `256` |
 | `timestepping.dt` | swept: `0.0441942`, `0.0220971`, `0.0110485`, `0.00276214` |
+| `timestepping.adaptive` | `false` (default) |
 | `timestepping.stormer-verlet.order` | swept: `2`, `4` |
 | `timestepping.stormer-verlet.half_steps` | swept: `""`, `D` |
 | `timestepping.yee.order` | swept: `2`, `4` |
@@ -45,6 +46,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.energy-conserving.solver` | `newton` (default, only where it applies) |
 | `timestepping.energy-conserving.atol` | `1e-14` (default, only where it applies) |
 | `timestepping.energy-conserving.max_iterations` | `50` (default, only where it applies) |
+| `timestepping.energy-conserving.forcings` | `none` (default, only where it applies) |
 
 ## Solutions
 
