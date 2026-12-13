@@ -133,3 +133,31 @@ def test_a_variant_can_start_from_its_own_template(tmp_path, template):
     spec["variants"]["c"] = {"template": "missing.yaml"}
     with pytest.raises(FileNotFoundError):
         expand(spec, tmp_path)
+
+
+def test_links_tie_a_value_to_another(tmp_path, template):
+    spec = yaml.safe_load(textwrap.dedent("""\
+        template: template.yaml
+        run_name_template: "{variant}-{model.transport.reconstruction}"
+        variants:
+          straight: {}
+          twisted: {}
+        parameters:
+          model.transport.reconstruction: [upwind, weno5]
+        links:
+          - when: {variant: twisted}
+            set: {mesh.grid_mapping: twisted-on-primal}
+          - when: {variant: straight, model.transport.reconstruction: weno5}
+            set: {mesh.stencil_width: 4}
+        """))
+    _, runs = expand(spec, tmp_path)
+    by_name = {r["name"]: r for r in runs}
+    assert by_name["twisted-upwind"]["config"]["mesh"]["grid_mapping"] == "twisted-on-primal"
+    assert by_name["twisted-upwind"]["overrides"]["mesh.grid_mapping"] == "twisted-on-primal"
+    assert "grid_mapping" not in by_name["straight-upwind"]["config"]["mesh"]
+    assert by_name["straight-weno5"]["config"]["mesh"]["stencil_width"] == 4
+    assert "stencil_width" not in by_name["twisted-weno5"]["config"]["mesh"]
+    for bad in ([{"when": {}, "set": {"a": 1}}], [{"when": {"a": 1}}], ["x"]):
+        spec["links"] = bad
+        with pytest.raises(SweepError, match="links"):
+            expand(spec, tmp_path)

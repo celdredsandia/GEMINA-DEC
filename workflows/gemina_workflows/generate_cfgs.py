@@ -20,11 +20,16 @@ Spec keys (paths are relative to the spec file)::
       refinement_keys: [mesh.cells]
       reference_overrides: {mesh.cells: [32, 32], timestepping.dt: 0.01, timestepping.num_steps: 100}
     fixed: {output.stats_every: 1}             # applied first, to every run
+    links:                                     # values that follow other values (rules in order)
+      - when: {model.variables.tracers.0.orientation: twisted}
+        set: {mesh.grid_mapping: twisted-on-primal}
     exclude:                                   # drop combinations (``variant`` matches its name)
       - {variant: rotation, model.transport.reconstruction: upwind}
 
-Overrides are applied in the order fixed, variant, parameters, tied set, refinement
-scaling. Every generated file is checked with ``gemina-run --validate`` before the
+Overrides are applied in the order fixed, variant, parameters, tied set, links, refinement
+scaling. A link sets its ``set`` keys in every run whose config (after the parameters and the
+tied set; ``variant`` matches its name) has the ``when`` values: a parameter tied to another, such
+as the grid mapping that hosts a form of either orientation on the primal complex. Every generated file is checked with ``gemina-run --validate`` before the
 manifest is written, so a bad combination fails here and not hours into a batch.
 """
 
@@ -61,6 +66,7 @@ SPEC_KEYS = {
     "tied_parameter_sets",
     "refinement_scaling",
     "fixed",
+    "links",
     "exclude",
 }
 
@@ -160,6 +166,11 @@ def expand(spec: dict, spec_dir: Path) -> tuple[dict, list[dict]]:
     tied = spec.get("tied_parameter_sets") or [{}]
     fixed = spec.get("fixed") or {}
     exclude = spec.get("exclude") or []
+    links = spec.get("links") or []
+    for i, rule in enumerate(links):
+        if not isinstance(rule, dict) or set(rule) != {"when", "set"} or not isinstance(rule["when"], dict) \
+                or not isinstance(rule["set"], dict) or not rule["when"]:
+            raise SweepError(f"links[{i}]: expected {{when: {{key: value, ...}}, set: {{key: value, ...}}}}")
     scaling = spec.get("refinement_scaling")
 
     default_name = "__".join(["{variant}"] * bool(spec.get("variants")) + [f"{{{k}}}" for k in keys] +
@@ -184,6 +195,11 @@ def expand(spec: dict, spec_dir: Path) -> tuple[dict, list[dict]]:
         overrides.update(dict(zip(keys, values)))
         overrides.update(tied_set)
         config = apply_overrides(templates.get(variant, template), overrides)
+        for rule in links:
+            if _matches(rule["when"], variant, config):
+                for k, v in rule["set"].items():
+                    deep_set(config, k, v)
+                overrides.update(rule["set"])
         if scaling:
             extra = refinement_overrides(config, scaling)
             for k, v in extra.items():

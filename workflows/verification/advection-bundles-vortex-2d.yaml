@@ -1,0 +1,24 @@
+# Vectors and covectors in the smooth, non-affine part of a vortex, where the velocity-gradient term of L_X
+# matters (AdvectionModelDEC bundles_vortex_2d), with a trivial bundle (two scalar forms, no fiber term) as
+# the baseline. With second-order velocity interpolation and the second-order fiber term, every
+# reconstruction but upwind is second order. Tangent and cotangent forms track the trivial baseline at every
+# level. SSPRK(10,4) at AdvectionModelDEC's CFL 0.2 (GEMINA-DEC's cfl 1.7), t = 0.25.
+template: templates/advection-2d.yaml
+run_name_template: "{variant}__{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__n{mesh.cells.0}"
+variants:
+  trivial: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: trivial, rank: 2}]}
+  tangent: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: tangent}]}
+  cotangent: {model.variables.tracers: [{name: q, degree: 0, orientation: straight, bundle: cotangent}]}
+parameters:
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.variables.tracers.0.degree: [0, 1, 2]
+tied_parameter_sets:
+  - {mesh.cells: [128, 128]}
+  - {mesh.cells: [256, 256]}
+fixed:
+  model.velocity: {type: vortex, representation: flux, inner_radius: 0.1, outer_radius: 0.45}
+  initial-conditions.params.q:
+    fiber:
+      - {shape: gaussian, center: [0.5, 0.7], width: 0.12}
+      - {shape: gaussian, center: [0.52, 0.7], width: 0.11}
+  timestepping: {method: ssprk104, cfl: 1.7, final_time: 0.25}
