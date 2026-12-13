@@ -103,6 +103,17 @@ public:
         (void)degree;
         return std::nullopt;
     }
+
+    /**
+     * @brief When manufactured_form(@p degree) is an eigenform of the box's Hodge Laplacian with
+     *        homogeneous traces, its eigenvalue \f$\lambda\f$: the heat flow without a source then
+     *        decays it as \f$e^{-\lambda t}\f$. Nothing otherwise.
+     */
+    [[nodiscard]] virtual std::optional<Real> manufactured_eigenvalue(int degree) const
+    {
+        (void)degree;
+        return std::nullopt;
+    }
 };
 
 /// @brief Registry of initial conditions, keyed by `initial-conditions.name`; factories get the `params` block.

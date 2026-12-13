@@ -291,7 +291,10 @@ solved form `<u>` (`u` or `star_u`), plus the errors when the source is
 `manufactured`: `error_weighted_<u>` and `error_max_<u>` (relative, in the
 $W$ norm and the largest value), `error_du` ($k < n$) and `error_delta_u`
 ($k > 0$, from `sigma` in the mixed formulation), relative in the $W$ norms
-of their degrees, besides the run's `error_<var>` columns. Eigen runs of
+of their degrees, besides the run's `error_<var>` columns. The heat flow of
+a `family: mode` initial condition without a source reports
+`error_weighted_<u>` and `error_max_<u>` against its exact decay instead
+(see below). Eigen runs of
 rectilinear boxes also give the exact eigenvalues of $L$ on $k$-forms with
 the faces' conditions: each component $u_A$ is a product of 1D modes, with
 $\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
@@ -314,6 +317,14 @@ it starts); rectilinear meshes only. `params.family`:
   separable trigonometric terms fitted to the faces' types, with
   `boundary_data`: `inhomogeneous` (the default; each of the four traces is
   nonzero on its faces) or `homogeneous`.
+- `mode`: `amplitude` (default 1) times eigenform number `mode` (default 0,
+  the lowest, counting harmonic forms and repeated eigenvalues) of the box
+  for the model's degree and the faces' types, with homogeneous traces. With
+  `source: none` the heat flow decays it exactly: $u(t) = e^{-\lambda t} u_0$,
+  and with constant scalar coefficients its exact part
+  $d\delta u_0/\lambda$ decays at $\lambda w_k/w_{k-1}$ and its coexact part
+  $\delta d u_0/\lambda$ at $\lambda w_{k+1}/w_k$. Runs compare with that
+  decay (`error_<var>` and the statistics above).
 
 **Accuracy.** The $W$-norm errors of $u$, $du$ and $\delta u$ converge at
 second order for every degree, orientation, mapping and boundary set, with
@@ -322,7 +333,10 @@ essential faces converges at 3/2 in the $W$ norm and first order in the
 largest value (its data sit on half cells), and a primal-hosted $k$-form
 ($k \ge 1$) with natural faces on two or more axes has a first-order largest
 error at the corners (quarter cells; the $W$ norm stays second order).
-Eigenvalues converge at second order.
+Eigenvalues converge at second order. The heat flow of a mode converges at
+the same spatial orders, and in time at the order of the method: 2 for
+`implicit-midpoint`, `crank-nicolson` and `sdirk2`, 3 for `sdirk3`, with steps
+far above the explicit stability limit.
 
 The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady
 0-form, second order in the mesh size), `poisson-1form-mixed-2d.yaml` (a
@@ -330,7 +344,8 @@ mixed 1-form through the Hodge-dual route), `poisson-coefficients-2d.yaml`
 (variable conductivity), `eigen-2d.yaml` (the six lowest
 eigenvalues, errors below 0.4 % at $32^2$), `eigen-1form-3d.yaml` (1-forms in
 a cube with one harmonic form), `cavity-layers-2d.yaml` (the modes of a cavity
-half filled with a dielectric) and `heat-2d.yaml` (implicit midpoint).
+half filled with a dielectric), `heat-2d.yaml` (implicit midpoint) and
+`heat-mode-1form-2d.yaml` (the exact decay of a 1-form mode with SDIRK3).
 
 ## Metriplectic models
 
