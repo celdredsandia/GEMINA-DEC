@@ -13,14 +13,17 @@
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <petscvec.h>
 
 #include <declib/declib.hpp>
 
+#include "hand_written_forcing.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/graph.hpp"
+#include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
 #include "gemina/time/integrator.hpp"
@@ -197,6 +200,59 @@ TEST_F(Graph, HandWrittenNodesComputeOncePerEvaluation)
     }
 }
 
+TEST_F(Graph, FrozenLinearNodesAreExactInTheirArgumentsAndFrozenInTheirCoefficients)
+{
+    // y0 = c a and y1 = 2 c a with c = u^2 computed by hand: the metric brackets' pattern.
+    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
+    const auto V = metriplectic(sim).variables().space("B");
+    declib::Form c = V->zeros(), o0 = V->zeros(), o1 = V->zeros();
+    int prepared = 0, applied = 0;
+    auto u = declib::Expr::argument(V, "u"), a = declib::Expr::argument(V, "a");
+    auto nodes = frozen_linear_nodes(
+        "scaled", {u}, {a}, {&o0, &o1},
+        [&](const std::vector<const declib::Form*>& coef) {
+            ++prepared;
+            VecPointwiseMult(c.global_vec(), coef[0]->global_vec(), coef[0]->global_vec());
+        },
+        [&](const std::vector<const declib::Form*>& args, const std::vector<declib::Form*>& out) {
+            ++applied;
+            VecPointwiseMult(out[0]->global_vec(), c.global_vec(), args[0]->global_vec());
+            VecPointwiseMult(out[1]->global_vec(), c.global_vec(), args[0]->global_vec());
+            VecScale(out[1]->global_vec(), 2);
+        });
+    auto G = declib::ComposedOperator::create(nodes[0] + nodes[1], {u, a}, "test");
+    declib::Form x = V->zeros(), v = V->zeros(), y = V->zeros();
+    x.fill(2);
+    v.fill(5);
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(prepared, 1);
+    EXPECT_EQ(applied, 1);
+    EXPECT_DOUBLE_EQ(y.norm_max(), 60);
+    // Unchanged inputs: nothing again; a new argument: applied again with the same coefficients.
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(applied, 1);
+    v.fill(1);
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(prepared, 1);
+    EXPECT_EQ(applied, 2);
+    EXPECT_DOUBLE_EQ(y.norm_max(), 12);
+    // Exact in the argument (3 c), frozen in the coefficient (zero in approximate Jacobians, none exact).
+    EXPECT_FALSE(G->has_exact_jacobian());
+    const std::vector<const declib::Form*> at{&x, &v};
+    declib::Form w = V->zeros(), z = V->zeros();
+    w.fill(1);
+    G->jacobian(at, 1, declib::Linearization::Approximate)->apply(w, z);
+    EXPECT_DOUBLE_EQ(z.norm_max(), 12);
+    G->jacobian(at, 0, declib::Linearization::Approximate)->apply(w, z);
+    EXPECT_DOUBLE_EQ(z.norm_max(), 0);
+    EXPECT_THROW((void)G->jacobian(at, 0), std::exception);
+    // A new coefficient state: prepared again.
+    x.fill(1);
+    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
+    EXPECT_EQ(prepared, 2);
+    EXPECT_DOUBLE_EQ(y.norm_max(), 3);
+}
+
 // ---------------------------------------------------------------- same numbers
 
 TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
@@ -218,6 +274,9 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
         Simulation& sim = *owned;
         const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim.system());
         if (!sys) continue;
+        // Every component is a graph (or a graph node with frozen coefficients): implicit methods accept it.
+        EXPECT_TRUE(sys->hand_written_components(sys->all_terms()).empty());
+        EXPECT_EQ(sys->linearization_obstacle(), "");
         const auto& vars = sys->variables();
         State x = sim.state().copy();
         perturb(x, 7);
@@ -230,10 +289,22 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
                 one[k] = true;
                 sets.push_back(one);
             }
+        // Round-off as the hand-written sequence amplifies it: its own change under a relative perturbation
+        // of the state of 1e-14. Limiters, sensors and the Gibbs-Duhem inversions make that up to 1e-8 on
+        // shock problems, where the graph's energy gradient (equal to 1e-13) moves the tendency as much.
+        Real slack = 0;
+        {
+            State y = x.copy(), a = vars.make_state(), b = vars.make_state();
+            perturb(y, 9, 1e-14);
+            sys->rhs_terms_reference(0.05, x, a, sys->all_terms());
+            sys->rhs_terms_reference(0.05, y, b, sys->all_terms());
+            slack = component_distance(b, a);
+        }
+        const Real tol = std::max<Real>(1e-12, 100 * slack);
         for (const auto& terms : sets) {
             sys->rhs_terms(0.05, x, graph, terms);
             sys->rhs_terms_reference(0.05, x, ref, terms);
-            EXPECT_LE(component_distance(graph, ref), 1e-12);
+            EXPECT_LE(component_distance(graph, ref), tol);
         }
         // The bracket part at the state's own gradients is the `model` term.
         std::vector<bool> model(sys->term_names().size(), false);
@@ -243,13 +314,13 @@ TEST_F(Graph, SameNumbersAsTheHandWrittenSequenceOnEveryKindOfExample)
         sys->energy_gradient(x, dH);
         sys->entropy_gradient(x, dS);
         sys->rhs_frozen(x, dH, sys->has_metric() ? &dS : nullptr, graph);
-        EXPECT_LE(component_distance(graph, ref), 1e-12);
+        EXPECT_LE(component_distance(graph, ref), tol);
         // The groups of a partitioned bracket add up to it.
         if (sys->brackets_partitioned()) {
             graph.fill(0);
             sys->group_tendency(0, x, graph);
             sys->group_tendency(1, x, graph);
-            EXPECT_LE(component_distance(graph, ref), 1e-12);
+            EXPECT_LE(component_distance(graph, ref), tol);
         }
         ++checked;
     }
@@ -408,6 +479,44 @@ TEST_F(Graph, ShallowWaterIsNative)
     EXPECT_GE(checked, 15);
 }
 
+TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
+{
+    // The compressible Euler energy of every example (every equation of state, 1D to 3D) is an expression
+    // graph whose value and gradient (mu - |u|^2 / 2, T and u) are the hand-written ones.
+    std::set<std::string> types;
+    int checked = 0;
+    for (const auto& e :
+         std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler")) {
+        if (e.path().extension() != ".yaml") continue;
+        SCOPED_TRACE(e.path().filename().string());
+        Config c = Config::load_file(e.path().string());
+        const int dim = c.get<int>("mesh.dim", 1);
+        c.set("mesh.cells", dim == 1 ? "[32]" : dim == 2 ? "[16, 16]" : "[8, 8, 8]");
+        std::unique_ptr<Simulation> sim;
+        try {
+            sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
+        } catch (const std::exception&) {
+            continue; // needs its own mesh (the same-numbers test runs those)
+        }
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim->system());
+        if (!sys) continue;
+        const auto* H = dynamic_cast<const CompressibleEulerHamiltonian*>(&sys->hamiltonian());
+        if (!H) continue;
+        ASSERT_TRUE(sys->energy_functional());
+        types.insert(H->eos().type());
+        ++checked;
+        State x = sim->state().copy();
+        perturb(x, 3);
+        EXPECT_NEAR(sys->energy(x), sys->hamiltonian().value(x), 1e-13 * std::abs(sys->energy(x)));
+        Gradient g = sys->variables().make_gradient(), h = sys->variables().make_gradient();
+        sys->energy_gradient(x, g);
+        sys->hamiltonian().gradient(x, h);
+        EXPECT_LE(component_distance(g, h), 1e-12);
+    }
+    EXPECT_EQ(types.size(), EquationOfState::types().size());
+    EXPECT_GE(checked, 45);
+}
+
 TEST_F(Graph, DissipativeElectrodynamicsGraphsGiveTheHandWrittenNumbers)
 {
     for (bool ottinger : {false, true})
@@ -508,26 +617,18 @@ TEST_F(Graph, ImplicitMidpointConservesTheMaxwellEnergy)
 
 TEST_F(Graph, ImplicitMethodsNameTheHandWrittenComponents)
 {
-    // The compressible Euler energy is hand-written; so is the Lie-Poisson bracket with Gibbs-Duhem face means
-    // (without them the bracket is a graph and only the Hamiltonian is named).
-    struct Case {
-        const char* config;
-        bool bracket;
-    };
-    for (const Case& k : {Case{"lax-liu-1.yaml", true}, Case{"isentropic-vortex.yaml", false}}) {
-        SCOPED_TRACE(k.config);
-        const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler" / k.config;
-        Config c = Config::load_file(path.string());
-        c.set("timestepping", "{method: sdirk2, dt: 0.001, num_steps: 1}");
-        try {
-            Simulation sim(PETSC_COMM_WORLD, c);
-            ADD_FAILURE() << "expected a ConfigError";
-        } catch (const ConfigError& e) {
-            const std::string what = e.what();
-            EXPECT_EQ(what.find("'lie-poisson'") != std::string::npos, k.bracket) << what;
-            EXPECT_NE(what.find("the Hamiltonian"), std::string::npos) << what;
-            EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
-        }
+    // No component of the examples is hand-written any more (SameNumbersAsTheHandWrittenSequence...); a forcing
+    // without an expression is named when an implicit method is asked for.
+    test::register_hand_written_forcing();
+    try {
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(test::hand_written_plane_wave()));
+        ADD_FAILURE() << "expected a ConfigError";
+    } catch (const ConfigError& e) {
+        const std::string what = e.what();
+        EXPECT_NE(what.find("'test-hand-written'"), std::string::npos) << what;
+        EXPECT_EQ(what.find("'born-infeld'"), std::string::npos) << what;
+        EXPECT_EQ(what.find("the Hamiltonian"), std::string::npos) << what;
+        EXPECT_NE(what.find("no expression graph"), std::string::npos) << what;
     }
 }
 
@@ -535,7 +636,8 @@ TEST_F(Graph, TendencySpeedIsReported)
 {
     // Times rhs() through the graph against the hand-written sequence; the
     // ratio is printed (the pull request records the measured ratios).
-    for (const char* name : {"maxwell/plane-wave.yaml", "maxwell/cavity.yaml", "shallow-water/double-vortex.yaml", "compressible-euler/isentropic-vortex.yaml", "maxwell/dissipative-plane-wave.yaml"}) {
+    for (const char* name : {"maxwell/plane-wave.yaml", "maxwell/cavity.yaml", "shallow-water/double-vortex.yaml", "compressible-euler/isentropic-vortex.yaml", "maxwell/dissipative-plane-wave.yaml",
+                             "compressible-euler/lax-liu-1.yaml", "compressible-euler/riemann-sod-entropy-dissipation.yaml"}) {
         const auto path = std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / name;
         if (!std::filesystem::exists(path)) continue;
         Simulation sim(PETSC_COMM_WORLD, Config::load_file(path.string()), path.string());

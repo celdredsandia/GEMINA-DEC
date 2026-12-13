@@ -91,6 +91,25 @@ A component takes part in two ways:
   and its adjoint see the same coefficients and the bracket stays skew; the
   Coriolis term is a value-wise product with a per-cell rotation
   (`fiber_map`).
+  Compressible Euler has expressions for every component: the
+  `compressible-euler` energy for every equation of state (the specific
+  energy $e(\rho, \eta)$ of a Grüneisen-form equation of state as
+  value-wise functors, the Mie–Grüneisen cold curve as a
+  `PointwiseMap::on_values` functor with its derivatives), and the
+  `lie-poisson` bracket with Gibbs–Duhem face means and open faces. The
+  per-face and per-cell algorithms that have no closed form (the
+  Gibbs–Duhem quadrature with its equation-of-state inversions, the upwind
+  sides of open faces) are frozen nodes (`frozen_nodes()` in
+  `system/graph.hpp`): coefficients computed by hand from their inputs,
+  again when an input changes (a new vector or state, decided on all
+  ranks), held fixed in approximate Jacobians and without an exact
+  derivative. The metric brackets `entropy-dissipation` and
+  `viscous-regularization` are linear in $dS$ with coefficients
+  computed from the state and $dH$ by their `prepare()` (limiters,
+  sensors, the low-order substeps): `MetricBracket::frozen_linear()`
+  makes them frozen-linear nodes (`frozen_linear_nodes()`,
+  `frozen_linear_metric()`), linear in $dS$ with exact derivatives there
+  and frozen in their coefficients.
 - **Hand-written.** A component without an expression enters as a
   hand-written node (`hand_written_nodes()` in `system/graph.hpp`): one
   node per output, all computed by one call of the component's
@@ -109,8 +128,9 @@ integrators need is the Jacobian of a tendency graph, so a
 whose `linearization_obstacle()` names the hand-written components that
 keep it from being one; an implicit method on such a model is a
 configuration error that names them. The linearization is exact when
-every node has an exact derivative; with `frozen_apply` nodes (the
-Lie–Poisson bracket) it is the graph's approximate one, which freezes
+every node has an exact derivative; with `frozen_apply`, frozen or
+frozen-linear nodes (the Lie–Poisson bracket, the Euler metric brackets)
+it is the graph's approximate one, which freezes
 the operators' coefficients (a Picard linearization), and the
 implicit methods use it to precondition Jacobian-free Newton–Krylov. The model's energy, entropy and the
 boundary energy and mass rates in `statistics()` are scalar nodes

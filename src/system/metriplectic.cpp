@@ -352,6 +352,7 @@ StateExprs MetriplecticSystem::metric_exprs(std::size_t k, const GradientExprs& 
         if (e.size() != m) throw Error(M.name() + ": expression() must give one entry per state variable");
         return e;
     }
+    if (M.frozen_linear()) return frozen_linear_metric(M, vars_, x_, dH, dS, poisson, epoch_);
     std::vector<declib::Expr> inputs = x_;
     for (std::size_t i = 0; i < m; ++i) inputs.push_back(or_zero(dH[i], vars_.dual_space(vars_[i].name)));
     for (std::size_t i = 0; i < m; ++i) inputs.push_back(or_zero(dS[i], vars_.dual_space(vars_[i].name)));
@@ -477,7 +478,8 @@ void MetriplecticSystem::build_graphs()
     for (const auto& b : poisson_)
         if (b->expression(x_, dH_, dH_).empty()) hand_written_poisson_.push_back("'" + b->name() + "'");
     for (const auto& b : metric_)
-        if (b->expression(x_, dH_, dS_, StateExprs(m)).empty()) hand_written_metric_.push_back("'" + b->name() + "'");
+        if (!b->frozen_linear() && b->expression(x_, dH_, dS_, StateExprs(m)).empty())
+            hand_written_metric_.push_back("'" + b->name() + "'");
     for (const auto& f : forcings_)
         if (f->expression(x_, dH_).empty()) hand_written_forcing_.push_back("'" + f->name() + "'");
     hand_written_constraint_ = H_->has_constraint() && H_->constraint_expression(x_, all_).empty();

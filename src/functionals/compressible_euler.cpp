@@ -88,6 +88,26 @@ void CompressibleEulerHamiltonian::bind(const VariableSet& vars)
     }
     sign_m_ = declib::TopologicalPairing::signs(*vars.space("m"));
     sign_rho_ = declib::TopologicalPairing::signs(*vars.space("rho"));
+    // The graph's coefficients in the layout of rho, and the per-cell maps between m and rho.
+    inv_vol_rho_ = std::make_unique<declib::Form>(vars.space("rho")->zeros());
+    VecCopy(ctx_->cell_volumes().global_vec(), inv_vol_rho_->global_vec());
+    VecReciprocal(inv_vol_rho_->global_vec());
+    const std::vector<Scalar> unit(static_cast<std::size_t>(n), 1);
+    fiber_sum_ = declib::fiber_map(vars.space("m"), vars.space("rho"), unit);
+    fiber_copy_ = declib::fiber_map(vars.space("rho"), vars.space("m"), unit);
+}
+
+std::optional<declib::ScalarExpr> CompressibleEulerHamiltonian::expression(const StateExprs& x) const
+{
+    namespace vw = declib::valuewise;
+    const declib::Expr& m = x.at(im_);
+    const declib::Expr& rho = x.at(irho_);
+    const declib::Expr& s = x.at(is_);
+    const declib::Expr e = eos_->specific_energy(vw::multiply(rho, declib::Expr::constant(inv_vol_rho_->copy(), "1/|c|")),
+                                                 vw::divide(s, rho));
+    if (!e) return std::nullopt;
+    const declib::Expr kinetic = (*fiber_sum_)(vw::divide(vw::multiply(m, m), (*fiber_copy_)(rho)));
+    return 0.5 * declib::sum_of(kinetic) + declib::sum_of(vw::multiply(rho, e));
 }
 
 Real CompressibleEulerHamiltonian::entropy_density(Real rho, Real p, std::string* bad) const

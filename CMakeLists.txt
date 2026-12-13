@@ -79,6 +79,7 @@ add_library(gemina
   src/system/steady_run.cpp
   src/system/eigen_run.cpp
   src/system/graph.cpp
+  src/system/bracket.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
   src/brackets/dissipative_em.cpp

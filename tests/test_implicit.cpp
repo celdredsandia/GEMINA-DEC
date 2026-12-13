@@ -7,6 +7,7 @@
 #include <cmath>
 #include <petscvec.h>
 
+#include "hand_written_forcing.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 #include "gemina/system/components.hpp"
@@ -411,6 +412,34 @@ TEST_F(Implicit, ShallowWaterStagesConvergeWithThePicardIteration)
     EXPECT_NEAR(h.back().get("energy"), ref.history().back().get("energy"), 1e-6 * std::abs(ref.history().back().get("energy")));
 }
 
+TEST_F(Implicit, EulerWithViscousRegularizationStepsImplicitly)
+{
+    // Compressible Euler with Gibbs-Duhem face means, open boundaries and the viscous regularization:
+    // every component is a graph, the Gibbs-Duhem quadrature and the viscous coefficients as frozen
+    // nodes, so Newton-Krylov runs preconditioned by the graph's Picard linearization (about 5
+    // iterations per stage here; the Picard iteration alone takes 16 to 40).
+    auto config = [](const std::string& timestepping) {
+        Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/compressible-euler/lax-liu-1.yaml");
+        c.set("mesh.cells", "[16, 16]");
+        c.set("timestepping", timestepping);
+        c.set("output.stats_every", "1");
+        return c;
+    };
+    Simulation sim(PETSC_COMM_WORLD, config("{method: sdirk2, cfl: 0.5, final_time: 0.05}"));
+    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Approximate);
+    ASSERT_NO_THROW(sim.run());
+    const auto& h = sim.history();
+    for (std::size_t i = 1; i < h.size(); ++i) EXPECT_LE(h[i].get("nonlinear_iterations"), 10) << "step " << i;
+    // The explicit solution with small steps, to the implicit method's error (5e-5 in the energy, 7e-3 in
+    // the entropy).
+    Simulation ref(PETSC_COMM_WORLD, config("{method: ssprk3, cfl: 0.1, final_time: 0.05}"));
+    ref.run();
+    const auto& r = ref.history().back();
+    EXPECT_NEAR(h.back().get("energy"), r.get("energy"), 2e-4 * std::abs(r.get("energy")));
+    EXPECT_NEAR(h.back().get("entropy"), r.get("entropy"), 3e-2 * std::abs(r.get("entropy")));
+    EXPECT_NEAR(h.back().get("min_rho"), r.get("min_rho"), 1e-3 * r.get("min_rho"));
+}
+
 TEST_F(Implicit, LinearizationPassesTheDotProductTest)
 {
     for (const char* rec : {"upwind", "centered", "weno5"}) {
@@ -493,12 +522,12 @@ TEST_F(Implicit, ImplicitMethodsRefuseSystemsWithoutALinearization)
 {
     PlainODE ode(small_context());
     for (const auto& name : implicit_tableau_names()) EXPECT_THROW(make(name)->check(ode, "m"), ConfigError) << name;
-    // A metriplectic model with hand-written components has no linearization: the run fails
-    // when it is built. The Maxwell family and shallow water are all graphs, so they have one.
-    Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/compressible-euler/isentropic-vortex.yaml");
-    c.set("timestepping", "{method: sdirk3, dt: 0.01, num_steps: 1}");
-    EXPECT_THROW((Simulation(PETSC_COMM_WORLD, c)), ConfigError);
-    for (const char* name : {"maxwell/cavity.yaml", "shallow-water/double-vortex.yaml"}) {
+    // A metriplectic model with a hand-written component has no linearization: the run fails
+    // when it is built. Every example is a graph (Graph.EveryExampleIsAGraph), so the test adds one.
+    test::register_hand_written_forcing();
+    EXPECT_THROW((Simulation(PETSC_COMM_WORLD, Config::load_string(test::hand_written_plane_wave()))), ConfigError);
+    for (const char* name : {"maxwell/cavity.yaml", "shallow-water/double-vortex.yaml",
+                             "compressible-euler/isentropic-vortex.yaml", "compressible-euler/lax-liu-1.yaml"}) {
         Config m = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/" + name);
         m.set("timestepping", "{method: sdirk3, dt: 0.01, num_steps: 1}");
         EXPECT_NO_THROW((Simulation(PETSC_COMM_WORLD, m))) << name;

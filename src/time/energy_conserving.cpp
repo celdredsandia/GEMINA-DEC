@@ -105,23 +105,14 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
     }
     u_ = std::make_unique<State>(x.space_ptr()->zeros());
     grad_ = std::make_unique<Gradient>(sys.variables().make_gradient());
-    af_.clear();
-    ag_.clear();
-    aq_.clear();
-    for (int j = 0; j < opt_.anderson; ++j) aq_.push_back(x.space_ptr()->zeros());
-    for (int j = 0; j < opt_.anderson + 1 && opt_.anderson > 0; ++j) {
-        af_.push_back(x.space_ptr()->zeros());
-        ag_.push_back(x.space_ptr()->zeros());
-    }
-    if (opt_.anderson > 0) {
-        weight_ = std::make_unique<State>(x.space_ptr()->zeros());
-        work_ = std::make_unique<State>(x.space_ptr()->zeros());
-    }
+    work_ = std::make_unique<State>(x.space_ptr()->zeros());
+    weight_ = std::make_shared<State>(x.space_ptr()->zeros());
+    weight_->fill(1);
     have_old_ = false;
 
-    if (opt_.solver == "newton") {
-        // The s stages as one multi-form: every component of the state once per stage.
-        const auto& space = x.space();
+    // The s stages as one multi-form: every component of the state once per stage (Newton, Picard).
+    const auto& space = x.space();
+    if (opt_.solver != "sweeps") {
         std::vector<declib::SpacePtr> components;
         std::vector<std::string> names;
         for (std::size_t i = 0; i < s; ++i)
@@ -129,7 +120,11 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
                 components.push_back(space.component(c));
                 names.push_back(space.name(c) + "_" + std::to_string(i + 1));
             }
-        const auto stacked = declib::MultiFormSpace::create(std::move(components), std::move(names));
+        stacked_ = declib::MultiFormSpace::create(std::move(components), std::move(names));
+        kstack_ = std::make_unique<declib::MultiForm>(stacked_);
+    }
+    if (opt_.solver == "newton") {
+        const auto& stacked = stacked_;
         // Phi(K): the stage tendencies at the stages K; the problem is K - Phi(K) = 0.
         const auto phi = declib::NonlinearOperator::from_functions(
             stacked, stacked,
@@ -144,7 +139,6 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
                 }
             },
             {}, {}, declib::Structure::Nonlinear, "energy-conserving stage tendencies");
-        kstack_ = std::make_unique<declib::MultiForm>(stacked);
         problem_ = declib::NonlinearProblem::create(phi, *kstack_);
         problem_->set_coefficients(1, -1);
         // No linearization: Jacobian-free Newton-Krylov with unpreconditioned GMRES.
@@ -160,7 +154,119 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
                                                          .mat_type = {},
                                                          .field_splits = {}});
         solver_->set_problem(problem_);
+    } else {
+        setup_fixed_point(opt_.solver == "sweeps" ? x.space_ptr() : stacked_);
     }
+}
+
+void EnergyConserving::setup_fixed_point(const declib::MultiSpacePtr& space)
+{
+    // K = g(K) as the problem K - g(K) = 0, solved by DecLib++'s fixed-point iteration: plain, or with
+    // the safeguarded Anderson mixing of `anderson`. The map is one sweep (solver: sweeps) or the
+    // stage tendencies (solver: picard); the iteration ends with the map's last output, tested by
+    // fixed_point_converged().
+    const bool sweeps = opt_.solver == "sweeps";
+    const auto map = declib::NonlinearOperator::from_functions(
+        space, space,
+        [this, sweeps](const declib::MultiForm& k, declib::MultiForm& y) {
+            try {
+                if (sweeps) sweep(k, y);
+                else {
+                    unpack(k, K_);
+                    stage_tendencies();
+                    pack(F_, y);
+                    out_norm_ = y.norm2();
+                }
+                evaluations_ += 1;
+            } catch (const std::exception& e) {
+                callback_error_ = e.what();
+                throw;
+            }
+        },
+        {}, {}, declib::Structure::Nonlinear, sweeps ? "energy-conserving sweep" : "energy-conserving stage tendencies");
+    fp_x_ = std::make_unique<declib::MultiForm>(space);
+    fp_problem_ = declib::NonlinearProblem::create(map, declib::MultiForm(space));
+    fp_problem_->set_coefficients(1, -1);
+    const int evaluations = sweeps && opt_.sweeps > 0 ? opt_.sweeps : opt_.max_iterations;
+    declib::AndersonOptions anderson;
+    // Depth 0 is PETSc's Newton: plain iterations are a depth that never mixes.
+    anderson.depth = std::max(opt_.anderson, 1);
+    // The first mix makes the fourth input: the limiter's factors are free to move until then.
+    anderson.delay = opt_.anderson > 0 ? 2 : std::numeric_limits<int>::max();
+    anderson.weights = weight_;
+    // An extrapolated state outside the model's domain is not evaluated: the plain output is.
+    anderson.admissible = [this](const declib::MultiForm& k) {
+        VecCopy(x_->global_vec(), work_->global_vec());
+        VecAXPY(work_->global_vec(), dt_, k.global_vec());
+        return sys_->admissible(*work_);
+    };
+    fp_solver_ = std::make_unique<declib::NonlinearSolver>(
+        space->comm(), declib::NonlinearSolverOptions{.prefix = "ec_",
+                                                      .rtol = 0,
+                                                      .atol = 0,
+                                                      .stol = 0,
+                                                      .max_it = evaluations - 1,
+                                                      .throw_on_divergence = false,
+                                                      .essential_conditions = false,
+                                                      .mat_type = {},
+                                                      .field_splits = {},
+                                                      .anderson = anderson});
+    fp_solver_->set_problem(fp_problem_);
+    check_petsc(SNESSetConvergenceTest(fp_solver_->snes(), fixed_point_converged, this, nullptr),
+                "SNESSetConvergenceTest");
+}
+
+PetscErrorCode EnergyConserving::fixed_point_converged(SNES, PetscInt, PetscReal, PetscReal, PetscReal fnorm,
+                                                       SNESConvergedReason* reason, void* ctx)
+{
+    auto* self = static_cast<EnergyConserving*>(ctx);
+    *reason = SNES_CONVERGED_ITERATING;
+    self->iterations_ = self->evaluations_;
+    if (self->opt_.solver == "sweeps") {
+        // The entropies come from energies: they are converged to the tolerance times their scale in the
+        // energy balance (and to no less than round-off).
+        self->residual_ = self->dt_ * fnorm;
+        const Real rtol = std::max(self->opt_.rtol, 50 * std::numeric_limits<Real>::epsilon());
+        if (self->opt_.sweeps == 0 && self->residual_ <= rtol * (self->out_norm_ + self->out_scale_) + self->opt_.atol)
+            *reason = SNES_CONVERGED_FNORM_ABS;
+    } else {
+        self->residual_ = fnorm;
+        if (fnorm <= self->opt_.rtol * self->out_norm_ + self->opt_.atol) *reason = SNES_CONVERGED_FNORM_ABS;
+    }
+    return PETSC_SUCCESS;
+}
+
+declib::NonlinearSolveResult EnergyConserving::solve_fixed_point()
+{
+    evaluations_ = 0;
+    callback_error_.clear();
+    declib::NonlinearSolveResult r;
+    PetscPushErrorHandler(PetscReturnErrorHandler, nullptr);
+    try {
+        r = fp_solver_->solve(*fp_x_);
+    } catch (const std::exception& e) {
+        PetscPopErrorHandler();
+        throw Error("energy-conserving: " + (callback_error_.empty() ? std::string(e.what()) : callback_error_));
+    }
+    PetscPopErrorHandler();
+    fallbacks_ += static_cast<Real>(r.rejected_steps);
+    return r;
+}
+
+void EnergyConserving::sweep(const declib::MultiForm& k, declib::MultiForm& y)
+{
+    // x^{k+1} = x + dt F(Y^k; g^k), then the entropy of every cell from its energy balance with g^k, as
+    // (x^{k+1} - x) / dt into u_ and y.
+    sys_->step_sweep(evaluations_, dt_);
+    VecCopy(k.global_vec(), K_[0].global_vec());
+    stage_tendencies();
+    VecCopy(x_->global_vec(), u_->global_vec());
+    u_->axpy(dt_, F_[0]);
+    out_scale_ = sys_->restore_local_energy(*x_, G_[0], *u_);
+    out_norm_ = u_->norm2();
+    u_->axpy(-1, *x_);
+    u_->scale(1 / dt_);
+    VecCopy(u_->global_vec(), y.global_vec());
 }
 
 void EnergyConserving::pack(const std::vector<State>& stages, declib::MultiForm& k) const
@@ -212,135 +318,32 @@ void EnergyConserving::stage_tendencies()
 
 void EnergyConserving::solve_picard()
 {
-    const std::size_t s = basis_.size();
-    for (int it = 1; it <= opt_.max_iterations; ++it) {
-        stage_tendencies();
-        Real diff2 = 0, norm2 = 0;
-        for (std::size_t i = 0; i < s; ++i) {
-            const Real n = F_[i].norm2();
-            K_[i].axpy(-1, F_[i]);
-            const Real d = K_[i].norm2();
-            diff2 += d * d;
-            norm2 += n * n;
-            VecCopy(F_[i].global_vec(), K_[i].global_vec());
-        }
-        iterations_ = it;
-        residual_ = std::sqrt(diff2);
-        if (residual_ <= opt_.rtol * std::sqrt(norm2) + opt_.atol) return;
+    // K = Phi(K) from the initial guess in K_, ending with the last stage tendencies.
+    pack(K_, *fp_x_);
+    const auto r = solve_fixed_point();
+    if (r.reason != SNES_CONVERGED_FNORM_ABS) {
+        std::ostringstream msg;
+        msg << "energy-conserving: the Picard iteration did not converge in " << opt_.max_iterations
+            << " iterations (residual " << residual_ << "); reduce dt or use solver: newton";
+        throw Error(msg.str());
     }
-    std::ostringstream msg;
-    msg << "energy-conserving: the Picard iteration did not converge in " << opt_.max_iterations
-        << " iterations (residual " << residual_ << "); reduce dt or use solver: newton";
-    throw Error(msg.str());
+    for (std::size_t i = 0; i < K_.size(); ++i) VecCopy(F_[i].global_vec(), K_[i].global_vec());
 }
 
 void EnergyConserving::solve_sweeps()
 {
-    // x^{k+1} = x + dt F(Y^k; g^k), then the entropy of every cell from its energy balance with g^k. K_ holds
-    // (x^k - x) / dt and starts from zero, so that the first sweep is evaluated at x with its own gradient.
+    // K holds (x^k - x) / dt and starts from zero, so that the first sweep is evaluated at x with its own
+    // gradient. The step ends with the output of a sweep, never with an extrapolated input: only outputs
+    // carry the conservation and the bounds of the limited sweep.
     struct End {
         const MetriplecticSystem* sys;
         ~End() { sys->step_sweep(-1, 0); }
     } end{sys_};
-    const int sweeps = opt_.sweeps > 0 ? opt_.sweeps : opt_.max_iterations;
-    // Anderson acceleration: the pairs (residual, output) of the last sweeps, oldest first in `slots`.
-    std::vector<std::size_t> slots;
     if (opt_.anderson > 0) sys_->state_weights(*x_, *weight_);
-    K_[0].fill(0);
-    for (int it = 0; it < sweeps; ++it) {
-        sys_->step_sweep(it, dt_);
-        stage_tendencies();
-        VecCopy(x_->global_vec(), u_->global_vec());
-        u_->axpy(dt_, F_[0]);
-        const Real scale = sys_->restore_local_energy(*x_, G_[0], *u_);
-        const Real norm = u_->norm2();
-        u_->axpy(-1, *x_);
-        u_->scale(1 / dt_);
-        K_[0].axpy(-1, *u_); // input - output
-        residual_ = dt_ * K_[0].norm2();
-        iterations_ = it + 1;
-        // The entropies come from energies: they are converged to the tolerance times their scale in the
-        // energy balance (and to no less than round-off).
-        const Real rtol = std::max(opt_.rtol, 50 * std::numeric_limits<Real>::epsilon());
-        const bool done = opt_.sweeps == 0 && residual_ <= rtol * (norm + scale) + opt_.atol;
-        // The step ends with the output of a sweep, never with an extrapolated input: only outputs carry
-        // the conservation and the bounds of the limited sweep.
-        if (done || it + 1 == sweeps || opt_.anderson == 0 || !anderson_mix(it, slots))
-            VecCopy(u_->global_vec(), K_[0].global_vec());
-        if (done) return;
-    }
-    if (opt_.sweeps == 0) unconverged_ += 1;
-}
-
-bool EnergyConserving::anderson_mix(int it, std::vector<std::size_t>& slots)
-{
-    // On entry K_[0] = input - output = -f and u_ = output g of sweep `it`, both as (state - x) / dt.
-    // Keep the pair, and with at least two pairs replace the next input g by
-    //   g - sum_j gamma_j (g_{j+1} - g_j),  gamma = argmin |f - sum_j gamma_j (f_{j+1} - f_j)|_w,
-    // the type-II Anderson step over the last `anderson` differences in the weighted norm of
-    // Hamiltonian::state_weights(). Returns false when the next input is the plain output.
-    const std::size_t depth = static_cast<std::size_t>(opt_.anderson);
-    std::size_t slot = slots.size();
-    if (slots.size() == depth + 1) {
-        slot = slots.front();
-        slots.erase(slots.begin());
-    }
-    slots.push_back(slot);
-    VecCopy(K_[0].global_vec(), af_[slot].global_vec());
-    af_[slot].scale(-1);
-    VecCopy(u_->global_vec(), ag_[slot].global_vec());
-    // The first sweeps run plain: the limiter's factors are free to move until its fourth evaluation.
-    if (slots.size() < 2 || it < 2) return false;
-
-    const auto wdot = [this](const State& a, const State& b) {
-        VecPointwiseMult(work_->global_vec(), weight_->global_vec(), a.global_vec());
-        return PetscRealPart(work_->dot(b));
-    };
-    // Modified Gram-Schmidt on the differences of f, newest first, so that a nearly dependent column that
-    // is dropped is an old one. col[k] is the index j of the k-th kept column.
-    const std::size_t n = slots.size() - 1;
-    std::vector<std::size_t> col;
-    std::vector<std::vector<Real>> R(n, std::vector<Real>(n, 0));
-    std::vector<Real> rhs;
-    Real largest = 0;
-    for (std::size_t jj = n; jj-- > 0;) {
-        const std::size_t k = col.size();
-        State& q = aq_[k];
-        VecCopy(af_[slots[jj + 1]].global_vec(), q.global_vec());
-        q.axpy(-1, af_[slots[jj]]);
-        for (std::size_t i = 0; i < k; ++i) {
-            R[i][k] = wdot(aq_[i], q);
-            q.axpy(-R[i][k], aq_[i]);
-        }
-        const Real d = std::sqrt(std::max(wdot(q, q), Real(0)));
-        if (!std::isfinite(d)) return false;
-        largest = std::max(largest, d);
-        if (!(d > 1e-10 * largest)) continue;
-        q.scale(1 / d);
-        R[k][k] = d;
-        rhs.push_back(wdot(q, af_[slot]));
-        col.push_back(jj);
-    }
-    if (col.empty()) return false;
-    std::vector<Real> gamma(col.size());
-    for (std::size_t k = col.size(); k-- > 0;) {
-        Real v = rhs[k];
-        for (std::size_t i = k + 1; i < col.size(); ++i) v -= R[k][i] * gamma[i];
-        gamma[k] = v / R[k][k];
-    }
+    fp_x_->fill(0);
+    const auto r = solve_fixed_point();
     VecCopy(u_->global_vec(), K_[0].global_vec());
-    for (std::size_t k = 0; k < col.size(); ++k) {
-        K_[0].axpy(-gamma[k], ag_[slots[col[k] + 1]]);
-        K_[0].axpy(gamma[k], ag_[slots[col[k]]]);
-    }
-    // An extrapolated state outside the model's domain is not evaluated: the plain output is.
-    VecCopy(x_->global_vec(), work_->global_vec());
-    work_->axpy(dt_, K_[0]);
-    if (!sys_->admissible(*work_)) {
-        fallbacks_ += 1;
-        return false;
-    }
-    return true;
+    if (opt_.sweeps == 0 && r.reason != SNES_CONVERGED_FNORM_ABS) unconverged_ += 1;
 }
 
 void EnergyConserving::solve_newton()

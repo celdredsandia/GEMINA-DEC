@@ -41,7 +41,7 @@ env:
   # breaks GEMINA-DEC shows at once. Each run resolves it to a commit (DECLIB_SHA), which keys the
   # DecLib++ build cache and is recorded in every run-metadata.yaml and in the verification report.
   # A run started by hand can name another branch, tag or commit (input declib_ref).
-  DECLIB_REF: claude/frozen-apply-identity  # back to main once DecLib++ PR 142 merges
+  DECLIB_REF: main
   # DecLib++'s prebuilt PETSc 3.26 + Kokkos (OpenMP) + HDF5 + SLEPc, rebuilt twice a month.
   PETSC_TARBALL: https://github.com/celdredsandia/DecLib/releases/download/petsc-cache/petsc-kokkos-openmp-py3.13-ubuntu24.04-x86_64.tar.gz
 

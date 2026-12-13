@@ -1445,6 +1445,20 @@ Real masked_difference(const State& a, const State& b, const std::function<bool(
     return den > 0 ? std::sqrt(num / den) : std::sqrt(num);
 }
 
+/// The norm of @p a on the cells and faces where @p in holds.
+Real masked_norm(const State& a, const std::function<bool(std::span<const Real>)>& in)
+{
+    Real sum = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        declib::Form r = a[i].space().from_function([&in](std::span<const Real> x, std::span<Scalar> v) {
+            for (auto& c : v) c = in(x) ? 1 : 0;
+        });
+        VecPointwiseMult(r.global_vec(), r.global_vec(), a[i].global_vec());
+        sum += std::pow(r.norm2(), 2);
+    }
+    return std::sqrt(sum);
+}
+
 } // namespace
 
 TEST_F(CompressibleEuler, UniformFlowIsSteadyWithSegmentedFaces)
@@ -1529,10 +1543,9 @@ TEST_F(CompressibleEuler, MovingInflowFollowsTheStageTime)
             continue;
         }
         EXPECT_GT(xdot.norm2(), 1e-3 * sim.state().norm2());
-        State zero = sys.variables().make_state();
-        zero.fill(0);
+        // Elsewhere round-off only (the Gibbs-Duhem face means of the graph leave 1e-17 there).
         auto untouched = [](std::span<const Real> x) { return x[1] < 1 - 1.0 / 16 || x[0] > 0.3; };
-        EXPECT_LT(masked_difference(xdot, zero, untouched), 1e-12);
+        EXPECT_LT(masked_norm(xdot, untouched), 1e-12 * xdot.norm2());
         // Back to t = 0: the exterior state follows the time, not the call history.
         sys.rhs(0, sim.state(), xdot);
         EXPECT_LT(xdot.norm2(), 1e-12 * sim.state().norm2());

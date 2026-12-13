@@ -127,6 +127,16 @@ from the model's linearization $J$:
   it runs Newton's method, which converges in one iteration with an exact
   linearization.
 
+Every example model has a linearization: shallow water, compressible
+Euler with any equation of state, Gibbs–Duhem face means, open faces,
+`entropy-dissipation` and `viscous-regularization` all have the graph's
+approximate one (frozen upwind sides, quadratures, limiters and
+viscosities). On Euler with the viscous regularization (`lax-liu-1`,
+16×16, CFL 0.5) Jacobian-free Newton–Krylov takes about five iterations
+per stage, the Picard iteration 16 to 40. The first matrix is assembled
+at the state the run starts from, since these linearizations are not
+defined at the zero state.
+
 The defaults are monolithic AIJ matrices (`-time_declib_mat_type` chooses
 another type), GMRES with ILU (block Jacobi in parallel) for one state
 component and DecLib++'s field split by component for several, Krylov
@@ -430,7 +440,10 @@ output. The first three sweeps run plain. An extrapolated input outside
 the domain of the model, or well outside the bounds of the step, is
 replaced by the last output (counted in the statistic `solver_fallbacks`),
 and the step always ends with the output of a sweep, so conservation and
-the bounds are those of the plain sweeps. The converged states of the two
+the bounds are those of the plain sweeps. The sweeps and the Picard
+iteration (`solver: picard`) are fixed-point problems $K = g(K)$ solved by
+DecLib++'s `NonlinearSolver` with its safeguarded Anderson iteration
+(options prefix `ec_`, so `-ec_snes_monitor` prints the residuals). The converged states of the two
 iterations differ where the limiter acts, since its factors depend on the
 path of the iteration.
 
