@@ -1,0 +1,22 @@
+# A smooth 0-form translated once around the periodic unit interval with WENO5.
+mesh:
+  dim: 1
+  cells: [64]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity: {type: uniform, value: [1.0]}
+  transport: {reconstruction: weno5}
+  variables:
+    tracers:
+      - {name: q, degree: 0}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: sine}
+
+timestepping: {method: ssprk3, cfl: 0.5, final_time: 1.0}
+
+output: {directory: runs/translate-1d, stats_every: 8}

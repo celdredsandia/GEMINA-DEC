@@ -1,0 +1,23 @@
+# A 0-form in a compressible 3D flow along x, run to its return time 1/sqrt(1 - eps^2), the first time
+# after 0 at which the flow map, and so the exact solution, is known.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  periodic: true
+
+model:
+  type: prescribed-advection
+  velocity: {type: compressible, epsilon: 0.5, representation: vector}
+  transport: {reconstruction: upwind}
+  variables:
+    tracers:
+      - {name: q, degree: 0}
+
+initial-conditions:
+  name: form-fields
+  params:
+    q: {shape: gaussian, width: 0.15}
+
+timestepping: {method: ssprk2, cfl: 0.5, final_time: 1.1547005383792515}
+
+output: {directory: runs/compressible-scalar-3d, stats_every: 10}

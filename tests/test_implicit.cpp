@@ -486,6 +486,8 @@ TEST_F(Implicit, SolverOptionsAreChecked)
     EXPECT_THROW(make("sdirk2", "{rtol: 0}"), ConfigError);
     EXPECT_THROW(make("sdirk2", "{max_iterations: 0}"), ConfigError);
     EXPECT_THROW(make("sdirk2", "{tolerance: 1e-8}"), ConfigError);
+    EXPECT_NO_THROW(make("sdirk2", "{jacobian: picard}"));
+    EXPECT_THROW(make("sdirk2", "{jacobian: broyden}"), ConfigError);
 }
 
 TEST_F(Implicit, ConstraintsAreAppliedToEveryStageValue)

@@ -53,14 +53,16 @@ struct ImplicitTableau {
  * - otherwise a declib::NonlinearProblem with coefficients sigma = 1,
  *   tau = -h solves Y_i - h F(t_i, Y_i) = R_i by Newton's method: an `Exact`
  *   or `Piecewise` linearization is its Jacobian, an `Approximate` one
- *   preconditions Jacobian-free Newton-Krylov.
+ *   preconditions Jacobian-free Newton-Krylov, or with `jacobian: picard`
+ *   is the Jacobian itself (a Picard iteration on the frozen linearization).
  * Matrices are monolithic AIJ unless `-time_declib_mat_type` chooses
  * another type; the Krylov method is GMRES, and a state of several
  * components gets DecLib++'s field split by component.
  * A stage that does not converge throws Error with the solver's reasons.
  *
  * YAML (the method's block, all keys optional):
- * `{rtol: 1e-10, atol: 1e-12, max_iterations: 100}`.
+ * `{rtol: 1e-10, atol: 1e-12, max_iterations: 100, jacobian: newton}` (`jacobian`:
+ * `newton` or `picard`).
  */
 class DiagonallyImplicitRK final : public Integrator {
 public:
@@ -69,6 +71,7 @@ public:
         Real rtol = 1e-10;       ///< Relative tolerance on the residual norm.
         Real atol = 1e-12;       ///< Absolute tolerance on the residual norm.
         int max_iterations = 100; ///< Newton iterations per stage.
+        bool picard = false;      ///< Iterate with the linearization as the Jacobian, also when it is approximate.
     };
 
     DiagonallyImplicitRK(ImplicitTableau tableau, Options options);
