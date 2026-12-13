@@ -511,6 +511,36 @@ TEST_F(AdvectionOpen, ImplicitStepsBeyondTheExplicitLimit)
     EXPECT_FALSE(e->history().back().get("error_l2_q") < 1); // NaN or large
 }
 
+TEST_F(AdvectionOpen, ImplicitWenoConvergesOnNonsmoothData)
+{
+    // A cosine bell at CFL 3 (AdvectionModelDEC's) with WENO5 and SDIRK3: Jacobian-free Newton-Krylov (the
+    // default) and the Picard iteration with the frozen-reconstruction Jacobian (`jacobian: picard`) reach the
+    // same solution, the Picard iteration in more iterations, and mass is kept.
+    Case c;
+    c.dim = 2;
+    c.cells = 24;
+    c.degree = 2;
+    c.orientation = "twisted";
+    c.velocity = "{type: solid-body}";
+    c.profile = "{shape: cosine-bell, center: [0.5, 0.7], radius: 0.15}";
+    c.reconstruction = "weno5";
+    c.method = "sdirk3";
+    c.cfl = 3 * std::sqrt(2.0);
+    c.final_time = 0.1;
+    const auto jfnk = simulate(c, c.cells);
+    Config picard_config = c.config(c.cells);
+    picard_config.set("timestepping.sdirk3", "{jacobian: picard}");
+    Simulation picard(PETSC_COMM_WORLD, picard_config);
+    picard.run();
+    const auto& a = jfnk->history().back();
+    const auto& b = picard.history().back();
+    EXPECT_NEAR(a.get("error_l2_q"), b.get("error_l2_q"), 1e-8);
+    PetscPrintf(PETSC_COMM_WORLD, "  sdirk3 WENO5 at CFL 3: %g Newton-Krylov and %g Picard iterations\n",
+                a.get("nonlinear_iterations"), b.get("nonlinear_iterations"));
+    EXPECT_GT(b.get("nonlinear_iterations"), a.get("nonlinear_iterations"));
+    EXPECT_NEAR(a.get("mass_q"), jfnk->history().front().get("mass_q"), 1e-10 * std::abs(a.get("mass_q")));
+}
+
 TEST_F(AdvectionOpen, MistakesAreConfigErrors)
 {
     auto refuses = [](const Case& c, const std::string& what) {
