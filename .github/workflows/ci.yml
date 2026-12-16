@@ -41,7 +41,7 @@ env:
   # breaks GEMINA-DEC shows at once. Each run resolves it to a commit (DECLIB_SHA), which keys the
   # DecLib++ build cache and is recorded in every run-metadata.yaml and in the verification report.
   # A run started by hand can name another branch, tag or commit (input declib_ref).
-  DECLIB_REF: main
+  DECLIB_REF: claude/differentiable-lie-linearizations # DecLib++ PR 167; back to main once it merges
   # DecLib++'s prebuilt PETSc 3.26 + Kokkos (OpenMP) + HDF5 + SLEPc, rebuilt twice a month.
   PETSC_TARBALL: https://github.com/celdredsandia/DecLib/releases/download/petsc-cache/petsc-kokkos-openmp-py3.13-ubuntu24.04-x86_64.tar.gz
 
@@ -123,14 +123,29 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH="$HOME/declib-install" \
-            -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe -DGEMINA_DECLIB_GIT_HASH="$DECLIB_SHA" \
+            -DGEMINA_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" -DGEMINA_DECLIB_GIT_HASH="$DECLIB_SHA" \
             -DPython3_EXECUTABLE="$(which python)"
 
       - name: Build
         run: cmake --build build -j
 
+      # CTest starts the slowest entries first when it knows their times from an earlier run.
+      - name: Restore CTest timings
+        uses: actions/cache/restore@v4
+        with:
+          path: build/Testing/Temporary/CTestCostData.txt
+          key: ctest-costs-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ctest-costs-
+
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build -j 4 --output-on-failure
+
+      - name: Save CTest timings
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: build/Testing/Temporary/CTestCostData.txt
+          key: ctest-costs-${{ github.run_id }}-${{ github.run_attempt }}
 
       # On pushes to main (and on demand) rebuild the verification report and publish it with the docs.
       # The nightly run stops after the tests.
