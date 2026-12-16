@@ -4,13 +4,16 @@
 
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <petscvec.h>
 #include <declib/declib.hpp>
 
 #include "gemina/core/dual.hpp"
+#include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/dec_context.hpp"
 #include "gemina/system/point_nodes.hpp"
 
 namespace {
@@ -20,14 +23,11 @@ using gemina::Real;
 
 std::shared_ptr<const declib::DiscreteManifold> square(PetscInt N)
 {
-    declib::stag::Topology<2>::Options o;
-    o.cells.fill(N);
-    o.boundary.fill(declib::stag::Boundary::Periodic);
-    auto topo = declib::stag::Topology<2>::create(PETSC_COMM_WORLD, o);
-    declib::stag::RectilinearGeometry<2>::Options g;
-    g.lengths.fill(1.0);
-    return declib::DiscreteManifold::create(topo, declib::stag::RectilinearGeometry<2>::create(topo, g),
-                                            declib::GridMapping::straight_on_primal());
+    const std::string n = std::to_string(N);
+    auto ctx = gemina::DecContext::create(
+        PETSC_COMM_WORLD,
+        gemina::Config::load_string("dim: 2\ncells: [" + n + ", " + n + "]\nlengths: [1.0, 1.0]\nperiodic: true\n"));
+    return ctx->manifold_ptr();
 }
 
 // Values in [lo, hi], from a seed per call and rank.
