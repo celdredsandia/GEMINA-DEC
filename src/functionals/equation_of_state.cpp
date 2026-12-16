@@ -160,6 +160,7 @@ public:
         R = R_;
         return true;
     }
+    [[nodiscard]] bool has_point_values() const noexcept override { return true; }
     bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const override
     {
         values_of(rho, eta, v);

@@ -127,6 +127,8 @@ public:
      *        the metric brackets). Returns false when the equation of state does not give them (the
      *        default), or a specific heat that is not constant.
      */
+    /// True if point_values() gives the values (in every number type, at every state in range).
+    [[nodiscard]] virtual bool has_point_values() const noexcept { return false; }
     virtual bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const
     {
         (void)rho, (void)eta, (void)v;
@@ -210,6 +212,7 @@ public:
     [[nodiscard]] Real isothermal_stiffness(Real rho, Real T) const override;
     [[nodiscard]] Real cold_pressure(Real rho) const override;
     bool helmholtz(Real rho, Real T, HelmholtzDerivatives& h) const override;
+    [[nodiscard]] bool has_point_values() const noexcept override { return true; }
     bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const override;
     bool point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const override;
     bool point_values(const HyperDual& rho, const HyperDual& eta, EosPointValues<HyperDual>& v) const override;

@@ -383,8 +383,7 @@ struct CellThermodynamicsKernel {
 std::vector<declib::Expr> CompressibleEulerHamiltonian::thermodynamics_nodes(const std::vector<declib::Expr>& x,
                                                                              PointJacobians mode) const
 {
-    EosPointValues<Real> probe;
-    if (!eos_->point_values(1.0, 0.0, probe)) return {};
+    if (!eos_->has_point_values()) return {};
     const int n = ctx_->dim();
     const declib::SpacePtr V = x.at(irho_).space();
     return point_nodes("cell thermodynamics", {x.at(irho_), x.at(is_), x.at(im_)},
