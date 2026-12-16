@@ -851,6 +851,98 @@ TEST_F(CompressibleEuler, GibbsDuhemPointJacobiansCachedOrOnTheFly)
     }
 }
 
+TEST_F(CompressibleEuler, ThermodynamicsNodesHaveExactDerivatives)
+{
+    // thermodynamics_nodes(): the fields of thermodynamics() as point nodes of the state. Their values are
+    // thermodynamics()'s exactly; the first and second derivatives pass Taylor, dot-product and symmetry tests
+    // for every equation of state, cached or on the fly.
+    const std::vector<std::string> eos = {
+        "{type: ideal-gas, gamma: 1.4}",
+        "{type: noble-abel-stiffened-gas, gamma: 1.4, p_inf: 0.5, b: 0.2, q: 0.3}",
+        "{type: van-der-waals, a: 0.1, b: 0.075, gamma: 1.4}",
+        "{type: jwl, A: 1.0, B: -1.0, R1: 2.0, R2: 1.0, omega: 1.0, rho0: 1.0}",
+        "{type: mie-gruneisen, rho0: 1.0, c0: 1.0, s: 1.5, Gamma0: 1.0, cv: 1.0, chi_range: [-0.5, 0.6]}"};
+    for (const char* cfg : {kSod, kBox2D})
+        for (const auto& block : eos)
+            for (const auto mode : {PointJacobians::Cached, PointJacobians::OnTheFly}) {
+                Config c = Config::load_string(cfg);
+                c.set("mesh.periodic", "true");
+                c.set("mesh.cells", cfg == kSod ? "[16]" : "[8, 8]");
+                c.set("model.hamiltonian", "{type: compressible-euler, eos: " + block + "}");
+                if (block.find("mie-gruneisen") != std::string::npos) // states inside its table
+                    c.set("initial-conditions",
+                          cfg == kSod ? "{name: riemann, params: {left: {rho: 1.5, u: 0.0, p: 2.0}, "
+                                        "right: {rho: 1.2, u: 0.0, p: 1.0}}}"
+                                      : "{name: riemann-2d, params: {ne: {rho: 1.5, u: 0.0, v: 0.0, p: 2.0}, "
+                                        "nw: {rho: 1.2, u: 0.0, v: 0.0, p: 1.0}, sw: {rho: 1.5, u: 0.0, "
+                                        "v: 0.0, p: 2.0}, se: {rho: 1.2, u: 0.0, v: 0.0, p: 1.0}}}");
+                const std::string what = std::string(cfg == kSod ? "1D " : "2D ") + block +
+                                         (mode == PointJacobians::Cached ? " cached" : " on the fly");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const auto& fluid = dynamic_cast<const FluidHamiltonian&>(sys.hamiltonian());
+                const Real vol = cell_volume(c);
+                const std::size_t ir = vars.index("rho");
+                const State x0 = random_state(sys, 51, vol);
+                std::vector<declib::Expr> leaves;
+                for (std::size_t i = 0; i < x0.size(); ++i) leaves.push_back(declib::Expr::argument(x0[i].space_ptr()));
+                const auto nodes = fluid.thermodynamics_nodes(leaves, mode);
+                ASSERT_EQ(nodes.size(), 7u) << what;
+                const auto G = declib::ComposedOperator::create(nodes, leaves, "thermodynamics");
+                EXPECT_EQ(G->derivative_quality(2), declib::DerivativeQuality::Exact) << what;
+                declib::MultiForm x(G->domains()), v(G->domains()), u(G->domains()), w(G->ranges()), y(G->ranges());
+                for (std::size_t i = 0; i < x0.size(); ++i) VecCopy(x0[i].global_vec(), x[i].global_vec());
+                G->apply(x, y);
+                CellThermodynamics th;
+                fluid.thermodynamics(x0, th);
+                const std::vector<const std::vector<Real>*> fields = {&th.density, &th.temperature, &th.sound_speed2,
+                                                                       &th.heat_capacity, &th.pressure, &th.energy,
+                                                                       &th.pressure_temperature};
+                for (std::size_t k = 0; k < fields.size(); ++k) {
+                    const PetscScalar* a;
+                    VecGetArrayRead(y[k].global_vec(), &a);
+                    Real err = 0;
+                    for (std::size_t i = 0; i < fields[k]->size(); ++i)
+                        err = std::max(err, std::abs(PetscRealPart(a[i]) - (*fields[k])[i]));
+                    VecRestoreArrayRead(y[k].global_vec(), &a);
+                    EXPECT_EQ(err, 0.0) << what << " field " << k;
+                }
+                // Directions relative to the state, entry by entry, so that every cell moves by a few percent.
+                State dv = vars.make_state(), du = vars.make_state(), dw = vars.make_state();
+                randomize(dv, 52);
+                randomize(du, 53);
+                randomize(dw, 54);
+                for (std::size_t i = 0; i < x0.size(); ++i) {
+                    VecPointwiseMult(v[i].global_vec(), dv[i].global_vec(), x0[i].global_vec());
+                    VecPointwiseMult(u[i].global_vec(), du[i].global_vec(), x0[i].global_vec());
+                    VecScale(v[i].global_vec(), 0.2);
+                    VecScale(u[i].global_vec(), 0.2);
+                }
+                for (std::size_t k = 0; k < w.size(); ++k) VecCopy(dw[ir].global_vec(), w[k].global_vec());
+                VecScale(w[1].global_vec(), -0.5);
+                declib::MultiForm g0(G->ranges()), gh(G->ranges()), jv(G->ranges());
+                G->apply(x, g0);
+                G->apply_jacobian(x, v, jv);
+                std::vector<Real> r;
+                for (Real h = 1e-1; r.size() < 5; h /= 2) {
+                    declib::MultiForm xh = x.copy();
+                    xh.axpy(h, v);
+                    G->apply(xh, gh);
+                    gh.axpy(-1, g0);
+                    gh.axpy(-h, jv);
+                    r.push_back(gh.norm2());
+                }
+                for (std::size_t i = 1; i < r.size(); ++i)
+                    EXPECT_NEAR(r[i - 1] / r[i], 4.0, 0.5) << what << " halving " << i;
+                EXPECT_LT(declib::check_adjoint(*G, x, v, w), 1e-12) << what;
+                const auto sd = declib::check_second_derivative(*G, x, v, u, w, 1e-1, 5);
+                for (std::size_t i = 1; i < sd.remainders.size(); ++i)
+                    EXPECT_NEAR(sd.remainders[i - 1] / sd.remainders[i], 4.0, 0.5) << what << " second, halving " << i;
+                EXPECT_LT(sd.symmetry, 1e-10) << what;
+            }
+}
+
 TEST_F(CompressibleEuler, GeneralEquationsOfStateKeepTheDiscreteStructure)
 {
     // With any `eos`: the Hamiltonian passes the Taylor test, the right-hand side (Gibbs-Duhem face

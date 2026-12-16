@@ -11,9 +11,32 @@
 #include <declib/operators/composed.hpp>
 
 #include "gemina/core/config.hpp"
+#include "gemina/core/dual.hpp"
 #include "gemina/core/types.hpp"
 
 namespace gemina {
+
+/**
+ * @brief The second and third derivatives of the Helmholtz energy per unit volume F(rho, T):
+ *        F_rho = mu, F_T = -s, so that the Hessian of the pressure p(mu, T) = rho mu - F is the
+ *        inverse of F's Hessian in rho at fixed T (the Legendre transform in rho).
+ */
+struct HelmholtzDerivatives {
+    Real rr = 0, rT = 0, TT = 0;            ///< F_rho rho, F_rho T, F_TT
+    Real rrr = 0, rrT = 0, rTT = 0, TTT = 0; ///< the third derivatives
+};
+
+/**
+ * @brief The point values of an equation of state at (rho, eta) in any number type of
+ *        core/dual.hpp: S = Real for values, Dual and HyperDual for their first and second
+ *        derivatives (EquationOfState::point_values()).
+ */
+template <class S>
+struct EosPointValues {
+    S e{}, T{}, p{};  ///< specific internal energy, temperature, pressure
+    S c2{}, pT{};     ///< adiabatic sound speed squared (dp/drho)_eta, (dp/dT)_rho
+    Real cv = 0;      ///< the specific heat at constant volume (a constant)
+};
 
 /**
  * @brief A complete equation of state: the specific internal energy e as a
@@ -29,16 +52,6 @@ namespace gemina {
  * evaluate() takes Scalar arguments so that complex-step derivatives pass
  * through it; the other members work on real values.
  */
-/**
- * @brief The second and third derivatives of the Helmholtz energy per unit volume F(rho, T):
- *        F_rho = mu, F_T = -s, so that the Hessian of the pressure p(mu, T) = rho mu - F is the
- *        inverse of F's Hessian in rho at fixed T (the Legendre transform in rho).
- */
-struct HelmholtzDerivatives {
-    Real rr = 0, rT = 0, TT = 0;            ///< F_rho rho, F_rho T, F_TT
-    Real rrr = 0, rrT = 0, rTT = 0, TTT = 0; ///< the third derivatives
-};
-
 class EquationOfState {
 public:
     virtual ~EquationOfState() = default;
@@ -109,6 +122,30 @@ public:
     }
 
     /**
+     * @brief e, T, p, c^2 and p_T at (@p rho, @p eta) in Real, Dual or HyperDual numbers: the values
+     *        of evaluate() and response() with exact first and second derivatives (the cell nodes of
+     *        the metric brackets). Returns false when the equation of state does not give them (the
+     *        default), or a specific heat that is not constant.
+     */
+    virtual bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const
+    {
+        (void)rho, (void)eta, (void)v;
+        return false;
+    }
+    /// @copydoc point_values(const Real&, const Real&, EosPointValues<Real>&) const
+    virtual bool point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const
+    {
+        (void)rho, (void)eta, (void)v;
+        return false;
+    }
+    /// @copydoc point_values(const Real&, const Real&, EosPointValues<Real>&) const
+    virtual bool point_values(const HyperDual& rho, const HyperDual& eta, EosPointValues<HyperDual>& v) const
+    {
+        (void)rho, (void)eta, (void)v;
+        return false;
+    }
+
+    /**
      * @brief The specific internal energy e(rho, eta) as an expression of two value forms of one
      *        space (the density and the specific entropy, cell by cell), or an empty Expr when the
      *        equation of state has none. Its derivatives are the graph's: e_rho = p / rho^2 and
@@ -148,9 +185,10 @@ public:
  */
 class GruneisenEquationOfState : public EquationOfState {
 public:
-    /// @brief e_c, L and their first three derivatives in rho (the third for helmholtz()).
+    /// @brief e_c, L and their first four derivatives in rho (the third for helmholtz(), the fourth for
+    ///        the second derivatives of c^2 in point_values()).
     struct Curves {
-        Scalar ec = 0, ec1 = 0, ec2 = 0, ec3 = 0, L = 0, L1 = 0, L2 = 0, L3 = 0;
+        Scalar ec = 0, ec1 = 0, ec2 = 0, ec3 = 0, ec4 = 0, L = 0, L1 = 0, L2 = 0, L3 = 0, L4 = 0;
     };
 
     explicit GruneisenEquationOfState(Real cv) : cv_(cv) {}
@@ -172,6 +210,9 @@ public:
     [[nodiscard]] Real isothermal_stiffness(Real rho, Real T) const override;
     [[nodiscard]] Real cold_pressure(Real rho) const override;
     bool helmholtz(Real rho, Real T, HelmholtzDerivatives& h) const override;
+    bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const override;
+    bool point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const override;
+    bool point_values(const HyperDual& rho, const HyperDual& eta, EosPointValues<HyperDual>& v) const override;
 
     /// @brief The constant specific heat at constant volume.
     [[nodiscard]] Real cv() const noexcept { return cv_; }

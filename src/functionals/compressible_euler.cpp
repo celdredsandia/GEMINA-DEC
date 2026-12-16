@@ -349,6 +349,49 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
     }
 }
 
+namespace {
+
+/// The kernel of CompressibleEulerHamiltonian::thermodynamics_nodes(): the loop body of thermodynamics()
+/// in any number type, on (rho, s, m) of one cell (integrals over the cell, m with n components).
+struct CellThermodynamicsKernel {
+    const EquationOfState* eos;
+    std::shared_ptr<const std::vector<Real>> inv_volume;
+    int n;
+
+    template <class S>
+    void operator()(PetscInt c, const S* in, S* out) const
+    {
+        const Real w = (*inv_volume)[static_cast<std::size_t>(c)];
+        const S& r = in[0];
+        const S rh = r * w, eta = in[1] / r;
+        EosPointValues<S> v;
+        if (!eos->point_values(rh, eta, v)) throw Error("compressible-euler: no point values of the equation of state");
+        S m2 = 0;
+        for (int a = 0; a < n; ++a) m2 += in[2 + a] * in[2 + a];
+        out[0] = rh;
+        out[1] = v.T;
+        out[2] = v.c2;
+        out[3] = rh * v.cv;
+        out[4] = v.p;
+        out[5] = 0.5 * m2 / r * w + rh * v.e;
+        out[6] = v.pT;
+    }
+};
+
+} // namespace
+
+std::vector<declib::Expr> CompressibleEulerHamiltonian::thermodynamics_nodes(const std::vector<declib::Expr>& x,
+                                                                             PointJacobians mode) const
+{
+    EosPointValues<Real> probe;
+    if (!eos_->point_values(1.0, 0.0, probe)) return {};
+    const int n = ctx_->dim();
+    const declib::SpacePtr V = x.at(irho_).space();
+    return point_nodes("cell thermodynamics", {x.at(irho_), x.at(is_), x.at(im_)},
+                       PointLayout{{1, 1, n}, std::vector<declib::SpacePtr>(7, V), std::vector<int>(7, 1), mode},
+                       CellThermodynamicsKernel{eos_.get(), std::make_shared<const std::vector<Real>>(inv_volume_), n});
+}
+
 bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal) const
 {
     Real eta;

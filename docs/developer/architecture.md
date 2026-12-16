@@ -125,7 +125,11 @@ wedges and Lie derivatives, models use:
   `value()` only, so that every number type takes the same branch. First
   derivatives are dense blocks cached per point, or applied on the fly
   (`PointJacobians`, the configuration key `point_jacobians`). The
-  Gibbs–Duhem face values are point nodes;
+  Gibbs–Duhem face values are point nodes, and so are the cell
+  thermodynamics of a fluid (`FluidHamiltonian::thermodynamics_nodes()`,
+  from `EquationOfState::point_values()`, which composes the curves of a
+  Grüneisen-type equation of state and their first four derivatives with
+  the density);
 - frozen nodes (`frozen_nodes()` in `system/graph.hpp`): coefficients that a
   per-face or per-cell algorithm computes from its inputs, again when an
   input changes (a new vector or state, decided on all ranks); no exact
