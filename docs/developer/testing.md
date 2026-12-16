@@ -1,6 +1,6 @@
 # Testing
 
-`ctest --test-dir build -j 4 --output-on-failure` runs everything, four cores at a time (each entry claims as many cores as it has ranks):
+`ctest --test-dir build -j 4 --output-on-failure` runs everything, four cores at a time (each entry claims as many cores as it has ranks). With OpenMPI configure with `-DGEMINA_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none"`: by default every `mpiexec` binds its ranks to the first cores, so entries running side by side would share cores and run several times slower.
 
 | CTest name | What it runs |
 |---|---|

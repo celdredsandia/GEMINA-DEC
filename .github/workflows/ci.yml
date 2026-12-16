@@ -123,7 +123,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH="$HOME/declib-install" \
-            -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe -DGEMINA_DECLIB_GIT_HASH="$DECLIB_SHA" \
+            -DGEMINA_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" -DGEMINA_DECLIB_GIT_HASH="$DECLIB_SHA" \
             -DPython3_EXECUTABLE="$(which python)"
 
       - name: Build
