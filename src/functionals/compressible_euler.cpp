@@ -366,6 +366,25 @@ bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, R
     return std::isfinite(p);
 }
 
+bool CompressibleEulerHamiltonian::intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const
+{
+    // rho(mu, T) solves F_rho(rho, T) = mu and s = -F_T(rho(mu, T), T): differentiate both twice.
+    HelmholtzDerivatives h;
+    if (!eos_->helmholtz(rho, T, h) || !(h.rr > 0)) return false;
+    const Real rm = 1 / h.rr, rt = -h.rT / h.rr;
+    d.rho_mu = rm;
+    d.rho_T = rt;
+    d.s_mu = -h.rT * rm;
+    d.s_T = -h.rT * rt - h.TT;
+    d.rho_mumu = -h.rrr * rm * rm / h.rr;
+    d.rho_muT = -(h.rrr * rm * rt + h.rrT * rm) / h.rr;
+    d.rho_TT = -(h.rrr * rt * rt + 2 * h.rrT * rt + h.rTT) / h.rr;
+    d.s_mumu = -(h.rrT * rm * rm + h.rT * d.rho_mumu);
+    d.s_muT = -(h.rrT * rm * rt + h.rTT * rm + h.rT * d.rho_muT);
+    d.s_TT = -(h.rrT * rt * rt + 2 * h.rTT * rt + h.TTT + h.rT * d.rho_TT);
+    return true;
+}
+
 bool CompressibleEulerHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,
                                               declib::Form& out) const
 {

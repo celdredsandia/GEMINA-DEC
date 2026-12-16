@@ -6,7 +6,9 @@
 
 #include <string>
 
+#include <declib/operators/derivative_quality.hpp>
 #include <declib/operators/multi_operator.hpp>
+#include <declib/operators/nonlinear_operator.hpp>
 #include <declib/solvers/linear_solver.hpp>
 
 #include "gemina/system/system.hpp"
@@ -40,6 +42,32 @@ enum class LinearizationQuality { Exact, Piecewise, Approximate };
     case LinearizationQuality::Approximate: return "approximate";
     }
     return "unknown";
+}
+
+/**
+ * @brief The LinearizationQuality of a tendency whose first derivative has
+ *        DecLib++'s quality @p q (ComposedOperator::derivative_quality()).
+ *
+ * DerivativeQuality::None (no derivative at all) maps to `Approximate`:
+ * the graph's approximate Jacobian is then the linearization.
+ */
+[[nodiscard]] constexpr LinearizationQuality linearization_quality_of(declib::DerivativeQuality q) noexcept
+{
+    switch (q) {
+    case declib::DerivativeQuality::Exact: return LinearizationQuality::Exact;
+    case declib::DerivativeQuality::Piecewise: return LinearizationQuality::Piecewise;
+    default: return LinearizationQuality::Approximate;
+    }
+}
+
+/// @brief The DecLib++ Linearization that gives a Jacobian of quality @p q.
+[[nodiscard]] constexpr declib::Linearization linearization_of(LinearizationQuality q) noexcept
+{
+    switch (q) {
+    case LinearizationQuality::Exact: return declib::Linearization::Exact;
+    case LinearizationQuality::Piecewise: return declib::Linearization::Piecewise;
+    default: return declib::Linearization::Approximate;
+    }
 }
 
 /**

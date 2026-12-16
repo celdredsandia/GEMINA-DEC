@@ -1132,7 +1132,8 @@ $p_H = \rho_0 c_0^2\chi/(1 - s\chi)^2$, $e_H = p_H\chi/(2\rho_0)$,
 $\chi = 1 - \rho_0/\rho$ and $\Gamma\rho = \Gamma_0\rho_0$; its cold curve
 solves a linear ODE in $\chi$ and is tabulated on `table_cells` intervals of
 `chi_range` (default $[-1, 0.9/s]$, a run fails if a density leaves it) with
-cubic Hermite interpolation. A state $(\rho, p)$ of an initial condition
+quintic Hermite interpolation (exact first and second node derivatives, so the
+cold energy is $C^2$ and its third derivative is piecewise continuous). A state $(\rho, p)$ of an initial condition
 must have a positive temperature ($p$ above the cold curve, $\rho < 1/b$),
 otherwise the configuration is rejected.
 

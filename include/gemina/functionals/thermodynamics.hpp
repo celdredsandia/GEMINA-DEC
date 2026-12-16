@@ -28,6 +28,17 @@ struct CellThermodynamics {
 };
 
 /**
+ * @brief The first and second derivatives of the density rho(mu, T) and the entropy density
+ *        s(mu, T) of the states of FluidHamiltonian::intensive_state() (rho = dp/dmu and
+ *        s = dp/dT, so the first derivatives are the Hessian of the pressure p(mu, T)).
+ */
+struct IntensiveDerivatives {
+    Real rho_mu = 0, rho_T = 0, s_mu = 0, s_T = 0;
+    Real rho_mumu = 0, rho_muT = 0, rho_TT = 0; ///< second derivatives of rho
+    Real s_mumu = 0, s_muT = 0, s_TT = 0;       ///< second derivatives of s
+};
+
+/**
  * @brief A Hamiltonian of a fluid with a mass density and an entropy
  *        density, which a thermodynamically compatible metric bracket reads.
  *
@@ -74,6 +85,16 @@ public:
     }
     /// @brief Whether intensive_state() can invert (mu, T).
     [[nodiscard]] virtual bool has_intensive_state() const { return false; }
+    /**
+     * @brief The derivatives of the state of intensive_state() with density @p rho and temperature
+     *        @p T in (mu, T), by the implicit function theorem. Returns false where the fluid does not
+     *        give them (the default) or the state is not a strict minimum of the Helmholtz energy in rho.
+     */
+    virtual bool intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const
+    {
+        (void)rho, (void)T, (void)d;
+        return false;
+    }
     /// @brief If the fluid is an ideal gas: true, with its ratio of specific heats and gas constant.
     virtual bool ideal_gas(Real& gamma, Real& R) const
     {
