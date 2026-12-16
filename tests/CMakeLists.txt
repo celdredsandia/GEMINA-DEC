@@ -44,13 +44,11 @@ add_test(NAME backend-rule COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURC
                                    ${PROJECT_SOURCE_DIR}/cmake/check_backend.cmake)
 set_tests_properties(backend-rule PROPERTIES LABELS "lint")
 
-# The whole GoogleTest suite on 1, 2 and 4 ranks: every test is collective.
-foreach(np IN ITEMS 1 2 4)
-  add_test(NAME unit-np${np}
-           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
-                   $<TARGET_FILE:gemina-tests> ${MPIEXEC_POSTFLAGS})
-  set_tests_properties(unit-np${np} PROPERTIES PROCESSORS ${np} ENVIRONMENT "${_gemina_test_env}" LABELS "unit")
-endforeach()
+# Each GoogleTest suite on 1, 2 and 4 ranks is its own CTest entry (unit_np<N>/<Suite>; every test is
+# collective), so `ctest -j 4` runs suites side by side.
+include(${PROJECT_SOURCE_DIR}/cmake/MpiGTestSuites.cmake)
+add_mpi_gtest_suites(gemina-tests PREFIX unit RANKS 1 2 4 PREFLAGS ${_gemina_preflags}
+                     POSTFLAGS ${MPIEXEC_POSTFLAGS} ENVIRONMENT ${_gemina_test_env} LABELS unit)
 
 # The driver checks read statistics.h5 with h5py (tools/check_stats.py), as do the workflow tests.
 find_package(Python3 COMPONENTS Interpreter)

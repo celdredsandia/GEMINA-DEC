@@ -31,7 +31,7 @@ cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=mpicxx \
       -DCMAKE_PREFIX_PATH=/opt/declib \
       -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe
 cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -j 4 --output-on-failure
 ```
 
 `-DGEMINA_DECLIB_GIT_HASH=<commit>` records the DecLib++ commit in every

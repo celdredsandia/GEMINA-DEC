@@ -1,10 +1,10 @@
 # Testing
 
-`ctest --test-dir build --output-on-failure` runs everything:
+`ctest --test-dir build -j 4 --output-on-failure` runs everything, four cores at a time (each entry claims as many cores as it has ranks):
 
 | CTest name | What it runs |
 |---|---|
-| `unit-np1`, `unit-np2`, `unit-np4` | the GoogleTest suite (`tests/gemina-tests`) on 1, 2 and 4 ranks |
+| `unit_npN/<Suite>` | each GoogleTest suite of `tests/gemina-tests` on N = 1, 2 and 4 ranks, one entry per suite (listed after each link by `cmake/MpiGTestSuites.cmake`, so a new suite needs no CMake change; `ctest -L unit` runs them all, `ctest -L np4` one rank count) |
 | `no-host-loops` | `cmake/check_host_loops.cmake`: no source outside `src/discrete/` names `VecGetArray`, except the loops of `cmake/host-loop-allowlist.txt` (at most as many lines as listed there) |
 | `backend-rule` | `cmake/check_backend.cmake`: no C++ source outside `src/discrete/` and `include/gemina/discrete/` names `declib::stag` or the `declib/stag` headers |
 | `gemina-run-tracer-2d-npN`, `check-tracer-2d-npN` | the 2D tracer example through the driver, then `tools/check_stats.py` on its statistics (mass drift below 1e-13, final error below 0.08) |

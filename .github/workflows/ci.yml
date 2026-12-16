@@ -129,8 +129,23 @@ jobs:
       - name: Build
         run: cmake --build build -j
 
+      # CTest starts the slowest entries first when it knows their times from an earlier run.
+      - name: Restore CTest timings
+        uses: actions/cache/restore@v4
+        with:
+          path: build/Testing/Temporary/CTestCostData.txt
+          key: ctest-costs-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ctest-costs-
+
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build -j 4 --output-on-failure
+
+      - name: Save CTest timings
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: build/Testing/Temporary/CTestCostData.txt
+          key: ctest-costs-${{ github.run_id }}-${{ github.run_attempt }}
 
       # On pushes to main (and on demand) rebuild the verification report and publish it with the docs.
       # The nightly run stops after the tests.
