@@ -139,7 +139,12 @@ wedges and Lie derivatives, models use:
   a metric bracket with `MetricBracket::frozen_linear()` is linear in $dS$
   with coefficients its `prepare()` computes from the state and $dH$
   (limiters, sensors, low-order substeps); exact in $dS$, frozen in the
-  coefficients (`entropy-dissipation`, `viscous-regularization`);
+  coefficients (`viscous-regularization` with `target: guermond-popov`).
+  `entropy-dissipation` is a graph with one frozen node (its scale, WENO3
+  weights and wall weights) and `viscous-regularization` otherwise a graph: point nodes for its cell
+  thermodynamics, mobilities and face secant updates, DecLib++ operators
+  for the face gradients, means and jumps, and one frozen node, the face
+  viscosity (a constant when `coefficient.type: constant` has no limiter);
 - hand-written nodes (`hand_written_nodes()`): the extension point for a
   component that has no expression yet. One node per output, all computed
   by one call of the component's `apply()` (or `gradient()`,

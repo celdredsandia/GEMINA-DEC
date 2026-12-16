@@ -69,6 +69,10 @@ struct PointLayout {
     std::vector<declib::SpacePtr> out_spaces; ///< the space of each output
     std::vector<int> out_block;               ///< values per entry of each output
     PointJacobians jacobians = PointJacobians::Cached; ///< how first derivatives are applied
+    /// True when the kernel branches on values where its value or its derivative jumps (a secant update
+    /// that applies only where z . d > 0): the derivatives are then those of the active branch
+    /// (declib::DerivativeQuality::Piecewise) rather than exact.
+    bool piecewise = false;
 };
 
 /**

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include <petscmat.h>
 #include <petscvec.h>
 #include <declib/declib.hpp>
 
@@ -189,6 +190,69 @@ TEST_F(PointNodes, CachedAndOnTheFlyJacobiansAgree)
         J->apply(v, y1);
         y1.axpy(-1, y0);
         EXPECT_EQ(y1.norm2(), 0.0) << G->name();
+    }
+}
+
+TEST_F(PointNodes, BranchingKernelsArePiecewise)
+{
+    // A kernel marked piecewise: the graph reports piecewise derivatives, refuses exact ones, and its
+    // piecewise and approximate Jacobians are the derivative of the active branch.
+    for (auto mode : {gemina::PointJacobians::Cached, gemina::PointJacobians::OnTheFly}) {
+        SCOPED_TRACE(mode == gemina::PointJacobians::Cached ? "cached" : "on the fly");
+        PointLayout layout{{1, 2}, {V0, V1}, {1, 2}, mode};
+        layout.piecewise = true;
+        const auto G =
+            declib::ComposedOperator::create(gemina::point_nodes("branches", {a, b}, layout, Kernel{}), {a, b}, "pw");
+        const auto E = declib::ComposedOperator::create(nodes(mode), {a, b}, "exact");
+        EXPECT_EQ(G->derivative_quality(1), declib::DerivativeQuality::Piecewise);
+        EXPECT_EQ(G->derivative_quality(2), declib::DerivativeQuality::Piecewise);
+        declib::MultiForm x(G->domains()), v(G->domains());
+        fill(x, 9, -1, 1);
+        fill(v, 10, -1, 1);
+        EXPECT_ANY_THROW((void)G->jacobian(x, declib::Linearization::Exact));
+        declib::MultiForm ye(G->ranges()), yp(G->ranges()), ya(G->ranges());
+        E->apply_jacobian(x, v, ye);
+        G->apply_jacobian(x, v, yp, declib::Linearization::Piecewise);
+        G->apply_jacobian(x, v, ya, declib::Linearization::Approximate);
+        yp.axpy(-1, ye);
+        ya.axpy(-1, ye);
+        EXPECT_LT(yp.norm2(), 1e-14 * ye.norm2());
+        EXPECT_LT(ya.norm2(), 1e-14 * ye.norm2());
+    }
+}
+
+TEST_F(PointNodes, AssembledJacobiansApplyLikeTheMatrixFreeOnes)
+{
+    for (auto mode : {gemina::PointJacobians::Cached, gemina::PointJacobians::OnTheFly}) {
+        SCOPED_TRACE(mode == gemina::PointJacobians::Cached ? "cached" : "on the fly");
+        const auto G = declib::ComposedOperator::create(nodes(mode), {a, b}, "point");
+        declib::MultiForm x(G->domains()), v(G->domains()), y(G->ranges());
+        fill(x, 11, -1, 1);
+        fill(v, 12, -1, 1);
+        G->apply_jacobian(x, v, y);
+        const auto J = G->jacobian(x);
+        Mat A = J->assemble();
+        Vec in = nullptr, out = nullptr;
+        MatCreateVecs(A, &in, &out);
+        VecCopy(v.global_vec(), in);
+        MatMult(A, in, out);
+        VecAXPY(out, -1, y.global_vec());
+        PetscReal err = 0;
+        VecNorm(out, NORM_2, &err);
+        EXPECT_LT(err, 1e-14 * y.norm2());
+        // And the transpose.
+        declib::MultiForm w(G->ranges()), z(G->domains());
+        fill(w, 13, -1, 1);
+        G->apply_jacobian_transpose(x, w, z);
+        Vec wt = nullptr, zt = nullptr;
+        MatCreateVecs(A, &zt, &wt);
+        VecCopy(w.global_vec(), wt);
+        MatMultTranspose(A, wt, zt);
+        VecAXPY(zt, -1, z.global_vec());
+        VecNorm(zt, NORM_2, &err);
+        EXPECT_LT(err, 1e-14 * z.norm2());
+        for (Vec* q : {&in, &out, &wt, &zt}) VecDestroy(q);
+        MatDestroy(&A);
     }
 }
 

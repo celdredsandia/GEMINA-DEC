@@ -1,5 +1,6 @@
 #include "gemina/system/point_nodes.hpp"
 
+#include <petscmat.h>
 #include <petscvec.h>
 
 #include <numeric>
@@ -46,6 +47,7 @@ struct PointBlock {
     mutable PetscInt entries = 0;
     mutable std::vector<std::unique_ptr<declib::Form>> out;
     PointJacobians mode = PointJacobians::Cached;
+    bool piecewise = false;
     // The input values at the point, entry by entry: a new vector at every new point, so that
     // derivatives taken at an earlier point keep theirs.
     mutable std::shared_ptr<const std::vector<Real>> xin;
@@ -209,6 +211,50 @@ public:
             }
     }
     [[nodiscard]] std::string name() const override { return "derivative of " + b_->name; }
+    /// A block diagonal matrix: entry e of the range reads entry e of the domain.
+    [[nodiscard]] Mat assemble(MatType type) const override
+    {
+        const PointBlock& b = *b_;
+        const int m = b.ib[s_], r = b.ob[o_], off = b.ooff[o_];
+        Vec yv = b.out[o_]->global_vec();
+        PetscInt r0 = 0, c0 = 0, nr = 0, nc = 0;
+        check(VecGetOwnershipRange(yv, &r0, nullptr), "VecGetOwnershipRange");
+        check(VecGetLocalSize(yv, &nr), "VecGetLocalSize");
+        declib::Form probe = b.in_spaces[s_]->zeros();
+        check(VecGetOwnershipRange(probe.global_vec(), &c0, nullptr), "VecGetOwnershipRange");
+        check(VecGetLocalSize(probe.global_vec(), &nc), "VecGetLocalSize");
+        Mat A = nullptr;
+        check(MatCreate(PetscObjectComm(reinterpret_cast<PetscObject>(yv)), &A), "MatCreate");
+        check(MatSetSizes(A, nr, nc, PETSC_DETERMINE, PETSC_DETERMINE), "MatSetSizes");
+        check(MatSetType(A, type), "MatSetType");
+        check(MatSeqAIJSetPreallocation(A, m, nullptr), "MatSeqAIJSetPreallocation");
+        check(MatMPIAIJSetPreallocation(A, m, nullptr, 0, nullptr), "MatMPIAIJSetPreallocation");
+        std::vector<PetscInt> cols(static_cast<std::size_t>(m));
+        std::vector<PetscScalar> vals(static_cast<std::size_t>(m));
+        std::vector<Dual> in(static_cast<std::size_t>(b.nin)), out(static_cast<std::size_t>(b.nout));
+        std::vector<Real> block(static_cast<std::size_t>(r * m));
+        for (PetscInt e = 0; e < entries_; ++e) {
+            for (int c = 0; c < m; ++c) {
+                if (J_) {
+                    for (int i = 0; i < r; ++i)
+                        block[static_cast<std::size_t>(i * m + c)] = (*J_)[static_cast<std::size_t>((e * b.nout + off + i) * m + c)];
+                } else {
+                    b.seed_dual(*x_, e, in, s_, nullptr, c);
+                    b.kernel->eval(e, in.data(), out.data());
+                    for (int i = 0; i < r; ++i) block[static_cast<std::size_t>(i * m + c)] = out[static_cast<std::size_t>(off + i)].d;
+                }
+                cols[static_cast<std::size_t>(c)] = c0 + e * m + c;
+            }
+            for (int i = 0; i < r; ++i) {
+                const PetscInt row = r0 + e * r + i;
+                for (int c = 0; c < m; ++c) vals[static_cast<std::size_t>(c)] = block[static_cast<std::size_t>(i * m + c)];
+                check(MatSetValues(A, 1, &row, m, cols.data(), vals.data(), INSERT_VALUES), "MatSetValues");
+            }
+        }
+        check(MatAssemblyBegin(A, MAT_FINAL_ASSEMBLY), "MatAssemblyBegin");
+        check(MatAssemblyEnd(A, MAT_FINAL_ASSEMBLY), "MatAssemblyEnd");
+        return A;
+    }
 
 private:
     std::shared_ptr<const PointBlock> b_;
@@ -232,7 +278,27 @@ public:
         check(VecCopy(b_->out[o_]->global_vec(), y.global_vec()), "VecCopy");
     }
 
+    [[nodiscard]] bool has_exact_derivative(int) const noexcept override { return !b_->piecewise; }
+    [[nodiscard]] bool has_piecewise_derivative(int) const noexcept override { return true; }
+    [[nodiscard]] declib::OpPtr piecewise_derivative(int s, const std::vector<const declib::Form*>& x) const override
+    {
+        return jacobian(s, x);
+    }
+    /// The derivative of the active branch also stands for the approximate derivative.
+    [[nodiscard]] declib::OpPtr approximate_derivative(int s, const std::vector<const declib::Form*>& x) const override
+    {
+        return jacobian(s, x);
+    }
     [[nodiscard]] declib::OpPtr derivative(int s, const std::vector<const declib::Form*>& x) const override
+    {
+        if (b_->piecewise)
+            throw declib::TypeError(name() + ": the kernel branches on its values; only the derivative of the active "
+                                             "branch (Linearization::Piecewise) exists");
+        return jacobian(s, x);
+    }
+
+    /// The Jacobian of the output in input @p s at @p x (exact, or of the active branch).
+    [[nodiscard]] declib::OpPtr jacobian(int s, const std::vector<const declib::Form*>& x) const
     {
         const auto ss = static_cast<std::size_t>(s);
         if (b_->mode == PointJacobians::Cached)
@@ -323,6 +389,7 @@ std::vector<declib::Expr> point_nodes(std::string name, const std::vector<declib
     }
     b->kernel = std::move(kernel);
     b->mode = layout.jacobians;
+    b->piecewise = layout.piecewise;
     for (const auto& sp : b->out_spaces) b->out.push_back(std::make_unique<declib::Form>(sp->zeros()));
     std::vector<declib::Expr> nodes;
     for (std::size_t o = 0; o < b->out_spaces.size(); ++o)

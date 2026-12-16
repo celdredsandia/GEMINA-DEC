@@ -6,6 +6,7 @@
 #include <cmath>
 #include <functional>
 #include <numbers>
+#include <optional>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -16,6 +17,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/components.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/system/linearizable.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
@@ -940,6 +942,200 @@ TEST_F(CompressibleEuler, ThermodynamicsNodesHaveExactDerivatives)
                 for (std::size_t i = 1; i < sd.remainders.size(); ++i)
                     EXPECT_NEAR(sd.remainders[i - 1] / sd.remainders[i], 4.0, 0.5) << what << " second, halving " << i;
                 EXPECT_LT(sd.symmetry, 1e-10) << what;
+            }
+}
+
+/// The viscous regularization of @p c through its expression graph against prepare() and apply() at a random state:
+/// the same tendency to round-off; the face viscosity a frozen node, a constant viscosity a constant (the derivatives
+/// of the active branch of the secant update).
+namespace {
+State random_mapped_state(const MetriplecticSystem& sys, const DecContext& ctx, unsigned seed);
+} // namespace
+
+static void expect_metric_graph_matches(const Config& c, const std::string& what)
+{
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const auto& br = *sys.metric_brackets().at(0);
+    const std::size_t m = vars.size();
+    const State x = sim.context().mapped() ? random_mapped_state(sys, sim.context(), 61)
+                                           : random_state(sys, 61, cell_volume(c));
+    Gradient dH = vars.make_gradient(), dS = vars.make_gradient();
+    sys.energy_gradient(x, dH);
+    randomize(dS, 62);
+    State zero = vars.make_state(), hand = vars.make_state(), graph = vars.make_state();
+    zero.fill(0);
+    hand.fill(0);
+    br.prepare(x, dH, zero);
+    br.apply(x, dH, dS, hand);
+
+    StateExprs xs, ps;
+    GradientExprs hs, ss;
+    for (std::size_t i = 0; i < m; ++i) {
+        xs.push_back(declib::Expr::argument(vars.space(vars[i].name)));
+        hs.push_back(declib::Expr::argument(vars.dual_space(vars[i].name)));
+        ss.push_back(declib::Expr::argument(vars.dual_space(vars[i].name)));
+        ps.push_back(declib::Expr::argument(vars.space(vars[i].name)));
+    }
+    const auto e = br.expression(xs, hs, ss, ps);
+    ASSERT_EQ(e.size(), m) << what;
+    std::vector<declib::Expr> y, args = xs;
+    for (std::size_t i = 0; i < m; ++i) y.push_back(or_zero(e[i], vars.space(vars[i].name)));
+    for (const auto* v : {&hs, &ss, &ps}) args.insert(args.end(), v->begin(), v->end());
+    const auto G = declib::ComposedOperator::create(y, args, "metric bracket");
+    const bool constant = what.find("coefficient: {type: constant") != std::string::npos;
+    EXPECT_EQ(G->derivative_quality(1),
+              constant ? declib::DerivativeQuality::Piecewise : declib::DerivativeQuality::Approximate) << what;
+    declib::MultiForm X(G->domains());
+    for (std::size_t i = 0; i < m; ++i) {
+        VecCopy(x[i].global_vec(), X[i].global_vec());
+        VecCopy(dH[i].global_vec(), X[m + i].global_vec());
+        VecCopy(dS[i].global_vec(), X[2 * m + i].global_vec());
+        VecSet(X[3 * m + i].global_vec(), 0);
+    }
+    declib::MultiForm Y(G->ranges());
+    G->apply(X, Y);
+    for (std::size_t i = 0; i < m; ++i) {
+        VecCopy(Y[i].global_vec(), graph[i].global_vec());
+        VecAXPY(graph[i].global_vec(), -1, hand[i].global_vec());
+        EXPECT_LE(graph[i].norm2(), 1e-11 * hand[i].norm2() + 1e-300) << what << " variable " << vars[i].name;
+    }
+    // The assembled Jacobian (the frozen viscosity held) applies like the matrix-free one.
+    declib::MultiForm V(G->domains()), J1(G->ranges()), J2(G->ranges());
+    for (std::size_t i = 0; i < X.size(); ++i) VecCopy(X[i].global_vec(), V[i].global_vec());
+    V.scale(0.5);
+    const auto kind = constant ? declib::Linearization::Piecewise : declib::Linearization::Approximate;
+    G->apply_jacobian(X, V, J1, kind);
+    const auto A = G->jacobian(X, kind);
+    Mat M = A->assemble();
+    Vec v = nullptr, j = nullptr;
+    MatCreateVecs(M, &v, &j);
+    VecCopy(V.global_vec(), v);
+    MatMult(M, v, j);
+    VecAXPY(j, -1, J1.global_vec());
+    PetscReal err = 0, ref = 0;
+    VecNorm(j, NORM_2, &err);
+    VecNorm(J1.global_vec(), NORM_2, &ref);
+    EXPECT_LE(err, 1e-11 * ref) << what << " assembled Jacobian";
+    VecDestroy(&v);
+    VecDestroy(&j);
+    MatDestroy(&M);
+}
+
+TEST_F(CompressibleEuler, ViscousRegularizationGraphMatchesTheHandWrittenBracket)
+{
+    // The bracket as an expression graph (both stresses), for every coefficient, heat flux and limiter, on a bounded
+    // 1D grid and a periodic 2D grid.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const auto& metric : metric_variants()) {
+            if (metric.rfind("[{type: viscous-regularization", 0) != 0 || metric.find("guermond") != std::string::npos)
+                continue;
+            Config c = Config::load_string(cfg);
+            if (cfg == kBox2D) c.set("mesh.cells", "[8, 8]");
+            c.set("model.metric_brackets", metric);
+            expect_metric_graph_matches(c, std::string(cfg == kSod ? "1D " : "2D ") + metric);
+        }
+}
+
+/// Taylor tests (first and second order), the dot-product test and the symmetry of the second-order adjoint of the
+/// first metric bracket's graph in x, dH and dS, with derivatives of @p kind: a random state, its energy gradient, a
+/// random dS, directions relative to each entry. With frozen coefficients (an approximate derivative) the steps
+/// hold them (HoldFrozenNodes), so that the test checks the derivative of everything else.
+static void expect_metric_graph_derivatives(const Config& c, const std::string& what, declib::DerivativeQuality quality,
+                                            declib::Linearization kind)
+{
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const auto& br = *sys.metric_brackets().at(0);
+    const std::size_t m = vars.size();
+    StateExprs xs, ps;
+    GradientExprs hs, ss;
+    for (std::size_t i = 0; i < m; ++i) {
+        xs.push_back(declib::Expr::argument(vars.space(vars[i].name)));
+        hs.push_back(declib::Expr::argument(vars.dual_space(vars[i].name)));
+        ss.push_back(declib::Expr::argument(vars.dual_space(vars[i].name)));
+        ps.push_back(declib::Expr::argument(vars.space(vars[i].name)));
+    }
+    const auto e = br.expression(xs, hs, ss, ps);
+    ASSERT_EQ(e.size(), m) << what;
+    std::vector<declib::Expr> y, args = xs;
+    for (std::size_t i = 0; i < m; ++i) y.push_back(or_zero(e[i], vars.space(vars[i].name)));
+    for (const auto* v : {&hs, &ss}) args.insert(args.end(), v->begin(), v->end());
+    for (std::size_t i = 0; i < m; ++i) args.push_back(ps[i]);
+    const auto G = declib::ComposedOperator::create(y, args, "metric bracket");
+    EXPECT_EQ(G->derivative_quality(1), quality) << what;
+    EXPECT_EQ(G->derivative_quality(2), quality) << what;
+    // A point: a random state, its energy gradient, a random dS; directions relative to each entry.
+    const Real vol = cell_volume(c);
+    const State x = random_state(sys, 71, vol);
+    Gradient dH = vars.make_gradient(), dS = vars.make_gradient();
+    sys.energy_gradient(x, dH);
+    randomize(dS, 72);
+    declib::MultiForm X(G->domains()), V(G->domains()), U(G->domains()), W(G->ranges());
+    State rv = vars.make_state(), ru = vars.make_state();
+    for (std::size_t i = 0; i < m; ++i) {
+        VecCopy(x[i].global_vec(), X[i].global_vec());
+        VecCopy(dH[i].global_vec(), X[m + i].global_vec());
+        VecCopy(dS[i].global_vec(), X[2 * m + i].global_vec());
+        VecSet(X[3 * m + i].global_vec(), 0);
+    }
+    randomize(rv, 73);
+    randomize(ru, 74);
+    for (std::size_t j = 0; j < 3 * m; ++j) {
+        const std::size_t i = j % m;
+        VecPointwiseMult(V[j].global_vec(), rv[i].global_vec(), X[j].global_vec());
+        VecPointwiseMult(U[j].global_vec(), ru[i].global_vec(), X[j].global_vec());
+        VecScale(V[j].global_vec(), 0.05);
+        VecScale(U[j].global_vec(), 0.05);
+    }
+    for (std::size_t i = 0; i < m; ++i) {
+        VecSet(V[3 * m + i].global_vec(), 0);
+        VecSet(U[3 * m + i].global_vec(), 0);
+        VecCopy(rv[i].global_vec(), W[i].global_vec());
+    }
+    declib::MultiForm g0(G->ranges()), gh(G->ranges()), jv(G->ranges());
+    G->apply(X, g0);
+    std::optional<gemina::HoldFrozenNodes> hold;
+    if (kind == declib::Linearization::Approximate) hold.emplace();
+    G->apply_jacobian(X, V, jv, kind);
+    std::vector<Real> r;
+    for (Real h = 1e-2; r.size() < 7; h /= 2) {
+        declib::MultiForm xh = X.copy();
+        xh.axpy(h, V);
+        G->apply(xh, gh);
+        gh.axpy(-1, g0);
+        gh.axpy(-h, jv);
+        r.push_back(gh.norm2());
+    }
+    for (std::size_t i = 1; i < r.size(); ++i) EXPECT_NEAR(r[i - 1] / r[i], 4.0, 0.5) << what << " halving " << i;
+    EXPECT_LT(declib::check_adjoint(*G, X, V, W, kind), 1e-11) << what;
+    const auto sd = declib::check_second_derivative(*G, X, V, U, W, 1e-2, 7, kind);
+    for (std::size_t i = 1; i < sd.remainders.size(); ++i)
+        EXPECT_NEAR(sd.remainders[i - 1] / sd.remainders[i], 4.0, 0.5) << what << " second, halving " << i;
+    EXPECT_LT(sd.symmetry, 1e-10) << what;
+}
+
+TEST_F(CompressibleEuler, ViscousRegularizationGraphHasExactDerivatives)
+{
+    // With a constant viscosity the bracket's graph has the first and second derivatives of the active branch of
+    // the secant update in x, dH and dS: Taylor tests, the dot-product test and the symmetry of the second-order
+    // adjoint, with every heat flux and both stresses, cached or on the fly.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const char* heat : {"{type: none}", "{type: scaled, coefficient: 0.5}", "{type: prandtl, prandtl: 0.7}",
+                                 "{type: constant, value: 0.01}", "full"})
+            for (const auto mode : {"cached", "on-the-fly"}) {
+                Config c = Config::load_string(cfg);
+                if (cfg == kBox2D) c.set("mesh.cells", "[8, 8]");
+                const bool full = std::string(heat) == "full";
+                c.set("model.metric_brackets",
+                      std::string("[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}, ") +
+                          (full ? "stress: full" : "stress_factor: 1.5") + ", point_jacobians: " + mode +
+                          ", heat_flux: " + (full ? "{type: scaled, coefficient: 0.5}" : heat) + "}]");
+                const std::string what = std::string(cfg == kSod ? "1D " : "2D ") + heat + " " + mode;
+                expect_metric_graph_derivatives(c, what, declib::DerivativeQuality::Piecewise, // secant branch
+                                                declib::Linearization::Piecewise);
             }
 }
 
@@ -2896,4 +3092,88 @@ TEST_F(CompressibleEuler, SedovBlastHoldsItsShareOfTheEnergy)
     Config bad = Config::load_string(kAnnulus);
     bad.set("initial-conditions", "{name: sedov, params: {energy: -1.0}}");
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, bad), ConfigError);
+}
+
+TEST_F(CompressibleEuler, ViscousRegularizationGraphMatchesOnMappedMeshes)
+{
+    // The symmetric face gradient of the stress with the normals and center-to-center directions of mapped faces, and
+    // the full stress.
+    for (const char* cfg : {kAnnulus, kPerturbed})
+        for (const char* metric : {"[{type: viscous-regularization}]",
+                                   "[{type: viscous-regularization, stress_factor: 2.0, heat_flux: {type: scaled, "
+                                   "coefficient: 0.5}}]",
+                                   "[{type: viscous-regularization, stress: full, heat_flux: {type: prandtl, prandtl: 0.7}}]",
+                                   "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}, "
+                                   "heat_flux: {type: prandtl, prandtl: 0.7}}]"}) {
+            Config c = Config::load_string(cfg);
+            c.set("model.metric_brackets", metric);
+            expect_metric_graph_matches(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric);
+        }
+}
+
+TEST_F(CompressibleEuler, EntropyDissipationGraphMatchesTheHandWrittenBracket)
+{
+    // The bracket as an expression graph: plain and WENO3 jumps, mean-state and path weights, general equations
+    // of state, slip walls; 1D, 2D and mapped grids.
+    const std::vector<std::string> variants = {
+        "[{type: entropy-dissipation}]",
+        "[{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]",
+        "[{type: entropy-dissipation, linearization: path}]",
+        "[{type: entropy-dissipation, reconstruction: jump, linearization: path, point_jacobians: on-the-fly}]"};
+    for (const char* cfg : {kSod, kBox2D})
+        for (const bool walls : {false, true})
+            for (const auto& metric : variants) {
+                if (walls && cfg == kSod) continue;
+                Config c = Config::load_string(cfg);
+                if (cfg == kBox2D) c.set("mesh.cells", "[8, 8]");
+                if (walls) {
+                    c.set("mesh.periodic", "false");
+                    c.set("mesh.boundaries", "{default: slip-wall}");
+                }
+                c.set("model.metric_brackets", metric);
+                expect_metric_graph_matches(c, std::string(cfg == kSod ? "1D " : walls ? "2D walls " : "2D ") + metric);
+            }
+    for (const char* eos : {"{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}",
+                            "{type: noble-abel-stiffened-gas, gamma: 1.4, p_inf: 0.5, b: 0.2, q: 0.3}"})
+        for (const char* metric : {"[{type: entropy-dissipation}]", "[{type: entropy-dissipation, reconstruction: jump}]"})
+            for (const char* cfg : {kSod, kBox2D}) {
+                Config c = Config::load_string(cfg);
+                if (cfg == kBox2D) {
+                    c.set("mesh.cells", "[8, 8]");
+                    c.set("mesh.periodic", "false");
+                    c.set("mesh.boundaries", "{default: slip-wall}");
+                }
+                c.set("model.hamiltonian", std::string("{type: compressible-euler, eos: ") + eos + "}");
+                c.set("model.metric_brackets", metric);
+                expect_metric_graph_matches(c, std::string(cfg == kSod ? "1D " : "2D walls ") + eos + " " + metric);
+            }
+    for (const char* cfg : {kAnnulus, kPerturbed})
+        for (const char* metric : {"[{type: entropy-dissipation, reconstruction: jump}]",
+                                   "[{type: entropy-dissipation, reconstruction: weno3, linearization: path}]"}) {
+            Config c = Config::load_string(cfg);
+            c.set("model.metric_brackets", metric);
+            expect_metric_graph_matches(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric);
+        }
+}
+
+TEST_F(CompressibleEuler, EntropyDissipationGraphHasExactDerivativesWithFrozenCoefficients)
+{
+    // With the scale, the WENO3 weights and the wall weights held, the graph has the first and second derivatives
+    // of the face weights (mean state, path quadrature, general equation of state) and of the cell values.
+    for (const char* cfg : {kSod, kBox2D})
+        for (const char* metric :
+             {"[{type: entropy-dissipation}]", "[{type: entropy-dissipation, reconstruction: jump, point_jacobians: on-the-fly}]",
+              "[{type: entropy-dissipation, linearization: path}]", "general"}) {
+            Config c = Config::load_string(cfg);
+            if (cfg == kBox2D) {
+                c.set("mesh.cells", "[8, 8]");
+                c.set("mesh.periodic", "false");
+                c.set("mesh.boundaries", "{default: slip-wall}");
+            }
+            const bool general = std::string(metric) == "general";
+            if (general) c.set("model.hamiltonian", "{type: compressible-euler, eos: {type: stiffened-gas, gamma: 4.4, p_inf: 1.0}}");
+            c.set("model.metric_brackets", general ? "[{type: entropy-dissipation}]" : metric);
+            expect_metric_graph_derivatives(c, std::string(cfg == kSod ? "1D " : "2D walls ") + metric,
+                                            declib::DerivativeQuality::Approximate, declib::Linearization::Approximate);
+        }
 }
