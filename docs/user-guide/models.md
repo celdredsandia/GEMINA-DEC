@@ -1088,6 +1088,7 @@ model:
       transport: {reconstruction: centered}
       face_means: gibbs-duhem                  # momentum-conserving face values (default reconstruction)
       # expanding_faces: {width: 0.1}          # optional: upwind inside the bracket on expanding faces
+      # point_jacobians: on-the-fly            # derivatives without stored blocks (default cached)
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
@@ -1144,11 +1145,18 @@ $(\partial p/\partial\rho)_T > 0$: below the van der Waals critical
 temperature $8a/(27bR)$ several densities share $\mu$ and $T$, and the
 iteration stays on the branch of its starting density. The face values
 are a node of the tendency graph with exact first and second derivatives:
-the quadrature runs once more in second-order jets of the face means and
-jumps of $\mu$ and $T$, and the inversion is differentiated by the implicit
+the quadrature runs once more in dual numbers (first derivatives) and
+hyper-dual numbers (second derivatives) of the face means and jumps of
+$\mu$ and $T$, and the inversion is differentiated by the implicit
 function theorem from the second and third derivatives of the Helmholtz
 energy $F(\rho, T) = \rho e - Ts$ ($\partial(\rho, s)/\partial(\mu, T)$
-is the inverse of its Hessian in $\rho$). Expanding faces
+is the inverse of its Hessian in $\rho$). The key `point_jacobians`
+chooses how the first derivatives are applied: `cached` (the default)
+stores a small dense block per face at each point, the fewest quadrature
+runs; `on-the-fly` stores nothing and runs the quadrature in dual numbers
+at every product (once per face, or once per input of a face for a
+transposed product), which saves memory on large 3D grids. Both give the
+same derivative to round-off. Expanding faces
 (`expanding_faces`) keep the face values as a frozen coefficient, so their
 linearization is approximate. The convergence
 study [euler-eos-smooth](../verification/generated/euler-eos-smooth.md)

@@ -2,7 +2,7 @@
  * @file gibbs_duhem_face.hpp
  * @brief The Gibbs-Duhem face values of the lie-poisson bracket (internal): the line integrals of
  *        rho = dp/dmu and s = dp/dT between the intensive states of a face's two cells, in plain
- *        numbers or in second-order jets of the face means and jumps of mu and T.
+ *        numbers (Real) or dual numbers (Dual, HyperDual) of the face means and jumps of mu and T.
  */
 #pragma once
 
@@ -13,94 +13,11 @@
 #include <type_traits>
 #include <vector>
 
+#include "gemina/core/dual.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
 
 namespace gemina::detail {
-
-/**
- * A value with its gradient and Hessian in four variables (the face mean and jump of mu, then of
- * T), truncated at the second order: the arithmetic of second-order forward differentiation.
- */
-struct Jet {
-    static constexpr int N = 4;
-    Real v = 0;
-    std::array<Real, N> g{};
-    std::array<Real, N * N> h{}; // symmetric, row-major
-
-    Jet() = default;
-    Jet(Real value) : v(value) {} // NOLINT(google-explicit-constructor): constants mix with jets
-    /// The variable @p i with value @p value.
-    static Jet variable(Real value, int i)
-    {
-        Jet j(value);
-        j.g[static_cast<std::size_t>(i)] = 1;
-        return j;
-    }
-    /// f(x) for a function with value @p f0 and derivatives @p f1, @p f2 at x.v.
-    [[nodiscard]] Jet compose(Real f0, Real f1, Real f2) const
-    {
-        Jet r(f0);
-        for (int i = 0; i < N; ++i) r.g[i] = f1 * g[i];
-        for (int i = 0; i < N; ++i)
-            for (int j = 0; j < N; ++j) r.h[i * N + j] = f1 * h[i * N + j] + f2 * g[i] * g[j];
-        return r;
-    }
-};
-
-inline Jet operator+(Jet a, const Jet& b)
-{
-    a.v += b.v;
-    for (int i = 0; i < Jet::N; ++i) a.g[i] += b.g[i];
-    for (int i = 0; i < Jet::N * Jet::N; ++i) a.h[i] += b.h[i];
-    return a;
-}
-inline Jet operator-(const Jet& a) { return a.compose(-a.v, -1, 0); }
-inline Jet operator-(const Jet& a, const Jet& b) { return a + (-b); }
-inline Jet operator*(const Jet& a, const Jet& b)
-{
-    Jet r(a.v * b.v);
-    for (int i = 0; i < Jet::N; ++i) r.g[i] = a.v * b.g[i] + b.v * a.g[i];
-    for (int i = 0; i < Jet::N; ++i)
-        for (int j = 0; j < Jet::N; ++j) {
-            const int k = i * Jet::N + j;
-            r.h[k] = a.v * b.h[k] + b.v * a.h[k] + a.g[i] * b.g[j] + a.g[j] * b.g[i];
-        }
-    return r;
-}
-inline Jet operator*(Real a, const Jet& b) { return b.compose(a * b.v, a, 0); }
-inline Jet operator*(const Jet& a, Real b) { return b * a; }
-inline Jet operator/(const Jet& a, const Jet& b)
-{
-    // q = a / b with a = q b differentiated twice; the value rounds as a plain division.
-    Jet q(a.v / b.v);
-    for (int i = 0; i < Jet::N; ++i) q.g[i] = (a.g[i] - q.v * b.g[i]) / b.v;
-    for (int i = 0; i < Jet::N; ++i)
-        for (int j = 0; j < Jet::N; ++j) {
-            const int k = i * Jet::N + j;
-            q.h[k] = (a.h[k] - q.v * b.h[k] - q.g[i] * b.g[j] - b.g[i] * q.g[j]) / b.v;
-        }
-    return q;
-}
-inline Jet& operator+=(Jet& a, const Jet& b) { return a = a + b; }
-inline Jet& operator-=(Jet& a, const Jet& b) { return a = a - b; }
-
-inline Real value(Real x) { return x; }
-inline Real value(const Jet& x) { return x.v; }
-
-/// f(x, y) for a function with value @p f and first and second derivatives at (x.v, y.v).
-inline Jet compose(const Jet& x, const Jet& y, Real f, Real fx, Real fy, Real fxx, Real fxy, Real fyy)
-{
-    Jet r(f);
-    for (int i = 0; i < Jet::N; ++i) r.g[i] = fx * x.g[i] + fy * y.g[i];
-    for (int i = 0; i < Jet::N; ++i)
-        for (int j = 0; j < Jet::N; ++j) {
-            const int k = i * Jet::N + j;
-            r.h[k] = fx * x.h[k] + fy * y.h[k] + fxx * x.g[i] * x.g[j] + fxy * (x.g[i] * y.g[j] + y.g[i] * x.g[j]) +
-                     fyy * y.g[i] * y.g[j];
-        }
-    return r;
-}
 
 /// The constants of the adaptive quadrature.
 struct GibbsDuhemQuadrature {
@@ -116,7 +33,7 @@ struct IntensivePoint {
     Real q = 0; // the thermal pressure
 };
 
-/// The state with (@p mu, @p T), found from the density guess @p guess; jets by the implicit function theorem.
+/// The state with (@p mu, @p T), found from the density guess @p guess; dual parts by the implicit function theorem.
 template <class S>
 IntensivePoint<S> intensive_point(const FluidHamiltonian& fluid, const S& mu, const S& T, Real guess)
 {

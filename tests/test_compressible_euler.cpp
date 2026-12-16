@@ -798,6 +798,59 @@ TEST_F(CompressibleEuler, GibbsDuhemFaceValuesHaveExactDerivatives)
     EXPECT_EQ(metriplectic(sim).linearization_quality(), LinearizationQuality::Piecewise);
 }
 
+TEST_F(CompressibleEuler, GibbsDuhemPointJacobiansCachedOrOnTheFly)
+{
+    // point_jacobians: the Gibbs-Duhem face node stores its Jacobian blocks (cached) or runs its kernel in
+    // dual numbers at every product (on-the-fly): the same exact derivative to round-off.
+    auto system_with = [](const std::string& mode) {
+        Config c = Config::load_string(kBox2D);
+        c.set("mesh.periodic", "true");
+        c.set("mesh.cells", "[8, 8]");
+        c.set("model.metric_brackets", "[]");
+        c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, "
+                                        "face_means: gibbs-duhem, point_jacobians: " + mode + "}]");
+        return std::make_unique<Simulation>(PETSC_COMM_WORLD, c);
+    };
+    const auto cached = system_with("cached"), fly = system_with("on-the-fly");
+    const auto& sc = metriplectic(*cached);
+    const auto& sf = metriplectic(*fly);
+    Config box = Config::load_string(kBox2D);
+    box.set("mesh.cells", "[8, 8]");
+    const Real vol = cell_volume(box);
+    const State x = random_state(sc, 41, vol);
+    State v = sc.variables().make_state(), w = sc.variables().make_state();
+    randomize(v, 42);
+    randomize(w, 43);
+    v.scale(0.2 * vol);
+    const auto& Gc = sc.tendency_graph(sc.all_terms());
+    const auto& Gf = sf.tendency_graph(sf.all_terms());
+    EXPECT_EQ(Gf.derivative_quality(2), declib::DerivativeQuality::Exact);
+    // The same values in the spaces of the second simulation.
+    auto in_fly = [&](const State& s) {
+        State t = sf.variables().make_state();
+        VecCopy(s.global_vec(), t.global_vec());
+        return t;
+    };
+    const State xf = in_fly(x), vf = in_fly(v), wf = in_fly(w);
+    State yc = sc.variables().make_state(), yf = sf.variables().make_state();
+    State zc = sc.variables().make_state(), zf = sf.variables().make_state();
+    Gc.jacobian(x)->apply(v, yc);
+    Gf.jacobian(xf)->apply(vf, yf);
+    Gc.jacobian(x)->apply_transpose(w, zc);
+    Gf.jacobian(xf)->apply_transpose(wf, zf);
+    VecAXPY(yf.global_vec(), -1, yc.global_vec());
+    VecAXPY(zf.global_vec(), -1, zc.global_vec());
+    EXPECT_LT(yf.norm2(), 1e-12 * yc.norm2());
+    EXPECT_LT(zf.norm2(), 1e-12 * zc.norm2());
+
+    for (const char* bad : {"[{type: lie-poisson, face_means: gibbs-duhem, point_jacobians: stored}]",
+                            "[{type: lie-poisson, point_jacobians: cached}]"}) {
+        Config c = Config::load_string(kBox2D);
+        c.set("model.poisson_brackets", bad);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << bad;
+    }
+}
+
 TEST_F(CompressibleEuler, GeneralEquationsOfStateKeepTheDiscreteStructure)
 {
     // With any `eos`: the Hamiltonian passes the Taylor test, the right-hand side (Gibbs-Duhem face
