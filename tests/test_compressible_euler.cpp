@@ -790,6 +790,12 @@ TEST_F(CompressibleEuler, GibbsDuhemFaceValuesHaveExactDerivatives)
                 EXPECT_NEAR(s.remainders[i - 1] / s.remainders[i], 4.0, 0.5) << what << " second, halving " << i;
             EXPECT_LT(s.symmetry, 1e-10) << what;
         }
+    // Upwind transport (no Gibbs-Duhem means) switches its upwind sides: piecewise.
+    Config c = Config::load_string(kBox2D);
+    c.set("mesh.cells", "[8, 8]");
+    c.set("model.metric_brackets", "[]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    EXPECT_EQ(metriplectic(sim).linearization_quality(), LinearizationQuality::Piecewise);
 }
 
 TEST_F(CompressibleEuler, GeneralEquationsOfStateKeepTheDiscreteStructure)

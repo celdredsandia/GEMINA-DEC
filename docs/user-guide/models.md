@@ -1142,7 +1142,15 @@ at the face quadrature points by a safeguarded Newton iteration in
 $\ln\rho$ that starts from the interpolated cell densities. It needs
 $(\partial p/\partial\rho)_T > 0$: below the van der Waals critical
 temperature $8a/(27bR)$ several densities share $\mu$ and $T$, and the
-iteration stays on the branch of its starting density. The convergence
+iteration stays on the branch of its starting density. The face values
+are a node of the tendency graph with exact first and second derivatives:
+the quadrature runs once more in second-order jets of the face means and
+jumps of $\mu$ and $T$, and the inversion is differentiated by the implicit
+function theorem from the second and third derivatives of the Helmholtz
+energy $F(\rho, T) = \rho e - Ts$ ($\partial(\rho, s)/\partial(\mu, T)$
+is the inverse of its Hessian in $\rho$). Expanding faces
+(`expanding_faces`) keep the face values as a frozen coefficient, so their
+linearization is approximate. The convergence
 study [euler-eos-smooth](../verification/generated/euler-eos-smooth.md)
 shows second order with every type on entropy waves; the 1D problems of
 [Reference solutions](reference-solutions.md) cover shock tubes, Noh
