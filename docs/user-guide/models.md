@@ -1545,7 +1545,7 @@ by the implicit function theorem) and the entropy variables have exact first
 and second derivatives (`point_jacobians` as for the viscous
 regularization). Its viscosity coefficients form one frozen node: the scale
 $c/2\,|f|\,\lambda$, the WENO3 weights of the reconstructed jumps and the
-wall weights $c\,|f|\,\lambdaho T$. Approximate Jacobians hold them fixed,
+wall weights $c\,|f|\,\lambda\rho T$. Approximate Jacobians hold them fixed,
 and the derivative is reported as approximate.
 
 Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
