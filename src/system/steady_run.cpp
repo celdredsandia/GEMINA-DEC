@@ -78,10 +78,16 @@ void SteadyRun::solve()
     const Real t = t_;
     const auto F = declib::NonlinearOperator::from_functions(
         W, W, [this, t](const declib::MultiForm& y, declib::MultiForm& f) { system_->rhs(t, y, f); },
-        [&lin, t](const declib::MultiForm& y) { return lin.linearization(t, y); }, {},
+        [&lin, t](const declib::MultiForm& y) { return lin.linearization(t, y); },
+        // A dense linearization (the domain-mean WENO epsilon) is applied matrix-free, preconditioned by the
+        // sparse approximate one.
+        lin.dense_linearization() ? declib::NonlinearOperator::MultiFormJacobian(
+                                        [&lin, t](const declib::MultiForm& y) { return lin.approximate_linearization(t, y); })
+                                  : declib::NonlinearOperator::MultiFormJacobian{},
         lin.linear() ? declib::Structure::Linear : declib::Structure::Nonlinear, "model tendency");
     const declib::MultiForm zero = W->zeros();
     auto problem = declib::NonlinearProblem::create(F, zero);
+    if (lin.dense_linearization()) problem->set_jacobian(declib::JacobianMode::ExactMatrixFree);
     if (const auto kernel = lin.null_space(); !kernel.empty()) problem->set_null_space(kernel, kernel);
     declib::NonlinearSolver newton(comm, declib::NonlinearSolverOptions{
                                              .prefix = "steady_",

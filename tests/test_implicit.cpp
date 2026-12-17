@@ -377,7 +377,10 @@ TEST_F(Implicit, WenoAdvectionUsesNewtonKrylovWithThePicardPreconditioner)
     const auto* lin = as_linearizable(sim.system());
     ASSERT_NE(lin, nullptr);
     EXPECT_FALSE(lin->linear());
-    EXPECT_EQ(lin->linearization_quality(), LinearizationQuality::Approximate);
+    // The WENO5 preset's domain-mean epsilon has its chain rule: the exact Jacobian couples every cell, so it is
+    // applied matrix-free, preconditioned by the sparse Picard linearization.
+    EXPECT_EQ(lin->linearization_quality(), LinearizationQuality::Exact);
+    EXPECT_TRUE(lin->dense_linearization());
     sim.run();
     const auto& h = sim.history();
     EXPECT_NEAR(h.back().get("mass_q"), h[0].get("mass_q"), 1e-11 * std::abs(h[0].get("mass_q")));
@@ -400,7 +403,10 @@ TEST_F(Implicit, ShallowWaterStagesConvergeWithThePicardIteration)
         return c;
     };
     Simulation sim(PETSC_COMM_WORLD, config("{method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0, final_time: 7500.0}"));
-    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Approximate);
+    // Piecewise (the WENO3 preset's epsilon has its chain rule) but dense once assembled: the Picard iteration
+    // assembles the sparse approximate linearization.
+    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Piecewise);
+    EXPECT_TRUE(as_linearizable(sim.system())->dense_linearization());
     ASSERT_NO_THROW(sim.run());
     const auto& h = sim.history();
     EXPECT_NEAR(h.back().get("mass_h"), h[0].get("mass_h"), 1e-12 * h[0].get("mass_h"));
