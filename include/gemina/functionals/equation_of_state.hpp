@@ -27,9 +27,9 @@ struct HelmholtzDerivatives {
 };
 
 /**
- * @brief The point values of an equation of state at (rho, eta) in any number type of
- *        core/dual.hpp: S = Real for values, Dual and HyperDual for their first and second
- *        derivatives (EquationOfState::point_values()).
+ * @brief The point values of an equation of state at (rho, eta) in any number type of the
+ *        forward-mode dual numbers: S = Real for values, Dual and HyperDual for their first and
+ *        second derivatives (EquationOfState::point_values()).
  */
 template <class S>
 struct EosPointValues {
