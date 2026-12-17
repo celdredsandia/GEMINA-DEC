@@ -25,8 +25,10 @@
       Gibbs–Duhem face values with `expanding_faces` (the blend with the upwind-biased reconstructions and
       its compression switch). Euler's linearizations with a metric bracket hold those coefficients
       (approximate), and Newton–Krylov uses them as preconditioners only
-- [ ] Shallow water with `weno3`/`weno5`: exact derivatives need DecLib++ to differentiate the
-      domain-mean epsilon of its WENO presets (DecLib++ `TODO.md`)
+- [ ] Shallow water with mixing ratios: the bounded mixing ratios keep the domain-mean epsilon of the
+      WENO presets fixed (approximate linearization); without them the presets' epsilon has its chain
+      rule (piecewise, dense once assembled: Newton applies it matrix-free, Picard assembles the frozen
+      weights)
 - [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
       double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
       1e15, SI units integrated over cells) leave PETSc's finite-difference products with few
