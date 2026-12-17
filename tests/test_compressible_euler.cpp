@@ -16,6 +16,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/components.hpp"
+#include "gemina/system/linearizable.hpp"
 #include "gemina/system/metriplectic.hpp"
 #include "gemina/system/simulation.hpp"
 #include "gemina/time/energy_conserving.hpp"
@@ -727,6 +728,74 @@ TEST_F(CompressibleEuler, GibbsDuhemFaceMeansConserveMomentumAndStaySkew)
                     else EXPECT_GT(std::abs(sum[i]), 1e-6 * mag[i]) << what << " axis " << k;
                 }
             }
+}
+
+TEST_F(CompressibleEuler, GibbsDuhemFaceValuesHaveExactDerivatives)
+{
+    // face_means: gibbs-duhem as a graph: the face values are line integrals of rho(mu, T) and s(mu, T) between
+    // the states of the two cells, differentiated by the implicit function theorem (Helmholtz energies with
+    // three derivatives), so the Poisson tendency has exact first and second derivatives for every equation
+    // of state: the Taylor remainders fall by 4 per halving, the second-order adjoint is symmetric.
+    const std::vector<std::string> eos = {
+        "{type: ideal-gas, gamma: 1.4}",
+        "{type: noble-abel-stiffened-gas, gamma: 1.4, p_inf: 0.5, b: 0.2, q: 0.3}",
+        "{type: van-der-waals, a: 0.1, b: 0.075, gamma: 1.4}",
+        "{type: jwl, A: 1.0, B: -1.0, R1: 2.0, R2: 1.0, omega: 1.0, rho0: 1.0}",
+        "{type: mie-gruneisen, rho0: 1.0, c0: 1.0, s: 1.5, Gamma0: 1.0, cv: 1.0, chi_range: [-0.5, 0.6]}"};
+    for (const char* cfg : {kSod, kBox2D})
+        for (const auto& block : eos) {
+            Config c = Config::load_string(cfg);
+            c.set("mesh.periodic", "true");
+            c.set("mesh.cells", cfg == kSod ? "[16]" : "[8, 8]");
+            c.set("model.hamiltonian", "{type: compressible-euler, eos: " + block + "}");
+            c.set("model.poisson_brackets", kGibbsDuhem);
+            c.set("model.metric_brackets", "[]");
+            if (block.find("mie-gruneisen") != std::string::npos) // states inside its table
+                c.set("initial-conditions", cfg == kSod ? "{name: riemann, params: {left: {rho: 1.5, u: 0.0, p: 2.0}, "
+                                                          "right: {rho: 1.2, u: 0.0, p: 1.0}}}"
+                                                        : "{name: riemann-2d, params: {ne: {rho: 1.5, u: 0.0, v: 0.0, p: 2.0}, "
+                                                          "nw: {rho: 1.2, u: 0.0, v: 0.0, p: 1.0}, sw: {rho: 1.5, u: 0.0, "
+                                                          "v: 0.0, p: 2.0}, se: {rho: 1.2, u: 0.0, v: 0.0, p: 1.0}}}");
+            const std::string what = std::string(cfg == kSod ? "1D " : "2D ") + block;
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const auto& G = sys.tendency_graph(sys.all_terms());
+            EXPECT_EQ(G.derivative_quality(1), declib::DerivativeQuality::Exact) << what;
+            EXPECT_EQ(G.derivative_quality(2), declib::DerivativeQuality::Exact) << what;
+            EXPECT_EQ(sys.linearization_quality(), LinearizationQuality::Exact) << what;
+            const Real vol = cell_volume(c);
+            const State x = random_state(sys, 31, vol);
+            State v = vars.make_state(), u = vars.make_state(), w = vars.make_state();
+            randomize(v, 32);
+            randomize(u, 33);
+            randomize(w, 34);
+            v.scale(0.2 * vol);
+            u.scale(0.2 * vol);
+            State g0 = vars.make_state(), gh = vars.make_state(), jv = vars.make_state();
+            G.apply(x, g0);
+            G.jacobian(x)->apply(v, jv);
+            std::vector<Real> r;
+            for (Real h = 1e-1; r.size() < 5; h /= 2) {
+                State xh = x.copy();
+                xh.axpy(h, v);
+                G.apply(xh, gh);
+                gh.axpy(-1, g0);
+                gh.axpy(-h, jv);
+                r.push_back(gh.norm2());
+            }
+            for (std::size_t i = 1; i < r.size(); ++i) EXPECT_NEAR(r[i - 1] / r[i], 4.0, 0.5) << what << " halving " << i;
+            const auto s = declib::check_second_derivative(G, x, v, u, w, 1e-1, 5);
+            for (std::size_t i = 1; i < s.remainders.size(); ++i)
+                EXPECT_NEAR(s.remainders[i - 1] / s.remainders[i], 4.0, 0.5) << what << " second, halving " << i;
+            EXPECT_LT(s.symmetry, 1e-10) << what;
+        }
+    // Upwind transport (no Gibbs-Duhem means) switches its upwind sides: piecewise.
+    Config c = Config::load_string(kBox2D);
+    c.set("mesh.cells", "[8, 8]");
+    c.set("model.metric_brackets", "[]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    EXPECT_EQ(metriplectic(sim).linearization_quality(), LinearizationQuality::Piecewise);
 }
 
 TEST_F(CompressibleEuler, GeneralEquationsOfStateKeepTheDiscreteStructure)

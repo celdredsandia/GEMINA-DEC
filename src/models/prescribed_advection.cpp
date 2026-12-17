@@ -556,16 +556,13 @@ declib::MultiOpPtr PrescribedAdvection::linearization(Real t, const State& x) co
 {
     set_time(t);
     // A copy of its own: the Picard linearization of WENO holds its state.
-    return tendency_->jacobian(with_inflow(t, x, *wj_, t_wj_), linearization_quality() == LinearizationQuality::Exact
-                                      ? declib::Linearization::Exact
-                                      : declib::Linearization::Approximate);
+    return tendency_->jacobian(with_inflow(t, x, *wj_, t_wj_), linearization_of(linearization_quality()));
 }
 
 LinearizationQuality PrescribedAdvection::linearization_quality() const
 {
     if (!skew_.empty()) return LinearizationQuality::Exact; // affine
-    const bool exact = std::all_of(lie_.begin(), lie_.end(), [](const auto& l) { return l->has_exact_jacobian(); });
-    return exact ? LinearizationQuality::Exact : LinearizationQuality::Approximate;
+    return linearization_quality_of(tendency_->derivative_quality(1));
 }
 
 bool PrescribedAdvection::linear() const

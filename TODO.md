@@ -12,15 +12,19 @@
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
-      `no-host-loops` test): the Gibbs–Duhem face quadrature and open-face upwind sides of
-      `lie-poisson`, the limiters, sensors and low-order substeps of `entropy-dissipation` and
+      `no-host-loops` test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with
+      second-order jets of its inputs), the limiters, sensors and low-order substeps of `entropy-dissipation` and
       `viscous-regularization` (frozen and frozen-linear nodes), and `compressible-euler`'s per-cell
       equation-of-state evaluations. Chris chose (2026-12-13) to keep them until the stencil DSL
       (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
       of state needs Kokkos-callable kernels first
-- [ ] Exact derivatives of the frozen nodes (the Gibbs–Duhem face means in the state, the metric
-      brackets' coefficients in the state and $dH$): Euler's linearizations are Picard ones, and
-      Newton–Krylov uses them as preconditioners only
+- [ ] Exact derivatives of the frozen nodes left: the metric brackets' coefficients in the state and
+      $dH$ (`viscous-regularization`, `entropy-dissipation`; to become graphs with frozen viscosity
+      coefficients), and the Gibbs–Duhem face values with `expanding_faces` (the blend with the
+      upwind-biased reconstructions and its compression switch). Euler's linearizations with a
+      metric bracket are Picard ones, and Newton–Krylov uses them as preconditioners only
+- [ ] Shallow water with `weno3`/`weno5`: exact derivatives need DecLib++ to differentiate the
+      domain-mean epsilon of its WENO presets (DecLib++ `TODO.md`)
 - [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
       double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
       1e15, SI units integrated over cells) leave PETSc's finite-difference products with few

@@ -1,6 +1,6 @@
 // Equations of state of the compressible Euler Hamiltonian: thermodynamic consistency of every type
 // (T = de/deta, p = rho^2 de/drho, the sound speed and the other responses by finite differences),
-// the inversions entropy(rho, p) and intensive_state(mu, T), and configuration errors.
+// the inversions entropy(rho, p) and intensive_state(mu, T), the Helmholtz derivatives, and configuration errors.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -124,6 +124,43 @@ TEST(EquationOfState, IntensiveStateInvertsTheChemicalPotentialAndTemperature)
                 EXPECT_NEAR(r2, rho, 1e-9 * rho) << c.block << " p " << p0 << " guess " << guess;
                 EXPECT_NEAR(e2, eta, 1e-8 * std::max(1.0, std::abs(eta))) << c.block << " p " << p0 << " guess " << guess;
             }
+        }
+    }
+}
+
+TEST(EquationOfState, HelmholtzDerivativesFollowFromTheFundamentalRelation)
+{
+    // F(rho, T) = rho e - T s has F_rho = mu and F_T = -s; its second and third derivatives (helmholtz(), the
+    // derivatives of the Gibbs-Duhem face values) match central differences of mu, s and of themselves.
+    for (const auto& c : cases()) {
+        const auto eos = make(c.block);
+        for (const auto& [rho, p0] : c.states) {
+            Real eta;
+            ASSERT_TRUE(eos->entropy(rho, p0, eta));
+            const Real T = at(*eos, rho, eta).T;
+            const std::string what = c.block + " rho " + std::to_string(rho) + " p " + std::to_string(p0);
+            auto mu = [&](Real r, Real t) { return at(*eos, r, eos->entropy_at_temperature(r, t)).mu; };
+            auto s = [&](Real r, Real t) { return r * eos->entropy_at_temperature(r, t); };
+            auto H = [&](Real r, Real t) {
+                HelmholtzDerivatives h;
+                EXPECT_TRUE(eos->helmholtz(r, t, h)) << what;
+                return h;
+            };
+            const HelmholtzDerivatives h = H(rho, T);
+            const Real hr = 1e-4 * rho, hT = 1e-4 * T;
+            // |f| / h bounds the round-off of a central difference of f.
+            auto check = [&](Real exact, Real fp, Real fm, Real step, const char* name) {
+                const Real fd = (fp - fm) / (2 * step);
+                EXPECT_NEAR(fd, exact, 1e-6 * std::abs(exact) + 1e-6 * (std::abs(fp) + std::abs(fm)) / step + 1e-7 * std::abs(fd))
+                    << what << " " << name;
+            };
+            check(h.rr, mu(rho + hr, T), mu(rho - hr, T), hr, "F_rr");
+            check(h.rT, mu(rho, T + hT), mu(rho, T - hT), hT, "F_rT");
+            check(h.TT, -s(rho, T + hT), -s(rho, T - hT), hT, "F_TT");
+            check(h.rrr, H(rho + hr, T).rr, H(rho - hr, T).rr, hr, "F_rrr");
+            check(h.rrT, H(rho, T + hT).rr, H(rho, T - hT).rr, hT, "F_rrT");
+            check(h.rTT, H(rho, T + hT).rT, H(rho, T - hT).rT, hT, "F_rTT");
+            check(h.TTT, H(rho, T + hT).TT, H(rho, T - hT).TT, hT, "F_TTT");
         }
     }
 }

@@ -612,7 +612,7 @@ std::string MetriplecticSystem::linearization_obstacle(const std::vector<bool>& 
 LinearizationQuality MetriplecticSystem::linearization_quality(const std::vector<bool>& terms) const
 {
     if (!hand_written_components(terms).empty()) return LinearizationQuality::Exact; // none: see linearization_obstacle()
-    return tendency_graph(terms).has_exact_jacobian() ? LinearizationQuality::Exact : LinearizationQuality::Approximate;
+    return linearization_quality_of(tendency_graph(terms).derivative_quality(1));
 }
 
 declib::MultiOpPtr MetriplecticSystem::linearization(Real t, const State& x, const std::vector<bool>& terms) const
@@ -624,9 +624,7 @@ declib::MultiOpPtr MetriplecticSystem::linearization(Real t, const State& x, con
     for (std::size_t f = 0; f < forcings_.size(); ++f)
         if (terms.at(f + 1)) forcings_[f]->set_time(t);
     epoch_->next();
-    return tendency_graph(terms).jacobian(x, linearization_quality(terms) == LinearizationQuality::Exact
-                                                 ? declib::Linearization::Exact
-                                                 : declib::Linearization::Approximate);
+    return tendency_graph(terms).jacobian(x, linearization_of(linearization_quality(terms)));
 }
 
 bool MetriplecticSystem::linear(const std::vector<bool>& terms) const

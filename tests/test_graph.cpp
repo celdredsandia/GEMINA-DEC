@@ -510,7 +510,7 @@ TEST_F(Graph, MaxwellFamilyIsNative)
 TEST_F(Graph, ShallowWaterIsNative)
 {
     // Every shallow water example (dry, moist with three-way-physics, Coriolis, topography, walls) has no
-    // hand-written component left; its linearization is the graph's approximate one (frozen transport).
+    // hand-written component left; its linearization is the graph's (approximate where it freezes a part).
     int checked = 0;
     test::Fingerprints fp("graph-shallow-water-energy");
     for (const auto& e :
@@ -529,7 +529,11 @@ TEST_F(Graph, ShallowWaterIsNative)
         ++checked;
         EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
         EXPECT_EQ(sys.linearization_obstacle(), "");
-        EXPECT_EQ(sys.linearization_quality(), LinearizationQuality::Approximate);
+        // The energy-conserving upwind example is piecewise linear in the state (its upwind switches); the
+        // others keep frozen parts (WENO weights with a domain-mean epsilon, see TODO.md).
+        EXPECT_EQ(sys.linearization_quality(), e.path().filename() == "double-vortex-ec.yaml"
+                                                   ? LinearizationQuality::Piecewise
+                                                   : LinearizationQuality::Approximate);
         // The energy graph's value and gradient keep their recorded numbers at the initial state.
         ASSERT_TRUE(sys.energy_functional());
         const State& x = sim->state();

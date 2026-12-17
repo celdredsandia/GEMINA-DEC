@@ -12,6 +12,7 @@
 #include "gemina/discrete/face_mean.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
 #include "gemina/system/functional.hpp"
+#include "gibbs_duhem_face.hpp"
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 
@@ -53,6 +54,153 @@ PetscInt local_size(const declib::Form& f)
     return n;
 }
 
+/// The face mean of point values (FaceMean) as a linear operator C -> F.
+class FaceMeanOperator final : public declib::LinearOperator {
+public:
+    FaceMeanOperator(const FaceMean& fm, declib::SpacePtr C, declib::SpacePtr F)
+        : fm_(fm), C_(std::move(C)), F_(std::move(F))
+    {
+    }
+    [[nodiscard]] const declib::SpacePtr& domain() const override { return C_; }
+    [[nodiscard]] const declib::SpacePtr& range() const override { return F_; }
+    void apply(const declib::Form& x, declib::Form& y) const override { fm_.mean(x, y); }
+    void apply_transpose(const declib::Form& y, declib::Form& x) const override { fm_.mean_transpose(y, x); }
+    [[nodiscard]] std::string name() const override { return "face mean"; }
+
+private:
+    const FaceMean& fm_;
+    declib::SpacePtr C_, F_;
+};
+
+/**
+ * The Gibbs-Duhem face values rho_f and s_f of every interior face as functions of the face means and
+ * jumps of mu and T (inputs 0 to 3) and of rho (inputs 4 and 5, the starting guesses of the inversions:
+ * they pick the branch of a non-monotone isotherm and have no derivative). The values, their gradients
+ * and their Hessians come from one pass in second-order jets (detail::Jet), again when an input changes.
+ */
+struct GibbsDuhemFaceBlock {
+    static constexpr int inputs = 6, outputs = 2, active = detail::Jet::N;
+    const FluidHamiltonian* fluid = nullptr;
+    detail::GibbsDuhemQuadrature quadrature;
+    declib::SpacePtr F;
+    const declib::Form* mask = nullptr;
+    // Values [i], first derivatives [i * active + s] and second derivatives [(i * active + s) * active + t].
+    mutable std::vector<std::unique_ptr<declib::Form>> val, jac, hes;
+    mutable std::vector<PetscObjectId> ids;
+    mutable std::vector<PetscObjectState> states;
+
+    void update(const std::vector<const declib::Form*>& x) const
+    {
+        // Decide on all ranks together: a rank-local skip would desynchronize the ghost exchanges.
+        int stale = ids.size() != x.size() || val.empty();
+        std::vector<PetscObjectId> now(x.size());
+        std::vector<PetscObjectState> st(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            check(PetscObjectGetId(reinterpret_cast<PetscObject>(x[i]->global_vec()), &now[i]));
+            st[i] = x[i]->state();
+            if (!stale && (now[i] != ids[i] || st[i] != states[i])) stale = 1;
+        }
+        MPI_Allreduce(MPI_IN_PLACE, &stale, 1, MPI_INT, MPI_LOR, PetscObjectComm(reinterpret_cast<PetscObject>(mask->global_vec())));
+        if (!stale) return;
+        if (val.empty()) {
+            for (int i = 0; i < outputs; ++i) val.push_back(std::make_unique<declib::Form>(F->zeros()));
+            for (int i = 0; i < outputs * active; ++i) jac.push_back(std::make_unique<declib::Form>(F->zeros()));
+            for (int i = 0; i < outputs * active * active; ++i) hes.push_back(std::make_unique<declib::Form>(F->zeros()));
+        }
+        {
+            std::deque<ReadArray> in;
+            for (const auto* f : x) in.emplace_back(*f);
+            ReadArray mk(*mask);
+            std::deque<WriteArray> v, j, h;
+            for (auto& f : val) v.emplace_back(*f);
+            for (auto& f : jac) j.emplace_back(*f);
+            for (auto& f : hes) h.emplace_back(*f);
+            const PetscInt nf = local_size(*mask);
+            auto re = [](PetscScalar a) { return PetscRealPart(a); };
+            for (PetscInt f = 0; f < nf; ++f) {
+                for (auto& a : v) a.a[f] = 0;
+                for (auto& a : j) a.a[f] = 0;
+                for (auto& a : h) a.a[f] = 0;
+                if (re(mk.a[f]) == 0) continue;
+                detail::GibbsDuhemFace<detail::Jet> face;
+                const detail::Jet mmu = detail::Jet::variable(re(in[0].a[f]), 0), jmu = detail::Jet::variable(re(in[1].a[f]), 1),
+                                  mT = detail::Jet::variable(re(in[2].a[f]), 2), jT = detail::Jet::variable(re(in[3].a[f]), 3);
+                detail::gibbs_duhem_ends(*fluid, mmu, jmu, mT, jT, re(in[4].a[f]), re(in[5].a[f]), face);
+                detail::gibbs_duhem_integrals(*fluid, quadrature, face);
+                detail::gibbs_duhem_correct(face);
+                const detail::Jet* out[outputs] = {&face.rf, &face.sf};
+                for (int i = 0; i < outputs; ++i) {
+                    v[static_cast<std::size_t>(i)].a[f] = out[i]->v;
+                    for (int s = 0; s < active; ++s) {
+                        j[static_cast<std::size_t>(i * active + s)].a[f] = out[i]->g[static_cast<std::size_t>(s)];
+                        for (int t = 0; t < active; ++t)
+                            h[static_cast<std::size_t>((i * active + s) * active + t)].a[f] =
+                                out[i]->h[static_cast<std::size_t>(s * active + t)];
+                    }
+                }
+            }
+        }
+        ids = std::move(now);
+        states = std::move(st);
+    }
+};
+
+/// Output @c i (0: rho_f, 1: s_f) of a GibbsDuhemFaceBlock.
+class GibbsDuhemFaceNode final : public declib::NaryOperator {
+public:
+    GibbsDuhemFaceNode(std::shared_ptr<const GibbsDuhemFaceBlock> block, int i) : b_(std::move(block)), i_(i) {}
+
+    [[nodiscard]] int num_inputs() const noexcept override { return GibbsDuhemFaceBlock::inputs; }
+    [[nodiscard]] const declib::SpacePtr& input(int) const override { return b_->F; }
+    [[nodiscard]] const declib::SpacePtr& range() const noexcept override { return b_->F; }
+
+    void apply(const std::vector<const declib::Form*>& x, declib::Form& y) const override
+    {
+        b_->update(x);
+        check(VecCopy(b_->val[static_cast<std::size_t>(i_)]->global_vec(), y.global_vec()));
+    }
+
+    [[nodiscard]] declib::OpPtr derivative(int s, const std::vector<const declib::Form*>& x) const override
+    {
+        b_->update(x);
+        if (s >= GibbsDuhemFaceBlock::active) return declib::diagonal(b_->F->zeros());
+        return declib::diagonal(b_->jac[static_cast<std::size_t>(i_ * GibbsDuhemFaceBlock::active + s)]->copy());
+    }
+
+    [[nodiscard]] bool has_second_derivative(int, int) const noexcept override { return true; }
+
+    void apply_second_derivative(int s, int t, const std::vector<const declib::Form*>& x, const declib::Form& v,
+                                 const declib::Form& u, declib::Form& y) const override
+    {
+        b_->update(x);
+        if (s >= GibbsDuhemFaceBlock::active || t >= GibbsDuhemFaceBlock::active) {
+            check(VecSet(y.global_vec(), 0));
+            return;
+        }
+        check(VecPointwiseMult(y.global_vec(), hessian(s, t).global_vec(), v.global_vec()));
+        check(VecPointwiseMult(y.global_vec(), y.global_vec(), u.global_vec()));
+    }
+
+    void apply_second_derivative_transpose(int s, int t, const std::vector<const declib::Form*>& x,
+                                           const declib::Form& v, const declib::Form& w, declib::Form& z) const override
+    {
+        apply_second_derivative(s, t, x, v, w, z); // pointwise, so its own transpose
+    }
+
+    [[nodiscard]] std::string name() const override
+    {
+        return i_ == 0 ? "Gibbs-Duhem face density" : "Gibbs-Duhem face entropy";
+    }
+
+private:
+    [[nodiscard]] const declib::Form& hessian(int s, int t) const
+    {
+        return *b_->hes[static_cast<std::size_t>((i_ * GibbsDuhemFaceBlock::active + s) * GibbsDuhemFaceBlock::active + t)];
+    }
+    std::shared_ptr<const GibbsDuhemFaceBlock> b_;
+    int i_;
+};
+
 } // namespace
 
 struct LiePoissonBracket::Quantity {
@@ -93,7 +241,6 @@ struct LiePoissonBracket::OpenGraph {
     declib::OpPtr UtoM;                              // dual of m -> m, value by value
     std::vector<declib::OpPtr> qtoC;                 // dual of each quantity -> its space, value by value
     std::vector<declib::OpPtr> pick, put;            // component k of m <-> a density
-    std::unique_ptr<declib::Form> theta;             // the frozen upwind sides
 };
 
 LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, const Config& block)
@@ -463,38 +610,75 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
     auto& g = *gd_;
     const int n = g.n;
     auto add = [&out](std::size_t i, const declib::Expr& e) { out[i] = out[i] ? out[i] + e : e; };
-    // The face values: rho_f - mean(rho), s_f - mean(s) and rho_f u_k - mean(m_k), frozen coefficients of the
-    // state and the frozen gradient (prepare_gibbs_duhem()).
     const std::size_t ir = g.irho, is = g.is, im = im_;
-    const std::vector<declib::Expr> inputs{x.at(ir), x.at(is), x.at(im), or_zero(frozen.at(ir), vars_->dual_space((*vars_)[ir].name)),
-                                           or_zero(frozen.at(is), vars_->dual_space((*vars_)[is].name)),
-                                           or_zero(frozen.at(im), vars_->dual_space((*vars_)[im].name))};
-    // The node keeps its own copies: conservative_fluxes() prepares the same forms at other points.
-    std::vector<declib::Form*> faces;
-    for (auto& f : g.node_out) faces.push_back(f.get());
-    const auto delta = frozen_nodes(
-        "Gibbs-Duhem face values", inputs, faces,
-        [this, ir, is, im](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>& out) {
-            auto& g = *gd_;
-            State& xs = *g.xs;
-            Gradient& fs = *g.fs;
-            VecCopy(in[0]->global_vec(), xs[ir].global_vec());
-            VecCopy(in[1]->global_vec(), xs[is].global_vec());
-            VecCopy(in[2]->global_vec(), xs[im].global_vec());
-            VecCopy(in[3]->global_vec(), fs[ir].global_vec());
-            VecCopy(in[4]->global_vec(), fs[is].global_vec());
-            VecCopy(in[5]->global_vec(), fs[im].global_vec());
-            if (expanding_) {
+    std::vector<declib::Expr> delta;
+    if (!expanding_) {
+        // The face values rho_f - mean(rho), s_f - mean(s) and rho_f u_k - mean(m_k) as a graph of the state and
+        // the gradient: the point values of the cells, their face means and jumps, and the Gibbs-Duhem node.
+        const declib::Expr Br = or_zero(frozen.at(ir), vars_->dual_space((*vars_)[ir].name)),
+                           Bs = or_zero(frozen.at(is), vars_->dual_space((*vars_)[is].name)),
+                           Bm = or_zero(frozen.at(im), vars_->dual_space((*vars_)[im].name));
+        const declib::Expr sc = declib::Expr::constant(g.sc->copy(), "pairing signs of rho");
+        const declib::Expr sm = declib::Expr::constant(g.sm->copy(), "pairing signs of m");
+        const declib::Expr vol = declib::Expr::constant(g.vol->copy(), "|cell|");
+        const declib::Expr mask = declib::Expr::constant(g.mask->copy(), "interior faces");
+        const auto mean = std::make_shared<const FaceMeanOperator>(*g.fm, g.C, g.F);
+        const declib::Expr su = vw::multiply((*g.UtoM)(Bm), sm);
+        std::vector<declib::Expr> u, mc;
+        declib::Expr u2;
+        for (int k = 0; k < n; ++k) {
+            u.push_back((*g.pick[static_cast<std::size_t>(k)])(su));
+            mc.push_back(vw::divide((*g.pick[static_cast<std::size_t>(k)])(x.at(im)), vol));
+            const declib::Expr uk2 = vw::multiply(u.back(), u.back());
+            u2 = u2 ? u2 + uk2 : uk2;
+        }
+        const declib::Expr mu = vw::multiply((*g.toC.at(ir))(Br), sc) + 0.5 * u2;
+        const declib::Expr T = vw::multiply((*g.toC.at(is))(Bs), sc);
+        const declib::Expr rho = vw::divide(x.at(ir), vol), s = vw::divide(x.at(is), vol);
+        auto block = std::make_shared<GibbsDuhemFaceBlock>();
+        block->fluid = g.fluid;
+        block->quadrature = {gd_adaptive_jump, gd_quadrature_tol, gd_max_depth};
+        block->F = g.F;
+        block->mask = g.mask.get();
+        const std::vector<declib::Expr> in{(*mean)(mu), (*g.dT)(mu), (*mean)(T), (*g.dT)(T), (*mean)(rho), (*g.dT)(rho)};
+        const declib::Expr rf = (*std::make_shared<const GibbsDuhemFaceNode>(block, 0))(in);
+        const declib::Expr sf = (*std::make_shared<const GibbsDuhemFaceNode>(block, 1))(in);
+        delta.push_back(vw::multiply(mask, rf - (*mean)(rho)));
+        delta.push_back(vw::multiply(mask, sf - (*mean)(s)));
+        for (int k = 0; k < n; ++k)
+            delta.push_back(vw::multiply(mask, vw::multiply(rf, (*mean)(u[static_cast<std::size_t>(k)])) -
+                                                   (*mean)(mc[static_cast<std::size_t>(k)])));
+    } else {
+        // Expanding faces blend in upwind-biased reconstructions with a compression switch: the face values
+        // stay frozen coefficients of the state and the frozen gradient (prepare_gibbs_duhem()).
+        const std::vector<declib::Expr> inputs{x.at(ir), x.at(is), x.at(im), or_zero(frozen.at(ir), vars_->dual_space((*vars_)[ir].name)),
+                                               or_zero(frozen.at(is), vars_->dual_space((*vars_)[is].name)),
+                                               or_zero(frozen.at(im), vars_->dual_space((*vars_)[im].name))};
+        // The node keeps its own copies: conservative_fluxes() prepares the same forms at other points.
+        std::vector<declib::Form*> faces;
+        for (auto& f : g.node_out) faces.push_back(f.get());
+        delta = frozen_nodes(
+            "Gibbs-Duhem face values", inputs, faces,
+            [this, ir, is, im](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>& out) {
+                auto& g = *gd_;
+                State& xs = *g.xs;
+                Gradient& fs = *g.fs;
+                VecCopy(in[0]->global_vec(), xs[ir].global_vec());
+                VecCopy(in[1]->global_vec(), xs[is].global_vec());
+                VecCopy(in[2]->global_vec(), xs[im].global_vec());
+                VecCopy(in[3]->global_vec(), fs[ir].global_vec());
+                VecCopy(in[4]->global_vec(), fs[is].global_vec());
+                VecCopy(in[5]->global_vec(), fs[im].global_vec());
                 // The upwind-biased reconstructions read the frozen velocity and densities.
                 VecCopy(in[5]->global_vec(), u_frozen_->global_vec());
                 VecCopy(in[0]->global_vec(), quantity(ir).frozen->global_vec());
                 VecCopy(in[1]->global_vec(), quantity(is).frozen->global_vec());
-            }
-            prepare_gibbs_duhem(xs, fs);
-            VecCopy(g.drho->global_vec(), out[0]->global_vec());
-            VecCopy(g.ds->global_vec(), out[1]->global_vec());
-            for (std::size_t k = 0; k < g.dm.size(); ++k) VecCopy(g.dm[k]->global_vec(), out[2 + k]->global_vec());
-        });
+                prepare_gibbs_duhem(xs, fs);
+                VecCopy(g.drho->global_vec(), out[0]->global_vec());
+                VecCopy(g.ds->global_vec(), out[1]->global_vec());
+                for (std::size_t k = 0; k < g.dm.size(); ++k) VecCopy(g.dm[k]->global_vec(), out[2 + k]->global_vec());
+            });
+    }
     // a_t -= d(delta_a G w), m_k,t -= d(delta_m,k G w), and m_t += S G^T (sum_a delta_a d^T S_c B_a + sum_k
     // delta_m,k d^T S_m,k w_k), with S the pairing signs.
     const declib::Expr& w = a.at(im);
@@ -771,47 +955,14 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
     std::vector<WriteArray> dmk;
     dmk.reserve(static_cast<std::size_t>(n));
     for (int a = 0; a < n; ++a) dmk.emplace_back(*g.dm[a]);
-    auto state = [&](Real muv, Real Tv, Real& r, Real& sv, Real& p, Real* pth = nullptr) {
-        if (!g.fluid->intensive_state(muv, Tv, r, sv, p, pth))
-            throw Error("lie-poisson: gibbs-duhem face means: no state with mu = " + std::to_string(muv) +
-                        ", T = " + std::to_string(Tv));
-    };
-    // Gauss-Legendre nodes and weights on [0, 1].
-    static const Real xq[5] = {0.04691007703066800, 0.23076534494715845, 0.5, 0.76923465505284155, 0.95308992296933200};
-    static const Real wq[5] = {0.11846344252809454, 0.23931433524968324, 0.28444444444444444, 0.23931433524968324,
-                               0.11846344252809454};
-    struct Panel {
-        Real a, b, r, s;
-        int depth;
-    };
-    std::vector<Panel> stack;
+    const detail::GibbsDuhemQuadrature quadrature{gd_adaptive_jump, gd_quadrature_tol, gd_max_depth};
     for (PetscInt f = 0; f < g.faces; ++f) {
         dr.a[f] = dsf.a[f] = 0;
         for (int a = 0; a < n; ++a) dmk[a].a[f] = 0;
         if (PetscRealPart(mk.a[f]) == 0) continue;
-        const Real muA = mmu[f] + 0.5 * jmu[f], muB = mmu[f] - 0.5 * jmu[f];
-        const Real TA = mT[f] + 0.5 * jT[f], TB = mT[f] - 0.5 * jT[f];
-        const Real dmu = muA - muB, dT = TA - TB;
-        // The cell densities are the starting guesses of the inversions (the end states are the cells').
-        const Real gA = mr[f] + 0.5 * jr[f], gB = mr[f] - 0.5 * jr[f];
-        Real rA = gA, sA, pA, rB = gB, sB, pB, qA, qB;
-        state(muA, TA, rA, sA, pA, &qA);
-        state(muB, TB, rB, sB, pB, &qB);
-        const Real cr = 0.5 * (rA + rB);
-        // Relative jump, with the thermal pressure (p for an ideal gas) as the pressure scale.
-        const Real rel = std::max(std::abs(dmu) * cr / (0.5 * (qA + qB)), std::abs(dT) / mT[f]);
-        // Line integrals of rho = dp/dmu and s = dp/dT along the straight path from (mu_B, T_B) to
-        // (mu_A, T_A). On it mu / T, and so the specific entropy, stays between its end values.
-        auto gauss = [&](Real a, Real b, Real& r, Real& sv) {
-            r = sv = 0;
-            for (int q = 0; q < 5; ++q) {
-                const Real tau = a + (b - a) * xq[q];
-                Real rq = gB + tau * (gA - gB), sq, pq;
-                state(muB + tau * dmu, TB + tau * dT, rq, sq, pq);
-                r += (b - a) * wq[q] * rq;
-                sv += (b - a) * wq[q] * sq;
-            }
-        };
+        detail::GibbsDuhemFace<Real> F;
+        detail::gibbs_duhem_ends(*g.fluid, mmu[f], jmu[f], mT[f], jT[f], mr[f], jr[f], F);
+        const Real dmu = F.dmu, dT = F.dT, cr = F.cr, pA = F.A.p, pB = F.B.p;
         // The compression indicator chi: 1 where the face is compressed ((u_A - u_B) . nu >= 0, nu pointing
         // from A to B), falling to 0 as the expansion rate reaches width x the mean sound speed.
         Real chi = 1, rw = 0, sw = 0;
@@ -843,55 +994,11 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
             expanding_sum += 1 - chi;
             interior_faces += 1;
         }
-        Real rf = 0, sf = 0;
-        if (chi == 0) {
-            // Fully expanding: no line integral.
-        } else if (rel < gd_adaptive_jump) {
-            gauss(0, 1, rf, sf);
-        } else {
-            // Across strong jumps the integrands vary by orders of magnitude: bisect a panel until its
-            // five-point value agrees with the sum of its halves.
-            stack.clear();
-            stack.push_back({0, 1, 0, 0, 0});
-            gauss(0, 1, stack.back().r, stack.back().s);
-            while (!stack.empty()) {
-                const Panel P = stack.back();
-                stack.pop_back();
-                const Real mid = 0.5 * (P.a + P.b);
-                Panel L{P.a, mid, 0, 0, P.depth + 1}, R{mid, P.b, 0, 0, P.depth + 1};
-                gauss(L.a, L.b, L.r, L.s);
-                gauss(R.a, R.b, R.r, R.s);
-                const Real r2 = L.r + R.r, s2 = L.s + R.s;
-                if (P.depth >= gd_max_depth ||
-                    (std::abs(r2 - P.r) <= gd_quadrature_tol * std::abs(r2) &&
-                     std::abs(s2 - P.s) <= gd_quadrature_tol * (std::abs(s2) + std::abs(r2) * std::abs(sA / rA)))) {
-                    rf += r2;
-                    sf += s2;
-                } else {
-                    stack.push_back(L);
-                    stack.push_back(R);
-                }
-            }
+        if (chi > 0) {
+            detail::gibbs_duhem_integrals(*g.fluid, quadrature, F);
+            detail::gibbs_duhem_correct(F);
         }
-        // Remove the quadrature error so that rho_f [mu] + s_f [T] = [p] exactly. The correction acts on
-        // (rho_f, sigma_f) with s_f = sigma_f rho_f, the change of rho_f measured relative to rho and that of
-        // sigma_f relative to [sigma]: between cells of equal specific entropy sigma_f is left alone, so the
-        // transport of s stays sigma times the transport of rho. Below relative jumps of 1e-6 the quadrature
-        // error is at round-off and is left alone.
-        if (chi > 0 && rel > 1e-6) {
-            Real sg = sf / rf;
-            const Real dsg = sA / rA - sB / rB;
-            const Real wr = cr * cr, ws = dsg * dsg;
-            for (int it = 0; it < 2; ++it) {
-                const Real th = dmu + sg * dT;
-                const Real res = rf * th - (pA - pB);
-                const Real den = th * th * wr + rf * rf * dT * dT * ws;
-                if (!(den > 0)) break;
-                rf -= res * th * wr / den;
-                sg -= res * rf * dT * ws / den;
-            }
-            sf = sg * rf;
-        }
+        Real rf = F.rf, sf = F.sf; // zero when fully expanding: no line integral
         Real jp = pA - pB;
         if (chi < 1) {
             rf = chi * rf + (1 - chi) * rw;
@@ -1098,7 +1205,6 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
         g->pick.push_back(declib::fiber_map(M_, C, e));
         g->put.push_back(declib::fiber_map(C, M_, e));
     }
-    g->theta = std::make_unique<declib::Form>(F_->zeros());
     open_graph_ = std::move(g);
 }
 
@@ -1158,16 +1264,8 @@ std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExpr
         uge = uge ? uge + te : te;
     }
     const declib::Expr uf = 0.5 * (uci + uge);
-    // The upwind side (1: the interior), frozen.
-    const declib::Expr theta = frozen_nodes("open-boundary upwind sides", {uf}, {g.theta.get()},
-                                            [this](const std::vector<const declib::Form*>& in,
-                                                   const std::vector<declib::Form*>& out) {
-                                                ReadArray u(*in[0]), mk(*open_graph_->mask);
-                                                WriteArray t(*out[0]);
-                                                const PetscInt nf = local_size(*out[0]);
-                                                for (PetscInt i = 0; i < nf; ++i)
-                                                    t.a[i] = PetscRealPart(mk.a[i]) != 0 && PetscRealPart(u.a[i]) >= 0 ? 1.0 : 0.0;
-                                            })[0];
+    // The upwind side (1: the interior on outflow faces). A valuewise step, piecewise constant in u.
+    const declib::Expr theta = vw::multiply(mask, vw::step(uf));
     const declib::Expr other = mask - theta;
     auto upwind = [&](std::size_t k) {
         return vw::multiply(vw::multiply(theta, fi[k]) + vw::multiply(other, fe[k]), inv_vol);
