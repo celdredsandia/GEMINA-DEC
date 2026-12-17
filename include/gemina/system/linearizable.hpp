@@ -96,6 +96,30 @@ public:
     /// @brief How linearization() relates to the derivative of rhs().
     [[nodiscard]] virtual LinearizationQuality linearization_quality() const = 0;
 
+    /**
+     * @brief A linearization that stays sparse once assembled, for Picard
+     *        iterations and preconditioners: linearization() unless that is
+     *        dense (dense_linearization()).
+     *
+     * Graph-based systems give the graph's Linearization::Approximate: the
+     * exact derivative of every node except those whose exact derivative
+     * couples every degree of freedom (an interior product with the
+     * domain-mean WENO epsilon), which keep their frozen weights.
+     */
+    [[nodiscard]] virtual declib::MultiOpPtr approximate_linearization(Real t, const State& x) const
+    {
+        return linearization(t, x);
+    }
+
+    /**
+     * @brief True when linearization() couples every degree of freedom (a
+     *        dependence on a domain-wide quantity, such as the domain-mean
+     *        epsilon of the WENO5 preset), so that it is dense once assembled:
+     *        solvers apply it matrix-free and assemble
+     *        approximate_linearization() instead. False by default.
+     */
+    [[nodiscard]] virtual bool dense_linearization() const { return false; }
+
     /// @brief True when rhs() is linear in x (affine is not enough: rhs(t, 0) must be 0).
     [[nodiscard]] virtual bool linear() const = 0;
 

@@ -457,9 +457,11 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
     }
     w_ = std::make_unique<State>(vars_.make_state());
     wj_ = std::make_unique<State>(vars_.make_state());
+    wa_ = std::make_unique<State>(vars_.make_state());
     set_inflow(0.0, *w_);
     set_inflow(0.0, *wj_);
-    t_w_ = t_wj_ = 0;
+    set_inflow(0.0, *wa_);
+    t_w_ = t_wj_ = t_wa_ = 0;
     have_inflow_ = true;
 }
 
@@ -557,6 +559,18 @@ declib::MultiOpPtr PrescribedAdvection::linearization(Real t, const State& x) co
     set_time(t);
     // A copy of its own: the Picard linearization of WENO holds its state.
     return tendency_->jacobian(with_inflow(t, x, *wj_, t_wj_), linearization_of(linearization_quality()));
+}
+
+declib::MultiOpPtr PrescribedAdvection::approximate_linearization(Real t, const State& x) const
+{
+    if (!dense_linearization()) return linearization(t, x);
+    set_time(t);
+    return tendency_->jacobian(with_inflow(t, x, *wa_, t_wa_), declib::Linearization::Approximate);
+}
+
+bool PrescribedAdvection::dense_linearization() const
+{
+    return linearization_quality() != LinearizationQuality::Approximate && tendency_->has_dense_jacobian();
 }
 
 LinearizationQuality PrescribedAdvection::linearization_quality() const

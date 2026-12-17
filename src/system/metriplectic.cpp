@@ -627,6 +627,28 @@ declib::MultiOpPtr MetriplecticSystem::linearization(Real t, const State& x, con
     return tendency_graph(terms).jacobian(x, linearization_of(linearization_quality(terms)));
 }
 
+declib::MultiOpPtr MetriplecticSystem::approximate_linearization(Real t, const State& x,
+                                                                 const std::vector<bool>& terms) const
+{
+    if (!dense_linearization(terms)) return linearization(t, x, terms);
+    const std::string why = linearization_obstacle(terms);
+    if (!why.empty()) throw Error("approximate_linearization: " + why);
+    update_inflow(t);
+    t_ = t;
+    for (std::size_t f = 0; f < forcings_.size(); ++f)
+        if (terms.at(f + 1)) forcings_[f]->set_time(t);
+    epoch_->next();
+    return tendency_graph(terms).jacobian(x, declib::Linearization::Approximate);
+}
+
+bool MetriplecticSystem::dense_linearization(const std::vector<bool>& terms) const
+{
+    if (!linearization_obstacle(terms).empty()) return false;
+    const auto& G = tendency_graph(terms);
+    // An Approximate linearization is already the sparse one.
+    return linearization_quality(terms) != LinearizationQuality::Approximate && G.has_dense_jacobian();
+}
+
 bool MetriplecticSystem::linear(const std::vector<bool>& terms) const
 {
     return linearization_obstacle(terms).empty() && tendency_graph(terms).structure() == declib::Structure::Linear;

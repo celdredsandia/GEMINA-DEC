@@ -143,6 +143,10 @@ public:
 
     [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override;
     [[nodiscard]] LinearizationQuality linearization_quality() const override;
+    /// @brief The graph's Linearization::Approximate when linearization() is dense, else linearization().
+    [[nodiscard]] declib::MultiOpPtr approximate_linearization(Real t, const State& x) const override;
+    /// @brief True for an exact linearization through the domain-mean epsilon of the WENO presets.
+    [[nodiscard]] bool dense_linearization() const override;
     [[nodiscard]] bool linear() const override;
     [[nodiscard]] bool autonomous() const override;
 
@@ -217,8 +221,9 @@ private:
     mutable std::vector<InflowSource> inflows_;
     mutable std::vector<std::unique_ptr<InitialCondition>> segment_states_;
     mutable std::vector<int> segment_inflow_; // per segment: index into inflows_, or -1
-    mutable std::unique_ptr<State> w_, wj_;   // the state with inflow data, for rhs() and linearization()
-    mutable Real t_w_ = -1, t_wj_ = -1;
+    mutable std::unique_ptr<State> w_, wj_, wa_; // the state with inflow data, for rhs(), linearization() and
+                                                 // approximate_linearization()
+    mutable Real t_w_ = -1, t_wj_ = -1, t_wa_ = -1;
     mutable bool have_inflow_ = false;
     std::vector<std::string> field_paths_;
     // Statistics: measures per variable (rectilinear meshes), reference bounds of the densities.

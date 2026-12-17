@@ -529,11 +529,16 @@ TEST_F(Graph, ShallowWaterIsNative)
         ++checked;
         EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
         EXPECT_EQ(sys.linearization_obstacle(), "");
-        // The energy-conserving upwind example is piecewise linear in the state (its upwind switches); the
-        // others keep frozen parts (WENO weights with a domain-mean epsilon, see TODO.md).
-        EXPECT_EQ(sys.linearization_quality(), e.path().filename() == "double-vortex-ec.yaml"
-                                                   ? LinearizationQuality::Piecewise
-                                                   : LinearizationQuality::Approximate);
+        // Piecewise: the upwind switches of the energy-conserving example, and the WENO3 and WENO5 presets,
+        // whose domain-mean epsilon has its chain rule (their upwind sides are piecewise). Mixing ratios with
+        // bounds keep the epsilon fixed: approximate. The chain rule couples every cell, so those linearizations
+        // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse.
+        std::ifstream in(e.path());
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const bool mixing = text.find("mixing_ratios:") != std::string::npos;
+        const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
+        EXPECT_EQ(sys.linearization_quality(), mixing ? LinearizationQuality::Approximate : LinearizationQuality::Piecewise);
+        EXPECT_EQ(sys.dense_linearization(), !mixing && !upwind);
         // The energy graph's value and gradient keep their recorded numbers at the initial state.
         ASSERT_TRUE(sys.energy_functional());
         const State& x = sim->state();
