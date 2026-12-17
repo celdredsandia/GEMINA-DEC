@@ -16,6 +16,7 @@
 #include <fstream>
 #include <span>
 #include <map>
+#include <regex>
 #include <set>
 #include <petscvec.h>
 
@@ -587,6 +588,59 @@ TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
     }
     EXPECT_EQ(types.size(), EquationOfState::types().size());
     EXPECT_GE(checked, 45);
+}
+
+TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
+{
+    // Every compressible Euler example: without a metric bracket the linearization is exact (piecewise with
+    // the upwind or WENO sides of the transport). A metric bracket freezes its viscosity coefficients, so the
+    // linearization is approximate; with the viscosity made constant (no limiter) it is piecewise again. The
+    // whole-flux limiters (Guermond-Popov target, convex limiter), the entropy-dissipation coefficients and
+    // the expanding Gibbs-Duhem faces stay frozen and are left out of the second check.
+    int checked = 0, constant = 0;
+    for (const auto& e :
+         std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler")) {
+        if (e.path().extension() != ".yaml") continue;
+        SCOPED_TRACE(e.path().filename().string());
+        std::ifstream in(e.path());
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        auto build = [&](const std::string& yaml) -> std::unique_ptr<Simulation> {
+            Config c = Config::load_string(yaml);
+            const int dim = c.get<int>("mesh.dim", 1);
+            c.set("mesh.cells", dim == 1 ? "[32]" : dim == 2 ? "[16, 16]" : "[8, 8, 8]");
+            try {
+                return std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
+            } catch (const std::exception&) {
+                return nullptr; // needs its own mesh (the same-numbers test runs those)
+            }
+        };
+        const auto sim = build(text);
+        if (!sim) continue;
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim->system());
+        if (!sys) continue;
+        ++checked;
+        const bool metric = text.find("metric_brackets:") != std::string::npos;
+        const auto q = sys->linearization_quality();
+        if (!metric) {
+            EXPECT_NE(q, LinearizationQuality::Approximate);
+            continue;
+        }
+        EXPECT_EQ(q, LinearizationQuality::Approximate);
+        const bool frozen_by_design = text.find("target:") != std::string::npos ||
+                                      text.find("convex_limiter:") != std::string::npos ||
+                                      text.find("entropy-dissipation") != std::string::npos ||
+                                      text.find("expanding_faces:") != std::string::npos;
+        if (frozen_by_design) continue;
+        const std::regex coefficient(R"(coefficient: \{type: (entropy-viscosity|wavespeed)[^}]*\})");
+        ASSERT_TRUE(std::regex_search(text, coefficient));
+        text = std::regex_replace(text, coefficient, "coefficient: {type: constant, value: 0.001}");
+        const auto fixed = build(text);
+        ASSERT_TRUE(fixed);
+        ++constant;
+        EXPECT_EQ(metriplectic(*fixed).linearization_quality(), LinearizationQuality::Piecewise);
+    }
+    EXPECT_GE(checked, 45);
+    EXPECT_GE(constant, 40);
 }
 
 TEST_F(Graph, DissipativeElectrodynamicsGraphsKeepTheirNumbers)

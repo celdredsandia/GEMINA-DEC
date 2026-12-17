@@ -18,23 +18,29 @@
       equation-of-state evaluations. Chris chose (2026-12-13) to keep them until the stencil DSL
       (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
       of state needs Kokkos-callable kernels first
-- [ ] Exact derivatives of the frozen nodes left: the metric brackets' coefficients in the state and
-      $dH$ (`viscous-regularization` with `target: guermond-popov`, a whole-flux limiter that Chris chose
-      to keep frozen-linear; `entropy-dissipation` and the other viscous regularizations are graphs whose
-      viscosity coefficients are frozen nodes, plan `plans/differentiable-metric-brackets.md`), and the
-      Gibbs–Duhem face values with `expanding_faces` (the blend with the upwind-biased reconstructions and
-      its compression switch). Euler's linearizations with a metric bracket hold those coefficients
-      (approximate), and Newton–Krylov uses them as preconditioners only
+- [ ] Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face
+      viscosity of `viscous-regularization`; the scale, WENO3 weights and wall weights of
+      `entropy-dissipation`), kept frozen by Chris's choice (plan
+      `plans/differentiable-metric-brackets.md`, finished); the whole-flux limiters (`target:
+      guermond-popov`, the convex limiter), kept frozen-linear by the same choice; and the Gibbs–Duhem
+      face values with `expanding_faces` (the blend with the upwind-biased reconstructions and its
+      compression switch). Every other part of Euler is exact or piecewise: with a `constant`
+      viscosity and no limiter every viscous-regularization example is piecewise
+      (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`). With the entropy viscosity the
+      linearization preconditions Jacobian-free Newton–Krylov (5 or 6 iterations per `sdirk2` step on
+      `lax-liu-1` at $16^2$, against 13 to 30 for `jacobian: picard`)
 - [ ] Shallow water with mixing ratios: the bounded mixing ratios keep the domain-mean epsilon of the
       WENO presets fixed (approximate linearization); without them the presets' epsilon has its chain
       rule (piecewise, dense once assembled: Newton applies it matrix-free, Picard assembles the frozen
-      weights)
-- [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
-      double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
-      1e15, SI units integrated over cells) leave PETSc's finite-difference products with few
-      digits. A scaled matrix-free product in DecLib++ (differencing in variables scaled per
-      component), nondimensional shallow water, or exact derivatives of the frozen transport in its
-      coefficients would each fix it
+      weights). With mixing ratios Newton is Jacobian-free again, and its finite-difference products
+      lose most digits on the state's values (1e12 to 1e15, SI units integrated over cells; about 20
+      iterations per stage on the dry double vortex before it had the exact product, against 7 for
+      `jacobian: picard`): use `jacobian: picard` there
+- [ ] Prescribed advection with the WENO3 and WENO5 presets is approximate for 0- and 1-forms, vector
+      fields, `velocity.density` (F/rho) and the cotangent bundle's adjoint fiber term: DecLib++ gives
+      the domain-mean epsilon its chain rule only for n-forms on pencils, so the other forms keep it
+      fixed (five tracer examples). `advected-density-2d` (F/rho(alpha), density order 4) has piecewise
+      first derivatives and approximate second derivatives. DecLib++ work
 - [ ] The `dissipative-em` graph recomputes the wedges of its weights as separate nodes:
       its `rhs` is about 1.4 times the hand-written one at $8^3$ (measured under load); fusing the
       weight chain into one kernel (the stencil DSL) would remove it

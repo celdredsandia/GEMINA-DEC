@@ -6,6 +6,11 @@
 graphs whose derivatives are exact in the state and in $dH$, with their viscosity coefficients held
 fixed.
 
+**Finished 2026-12-17.** Step 1 was GEMINA-DEC PR #67, steps 2–4 PR #68, the dense
+linearizations PR #69 (with DecLib++ PRs #167 and #169), and step 5 the wrap-up PR. See
+[Outcome](#outcome) at the end. Chris's answers in review: questions 1 and 2 yes; question 3 offer
+both (`point_jacobians: cached | on-the-fly`).
+
 ## Where things stand
 
 Both brackets join the tendency graph through `frozen_linear_metric()` (`src/system/bracket.cpp`):
@@ -104,3 +109,34 @@ round-off) and runs on 1, 2 and 4 ranks.
    configurations that use them keep an approximate linearization.
 3. Second derivatives on the fly (no storage) and first derivatives cached per point: fine, or
    should first derivatives also be computed on the fly to save memory in 3D?
+
+## Outcome
+
+Audit re-run 2026-12-17 on GEMINA-DEC main (44833d6) and DecLib++ main (1164752), every example
+configuration, derivative quality of the tendency graph (first/second order):
+
+| Model | Exact | Piecewise | Approximate | Before (2026-12-16) |
+|---|---|---|---|---|
+| compressible Euler (80) | 6 | 1 | 73 | 80 approximate |
+| shallow water (17) | 0 | 12 | 5 (mixing ratios) | 17 approximate |
+| tracer advection (17) | 11 | 1 | 5 | 14 approximate |
+| Maxwell (24) | 15 | 9 | 0 | unchanged |
+| Hodge Laplacian (8) | 8 | 0 | 0 | unchanged |
+
+- Euler, why approximate: 68 configurations only through the frozen face viscosity; 3 through the
+  Guermond–Popov target and convex limiter (frozen-linear by choice); 1 through the
+  entropy-dissipation coefficients; 1 (`riemann-toro-2-expanding-faces`) also through the
+  Gibbs–Duhem `expanding_faces` blend. With the viscosity made constant (no limiter) all 68
+  non-limiter viscous-regularization configurations are piecewise; the test
+  `Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity` checks the 40 that build on small meshes.
+- Implicit Euler (`lax-liu-1`, $16^2$, CFL 0.5, `sdirk2`): entropy viscosity, Jacobian-free
+  Newton–Krylov preconditioned by the frozen-viscosity linearization, 5–6 iterations per step
+  (Picard 13–30); constant viscosity, exact Newton, 2 per stage
+  (`Implicit.EulerWithConstantViscosityTakesExactNewtonSteps`).
+- Implicit shallow water (double vortex, $32^2$): Newton with the exact matrix-free product, 2
+  iterations per stage at CFL 0.3 and 3 at CFL 1 (was about 20 with finite differences); Picard 7
+  and 10, and about 1.3–1.5 times faster in wall time.
+- Left open (`TODO.md`): the frozen viscosity coefficients and whole-flux limiters (by choice);
+  the `expanding_faces` blend; mixing ratios and lower-degree forms (0-, 1-forms, vector fields,
+  F/rho, adjoint fiber) with the WENO presets' domain-mean epsilon; second derivatives of
+  `advected-density-2d`'s order-4 density.
