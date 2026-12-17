@@ -63,13 +63,16 @@ Real ratio_of_specific_heats(const Config& b)
     return g;
 }
 
-/// L', L'' and L''' of L = k log(rho / (1 - b rho)) + L0: with q = rho (1 - b rho), L' = k / q.
+/// L' to L'''' of L = k log(rho / (1 - b rho)) + L0: with q = rho (1 - b rho), L' = k / q; the fourth
+/// as k (-6 / rho^4 + 6 b^4 / (1 - b rho)^4), the fourth derivatives of the two logarithms.
 void covolume_derivatives(Scalar rho, Real k, Real b, GruneisenEquationOfState::Curves& c)
 {
     const Scalar q = rho * (1.0 - b * rho), q1 = 1.0 - 2.0 * b * rho;
     c.L1 = k / q;
     c.L2 = -k * q1 / (q * q);
     c.L3 = 2.0 * k * (b * q + q1 * q1) / (q * q * q);
+    const Scalar r2 = rho * rho, w = 1.0 - b * rho, bw = b / w, bw2 = bw * bw;
+    c.L4 = 6.0 * k * (bw2 * bw2 - 1.0 / (r2 * r2));
 }
 
 /**
@@ -92,6 +95,7 @@ public:
         c.ec1 = -pinf_ / (rho * rho);
         c.ec2 = 2.0 * pinf_ / (rho * rho * rho);
         c.ec3 = -6.0 * pinf_ / (rho * rho * rho * rho);
+        c.ec4 = 24.0 * pinf_ / (rho * rho * rho * rho * rho);
         c.L = (g_ - 1) * std::log(rho / w) + L0_;
         covolume_derivatives(rho, g_ - 1, b_, c);
     }
@@ -156,6 +160,22 @@ public:
         R = R_;
         return true;
     }
+    [[nodiscard]] bool has_point_values() const noexcept override { return true; }
+    bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const override
+    {
+        values_of(rho, eta, v);
+        return true;
+    }
+    bool point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const override
+    {
+        values_of(rho, eta, v);
+        return true;
+    }
+    bool point_values(const HyperDual& rho, const HyperDual& eta, EosPointValues<HyperDual>& v) const override
+    {
+        values_of(rho, eta, v);
+        return true;
+    }
     bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override
     {
         if (!(T > 0)) return false;
@@ -165,6 +185,24 @@ public:
     }
 
 private:
+    /// point_values() with the formulas of evaluate() and response(), in any number type.
+    template <class S>
+    void values_of(const S& rho, const S& eta, EosPointValues<S>& v) const
+    {
+        using std::exp;
+        using gemina::exp;
+        const Real r = value(rho);
+        const S rg = compose(rho, std::pow(r, gamma_), gamma_ * std::pow(r, gamma_ - 1),
+                             gamma_ * (gamma_ - 1) * std::pow(r, gamma_ - 2));
+        const S p = rg * exp(eta / cv_);
+        v.p = p;
+        v.T = p / (rho * R_);
+        v.e = cv_ * v.T;
+        v.c2 = gamma_ * p / rho;
+        v.pT = rho * R_;
+        v.cv = cv_;
+    }
+
     Real gamma_, R_;
 };
 
@@ -185,6 +223,7 @@ public:
         c.ec1 = -a_;
         c.ec2 = 0;
         c.ec3 = 0;
+        c.ec4 = 0;
         c.L = d_ * std::log(rho / w) + L0_;
         covolume_derivatives(rho, d_, b_, c);
     }
@@ -224,10 +263,15 @@ public:
         c.ec2 = (A_ * x1 * (R1_ * V - 2.0) + B_ * x2 * (R2_ * V - 2.0)) / (rho * rho * rho);
         c.ec3 = (A_ * x1 * (R1_ * V * (R1_ * V - 6.0) + 6.0) + B_ * x2 * (R2_ * V * (R2_ * V - 6.0) + 6.0)) /
                 (rho * rho * rho * rho);
+        // e_c^(n) = (A x1 P_n(R1 V) + B x2 P_n(R2 V)) / rho^(n + 1), P_(n+1)(y) = y P_n - y P_n' - (n + 1) P_n.
+        const Scalar y1 = R1_ * V, y2 = R2_ * V;
+        c.ec4 = (A_ * x1 * (((y1 - 12.0) * y1 + 36.0) * y1 - 24.0) + B_ * x2 * (((y2 - 12.0) * y2 + 36.0) * y2 - 24.0)) /
+                (rho * rho * rho * rho * rho);
         c.L = w_ * std::log(rho) + L0_;
         c.L1 = w_ / rho;
         c.L2 = -w_ / (rho * rho);
         c.L3 = 2.0 * w_ / (rho * rho * rho);
+        c.L4 = -6.0 * w_ / (rho * rho * rho * rho);
     }
     [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
     {
@@ -244,12 +288,12 @@ private:
 };
 
 /// The quintic Hermite interpolant on a cell of width @p h at t in [0, 1] from the node values e0 and
-/// e1 = e0 + de, the scaled slopes m = h e' and curvatures k = h^2 e'', and its first three derivatives in
-/// chi. It is C2 across cells, so the third derivative (the second derivatives of the energy's gradient)
-/// is piecewise continuous. The derivatives use the difference de of the node values, stored to full
+/// e1 = e0 + de, the scaled slopes m = h e' and curvatures k = h^2 e'', and its first four derivatives in
+/// chi. It is C2 across cells, so the third and fourth derivatives (the second derivatives of the energy's
+/// gradient and of the sound speed) are piecewise continuous. The derivatives use the difference de of the node values, stored to full
 /// precision: (e1 - e0) / h^3 would lose the third derivative to round-off on fine tables.
 KOKKOS_INLINE_FUNCTION void hermite_cell(Scalar t, Real e0, Real e1, Real de, Real m0, Real m1, Real k0, Real k1,
-                                         Real h, Scalar out[4])
+                                         Real h, Scalar out[5])
 {
     const Scalar t2 = t * t, t3 = t2 * t, t4 = t3 * t, t5 = t4 * t;
     // The basis of e1 (H5; e0's is 1 - H5), m0 (H1), k0 (H2), k1 (H3) and m1 (H4), and its derivatives in t.
@@ -266,6 +310,8 @@ KOKKOS_INLINE_FUNCTION void hermite_cell(Scalar t, Real e0, Real e1, Real de, Re
     out[3] = ((60.0 - 360.0 * t + 360.0 * t2) * de + (-36.0 + 192.0 * t - 180.0 * t2) * m0 +
               (-9.0 + 36.0 * t - 30.0 * t2) * k0 + (3.0 - 24.0 * t + 30.0 * t2) * k1 +
               (-24.0 + 168.0 * t - 180.0 * t2) * m1) / (h * h * h);
+    out[4] = ((-360.0 + 720.0 * t) * de + (192.0 - 360.0 * t) * m0 + (36.0 - 60.0 * t) * k0 +
+              (-24.0 + 60.0 * t) * k1 + (168.0 - 360.0 * t) * m1) / (h * h * h * h);
 }
 
 /// The tabulated cold curve of MieGruneisenEos and its first three derivatives in rho, as a Kokkos
@@ -284,7 +330,7 @@ struct HermiteColdCurve {
         int i = static_cast<int>((xr - lo) / h);
         if (i > n - 1) i = n - 1;
         const Scalar t = (chi - (lo + i * h)) / h;
-        Scalar v[4];
+        Scalar v[5];
         hermite_cell(t, e(i), e(i + 1), de(i), d(i) * h, d(i + 1) * h, k(i) * h * h, k(i + 1) * h * h, h, v);
         if (order == 0) return v[0];
         // chi' = r0 / rho^2, chi'' = -2 r0 / rho^3, chi''' = 6 r0 / rho^4.
@@ -353,20 +399,23 @@ public:
                         "] (widen chi_range)");
         const int i = std::min(static_cast<int>((xr - lo_) / h_), n_ - 1);
         const Scalar t = (chi - node(i)) / h_;
-        Scalar v[4];
+        Scalar v[5];
         hermite_cell(t, e_[i], e_[i + 1], de_[i], d_[i] * h_, d_[i + 1] * h_, k_[i] * h_ * h_, k_[i + 1] * h_ * h_, h_, v);
-        const Scalar ech = v[0], d1 = v[1], d2 = v[2], d3 = v[3];
+        const Scalar ech = v[0], d1 = v[1], d2 = v[2], d3 = v[3], d4 = v[4];
         const Scalar r2 = rho * rho;
-        // chi' = r0 / rho^2, chi'' = -2 r0 / rho^3, chi''' = 6 r0 / rho^4.
-        const Scalar x1 = r0_ / r2, x2 = -2.0 * r0_ / (r2 * rho), x3 = 6.0 * r0_ / (r2 * r2);
+        // chi' = r0 / rho^2, chi'' = -2 r0 / rho^3, chi''' = 6 r0 / rho^4, chi'''' = -24 r0 / rho^5.
+        const Scalar x1 = r0_ / r2, x2 = -2.0 * r0_ / (r2 * rho), x3 = 6.0 * r0_ / (r2 * r2),
+                     x4 = -24.0 * r0_ / (r2 * r2 * rho);
         c.ec = ech;
         c.ec1 = d1 * x1;
         c.ec2 = d2 * x1 * x1 + d1 * x2;
         c.ec3 = d3 * x1 * x1 * x1 + 3.0 * d2 * x1 * x2 + d1 * x3;
+        c.ec4 = d4 * x1 * x1 * x1 * x1 + 6.0 * d3 * x1 * x1 * x2 + d2 * (3.0 * x2 * x2 + 4.0 * x1 * x3) + d1 * x4;
         c.L = G0_ * chi + L0_;
         c.L1 = G0_ * x1;
         c.L2 = G0_ * x2;
         c.L3 = G0_ * x3;
+        c.L4 = G0_ * x4;
     }
     [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
     {
@@ -614,6 +663,53 @@ Real GruneisenEquationOfState::cold_pressure(Real rho) const
     Curves c;
     curves(rho, c);
     return rho * rho * re(c.ec1);
+}
+
+namespace {
+
+/// EquationOfState::point_values() of a Gruneisen-type equation of state in the number type S: the
+/// curves and their derivatives composed with rho, then the formulas of evaluate() and response() in
+/// the same order of operations (so that S = Real agrees with them exactly).
+template <class S>
+void gruneisen_point_values(const GruneisenEquationOfState& eos, const S& rho, const S& eta, EosPointValues<S>& v)
+{
+    using std::exp;
+    using gemina::exp;
+    GruneisenEquationOfState::Curves c;
+    eos.curves(value(rho), c);
+    const S ec = compose(rho, re(c.ec), re(c.ec1), re(c.ec2)), ec1 = compose(rho, re(c.ec1), re(c.ec2), re(c.ec3)),
+            ec2 = compose(rho, re(c.ec2), re(c.ec3), re(c.ec4));
+    const S L = compose(rho, re(c.L), re(c.L1), re(c.L2)), L1 = compose(rho, re(c.L1), re(c.L2), re(c.L3)),
+            L2 = compose(rho, re(c.L2), re(c.L3), re(c.L4));
+    const Real cv = eos.cv();
+    const S T = exp(L + eta / cv), r2 = rho * rho;
+    v.T = T;
+    v.e = ec + cv * T;
+    v.p = rho * rho * (ec1 + cv * T * L1);
+    v.c2 = 2.0 * rho * ec1 + r2 * ec2 + cv * T * (2.0 * rho * L1 + r2 * L2 + r2 * L1 * L1);
+    v.pT = r2 * cv * L1;
+    v.cv = cv;
+}
+
+} // namespace
+
+bool GruneisenEquationOfState::point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const
+{
+    gruneisen_point_values(*this, rho, eta, v);
+    return true;
+}
+
+bool GruneisenEquationOfState::point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const
+{
+    gruneisen_point_values(*this, rho, eta, v);
+    return true;
+}
+
+bool GruneisenEquationOfState::point_values(const HyperDual& rho, const HyperDual& eta,
+                                            EosPointValues<HyperDual>& v) const
+{
+    gruneisen_point_values(*this, rho, eta, v);
+    return true;
 }
 
 bool GruneisenEquationOfState::helmholtz(Real rho, Real T, HelmholtzDerivatives& h) const

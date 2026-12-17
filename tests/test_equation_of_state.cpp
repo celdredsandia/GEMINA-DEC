@@ -165,6 +165,72 @@ TEST(EquationOfState, HelmholtzDerivativesFollowFromTheFundamentalRelation)
     }
 }
 
+TEST(EquationOfState, PointValuesCarryExactDerivatives)
+{
+    // point_values() in Real numbers is evaluate() and response() exactly; in Dual numbers its first
+    // derivatives in rho and eta, and in HyperDual numbers its second, match central differences of the
+    // values and of the first derivatives. They rest on the fourth derivatives of the curves.
+    for (const auto& c : cases()) {
+        const auto eos = make(c.block);
+        for (const auto& [rho, p0] : c.states) {
+            Real eta;
+            ASSERT_TRUE(eos->entropy(rho, p0, eta));
+            const std::string what = c.block + " rho " + std::to_string(rho) + " p " + std::to_string(p0);
+            EosPointValues<Real> v;
+            ASSERT_TRUE(eos->point_values(rho, eta, v)) << what;
+            const Values w = at(*eos, rho, eta);
+            Real c2, cv, pT;
+            eos->response(rho, eta, c2, cv, pT);
+            EXPECT_EQ(v.e, w.e) << what;
+            EXPECT_EQ(v.T, w.T) << what;
+            EXPECT_EQ(v.p, w.p) << what;
+            EXPECT_EQ(v.c2, c2) << what;
+            EXPECT_EQ(v.pT, pT) << what;
+            EXPECT_EQ(v.cv, cv) << what;
+
+            // Values (order 0), first derivatives along (dr, de) (order 1) of e, T, p, c2, pT.
+            auto fields = [&](Real r, Real t, Real dr, Real de, int order) {
+                std::vector<Real> out;
+                if (order == 0) {
+                    EosPointValues<Real> q;
+                    EXPECT_TRUE(eos->point_values(r, t, q));
+                    out = {q.e, q.T, q.p, q.c2, q.pT};
+                } else {
+                    EosPointValues<Dual> q;
+                    EXPECT_TRUE(eos->point_values(Dual(r, dr), Dual(t, de), q));
+                    out = {q.e.d, q.T.d, q.p.d, q.c2.d, q.pT.d};
+                }
+                return out;
+            };
+            // Directions scaled to the state; central differences with the step hr along them.
+            const Real se = std::max(std::abs(eta), cv), hr = 1e-5;
+            const char* names[] = {"e", "T", "p", "c2", "pT"};
+            for (const auto& [dr, de] : {std::pair<Real, Real>{rho, 0}, {0, se}, {0.5 * rho, 0.7 * se}}) {
+                const std::vector<Real> fp0 = fields(rho + hr * dr, eta + hr * de, 0, 0, 0),
+                                        fm0 = fields(rho - hr * dr, eta - hr * de, 0, 0, 0),
+                                        f0 = fields(rho, eta, 0, 0, 0), d1 = fields(rho, eta, dr, de, 1),
+                                        fp1 = fields(rho + hr * dr, eta + hr * de, dr, de, 1),
+                                        fm1 = fields(rho - hr * dr, eta - hr * de, dr, de, 1);
+                EosPointValues<HyperDual> q;
+                ASSERT_TRUE(eos->point_values(HyperDual(rho, dr, dr), HyperDual(eta, de, de), q));
+                const Real d2[] = {q.e.ab, q.T.ab, q.p.ab, q.c2.ab, q.pT.ab};
+                const Real d1h[] = {q.e.a, q.T.a, q.p.a, q.c2.a, q.pT.a};
+                for (int k = 0; k < 5; ++k) {
+                    const auto kk = static_cast<std::size_t>(k);
+                    const Real fd1 = (fp0[kk] - fm0[kk]) / (2 * hr), fd2 = (fp1[kk] - fm1[kk]) / (2 * hr);
+                    // Truncation, round-off of the differences, and a floor for derivatives that vanish.
+                    const Real floor = 1e-10 * std::abs(f0[kk]);
+                    const Real tol1 = 1e-6 * std::abs(d1[kk]) + 1e-8 * (std::abs(fp0[kk]) + std::abs(fm0[kk])) / hr + floor;
+                    const Real tol2 = 1e-6 * std::abs(d2[k]) + 1e-8 * (std::abs(fp1[kk]) + std::abs(fm1[kk])) / hr + floor;
+                    EXPECT_NEAR(fd1, d1[kk], tol1) << what << " d " << names[k] << " along " << dr << ", " << de;
+                    EXPECT_NEAR(fd2, d2[k], tol2) << what << " d2 " << names[k] << " along " << dr << ", " << de;
+                    EXPECT_EQ(d1h[k], d1[kk]) << what << " " << names[k];
+                }
+            }
+        }
+    }
+}
+
 TEST(EquationOfState, IdealGasMatchesTheClosedForm)
 {
     const auto eos = make("{type: ideal-gas, gamma: 1.4, gas_constant: 2.0}");

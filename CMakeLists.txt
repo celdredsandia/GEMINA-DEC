@@ -83,6 +83,7 @@ add_library(gemina
   src/system/eigen_run.cpp
   src/system/functional.cpp
   src/system/graph.cpp
+  src/system/point_nodes.cpp
   src/system/bracket.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp

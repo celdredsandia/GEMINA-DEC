@@ -116,11 +116,25 @@ wedges and Lie derivatives, models use:
   reconstruction weights) are frozen at copies of the state and the frozen
   gradient, so that the transport and its pairing adjoint see the same
   coefficients (the `lie-poisson` bracket);
+- point nodes (`point_nodes()` in `system/point_nodes.hpp`): a per-face or
+  per-cell algorithm without a closed form (iterations, adaptive
+  quadrature), written once as a kernel templated on its number type
+  (`core/dual.hpp`) and run in real numbers for values, dual numbers for
+  first derivatives and hyper-dual numbers for second derivatives, so the
+  node has exact derivatives of both orders. The kernel branches on
+  `value()` only, so that every number type takes the same branch. First
+  derivatives are dense blocks cached per point, or applied on the fly
+  (`PointJacobians`, the configuration key `point_jacobians`). The
+  Gibbs–Duhem face values are point nodes, and so are the cell
+  thermodynamics of a fluid (`FluidHamiltonian::thermodynamics_nodes()`,
+  from `EquationOfState::point_values()`, which composes the curves of a
+  Grüneisen-type equation of state and their first four derivatives with
+  the density);
 - frozen nodes (`frozen_nodes()` in `system/graph.hpp`): coefficients that a
-  per-face or per-cell algorithm without a closed form computes from its
-  inputs, again when an input changes (a new vector or state, decided on
-  all ranks); no exact derivative, held fixed in approximate Jacobians (the
-  Gibbs–Duhem quadrature, the upwind sides of open faces);
+  per-face or per-cell algorithm computes from its inputs, again when an
+  input changes (a new vector or state, decided on all ranks); no exact
+  derivative, held fixed in approximate Jacobians (the Gibbs–Duhem face
+  values on expanding faces);
 - frozen-linear nodes (`frozen_linear_nodes()`, `frozen_linear_metric()`):
   a metric bracket with `MetricBracket::frozen_linear()` is linear in $dS$
   with coefficients its `prepare()` computes from the state and $dH$
