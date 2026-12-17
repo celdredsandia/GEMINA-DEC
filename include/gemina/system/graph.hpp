@@ -83,6 +83,24 @@ using HandWrittenFunction =
 [[nodiscard]] std::vector<declib::Expr> frozen_nodes(std::string name, const std::vector<declib::Expr>& inputs,
                                                      std::vector<declib::Form*> out, HandWrittenFunction f);
 
+/**
+ * @brief While an object of this class lives, the nodes of frozen_nodes() keep the values they last
+ *        computed, whatever their inputs (a block that has not run yet still runs once).
+ *
+ * For tests: the tendency with its frozen coefficients held is the map whose exact derivatives
+ * the approximate Jacobian and its second-order adjoints are, so Taylor tests of them run under a
+ * hold. Every rank must hold together. Holds nest.
+ */
+class HoldFrozenNodes {
+public:
+    HoldFrozenNodes();
+    ~HoldFrozenNodes();
+    HoldFrozenNodes(const HoldFrozenNodes&) = delete;
+    HoldFrozenNodes& operator=(const HoldFrozenNodes&) = delete;
+    /// @brief Whether a hold is active.
+    [[nodiscard]] static bool active() noexcept;
+};
+
 /// @brief Compute a block's frozen coefficients from its coefficient inputs.
 using FrozenPrepare = std::function<void(const std::vector<const declib::Form*>& coefficients)>;
 

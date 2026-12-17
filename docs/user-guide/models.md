@@ -1313,6 +1313,23 @@ metric_brackets:
     coefficient: {type: wavespeed, face: mean, limiter: van-leer}
 ```
 
+**Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
+point nodes: the cell thermodynamics, the cell mobilities (with
+`stress: full`, the conservative-variable $K^{-1}$ of each cell, a dense
+solve) and the secant update on each face are
+point nodes with exact first and second derivatives (`point_jacobians`:
+`cached`, the default, stores each point's first-derivative block, and
+`on-the-fly` recomputes it from the point), and the face gradients, means
+and jumps are DecLib++ operators. The face viscosity, with its limiter, is
+a frozen node: approximate Jacobians and the time integrators' Newton
+solves hold it fixed at the state, and tangents, adjoints and Hessian–vector
+products report the derivative as approximate. With
+`coefficient.type: constant` and no limiter the viscosity is a constant, so
+the whole bracket has exact derivatives except on faces whose jump is too
+small for the secant update (there $L = L_0$), which makes it piecewise
+differentiable. `target: guermond-popov` keeps the frozen-linear form
+(exact in $dS$, coefficients frozen at the state).
+
 **Guermond–Popov target and convex limiter.** `target: guermond-popov`
 (with `stress: full` and the Lie–Poisson bracket's `face_means: gibbs-duhem`)
 changes the flux of the bracket through a face to
@@ -1519,6 +1536,17 @@ degenerate (it conserves energy and produces entropy); it acts as a force
 normal to the wall. Without it, curved walls left an O(dtheta) angular
 artefact on the polar Noh problem. Transmissive and inflow faces, and the
 slip-wall segments of a segmented face, carry no dissipation.
+
+**Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
+point nodes: the cell thermodynamics, the face weights (the mean-state
+matrix, the general equation of state's boosted matrix, or the path
+quadrature, whose states come from the equation of state with derivatives
+by the implicit function theorem) and the entropy variables have exact first
+and second derivatives (`point_jacobians` as for the viscous
+regularization). Its viscosity coefficients form one frozen node: the scale
+$c/2\,|f|\,\lambda$, the WENO3 weights of the reconstructed jumps and the
+wall weights $c\,|f|\,\lambdaho T$. Approximate Jacobians hold them fixed,
+and the derivative is reported as approximate.
 
 Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
 `upwind` transport). Measured L1 errors at 400 cells with centered transport,

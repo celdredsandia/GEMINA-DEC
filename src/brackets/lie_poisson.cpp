@@ -56,23 +56,6 @@ PetscInt local_size(const declib::Form& f)
 }
 
 /// The face mean of point values (FaceMean) as a linear operator C -> F.
-class FaceMeanOperator final : public declib::LinearOperator {
-public:
-    FaceMeanOperator(const FaceMean& fm, declib::SpacePtr C, declib::SpacePtr F)
-        : fm_(fm), C_(std::move(C)), F_(std::move(F))
-    {
-    }
-    [[nodiscard]] const declib::SpacePtr& domain() const override { return C_; }
-    [[nodiscard]] const declib::SpacePtr& range() const override { return F_; }
-    void apply(const declib::Form& x, declib::Form& y) const override { fm_.mean(x, y); }
-    void apply_transpose(const declib::Form& y, declib::Form& x) const override { fm_.mean_transpose(y, x); }
-    [[nodiscard]] std::string name() const override { return "face mean"; }
-
-private:
-    const FaceMean& fm_;
-    declib::SpacePtr C_, F_;
-};
-
 /**
  * The Gibbs-Duhem face values rho_f and s_f of a face (outputs 0 and 1) from the face means and jumps of mu
  * and T (inputs 0 to 3), of rho (inputs 4 and 5: the starting guesses of the inversions, which pick the
@@ -520,7 +503,7 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
         const declib::Expr sm = declib::Expr::constant(g.sm->copy(), "pairing signs of m");
         const declib::Expr vol = declib::Expr::constant(g.vol->copy(), "|cell|");
         const declib::Expr mask = declib::Expr::constant(g.mask->copy(), "interior faces");
-        const auto mean = std::make_shared<const FaceMeanOperator>(*g.fm, g.C, g.F);
+        const auto mean = face_mean_operator(*g.fm, g.C, g.F);
         const declib::Expr su = vw::multiply((*g.UtoM)(Bm), sm);
         std::vector<declib::Expr> u, mc;
         declib::Expr u2;

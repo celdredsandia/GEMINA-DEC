@@ -81,9 +81,12 @@ linearization is the exact derivative where the upwind sides do not switch
 (`piecewise`); with the `weno3` and `weno5` presets it freezes the
 reconstruction's domain-mean epsilon, so it is only approximate.
 Compressible Euler's `lie-poisson` part is exact with `centered` transport
-(also with `face_means: gibbs-duhem`) and piecewise with `upwind`; its
-metric brackets still freeze their coefficients, which makes the whole
-linearization approximate. Its state is in SI units integrated over cells (values of
+(also with `face_means: gibbs-duhem`) and piecewise with `upwind`. The
+`viscous-regularization` bracket is a graph whose face viscosity is frozen,
+so its linearization is approximate, and piecewise with a `constant`
+coefficient without a limiter; `entropy-dissipation` is a graph whose scale,
+WENO3 weights and wall weights are frozen, and the `guermond-popov` target
+still freezes all its coefficients. Its state is in SI units integrated over cells (values of
 $10^{12}$ to $10^{15}$ on the double vortex), where the finite-difference
 products of Jacobian-free Newton–Krylov lose most of their digits: the
 default stage solve converges, but slowly (about 20 iterations per stage at

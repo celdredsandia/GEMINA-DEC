@@ -19,10 +19,12 @@
       (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
       of state needs Kokkos-callable kernels first
 - [ ] Exact derivatives of the frozen nodes left: the metric brackets' coefficients in the state and
-      $dH$ (`viscous-regularization`, `entropy-dissipation`; to become graphs with frozen viscosity
-      coefficients), and the Gibbs–Duhem face values with `expanding_faces` (the blend with the
-      upwind-biased reconstructions and its compression switch). Euler's linearizations with a
-      metric bracket are Picard ones, and Newton–Krylov uses them as preconditioners only
+      $dH$ (`viscous-regularization` with `target: guermond-popov`, a whole-flux limiter that Chris chose
+      to keep frozen-linear; `entropy-dissipation` and the other viscous regularizations are graphs whose
+      viscosity coefficients are frozen nodes, plan `plans/differentiable-metric-brackets.md`), and the
+      Gibbs–Duhem face values with `expanding_faces` (the blend with the upwind-biased reconstructions and
+      its compression switch). Euler's linearizations with a metric bracket hold those coefficients
+      (approximate), and Newton–Krylov uses them as preconditioners only
 - [ ] Shallow water with `weno3`/`weno5`: exact derivatives need DecLib++ to differentiate the
       domain-mean epsilon of its WENO presets (DecLib++ `TODO.md`)
 - [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
