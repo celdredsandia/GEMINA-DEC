@@ -1,0 +1,29 @@
+# M1b without moisture, in curl form: a uniform westerly U0 = 20 m/s on an f-plane between slip walls
+# in y, in exact thermal geostrophic balance (buoyancy varies by 5%). Steady: the errors are against
+# the initial state. With grid_mapping twisted-on-primal the velocity along the walls is the variable
+# v_wall; with straight-on-primal it is part of v.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [2.8306e7, 1.0008e7]
+  periodic: [true, false]       # slip walls in y
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0313e-4
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: zonal-flow
+  params: {profile: uniform, U0: 20.0, f0: 1.0313e-4, H0: 3059.2, delta: 0.05}
+
+timestepping:
+  method: rk4
+  dt: 600.0
+  final_time: 86400.0  # 1 day
+
+output:
+  directory: runs/channel-jet-curl-form
+  stats_every: 24

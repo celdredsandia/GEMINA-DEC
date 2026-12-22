@@ -4,7 +4,7 @@
 |---|---|---|
 | core | `include/gemina/core/` | `Config` (YAML with dotted paths and strict keys), `Registry`, errors, logging, PETSc options |
 | discrete | `include/gemina/discrete/` | `DecContext`: the DecLib++ topology, geometry and manifold built from `mesh` |
-| variables | `include/gemina/variables/` | `StateVariable` (name, form type, role) and `VariableSet`, which owns the `MultiFormSpace` of the state |
+| variables | `include/gemina/variables/` | `StateVariable` (name, form type, role, on the domain or on its boundary) and `VariableSet`, which owns the `MultiFormSpace` of the state |
 | ic | `include/gemina/ic/` | pointwise `ScalarField` profiles, `InitialCondition`, and their discretization through `from_function` |
 | system | `include/gemina/system/` | the `System` interface ($x_t = f(t, x)$, with optional constraints `constrain(t, x)`), the optional `LinearizableSystem` interface (the linearization of $f$ as a DecLib++ `MultiOperator`, its quality, linearity and null space), the optional `SteadySystem` (a model's own steady problem) and `SymmetricSystem` (a symmetric form $-f_x = W^{-1}K$) interfaces, the component registrations, and the runs: `ModelRun` (the construction they share), `Simulation` (the time loop), `SteadyRun` and `EigenRun`, chosen by `make_run()` from the configuration's run block |
 | models | `include/gemina/models/` | concrete systems that are not assembled from brackets (`prescribed-advection`, `hodge-laplacian`, below), with the velocity registry and exact solutions by pullback (`velocity_fields.hpp`), the boundary plan and operators of the Hodge Laplacian (`hodge_problem.hpp`) and its material coefficients (`hodge_coefficients.hpp`) |

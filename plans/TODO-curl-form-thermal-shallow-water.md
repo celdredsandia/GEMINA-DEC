@@ -1,8 +1,8 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
-Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids)
-and 6 (moist entropy and phase changes, both models) of section M are
-implemented; steps 2 to 5, 7 and 8 are open.** Chris approved the order of work
+Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids),
+2 (walls) and 6 (moist entropy and phase changes, both models) of section M are
+implemented; steps 3 to 5, 7 and 8 are open.** Chris approved the order of work
 on 2026-12-22, and asked the same day for the irreversible processes of section
 Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
@@ -69,7 +69,7 @@ them blocks step 1.
 - All other densities (tracers, the water of the moist Hamiltonian) are
   already transported, with the same edge values as `S`.
 - A key of section H that has no implementation yet is refused as an unknown
-  key, and `vorticity.weights` waits for step 2. The bracket reads `coriolis`
+  key; `vorticity.weights` is one of them. The bracket reads `coriolis`
   and `transport.buoyancy`.
 - The output fields are named `potential_vorticity` and `relative_vorticity`.
   Brackets offer them through a new virtual,
@@ -80,6 +80,36 @@ them blocks step 1.
   double vortex to 2e-15 over a day with the energy-conserving integrator.
 - The explicit time step is limited by the grid-scale gravity waves,
   `2 sqrt(2) c / dx`: `cfl` below about 0.6 with `ssprk3`, 1 with `rk4`.
+
+**What step 2 did differently from the text below.**
+
+- Gaps 1 and 2 of section J are DecLib++ pull request 206:
+  `boundary_values(x)` and `BoundaryMean`.
+- `sigma_b` follows `transport.buoyancy`: with `ratio-of-means` it is the
+  ratio of the means of `S` and `h` along the wall, not always the mean of `s`.
+  The lake at rest with uniform pressure then keeps `v_wall` at rest too.
+- `B_S,w` is the value of `B_S` in the wall cell, its topography included,
+  instead of the cell depth with the topography at the wall midpoint. The
+  bracket then uses only the gradients of the energy and stays linear in them.
+  The choice drops out for uniform `s`. Where `s` varies along the wall and
+  `B_S` across it, `mean(B_S,c - B_S,w) d_b sigma` is a first-order term, not
+  the second-order one that G.3 says for the midpoint value.
+- `v_wall` is a boundary variable of the state, and a pairing with it is that
+  of the boundary space. The energy does not depend on it, so the bracket is
+  skew for functionals that do not depend on it either.
+- The Hamiltonian owns the no-flux condition (`constrain`), the bracket the
+  wall values.
+- `max_q_defect` stays a check of the tests. The wall statistics are
+  `wall_circulation` and `baroclinic_wall_source`, per wall in a channel.
+- Two initial conditions are new: `kelvin-wave` and `geostrophic-gyre`.
+- Measured (study `tswe-walls`, 16, 32 and 64 cells): `twisted-on-primal` is second order in the
+  jet, the Kelvin wave and the gyre (1.9 to 2.0). `straight-on-primal` has order 1.7, 1.85 and 1.5,
+  with errors of `v` 5 to 45 times larger at 64 cells; the O(1) defect of G.2 costs half
+  an order in L2 and stays at the wall.
+- With `s` varying by 20% along the walls of a box the
+  `twisted-on-primal` scheme converges to itself at order 1.8 in L2, 1.45 in the maximum.
+- `hold` makes the error of the jet 31 times larger at 32 cells and leaves
+  the Kelvin wave and the gyre, whose velocity along the walls is weak, almost unchanged.
 
 **What step 6 did differently from section Q.** Q describes the design; this is
 what is there.
@@ -1040,8 +1070,8 @@ scheme, the second derivative of the whole tendency; open boundaries (G.5).
 
 | # | Need | Status | Consequence |
 |---|---|---|---|
-| 1 | The natural boundary data of a form as a boundary form in a graph, the inverse of `with_boundary_values` (`natural_values` in I.1) | missing; `Form::boundary_values()` does it outside graphs | asked of DecLib++ for step 2. The transpose must write the faces only: `set_boundary_values` also fills the cells beyond two walls, and a transpose that used it was wrong by up to 3e-2 in the prototype |
-| 2 | A mean along the boundary, 0-forms to 1-forms, with the orientation taken out (`sigma_b`, G.3) | missing; built in the prototype from the matrix of `BoundaryExteriorDerivative` | asked of DecLib++ together with gap 1 |
+| 1 | The natural boundary data of a form as a boundary form in a graph, the inverse of `with_boundary_values` (`natural_values` in I.1) | `boundary_values(x)`, DecLib++ pull request 206 | used by step 2. The transpose must write the faces only: `set_boundary_values` also fills the cells beyond two walls, and a transpose that used it was wrong by up to 3e-2 in the prototype |
+| 2 | A mean along the boundary, 0-forms to 1-forms, with the orientation taken out (`sigma_b`, G.3) | `BoundaryMean`, DecLib++ pull request 206 | used by step 2 |
 | 3 | `lie` transport with `straight-on-primal` walls | throws: forms on cut dual cells have no `vector_field_jacobian`, no mixing ratio, no `advected_density` | the option is refused there |
 | 4 | Upwinded transport on the TRiSK path for densities that can vanish (moisture) | `MassFluxRatio` divides by the density's own edge value; a ratio of a second density to `h_e` is missing | passive densities are centred, or use `lie`. Small to add when it is wanted |
 | 5 | Third derivative of the `KineticEnergy` node | the node declares none, although a quadratic form's is zero | avoided by writing `K` with `Phi` (section E); matters for `hollingsworth` only |
@@ -1236,16 +1266,13 @@ update; long runs go to CI.
      and 4 ranks. The prototype's checks carry over almost line by line.
    - `configs/shallow-water/`: the double vortex, M1a and M5 with
      `curl-form`; the theory page and the user guide section.
-2. **Walls.** First a small DecLib++ pull request with gaps 1 and 2 (two
-   operators with contract tests; about the size of the prototype's 60
-   lines plus tests). Then here:
+2. **Walls.** Done (2026-12-22), after DecLib++ pull request 206 with gaps 1
+   and 2:
    - `straight-on-primal`: wall rules, `q_wall` from the initial state;
    - `twisted-on-primal`: the constraint, `v_wall` (the boundary variable of
      I.4), wall Bernoulli values, the thermal wall term, `hold`;
    - L.1 with walls; M1b, the Kelvin wave and the basin; the wall
      statistics.
-
-   The `straight-on-primal` half does not need the DecLib++ pull request.
 3. **Edge values and the Lie options.** APVM and WENO edge PV; upwind and
    WENO depth and buoyancy (`s_ref`); the shared transport helper (I.2);
    `lie` transport with `per_variable` and `mixing_ratios`; the
@@ -1272,8 +1299,7 @@ update; long runs go to CI.
 8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
    Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
 
-Steps 1 and 2 give a complete model. Step 3 depends on step 1 only, so it
-can run in parallel with step 2. Recommended order of what is left: 7, 2, 3, 4,
+Steps 1 and 2 give a complete model. Recommended order of what is left: 7, 3, 4,
 8, 5 (N.11). With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 
@@ -1298,11 +1324,17 @@ can still be changed after its step, and none blocks step 1.
    circulation. *Recommended: `boundary-data` for comparison with
    DecLib++'s example, and a study of `loop-mean` against it on the
    thermal problems before fixing the default.*
+   **Measured in step 2:** in a box with 20% variation of buoyancy (32 to 128
+   cells, `t = 2`) the two differ by 1.2e-4 in `h`, a hundredth of the
+   discretization error; on the jet, the Kelvin wave and the gyre they agree
+   to all digits shown. `plain` differs by 2.5e-3. The default stays `boundary-data`.
 4. **`twisted-on-primal` walls.** Advance `v_wall` (all properties) or hold
    it at zero; and take the wall value of `B_S` from the cell depth with the
    topography at the wall midpoint, or extrapolate the depth?
    *Recommended: advance, with `hold` as an option; the cell depth (the
    choice drops out for uniform `s` and is second order otherwise).*
+   **Built in step 2** as recommended, with the topography of the wall cell
+   (see the top of this file).
 5. **The Lie vorticity term.** The skew part of `G -> i_{G / h_bar} eta`
    (available now), or the interior product of the flux with `q` as a
    mixing ratio of `eta` with carrier `R h` (the Python code's

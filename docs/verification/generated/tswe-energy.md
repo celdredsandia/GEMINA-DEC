@@ -1,4 +1,4 @@
-# Lie–Poisson shallow water: energy and mass per scheme
+# Shallow water: energy and mass per scheme
 
 The thermal shallow water double vortex (16^2 cells, 8 steps of 1800 s) for every transport
 reconstruction and both momentum advection options. The bracket is skew for every scheme, so the

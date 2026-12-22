@@ -874,6 +874,32 @@ maxwell/yee-dispersion.yaml/model/B:
 maxwell/yee-dispersion.yaml/model/D:
   - 0.37292867730014934
   - -0.34696106276144212
+shallow-water/channel-jet-curl-form.yaml/energy:
+  - 1.4335084961769529e+22
+shallow-water/channel-jet-curl-form.yaml/energy gradient/S:
+  - 99806.588071887294
+  - -307.7645464898352
+shallow-water/channel-jet-curl-form.yaml/energy gradient/h:
+  - 1038595.0494139396
+  - -4219.7190470028536
+shallow-water/channel-jet-curl-form.yaml/energy gradient/v:
+  - 624290206683.74854
+  - 2504648317.5448275
+shallow-water/channel-jet-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/channel-jet-curl-form.yaml/model/S:
+  - 65385097.825946502
+  - -3336693.5298647648
+shallow-water/channel-jet-curl-form.yaml/model/h:
+  - 6635366.7839772329
+  - -428369.61237375141
+shallow-water/channel-jet-curl-form.yaml/model/v:
+  - 19.936007281821507
+  - -101.57449279379146
+shallow-water/channel-jet-curl-form.yaml/model/v_wall:
+  - 1.7100401745267393
+  - -0.19502330519548264
 shallow-water/double-vortex-curl-form.yaml/energy:
   - 6.9478689283123945e+19
 shallow-water/double-vortex-curl-form.yaml/energy gradient/S:
@@ -1086,6 +1112,32 @@ shallow-water/gaussian-1d.yaml/model/h:
 shallow-water/gaussian-1d.yaml/model/m:
   - 149403.33935442139
   - -847691.45517742331
+shallow-water/geostrophic-gyre-curl-form.yaml/energy:
+  - 6.8955153371374395e+19
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/S:
+  - 24000.972540696235
+  - -732.27940641523128
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/h:
+  - 235357.39004698672
+  - -9646.9196021312073
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/v:
+  - 12252604.981388101
+  - -7781.1290040519971
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/geostrophic-gyre-curl-form.yaml/model/S:
+  - 29071.958084935177
+  - -408.84403205333803
+shallow-water/geostrophic-gyre-curl-form.yaml/model/h:
+  - 2989.854045505992
+  - -172.1554125110292
+shallow-water/geostrophic-gyre-curl-form.yaml/model/v:
+  - 60.224936750401405
+  - 318.94372343145534
+shallow-water/geostrophic-gyre-curl-form.yaml/model/v_wall:
+  - 8.6377743103679165
+  - -14.857527701145656
 shallow-water/moist-w2-channel.yaml/energy:
   - 1.4030881127558405e+22
 shallow-water/moist-w2-channel.yaml/energy gradient/Qc:

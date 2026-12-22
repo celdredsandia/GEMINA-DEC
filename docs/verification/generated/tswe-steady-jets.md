@@ -1,4 +1,4 @@
-# Lie–Poisson shallow water: steady moist jets
+# Shallow water: steady moist jets
 
 Steady moist jets in exact thermal geostrophic balance for one day: the planar Williamson case 2
 on a doubly periodic f-plane (`w2-periodic`), turned 45 degrees (`w2-diagonal`), in a beta-plane

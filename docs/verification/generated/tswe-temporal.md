@@ -1,4 +1,4 @@
-# Lie–Poisson shallow water: temporal order of the integrators
+# Shallow water: temporal order of the integrators
 
 The double vortex (32^2 cells, centered transport, 6 hours) with 24 to 96 steps, compared with the
 same method at 384 steps. The low-storage Kinnmark–Gray methods (`-pP`) are second order on

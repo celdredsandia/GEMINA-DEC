@@ -233,18 +233,22 @@
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about
       60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
-- [ ] Curl-form (CF) bracket, thermal shallow water in 2D: `curl-form` runs on periodic grids with
-      both grid mappings (step 1 of `plans/TODO-curl-form-thermal-shallow-water.md`). Left: walls on
-      both mappings (step 2); APVM, upwind and WENO edge values and the Lie derivative options with
+- [ ] Curl-form (CF) bracket, thermal shallow water in 2D: `curl-form` runs with both grid mappings on
+      periodic grids and with slip walls (steps 1 and 2 of
+      `plans/TODO-curl-form-thermal-shallow-water.md`). Left: APVM, upwind and WENO edge values and the Lie derivative options with
       their adjoints (step 3); the other kinetic energies and the verification studies (step 4); open
       boundaries (step 5). The plan file is kept when the work is finished (marked finished, not
       deleted)
   - [ ] Irreversible processes for `curl-form` and `lie-poisson` (section Q of the same plan): the moist
         entropy and phase changes are done (step 6); left: viscosity, conduction and diffusion as metric
         brackets (step 7), the cross effects between them and an ideal-gas-like entropy (step 8)
-  - [ ] Asks of DecLib++ for its step 2 (section J, gaps 1 and 2): a graph node that returns the
-        natural boundary data of a form as a boundary form, and a mean along the boundary from
-        0-forms to 1-forms (both for `v_wall` on `twisted-on-primal` walls)
+  - [ ] `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to
+        the wall (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the
+        depth of a half cell belongs a quarter cell inside. The fix belongs to DecLib++'s operators
+        (its `TODO.md`)
+  - [ ] `v_wall` takes the wall value of B_S from the cell beside the wall. Where the buoyancy varies
+        along a wall and B_S across it this is a first-order term; an extrapolation from two cells
+        would remove it (measured with 20% variation: order 1.8 in L2, so it does not dominate)
   - [ ] Later asks of DecLib++ (gaps 3 and 4): `vector_field_jacobian` and mixing ratios for forms on
         cut dual cells (Lie transport next to `straight-on-primal` walls); the ratio of a second
         density to the edge depth in `MassFluxRatio` (upwinded moisture on the TRiSK path)

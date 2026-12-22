@@ -97,6 +97,18 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     if (velocity_form_) {
         star_ = declib::HodgeStar::create(vars.space("v"));
         phi_ = declib::TriskPhi::create(vars.space("v"));
+        const auto periodic = ctx_->periodic();
+        const bool walls = !(periodic[0] && periodic[1]);
+        if (walls && vars.space("v")->cells().complex == declib::Complex::Dual) {
+            // The flux edges *e that lie in a wall are primal cells, the edges e of v that cross it dual ones.
+            const declib::SpacePtr flux = vars.dual_space("v");
+            no_flux_ = declib::boundary_projection(flux, {declib::BoundaryRegion::all()});
+            to_flux_ = declib::layout_identity(vars.space("v"), flux);
+            from_flux_ = declib::layout_identity(flux, vars.space("v"));
+            declib::Form one = flux->zeros();
+            one.fill(1);
+            no_flux_mask_ = std::make_unique<declib::Form>((*no_flux_)(one));
+        }
         return;
     }
     const std::vector<Scalar> unit(static_cast<std::size_t>(n), 1);
@@ -175,11 +187,30 @@ void ThermalShallowWaterHamiltonian::statistics(const State& x, StatsRow& row) c
     row.add("total_rain", rain);
 }
 
+void ThermalShallowWaterHamiltonian::constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const
+{
+    if (!no_flux_) return;
+    // The mask is the same diagonal for v and for its gradient (one value per edge in one order).
+    for (std::size_t i : vars)
+        if (i == im_) check(VecPointwiseMult(v[i].global_vec(), v[i].global_vec(), no_flux_mask_->global_vec()));
+}
+
+std::vector<declib::Expr> ThermalShallowWaterHamiltonian::constraint_expression(const StateExprs& v,
+                                                                                const std::vector<std::size_t>& vars) const
+{
+    if (!no_flux_) return {};
+    std::vector<declib::Expr> out = v;
+    for (std::size_t i : vars)
+        if (i == im_) out[i] = (*from_flux_)((*no_flux_)((*to_flux_)(v[i])));
+    return out;
+}
+
 bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,
                                                 declib::Form& out) const
 {
     if (t > 0 && !ic.has_exact_solution()) return false;
-    if (var != im_) {
+    const bool wall_velocity = velocity_form_ && var < names_.size() && names_[var] == "v_wall";
+    if (var != im_ && !wall_velocity) {
         // Scalars (h, S, the water densities, tracers): cell integrals of the density, at t > 0 from the
         // initial condition's exact solution.
         InitialCondition::ScalarFunction f;

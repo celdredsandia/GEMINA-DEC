@@ -1,4 +1,18 @@
 # Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+channel-jet-curl-form.yaml/energy:
+  - 1.433331298862329e+22
+channel-jet-curl-form.yaml/energy gradient/S:
+  - 24949.912529326197
+  - -317.17952807973188
+channel-jet-curl-form.yaml/energy gradient/h:
+  - 259634.49072863438
+  - 3127.5403537080665
+channel-jet-curl-form.yaml/energy gradient/v:
+  - 624246811483.74011
+  - -3808760574.7682304
+channel-jet-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
 density-wave.yaml/energy:
   - 2.7543208018491745
 density-wave.yaml/energy gradient/S:
@@ -223,6 +237,34 @@ geostrophic-adjustment.yaml/energy gradient/h:
   - 58850.584017419875
   - -1654.3542712240774
 geostrophic-adjustment.yaml/energy gradient/m:
+  - 0
+  - 0
+geostrophic-gyre-curl-form.yaml/energy:
+  - 6.8955151612075713e+19
+geostrophic-gyre-curl-form.yaml/energy gradient/S:
+  - 6000.2431733648964
+  - 863.62684183559293
+geostrophic-gyre-curl-form.yaml/energy gradient/h:
+  - 58839.344682065603
+  - 11504.418488119742
+geostrophic-gyre-curl-form.yaml/energy gradient/v:
+  - 12234158.588845775
+  - 92247.343166041392
+geostrophic-gyre-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+kelvin-wave-curl-form.yaml/energy:
+  - 6.8949562557418406e+19
+kelvin-wave-curl-form.yaml/energy gradient/S:
+  - 6000.0000012560258
+  - 863.60415184924489
+kelvin-wave-curl-form.yaml/energy gradient/h:
+  - 58836.960036680255
+  - 11504.280576470252
+kelvin-wave-curl-form.yaml/energy gradient/v:
+  - 6544190.8616004232
+  - -31165.28600093862
+kelvin-wave-curl-form.yaml/energy gradient/v_wall:
   - 0
   - 0
 moist-galewsky-channel.yaml/energy:

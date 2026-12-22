@@ -43,6 +43,12 @@ namespace gemina {
  * polynomial of degree 3 in the state, so the energy-conserving
  * integrator's quadrature is exact.
  *
+ * On walls with `mesh.grid_mapping: twisted-on-primal` the edges of v that cross a wall
+ * carry no flux: v is zero there, a constraint (constrain()) on v, its
+ * tendency and F. The energy does not depend on the velocity along those
+ * walls, the curl-form's variable `v_wall`; its initial value is the circulation of u along
+ * the wall edges.
+ *
  * h and S are twisted scalar n-forms (cell integrals). The moist version
  * adds the water densities `Qv` (vapour), `Qc` (cloud) and `Qr` (rain) and
  * the latent energy
@@ -85,6 +91,11 @@ public:
      */
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
+    /// @brief Zero v (and F) on the edges that cross a wall.
+    void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const override;
+    [[nodiscard]] bool has_constraint() const override { return no_flux_ != nullptr; }
+    [[nodiscard]] std::vector<declib::Expr> constraint_expression(const StateExprs& v,
+                                                                  const std::vector<std::size_t>& vars) const override;
     /**
      * @brief The energy as a scalar expression,
      *        \f$\tfrac12 \sum_c |m_c|^2 / h_c + \sum_c S_c (\tfrac12 h_c / |c| + b_c)\f$:
@@ -126,6 +137,8 @@ private:
     declib::OpPtr fiber_sum_, fiber_copy_;                // m -> h (sum of components) and h -> m (copy)
     declib::OpPtr star_;                                  // v -> *v
     declib::BilinearPtr phi_;                             // (v, *v) -> h
+    declib::OpPtr no_flux_, to_flux_, from_flux_;         // 0 on the fluxes through walls (or none), v <-> flux layout
+    std::unique_ptr<declib::Form> no_flux_mask_;          // its diagonal
     ScalarNodes stats_;                                   // statistics and the wave speed as scalar graphs
 };
 

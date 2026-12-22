@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -118,7 +119,7 @@ public:
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
     [[nodiscard]] bool has_exact_variable(std::size_t var) const override
     {
-        return !is_accumulator(var) && H_->exact_variable(var);
+        return !is_accumulator(var) && !vars_[var].boundary && H_->exact_variable(var);
     }
     /// @brief True for a variable that a forcing introduced (an accumulator).
     [[nodiscard]] bool is_accumulator(std::size_t var) const
@@ -324,7 +325,8 @@ private:
     std::vector<std::unique_ptr<Forcing>> forcings_;
     std::vector<std::size_t> accumulators_; // variables introduced by forcings
     std::vector<std::string> term_names_;
-    std::vector<std::shared_ptr<const declib::TopologicalPairing>> pairings_;
+    /// Each variable's pairing with its dual space (the boundary pairing for a boundary variable).
+    std::vector<std::function<Scalar(const declib::Form&, const declib::Form&)>> pairings_;
     std::unique_ptr<Gradient> scratch_dH_, scratch_dS_;
     std::vector<std::vector<std::size_t>> groups_;
     std::vector<std::size_t> all_;

@@ -52,8 +52,9 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   and velocity-gradient momentum advection, Coriolis, topography, passive tracers; double-vortex,
   density-wave and Gaussian initial conditions
 - Thermal and moist shallow water in curl form (`curl-form` bracket: the velocity as a 1-form on
-  DecLib++'s TRiSK operators) on periodic 2D grids, with $h$ and $S$ on the primal or on the dual
-  cells: energy, mass and total buoyancy exact, potential and relative vorticity output
+  DecLib++'s TRiSK operators) on 2D grids, periodic or with slip walls, with $h$ and $S$ on the
+  primal or on the dual cells: energy, mass and total buoyancy exact, the circulation of each wall
+  changed by the baroclinic source only, potential and relative vorticity output
 - Moist thermodynamics of both shallow water brackets: a moist entropy with its saturation curve, phase
   changes with latent heat as a metric bracket (`phase-change`: energy and water conserved exactly,
   entropy never decreases), instantaneous condensation as a step (`saturation-adjustment`), and edge

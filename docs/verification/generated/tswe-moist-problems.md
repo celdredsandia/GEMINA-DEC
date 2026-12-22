@@ -1,4 +1,4 @@
-# Lie–Poisson shallow water: budgets of the moist problems
+# Shallow water: budgets of the moist problems
 
 The moist problems without an exact solution, for one day on coarse grids: the planar
 Williamson case 5 (flow over an isolated mountain), the Galewsky jet in a channel, the double

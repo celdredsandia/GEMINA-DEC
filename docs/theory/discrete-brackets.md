@@ -118,6 +118,38 @@ exactly.
   the buoyancy variance is a discrete Casimir.
 - `entropy-conserving`, for the moist entropy; see below.
 
+**Walls.** Both complexes end at a wall, in different ways, and skewness needs
+$F$ to vanish there.
+
+*Walls through the points of $h$* (`straight-on-primal`). The density cells beside a
+wall are cut, and $\tilde d F$ has a face in the wall that carries no flux;
+this is the natural condition of $\tilde d$, so $v$ is free and
+$\langle\sigma\,dB, F\rangle = -\langle B, \tilde d(\sigma F)\rangle$ has no
+boundary term. The vorticity cells are whole. The sum of $d(Q(q)F)$ over
+them is the sum of $Q(q)F$ along the walls, which vanishes if the pairs of
+wall edges share one value of $q$ and the pairs of a wall edge with an interior edge use the
+value of the interior edge. That value is `vorticity.wall_rule`.
+
+*Walls through the edges of $F$* (`twisted-on-primal`). The condition is
+essential: with $P$ the projection that zeroes the crossing edges the bracket
+is $PJP$, still skew. The velocity along the wall is not in $v$, but the half
+vorticity cells beside the wall need it. It is a boundary 1-form $v_w$ with
+
+$$
+(v_w)_t = -d_\partial B_{h,w} - \sigma_w\, d_\partial B_{S,w},
+$$
+
+where $d_\partial$ is the exterior derivative along the wall. $B_{h,w}$ is
+the multiplier of the condition, the wall value for which
+$(Q(q)F + dB_h + \sigma\,dB_S)_e = 0$ on each crossing edge $e$; $B_{S,w}$ is
+$B_S$ in the cell beside the wall; and $\sigma_w$ is the edge value of $s$ from the
+two wall cells at the ends of a wall edge. The energy does not depend on
+$v_w$, so its equation cannot break energy conservation. Summed along a
+closed wall the first term drops out, and with $S = s_0h$ so does the second: circulation is
+exact, and $dW = R\tilde d$ holds in the cut cells too. With a varying
+buoyancy the circulation of each wall changes by $-\sum\sigma_w\,d_\partial B_{S,w}$, the
+discrete $-\oint s\,dB_S$.
+
 **What else holds.** $\sum h$, $\sum S$ and every tracer are conserved because
 $\tilde d F$ is a flux difference, and $\sum(dv + f)$ because $dv$ is one.
 Where $S = s_0 h$ cell by cell, $\sigma = s_0$ and $S_t = s_0 h_t$, so a uniform

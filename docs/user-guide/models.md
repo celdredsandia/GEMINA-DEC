@@ -939,6 +939,19 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   `buoyancy_amplitude` (0; a thermal anomaly, no exact solution) and
   `moisture`.
 
+- `kelvin-wave` (2D, periodic in x with walls in y): a Kelvin wave trapped at
+  one wall. With $c = \sqrt{s_0H_0}$ and $d$ the distance from the wall,
+  $h = H_0(1 + \epsilon e^{-|f|d/c}\sin k(x \mp ct))$, $u = \pm c(h/H_0 - 1)$
+  and $v = 0$: it travels with the wall on its right for $f > 0$. Exact
+  for the equations linearized about rest, to $O(\epsilon)$. Keys: `f` (1e-4),
+  `s0`, `H0` (750), `epsilon` (1e-4), `wavenumber` (1) and `wall` (`y-low` or
+  `y-high`).
+- `geostrophic-gyre` (2D): a steady flow in geostrophic balance along the
+  walls of a basin, $h = H_0(1 + \epsilon\sin\frac{m\pi x}{L_x}\sin\frac{n\pi y}{L_y})$
+  and $u = \frac{s_0}{f}(-h_y, h_x)$ (whole sines along periodic axes). Exact
+  for the linearized equations, to $O(\epsilon)$. Keys: `f` (1e-4), `s0`, `H0`
+  (750), `epsilon` (1e-4) and `wavenumbers` (`[1, 1]`).
+
 `zonal-flow`, `lake-at-rest` and `geostrophic-adjustment` take a `moisture`
 block: $Q_v = h(1 - \xi)\,q_{sat}(h/2 + b, s)$, $Q_c = Q_r = 0$, with `xi` (0)
 and `q0`, `H0`, `g`, `alpha` either as keys or from `physics`, the entropy's
@@ -1014,12 +1027,15 @@ model:
     - type: curl-form
       coriolis: 6.147e-5                        # f: a number (default 0) or a scalar profile
       transport: {buoyancy: ratio-of-means}     # ratio-of-means (default) | mean-of-ratios | entropy-conserving
+      vorticity:                                # next to walls only
+        wall_rule: boundary-data                # straight-on-primal: boundary-data (default) | loop-mean | plain
+        wall_circulation: advance               # twisted-on-primal: advance (default) | hold
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0
 ```
 
-The mesh is 2D, rectilinear and periodic. Both grid mappings work:
+The mesh is 2D and rectilinear, periodic or with [walls](#curl-form-walls). Both grid mappings work:
 `twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
 the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
@@ -1053,13 +1069,67 @@ those of `lie-poisson` at the grid scale (up to $2\sqrt2\,c/\Delta x$ in 2D),
 which bounds the explicit time step: `cfl` below about 0.6 with `ssprk3` and
 below about 1 with `rk4`.
 
-Measured, the same on both mappings:
+Measured on periodic grids, the same on both mappings:
 
 | Config | Problem | Measured |
 |---|---|---|
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
 | `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
+
+(curl-form-walls)=
+### Walls
+
+The faces of a non-periodic axis are slip walls (`mesh.boundaries: {default:
+slip-wall}`, the default; `transmissive` and `inflow` are errors). No fluid
+crosses them, and the fluid moves freely along them. The grid mapping decides
+where a wall cuts the staggered grid:
+
+| | `twisted-on-primal` (default) | `straight-on-primal` |
+|---|---|---|
+| The wall runs through | the edges of the flux $F$ | the points of $h$ |
+| Mass cells beside it | whole | halves, quarters in corners |
+| No flux | $v = 0$ on the edges that cross the wall | the wall faces of the half cells carry none |
+| Velocity along the wall | the variable `v_wall`, a 1-form on the boundary | part of $v$ |
+| Measured order | 2 | 1.5 to 1.8 |
+
+On both, energy, mass and every other density are conserved exactly, lakes at
+rest stay at rest, and with uniform buoyancy so does the circulation of each
+wall, and a uniform potential vorticity stays uniform up to the walls. With a varying
+buoyancy the circulation of a wall changes by the baroclinic source
+$-\oint \sigma\,dB_S$ along it, and by nothing else.
+
+- `vorticity.wall_circulation: hold` leaves `v_wall` out and keeps the
+  velocity along the walls at zero in the vorticity, the free-slip mask of many ocean models.
+  Energy and mass are still exact; the vorticity next to a wall is then
+  wrong wherever the fluid moves along it. In the channel jet below, `error_v` at $32^2$
+  is 2.4e-3 instead of 7.8e-5.
+- `vorticity.wall_rule` sets the potential vorticity that couples two wall edges on
+  `straight-on-primal` walls: for each wall the mean of the initial $q$ beside
+  it (`boundary-data`), the mean of the current $q$ (`loop-mean`), or no rule
+  (`plain`), with which the total circulation drifts. In the runs below the three differ by less than
+  0.01%, and in a box with 20% variation in buoyancy the first two differed by a hundredth of the
+  discretization error.
+
+With walls the statistics gain `wall_circulation` and
+`baroclinic_wall_source`, its rate of change, for the wall around a box, or
+per wall in a channel (`wall_circulation_y_low`, `wall_circulation_y_high`).
+They are oriented so that the circulations add up to $\sum dv$. `v_wall` is
+written to `fields.h5`; it has no `error_*`.
+
+Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
+[verification report](../verification/generated/tswe-walls.md):
+
+| Config | Problem | `twisted-on-primal` | `straight-on-primal` |
+|---|---|---|---|
+| `channel-jet-curl-form.yaml` | M1b without moisture, uniform jet in a channel, one day | 3.0e-4, 7.8e-5, 2.0e-5 | 9.7e-3, 2.9e-3, 9.1e-4 |
+| `kelvin-wave-curl-form.yaml` | coastal Kelvin wave, 12 hours | 3.1e-2, 7.8e-3, 2.0e-3 | 1.2e-1, 3.5e-2, 9.8e-3 |
+| `geostrophic-gyre-curl-form.yaml` | steady gyre in a closed basin, one day | 3.8e-3, 1.0e-3, 2.7e-4 | 2.2e-2, 8.0e-3, 2.8e-3 |
+
+The `straight-on-primal` scheme is inconsistent for a depth gradient normal
+to a wall: the mean depth of a half cell belongs to a point a quarter cell
+inside, and the pressure uses it at the wall. The largest errors sit at the
+walls and fall at first order in $h$. Prefer `twisted-on-primal` with walls.
 
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket

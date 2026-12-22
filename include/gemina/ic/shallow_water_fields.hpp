@@ -202,4 +202,51 @@ private:
     int nx_ = 0, ny_ = 0;
 };
 
+/**
+ * @brief `kelvin-wave`: a coastal Kelvin wave on an f-plane, trapped at one wall of a channel.
+ *
+ * With c = sqrt(s0 H0), the distance d from the wall and D = +1 or -1 the direction that has the
+ * wall on its right for f > 0 (on its left for f < 0),
+ *
+ *     h = H0 (1 + epsilon exp(-|f| d / c) sin(k (x - D c t))),   u = D c (h / H0 - 1),   v = 0,
+ *
+ * and S = s0 h: an exact solution of the equations linearized about rest
+ * (valid to O(epsilon)), with no flow through either wall. The velocity
+ * along the wall is largest on the wall, so the case tests how a scheme treats it.
+ *
+ * `params`: `f` (1e-4; the bracket's `coriolis`), `s0` (9.80616), `H0`
+ * (750), `epsilon` (1e-4), `wavenumber` (whole number of waves along x, 1)
+ * and `wall` (`y-low` or `y-high`). Needs dim 2, periodic in x with walls in y.
+ */
+class KelvinWave final : public ShallowWaterFields {
+public:
+    KelvinWave(std::shared_ptr<const DecContext> ctx, const Config& params);
+    bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
+    [[nodiscard]] bool has_exact_solution() const override { return true; }
+
+private:
+    [[nodiscard]] ScalarFunction elevation(Real t) const; ///< h / H0 - 1
+    Real s0_ = 9.80616, H0_ = 750, epsilon_ = 1e-4;
+    Real k_ = 0, decay_ = 0, speed_ = 0, x0_ = 0, wall_ = 0, inward_ = 1; // speed_ = D c
+};
+
+/**
+ * @brief `geostrophic-gyre`: a flow in geostrophic balance on an f-plane that runs along the walls of a basin.
+ *
+ *     h = H0 (1 + epsilon X(x) Y(y)),   u = (s0 / f) (-h_y, h_x),   S = s0 h,
+ *
+ * with X and Y sines that vanish on walls, sin(m pi (x - x0) / L), or sin(2 m pi (x - x0) / L)
+ * along a periodic axis. The depth is constant along the walls, so no fluid crosses
+ * them. A steady solution of the equations linearized about rest (valid to
+ * O(epsilon)).
+ *
+ * `params`: `f` (1e-4; the bracket's `coriolis`), `s0` (9.80616), `H0`
+ * (750), `epsilon` (1e-4) and `wavenumbers` ([1, 1]). Needs dim 2.
+ */
+class GeostrophicGyre final : public ShallowWaterFields {
+public:
+    GeostrophicGyre(std::shared_ptr<const DecContext> ctx, const Config& params);
+};
+
 } // namespace gemina

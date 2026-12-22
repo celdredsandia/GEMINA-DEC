@@ -1,4 +1,4 @@
-# Lie–Poisson shallow water: thermal-moist lakes at rest
+# Shallow water: thermal-moist lakes at rest
 
 Three lakes at rest of the thermal shallow water equations with saturated vapour, for six hours:
 (a) uniform s and a flat free surface h + b = h0 over a Gaussian mountain; (b) a flat bottom with

@@ -191,7 +191,7 @@ sections:
             charge_balance: {hertzian-dipole: 1.0e-13, driven-cavity-resonance: 1.0e-13}
             energy_balance: {hertzian-dipole: 1.0e-7}
 
-  - title: Lie–Poisson shallow water
+  - title: Shallow water
     studies:
       - name: tswe-energy
         title: energy and mass per scheme
@@ -309,6 +309,27 @@ sections:
         solutions:
           - {type: maps, fields: [h], select: {resolution: max}}
         analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h], min_order: 1.8}
+
+      - name: tswe-walls
+        title: the curl form next to walls
+        sweep: tswe-walls.yaml
+        text: |
+          The curl form with slip walls on both grid mappings, against three exact solutions: a uniform jet
+          in thermal geostrophic balance in a channel (one day), a coastal Kelvin wave (12 hours) and a
+          steady geostrophic gyre in a closed basin (one day), the last two at an amplitude of 1e-4 of
+          the depth, so that the linear solution holds. With `twisted-on-primal` walls the velocity along
+          the walls is the variable `v_wall`, and every case converges at second order. With
+          `straight-on-primal` walls the mass cells beside a wall are halves whose mean depth sits a
+          quarter of a cell inside, while the pressure acts at the wall: the scheme is inconsistent for a
+          depth gradient normal to the wall, the errors at 64 cells are 5 to 45 times larger in v (up to
+          140 times in h) and the order is 1.5 to 1.8. Values are relative L2 errors.
+        solutions:
+          - {type: maps, fields: [h], select: {resolution: max, variants: [jet-twisted, kelvin-twisted, gyre-twisted]}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_v, error_h]
+          min_order: {jet-straight: 1.3, kelvin-straight: 1.5, gyre-straight: 1.3, default: 1.8}
 
       - name: tswe-moist-problems
         title: budgets of the moist problems

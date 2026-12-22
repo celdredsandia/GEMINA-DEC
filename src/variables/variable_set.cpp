@@ -24,6 +24,8 @@ void VariableSet::add(StateVariable v, const std::string& config_path)
     if (v.type.degree < 0 || v.type.degree > ctx_->dim())
         throw ConfigError(config_path, "degree " + std::to_string(v.type.degree) + " is outside 0.." +
                                            std::to_string(ctx_->dim()));
+    if (v.boundary && v.type.degree == ctx_->dim())
+        throw ConfigError(config_path, "the boundary variable '" + v.name + "' needs a degree below the dimension");
     vars_.push_back(std::move(v));
 }
 
@@ -41,7 +43,14 @@ bool VariableSet::contains(const std::string& name) const
     return false;
 }
 
-declib::SpacePtr VariableSet::space(const std::string& name) const { return ctx_->space(vars_[index(name)].type); }
+declib::SpacePtr VariableSet::space(std::size_t i) const
+{
+    const StateVariable& v = vars_.at(i);
+    const declib::SpacePtr s = ctx_->space(v.type);
+    return v.boundary ? s->boundary_space() : s;
+}
+
+declib::SpacePtr VariableSet::space(const std::string& name) const { return space(index(name)); }
 
 declib::SpacePtr VariableSet::dual_space(const std::string& name) const { return space(name)->dual_space(); }
 
@@ -51,9 +60,9 @@ const declib::MultiSpacePtr& VariableSet::state_space() const
         if (vars_.empty()) throw Error("the model has no variables");
         std::vector<declib::SpacePtr> spaces;
         std::vector<std::string> names;
-        for (const auto& v : vars_) {
-            spaces.push_back(ctx_->space(v.type));
-            names.push_back(v.name);
+        for (std::size_t i = 0; i < vars_.size(); ++i) {
+            spaces.push_back(space(i));
+            names.push_back(vars_[i].name);
         }
         state_space_ = declib::MultiFormSpace::create(std::move(spaces), std::move(names));
     }

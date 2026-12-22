@@ -239,6 +239,18 @@ void register_builtin_components()
         },
         "Gaussian height anomaly released from rest on an f-plane, exact linear solution (2D shallow water)");
     InitialConditionRegistry::instance().add(
+        "kelvin-wave",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<KelvinWave>(std::move(ctx), params);
+        },
+        "coastal Kelvin wave at a wall of a channel, exact linear solution (2D shallow water)");
+    InitialConditionRegistry::instance().add(
+        "geostrophic-gyre",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<GeostrophicGyre>(std::move(ctx), params);
+        },
+        "steady gyre in geostrophic balance in a basin with walls, exact linear solution (2D shallow water)");
+    InitialConditionRegistry::instance().add(
         "riemann",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {
             return std::make_unique<RiemannProblem>(std::move(ctx), params);

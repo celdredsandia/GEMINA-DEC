@@ -191,8 +191,13 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
     }
     for (auto& f : forcings_) f->bind(vars_, *H_);
     (void)vars_.state_space();
-    for (std::size_t i = 0; i < vars_.size(); ++i)
-        pairings_.push_back(declib::TopologicalPairing::create(vars_.space(vars_[i].name)));
+    for (std::size_t i = 0; i < vars_.size(); ++i) {
+        const auto pairing = [](auto p) {
+            return [p](const declib::Form& a, const declib::Form& b) { return (*p)(a, b); };
+        };
+        if (vars_[i].boundary) pairings_.emplace_back(pairing(declib::BoundaryTopologicalPairing::create(vars_.space(i))));
+        else pairings_.emplace_back(pairing(declib::TopologicalPairing::create(vars_.space(i))));
+    }
     scratch_dH_ = std::make_unique<Gradient>(vars_.make_gradient());
     for (std::size_t i = 0; i < vars_.size(); ++i) all_.push_back(i);
     scratch_dS_ = std::make_unique<Gradient>(vars_.make_gradient());
@@ -990,7 +995,7 @@ Real MetriplecticSystem::max_wavespeed(Real t, const State& x) const
 Real MetriplecticSystem::pair(const State& x, const Gradient& g) const
 {
     Real s = 0;
-    for (std::size_t i = 0; i < vars_.size(); ++i) s += PetscRealPart((*pairings_[i])(x[i], g[i]));
+    for (std::size_t i = 0; i < vars_.size(); ++i) s += PetscRealPart(pairings_[i](x[i], g[i]));
     return s;
 }
 

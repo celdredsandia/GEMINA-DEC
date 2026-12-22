@@ -1,4 +1,4 @@
-# Lie–Poisson shallow water: water, energy and entropy of the moist model
+# Shallow water: water, energy and entropy of the moist model
 
 The moist double vortex (32^2 cells, 20 steps of 400 s) through the `split` integrator: the
 Lie–Poisson brackets advanced by RK4 or SSPRK3, or the curl form by the energy-conserving method,
