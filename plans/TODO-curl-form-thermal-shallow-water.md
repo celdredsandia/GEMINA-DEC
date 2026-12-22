@@ -108,8 +108,9 @@ what is there.
   other, each as the exact backward Euler step.
 - The old forcing's runs, recorded before it went, are in the project files
   folder (`curl-form-tswe/irreversible/old-physics/`), and the comparison is in
-  the pull request. The new energy changes only by the time error (1e-6 to 1e-14
-  relative, 60 to 4e7 times less than before). The cloud differs by less than 9%
+  the pull request. The energy, with its latent part, changed by 1e-8 to 1e-5
+  (relative) in the old runs and changes by 3e-14 to 7e-7 now, the time error of
+  the explicit bracket steps. The cloud differs by less than 9%
   everywhere except over the mountain of M2, where `H + 2b` lowers `q_sat` and
   makes 3.4 times as much.
 - `tswe-geostrophic` is dry and did not change.
