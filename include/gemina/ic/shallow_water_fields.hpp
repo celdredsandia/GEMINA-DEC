@@ -40,12 +40,12 @@ protected:
     void set(const std::string& name, Function f);
     /**
      * @brief Define the water densities from the `moisture` block of @p params:
-     *        Qv = h (1 - xi) q_sat(h + b, s), Qc = Qr = 0.
+     *        Qv = h (1 - xi) q_sat(h / 2 + b, s), Qc = Qr = 0.
      *
-     * q_sat = q0 H0 / (h + b) exp(20 (1 - s / g)), as in three-way-physics.
-     * The block takes `xi` (0), and `q0` (0.002), `H0` (750), `g` (9.80616)
-     * either directly or from `physics`, the forcing's own block (a YAML
-     * alias), so the IC and the physics cannot disagree. Without the block
+     * q_sat is the SaturationCurve of the entropy `moist-shallow-water`. The
+     * block takes `xi` (0), and the curve's `q0`, `H0`, `g` and `alpha`
+     * either directly or from `physics`, the entropy's own block (a YAML
+     * alias), so the IC and the model cannot disagree. Without the block
      * Qv = Qc = Qr = 0.
      */
     void set_moisture(const Config& params, Function depth, Function buoyancy, Function topography);
@@ -66,7 +66,8 @@ private:
  * balance with the Coriolis parameter f, and the buoyancy
  * s = g (1 + c exp(-r^2 / (a D)^2)) with r measured from the box centre and
  * D = Lx/2; S = h s. With the moist model, Qv = h (1 - zeta) q_sat(h, s),
- * Qc = Qr = 0, q_sat as in three-way-physics with zero topography.
+ * Qc = Qr = 0, q_sat the SaturationCurve with zero topography, H0 and g of
+ * the initial condition and alpha = 20.
  *
  * `params` (defaults are DIMSWE's, for a 5000 km box): `f` (6.147e-5; must
  * match the bracket's `coriolis`), `g` (9.80616), `H0` (750), `dh` (75),

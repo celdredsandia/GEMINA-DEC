@@ -1,0 +1,37 @@
+# The moist double vortex with phase changes that take time: vapour and cloud relax to saturation
+# in 30 minutes, rain evaporates in 2 hours, and both are part of the tendency, so no splitting is
+# needed. The Lie-Poisson bracket carries S and the water with entropy-conserving ratios, so the
+# brackets keep the moist entropy to the error of the time steps and the phase changes raise it
+# (`entropy_production_phase-change` in the statistics).
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      transport: {reconstruction: centered}
+      coriolis: 6.147e-5
+      mixing_ratios: entropy-conserving
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 3.677e4}
+  entropy: {type: moist-shallow-water, q0: 0.002, H0: 750.0}
+  metric_brackets:
+    - {type: phase-change, condensation: {tau: 1800.0}, rain_evaporation: {tau: 7200.0}}
+  forcings:
+    - {type: rain-formation, rate: 1.0e-4, threshold: 5.0e-5}
+
+initial-conditions:
+  name: double-vortex
+  params: {f: 6.147e-5, zeta: -0.02}   # slightly supersaturated, so clouds form at once
+
+timestepping:
+  method: rk4
+  dt: 200.0
+  final_time: 86400.0   # one day
+
+output:
+  directory: runs/double-vortex-moist-relaxation
+  stats_every: 36

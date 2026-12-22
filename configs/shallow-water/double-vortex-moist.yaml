@@ -1,6 +1,6 @@
 # The moist double vortex (DIMSWE's setup): thermal shallow water with vapour,
-# cloud and rain, the brackets and the moist physics advanced by Lie splitting
-# (two RK4 substeps of the brackets, then one Euler step of the physics).
+# cloud and rain, the brackets and the phase changes advanced by Lie splitting
+# (two RK4 substeps of the brackets, then a saturation adjustment, which conserves energy).
 mesh:
   dim: 2
   cells: [64, 64]
@@ -13,9 +13,12 @@ model:
     - type: lie-poisson
       transport: {reconstruction: weno3}
       coriolis: 6.147e-5
-  hamiltonian: {type: moist-thermal-shallow-water}
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 3.677e4}
+  entropy: {type: moist-shallow-water, q0: 0.002, H0: 750.0}
+  metric_brackets:
+    - {type: phase-change, condensation: {tau: 0.0}}   # tau 0: to saturation in every step
   forcings:
-    - {type: three-way-physics, tau: 400.0, gamma_r: 1.0e-3, qprecip: 1.0e-4, L: 10.0}
+    - {type: rain-formation, rate: 2.5e-6, threshold: 1.0e-4}
 
 initial-conditions:
   name: double-vortex
@@ -26,9 +29,9 @@ timestepping:
   split:
     scheme: lie
     groups:
-      - {terms: [model], method: rk4, subcycles: 2}
-      - {terms: [three-way-physics], method: euler}
-  dt: 400.0               # tau = dt, as in DIMSWE
+      - {terms: [model, rain-formation], method: rk4, subcycles: 2}
+      - {terms: [phase-change], method: saturation-adjustment}
+  dt: 400.0
   final_time: 86400.0
 
 output:

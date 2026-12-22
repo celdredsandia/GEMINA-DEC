@@ -116,10 +116,43 @@ $$
 For smooth solutions the two forms are equivalent.
 
 The moist model adds the water densities $Q_v$, $Q_c$, $Q_r$ (vapour, cloud,
-rain), advected like $S$ and absent from the Hamiltonian. The
-`three-way-physics` forcing exchanges water between them and heats $S$; it
-lies outside the bracket, so the model is no longer Hamiltonian, but total
-water $\int Q_v + Q_c + Q_r$ is conserved cell by cell.
+rain), advected like $S$, and the latent energy to the Hamiltonian,
+
+$$
+H = \int \dots - L\,Q_v,\qquad \frac{\delta H}{\delta S} = \pi = \frac h2 + b,\qquad
+\frac{\delta H}{\delta Q_v} = -L,\quad \frac{\delta H}{\delta Q_c} = \frac{\delta H}{\delta Q_r} = 0 .
+$$
+
+Every function of the specific quantities is a Casimir,
+$\mathcal S = \int h\,\eta(s, q_v)$ among them, and phase changes are a metric
+bracket for it. With $\beta[A] = \pi^{-1}\,\delta A/\delta S$ the change of $A$
+in a reaction that evaporates condensed water at constant energy is
+
+$$
+N[A] = \frac{\delta A}{\delta Q_v} - \frac{\delta A}{\delta Q_c} + L\,\beta[A],\qquad
+(A, G) = \int \Lambda\,N[A]\,N[G],\quad \Lambda \ge 0 .
+$$
+
+$N[H] = -L + L = 0$, so energy is conserved; $N[\mathcal S]$ is the affinity of
+the reaction, so $\dot{\mathcal S} = \int\Lambda N[\mathcal S]^2 \ge 0$; and with
+$G = \mathcal S$ the equations are
+
+$$
+(Q_v)_t = J,\qquad (Q_c)_t = -J,\qquad S_t = \frac L\pi J,\qquad J = \Lambda\,N[\mathcal S] .
+$$
+
+The reaction stops where $N[\mathcal S] = 0$, so the entropy determines the
+saturation curve. For
+
+$$
+\eta = \frac g\alpha(1 - y) - \frac{L}{q_0H_0}q_v^2,\qquad y = e^{\alpha(1 - s/g)},
+$$
+
+$N[\mathcal S] = \frac{2L}{q_0H_0}(q_{sat} - q_v)$ with
+$q_{sat} = q_0H_0\,y/(2\pi)$, and $\Lambda = h\,q_0H_0/(2L\tau)$ is the linear
+relaxation $J = h(q_{sat} - q_v)/\tau$. The evaporation of rain is a second
+reaction of the same form. The conversion of cloud into rain changes neither
+$H$ nor $\mathcal S$ and is a forcing.
 
 ## Compressible Euler
 

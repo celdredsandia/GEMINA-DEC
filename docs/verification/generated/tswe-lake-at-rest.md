@@ -23,6 +23,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
+| `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
@@ -35,19 +36,20 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
+| `model.hamiltonian.latent_energy` | `3.677e4` |
 | `model.hamiltonian.topography.shape` | `gaussian` (only where it applies) |
 | `model.hamiltonian.topography.width` | `5.0e5` (only where it applies) |
 | `model.hamiltonian.topography.amplitude` | `150` (only where it applies) |
 | `model.hamiltonian.topography.background` | `0` (default, only where it applies) |
-| `model.forcings[0].type` | `three-way-physics` |
-| `model.forcings[0].tau` | `1600` |
-| `model.forcings[0].q0` | `0.002` |
-| `model.forcings[0].H0` | `750` |
-| `model.forcings[0].L` | `10` |
-| `model.forcings[0].initial_relative_humidity` | `1` |
-| `model.forcings[0].gamma_r` | `0.001` (default) |
-| `model.forcings[0].qprecip` | `0.0001` (default) |
-| `model.forcings[0].g` | `9.80616` (default) |
+| `model.entropy.type` | `moist-shallow-water` |
+| `model.entropy.q0` | `0.002` |
+| `model.entropy.H0` | `750` |
+| `model.entropy.family` | `zerroukat-allen` (default) |
+| `model.entropy.g` | `9.80616` (default) |
+| `model.entropy.alpha` | `20` (default) |
+| `model.metric_brackets[0].type` | `phase-change` |
+| `model.metric_brackets[0].initial_relative_humidity` | `1` |
+| `model.metric_brackets[0].condensation.tau` | `0` |
 | `initial-conditions.name` | `lake-at-rest` |
 | `timestepping.method` | `split` |
 | `timestepping.dt` | swept: `1600`, `800`, `400` |
@@ -57,9 +59,10 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.split.groups[0].terms` | `[model]` |
 | `timestepping.split.groups[0].method` | `rk4` |
 | `timestepping.split.groups[0].subcycles` | `2` |
-| `timestepping.split.groups[1].terms` | `[three-way-physics]` |
-| `timestepping.split.groups[1].method` | `euler` |
+| `timestepping.split.groups[1].terms` | `[phase-change]` |
+| `timestepping.split.groups[1].method` | `saturation-adjustment` |
 | `timestepping.split.groups[1].subcycles` | `1` (default) |
+| `timestepping.split.groups[1].saturation-adjustment.iterations` | `4` (default) |
 
 ## Solutions
 
@@ -76,11 +79,11 @@ Final h, S/h (t = 21600); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|---|---|
-| 16 | 7.387e+13 | – | 6.446e-04 | – | 6.420e-04 | – |
-| 32 | 1.032e+13 | 2.84 | 3.360e-04 | 0.94 | 3.349e-04 | 0.94 |
-| 64 | 1.302e+12 | 2.99 | 8.515e-05 | 1.98 | 8.484e-05 | 1.98 |
+| 16 | 7.390e+13 | – | 6.449e-04 | – | 6.424e-04 | – |
+| 32 | 1.035e+13 | 2.84 | 3.364e-04 | 0.94 | 3.352e-04 | 0.94 |
+| 64 | 1.308e+12 | 2.98 | 8.534e-05 | 1.98 | 8.498e-05 | 1.98 |
 
-`error_m`: last observed order 2.99 (expected ≥ 1.8) ✓
+`error_m`: last observed order 2.98 (expected ≥ 1.8) ✓
 
 `error_h`: last observed order 1.98 (expected ≥ 1.8) ✓
 
@@ -90,9 +93,9 @@ Final h, S/h (t = 21600); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|---|---|
-| 16 | 2.541e+12 | – | 7.922e-05 | – | 7.865e-05 | – |
-| 32 | 4.056e+11 | 2.65 | 2.041e-05 | 1.96 | 2.015e-05 | 1.96 |
-| 64 | 7.412e+10 | 2.45 | 4.386e-06 | 2.22 | 4.209e-06 | 2.26 |
+| 16 | 2.541e+12 | – | 7.921e-05 | – | 7.866e-05 | – |
+| 32 | 4.067e+11 | 2.64 | 2.041e-05 | 1.96 | 2.016e-05 | 1.96 |
+| 64 | 7.441e+10 | 2.45 | 4.389e-06 | 2.22 | 4.220e-06 | 2.26 |
 
 `error_m`: last observed order 2.45 (expected ≥ 1.8) ✓
 
@@ -104,9 +107,9 @@ Final h, S/h (t = 21600); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|---|---|
-| 16 | 2.453e+13 | – | 7.041e-04 | – | 6.222e-04 | – |
-| 32 | 4.974e+12 | 2.30 | 2.988e-04 | 1.24 | 2.473e-04 | 1.33 |
-| 64 | 9.343e+11 | 2.41 | 7.802e-05 | 1.94 | 6.533e-05 | 1.92 |
+| 16 | 2.458e+13 | – | 7.047e-04 | – | 6.189e-04 | – |
+| 32 | 5.001e+12 | 2.30 | 2.988e-04 | 1.24 | 2.474e-04 | 1.32 |
+| 64 | 9.386e+11 | 2.41 | 7.809e-05 | 1.94 | 6.539e-05 | 1.92 |
 
 `error_m`: last observed order 2.41 (expected ≥ 1.8) ✓
 

@@ -231,19 +231,23 @@ sections:
                       energy-conserving-s1: 1.9, energy-conserving-s2: 3.8}
 
       - name: tswe-moist
-        title: water budget of the moist model
+        title: water, energy and entropy of the moist model
         sweep: tswe-moist.yaml
         text: |
-          The moist double vortex (32^2 cells, 20 steps of 400 s) through the `split` integrator, with the
-          brackets advanced by RK4 or SSPRK3 and the `three-way-physics` forcing by forward Euler. The
-          forcing moves water between vapour, cloud and rain cell by cell, so total water and depth are
-          conserved to round-off with either splitting.
+          The moist double vortex (32^2 cells, 20 steps of 400 s) through the `split` integrator: the
+          Lie–Poisson brackets advanced by RK4 or SSPRK3, or the curl form by the energy-conserving method,
+          and the `phase-change` bracket by `saturation-adjustment`, which takes every cell to saturation at
+          the energy and the water it has. Total water and depth are conserved to round-off with either
+          splitting. The energy, with its latent part, changes by the time error of the bracket steps
+          only: to the solver tolerance in curl form. There the edge values are `entropy-conserving`, so
+          the entropy only rises.
         solutions:
+          - {type: history, values: [energy, entropy], select: {where: {timestepping.split.scheme: lie}}}
           - {type: maps, fields: [h, Qv/h, Qc/h, Qr/h], select: {variants: [rk4], where: {timestepping.split.scheme: strang}}}
         analysis:
           type: table
-          values: [drift:total_water, drift:mass_h]
-          max: {drift:total_water: 1.0e-12, drift:mass_h: 1.0e-12}
+          values: [drift:total_water, drift:mass_h, drift:energy]
+          max: {drift:total_water: 1.0e-12, drift:mass_h: 1.0e-12, drift:energy: 1.0e-7}
 
       - name: tswe-steady-jets
         title: steady moist jets
@@ -255,8 +259,8 @@ sections:
           (`galewsky-double`). The free surface is η = H0 - (Φ - mean Φ)/g with the geostrophic stream
           function Φ, and s = g(1 + δ H0²/η²) makes the state steady for any δ. Vapour starts saturated
           from the discrete cell means (`initial_relative_humidity: 1`), so no cloud forms while the jet
-          stays steady. The brackets advance by RK4 (two subcycles) and the moist physics by forward Euler
-          in the `split` integrator; dt is proportional to the cell size (4800 s at 16 cells). Values are
+          stays steady. The brackets advance by RK4 (two subcycles) and the phase changes by saturation
+          adjustment in the `split` integrator; dt is proportional to the cell size (4800 s at 16 cells). Values are
           relative L2 errors of the final m, h, S and Qv against the initial state.
 
           Truncation errors that raise the vapour above saturation condense, so a little cloud forms
@@ -313,18 +317,17 @@ sections:
           The moist problems without an exact solution, for one day on coarse grids: the planar
           Williamson case 5 (flow over an isolated mountain), the Galewsky jet in a channel, the double
           jet on the periodic plane and turned 45 degrees, and the moist geostrophic adjustment. Total
-          water and depth are conserved to round-off; the equivalent buoyancy S - β2 Qv (β2 = gL) is
-          conserved by the phase changes, so its drift is round-off as well. `total_cloud` and
-          `total_rain` are the integrals of Qc and Qr over the domain at the end (m^3; total water is
-          1.5e14 to 8e15, so the cloud is 0.1% to 0.4% of it): every problem forms cloud, and none rains within
-          a day.
+          water and depth are conserved to round-off. The phase changes conserve the energy with its
+          latent part cell by cell, so its drift is the time error of the RK4 steps of the brackets.
+          `total_cloud` is the integral of Qc over the domain at the end (m^3; total water is 1.5e14 to
+          8e15): every problem forms cloud.
         solutions:
-          - {type: history, values: [total_water, equivalent_buoyancy]}
+          - {type: history, values: [energy, total_cloud]}
           - {type: maps, fields: [h, S/h, Qv/h, Qc/h]}
         analysis:
           type: table
-          values: [drift:mass_h, drift:total_water, drift:equivalent_buoyancy, total_cloud, total_rain]
-          max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:equivalent_buoyancy: 1.0e-12}
+          values: [drift:mass_h, drift:total_water, drift:energy, total_cloud]
+          max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:energy: 1.0e-6}
 
   - title: Lie–Poisson compressible Euler
     studies:

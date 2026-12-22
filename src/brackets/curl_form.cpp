@@ -4,6 +4,7 @@
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/functionals/moist_shallow_water.hpp"
 
 namespace gemina {
 
@@ -49,9 +50,10 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     if (!t.is_null()) {
         t.expect_keys({"buoyancy"});
         const auto b = t.get<std::string>("buoyancy", "ratio-of-means");
-        if (b == "mean-of-ratios") mean_of_ratios_ = true;
+        if (b == "mean-of-ratios") edge_values_ = EdgeValues::MeanOfRatios;
+        else if (b == "entropy-conserving") edge_values_ = EdgeValues::EntropyConserving;
         else if (b != "ratio-of-means")
-            throw ConfigError(t.child("buoyancy").path(), "must be ratio-of-means or mean-of-ratios");
+            throw ConfigError(t.child("buoyancy").path(), "must be ratio-of-means, mean-of-ratios or entropy-conserving");
     }
 }
 
@@ -86,6 +88,8 @@ void CurlFormBracket::bind(const VariableSet& vars)
     R_ = declib::TriskR::create(T2);
     const declib::SpacePtr S2 = dv_->range(), T0 = S2->dual_space();
     to_vertices_ = declib::layout_identity(S2, T0);
+    to_centers_ = declib::layout_identity(T2, S0);
+    to_twisted_ = declib::layout_identity(S1, T1);
     star_vorticity_ = declib::HodgeStar::create(S2);
     Q_ = declib::TriskQ::node(T1);
 
@@ -110,6 +114,12 @@ void CurlFormBracket::bind(const VariableSet& vars)
     sign_straight_ = std::make_unique<declib::Form>((*mean_straight_)(*one_twisted_, *one_density));
 }
 
+void CurlFormBracket::bind_entropy(const Entropy& S)
+{
+    if (edge_values_ == EdgeValues::EntropyConserving)
+        entropy_ = &moist_entropy(&S, path_ + ".transport.buoyancy", "entropy-conserving");
+}
+
 declib::Expr CurlFormBracket::absolute_vorticity(const StateExprs& x) const
 {
     return (*dv_)(x.at(iv_)) + declib::Expr::constant(f_->copy(), "f");
@@ -120,16 +130,24 @@ declib::Expr CurlFormBracket::potential_vorticity(const StateExprs& x) const
     return (*to_vertices_)(vw::divide(absolute_vorticity(x), (*R_)(x.at(ih_))));
 }
 
-std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const declib::Expr& a, const declib::Expr& h) const
+std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const Density& q, const StateExprs& x) const
 {
+    const declib::Expr &a = x.at(q.index), &h = x.at(ih_);
     const auto constant = [](const std::unique_ptr<declib::Form>& f, const char* name) {
         return declib::Expr::constant(f->copy(), name);
     };
     const declib::Expr u = constant(one_straight_, "1"), g = constant(one_twisted_, "1");
-    if (mean_of_ratios_) {
+    if (edge_values_ != EdgeValues::RatioOfMeans) {
         const declib::Expr s = vw::divide(a, h);
-        return {vw::multiply(constant(sign_twisted_, "sign"), (*mean_twisted_)(u, s)),
-                vw::multiply(constant(sign_straight_, "sign"), (*mean_straight_)(g, s))};
+        const declib::Expr twisted = vw::multiply(constant(sign_twisted_, "sign"), (*mean_twisted_)(u, s)),
+                           straight = vw::multiply(constant(sign_straight_, "sign"), (*mean_straight_)(g, s));
+        if (edge_values_ == EdgeValues::MeanOfRatios || q.name != "S") return {twisted, straight};
+        if (!entropy_)
+            throw ConfigError(path_ + ".transport.buoyancy",
+                              "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
+        const declib::Expr jump = (*dB_)((*to_centers_)(s));
+        return {entropy_->entropy_conserving_buoyancy(twisted, (*to_twisted_)(jump)),
+                entropy_->entropy_conserving_buoyancy(straight, jump)};
     }
     // The signs cancel in the quotients.
     const declib::Expr iv = constant(inv_vol_, "1/|c|");
@@ -144,7 +162,7 @@ std::vector<declib::Expr> CurlFormBracket::expression(const StateExprs& x, const
     (void)frozen;
     std::vector<declib::Expr> out(x.size());
     const auto subtract = [&out](std::size_t i, const declib::Expr& e) { out[i] = out[i] ? out[i] - e : -e; };
-    const declib::Expr &F = a.at(iv_), &h = x.at(ih_);
+    const declib::Expr& F = a.at(iv_);
     if (F) {
         subtract(iv_, (*Q_)({potential_vorticity(x), F, x.at(iv_)}));
         subtract(ih_, (*dF_)(F));
@@ -153,7 +171,7 @@ std::vector<declib::Expr> CurlFormBracket::expression(const StateExprs& x, const
     for (const Density& q : densities_) {
         const declib::Expr& B = a.at(q.index);
         if (!F && !B) continue;
-        const auto [twisted, straight] = edge_ratio(x.at(q.index), h);
+        const auto [twisted, straight] = edge_ratio(q, x);
         if (F) subtract(q.index, (*dF_)(vw::multiply(twisted, F)));
         if (B) subtract(iv_, vw::multiply(straight, (*dB_)(B)));
     }

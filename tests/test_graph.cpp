@@ -510,7 +510,7 @@ TEST_F(Graph, MaxwellFamilyIsNative)
 
 TEST_F(Graph, ShallowWaterIsNative)
 {
-    // Every shallow water example (dry, moist with three-way-physics, Coriolis, topography, walls) has no
+    // Every shallow water example (dry, moist with phase changes, Coriolis, topography, walls) has no
     // hand-written component left; its linearization is the graph's (approximate where it freezes a part).
     int checked = 0;
     test::Fingerprints fp("graph-shallow-water-energy");
@@ -533,13 +533,21 @@ TEST_F(Graph, ShallowWaterIsNative)
         // Piecewise: the upwind switches of the energy-conserving example, and the WENO3 and WENO5 presets,
         // whose domain-mean epsilon has its chain rule (their upwind sides are piecewise). Mixing ratios with
         // bounds keep the epsilon fixed: approximate. The chain rule couples every cell, so those linearizations
-        // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse.
+        // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse. Centred
+        // values are smooth and sparse: the curl form is exact (its moist example takes the phase changes by
+        // saturation adjustment, outside the tendency), and with relaxed phase changes only their max(0, .) is
+        // piecewise.
         std::ifstream in(e.path());
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        const bool mixing = text.find("mixing_ratios:") != std::string::npos;
+        const auto has = [&](const char* s) { return text.find(s) != std::string::npos; };
+        const bool curl = has("type: curl-form"), bounded = has("carrier:");
+        const bool centred = curl || has("reconstruction: centered");
         const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
-        EXPECT_EQ(sys.linearization_quality(), mixing ? LinearizationQuality::Approximate : LinearizationQuality::Piecewise);
-        EXPECT_EQ(sys.dense_linearization(), !mixing && !upwind);
+        const auto quality = bounded ? LinearizationQuality::Approximate
+                             : curl  ? LinearizationQuality::Exact
+                                     : LinearizationQuality::Piecewise;
+        EXPECT_EQ(sys.linearization_quality(), quality);
+        EXPECT_EQ(sys.dense_linearization(), !bounded && !upwind && !centred);
         // The energy graph's value and gradient keep their recorded numbers at the initial state.
         ASSERT_TRUE(sys.energy_functional());
         const State& x = sim->state();

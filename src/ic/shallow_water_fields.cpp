@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/functionals/moist_shallow_water.hpp"
 
 namespace gemina {
 
@@ -142,24 +143,16 @@ void ShallowWaterFields::set_moisture(const Config& params, Function depth, Func
         for (const char* q : {"Qv", "Qc", "Qr"}) set(q, [](std::span<const Real>) { return 0.0; });
         return;
     }
-    m.expect_keys({"xi", "q0", "H0", "g", "physics"});
-    Real q0 = 0.002, H0 = 750, g = 9.80616;
-    if (m.has("physics")) {
-        const Config ph = m.child("physics");
-        q0 = ph.get<Real>("q0", q0);
-        H0 = ph.get<Real>("H0", H0);
-        g = ph.get<Real>("g", g);
-        for (const char* k : {"q0", "H0", "g"})
+    m.expect_keys({"xi", "q0", "H0", "g", "alpha", "physics"});
+    if (m.has("physics"))
+        for (const char* k : {"q0", "H0", "g", "alpha"})
             if (m.has(k)) throw ConfigError(m.path() + "." + k, "give it in `physics` or here, not both");
-    }
-    q0 = positive(m, "q0", q0);
-    H0 = positive(m, "H0", H0);
-    g = positive(m, "g", g);
+    const SaturationCurve q_sat = SaturationCurve::from(m.has("physics") ? m.child("physics") : m);
     const Real xi = m.get<Real>("xi", 0.0);
     if (!(xi >= 0 && xi < 1)) throw ConfigError(m.path() + ".xi", "must be in [0, 1)");
     set("Qv", [=](std::span<const Real> x) {
         const Real h = depth(x), s = buoyancy(x);
-        return h * (1 - xi) * q0 * H0 / (h + topography(x)) * std::exp(20 * (1 - s / g));
+        return h * (1 - xi) * q_sat(0.5 * h + topography(x), s);
     });
     set("Qc", [](std::span<const Real>) { return 0.0; });
     set("Qr", [](std::span<const Real>) { return 0.0; });
@@ -178,6 +171,7 @@ DoubleVortex::DoubleVortex(std::shared_ptr<const DecContext> ctx, const Config& 
     const Real sx = positive(params, "sigma", 3.0 / 40.0 * Lx), sy = sx;
     const Real c = params.get<Real>("c", 0.05), a = positive(params, "a", 1.0 / 3.0), D = 0.5 * Lx;
     const Real zeta = params.get<Real>("zeta", 0.0), q0 = positive(params, "q0", 0.002);
+    const SaturationCurve q_sat{q0, H0, g};
     const Real xc1 = x0 + (0.5 - ox) * Lx, yc1 = y0 + (0.5 - oy) * Ly;
     const Real xc2 = x0 + (0.5 + ox) * Lx, yc2 = y0 + (0.5 + oy) * Ly;
     const Real xc = x0 + 0.5 * Lx, yc = y0 + 0.5 * Ly;
@@ -203,7 +197,7 @@ DoubleVortex::DoubleVortex(std::shared_ptr<const DecContext> ctx, const Config& 
     set("S", [=](std::span<const Real> x) { return depth(x) * buoyancy(x); });
     set("Qv", [=](std::span<const Real> x) {
         const Real h = depth(x), s = buoyancy(x);
-        return h * (1 - zeta) * q0 * H0 / h * std::exp(20 * (1 - s / g));
+        return h * (1 - zeta) * q_sat(0.5 * h, s);
     });
     set("Qc", [](std::span<const Real>) { return 0.0; });
     set("Qr", [](std::span<const Real>) { return 0.0; });

@@ -21,7 +21,7 @@ namespace gemina {
  *     H = integral |m|^2 / (2 h) + h S / 2 + S b        (m),
  *     H = integral h |v|^2 / 2   + h S / 2 + S b        (v),
  *
- * with the fluid depth h, the entropy density S = h s (s the buoyancy, g
+ * with the fluid depth h, the buoyancy density S = h s (s the buoyancy, g
  * times the relative potential temperature) and the bottom topography b. The
  * gradient in m, h and S is
  *
@@ -44,12 +44,18 @@ namespace gemina {
  * integrator's quadrature is exact.
  *
  * h and S are twisted scalar n-forms (cell integrals). The moist version
- * adds the passive water densities `Qv` (vapour), `Qc` (cloud) and `Qr`
- * (rain), which the energy does not read; the `three-way-physics` forcing
- * exchanges water and entropy between them.
+ * adds the water densities `Qv` (vapour), `Qc` (cloud) and `Qr` (rain) and
+ * the latent energy
+ *
+ *     -L sum_c Qv_c,
+ *
+ * so water that condenses gains the energy L, which the phase changes
+ * (`phase-change`) take from S: condensation lowers the buoyancy, as latent
+ * heating does in the equations of Zerroukat and Allen. The brackets
+ * conserve every water density, so the latent energy enters nowhere else.
  *
  * YAML: `topography` (default 0), a number or a scalar profile block (see
- * make_scalar_field()).
+ * make_scalar_field()); `latent_energy` (L >= 0, default 0; moist only).
  *
  * Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr` when
  * moist) and the velocity vector field `u`; the Hamiltonian discretizes
@@ -57,7 +63,8 @@ namespace gemina {
  * it also discretizes the scalars at t > 0 from InitialCondition::scalar_at(),
  * so steady and linear exact states give `error_*` statistics for every field.
  *
- * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`.
+ * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`; moist:
+ * `latent_energy`, `total_water`, `total_cloud`, `total_rain`.
  */
 class ThermalShallowWaterHamiltonian final : public Hamiltonian {
 public:
@@ -84,11 +91,18 @@ public:
      *        value-wise products of the coefficients, with the fiber sum
      *        and copy (declib::fiber_map) between m and h. In v the kinetic
      *        part is \f$\tfrac12 \sum_c (h_c / |c|)\, \Phi(v, \star v)_c\f$.
+     *        Moist, plus \f$-L \sum_c Q_{v,c}\f$.
      */
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
     /// @brief The topography b at the cell centers (a straight 0-form, the dual of h).
     [[nodiscard]] const declib::Form& topography() const { return *b_; }
+    /// @brief pi = dH/dS = h / (2 |c|) + b per cell, half the depth plus the topography, in the layout of h.
+    [[nodiscard]] declib::Expr buoyancy_gradient(const StateExprs& x) const;
+    /// @brief True for `moist-thermal-shallow-water`.
+    [[nodiscard]] bool moist() const noexcept { return moist_; }
+    /// @brief L, the energy per mass that condensation takes from S (0 for the dry energy).
+    [[nodiscard]] Real latent_energy() const noexcept { return L_; }
     /// @brief 1 / |cell| at the cell centers, in the layout of h.
     [[nodiscard]] const declib::Form& inverse_volumes() const { return *inv_vol_; }
 
@@ -101,8 +115,10 @@ private:
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     bool moist_ = false;
+    Real L_ = 0;
     Config topography_;
     std::size_t im_ = 0, ih_ = 0, iS_ = 0; // im_: the momentum variable, m or v
+    std::size_t iv_ = 0, ic_ = 0, ir_ = 0; // the water densities (moist)
     bool velocity_form_ = false;           // the momentum variable is v
     std::vector<std::string> names_; // variable names, for exact scalar fields
     std::unique_ptr<declib::Form> b_, inv_vol_;

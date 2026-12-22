@@ -68,7 +68,7 @@ The two agree to second order on smooth fields.
 ## Curl-form bracket
 
 The curl form keeps the velocity as a straight 1-form $v$ and every density
-$a$ (the depth $h$, the entropy density $S$, tracers) as a twisted 2-form.
+$a$ (the depth $h$, the buoyancy density $S$, tracers) as a twisted 2-form.
 The gradient of the energy is the mass flux $F = \delta H/\delta v$, a twisted
 1-form, and the Bernoulli functions $B_a = \delta H/\delta a$, straight
 0-forms. With DecLib++'s TRiSK operators,
@@ -106,7 +106,7 @@ centred mass flux, and $B_h = (K + S/2)/|c|$, $B_S = h/(2|c|) + b$. It is a
 polynomial of degree 3, which the energy-conserving integrator integrates
 exactly.
 
-**The edge buoyancy.** The bracket offers two values of $\sigma$:
+**The edge buoyancy.** The bracket offers three values of $\sigma$:
 
 - `ratio-of-means`, $\sigma_e = S_e/h_e$ with the same mean $\sum_c \phi_{ce}$
   for both. On a uniform grid with a flat bottom the terms of the velocity
@@ -116,6 +116,7 @@ exactly.
   is $\tfrac12(s_1 + s_2)$, and
   $\frac{d}{dt}\sum_c S_c^2/h_c = \sum_e F_e\,(s_1 - s_2)(s_1 + s_2 - 2\sigma_e) = 0$:
   the buoyancy variance is a discrete Casimir.
+- `entropy-conserving`, for the moist entropy; see below.
 
 **What else holds.** $\sum h$, $\sum S$ and every tracer are conserved because
 $\tilde d F$ is a flux difference, and $\sum(dv + f)$ because $dv$ is one.
@@ -133,6 +134,33 @@ $$
 
 whose last term is the discrete baroclinic source $ds\wedge dB_S$. Potential
 enstrophy is not conserved by this $Q$.
+
+(entropy-conserving-edges)=
+## Edge values that conserve an entropy
+
+Let the brackets carry the densities $h$, $S$ and $Q$ across the edge between
+cells 1 and 2 with the mass flux $F$ and the edge ratios $s_e$, $q_e$. The
+entropy $\mathcal S = \sum_c h_c\,\eta(s_c, q_c)$ then changes by
+
+$$
+\dot{\mathcal S} = \sum_e F_e\,\big[[\eta - s\,\eta_s - q\,\eta_q]\big] + F_e\,s_e\,[[\eta_s]] + F_e\,q_e\,[[\eta_q]],
+$$
+
+with $[[a]] = a_2 - a_1$ (Tadmor's condition for a flux that conserves the
+entropy). For the moist entropy $\eta = \frac g\alpha(1 - y) - \frac{L}{q_0H_0}q^2$,
+$\eta_s = y = e^{\alpha(1 - s/g)}$, the parts in $q$ and $s$ separate. The first
+vanishes for $q_e = \tfrac12(q_1 + q_2)$ and the second for
+
+$$
+s_e = \frac{[[s\,y]] + \frac g\alpha[[y]]}{[[y]]}
+    = \frac{s_1 + s_2}2 - \frac g\alpha\,(d\coth d - 1),\qquad d = \frac{\alpha(s_1 - s_2)}{2g} .
+$$
+
+$d\coth d - 1 = d^2/3 + O(d^4)$, so $s_e$ is a second-order centred value, below
+the mean. It is $g - \frac g\alpha\ln I(y_1, y_2)$ with the identric mean $I$, and
+lies between $s_1$ and $s_2$. The brackets stay skew, so energy is conserved
+too. `curl-form` takes the value as $\sigma$ and `lie-poisson` as the ratio of
+the mixing ratio transport with the centred mass flux.
 
 (gibbs-duhem-face-means)=
 ## Gibbs–Duhem face means

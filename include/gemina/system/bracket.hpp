@@ -49,6 +49,12 @@ public:
      *        frozen weights read its thermodynamics. The default ignores it.
      */
     virtual void bind_energy(const Hamiltonian& H) { (void)H; }
+    /**
+     * @brief Called with the model's entropy (bound), when it has one, before
+     *        expression(): for brackets whose transported values conserve
+     *        that entropy. The default ignores it.
+     */
+    virtual void bind_entropy(const Entropy& S) { (void)S; }
 
     /**
      * @brief Freeze the state-dependent parts of J at (@p x, @p frozen).
@@ -180,6 +186,23 @@ public:
      *        The default ignores them.
      */
     virtual void bind_poisson(const std::vector<const PoissonBracket*>& brackets) { (void)brackets; }
+    /**
+     * @brief Called after bind() with the model's entropy (bound), for
+     *        brackets whose coefficients read its thermodynamics at the
+     *        state. The gradient dS stays the argument the bracket is linear
+     *        in. The default ignores it.
+     */
+    virtual void bind_entropy(const Entropy& S) { (void)S; }
+    /**
+     * @brief Why the bracket has no tendency, or empty (the default): an
+     *        instantaneous process, which only an integrator made for it
+     *        advances (`saturation-adjustment`). The text starts with the
+     *        configuration key. expression() then leaves the process out.
+     */
+    [[nodiscard]] virtual std::string tendency_obstacle() const { return {}; }
+    /// @brief Adjust the discretized initial state before the run starts (as Forcing::adjust_initial_state(),
+    ///        before the forcings). The default does nothing.
+    virtual void adjust_initial_state(State& x) const { (void)x; }
     /**
      * @brief Freeze the state-dependent coefficients of M before apply():
      *        @p x the state, @p dH the energy gradient M is degenerate on, and

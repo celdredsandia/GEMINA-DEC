@@ -18,6 +18,5 @@ refinement_scaling:
   reference_overrides: {mesh.cells: [16, 16], timestepping.dt: 4800.0}
 fixed:
   timestepping.final_time: 86400.0
-  model.forcings.0.tau: 4800.0
   output.stats_every: 100000
   output.exact_fields: true

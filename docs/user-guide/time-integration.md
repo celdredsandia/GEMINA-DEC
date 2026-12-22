@@ -75,8 +75,8 @@ or without an internal energy) with the `born-infeld` and `dissipative-em`
 brackets and `current` forcings. On the driven damped cavity
 (`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
 `sdirk2` takes two Newton iterations and three GMRES iterations per stage.
-Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`
-and `three-way-physics`) also has graphs. With `upwind` transport its
+Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`,
+`phase-change` and `rain-formation`) also has graphs. With `upwind` transport its
 linearization is the exact derivative where the upwind sides do not switch
 (`piecewise`); with the `weno3` and `weno5` presets it is piecewise too
 (the presets' domain-mean epsilon has its chain rule), but dense once
@@ -186,8 +186,9 @@ blows up and `ssprk104` has 0.07; at CFL 1, `sdirk2` has 0.11 and `ssprk3`
 ## Split methods
 
 `split` advances the terms of a metriplectic model in groups, each with its
-own method and number of substeps. The terms are `model` (all the brackets)
-and each forcing, named by its type; every term belongs to exactly one
+own method and number of substeps. The terms are `model` (all the brackets),
+each forcing, named by its type, and each metric bracket that a group names by
+its type, which `model` then leaves out; every term belongs to exactly one
 group.
 
 ```yaml
@@ -197,7 +198,7 @@ timestepping:
     scheme: lie               # lie (first order) | strang (second order, symmetric)
     groups:
       - {terms: [model], method: ssprk3, subcycles: 2}
-      - {terms: [three-way-physics], method: euler}
+      - {terms: [phase-change], method: saturation-adjustment}
   dt: 400.0
 ```
 
@@ -210,6 +211,17 @@ its interval into equal substeps. A group with only `model` may use any
 integrator, including the energy-conserving and staggered ones; splits do
 not nest. Statistics are those of each group's method, prefixed with
 `group<i>_`.
+
+`saturation-adjustment` is a method for a group whose only term is the metric
+bracket `phase-change` of moist shallow water
+([Models](models.md#moist-shallow-water)). It takes one backward Euler step of
+length $\Delta t$ of the phase changes in each cell, the reactions one after the
+other, by `iterations` (4) Newton iterations in its block. Energy and water are
+conserved to round-off and the entropy does not fall, for any step. With
+`tau: 0` the step ends at saturation, or in dry air where the condensed water
+does not suffice; one iteration is then the published update of Zerroukat and
+Allen with the energy-conserving heating, and leaves
+$q_v - q_{sat}$ of second order in the supersaturation.
 
 ## Staggered methods
 

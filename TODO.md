@@ -239,9 +239,9 @@
       their adjoints (step 3); the other kinetic energies and the verification studies (step 4); open
       boundaries (step 5). The plan file is kept when the work is finished (marked finished, not
       deleted)
-  - [ ] Irreversible processes for `curl-form` and `lie-poisson`, replacing `three-way-physics` (section Q,
-        steps 6 to 8 of the same plan): a moist entropy with phase changes as a metric bracket and
-        saturation adjustment; viscosity, conduction and diffusion; the cross effects
+  - [ ] Irreversible processes for `curl-form` and `lie-poisson` (section Q of the same plan): the moist
+        entropy and phase changes are done (step 6); left: viscosity, conduction and diffusion as metric
+        brackets (step 7), the cross effects between them and an ideal-gas-like entropy (step 8)
   - [ ] Asks of DecLib++ for its step 2 (section J, gaps 1 and 2): a graph node that returns the
         natural boundary data of a form as a boundary form, and a mean along the boundary from
         0-forms to 1-forms (both for `v_wall` on `twisted-on-primal` walls)

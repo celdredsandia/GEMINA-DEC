@@ -15,6 +15,8 @@
 
 namespace gemina {
 
+class MoistShallowWaterEntropy;
+
 /**
  * @brief `curl-form`: the Poisson bracket of a velocity 1-form v, a mass
  *        density h and every other density of the model, with optional
@@ -49,6 +51,10 @@ namespace gemina {
  *   a state at rest with uniform S h over a flat bottom is steady to round-off.
  * - `mean-of-ratios`: sigma = mean(a / h), which conserves sum a^2 / h
  *   exactly in the semi-discrete system.
+ * - `entropy-conserving`: mean(a / h) for every density but S, and for S the
+ *   mean corrected to MoistShallowWaterEntropy::entropy_conserving_buoyancy(),
+ *   which together conserve the total entropy of moist shallow water exactly
+ *   in the semi-discrete system. Needs the entropy `moist-shallow-water`.
  *
  * YAML: `coriolis` (f, a number or a scalar profile; default 0), `transport`
  * (`buoyancy`).
@@ -69,6 +75,7 @@ public:
     [[nodiscard]] std::string name() const override { return "curl-form"; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
+    void bind_entropy(const Entropy& S) override;
     /// @brief The bracket as expressions. It is linear in @p a and does not read @p frozen: its
     ///        coefficients q and sigma_a depend on the state only.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
@@ -84,12 +91,13 @@ private:
     };
     [[nodiscard]] declib::Expr absolute_vorticity(const StateExprs& x) const;  ///< d v + f, a straight 2-form
     [[nodiscard]] declib::Expr potential_vorticity(const StateExprs& x) const; ///< q, a twisted 0-form
-    /// Edge values of the density @p a over h, as twisted (first) and straight (second) 1-forms.
-    [[nodiscard]] std::pair<declib::Expr, declib::Expr> edge_ratio(const declib::Expr& a, const declib::Expr& h) const;
+    /// Edge values of the density @p q over h, as twisted (first) and straight (second) 1-forms.
+    [[nodiscard]] std::pair<declib::Expr, declib::Expr> edge_ratio(const Density& q, const StateExprs& x) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    bool mean_of_ratios_ = false;
+    enum class EdgeValues { RatioOfMeans, MeanOfRatios, EntropyConserving } edge_values_ = EdgeValues::RatioOfMeans;
+    const MoistShallowWaterEntropy* entropy_ = nullptr; // edge_values_ EntropyConserving
     std::unique_ptr<ScalarField> f_profile_;
     Real f_value_ = 0;
 
@@ -98,6 +106,7 @@ private:
     declib::OpPtr dv_, dF_, dB_;          // d on straight 1-forms, twisted 1-forms and straight 0-forms
     declib::OpPtr R_, to_vertices_, star_vorticity_; // R; straight 2-forms -> twisted 0-forms, values and star
     declib::NaryPtr Q_;                   // (q, F, v) -> Q(q) F
+    declib::OpPtr to_centers_, to_twisted_; // densities -> straight 0-forms and straight -> twisted 1-forms, value by value
     declib::BilinearPtr mean_twisted_, mean_straight_; // (1, w) -> the signed mean of w over the cells of an edge
     std::unique_ptr<declib::Form> f_, inv_vol_, one_straight_, one_twisted_, sign_twisted_, sign_straight_;
     ScalarNodes stats_;

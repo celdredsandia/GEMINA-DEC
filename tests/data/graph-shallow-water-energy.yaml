@@ -6,10 +6,21 @@ density-wave.yaml/energy gradient/S:
   - -1.183535056828263
 density-wave.yaml/energy gradient/h:
   - 36.22557698344491
-  - -4.2467891942116394
+  - -4.2467891942116358
 density-wave.yaml/energy gradient/m:
   - 11.241152022826816
   - -4.5956704099141827
+double-vortex-curl-form.yaml/energy:
+  - 6.9469490687918801e+19
+double-vortex-curl-form.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 1222.9855184659768
+double-vortex-curl-form.yaml/energy gradient/h:
+  - 59308.329152610539
+  - 11210.073981932872
+double-vortex-curl-form.yaml/energy gradient/v:
+  - 20102850087.828236
+  - -6798987209.9115877
 double-vortex-ec.yaml/energy:
   - 6.9445774053178073e+19
 double-vortex-ec.yaml/energy gradient/S:
@@ -21,8 +32,88 @@ double-vortex-ec.yaml/energy gradient/h:
 double-vortex-ec.yaml/energy gradient/m:
   - 85.177906760255681
   - 58.541997103972491
+double-vortex-moist-curl-form.yaml/energy:
+  - 6.8160804321219092e+19
+double-vortex-moist-curl-form.yaml/energy gradient/Qc:
+  - 0
+  - 0
+double-vortex-moist-curl-form.yaml/energy gradient/Qr:
+  - 0
+  - 0
+double-vortex-moist-curl-form.yaml/energy gradient/Qv:
+  - 588320
+  - -84681.278317220917
+double-vortex-moist-curl-form.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 1222.9855184659768
+double-vortex-moist-curl-form.yaml/energy gradient/h:
+  - 59308.329152610539
+  - 11210.073981932872
+double-vortex-moist-curl-form.yaml/energy gradient/v:
+  - 20102850087.828236
+  - -6798987209.9115877
+double-vortex-moist-curl-form.yaml/entropy:
+  - -1062817758772517.4
+double-vortex-moist-curl-form.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+double-vortex-moist-curl-form.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+double-vortex-moist-curl-form.yaml/entropy gradient/Qv:
+  - 1501.0913184854887
+  - -218.28706019489846
+double-vortex-moist-curl-form.yaml/entropy gradient/S:
+  - 15.043661667588756
+  - 3.1504280845402675
+double-vortex-moist-curl-form.yaml/entropy gradient/h:
+  - 145.98724660573058
+  - -28.871609903914294
+double-vortex-moist-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
+double-vortex-moist-relaxation.yaml/energy:
+  - 6.8137087686478365e+19
+double-vortex-moist-relaxation.yaml/energy gradient/Qc:
+  - 0
+  - 0
+double-vortex-moist-relaxation.yaml/energy gradient/Qr:
+  - 0
+  - 0
+double-vortex-moist-relaxation.yaml/energy gradient/Qv:
+  - 588320
+  - -84681.278317220917
+double-vortex-moist-relaxation.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 1222.9855184659768
+double-vortex-moist-relaxation.yaml/energy gradient/h:
+  - 58844.478160271465
+  - 11819.361775446318
+double-vortex-moist-relaxation.yaml/energy gradient/m:
+  - 85.177906760255681
+  - 58.541997103972491
+double-vortex-moist-relaxation.yaml/entropy:
+  - -1062817758772517.4
+double-vortex-moist-relaxation.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+double-vortex-moist-relaxation.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+double-vortex-moist-relaxation.yaml/entropy gradient/Qv:
+  - 1501.0913184854887
+  - -218.28706019489846
+double-vortex-moist-relaxation.yaml/entropy gradient/S:
+  - 15.043661667588756
+  - 3.1504280845402675
+double-vortex-moist-relaxation.yaml/entropy gradient/h:
+  - 145.98724660573058
+  - -28.871609903914294
+double-vortex-moist-relaxation.yaml/entropy gradient/m:
+  - 0
+  - 0
 double-vortex-moist.yaml/energy:
-  - 6.9445774053178073e+19
+  - 6.8137087686478365e+19
 double-vortex-moist.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -30,8 +121,8 @@ double-vortex-moist.yaml/energy gradient/Qr:
   - 0
   - 0
 double-vortex-moist.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 588320
+  - -84681.278317220917
 double-vortex-moist.yaml/energy gradient/S:
   - 5998.1039110224456
   - 1222.9855184659768
@@ -41,6 +132,26 @@ double-vortex-moist.yaml/energy gradient/h:
 double-vortex-moist.yaml/energy gradient/m:
   - 85.177906760255681
   - 58.541997103972491
+double-vortex-moist.yaml/entropy:
+  - -1062817758772517.4
+double-vortex-moist.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+double-vortex-moist.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+double-vortex-moist.yaml/entropy gradient/Qv:
+  - 1501.0913184854887
+  - -218.28706019489846
+double-vortex-moist.yaml/entropy gradient/S:
+  - 15.043661667588756
+  - 3.1504280845402675
+double-vortex-moist.yaml/entropy gradient/h:
+  - 145.98724660573058
+  - -28.871609903914294
+double-vortex-moist.yaml/entropy gradient/m:
+  - 0
+  - 0
 double-vortex.yaml/energy:
   - 6.9445774053178073e+19
 double-vortex.yaml/energy gradient/S:
@@ -52,8 +163,19 @@ double-vortex.yaml/energy gradient/h:
 double-vortex.yaml/energy gradient/m:
   - 85.177906760255681
   - 58.541997103972491
+geostrophic-adjustment-curl-form.yaml/energy:
+  - 2.7592598995103914e+20
+geostrophic-adjustment-curl-form.yaml/energy gradient/S:
+  - 6001.389332564424
+  - -184.41524448960269
+geostrophic-adjustment-curl-form.yaml/energy gradient/h:
+  - 58850.584017419875
+  - -1654.3542712240774
+geostrophic-adjustment-curl-form.yaml/energy gradient/v:
+  - 0
+  - 0
 geostrophic-adjustment-moist.yaml/energy:
-  - 2.7846414787633965e+20
+  - 2.7294864787633963e+20
 geostrophic-adjustment-moist.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -61,8 +183,8 @@ geostrophic-adjustment-moist.yaml/energy gradient/Qr:
   - 0
   - 0
 geostrophic-adjustment-moist.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 588320
+  - -973.46807323910252
 geostrophic-adjustment-moist.yaml/energy gradient/S:
   - 6028.9286092888206
   - -185.78495046872399
@@ -70,6 +192,26 @@ geostrophic-adjustment-moist.yaml/energy gradient/h:
   - 59120.638571263611
   - -1654.6089679550382
 geostrophic-adjustment-moist.yaml/energy gradient/m:
+  - 0
+  - 0
+geostrophic-adjustment-moist.yaml/entropy:
+  - -7322800388370352
+geostrophic-adjustment-moist.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+geostrophic-adjustment-moist.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+geostrophic-adjustment-moist.yaml/entropy gradient/Qv:
+  - 1562.4497520710784
+  - -3.0191222041448711
+geostrophic-adjustment-moist.yaml/entropy gradient/S:
+  - 15.999999999999998
+  - -0.49158174586995862
+geostrophic-adjustment-moist.yaml/entropy gradient/h:
+  - 155.34249679638532
+  - 4.3674605532980566
+geostrophic-adjustment-moist.yaml/entropy gradient/m:
   - 0
   - 0
 geostrophic-adjustment.yaml/energy:
@@ -84,7 +226,7 @@ geostrophic-adjustment.yaml/energy gradient/m:
   - 0
   - 0
 moist-galewsky-channel.yaml/energy:
-  - 1.4691372733699863e+23
+  - 1.4553719684154008e+23
 moist-galewsky-channel.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -92,8 +234,8 @@ moist-galewsky-channel.yaml/energy gradient/Qr:
   - 0
   - 0
 moist-galewsky-channel.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 7844800
+  - 52499.305249193596
 moist-galewsky-channel.yaml/energy gradient/S:
   - 80095.821959635985
   - 1254.6758016411527
@@ -103,8 +245,28 @@ moist-galewsky-channel.yaml/energy gradient/h:
 moist-galewsky-channel.yaml/energy gradient/m:
   - 364.54996791102974
   - -10.727395969500552
+moist-galewsky-channel.yaml/entropy:
+  - 8.2630566781302003e+17
+moist-galewsky-channel.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-galewsky-channel.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-galewsky-channel.yaml/entropy gradient/Qv:
+  - 575.21051446239414
+  - 4.4062917917650104
+moist-galewsky-channel.yaml/entropy gradient/S:
+  - 5.899110864808633
+  - 0.088109017652696908
+moist-galewsky-channel.yaml/entropy gradient/h:
+  - 55.506363610391297
+  - -1.0557953989054609
+moist-galewsky-channel.yaml/entropy gradient/m:
+  - 0
+  - 0
 moist-galewsky-diagonal.yaml/energy:
-  - 4.1490520330405502e+23
+  - 4.1101191497569992e+23
 moist-galewsky-diagonal.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -112,8 +274,8 @@ moist-galewsky-diagonal.yaml/energy gradient/Qr:
   - 0
   - 0
 moist-galewsky-diagonal.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 7844800
+  - -54871.157293527329
 moist-galewsky-diagonal.yaml/energy gradient/S:
   - 80084.3498710188
   - 776.59221018920857
@@ -123,8 +285,28 @@ moist-galewsky-diagonal.yaml/energy gradient/h:
 moist-galewsky-diagonal.yaml/energy gradient/m:
   - 317.95491933420334
   - 188.10221611553075
+moist-galewsky-diagonal.yaml/entropy:
+  - 2.3372072190433454e+18
+moist-galewsky-diagonal.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-galewsky-diagonal.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-galewsky-diagonal.yaml/entropy gradient/Qv:
+  - 575.29222315294987
+  - -6.7791844749340857
+moist-galewsky-diagonal.yaml/entropy gradient/S:
+  - 5.8977188857764293
+  - 0.060200475029919868
+moist-galewsky-diagonal.yaml/entropy gradient/h:
+  - 55.491416646077617
+  - 0.0077588542523481241
+moist-galewsky-diagonal.yaml/entropy gradient/m:
+  - 0
+  - 0
 moist-galewsky-double.yaml/energy:
-  - 2.9333748976004813e+23
+  - 2.9058443523278571e+23
 moist-galewsky-double.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -132,8 +314,8 @@ moist-galewsky-double.yaml/energy gradient/Qr:
   - 0
   - 0
 moist-galewsky-double.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 7844800
+  - 277242.11549055768
 moist-galewsky-double.yaml/energy gradient/S:
   - 80090.927572294444
   - -1027.8534925110243
@@ -143,8 +325,28 @@ moist-galewsky-double.yaml/energy gradient/h:
 moist-galewsky-double.yaml/energy gradient/m:
   - 303.49665666384249
   - -43.313155131675082
+moist-galewsky-double.yaml/entropy:
+  - 1.6526161902123827e+18
+moist-galewsky-double.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-galewsky-double.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-galewsky-double.yaml/entropy gradient/Qv:
+  - 575.24406790361354
+  - 22.815914362502308
+moist-galewsky-double.yaml/entropy gradient/S:
+  - 5.8986506627445801
+  - -0.078957042043801801
+moist-galewsky-double.yaml/entropy gradient/h:
+  - 55.501410233961238
+  - -0.25258318317430017
+moist-galewsky-double.yaml/entropy gradient/m:
+  - 0
+  - 0
 moist-w2-channel.yaml/energy:
-  - 1.4354073277788471e+22
+  - 1.4028896996955739e+22
 moist-w2-channel.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -152,8 +354,8 @@ moist-w2-channel.yaml/energy gradient/Qr:
   - 0
   - 0
 moist-w2-channel.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 2400000
+  - 16061.382393185901
 moist-w2-channel.yaml/energy gradient/S:
   - 24969.001101435479
   - 251.0278542110114
@@ -163,8 +365,28 @@ moist-w2-channel.yaml/energy gradient/h:
 moist-w2-channel.yaml/energy gradient/m:
   - 320
   - 3.2836320379200599
+moist-w2-channel.yaml/entropy:
+  - 2.2029021492837789e+17
+moist-w2-channel.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-w2-channel.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-w2-channel.yaml/entropy gradient/Qv:
+  - 552.20491060769223
+  - 7.6560162423209723
+moist-w2-channel.yaml/entropy gradient/S:
+  - 6.1865652809411529
+  - 0.021708608065316777
+moist-w2-channel.yaml/entropy gradient/h:
+  - 58.263728310892667
+  - -0.095650399986468432
+moist-w2-channel.yaml/entropy gradient/m:
+  - 0
+  - 0
 moist-w2-diagonal.yaml/energy:
-  - 3.970338091360655e+22
+  - 3.8777557309331394e+22
 moist-w2-diagonal.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -172,8 +394,8 @@ moist-w2-diagonal.yaml/energy gradient/Qr:
   - 0
   - 0
 moist-w2-diagonal.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 2400000
+  - -16787.01528457892
 moist-w2-diagonal.yaml/energy gradient/S:
   - 24757.999433739111
   - 267.39815631881368
@@ -183,8 +405,28 @@ moist-w2-diagonal.yaml/energy gradient/h:
 moist-w2-diagonal.yaml/energy gradient/m:
   - 223.45058026885962
   - -0.17993633891054139
+moist-w2-diagonal.yaml/entropy:
+  - 6.3740478640281779e+17
+moist-w2-diagonal.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-w2-diagonal.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-w2-diagonal.yaml/entropy gradient/Qv:
+  - 558.29987412575122
+  - -4.6039526558251289
+moist-w2-diagonal.yaml/entropy gradient/S:
+  - 6.0240330436628016
+  - 0.07332893133571905
+moist-w2-diagonal.yaml/entropy gradient/h:
+  - 56.4621772631656
+  - -0.61064157345984138
+moist-w2-diagonal.yaml/entropy gradient/m:
+  - 0
+  - 0
 moist-w2-periodic.yaml/energy:
-  - 2.8085109395920043e+22
+  - 2.7430399119543285e+22
 moist-w2-periodic.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -192,8 +434,8 @@ moist-w2-periodic.yaml/energy gradient/Qr:
   - 0
   - 0
 moist-w2-periodic.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 2400000
+  - 84818.105901659321
 moist-w2-periodic.yaml/energy gradient/S:
   - 24761.679376979209
   - -372.50660712256092
@@ -203,8 +445,28 @@ moist-w2-periodic.yaml/energy gradient/h:
 moist-w2-periodic.yaml/energy gradient/m:
   - 224.85840925933292
   - 3.6097435345263196
+moist-w2-periodic.yaml/entropy:
+  - 4.5049581457076826e+17
+moist-w2-periodic.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-w2-periodic.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-w2-periodic.yaml/entropy gradient/Qv:
+  - 558.2583193467575
+  - 22.07757563738636
+moist-w2-periodic.yaml/entropy gradient/S:
+  - 6.0275671268296636
+  - -0.10218672634262371
+moist-w2-periodic.yaml/entropy gradient/h:
+  - 56.499783295164754
+  - -0.27549678669328009
+moist-w2-periodic.yaml/entropy gradient/m:
+  - 0
+  - 0
 moist-w5-mountain.yaml/energy:
-  - 5.2631898026794107e+22
+  - 5.1388619991977334e+22
 moist-w5-mountain.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -212,8 +474,8 @@ moist-w5-mountain.yaml/energy gradient/Qr:
   - 0
   - 0
 moist-w5-mountain.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 4675200
+  - 31287.572901925727
 moist-w5-mountain.yaml/energy gradient/S:
   - 48280.756023991387
   - 630.49933357455325
@@ -223,8 +485,39 @@ moist-w5-mountain.yaml/energy gradient/h:
 moist-w5-mountain.yaml/energy gradient/m:
   - 320
   - 3.2836320379200719
+moist-w5-mountain.yaml/entropy:
+  - 4.4009510185481011e+17
+moist-w5-mountain.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-w5-mountain.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-w5-mountain.yaml/entropy gradient/Qv:
+  - 565.4413975663266
+  - 5.4932506607776341
+moist-w5-mountain.yaml/entropy gradient/S:
+  - 5.9589268272836513
+  - 0.056168454297985115
+moist-w5-mountain.yaml/entropy gradient/h:
+  - 55.7306826368239
+  - -0.58966953481963291
+moist-w5-mountain.yaml/entropy gradient/m:
+  - 0
+  - 0
+thermal-jet-curl-form.yaml/energy:
+  - 2.8087325052763137e+22
+thermal-jet-curl-form.yaml/energy gradient/S:
+  - 24761.679376979209
+  - -372.50660712256092
+thermal-jet-curl-form.yaml/energy gradient/h:
+  - 256295.14032535386
+  - 1055.5230698872529
+thermal-jet-curl-form.yaml/energy gradient/v:
+  - 871076200330.29236
+  - 4052202618.2116356
 thermal-lake-at-rest-a.yaml/energy:
-  - 6.8906326514537669e+19
+  - 6.754320795579034e+19
 thermal-lake-at-rest-a.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -232,8 +525,8 @@ thermal-lake-at-rest-a.yaml/energy gradient/Qr:
   - 0
   - 0
 thermal-lake-at-rest-a.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 588320
+  - -84681.278317220917
 thermal-lake-at-rest-a.yaml/energy gradient/S:
   - 6039.5771934502727
   - 1327.3576715440304
@@ -243,8 +536,28 @@ thermal-lake-at-rest-a.yaml/energy gradient/h:
 thermal-lake-at-rest-a.yaml/energy gradient/m:
   - 0
   - 0
+thermal-lake-at-rest-a.yaml/entropy:
+  - -1808864407799776
+thermal-lake-at-rest-a.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+thermal-lake-at-rest-a.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+thermal-lake-at-rest-a.yaml/entropy gradient/Qv:
+  - 1560.2997812328952
+  - -201.10274381623796
+thermal-lake-at-rest-a.yaml/entropy gradient/S:
+  - 16
+  - 3.128479693729429
+thermal-lake-at-rest-a.yaml/entropy gradient/h:
+  - 155.3467806900839
+  - -28.910912558023295
+thermal-lake-at-rest-a.yaml/entropy gradient/m:
+  - 0
+  - 0
 thermal-lake-at-rest-b.yaml/energy:
-  - 6.8954003493225144e+19
+  - 5.878997817632954e+19
 thermal-lake-at-rest-b.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -252,8 +565,8 @@ thermal-lake-at-rest-b.yaml/energy gradient/Qr:
   - 0
   - 0
 thermal-lake-at-rest-b.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 588320
+  - -84681.278317220917
 thermal-lake-at-rest-b.yaml/energy gradient/S:
   - 6014.7899938557784
   - 1156.0702129661129
@@ -263,8 +576,28 @@ thermal-lake-at-rest-b.yaml/energy gradient/h:
 thermal-lake-at-rest-b.yaml/energy gradient/m:
   - 0
   - 0
+thermal-lake-at-rest-b.yaml/entropy:
+  - -3.3911399252906502e+17
+thermal-lake-at-rest-b.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+thermal-lake-at-rest-b.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+thermal-lake-at-rest-b.yaml/entropy gradient/Qv:
+  - 18366.649440498681
+  - -656.4204230977283
+thermal-lake-at-rest-b.yaml/entropy gradient/S:
+  - 204.36843606043556
+  - -5.292610863007563
+thermal-lake-at-rest-b.yaml/entropy gradient/h:
+  - 1355.2364926675809
+  - 40.194037485016366
+thermal-lake-at-rest-b.yaml/entropy gradient/m:
+  - 0
+  - 0
 thermal-lake-at-rest-c.yaml/energy:
-  - 6.8881365760513925e+19
+  - 6.344315291034846e+19
 thermal-lake-at-rest-c.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -272,8 +605,8 @@ thermal-lake-at-rest-c.yaml/energy gradient/Qr:
   - 0
   - 0
 thermal-lake-at-rest-c.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 588320
+  - -84681.278317220917
 thermal-lake-at-rest-c.yaml/energy gradient/S:
   - 6082.3725117733475
   - 1458.2139501363977
@@ -281,5 +614,25 @@ thermal-lake-at-rest-c.yaml/energy gradient/h:
   - 58216.12653508519
   - 8854.5077590956735
 thermal-lake-at-rest-c.yaml/energy gradient/m:
+  - 0
+  - 0
+thermal-lake-at-rest-c.yaml/entropy:
+  - -7.6708026152408691e+17
+thermal-lake-at-rest-c.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+thermal-lake-at-rest-c.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+thermal-lake-at-rest-c.yaml/entropy gradient/Qv:
+  - 31301.896249402285
+  - -29974.991852923937
+thermal-lake-at-rest-c.yaml/entropy gradient/S:
+  - 423.19052266961768
+  - 553.1555911673421
+thermal-lake-at-rest-c.yaml/entropy gradient/h:
+  - 1724.761690614037
+  - 2215.6834837558249
+thermal-lake-at-rest-c.yaml/entropy gradient/m:
   - 0
   - 0

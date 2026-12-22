@@ -223,6 +223,13 @@ public:
 };
 
 /// @brief The entropy of a model with metric brackets.
-class Entropy : public Functional {};
+class Entropy : public Functional {
+public:
+    /**
+     * @brief Called before bind() with the model's energy (bound), for an
+     *        entropy that shares constants with it. The default ignores it.
+     */
+    virtual void bind_energy(const Hamiltonian& H) { (void)H; }
+};
 
 } // namespace gemina

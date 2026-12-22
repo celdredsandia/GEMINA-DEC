@@ -67,6 +67,7 @@ add_library(gemina
   src/time/collocation.cpp
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
+  src/time/saturation_adjustment.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp
   src/models/velocity_fields.cpp
@@ -90,15 +91,17 @@ add_library(gemina
   src/brackets/dissipative_em.cpp
   src/brackets/curl_form.cpp
   src/brackets/lie_poisson.cpp
+  src/brackets/phase_change.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp
+  src/functionals/moist_shallow_water.cpp
   src/functionals/compressible_euler.cpp
   src/functionals/equation_of_state.cpp
   src/forcings/current.cpp
   src/forcings/current_source.cpp
-  src/forcings/three_way_physics.cpp
+  src/forcings/rain_formation.cpp
   src/ic/shallow_water_fields.cpp
   src/ic/euler_fields.cpp
   src/ic/maxwell_fields.cpp

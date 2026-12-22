@@ -10,6 +10,7 @@
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/face_mean.hpp"
+#include "gemina/functionals/moist_shallow_water.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
 #include "gemina/system/functional.hpp"
 #include "gemina/system/point_nodes.hpp"
@@ -188,9 +189,19 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     }
     density_name_ = block.get<std::string>("density", "");
     mixing_ratios_ = block.child_or_empty("mixing_ratios");
+    if (!mixing_ratios_.is_null() && !mixing_ratios_.is_map() && !mixing_ratios_.is_sequence()) {
+        const std::string path = mixing_ratios_.path();
+        if (mixing_ratios_.as<std::string>() != "entropy-conserving")
+            throw ConfigError(path, "must be entropy-conserving or a map from variable names to {carrier, lower, upper}");
+        if (ctx_->has_open_boundaries()) throw ConfigError(path, "entropy-conserving needs a mesh without open boundaries");
+        if (gibbs_duhem_) throw ConfigError(path, "entropy-conserving does not combine with face_means: gibbs-duhem");
+        entropy_ratios_ = true;
+        mixing_ratios_ = Config();
+    }
     if (!mixing_ratios_.is_null()) {
         if (!mixing_ratios_.is_map())
-            throw ConfigError(mixing_ratios_.path(), "expected a map from variable names to {carrier, lower, upper}");
+            throw ConfigError(mixing_ratios_.path(), "expected entropy-conserving or a map from variable names to {carrier, "
+                                                     "lower, upper}");
         for (const auto& k : mixing_ratios_.keys()) {
             const Config c = mixing_ratios_.child(k);
             c.expect_keys({"carrier", "lower", "upper"});
@@ -246,6 +257,18 @@ struct LiePoissonBracket::GibbsDuhem {
     }
     /// Face means of point values @p cell into @p face.
     void mean(const declib::Form& cell, declib::Form& face) const { fm->mean(cell, face); }
+};
+
+// The transports of the densities with entropy-conserving ratios (bind_entropy()).
+struct LiePoissonBracket::TwoPointRatios {
+    const MoistShallowWaterEntropy* entropy = nullptr;
+    std::size_t ih = 0;
+    std::vector<const Quantity*> densities;          // every density but h
+    declib::SpacePtr C, F;
+    declib::OpPtr K, KT;                             // w -> P i_w h (frozen) and its transpose
+    declib::OpPtr d, dT, UtoM, toC;                  // toC: the dual of a density -> C, value by value
+    std::unique_ptr<FaceMean> mean;
+    std::unique_ptr<declib::Form> sc, sm;            // pairing signs of the densities and of m
 };
 
 LiePoissonBracket::~LiePoissonBracket()
@@ -438,13 +461,87 @@ const LiePoissonBracket::Quantity& LiePoissonBracket::quantity(std::size_t var) 
     throw Error("lie-poisson: variable " + std::to_string(var) + " is not advected");
 }
 
+bool LiePoissonBracket::two_point(const Quantity& q) const { return entropy_ratios_ && q.density && q.name != "h"; }
+
+void LiePoissonBracket::bind_entropy(const Entropy& S)
+{
+    if (!entropy_ratios_) return;
+    const std::string path = path_ + ".mixing_ratios";
+    tp_ = std::make_unique<TwoPointRatios>();
+    auto& t = *tp_;
+    t.entropy = &moist_entropy(&S, path, "entropy-conserving");
+    t.ih = vars_->index("h");
+    for (const auto& q : quantities_)
+        if (two_point(q)) t.densities.push_back(&q);
+    t.C = vars_->space("h");
+    const Config block = !per_variable_.is_null() && per_variable_.has("h") ? per_variable_.child("h") : transport_;
+    try {
+        const auto flux = declib::InteriorProduct::create(U_, t.C, make_transport_scheme(block));
+        t.F = flux->range();
+        t.K = flux->approximate_jacobian_left(*u_frozen_, *quantity(t.ih).frozen);
+        const auto regions = ctx_->boundary_regions();
+        if (!regions.empty()) t.K = declib::boundary_projection(t.F, regions) * t.K;
+        t.KT = declib::transpose(t.K);
+        t.d = declib::ExteriorDerivative::create(t.F);
+        t.dT = declib::transpose(t.d);
+        declib::ExtrusionOptions centered;
+        centered.reconstruction = declib::Reconstruction::Centered;
+        t.mean = std::make_unique<FaceMean>(*ctx_, U_, t.C, t.F, declib::ExtrusionScheme::create(centered));
+    } catch (const declib::Error& e) {
+        throw ConfigError(path, e.what());
+    }
+    t.UtoM = declib::layout_identity(U_, M_);
+    t.toC = declib::layout_identity(vars_->dual_space("h"), t.C);
+    const auto signs = [](const declib::SpacePtr& space) {
+        auto f = std::make_unique<declib::Form>(space->zeros());
+        Vec s = declib::TopologicalPairing::signs(*space);
+        check(VecCopy(s, f->global_vec()));
+        check(VecDestroy(&s));
+        return f;
+    };
+    t.sc = signs(t.C);
+    t.sm = signs(M_);
+}
+
+void LiePoissonBracket::two_point_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                             std::vector<declib::Expr>& out) const
+{
+    namespace vw = declib::valuewise;
+    if (!tp_) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
+    const auto& t = *tp_;
+    const std::vector<std::pair<declib::Form*, declib::Expr>> at{{u_frozen_.get(), frozen.at(im_)},
+                                                                 {quantity(t.ih).frozen.get(), x.at(t.ih)}};
+    const auto mean = face_mean_operator(*t.mean, t.C, t.F);
+    const declib::Expr& w = a.at(im_);
+    const declib::Expr mass_flux = w ? declib::frozen_apply(t.K, at, w, "mass flux") : declib::Expr{};
+    const declib::Expr sc = declib::Expr::constant(t.sc->copy(), "pairing signs of h");
+    std::vector<declib::Expr> force; // sigma_a d^T B_a on the faces
+    for (const Quantity* q : t.densities) {
+        const declib::Expr s = vw::divide(x.at(q->index), x.at(t.ih));
+        declib::Expr sigma = (*mean)(s);
+        if (q->name == "S") sigma = t.entropy->entropy_conserving_buoyancy(sigma, (*t.dT)(s));
+        if (w) {
+            const declib::Expr e = -(*t.d)(vw::multiply(sigma, mass_flux));
+            out[q->index] = out[q->index] ? out[q->index] + e : e;
+        }
+        if (a.at(q->index))
+            force.push_back(vw::multiply(sigma, (*t.dT)(vw::multiply((*t.toC)(a.at(q->index)), sc))));
+    }
+    if (force.empty()) return;
+    const declib::Expr e = vw::multiply((*t.UtoM)(declib::frozen_apply(t.KT, at, sum_of_terms(force, t.F), "diamond of the densities")),
+                                        declib::Expr::constant(t.sm->copy(), "pairing signs of m"));
+    out[im_] = out[im_] ? out[im_] + e : e;
+}
+
 void LiePoissonBracket::transport(std::size_t var, const declib::Form& w, declib::Form& out) const
 {
+    if (two_point(quantity(var))) throw Error("lie-poisson: transport() has no entropy-conserving ratios");
     quantity(var).T->apply(w, out);
 }
 
 void LiePoissonBracket::diamond(std::size_t var, const declib::Form& B, declib::Form& out) const
 {
+    if (two_point(quantity(var))) throw Error("lie-poisson: diamond() has no entropy-conserving ratios");
     quantity(var).TT->apply(B, out);
 }
 
@@ -467,7 +564,9 @@ std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, con
             add(im_, -declib::frozen_apply(A_, {u, m}, w, "momentum advection"));
         }
     }
+    if (entropy_ratios_) two_point_expression(x, frozen, a, out);
     for (const auto& q : quantities_) {
+        if (two_point(q)) continue;
         std::vector<std::pair<declib::Form*, declib::Expr>> c{u, {q.frozen.get(), x.at(q.index)}};
         if (q.mixing.carrier)
             for (const auto& cq : quantities_)

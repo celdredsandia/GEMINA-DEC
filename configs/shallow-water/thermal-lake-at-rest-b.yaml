@@ -15,8 +15,10 @@ model:
       coriolis: 6.147e-5
   hamiltonian:
     type: moist-thermal-shallow-water
-  forcings:
-    - &moist {type: three-way-physics, tau: 400.0, q0: 0.002, H0: 750.0, L: 10.0, initial_relative_humidity: 1.0}
+    latent_energy: 3.677e4
+  entropy: &moist {type: moist-shallow-water, q0: 0.002, H0: 750.0}
+  metric_brackets:
+    - {type: phase-change, condensation: {tau: 0.0}, initial_relative_humidity: 1.0}   # tau 0: to saturation in every step
 
 initial-conditions:
   name: lake-at-rest
@@ -32,7 +34,7 @@ timestepping:
     scheme: lie
     groups:
       - {terms: [model], method: rk4, subcycles: 2}
-      - {terms: [three-way-physics], method: euler}
+      - {terms: [phase-change], method: saturation-adjustment}
   dt: 400.0
   final_time: 86400.0   # 1 day
 

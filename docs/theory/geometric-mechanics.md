@@ -115,8 +115,8 @@ energy-conserving integrator conserves energy for metriplectic models too.
 
 ## Forcings and open boundaries
 
-Physics outside the bracket structure, such as moist microphysics, is a
-**forcing**: a separate term $x_t = \dots + f(x)$. A forcing may change the
+Physics outside the bracket structure, such as the conversion of cloud into
+rain, is a **forcing**: a separate term $x_t = \dots + f(x)$. A forcing may change the
 energy and entropy; the statistics report the bracket part and the forcing
 separately. Fluxes through open boundaries are a boundary term of the same
 kind, $\beta(x)$, whose energy and mass budgets

@@ -721,6 +721,7 @@ model:
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
       density: h                                # the density in the Coriolis force (default h, else rho)
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
+                                               # or entropy-conserving, see "Moist physics"
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0                             # a number or a scalar profile
@@ -773,42 +774,116 @@ Bounded meshes work too, with the forms on the primal cells
 (`twisted-on-primal`) and, for `adjoint-fiber`, `velocity_order: 2`; see
 {ref}`lp-boundaries` for the boundary types.
 
-`moist-thermal-shallow-water` adds the passive densities `Qv`, `Qc` and `Qr`
-(vapour, cloud and rain water, $Q = h q$). The `three-way-physics` forcing
-exchanges water between them and heats $S$, cell by cell (DIMSWE's
-ThreeWayPhysics):
+(moist-shallow-water)=
+### Moist physics
 
-$$
-\begin{aligned}
-q_{sat} &= \frac{q_0 H_0}{h + b}\, e^{20(1 - s/g)}, \qquad
-\gamma_v = \Big(1 + \frac{20\, q_{sat}\, \beta_2}{g}\Big)^{-1},\qquad \beta_2 = gL,\\
-D_{qv} &= \max\Big(0, \frac{\gamma_v (q_v - q_{sat})}{\tau}\Big),\qquad
-D_{qc} = \min\Big(\frac{q_c}{\tau}, \max\Big(0, \frac{\gamma_v (q_{sat} - q_v)}{\tau}\Big)\Big),\\
-D_{qr} &= \min\Big(\max\Big(0, \frac{\gamma_r (q_c - q_{precip})}{\tau}\Big), \max\Big(0, \frac{q_c}{\tau} - D_{qc}\Big)\Big),\\
-(Q_v)_t &= h(D_{qc} - D_{qv}),\quad (Q_c)_t = h(D_{qv} - D_{qc} - D_{qr}),\quad (Q_r)_t = h D_{qr},\quad S_t = \beta_2 (Q_v)_t .
-\end{aligned}
-$$
+`moist-thermal-shallow-water` adds the densities `Qv`, `Qc` and `Qr`
+(vapour, cloud and rain water, $Q = h q$) and, with `latent_energy` $L$
+(default 0), their latent energy: $H$ gains $-L\sum Q_v$ (measured from
+vapour, so evaporation costs the thermal energy $L$ per mass of water).
+Phase changes are a metric bracket that conserves this energy and raises an
+entropy, and everything below works with `lie-poisson` and with `curl-form`:
 
-The water tendencies cancel cell by cell, so total water is conserved to
-round-off.
+| Component | Block | What it does |
+|---|---|---|
+| `moist-shallow-water` | `entropy` | the entropy of moist air and its saturation curve |
+| `phase-change` | `metric_brackets` | condensation, evaporation of cloud and of rain, with latent heat |
+| `rain-formation` | `forcings` | cloud above a threshold turns into rain |
+| `saturation-adjustment` | a `split` group's method | takes `phase-change` as a step (needed for `tau: 0`) |
 
 ```yaml
 model:
-  hamiltonian: {type: moist-thermal-shallow-water}
+  poisson_brackets: [{type: lie-poisson, coriolis: 6.147e-5}]    # or curl-form
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 3.677e4}
+  entropy: {type: moist-shallow-water, q0: 0.002, H0: 750.0}
+  metric_brackets:
+    - type: phase-change
+      condensation: {tau: 0.0}               # cloud <-> vapour; 0: instantaneous
+      rain_evaporation: {tau: 7200.0}        # optional: rain -> vapour
+      initial_relative_humidity: 1.0         # optional: vapour from the discrete cell means
   forcings:
-    - type: three-way-physics
-      tau: 400.0          # required: relaxation time (DIMSWE uses the time step)
-      gamma_r: 1.0e-3     # rain conversion rate
-      qprecip: 1.0e-4     # precipitation threshold
-      L: 10.0             # latent heat scaling, beta2 = g L
-      g: 9.80616
-      q0: 0.002
-      H0: 750.0
+    - {type: rain-formation, rate: 2.5e-6, threshold: 1.0e-4}
 ```
 
-Forcings sit outside the brackets, so a model with forcings is advanced with
-the `split` integrator (see [Time integration](time-integration.md)), with
-the brackets in one group and each forcing in another.
+**Entropy and saturation.** With the buoyancy $s = S/h$ and
+$\pi = \delta H/\delta S = h/2 + b$, the entropy (Zerroukat and Allen's
+moist physics) and its saturation curve are
+
+$$
+\mathcal S = \sum_c h\Big[\frac g\alpha(1 - y) - \frac{L}{q_0H_0}\,q_v^2\Big],\quad
+y = e^{\alpha(1 - s/g)},\qquad
+q_{sat} = \frac{q_0H_0}{2\pi}\,y = \frac{q_0H_0}{h + 2b}\,y ,
+$$
+
+with the temperature $\pi/y$. Vapour and cloud are in equilibrium, that is
+the entropy of a cell at fixed energy and water is largest, exactly at
+$q_v = q_{sat}$. The topography enters with $h + 2b$ because $\pi$ is the
+derivative of the energy; where $b$ is a large part of the depth, $q_{sat}$ is
+well below its value with the free surface $h + b$. Keys of the entropy: `q0`
+(0.002), `H0` (750), `g` (9.80616), `alpha` (20) and `family`
+(`zerroukat-allen`, the only one). `latent_energy` $= \beta_2 H_0/2$
+reproduces a heating of $\beta_2$ per mass of vapour at the depth $H_0$
+($\beta_2 = 10g$ in the examples).
+
+**Phase changes.** `phase-change` relaxes each cell to saturation,
+
+$$
+\begin{aligned}
+J_c &= \frac{h\,m_c\,(q_{sat} - q_v)}{\tau_c},\qquad J_r = \frac{h\,m_r\,(q_{sat} - q_v)}{\tau_r},\\
+(Q_v)_t &= J_c + J_r,\quad (Q_c)_t = -J_c,\quad (Q_r)_t = -J_r,\quad
+S_t = \frac L\pi\,(J_c + J_r).
+\end{aligned}
+$$
+
+$m_c$ is 1 where the air is supersaturated and
+$\min(1, q_c/(q_{sat} - q_v))$ elsewhere, so no more cloud evaporates than there
+is; $m_r$ is the same for rain, and 0 in supersaturated air. $S$ falls where
+vapour condenses: the buoyancy $s$ of this model grows with density. Energy
+and the water of every cell are conserved and the entropy never falls, each to
+round-off and for any `tau`. Give `condensation`, `rain_evaporation` or both.
+A model with positive times can use any integrator; `tau: 0` has no tendency
+and needs `saturation-adjustment`
+(see [Time integration](time-integration.md)).
+
+`initial_relative_humidity` $r$ sets the initial vapour from the discrete cell
+means, $Q_v = r\,h\,q_{sat}$, in place of the cell integral of the initial
+condition's $h q_v$. With $r = 1$ no cell starts supersaturated by truncation
+error, so nothing condenses in the first step (the cell integral leaves about
+half the cells supersaturated by $O(\Delta x^2)$).
+
+**Rain.** `rain-formation` is
+$(Q_r)_t = -(Q_c)_t = \texttt{rate}\,\max(Q_c - \texttt{threshold}\,h, 0)$
+(`rate` required, in 1/s; `threshold` 1e-4). Cloud and rain have the same
+energy and entropy, so it changes neither. Rain stays in the layer.
+
+**Entropy of the transport.** The brackets conserve $\mathcal S$ only with edge
+values made for it: `transport.buoyancy: entropy-conserving` in `curl-form`
+and `mixing_ratios: entropy-conserving` in `lie-poisson`. Both carry vapour
+with the mean mixing ratio of the two cells and $S$ with
+
+$$
+s_e = \frac{s_1 + s_2}2 - \frac g\alpha\,(d\coth d - 1),\qquad d = \frac{\alpha(s_1 - s_2)}{2g}
+$$
+
+(see [Discrete brackets](../theory/discrete-brackets.md)). They are second
+order and centred. Then the entropy changes only by the phase changes and the
+time error, and without them (`weno3`, for example) also by the truncation
+error of the transport.
+
+**Statistics.** With the moist Hamiltonian: `latent_energy`, `total_water`,
+`total_cloud`, `total_rain`; with an entropy: `entropy`; with positive times:
+`entropy_production_phase-change`.
+
+Measured on the double vortex ($64^2$ cells, one day, 450 s steps for the
+curl form):
+
+| Config | Scheme | Relative change of energy | Entropy | Water |
+|---|---|---|---|---|
+| `double-vortex-moist-curl-form.yaml` | entropy-conserving, energy-conserving integrator, saturation adjustment | at most $4\times10^{-15}$ | rises in every step | $10^{-14}$ |
+| `double-vortex-moist-relaxation.yaml` | `lie-poisson`, entropy-conserving, relaxation in 30 min, RK4 | $-1\times10^{-10}$ | rises in every step | $10^{-14}$ |
+| `double-vortex-moist.yaml` ($32^2$) | `lie-poisson` with WENO3, RK4, saturation adjustment | $2\times10^{-11}$ | rises in every step | $10^{-14}$ |
+
+### Initial conditions
 
 Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr`) and the
 velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
@@ -865,9 +940,9 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   `moisture`.
 
 `zonal-flow`, `lake-at-rest` and `geostrophic-adjustment` take a `moisture`
-block: $Q_v = h(1 - \xi)\,q_{sat}(h + b, s)$, $Q_c = Q_r = 0$, with `xi` (0)
-and $q_0$, $H_0$, $g$ either as keys or from `physics`, the forcing's block
-through a YAML alias (`moisture: {xi: 0.0, physics: *moist}`), so the
+block: $Q_v = h(1 - \xi)\,q_{sat}(h/2 + b, s)$, $Q_c = Q_r = 0$, with `xi` (0)
+and `q0`, `H0`, `g`, `alpha` either as keys or from `physics`, the entropy's
+block through a YAML alias (`moisture: {xi: 0.0, physics: *moist}`), so the
 initial condition and the physics use the same saturation. Without the block
 the water densities are zero. Each initial condition also takes `tracers`,
 a map from extra field names to scalar profiles.
@@ -877,32 +952,20 @@ linear adjustment), the Hamiltonian discretizes every scalar from it at
 later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
-`three-way-physics` takes `initial_relative_humidity` $r$: it then sets the
-initial vapour from the discrete cell means,
-$Q_{v,i} = r\,h_i\,q_{sat}(h_i/|V_i| + b_i, S_i/h_i)$, in place of the cell
-integral of the initial condition's $h q_v$. With $r = 1$ no cell starts
-supersaturated by truncation error, so nothing condenses in the first step
-(the cell integral leaves about half the cells supersaturated by
-$O(\Delta x^2)$).
-
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
-`mass_<a>` for every advected density, and with the moist physics
-`total_water`, `equivalent_buoyancy` $= \sum(S - \beta_2 Q_v)$ (the physics
-changes $S$ by $\beta_2$ times its change of $Q_v$ in every cell and the
-brackets conserve both totals, so it is conserved to round-off),
-`total_cloud` and `total_rain`.
+`mass_<a>` for every advected density, and those of the moist physics above.
 
 The test problems M1 to M5 (see the
 [plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md)) have configs in
-`configs/shallow-water/`. Measured (WENO3, split RK4 sub-cycles and Euler
-physics):
+`configs/shallow-water/`. Measured (WENO3, two RK4 substeps and a saturation
+adjustment per step):
 
 | Config | Problem | Measured |
 |---|---|---|
-| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.83e-4 ($128^2$), order 2.0 |
+| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.82e-4 ($128^2$), order 2.0 |
 | `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | 4.31e-2 ($64\times32$), 2.23e-2 ($128\times64$), order 1.0 |
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
-| `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water`, `equivalent_buoyancy` to 1e-14 |
+| `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
 | `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 2.0e-5, 3.0e-4 |
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
@@ -941,7 +1004,8 @@ with $\sigma$ the buoyancy on the edges, $Q(q)$ the energy-conserving TRiSK
 flux of potential vorticity and $R$ the map from the depth to the vorticity
 cells; [Discrete brackets](../theory/discrete-brackets.md) derives them. All
 other densities of the model (the water densities of the moist Hamiltonian
-and `model.variables.tracers`) are transported like $S$.
+and `model.variables.tracers`) are transported like $S$, except that
+`entropy-conserving` carries them with the mean of their mixing ratios.
 
 ```yaml
 mesh: {dim: 2, cells: [64, 64], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
@@ -949,7 +1013,7 @@ model:
   poisson_brackets:
     - type: curl-form
       coriolis: 6.147e-5                        # f: a number (default 0) or a scalar profile
-      transport: {buoyancy: ratio-of-means}     # ratio-of-means (default) | mean-of-ratios
+      transport: {buoyancy: ratio-of-means}     # ratio-of-means (default) | mean-of-ratios | entropy-conserving
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0
@@ -967,6 +1031,7 @@ errors.
 |---|---|---|
 | `ratio-of-means` | mean of $S$ over mean of $h$ | a state at rest with uniform pressure $hS/2$ on a flat bottom stays at rest |
 | `mean-of-ratios` | mean of $s = S/h$ | the buoyancy variance $\sum S^2/h$ is conserved |
+| `entropy-conserving` | mean of $s$ minus $\frac g\alpha(d\coth d - 1)$ | the moist entropy is conserved ([moist physics](#moist-shallow-water)); needs `entropy: {type: moist-shallow-water}` |
 
 With either choice the bracket is skew, so the spatial discretization
 conserves energy, mass and every other density exactly; a uniform buoyancy

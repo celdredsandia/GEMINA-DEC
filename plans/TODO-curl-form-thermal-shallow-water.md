@@ -1,10 +1,10 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
-Written 2026-12-12, revised 2026-12-22. **Status: step 1 of section M
-(periodic grids) is implemented; steps 2 to 5 are open.** Chris approved the
-order of work on 2026-12-22, and asked the same day for the irreversible
-processes of section Q, in the curl form and the Lie–Poisson form; they are
-steps 6 to 8. This file is a plan, not documentation. It describes how
+Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids)
+and 6 (moist entropy and phase changes, both models) of section M are
+implemented; steps 2 to 5, 7 and 8 are open.** Chris approved the order of work
+on 2026-12-22, and asked the same day for the irreversible processes of section
+Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
 thermal shallow water equations in two dimensions, on both grid mappings
 (`straight-on-primal` and `twisted-on-primal`), with the semi-discrete
@@ -80,6 +80,39 @@ them blocks step 1.
   double vortex to 2e-15 over a day with the energy-conserving integrator.
 - The explicit time step is limited by the grid-scale gravity waves,
   `2 sqrt(2) c / dx`: `cfl` below about 0.6 with `ssprk3`, 1 with `rk4`.
+
+**What step 6 did differently from section Q.** Q describes the design; this is
+what is there.
+
+- `s_e`, the entropy-conserving buoyancy of Q.4, has a closed form without a
+  logarithmic or identric mean and without a series:
+  `s_e = (s_1 + s_2)/2 - (g/alpha) (d coth d - 1)`, `d = alpha (s_1 - s_2) / (2g)`.
+- `lie-poisson` takes it with the key `mixing_ratios: entropy-conserving`. Its
+  mass flux is then centred.
+- `coupling` (coupled reactions, reactions and bulk strain) belongs to step 8 and
+  is an unknown key until then. `family` has the one value `zerroukat-allen`;
+  `ideal-gas-like` also waits for step 8.
+- A bracket with a `tau` of 0 says that it has no tendency
+  (`MetricBracket::tendency_obstacle()`), and every integrator that would
+  need the tendency refuses the model at construction with that reason. The
+  terms of a `split` group take the bracket out of `model`.
+- The brackets are written as their tendency (`expression`), like the other
+  metric brackets, and not as a scalar graph with a reverse sweep (Q.7): a
+  cell-wise reaction is three lines. The tests check symmetry, positivity and
+  the energy for random functionals.
+- The entropy is bound before the metric brackets, and gets the Hamiltonian
+  for `pi` and `L`; the Poisson brackets get the entropy for their edge values.
+- The shared thermodynamics is `SaturationCurve` in
+  `functionals/moist_shallow_water.hpp`; the initial conditions use it too.
+- With `tau` finite the adjustment takes the two reactions one after the
+  other, each as the exact backward Euler step.
+- The old forcing's runs, recorded before it went, are in the project files
+  folder (`curl-form-tswe/irreversible/old-physics/`), and the comparison is in
+  the pull request. The new energy changes only by the time error (1e-6 to 1e-14
+  relative, 60 to 4e7 times less than before). The cloud differs by less than 9%
+  everywhere except over the mountain of M2, where `H + 2b` lowers `q_sat` and
+  makes 3.4 times as much.
+- `tswe-geostrophic` is dry and did not change.
 
 **This file is kept.** When the work is done it stays in `plans/` as the
 record of the scheme and of why it was chosen (Chris, 2026-12-13): it is
@@ -981,8 +1014,8 @@ Also depending on it:
 ### I.5 Forcings, moisture, documentation
 
 - The moist model is the thermal one plus three passive densities, already
-  transported since step 1. `three-way-physics` works with `curl-form` as it
-  is, until the metric brackets of section Q replace it for both models.
+  transported since step 1. Its phase changes are the metric bracket
+  `phase-change` of section Q, for both models.
 - No DEC kernels in GEMINA-DEC (`AGENTS.md`): what DecLib++ lacks is
   recorded in `TODO.md` and asked of DecLib++ (section J).
 - Documentation with each step: a theory page for the curl form
@@ -1224,7 +1257,7 @@ update; long runs go to CI.
    written out and checked in a prototype, then `transmissive` and `inflow`
    on both mappings.
 
-6. **Entropy and phase change, both models** (Q.2 to Q.6). The
+6. **Entropy and phase change, both models** (Q.2 to Q.6). Done (2026-12-22). The
    `moist-shallow-water` entropy and the latent energy; `phase-change` with both
    reactions; `saturation-adjustment` as a split method; `rain-formation`;
    `transport.buoyancy: entropy-conserving` for `curl-form` and the matching
@@ -1239,8 +1272,8 @@ update; long runs go to CI.
    Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
 
 Steps 1 and 2 give a complete model. Step 3 depends on step 1 only, so it
-can run in parallel with step 2. Recommended order: 6, 7, 2, 3, 4, 8, 5
-(N.11). With other plans later: learned closures (PR 39), the adjoint drivers
+can run in parallel with step 2. Recommended order of what is left: 7, 2, 3, 4,
+8, 5 (N.11). With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 
 ## N. Open questions, with recommendations
@@ -1298,7 +1331,8 @@ can still be changed after its step, and none blocks step 1.
 
 For the irreversible processes (section Q):
 
-11. **Which step next.** *Recommended: step 6. It covers both models at once,
+11. **Which step next.** Settled: Chris chose step 6 on 2026-12-22, and 12 to 15
+    were built as recommended. *Recommended: step 6. It covers both models at once,
     needs no walls and nothing from DecLib++, and the moist studies of step 4
     should run on the new physics.*
 12. **The saturation function over topography.** The entropy gives `H + 2b`

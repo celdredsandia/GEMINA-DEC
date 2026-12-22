@@ -3,11 +3,10 @@
 The moist problems without an exact solution, for one day on coarse grids: the planar
 Williamson case 5 (flow over an isolated mountain), the Galewsky jet in a channel, the double
 jet on the periodic plane and turned 45 degrees, and the moist geostrophic adjustment. Total
-water and depth are conserved to round-off; the equivalent buoyancy S - β2 Qv (β2 = gL) is
-conserved by the phase changes, so its drift is round-off as well. `total_cloud` and
-`total_rain` are the integrals of Qc and Qr over the domain at the end (m^3; total water is
-1.5e14 to 8e15, so the cloud is 0.1% to 0.4% of it): every problem forms cloud, and none rains within
-a day.
+water and depth are conserved to round-off. The phase changes conserve the energy with its
+latent part cell by cell, so its drift is the time error of the RK4 steps of the brackets.
+`total_cloud` is the integral of Qc over the domain at the end (m^3; total water is 1.5e14 to
+8e15): every problem forms cloud.
 
 ## Solver options
 
@@ -23,6 +22,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.origin` | `[0, 0]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
+| `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].coriolis` | swept: `0.00010313`, `0.0001` |
@@ -49,20 +49,21 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].mixing_ratios.Qr.lower` | `0` |
 | `model.poisson_brackets[0].mixing_ratios.Qr.upper` | `inf` (default) |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
+| `model.hamiltonian.latent_energy` | swept: `2.922e5`, `4.903e5`, `3.677e4` |
 | `model.hamiltonian.topography.shape` | `cone` (only where it applies) |
 | `model.hamiltonian.topography.center` | `[2.12295e7, 3.33597e6]` (only where it applies) |
 | `model.hamiltonian.topography.radius` | `2.22398e6` (only where it applies) |
 | `model.hamiltonian.topography.amplitude` | `2000` (only where it applies) |
 | `model.hamiltonian.topography.background` | `0` (default, only where it applies) |
-| `model.forcings[0].type` | `three-way-physics` |
-| `model.forcings[0].tau` | swept: `600`, `300` |
-| `model.forcings[0].q0` | swept: `0.007`, `0.0027`, `0.002` |
-| `model.forcings[0].H0` | swept: `5960`, `10000`, `750` |
-| `model.forcings[0].L` | `10` |
-| `model.forcings[0].initial_relative_humidity` | `1` |
-| `model.forcings[0].gamma_r` | `0.001` (default) |
-| `model.forcings[0].qprecip` | `0.0001` (default) |
-| `model.forcings[0].g` | `9.80616` (default) |
+| `model.entropy.type` | `moist-shallow-water` |
+| `model.entropy.q0` | swept: `0.007`, `0.0027`, `0.002` |
+| `model.entropy.H0` | swept: `5960`, `10000`, `750` |
+| `model.entropy.family` | `zerroukat-allen` (default) |
+| `model.entropy.g` | `9.80616` (default) |
+| `model.entropy.alpha` | `20` (default) |
+| `model.metric_brackets[0].type` | `phase-change` |
+| `model.metric_brackets[0].initial_relative_humidity` | `1` |
+| `model.metric_brackets[0].condensation.tau` | `0` |
 | `initial-conditions.name` | swept: `zonal-flow`, `geostrophic-adjustment` |
 | `timestepping.method` | `split` |
 | `timestepping.dt` | swept: `600`, `300` |
@@ -72,16 +73,17 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.split.groups[0].terms` | `[model]` |
 | `timestepping.split.groups[0].method` | `rk4` |
 | `timestepping.split.groups[0].subcycles` | `2` |
-| `timestepping.split.groups[1].terms` | `[three-way-physics]` |
-| `timestepping.split.groups[1].method` | `euler` |
+| `timestepping.split.groups[1].terms` | `[phase-change]` |
+| `timestepping.split.groups[1].method` | `saturation-adjustment` |
 | `timestepping.split.groups[1].subcycles` | `1` (default) |
 | `mesh.boundaries.default` | `slip-wall` (default, only where it applies) |
+| `timestepping.split.groups[1].saturation-adjustment.iterations` | `4` (default) |
 
 ## Solutions
 
 ![budgets of the moist problems](tswe-moist-problems-solution-1.png)
 
-|v(t) − v(0)| / |v(0)| over the run for total_water, equivalent_buoyancy (floored at 1e-17).
+|v(t) − v(0)| / |v(0)| over the run for energy, total_cloud (floored at 1e-17).
 
 ![budgets of the moist problems](tswe-moist-problems-solution-2.png)
 
@@ -89,14 +91,14 @@ Final h, S/h, Qv/h, Qc/h (t = 86400).
 
 ## Results
 
-| Run | `drift:mass_h` | `drift:total_water` | `drift:equivalent_buoyancy` | `total_cloud` | `total_rain` |
-|---|---|---|---|---|---|
-| w5-mountain | 5.034e-15 ✓ | 1.473e-14 ✓ | 7.649e-15 ✓ | 4.916e+12 | 0 |
-| galewsky-channel | 1.771e-14 ✓ | 2.885e-14 ✓ | 4.365e-14 ✓ | 4.958e+12 | 0 |
-| galewsky-double | 1.753e-14 ✓ | 6.554e-14 ✓ | 2.410e-14 ✓ | 2.093e+13 | 0 |
-| galewsky-diagonal | 1.725e-14 ✓ | 2.405e-14 ✓ | 4.531e-14 ✓ | 1.835e+13 | 0 |
-| geostrophic-moist | 1.465e-14 ✓ | 6.042e-15 ✓ | 4.331e-14 ✓ | 5.027e+11 | 0 |
+| Run | `drift:mass_h` | `drift:total_water` | `drift:energy` | `total_cloud` |
+|---|---|---|---|---|
+| w5-mountain | 6.255e-15 ✓ | 9.399e-15 ✓ | 1.159e-09 ✓ | 1.420e+13 |
+| galewsky-channel | 1.879e-14 ✓ | 2.849e-14 ✓ | 2.006e-09 ✓ | 4.996e+12 |
+| galewsky-double | 2.693e-14 ✓ | 6.607e-14 ✓ | 4.326e-09 ✓ | 2.082e+13 |
+| galewsky-diagonal | 2.735e-14 ✓ | 2.619e-14 ✓ | 4.044e-12 ✓ | 1.849e+13 |
+| geostrophic-moist | 1.465e-14 ✓ | 2.917e-15 ✓ | 6.028e-11 ✓ | 5.045e+11 |
 
-Limits: `drift:mass_h` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `drift:equivalent_buoyancy` ≤ 1e-12.
+Limits: `drift:mass_h` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-06.
 
 Data: [tswe-moist-problems.csv](tswe-moist-problems.csv); sweep spec `workflows/verification/tswe-moist-problems.yaml`.

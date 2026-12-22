@@ -48,12 +48,19 @@ inline Real generic_value(std::span<const Real> x, unsigned seed)
 /// order one, independent of the decomposition.
 inline declib::Form generic_form(const declib::FormSpace& V, unsigned seed)
 {
-    declib::Form f = V.from_function([seed](std::span<const Real> x, std::span<Scalar> o) {
-        for (std::size_t c = 0; c < o.size(); ++c) o[c] = generic_value(x, seed + 101 * static_cast<unsigned>(c));
-    });
-    const declib::Form one = V.from_function([](std::span<const Real>, std::span<Scalar> o) {
-        for (auto& c : o) c = 1;
-    });
+    // The components of a degree-1 form in 2D are those of the 1-form (declib asks which reading is meant).
+    const bool one_form = V.type().degree == 1 && V.manifold().dimension() == 2;
+    const auto kind = one_form ? declib::FieldKind::OneForm : declib::FieldKind::Components;
+    declib::Form f = V.from_function(
+        [seed](std::span<const Real> x, std::span<Scalar> o) {
+            for (std::size_t c = 0; c < o.size(); ++c) o[c] = generic_value(x, seed + 101 * static_cast<unsigned>(c));
+        },
+        kind);
+    const declib::Form one = V.from_function(
+        [](std::span<const Real>, std::span<Scalar> o) {
+            for (auto& c : o) c = 1;
+        },
+        kind);
     VecPointwiseDivide(f.global_vec(), f.global_vec(), one.global_vec());
     return f;
 }

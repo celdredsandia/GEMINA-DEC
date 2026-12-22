@@ -54,6 +54,10 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
 - Thermal and moist shallow water in curl form (`curl-form` bracket: the velocity as a 1-form on
   DecLib++'s TRiSK operators) on periodic 2D grids, with $h$ and $S$ on the primal or on the dual
   cells: energy, mass and total buoyancy exact, potential and relative vorticity output
+- Moist thermodynamics of both shallow water brackets: a moist entropy with its saturation curve, phase
+  changes with latent heat as a metric bracket (`phase-change`: energy and water conserved exactly,
+  entropy never decreases), instantaneous condensation as a step (`saturation-adjustment`), and edge
+  values with which the transport conserves the entropy (`entropy-conserving`)
 - Compressible Euler in Lie–Poisson form (`compressible-euler` Hamiltonian, entropy density as a state
   variable) with the Abgrall–Busto–Dumbser / Svärd thermodynamically compatible viscous regularization
   as a metric bracket (`viscous-regularization`: symmetric or full velocity-gradient stress, optional
@@ -62,8 +66,8 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   boundaries with closed energy and mass budgets, faces split into segments of different types and
   inflow states that follow the stage time; 1D Riemann problems compared with exact solutions, the 19
   Lax–Liu 2D Riemann problems, the double Mach reflection, astrophysical jets and 2D/3D Noh implosions
-- Forcings outside the brackets (`three-way-physics` moist physics, which conserves total water) and a
-  Lie/Strang `split` integrator with a method and substeps per group of terms
+- Forcings outside the brackets (`rain-formation`, `current`) and a Lie/Strang `split` integrator with a
+  method and substeps per group of terms
 - Output: statistics and fields in HDF5 (fields with XDMF; eigen runs add the `/spectrum` table and the
   modes), resolved config and run provenance
 - Python workflows: sweep generation with validation, local batch runs, result collection, and the

@@ -183,7 +183,12 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
         for (const auto& b : poisson_) brackets.push_back(b.get());
         for (auto& b : metric_) b->bind_poisson(brackets);
     }
-    if (S_) S_->bind(vars_);
+    if (S_) {
+        S_->bind_energy(*H_);
+        S_->bind(vars_);
+        for (auto& b : poisson_) b->bind_entropy(*S_);
+        for (auto& b : metric_) b->bind_entropy(*S_);
+    }
     for (auto& f : forcings_) f->bind(vars_, *H_);
     (void)vars_.state_space();
     for (std::size_t i = 0; i < vars_.size(); ++i)
@@ -430,7 +435,8 @@ StateExprs MetriplecticSystem::constrained(const StateExprs& v, const std::vecto
     return out;
 }
 
-StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const GradientExprs* dS, bool boundary) const
+StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const GradientExprs* dS, bool boundary,
+                                            bool poisson, const std::vector<bool>& selected) const
 {
     const std::size_t m = vars_.size();
     std::vector<PoissonExprs> parts;
@@ -443,24 +449,40 @@ StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const G
     }
     std::vector<StateExprs> metric;
     if (dS)
-        for (std::size_t k = 0; k < metric_.size(); ++k) metric.push_back(metric_exprs(k, frozen, *dS, P));
+        for (std::size_t k = 0; k < metric_.size(); ++k)
+            if (selected.at(k)) metric.push_back(metric_exprs(k, frozen, *dS, P));
     StateExprs out(m);
     for (std::size_t i = 0; i < m; ++i) {
         std::vector<declib::Expr> terms;
         if (!boundary) {
-            for (const auto& p : parts) terms.push_back(p.tendency[i]);
+            if (poisson)
+                for (const auto& p : parts) terms.push_back(p.tendency[i]);
             for (const auto& e : metric) terms.push_back(e[i]);
         }
-        for (const auto& p : parts)
-            if (!p.boundary.empty()) terms.push_back(p.boundary[i]);
+        if (poisson)
+            for (const auto& p : parts)
+                if (!p.boundary.empty()) terms.push_back(p.boundary[i]);
         out[i] = sum_of_terms(terms, vars_.space(vars_[i].name));
     }
     return out;
 }
 
+const declib::ComposedOperator& MetriplecticSystem::frozen_graph(const std::vector<bool>& metric) const
+{
+    const auto it = frozen_graphs_.find(metric);
+    if (it != frozen_graphs_.end()) return *it->second;
+    const bool any = std::find(metric.begin(), metric.end(), true) != metric.end();
+    const StateExprs y = constrained(bracket_part(g_, any ? &sigma_ : nullptr, false, true, metric), all_);
+    std::vector<declib::Expr> args = x_;
+    args.insert(args.end(), g_.begin(), g_.end());
+    if (any) args.insert(args.end(), sigma_.begin(), sigma_.end());
+    return *(frozen_graphs_[metric] = declib::ComposedOperator::create(y, args, "bracket part at frozen gradients"));
+}
+
 void MetriplecticSystem::build_graphs()
 {
     const std::size_t m = vars_.size();
+    const std::vector<bool> every(metric_.size(), true);
     poisson_open_.assign(poisson_.size(), 0);
     for (std::size_t i = 0; i < m; ++i) {
         x_.push_back(declib::Expr::argument(vars_.space(vars_[i].name), vars_[i].name));
@@ -485,21 +507,15 @@ void MetriplecticSystem::build_graphs()
     hand_written_constraint_ = H_->has_constraint() && H_->constraint_expression(x_, all_).empty();
 
     // The `model` term and the forcings at the state.
-    model_ = bracket_part(dH_, S_ ? &dS_ : nullptr, false);
+    model_ = bracket_part(dH_, S_ ? &dS_ : nullptr, false, true, every);
     for (std::size_t f = 0; f < forcings_.size(); ++f) forcing_terms_.push_back(forcing_exprs(f));
 
     // The bracket part at frozen gradients (energy-conserving methods).
-    {
-        StateExprs y = constrained(bracket_part(g_, metric_.empty() ? nullptr : &sigma_, false), all_);
-        std::vector<declib::Expr> args = x_;
-        args.insert(args.end(), g_.begin(), g_.end());
-        if (!metric_.empty()) args.insert(args.end(), sigma_.begin(), sigma_.end());
-        frozen_graph_ = declib::ComposedOperator::create(y, args, "bracket part at frozen gradients");
-    }
+    (void)frozen_graph(every);
 
     // The boundary term of open faces, and the rates of statistics().
     if (ctx_->has_open_boundaries()) {
-        boundary_ = constrained(bracket_part(dH_, nullptr, true), all_);
+        boundary_ = constrained(bracket_part(dH_, nullptr, true, true, every), all_);
         boundary_graph_ = declib::ComposedOperator::create(boundary_, x_, "boundary term");
         declib::ScalarExpr rate;
         for (std::size_t i = 0; i < m; ++i) rate = rate + declib::pair(boundary_[i], dH_[i] ? dH_[i] : zero_expr(vars_.dual_space(vars_[i].name)));
@@ -559,16 +575,23 @@ void MetriplecticSystem::build_graphs()
     }
 }
 
-const declib::ComposedOperator& MetriplecticSystem::tendency_graph(const std::vector<bool>& terms) const
+const declib::ComposedOperator& MetriplecticSystem::tendency_graph(const std::vector<bool>& selected) const
 {
-    if (terms.size() != term_names_.size()) throw Error("tendency_graph: one flag per term expected");
+    const std::vector<bool> terms = expand_terms(selected);
     auto it = term_graphs_.find(terms);
     if (it != term_graphs_.end()) return *it->second;
     const std::size_t m = vars_.size();
+    // The brackets: all of them, or the Poisson brackets and the metric brackets as selected.
+    const std::vector<bool> metric = metric_flags(terms);
+    const bool some = std::find(metric.begin(), metric.end(), true) != metric.end();
+    const bool all = terms[0] && std::find(metric.begin(), metric.end(), false) == metric.end();
+    StateExprs brackets;
+    if (all) brackets = model_;
+    else if (terms[0] || some) brackets = bracket_part(dH_, S_ ? &dS_ : nullptr, false, terms[0], metric);
     StateExprs y(m);
     for (std::size_t i = 0; i < m; ++i) {
         std::vector<declib::Expr> t;
-        if (terms[0]) t.push_back(model_[i]);
+        if (!brackets.empty()) t.push_back(brackets[i]);
         for (std::size_t f = 0; f < forcings_.size(); ++f)
             if (terms[f + 1]) t.push_back(forcing_terms_[f][i]);
         y[i] = sum_of_terms(t, vars_.space(vars_[i].name));
@@ -576,13 +599,14 @@ const declib::ComposedOperator& MetriplecticSystem::tendency_graph(const std::ve
     y = constrained(y, all_);
     std::string name = "tendency";
     for (std::size_t k = 0; k < terms.size(); ++k)
-        if (terms[k]) name += " " + term_names_[k];
+        if (terms[k] && (k < term_names_.size() || !terms[0])) name += " " + term_name(k);
     auto G = declib::ComposedOperator::create(y, x_, name);
     return *(term_graphs_[terms] = G);
 }
 
-std::vector<std::string> MetriplecticSystem::hand_written_components(const std::vector<bool>& terms) const
+std::vector<std::string> MetriplecticSystem::hand_written_components(const std::vector<bool>& selected) const
 {
+    const std::vector<bool> terms = expand_terms(selected);
     std::vector<std::string> out;
     // Forcings read the energy gradient too (expression(x, dH)).
     bool any = false;
@@ -590,8 +614,11 @@ std::vector<std::string> MetriplecticSystem::hand_written_components(const std::
     if (any && !hand_written_energy_.empty()) out.push_back(hand_written_energy_);
     if (terms.at(0)) {
         for (const auto& b : hand_written_poisson_) out.push_back("the Poisson bracket " + b);
-        for (const auto& b : hand_written_metric_) out.push_back("the metric bracket " + b);
     }
+    for (const auto* b : metric_brackets(terms))
+        if (std::find(hand_written_metric_.begin(), hand_written_metric_.end(), "'" + b->name() + "'") !=
+            hand_written_metric_.end())
+            out.push_back("the metric bracket '" + b->name() + "'");
     for (std::size_t f = 0; f < forcings_.size(); ++f)
         if (terms.at(f + 1) && std::find(hand_written_forcing_.begin(), hand_written_forcing_.end(),
                                          "'" + forcings_[f]->name() + "'") != hand_written_forcing_.end())
@@ -736,6 +763,7 @@ void MetriplecticSystem::update_inflow(Real t) const
 void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
 {
     discretize_state(ic, x);
+    for (const auto& b : metric_) b->adjust_initial_state(x);
     for (const auto& f : forcings_) f->adjust_initial_state(x);
     // Inflow segments: their state one cell beyond the face, at the initial time.
     inflows_.clear();
@@ -793,18 +821,72 @@ std::vector<std::pair<std::string, declib::Form>> MetriplecticSystem::diagnostic
 
 std::vector<bool> MetriplecticSystem::all_terms() const { return std::vector<bool>(term_names_.size(), true); }
 
-std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string>& names, const std::string& path) const
+std::vector<bool> MetriplecticSystem::expand_terms(std::vector<bool> terms) const
 {
-    std::vector<bool> on(term_names_.size(), false);
+    if (terms.size() == term_names_.size()) terms.insert(terms.end(), metric_.size(), terms[0]);
+    if (terms.size() != term_names_.size() + metric_.size())
+        throw Error("a set of terms has one flag for 'model', one per forcing and, optionally, one per metric bracket");
+    return terms;
+}
+
+std::vector<bool> MetriplecticSystem::metric_flags(const std::vector<bool>& terms) const
+{
+    const std::vector<bool> t = expand_terms(terms);
+    return {t.begin() + static_cast<std::ptrdiff_t>(term_names_.size()), t.end()};
+}
+
+std::vector<bool> MetriplecticSystem::forcing_terms(const std::vector<bool>& terms) const
+{
+    std::vector<bool> t = expand_terms(terms);
+    t[0] = false;
+    std::fill(t.begin() + static_cast<std::ptrdiff_t>(term_names_.size()), t.end(), false);
+    return t;
+}
+
+std::string MetriplecticSystem::term_name(std::size_t i) const
+{
+    return i < term_names_.size() ? term_names_[i] : metric_.at(i - term_names_.size())->name();
+}
+
+std::vector<const MetricBracket*> MetriplecticSystem::metric_brackets(const std::vector<bool>& terms) const
+{
+    const std::vector<bool> on = metric_flags(terms);
+    std::vector<const MetricBracket*> out;
+    for (std::size_t k = 0; k < metric_.size(); ++k)
+        if (on[k]) out.push_back(metric_[k].get());
+    return out;
+}
+
+std::string MetriplecticSystem::tendency_obstacle(const std::vector<bool>& terms) const
+{
+    for (const auto* b : metric_brackets(terms))
+        if (const auto why = b->tendency_obstacle(); !why.empty()) return why;
+    return {};
+}
+
+std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string>& names, const std::string& path,
+                                                   const std::vector<std::string>& separate) const
+{
+    const std::size_t nt = term_names_.size();
+    std::vector<bool> on(nt + metric_.size(), false);
+    const auto named = [](const std::vector<std::string>& list, const std::string& name) {
+        return std::find(list.begin(), list.end(), name) != list.end();
+    };
     for (const auto& name : names) {
-        const auto it = std::find(term_names_.begin(), term_names_.end(), name);
-        if (it == term_names_.end()) {
+        bool found = false;
+        for (std::size_t i = 0; i < nt; ++i)
+            if (term_names_[i] == name) on[i] = found = true;
+        for (std::size_t k = 0; k < metric_.size(); ++k)
+            if (metric_[k]->name() == name) on[nt + k] = found = true;
+        if (!found) {
             std::string known;
-            for (const auto& t : term_names_) known += (known.empty() ? "" : ", ") + t;
+            for (std::size_t i = 0; i < on.size(); ++i) known += (known.empty() ? "" : ", ") + term_name(i);
             throw ConfigError(path, "unknown term '" + name + "' (the model has " + known + ")");
         }
-        on[static_cast<std::size_t>(it - term_names_.begin())] = true;
     }
+    if (on[0])
+        for (std::size_t k = 0; k < metric_.size(); ++k)
+            if (!named(separate, metric_[k]->name())) on[nt + k] = true;
     return on;
 }
 
@@ -817,21 +899,23 @@ void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const st
     evaluate(tendency_graph(terms), components(x), components(xdot));
 }
 
-void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const
+void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot,
+                                    const std::vector<bool>& terms) const
 {
+    const std::vector<bool> metric = metric_flags(terms);
     std::vector<const declib::Form*> in = components(Y);
     for (const auto* f : components(g)) in.push_back(f);
-    if (!metric_.empty()) {
+    if (std::find(metric.begin(), metric.end(), true) != metric.end()) {
         if (!sigma) throw Error("rhs_frozen: metric brackets need the entropy gradient");
         for (const auto* f : components(*sigma)) in.push_back(f);
     }
-    evaluate(*frozen_graph_, in, components(xdot));
+    evaluate(frozen_graph(metric), in, components(xdot));
 }
 
-bool MetriplecticSystem::step_sweep(int sweep, Real dt) const
+bool MetriplecticSystem::step_sweep(int sweep, Real dt, const std::vector<bool>& terms) const
 {
     bool any = false;
-    for (const auto& b : metric_) any = b->step_sweep(sweep, dt) || any;
+    for (const auto* b : metric_brackets(terms)) any = b->step_sweep(sweep, dt) || any;
     return any;
 }
 
@@ -842,10 +926,10 @@ Real MetriplecticSystem::restore_local_energy(const State& x0, const Gradient& g
     return H_->restore_local_energy(x0, g, x);
 }
 
-bool MetriplecticSystem::admissible(const State& x) const
+bool MetriplecticSystem::admissible(const State& x, const std::vector<bool>& terms) const
 {
     if (!H_->admissible(x)) return false;
-    for (const auto& b : metric_)
+    for (const auto* b : metric_brackets(terms))
         if (!b->step_admissible(x)) return false;
     return true;
 }
@@ -885,10 +969,10 @@ void MetriplecticSystem::entropy_gradient(const State& x, Gradient& g) const
     else S_->gradient(x, g);
 }
 
-int MetriplecticSystem::functional_degree() const
+int MetriplecticSystem::functional_degree(const std::vector<bool>& terms) const
 {
     const int h = H_->polynomial_degree();
-    if (!S_) return h;
+    if (!S_ || metric_brackets(terms).empty()) return h;
     const int s = S_->polynomial_degree();
     return (h < 0 || s < 0) ? -1 : std::max(h, s);
 }
@@ -1035,16 +1119,14 @@ void Forcing::derivative(Real t, int k, State& out) const
 }
 
 TermSubsystem::TermSubsystem(const MetriplecticSystem& system, std::vector<bool> terms)
-    : sys_(system), terms_(std::move(terms))
+    : sys_(system), terms_(system.expand_terms(std::move(terms)))
 {
 }
 
-bool TermSubsystem::brackets_only() const noexcept
+bool TermSubsystem::brackets_only() const
 {
-    if (terms_.empty() || !terms_[0]) return false;
-    for (std::size_t i = 1; i < terms_.size(); ++i)
-        if (terms_[i]) return false;
-    return true;
+    const std::vector<bool> forcings = sys_.forcing_terms(terms_);
+    return terms_[0] && std::find(forcings.begin(), forcings.end(), true) == forcings.end();
 }
 
 std::string TermSubsystem::partition_obstacle() const
@@ -1058,8 +1140,8 @@ std::string TermSubsystem::partition_obstacle() const
 
 MetriplecticTarget metriplectic_target(const System& system)
 {
-    if (const auto* m = dynamic_cast<const MetriplecticSystem*>(&system)) return {m, !m->has_forcings()};
-    if (const auto* v = dynamic_cast<const TermSubsystem*>(&system)) return {&v->base(), v->brackets_only()};
+    if (const auto* m = dynamic_cast<const MetriplecticSystem*>(&system)) return {m, !m->has_forcings(), m->expand_terms(m->all_terms())};
+    if (const auto* v = dynamic_cast<const TermSubsystem*>(&system)) return {&v->base(), v->brackets_only(), v->terms()};
     return {};
 }
 
