@@ -286,8 +286,8 @@ S_t = -d(s F)
 ```
 
 with `q = (dv + f) / h` and `s = S / h`. The two thermal terms add up to
-the pressure force: `dB_h + s dB_S = d(|u|^2 / 2) + (1 / h) d(s h^2 / 2)
-+ s db`.
+the pressure force:
+`dB_h + s dB_S = d(|u|^2 / 2) + (1 / h) d(s h^2 / 2) + s db`.
 
 - **Energy**: the vorticity term does no work, and each density's flux
   cancels its gradient term after integration by parts.
