@@ -151,6 +151,25 @@ void FaceMean::mean(const declib::Form& cell, declib::Form& face) const
     }
 }
 
+Mat FaceMean::assemble(MatType type) const
+{
+    auto& m = *impl_;
+    Mat A = nullptr;
+    if (m.A) {
+        PetscCallAbort(PETSC_COMM_WORLD, MatConvert(m.A, type, MAT_INITIAL_MATRIX, &A));
+        return A;
+    }
+    // diag(1 / den) avg diag(vol).
+    A = m.avg->assemble(type);
+    Vec r = nullptr;
+    PetscCallAbort(PETSC_COMM_WORLD, VecDuplicate(m.den->global_vec(), &r));
+    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(m.den->global_vec(), r));
+    PetscCallAbort(PETSC_COMM_WORLD, VecReciprocal(r));
+    PetscCallAbort(PETSC_COMM_WORLD, MatDiagonalScale(A, r, m.vol->global_vec()));
+    PetscCallAbort(PETSC_COMM_WORLD, VecDestroy(&r));
+    return A;
+}
+
 void FaceMean::mean_transpose(const declib::Form& face, declib::Form& cell) const
 {
     auto& m = *impl_;
@@ -163,6 +182,33 @@ void FaceMean::mean_transpose(const declib::Form& face, declib::Form& cell) cons
         m.avg->apply_transpose(*m.f, cell);
         PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(cell.global_vec(), cell.global_vec(), m.vol->global_vec()));
     }
+}
+
+namespace {
+
+class FaceMeanOperator final : public declib::LinearOperator {
+public:
+    FaceMeanOperator(const FaceMean& fm, declib::SpacePtr C, declib::SpacePtr F)
+        : fm_(fm), C_(std::move(C)), F_(std::move(F))
+    {
+    }
+    [[nodiscard]] const declib::SpacePtr& domain() const override { return C_; }
+    [[nodiscard]] const declib::SpacePtr& range() const override { return F_; }
+    void apply(const declib::Form& x, declib::Form& y) const override { fm_.mean(x, y); }
+    void apply_transpose(const declib::Form& y, declib::Form& x) const override { fm_.mean_transpose(y, x); }
+    [[nodiscard]] Mat assemble(MatType type) const override { return fm_.assemble(type); }
+    [[nodiscard]] std::string name() const override { return "face mean"; }
+
+private:
+    const FaceMean& fm_;
+    declib::SpacePtr C_, F_;
+};
+
+} // namespace
+
+declib::OpPtr face_mean_operator(const FaceMean& fm, declib::SpacePtr C, declib::SpacePtr F)
+{
+    return std::make_shared<const FaceMeanOperator>(fm, std::move(C), std::move(F));
 }
 
 } // namespace gemina

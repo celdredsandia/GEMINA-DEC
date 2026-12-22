@@ -93,6 +93,7 @@ struct FrozenBlock {
 
     void update(const std::vector<const declib::Form*>& x) const
     {
+        if (HoldFrozenNodes::active() && !ids.empty()) return;
         // States are rank-local: decide together, or the outputs' next ghost exchange deadlocks.
         if (!changed(x, ids, states, PetscObjectComm(reinterpret_cast<PetscObject>(out.at(0)->global_vec())))) return;
         f(x, out);
@@ -269,6 +270,14 @@ std::vector<declib::Expr> frozen_linear_nodes(std::string name, const std::vecto
     }
     return nodes;
 }
+
+namespace {
+int frozen_holds = 0;
+} // namespace
+
+HoldFrozenNodes::HoldFrozenNodes() { ++frozen_holds; }
+HoldFrozenNodes::~HoldFrozenNodes() { --frozen_holds; }
+bool HoldFrozenNodes::active() noexcept { return frozen_holds > 0; }
 
 std::vector<declib::Expr> frozen_nodes(std::string name, const std::vector<declib::Expr>& inputs,
                                        std::vector<declib::Form*> out, HandWrittenFunction f)

@@ -1,0 +1,25 @@
+# Steady variable-coefficient diffusion -div(k grad u) = f of a 0-form on the unit square, with Dirichlet x faces
+# and Neumann y faces. The conductivity k = 2 + sin(2 pi x) sin(2 pi y) enters as the weight of the 1-forms; the
+# source and the boundary traces are manufactured from the weighted Laplacian of the exact solution, so the
+# run reports the error against it.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  grid_mapping: straight-on-primal
+  boundaries: {x-low: essential, x-high: essential, y-low: natural, y-high: natural}
+
+model:
+  type: hodge-laplacian
+  source: manufactured
+  coefficients:
+    physics: diffusion
+    conductivity: {shape: sine, background: 2, amplitude: 1}
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig, boundary_data: inhomogeneous}
+
+steady: {}
+
+output: {directory: runs/poisson-coefficients-2d}

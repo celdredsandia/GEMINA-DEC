@@ -1,20 +1,37 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
-2026-12-12. This file is a plan, not documentation. It describes how
+Written 2026-12-12, revised 2026-12-22. **Status: ready to start, nothing
+implemented yet.** This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
 thermal shallow water equations in two dimensions, on both grid mappings
 (`straight-on-primal` and `twisted-on-primal`), with the semi-discrete
 equations written out.
 
+**What the revision changed.** The semi-discrete equations are the same.
+DecLib++ and GEMINA-DEC moved, so the way they are built is new:
+
+- GEMINA-DEC's models are now DecLib++ expression graphs. Section I
+  describes the bracket as a graph of TRiSK nodes, with a sketch of the code
+  and the files it touches.
+- DecLib++'s stencil DSL compiles such a graph into generated kernels by
+  default. The curl form needs no kernel of its own. Section K.1 says what
+  already compiles and what is left to the DSL's last two steps.
+- Several gaps closed: the TRiSK operators have exact first derivatives as
+  graph nodes, open boundaries for them are in the library, and GEMINA-DEC
+  has implicit integrators and builds DecLib++ `main`. Upwinded buoyancy turned
+  out to need nothing new. Two small DecLib++ additions are left, both for
+  `twisted-on-primal` walls (section J).
+- The order of work (section M) lists the content of each pull request.
+  The first one needs nothing from DecLib++ and nothing from section N.
+
 **Which phase this is.** The curl form was phase 3 of the first roadmap
 (2026-12-04). The roadmap was reordered on 2026-12-05 (compressible Euler
 and MHD on the Lie–Poisson bracket first), so the v1 plan
 (`v1-design-and-implementation-plan.md`) now calls it P5 and says it waits
-for DecLib++'s "PV and KE wedge products". Those have landed since, as the
-TRiSK operators of `declib/operators/trisk.hpp`, so the curl form no longer
-waits on DecLib++. This plan covers the thermal shallow water part of that
-phase. Curl-form compressible Euler and MHD stay in the v1 plan's phase and
-are not planned here (section O).
+for DecLib++'s "PV and KE wedge products". Those are the TRiSK operators of
+`declib/operators/trisk.hpp`. This plan covers the thermal shallow water
+part of that phase. Curl-form compressible Euler and MHD stay in the v1
+plan's phase and are not planned here (section O).
 
 **The numerical approach** is that of the earlier Python DecLib
 (`sandialabs/DecLib`, the `AdvDen` model's `v` form): velocity as a
@@ -24,38 +41,27 @@ scaled by the mass density, and the adjoint of that Lie derivative (the
 "diamond") in the velocity equation. Section B.3 says what that code
 contains and what it leaves as stubs.
 
-**What was checked.** Every operator the scheme needs was built against
-DecLib++ main (`e64751e`, 2026-12-12) in a stand-alone prototype, and the
-semi-discrete equations of sections E to G were evaluated on a 16 × 16
-grid for both mappings, periodic and in a box with walls. The program and
-its output are in the project files folder, `curl-form-tswe/`
-(`tswe_check.cpp`, `results.txt`), not in the repository. Every "measured"
-statement below comes from it. Nothing was implemented in GEMINA-DEC.
+**What was checked.** The whole system was written as one DecLib++
+expression graph against DecLib++ main (`791dca8`, 2026-12-22), in the shape
+of GEMINA-DEC's bracket interface, and run on 16 × 16 grids for both
+mappings, periodic and in a box with walls, for six choices of the options
+(all but the `interior-product` vorticity, the kinetic energy options and a
+bottom topography, which only the first prototype or DecLib++'s tests cover).
+The program and its output are in the project files folder,
+`curl-form-tswe/` (`graph/tswe_graph.cpp`, `graph/results.txt`), not in the
+repository. The first prototype (`tswe_check.cpp`, separate operator calls)
+gives the same results on `791dca8` as it did on `e64751e`. Every "measured"
+statement below comes from these two programs. Nothing was implemented in
+GEMINA-DEC.
 
-Section N holds the open questions, each with a recommendation.
+Section N holds the open questions, each with a recommendation. None of
+them blocks step 1.
 
 **This file is kept.** When the work is done it stays in `plans/` as the
 record of the scheme and of why it was chosen (Chris, 2026-12-13): it is
 marked finished at the top, its row in `plans/README.md` says so, and it
 is not deleted or folded into another file. `TODO.md` keeps what remains
 open.
-
-**Changed since it was written (2026-12-13).** Two things on `main` moved
-after this plan was written, and the text below still describes the state
-of 2026-12-12 where it mentions them:
-
-- CI now builds DecLib++ `main` (`DECLIB_REF: main`), so the TRiSK
-  operators are available and there is no pin to bump. Read "bump the pin"
-  in sections A, B.1, J (row 1), K.5 and M (step 1) as done.
-- The model consolidation plan (`advection-and-hodge-laplacian-models.md`,
-  pull request 42) merged, and its section M moves all of GEMINA-DEC to
-  DecLib++ expression graphs with no imperative tendency code. The
-  semi-discrete equations here do not change, but section I describes
-  the bracket as hand-written tendency code; under that decision the
-  tendency of sections E to G is built as a graph of TRiSK nodes instead,
-  and the DecLib++ asks of section J gain "usable as graph nodes" where
-  an operator is not one yet. Section I is to be revised to that before
-  step 1 starts.
 
 Contents
 
@@ -69,7 +75,7 @@ Contents
 - H. Configuration and statistics
 - I. Implementation in GEMINA-DEC
 - J. DecLib++: what is there, and the gaps
-- K. Time integration, and the other plans
+- K. Compiled kernels, time integration, and the other plans
 - L. Tests and verification
 - M. Order of work
 - N. Open questions, with recommendations
@@ -105,7 +111,7 @@ Contents
   both to DecLib++'s Lie derivative and interior product with their
   pairing adjoints.
 - Measured on the prototype (both mappings, periodic and box): the energy
-  tendency is at round-off (relative ≤ 4e-15) for every option tried; mass
+  tendency is at round-off (relative ≤ 7e-15) for every option tried; mass
   and total buoyancy are exact; with uniform buoyancy the scheme reduces to
   DecLib++'s shallow water scheme, keeps `q = 1` and the total circulation
   to round-off, walls included; the lake at rest with uniform buoyancy is
@@ -122,73 +128,106 @@ Contents
   velocity points, no flux is essential, and the wall tangential
   circulation is an extra prognostic variable `v_wall` closed by wall
   Bernoulli values. The thermal term adds a wall source to its equation.
-- DecLib++ has what the default scheme needs. The gaps (section J) are:
-  GEMINA-DEC's CI pins a DecLib++ commit older than the TRiSK operators;
-  upwind or WENO buoyancy on the TRiSK path needs a small generalization of
-  `MassFluxRatio`; the Lie transport option is not available with
-  `straight-on-primal` walls (cut dual cells); open boundaries exist only
-  as a study (DecLib++ pull request 123).
-- Order of work (section M): pin and periodic scheme; walls on both
-  mappings; reconstruction and Lie options; kinetic energy variants, moist
-  version, verification studies.
+- The bracket is one expression graph. The gradients come from the energy by
+  the reverse sweep (`F` equals DecLib++'s `MassFlux` exactly), the tangent
+  and the adjoint of the tendency are exact for the centred scheme and exact
+  on each side of the upwind switches for the others, and the generated
+  kernels run the right-hand side 2 to 8 times faster than node-by-node
+  evaluation with the same values to 6e-16 (one case does not gain yet,
+  K.1).
+- DecLib++ has what the default scheme needs. Left to add there (section J):
+  a graph node that reads a form's natural boundary data and a mean along
+  the boundary, both for `v_wall` on `twisted-on-primal` walls. The `lie`
+  transport option stays unavailable at `straight-on-primal` walls (cut dual
+  cells).
+- Order of work (section M): periodic scheme on both mappings; walls on
+  both; edge values and Lie options; kinetic energies, moisture and the
+  studies; open boundaries.
 
 ## B. What exists
 
-### B.1 GEMINA-DEC
+### B.1 GEMINA-DEC (main `a6870ab`, 2026-12-16)
 
 - `MetriplecticSystem` assembles a model from `PoissonBracket`s, a
-  `Hamiltonian`, optional metric brackets and `Forcing`s. A bracket declares
-  its variables, freezes its state-dependent parts in `prepare(x, frozen)`
-  and applies `J(x)` to a gradient. The Hamiltonian declares the active
-  densities (`h`, `S`, and `Qv`, `Qc`, `Qr` when moist) and can project a
-  boundary constraint (`Hamiltonian::constrain`, used for conducting walls
-  so that the system acts as `P J P`).
+  `Hamiltonian`, optional metric brackets and `Forcing`s, and builds the
+  whole tendency as one DecLib++ graph. The components contribute
+  expressions: `Functional::expression(x)` (the energy as a `ScalarExpr`,
+  whose reverse sweep gives `dH`), `PoissonBracket::expression(x, frozen,
+  a)` (`J(x; frozen) a`), `boundary_expression` (open faces),
+  `Hamiltonian::constraint_expression` (the projection `P` of `P J P`) and
+  `Forcing::expression`. Statistics are scalar graphs too (`ScalarNodes`).
+- The system is a `LinearizableSystem`: `linearization` gives the exact
+  Jacobian of the graph, `approximate_linearization` the one with frozen
+  weights. The diagonally implicit integrators (`implicit-midpoint`,
+  `crank-nicolson`, `sdirk2`, `sdirk3`) use them.
 - `lie-poisson` is the only fluid bracket. It transports every density with
   DecLib++'s `LieDerivative`, linearized in the vector field with frozen
-  weights (`vector_field_jacobian`), and puts the pairing adjoint in the
-  momentum equation. Its slip walls close the fluxes with DecLib++'s
-  `boundary_projection`; `transmissive` and `inflow` add a term outside the
-  bracket.
+  weights (`vector_field_jacobian` inside `frozen_apply`), and puts the
+  pairing adjoint in the momentum equation. Its slip walls close the fluxes
+  with DecLib++'s `boundary_projection`; `transmissive` and `inflow` add a
+  term outside the bracket.
 - `thermal-shallow-water` and `moist-thermal-shallow-water` read the
   momentum `m`; the energy is `|m|^2 / (2h) + h S / 2 + S b`, which is not
   polynomial (`polynomial_degree() = -1`), so the energy-conserving
   integrator needs a number of quadrature points.
+- `VariableSet` builds the state from form types on the domain, and the
+  system pairs every variable with `TopologicalPairing`. A variable on the
+  boundary (`v_wall`) needs a small extension (section I.4).
 - `mesh.grid_mapping` already selects `twisted-on-primal` (the default) or
   `straight-on-primal`; `mesh.boundaries` holds `slip-wall`,
   `transmissive` and `inflow`.
 - Test problems M1 to M5 of `mtswe-maxwell-test-problems.md`, the double
   vortex, the verification suite and the report exist for the
   Lie–Poisson model and can be rerun with the new bracket.
-- CI builds DecLib++ at `e1358a1`, which does not contain
-  `declib/operators/trisk.hpp`.
+- CI builds DecLib++ `main`, at every push and every night, and has been
+  green with compiled evaluation as DecLib++'s default.
+- A CTest rule (`no-host-loops`) refuses loops over grid values in new code;
+  its allowlist is to be emptied by the stencil DSL's step 7. The curl form
+  adds nothing to it.
 
-### B.2 DecLib++ (main `e64751e`)
+### B.2 DecLib++ (main `791dca8`, 2026-12-22)
 
-`plans/TODO-trisk-cup-products.md` there (steps 1 to 4 done, step 5 a
-study) added, for 2D structured grids, both mappings, periodic and bounded
-axes, rectilinear and mapped geometries:
+The TRiSK plan there (`plans/TODO-trisk-cup-products.md`) is finished. For
+2D structured grids, both mappings, periodic and bounded axes, rectilinear
+and mapped geometries:
 
-| Object | What it is |
-|---|---|
-| `TriskR` | twisted 2-forms to straight 2-forms, `Combinatorial` or `Metric` (kite areas) |
-| `TriskW` | twisted 1-forms to straight 1-forms, derived from R by Thuburn's rule: `d W = R d~` and W skew |
-| `TriskQ` | the PV flux `Q(q) F` on W's stencil; `EnergyConserving` or `Accurate`; edge values `Centered`, `Apvm`, `Weno`; `QWallRule` for `straight_on_primal` |
-| `TriskPhi`, `KineticEnergy`, `MassFlux` | `K = Phi(v, *v) / 2`, `F = h_e * v`, with `F` exactly the derivative of the energy in `v`; `PhiScheme` `Combinatorial`, `Metric`, `Blended`, `Hollingsworth`, `Custom` |
-| `MassFluxRatio` | the diagonal ratio `r = h^_e / h_e` of an upwind or WENO depth to the centred edge depth, and its pairing adjoint |
-| `TriskWallClosure` | `twisted_on_primal` walls: wall Bernoulli values and the tendency of the wall circulation |
-| `trisk_potential_vorticity`, `trisk_cell_measures` | `q = eta / (R h)`; the cell measures the energy divides by |
-| `examples/trisk_shallow_water` | rotating shallow water with these operators and RK4 in user code |
+| Object | What it is | As a graph node |
+|---|---|---|
+| `TriskR` | twisted 2-forms to straight 2-forms, `Combinatorial` or `Metric` (kite areas) | linear, compiled |
+| `TriskW` | twisted 1-forms to straight 1-forms, derived from R by Thuburn's rule: `d W = R d~` and W skew | linear, compiled |
+| `TriskQ` | the PV flux `Q(q) F` on W's stencil; `EnergyConserving` or `Accurate`; edge values `Centered`, `Apvm`, `Weno`; `QWallRule` for `straight_on_primal`; open faces | `TriskQ::node(fluxes, options)` of `(q, F, v)`, exact derivatives also through the APVM and WENO weights, compiled |
+| `TriskPhi`, `KineticEnergy`, `MassFlux` | `K = Phi(v, *v) / 2`, `F = h_e * v`, with `F` exactly the derivative of the energy in `v`; `PhiScheme` `Combinatorial`, `Metric`, `Blended`, `Hollingsworth`, `Custom` | bilinear or quadratic, compiled for the first three schemes |
+| `MassFluxRatio` | the diagonal ratio `r = h^_e / h_e` of an upwind or WENO depth to the centred edge depth, and its pairing adjoint | `MassFluxRatio::node(fluxes, options, part)` of `(h, F, G)`, compiled |
+| `TriskWallClosure` | `twisted_on_primal` walls: wall Bernoulli values, the tendency of the wall circulation, open faces with radiation values | `wall_bernoulli_node()`, `circulation_tendency_node()`, `radiation_bernoulli_node()`; evaluated node by node |
+| `TriskOpenBoundary` | `straight_on_primal` open faces: boundary flux, open PV, energy and PV flux through the faces | `open_pv_node()`, `radiation_flux_node()`; evaluated node by node |
+| `trisk_potential_vorticity`, `trisk_cell_measures` | `q = eta / (R h)`; the cell measures the energy divides by | built from R and point maps |
+| `examples/trisk_shallow_water` | rotating shallow water with these operators and RK4 in user code | |
+
+The graph layer also gives: `with_boundary_values(x, g)` (natural boundary
+data as an argument of a graph), `boundary_projection`, `frozen_apply`,
+`transpose_left` and `transpose_right` of bilinear operators, value-wise
+maps (`declib::valuewise`), `DensityWeightedVelocity` as a node of flux and
+density, `derivative_quality`, `check_adjoint`, `check_second_derivative`,
+and `explain()`, which lists the generated kernels and every step that is
+still evaluated node by node.
 
 Also used: `ExteriorDerivative`, the diagonal `HodgeStar`,
 `TopologicalPairing`, `LieDerivative` with `vector_field_jacobian` and
-`LieOptions::mixing_ratio`, `DensityWeightedVelocity`, `InteriorProduct`
-with `approximate_jacobian_left` and `pairing_adjoint`,
-`BoundaryExteriorDerivative`, `boundary_projection`, `MultiFormSpace`
-(which accepts boundary spaces as components).
+`LieOptions::mixing_ratio`, `InteriorProduct` with
+`approximate_jacobian_left` and `pairing_adjoint`,
+`BoundaryExteriorDerivative`, `MultiFormSpace` (which accepts boundary
+spaces as components).
+
+The stencil DSL (`plans/TODO-stencil-dsl.md`) has steps 1 to 6 done.
+Generated kernels are the default evaluation (`-declib_kernels pernode`
+turns them off). Left are step 7 (the remaining operators, a
+`StencilOperator` for users, and GEMINA-DEC's host-loop nodes) and step 8
+(an audit that every operator compiles and is differentiable on every
+GEMINA-DEC model, "the curl form included").
 
 DecLib++'s decision of 2026-12-09 for TRiSK was "both mappings, with
 `straight_on_primal` primary". GEMINA-DEC's v1 decision of 2026-12-04 was
-`twisted-on-primal` for fluids. Question N.2.
+`twisted-on-primal` for fluids. Question N.1.
 
 ### B.3 The Python DecLib
 
@@ -226,7 +265,7 @@ copy of the 1D script with `R`, `W`, `Q` as comments. The 1D `v` form is
 what runs. This plan therefore takes the structure from the Python code
 and the 2D operators from Eldred and Bauer (arXiv:2210.07476) as DecLib++
 implements them. If a fuller private version exists whose choices differ,
-see question N.17.
+see question N.10.
 
 ## C. The continuous model
 
@@ -340,12 +379,21 @@ B_S = dH/dS = h / (2 |c|) + b
   F^y_{i,j+1/2} = (H_ij + H_{i,j+1}) / 2  V_{i,j+1/2}
   ```
 
+- **In the graph** the energy is one `ScalarExpr` and `F`, `B_h`, `B_S` are
+  its reverse sweep, so no gradient is written by hand. `K` is written as
+  `0.5 * Phi(v, star(v))` with the two bilinear and linear nodes: the single
+  `KineticEnergy` node gives the same values, but it declares no third
+  derivative, and the second derivative of the tendency is then not
+  available. Measured with the product form: first and second derivatives of
+  the centred tendency exact on all four grids, at the same cost.
 - `kinetic_energy` selects DecLib++'s `PhiOptions` (`combinatorial`,
-  `metric`, `blended`, `hollingsworth` with `cross_weight`). Each gives
-  its own `K` and the matching `F` (`KineticEnergy` and `MassFlux` take the
-  same options), so `F = dH/dv` holds exactly for all of them and the rest
-  of the plan does not change. `h_e` in the edge ratios below is always
-  `MassFlux::edge_depth`.
+  `metric`, `blended`, `hollingsworth` with `cross_weight`). Each gives its
+  own `K` and the matching `F` (`KineticEnergy` and `MassFlux` take the same
+  options), so `F = dH/dv` holds exactly for all of them and the rest of the
+  plan does not change. `TriskPhi` refuses `hollingsworth` (its energy is a
+  sum of mapped energies), so that option uses the `KineticEnergy` node and
+  has first derivatives only (J, gap 5). `h_e` in the edge ratios below is
+  always `MassFlux::edge_depth`.
 - Wave speed for the time step: `max(|u| + sqrt(S / |c|))`, as now.
 - Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`, as
   now.
@@ -382,8 +430,9 @@ This is the Lie–Poisson bracket's pattern (`a_t = -T_a w`, `m_t` gets
 `T_a^+ B_a`) with the flux in place of the velocity vector, so the frozen
 weights, the per-variable schemes and the statistics follow the existing
 bracket. Everything that depends on the state (`q`, the upwind sides, the
-WENO weights) is frozen in `prepare(x, frozen)`, from the state and the
-frozen gradient, never from the argument of `apply`.
+WENO weights) is built from the arguments `x` and `frozen` of
+`expression(x, frozen, a)`, never from `a`, so the graph is linear and skew
+in `a`.
 
 ### F.2 The vorticity term
 
@@ -406,7 +455,7 @@ Q F = Q(q) F,   (Q(q) F)_e = sum_e' W_{e,e'} (q^_e + q^_e') / 2  F_e'
 - `weights`: `metric` (default) or `combinatorial`, the R that W and Q are
   built on.
 - `QScheme::Accurate` (`q^_e W_{e,e'}`) is not skew, so it is not a Poisson
-  bracket and is not offered (N.7).
+  bracket and is not offered.
 
 Uniform grid, interior:
 
@@ -460,7 +509,7 @@ Buoyancy (`buoyancy`), with `s_c = S_c / h_c`:
 |---|---|---|
 | `ratio-of-means` (default) | `S_e / h_e`, with `S_e = sum_c phi_{c,e} S_c / |c|` | the thermal terms are a pressure force (below); lake at rest with uniform `s` and with uniform pressure |
 | `mean-of-ratios` | `sum_c phi_{c,e} s_c` | buoyancy variance `sum S^2 / h`; lake at rest with uniform `s` |
-| `upwind`, `weno3`, `weno5` | `s` reconstructed along the line of mass cells, upwinded by `F_e` | variance is dissipated; needs DecLib++ (J, gap 3) |
+| `upwind`, `weno3`, `weno5` | `S^_e / h_e`, with `S^_e` reconstructed along the line of mass cells, upwinded by `F_e` (below) | variance is dissipated |
 
 - `ratio-of-means` is the scaled centred reconstruction of the Python
   code. With `r = 1` the buoyancy flux is `S_e ⊙ *v = MassFlux(S, v)`, and
@@ -482,6 +531,22 @@ Buoyancy (`buoyancy`), with `s_c = S_c / h_c`:
   variance is dissipated at exact energy, the buoyancy analogue of APVM.
 - All choices give `sigma_e = s_0` when `S = s_0 h` cell by cell, so a
   uniform buoyancy stays uniform (`S_t = s_0 h_t`, measured ≤ 6e-17).
+- **Upwinded buoyancy** replaces the product `rho_S` as a whole:
+  `rho_S = S^_e / h_e = (S_e / h_e) ⊙ (S^_e / S_e)`, and the second factor is
+  `MassFluxRatio` applied to `S` instead of `h`. No new DecLib++ operator is
+  needed. Two conditions:
+  - `S_e` must not vanish. It is the buoyancy of an edge, so that holds here;
+    a moisture density can vanish, so passive densities keep the centred
+    value or use `lie` transport (J, gap 4).
+  - The WENO weights contain an absolute epsilon, so `S^_e / S_e` and
+    `h^_e / h_e` differ slightly when `S = s_0 h`: a uniform buoyancy drifts
+    by 5e-5 of its tendency. Passing `S / s_ref` with `s_ref = sum S / sum h`
+    removes it (measured 1e-16). Both sums are conserved, so `s_ref` is one
+    constant, set from the initial state.
+- **Edge means from existing nodes.** `S_e` and `h_e` as 1-forms are the
+  transposes of `Phi` with a constant: `mean(w)_e = sum_c phi_{c,e} w_c` is
+  `transpose_right(Phi)(1, w)` times a constant sign on `T^1`, and
+  `transpose_left(Phi)(1, w)` on `S^1`.
 - Whether the centred choice of Eldred, Dubos and Kritsikis (2019) is one
   of these two was not checked against the paper.
 
@@ -494,6 +559,11 @@ J_a = L.vector_field_jacobian(a)        (w -> d~ i_w a, weights frozen at (X, a)
 a_t = -J_a X                            (= -L_X a)
 v_t gets  -(1 / h_bar) ⊙ P J_a^+ B_a    (DecLib++'s pairing adjoint; P zeroes wall edges)
 ```
+
+As graph nodes, `J_a` and `J_a^+` are `frozen_apply` nodes, as in
+`lie-poisson`. The tendency's derivatives are then those with frozen weights
+(`derivative_quality` reports `approximate`), which serves Picard but not the
+adjoint plan.
 
 - Any extrusion scheme, `per_variable` schemes, face bounds, and
   `mixing_ratios` (the buoyancy as a limited ratio of the carrier `h`,
@@ -509,7 +579,7 @@ v_t gets  -(1 / h_bar) ⊙ P J_a^+ B_a    (DecLib++'s pairing adjoint; P zeroes 
   (WENO5) to 0.3 (upwind) of its size on periodic grids and larger next
   to walls, because unlike `MassFluxRatio` the Lie derivative does not
   fall back to centred values there.
-- Not available with `straight-on-primal` walls (J, gap 5).
+- Not available with `straight-on-primal` walls (J, gap 3).
 
 ### F.4 Properties
 
@@ -518,7 +588,7 @@ treatments of section G. "Measured" refers to the prototype.
 
 | Property | Holds when | Why |
 |---|---|---|
-| `J` skew, energy | always | `<Q F, F> = 0`; `<rho ⊙ dB, F> + <B, d~(rho ⊙ F)> = 0` with the same `rho` in both terms. Measured ≤ 4e-15 (TRiSK), ≤ 7e-15 (Lie) |
+| `J` skew, energy | always | `<Q F, F> = 0`; `<rho ⊙ dB, F> + <B, d~(rho ⊙ F)> = 0` with the same `rho` in both terms. Measured ≤ 4e-15 (TRiSK), ≤ 7e-15 (Lie); `<a, J b> + <b, J a>` for random arguments ≤ 1e-15 |
 | mass, total buoyancy, passive densities | always | `sum_c d~(.) = 0` with no boundary flux |
 | buoyancy variance | `mean-of-ratios`, any `r` | F.3 |
 | reduction to shallow water | `S = s_0 h` | `sigma = s_0`, `S_t = s_0 h_t`, `v_t = -Q F - r ⊙ d(B_h + s_0 B_S)`: DecLib++'s scheme with `g = s_0` |
@@ -580,7 +650,8 @@ H_0j,t      = -F^x_{1/2,j} / (dx / 2) - (F^y_{0,j+1/2} - F^y_{0,j-1/2}) / dy
 - **`Q` wall rule** (`QWallRule`). Pairs of one wall edge and one interior
   edge use the edge value of the interior edge. Pairs of two wall edges
   use `boundary-data` (the boundary values of `q` at the wall-edge
-  midpoints, set from the initial state and held), `loop-mean` (the mean of
+  midpoints, set from the initial state and held; in the graph
+  `with_boundary_values(q, q_wall)` with `q_wall` a parameter), `loop-mean` (the mean of
   `q^` over the wall loop) or `plain` (no rule). With the first two and
   uniform `s` the total circulation is exact (measured 7e-18); `plain`
   lets it drift.
@@ -593,13 +664,13 @@ H_0j,t      = -F^x_{1/2,j} / (dx / 2) - (F^y_{0,j+1/2} - F^y_{0,j-1/2}) / dy
   cells; `vector_field_jacobian` and mixing ratios throw). The
   `interior-product` vorticity term works (`eta` is on whole primal
   cells).
-- **Known accuracy problem** (DecLib++ pull request 123, found in its
-  open-boundary study): next to these walls the scheme is O(1)
-  inconsistent for a depth gradient normal to the wall, `|v_t| = f U / 4`
-  in a geostrophic channel flow, because the half cell's mean depth sits a
-  quarter cell inside the wall while `B_h` is used at the wall vertex. The
-  thermal term `B_S = h / (2|c|) + b` inherits it. This plan measures it
-  (L.2) and does not fix it; a fix belongs in DecLib++.
+- **Known accuracy problem** (DecLib++ pull request 123 and its `TODO.md`):
+  next to these walls the scheme is O(1) inconsistent for a depth gradient
+  normal to the wall, `|v_t| = f U / 4` in a geostrophic channel flow,
+  because the half cell's mean depth sits a quarter cell inside the wall
+  while `B_h` is used at the wall vertex. The thermal term
+  `B_S = h / (2|c|) + b` inherits it. This plan measures it (L.2) and does not fix it; a fix
+  belongs in DecLib++.
 
 ### G.3 `twisted-on-primal`: walls through the normal velocity points
 
@@ -640,7 +711,9 @@ Layout at a wall `x = 0` (primal edges at `i = 1/2`, first cells `i = 1`):
     ```
 
     which is `TriskWallClosure::set_wall_bernoulli` called with the
-    residual `Q F + sigma ⊙ dB_S` (local, explicit).
+    residual `Q F + sigma ⊙ dB_S` (local, explicit). In the graph this is
+    `wall_bernoulli_node()` applied to `(Q F + sigma ⊙ dB_S, B_h)`, and
+    `B_S,w` on a flat bottom is the same node applied to `(0, B_S)`.
 - **The wall equation.**
 
   ```
@@ -648,13 +721,19 @@ Layout at a wall `x = 0` (primal edges at `i = 1/2`, first cells `i = 1`):
   ```
 
   with `d_b` the boundary exterior derivative along the wall and
-  `sigma_b` the mean of the edge buoyancies `sigma_e` of the two
-  wall-crossing edges at its ends. The first term is
-  `TriskWallClosure::wall_circulation_tendency`; the second is new. It is
-  the discrete `-s dB_S` along the wall: substituting `B_h,w` gives
+  `sigma_b` the mean of `s_c = S_c / h_c` over the two wall cells at its
+  ends. The first term is `TriskWallClosure::wall_circulation_tendency`; the
+  second is new. It is the discrete `-s dB_S` along the wall: substituting `B_h,w` gives
   `-d_b(B_h,c + (Q F)_e) - sigma_b ⊙ d_b B_S,c` up to a term
   `mean(B_S,c - B_S,w) d_b sigma`, which is second order for any wall
   value `B_S,w` consistent with the cell value.
+- **Orientation.** DecLib++ stores a boundary form with the orientation of
+  the wall: the boundary values of the 0-form 1 are -1 on two sides of a
+  box. `d_b` accounts for it, an average does not. The mean in `sigma_b`
+  therefore multiplies by the boundary values of 1 first (set through a
+  function, not with `fill(1)`). Without it `sigma_b` is wrong at the box
+  corners and the circulation defect is 0.3 instead of round-off. The tests
+  of L.1 catch this.
 - **Properties.** The wall variable does not enter the energy, so energy
   conservation is that of `P J P` and holds for every option. With uniform
   `s` the two wall terms combine to `-d_b(B_h,w + s_0 B_S,w)`, the shallow
@@ -687,12 +766,24 @@ Layout at a wall `x = 0` (primal edges at `i = 1/2`, first cells `i = 1`):
 
 ### G.5 Open boundaries
 
-Not in the first version. DecLib++'s study (pull request 123) found exact
-balance laws for mass, energy and circulation on both mappings with one
-boundary flux slot per open edge and Flather-type radiation conditions,
-but the library support is its plan's step 5 and has not landed.
-`curl-form` rejects `transmissive` and `inflow` with a `ConfigError` until
-then, and `TODO.md` records it.
+DecLib++ now has them for the TRiSK operators on both mappings, with exact
+balance laws for mass, energy and circulation and Flather-type radiation
+conditions:
+
+- `straight-on-primal`: the boundary flux is the natural data of `F`
+  (`radiation_flux_node`), and `open_pv_node` gives the PV of the flux
+  through the open edges; `TriskQOptions::open` marks the faces.
+- `twisted-on-primal`: `TriskWallClosure` takes open faces;
+  `radiation_bernoulli_node` gives the Bernoulli value of the open edges and
+  `circulation_tendency_node` includes their PV flux.
+
+The curl form gets them in step 5, not in the first version. The thermal
+part is not covered by DecLib++'s formulas: a radiation condition needs the
+buoyancy of the inflow (`sigma` at the face from `inflow` data, from the cell
+inside for outflow) and the local wave speed `sqrt(s h)` instead of
+`sqrt(g h)` with constants. That is to be written out and checked in a
+prototype before step 5 starts. Until then `curl-form` rejects `transmissive`
+and `inflow` with a `ConfigError`, and `TODO.md` records it.
 
 ## H. Configuration and statistics
 
@@ -734,8 +825,7 @@ model:
 
 - Every block is checked with `Config::expect_keys`; combinations that
   DecLib++ cannot build fail at construction with the key's path: `lie`
-  transport with `straight-on-primal` walls, upwinded `buoyancy` on the
-  TRiSK path until DecLib++ has it, `hollingsworth` with a non-diagonal
+  transport with `straight-on-primal` walls, `hollingsworth` with a non-diagonal
   star, `transmissive` or `inflow` boundaries, a mesh that is not 2D.
 - Statistics of the bracket: `mass_h`, `mass_S` (and the passive
   densities), `total_vorticity` (`sum eta`), `potential_enstrophy`
@@ -747,82 +837,195 @@ model:
 
 ## I. Implementation in GEMINA-DEC
 
-- **`CurlFormBracket`** (`include/gemina/brackets/curl_form.hpp`,
-  `src/brackets/curl_form.cpp`), registered as `curl-form`.
-  - `variables()`: `v`, a straight scalar 1-form, `Role::Momentum`,
-    `dH_name: F`; with `twisted-on-primal` walls and
-    `wall_circulation: advance` also `v_wall` in the boundary space of
-    `v`.
-  - `bind`: builds R, W/Q, the exterior derivatives, the wall closure, and
-    for the Lie options the `LieDerivative`s and the interior product.
-  - `prepare(x, frozen)`: `eta`, `q` (with `v_wall` set as the natural
-    data of `v`), the assembled `Q(q)`; the ratios `r`, `sigma` from the
-    state and the sign of the frozen `F`; for `lie`, the frozen maps `J_a`
-    and their adjoints, as `lie-poisson` does.
-  - `apply(x, a, xdot)`: section F.1, then the wall closure of G.3.
-  - `open_boundary`: returns false.
-  - `statistics`: section H.
-- **Shared transport.** The per-quantity part of `lie-poisson` (scheme
-  parsing, `per_variable`, `mixing_ratios`, frozen copies, `T_a` and its
-  adjoint) moves into a helper that both brackets use, parameterized by
-  the space of the vector field (vector 0-forms for `lie-poisson`, fluxes
-  for `curl-form`). This is the `AdvectedQuantitiesBracket` of the v1
-  plan, as a helper instead of a base class.
-- **Hamiltonian.** `ThermalShallowWaterHamiltonian` takes its kinetic
-  energy from a strategy chosen by the momentum variable the brackets
-  declared: the pointwise `|m|^2 / (2h)` for `m`, DecLib++'s
-  `KineticEnergy` and `MassFlux` for `v` (N.10). `required_variables()`,
-  `gradient`, `discretize` (the initial `v` is the de Rham map of the
-  velocity as a 1-form, `from_vector_field(u, FieldKind::OneForm)`; with
-  walls the wall-crossing entries are zeroed and `v_wall` is the de Rham
-  map on the extended wall edges), `polynomial_degree()` (3 for `v`) and
-  `constrain` (the wall-crossing edges, `twisted-on-primal`) depend on it.
-- **Framework changes.**
-  - `VariableSet` accepts a variable in a boundary space whose gradient
-    component is identically zero (`v_wall`); field output and error
-    norms skip it or write it as a boundary field.
-  - `Role::Momentum` already names `v` for CF. Initial conditions already
-    give the velocity as a vector field.
-  - Nothing changes in `MetriplecticSystem::rhs`.
-- **Forcings and moisture.** `three-way-physics` reads and writes `h`,
-  `S`, `Qv`, `Qc`, `Qr` only, so it works unchanged; the moist model is the
-  thermal one plus three passive densities.
-- **No DEC kernels in GEMINA-DEC** (`AGENTS.md`): what DecLib++ lacks is
+Everything is an expression graph. There is no `prepare`, no `apply`, no
+hand-written node and no loop over grid values.
+
+### I.1 The bracket
+
+`CurlFormBracket` (`include/gemina/brackets/curl_form.hpp`,
+`src/brackets/curl_form.cpp`), registered as `curl-form` in
+`src/system/components.cpp`.
+
+- `variables()`: `v`, a straight scalar 1-form, `Role::Momentum`,
+  `dH_name: F`; with `twisted-on-primal` walls and
+  `wall_circulation: advance` also `v_wall` on the boundary, without a
+  gradient name.
+- `bind(vars)`: finds the indices, creates the operators and constants (`d`,
+  `d~`, `R`, the nodes, the sign and one forms of F.3, the Coriolis 2-form,
+  the wall closure, the projection).
+- `initialized(x)`: `q_wall` for `straight-on-primal` and `s_ref`, the two
+  values taken from the initial state. They are parameters of the graph.
+- `expression(x, frozen, a)`: below.
+- `statistics`: section H, as `ScalarNodes`.
+- `state_independent()` false; no `partition()`; `boundary_expression()`
+  empty until step 5.
+
+`expression` for the default scheme, as it runs in the prototype (`g` is
+`frozen`, `a` the argument; walls in comments):
+
+```cpp
+const Expr &v = x[iv], &h = x[ih], &S = x[iS];
+const Expr F = P ? (*P)(a[iv]) : a[iv];            // P: no flux through twisted-on-primal walls
+const Expr Fg = P ? (*P)(g[iv]) : g[iv];
+
+// potential vorticity and its flux
+const Expr vb  = closure ? with_boundary_values(v, x[iw]) : v;       // v_wall
+const Expr eta = (*d1)(vb) + f;                                      // f: a parameter form
+Expr q = (*S2_to_T0)(valuewise::divide(eta, (*R)(h)));
+if (q_wall) q = with_boundary_values(q, Expr::parameter(q_wall));    // straight-on-primal walls
+const Expr QF = (*Q)({q, F, v});                                     // TriskQ::node
+
+// edge buoyancy, on T^1 and on S^1 (mean_T, mean_S: F.3, from the transposes of Phi; ic = 1 / |c|)
+const Expr sT = divide(mean_T(multiply(S, ic)), mean_T(multiply(h, ic)));  // ratio-of-means
+const Expr sS = divide(mean_S(multiply(S, ic)), mean_S(multiply(h, ic)));
+
+// densities; ratio_flux and ratio_grad are the two parts of MassFluxRatio::node
+xdot[ih] = -(*dt)((*ratio_flux)({h, Fg, F}));
+xdot[iS] = -(*dt)((*ratio_flux)({h, Fg, multiply(sT, F)}));
+
+// velocity
+Expr Bh = a[ih], BS = a[iS];
+if (closure) BS = (*wall_bernoulli)({zero, BS});
+const Expr thermal = (*ratio_grad)({h, Fg, multiply(sS, (*d0)(BS))});
+if (closure) Bh = (*wall_bernoulli)({QF + thermal, Bh});
+xdot[iv] = -(QF + (*ratio_grad)({h, Fg, (*d0)(Bh)}) + thermal);
+if (closure) xdot[iw] = -((*db)(natural_values(Bh)) + multiply(s_b, (*db)(natural_values(BS))));
+```
+
+- Upwinded buoyancy replaces `h` by `S / s_ref` in the two ratio nodes of
+  the `S` terms (F.3). `mean-of-ratios` changes `sT` and `sS` only. With
+  centred depth the ratio nodes are left out, not evaluated with `r = 1`.
+- `lie` transport replaces the density and gradient terms by `frozen_apply`
+  nodes, with `w = 1 / h_bar` from `DensityWeightedVelocity(1, h)`.
+- `natural_values` is the DecLib++ node of J, gap 1, and `s_b` uses the
+  boundary mean of gap 2.
+- Common subexpressions are shared by the graph, so `q`, the edge depths and
+  the ratios are computed once per evaluation.
+
+### I.2 Shared transport
+
+The per-quantity part of `lie-poisson` (scheme parsing, `per_variable`,
+`mixing_ratios`, the frozen copies, the `frozen_apply` nodes of `T_a` and its
+adjoint) moves into a helper that both brackets use, parameterized by the
+space of the vector field (vector 0-forms for `lie-poisson`, fluxes for
+`curl-form`). This is the `AdvectedQuantitiesBracket` of the v1 plan, as a
+helper instead of a base class. It is needed by step 3 only.
+
+### I.3 The Hamiltonian
+
+`ThermalShallowWaterHamiltonian` takes its kinetic energy from the momentum
+variable that the bracket declared: `kinetic_density(x)` returns
+`|m|^2 / (2h)` per cell for `m`, as now, and `h K(v) / |c|` for `v` (N.6). The
+rest of `expression(x)`, the potential energy and the statistics are shared.
+Also depending on it:
+
+- `required_variables()`: `v` or `m`, with `h` and `S`. The system asks for
+  it before `bind`, when the brackets' variables are known but the
+  Hamiltonian has not seen them, so it gains the `VariableSet` as an argument
+  (a one-line change in the other functionals).
+- `discretize`: the initial `v` is the de Rham map of the velocity as a
+  1-form, `from_vector_field(u, FieldKind::OneForm)`; the wall-crossing
+  entries are zero, and `v_wall` is the de Rham map on the wall edges.
+- `polynomial_degree()`: 3 for `v`.
+- `max_wavespeed`: `|u|` per cell from `K`.
+- `constrain` and `constraint_expression` (`twisted-on-primal` walls): the
+  projection of the wall-crossing entries of `v`, `v_t` and `F`.
+- The check that `m` and `h` share their cells, which asks for
+  `twisted-on-primal`, stays for `m` only.
+
+### I.4 Framework changes
+
+- `StateVariable` gains a flag for a variable on the boundary, and
+  `VariableSet::space` returns the boundary space of the given type for it.
+  `MultiFormSpace`, its dual, `pair()` and checkpoints already accept such
+  spaces (checked). `TopologicalPairing` refuses them, so
+  `MetriplecticSystem` pairs a boundary variable with
+  `BoundaryTopologicalPairing`.
+- The gradient component of `v_wall` is identically zero: the energy does
+  not depend on it, and the graph has an empty entry there.
+- Error norms and the report skip boundary variables; `fields.h5` stores
+  them like any other form.
+- Nothing changes in the integrators.
+
+### I.5 Forcings, moisture, documentation
+
+- `three-way-physics` reads and writes `h`, `S`, `Qv`, `Qc`, `Qr` only, so it
+  works unchanged; the moist model is the thermal one plus three passive
+  densities.
+- No DEC kernels in GEMINA-DEC (`AGENTS.md`): what DecLib++ lacks is
   recorded in `TODO.md` and asked of DecLib++ (section J).
-- **Documentation** with each step: a theory page for the curl form
+- Documentation with each step: a theory page for the curl form
   (`docs/theory/discrete-brackets.md` and `continuous-models.md`), the
   user guide's model page (keys, defaults, measured rates), example
   configs under `configs/shallow-water/`.
 
 ## J. DecLib++: what is there, and the gaps
 
-Checked by building against main `e64751e`.
+Checked by building and running against main `791dca8`.
+
+**There, nothing to do:** R, W, Q, Phi, the kinetic energies, the mass flux,
+the depth ratio, the wall closure, all as graph nodes with exact first
+derivatives; the centred thermal terms and upwinded buoyancy as compositions
+of them (F.3); `lie` transport and its adjoint on periodic grids and at
+`twisted-on-primal` walls; `i_X eta` with its frozen map and adjoint; states
+with a boundary component; the tangent, the adjoint and, for the centred
+scheme, the second derivative of the whole tendency; open boundaries (G.5).
+
+**Gaps.**
 
 | # | Need | Status | Consequence |
 |---|---|---|---|
-| 1 | R, W, Q, Phi, kinetic energy, mass flux, PV, depth ratio, wall closure; both mappings; walls | there | GEMINA-DEC's pin `e1358a1` predates them: bump the pin first (M, step 1) |
-| 2 | Centred thermal terms | built from `MassFlux::edge_depth` and pointwise operations; all properties measured | none |
-| 3 | Upwind or WENO edge buoyancy on the TRiSK path | missing: `MassFluxRatio::create(h, F)` forms the ratio of one density to its own edge value. Applied to `S` it divides by `S_e`, which can vanish | ask DecLib++ for the ratio of a reconstructed cell scalar (or of a second density) to `h_e`; until then upwinded buoyancy goes through `lie` |
-| 4 | `lie` transport and adjoint with a flux as vector field, periodic and `twisted-on-primal` walls | there (`vector_field_jacobian`, `pairing_adjoint`, mixing ratio with upwind-biased schemes); energy measured at round-off | none |
-| 5 | `lie` transport with `straight-on-primal` walls | throws: forms on cut dual cells have no `vector_field_jacobian`, no mixing ratio, no `advected_density` | the option is refused there; in DecLib++'s `TODO.md` terms, an extended cut-cell face density |
-| 6 | `i_X eta` with the frozen map in `X` and its adjoint | there on all four cases; first-order closure where `eta` is on cut dual cells (`twisted-on-primal` walls) | documented limit of the `interior-product` vorticity |
-| 7 | Thermal wall term of G.3 | `set_wall_bernoulli` takes any residual; `wall_circulation_tendency` gives `-d_b B_h,w` only. `sigma_b ⊙ d_b B_S,w` needs the mean of a boundary 0-form over the ends of each boundary edge | ask DecLib++ to let `TriskWallClosure` take advected pairs `(sigma, B_a)`; small |
-| 8 | Open boundaries | study only (PR 123) | G.5 |
-| 9 | Consistency at `straight-on-primal` walls | O(1) defect for normal depth gradients (PR 123) | measured in L.2; not fixed here |
-| 10 | Jacobians of the whole tendency | not composed: shallow water tendencies are user code, `TriskQ::velocity_derivative` is not in composed Jacobians, `MassFluxRatio` is frozen | the energy-conserving integrator stays Jacobian-free; matters for the adjoint plan (K.2) |
-| 11 | WENO edge values of `q` and of the depth | their own Jiang–Shu WENO3/5 in index space, not the extrusion framework (no TENO, limiters, positivity) | the `lie` and `interior-product` options are the way to those |
-| 12 | Hollingsworth kinetic energy | there; stability on stretched grids and next to walls not measured; needs the diagonal star | offered as an option, default stays `combinatorial` |
-| 13 | A state with a boundary component | `MultiFormSpace` accepts the wall circulation space (checked) | none |
-| 14 | 1D and 3D | the TRiSK operators are 2D only | later curl-form models in 1D or 3D use the `lie` and `interior-product` forms |
+| 1 | The natural boundary data of a form as a boundary form in a graph, the inverse of `with_boundary_values` (`natural_values` in I.1) | missing; `Form::boundary_values()` does it outside graphs | asked of DecLib++ for step 2. The transpose must write the faces only: `set_boundary_values` also fills the cells beyond two walls, and a transpose that used it was wrong by up to 3e-2 in the prototype |
+| 2 | A mean along the boundary, 0-forms to 1-forms, with the orientation taken out (`sigma_b`, G.3) | missing; built in the prototype from the matrix of `BoundaryExteriorDerivative` | asked of DecLib++ together with gap 1 |
+| 3 | `lie` transport with `straight-on-primal` walls | throws: forms on cut dual cells have no `vector_field_jacobian`, no mixing ratio, no `advected_density` | the option is refused there |
+| 4 | Upwinded transport on the TRiSK path for densities that can vanish (moisture) | `MassFluxRatio` divides by the density's own edge value; a ratio of a second density to `h_e` is missing | passive densities are centred, or use `lie`. Small to add when it is wanted |
+| 5 | Third derivative of the `KineticEnergy` node | the node declares none, although a quadratic form's is zero | avoided by writing `K` with `Phi` (section E); matters for `hollingsworth` only |
+| 6 | WENO epsilon of `MassFluxRatio` and `TriskQ` is absolute | `S / s_ref` avoids it for the buoyancy | none for this plan |
+| 7 | Consistency at `straight-on-primal` walls | O(1) defect for normal depth gradients (in DecLib++'s `TODO.md`) | measured in L.2; not fixed here |
+| 8 | WENO edge values of `q` and of the depth | their own Jiang–Shu WENO3/5 in index space, not the extrusion framework (no TENO, limiters, positivity) | the `lie` and `interior-product` options are the way to those |
+| 9 | Stability of the Hollingsworth kinetic energy on stretched grids and next to walls | not measured | offered as an option, default stays `combinatorial` |
+| 10 | 1D and 3D | the TRiSK operators are 2D only | later curl-form models in 1D or 3D use the `lie` and `interior-product` forms |
+| 11 | Steps that are not compiled yet | listed in K.1 | the results are the same; the stencil DSL's step 8 covers them |
 
 Not needed: the potential-enstrophy and doubly conserving `Q` (listed in
 DecLib++'s `TODO.md`).
 
-## K. Time integration, and the other plans
+## K. Compiled kernels, time integration, and the other plans
 
-### K.1 Integrators (existing)
+### K.1 The stencil DSL
 
-- Explicit Runge–Kutta (`ButcherRK`: SSPRK and Kinnmark–Gray) work as they
+The bracket is written with library nodes, so it needs no `StencilOperator`
+and does not wait for the DSL's step 7. Right-hand side at 128 × 128 on one
+thread, in milliseconds:
+
+| Scheme | periodic (both mappings) | `straight-on-primal` walls | `twisted-on-primal` walls |
+|---|---|---|---|
+| centred, `ratio-of-means` | 8.1 → 1.5 | 8.4 → 2.5 | 9.9 → 3.8 |
+| centred, `mean-of-ratios` | 6.7 → 1.1 | 7.0 → 2.1 | 8.7 → 3.4 |
+| WENO5 depth, buoyancy and `q` | 38 → 4.6 | 37 → 7.4 | 39 → 12 |
+| upwind depth and buoyancy, APVM | 14 → 2.8 | 15 → 5.2 | 17 → 7.4 |
+| `lie` WENO5 | 85 → 12 | not available | 90 → 85 |
+
+(node by node → compiled; the results agree to 6e-16.) `explain()` lists
+these steps as still evaluated node by node. They are cases for the DSL's
+audit (its step 8), which names the curl form:
+
+- on every grid: the pairing signs of the dual-hosted or primal-hosted
+  densities, and the transposes of `Phi` with a constant factor (the edge
+  means of F.3);
+- at `twisted-on-primal` walls: `with_boundary_values` with an argument as
+  data, `wall_bernoulli_node`, the boundary derivative and the value-wise
+  maps on the boundary space (and the two nodes of gaps 1 and 2 once they
+  exist), `TriskQ` with WENO edge values, and the frozen extrusions of the
+  `lie` option, which is why that case gains nothing.
+
+The first group costs little. If the audit lands first, the curl form is
+compiled from the start; if not, nothing in GEMINA-DEC changes when it does.
+Test L.1 records the list, so that it can only get shorter.
+
+### K.2 Integrators (existing)
+
+- Explicit Runge–Kutta (SSPRK and Kinnmark–Gray) work as they
   are; the state is one vector, `v_wall` included.
 - `energy-conserving`: `H` is cubic, so `quadrature_points: auto` is exact
   (two points for one stage) and energy is conserved to the solver
@@ -830,27 +1033,31 @@ DecLib++'s `TODO.md`).
   bracket is frozen at the averaged state and gradient as for every
   bracket. `v_wall` has a zero gradient component and is advanced by the
   same stage equations.
+- The diagonally implicit methods work through `LinearizableSystem`: exact
+  Jacobian for the TRiSK options, `jacobian: picard` for `lie`. The state's
+  components differ by many orders of magnitude in SI units, as for
+  `lie-poisson`, whose implicit runs need `picard`; whether the exact
+  Jacobian products (no differencing) remove that need is measured in step 4.
 - `split` with forcings (moist physics) as now.
 - The staggered integrators do not apply: `v_t` reads `F`, its own
   gradient, through `Q`, so there is no partition.
 
-### K.2 Adjoints and differentiable operators (GEMINA-DEC PR 33, DecLib++ PR 98)
+### K.3 Adjoints (GEMINA-DEC PR 33)
 
-- The centred TRiSK tendency is a composition of pieces that already have
-  exact derivatives and transposes in DecLib++: `KineticEnergy` (Jacobian
-  and its transpose), `MassFlux` and `TriskQ` (bilinear, `fix_left`,
-  `fix_right`), R, d, pointwise quotients. A hand-written
-  `DifferentiableSystem` for it is possible today; the recommended route
-  of PR 33 (the component as a DecLib++ expression) needs the TRiSK
-  operators as expression nodes.
-- Asks of DecLib++ PR 98, to add to its list: `TriskQ` with the velocity as
-  an argument (APVM), `MassFluxRatio` and the buoyancy ratio of gap 3 as
-  nodes with their piecewise derivatives, the wall closure as a linear map
-  of `(Q F, B)`.
-- Second variation: `H` is cubic, so `d^2 H` is linear in the state and
-  exact.
+DecLib++'s differentiability plan is finished, and the prototype's tendency
+already has what PR 33 asks of a component:
 
-### K.3 Data-driven components (GEMINA-DEC PR 39, DecLib++ PR 109)
+- `derivative_quality(1)` is `exact` for the centred scheme, `piecewise` for
+  upwind, WENO and APVM (exact away from the switches), `approximate` for
+  `lie`. Taylor tests of the tangent pass, and `check_adjoint` is at
+  round-off (≤ 4e-17) on all four grids, `v_wall` included.
+- `derivative_quality(2)` is `exact` for the centred scheme, so
+  Hessian-vector products are available for it.
+- `q_wall` and `s_ref` are parameters taken from the initial state. A
+  gradient with respect to the initial condition has to include them, or
+  use `wall_rule: loop-mean` and centred buoyancy.
+
+### K.4 Data-driven components (GEMINA-DEC PR 39, DecLib++ PR 109)
 
 - A learned energy density `e(h, S)` added through the `sum` Hamiltonian
   changes `B_h` and `B_S` cell by cell and nothing in the bracket: energy
@@ -865,7 +1072,7 @@ DecLib++'s `TODO.md`).
   forcings act on cell-centred fields, so the curl form needs the de Rham
   map of a covector field (note for that plan).
 
-### K.4 Optimization (GEMINA-DEC PR 41)
+### K.5 Optimization (GEMINA-DEC PR 41)
 
 Nothing new is needed. Controls that the curl form offers: the initial
 `v` (directly or through a stream function), `h`, `S`; the scalars `f`,
@@ -873,15 +1080,11 @@ Nothing new is needed. Controls that the curl form offers: the initial
 of the initial state and must be consistent with `v` (set by the de Rham
 map of the same velocity).
 
-### K.5 Model consolidation (GEMINA-DEC PR 42)
+### K.6 Model consolidation (GEMINA-DEC PR 42, finished)
 
-- Its `LinearizableSystem` (the forward tangent) is what implicit
-  Runge–Kutta methods would use for the curl form; the pieces are those of
-  K.2.
-- It proposes `System::constrain`; the wall-crossing constraint of G.3
-  uses `Hamiltonian::constrain` now and moves with it.
-- Its section J bumps the DecLib++ pin too. Whichever lands first does the
-  bump (28 or more merged pull requests since `e1358a1`).
+Merged and complete. What it gives the curl form: DecLib++ `main` in CI,
+graph-only components, `LinearizableSystem` with the diagonally implicit
+integrators, and HDF5 statistics.
 
 ## L. Tests and verification
 
@@ -890,12 +1093,14 @@ map of the same velocity).
 Exact identities, to round-off, at a random smooth state and at a state
 evolved from a geostrophic adjustment:
 
-- `<a, J b> = -<b, J a>` for random gradients, for every option; the
-  energy tendency `<dH, J dH> = 0`.
+- `<a, J b> = -<b, J a>` for random gradients, for every option, through
+  the frozen graph (`tests/bracket_graph.hpp`); the energy tendency
+  `<dH, J dH> = 0`.
 - `sum h_t = sum S_t = 0`, and for passive densities.
 - `mean-of-ratios`: `d/dt sum S^2 / h = 0`, for every depth
   reconstruction; upwind `sigma`: it is ≤ 0.
-- Uniform `s`: `S_t = s_0 h_t`; the tendencies equal those of DecLib++'s
+- Uniform `s`: `S_t = s_0 h_t` (also for WENO buoyancy, through `s_ref`);
+  the tendencies equal those of DecLib++'s
   shallow water example with `g = s_0`; `d v_t = R h_t` at `q = 1`
   (centred depth); the total circulation tendency is zero for each wall
   treatment (and not for `plain`).
@@ -904,11 +1109,18 @@ evolved from a geostrophic adjustment:
 - Lakes at rest: M4a exact for both centred `sigma`; uniform `S H` exact
   for `ratio-of-means`.
 - `lie` transport with the centred scheme equals `trisk` transport with
-  `ratio-of-means`; `F = dH/dv` by a difference quotient for every kinetic
+  `ratio-of-means`; the graph's `F` equals `MassFlux(h, v)` for every kinetic
   energy; `polynomial_degree() = 3` checked by the exactness of the
   two-point average of the gradient.
 - `twisted-on-primal`: `v_t = 0` on the wall-crossing edges; `hold`
   breaks PV compatibility and keeps energy.
+- Derivatives: `derivative_quality(1)` and `(2)` have the values of K.3;
+  `check_adjoint` of the whole tendency at round-off, `v_wall` included;
+  Taylor tests of the tangent.
+- Kernels: compiled and node-by-node tendencies agree to round-off, and the
+  steps that `explain()` lists as node by node are at most those of K.1.
+- An implicit step (`sdirk2`) of the periodic scheme converges with the
+  exact Jacobian and with `picard`.
 - Configuration errors of section H name their keys.
 
 ### L.2 Studies (verification suite, on CI)
@@ -919,12 +1131,12 @@ Each existing shallow water study gets a curl-form variant, as sweeps over
 | Study | Purpose | Expectation |
 |---|---|---|
 | M1a, M1c steady jets, periodic | order | second order, both mappings |
-| M1b channel jet with walls | wall accuracy | measured for both mappings; this is where gap 9 and the `lie-poisson` first-order wall result (`TODO.md`) are compared |
+| M1b channel jet with walls | wall accuracy | measured for both mappings; this is where gap 7 and the `lie-poisson` first-order wall result (`TODO.md`) are compared |
 | M4a to c lakes at rest | balance | a exact; b exact with `ratio-of-means`; c second order |
 | M5 geostrophic adjustment | linear waves against the exact solution | second order; steady geostrophic state kept |
 | double vortex, thermal and moist | conservation over a day, `lie-poisson` against `curl-form` | energy to time error with RK, to solver tolerance with `energy-conserving`; fields agree to the scheme's order |
 | Galewsky jet | PV dynamics: `centered`, `apvm`, `weno` | potential enstrophy decreasing with APVM and WENO at exact energy |
-| uniform-buoyancy `q = 1` run | compatibility in a run | `max_q_defect` at round-off, with walls on both mappings |
+| uniform-buoyancy `q = 1` run, centred | compatibility in a run | `max_q_defect` at round-off, with walls on both mappings |
 | coastal Kelvin wave in a channel; steady geostrophic basin | the two wall closures against references (left open by DecLib++'s example) | measured |
 | buoyancy front (steepening) | `sigma` and `r` options | variance and total variation of `s` for each option at exact energy |
 
@@ -945,110 +1157,121 @@ Each study gets a row in `docs/verification/generated/summary.yaml`.
 Each step is a pull request with tests, documentation and a `TODO.md`
 update; long runs go to CI.
 
-1. **Pin and periodic scheme.** Bump `DECLIB_REF` to a DecLib++ main that
-   has the TRiSK operators and fix what the bump breaks. `curl-form` on
-   periodic grids, both mappings: TRiSK vorticity with centred edge
-   values, centred depth, both centred buoyancy edge values; the
-   Hamiltonian's kinetic strategy; initial `v`; statistics; L.1 on
-   periodic grids; the double vortex and M1a, M5 configs; theory page.
-2. **Walls.** `straight-on-primal` (wall rules, boundary `q` from the
-   initial state) and `twisted-on-primal` (constraint, `v_wall`, wall
-   Bernoulli values, the thermal wall term; `VariableSet` with a boundary
-   variable). L.1 with walls; M1b, the Kelvin wave and the basin.
-   Needs gap 7 from DecLib++ or a temporary assembly from
-   `BoundaryExteriorDerivative`'s matrix.
-3. **Edge values and the Lie options.** APVM and WENO edge PV; upwind and
-   WENO depth; the shared transport helper; `lie` transport with
-   `per_variable` and `mixing_ratios`; the `interior-product` vorticity
-   term; upwinded buoyancy on the TRiSK path when gap 3 lands. The
-   Galewsky and front studies.
-4. **Kinetic energies, moisture, report.** `kinetic_energy` options; the
-   moist model with `three-way-physics`; the energy-conserving runs; the
-   verification studies and the comparison pages (`lie-poisson` against
-   `curl-form`, the two mappings, the options).
-5. **Later, on other work:** open boundaries after DecLib++'s step 5;
-   `DifferentiableSystem` for the curl form with PR 33; learned closures
-   with PR 39.
+1. **Periodic scheme.** Ready to start: needs nothing from DecLib++.
+   - `curl_form.{hpp,cpp}` with `expression()` for TRiSK vorticity, centred
+     edge `q`, centred depth, both centred buoyancy edge values; registration;
+     every other value of the keys of section H is refused with a
+     `ConfigError` until its step lands.
+   - `ThermalShallowWaterHamiltonian` with the kinetic energy of `v` (I.3):
+     `expression`, `discretize`, `polynomial_degree`, `max_wavespeed`,
+     `required_variables`.
+   - Statistics and the `q` and vorticity output fields (section H, without
+     the wall entries).
+   - `tests/test_curl_form.cpp`: L.1 on periodic grids, both mappings, 1, 2
+     and 4 ranks. The prototype's checks carry over almost line by line.
+   - `configs/shallow-water/`: the double vortex, M1a and M5 with
+     `curl-form`; the theory page and the user guide section.
+2. **Walls.** First a small DecLib++ pull request with gaps 1 and 2 (two
+   operators with contract tests; about the size of the prototype's 60
+   lines plus tests). Then here:
+   - `straight-on-primal`: wall rules, `q_wall` from the initial state;
+   - `twisted-on-primal`: the constraint, `v_wall` (the boundary variable of
+     I.4), wall Bernoulli values, the thermal wall term, `hold`;
+   - L.1 with walls; M1b, the Kelvin wave and the basin; the wall
+     statistics.
 
-Steps 1 and 2 give a complete model. Step 3 depends on step 1 only.
+   The `straight-on-primal` half does not need the DecLib++ pull request.
+3. **Edge values and the Lie options.** APVM and WENO edge PV; upwind and
+   WENO depth and buoyancy (`s_ref`); the shared transport helper (I.2);
+   `lie` transport with `per_variable` and `mixing_ratios`; the
+   `interior-product` vorticity term. The Galewsky and front studies.
+4. **Kinetic energies, moisture, report.** `kinetic_energy` options; the
+   moist model with `three-way-physics`; energy-conserving and implicit
+   runs; the verification studies and the comparison pages (`lie-poisson`
+   against `curl-form`, the two mappings, the options).
+5. **Open boundaries** (G.5): the thermal radiation and inflow conditions
+   written out and checked in a prototype, then `transmissive` and `inflow`
+   on both mappings.
+
+Steps 1 and 2 give a complete model. Step 3 depends on step 1 only, so it
+can run in parallel with step 2. With other plans later: learned closures
+(PR 39), the adjoint drivers (PR 33).
 
 ## N. Open questions, with recommendations
 
-1. **Scope.** Thermal (and moist) shallow water in 2D only, curl-form
-   compressible Euler and MHD later? *Recommended: yes, as asked.*
-2. **Default grid mapping for the curl form.** DecLib++ made
+Work starts on the recommendations. Each of them is a default or a name that
+can still be changed after its step, and none blocks step 1.
+
+1. **Default grid mapping for the curl form.** DecLib++ made
    `straight_on_primal` its primary TRiSK mapping; GEMINA-DEC's fluids
    default to `twisted-on-primal`. *Recommended: keep
    `mesh.grid_mapping`'s default `twisted-on-primal` (same cells as
    `lie-poisson`, the `lie` options work at walls, no O(1) wall defect),
    and run every study on both.*
-3. **Default buoyancy edge value.** `ratio-of-means` (the Python code's
+2. **Default buoyancy edge value.** `ratio-of-means` (the Python code's
    scaled reconstruction; pressure-gradient form; balances the
    uniform-pressure lake) or `mean-of-ratios` (conserves buoyancy
    variance)? *Recommended: `ratio-of-means`.*
-4. **Wall value of `B_S`, `twisted-on-primal`.** Cell depth with the
-   topography at the wall midpoint, or a linear extrapolation of the
-   depth? *Recommended: the cell depth; the choice drops out for uniform
-   `s` and is second order in the wall equation otherwise.*
-5. **Wall circulation.** Advance `v_wall` (all properties) or hold it at
-   zero? *Recommended: advance, with `hold` as an option.*
-6. **`Q` wall rule, `straight-on-primal`.** DecLib++'s default
+3. **`Q` wall rule, `straight-on-primal`.** DecLib++'s default
    `boundary-data` holds the initial wall `q`, which is exact Kelvin for
    shallow water but goes stale when buoyancy changes the wall
    circulation. *Recommended: `boundary-data` for comparison with
    DecLib++'s example, and a study of `loop-mean` against it on the
    thermal problems before fixing the default.*
-7. **`QScheme::Accurate`.** Not skew. *Recommended: do not offer it in a
-   Poisson bracket.*
-8. **The Lie vorticity term.** The skew part of `G -> i_{G / h_bar} eta`
+4. **`twisted-on-primal` walls.** Advance `v_wall` (all properties) or hold
+   it at zero; and take the wall value of `B_S` from the cell depth with the
+   topography at the wall midpoint, or extrapolate the depth?
+   *Recommended: advance, with `hold` as an option; the cell depth (the
+   choice drops out for uniform `s` and is second order otherwise).*
+5. **The Lie vorticity term.** The skew part of `G -> i_{G / h_bar} eta`
    (available now), or the interior product of the flux with `q` as a
    mixing ratio of `eta` with carrier `R h` (the Python code's
    `InteriorProductV(q_e, F)`; needs mixing ratios for straight 2-forms in
    DecLib++)? *Recommended: the first now; the second as a DecLib++
    request if the first proves too inaccurate.*
-9. **Upwinded buoyancy on the TRiSK path.** Ask DecLib++ for the
-   two-density ratio (gap 3), or leave upwinding of `S` to `lie`?
-   *Recommended: ask; it is small and it is the Python code's scheme.*
-10. **One Hamiltonian type.** `thermal-shallow-water` for both brackets,
-    with the kinetic energy chosen by the momentum variable, or a separate
-    `thermal-shallow-water-cf`? *Recommended: one type, as the v1 plan
-    says.*
-11. **Names.** `v` and `v_wall`; `curl-form`; the keys of section H.
-    *Recommended: as written.*
-12. **Default kinetic energy.** `combinatorial` (DecLib++'s default) or
-    `hollingsworth` with `cross_weight: 0.25`, which DecLib++ found
-    neutrally stable with the energy-conserving `Q`? *Recommended:
-    `combinatorial`; the depth-weighted equations are stable with every
-    energy, and the modified energy changes the norm.*
-13. **Moist model in this plan.** *Recommended: yes, in step 4; it costs
-    three passive densities.*
-14. **`lie` mode next to walls.** Leave the upwinded ratios as the Lie
-    derivative gives them (larger PV defect at walls), or ask DecLib++ for
-    a centred fallback on edges next to walls as `MassFluxRatio` has?
-    *Recommended: leave and document.*
-15. **Open boundaries.** Wait for DecLib++'s step 5? *Recommended: yes.*
-16. **Mapped grids.** The TRiSK operators support mapped geometries;
-    GEMINA-DEC's mapped-grid work is paused. *Recommended: not in this
-    plan.*
-17. **The Python reference.** The public `sandialabs/DecLib` has the 2D
+6. **One Hamiltonian type.** `thermal-shallow-water` for both brackets,
+   with the kinetic energy chosen by the momentum variable, or a separate
+   `thermal-shallow-water-cf`? *Recommended: one type, as the v1 plan
+   says.*
+7. **Default kinetic energy.** `combinatorial` (DecLib++'s default) or
+   `hollingsworth` with `cross_weight: 0.25`, which DecLib++ found
+   neutrally stable with the energy-conserving `Q`? *Recommended:
+   `combinatorial`; the depth-weighted equations are stable with every
+   energy, and the modified energy changes the norm.*
+8. **Open boundaries.** As step 5 of this plan, now that DecLib++ has the
+   operators, or a plan of their own? *Recommended: step 5, after a
+   prototype of the thermal conditions.*
+9. **Names.** `v` and `v_wall`; `curl-form`; the keys of section H.
+   *Recommended: as written.*
+10. **The Python reference.** The public `sandialabs/DecLib` has the 2D
     TRiSK operators as empty stubs. Is there a fuller version whose
     choices (R, Phi, the Q variants, the 2D scaled reconstructions of `q`
     and `f`) should override the ones taken here from DecLib++?
     *Recommended: proceed with DecLib++'s operators unless pointed to
     one.*
 
+Settled in the revision of 2026-12-22, from the first version's list:
+
+- Upwinded buoyancy on the TRiSK path is a composition of existing nodes, so
+  there is nothing to ask of DecLib++ (F.3).
+- `QScheme::Accurate` is not skew and is not offered.
+- The `lie` option next to walls keeps the ratios as the Lie derivative
+  gives them (larger PV defect there), documented.
+- The moist model is part of step 4; mapped grids are not in this plan.
+
 ## O. Not in this plan
 
 - Curl-form compressible Euler and MHD (the v1 plan's CF phase), and 1D
   or 3D curl forms.
-- Open boundaries (G.5), characteristic or radiation conditions.
+- Characteristic or higher-order absorbing conditions beyond the radiation
+  conditions of G.5.
 - Potential-enstrophy conserving or doubly conserving `Q`.
 - Mapped and stretched grids beyond what the operators give for free;
   the fix of the `straight-on-primal` wall defect.
 - Metric brackets for the curl form (viscosity, the entropy-dissipation
   brackets): they are written for `m` today.
 - Implementing derivatives, learned closures or optimization for the curl
-  form (K.2 to K.4 only say what they will need).
+  form (K.3 to K.5 only say what they will need).
 
 ## P. Sources
 
@@ -1057,10 +1280,10 @@ Steps 1 and 2 give a complete model. Step 3 depends on step 1 only.
   `include/gemina/brackets/lie_poisson.hpp`,
   `include/gemina/functionals/shallow_water.hpp`, pull requests 33, 39, 41,
   42.
-- DecLib++ (main `e64751e`): `plans/TODO-trisk-cup-products.md`,
-  `include/declib/operators/trisk.hpp`, `derived.hpp`,
-  `interior_product.hpp`, `examples/trisk_shallow_water.cpp`, `TODO.md`,
-  pull request 123 (open-boundary study).
+- DecLib++ (main `791dca8`): `plans/TODO-trisk-cup-products.md`,
+  `plans/TODO-stencil-dsl.md`, `include/declib/operators/trisk.hpp`,
+  `boundary_nodes.hpp`, `composed.hpp`, `composed_functional.hpp`,
+  `interior_product.hpp`, `examples/trisk_shallow_water.cpp`, `TODO.md`.
 - `sandialabs/DecLib` (Python): `AdvDen/src/dynamics_v.py`, `hamil_v.py`,
   `DecLib/operators/lie_derivatives/`, `recons/`, `wedge_products/`.
 - C. Eldred and W. Bauer, "An interpretation of TRiSK-type schemes from a
@@ -1072,5 +1295,6 @@ Steps 1 and 2 give a complete model. Step 3 depends on step 1 only.
 - J. Thuburn, T. Ringler, W. Skamarock and J. Klemp (2009) and T. Ringler,
   J. Thuburn, J. Klemp and W. Skamarock (2010), the TRiSK scheme, as cited
   by DecLib++.
-- Prototype: project files `curl-form-tswe/` (`tswe_check.cpp`,
-  `results.txt`).
+- Prototypes: project files `curl-form-tswe/`: `graph/` (`tswe_graph.cpp`,
+  `results.txt`; the expression graph, 2026-12-22) and `tswe_check.cpp`,
+  `results.txt` (separate operator calls, 2026-12-12).

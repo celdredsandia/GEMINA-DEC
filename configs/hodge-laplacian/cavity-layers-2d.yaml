@@ -1,0 +1,27 @@
+# Electromagnetic modes of a perfectly conducting square cavity half filled with a dielectric: the Hodge Laplacian
+# of the electric field (a straight 1-form) weighted by the permittivity, 1 for x < 0.5 and 4 beyond, and the
+# inverse permeability (the curl-curl part plus its gauge part). The interface lies on a grid plane, so the cells
+# on each side see one value. There is no exact spectrum; the run writes the eigenvalues and residuals, and the
+# permittivity as coefficient_permittivity in fields.h5.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  grid_mapping: straight-on-primal
+  boundaries: {default: essential}
+
+model:
+  type: hodge-laplacian
+  variables: {u: {degree: 1, orientation: straight}}
+  coefficients:
+    physics: electromagnetics
+    permittivity: {shape: layers, axis: x, interfaces: [0.5], values: [1, 4]}
+    permeability: 1
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig}
+
+eigen: {count: 6, target: 1}
+
+output: {directory: runs/cavity-layers-2d}

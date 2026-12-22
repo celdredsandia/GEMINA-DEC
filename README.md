@@ -10,18 +10,25 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
 - YAML configuration with dotted-path errors, strict keys and `--set` overrides
 - Registries for models, initial conditions and integrators (`gemina-run --list-components`)
 - `MultiForm` state built from typed state variables
-- Explicit Runge–Kutta integrators: SSPRK(2,2), SSPRK(3,3), SSPRK(4,3), SSPRK(10,4), RK4 and the
-  Kinnmark–Gray low-storage family with maximal imaginary-axis stability, and the near-optimal
-  Kinnmark–Gray methods of nonlinear order 3
+- Explicit Runge–Kutta integrators: SSPRK(2,2), SSPRK(3,3), SSPRK(4,3), SSPRK(10,4), Ketcheson's optimal
+  SSP families of orders 2 and 3, RK4 and the Kinnmark–Gray low-storage family with maximal
+  imaginary-axis stability, and the near-optimal Kinnmark–Gray methods of nonlinear order 3
+- Diagonally implicit Runge–Kutta methods (implicit midpoint, Crank–Nicolson, SDIRK2, SDIRK3) for any
+  model with a linearization (`LinearizableSystem`), with stage solves through DecLib++'s linear and
+  nonlinear problems (Newton, Jacobian-free Newton–Krylov or Picard)
 - `prescribed-advection`: forms of every degree and bundle carried by a prescribed velocity
   (uniform, solid-body, vortex, deformation, compressible; flux or vector representation) through
   DecLib++'s Lie derivative (centered, upwind, WENO3, WENO5), written as one DecLib++ expression
   graph; exact solutions by pullback along the flow map; densities conserve mass to round-off;
   inflow data on open boundaries, the energy-conserving skew form (SAT or strong inflow),
   density-weighted and advected densities, and the adjoint fiber term of momentum densities
-- `hodge-laplacian`: the Laplacian of 0-forms on either complex, with essential and natural faces, as a
-  DecLib++ expression; Poisson problems (second order), spectra against the exact box eigenvalues, and
-  the heat equation with the implicit methods; manufactured solutions (`hodge-manufactured`)
+- `hodge-laplacian`: the Hodge Laplacian of straight and twisted k-forms of every degree in 1D, 2D and
+  3D, on either grid mapping, with essential, natural and periodic faces (forms on the dual complex
+  through the Hodge dual), primal and mixed formulations, harmonic forms, and material coefficients
+  (diffusion or electromagnetic slots; constant, smooth, layered or from a checkpoint); source
+  problems at second order, spectra against the exact box eigenvalues, and the heat equation with the
+  implicit methods against the exact decay of box eigenforms; manufactured solutions
+  (`hodge-manufactured`)
 - Run kinds: time runs (`timestepping`), steady runs (`steady`: a model's own linear problem, or
   Newton on the tendency) and eigen runs (`eigen`: DecLib++'s `EigenSolver` on a symmetric pencil or the
   linearization; needs SLEPc)
@@ -56,7 +63,12 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   Lie/Strang `split` integrator with a method and substeps per group of terms
 - Output: statistics and fields in HDF5 (fields with XDMF; eigen runs add the `/spectrum` table and the
   modes), resolved config and run provenance
-- Python workflows: sweep generation with validation, local batch runs, result collection
+- Python workflows: sweep generation with validation, local batch runs, result collection, and the
+  verification report (convergence studies with minimum orders for every model, including the
+  advection and Hodge Laplacian studies)
+
+The `prescribed-advection` and `hodge-laplacian` models replace the archived AdvectionModelDEC and
+HodgeLaplacianDEC repositories (`plans/advection-and-hodge-laplacian-models.md`).
 
 Remaining work is in [TODO.md](TODO.md).
 
@@ -67,7 +79,7 @@ Remaining work is in [TODO.md](TODO.md).
 export PKG_CONFIG_PATH=/opt/petsc/lib/pkgconfig Kokkos_DIR=/opt/petsc/lib/cmake/Kokkos
 cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH=/opt/declib
 cmake --build build -j
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -j 4 --output-on-failure
 
 mpiexec -n 4 build/gemina-run configs/tracer-advection/tracer-2d.yaml --output-dir runs/tracer-2d
 ```
@@ -87,3 +99,7 @@ the integrators, output files, the workflow tools and the C++ and Python API ref
 | `tools/` | `check_stats.py`, `kinnmark_gray.py`, `riemann/` (exact 1D Riemann reference data generator) |
 | `third_party/` | `ExactRiemannProblemSolver`, a fork of Roy Arazi's exact Riemann solver (MIT) |
 | `docs/` | Sphinx + MyST documentation |
+
+## License
+
+BSD 3-Clause, see [LICENSE](LICENSE). `third_party/ExactRiemannProblemSolver` keeps its own MIT license.

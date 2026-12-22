@@ -1,0 +1,15 @@
+# The template of the Hodge Laplacian source studies: a 2D box, the manufactured k-form with nonzero traces.
+mesh:
+  dim: 2
+  cells: [16, 16]
+  periodic: false
+  grid_mapping: straight-on-primal
+model:
+  type: hodge-laplacian
+  source: manufactured
+  variables: {u: {degree: 0, orientation: straight}}
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig, boundary_data: inhomogeneous}
+steady: {rtol: 1.0e-12}
+output: {directory: runs/hodge-steady}

@@ -68,8 +68,11 @@ public:
     [[nodiscard]] std::string mass_variable() const override { return "rho"; }
     [[nodiscard]] std::string entropy_variable() const override { return "s"; }
     void thermodynamics(const State& x, CellThermodynamics& out) const override;
+    [[nodiscard]] std::vector<declib::Expr> thermodynamics_nodes(const std::vector<declib::Expr>& x,
+                                                                 PointJacobians mode) const override;
     bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal = nullptr) const override;
     [[nodiscard]] bool has_intensive_state() const override { return true; }
+    bool intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const override;
     bool ideal_gas(Real& gamma, Real& R) const override { return eos_->ideal_gas(gamma, R); }
     [[nodiscard]] Real internal_energy(Real rho, Real s) const override;
     [[nodiscard]] Real entropy_at_energy(Real rho, Real U, Real s_guess) const override;

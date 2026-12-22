@@ -223,6 +223,42 @@ FGMRES and the exact Schur complement as preconditioner. Its eigen runs solve
 the pencil with mass $\mathrm{diag}(0, W_k)$. The mixed formulation needs a
 solved form of degree $k \ge 1$ and runs `steady` and `eigen` only.
 
+**Coefficients.** `coefficients` weights the inner products by material
+coefficients: the model then solves $L_w u = w_k^{-1}\delta(w_{k+1} du) +
+d(w_{k-1}^{-1}\delta(w_k u))$, for example $-\nabla\cdot(\kappa\nabla T)$
+divided by $\rho c$, or $\varepsilon^{-1}\nabla\times(\mu^{-1}\nabla\times E)$
+plus a gauge term ([theory](../theory/hodge-laplacian.md#material-coefficients)).
+
+```yaml
+model:
+  type: hodge-laplacian
+  variables: {u: {degree: 1, orientation: straight}}
+  coefficients:
+    physics: electromagnetics          # diffusion | electromagnetics | none (default)
+    average: layered                   # point | arithmetic | harmonic | layered (default)
+    permittivity: {shape: layers, axis: x, interfaces: [0.5], values: [1, 4]}
+    permeability: 2                    # a number, a profile, a list (diagonal tensor) or a checkpoint
+```
+
+The names are physical: `diffusion` takes `density`, `conductivity` and
+`gauge`, `electromagnetics` takes `permittivity`, `permeability` and `gauge`.
+The physics and the degree of the problem's straight form decide which weight
+each name sets and whether it enters inverted (the
+[slot table](../theory/hodge-laplacian.md#physical-names)); a twisted form takes
+the names of its star conjugate. A name the problem has no weight for is a
+configuration error, and a weight without a name is 1. A value is a positive
+number, a [profile](configuration.md#initial-conditions) block (`sine`,
+`layers`, `step`, ...; it must stay positive), a list of $n$ of those
+(`conductivity`, `permittivity` and `permeability` only, a diagonal tensor,
+where their weight acts on 1-forms or $(n-1)$-forms), or
+`{checkpoint: FILE, dataset: NAME}`, a 0-form saved in a DecLib++ checkpoint
+such as the `coefficient_<name>` fields of an earlier run. The interfaces of
+`layers` and `step` profiles must lie on primal grid planes, where the
+`layered` average is exact, unless `allow_misaligned: true`. A manufactured
+source needs smooth coefficients (numbers, `constant` and `sine` profiles);
+the others are for eigen runs and `source: none`. Every run writes the
+coefficients to `fields.h5` as `coefficient_<name>`.
+
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
 ($\mathrm{tr}\star u$ and $\mathrm{tr}\star du$ prescribed), one type per
@@ -255,12 +291,17 @@ solved form `<u>` (`u` or `star_u`), plus the errors when the source is
 `manufactured`: `error_weighted_<u>` and `error_max_<u>` (relative, in the
 $W$ norm and the largest value), `error_du` ($k < n$) and `error_delta_u`
 ($k > 0$, from `sigma` in the mixed formulation), relative in the $W$ norms
-of their degrees, besides the run's `error_<var>` columns. Eigen runs of
+of their degrees, besides the run's `error_<var>` columns. The heat flow of
+a `family: mode` initial condition without a source reports
+`error_weighted_<u>` and `error_max_<u>` against its exact decay instead
+(see below). Eigen runs of
 rectilinear boxes also give the exact eigenvalues of $L$ on $k$-forms with
 the faces' conditions: each component $u_A$ is a product of 1D modes, with
 $\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
 essential faces, $a \in A$ on natural ones) and $\cos$-type factors
-otherwise.
+otherwise. With coefficients that are all scalar constants each eigenvalue
+splits into an exact one scaled by $w_k/w_{k-1}$ and a coexact one scaled by
+$w_{k+1}/w_k$; other coefficients have no exact spectrum.
 
 **`hodge-manufactured`.** An exact steady solution in the mesh's box, the
 same at every time (the solution of the steady problem and of the heat flow
@@ -276,6 +317,14 @@ it starts); rectilinear meshes only. `params.family`:
   separable trigonometric terms fitted to the faces' types, with
   `boundary_data`: `inhomogeneous` (the default; each of the four traces is
   nonzero on its faces) or `homogeneous`.
+- `mode`: `amplitude` (default 1) times eigenform number `mode` (default 0,
+  the lowest, counting harmonic forms and repeated eigenvalues) of the box
+  for the model's degree and the faces' types, with homogeneous traces. With
+  `source: none` the heat flow decays it exactly: $u(t) = e^{-\lambda t} u_0$,
+  and with constant scalar coefficients its exact part
+  $d\delta u_0/\lambda$ decays at $\lambda w_k/w_{k-1}$ and its coexact part
+  $\delta d u_0/\lambda$ at $\lambda w_{k+1}/w_k$. Runs compare with that
+  decay (`error_<var>` and the statistics above).
 
 **Accuracy.** The $W$-norm errors of $u$, $du$ and $\delta u$ converge at
 second order for every degree, orientation, mapping and boundary set, with
@@ -284,13 +333,19 @@ essential faces converges at 3/2 in the $W$ norm and first order in the
 largest value (its data sit on half cells), and a primal-hosted $k$-form
 ($k \ge 1$) with natural faces on two or more axes has a first-order largest
 error at the corners (quarter cells; the $W$ norm stays second order).
-Eigenvalues converge at second order.
+Eigenvalues converge at second order. The heat flow of a mode converges at
+the same spatial orders, and in time at the order of the method: 2 for
+`implicit-midpoint`, `crank-nicolson` and `sdirk2`, 3 for `sdirk3`, with steps
+far above the explicit stability limit.
 
 The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady
 0-form, second order in the mesh size), `poisson-1form-mixed-2d.yaml` (a
-mixed 1-form through the Hodge-dual route), `eigen-2d.yaml` (the six lowest
+mixed 1-form through the Hodge-dual route), `poisson-coefficients-2d.yaml`
+(variable conductivity), `eigen-2d.yaml` (the six lowest
 eigenvalues, errors below 0.4 % at $32^2$), `eigen-1form-3d.yaml` (1-forms in
-a cube with one harmonic form) and `heat-2d.yaml` (implicit midpoint).
+a cube with one harmonic form), `cavity-layers-2d.yaml` (the modes of a cavity
+half filled with a dielectric), `heat-2d.yaml` (implicit midpoint) and
+`heat-mode-1form-2d.yaml` (the exact decay of a 1-form mode with SDIRK3).
 
 ## Metriplectic models
 
@@ -1033,6 +1088,7 @@ model:
       transport: {reconstruction: centered}
       face_means: gibbs-duhem                  # momentum-conserving face values (default reconstruction)
       # expanding_faces: {width: 0.1}          # optional: upwind inside the bracket on expanding faces
+      # point_jacobians: on-the-fly            # derivatives without stored blocks (default cached)
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
@@ -1077,7 +1133,8 @@ $p_H = \rho_0 c_0^2\chi/(1 - s\chi)^2$, $e_H = p_H\chi/(2\rho_0)$,
 $\chi = 1 - \rho_0/\rho$ and $\Gamma\rho = \Gamma_0\rho_0$; its cold curve
 solves a linear ODE in $\chi$ and is tabulated on `table_cells` intervals of
 `chi_range` (default $[-1, 0.9/s]$, a run fails if a density leaves it) with
-cubic Hermite interpolation. A state $(\rho, p)$ of an initial condition
+quintic Hermite interpolation (exact first and second node derivatives, so the
+cold energy is $C^2$ and its third derivative is piecewise continuous). A state $(\rho, p)$ of an initial condition
 must have a positive temperature ($p$ above the cold curve, $\rho < 1/b$),
 otherwise the configuration is rejected.
 
@@ -1086,7 +1143,22 @@ at the face quadrature points by a safeguarded Newton iteration in
 $\ln\rho$ that starts from the interpolated cell densities. It needs
 $(\partial p/\partial\rho)_T > 0$: below the van der Waals critical
 temperature $8a/(27bR)$ several densities share $\mu$ and $T$, and the
-iteration stays on the branch of its starting density. The convergence
+iteration stays on the branch of its starting density. The face values
+are a node of the tendency graph with exact first and second derivatives:
+the quadrature runs once more in dual numbers (first derivatives) and
+hyper-dual numbers (second derivatives) of the face means and jumps of
+$\mu$ and $T$, and the inversion is differentiated by the implicit
+function theorem from the second and third derivatives of the Helmholtz
+energy $F(\rho, T) = \rho e - Ts$ ($\partial(\rho, s)/\partial(\mu, T)$
+is the inverse of its Hessian in $\rho$). The key `point_jacobians`
+chooses how the first derivatives are applied: `cached` (the default)
+stores a small dense block per face at each point, the fewest quadrature
+runs; `on-the-fly` stores nothing and runs the quadrature in dual numbers
+at every product (once per face, or once per input of a face for a
+transposed product), which saves memory on large 3D grids. Both give the
+same derivative to round-off. Expanding faces
+(`expanding_faces`) keep the face values as a frozen coefficient, so their
+linearization is approximate. The convergence
 study [euler-eos-smooth](../verification/generated/euler-eos-smooth.md)
 shows second order with every type on entropy waves; the 1D problems of
 [Reference solutions](reference-solutions.md) cover shock tubes, Noh
@@ -1240,6 +1312,23 @@ metric_brackets:
   - type: viscous-regularization
     coefficient: {type: wavespeed, face: mean, limiter: van-leer}
 ```
+
+**Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
+point nodes: the cell thermodynamics, the cell mobilities (with
+`stress: full`, the conservative-variable $K^{-1}$ of each cell, a dense
+solve) and the secant update on each face are
+point nodes with exact first and second derivatives (`point_jacobians`:
+`cached`, the default, stores each point's first-derivative block, and
+`on-the-fly` recomputes it from the point), and the face gradients, means
+and jumps are DecLib++ operators. The face viscosity, with its limiter, is
+a frozen node: approximate Jacobians and the time integrators' Newton
+solves hold it fixed at the state, and tangents, adjoints and Hessian–vector
+products report the derivative as approximate. With
+`coefficient.type: constant` and no limiter the viscosity is a constant, so
+the whole bracket has exact derivatives except on faces whose jump is too
+small for the secant update (there $L = L_0$), which makes it piecewise
+differentiable. `target: guermond-popov` keeps the frozen-linear form
+(exact in $dS$, coefficients frozen at the state).
 
 **Guermond–Popov target and convex limiter.** `target: guermond-popov`
 (with `stress: full` and the Lie–Poisson bracket's `face_means: gibbs-duhem`)
@@ -1447,6 +1536,17 @@ degenerate (it conserves energy and produces entropy); it acts as a force
 normal to the wall. Without it, curved walls left an O(dtheta) angular
 artefact on the polar Noh problem. Transmissive and inflow faces, and the
 slip-wall segments of a segmented face, carry no dissipation.
+
+**Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
+point nodes: the cell thermodynamics, the face weights (the mean-state
+matrix, the general equation of state's boosted matrix, or the path
+quadrature, whose states come from the equation of state with derivatives
+by the implicit function theorem) and the entropy variables have exact first
+and second derivatives (`point_jacobians` as for the viscous
+regularization). Its viscosity coefficients form one frozen node: the scale
+$c/2\,|f|\,\lambda$, the WENO3 weights of the reconstructed jumps and the
+wall weights $c\,|f|\,\lambda\rho T$. Approximate Jacobians hold them fixed,
+and the derivative is reported as approximate.
 
 Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
 `upwind` transport). Measured L1 errors at 400 cells with centered transport,

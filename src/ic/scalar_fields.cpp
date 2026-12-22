@@ -60,6 +60,8 @@ class Constant final : public ScalarField {
 public:
     explicit Constant(Real v) : v_(v) {}
     Real operator()(std::span<const Real>) const override { return v_; }
+    std::optional<ScalarJet> jet(std::span<const Real>) const override { return ScalarJet::constant(v_); }
+    bool constant() const override { return true; }
 
 private:
     Real v_;
@@ -146,22 +148,79 @@ private:
 
 class Sine final : public ScalarField {
 public:
-    Sine(Frame f, std::vector<Real> k, Real amp, Real bg, Real phase)
-        : f_(std::move(f)), k_(std::move(k)), amp_(amp), bg_(bg), phase_(phase)
+    Sine(Frame f, std::vector<Real> k, Real amp, Real bg, std::vector<Real> phase)
+        : f_(std::move(f)), k_(std::move(k)), amp_(amp), bg_(bg), phase_(std::move(phase))
     {
     }
     Real operator()(std::span<const Real> x) const override
     {
         Real p = 1;
         for (int a = 0; a < f_.dim; ++a)
-            if (k_[a] != 0) p *= std::sin(2 * M_PI * k_[a] * (x[a] - f_.origin[a]) / f_.lengths[a] + phase_);
+            if (k_[a] != 0) p *= std::sin(arg(x, a));
         return bg_ + amp_ * p;
+    }
+    std::optional<ScalarJet> jet(std::span<const Real> x) const override
+    {
+        // The product of the factors s_a = sin(w_a y_a + p_a), with s_a' = w_a cos and s_a'' = -w_a^2 s_a.
+        std::array<Real, 3> s{1, 1, 1}, ds{}, dds{};
+        for (int a = 0; a < f_.dim; ++a) {
+            if (k_[a] == 0) continue;
+            const Real w = omega(a), t = arg(x, a);
+            s[a] = std::sin(t);
+            ds[a] = w * std::cos(t);
+            dds[a] = -w * w * std::sin(t);
+        }
+        auto prod = [&](int skip1, int skip2) {
+            Real p = 1;
+            for (int a = 0; a < f_.dim; ++a)
+                if (a != skip1 && a != skip2) p *= s[a];
+            return p;
+        };
+        ScalarJet j;
+        j.v = bg_ + amp_ * prod(-1, -1);
+        for (int a = 0; a < f_.dim; ++a) {
+            j.g[a] = amp_ * ds[a] * prod(a, -1);
+            for (int b = 0; b < f_.dim; ++b)
+                j.H[a][b] = amp_ * (a == b ? dds[a] * prod(a, -1) : ds[a] * ds[b] * prod(a, b));
+        }
+        return j;
+    }
+    bool constant() const override { return amp_ == 0; }
+
+private:
+    Real omega(int a) const { return 2 * M_PI * k_[a] / f_.lengths[a]; }
+    Real arg(std::span<const Real> x, int a) const { return omega(a) * (x[a] - f_.origin[a]) + phase_[a]; }
+
+    Frame f_;
+    std::vector<Real> k_;
+    Real amp_, bg_;
+    std::vector<Real> phase_;
+};
+
+class Layers final : public ScalarField {
+public:
+    Layers(int axis, std::vector<Real> interfaces, std::vector<Real> values, int dim)
+        : axis_(axis), interfaces_(std::move(interfaces)), values_(std::move(values)), dim_(dim)
+    {
+    }
+    Real operator()(std::span<const Real> x) const override
+    {
+        std::size_t i = 0;
+        while (i < interfaces_.size() && x[axis_] > interfaces_[i]) ++i;
+        return values_[i];
+    }
+    bool piecewise_constant() const override { return true; }
+    std::vector<std::vector<Real>> interfaces() const override
+    {
+        std::vector<std::vector<Real>> out(static_cast<std::size_t>(dim_));
+        out[static_cast<std::size_t>(axis_)] = interfaces_;
+        return out;
     }
 
 private:
-    Frame f_;
-    std::vector<Real> k_;
-    Real amp_, bg_, phase_;
+    int axis_;
+    std::vector<Real> interfaces_, values_;
+    int dim_;
 };
 
 class Step final : public ScalarField {
@@ -180,6 +239,13 @@ public:
         }
         return in_;
     }
+    bool piecewise_constant() const override { return true; }
+    std::vector<std::vector<Real>> interfaces() const override
+    {
+        std::vector<std::vector<Real>> out(static_cast<std::size_t>(f_.dim));
+        for (int a = 0; a < f_.dim; ++a) out[static_cast<std::size_t>(a)] = {lo_[a], hi_[a]};
+        return out;
+    }
 
 private:
     Frame f_;
@@ -189,7 +255,35 @@ private:
 
 } // namespace
 
-std::vector<std::string> scalar_field_shapes() { return {"constant", "cone", "cosine-bell", "gaussian", "linear", "sine", "step"}; }
+ScalarJet operator*(const ScalarJet& a, const ScalarJet& b) noexcept
+{
+    ScalarJet r;
+    r.v = a.v * b.v;
+    for (int i = 0; i < 3; ++i) {
+        r.g[i] = a.g[i] * b.v + a.v * b.g[i];
+        for (int j = 0; j < 3; ++j)
+            r.H[i][j] = a.H[i][j] * b.v + a.g[i] * b.g[j] + a.g[j] * b.g[i] + a.v * b.H[i][j];
+    }
+    return r;
+}
+
+ScalarJet reciprocal(const ScalarJet& a) noexcept
+{
+    // f = 1/a: f_i = -a_i / a^2, f_ij = 2 a_i a_j / a^3 - a_ij / a^2.
+    ScalarJet r;
+    const Real a2 = a.v * a.v;
+    r.v = 1 / a.v;
+    for (int i = 0; i < 3; ++i) {
+        r.g[i] = -a.g[i] / a2;
+        for (int j = 0; j < 3; ++j) r.H[i][j] = 2 * a.g[i] * a.g[j] / (a2 * a.v) - a.H[i][j] / a2;
+    }
+    return r;
+}
+
+std::vector<std::string> scalar_field_shapes()
+{
+    return {"constant", "cone", "cosine-bell", "gaussian", "layers", "linear", "sine", "step"};
+}
 
 std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx,
                                                const std::vector<std::string>& extra_keys)
@@ -264,8 +358,14 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
                     throw ConfigError(c.path(), "periodic axis " + std::to_string(a) + " needs a whole wavenumber");
             }
         }
+        std::vector<Real> phase(f.dim, 0.0);
+        if (spec.has("phase")) {
+            const Config c = spec.child("phase");
+            if (c.is_sequence()) phase = read_point(spec, "phase", phase);
+            else std::fill(phase.begin(), phase.end(), c.as<Real>());
+        }
         return std::make_unique<Sine>(f, k, spec.get<Real>("amplitude", 1.0), spec.get<Real>("background", 0.0),
-                                      spec.get<Real>("phase", 0.0));
+                                      phase);
     }
     if (shape == "step") {
         expect({"shape", "low", "high", "inside", "outside"});
@@ -280,6 +380,33 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
         for (int a = 0; a < f.dim; ++a)
             if (!(hi[a] > lo[a])) throw ConfigError(spec.path(), "high must exceed low on every axis");
         return std::make_unique<Step>(f, lo, hi, spec.get<Real>("inside", 1.0), spec.get<Real>("outside", 0.0));
+    }
+    if (shape == "layers") {
+        expect({"shape", "axis", "interfaces", "values"});
+        int axis = 0;
+        const Config ac = spec.child("axis");
+        const std::string names = "xyz";
+        try {
+            axis = ac.as<int>();
+        } catch (const std::exception&) {
+            const auto a = ac.as<std::string>();
+            axis = a.size() == 1 && names.find(a[0]) != std::string::npos ? static_cast<int>(names.find(a[0])) : -1;
+        }
+        if (axis < 0 || axis >= f.dim)
+            throw ConfigError(ac.path(), "must be an axis below the dimension (0, 1, 2 or x, y, z)");
+        auto numbers = [&](const std::string& key) {
+            const Config c = spec.child(key);
+            if (!c.is_sequence()) throw ConfigError(c.path(), "expected a list of numbers");
+            std::vector<Real> v;
+            for (std::size_t i = 0; i < c.size(); ++i) v.push_back(c.at(i).as<Real>());
+            return v;
+        };
+        const std::vector<Real> in = numbers("interfaces"), values = numbers("values");
+        if (values.size() != in.size() + 1)
+            throw ConfigError(spec.child("values").path(), "needs one more value than interfaces");
+        for (std::size_t i = 1; i < in.size(); ++i)
+            if (!(in[i] > in[i - 1])) throw ConfigError(spec.child("interfaces").path(), "must increase");
+        return std::make_unique<Layers>(axis, in, values, f.dim);
     }
     std::string known;
     for (const auto& s : scalar_field_shapes()) known += (known.empty() ? "" : ", ") + s;

@@ -349,6 +349,48 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
     }
 }
 
+namespace {
+
+/// The kernel of CompressibleEulerHamiltonian::thermodynamics_nodes(): the loop body of thermodynamics()
+/// in any number type, on (rho, s, m) of one cell (integrals over the cell, m with n components).
+struct CellThermodynamicsKernel {
+    const EquationOfState* eos;
+    std::shared_ptr<const std::vector<Real>> inv_volume;
+    int n;
+
+    template <class S>
+    void operator()(PetscInt c, const S* in, S* out) const
+    {
+        const Real w = (*inv_volume)[static_cast<std::size_t>(c)];
+        const S& r = in[0];
+        const S rh = r * w, eta = in[1] / r;
+        EosPointValues<S> v;
+        if (!eos->point_values(rh, eta, v)) throw Error("compressible-euler: no point values of the equation of state");
+        S m2 = 0;
+        for (int a = 0; a < n; ++a) m2 += in[2 + a] * in[2 + a];
+        out[0] = rh;
+        out[1] = v.T;
+        out[2] = v.c2;
+        out[3] = rh * v.cv;
+        out[4] = v.p;
+        out[5] = 0.5 * m2 / r * w + rh * v.e;
+        out[6] = v.pT;
+    }
+};
+
+} // namespace
+
+std::vector<declib::Expr> CompressibleEulerHamiltonian::thermodynamics_nodes(const std::vector<declib::Expr>& x,
+                                                                             PointJacobians mode) const
+{
+    if (!eos_->has_point_values()) return {};
+    const int n = ctx_->dim();
+    const declib::SpacePtr V = x.at(irho_).space();
+    return point_nodes("cell thermodynamics", {x.at(irho_), x.at(is_), x.at(im_)},
+                       PointLayout{{1, 1, n}, std::vector<declib::SpacePtr>(7, V), std::vector<int>(7, 1), mode},
+                       CellThermodynamicsKernel{eos_.get(), std::make_shared<const std::vector<Real>>(inv_volume_), n});
+}
+
 bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal) const
 {
     Real eta;
@@ -364,6 +406,25 @@ bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, R
     }
     if (p_thermal) *p_thermal = p - eos_->cold_pressure(rho);
     return std::isfinite(p);
+}
+
+bool CompressibleEulerHamiltonian::intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const
+{
+    // rho(mu, T) solves F_rho(rho, T) = mu and s = -F_T(rho(mu, T), T): differentiate both twice.
+    HelmholtzDerivatives h;
+    if (!eos_->helmholtz(rho, T, h) || !(h.rr > 0)) return false;
+    const Real rm = 1 / h.rr, rt = -h.rT / h.rr;
+    d.rho_mu = rm;
+    d.rho_T = rt;
+    d.s_mu = -h.rT * rm;
+    d.s_T = -h.rT * rt - h.TT;
+    d.rho_mumu = -h.rrr * rm * rm / h.rr;
+    d.rho_muT = -(h.rrr * rm * rt + h.rrT * rm) / h.rr;
+    d.rho_TT = -(h.rrr * rt * rt + 2 * h.rrT * rt + h.rTT) / h.rr;
+    d.s_mumu = -(h.rrT * rm * rm + h.rT * d.rho_mumu);
+    d.s_muT = -(h.rrT * rm * rt + h.rTT * rm + h.rT * d.rho_muT);
+    d.s_TT = -(h.rrT * rt * rt + 2 * h.rTT * rt + h.TTT + h.rT * d.rho_TT);
+    return true;
 }
 
 bool CompressibleEulerHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,

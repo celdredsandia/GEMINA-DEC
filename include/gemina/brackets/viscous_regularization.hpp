@@ -238,7 +238,9 @@ class LiePoissonBracket;
  * `stress_factor` (symmetric only, default 1), `heat_flux` (`type`,
  * `coefficient`, `prandtl`, `value`), `target` (`diffusion` or
  * `guermond-popov`), `convex_limiter` (default false),
- * `low_order_substeps` (default 1).
+ * `low_order_substeps` (default 1), `point_jacobians` (`cached` or
+ * `on-the-fly`, default cached: the first derivatives of the graph's point
+ * nodes).
  *
  * Statistics: `max_viscosity` (the largest nu of the last application),
  * with a limiter `mean_limiter_factor` (the mean factor over the interior
@@ -258,7 +260,17 @@ public:
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
     void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
-    /// @brief True: apply() is linear in dS with the coefficients of prepare() (frozen linear graph nodes).
+    /**
+     * @brief The bracket as an expression graph with exact first and second derivatives in x and dH
+     *        (piecewise: the branch of each face's secant update), apart from the face viscosity, a frozen
+     *        node (the coefficient block: base, residuals, face value, limiter), or a constant with
+     *        `coefficient.type: constant` and no limiter. Empty with `target: guermond-popov` (a
+     *        frozen-linear bracket).
+     */
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
+                                                       const GradientExprs& dS, const StateExprs& poisson) const override;
+    /// @brief True: without an expression(), apply() is linear in dS with the coefficients of prepare()
+    ///        (frozen linear graph nodes).
     [[nodiscard]] bool frozen_linear() const override { return true; }
     void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
     void statistics(const State& x, StatsRow& row) const override;
@@ -294,6 +306,10 @@ private:
     enum class Residual { Energy, SpecificEntropy, EntropyFunction };
     struct Ops;
 
+    /// The face viscosity @p nuf of the coefficient block (base, residuals, face value, limiter) and the cell
+    /// thermodynamics @p th at (x, dH, poisson); also sets the frozen cell values of Ops and nu_.
+    void face_viscosity(const State& x, const Gradient& dH, const State& poisson, CellThermodynamics& th,
+                        declib::Form& nuf) const;
     /// Lowers nu_ to the entropy viscosity c_E h^2 R / n where that is smaller.
     void residual_viscosity(const State& x, const State& poisson, const Gradient& dH, const CellThermodynamics& th) const;
     /// The limiter factor of the face viscosity (Ops::fac), from @p th and the frozen velocity.
@@ -341,6 +357,8 @@ private:
     int low_order_substeps_ = 1;
     const LiePoissonBracket* lp_ = nullptr;
     const FluidHamiltonian* fluid_ = nullptr;
+    const VariableSet* vars_ = nullptr;
+    PointJacobians point_jacobians_ = PointJacobians::Cached;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
     mutable std::vector<Real> nu_;

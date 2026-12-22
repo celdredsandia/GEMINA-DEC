@@ -13,6 +13,7 @@
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
+#include "gemina/system/point_nodes.hpp"
 
 namespace declib {
 class LieDerivative;
@@ -289,6 +290,7 @@ private:
     std::unique_ptr<declib::Form> face_volume_;       // on boundary faces: |cell| of the cell inside
     std::unique_ptr<OpenScratch> open_scratch_;
     bool gibbs_duhem_ = false;
+    PointJacobians point_jacobians_ = PointJacobians::Cached; // `point_jacobians`: of the Gibbs-Duhem face node
     bool expanding_ = false;          // `expanding_faces`: upwind-biased face values on expanding faces
     Config expanding_transport_;
     Real switch_width_ = 0.05, expanding_width_ = 0.1;

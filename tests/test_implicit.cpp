@@ -377,7 +377,10 @@ TEST_F(Implicit, WenoAdvectionUsesNewtonKrylovWithThePicardPreconditioner)
     const auto* lin = as_linearizable(sim.system());
     ASSERT_NE(lin, nullptr);
     EXPECT_FALSE(lin->linear());
-    EXPECT_EQ(lin->linearization_quality(), LinearizationQuality::Approximate);
+    // The WENO5 preset's domain-mean epsilon has its chain rule: the exact Jacobian couples every cell, so it is
+    // applied matrix-free, preconditioned by the sparse Picard linearization.
+    EXPECT_EQ(lin->linearization_quality(), LinearizationQuality::Exact);
+    EXPECT_TRUE(lin->dense_linearization());
     sim.run();
     const auto& h = sim.history();
     EXPECT_NEAR(h.back().get("mass_q"), h[0].get("mass_q"), 1e-11 * std::abs(h[0].get("mass_q")));
@@ -389,9 +392,10 @@ TEST_F(Implicit, WenoAdvectionUsesNewtonKrylovWithThePicardPreconditioner)
 
 TEST_F(Implicit, ShallowWaterStagesConvergeWithThePicardIteration)
 {
-    // The shallow water state is in SI units integrated over cells (values of 1e12 to 1e15): the
-    // matrix-free products of Newton-Krylov drown in round-off there, while the Picard iteration
-    // with the graph's assembled linearization converges (about a factor 30 per iteration at CFL 1).
+    // The Picard iteration with the graph's sparse approximate linearization (the WENO3 weights and
+    // epsilon frozen at the iterate) converges, about a factor 30 per iteration at CFL 1. Newton's
+    // method applies the dense exact Jacobian matrix-free: fewer iterations (2 to 3 per stage on
+    // 32^2 cells), but each Krylov step applies the graph's Jacobian matrix-free.
     auto config = [](const std::string& timestepping) {
         Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex.yaml");
         c.set("mesh.cells", "[16, 16]");
@@ -400,7 +404,10 @@ TEST_F(Implicit, ShallowWaterStagesConvergeWithThePicardIteration)
         return c;
     };
     Simulation sim(PETSC_COMM_WORLD, config("{method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0, final_time: 7500.0}"));
-    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Approximate);
+    // Piecewise (the WENO3 preset's epsilon has its chain rule) but dense once assembled: the Picard iteration
+    // assembles the sparse approximate linearization.
+    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Piecewise);
+    EXPECT_TRUE(as_linearizable(sim.system())->dense_linearization());
     ASSERT_NO_THROW(sim.run());
     const auto& h = sim.history();
     EXPECT_NEAR(h.back().get("mass_h"), h[0].get("mass_h"), 1e-12 * h[0].get("mass_h"));
@@ -414,10 +421,11 @@ TEST_F(Implicit, ShallowWaterStagesConvergeWithThePicardIteration)
 
 TEST_F(Implicit, EulerWithViscousRegularizationStepsImplicitly)
 {
-    // Compressible Euler with Gibbs-Duhem face means, open boundaries and the viscous regularization:
-    // every component is a graph, the Gibbs-Duhem quadrature and the viscous coefficients as frozen
-    // nodes, so Newton-Krylov runs preconditioned by the graph's Picard linearization (about 5
-    // iterations per stage here; the Picard iteration alone takes 16 to 40).
+    // Compressible Euler with Gibbs-Duhem face means, open boundaries and the viscous regularization
+    // with the entropy viscosity: every component is a graph with exact (piecewise) derivatives except
+    // the face viscosity, a frozen node. The linearization is approximate, so Newton-Krylov runs
+    // preconditioned by it (5 or 6 iterations per step of two stages here; the linearization alone,
+    // `jacobian: picard`, takes 13 to 30).
     auto config = [](const std::string& timestepping) {
         Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/compressible-euler/lax-liu-1.yaml");
         c.set("mesh.cells", "[16, 16]");
@@ -437,6 +445,31 @@ TEST_F(Implicit, EulerWithViscousRegularizationStepsImplicitly)
     const auto& r = ref.history().back();
     EXPECT_NEAR(h.back().get("energy"), r.get("energy"), 2e-4 * std::abs(r.get("energy")));
     EXPECT_NEAR(h.back().get("entropy"), r.get("entropy"), 3e-2 * std::abs(r.get("entropy")));
+    EXPECT_NEAR(h.back().get("min_rho"), r.get("min_rho"), 1e-3 * r.get("min_rho"));
+}
+
+TEST_F(Implicit, EulerWithConstantViscosityTakesExactNewtonSteps)
+{
+    // The same problem with a constant viscosity: nothing is frozen, the linearization is the graph's
+    // piecewise-exact Jacobian and Newton converges quadratically (2 iterations per stage).
+    auto config = [](const std::string& timestepping) {
+        Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/compressible-euler/lax-liu-1.yaml");
+        c.set("mesh.cells", "[16, 16]");
+        c.set("model.metric_brackets", "[{type: viscous-regularization, coefficient: {type: constant, value: 0.002}}]");
+        c.set("timestepping", timestepping);
+        c.set("output.stats_every", "1");
+        return c;
+    };
+    Simulation sim(PETSC_COMM_WORLD, config("{method: sdirk2, cfl: 0.5, final_time: 0.01}"));
+    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Piecewise);
+    ASSERT_NO_THROW(sim.run());
+    const auto& h = sim.history();
+    ASSERT_EQ(h.size(), 2U); // one step of two stages
+    for (std::size_t i = 1; i < h.size(); ++i) EXPECT_LE(h[i].get("nonlinear_iterations"), 4) << "step " << i;
+    Simulation ref(PETSC_COMM_WORLD, config("{method: ssprk3, cfl: 0.1, final_time: 0.01}"));
+    ref.run();
+    const auto& r = ref.history().back();
+    EXPECT_NEAR(h.back().get("energy"), r.get("energy"), 2e-4 * std::abs(r.get("energy")));
     EXPECT_NEAR(h.back().get("min_rho"), r.get("min_rho"), 1e-3 * r.get("min_rho"));
 }
 

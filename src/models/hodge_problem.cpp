@@ -108,9 +108,9 @@ std::string HodgePlan::describe() const
 
 // ---------------------------------------------------------------- weights
 
-declib::Form inner_product_weights(const declib::SpacePtr& space)
+declib::Form inner_product_weights(const declib::SpacePtr& space, declib::MaterialPtr material)
 {
-    const auto M = declib::HodgeStar::create(space, declib::HodgeScheme::Diagonal);
+    const auto M = declib::HodgeStar::create(space, declib::HodgeOptions{}, std::move(material));
     declib::Form ones = space->zeros();
     ones.fill(1);
     declib::Form w = (*M)(ones);
@@ -132,18 +132,22 @@ Real weighted_dot(const declib::Form& w, const declib::Form& a, const declib::Fo
 // ---------------------------------------------------------------- problem
 
 HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::FormType& type,
-                           const std::optional<ManufacturedForm>& exact_u)
+                           const std::optional<ManufacturedForm>& exact_u, const HodgeCoefficients& coefficients)
     : ctx_(std::move(ctx)), plan_(HodgePlan::make(*ctx_, type)), n_(ctx_->dim()), k_(plan_.solve_type.degree)
 {
     if (exact_u) exact_ = plan_.hodge_dual ? exact_u->star() : *exact_u;
     solve_boundary_ = axis_boundaries(*ctx_);
     if (plan_.hodge_dual) solve_boundary_ = hodge_dual(solve_boundary_);
+    weights_ = std::make_shared<const HodgeWeights>(HodgeWeights::build(coefficients, n_, type, plan_.solve_type));
+    materials_ = weights_->materials(*ctx_);
 
+    // tr u comes from the exact solution; the weighted traces and the source need smooth coefficients too.
     const bool data = exact_.has_value();
-    const ManufacturedForm zero(n_, k_);
+    data_ = data && weights_->smooth();
+    const ManufacturedForm zero(n_, k_, ctx_->origin());
     const ManufacturedForm& u = data ? *exact_ : zero;
-    const ManufacturedForm du = u.d(), su = u.star(), sdu = du.star();
-    const ManufacturedForm delta = u.codifferential();
+    const WeightedForm we(u, weights_);
+    const auto kind = [this](int j) { return form_field_kind(n_, j); };
 
     // The conditions carry the four traces of the exact solution.
     V0_ = ctx_->space(plan_.solve_type);
@@ -155,22 +159,20 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
             c.region = f.region;
             declib::EssentialCondition z = c;
             homogeneous.push_back(std::move(z));
-            if (data) {
-                c.value = u.function(), c.kind = u.field_kind();
-                if (k_ > 0) c.codifferential_value = delta.function(), c.codifferential_kind = delta.field_kind();
-            }
+            if (data) c.value = u.function(), c.kind = u.field_kind();
+            if (data_ && k_ > 0) c.codifferential_value = we.codifferential(), c.codifferential_kind = kind(k_ - 1);
             essential.push_back(std::move(c));
         } else if (f.mechanism == HodgeMechanism::ImplicitNatural) {
             declib::NaturalCondition c;
             c.region = f.region;
-            if (data && k_ > 0) c.star_value = su.function(), c.star_kind = su.field_kind();
-            if (data && k_ < n_) c.star_derivative_value = sdu.function(), c.star_derivative_kind = sdu.field_kind();
+            if (data_ && k_ > 0) c.star_value = we.star(), c.star_kind = kind(n_ - k_);
+            if (data_ && k_ < n_) c.star_derivative_value = we.star_d(), c.star_derivative_kind = kind(n_ - k_ - 1);
             natural.push_back(std::move(c));
         } else {
             declib::NaturalCondition c;
             c.region = f.region;
             if (data && k_ < n_) c.value = u.function(), c.kind = u.field_kind();
-            if (data && k_ > 0) c.codifferential_value = delta.function(), c.codifferential_kind = delta.field_kind();
+            if (data_ && k_ > 0) c.codifferential_value = we.codifferential(), c.codifferential_kind = kind(k_ - 1);
             natural.push_back(std::move(c));
         }
     }
@@ -207,9 +209,9 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
     }
     if (k_ < n_) V_high_ = ctx_->space(declib::FormType{k_ + 1, o, declib::Bundle::scalar()});
 
-    w_ = std::make_unique<declib::Form>(inner_product_weights(V0_));
+    w_ = std::make_unique<declib::Form>(inner_product_weights(V0_, materials_[k_]));
     if (V_low_) {
-        w_low_ = std::make_unique<declib::Form>(inner_product_weights(V_low_));
+        w_low_ = std::make_unique<declib::Form>(inner_product_weights(V_low_, materials_[k_ - 1]));
         p_low_ = std::make_unique<declib::Form>(V_low_->zeros());
         p_low_->fill(1);
         for (const auto& c : essential) {
@@ -218,7 +220,7 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
             check(ISDestroy(&is), "ISDestroy");
         }
     }
-    if (V_high_) w_high_ = std::make_unique<declib::Form>(inner_product_weights(V_high_));
+    if (V_high_) w_high_ = std::make_unique<declib::Form>(inner_product_weights(V_high_, materials_[k_ + 1]));
     for (const declib::Form* w : {w_.get(), w_low_.get(), w_high_.get()}) {
         if (!w) continue;
         PetscReal lo;
@@ -228,14 +230,25 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
                         " are not positive (min " + std::to_string(lo) + ")");
     }
 
-    source_ = std::make_unique<declib::Form>(data ? V0_->from_function(u.laplacian().function(), u.field_kind())
-                                                  : V0_->zeros());
+    source_ = std::make_unique<declib::Form>(data_ ? V0_->from_function(we.laplacian(), u.field_kind())
+                                                   : V0_->zeros());
     solution_ = std::make_unique<declib::Form>(data ? V0_->from_function(u.function(), u.field_kind()) : V0_->zeros());
 
-    // Harmonic forms: the constant forms dx^A, orthogonal in the diagonal inner product.
+    // Harmonic forms: the constant forms dx^A, orthogonal in the diagonal inner product; with a variable
+    // mass weight corrected to weighted harmonic forms.
+    const bool correct = k_ > 0 && !weights_->constant(k_);
     for (unsigned A : harmonic_masks(solve_boundary_, k_)) {
         const ManufacturedForm c = constant_form(n_, A, ctx_->origin());
         declib::Form h = V0_->from_function(c.function(), c.field_kind());
+        if (correct && k_ == n_) {
+            // D h = 0 holds for every n-form, and W h = W_1 h0 makes P D^T W h = P D^T W_1 h0 = 0:
+            // h = W^{-1} W_1 h0, pointwise.
+            const declib::Form w1 = inner_product_weights(V0_);
+            check(VecPointwiseMult(h.global_vec(), h.global_vec(), w1.global_vec()), "VecPointwiseMult");
+            check(VecPointwiseDivide(h.global_vec(), h.global_vec(), w_->global_vec()), "VecPointwiseDivide");
+        } else if (correct) {
+            make_weighted_harmonic(h);
+        }
         for (const auto& q : harmonic_) h.axpy(-weighted_dot(*w_, q, h), q);
         h.scale(1 / std::sqrt(weighted_dot(*w_, h, h)));
         harmonic_.push_back(std::move(h));
@@ -243,6 +256,50 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
 }
 
 HodgeProblem::~HodgeProblem() = default;
+
+WeightedForm HodgeProblem::weighted_exact() const
+{
+    if (!exact_) throw Error("hodge-laplacian: no exact solution");
+    return WeightedForm(*exact_, weights_);
+}
+
+void HodgeProblem::make_weighted_harmonic(declib::Form& h) const
+{
+    // Correct the constant form h to a weighted harmonic form h + D phi with P D^T W_k (h + D phi) = 0:
+    // MINRES on (P D^T W_k D P + I - P) phi = -P D^T W_k h.
+    const declib::OpPtr D = declib::ExteriorDerivative::create(V_low_);
+    const declib::OpPtr Pp = weight_operator(V_low_, *p_low_);
+    const declib::OpPtr W = weight_operator(V0_, *w_);
+    declib::Form q = V_low_->zeros();
+    q.fill(1);
+    q.axpy(-1, *p_low_);
+    const declib::OpPtr K = Pp * declib::transpose(D) * W * D * Pp + weight_operator(V_low_, q);
+    const declib::OpPtr R = Pp * declib::transpose(D) * W; // r(h) = P D^T W_k h, the harmonic condition
+    declib::Form b = (*R)(h);
+    b.scale(-1);
+    const Real b0 = b.norm2();
+    auto problem = declib::LinearProblem::create(K, b);
+    // MINRES: the system is singular (D P vanishes on closed forms) but consistent.
+    declib::LinearSolverOptions o;
+    o.prefix = "hodge_harmonic_";
+    o.rtol = 1e-12;
+    o.atol = 1e-50;
+    o.max_it = 100000;
+    o.strategy = declib::SolverStrategy::Krylov;
+    o.throw_on_divergence = false;
+    o.mat_type = MATAIJ;
+    o.ksp_type = KSPMINRES;
+    o.pc_type = PCJACOBI;
+    declib::LinearSolver solver(ctx_->comm(), o);
+    solver.set_problem(problem);
+    declib::Form phi = V_low_->zeros();
+    const declib::SolveResult res = solver.solve(phi);
+    h.axpy(1, (*D)(phi));
+    const Real r = (*R)(h).norm2();
+    if (r > 1e-8 * b0)
+        throw Error("hodge-laplacian: weighted harmonic forms: MINRES left |P D^T W h| = " + std::to_string(r) + " of " +
+                    std::to_string(b0) + " (reason " + std::to_string(res.reason) + ")");
+}
 
 declib::NullSpace HodgeProblem::harmonic_null_space() const
 {
@@ -260,7 +317,7 @@ declib::Form HodgeProblem::codifferential_of(const declib::Form& x) const
 {
     if (!V_low_) throw Error("hodge-laplacian: a 0-form has no codifferential");
     const auto u = declib::Expr::argument(V_, "u");
-    const auto t = declib::hodge_laplacian_terms(u);
+    const auto t = declib::hodge_laplacian_terms(u, materials_);
     declib::Form s = (*declib::ComposedOperator::create(t.codifferential, {u}, "delta u"))(x);
     check(VecPointwiseMult(s.global_vec(), s.global_vec(), p_low_->global_vec()), "VecPointwiseMult");
     declib::set_essential_values(*V_sigma_, s);
@@ -288,7 +345,7 @@ declib::OpPtr HodgeProblem::primal_operator(HodgePrimalOperator op, declib::Spac
 {
     if (!U) U = V_;
     const declib::OpPtr W = weight_operator(U, *w_);
-    if (op == HodgePrimalOperator::DecLib) return W * declib::hodge_laplacian(U);
+    if (op == HodgePrimalOperator::DecLib) return W * declib::hodge_laplacian(U, materials_);
     declib::OpPtr K;
     if (V_low_) {
         // W_k D P W_{k-1}^{-1} D^T W_k, with P W^{-1} one diagonal.
@@ -309,7 +366,7 @@ declib::ComposedPtr HodgeProblem::primal_affine_operator(HodgePrimalOperator op)
 {
     const auto u = declib::Expr::argument(V_, "u");
     const declib::OpPtr W = weight_operator(V_, *w_);
-    const auto G = declib::ComposedOperator::create((*W)(declib::hodge_laplacian(u)), {u}, "W L u");
+    const auto G = declib::ComposedOperator::create((*W)(declib::hodge_laplacian(u, materials_)), {u}, "W L u");
     if (op == HodgePrimalOperator::DecLib) return G;
     // The hand-built linear part with the constant part of the DecLib++ operator: G(0) holds only the data
     // that the conditions declare on intermediate forms.
@@ -355,7 +412,7 @@ declib::ComposedPtr HodgeProblem::mixed_affine_operator() const
     const auto X = mixed_space();
     const auto s = declib::Expr::argument(X->component(0), "sigma");
     const auto u = declib::Expr::argument(X->component(1), "u");
-    const auto t = declib::hodge_laplacian_terms(u);
+    const auto t = declib::hodge_laplacian_terms(u, materials_);
     const declib::OpPtr W = weight_operator(V_, *w_);
     const declib::OpPtr W0 = weight_operator(V_low_, *w_low_);
     const declib::OpPtr D = declib::ExteriorDerivative::create(X->component(0));

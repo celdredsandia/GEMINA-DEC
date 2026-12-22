@@ -44,18 +44,18 @@ eos-entropy-wave-jwl.yaml/entropy gradient/s:
   - 5.6568542494923806
   - 4.578789045689744
 eos-entropy-wave-mie-gruneisen.yaml/energy:
-  - 221942991654.51691
+  - 221942991654.54132
 eos-entropy-wave-mie-gruneisen.yaml/energy gradient/m:
   - 56577.444699572741
   - 27291.018543899118
 eos-entropy-wave-mie-gruneisen.yaml/energy gradient/rho:
-  - 1252512472.2208126
-  - -419935466.78833282
+  - 1252512472.2219112
+  - -419935466.79501498
 eos-entropy-wave-mie-gruneisen.yaml/energy gradient/s:
-  - 80597.226581635565
-  - 53911.505743629197
+  - 80597.226581664145
+  - 53911.505743985552
 eos-entropy-wave-mie-gruneisen.yaml/entropy:
-  - 52287668.232439473
+  - 52287668.232441232
 eos-entropy-wave-mie-gruneisen.yaml/entropy gradient/m:
   - 0
   - 0
@@ -242,18 +242,18 @@ riemann-leblanc.yaml/entropy gradient/s:
   - 5.6568542494923806
   - 0.98050348067607251
 riemann-mie-gruneisen-shock-tube.yaml/energy:
-  - 8022019872.4647512
+  - 8022019871.4516201
 riemann-mie-gruneisen-shock-tube.yaml/energy gradient/m:
   - 0
   - 0
 riemann-mie-gruneisen-shock-tube.yaml/energy gradient/rho:
-  - 218348484.0763922
-  - -403751141.78718311
+  - 218348484.04948643
+  - -403751141.7457177
 riemann-mie-gruneisen-shock-tube.yaml/energy gradient/s:
-  - 20284.260620064582
-  - 26567.962625419364
+  - 20284.260617957814
+  - 26567.962622718445
 riemann-mie-gruneisen-shock-tube.yaml/entropy:
-  - 38770710.662589066
+  - 38770710.661111504
 riemann-mie-gruneisen-shock-tube.yaml/entropy gradient/m:
   - 0
   - 0

@@ -1,0 +1,21 @@
+# Translation across an open box with the exact solution flowing in (AdvectionModelDEC inflow_2d), every
+# reconstruction, degree and orientation, each form on the primal complex (the grid mapping follows the
+# orientation). Velocity (1, -0.6), SSPRK(10,4) at AdvectionModelDEC's CFL 0.2 (GEMINA-DEC's cfl 1.92), t = 0.5.
+template: templates/advection-2d.yaml
+run_name_template: "{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__{model.variables.tracers.0.orientation}__n{mesh.cells.0}"
+parameters:
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.variables.tracers.0.degree: [0, 1, 2]
+  model.variables.tracers.0.orientation: [straight, twisted]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  mesh.periodic: false
+  mesh.stencil_width: 4
+  mesh.boundaries: {default: {type: inflow, moving: true}}
+  model.velocity.value: [1.0, -0.6]
+  timestepping.cfl: 1.92
+links:
+  - when: {model.variables.tracers.0.orientation: twisted}
+    set: {mesh.grid_mapping: twisted-on-primal}

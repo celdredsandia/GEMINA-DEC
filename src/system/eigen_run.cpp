@@ -52,6 +52,7 @@ void EigenRun::run()
     make_directory();
     StatisticsWriter stats(comm_, directory_.empty() ? "" : directory_ + "/statistics.h5");
     FieldWriter fields(system_->variables(), directory_);
+    for (const auto& [name, f] : system_->static_fields()) fields.write_form(f, name);
     const auto start = std::chrono::steady_clock::now();
     meta.status = "running";
     try {

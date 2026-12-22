@@ -115,6 +115,7 @@ void Simulation::run()
     try {
         record(0);
         write_fields();
+        for (const auto& [name, f] : system_->static_fields()) fields.write_form(f, name);
         for (long n = 1; adaptive_ ? t_ < final_time_ : n <= num_steps_; ++n) {
             if (adaptive_) {
                 // The rest of the run in equal steps within the budget of the current state.

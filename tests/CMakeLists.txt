@@ -23,9 +23,12 @@ add_executable(gemina-tests
   test_statistics.cpp
   test_implicit.cpp
   test_graph.cpp
+  test_point_nodes.cpp
   test_run_kinds.cpp
   test_hodge_laplacian.cpp
   test_hodge_eigen.cpp
+  test_hodge_coefficients.cpp
+  test_hodge_heat.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -42,13 +45,11 @@ add_test(NAME backend-rule COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURC
                                    ${PROJECT_SOURCE_DIR}/cmake/check_backend.cmake)
 set_tests_properties(backend-rule PROPERTIES LABELS "lint")
 
-# The whole GoogleTest suite on 1, 2 and 4 ranks: every test is collective.
-foreach(np IN ITEMS 1 2 4)
-  add_test(NAME unit-np${np}
-           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
-                   $<TARGET_FILE:gemina-tests> ${MPIEXEC_POSTFLAGS})
-  set_tests_properties(unit-np${np} PROPERTIES PROCESSORS ${np} ENVIRONMENT "${_gemina_test_env}" LABELS "unit")
-endforeach()
+# Each GoogleTest suite on 1, 2 and 4 ranks is its own CTest entry (unit_np<N>/<Suite>; every test is
+# collective), so `ctest -j 4` runs suites side by side.
+include(${PROJECT_SOURCE_DIR}/cmake/MpiGTestSuites.cmake)
+add_mpi_gtest_suites(gemina-tests PREFIX unit RANKS 1 2 4 PREFLAGS ${_gemina_preflags}
+                     POSTFLAGS ${MPIEXEC_POSTFLAGS} ENVIRONMENT ${_gemina_test_env} LABELS unit)
 
 # The driver checks read statistics.h5 with h5py (tools/check_stats.py), as do the workflow tests.
 find_package(Python3 COMPONENTS Interpreter)
@@ -142,15 +143,18 @@ endfunction()
 gemina_example_runs(tracer-advection ${_gemina_advection_examples})
 
 # The Hodge Laplacian examples: steady runs (errors against the manufactured solution; a mixed 1-form through the
-# Hodge-dual route), eigen runs (eigenvalue errors and residuals; they need SLEPc) and a heat flow whose maximum stays
-# below the start's.
+# Hodge-dual route; variable conductivity), eigen runs (eigenvalue errors and residuals; they need SLEPc; a layered
+# dielectric), a heat flow whose maximum stays below the start's, and the exact decay of a 1-form mode.
 set(_gemina_hodge_examples
     "poisson-2d|--max error_l2_u=0.0012 --max converged=1"
     "heat-2d|--max u_max=0.998"
-    "poisson-1form-mixed-2d|--max error_weighted_star_u=0.005 --max error_du=0.006 --max error_delta_u=0.003 --max converged=1")
+    "poisson-1form-mixed-2d|--max error_weighted_star_u=0.005 --max error_du=0.006 --max error_delta_u=0.003 --max converged=1"
+    "poisson-coefficients-2d|--max error_weighted_u=0.005 --max error_du=0.005 --max converged=1"
+    "heat-mode-1form-2d|--max error_weighted_u=0.0002")
 if(GEMINA_DECLIB_HAS_SLEPC)
   list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9"
-       "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9")
+       "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9"
+       "cavity-layers-2d|--max max_residual=1e-9")
 endif()
 gemina_example_runs(hodge-laplacian ${_gemina_hodge_examples})
 

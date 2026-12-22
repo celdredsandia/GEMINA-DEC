@@ -12,21 +12,35 @@
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
-      `no-host-loops` test): the Gibbs–Duhem face quadrature and open-face upwind sides of
-      `lie-poisson`, the limiters, sensors and low-order substeps of `entropy-dissipation` and
+      `no-host-loops` test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with
+      second-order jets of its inputs), the limiters, sensors and low-order substeps of `entropy-dissipation` and
       `viscous-regularization` (frozen and frozen-linear nodes), and `compressible-euler`'s per-cell
       equation-of-state evaluations. Chris chose (2026-12-13) to keep them until the stencil DSL
       (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
       of state needs Kokkos-callable kernels first
-- [ ] Exact derivatives of the frozen nodes (the Gibbs–Duhem face means in the state, the metric
-      brackets' coefficients in the state and $dH$): Euler's linearizations are Picard ones, and
-      Newton–Krylov uses them as preconditioners only
-- [ ] Implicit shallow water: Jacobian-free Newton–Krylov needs about 20 iterations per stage on the
-      double vortex (CFL 0.3, $32^2$), against 7 for `jacobian: picard`: the state's values (1e12 to
-      1e15, SI units integrated over cells) leave PETSc's finite-difference products with few
-      digits. A scaled matrix-free product in DecLib++ (differencing in variables scaled per
-      component), nondimensional shallow water, or exact derivatives of the frozen transport in its
-      coefficients would each fix it
+- [ ] Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face
+      viscosity of `viscous-regularization`; the scale, WENO3 weights and wall weights of
+      `entropy-dissipation`), kept frozen by Chris's choice (plan
+      `plans/differentiable-metric-brackets.md`, finished); the whole-flux limiters (`target:
+      guermond-popov`, the convex limiter), kept frozen-linear by the same choice; and the Gibbs–Duhem
+      face values with `expanding_faces` (the blend with the upwind-biased reconstructions and its
+      compression switch). Every other part of Euler is exact or piecewise: with a `constant`
+      viscosity and no limiter every viscous-regularization example is piecewise
+      (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`). With the entropy viscosity the
+      linearization preconditions Jacobian-free Newton–Krylov (5 or 6 iterations per `sdirk2` step on
+      `lax-liu-1` at $16^2$, against 13 to 30 for `jacobian: picard`)
+- [ ] Shallow water with mixing ratios: the bounded mixing ratios keep the domain-mean epsilon of the
+      WENO presets fixed (approximate linearization); without them the presets' epsilon has its chain
+      rule (piecewise, dense once assembled: Newton applies it matrix-free, Picard assembles the frozen
+      weights). With mixing ratios Newton is Jacobian-free again, and its finite-difference products
+      lose most digits on the state's values (1e12 to 1e15, SI units integrated over cells; about 20
+      iterations per stage on the dry double vortex before it had the exact product, against 7 for
+      `jacobian: picard`): use `jacobian: picard` there
+- [ ] Prescribed advection with the WENO3 and WENO5 presets is approximate for 0- and 1-forms, vector
+      fields, `velocity.density` (F/rho) and the cotangent bundle's adjoint fiber term: DecLib++ gives
+      the domain-mean epsilon its chain rule only for n-forms on pencils, so the other forms keep it
+      fixed (five tracer examples). `advected-density-2d` (F/rho(alpha), density order 4) has piecewise
+      first derivatives and approximate second derivatives. DecLib++ work
 - [ ] The `dissipative-em` graph recomputes the wedges of its weights as separate nodes:
       its `rhs` is about 1.4 times the hand-written one at $8^3$ (measured under load); fusing the
       weight chain into one kernel (the stencil DSL) would remove it
@@ -221,37 +235,36 @@
 - [ ] MHD
 - [ ] Curl-form (CF) bracket, thermal shallow water in 2D: planned in
       `plans/TODO-curl-form-thermal-shallow-water.md` (state `(v, h, S)` on DecLib++'s TRiSK
-      operators, options for the Lie derivative and interior product with their adjoints, both grid
-      mappings, walls). Not started; its open questions (section N) are unanswered. The plan file
-      is kept when the work is finished (marked finished, not deleted). Its section I predates the
-      move to DecLib++ expression graphs and is to be revised to graph nodes before step 1
-- [ ] Curl form, asks of DecLib++ (section J of that plan): the ratio of a second density to the
-      edge depth in `MassFluxRatio` (upwind or WENO edge buoyancy on the TRiSK path); advected
-      pairs `(sigma, B)` in `TriskWallClosure` (the thermal wall term on `twisted-on-primal`);
-      `vector_field_jacobian` and mixing ratios for forms on cut dual cells (Lie transport next to
-      `straight-on-primal` walls); open boundaries for the TRiSK operators (DecLib++ PR 123 is a study)
+      operators as one expression graph, options for the Lie derivative and interior product with
+      their adjoints, both grid mappings, walls). Revised 2026-12-22 and ready to start; step 1
+      (periodic grids) needs nothing from DecLib++. The plan file is kept when the work is finished
+      (marked finished, not deleted)
+  - [ ] Asks of DecLib++ for its step 2 (section J, gaps 1 and 2): a graph node that returns the
+        natural boundary data of a form as a boundary form, and a mean along the boundary from
+        0-forms to 1-forms (both for `v_wall` on `twisted-on-primal` walls)
+  - [ ] Later asks of DecLib++ (gaps 3 and 4): `vector_field_jacobian` and mixing ratios for forms on
+        cut dual cells (Lie transport next to `straight-on-primal` walls); the ratio of a second
+        density to the edge depth in `MassFluxRatio` (upwinded moisture on the TRiSK path)
 - [ ] Curl-form compressible Euler and MHD, and curl forms in 1D and 3D (the TRiSK operators are 2D
       only)
-- [ ] The advection and Hodge Laplacian models of AdvectionModelDEC and HodgeLaplacianDEC, moved here
-      with implicit integrators, `steady` and `eigen` runs, HDF5 statistics and a DecLib++
-      `EigenSolver`: `plans/advection-and-hodge-laplacian-models.md` (steps 0 to 10; done: CI on
-      DecLib++ `main`, HDF5 statistics, `LinearizableSystem` with the diagonally implicit methods
-      and the SSP families; periodic advection of every degree and bundle with the velocity
-      registry, exact solutions by pullback and the L1/L2/max errors; inflow data on open
-      boundaries, the skew form with SAT and strong inflow, density-weighted and advected
-      densities, the adjoint fiber term, AdvectionModelDEC's remaining tests and its 10 examples;
-      DecLib++'s `EigenSolver`; the `steady` and `eigen` run kinds with `hodge-laplacian` on 0-forms,
-      essential and natural faces, the `/spectrum` table and the modes in `fields.h5`;
-      `hodge-laplacian` on k-forms of every degree and orientation with the Hodge-dual route,
-      harmonic forms, the composed primal operator and the mixed formulation, and
-      HodgeLaplacianDEC's tests without coefficients).
-      Next for advection: its 15 convergence studies as verification-report specs with `min_order`,
-      with the workflow gaps they need (expected orders per parameter value, a parameter tied to
-      another such as the mapping that hosts a form on the primal complex, figures of k-forms and
-      bundles through `declib.post`)
-  - [ ] `hodge-laplacian` (step 8 of the plan): coefficients (materials), mapped meshes (the
-        manufactured forms and exact spectra assume a rectilinear box), and the model's statistics
-        as scalar graph nodes
+- [ ] Left from moving AdvectionModelDEC and HodgeLaplacianDEC here as the `prescribed-advection` and
+      `hodge-laplacian` models (`plans/advection-and-hodge-laplacian-models.md`, steps 0 to 10, done;
+      both repositories reached parity, with the deviations listed in the plan's steps 4, 7 and 8):
+  - [ ] Archiving the two repositories, once their last commits (a README that points here and the
+        BSD 3-Clause license that Chris chose, plan L.17) are merged; archiving is a repository
+        setting, so it is Chris's step
+  - [ ] Figures of k-forms and bundles drawn with `declib.post` in the report (the advection
+        studies have tables and convergence plots only)
+  - [ ] DecLib++ items the two models wait for, in DecLib++'s `TODO.md`: a WENO5 outflow closure of
+        full order (and one for the cut cells of dual-hosted forms), the skew form for k >= 1 and for
+        dual-hosted forms on open grids, a higher-order fiber term, `BoundaryHodgeStar` with a
+        material, saving a material in a checkpoint, and a direct natural condition for
+        dual-hosted forms
+  - [ ] `hodge-laplacian`: mapped meshes (the manufactured forms and exact spectra assume a
+        rectilinear box), and the model's statistics as scalar graph nodes. Material coefficients
+        are done (step 8); left there: variable-coefficient spectra in the verification report (an
+        eigenvalue self-convergence analysis; the unit tests check it), a material version of
+        DecLib++'s boundary Hodge stars, and an exact layered 1D spectrum as a reference
   - [ ] `hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a
         matrix-free primal solve option (HodgeLaplacianDEC's `matrix_free`)
   - [ ] Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
@@ -260,13 +273,26 @@
   - [ ] `prescribed-advection`: the inflow data enter as a copy of the state with exterior values;
         as DecLib++ `with_exterior_values` nodes (DecLib++ PR 136) the data become a parameter of
         the graph, and strong inflow an `impose_inflow` node instead of `constrain()`
+  - [ ] `prescribed-advection`: WENO5 with `moving` inflow data onto the dual complex
+        (`advection-inflow-dual-2d` in the verification report) is second order for 0- and 1-forms at
+        AdvectionModelDEC's step size (64 to 128 cells). The spatial error alone is fifth order
+        (0-form: 4.0e-5, 1.3e-6 at 32 and 64 cells with a step 16 times smaller); the rest is the order
+        reduction of Runge-Kutta methods with time-dependent boundary data (Carpenter, Gottlieb,
+        Abarbanel and Don 1995): the stages take the exact data g(t + c_i dt), SSPRK(10,4) has stage
+        order 1, and the error falls like dt^2. AdvectionModelDEC does the same: with the plane wave
+        sin(2 pi x) it measures 1.56e-5, 3.83e-6 (order 2.02) against GEMINA-DEC's 1.5e-5, 3.8e-6. Its
+        own study measured 3.8 and 2.2 only because its `sine` is sin(2 pi (x + y)), which changes in
+        time at 0.4 of the rate under the velocity (1, -0.6), so its time error is about 50 times
+        smaller. Fix: stage-consistent boundary data, g_i = sum_k alpha_ik g_k + dt sum_k beta_ik
+        dg/dt(t_k) (the exterior values stepped with the state, dg/dt = -L_X of the exact solution for
+        `moving` data), through a System hook for dg/dt in the explicit RK and DIRK integrators
   - [ ] `prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior
         state), and `undershoot`/`overshoot` measure against the initial range even where inflow
         data bring other values
-- [ ] All of GEMINA-DEC on DecLib++ expressions and solvers, with no imperative tendency code
-      (section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7). Done:
-      `prescribed-advection` (one `ComposedOperator`). The statistics' per-fiber reductions
-      (`FormMeasures`) still read the vectors on the host
+- [ ] Left from moving all of GEMINA-DEC onto DecLib++ expressions and solvers (section M of
+      `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7, done): the statistics'
+      per-fiber reductions (`FormMeasures`) still read the vectors on the host. The hand-written
+      loops of the frozen nodes and time steps as graphs are under Framework
 - [ ] After that plan, on its `hodge-laplacian` and `prescribed-advection` models:
   - [ ] the Hodge wave equation in first-order form (`sigma_t = delta mu`,
         `mu_t = -(d sigma + delta rho)`, `rho_t = d mu` for `mu = u_t`, `sigma = delta u`, `rho = d u`),

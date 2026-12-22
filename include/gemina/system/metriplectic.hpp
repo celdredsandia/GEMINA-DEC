@@ -133,6 +133,11 @@ public:
     [[nodiscard]] std::vector<std::string> hand_written_components(const std::vector<bool>& terms) const;
     /// @brief The linearization of rhs_terms() at (@p t, @p x): the exact Jacobian of tendency_graph().
     [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x, const std::vector<bool>& terms) const;
+    /// @brief The graph's Linearization::Approximate of rhs_terms() at (@p t, @p x): sparse once assembled.
+    [[nodiscard]] declib::MultiOpPtr approximate_linearization(Real t, const State& x,
+                                                               const std::vector<bool>& terms) const;
+    /// @brief True when linearization() for @p terms is dense once assembled (ComposedOperator::has_dense_jacobian()).
+    [[nodiscard]] bool dense_linearization(const std::vector<bool>& terms) const;
     /// @brief Why rhs_terms() for @p terms has no linearization, or empty.
     [[nodiscard]] std::string linearization_obstacle(const std::vector<bool>& terms) const;
     /// @brief True when rhs_terms() for @p terms is linear in the state.
@@ -152,6 +157,11 @@ public:
     {
         return linearization(t, x, all_terms());
     }
+    [[nodiscard]] declib::MultiOpPtr approximate_linearization(Real t, const State& x) const override
+    {
+        return approximate_linearization(t, x, all_terms());
+    }
+    [[nodiscard]] bool dense_linearization() const override { return dense_linearization(all_terms()); }
     /// @brief Exact, or Approximate when a node of the graph has no exact derivative (frozen upwinding and weights).
     [[nodiscard]] LinearizationQuality linearization_quality() const override
     {
@@ -393,6 +403,11 @@ public:
     {
         return sys_.linearization(t, x, terms_);
     }
+    [[nodiscard]] declib::MultiOpPtr approximate_linearization(Real t, const State& x) const override
+    {
+        return sys_.approximate_linearization(t, x, terms_);
+    }
+    [[nodiscard]] bool dense_linearization() const override { return sys_.dense_linearization(terms_); }
     [[nodiscard]] LinearizationQuality linearization_quality() const override
     {
         return sys_.linearization_quality(terms_);

@@ -76,15 +76,28 @@ brackets and `current` forcings. On the driven damped cavity
 (`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
 `sdirk2` takes two Newton iterations and three GMRES iterations per stage.
 Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`
-and `three-way-physics`) also has graphs, but its transport freezes the
-upwind sides and reconstruction weights, so its linearization is only
-approximate. Its state is in SI units integrated over cells (values of
-$10^{12}$ to $10^{15}$ on the double vortex), where the finite-difference
-products of Jacobian-free Newton–Krylov lose most of their digits: the
-default stage solve converges, but slowly (about 20 iterations per stage at
-CFL 0.3 on $32^2$ cells). Use `jacobian: picard` there: the assembled
-linearization alone takes 7 iterations per stage at CFL 0.3, 9 at CFL 1 and
-about 18 at CFL 3, and the run is about 12 times faster
+and `three-way-physics`) also has graphs. With `upwind` transport its
+linearization is the exact derivative where the upwind sides do not switch
+(`piecewise`); with the `weno3` and `weno5` presets it is piecewise too
+(the presets' domain-mean epsilon has its chain rule), but dense once
+assembled, since that epsilon couples every cell. Bounded mixing ratios
+keep the epsilon fixed (approximate).
+Compressible Euler's `lie-poisson` part is exact with `centered` transport
+(also with `face_means: gibbs-duhem`) and piecewise with `upwind`. The
+metric brackets are graphs with exact derivatives in the state and in
+$dH$ except for their viscosity coefficients, which are frozen nodes: the
+face viscosity of `viscous-regularization` (so its linearization is
+approximate, and piecewise with a `constant` coefficient without a
+limiter), the scale, WENO3 weights and wall weights of
+`entropy-dissipation`, and all the coefficients of the `guermond-popov`
+target and the convex limiter. A dense linearization is applied
+matrix-free, with the exact derivative, and preconditioned by the sparse
+approximate linearization (`approximate_linearization()`, the
+reconstruction's weights frozen at the iterate). On the shallow water
+double vortex ($32^2$ cells) Newton's method takes 2 iterations per stage
+at CFL 0.3 and 3 at CFL 1; `jacobian: picard`, which iterates with the
+sparse approximate linearization alone, takes 7 and 10 but needs no
+matrix-free products and is about 1.3 to 1.5 times faster in this case
 (`timestepping: {method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0}`; the
 test `Implicit.ShallowWaterStagesConvergeWithThePicardIteration` runs it on
 $16^2$ cells against `ssprk3` with small steps).
@@ -117,7 +130,9 @@ from the model's linearization $J$:
   $(I - hJ) Y_i = R_i$ as a `LinearProblem`, one Krylov solve per stage,
   and reuses the matrix and its preconditioner while $h$ is unchanged;
 - otherwise a `NonlinearProblem` with $\sigma = 1$, $\tau = -h$ is solved by
-  Newton's method: with the assembled matrix for an exact linearization,
+  Newton's method: with the assembled matrix for an exact linearization
+  (matrix-free, preconditioned by the sparse approximate linearization,
+  when it is dense),
   and for an approximate one (WENO transport, a face bound: the
   reconstruction frozen at the iterate) by Jacobian-free Newton–Krylov
   with the assembled matrix as the preconditioner; `jacobian: picard`
@@ -129,11 +144,15 @@ from the model's linearization $J$:
 
 Every example model has a linearization: shallow water, compressible
 Euler with any equation of state, Gibbs–Duhem face means, open faces,
-`entropy-dissipation` and `viscous-regularization` all have the graph's
-approximate one (frozen upwind sides, quadratures, limiters and
-viscosities). On Euler with the viscous regularization (`lax-liu-1`,
-16×16, CFL 0.5) Jacobian-free Newton–Krylov takes about five iterations
-per stage, the Picard iteration 16 to 40. The first matrix is assembled
+`entropy-dissipation` and `viscous-regularization`. It is approximate
+where a node is frozen (limiters, viscosities, the upwind-biased blend of
+`expanding_faces`, the epsilon of bounded mixing ratios). On Euler with
+the viscous regularization (`lax-liu-1`, 16×16, CFL 0.5, `sdirk2`)
+Jacobian-free Newton–Krylov takes 5 or 6 iterations per step of two
+stages with the entropy viscosity, and the Picard iteration 13 to 30;
+with a `constant` viscosity the linearization is the piecewise-exact
+Jacobian and Newton's method takes 2 iterations per stage
+(`Implicit.EulerWithConstantViscosityTakesExactNewtonSteps`). The first matrix is assembled
 at the state the run starts from, since these linearizations are not
 defined at the zero state.
 

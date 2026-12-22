@@ -44,10 +44,16 @@ public:
     void mean(const declib::Form& cell, declib::Form& face) const;
     /// @brief The transpose of mean().
     void mean_transpose(const declib::Form& face, declib::Form& cell) const;
+    /// @brief mean() as a new sparse matrix of type @p type (two entries per row); the caller destroys it.
+    [[nodiscard]] Mat assemble(MatType type) const;
 
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+/// @brief @p fm as a DecLib++ linear operator from the cell space @p C to the face space @p F, for
+///        expression graphs (it holds @p fm by reference, which must outlive it).
+[[nodiscard]] declib::OpPtr face_mean_operator(const FaceMean& fm, declib::SpacePtr C, declib::SpacePtr F);
 
 } // namespace gemina

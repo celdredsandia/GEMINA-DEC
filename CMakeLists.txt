@@ -72,6 +72,7 @@ add_library(gemina
   src/models/velocity_fields.cpp
   src/models/hodge_laplacian.cpp
   src/models/hodge_problem.cpp
+  src/models/hodge_coefficients.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp
@@ -82,6 +83,7 @@ add_library(gemina
   src/system/eigen_run.cpp
   src/system/functional.cpp
   src/system/graph.cpp
+  src/system/point_nodes.cpp
   src/system/bracket.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
