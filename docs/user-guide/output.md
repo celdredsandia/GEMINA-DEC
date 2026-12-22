@@ -41,7 +41,8 @@ Each run writes into `output.directory` (or `--output-dir`):
   its values at the primal cell centres as a dual-hosted 0-form (one component per
   axis for a diagonal tensor), not inverted, which `{checkpoint: fields.h5, dataset:
   coefficient_<name>}` reads back. The XDMF file opens in
-  ParaView. GEMINA-DEC needs DecLib++ built with HDF5; its configure step
+  ParaView. The `curl-form` bracket adds the fields `potential_vorticity` and
+  `relative_vorticity`. GEMINA-DEC needs DecLib++ built with HDF5; its configure step
   checks that.
 
 `exact.h5`, `exact.xmf`

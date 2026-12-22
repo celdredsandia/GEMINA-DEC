@@ -98,6 +98,23 @@ Mass $\int h$ and $\int S$ are Casimirs, as is $\int h\,F(s, q)$ for any $F$
 of the buoyancy and potential vorticity $q = (\nabla\times u + f)/h$ in the
 continuum.
 
+The same system in curl form takes the velocity 1-form $v$ instead of $m$.
+The energy is $H = \int \tfrac12 h|v|^2 + \tfrac12 hS + S\,b$ with
+
+$$
+F = \frac{\delta H}{\delta v} = hu,\qquad
+B_h = \frac{|u|^2}{2} + \frac S2,\qquad B_S = \frac h2 + b,
+$$
+
+and the bracket gives
+
+$$
+h_t + \nabla\cdot F = 0,\qquad S_t + \nabla\cdot(sF) = 0,\qquad
+v_t + q\,\hat z\times F + \nabla B_h + s\,\nabla B_S = 0 .
+$$
+
+For smooth solutions the two forms are equivalent.
+
 The moist model adds the water densities $Q_v$, $Q_c$, $Q_r$ (vapour, cloud,
 rain), advected like $S$ and absent from the Hamiltonian. The
 `three-way-physics` forcing exchanges water between them and heats $S$; it

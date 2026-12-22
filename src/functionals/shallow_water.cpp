@@ -43,7 +43,12 @@ std::vector<StateVariable> ThermalShallowWaterHamiltonian::variables() const
 void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
 {
     const int n = ctx_->dim();
-    im_ = vars.index("m");
+    velocity_form_ = vars.contains("v");
+    if (velocity_form_ == vars.contains("m"))
+        throw ConfigError(path_, velocity_form_ ? "the model has both the momentum m and the velocity v"
+                                                : "needs the momentum m of a lie-poisson bracket or the velocity v of "
+                                                  "a curl-form bracket");
+    im_ = vars.index(velocity_form_ ? "v" : "m");
     ih_ = vars.index("h");
     iS_ = vars.index("S");
     names_.clear();
@@ -51,7 +56,7 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     const auto hspace = vars.space("h");
     if (!(vars[iS_].type == vars[ih_].type))
         throw ConfigError(path_, "h and S must be forms of the same type");
-    if (vars.space("m")->local_size() != hspace->local_size() * static_cast<std::size_t>(n))
+    if (!velocity_form_ && vars.space("m")->local_size() != hspace->local_size() * static_cast<std::size_t>(n))
         throw ConfigError(path_, "m and h do not share their cells (use mesh.grid_mapping: twisted-on-primal)");
     const auto centers = hspace->dual_space();
 
@@ -79,14 +84,27 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     check(VecAXPY(half_inv_vol_h_->global_vec(), 0.5, inv_vol_->global_vec()));
     b_h_ = std::make_unique<declib::Form>(hspace->zeros());
     check(VecCopy(b_->global_vec(), b_h_->global_vec()));
+    if (velocity_form_) {
+        star_ = declib::HodgeStar::create(vars.space("v"));
+        phi_ = declib::TriskPhi::create(vars.space("v"));
+        return;
+    }
     const std::vector<Scalar> unit(static_cast<std::size_t>(n), 1);
     fiber_sum_ = declib::fiber_map(vars.space("m"), hspace, unit);
     fiber_copy_ = declib::fiber_map(hspace, vars.space("m"), unit);
 }
 
+declib::Expr ThermalShallowWaterHamiltonian::squared_speed(const StateExprs& x) const
+{
+    // Two nodes instead of declib::KineticEnergy, which has no third derivative: with them the tendency
+    // has second-order adjoints.
+    return (*phi_)(x.at(im_), (*star_)(x.at(im_)));
+}
+
 declib::Expr ThermalShallowWaterHamiltonian::kinetic_density(const StateExprs& x) const
 {
     namespace vw = declib::valuewise;
+    if (velocity_form_) return vw::multiply(depth(x), squared_speed(x));
     // 1/2 sum_a m_ca^2 / h_c per cell, without the 1/2.
     return (*fiber_sum_)(vw::divide(vw::multiply(x.at(im_), x.at(im_)), (*fiber_copy_)(x.at(ih_))));
 }
@@ -115,9 +133,11 @@ Real ThermalShallowWaterHamiltonian::max_wavespeed(const State& x) const
     return stats_(x, "wave speed", [this](const StateExprs& v) {
         namespace vw = declib::valuewise;
         // max_c sum_a |m_ca / h_c| + sqrt(S_c / |c|), the gravity wave speed clipped at 0.
-        const declib::Expr u = (*fiber_sum_)(vw::abs(vw::divide(v.at(im_), (*fiber_copy_)(v.at(ih_)))));
-        const declib::Expr c =
-            vw::sqrt(vw::max(vw::multiply(v.at(iS_), declib::Expr::constant(inv_vol_h_->copy(), "1/|c|")), 0));
+        const declib::Expr iv = declib::Expr::constant(inv_vol_h_->copy(), "1/|c|");
+        const declib::Expr u =
+            velocity_form_ ? vw::sqrt(vw::max(2.0 * vw::multiply(squared_speed(v), iv), 0))
+                           : (*fiber_sum_)(vw::abs(vw::divide(v.at(im_), (*fiber_copy_)(v.at(ih_)))));
+        const declib::Expr c = vw::sqrt(vw::max(vw::multiply(v.at(iS_), iv), 0));
         return declib::max_of(u + c);
     });
 }
@@ -154,6 +174,12 @@ bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCo
     if (!h || !ic.vector_field("u", t, u)) {
         if (t > 0) return false;
         throw ConfigError("initial-conditions", "shallow water needs the scalar 'h' and the vector field 'u'");
+    }
+    if (velocity_form_) {
+        declib::Form v = out.space().from_function(
+            [&u](std::span<const Real> x, std::span<Scalar> c) { u(x, c); }, declib::FieldKind::OneForm);
+        out.fill(0).axpy(1, v);
+        return true;
     }
     const int n = ctx_->dim();
     declib::Form g = out.space().from_function([h, &u, n](std::span<const Real> x, std::span<Scalar> v) {

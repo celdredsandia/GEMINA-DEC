@@ -88,6 +88,7 @@ add_library(gemina
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
   src/brackets/dissipative_em.cpp
+  src/brackets/curl_form.cpp
   src/brackets/lie_poisson.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/entropy_dissipation.cpp

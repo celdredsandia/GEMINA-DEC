@@ -81,7 +81,8 @@ linearization is the exact derivative where the upwind sides do not switch
 (`piecewise`); with the `weno3` and `weno5` presets it is piecewise too
 (the presets' domain-mean epsilon has its chain rule), but dense once
 assembled, since that epsilon couples every cell. Bounded mixing ratios
-keep the epsilon fixed (approximate).
+keep the epsilon fixed (approximate). With `curl-form` it is the exact
+derivative.
 Compressible Euler's `lie-poisson` part is exact with `centered` transport
 (also with `face_means: gibbs-duhem`) and piecewise with `upwind`. The
 metric brackets are graphs with exact derivatives in the state and in

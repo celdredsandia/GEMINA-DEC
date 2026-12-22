@@ -783,6 +783,14 @@ bool MetriplecticSystem::exact_state(const InitialCondition& ic, Real t, State& 
 
 void MetriplecticSystem::rhs(Real t, const State& x, State& xdot) const { rhs_terms(t, x, xdot, all_terms()); }
 
+std::vector<std::pair<std::string, declib::Form>> MetriplecticSystem::diagnostic_fields(const State& x) const
+{
+    std::vector<std::pair<std::string, declib::Form>> fields;
+    for (const auto& b : poisson_)
+        for (auto& f : b->diagnostic_fields(x)) fields.push_back(std::move(f));
+    return fields;
+}
+
 std::vector<bool> MetriplecticSystem::all_terms() const { return std::vector<bool>(term_names_.size(), true); }
 
 std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string>& names, const std::string& path) const

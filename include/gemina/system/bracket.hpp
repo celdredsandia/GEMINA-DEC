@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gemina/core/config.hpp"
@@ -154,6 +155,13 @@ public:
 
     /// @brief Extra statistics (for example constraint residuals).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
+
+    /// @brief Fields computed from the state @p x for System::diagnostic_fields(). None by default.
+    [[nodiscard]] virtual std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const
+    {
+        (void)x;
+        return {};
+    }
 };
 
 /**

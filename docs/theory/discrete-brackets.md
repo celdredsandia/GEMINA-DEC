@@ -65,6 +65,75 @@ The momentum block offers two fiber terms:
 
 The two agree to second order on smooth fields.
 
+## Curl-form bracket
+
+The curl form keeps the velocity as a straight 1-form $v$ and every density
+$a$ (the depth $h$, the entropy density $S$, tracers) as a twisted 2-form.
+The gradient of the energy is the mass flux $F = \delta H/\delta v$, a twisted
+1-form, and the Bernoulli functions $B_a = \delta H/\delta a$, straight
+0-forms. With DecLib++'s TRiSK operators,
+
+$$
+\begin{pmatrix} v_t \\ h_t \\ S_t \end{pmatrix} =
+\begin{pmatrix} -Q(q) & -d & -\sigma\, d \\ -\tilde d & 0 & 0 \\ -\tilde d\,\sigma & 0 & 0 \end{pmatrix}
+\begin{pmatrix} F \\ B_h \\ B_S \end{pmatrix},
+\qquad q = \frac{dv + f}{R h},
+$$
+
+where $d$ and $\tilde d$ are the exterior derivatives of the straight and the
+twisted complex, $R$ averages the depth to the vorticity cells and $\sigma$ is
+one value of $s = S/h$ per edge, the same in the flux of $S$ and in the
+gradient of $B_S$. $Q(q)F$ is the flux of potential vorticity,
+$(Q(q)F)_e = \sum_{e'} W_{ee'}\,\tfrac12(\hat q_e + \hat q_{e'})\,F_{e'}$, with
+the TRiSK weights $W$ and the mean $\hat q_e$ over the two ends of an edge.
+
+**Skewness.** $W$ is skew and the coefficient $\tfrac12(\hat q_e + \hat q_{e'})$
+symmetric, so $\langle Q(q)F, F\rangle = 0$. Summation by parts gives
+$\langle \sigma\,dB, F\rangle = -\langle B, \tilde d(\sigma F)\rangle$ because
+$\sigma$ multiplies edge by edge. Both hold for any $q$ and $\sigma$, so energy
+is conserved for every choice of them.
+
+**Hamiltonian.** In $v$ the thermal shallow water energy is
+
+$$
+H = \sum_c \frac{h_c}{|c|} K_c + \frac12 \frac{h_c S_c}{|c|} + S_c b_c,
+\qquad K = \tfrac12\,\Phi(v, \star v),
+$$
+
+with the TRiSK map $\Phi$ from a pair of 1-forms to the density cells. Its
+gradient is $F_e = h_e (\star v)_e$, $h_e = \sum_c \phi_{ce} h_c/|c|$, the
+centred mass flux, and $B_h = (K + S/2)/|c|$, $B_S = h/(2|c|) + b$. It is a
+polynomial of degree 3, which the energy-conserving integrator integrates
+exactly.
+
+**The edge buoyancy.** The bracket offers two values of $\sigma$:
+
+- `ratio-of-means`, $\sigma_e = S_e/h_e$ with the same mean $\sum_c \phi_{ce}$
+  for both. On a uniform grid with a flat bottom the terms of the velocity
+  equation without $K$ and $q$ add up to $d(hS/2)/h_e$ (point values), so a
+  state at rest with uniform pressure is steady.
+- `mean-of-ratios`, $\sigma_e = \sum_c \phi_{ce}\,s_c$. On a uniform grid this
+  is $\tfrac12(s_1 + s_2)$, and
+  $\frac{d}{dt}\sum_c S_c^2/h_c = \sum_e F_e\,(s_1 - s_2)(s_1 + s_2 - 2\sigma_e) = 0$:
+  the buoyancy variance is a discrete Casimir.
+
+**What else holds.** $\sum h$, $\sum S$ and every tracer are conserved because
+$\tilde d F$ is a flux difference, and $\sum(dv + f)$ because $dv$ is one.
+Where $S = s_0 h$ cell by cell, $\sigma = s_0$ and $S_t = s_0 h_t$, so a uniform
+buoyancy stays uniform, and the scheme is the TRiSK scheme of the shallow
+water equations with gravity $s_0$. It then keeps two more of their
+properties: a uniform potential vorticity stays uniform, since
+$Q(1) = W$ and $dW = R\tilde d$, and a lake at rest over topography is steady,
+since $d(B_h + s_0 B_S) = s_0\,d(h/|c| + b)$. With a varying buoyancy the
+vorticity equation is
+
+$$
+(dv + f)_t = -d\,(Q(q)F) - d(\sigma\, dB_S),
+$$
+
+whose last term is the discrete baroclinic source $ds\wedge dB_S$. Potential
+enstrophy is not conserved by this $Q$.
+
 (gibbs-duhem-face-means)=
 ## Gibbs–Duhem face means
 

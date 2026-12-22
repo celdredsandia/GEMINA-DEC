@@ -33,6 +33,11 @@ void FieldWriter::write_form(const declib::Form& f, const std::string& name)
     if (file_) file_->save(f, name);
 }
 
+void FieldWriter::write_form(const declib::Form& f, const std::string& name, Real t)
+{
+    if (file_) file_->save(f, name, t);
+}
+
 void FieldWriter::close()
 {
     if (!file_) return;

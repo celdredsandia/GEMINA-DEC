@@ -86,8 +86,8 @@
       beta plane and the f-plane alike, against second order without walls
 - [ ] Thermal lake at rest: no variant is exactly balanced with WENO transport; variant a
       (s constant, h + b constant) would need scale-consistent face values S_f = s0 h_f
-- [ ] A relative vorticity diagnostic or output field for the shallow water models (the Galewsky
-      jet's main plot)
+- [ ] A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky
+      jet's main plot); `curl-form` writes one
 - [ ] Maxwell test problems without a C++ reference: Python evaluators for the Hertzian dipole
       (point-dipole fields before the first reflection), the thermoelectric relaxation (linear
       Fourier solution) and the linearized heat conduction decay (their studies in `suite.yaml`
@@ -233,12 +233,12 @@
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about
       60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
-- [ ] Curl-form (CF) bracket, thermal shallow water in 2D: planned in
-      `plans/TODO-curl-form-thermal-shallow-water.md` (state `(v, h, S)` on DecLib++'s TRiSK
-      operators as one expression graph, options for the Lie derivative and interior product with
-      their adjoints, both grid mappings, walls). Revised 2026-12-22 and ready to start; step 1
-      (periodic grids) needs nothing from DecLib++. The plan file is kept when the work is finished
-      (marked finished, not deleted)
+- [ ] Curl-form (CF) bracket, thermal shallow water in 2D: `curl-form` runs on periodic grids with
+      both grid mappings (step 1 of `plans/TODO-curl-form-thermal-shallow-water.md`). Left: walls on
+      both mappings (step 2); APVM, upwind and WENO edge values and the Lie derivative options with
+      their adjoints (step 3); the other kinetic energies, the moist model with `three-way-physics`
+      and the verification studies (step 4); open boundaries (step 5). The plan file is kept when the
+      work is finished (marked finished, not deleted)
   - [ ] Asks of DecLib++ for its step 2 (section J, gaps 1 and 2): a graph node that returns the
         natural boundary data of a form as a boundary form, and a mean along the boundary from
         0-forms to 1-forms (both for `v_wall` on `twisted-on-primal` walls)

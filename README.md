@@ -51,6 +51,9 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   and `moist-thermal-shallow-water` Hamiltonians): skew for every reconstruction, both the adjoint-fiber
   and velocity-gradient momentum advection, Coriolis, topography, passive tracers; double-vortex,
   density-wave and Gaussian initial conditions
+- Thermal and moist shallow water in curl form (`curl-form` bracket: the velocity as a 1-form on
+  DecLib++'s TRiSK operators) on periodic 2D grids, with $h$ and $S$ on the primal or on the dual
+  cells: energy, mass and total buoyancy exact, potential and relative vorticity output
 - Compressible Euler in Lie–Poisson form (`compressible-euler` Hamiltonian, entropy density as a state
   variable) with the Abgrall–Busto–Dumbser / Svärd thermodynamically compatible viscous regularization
   as a metric bracket (`viscous-regularization`: symmetric or full velocity-gradient stress, optional

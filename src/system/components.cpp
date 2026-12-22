@@ -6,6 +6,7 @@
 #include "gemina/brackets/dissipative_em.hpp"
 #include "gemina/brackets/entropy_dissipation.hpp"
 #include "gemina/forcings/current.hpp"
+#include "gemina/brackets/curl_form.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
@@ -135,12 +136,18 @@ void register_builtin_components()
             return std::make_unique<LiePoissonBracket>(std::move(ctx), b);
         },
         "momentum density m with every advected scalar form, optional Coriolis force (skew for every reconstruction)");
+    PoissonBracketRegistry::instance().add(
+        "curl-form",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<CurlFormBracket>(std::move(ctx), b);
+        },
+        "velocity v and densities on DecLib++'s TRiSK operators: energy-conserving PV flux, optional Coriolis force (2D, periodic)");
     HamiltonianRegistry::instance().add(
         "thermal-shallow-water",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<ThermalShallowWaterHamiltonian>(std::move(ctx), b, false);
         },
-        "|m|^2/(2h) + hS/2 + S b in h and S (1D or 2D, with lie-poisson)");
+        "|m|^2/(2h) + hS/2 + S b in h and S (1D or 2D with lie-poisson, h|v|^2/2 in 2D with curl-form)");
     HamiltonianRegistry::instance().add(
         "moist-thermal-shallow-water",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {

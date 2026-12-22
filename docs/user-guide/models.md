@@ -922,6 +922,80 @@ and the energy-conserving method by $8\times10^{-16}$. Examples:
 `double-vortex-moist.yaml` (split), `density-wave.yaml`
 (`velocity-gradient`, WENO5) and `gaussian-1d.yaml`.
 
+(curl-form)=
+## Thermal shallow water (curl form)
+
+The `curl-form` bracket takes the same `thermal-shallow-water` Hamiltonian
+with the velocity as a straight 1-form $v$ (its circulation along the edges)
+in place of the momentum density, on DecLib++'s TRiSK operators. The state is
+$(v, h, S)$, and with the mass flux $F = \delta H/\delta v$ the equations are
+
+$$
+\begin{aligned}
+h_t &= -\tilde d F, \qquad S_t = -\tilde d(\sigma F),\\
+v_t &= -Q(q)\,F - d B_h - \sigma\, d B_S, \qquad q = \frac{dv + f}{R h},
+\end{aligned}
+$$
+
+with $\sigma$ the buoyancy on the edges, $Q(q)$ the energy-conserving TRiSK
+flux of potential vorticity and $R$ the map from the depth to the vorticity
+cells; [Discrete brackets](../theory/discrete-brackets.md) derives them. All
+other densities of the model (the water densities of the moist Hamiltonian
+and `model.variables.tracers`) are transported like $S$.
+
+```yaml
+mesh: {dim: 2, cells: [64, 64], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 6.147e-5                        # f: a number (default 0) or a scalar profile
+      transport: {buoyancy: ratio-of-means}     # ratio-of-means (default) | mean-of-ratios
+  hamiltonian:
+    type: thermal-shallow-water                 # or moist-thermal-shallow-water
+    topography: 0.0
+```
+
+The mesh is 2D, rectilinear and periodic. Both grid mappings work:
+`twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
+the vertices, `straight-on-primal` puts them on the dual cells and the
+vorticity on the primal cells. On a periodic grid the two give the same
+errors.
+
+`transport.buoyancy` chooses $\sigma$ on an edge between two cells:
+
+| Value | $\sigma$ | Also exact |
+|---|---|---|
+| `ratio-of-means` | mean of $S$ over mean of $h$ | a state at rest with uniform pressure $hS/2$ on a flat bottom stays at rest |
+| `mean-of-ratios` | mean of $s = S/h$ | the buoyancy variance $\sum S^2/h$ is conserved |
+
+With either choice the bracket is skew, so the spatial discretization
+conserves energy, mass and every other density exactly; a uniform buoyancy
+stays uniform; a lake at rest with uniform buoyancy over topography stays at
+rest; and with uniform buoyancy a uniform potential vorticity stays uniform.
+Potential enstrophy is not conserved, and nothing in the scheme dissipates
+it: a flow with a cascade to the grid scale needs a dissipation of its own.
+
+Statistics: `mass_<density>`, `total_vorticity` ($\sum (dv + f)$),
+`potential_enstrophy` ($\tfrac12\sum q^2\, R h$) and `buoyancy_variance`
+($\sum S^2/h$), besides the Hamiltonian's. The run also writes the fields
+`potential_vorticity` ($q$) and `relative_vorticity` ($\nabla\times u$) at the
+vorticity points to `fields.h5` at every output time.
+
+The energy is a cubic polynomial in $(v, h, S)$, so the energy-conserving
+integrator takes `quadrature_points: auto` and conserves energy to its
+solver tolerance. The gravity waves of the staggered grid are faster than
+those of `lie-poisson` at the grid scale (up to $2\sqrt2\,c/\Delta x$ in 2D),
+which bounds the explicit time step: `cfl` below about 0.6 with `ssprk3` and
+below about 1 with `rk4`.
+
+Measured, the same on both mappings:
+
+| Config | Problem | Measured |
+|---|---|---|
+| `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
+| `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
+| `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
+
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket
 

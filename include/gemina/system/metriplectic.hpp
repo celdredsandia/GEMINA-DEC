@@ -124,6 +124,8 @@ public:
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
+    /// @brief The diagnostic fields of the Poisson brackets.
+    [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const override;
 
     /// @brief Overwrite @p xdot with the selected terms (index 0 = `model`, then the forcings in order).
     void rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const;

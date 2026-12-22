@@ -1,7 +1,8 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
-Written 2026-12-12, revised 2026-12-22. **Status: ready to start, nothing
-implemented yet.** This file is a plan, not documentation. It describes how
+Written 2026-12-12, revised 2026-12-22. **Status: step 1 of section M
+(periodic grids) is implemented; steps 2 to 5 are open.** Chris approved the
+order of work on 2026-12-22. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
 thermal shallow water equations in two dimensions, on both grid mappings
 (`straight-on-primal` and `twisted-on-primal`), with the semi-discrete
@@ -56,6 +57,27 @@ GEMINA-DEC.
 
 Section N holds the open questions, each with a recommendation. None of
 them blocks step 1.
+
+**What step 1 did differently from the text below.**
+
+- `Functional::required_variables()` keeps its signature. The Hamiltonian
+  asks for `h` and `S` only, and its `bind` picks the kinetic energy from
+  whichever of `m` and `v` the brackets declared, with a `ConfigError` for
+  both or neither (section I.3 proposed a `VariableSet` argument).
+- All other densities (tracers, the water of the moist Hamiltonian) are
+  already transported, with the same edge values as `S`.
+- A key of section H that has no implementation yet is refused as an unknown
+  key, and `vorticity.weights` waits for step 2. The bracket reads `coriolis`
+  and `transport.buoyancy`.
+- The output fields are named `potential_vorticity` and `relative_vorticity`.
+  Brackets offer them through a new virtual,
+  `PoissonBracket::diagnostic_fields(x)`, that any bracket can use.
+- `max_q_defect` is a check in the tests, not a statistic.
+- Measured: second order in every variable on the steady jet and on the linear
+  geostrophic adjustment, with the same errors on both mappings; energy of the
+  double vortex to 2e-15 over a day with the energy-conserving integrator.
+- The explicit time step is limited by the grid-scale gravity waves,
+  `2 sqrt(2) c / dx`: `cfl` below about 0.6 with `ssprk3`, 1 with `rk4`.
 
 **This file is kept.** When the work is done it stays in `plans/` as the
 record of the scheme and of why it was chosen (Chris, 2026-12-13): it is
@@ -1157,7 +1179,7 @@ Each study gets a row in `docs/verification/generated/summary.yaml`.
 Each step is a pull request with tests, documentation and a `TODO.md`
 update; long runs go to CI.
 
-1. **Periodic scheme.** Ready to start: needs nothing from DecLib++.
+1. **Periodic scheme.** Done (2026-12-22); needed nothing from DecLib++.
    - `curl_form.{hpp,cpp}` with `expression()` for TRiSK vorticity, centred
      edge `q`, centred depth, both centred buoyancy edge values; registration;
      every other value of the keys of section H is refused with a
