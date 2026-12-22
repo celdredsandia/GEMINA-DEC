@@ -2,7 +2,9 @@
 
 Written 2026-12-12, revised 2026-12-22. **Status: step 1 of section M
 (periodic grids) is implemented; steps 2 to 5 are open.** Chris approved the
-order of work on 2026-12-22. This file is a plan, not documentation. It describes how
+order of work on 2026-12-22, and asked the same day for the irreversible
+processes of section Q, in the curl form and the Lie–Poisson form; they are
+steps 6 to 8. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
 thermal shallow water equations in two dimensions, on both grid mappings
 (`straight-on-primal` and `twisted-on-primal`), with the semi-discrete
@@ -103,6 +105,7 @@ Contents
 - N. Open questions, with recommendations
 - O. Not in this plan
 - P. Sources
+- Q. Irreversible processes, for both models
 
 ---
 
@@ -163,8 +166,14 @@ Contents
   transport option stays unavailable at `straight-on-primal` walls (cut dual
   cells).
 - Order of work (section M): periodic scheme on both mappings; walls on
-  both; edge values and Lie options; kinetic energies, moisture and the
-  studies; open boundaries.
+  both; edge values and Lie options; kinetic energies and the studies; open
+  boundaries. Steps 6 to 8 add the irreversible processes and depend on step 1
+  only.
+- Irreversible processes (section Q), for `curl-form` and `lie-poisson`: a moist
+  entropy, and phase changes, viscosity, conduction, water diffusion and their
+  cross effects as metric brackets. They replace `three-way-physics`. Energy
+  and water are exact and entropy production is never negative (checked in a
+  prototype for both models).
 
 ## B. What exists
 
@@ -971,9 +980,9 @@ Also depending on it:
 
 ### I.5 Forcings, moisture, documentation
 
-- `three-way-physics` reads and writes `h`, `S`, `Qv`, `Qc`, `Qr` only, so it
-  works unchanged; the moist model is the thermal one plus three passive
-  densities.
+- The moist model is the thermal one plus three passive densities, already
+  transported since step 1. `three-way-physics` works with `curl-form` as it
+  is, until the metric brackets of section Q replace it for both models.
 - No DEC kernels in GEMINA-DEC (`AGENTS.md`): what DecLib++ lacks is
   recorded in `TODO.md` and asked of DecLib++ (section J).
 - Documentation with each step: a theory page for the curl form
@@ -1208,16 +1217,31 @@ update; long runs go to CI.
    `lie` transport with `per_variable` and `mixing_ratios`; the
    `interior-product` vorticity term. The Galewsky and front studies.
 4. **Kinetic energies, moisture, report.** `kinetic_energy` options; the
-   moist model with `three-way-physics`; energy-conserving and implicit
+   moist studies (after step 6); energy-conserving and implicit
    runs; the verification studies and the comparison pages (`lie-poisson`
    against `curl-form`, the two mappings, the options).
 5. **Open boundaries** (G.5): the thermal radiation and inflow conditions
    written out and checked in a prototype, then `transmissive` and `inflow`
    on both mappings.
 
+6. **Entropy and phase change, both models** (Q.2 to Q.6). The
+   `moist-shallow-water` entropy and the latent energy; `phase-change` with both
+   reactions; `saturation-adjustment` as a split method; `rain-formation`;
+   `transport.buoyancy: entropy-conserving` for `curl-form` and the matching
+   ratio for `lie-poisson`; the three framework changes of Q.7.
+   `three-way-physics` is removed here, with its configs, sweeps and report
+   pages moved over. Needs step 1 and nothing from DecLib++.
+7. **Viscosity, conduction and diffusion, both models** (Q.3).
+   `shallow-water-viscosity`, with the stress channel shared with
+   `viscous-regularization`, and `moist-diffusion`; the manufactured solution
+   and the equilibrium study. After step 6.
+8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
+   Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
+
 Steps 1 and 2 give a complete model. Step 3 depends on step 1 only, so it
-can run in parallel with step 2. With other plans later: learned closures
-(PR 39), the adjoint drivers (PR 33).
+can run in parallel with step 2. Recommended order: 6, 7, 2, 3, 4, 8, 5
+(N.11). With other plans later: learned closures (PR 39), the adjoint drivers
+(PR 33).
 
 ## N. Open questions, with recommendations
 
@@ -1272,6 +1296,28 @@ can still be changed after its step, and none blocks step 1.
     *Recommended: proceed with DecLib++'s operators unless pointed to
     one.*
 
+For the irreversible processes (section Q):
+
+11. **Which step next.** *Recommended: step 6. It covers both models at once,
+    needs no walls and nothing from DecLib++, and the moist studies of step 4
+    should run on the new physics.*
+12. **The saturation function over topography.** The entropy gives `H + 2b`
+    where `three-way-physics` has `H + b`, and no entropy gives `H + b` (the
+    paper's open issue 2). It changes M2 and the lakes at rest
+    over a mountain. *Recommended: take `H + 2b` and offer no switch,
+    since the old form would lose the second law.*
+13. **Buoyancy or entropy density as the variable.** *Recommended: keep the
+    buoyancy density. The energy stays a cubic polynomial, no existing
+    problem changes its state, and the edge values of Q.4 make the entropy exact
+    too. The paper's entropy form is the same bracket in other coordinates.*
+14. **The name `S`.** With a real entropy in the model, calling the buoyancy
+    density `S` "entropy density" misleads. *Recommended: keep the key `S`, so
+    that configs and statistics do not break, and call it the buoyancy density
+    in the documentation.*
+15. **Relaxation time of the ported problems.** The old physics uses the time
+    step. *Recommended: `tau: 0` with the adjustment, its limit; one example with a
+    physical `tau`.*
+
 Settled in the revision of 2026-12-22, from the first version's list:
 
 - Upwinded buoyancy on the TRiSK path is a composition of existing nodes, so
@@ -1279,7 +1325,7 @@ Settled in the revision of 2026-12-22, from the first version's list:
 - `QScheme::Accurate` is not skew and is not offered.
 - The `lie` option next to walls keeps the ratios as the Lie derivative
   gives them (larger PV defect there), documented.
-- The moist model is part of step 4; mapped grids are not in this plan.
+- The moist model is part of steps 4 and 6; mapped grids are not in this plan.
 
 ## O. Not in this plan
 
@@ -1290,8 +1336,10 @@ Settled in the revision of 2026-12-22, from the first version's list:
 - Potential-enstrophy conserving or doubly conserving `Q`.
 - Mapped and stretched grids beyond what the operators give for free;
   the fix of the `straight-on-primal` wall defect.
-- Metric brackets for the curl form (viscosity, the entropy-dissipation
-  brackets): they are written for `m` today.
+- The shock-capturing brackets (`viscous-regularization`,
+  `entropy-dissipation`) for the curl form: they are written for `m`. The
+  physical viscosity of section Q covers both models.
+- Rain fall-out from the layer, and the paper's variational integrators.
 - Implementing derivatives, learned closures or optimization for the curl
   form (K.3 to K.5 only say what they will need).
 
@@ -1317,6 +1365,340 @@ Settled in the revision of 2026-12-22, from the first version's list:
 - J. Thuburn, T. Ringler, W. Skamarock and J. Klemp (2009) and T. Ringler,
   J. Thuburn, J. Klemp and W. Skamarock (2010), the TRiSK scheme, as cited
   by DecLib++.
-- Prototypes: project files `curl-form-tswe/`: `graph/` (`tswe_graph.cpp`,
+- C. Eldred, "A metriplectic moist thermal shallow-water model: bracket and
+  constrained variational formulations, derivation from moist Boussinesq, and
+  saturation adjustment as a fast-relaxation limit" (draft, 2026-12-22):
+  section Q. Its sources for the published physics: Zerroukat and Allen
+  (2015); Hartney, Bendall and Shipton (2024); Cotter, Holm and Street (2026).
+- Prototypes: project files `curl-form-tswe/`: `irreversible/` (section Q,
+  2026-12-22); `graph/` (`tswe_graph.cpp`,
   `results.txt`; the expression graph, 2026-12-22) and `tswe_check.cpp`,
   `results.txt` (separate operator calls, 2026-12-12).
+
+## Q. Irreversible processes, for both models
+
+Asked for by Chris on 2026-12-22: replace `three-way-physics` by the
+irreversible processes of C. Eldred, "A metriplectic moist thermal
+shallow-water model" (draft of 2026-12-22, "the paper" below), in the
+`curl-form` and the `lie-poisson` model.
+
+### Q.1 What changes
+
+- Today the moist model is reversible brackets plus a forcing that conserves
+  water and `sum (S - beta2 Qv)`, but not energy, and has no entropy.
+- Afterwards it is a metriplectic system, `x_t = J dH + M dS`, with a moist
+  entropy whose affinity gives the saturation curve. Phase changes, viscosity
+  (shear and bulk), conduction, water diffusion and their cross effects are
+  metric brackets. Energy, mass and total water are exact and the irreversible
+  part never lowers the entropy.
+- The processes act on `h`, `S`, `Qv`, `Qc`, `Qr`, which the two models hold on
+  the same cells with the same gradients. Only the strain rate, and so
+  viscosity, is written twice.
+
+**Names.** The paper's buoyancy `theta` and buoyancy density `Theta = h theta`
+are GEMINA-DEC's `s` and `S`. The paper's entropy density `h eta` has no
+variable here. Section Q writes `S` for the buoyancy density and `eta` for the
+specific entropy, and `pi = dH/dS = h / (2 |c|) + b` for the paper's
+`varpi` (point values from here on; `H_c = h_c / |c|`).
+
+| | `three-way-physics` | This plan |
+|---|---|---|
+| latent heating | `S_t = beta2 Qv_t`, `beta2 = g L_old` constant | `S_t = (L / pi) Qv_t` |
+| saturation | `q0 H0 / (H + b) exp(20 (1 - s/g))` | `q0 H0 / (H + 2b) exp(alpha (1 - s/g))` |
+| energy | changes by `beta2 sum h (pi - H0/2) (E - C)` | `H - L sum Qv` exact |
+| entropy | none | produced at a rate `>= 0` |
+| relaxation time | the time step | a physical `tau`, or 0 for saturation adjustment |
+| conserved besides water | `S - beta2 Qv` per cell | energy |
+
+The two rows that change results are the paper's (D1) and (D2). Without
+topography (D2) does nothing and (D1) is a relative change `H/H0 - 1` of the
+heating. Over the 2000 m mountain of M2 the new `q_sat` is a quarter lower at
+the top (7960 m in place of 5960 m in the denominator).
+
+### Q.2 Thermodynamics
+
+**Energy.** `moist-thermal-shallow-water` gains the latent energy
+`sum_a L_a Q_a` with `L_v = -L`, `L_c = L_r = 0`. It is a Casimir of both
+Poisson brackets (every `Q_a` is conserved), so the reversible flow does not
+change, and the energy of the curl form stays a cubic polynomial.
+
+**Entropy.** A new `model.entropy.type: moist-shallow-water`,
+
+```
+S_tot = sum_c h_c eta(s_c, q_c),    s = S/h,  q_a = Q_a/h
+dS_tot/dS = eta_s,   dS_tot/dQ_a = eta_{q_a},   dS_tot/dh = eta - s eta_s - sum_a q_a eta_{q_a}
+T = pi / eta_s,      affinity of c -> v:  A = eta_{q_v} - eta_{q_c} + L / T
+```
+
+`family: zerroukat-allen` (default), the unique separable entropy whose
+saturation curve is an exponential of this form:
+
+```
+eta   = (g/alpha) (1 - y) - L/(q0 H0) q_v^2,    y = eta_s = exp(-alpha (s - g)/g)
+q_sat = q0 H0 / (2 pi) exp(alpha (1 - s/g)),    A = 2L/(q0 H0) (q_sat - q_v)
+```
+
+`family: ideal-gas-like`, `eta = c ln s - R_v q_v (ln(q_v/q_*) - 1)`, comes
+second. The brackets below read only `eta_s`, `eta_q` and `T`.
+
+- `L = beta2 H0 / 2` keeps the old heating at the reference depth. For the
+  existing configs (`beta2 = 98.06`): 3.677e4 (`H0` 750), 1.500e5 (3059.2),
+  2.922e5 (5960), 4.903e5 (10000).
+- `pi > 0` and `h > 0` are required and checked at the start: `T` must be
+  positive. The level from which `b` is measured is part of the
+  thermodynamics (the paper's remark on the datum), so the topography of a
+  config now matters up to its constant.
+
+### Q.3 The metric brackets
+
+Each bracket is a sum of forces, linear in the gradient `dA`, times a weight:
+`(A, G) = sum_k sum Phi_k(dA) W_k Phi_k(dG)`, and the tendency is `M dS`. Every
+force vanishes on `dH`. By the isotropy argument of the paper, scalars, vectors
+and the shear do not couple, so three brackets, each complete on its own,
+cover everything. Below `beta = A_S / pi` (1 on `dH`, `1/T` on `dS`).
+
+**`phase-change`: the scalar channel, cell by cell.** For the reactions
+`cv` (cloud to vapour) and `rv` (rain to vapour),
+
+```
+N_cv = A_Qv - A_Qc + L beta,     N_rv = A_Qv - A_Qr + L beta          (0 on dH;  the affinity on dS)
+(A, G) = sum_c |c| sum_{r,r'} LL_{rr'} N_r[A] N_r'[G]
+=>  j_r = |c| sum_r' LL_{rr'} A_r',   Qv_t = j_cv + j_rv,  Qc_t = -j_cv,  Qr_t = -j_rv,  S_t = (L/pi) (j_cv + j_rv)
+```
+
+With the default entropy and `LL_cv = q0 H0 H m / (2 L tau)` the rate is the
+linear relaxation
+
+```
+j_cv = h (q_sat - q_v) / tau            where q_v >= q_sat      (condensation)
+j_cv = h min(q_c, q_sat - q_v) / tau    where q_v <  q_sat      (evaporation, m = min(1, q_c / (q_sat - q_v)))
+```
+
+which keeps the old cap on evaporation and is still of the form
+`LL >= 0` times the affinity. `rv` is the same with `q_r` and its own `tau`,
+without the first line.
+
+**`shallow-water-viscosity`: shear and bulk.** With the velocity `u[A]` that a
+gradient stands for, and `D` its symmetric gradient,
+
+```
+(A, G) = sum h T (2 nu E[A] : E[G] + lambda tr E[A] tr E[G]),     E[A] = D(u[A]) - beta D(u)
+=>  stress  tau = h (2 nu D + lambda (div u) I),     heating  S_t = tau : grad u / pi
+```
+
+- `curl-form`: `u[A] = A_v / h_e`, which is exactly `*v` on `dH`. On a
+  C-grid the strain is
+
+  ```
+  div   = d~ (u[A])             at the mass points
+  D_st  = d~ (eps u[A])         at the mass points        (u_x - v_y)
+  D_sh  = -d (eps *^-1 u[A])    at the vorticity points   (v_x + u_y)
+  2 D : D = D_st^2 + D_sh^2 + div^2
+  ```
+
+  with `eps` = +1 on x-edges and -1 on y-edges: both deformations are
+  exterior derivatives of the velocity with one sign flipped, so no new
+  operator is needed. `div` and `D_st` take `beta` at the cell, `D_sh` its mean
+  over the four cells (`R(|c| beta) / R|c|`), with weight
+  `nu h_v / mean(1/T)`; the momentum flux is then `nu h_v D_sh` exactly,
+  whatever `T` does. `v_t` is the stress divergence over `h_e`. The `eps` form
+  uses the grid's axes, so this bracket needs a rectilinear grid.
+- `lie-poisson`: `u[A] = A_m`. The stress is the symmetric stress channel
+  that `viscous-regularization` has (face normal derivatives from compact
+  jumps, tangential ones from face means of the centred gradient), with
+  `(h, S, pi)` for `(rho, s, T)` where the force is built and `nu h T` as the
+  weight. That channel is taken out into a helper that both brackets use.
+  The bulk part uses the centred divergence at the cells.
+- `lambda = 2 nu` by default, the value of an isotropic parent layer;
+  `lambda: 0` gives pure shear viscosity.
+
+**`moist-diffusion`: the vector channel, edge by edge**, the same for both
+models because `S`, `Q_a` and their gradients sit on the same cells:
+
+```
+X_S[A] = pi_e d(beta),   X_a[A] = d(A_Qa)                 (straight 1-forms, 0 on dH)
+J_a = sum_b K_ab,e *X_b[dS],     S_t = -(1/pi) d~ (pi_e J_S),     Q_a,t = -d~ J_a
+K_SS,e = h_e kappa T_1 T_2 / pi_e^2    =>  J_S = -(h_e kappa / pi_e) * dT       (conduction down the temperature)
+K_vv,e = h_e D_v q0 H0 / (2 L)         =>  J_v = -h_e D_v * dq_v                (Fick's law)
+```
+
+Both fluxes are exact on every edge, because `T_1 T_2 d(1/T) = -dT` and
+`eta_{q_v}` is linear in `q_v`. The default entropy does not depend on `q_c`
+and `q_r`, so cloud and rain have no diffusive force. Diffusing them is
+neutral in energy and entropy, like rain formation, and is left out.
+
+**Cross effects.** All of the paper's are covered, written so that the
+coefficients cannot break the second law:
+
+| Effect | Discrete form |
+|---|---|
+| coupled reactions | `LL_cv,rv = c sqrt(LL_cv LL_rv)`, `-1 <= c <= 1` |
+| reactions and bulk strain | the force of a reaction becomes `N_r + c_r tr E`: the flow's divergence drives the reaction, and the affinity adds the viscous pressure `c_r j_r` per area. This is every admissible coupling: what is left of the bulk entry is a bulk viscosity, which `shallow-water-viscosity` holds |
+| Soret and Dufour, cross-diffusion | `K_ab = sqrt(K_aa) C_ab sqrt(K_bb)` with a correlation matrix `C`, checked for positivity once, at construction |
+| rotation-odd transport `K'` | paired at the cell corners: each corner joins one x-edge and one y-edge of the cell and takes the cell's coefficients. Never negative for any admissible coefficients. The TRiSK perpendicular (`W`) is not used: it loses positivity when the coefficients vary (measured) |
+
+**Rain formation.** Cloud to rain is neutral in energy and entropy for this
+entropy, so it lies outside the brackets: a small forcing
+`rain-formation`, `j = h k_r (q_c - q_p)_+`, with a rate `k_r` per second in place
+of `gamma_r / tau`. Fall-out from the layer is not included.
+
+### Q.4 The reversible part and the second law
+
+The metric part is exact, but the total entropy is a nonlinear Casimir of the
+state `(h, S, Q)`, and the centred transports conserve `sum h`, `sum S` and
+`sum Q` only. The reversible part then changes `S_tot` at truncation-error
+size, with either sign. One more choice of the edge values fixes this. With
+any mass flux `F`,
+
+```
+d S_tot / dt = sum_e F_e ( [eta - s y - q_v eta_q] + s_e [y] + q_e [eta_q] )        ([.] the jump across the edge)
+```
+
+which vanishes edge by edge for
+
+```
+q_e = (q_1 + q_2) / 2
+s_e = g - (g/alpha) ln I(y_1, y_2),     I(a, b) = (1/e) (b^b / a^a)^(1/(b - a))     (the identric mean)
+```
+
+- `transport.buoyancy: entropy-conserving` for `curl-form`, and the same
+  two-point ratio as a `mixing_ratios` choice for `lie-poisson`. The bracket
+  stays skew, so energy is exact too, and `dS_tot/dt = (S, S) >= 0` holds for
+  the whole semi-discrete model.
+- A uniform buoyancy stays uniform. The lake at rest with uniform pressure is
+  balanced to second order only (`ratio-of-means` is exact there).
+- Upwinded ratios raise the entropy at exact energy (first-order upwind
+  measured; it is not guaranteed for WENO).
+- `I` is evaluated with its series where `y_1` and `y_2` are close, as the
+  Gibbs–Duhem means of the Euler bracket are.
+
+### Q.5 Time stepping
+
+- **In the tendency.** The brackets are graphs, so explicit, implicit and
+  energy-conserving integrators take them as they are. The energy projection
+  reads the `dH` argument, so the energy-conserving method keeps energy exact
+  with its averaged gradient. Explicit steps need `dt` below `tau` and the
+  viscous limit.
+- **Phase change on its own, cell by cell.** `h`, the velocity and `pi` do not
+  change, so one scalar unknown is left, the condensed amount `e`:
+
+  ```
+  q_v - e - q_sat(s - (L/pi) e, pi) = (tau/dt) e,       e >= -q_c (dt/tau) / (1 + dt/tau)
+  q_v -> q_v - e,   q_c -> q_c + e,   s -> s - (L/pi) e
+  ```
+
+  This is backward Euler for the relaxation, stable for any `dt/tau`. It
+  conserves energy and water for any `e`, so also for an unconverged Newton
+  solve, and the solved step raises the entropy because it maximizes a
+  concave function. `tau = 0` is saturation adjustment, the entropy maximum at
+  fixed energy and water. One Newton iteration at `tau = 0` is the
+  Zerroukat–Allen step with (D1) and (D2). A fixed number of iterations is a
+  chain of value-wise nodes, so it is one generated kernel and
+  differentiable.
+- As a `split` group: `{terms: [phase-change], method: saturation-adjustment,
+  iterations: 4}`. `tau: 0` is accepted only there. Splitting is first order
+  with `lie`; `strang` helps for finite `tau`, not in the limit.
+
+### Q.6 Configuration and statistics
+
+```yaml
+model:
+  poisson_brackets:
+    - {type: curl-form, coriolis: 1.0313e-4, transport: {buoyancy: entropy-conserving}}   # or lie-poisson
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 1.5e5}
+  entropy: &moist {type: moist-shallow-water, family: zerroukat-allen, q0: 0.007, H0: 3059.2, g: 9.80616, alpha: 20}
+  metric_brackets:
+    - type: phase-change
+      condensation: {tau: 600.0}                # cloud and vapour; 0 = saturation adjustment
+      rain_evaporation: {tau: 3600.0}           # off without the block
+      coupling: {reactions: 0.0, bulk: {condensation: 0.0, rain_evaporation: 0.0}}
+      initial_relative_humidity: 1.0            # vapour from the discrete cell means, as today
+    - {type: shallow-water-viscosity, nu: 1.0e4, lambda: 2.0e4}
+    - {type: moist-diffusion, conductivity: 1.0e4, vapour_diffusivity: 1.0e4, soret: 0.0, odd: 0.0}
+  forcings:
+    - {type: rain-formation, rate: 1.0e-6, threshold: 1.0e-4}
+initial-conditions:
+  params: {moisture: {xi: 0.0, physics: *moist}}   # q0, H0, g, alpha: the entropy's
+```
+
+Statistics: `energy` (now with the latent part), `entropy`, `total_water`,
+`total_cloud`, `total_rain`, and the entropy production of each bracket,
+`entropy_production_<type>`. `equivalent_buoyancy` goes with the forcing it
+belonged to.
+
+### Q.7 Implementation
+
+- **One graph per bracket.** `(A, G)` is written once as a DecLib++ scalar
+  expression, symmetric in its two gradients, and the tendency is its reverse
+  sweep in the first (`ComposedFunctional::gradient_expression`). Symmetry
+  and energy then hold by construction and no transpose is written by hand.
+  One sign to watch: the pairing of 1-forms changes sign when its arguments
+  swap in 2D, so the `v` slot of the tendency is minus that gradient.
+- **Shared thermodynamics.** `functionals/moist_thermodynamics.hpp`: `eta`
+  and its derivatives, `T`, `q_sat` and the affinities as value-wise nodes and
+  as point functions, used by the entropy, the brackets, the adjustment and the
+  initial conditions.
+- **Framework.** (1) Metric brackets get the model's entropy when they are
+  bound: their coefficients need `T` from the state, while `dS` is the
+  argument they must be linear in. (2) A `split` group may name a metric
+  bracket by its type, which takes it out of `model`. (3)
+  `adjust_initial_state` moves from forcings to metric brackets as well.
+- **DecLib++.** Nothing new for Q.3 except the corner pairing of the odd
+  transport, which can be a composition or a small operator. The two-point
+  mean of Q.4 is a value-wise node on the two cell values of an edge.
+- **Walls.** No stress, no conduction and no diffusion through a wall is the
+  natural condition of these brackets (boundary edges and wall vorticity
+  points carry no weight), as in `viscous-regularization`. For the curl form
+  this waits for step 2; a no-slip option belongs there too.
+- **Removed**: `forcings/three_way_physics.{hpp,cpp}`, its registration,
+  tests, fingerprint and documentation. The twelve configs that name it, the
+  sweeps `tswe-moist`, `tswe-steady-jets`, `tswe-lake-at-rest`,
+  `tswe-geostrophic` and `tswe-moist-problems`, and their report pages move to
+  the new brackets. A run of each config with the old forcing is recorded in
+  the pull request before it goes, so the change in results is documented.
+
+### Q.8 What the prototype shows
+
+`curl-form-tswe/irreversible/` in the project files: `check.py`, `check2.py`,
+`check3.py` (both models, periodic, NumPy) and `graph/` (the curl form's
+brackets as one DecLib++ scalar graph, both grid mappings, 1 and 2 ranks).
+
+| Check | Curl form | Lie–Poisson |
+|---|---|---|
+| energy, `(H, G)` for random `G`, all processes and cross effects on | 0 | 0 |
+| symmetry | 6e-18 | 4e-18 |
+| total water | 0 | 0 |
+| `(S, S)` against the entropy rate, graph | 2e-16 | not run |
+| fluxes against Fick's law and conduction | 4e-16 | 4e-16 |
+| order of the stress divergence, heating and conduction, 64² to 128² | 2.0 | 2.0 |
+| velocity noise at two grid lengths, damped by shear viscosity | yes | yes |
+| the same, damped by the bulk term alone | where it diverges | no (the centred divergence does not see it) |
+
+- Reversible entropy rate, relative to its edge terms: 1e-17 with
+  `entropy-conserving`, 5e-4 to 1e-3 with the two other centred choices.
+- Phase change on 200,000 random cells: energy to 3e-16, no negative cloud, no
+  loss of entropy at any iteration count. At `tau = 0` and 50% off saturation the
+  residual is 7e-6 of `q_sat` after 3 iterations and 3e-11 after 4. One iteration
+  equals the corrected Zerroukat–Allen step to 6e-19.
+- Not checked: walls, the Lie–Poisson stress as a graph (it follows
+  `viscous-regularization`), and a full run in time.
+
+### Q.9 Tests and studies
+
+Unit tests, both models, both mappings where they apply, 1, 2 and 4 ranks:
+`(H, G) = 0`, symmetry and `(G, G) >= 0` for random gradients, per bracket and
+with every coupling; water and mass; the affinity and flux identities; the
+entropy-conserving edge values; derivative tests of the graphs; the
+adjustment (energy, water, complementarity, one iteration against the
+published step); configuration errors (negative or indefinite coefficients,
+`tau: 0` outside the adjustment, a missing entropy).
+
+| Study | Expectation |
+|---|---|
+| manufactured solution with all processes | second order, both models |
+| M1a, M1c moist steady jets | as today: nothing condenses, second order |
+| M2, M3, moist M5, moist double vortex | energy to time error (to the solver tolerance with the energy-conserving method), entropy never decreasing; difference to the old physics reported |
+| M4 lakes at rest, saturated | stay at rest as today with `initial_relative_humidity`; `q_sat` now varies over the mountain |
+| `tau` to 0 | the relaxation converges to the adjustment, first order in `tau` |
+| relaxation to equilibrium: rest, conduction and diffusion on | energy constant, entropy grows to a state with uniform `T` and vapour chemical potential |
+| Galewsky jet with viscosity | the usual viscous comparison at exact energy, `curl-form` against `lie-poisson` |
