@@ -1,0 +1,22 @@
+# The double vortex for one day in curl form (both grid mappings) and in Lie-Poisson form (centered), with RK4 and
+# the energy-conserving method at 450 s and implicit midpoint at 3600 s.
+template: ../../configs/shallow-water/double-vortex-curl-form.yaml
+run_name_template: "{variant}__{timestepping.method}"
+variants:
+  curl: {}
+  curl-straight: {mesh.grid_mapping: straight-on-primal}
+  lie-poisson:
+    model.poisson_brackets.0: {type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: centered}}
+parameters:
+  timestepping.method: [rk4, implicit-midpoint, energy-conserving]
+links:
+  - when: {timestepping.method: implicit-midpoint}   # beyond the explicit limit of about 1800 s
+    set: {timestepping.dt: 3600.0, output.stats_every: 2}
+  - when: {timestepping.method: energy-conserving}
+    set: {timestepping.energy-conserving: {stages: 1, rtol: 1e-13, atol: 1e-30}}
+  - when: {timestepping.method: energy-conserving, variant: lie-poisson}   # its energy is not a polynomial
+    set: {timestepping.energy-conserving: {stages: 1, quadrature_points: 6, rtol: 1e-13, atol: 1e-30}}
+fixed:
+  timestepping.energy-conserving: null
+  mesh.cells: [32, 32]
+  output.stats_every: 12

@@ -56,7 +56,7 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   primal or on the dual cells: energy, mass and total buoyancy exact, the circulation of each wall
   changed by the baroclinic source only, potential and relative vorticity output; centred, APVM and WENO
   edge values of the potential vorticity, centred, upwind and WENO depth and buoyancy, or transport by Lie
-  derivatives and their adjoints, all with exact energy
+  derivatives and their adjoints, and four kinetic energies, all with exact energy
 - Moist thermodynamics of both shallow water brackets: a moist entropy with its saturation curve, phase
   changes with latent heat as a metric bracket (`phase-change`: energy and water conserved exactly,
   entropy never decreases), instantaneous condensation as a step (`saturation-adjustment`), and edge

@@ -14,20 +14,53 @@ void check(PetscErrorCode ierr)
     if (ierr) throw Error("thermal-shallow-water: PETSc error");
 }
 
+/// The options of the `kinetic_energy` key: a scheme's name, or a block with the scheme and its parameter.
+declib::PhiOptions kinetic_energy_options(const Config& block)
+{
+    std::string scheme;
+    if (block.is_map()) {
+        block.expect_keys({"scheme", "blend", "cross_weight"});
+        scheme = block.get<std::string>("scheme");
+    } else {
+        scheme = block.as<std::string>();
+    }
+    declib::PhiOptions o;
+    if (scheme == "combinatorial") o.scheme = declib::PhiScheme::Combinatorial;
+    else if (scheme == "metric") o.scheme = declib::PhiScheme::Metric;
+    else if (scheme == "blended") o.scheme = declib::PhiScheme::Blended;
+    else if (scheme == "hollingsworth") o.scheme = declib::PhiScheme::Hollingsworth;
+    else
+        throw ConfigError(block.is_map() ? block.child("scheme").path() : block.path(),
+                          "must be combinatorial, metric, blended or hollingsworth");
+    if (!block.is_map()) return o;
+    const auto weight = [&block, &scheme](const char* key, const char* owner, Real fallback) {
+        if (!block.has(key)) return fallback;
+        const std::string path = block.child(key).path();
+        if (scheme != owner) throw ConfigError(path, std::string("needs scheme: ") + owner);
+        const Real w = block.get<Real>(key);
+        if (!(w >= 0 && w <= 1)) throw ConfigError(path, "must lie in [0, 1]");
+        return w;
+    };
+    o.blend = weight("blend", "blended", o.blend);
+    o.cross_weight = weight("cross_weight", "hollingsworth", o.cross_weight);
+    return o;
+}
+
 } // namespace
 
 ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<const DecContext> ctx,
                                                                const Config& block, bool moist)
     : ctx_(std::move(ctx)), path_(block.path()), moist_(moist)
 {
-    if (moist_) block.expect_keys({"type", "topography", "latent_energy"});
-    else block.expect_keys({"type", "topography"});
+    if (moist_) block.expect_keys({"type", "topography", "kinetic_energy", "latent_energy"});
+    else block.expect_keys({"type", "topography", "kinetic_energy"});
     if (moist_) {
         L_ = block.get<Real>("latent_energy", 0.0);
         if (!(L_ >= 0)) throw ConfigError(block.path() + ".latent_energy", "must not be negative");
     }
     if (ctx_->dim() > 2)
         throw ConfigError(block.path(), "shallow water needs dim 1 or 2, the mesh has dim " + std::to_string(ctx_->dim()));
+    if (block.has("kinetic_energy")) kinetic_ = kinetic_energy_options(block.child("kinetic_energy"));
     topography_ = block.child_or_empty("topography");
     if (!topography_.is_null() && topography_.is_map()) (void)make_scalar_field(topography_, *ctx_); // validate now
     else if (!topography_.is_null()) (void)topography_.as<Real>();
@@ -53,6 +86,9 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
         throw ConfigError(path_, velocity_form_ ? "the model has both the momentum m and the velocity v"
                                                 : "needs the momentum m of a lie-poisson bracket or the velocity v of "
                                                   "a curl-form bracket");
+    if (kinetic_ && !velocity_form_)
+        throw ConfigError(path_ + ".kinetic_energy", "chooses the kinetic energy of the velocity v of a curl-form bracket; the "
+                                                     "energy of the momentum m has no such choice");
     im_ = vars.index(velocity_form_ ? "v" : "m");
     ih_ = vars.index("h");
     iS_ = vars.index("S");
@@ -96,7 +132,10 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     check(VecCopy(b_->global_vec(), b_h_->global_vec()));
     if (velocity_form_) {
         star_ = declib::HodgeStar::create(vars.space("v"));
-        phi_ = declib::TriskPhi::create(vars.space("v"));
+        const declib::PhiOptions energy = kinetic_.value_or(declib::PhiOptions{});
+        if (energy.scheme == declib::PhiScheme::Hollingsworth)
+            modified_energy_ = declib::KineticEnergy::create(vars.space("v"), energy, star_);
+        else phi_ = declib::TriskPhi::create(vars.space("v"), energy);
         const auto periodic = ctx_->periodic();
         const bool walls = !(periodic[0] && periodic[1]);
         if (walls && vars.space("v")->cells().complex == declib::Complex::Dual) {
@@ -118,6 +157,7 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
 
 declib::Expr ThermalShallowWaterHamiltonian::squared_speed(const StateExprs& x) const
 {
+    if (modified_energy_) return 2.0 * (*modified_energy_)(x.at(im_));
     // Two nodes instead of declib::KineticEnergy, which has no third derivative: with them the tendency
     // has second-order adjoints.
     return (*phi_)(x.at(im_), (*star_)(x.at(im_)));
