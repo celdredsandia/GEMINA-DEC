@@ -149,17 +149,17 @@ wedges and Lie derivatives, models use:
   values on expanding faces). `frozen_values()` does the same for
   coefficients that are expressions: the expressions run as generated
   loops, and only their derivative is dropped;
-- frozen-linear nodes (`frozen_linear_nodes()`, `frozen_linear_metric()`):
-  a metric bracket with `MetricBracket::frozen_linear()` is linear in $dS$
-  with coefficients its `prepare()` computes from the state and $dH$
-  (limiters, sensors, low-order substeps); exact in $dS$, frozen in the
-  coefficients (`viscous-regularization` with `target: guermond-popov`).
-  `entropy-dissipation` is a graph without loops of its own, whose scale,
-  WENO3 weights and wall weights are `frozen_values()`.
-  `viscous-regularization` is otherwise a graph: point nodes for its cell
-  thermodynamics, mobilities and face secant updates, DecLib++ operators
-  for the face gradients, means and jumps, and one frozen node, the face
-  viscosity (a constant when `coefficient.type: constant` has no limiter);
+  `entropy-dissipation` is a graph whose scale, WENO3 weights and wall
+  weights are `frozen_values()`. `viscous-regularization` has point nodes
+  for its cell thermodynamics, mobilities and face secant updates, DecLib++
+  operators for the face gradients, means and jumps, and one frozen
+  coefficient, the face viscosity (a constant when
+  `coefficient.type: constant` has no limiter). With
+  `target: guermond-popov` it is exact in $dS$, and one frozen node gives
+  its coefficients: the face mobilities and the flux of the convex limiter
+  (`src/brackets/viscous_target.cpp`). That node is a sequence of graphs
+  (`FormNodes`), one per sweep and per low-order substep, and only the
+  sequence, which depends on the time step, is written by hand;
 - hand-written nodes (`hand_written_nodes()`): the extension point for a
   component that has no expression yet. One node per output, all computed
   by one call of the component's `apply()` (or `gradient()`,
@@ -170,9 +170,9 @@ wedges and Lie derivatives, models use:
   tests use one (`tests/hand_written_forcing.hpp`) to check the refusals
   below.
 
-The per-face and per-cell loops inside the frozen and frozen-linear nodes
-are the only hand-written vector code left in the models, allowlisted in
-`cmake/host-loop-allowlist.txt` until they are written as generated loops.
+The models have no hand-written loop over the entries of a vector: every
+one is generated from a graph, and `cmake/check_host_loops.cmake` (the
+`no-host-loops` test) keeps it so.
 
 **The system's graphs.** `MetriplecticSystem` builds one graph per set of
 terms (`rhs`, `rhs_terms`), one for the bracket part at frozen gradients
@@ -193,8 +193,8 @@ system (`rhs`, `constrain`) and solves through DecLib++'s `LinearProblem`
 and `NonlinearProblem`. `check_integrator()` adds the check that a
 constrained model (`System::constrained()`) gets an integrator that applies
 the constraints to every stage value. The linearization is exact when
-every node has an exact derivative; with `frozen_apply`, frozen or
-frozen-linear nodes (the Lie–Poisson bracket, the Euler metric brackets)
+every node has an exact derivative; with `frozen_apply` or frozen
+nodes (the Lie–Poisson bracket, the Euler metric brackets)
 it is the graph's approximate one, which freezes the coefficients (a Picard
 linearization), and the implicit methods use it to precondition
 Jacobian-free Newton–Krylov.

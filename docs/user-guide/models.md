@@ -1777,8 +1777,8 @@ products report the derivative as approximate. With
 `coefficient.type: constant` and no limiter the viscosity is a constant, so
 the whole bracket has exact derivatives except on faces whose jump is too
 small for the secant update (there $L = L_0$), which makes it piecewise
-differentiable. `target: guermond-popov` keeps the frozen-linear form
-(exact in $dS$, coefficients frozen at the state).
+differentiable. With `target: guermond-popov` the bracket is
+exact in $dS$, with every coefficient frozen at the state.
 
 **Guermond–Popov target and convex limiter.** `target: guermond-popov`
 (with `stress: full` and the Lie–Poisson bracket's `face_means: gibbs-duhem`)

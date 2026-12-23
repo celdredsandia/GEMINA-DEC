@@ -737,8 +737,8 @@ order in the jumps, so in smooth flow it is small against $W[U]$.
 The factor is $c_f = 1 - \theta_f(1 - c_{H,f})$ with
 $c_H = \min(1, \epsilon_f/(hW_f))$ from the `coefficient` block, so the
 high-order target is the Lie–Poisson flux plus the fraction $c_H$ of the
-low-order dissipation. The coefficients are frozen in `prepare()`, so the
-bracket stays symmetric, positive and degenerate on $\nabla H$.
+low-order dissipation. The coefficients do not depend on the entropy
+gradient the bracket acts on, so the bracket stays symmetric, positive and degenerate on $\nabla H$.
 
 **Convex limiter.** Let $R_i = R^L_i - \sum_f \iota_{if}\,\theta_f a_f$ be the
 tendency of cell $i$ in $(\rho, m, E)$, with $R^L$ the low-order tendency,
