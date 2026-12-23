@@ -66,7 +66,7 @@ struct GibbsDuhemFaceKernel {
     detail::GibbsDuhemQuadrature quadrature;
 
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         out[0] = out[1] = S(0);
         if (value(in[6]) == 0) return;

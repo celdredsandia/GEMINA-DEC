@@ -177,6 +177,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [P5](#p5) | `dissipative-em` right-hand side is 1.4 times the hand-written one | Fix | Later | a new measurement |
 | [P6](#p6) | `maxwell` right-hand side is 1.25 times the hand-written one | Fix | Later | a new measurement |
 | [P7](#p7) | Per-fiber statistics still read vectors on the host | Fix | Later |  |
+| [P8](#p8) | The equation of state's functions run on the host only | Fix | Later |  |
 
 ### Workflows, verification and output
 
@@ -564,14 +565,12 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 - <a id="p1"></a>**P1. Hand-written loops left in the models: write them as stencil operators**
   <br>The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the `no-host-loops`
-  test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs), the
-  limiters, sensors and low-order substeps of `entropy-dissipation` and `viscous-regularization` (frozen and
-  frozen-linear nodes), and `compressible-euler`'s per-cell equation-of-state evaluations. Chris chose
-  (2026-12-13) to keep them until DecLib++'s stencil language could express them, rather than add a
-  face-kernel API to DecLib++. It can now: `StencilOperator` with calls to C++ functions ([DecLib++ PR
-  211](https://github.com/celdredsandia/DecLib/pull/211), merged 2026-12-23). The conversion is step 7d of
-  DecLib++'s `plans/TODO-stencil-dsl.md`, and that plan's closing audit (step 8) needs it. Work has started on
-  the branch `claude/point-kernels-as-stencils`.
+  test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs) and
+  the limiters, sensors and low-order substeps of `entropy-dissipation` and `viscous-regularization` (frozen
+  and frozen-linear nodes). DecLib++'s stencil operators can
+  express them, with calls to C++ functions for the iterations ([DecLib++ PR
+  211](https://github.com/celdredsandia/DecLib/pull/211)). The conversion is step 7d of DecLib++'s
+  `plans/TODO-stencil-dsl.md`, and that plan's closing audit (step 8) needs it.
 - <a id="p2"></a>**P2. Lie–Poisson stages assemble the frozen Jacobians every time**
   <br>Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about 60–80 ms per
   step at 64^2 on one rank).
@@ -596,6 +595,9 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="p7"></a>**P7. Per-fiber statistics still read vectors on the host**
   <br>The statistics' per-fiber reductions (`FormMeasures`) still read the vectors on the host (what is left of
   section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7, done).
+- <a id="p8"></a>**P8. The equation of state's functions run on the host only**
+  <br>On a GPU build the nodes that call them are evaluated on the host. Kokkos-callable equations of state would
+  remove that.
 
 ### Workflows, verification and output: details
 
