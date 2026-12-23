@@ -5,9 +5,9 @@ details further down.
 
 - **Kind**: **New** unlocks something GEMINA-DEC cannot do today. **Fix** repairs, speeds up or cleans up
   something it already does.
-- **Urgency**: **Now** is under way, blocks other planned work, completes the v1 plan, or gives a
-  wrong answer with no known workaround. **Next** limits accuracy, robustness, speed or the reach of a model in use. **Later** is
-  narrow, optional, or has to wait for something else.
+- **Urgency**: **Now** is under way, blocks other planned work, completes the v1 plan, or gives a wrong answer
+  with no known workaround. **Next** limits accuracy, robustness, speed or the reach of a model in use.
+  **Later** is narrow, optional, or has to wait for something else.
 - **Waits on**: what has to happen first. Empty means it can start today.
 
 ## Now
