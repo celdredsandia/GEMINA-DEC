@@ -1,0 +1,28 @@
+# The buoyancy front of buoyancy-patch-curl-form.yaml in a box with open faces: the disc of 20% higher buoyancy
+# leaves through the high faces with a uniform flow. The exterior state is the exact solution at the
+# stage time (moving: true), so the errors are those of the open faces and the scheme inside.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: false
+  grid_mapping: twisted-on-primal
+  boundaries: {default: {type: inflow, moving: true}}
+
+model:
+  poisson_brackets:
+    - type: curl-form
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: buoyancy-patch
+  params: {velocity: [40.0, 40.0], jump: 0.2, radius: 1.25e6, width: 5.0e5, center: [3.0e6, 3.5e6]}
+
+timestepping:
+  method: rk4
+  cfl: 0.8
+  final_time: 4.0e4
+
+output:
+  directory: runs/open-buoyancy-patch-curl-form
+  stats_every: 20

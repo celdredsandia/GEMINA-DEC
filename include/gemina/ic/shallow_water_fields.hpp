@@ -237,7 +237,7 @@ private:
  *
  *     s = s0 (1 + jump P(r)),   h = H0 sqrt(s0 / s),   u = velocity,   S = s h,
  *
- * with r the periodic distance from the centre, which moves with the flow,
+ * with r the distance from the centre, periodic along periodic axes, which moves with the flow,
  * and P = (1 - tanh((r - radius) / width)) / 2, or the step from 1 to 0 at the radius with
  * width 0. The pressure s h^2 / 2 is uniform, so without rotation the patch keeps its shape: an
  * exact solution for every size of the jump. It tests how a scheme transports a buoyancy front.
@@ -245,7 +245,7 @@ private:
  *
  * `params`: `velocity` (one number per axis, default 10 along each), `s0` (9.80616), `H0` (750),
  * `jump` (0.2), `center` (the middle of the box), `radius` (a quarter of
- * the shortest side) and `width` (a tenth of it). Needs dim 1 or 2 and a periodic mesh; the
+ * the shortest side) and `width` (a tenth of it). Needs dim 1 or 2 and a mesh without walls; the
  * bracket's `coriolis` must be 0.
  */
 class BuoyancyPatch final : public ShallowWaterFields {

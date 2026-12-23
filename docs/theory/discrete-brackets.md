@@ -542,6 +542,7 @@ $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 | periodic | skew | energy, mass of every density |
 | slip wall | skew ($T_a = dPK_a$) | energy, mass of every density |
 | transmissive, inflow | skew bracket plus $\beta(x)$ | the budgets $dH/dt$ and $dM/dt$ equal the reported boundary rates |
+| transmissive, inflow (curl form) | skew bracket plus the flux $F_b$ and the head $B^*_b$ of each open face | $dH/dt = -\sum_b F_b B^*_b$; the masses change by $\sigma_a F_b$ ([conditions](../user-guide/models.md#curl-form-open-faces)) |
 | conducting wall (Maxwell) | $PJP$ | energy, $dB$, interior $dD$ |
 
 ## Born–Infeld bracket

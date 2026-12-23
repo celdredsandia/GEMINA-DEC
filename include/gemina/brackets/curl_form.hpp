@@ -19,6 +19,8 @@
 
 namespace gemina {
 
+class CurlFormOpenBoundary;
+
 class MoistShallowWaterEntropy;
 
 /**
@@ -97,6 +99,14 @@ class MoistShallowWaterEntropy;
  * but q = 1 does not stay 1, and next to `straight-on-primal` walls the circulation of
  * the walls drifts.
  *
+ * Open faces (`transmissive`, `inflow`): the bracket stays closed, and boundary_expression() adds the outward
+ * flux F_b of h and sigma_a F_b of the others with its head B* = K + s (h + b), so that the energy changes by
+ * -sum F_b B* exactly. sigma_a is the value inside where the flow leaves and that of the exterior state T where it enters. The
+ * condition B* - B*_T = (c + u_T) (u - u_T), c = sqrt(s h_T), u outward, lets waves normal to the face leave. For `transmissive` faces T is
+ * the state beside the face; for `inflow` faces it has to flow through the face more slowly than its waves.
+ * The options `lie`, `interior-product`, `wall_circulation: hold`, `wall_rule: boundary-data` and
+ * `step_limiter` are not for open faces.
+ *
  * Walls (`slip-wall` boundaries) with `mesh.grid_mapping: straight-on-primal`. The
  * walls run through the points where h lives: the mass cells beside them are
  * halves, or quarters in corners, and the velocity along a wall is part of v. No flux
@@ -155,6 +165,7 @@ class CurlFormBracket final : public PoissonBracket {
 public:
     /// @brief Build from the bracket's block. @throws ConfigError on bad keys or a mesh it does not support.
     CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Config& block);
+    ~CurlFormBracket() override;
 
     [[nodiscard]] std::string name() const override { return "curl-form"; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
@@ -172,6 +183,11 @@ public:
     void step_sweep(int sweep, Real dt, const State& x0) const override;
     void limit_step(const State& Y, const Gradient& g) const override;
     void withhold(State& budget) const override;
+    /// @brief The fluxes through the open faces of the mesh and the heads there.
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& frozen) const override;
+    [[nodiscard]] bool reads_state_inside() const override { return open_ != nullptr; }
+    void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
+                           const Gradient& d_outer) const override;
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const override;
 
@@ -195,8 +211,10 @@ private:
     void read_vorticity(const Config& block);
     void read_transport(const Config& bracket);
     void bind_reconstructions(const VariableSet& vars);
-    /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux.
-    [[nodiscard]] declib::Expr vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F) const;
+    /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux and
+    /// @p q_data the potential vorticity on the boundary, if it is not that of the walls.
+    [[nodiscard]] declib::Expr vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
+                                              const declib::Expr& q_data = {}) const;
     /// 1 / h on the edges, the factor from a flux to its velocity.
     [[nodiscard]] declib::Expr inverse_depth(const StateExprs& x) const;
     /// rho of @p q, upwinded by the flux @p Fg of the energy (@p X, its velocity, with lie_).
@@ -270,6 +288,8 @@ private:
     std::unique_ptr<declib::Form> zero_;
     std::shared_ptr<declib::Form> q_wall_;        // wall_rule_ BoundaryData: q on the wall, a parameter of the graph
     mutable declib::ComposedPtr wall_graph_;      // (x, dH) -> v and wall_gradient() on the wall
+    std::unique_ptr<CurlFormOpenBoundary> open_;  // with `transmissive` or `inflow` faces
+    std::shared_ptr<declib::Form> q_scale_wall_;  // 1 / q0 on the boundary
 };
 
 } // namespace gemina
