@@ -92,6 +92,7 @@ add_library(gemina
   src/brackets/curl_form.cpp
   src/brackets/lie_poisson.cpp
   src/brackets/phase_change.cpp
+  src/brackets/transport_options.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/viscous_target.cpp
   src/brackets/entropy_dissipation.cpp

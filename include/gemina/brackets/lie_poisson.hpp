@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "gemina/brackets/transport_options.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
@@ -285,14 +286,13 @@ private:
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    Config transport_, per_variable_;
+    TransportOptions transport_;
     bool velocity_gradient_ = false;
     int coriolis_kind_ = 0; // 0 none, 2 = f in 2D, 3 = 2 Omega in 3D
     std::unique_ptr<ScalarField> f_profile_;
     Real f_value_ = 0;
     std::array<Real, 3> two_omega_{0, 0, 0};
     std::string density_name_;
-    Config mixing_ratios_;
 
     std::size_t im_ = 0, irho_ = 0;
     declib::SpacePtr U_, M_;

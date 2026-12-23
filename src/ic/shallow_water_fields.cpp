@@ -604,6 +604,76 @@ bool KelvinWave::vector_field(const std::string& name, Real t, VectorFunction& f
     return true;
 }
 
+BuoyancyPatch::BuoyancyPatch(std::shared_ptr<const DecContext> ctx, const Config& params)
+    : ShallowWaterFields(std::move(ctx), params)
+{
+    params.expect_keys({"velocity", "s0", "H0", "jump", "center", "radius", "width", "tracers"});
+    const int n = ctx_->dim();
+    if (n > 2) throw ConfigError(params.path(), "buoyancy-patch needs dim 1 or 2");
+    const auto numbers = [&params, n](const std::string& key, std::vector<Real> v) {
+        if (!params.has(key)) return v;
+        const Config c = params.child(key);
+        if (!c.is_sequence() || static_cast<int>(c.size()) != n)
+            throw ConfigError(c.path(), "expected " + std::to_string(n) + " numbers");
+        for (int a = 0; a < n; ++a) v[static_cast<std::size_t>(a)] = c.at(static_cast<std::size_t>(a)).as<Real>();
+        return v;
+    };
+    std::vector<Real> middle;
+    for (int a = 0; a < n; ++a) {
+        if (!ctx_->periodic()[a]) throw ConfigError(params.path(), "buoyancy-patch needs a periodic mesh (mesh.periodic: true)");
+        lengths_.push_back(ctx_->lengths()[a]);
+        middle.push_back(ctx_->origin()[a] + 0.5 * lengths_.back());
+    }
+    velocity_field_ = numbers("velocity", std::vector<Real>(static_cast<std::size_t>(n), 10.0));
+    centre_ = numbers("center", middle);
+    s0_ = positive(params, "s0", 9.80616);
+    H0_ = positive(params, "H0", 750.0);
+    jump_ = params.get<Real>("jump", 0.2);
+    if (!(jump_ > -1)) throw ConfigError(params.path() + ".jump", "must exceed -1 (the buoyancy is positive)");
+    radius_ = positive(params, "radius", 0.25 * *std::min_element(lengths_.begin(), lengths_.end()));
+    width_ = params.get<Real>("width", 0.1 * radius_);
+    if (!(width_ >= 0)) throw ConfigError(params.path() + ".width", "must not be negative");
+    for (const std::string name : {"h", "S"}) {
+        ScalarFunction f;
+        scalar_at(name, 0, f);
+        set(name, f);
+    }
+}
+
+ShallowWaterFields::ScalarFunction BuoyancyPatch::buoyancy(Real t) const
+{
+    std::vector<Real> centre = centre_;
+    for (std::size_t a = 0; a < centre.size(); ++a) centre[a] += velocity_field_[a] * t;
+    return [centre, lengths = lengths_, s0 = s0_, jump = jump_, radius = radius_, width = width_](std::span<const Real> x) {
+        Real r2 = 0;
+        for (std::size_t a = 0; a < centre.size(); ++a) {
+            Real d = x[a] - centre[a];
+            d -= lengths[a] * std::round(d / lengths[a]);
+            r2 += d * d;
+        }
+        const Real r = std::sqrt(r2);
+        const Real P = width > 0 ? 0.5 * (1 - std::tanh((r - radius) / width)) : (r < radius ? 1.0 : 0.0);
+        return s0 * (1 + jump * P);
+    };
+}
+
+bool BuoyancyPatch::scalar_at(const std::string& name, Real t, ScalarFunction& f) const
+{
+    if (name != "h" && name != "S") return false;
+    f = [s = buoyancy(t), s0 = s0_, H0 = H0_, density = name == "S"](std::span<const Real> x) {
+        const Real b = s(x), h = H0 * std::sqrt(s0 / b);
+        return density ? b * h : h;
+    };
+    return true;
+}
+
+bool BuoyancyPatch::vector_field(const std::string& name, Real, VectorFunction& f) const
+{
+    if (name != "u") return false;
+    f = [u = velocity_field_](std::span<const Real>, std::span<Scalar> out) { std::copy(u.begin(), u.end(), out.begin()); };
+    return true;
+}
+
 GeostrophicGyre::GeostrophicGyre(std::shared_ptr<const DecContext> ctx, const Config& params)
     : ShallowWaterFields(std::move(ctx), params)
 {

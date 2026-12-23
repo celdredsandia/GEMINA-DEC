@@ -83,7 +83,7 @@ models that read `tracer-fields` read it too.
 `plane-wave`, `cavity-mode`, `electrostatic`, `current-driven`,
 `matched-pulse`, `layered-pulse` and `layered-cavity` give the
 electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,
-`shallow-water-gaussian`, `zonal-flow`, `lake-at-rest`,
+`shallow-water-gaussian`, `buoyancy-patch`, `zonal-flow`, `lake-at-rest`,
 `geostrophic-adjustment`, `kelvin-wave` and `geostrophic-gyre` give the shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,
 `acoustic-wave`, `simple-wave` and `isentropic-vortex` give the compressible Euler fields;
 see [Models](models.md). `hodge-manufactured` gives the manufactured
