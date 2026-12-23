@@ -331,6 +331,67 @@ sections:
           values: [error_v, error_h]
           min_order: {jet-straight: 1.3, kelvin-straight: 1.5, gyre-straight: 1.3, default: 1.8}
 
+      - name: tswe-patch
+        title: edge values of the curl form on a smooth front
+        sweep: tswe-patch.yaml
+        text: |
+          A disc of 20% higher buoyancy at uniform pressure $s h^2/2$, carried diagonally once through the
+          periodic box by a uniform flow without rotation; its edge is a smooth step of width 250 km (4
+          cells at 64). The exact solution is the moving disc. `error_h` and `error_S` are relative L2
+          errors. The variants change the edge values: `ratio-of-means` is the centred default for
+          every quantity, `upwind`, `weno3` and `weno5` take these for the depth and the buoyancy (the
+          WENO variants for the potential vorticity too), and `lie-weno5` moves the depth and the
+          buoyancy with WENO5 interior products and their adjoints. The centred values are second order
+          once the edge is resolved, but at 128 cells WENO5 is 70 times more accurate.
+        solutions:
+          - {type: maps, fields: [S/h, h], select: {resolution: 64}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_h, error_S]
+          min_order: {ratio-of-means: 1.5, upwind: 0.4, weno3: 2.0, default: 2.8}
+
+      - name: tswe-patch-sharp
+        title: edge values of the curl form on a sharp front
+        sweep: tswe-patch-sharp.yaml
+        text: |
+          The same disc with a sharp edge on 64 x 64 cells. The exact buoyancy S/h lies between 9.806 and
+          11.767 m/s². The centred edge values disperse the edge into grid noise that fills the box and
+          leaves this range by up to 58% of the jump; both conserve the energy, and `mean-of-ratios`
+          the buoyancy variance too, up to the time stepping. The upwind values smear the disc. WENO5
+          keeps the edge within a few cells and exceeds the range by at most 0.5% of the jump;
+          reconstructing S by its ratio to h (`mixing_ratios`) in the `lie` transport keeps it within
+          the range. `drift:` is the largest relative change over the run.
+        solutions:
+          - {type: maps, fields: [S/h, h]}
+        analysis:
+          type: table
+          values: [error_h, min_buoyancy, max_buoyancy, drift:buoyancy_variance, drift:energy]
+          max:
+            max_buoyancy: {weno5: 11.80, lie-weno5-ratio: 11.77}
+
+      - name: tswe-galewsky
+        title: the Galewsky jet in curl form
+        sweep: tswe-galewsky.yaml
+        text: |
+          The eastward Galewsky jet (80 m/s) and its mirror image on the periodic f-plane, with a depth
+          perturbation of 120 m on the eastward jet only, for six days. The perturbed jet rolls up from
+          the perturbation outward; the westward jet stays zonal. The variants change the edge values
+          of the potential vorticity. The centred values conserve the potential enstrophy up to the
+          time stepping, so it collects in grid noise. APVM removes the noise and damps the instability on
+          coarse grids. WENO5 with the smooth upwinding (`weno5`, the default `weno_upwind`) has the same
+          vortices on both grids and keeps the westward jet straight, but for faint waves at 64 cells. With the upwind side taken by
+          the sign of the cross-flow (`weno5-sign`) round-off picks the side on the edges along the jet,
+          and both jets break up everywhere. The energy changes by the time stepping only.
+        solutions:
+          - {type: maps, fields: [relative_vorticity], columns: 2}
+        analysis:
+          type: table
+          values: [drift:energy, drift:potential_enstrophy]
+          max:
+            drift:energy: {weno5-sign: 5.0e-6, default: 1.0e-6}
+            drift:potential_enstrophy: {centered: 1.0e-2, apvm: 5.0e-2, weno5-sign: 1.0e-1, weno5: 3.0e-2}
+
       - name: tswe-moist-problems
         title: budgets of the moist problems
         sweep: tswe-moist-problems.yaml

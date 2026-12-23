@@ -1,4 +1,15 @@
 # Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+buoyancy-patch-curl-form.yaml/energy:
+  - 9.8407170611955286e+19
+buoyancy-patch-curl-form.yaml/energy gradient/S:
+  - 5893.9723392897113
+  - 1261.9585153101571
+buoyancy-patch-curl-form.yaml/energy gradient/h:
+  - 85608.077405202828
+  - 14734.631799647659
+buoyancy-patch-curl-form.yaml/energy gradient/v:
+  - 208379764456.30164
+  - -10642294583.238478
 channel-jet-curl-form.yaml/energy:
   - 1.433331298862329e+22
 channel-jet-curl-form.yaml/energy gradient/S:
@@ -177,6 +188,17 @@ double-vortex.yaml/energy gradient/h:
 double-vortex.yaml/energy gradient/m:
   - 85.177906760255681
   - 58.541997103972491
+galewsky-curl-form.yaml/energy:
+  - 2.7930526971915316e+23
+galewsky-curl-form.yaml/energy gradient/S:
+  - 80090.927572294444
+  - -1027.8534925110243
+galewsky-curl-form.yaml/energy gradient/h:
+  - 787873.39955727092
+  - 2991.6950194051246
+galewsky-curl-form.yaml/energy gradient/v:
+  - 3526753531503.5132
+  - -291864844544.89838
 geostrophic-adjustment-curl-form.yaml/energy:
   - 2.7592598995103914e+20
 geostrophic-adjustment-curl-form.yaml/energy gradient/S:
