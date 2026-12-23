@@ -1,0 +1,145 @@
+# Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+"1D [{type: entropy-dissipation, linearization: path}]/m":
+  - 0.0021514829767619657
+  - -7.9767825516308209e-05
+"1D [{type: entropy-dissipation, linearization: path}]/rho":
+  - 0.75867243357996561
+  - -0.00076141354508386916
+"1D [{type: entropy-dissipation, linearization: path}]/s":
+  - 0.84754446065775046
+  - -0.41482155347746008
+"1D [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/m":
+  - 0.048731866924481643
+  - 0.0053782593173200928
+"1D [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/rho":
+  - 0.33953822060790484
+  - 0.13866443961668473
+"1D [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/s":
+  - 0.43435220161707022
+  - -0.85421434537464058
+"1D [{type: entropy-dissipation}]/m":
+  - 0.0021508413446880564
+  - -7.9744209939127823e-05
+"1D [{type: entropy-dissipation}]/rho":
+  - 1.0444244174374939
+  - -0.00074699259507723307
+"1D [{type: entropy-dissipation}]/s":
+  - 1.2241533744527118
+  - -0.57871549003381095
+1D stiffened gas/m:
+  - 0.012117311987008734
+  - -0.00038223714304433712
+1D stiffened gas/rho:
+  - 5.1769587204284946
+  - 0.004144683203548093
+1D stiffened gas/s:
+  - 6.3082276643954547
+  - -3.0246149065206649
+"1D walls [{type: entropy-dissipation, linearization: path}]/m":
+  - 0.7643699779955041
+  - -0.43522953815138038
+"1D walls [{type: entropy-dissipation, linearization: path}]/rho":
+  - 0.75867243357996561
+  - -0.00076141354508386916
+"1D walls [{type: entropy-dissipation, linearization: path}]/s":
+  - 0.84754446065775046
+  - -0.41482155347746008
+"1D walls [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/m":
+  - 0.37604234738845621
+  - -0.212196625845612
+"1D walls [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/rho":
+  - 0.33953822060790484
+  - 0.13866443961668473
+"1D walls [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/s":
+  - 0.43435220161707022
+  - -0.85421434537464058
+"1D walls [{type: entropy-dissipation}]/m":
+  - 0.76436996915621402
+  - -0.43522951453580327
+"1D walls [{type: entropy-dissipation}]/rho":
+  - 1.0444244174374939
+  - -0.00074699259507723307
+"1D walls [{type: entropy-dissipation}]/s":
+  - 1.2241533744527118
+  - -0.57871549003381095
+"2D [{type: entropy-dissipation, linearization: path}]/m":
+  - 1.4161099685928242
+  - -0.29675611221038478
+"2D [{type: entropy-dissipation, linearization: path}]/rho":
+  - 1.4850422578849722
+  - -0.61157430524321188
+"2D [{type: entropy-dissipation, linearization: path}]/s":
+  - 5.0948504361977012
+  - 7.1764639820369958
+"2D [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/m":
+  - 1.0986742185178309
+  - -0.38063295254833163
+"2D [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/rho":
+  - 0.93692964305551718
+  - -0.85760182841760957
+"2D [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/s":
+  - 3.2174340973244218
+  - 6.2514782803626403
+"2D [{type: entropy-dissipation}]/m":
+  - 2.4125447198473355
+  - -0.56518263005333325
+"2D [{type: entropy-dissipation}]/rho":
+  - 2.417339169515301
+  - -0.91953459846239671
+"2D [{type: entropy-dissipation}]/s":
+  - 8.5542487692656302
+  - 14.163864603279688
+"2D walls [{type: entropy-dissipation, linearization: path}]/m":
+  - 1.2064789581163708
+  - -0.67180660272789727
+"2D walls [{type: entropy-dissipation, linearization: path}]/rho":
+  - 1.2321694988149059
+  - -0.19185065096947113
+"2D walls [{type: entropy-dissipation, linearization: path}]/s":
+  - 4.6975685164030567
+  - 4.2565327810658156
+"2D walls [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/m":
+  - 0.96645576160204372
+  - -0.48367767149358615
+"2D walls [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/rho":
+  - 0.81605688988462455
+  - -0.79126189999680496
+"2D walls [{type: entropy-dissipation, reconstruction: jump, coefficient: 0.5}]/s":
+  - 2.7700752023596706
+  - 4.6756282116832208
+"2D walls [{type: entropy-dissipation}]/m":
+  - 1.8569171564487195
+  - -0.71407739796307979
+"2D walls [{type: entropy-dissipation}]/rho":
+  - 1.8321503162825747
+  - -0.17933449978317148
+"2D walls [{type: entropy-dissipation}]/s":
+  - 6.7917603909532893
+  - 8.3476423897332879
+2D walls stiffened gas/m:
+  - 6.212023412819133
+  - -1.7197645686680227
+2D walls stiffened gas/rho:
+  - 3.127826009348468
+  - -0.28227836664218409
+2D walls stiffened gas/s:
+  - 3.6569549298654618
+  - 5.4769763319066795
+annulus path/m:
+  - 1.6386401682135514
+  - -0.28653400319012812
+annulus path/rho:
+  - 1.4815446543904593
+  - 0.43534245991153886
+annulus path/s:
+  - 7.859746433781484
+  - -5.5205001507787799
+perturbed path/m:
+  - 0.53353279584280422
+  - -0.60110681037035785
+perturbed path/rho:
+  - 0.27097011295563417
+  - 0.10277015075698989
+perturbed path/s:
+  - 1.2376540310092687
+  - 0.030572718120444979

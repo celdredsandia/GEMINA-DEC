@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <declib/operators/composed.hpp>
+#include <declib/operators/interior_product.hpp>
 #include <declib/operators/velocity_gradient.hpp>
 
 #include "gemina/core/types.hpp"
@@ -30,37 +31,35 @@ namespace gemina {
 struct FaceGeometry {
     int n = 1;                   ///< dimension
     bool mapped = false;         ///< the mesh is mapped
-    PetscInt cells = 0;          ///< local cells
-    PetscInt faces = 0;          ///< local faces
     declib::SpacePtr C;          ///< densities
     declib::SpacePtr M;          ///< cell vector fields (straight vector 0-forms)
     declib::SpacePtr F;          ///< fluxes
-    declib::OpPtr d;             ///< F -> C
+    std::shared_ptr<const declib::InteriorProduct> ip;    ///< the centered interior product M x C -> F
     std::shared_ptr<const declib::VelocityGradient> grad; ///< d_j w_a at component a n + j of the cells
-    std::unique_ptr<FaceMean> fm;                         ///< face means of cell values
-    std::unique_ptr<declib::Form> mask;                   ///< 1 on the faces inside the domain, 0 on its boundary
-    std::unique_ptr<declib::Form> wface;                  ///< |f| / fh
-    std::vector<Real> volume;    ///< per cell: |c|
-    std::vector<Real> h;         ///< per cell: the smallest width
-    std::vector<Real> hf;        ///< per face: the mean of h over its two cells
-    std::vector<Real> volf;      ///< per face: the mean of |c| over its two cells
-    std::vector<int> faxis;      ///< per face: the axis b normal to it (-1 if none)
-    std::vector<Real> forient;   ///< per face: the sign of its orientation against +e_b
-    std::vector<Real> fh;        ///< per face: the distance between its two cells
-    std::vector<Real> nrm;       ///< mapped: the unit normal, n per face
-    std::vector<Real> tc;        ///< mapped: the unit vector from the cell behind to the cell ahead along +xi_b
+    std::unique_ptr<FaceMean> fm;                         ///< face means of cell values (held by mean)
+    declib::OpPtr d;             ///< F -> C
+    declib::OpPtr jump;          ///< the transpose of d: cell values to their jumps across the faces
+    declib::OpPtr mean;          ///< fm as an operator C -> F
+    declib::OpPtr meanT;         ///< its transpose
+    std::unique_ptr<declib::Form> mask; ///< 1 on the faces inside the domain, 0 on its boundary
 
-    /// The sign that turns orient [w] / fh into the derivative d_b w on a face normal to b.
-    static constexpr Real kNormalSign = -1;
+    declib::Expr volume;         ///< per cell: |c|
+    declib::Expr width;          ///< per cell: the smallest width
+    declib::Expr inside;         ///< per face: the values of mask
+    declib::Expr mean_width;     ///< per face: the mean of width over its two cells
+    declib::Expr mean_volume;    ///< per face: the mean of |c| over its two cells
+    declib::Expr distance;       ///< per face: the distance between its two cells
+    declib::Expr weight;         ///< per face: |f| / distance inside the domain, 0 on its boundary
+    declib::Expr orientation;    ///< per face: the sign of its orientation against +e_b, b the axis normal to it
+    std::vector<declib::Expr> axis;      ///< per axis: 1 on the faces normal to it, 0 elsewhere
+    std::vector<declib::Expr> area;      ///< per axis: the flux of e_b through the face, in its own orientation
+    std::vector<declib::Expr> normal;    ///< per axis: the entries of the unit normal, along +xi_b
+    std::vector<declib::Expr> direction; ///< per axis: the entries of the unit vector from the cell behind to the
+                                         ///< cell ahead along +xi_b
 
     /// @brief Build the operators and the geometry for the cells of @p densities and the vector fields @p vectors.
     /// @throws declib::Error from DecLib++.
     void build(const DecContext& ctx, const declib::SpacePtr& vectors, const declib::SpacePtr& densities);
-
-    /// @brief fm as an operator C -> F (holds this object by reference).
-    [[nodiscard]] declib::OpPtr mean() const { return face_mean_operator(*fm, C, F); }
-    /// @brief The transpose of d: cell values to their jumps across the faces.
-    [[nodiscard]] declib::OpPtr jump() const { return declib::transpose(d); }
 };
 
 /**
@@ -102,7 +101,7 @@ public:
     [[nodiscard]] declib::Expr transpose(const std::vector<declib::Expr>& y) const;
     /// @brief The volume that each face stands for in a sum of |psi|^2: volf inside the domain, and on
     ///        boundary faces 0 (Walls::Inside) or half the cell beside them (Walls::Slip).
-    [[nodiscard]] const declib::Form& volumes() const { return *volumes_; }
+    [[nodiscard]] const declib::Expr& volumes() const { return volumes_; }
     /// @brief The divergence of @p w per cell, the trace of its cell-centered gradient (Walls::Slip only).
     [[nodiscard]] declib::Expr divergence(const declib::Expr& w) const;
     /// @brief The transpose of divergence(), in the space M.
@@ -122,7 +121,7 @@ private:
     std::vector<declib::Expr> cd_, cg_;  // psi_k = sum_a cd_ka D_a + sum_aj cg_kaj Gbar_aj (empty: zero)
     std::vector<declib::Expr> area_;     // slip walls, a n + j: the area against x_j of a face where w_a passes
     declib::Expr inv_volume_;            // slip walls: 1 / |c|
-    std::unique_ptr<declib::Form> volumes_;
+    declib::Expr volumes_;
 };
 
 } // namespace gemina
