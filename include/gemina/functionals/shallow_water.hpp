@@ -5,6 +5,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,7 +42,10 @@ namespace gemina {
  *
  * with h_e the mean depth of the two cells of an edge. This energy is a
  * polynomial of degree 3 in the state, so the energy-conserving
- * integrator's quadrature is exact.
+ * integrator's quadrature is exact. `kinetic_energy` takes another K of
+ * DecLib++ (declib::PhiScheme), and F is its exact derivative each time: other
+ * weights of Phi (`metric`, `blended`), or the mean
+ * (1 - beta) K(v) + beta K(v_bar) with v_bar averaged across the flow (`hollingsworth`).
  *
  * On walls with `mesh.grid_mapping: twisted-on-primal` the edges of v that cross a wall
  * carry no flux: v is zero there, a constraint (constrain()) on v, its
@@ -61,7 +65,11 @@ namespace gemina {
  * conserve every water density, so the latent energy enters nowhere else.
  *
  * YAML: `topography` (default 0), a number or a scalar profile block (see
- * make_scalar_field()); `latent_energy` (L >= 0, default 0; moist only).
+ * make_scalar_field()); `latent_energy` (L >= 0, default 0; moist only);
+ * `kinetic_energy` (with v only), a scheme's name or a block with `scheme`
+ * (`combinatorial`, the default, `metric`, `blended` or `hollingsworth`),
+ * `blend` (blended: the share of the cells' energy, 0.75) and `cross_weight`
+ * (hollingsworth: beta, 0.25), both in [0, 1].
  *
  * Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr` when
  * moist) and the velocity vector field `u`; the Hamiltonian discretizes
@@ -101,7 +109,7 @@ public:
      *        \f$\tfrac12 \sum_c |m_c|^2 / h_c + \sum_c S_c (\tfrac12 h_c / |c| + b_c)\f$:
      *        value-wise products of the coefficients, with the fiber sum
      *        and copy (declib::fiber_map) between m and h. In v the kinetic
-     *        part is \f$\tfrac12 \sum_c (h_c / |c|)\, \Phi(v, \star v)_c\f$.
+     *        part is \f$\sum_c (h_c / |c|)\, K_c(v)\f$.
      *        Moist, plus \f$-L \sum_c Q_{v,c}\f$.
      */
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
@@ -119,7 +127,7 @@ public:
 
 private:
     [[nodiscard]] declib::Expr kinetic_density(const StateExprs& x) const;   ///< |m_c|^2 / h_c per cell, or 2 K_c h_c / |c|
-    [[nodiscard]] declib::Expr squared_speed(const StateExprs& x) const;     ///< Phi(v, *v) per cell (v only)
+    [[nodiscard]] declib::Expr squared_speed(const StateExprs& x) const;     ///< 2 K per cell (v only)
     [[nodiscard]] declib::Expr potential_density(const StateExprs& x) const; ///< S_c (h_c / (2|c|) + b_c)
     [[nodiscard]] declib::Expr depth(const StateExprs& x) const;             ///< h_c / |c|
 
@@ -128,6 +136,7 @@ private:
     bool moist_ = false;
     Real L_ = 0;
     Config topography_;
+    std::optional<declib::PhiOptions> kinetic_; // of `kinetic_energy`, when given
     std::size_t im_ = 0, ih_ = 0, iS_ = 0; // im_: the momentum variable, m or v
     std::size_t iv_ = 0, ic_ = 0, ir_ = 0; // the water densities (moist)
     bool velocity_form_ = false;           // the momentum variable is v
@@ -136,7 +145,8 @@ private:
     std::unique_ptr<declib::Form> inv_vol_h_, half_inv_vol_h_, b_h_; // 1/|c|, 1/(2|c|) and b in the layout of h
     declib::OpPtr fiber_sum_, fiber_copy_;                // m -> h (sum of components) and h -> m (copy)
     declib::OpPtr star_;                                  // v -> *v
-    declib::BilinearPtr phi_;                             // (v, *v) -> h
+    declib::BilinearPtr phi_;                             // (v, *v) -> h, or null:
+    std::shared_ptr<const declib::KineticEnergy> modified_energy_; // K(v) of hollingsworth, which is no Phi(v, *v)
     declib::OpPtr no_flux_, to_flux_, from_flux_;         // 0 on the fluxes through walls (or none), v <-> flux layout
     std::unique_ptr<declib::Form> no_flux_mask_;          // its diagonal
     ScalarNodes stats_;                                   // statistics and the wave speed as scalar graphs

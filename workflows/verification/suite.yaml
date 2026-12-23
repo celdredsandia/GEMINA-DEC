@@ -453,6 +453,80 @@ sections:
             max_temperature: {lie-poisson: 444.28, default: 445.10}
             max_vapour: 1.4895e-3
 
+      - name: tswe-models
+        title: the curl form against the Lie–Poisson form
+        sweep: tswe-models.yaml
+        text: |
+          Both forms with centred edge values on three exact solutions: the steady thermal jet (12 hours),
+          geostrophic adjustment (12 hours) and a jet along slip walls (one day), the curl form on both grid
+          mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
+          form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
+          adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
+          two. Along walls the Lie–Poisson form is first order, `straight-on-primal` about 1.5 and
+          `twisted-on-primal` second order. Values are relative L2 errors.
+        solutions:
+          - {type: maps, fields: [h], select: {resolution: max, variants: [adjustment-curl, adjustment-lie-poisson]}, columns: 2}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_h, error_S]
+          min_order: {channel-curl-straight: 1.3, channel-lie-poisson: 0.7, default: 1.8}
+
+      - name: tswe-models-vortex
+        title: the double vortex in both forms
+        sweep: tswe-models-vortex.yaml
+        text: |
+          The double vortex on 32 x 32 cells for one day in both forms with centred edge values: RK4 and the
+          energy-conserving method with 192 steps of 450 s, and implicit midpoint with 24 steps of one hour, twice
+          the explicit limit. Mass and buoyancy are exact with every method; the energy is exact to the
+          solver tolerance with the energy-conserving one and changes by the time error with the others. Without an
+          exact solution the two forms were compared with each other (RK4, dt proportional to the cells): their
+          relative difference in h is 22% at 32 cells, 8.4% at 64 and 2.3% at 128, and the change of h from 64 to
+          128 cells is 3.1% in the curl form and 9.1% in the Lie–Poisson form.
+        solutions:
+          - {type: maps, fields: [h, S/h], select: {where: {timestepping.method: energy-conserving}}}
+        analysis:
+          type: table
+          values: [drift:energy, drift:mass_h, drift:mass_S, kinetic_energy]
+          max:
+            drift:energy: {energy-conserving: 1.0e-12, rk4: 1.0e-7, implicit-midpoint: 1.0e-5}
+            drift:mass_h: 1.0e-12
+            drift:mass_S: 1.0e-12
+
+      - name: tswe-kinetic-energy
+        title: kinetic energies of the curl form
+        sweep: tswe-kinetic-energy.yaml
+        text: |
+          The options of `hamiltonian.kinetic_energy` on the steady thermal jet, geostrophic adjustment and a
+          jet along slip walls (`channel`, and `channel-straight` with `straight-on-primal`), 12 hours each. The mass
+          flux is the exact derivative of each energy. All are second order away from `straight-on-primal`
+          walls. `blended` is as accurate as the default `combinatorial`; the average across the flow in `hollingsworth`
+          makes the errors on the jet 8 times larger. Next to `straight-on-primal` walls the
+          errors of the first two are those of the wall depth, of order 1.5. `hollingsworth` is first order there (1.23
+          from 128 to 256 cells): its average is scaled by the areas of the edges, which are halved at the wall, so that
+          a uniform flow does not keep its kinetic energy in the two rows next to it.
+          Values are relative L2 errors.
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_v, error_h]
+          min_order:
+            "channel-straight, kinetic_energy=hollingsworth": 0.9
+            channel-straight: 1.3
+            default: 1.8
+
+      - name: tswe-lake-at-rest-curl-form
+        title: lakes at rest in both forms
+        sweep: tswe-lake-at-rest-curl-form.yaml
+        text: |
+          The three thermal-moist lakes of the study above, (a) uniform buoyancy over a mountain, (b) uniform pressure on
+          a flat bottom and (c) uniform depth over the mountain, in curl form with both centred edge
+          values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. The curl form keeps
+          (a), and (b) with `ratio-of-means`, exactly when the cell values are balanced (unit tests). Here they are cell means
+          of the exact lake, while the mountain enters by its values at the cell centres: that
+          imbalance is second order and starts gravity waves, whose size is the same in both forms.
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_h, error_S], min_order: 1.8}
+
   - title: Lie–Poisson compressible Euler
     studies:
       - name: euler-smooth
