@@ -35,6 +35,46 @@ density-wave.yaml/energy gradient/h:
 density-wave.yaml/energy gradient/m:
   - 11.241152022826816
   - -4.5956704099141827
+double-vortex-bounded-curl-form.yaml/energy:
+  - 6.9009865687918805e+19
+double-vortex-bounded-curl-form.yaml/energy gradient/Qc:
+  - 0
+  - 0
+double-vortex-bounded-curl-form.yaml/energy gradient/Qr:
+  - 0
+  - 0
+double-vortex-bounded-curl-form.yaml/energy gradient/Qv:
+  - 588320
+  - -84681.278317220917
+double-vortex-bounded-curl-form.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 1222.9855184659768
+double-vortex-bounded-curl-form.yaml/energy gradient/h:
+  - 59308.329152610539
+  - 11210.073981932872
+double-vortex-bounded-curl-form.yaml/energy gradient/v:
+  - 20102850087.828239
+  - -6798987209.9115896
+double-vortex-bounded-curl-form.yaml/entropy:
+  - -210933416534154.16
+double-vortex-bounded-curl-form.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+double-vortex-bounded-curl-form.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+double-vortex-bounded-curl-form.yaml/entropy gradient/Qv:
+  - 1069.6425560071714
+  - 455.20002865737172
+double-vortex-bounded-curl-form.yaml/entropy gradient/S:
+  - 15.043661667588758
+  - 3.1504280845402666
+double-vortex-bounded-curl-form.yaml/entropy gradient/h:
+  - 146.89020633092969
+  - -30.024127178068305
+double-vortex-bounded-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
 double-vortex-curl-form.yaml/energy:
   - 6.9469490687918801e+19
 double-vortex-curl-form.yaml/energy gradient/S:

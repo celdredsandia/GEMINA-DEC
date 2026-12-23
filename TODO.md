@@ -16,7 +16,6 @@ details further down.
 |---|---|---|---|
 | [D1](#d1) | Adjoints, tangent linear models and Hessian-vector products of a whole run | New | answers to the plan's questions, [PR 33](https://github.com/celdredsandia/GEMINA-DEC/pull/33) |
 | [N1](#n1) | Magnetohydrodynamics (MHD) | New |  |
-| [S14](#s14) | Shallow water steps that keep bounds and the exact energy together (step 9) | New | DecLib++ |
 | [E6](#e6) | `toro-5` shocks sit ahead of the exact positions at every resolution | Fix |  |
 | [T1](#t1) | Models in scaled (non-dimensional) variables | New | answers to the plan's three questions, [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73) |
 | [P1](#p1) | Hand-written loops left in the models: write them as stencil operators | Fix |  |
@@ -50,17 +49,15 @@ details further down.
 ### Shallow water
 
 Plan for the curl form and the irreversible processes: `plans/TODO-curl-form-thermal-shallow-water.md`. The
-plan file is kept when the work is finished (marked finished, not deleted). Its steps 1 to 4, 6 and 7
-are done.
+plan file is kept when the work is finished (marked finished, not deleted). Its steps 1 to 4, 6, 7
+and 9 are done.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [S14](#s14) | Shallow water steps that keep bounds and the exact energy together (step 9) | New | **Now** | DecLib++ |
 | S2 | Curl form: open boundaries (step 5) | New | Next |  |
 | [S3](#s3) | Cross effects between the irreversible processes, and an ideal-gas-like entropy (step 8) | New | Next |  |
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S5](#s5) | `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall | Fix | Next | DecLib++ |
-| [S6](#s6) | Curl form: tracers and water on the TRiSK path are not upwinded | Fix | Next | DecLib++ |
 | [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
@@ -70,6 +67,7 @@ are done.
 | [S12](#s12) | Thermal lake at rest is not exactly balanced with WENO transport | Fix | Later |  |
 | S13 | Thermal shallow water with the `viscous-regularization` bracket | New | Later |  |
 | [S16](#s16) | `kinetic_energy: hollingsworth` is first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
+| [S17](#s17) | `step_limiter` does not limit forcings (`rain-formation`) | New | Later |  |
 
 ### Compressible Euler
 
@@ -269,10 +267,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
   (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the depth of a half cell
   belongs a quarter cell inside. The fix belongs to DecLib++'s operators (its `TODO.md`). `twisted-on-primal`
   walls do not have the problem.
-- <a id="s6"></a>**S6. Curl form: tracers and water on the TRiSK path are not upwinded**
-  <br>Tracers and water with the TRiSK transport have centred ratios to h on the edges, also when h and S are
-  upwinded (it needs the ratio of a second density to the edge depth in DecLib++'s `MassFluxRatio`, gap 4 of
-  the plan); `lie` upwinds them.
 - <a id="s7"></a>**S7. Relative vorticity output for the `lie-poisson` models**
   <br>A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky jet's main plot);
   `curl-form` writes one.
@@ -293,10 +287,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="s12"></a>**S12. Thermal lake at rest is not exactly balanced with WENO transport**
   <br>Thermal lake at rest: no variant is exactly balanced with WENO transport; variant a (s constant, h + b
   constant) would need scale-consistent face values S_f = s0 h_f.
-- <a id="s14"></a>**S14. Shallow water steps that keep bounds and the exact energy together (step 9)**
-  <br>Section R of the plan, for `curl-form` and `lie-poisson`. `energy-conserving` with `solver: sweeps` refuses
-  these models; it needs a limiter of the edge values inside the step and another way to close the energy. Asks of
-  DecLib++: the limited edge ratio, next to `FaceBound` and `RatioBounds`.
 - <a id="s15"></a>**S15. Implicit steps of the curl form are slow**
   <br>`assemble()` of DecLib++'s `TriskPhi` and `TriskQ` with one argument fixed falls back to one product per
   column, so an implicit step of the curl form takes 2 s at 32^2 cells (2 Newton and 15 linear iterations; the
@@ -305,6 +295,9 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>The cross average of DecLib++'s `PhiScheme::Hollingsworth` scales with the square root of the star weights,
   halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows (study
   `tswe-kinetic-energy`).
+- <a id="s17"></a>**S17. `step_limiter` does not limit forcings (`rain-formation`)**
+  <br>A forcing inside the energy-conserving step can take more cloud than a cell has. `rain-formation` runs in a
+  group of its own of a `split` step (`tswe-bounded-moist.yaml`), which keeps the water non-negative at second order in time.
 
 ### Compressible Euler: details
 
