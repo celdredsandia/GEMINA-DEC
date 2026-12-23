@@ -49,6 +49,11 @@ declib::PhiOptions kinetic_energy_options(const Config& block)
 
 } // namespace
 
+Unit ThermalShallowWaterHamiltonian::buoyancy_gradient_unit()
+{
+    return Unit::velocity() * Unit::velocity() * Unit::value("h") / Unit::value("S");
+}
+
 ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<const DecContext> ctx,
                                                                const Config& block, bool moist)
     : ctx_(std::move(ctx)), path_(block.path()), moist_(moist)
@@ -58,6 +63,8 @@ ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<c
     if (moist_) {
         L_ = block.get<Real>("latent_energy", 0.0);
         if (!(L_ >= 0)) throw ConfigError(block.path() + ".latent_energy", "must not be negative");
+        // -L Qv is an energy: with it the ratio L / pi is that of the unscaled model.
+        L_ = ctx_->scaled(L_, Unit::velocity() * Unit::velocity() * Unit::value("h") / Unit::value("Qv"));
     }
     if (ctx_->scales()) P_ = ctx_->scales()->potential_factor();
     if (ctx_->dim() > 2)
@@ -233,10 +240,11 @@ void ThermalShallowWaterHamiltonian::statistics(const State& x, StatsRow& row) c
         return stats_(x, key, [i](const StateExprs& v) { return declib::sum_of(v.at(i)); });
     };
     const Real vapour = total("total vapour", iv_), cloud = total("total cloud", ic_), rain = total("total rain", ir_);
-    row.add("latent_energy", -L_ * vapour);
-    row.add("total_water", vapour + cloud + rain);
-    row.add("total_cloud", cloud);
-    row.add("total_rain", rain);
+    const Unit water = Unit::value("Qv") * Unit::length(ctx_->dim());
+    row.add("latent_energy", -L_ * vapour, Unit::energy());
+    row.add("total_water", vapour + cloud + rain, water);
+    row.add("total_cloud", cloud, water);
+    row.add("total_rain", rain, water);
 }
 
 void ThermalShallowWaterHamiltonian::constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const

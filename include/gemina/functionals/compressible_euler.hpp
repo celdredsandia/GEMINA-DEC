@@ -131,6 +131,8 @@ public:
     TotalEntropy(std::shared_ptr<const DecContext> ctx, const Config& block);
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {name_}; }
     void bind(const VariableSet& vars) override;
+    [[nodiscard]] bool supports_scales() const override { return true; }
+    [[nodiscard]] Unit unit() const override { return Unit::value(name_) * Unit::length(ctx_->dim()); }
     [[nodiscard]] int polynomial_degree() const override { return 1; }
     /// @brief S = sum of the values of the density, a scalar node.
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;

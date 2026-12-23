@@ -243,7 +243,9 @@ s_e = \frac{[[s\,y]] + \frac g\alpha[[y]]}{[[y]]}
 $$
 
 $d\coth d - 1 = d^2/3 + O(d^4)$, so $s_e$ is a second-order centred value, below
-the mean. It is $g - \frac g\alpha\ln I(y_1, y_2)$ with the identric mean $I$, and
+the mean. The code evaluates $f(d) = d\coth d - 1$ without its $0/0$ at $d = 0$, which
+would spoil second derivatives: a continued fraction at $d/16$, then four times
+$f(2d) = f(d) + d^2/(1 + f(d))$. $s_e$ is $g - \frac g\alpha\ln I(y_1, y_2)$ with the identric mean $I$, and
 lies between $s_1$ and $s_2$. The brackets stay skew, so energy is conserved
 too. `curl-form` takes the value as $\sigma$ and `lie-poisson` as the ratio of
 the mixing ratio transport with the centred mass flux.

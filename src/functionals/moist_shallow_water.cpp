@@ -1,7 +1,5 @@
 #include "gemina/functionals/moist_shallow_water.hpp"
 
-#include <cmath>
-
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/shallow_water.hpp"
@@ -14,7 +12,7 @@ namespace vw = declib::valuewise;
 
 } // namespace
 
-SaturationCurve SaturationCurve::from(const Config& block)
+SaturationCurve SaturationCurve::from(const Config& block, const DecContext& ctx)
 {
     const auto positive = [&block](const char* key, Real fallback) {
         const Real v = block.get<Real>(key, fallback);
@@ -22,9 +20,10 @@ SaturationCurve SaturationCurve::from(const Config& block)
         return v;
     };
     SaturationCurve c;
-    c.q0 = positive("q0", c.q0);
-    c.H0 = positive("H0", c.H0);
-    c.g = positive("g", c.g);
+    c.q0 = ctx.scaled(positive("q0", c.q0), Unit::value("Qv") / Unit::value("h"));
+    // q_sat = q0 H0 / (2 pi): the reference depth is measured in the unit of pi, not in that of h.
+    c.H0 = ctx.scaled(positive("H0", c.H0), ThermalShallowWaterHamiltonian::buoyancy_gradient_unit());
+    c.g = ctx.scaled(positive("g", c.g), Unit::value("S") / Unit::value("h"));
     c.alpha = positive("alpha", c.alpha);
     return c;
 }
@@ -47,7 +46,7 @@ MoistShallowWaterEntropy::MoistShallowWaterEntropy(std::shared_ptr<const DecCont
     block.expect_keys({"type", "family", "q0", "H0", "g", "alpha"});
     if (block.get<std::string>("family", "zerroukat-allen") != "zerroukat-allen")
         throw ConfigError(block.child("family").path(), "must be zerroukat-allen");
-    curve_ = SaturationCurve::from(block);
+    curve_ = SaturationCurve::from(block, *ctx_);
 }
 
 void MoistShallowWaterEntropy::bind_energy(const Hamiltonian& H)
@@ -79,11 +78,16 @@ std::optional<declib::ScalarExpr> MoistShallowWaterEntropy::expression(const Sta
 declib::Expr MoistShallowWaterEntropy::entropy_conserving_buoyancy(const declib::Expr& mean,
                                                                    const declib::Expr& jump) const
 {
-    // d coth d is even in d. The floor 1e-8 of |d| keeps the quotient and its derivative regular at d = 0;
-    // it moves d coth d - 1 = d^2 / 3 + ... by less than 1e-16.
-    const declib::Expr d = jump * (0.5 * curve_.alpha / curve_.g);
-    const declib::Expr a = vw::sqrt(vw::plus(vw::multiply(d, d), 1e-16));
-    return mean - (curve_.g / curve_.alpha) * vw::plus(vw::divide(a, vw::tanh(a)), -1.0);
+    // f(z) = d coth d - 1 is smooth in z = d^2, but its closed form loses the second derivative to cancellation where
+    // d is small. So take f at d / 16 from five levels of Lambert's continued fraction z / (3 + z / (5 + ...)) and
+    // double d four times, f(4 z) = f(z) + z / (1 + f(z)): exact to round-off for every d, without a branch.
+    const auto times_plus = [](const declib::Expr& a, const declib::Expr& b, Real c) { return vw::plus(vw::multiply(a, b), c); };
+    const declib::Expr d = jump * (0.5 * curve_.alpha / curve_.g / 16);
+    const declib::Expr z = vw::multiply(d, d);
+    const declib::Expr p = times_plus(vw::plus(z, 189.0), z, 3465.0), q = times_plus(vw::plus(21.0 * z, 1260.0), z, 10395.0);
+    declib::Expr f = vw::divide(vw::multiply(z, p), q);
+    for (Real scale : {1.0, 4.0, 16.0, 64.0}) f = f + scale * vw::divide(z, vw::plus(f, 1.0));
+    return mean - (curve_.g / curve_.alpha) * f;
 }
 
 const MoistShallowWaterEntropy& moist_entropy(const Entropy* S, const std::string& path, const std::string& what)

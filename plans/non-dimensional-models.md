@@ -1,8 +1,8 @@
 # Plan: non-dimensional Maxwell, thermal shallow water and compressible Euler
 
 2026-12-23. A plan, not documentation. Read against GEMINA-DEC `9eaa255` and
-DecLib++ `6a7a8e7`. Step 1 (section E) is implemented; the user guide
-describes it (`docs/user-guide/models.md`, "Scaled variables").
+DecLib++ `6a7a8e7`. Steps 1 and 2 (section E) are implemented; the user guide
+describes them (`docs/user-guide/models.md`, "Scaled variables").
 
 **What step 1 did differently, and found.**
 
@@ -18,6 +18,17 @@ describes it (`docs/user-guide/models.md`, "Scaled variables").
 - The scales are in `run-metadata.yaml`, not in the attributes of `fields.h5`.
 - The compiled second-order adjoint of WENO transport crashed with and without scales, a DecLib++ bug
   that its PR 216 fixed.
+
+**What step 2 did differently, and found.**
+
+- The scale of the waters is the key `scales.mixing_ratio`, by default `q0` of the entropy (section B.2).
+- The moist double vortex in curl form takes 4 Newton iterations per step instead of 16.
+- Two derivatives were wrong with and without scales. The available share of a phase had a derivative of
+  $10^{30}$ in a saturated cell without cloud, which spoiled the adjoint. The entropy-conserving buoyancy
+  $d\coth d - 1$ lost its second derivative to cancellation where the buoyancy is almost uniform; it now comes from a
+  continued fraction and the doubling $f(2d) = f(d) + d^2/(1 + f(d))$, which is smooth and exact for every $d$.
+- Clouds form from the small excess of vapour over saturation, so a scaled and an unscaled run agree
+  to round-off of the vapour, not of the cloud.
 
 **Result.** All three models can run in scaled variables with their Poisson
 brackets unchanged. With the time scale $T = L/U$ every scale factor of the

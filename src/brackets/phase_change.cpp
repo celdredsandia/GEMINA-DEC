@@ -34,7 +34,7 @@ PhaseChangeBracket::PhaseChangeBracket(std::shared_ptr<const DecContext> ctx, co
         b.expect_keys({"tau"});
         if (!b.has("tau"))
             throw ConfigError(b.path() + ".tau", "missing (the relaxation time in seconds, or 0 with saturation-adjustment)");
-        Reaction r{key, variable, condenses, 0, b.get<Real>("tau", 0.0)};
+        Reaction r{key, variable, condenses, 0, ctx_->scaled(b.get<Real>("tau", 0.0), Unit::time())};
         if (!(r.tau >= 0)) throw ConfigError(b.path() + ".tau", "must not be negative");
         reactions_.push_back(std::move(r));
     };
@@ -94,8 +94,11 @@ std::vector<PhaseChangeBracket::Rate> PhaseChangeBracket::rates(const StateExprs
     const Real L = H_->latent_energy();
     const declib::Expr& h = x.at(ih_);
     const declib::Expr qv = vw::divide(x.at(iv_), h);
-    // How far the cell is below saturation, 0 above it.
-    const declib::Expr deficit = vw::max(q_sat(pi, vw::divide(x.at(iS_), h)) - qv, 0.0);
+    // How far the cell is below saturation, 0 above it. At a tie a minimum takes the derivative of its first
+    // argument: here and in `available` that keeps the derivatives of m zero in a saturated cell without cloud,
+    // where they would be 1 / tiny.
+    const declib::Expr saturated = q_sat(pi, vw::divide(x.at(iS_), h));
+    const declib::Expr deficit = saturated - vw::min(saturated, qv);
     // dS/dQv + L beta, without the parts of dS that are zero.
     declib::Expr common;
     if (dS.at(iS_)) common = L * vw::divide(point_values(dS.at(iS_)), pi);
@@ -107,7 +110,7 @@ std::vector<PhaseChangeBracket::Rate> PhaseChangeBracket::rates(const StateExprs
         if (dS.at(r.index)) rate.N = common ? common - point_values(dS.at(r.index)) : -point_values(dS.at(r.index));
         if (rate.N && r.tau > 0) {
             // m = min(1, q / deficit), and where the deficit is 0: 1 for a phase that condenses, else 0.
-            const declib::Expr available = vw::min(vw::max(vw::divide(x.at(r.index), h), 0.0), deficit);
+            const declib::Expr available = vw::min(deficit, vw::max(vw::divide(x.at(r.index), h), 0.0));
             const declib::Expr m = vw::divide(r.condenses ? vw::plus(available, tiny) : available, vw::plus(deficit, tiny));
             rate.J = vw::multiply(vw::multiply(h, m), rate.N) * (q_sat.q0 * q_sat.H0 / (2 * L * r.tau));
         }
@@ -141,7 +144,7 @@ void PhaseChangeBracket::adjust_initial_state(State& x) const
     const Real least = stats_(x, "min pi", [this](const StateExprs& v) { return declib::min_of(H_->buoyancy_gradient(v)); });
     if (!(least > 0))
         throw ConfigError(path_, "phase-change needs h / 2 + b > 0 (the temperature must be positive); the initial state has " +
-                                     std::to_string(least) + " somewhere: raise the zero level of the topography");
+                                     std::to_string(least * ctx_->size(ThermalShallowWaterHamiltonian::buoyancy_gradient_unit())) + " somewhere: raise the zero level of the topography");
     if (initial_rh_ < 0) return;
     // Qv = r h q_sat(pi, S / h), a graph of h and S.
     StateExprs v(size_);
@@ -218,7 +221,7 @@ void PhaseChangeBracket::statistics(const State& x, StatsRow& row) const
                 for (const auto& r : rates(v, H_->buoyancy_gradient(v), dS))
                     total = total + declib::sum_of(vw::multiply(r.N, r.J));
                 return total;
-            }));
+            }), S_->unit() / Unit::time());
 }
 
 } // namespace gemina

@@ -26,6 +26,9 @@ MoistDiffusionBracket::MoistDiffusionBracket(std::shared_ptr<const DecContext> c
     };
     kappa_ = coefficient("conductivity");
     diffusivity_ = coefficient("vapour_diffusivity");
+    const Unit diffusivity = Unit::velocity() * Unit::length();
+    kappa_ = ctx_->scaled(kappa_, diffusivity * Unit::value("S") / Unit::value("h"));
+    diffusivity_ = ctx_->scaled(diffusivity_, diffusivity);
     if (kappa_ == 0 && diffusivity_ == 0)
         throw ConfigError(path_, "moist-diffusion needs a positive conductivity, vapour_diffusivity or both");
 }
@@ -47,7 +50,7 @@ void MoistDiffusionBracket::bind(const VariableSet& vars, const Hamiltonian& H)
 
 void MoistDiffusionBracket::bind_entropy(const Entropy& S) { S_ = &moist_entropy(&S, path_, "moist-diffusion"); }
 
-void MoistDiffusionBracket::adjust_initial_state(State& x) const { cells_->check_temperature(x, path_, "moist-diffusion"); }
+void MoistDiffusionBracket::adjust_initial_state(State& x) const { cells_->check_temperature(*ctx_, x, path_, "moist-diffusion"); }
 
 std::vector<declib::Expr> MoistDiffusionBracket::expression(const StateExprs& x, const GradientExprs& dH,
                                                             const GradientExprs& dS, const StateExprs& poisson) const
@@ -77,16 +80,18 @@ std::vector<declib::Expr> MoistDiffusionBracket::expression(const StateExprs& x,
 
 void MoistDiffusionBracket::statistics(const State& x, StatsRow& row) const
 {
-    row.add("entropy_production_moist-diffusion", cells_->entropy_production(*this, *S_, x));
+    row.add("entropy_production_moist-diffusion", cells_->entropy_production(*this, *S_, x), S_->unit() / Unit::time());
+    // T = pi / y with y a number.
+    const Unit T = ThermalShallowWaterHamiltonian::buoyancy_gradient_unit(), ratio = Unit::value("Qv") / Unit::value("h");
     const auto temperature = [this](const StateExprs& v) {
         return vw::divide(cells_->H->buoyancy_gradient(v),
                           S_->saturation().exponential(vw::divide(v.at(cells_->S), v.at(cells_->h))));
     };
     const auto vapour = [this](const StateExprs& v) { return vw::divide(v.at(iv_), v.at(cells_->h)); };
-    row.add("min_temperature", stats_(x, "min temperature", [&](const StateExprs& v) { return declib::min_of(temperature(v)); }));
-    row.add("max_temperature", stats_(x, "max temperature", [&](const StateExprs& v) { return declib::max_of(temperature(v)); }));
-    row.add("min_vapour", stats_(x, "min vapour", [&](const StateExprs& v) { return declib::min_of(vapour(v)); }));
-    row.add("max_vapour", stats_(x, "max vapour", [&](const StateExprs& v) { return declib::max_of(vapour(v)); }));
+    row.add("min_temperature", stats_(x, "min temperature", [&](const StateExprs& v) { return declib::min_of(temperature(v)); }), T);
+    row.add("max_temperature", stats_(x, "max temperature", [&](const StateExprs& v) { return declib::max_of(temperature(v)); }), T);
+    row.add("min_vapour", stats_(x, "min vapour", [&](const StateExprs& v) { return declib::min_of(vapour(v)); }), ratio);
+    row.add("max_vapour", stats_(x, "max vapour", [&](const StateExprs& v) { return declib::max_of(vapour(v)); }), ratio);
 }
 
 } // namespace gemina

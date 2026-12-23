@@ -32,8 +32,9 @@ struct SaturationCurve {
     Real g = 9.80616;    ///< reference buoyancy
     Real alpha = 20;     ///< sensitivity to the buoyancy
 
-    /// @brief Read the keys from @p block (other keys are not looked at). @throws ConfigError unless all are positive.
-    [[nodiscard]] static SaturationCurve from(const Config& block);
+    /// @brief Read the keys from @p block (other keys are not looked at), with their values in the variables
+    ///        of @p ctx (DecContext::scaled()). @throws ConfigError unless all are positive.
+    [[nodiscard]] static SaturationCurve from(const Config& block, const DecContext& ctx);
     /// @brief q_sat(@p pi, @p s).
     [[nodiscard]] Real operator()(Real pi, Real s) const;
     /// @brief q_sat as a value-wise node.
@@ -77,6 +78,8 @@ public:
 
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "S", "Qv", "Qc", "Qr"}; }
     void bind_energy(const Hamiltonian& H) override;
+    [[nodiscard]] bool supports_scales() const override { return true; }
+    [[nodiscard]] Unit unit() const override { return Unit::value("S") * Unit::length(ctx_->dim()); }
     void bind(const VariableSet& vars) override;
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
