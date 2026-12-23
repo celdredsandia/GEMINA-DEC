@@ -18,7 +18,7 @@ details further down.
 | [N1](#n1) | Magnetohydrodynamics (MHD) | New |  |
 | [S14](#s14) | Shallow water steps that keep bounds and the exact energy together (step 9) | New | DecLib++ |
 | [E6](#e6) | `toro-5` shocks sit ahead of the exact positions at every resolution | Fix |  |
-| [T1](#t1) | Models in scaled (non-dimensional) variables | New | answers to the plan's three questions, [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73) |
+| [T1](#t1) | Models in scaled (non-dimensional) variables | New |  |
 
 ## All items by category
 
@@ -155,7 +155,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [T1](#t1) | Models in scaled (non-dimensional) variables | New | **Now** | answers to the plan's three questions, [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73) |
+| [T1](#t1) | Models in scaled (non-dimensional) variables | New | **Now** |  |
 | [T2](#t2) | Preconditioner for `energy-conserving` with Newton | Fix | Next |  |
 | [T3](#t3) | Implicit methods with WENO reassemble their preconditioner at every Newton iteration | Fix | Next |  |
 | [T4](#t4) | Energy-conserving methods read inflow data of the step start, not of each collocation point | Fix | Next |  |
@@ -535,8 +535,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 - <a id="t1"></a>**T1. Models in scaled (non-dimensional) variables**
   <br>A `scales` block for Maxwell, thermal shallow water and compressible Euler. The plan is
-  `plans/non-dimensional-models.md` in [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73); its
-  section F holds the open questions.
+  `plans/non-dimensional-models.md`; its questions are decided (section F) and none of its steps has started.
 - <a id="t2"></a>**T2. Preconditioner for `energy-conserving` with Newton**
   - `energy-conserving` with `solver: newton`: precondition the stacked stage system (it runs unpreconditioned
     GMRES), for example with the stage-diagonal blocks of a linearization.
