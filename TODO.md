@@ -564,8 +564,8 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="p1"></a>**P1. Hand-written loops left in the models: write them as stencil operators**
   <br>The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the `no-host-loops`
   test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs) and
-  the limiters, sensors and low-order substeps of `entropy-dissipation` and `viscous-regularization` (frozen
-  and frozen-linear nodes). DecLib++'s stencil operators can
+  the limiters, sensors and low-order substeps of `viscous-regularization` (frozen and frozen-linear nodes).
+  DecLib++'s stencil operators can
   express them, with calls to C++ functions for the iterations ([DecLib++ PR
   211](https://github.com/celdredsandia/DecLib/pull/211)). The conversion is step 7d of DecLib++'s
   `plans/TODO-stencil-dsl.md`, and that plan's closing audit (step 8) needs it.

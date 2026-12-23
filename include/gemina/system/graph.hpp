@@ -84,7 +84,13 @@ using HandWrittenFunction =
                                                      std::vector<declib::Form*> out, HandWrittenFunction f);
 
 /**
- * @brief While an object of this class lives, the nodes of frozen_nodes() keep the values they last
+ * @brief The values of @p coefficients as frozen nodes: coefficients that are expressions of the state, which
+ *        approximate Jacobians hold fixed as for frozen_nodes().
+ */
+[[nodiscard]] std::vector<declib::Expr> frozen_values(std::string name, const std::vector<declib::Expr>& coefficients);
+
+/**
+ * @brief While an object of this class lives, the nodes of frozen_nodes() and frozen_values() keep the values they last
  *        computed, whatever their inputs (a block that has not run yet still runs once).
  *
  * For tests: the tendency with its frozen coefficients held is the map whose exact derivatives

@@ -299,6 +299,19 @@ std::vector<declib::Expr> frozen_nodes(std::string name, const std::vector<decli
     return nodes;
 }
 
+std::vector<declib::Expr> frozen_values(std::string name, const std::vector<declib::Expr>& coefficients)
+{
+    auto kept = std::make_shared<std::vector<declib::Form>>(); // held by the block's function
+    std::vector<declib::Form*> out;
+    for (const auto& c : coefficients) kept->push_back(c.space()->zeros());
+    for (auto& f : *kept) out.push_back(&f);
+    return frozen_nodes(std::move(name), coefficients, out,
+                        [kept](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>& y) {
+                            for (std::size_t i = 0; i < y.size(); ++i)
+                                check_petsc(VecCopy(in[i]->global_vec(), y[i]->global_vec()), "VecCopy");
+                        });
+}
+
 std::vector<declib::Expr> hand_written_nodes(std::string name, const std::vector<declib::Expr>& inputs,
                                              std::vector<declib::Form*> out, HandWrittenFunction f,
                                              std::shared_ptr<const GraphEpoch> epoch)
