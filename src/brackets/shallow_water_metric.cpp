@@ -139,13 +139,11 @@ CellPairs::CellPairs(const DecContext& ctx, const declib::SpacePtr& C)
         const declib::FormType momentum{n, declib::Orientation::Twisted,
                                         declib::Bundle::cotangent(n, declib::Orientation::Straight)};
         faces_.build(ctx, ctx.space(momentum)->dual_space(), C);
-        const auto op = faces_.mean();
+        const auto op = faces_.mean;
         mean = [op](const declib::Expr& e) { return (*op)(e); };
         mean_transpose = [op](const declib::Expr& e) { return (*declib::transpose(op))(e); };
         divergence = faces_.d;
-        declib::Form w = faces_.wface->copy();
-        check(VecPointwiseMult(w.global_vec(), w.global_vec(), faces_.mask->global_vec()));
-        weight = declib::Expr::constant(std::move(w), "edge weights");
+        weight = faces_.weight;
     } else {
         // The mean over the two cells of an edge is the transpose of Phi applied to a unit 1-form, up to the
         // sign that the same map gives the unit density.

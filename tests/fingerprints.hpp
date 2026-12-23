@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <mpi.h>
+#include <petscsys.h>
 #include <petscvec.h>
 #include <yaml-cpp/yaml.h>
 
@@ -76,6 +77,31 @@ inline void perturb_generic(declib::MultiForm& x, unsigned seed, Real e = 1e-3)
         VecPointwiseMult(x[i].global_vec(), x[i].global_vec(), g.global_vec());
     }
 }
+
+/// While it lives, new graphs are evaluated node by node on the host (`-declib_kernels pernode`): for tests of the
+/// numbers of many configurations, whose generated kernels would take minutes each to compile. Other tests run the
+/// same graphs compiled.
+class NodeByNode {
+public:
+    NodeByNode()
+    {
+        char value[32] = "";
+        PetscBool set = PETSC_FALSE;
+        PetscOptionsGetString(nullptr, nullptr, "-declib_kernels", value, sizeof value, &set);
+        if (set) before_ = value;
+        PetscOptionsSetValue(nullptr, "-declib_kernels", "pernode");
+    }
+    ~NodeByNode()
+    {
+        if (before_.empty()) PetscOptionsClearValue(nullptr, "-declib_kernels");
+        else PetscOptionsSetValue(nullptr, "-declib_kernels", before_.c_str());
+    }
+    NodeByNode(const NodeByNode&) = delete;
+    NodeByNode& operator=(const NodeByNode&) = delete;
+
+private:
+    std::string before_;
+};
 
 /// One file of fingerprints (tests/data/<name>.yaml): checked, or recorded with GEMINA_WRITE_FINGERPRINTS=1.
 class Fingerprints {

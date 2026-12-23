@@ -1,0 +1,2625 @@
+# Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+1D  expanding J dH/m:
+  - 6.6007170995140072
+  - -4.5860527979254195
+1D  expanding J dH/rho:
+  - 2.8613723796180772
+  - 1.6179388619461663
+1D  expanding J dH/s:
+  - 1.0604543529688264
+  - 0.077785187881693307
+1D  expanding chi:
+  - 6.8528877058920452
+1D  expanding chi divergence:
+  - 2.0774211875665389
+  - 0.58660546784988288
+1D  expanding flux 0:
+  - 3.9880779275910609
+1D  expanding flux 0 divergence:
+  - 2.8613723796180772
+  - 1.5198227060095537
+1D  expanding flux 1:
+  - 17.406480021379732
+1D  expanding flux 1 divergence:
+  - 6.681775970220718
+  - -0.96498683230484783
+1D  expanding flux 2:
+  - 50.95680796232876
+1D  expanding flux 2 divergence:
+  - 12.935798036482611
+  - 5.1090245850099603
+1D  expanding rhs/m:
+  - 5.6425156357551529
+  - -3.4432449738727824
+1D  expanding rhs/rho:
+  - 5.0819367166035851
+  - 2.5057924039870008
+1D  expanding rhs/s:
+  - 16.517124332007402
+  - 29.128439141798509
+1D  expanding sharp J dH/m:
+  - 6.6007174148687469
+  - -4.5860544106405117
+1D  expanding sharp J dH/rho:
+  - 2.8613728219294212
+  - 1.6179454277326257
+1D  expanding sharp J dH/s:
+  - 1.0604543529688264
+  - 0.077785187881693307
+1D  expanding sharp chi:
+  - 6
+1D  expanding sharp chi divergence:
+  - 2.8284271247461903
+  - -0.28629430843951142
+1D  expanding sharp flux 0:
+  - 3.9880968710696787
+1D  expanding sharp flux 0 divergence:
+  - 2.8613728219294212
+  - 1.5198272023360968
+1D  expanding sharp flux 1:
+  - 17.406484809471397
+1D  expanding sharp flux 1 divergence:
+  - 6.6817762408727877
+  - -0.96498736094746018
+1D  expanding sharp flux 2:
+  - 50.956826997448687
+1D  expanding sharp flux 2 divergence:
+  - 12.935799305798492
+  - 5.1090093253479534
+1D  expanding sharp rhs/m:
+  - 5.6425160041018003
+  - -3.4432465865878727
+1D  expanding sharp rhs/rho:
+  - 5.0819397174205694
+  - 2.5057989697734597
+1D  expanding sharp rhs/s:
+  - 16.517124332007402
+  - 29.128439141798509
+1D  expanding sharp/expanding_faces:
+  - 0.4375
+1D  expanding sharp/mass_rho:
+  - 0.57471009624433844
+1D  expanding sharp/mass_s:
+  - 0.097498011162456488
+1D  expanding upwind J dH/m:
+  - 6.630188078204351
+  - -4.6163875304837747
+1D  expanding upwind J dH/rho:
+  - 2.8749676523279541
+  - 1.6228449115569872
+1D  expanding upwind J dH/s:
+  - 1.0601365065970083
+  - 0.078143110566387897
+1D  expanding upwind chi:
+  - 6.8528877058920452
+1D  expanding upwind chi divergence:
+  - 2.0774211875665389
+  - 0.58660546784988288
+1D  expanding upwind flux 0:
+  - 3.9956443102092827
+1D  expanding upwind flux 0 divergence:
+  - 2.8749676523279541
+  - 1.5240529936049334
+1D  expanding upwind flux 1:
+  - 17.425497712468172
+1D  expanding upwind flux 1 divergence:
+  - 6.7112321203526317
+  - -0.96974011680075645
+1D  expanding upwind flux 2:
+  - 50.996807805101454
+1D  expanding upwind flux 2 divergence:
+  - 12.968909309605902
+  - 5.1143520094199353
+1D  expanding upwind rhs/m:
+  - 5.6707393183409129
+  - -3.4735797064311367
+1D  expanding upwind rhs/rho:
+  - 5.0954691784086359
+  - 2.5106984535978234
+1D  expanding upwind rhs/s:
+  - 16.517125456166497
+  - 29.128797064483201
+1D  expanding upwind/expanding_faces:
+  - 0.24033435535871764
+1D  expanding upwind/mass_rho:
+  - 0.57471009624433844
+1D  expanding upwind/mass_s:
+  - 0.097498011162456488
+1D  expanding weno3 J dH/m:
+  - 6.605326530098262
+  - -4.5900308298241743
+1D  expanding weno3 J dH/rho:
+  - 2.8634904447258531
+  - 1.6188283180505845
+1D  expanding weno3 J dH/s:
+  - 1.0604287961207057
+  - 0.077797044180071717
+1D  expanding weno3 chi:
+  - 7.3132966988868899
+1D  expanding weno3 chi divergence:
+  - 1.5636610492511167
+  - 0.30582340811054776
+1D  expanding weno3 flux 0:
+  - 3.9890791047245853
+1D  expanding weno3 flux 0 divergence:
+  - 2.8634904447258531
+  - 1.5205573126513428
+1D  expanding weno3 flux 1:
+  - 17.408548984976363
+1D  expanding weno3 flux 1 divergence:
+  - 6.6863824177408473
+  - -0.96580665660595244
+1D  expanding weno3 flux 2:
+  - 50.960867826895601
+1D  expanding weno3 flux 2 divergence:
+  - 12.941159299844715
+  - 5.1089986144778665
+1D  expanding weno3 rhs/m:
+  - 5.6469460103856797
+  - -3.4472230057714022
+1D  expanding weno3 rhs/rho:
+  - 5.0840485343171311
+  - 2.5066818600914229
+1D  expanding weno3 rhs/s:
+  - 16.517124515285097
+  - 29.128450998096884
+1D  expanding weno3/expanding_faces:
+  - 0.12069519695072989
+1D  expanding weno3/mass_rho:
+  - 0.57471009624433844
+1D  expanding weno3/mass_s:
+  - 0.097498011162456488
+1D  expanding/expanding_faces:
+  - 0.24033435535871764
+1D  expanding/mass_rho:
+  - 0.57471009624433844
+1D  expanding/mass_s:
+  - 0.097498011162456488
+1D  gibbs-duhem J dH/m:
+  - 3.3737736450346101
+  - -1.406650439152779
+1D  gibbs-duhem J dH/rho:
+  - 1.1146962879751239
+  - 0.84382945782446372
+1D  gibbs-duhem J dH/s:
+  - 0.89843713353355537
+  - 0.24826101817688223
+1D  gibbs-duhem flux 0:
+  - 3.3771982501401205
+1D  gibbs-duhem flux 0 divergence:
+  - 1.1146962879751237
+  - 0.88431351468172759
+1D  gibbs-duhem flux 1:
+  - 16.585930988212169
+1D  gibbs-duhem flux 1 divergence:
+  - 3.3737736450346092
+  - -0.25771227842447497
+1D  gibbs-duhem flux 2:
+  - 50.334188607141819
+1D  gibbs-duhem flux 2 divergence:
+  - 10.616324569690638
+  - 5.3562978346034615
+1D  gibbs-duhem rhs/m:
+  - 2.9686844293413697
+  - -0.2638426151002079
+1D  gibbs-duhem rhs/rho:
+  - 3.3048211903615035
+  - 1.7316829998652694
+1D  gibbs-duhem rhs/s:
+  - 16.52241588288398
+  - 29.298914972093684
+1D  gibbs-duhem/mass_rho:
+  - 0.57471009624433844
+1D  gibbs-duhem/mass_s:
+  - 0.097498011162456488
+"1D {default: slip-wall} expanding J dH/m":
+  - 3.6818954791082597
+  - 1.3678068754229127
+"1D {default: slip-wall} expanding J dH/rho":
+  - 0.76569201123212749
+  - 0.18798745332928635
+"1D {default: slip-wall} expanding J dH/s":
+  - 1.0604542935976771
+  - 0.077785219608301981
+"1D {default: slip-wall} expanding chi":
+  - 6.9972901833185635
+"1D {default: slip-wall} expanding chi divergence":
+  - 1.5217354535366416
+  - 0.67566339967282907
+"1D {default: slip-wall} expanding flux 0":
+  - 3.1946009691180275
+"1D {default: slip-wall} expanding flux 0 divergence":
+  - 0.7656920112321276
+  - 0.34588610947113552
+"1D {default: slip-wall} expanding flux 1":
+  - 16.287664340358077
+"1D {default: slip-wall} expanding flux 1 divergence":
+  - 3.9079618819315862
+  - 0.47547782595664856
+"1D {default: slip-wall} expanding flux 2":
+  - 50.110097343839875
+"1D {default: slip-wall} expanding flux 2 divergence":
+  - 11.966327705980433
+  - 5.6110816020690333
+"1D {default: slip-wall} expanding rhs/m":
+  - 3.7346633411666139
+  - 1.9864038253284502
+"1D {default: slip-wall} expanding rhs/rho":
+  - 1.1104939341030082
+  - 0.152161916806549
+"1D {default: slip-wall} expanding rhs/s":
+  - 1.6807827664655421
+  - -0.96331468984265034
+"1D {default: slip-wall} expanding sharp J dH/m":
+  - 3.6818958445373808
+  - 1.3678053402495127
+"1D {default: slip-wall} expanding sharp J dH/rho":
+  - 0.76569397671579009
+  - 0.1879937175248988
+"1D {default: slip-wall} expanding sharp J dH/s":
+  - 1.0604542935976771
+  - 0.077785219608301981
+"1D {default: slip-wall} expanding sharp chi":
+  - 6.164414002968976
+"1D {default: slip-wall} expanding sharp chi divergence":
+  - 2.4494897427831779
+  - -0.19723637661656468
+"1D {default: slip-wall} expanding sharp flux 0":
+  - 3.1946242485438132
+"1D {default: slip-wall} expanding sharp flux 0 divergence":
+  - 0.7656939767157902
+  - 0.34589057915463528
+"1D {default: slip-wall} expanding sharp flux 1":
+  - 16.287669383573515
+"1D {default: slip-wall} expanding sharp flux 1 divergence":
+  - 3.9079621820790895
+  - 0.47547722516909019
+"1D {default: slip-wall} expanding sharp flux 2":
+  - 50.110116410005247
+"1D {default: slip-wall} expanding sharp flux 2 divergence":
+  - 11.966329336681335
+  - 5.6110697590856429
+"1D {default: slip-wall} expanding sharp rhs/m":
+  - 3.7346636988192996
+  - 1.9864022901550511
+"1D {default: slip-wall} expanding sharp rhs/rho":
+  - 1.1105025115392428
+  - 0.1521681810021599
+"1D {default: slip-wall} expanding sharp rhs/s":
+  - 1.6807827664655421
+  - -0.96331468984265034
+"1D {default: slip-wall} expanding sharp/expanding_faces":
+  - 0.42857142857142855
+"1D {default: slip-wall} expanding sharp/mass_rho":
+  - 0.57471009624433844
+"1D {default: slip-wall} expanding sharp/mass_s":
+  - 0.097498011162456488
+"1D {default: slip-wall} expanding upwind J dH/m":
+  - 3.6826371998180103
+  - 1.3617769906220074
+"1D {default: slip-wall} expanding upwind J dH/rho":
+  - 0.76584470315353403
+  - 0.18705570725501575
+"1D {default: slip-wall} expanding upwind J dH/s":
+  - 1.0601365065970083
+  - 0.078143110566387897
+"1D {default: slip-wall} expanding upwind chi":
+  - 6.9972901833185635
+"1D {default: slip-wall} expanding upwind chi divergence":
+  - 1.5217354535366416
+  - 0.67566339967282907
+"1D {default: slip-wall} expanding upwind flux 0":
+  - 3.1967576633264656
+"1D {default: slip-wall} expanding upwind flux 0 divergence":
+  - 0.76584470315353426
+  - 0.34532381790412392
+"1D {default: slip-wall} expanding upwind flux 1":
+  - 16.299409666118574
+"1D {default: slip-wall} expanding upwind flux 1 divergence":
+  - 3.9086712942473323
+  - 0.47605845530463453
+"1D {default: slip-wall} expanding upwind flux 2":
+  - 50.14379238499486
+"1D {default: slip-wall} expanding upwind flux 2 divergence":
+  - 11.968735893704219
+  - 5.6184565687256995
+"1D {default: slip-wall} expanding upwind rhs/m":
+  - 3.7351915660771482
+  - 1.980373940527544
+"1D {default: slip-wall} expanding upwind rhs/rho":
+  - 1.1104754452467491
+  - 0.15123017073227862
+"1D {default: slip-wall} expanding upwind rhs/s":
+  - 1.6807940535876078
+  - -0.96295679888456465
+"1D {default: slip-wall} expanding upwind/expanding_faces":
+  - 0.22827617052314172
+"1D {default: slip-wall} expanding upwind/mass_rho":
+  - 0.57471009624433844
+"1D {default: slip-wall} expanding upwind/mass_s":
+  - 0.097498011162456488
+"1D {default: slip-wall} expanding weno3 J dH/m":
+  - 3.6820325878406965
+  - 1.3676215464635044
+"1D {default: slip-wall} expanding weno3 J dH/rho":
+  - 0.76570208064762357
+  - 0.18796552165018265
+"1D {default: slip-wall} expanding weno3 J dH/s":
+  - 1.0604287897396176
+  - 0.077797050064159601
+"1D {default: slip-wall} expanding weno3 chi":
+  - 7.4487790010141852
+"1D {default: slip-wall} expanding weno3 chi divergence":
+  - 0.66711009357159601
+  - 0.39488133993349406
+"1D {default: slip-wall} expanding weno3 flux 0":
+  - 3.1947144961047762
+"1D {default: slip-wall} expanding weno3 flux 0 divergence":
+  - 0.76570208064762368
+  - 0.34587256543826095
+"1D {default: slip-wall} expanding weno3 flux 1":
+  - 16.288537769310125
+"1D {default: slip-wall} expanding weno3 flux 1 divergence":
+  - 3.9080912560692669
+  - 0.47549071017076106
+"1D {default: slip-wall} expanding weno3 flux 2":
+  - 50.113137785147281
+"1D {default: slip-wall} expanding weno3 flux 2 divergence":
+  - 11.966922344620064
+  - 5.6113739823149924
+"1D {default: slip-wall} expanding weno3 rhs/m":
+  - 3.7347891698336966
+  - 1.9862184963691742
+"1D {default: slip-wall} expanding weno3 rhs/rho":
+  - 1.1104935224946446
+  - 0.15213998512744864
+"1D {default: slip-wall} expanding weno3 rhs/s":
+  - 1.6807848096279867
+  - -0.96330285938679627
+"1D {default: slip-wall} expanding weno3/expanding_faces":
+  - 0.10673797785470973
+"1D {default: slip-wall} expanding weno3/mass_rho":
+  - 0.57471009624433844
+"1D {default: slip-wall} expanding weno3/mass_s":
+  - 0.097498011162456488
+"1D {default: slip-wall} expanding/expanding_faces":
+  - 0.22827617052314172
+"1D {default: slip-wall} expanding/mass_rho":
+  - 0.57471009624433844
+"1D {default: slip-wall} expanding/mass_s":
+  - 0.097498011162456488
+"1D {default: slip-wall} gibbs-duhem J dH/m":
+  - 3.6820718803969923
+  - 1.367531733337608
+"1D {default: slip-wall} gibbs-duhem J dH/rho":
+  - 0.7657058143723553
+  - 0.1879562688202342
+"1D {default: slip-wall} gibbs-duhem J dH/s":
+  - 1.0604184734772961
+  - 0.077805747782854429
+"1D {default: slip-wall} gibbs-duhem flux 0":
+  - 3.1947570580814117
+"1D {default: slip-wall} gibbs-duhem flux 0 divergence":
+  - 0.76570581437235541
+  - 0.34586618472351927
+"1D {default: slip-wall} gibbs-duhem flux 1":
+  - 16.288835159245092
+"1D {default: slip-wall} gibbs-duhem flux 1 divergence":
+  - 3.9081283804524083
+  - 0.47549344752152933
+"1D {default: slip-wall} gibbs-duhem flux 2":
+  - 50.114076889415806
+"1D {default: slip-wall} gibbs-duhem flux 2 divergence":
+  - 11.967054992397195
+  - 5.6114928713209995
+"1D {default: slip-wall} gibbs-duhem rhs/m":
+  - 3.734823555397337
+  - 1.9861286832430753
+"1D {default: slip-wall} gibbs-duhem rhs/rho":
+  - 1.1104954923232797
+  - 0.15213073229746821
+"1D {default: slip-wall} gibbs-duhem rhs/s":
+  - 1.6807880237424233
+  - -0.96329416166811477
+"1D {default: slip-wall} gibbs-duhem/mass_rho":
+  - 0.57471009624433844
+"1D {default: slip-wall} gibbs-duhem/mass_s":
+  - 0.097498011162456488
+"1D {default: transmissive} expanding J dH/m":
+  - 3.6818954791082597
+  - 1.3678068754229127
+"1D {default: transmissive} expanding J dH/rho":
+  - 0.76569201123212749
+  - 0.18798745332928635
+"1D {default: transmissive} expanding J dH/s":
+  - 1.0604542935976771
+  - 0.077785219608301981
+"1D {default: transmissive} expanding chi":
+  - 6.9972901833185635
+"1D {default: transmissive} expanding chi divergence":
+  - 1.5217354535366416
+  - 0.67566339967282907
+"1D {default: transmissive} expanding flux 0":
+  - 3.1946009691180275
+"1D {default: transmissive} expanding flux 0 divergence":
+  - 0.7656920112321276
+  - 0.34588610947113552
+"1D {default: transmissive} expanding flux 1":
+  - 16.287664340358077
+"1D {default: transmissive} expanding flux 1 divergence":
+  - 3.9079618819315862
+  - 0.47547782595664856
+"1D {default: transmissive} expanding flux 2":
+  - 50.110097343839875
+"1D {default: transmissive} expanding flux 2 divergence":
+  - 11.966327705980433
+  - 5.6110816020690333
+"1D {default: transmissive} expanding open/m":
+  - 2.6742639309510823
+  - -3.4661727547031544
+"1D {default: transmissive} expanding open/rho":
+  - 0.62569295517641621
+  - 0.71177374149146022
+"1D {default: transmissive} expanding open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {default: transmissive} expanding rhs/m":
+  - 2.650024598947482
+  - -1.4797689293747047
+"1D {default: transmissive} expanding rhs/rho":
+  - 0.91992870892977963
+  - 0.86393565829800945
+"1D {default: transmissive} expanding rhs/s":
+  - 1.4811086034733454
+  - 0.2130386691662845
+"1D {default: transmissive} expanding sharp J dH/m":
+  - 3.6818958445373808
+  - 1.3678053402495127
+"1D {default: transmissive} expanding sharp J dH/rho":
+  - 0.76569397671579009
+  - 0.1879937175248988
+"1D {default: transmissive} expanding sharp J dH/s":
+  - 1.0604542935976771
+  - 0.077785219608301981
+"1D {default: transmissive} expanding sharp chi":
+  - 6.164414002968976
+"1D {default: transmissive} expanding sharp chi divergence":
+  - 2.4494897427831779
+  - -0.19723637661656468
+"1D {default: transmissive} expanding sharp flux 0":
+  - 3.1946242485438132
+"1D {default: transmissive} expanding sharp flux 0 divergence":
+  - 0.7656939767157902
+  - 0.34589057915463528
+"1D {default: transmissive} expanding sharp flux 1":
+  - 16.287669383573515
+"1D {default: transmissive} expanding sharp flux 1 divergence":
+  - 3.9079621820790895
+  - 0.47547722516909019
+"1D {default: transmissive} expanding sharp flux 2":
+  - 50.110116410005247
+"1D {default: transmissive} expanding sharp flux 2 divergence":
+  - 11.966329336681335
+  - 5.6110697590856429
+"1D {default: transmissive} expanding sharp open/m":
+  - 2.6742639309510823
+  - -3.4661727547031544
+"1D {default: transmissive} expanding sharp open/rho":
+  - 0.62569295517641621
+  - 0.71177374149146022
+"1D {default: transmissive} expanding sharp open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {default: transmissive} expanding sharp rhs/m":
+  - 2.6500251029851847
+  - -1.4797704645481029
+"1D {default: transmissive} expanding sharp rhs/rho":
+  - 0.91993906318223106
+  - 0.86394192249362001
+"1D {default: transmissive} expanding sharp rhs/s":
+  - 1.4811086034733454
+  - 0.2130386691662845
+"1D {default: transmissive} expanding sharp/expanding_faces":
+  - 0.42857142857142855
+"1D {default: transmissive} expanding sharp/mass_rho":
+  - 0.57471009624433844
+"1D {default: transmissive} expanding sharp/mass_s":
+  - 0.097498011162456488
+"1D {default: transmissive} expanding upwind J dH/m":
+  - 3.6826371998180103
+  - 1.3617769906220074
+"1D {default: transmissive} expanding upwind J dH/rho":
+  - 0.76584470315353403
+  - 0.18705570725501575
+"1D {default: transmissive} expanding upwind J dH/s":
+  - 1.0601365065970083
+  - 0.078143110566387897
+"1D {default: transmissive} expanding upwind chi":
+  - 6.9972901833185635
+"1D {default: transmissive} expanding upwind chi divergence":
+  - 1.5217354535366416
+  - 0.67566339967282907
+"1D {default: transmissive} expanding upwind flux 0":
+  - 3.1967576633264656
+"1D {default: transmissive} expanding upwind flux 0 divergence":
+  - 0.76584470315353426
+  - 0.34532381790412392
+"1D {default: transmissive} expanding upwind flux 1":
+  - 16.299409666118574
+"1D {default: transmissive} expanding upwind flux 1 divergence":
+  - 3.9086712942473323
+  - 0.47605845530463453
+"1D {default: transmissive} expanding upwind flux 2":
+  - 50.14379238499486
+"1D {default: transmissive} expanding upwind flux 2 divergence":
+  - 11.968735893704219
+  - 5.6184565687256995
+"1D {default: transmissive} expanding upwind open/m":
+  - 2.6742639309510823
+  - -3.4661727547031544
+"1D {default: transmissive} expanding upwind open/rho":
+  - 0.62569295517641621
+  - 0.71177374149146022
+"1D {default: transmissive} expanding upwind open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {default: transmissive} expanding upwind rhs/m":
+  - 2.650768971160415
+  - -1.4857988141756091
+"1D {default: transmissive} expanding upwind rhs/rho":
+  - 0.91990638998193741
+  - 0.86300391222373884
+"1D {default: transmissive} expanding upwind rhs/s":
+  - 1.4811214122450138
+  - 0.21339656012437019
+"1D {default: transmissive} expanding upwind/expanding_faces":
+  - 0.22827617052314172
+"1D {default: transmissive} expanding upwind/mass_rho":
+  - 0.57471009624433844
+"1D {default: transmissive} expanding upwind/mass_s":
+  - 0.097498011162456488
+"1D {default: transmissive} expanding weno3 J dH/m":
+  - 3.6820325878406965
+  - 1.3676215464635044
+"1D {default: transmissive} expanding weno3 J dH/rho":
+  - 0.76570208064762357
+  - 0.18796552165018265
+"1D {default: transmissive} expanding weno3 J dH/s":
+  - 1.0604287897396176
+  - 0.077797050064159601
+"1D {default: transmissive} expanding weno3 chi":
+  - 7.4487790010141852
+"1D {default: transmissive} expanding weno3 chi divergence":
+  - 0.66711009357159601
+  - 0.39488133993349406
+"1D {default: transmissive} expanding weno3 flux 0":
+  - 3.1947144961047762
+"1D {default: transmissive} expanding weno3 flux 0 divergence":
+  - 0.76570208064762368
+  - 0.34587256543826095
+"1D {default: transmissive} expanding weno3 flux 1":
+  - 16.288537769310125
+"1D {default: transmissive} expanding weno3 flux 1 divergence":
+  - 3.9080912560692669
+  - 0.47549071017076106
+"1D {default: transmissive} expanding weno3 flux 2":
+  - 50.113137785147281
+"1D {default: transmissive} expanding weno3 flux 2 divergence":
+  - 11.966922344620064
+  - 5.6113739823149924
+"1D {default: transmissive} expanding weno3 open/m":
+  - 2.6742639309510823
+  - -3.4661727547031544
+"1D {default: transmissive} expanding weno3 open/rho":
+  - 0.62569295517641621
+  - 0.71177374149146022
+"1D {default: transmissive} expanding weno3 open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {default: transmissive} expanding weno3 rhs/m":
+  - 2.6502019255671936
+  - -1.4799542583339798
+"1D {default: transmissive} expanding weno3 rhs/rho":
+  - 0.91992821205580944
+  - 0.86391372661890886
+"1D {default: transmissive} expanding weno3 rhs/s":
+  - 1.4811109220822691
+  - 0.21305049962213857
+"1D {default: transmissive} expanding weno3/expanding_faces":
+  - 0.10673797785470973
+"1D {default: transmissive} expanding weno3/mass_rho":
+  - 0.57471009624433844
+"1D {default: transmissive} expanding weno3/mass_s":
+  - 0.097498011162456488
+"1D {default: transmissive} expanding/expanding_faces":
+  - 0.22827617052314172
+"1D {default: transmissive} expanding/mass_rho":
+  - 0.57471009624433844
+"1D {default: transmissive} expanding/mass_s":
+  - 0.097498011162456488
+"1D {default: transmissive} gibbs-duhem J dH/m":
+  - 3.6820718803969923
+  - 1.367531733337608
+"1D {default: transmissive} gibbs-duhem J dH/rho":
+  - 0.7657058143723553
+  - 0.1879562688202342
+"1D {default: transmissive} gibbs-duhem J dH/s":
+  - 1.0604184734772961
+  - 0.077805747782854429
+"1D {default: transmissive} gibbs-duhem flux 0":
+  - 3.1947570580814117
+"1D {default: transmissive} gibbs-duhem flux 0 divergence":
+  - 0.76570581437235541
+  - 0.34586618472351927
+"1D {default: transmissive} gibbs-duhem flux 1":
+  - 16.288835159245092
+"1D {default: transmissive} gibbs-duhem flux 1 divergence":
+  - 3.9081283804524083
+  - 0.47549344752152933
+"1D {default: transmissive} gibbs-duhem flux 2":
+  - 50.114076889415806
+"1D {default: transmissive} gibbs-duhem flux 2 divergence":
+  - 11.967054992397195
+  - 5.6114928713209995
+"1D {default: transmissive} gibbs-duhem open/m":
+  - 2.6742639309510823
+  - -3.4661727547031544
+"1D {default: transmissive} gibbs-duhem open/rho":
+  - 0.62569295517641621
+  - 0.71177374149146022
+"1D {default: transmissive} gibbs-duhem open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {default: transmissive} gibbs-duhem rhs/m":
+  - 2.6502503831003956
+  - -1.4800440714600795
+"1D {default: transmissive} gibbs-duhem rhs/rho":
+  - 0.91993058993815291
+  - 0.86390447378892854
+"1D {default: transmissive} gibbs-duhem rhs/s":
+  - 1.4811145695020231
+  - 0.21305919734082007
+"1D {default: transmissive} gibbs-duhem/mass_rho":
+  - 0.57471009624433844
+"1D {default: transmissive} gibbs-duhem/mass_s":
+  - 0.097498011162456488
+"1D {x-low: inflow, x-high: transmissive} expanding J dH/m":
+  - 3.6818954791082597
+  - 1.3678068754229127
+"1D {x-low: inflow, x-high: transmissive} expanding J dH/rho":
+  - 0.76569201123212749
+  - 0.18798745332928635
+"1D {x-low: inflow, x-high: transmissive} expanding J dH/s":
+  - 1.0604542935976771
+  - 0.077785219608301981
+"1D {x-low: inflow, x-high: transmissive} expanding chi":
+  - 6.9972901833185635
+"1D {x-low: inflow, x-high: transmissive} expanding chi divergence":
+  - 1.5217354535366416
+  - 0.67566339967282907
+"1D {x-low: inflow, x-high: transmissive} expanding flux 0":
+  - 3.1946009691180275
+"1D {x-low: inflow, x-high: transmissive} expanding flux 0 divergence":
+  - 0.7656920112321276
+  - 0.34588610947113552
+"1D {x-low: inflow, x-high: transmissive} expanding flux 1":
+  - 16.287664340358077
+"1D {x-low: inflow, x-high: transmissive} expanding flux 1 divergence":
+  - 3.9079618819315862
+  - 0.47547782595664856
+"1D {x-low: inflow, x-high: transmissive} expanding flux 2":
+  - 50.110097343839875
+"1D {x-low: inflow, x-high: transmissive} expanding flux 2 divergence":
+  - 11.966327705980433
+  - 5.6110816020690333
+"1D {x-low: inflow, x-high: transmissive} expanding open/m":
+  - 2.6740631697633974
+  - -3.4916477487390152
+"1D {x-low: inflow, x-high: transmissive} expanding open/rho":
+  - 0.60402190863104255
+  - 0.79361932927016576
+"1D {x-low: inflow, x-high: transmissive} expanding open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {x-low: inflow, x-high: transmissive} expanding rhs/m":
+  - 2.6512096317855245
+  - -1.5052439234105655
+"1D {x-low: inflow, x-high: transmissive} expanding rhs/rho":
+  - 0.92753733664631732
+  - 0.9457812460767151
+"1D {x-low: inflow, x-high: transmissive} expanding rhs/s":
+  - 1.4811086034733454
+  - 0.2130386691662845
+"1D {x-low: inflow, x-high: transmissive} expanding sharp J dH/m":
+  - 3.6818958445373808
+  - 1.3678053402495127
+"1D {x-low: inflow, x-high: transmissive} expanding sharp J dH/rho":
+  - 0.76569397671579009
+  - 0.1879937175248988
+"1D {x-low: inflow, x-high: transmissive} expanding sharp J dH/s":
+  - 1.0604542935976771
+  - 0.077785219608301981
+"1D {x-low: inflow, x-high: transmissive} expanding sharp chi":
+  - 6.164414002968976
+"1D {x-low: inflow, x-high: transmissive} expanding sharp chi divergence":
+  - 2.4494897427831779
+  - -0.19723637661656468
+"1D {x-low: inflow, x-high: transmissive} expanding sharp flux 0":
+  - 3.1946242485438132
+"1D {x-low: inflow, x-high: transmissive} expanding sharp flux 0 divergence":
+  - 0.7656939767157902
+  - 0.34589057915463528
+"1D {x-low: inflow, x-high: transmissive} expanding sharp flux 1":
+  - 16.287669383573515
+"1D {x-low: inflow, x-high: transmissive} expanding sharp flux 1 divergence":
+  - 3.9079621820790895
+  - 0.47547722516909019
+"1D {x-low: inflow, x-high: transmissive} expanding sharp flux 2":
+  - 50.110116410005247
+"1D {x-low: inflow, x-high: transmissive} expanding sharp flux 2 divergence":
+  - 11.966329336681335
+  - 5.6110697590856429
+"1D {x-low: inflow, x-high: transmissive} expanding sharp open/m":
+  - 2.6740631697633974
+  - -3.4916477487390152
+"1D {x-low: inflow, x-high: transmissive} expanding sharp open/rho":
+  - 0.60402190863104255
+  - 0.79361932927016576
+"1D {x-low: inflow, x-high: transmissive} expanding sharp open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {x-low: inflow, x-high: transmissive} expanding sharp rhs/m":
+  - 2.6512101355979336
+  - -1.5052454585839636
+"1D {x-low: inflow, x-high: transmissive} expanding sharp rhs/rho":
+  - 0.9275476059633454
+  - 0.94578751027232566
+"1D {x-low: inflow, x-high: transmissive} expanding sharp rhs/s":
+  - 1.4811086034733454
+  - 0.2130386691662845
+"1D {x-low: inflow, x-high: transmissive} expanding sharp/expanding_faces":
+  - 0.42857142857142855
+"1D {x-low: inflow, x-high: transmissive} expanding sharp/mass_rho":
+  - 0.57471009624433844
+"1D {x-low: inflow, x-high: transmissive} expanding sharp/mass_s":
+  - 0.097498011162456488
+"1D {x-low: inflow, x-high: transmissive} expanding upwind J dH/m":
+  - 3.6826371998180103
+  - 1.3617769906220074
+"1D {x-low: inflow, x-high: transmissive} expanding upwind J dH/rho":
+  - 0.76584470315353403
+  - 0.18705570725501575
+"1D {x-low: inflow, x-high: transmissive} expanding upwind J dH/s":
+  - 1.0601365065970083
+  - 0.078143110566387897
+"1D {x-low: inflow, x-high: transmissive} expanding upwind chi":
+  - 6.9972901833185635
+"1D {x-low: inflow, x-high: transmissive} expanding upwind chi divergence":
+  - 1.5217354535366416
+  - 0.67566339967282907
+"1D {x-low: inflow, x-high: transmissive} expanding upwind flux 0":
+  - 3.1967576633264656
+"1D {x-low: inflow, x-high: transmissive} expanding upwind flux 0 divergence":
+  - 0.76584470315353426
+  - 0.34532381790412392
+"1D {x-low: inflow, x-high: transmissive} expanding upwind flux 1":
+  - 16.299409666118574
+"1D {x-low: inflow, x-high: transmissive} expanding upwind flux 1 divergence":
+  - 3.9086712942473323
+  - 0.47605845530463453
+"1D {x-low: inflow, x-high: transmissive} expanding upwind flux 2":
+  - 50.14379238499486
+"1D {x-low: inflow, x-high: transmissive} expanding upwind flux 2 divergence":
+  - 11.968735893704219
+  - 5.6184565687256995
+"1D {x-low: inflow, x-high: transmissive} expanding upwind open/m":
+  - 2.6740631697633974
+  - -3.4916477487390152
+"1D {x-low: inflow, x-high: transmissive} expanding upwind open/rho":
+  - 0.60402190863104255
+  - 0.79361932927016576
+"1D {x-low: inflow, x-high: transmissive} expanding upwind open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {x-low: inflow, x-high: transmissive} expanding upwind rhs/m":
+  - 2.6519536713736951
+  - -1.5112738082114698
+"1D {x-low: inflow, x-high: transmissive} expanding upwind rhs/rho":
+  - 0.92751520078612881
+  - 0.94484950000244439
+"1D {x-low: inflow, x-high: transmissive} expanding upwind rhs/s":
+  - 1.4811214122450138
+  - 0.21339656012437019
+"1D {x-low: inflow, x-high: transmissive} expanding upwind/expanding_faces":
+  - 0.22827617052314172
+"1D {x-low: inflow, x-high: transmissive} expanding upwind/mass_rho":
+  - 0.57471009624433844
+"1D {x-low: inflow, x-high: transmissive} expanding upwind/mass_s":
+  - 0.097498011162456488
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 J dH/m":
+  - 3.6820325878406965
+  - 1.3676215464635044
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 J dH/rho":
+  - 0.76570208064762357
+  - 0.18796552165018265
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 J dH/s":
+  - 1.0604287897396176
+  - 0.077797050064159601
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 chi":
+  - 7.4487790010141852
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 chi divergence":
+  - 0.66711009357159601
+  - 0.39488133993349406
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 flux 0":
+  - 3.1947144961047762
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 flux 0 divergence":
+  - 0.76570208064762368
+  - 0.34587256543826095
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 flux 1":
+  - 16.288537769310125
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 flux 1 divergence":
+  - 3.9080912560692669
+  - 0.47549071017076106
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 flux 2":
+  - 50.113137785147281
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 flux 2 divergence":
+  - 11.966922344620064
+  - 5.6113739823149924
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 open/m":
+  - 2.6740631697633974
+  - -3.4916477487390152
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 open/rho":
+  - 0.60402190863104255
+  - 0.79361932927016576
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 rhs/m":
+  - 2.6513868791494075
+  - -1.5054292523698405
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 rhs/rho":
+  - 0.92753684384822732
+  - 0.94575931439761451
+"1D {x-low: inflow, x-high: transmissive} expanding weno3 rhs/s":
+  - 1.4811109220822691
+  - 0.21305049962213857
+"1D {x-low: inflow, x-high: transmissive} expanding weno3/expanding_faces":
+  - 0.10673797785470973
+"1D {x-low: inflow, x-high: transmissive} expanding weno3/mass_rho":
+  - 0.57471009624433844
+"1D {x-low: inflow, x-high: transmissive} expanding weno3/mass_s":
+  - 0.097498011162456488
+"1D {x-low: inflow, x-high: transmissive} expanding/expanding_faces":
+  - 0.22827617052314172
+"1D {x-low: inflow, x-high: transmissive} expanding/mass_rho":
+  - 0.57471009624433844
+"1D {x-low: inflow, x-high: transmissive} expanding/mass_s":
+  - 0.097498011162456488
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem J dH/m":
+  - 3.6820718803969923
+  - 1.367531733337608
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem J dH/rho":
+  - 0.7657058143723553
+  - 0.1879562688202342
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem J dH/s":
+  - 1.0604184734772961
+  - 0.077805747782854429
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 0":
+  - 3.1947570580814117
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 0 divergence":
+  - 0.76570581437235541
+  - 0.34586618472351927
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 1":
+  - 16.288835159245092
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 1 divergence":
+  - 3.9081283804524083
+  - 0.47549344752152933
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 2":
+  - 50.114076889415806
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 2 divergence":
+  - 11.967054992397195
+  - 5.6114928713209995
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem open/m":
+  - 2.6740631697633974
+  - -3.4916477487390152
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem open/rho":
+  - 0.60402190863104255
+  - 0.79361932927016576
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem open/s":
+  - 0.82108602974124112
+  - 1.176353359008935
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem rhs/m":
+  - 2.6514353150264416
+  - -1.5055190654959403
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem rhs/rho":
+  - 0.92753920222473107
+  - 0.94575006156763397
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem rhs/s":
+  - 1.4811145695020231
+  - 0.21305919734082007
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem/mass_rho":
+  - 0.57471009624433844
+"1D {x-low: inflow, x-high: transmissive} gibbs-duhem/mass_s":
+  - 0.097498011162456488
+2D  expanding J dH/m:
+  - 2.3350156173192724
+  - -0.92219365085293536
+2D  expanding J dH/rho:
+  - 0.61467239784051309
+  - -0.58094754228909495
+2D  expanding J dH/s:
+  - 0.5587736435377012
+  - 0.54912372004277843
+2D  expanding chi:
+  - 7.7904332435805754
+2D  expanding chi divergence:
+  - 6.619499118930765
+  - 0.66645946929261135
+2D  expanding flux 0:
+  - 0.68171492425366376
+2D  expanding flux 0 divergence:
+  - 0.61467239784051309
+  - 0.77695298249170297
+2D  expanding flux 1:
+  - 2.0506882293839941
+2D  expanding flux 1 divergence:
+  - 1.719285282771053
+  - 1.5014218060600586
+2D  expanding flux 2:
+  - 1.964729024874158
+2D  expanding flux 2 divergence:
+  - 1.576864666028545
+  - 0.042714471865874605
+2D  expanding flux 3:
+  - 9.4620548608956945
+2D  expanding flux 3 divergence:
+  - 10.884602940009659
+  - -1.7142016694284452
+2D  expanding rhs/m:
+  - 2.9897945777629413
+  - -1.6948295141103895
+2D  expanding rhs/rho:
+  - 1.0682732819009688
+  - -0.73964668761332875
+2D  expanding rhs/s:
+  - 28.979747795938621
+  - 6.1711783649641871
+2D  expanding sharp J dH/m:
+  - 2.3435544020526464
+  - -0.953285230757563
+2D  expanding sharp J dH/rho:
+  - 0.62023435647951453
+  - -0.57053217523270727
+2D  expanding sharp J dH/s:
+  - 0.55984959723257632
+  - 0.54951025801201303
+2D  expanding sharp chi:
+  - 7.3484692283495345
+2D  expanding sharp chi divergence:
+  - 7.6157731058639087
+  - 0.27531804279224076
+2D  expanding sharp flux 0:
+  - 0.68672400605571571
+2D  expanding sharp flux 0 divergence:
+  - 0.62023435647951453
+  - 0.78195056110641925
+2D  expanding sharp flux 1:
+  - 2.0522295748383788
+2D  expanding sharp flux 1 divergence:
+  - 1.7221395125882863
+  - 1.5007634921804145
+2D  expanding sharp flux 2:
+  - 1.9666119502686075
+2D  expanding sharp flux 2 divergence:
+  - 1.5778067276961891
+  - 0.033568641833780867
+2D  expanding sharp flux 3:
+  - 9.4657506172712225
+2D  expanding sharp flux 3 divergence:
+  - 10.886724527547047
+  - -1.6628198471302156
+2D  expanding sharp rhs/m:
+  - 2.9956601252436243
+  - -1.7259210940150178
+2D  expanding sharp rhs/rho:
+  - 1.0818089287408268
+  - -0.72923132055692863
+2D  expanding sharp rhs/s:
+  - 28.978388374411988
+  - 6.1715649029334108
+2D  expanding sharp/expanding_faces:
+  - 0.578125
+2D  expanding sharp/mass_rho:
+  - 0.67672464429185175
+2D  expanding sharp/mass_s:
+  - -0.43211948517696963
+2D  expanding upwind J dH/m:
+  - 2.4352860221603052
+  - -0.90544789630714673
+2D  expanding upwind J dH/rho:
+  - 0.64210940770133174
+  - -0.60239291886309176
+2D  expanding upwind J dH/s:
+  - 0.57420660249426347
+  - 0.55425213098970705
+2D  expanding upwind chi:
+  - 7.8345454970514341
+2D  expanding upwind chi divergence:
+  - 6.5283632500562927
+  - 0.54916579240796048
+2D  expanding upwind flux 0:
+  - 0.70343662231815107
+2D  expanding upwind flux 0 divergence:
+  - 0.64210940770133185
+  - 0.7868547081518259
+2D  expanding upwind flux 1:
+  - 2.169581178797074
+2D  expanding upwind flux 1 divergence:
+  - 1.8129704537739537
+  - 1.6119240145503149
+2D  expanding upwind flux 2:
+  - 2.0509701366897266
+2D  expanding upwind flux 2 divergence:
+  - 1.6272765450342044
+  - 0.05454908098180028
+2D  expanding upwind flux 3:
+  - 9.976943770842098
+2D  expanding upwind flux 3 divergence:
+  - 11.35929547048012
+  - -2.0278823124043708
+2D  expanding upwind rhs/m:
+  - 3.0096651996660366
+  - -1.6780837595646008
+2D  expanding upwind rhs/rho:
+  - 1.0962028428542396
+  - -0.76109206418732567
+2D  expanding upwind rhs/s:
+  - 28.971031345301284
+  - 6.1763067759111143
+2D  expanding upwind/expanding_faces:
+  - 0.48998311131298988
+2D  expanding upwind/mass_rho:
+  - 0.67672464429185175
+2D  expanding upwind/mass_s:
+  - -0.43211948517696963
+2D  expanding weno3 J dH/m:
+  - 2.3500193068858835
+  - -0.90986211529560646
+2D  expanding weno3 J dH/rho:
+  - 0.62208466129941098
+  - -0.58216256449617143
+2D  expanding weno3 J dH/s:
+  - 0.56154773300052652
+  - 0.5493520061033661
+2D  expanding weno3 chi:
+  - 8.9246603151262214
+2D  expanding weno3 chi divergence:
+  - 4.7438817712150509
+  - 2.4208075265635989
+2D  expanding weno3 flux 0:
+  - 0.68534211914873111
+2D  expanding weno3 flux 0 divergence:
+  - 0.62208466129941098
+  - 0.77307100151640651
+2D  expanding weno3 flux 1:
+  - 2.059944500506675
+2D  expanding weno3 flux 1 divergence:
+  - 1.7342890999008891
+  - 1.5042478917160194
+2D  expanding weno3 flux 2:
+  - 1.9694772091356558
+2D  expanding weno3 flux 2 divergence:
+  - 1.5831751031849057
+  - 0.04732795216651426
+2D  expanding weno3 flux 3:
+  - 9.4565330350259185
+2D  expanding weno3 flux 3 divergence:
+  - 10.870702197662144
+  - -1.711269098656699
+2D  expanding weno3 rhs/m:
+  - 3.0047611699444263
+  - -1.6824979785530616
+2D  expanding weno3 rhs/rho:
+  - 1.0767997613498441
+  - -0.74086170982040922
+2D  expanding weno3 rhs/s:
+  - 28.977316568052192
+  - 6.1714066510247836
+2D  expanding weno3/expanding_faces:
+  - 0.30392858769028047
+2D  expanding weno3/mass_rho:
+  - 0.67672464429185175
+2D  expanding weno3/mass_s:
+  - -0.43211948517696963
+2D  expanding/expanding_faces:
+  - 0.49897333875127348
+2D  expanding/mass_rho:
+  - 0.67672464429185175
+2D  expanding/mass_s:
+  - -0.43211948517696963
+2D  gibbs-duhem J dH/m:
+  - 2.2696632703530595
+  - -1.1229379931571899
+2D  gibbs-duhem J dH/rho:
+  - 0.50657215512235221
+  - -0.57974346110699848
+2D  gibbs-duhem J dH/s:
+  - 0.55214156235688649
+  - 0.54636205895835455
+2D  gibbs-duhem flux 0:
+  - 0.63448843581888725
+2D  gibbs-duhem flux 0 divergence:
+  - 0.50657215512235221
+  - 0.80446777746674192
+2D  gibbs-duhem flux 1:
+  - 2.016713870569975
+2D  gibbs-duhem flux 1 divergence:
+  - 1.6407888683314107
+  - 1.5259098053081683
+2D  gibbs-duhem flux 2:
+  - 1.9704242035915851
+2D  gibbs-duhem flux 2 divergence:
+  - 1.568178322241917
+  - 0.0089937264232064669
+2D  gibbs-duhem flux 3:
+  - 9.8794213987996091
+2D  gibbs-duhem flux 3 divergence:
+  - 11.438760572277674
+  - -1.9964446239924509
+2D  gibbs-duhem rhs/m:
+  - 2.8589519110388495
+  - -1.8955738564146483
+2D  gibbs-duhem rhs/rho:
+  - 0.92270438295492441
+  - -0.73844260643123372
+2D  gibbs-duhem rhs/s:
+  - 28.990095807694377
+  - 6.1684167038797648
+2D  gibbs-duhem/mass_rho:
+  - 0.67672464429185175
+2D  gibbs-duhem/mass_s:
+  - -0.43211948517696963
+"2D {default: slip-wall} expanding J dH/m":
+  - 2.4955338948071448
+  - -1.3374178060899482
+"2D {default: slip-wall} expanding J dH/rho":
+  - 0.47010371662570771
+  - -0.60210017125493487
+"2D {default: slip-wall} expanding J dH/s":
+  - 0.58828410131374098
+  - 0.52162120007661639
+"2D {default: slip-wall} expanding chi":
+  - 9.5129681729107354
+"2D {default: slip-wall} expanding chi divergence":
+  - 6.8525433672404086
+  - 0.4780961323988569
+"2D {default: slip-wall} expanding flux 0":
+  - 0.59627747604399117
+"2D {default: slip-wall} expanding flux 0 divergence":
+  - 0.47010371662570766
+  - 0.8313810633911739
+"2D {default: slip-wall} expanding flux 1":
+  - 1.9990678301148441
+"2D {default: slip-wall} expanding flux 1 divergence":
+  - 1.8580788206602366
+  - 1.4992175000940251
+"2D {default: slip-wall} expanding flux 2":
+  - 1.9745008112990698
+"2D {default: slip-wall} expanding flux 2 divergence":
+  - 1.7690783144805167
+  - -0.14647864434364999
+"2D {default: slip-wall} expanding flux 3":
+  - 10.32489439526859
+"2D {default: slip-wall} expanding flux 3 divergence":
+  - 12.238827447018398
+  - -2.3516899782668794
+"2D {default: slip-wall} expanding rhs/m":
+  - 2.8430170947364024
+  - -2.0455728577401597
+"2D {default: slip-wall} expanding rhs/rho":
+  - 0.59354108064287492
+  - -0.74603484818826404
+"2D {default: slip-wall} expanding rhs/s":
+  - 22.796641887377557
+  - -1.0672656595212662
+"2D {default: slip-wall} expanding sharp J dH/m":
+  - 2.5004874890414692
+  - -1.3733512243045249
+"2D {default: slip-wall} expanding sharp J dH/rho":
+  - 0.47490857911736883
+  - -0.59632740336123458
+"2D {default: slip-wall} expanding sharp J dH/s":
+  - 0.59034437080788937
+  - 0.52255335865659103
+"2D {default: slip-wall} expanding sharp chi":
+  - 9.2736184954957039
+"2D {default: slip-wall} expanding sharp chi divergence":
+  - 7.4833147735478827
+  - -0.17594881139212143
+"2D {default: slip-wall} expanding sharp flux 0":
+  - 0.59843459801564414
+"2D {default: slip-wall} expanding sharp flux 0 divergence":
+  - 0.47490857911736883
+  - 0.83220030284017577
+"2D {default: slip-wall} expanding sharp flux 1":
+  - 2.000249035284706
+"2D {default: slip-wall} expanding sharp flux 1 divergence":
+  - 1.8627603123936298
+  - 1.4935393231348904
+"2D {default: slip-wall} expanding sharp flux 2":
+  - 1.9757792076134832
+"2D {default: slip-wall} expanding sharp flux 2 divergence":
+  - 1.770622298659114
+  - -0.15830893532556492
+"2D {default: slip-wall} expanding sharp flux 3":
+  - 10.325529524394925
+"2D {default: slip-wall} expanding sharp flux 3 divergence":
+  - 12.239530035641025
+  - -2.3256989059102779
+"2D {default: slip-wall} expanding sharp rhs/m":
+  - 2.8450299942932133
+  - -2.0815062759547391
+"2D {default: slip-wall} expanding sharp rhs/rho":
+  - 0.60206209125691945
+  - -0.74026208029455143
+"2D {default: slip-wall} expanding sharp rhs/s":
+  - 22.794994306111139
+  - -1.0663335009412998
+"2D {default: slip-wall} expanding sharp/expanding_faces":
+  - 0.5178571428571429
+"2D {default: slip-wall} expanding sharp/mass_rho":
+  - 0.67672464429185175
+"2D {default: slip-wall} expanding sharp/mass_s":
+  - -0.43211948517696963
+"2D {default: slip-wall} expanding upwind J dH/m":
+  - 2.3854446224373209
+  - -1.3078063413743064
+"2D {default: slip-wall} expanding upwind J dH/rho":
+  - 0.46309581113026682
+  - -0.60914097654229993
+"2D {default: slip-wall} expanding upwind J dH/s":
+  - 0.56842952718263984
+  - 0.52086402048674763
+"2D {default: slip-wall} expanding upwind chi":
+  - 9.5159911151207499
+"2D {default: slip-wall} expanding upwind chi divergence":
+  - 6.8559861956026111
+  - 0.48197596998629716
+"2D {default: slip-wall} expanding upwind flux 0":
+  - 0.59003615835507661
+"2D {default: slip-wall} expanding upwind flux 0 divergence":
+  - 0.46309581113026682
+  - 0.82366456060384285
+"2D {default: slip-wall} expanding upwind flux 1":
+  - 1.923136674260246
+"2D {default: slip-wall} expanding upwind flux 1 divergence":
+  - 1.7729142595561733
+  - 1.4214957990765769
+"2D {default: slip-wall} expanding upwind flux 2":
+  - 1.913185937739784
+"2D {default: slip-wall} expanding upwind flux 2 divergence":
+  - 1.7028912903714706
+  - -0.15557619866720632
+"2D {default: slip-wall} expanding upwind flux 3":
+  - 9.8528945007552799
+"2D {default: slip-wall} expanding upwind flux 3 divergence":
+  - 11.679757614512202
+  - -2.1435355206169415
+"2D {default: slip-wall} expanding upwind rhs/m":
+  - 2.8171938845169349
+  - -2.015961393024519
+"2D {default: slip-wall} expanding upwind rhs/rho":
+  - 0.5888812789731549
+  - -0.75307565347562888
+"2D {default: slip-wall} expanding upwind rhs/s":
+  - 22.807443152285472
+  - -1.0680228391111362
+"2D {default: slip-wall} expanding upwind/expanding_faces":
+  - 0.46076661287567727
+"2D {default: slip-wall} expanding upwind/mass_rho":
+  - 0.67672464429185175
+"2D {default: slip-wall} expanding upwind/mass_s":
+  - -0.43211948517696963
+"2D {default: slip-wall} expanding weno3 J dH/m":
+  - 2.4949010959407407
+  - -1.3415344156451388
+"2D {default: slip-wall} expanding weno3 J dH/rho":
+  - 0.46988189996000745
+  - -0.60129039086893199
+"2D {default: slip-wall} expanding weno3 J dH/s":
+  - 0.58760201250096455
+  - 0.52041944370911586
+"2D {default: slip-wall} expanding weno3 chi":
+  - 10.447750030068011
+"2D {default: slip-wall} expanding weno3 chi divergence":
+  - 4.5689941286701803
+  - 2.1392025131899581
+"2D {default: slip-wall} expanding weno3 flux 0":
+  - 0.59650198560953449
+"2D {default: slip-wall} expanding weno3 flux 0 divergence":
+  - 0.46988189996000745
+  - 0.83098216673638137
+"2D {default: slip-wall} expanding weno3 flux 1":
+  - 1.9990948353096776
+"2D {default: slip-wall} expanding weno3 flux 1 divergence":
+  - 1.8577492977055965
+  - 1.4984019610461026
+"2D {default: slip-wall} expanding weno3 flux 2":
+  - 1.9749104547685188
+"2D {default: slip-wall} expanding weno3 flux 2 divergence":
+  - 1.7685286965307434
+  - -0.14977813721237798
+"2D {default: slip-wall} expanding weno3 flux 3":
+  - 10.325103964714044
+"2D {default: slip-wall} expanding weno3 flux 3 divergence":
+  - 12.23859479854198
+  - -2.3620294197296361
+"2D {default: slip-wall} expanding weno3 rhs/m":
+  - 2.8425459853087331
+  - -2.0496894672953525
+"2D {default: slip-wall} expanding weno3 rhs/rho":
+  - 0.59361939094808958
+  - -0.74522506780226538
+"2D {default: slip-wall} expanding weno3 rhs/s":
+  - 22.796968617764325
+  - -1.0684674158887604
+"2D {default: slip-wall} expanding weno3/expanding_faces":
+  - 0.24274778391757637
+"2D {default: slip-wall} expanding weno3/mass_rho":
+  - 0.67672464429185175
+"2D {default: slip-wall} expanding weno3/mass_s":
+  - -0.43211948517696963
+"2D {default: slip-wall} expanding/expanding_faces":
+  - 0.4610695181172213
+"2D {default: slip-wall} expanding/mass_rho":
+  - 0.67672464429185175
+"2D {default: slip-wall} expanding/mass_s":
+  - -0.43211948517696963
+"2D {default: slip-wall} gibbs-duhem J dH/m":
+  - 2.3811233850500959
+  - -1.2914129505478671
+"2D {default: slip-wall} gibbs-duhem J dH/rho":
+  - 0.46224375801040912
+  - -0.59827965016601281
+"2D {default: slip-wall} gibbs-duhem J dH/s":
+  - 0.56928776103450118
+  - 0.52057084325306568
+"2D {default: slip-wall} gibbs-duhem flux 0":
+  - 0.588750966349607
+"2D {default: slip-wall} gibbs-duhem flux 0 divergence":
+  - 0.46224375801040907
+  - 0.81693522182094791
+"2D {default: slip-wall} gibbs-duhem flux 1":
+  - 1.9205213529079126
+"2D {default: slip-wall} gibbs-duhem flux 1 divergence":
+  - 1.7690451816322399
+  - 1.4175113059067492
+"2D {default: slip-wall} gibbs-duhem flux 2":
+  - 1.9110590027035252
+"2D {default: slip-wall} gibbs-duhem flux 2 divergence":
+  - 1.7009074148437955
+  - -0.15220338370191788
+"2D {default: slip-wall} gibbs-duhem flux 3":
+  - 9.837252491741566
+"2D {default: slip-wall} gibbs-duhem flux 3 divergence":
+  - 11.6625531850512
+  - -2.13931692232629
+"2D {default: slip-wall} gibbs-duhem rhs/m":
+  - 2.8160130509224848
+  - -1.9995680021980835
+"2D {default: slip-wall} gibbs-duhem rhs/rho":
+  - 0.58654380291234554
+  - -0.7422143270993431
+"2D {default: slip-wall} gibbs-duhem rhs/s":
+  - 22.806523009454693
+  - -1.0683160163448155
+"2D {default: slip-wall} gibbs-duhem/mass_rho":
+  - 0.67672464429185175
+"2D {default: slip-wall} gibbs-duhem/mass_s":
+  - -0.43211948517696963
+"2D {default: transmissive} expanding J dH/m":
+  - 2.4955338948071448
+  - -1.3374178060899482
+"2D {default: transmissive} expanding J dH/rho":
+  - 0.47010371662570771
+  - -0.60210017125493487
+"2D {default: transmissive} expanding J dH/s":
+  - 0.58828410131374098
+  - 0.52162120007661639
+"2D {default: transmissive} expanding chi":
+  - 9.5129681729107354
+"2D {default: transmissive} expanding chi divergence":
+  - 6.8525433672404086
+  - 0.4780961323988569
+"2D {default: transmissive} expanding flux 0":
+  - 0.59627747604399117
+"2D {default: transmissive} expanding flux 0 divergence":
+  - 0.47010371662570766
+  - 0.8313810633911739
+"2D {default: transmissive} expanding flux 1":
+  - 1.9990678301148441
+"2D {default: transmissive} expanding flux 1 divergence":
+  - 1.8580788206602366
+  - 1.4992175000940251
+"2D {default: transmissive} expanding flux 2":
+  - 1.9745008112990698
+"2D {default: transmissive} expanding flux 2 divergence":
+  - 1.7690783144805167
+  - -0.14647864434364999
+"2D {default: transmissive} expanding flux 3":
+  - 10.32489439526859
+"2D {default: transmissive} expanding flux 3 divergence":
+  - 12.238827447018398
+  - -2.3516899782668794
+"2D {default: transmissive} expanding open/m":
+  - 1.1406300809858376
+  - 1.5155670257258409
+"2D {default: transmissive} expanding open/rho":
+  - 0.25970444544326771
+  - 0.085479018812716565
+"2D {default: transmissive} expanding open/s":
+  - 0.33787078414404526
+  - -0.063658896594904216
+"2D {default: transmissive} expanding rhs/m":
+  - 2.4328377630399465
+  - -0.53000583201431928
+"2D {default: transmissive} expanding rhs/rho":
+  - 0.56436546424421763
+  - -0.66055582937554724
+"2D {default: transmissive} expanding rhs/s":
+  - 22.634507922111236
+  - -1.1309245561161692
+"2D {default: transmissive} expanding sharp J dH/m":
+  - 2.5004874890414692
+  - -1.3733512243045249
+"2D {default: transmissive} expanding sharp J dH/rho":
+  - 0.47490857911736883
+  - -0.59632740336123458
+"2D {default: transmissive} expanding sharp J dH/s":
+  - 0.59034437080788937
+  - 0.52255335865659103
+"2D {default: transmissive} expanding sharp chi":
+  - 9.2736184954957039
+"2D {default: transmissive} expanding sharp chi divergence":
+  - 7.4833147735478827
+  - -0.17594881139212143
+"2D {default: transmissive} expanding sharp flux 0":
+  - 0.59843459801564414
+"2D {default: transmissive} expanding sharp flux 0 divergence":
+  - 0.47490857911736883
+  - 0.83220030284017577
+"2D {default: transmissive} expanding sharp flux 1":
+  - 2.000249035284706
+"2D {default: transmissive} expanding sharp flux 1 divergence":
+  - 1.8627603123936298
+  - 1.4935393231348904
+"2D {default: transmissive} expanding sharp flux 2":
+  - 1.9757792076134832
+"2D {default: transmissive} expanding sharp flux 2 divergence":
+  - 1.770622298659114
+  - -0.15830893532556492
+"2D {default: transmissive} expanding sharp flux 3":
+  - 10.325529524394925
+"2D {default: transmissive} expanding sharp flux 3 divergence":
+  - 12.239530035641025
+  - -2.3256989059102779
+"2D {default: transmissive} expanding sharp open/m":
+  - 1.1406300809858376
+  - 1.5155670257258409
+"2D {default: transmissive} expanding sharp open/rho":
+  - 0.25970444544326771
+  - 0.085479018812716565
+"2D {default: transmissive} expanding sharp open/s":
+  - 0.33787078414404526
+  - -0.063658896594904216
+"2D {default: transmissive} expanding sharp rhs/m":
+  - 2.4351810569845038
+  - -0.5659392502288968
+"2D {default: transmissive} expanding sharp rhs/rho":
+  - 0.57329072526889147
+  - -0.65478306148183474
+"2D {default: transmissive} expanding sharp rhs/s":
+  - 22.632848473618484
+  - -1.1299923975362034
+"2D {default: transmissive} expanding sharp/expanding_faces":
+  - 0.5178571428571429
+"2D {default: transmissive} expanding sharp/mass_rho":
+  - 0.67672464429185175
+"2D {default: transmissive} expanding sharp/mass_s":
+  - -0.43211948517696963
+"2D {default: transmissive} expanding upwind J dH/m":
+  - 2.3854446224373209
+  - -1.3078063413743064
+"2D {default: transmissive} expanding upwind J dH/rho":
+  - 0.46309581113026682
+  - -0.60914097654229993
+"2D {default: transmissive} expanding upwind J dH/s":
+  - 0.56842952718263984
+  - 0.52086402048674763
+"2D {default: transmissive} expanding upwind chi":
+  - 9.5159911151207499
+"2D {default: transmissive} expanding upwind chi divergence":
+  - 6.8559861956026111
+  - 0.48197596998629716
+"2D {default: transmissive} expanding upwind flux 0":
+  - 0.59003615835507661
+"2D {default: transmissive} expanding upwind flux 0 divergence":
+  - 0.46309581113026682
+  - 0.82366456060384285
+"2D {default: transmissive} expanding upwind flux 1":
+  - 1.923136674260246
+"2D {default: transmissive} expanding upwind flux 1 divergence":
+  - 1.7729142595561733
+  - 1.4214957990765769
+"2D {default: transmissive} expanding upwind flux 2":
+  - 1.913185937739784
+"2D {default: transmissive} expanding upwind flux 2 divergence":
+  - 1.7028912903714706
+  - -0.15557619866720632
+"2D {default: transmissive} expanding upwind flux 3":
+  - 9.8528945007552799
+"2D {default: transmissive} expanding upwind flux 3 divergence":
+  - 11.679757614512202
+  - -2.1435355206169415
+"2D {default: transmissive} expanding upwind open/m":
+  - 1.1406300809858376
+  - 1.5155670257258409
+"2D {default: transmissive} expanding upwind open/rho":
+  - 0.25970444544326771
+  - 0.085479018812716565
+"2D {default: transmissive} expanding upwind open/s":
+  - 0.33787078414404526
+  - -0.063658896594904216
+"2D {default: transmissive} expanding upwind rhs/m":
+  - 2.4626141880251522
+  - -0.50039436729867803
+"2D {default: transmissive} expanding upwind rhs/rho":
+  - 0.56296510657321652
+  - -0.66759663466291208
+"2D {default: transmissive} expanding upwind rhs/s":
+  - 22.64573529272198
+  - -1.1316817357060382
+"2D {default: transmissive} expanding upwind/expanding_faces":
+  - 0.46076661287567727
+"2D {default: transmissive} expanding upwind/mass_rho":
+  - 0.67672464429185175
+"2D {default: transmissive} expanding upwind/mass_s":
+  - -0.43211948517696963
+"2D {default: transmissive} expanding weno3 J dH/m":
+  - 2.4949010959407407
+  - -1.3415344156451388
+"2D {default: transmissive} expanding weno3 J dH/rho":
+  - 0.46988189996000745
+  - -0.60129039086893199
+"2D {default: transmissive} expanding weno3 J dH/s":
+  - 0.58760201250096455
+  - 0.52041944370911586
+"2D {default: transmissive} expanding weno3 chi":
+  - 10.447750030068011
+"2D {default: transmissive} expanding weno3 chi divergence":
+  - 4.5689941286701803
+  - 2.1392025131899581
+"2D {default: transmissive} expanding weno3 flux 0":
+  - 0.59650198560953449
+"2D {default: transmissive} expanding weno3 flux 0 divergence":
+  - 0.46988189996000745
+  - 0.83098216673638137
+"2D {default: transmissive} expanding weno3 flux 1":
+  - 1.9990948353096776
+"2D {default: transmissive} expanding weno3 flux 1 divergence":
+  - 1.8577492977055965
+  - 1.4984019610461026
+"2D {default: transmissive} expanding weno3 flux 2":
+  - 1.9749104547685188
+"2D {default: transmissive} expanding weno3 flux 2 divergence":
+  - 1.7685286965307434
+  - -0.14977813721237798
+"2D {default: transmissive} expanding weno3 flux 3":
+  - 10.325103964714044
+"2D {default: transmissive} expanding weno3 flux 3 divergence":
+  - 12.23859479854198
+  - -2.3620294197296361
+"2D {default: transmissive} expanding weno3 open/m":
+  - 1.1406300809858376
+  - 1.5155670257258409
+"2D {default: transmissive} expanding weno3 open/rho":
+  - 0.25970444544326771
+  - 0.085479018812716565
+"2D {default: transmissive} expanding weno3 open/s":
+  - 0.33787078414404526
+  - -0.063658896594904216
+"2D {default: transmissive} expanding weno3 rhs/m":
+  - 2.4322303327942358
+  - -0.53412244156951072
+"2D {default: transmissive} expanding weno3 rhs/rho":
+  - 0.56447152294502467
+  - -0.65974604898954892
+"2D {default: transmissive} expanding weno3 rhs/s":
+  - 22.634835953677015
+  - -1.1321263124836649
+"2D {default: transmissive} expanding weno3/expanding_faces":
+  - 0.24274778391757637
+"2D {default: transmissive} expanding weno3/mass_rho":
+  - 0.67672464429185175
+"2D {default: transmissive} expanding weno3/mass_s":
+  - -0.43211948517696963
+"2D {default: transmissive} expanding/expanding_faces":
+  - 0.4610695181172213
+"2D {default: transmissive} expanding/mass_rho":
+  - 0.67672464429185175
+"2D {default: transmissive} expanding/mass_s":
+  - -0.43211948517696963
+"2D {default: transmissive} gibbs-duhem J dH/m":
+  - 2.3811233850500959
+  - -1.2914129505478671
+"2D {default: transmissive} gibbs-duhem J dH/rho":
+  - 0.46224375801040912
+  - -0.59827965016601281
+"2D {default: transmissive} gibbs-duhem J dH/s":
+  - 0.56928776103450118
+  - 0.52057084325306568
+"2D {default: transmissive} gibbs-duhem flux 0":
+  - 0.588750966349607
+"2D {default: transmissive} gibbs-duhem flux 0 divergence":
+  - 0.46224375801040907
+  - 0.81693522182094791
+"2D {default: transmissive} gibbs-duhem flux 1":
+  - 1.9205213529079126
+"2D {default: transmissive} gibbs-duhem flux 1 divergence":
+  - 1.7690451816322399
+  - 1.4175113059067492
+"2D {default: transmissive} gibbs-duhem flux 2":
+  - 1.9110590027035252
+"2D {default: transmissive} gibbs-duhem flux 2 divergence":
+  - 1.7009074148437955
+  - -0.15220338370191788
+"2D {default: transmissive} gibbs-duhem flux 3":
+  - 9.837252491741566
+"2D {default: transmissive} gibbs-duhem flux 3 divergence":
+  - 11.6625531850512
+  - -2.13931692232629
+"2D {default: transmissive} gibbs-duhem open/m":
+  - 1.1406300809858376
+  - 1.5155670257258409
+"2D {default: transmissive} gibbs-duhem open/rho":
+  - 0.25970444544326771
+  - 0.085479018812716565
+"2D {default: transmissive} gibbs-duhem open/s":
+  - 0.33787078414404526
+  - -0.063658896594904216
+"2D {default: transmissive} gibbs-duhem rhs/m":
+  - 2.4636110192119589
+  - -0.48400097647224211
+"2D {default: transmissive} gibbs-duhem rhs/rho":
+  - 0.56104641445157977
+  - -0.65673530828662663
+"2D {default: transmissive} gibbs-duhem rhs/s":
+  - 22.644781839204331
+  - -1.1319749129397207
+"2D {default: transmissive} gibbs-duhem/mass_rho":
+  - 0.67672464429185175
+"2D {default: transmissive} gibbs-duhem/mass_s":
+  - -0.43211948517696963
+"2D {x-low: inflow, x-high: transmissive} expanding J dH/m":
+  - 2.4955338948071448
+  - -1.3374178060899482
+"2D {x-low: inflow, x-high: transmissive} expanding J dH/rho":
+  - 0.47010371662570771
+  - -0.60210017125493487
+"2D {x-low: inflow, x-high: transmissive} expanding J dH/s":
+  - 0.58828410131374098
+  - 0.52162120007661639
+"2D {x-low: inflow, x-high: transmissive} expanding chi":
+  - 9.5129681729107354
+"2D {x-low: inflow, x-high: transmissive} expanding chi divergence":
+  - 6.8525433672404086
+  - 0.4780961323988569
+"2D {x-low: inflow, x-high: transmissive} expanding flux 0":
+  - 0.59627747604399117
+"2D {x-low: inflow, x-high: transmissive} expanding flux 0 divergence":
+  - 0.47010371662570766
+  - 0.8313810633911739
+"2D {x-low: inflow, x-high: transmissive} expanding flux 1":
+  - 1.9990678301148441
+"2D {x-low: inflow, x-high: transmissive} expanding flux 1 divergence":
+  - 1.8580788206602366
+  - 1.4992175000940251
+"2D {x-low: inflow, x-high: transmissive} expanding flux 2":
+  - 1.9745008112990698
+"2D {x-low: inflow, x-high: transmissive} expanding flux 2 divergence":
+  - 1.7690783144805167
+  - -0.14647864434364999
+"2D {x-low: inflow, x-high: transmissive} expanding flux 3":
+  - 10.32489439526859
+"2D {x-low: inflow, x-high: transmissive} expanding flux 3 divergence":
+  - 12.238827447018398
+  - -2.3516899782668794
+"2D {x-low: inflow, x-high: transmissive} expanding open/m":
+  - 0.22251920680249998
+  - -0.022495835707116347
+"2D {x-low: inflow, x-high: transmissive} expanding open/rho":
+  - 0.18783322338469302
+  - -0.079818338403013972
+"2D {x-low: inflow, x-high: transmissive} expanding open/s":
+  - 0.16340272969954661
+  - 0.028063956496206573
+"2D {x-low: inflow, x-high: transmissive} expanding rhs/m":
+  - 2.8327462678154909
+  - -2.0680686934472754
+"2D {x-low: inflow, x-high: transmissive} expanding rhs/rho":
+  - 0.58401898410450526
+  - -0.8258531865912776
+"2D {x-low: inflow, x-high: transmissive} expanding rhs/s":
+  - 22.763563677618613
+  - -1.0392017030250609
+"2D {x-low: inflow, x-high: transmissive} expanding sharp J dH/m":
+  - 2.5004874890414692
+  - -1.3733512243045249
+"2D {x-low: inflow, x-high: transmissive} expanding sharp J dH/rho":
+  - 0.47490857911736883
+  - -0.59632740336123458
+"2D {x-low: inflow, x-high: transmissive} expanding sharp J dH/s":
+  - 0.59034437080788937
+  - 0.52255335865659103
+"2D {x-low: inflow, x-high: transmissive} expanding sharp chi":
+  - 9.2736184954957039
+"2D {x-low: inflow, x-high: transmissive} expanding sharp chi divergence":
+  - 7.4833147735478827
+  - -0.17594881139212143
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 0":
+  - 0.59843459801564414
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 0 divergence":
+  - 0.47490857911736883
+  - 0.83220030284017577
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 1":
+  - 2.000249035284706
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 1 divergence":
+  - 1.8627603123936298
+  - 1.4935393231348904
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 2":
+  - 1.9757792076134832
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 2 divergence":
+  - 1.770622298659114
+  - -0.15830893532556492
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 3":
+  - 10.325529524394925
+"2D {x-low: inflow, x-high: transmissive} expanding sharp flux 3 divergence":
+  - 12.239530035641025
+  - -2.3256989059102779
+"2D {x-low: inflow, x-high: transmissive} expanding sharp open/m":
+  - 0.22251920680249998
+  - -0.022495835707116347
+"2D {x-low: inflow, x-high: transmissive} expanding sharp open/rho":
+  - 0.18783322338469302
+  - -0.079818338403013972
+"2D {x-low: inflow, x-high: transmissive} expanding sharp open/s":
+  - 0.16340272969954661
+  - 0.028063956496206573
+"2D {x-low: inflow, x-high: transmissive} expanding sharp rhs/m":
+  - 2.834765858191882
+  - -2.1040021116618552
+"2D {x-low: inflow, x-high: transmissive} expanding sharp rhs/rho":
+  - 0.59266983392708583
+  - -0.82008041869756498
+"2D {x-low: inflow, x-high: transmissive} expanding sharp rhs/s":
+  - 22.761914076126761
+  - -1.0382695444450936
+"2D {x-low: inflow, x-high: transmissive} expanding sharp/expanding_faces":
+  - 0.5178571428571429
+"2D {x-low: inflow, x-high: transmissive} expanding sharp/mass_rho":
+  - 0.67672464429185175
+"2D {x-low: inflow, x-high: transmissive} expanding sharp/mass_s":
+  - -0.43211948517696963
+"2D {x-low: inflow, x-high: transmissive} expanding upwind J dH/m":
+  - 2.3854446224373209
+  - -1.3078063413743064
+"2D {x-low: inflow, x-high: transmissive} expanding upwind J dH/rho":
+  - 0.46309581113026682
+  - -0.60914097654229993
+"2D {x-low: inflow, x-high: transmissive} expanding upwind J dH/s":
+  - 0.56842952718263984
+  - 0.52086402048674763
+"2D {x-low: inflow, x-high: transmissive} expanding upwind chi":
+  - 9.5159911151207499
+"2D {x-low: inflow, x-high: transmissive} expanding upwind chi divergence":
+  - 6.8559861956026111
+  - 0.48197596998629716
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 0":
+  - 0.59003615835507661
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 0 divergence":
+  - 0.46309581113026682
+  - 0.82366456060384285
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 1":
+  - 1.923136674260246
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 1 divergence":
+  - 1.7729142595561733
+  - 1.4214957990765769
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 2":
+  - 1.913185937739784
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 2 divergence":
+  - 1.7028912903714706
+  - -0.15557619866720632
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 3":
+  - 9.8528945007552799
+"2D {x-low: inflow, x-high: transmissive} expanding upwind flux 3 divergence":
+  - 11.679757614512202
+  - -2.1435355206169415
+"2D {x-low: inflow, x-high: transmissive} expanding upwind open/m":
+  - 0.22251920680249998
+  - -0.022495835707116347
+"2D {x-low: inflow, x-high: transmissive} expanding upwind open/rho":
+  - 0.18783322338469302
+  - -0.079818338403013972
+"2D {x-low: inflow, x-high: transmissive} expanding upwind open/s":
+  - 0.16340272969954661
+  - 0.028063956496206573
+"2D {x-low: inflow, x-high: transmissive} expanding upwind rhs/m":
+  - 2.8081294099683896
+  - -2.0384572287316347
+"2D {x-low: inflow, x-high: transmissive} expanding upwind rhs/rho":
+  - 0.57988915858217915
+  - -0.83289399187864299
+"2D {x-low: inflow, x-high: transmissive} expanding upwind rhs/s":
+  - 22.774442137908952
+  - -1.0399588826149297
+"2D {x-low: inflow, x-high: transmissive} expanding upwind/expanding_faces":
+  - 0.46076661287567727
+"2D {x-low: inflow, x-high: transmissive} expanding upwind/mass_rho":
+  - 0.67672464429185175
+"2D {x-low: inflow, x-high: transmissive} expanding upwind/mass_s":
+  - -0.43211948517696963
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 J dH/m":
+  - 2.4949010959407407
+  - -1.3415344156451388
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 J dH/rho":
+  - 0.46988189996000745
+  - -0.60129039086893199
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 J dH/s":
+  - 0.58760201250096455
+  - 0.52041944370911586
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 chi":
+  - 10.447750030068011
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 chi divergence":
+  - 4.5689941286701803
+  - 2.1392025131899581
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 0":
+  - 0.59650198560953449
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 0 divergence":
+  - 0.46988189996000745
+  - 0.83098216673638137
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 1":
+  - 1.9990948353096776
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 1 divergence":
+  - 1.8577492977055965
+  - 1.4984019610461026
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 2":
+  - 1.9749104547685188
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 2 divergence":
+  - 1.7685286965307434
+  - -0.14977813721237798
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 3":
+  - 10.325103964714044
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 flux 3 divergence":
+  - 12.23859479854198
+  - -2.3620294197296361
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 open/m":
+  - 0.22251920680249998
+  - -0.022495835707116347
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 open/rho":
+  - 0.18783322338469302
+  - -0.079818338403013972
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 open/s":
+  - 0.16340272969954661
+  - 0.028063956496206573
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 rhs/m":
+  - 2.8322838844587426
+  - -2.0721853030024691
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 rhs/rho":
+  - 0.58411027614512556
+  - -0.82504340620527927
+"2D {x-low: inflow, x-high: transmissive} expanding weno3 rhs/s":
+  - 22.763890801432161
+  - -1.0404034593925522
+"2D {x-low: inflow, x-high: transmissive} expanding weno3/expanding_faces":
+  - 0.24274778391757637
+"2D {x-low: inflow, x-high: transmissive} expanding weno3/mass_rho":
+  - 0.67672464429185175
+"2D {x-low: inflow, x-high: transmissive} expanding weno3/mass_s":
+  - -0.43211948517696963
+"2D {x-low: inflow, x-high: transmissive} expanding/expanding_faces":
+  - 0.4610695181172213
+"2D {x-low: inflow, x-high: transmissive} expanding/mass_rho":
+  - 0.67672464429185175
+"2D {x-low: inflow, x-high: transmissive} expanding/mass_s":
+  - -0.43211948517696963
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem J dH/m":
+  - 2.3811233850500959
+  - -1.2914129505478671
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem J dH/rho":
+  - 0.46224375801040912
+  - -0.59827965016601281
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem J dH/s":
+  - 0.56928776103450118
+  - 0.52057084325306568
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 0":
+  - 0.588750966349607
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 0 divergence":
+  - 0.46224375801040907
+  - 0.81693522182094791
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 1":
+  - 1.9205213529079126
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 1 divergence":
+  - 1.7690451816322399
+  - 1.4175113059067492
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 2":
+  - 1.9110590027035252
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 2 divergence":
+  - 1.7009074148437955
+  - -0.15220338370191788
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 3":
+  - 9.837252491741566
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem flux 3 divergence":
+  - 11.6625531850512
+  - -2.13931692232629
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem open/m":
+  - 0.22251920680249998
+  - -0.022495835707116347
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem open/rho":
+  - 0.18783322338469302
+  - -0.079818338403013972
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem open/s":
+  - 0.16340272969954661
+  - 0.028063956496206573
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem rhs/m":
+  - 2.8069726836115905
+  - -2.0220638379052001
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem rhs/rho":
+  - 0.57761215564483737
+  - -0.8220326655023571
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem rhs/s":
+  - 22.773509238314439
+  - -1.0402520598486082
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem/mass_rho":
+  - 0.67672464429185175
+"2D {x-low: inflow, x-high: transmissive} gibbs-duhem/mass_s":
+  - -0.43211948517696963
+annulus expanding J dH/m:
+  - 0.83626345398463853
+  - -1.4128520583008417
+annulus expanding J dH/rho:
+  - 0.71370982185293841
+  - -1.279765925734945
+annulus expanding J dH/s:
+  - 0.65026486862275279
+  - 1.1219712546070666
+annulus expanding chi:
+  - 15.15906201238551
+annulus expanding chi divergence:
+  - 12.220764317016288
+  - 7.677338052142022
+annulus expanding flux 0:
+  - 1.2143518733434495
+annulus expanding flux 0 divergence:
+  - 0.71380780199115634
+  - 2.1246225542050041
+annulus expanding flux 1:
+  - 1.9109529218153374
+annulus expanding flux 1 divergence:
+  - 0.9248297187572242
+  - 0.58678133379730912
+annulus expanding flux 2:
+  - 1.5921382231747738
+annulus expanding flux 2 divergence:
+  - 0.76758187693361524
+  - 0.15102458137420371
+annulus expanding flux 3:
+  - 3.8057198333917026
+annulus expanding flux 3 divergence:
+  - 2.276000986412305
+  - -1.548263193315967
+annulus expanding rhs/m:
+  - 1.0555772775693393
+  - -2.0197382237246129
+annulus expanding rhs/rho:
+  - 0.70902872572459641
+  - -1.4489493292608595
+annulus expanding rhs/s:
+  - 0.71563432710644481
+  - 1.0066054273188079
+annulus expanding sharp J dH/m:
+  - 0.83621908842410897
+  - -1.4121618823309665
+annulus expanding sharp J dH/rho:
+  - 0.71365542206574561
+  - -1.2802199475450813
+annulus expanding sharp J dH/s:
+  - 0.65035913050163996
+  - 1.122051627905249
+annulus expanding sharp chi:
+  - 14.491376746189438
+annulus expanding sharp chi divergence:
+  - 12.806248474865697
+  - 7.737400435889966
+annulus expanding sharp flux 0:
+  - 1.2143149345078976
+annulus expanding sharp flux 0 divergence:
+  - 0.71375337511888437
+  - 2.1260098356448838
+annulus expanding sharp flux 1:
+  - 1.9109415432078702
+annulus expanding sharp flux 1 divergence:
+  - 0.92482596191205968
+  - 0.5871100527979185
+annulus expanding sharp flux 2:
+  - 1.5921222425922357
+annulus expanding sharp flux 2 divergence:
+  - 0.76752563749492331
+  - 0.15088631220870399
+annulus expanding sharp flux 3:
+  - 3.8056412848410694
+annulus expanding sharp flux 3 divergence:
+  - 2.2757458143184399
+  - -1.5514283909942082
+annulus expanding sharp rhs/m:
+  - 1.0555415898757483
+  - -2.0190480477547403
+annulus expanding sharp rhs/rho:
+  - 0.70898431960221153
+  - -1.4494033510710023
+annulus expanding sharp rhs/s:
+  - 0.71575907758433877
+  - 1.0066858006169972
+annulus expanding sharp/expanding_faces:
+  - 0.56741573033707871
+annulus expanding sharp/mass_rho:
+  - 1.8799484668219102
+annulus expanding sharp/mass_s:
+  - -1.6961316708748195
+annulus expanding upwind J dH/m:
+  - 0.84007573573947436
+  - -1.4225506303663884
+annulus expanding upwind J dH/rho:
+  - 0.71604911377866798
+  - -1.3017738971370629
+annulus expanding upwind J dH/s:
+  - 0.6520246506978844
+  - 1.1247210363092544
+annulus expanding upwind chi:
+  - 15.15906201238551
+annulus expanding upwind chi divergence:
+  - 12.220764317016288
+  - 7.677338052142022
+annulus expanding upwind flux 0:
+  - 1.2140362548601069
+annulus expanding upwind flux 0 divergence:
+  - 0.71614683870380647
+  - 2.152254696768324
+annulus expanding upwind flux 1:
+  - 1.9018070896617894
+annulus expanding upwind flux 1 divergence:
+  - 0.92274176749202796
+  - 0.57409643268666821
+annulus expanding upwind flux 2:
+  - 1.6023875906695881
+annulus expanding upwind flux 2 divergence:
+  - 0.77538671196370612
+  - 0.1552341685990162
+annulus expanding upwind flux 3:
+  - 3.8054427525926049
+annulus expanding upwind flux 3 divergence:
+  - 2.2865515451056257
+  - -1.603478165329431
+annulus expanding upwind rhs/m:
+  - 1.0616767738695372
+  - -2.0294367957901605
+annulus expanding upwind rhs/rho:
+  - 0.71130340439507433
+  - -1.4709573006629788
+annulus expanding upwind rhs/s:
+  - 0.71765328765879732
+  - 1.0093552090209947
+annulus expanding upwind/expanding_faces:
+  - 0.48778450550938457
+annulus expanding upwind/mass_rho:
+  - 1.8799484668219102
+annulus expanding upwind/mass_s:
+  - -1.6961316708748195
+annulus expanding weno3 J dH/m:
+  - 0.83684188780372226
+  - -1.4155067494816573
+annulus expanding weno3 J dH/rho:
+  - 0.7141266503362016
+  - -1.2804536390796102
+annulus expanding weno3 J dH/s:
+  - 0.65024594367800048
+  - 1.1214854013052094
+annulus expanding weno3 chi:
+  - 18.244392020502957
+annulus expanding weno3 chi divergence:
+  - 5.2608377735295484
+  - 5.511047907532924
+annulus expanding weno3 flux 0:
+  - 1.2143802333658282
+annulus expanding weno3 flux 0 divergence:
+  - 0.71422479275685169
+  - 2.1239021332549544
+annulus expanding weno3 flux 1:
+  - 1.9105643126098617
+annulus expanding weno3 flux 1 divergence:
+  - 0.92494496853226682
+  - 0.58538079787734232
+annulus expanding weno3 flux 2:
+  - 1.5926966793923105
+annulus expanding weno3 flux 2 divergence:
+  - 0.76825706528918625
+  - 0.15101433615149962
+annulus expanding weno3 flux 3:
+  - 3.8055410047566625
+annulus expanding weno3 flux 3 divergence:
+  - 2.2779054126023253
+  - -1.5388660476327209
+annulus expanding weno3 rhs/m:
+  - 1.0560748441208203
+  - -2.0223929149054753
+annulus expanding weno3 rhs/rho:
+  - 0.709425121791604
+  - -1.4496370426056087
+annulus expanding weno3 rhs/s:
+  - 0.71558091372767918
+  - 1.006119574017033
+annulus expanding weno3/expanding_faces:
+  - 0.15098248520406665
+annulus expanding weno3/mass_rho:
+  - 1.8799484668219102
+annulus expanding weno3/mass_s:
+  - -1.6961316708748195
+annulus expanding/expanding_faces:
+  - 0.48778450550938457
+annulus expanding/mass_rho:
+  - 1.8799484668219102
+annulus expanding/mass_s:
+  - -1.6961316708748195
+annulus gibbs-duhem J dH/m:
+  - 0.79510690693509256
+  - -1.5514180471751298
+annulus gibbs-duhem J dH/rho:
+  - 0.64155541687622886
+  - -1.4349752723653155
+annulus gibbs-duhem J dH/s:
+  - 0.58646374438533144
+  - 1.0657188591187721
+annulus gibbs-duhem flux 0:
+  - 1.2357888565291182
+annulus gibbs-duhem flux 0 divergence:
+  - 0.64166325483167597
+  - 1.969039291323579
+annulus gibbs-duhem flux 1:
+  - 1.9467892100398483
+annulus gibbs-duhem flux 1 divergence:
+  - 0.88962540353253106
+  - 0.68730595589957422
+annulus gibbs-duhem flux 2:
+  - 1.592833775898878
+annulus gibbs-duhem flux 2 divergence:
+  - 0.76651088760544428
+  - 0.14187450932677131
+annulus gibbs-duhem flux 3:
+  - 3.8763947650238366
+annulus gibbs-duhem flux 3 divergence:
+  - 2.0718981079071201
+  - -1.4303881249663586
+annulus gibbs-duhem rhs/m:
+  - 1.0079314892234112
+  - -2.1583042125989618
+annulus gibbs-duhem rhs/rho:
+  - 0.63884832419864235
+  - -1.6041586758913404
+annulus gibbs-duhem rhs/s:
+  - 0.66647779176208932
+  - 0.95035303183062425
+annulus gibbs-duhem/mass_rho:
+  - 1.8799484668219102
+annulus gibbs-duhem/mass_s:
+  - -1.6961316708748195
+"channel {default: inflow} J dH/m":
+  - 0.38416404131819548
+  - -0.58546457070869229
+"channel {default: inflow} J dH/rho":
+  - 0.34872109509366184
+  - -0.67767587186060751
+"channel {default: inflow} J dH/s":
+  - 0.32101511285635487
+  - 0.42778322504456412
+"channel {default: inflow} gibbs-duhem J dH/m":
+  - 0.3681284838573684
+  - -0.58412429455335857
+"channel {default: inflow} gibbs-duhem J dH/rho":
+  - 0.34891041514166932
+  - -0.67511972277221421
+"channel {default: inflow} gibbs-duhem J dH/s":
+  - 0.32079819800456699
+  - 0.42832339281891513
+"channel {default: inflow} gibbs-duhem flux 0":
+  - 0.83053581453005831
+"channel {default: inflow} gibbs-duhem flux 0 divergence":
+  - 0.34891041514166943
+  - 0.87428324159519699
+"channel {default: inflow} gibbs-duhem flux 1":
+  - 1.4670443834971632
+"channel {default: inflow} gibbs-duhem flux 1 divergence":
+  - 0.55680626764963259
+  - 0.79589740009107524
+"channel {default: inflow} gibbs-duhem flux 2":
+  - 0.99699572652988355
+"channel {default: inflow} gibbs-duhem flux 2 divergence":
+  - 0.37839477951086381
+  - 0.07515818972262564
+"channel {default: inflow} gibbs-duhem flux 3":
+  - 2.5439032743558325
+"channel {default: inflow} gibbs-duhem flux 3 divergence":
+  - 1.0737875112086774
+  - -0.44605849661497859
+"channel {default: inflow} gibbs-duhem open/m":
+  - 0.17546695098887155
+  - 0.027871433043336096
+"channel {default: inflow} gibbs-duhem open/rho":
+  - 0.25958271240400138
+  - 0.0081701294325104215
+"channel {default: inflow} gibbs-duhem open/s":
+  - 0.23438968018999473
+  - 0.02058638600708923
+"channel {default: inflow} gibbs-duhem rhs/m":
+  - 0.4081740936208893
+  - -0.65160612020725983
+"channel {default: inflow} gibbs-duhem rhs/rho":
+  - 0.22765900311757828
+  - -0.75325381660949176
+"channel {default: inflow} gibbs-duhem rhs/s":
+  - 0.22615406687457015
+  - 0.40430974131112607
+"channel {default: inflow} gibbs-duhem/mass_rho":
+  - 1.1998034118176086
+"channel {default: inflow} gibbs-duhem/mass_s":
+  - -1.0817821486916892
+"channel {default: inflow} open/m":
+  - 0.17546695098887155
+  - 0.027871433043336096
+"channel {default: inflow} open/rho":
+  - 0.25958271240400138
+  - 0.0081701294325104215
+"channel {default: inflow} open/s":
+  - 0.23438968018999473
+  - 0.02058638600708923
+"channel {default: inflow} rhs/m":
+  - 0.43231654769393668
+  - -0.65294639636262131
+"channel {default: inflow} rhs/rho":
+  - 0.22743465336728613
+  - -0.75580996569773573
+"channel {default: inflow} rhs/s":
+  - 0.2265353966735629
+  - 0.40376957353661047
+"channel {default: inflow}/mass_rho":
+  - 1.1998034118176086
+"channel {default: inflow}/mass_s":
+  - -1.0817821486916892
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} J dH/m":
+  - 0.38416404131819548
+  - -0.58546457070869229
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} J dH/rho":
+  - 0.34872109509366184
+  - -0.67767587186060751
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} J dH/s":
+  - 0.32101511285635487
+  - 0.42778322504456412
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem J dH/m":
+  - 0.3681284838573684
+  - -0.58412429455335857
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem J dH/rho":
+  - 0.34891041514166932
+  - -0.67511972277221421
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem J dH/s":
+  - 0.32079819800456699
+  - 0.42832339281891513
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 0":
+  - 0.83053581453005831
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 0 divergence":
+  - 0.34891041514166943
+  - 0.87428324159519699
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 1":
+  - 1.4670443834971632
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 1 divergence":
+  - 0.55680626764963259
+  - 0.79589740009107524
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 2":
+  - 0.99699572652988355
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 2 divergence":
+  - 0.37839477951086381
+  - 0.07515818972262564
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 3":
+  - 2.5439032743558325
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem flux 3 divergence":
+  - 1.0737875112086774
+  - -0.44605849661497859
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem open/m":
+  - 0.2023355488028187
+  - -0.024322899793587326
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem open/rho":
+  - 0.27385192595736785
+  - -0.0094311736950582134
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem open/s":
+  - 0.24868983078515333
+  - 0.044558001187690453
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem rhs/m":
+  - 0.40835237459742263
+  - -0.70380045304418293
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem rhs/rho":
+  - 0.23490402334186949
+  - -0.770855119737061
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem rhs/s":
+  - 0.23018783227767939
+  - 0.42828135649172738
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem/mass_rho":
+  - 1.1998034118176086
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} gibbs-duhem/mass_s":
+  - -1.0817821486916892
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} open/m":
+  - 0.2023355488028187
+  - -0.024322899793587326
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} open/rho":
+  - 0.27385192595736785
+  - -0.0094311736950582134
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} open/s":
+  - 0.24868983078515333
+  - 0.044558001187690453
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} rhs/m":
+  - 0.43220414871809909
+  - -0.7051407291995444
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} rhs/rho":
+  - 0.23470170820288896
+  - -0.77341126882530431
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]} rhs/s":
+  - 0.23054363067141265
+  - 0.42774118871721151
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]}/mass_rho":
+  - 1.1998034118176086
+"channel {x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, y-low: [{type: transmissive, x: [0.25, 0.75]}]}/mass_s":
+  - -1.0817821486916892
+perturbed expanding J dH/m:
+  - 0.3688545241131439
+  - -0.54543083725152353
+perturbed expanding J dH/rho:
+  - 0.37002610873368474
+  - -0.66057389571948977
+perturbed expanding J dH/s:
+  - 0.33802588876222328
+  - 0.44457811338319936
+perturbed expanding chi:
+  - 18.402090482063794
+perturbed expanding chi divergence:
+  - 7.6911817325029839
+  - 5.5633478785394512
+perturbed expanding flux 0:
+  - 0.89984999480089989
+perturbed expanding flux 0 divergence:
+  - 0.37002610873368469
+  - 0.86415637418320768
+perturbed expanding flux 1:
+  - 1.4618708416779129
+perturbed expanding flux 1 divergence:
+  - 0.5521956766344942
+  - 0.63603554309832055
+perturbed expanding flux 2:
+  - 1.1003186197567525
+perturbed expanding flux 2 divergence:
+  - 0.41513751902175972
+  - 0.041109746789038927
+perturbed expanding flux 3:
+  - 2.705740977634381
+perturbed expanding flux 3 divergence:
+  - 1.1147725572828182
+  - -0.32909181525045317
+perturbed expanding rhs/m:
+  - 0.42602591103735721
+  - -0.62426762343038533
+perturbed expanding rhs/rho:
+  - 0.36971975556987174
+  - -0.7349944103279642
+perturbed expanding rhs/s:
+  - 0.34480186751002123
+  - 0.39948799784789468
+perturbed expanding sharp J dH/m:
+  - 0.36880950599747425
+  - -0.5452541266621671
+perturbed expanding sharp J dH/rho:
+  - 0.36996386405876969
+  - -0.66045963547714126
+perturbed expanding sharp J dH/s:
+  - 0.33805908862864287
+  - 0.44417344993445546
+perturbed expanding sharp chi:
+  - 17.058722109231979
+perturbed expanding sharp chi divergence:
+  - 10
+  - 3.6746477049977084
+perturbed expanding sharp flux 0:
+  - 0.89983070922256336
+perturbed expanding sharp flux 0 divergence:
+  - 0.36996386405876969
+  - 0.86445396173615818
+perturbed expanding sharp flux 1:
+  - 1.4618725701759536
+perturbed expanding sharp flux 1 divergence:
+  - 0.55216408841285547
+  - 0.63607192252664047
+perturbed expanding sharp flux 2:
+  - 1.1002940028232355
+perturbed expanding sharp flux 2 divergence:
+  - 0.41511656602829566
+  - 0.041146660968483913
+perturbed expanding sharp flux 3:
+  - 2.7056559591857248
+perturbed expanding sharp flux 3 divergence:
+  - 1.1145358886047199
+  - -0.32980185100028525
+perturbed expanding sharp rhs/m:
+  - 0.42598973653831756
+  - -0.62409091284103158
+perturbed expanding sharp rhs/rho:
+  - 0.36965808695119184
+  - -0.73488015008563312
+perturbed expanding sharp rhs/s:
+  - 0.34483547354671107
+  - 0.39908333439917265
+perturbed expanding sharp/expanding_faces:
+  - 0.52708333333333335
+perturbed expanding sharp/mass_rho:
+  - 1.1998034118172385
+perturbed expanding sharp/mass_s:
+  - -1.0817821486937955
+perturbed expanding upwind J dH/m:
+  - 0.36891049218531136
+  - -0.54870717299968208
+perturbed expanding upwind J dH/rho:
+  - 0.36987723356898267
+  - -0.67282520907962684
+perturbed expanding upwind J dH/s:
+  - 0.33757607385900523
+  - 0.44643973002356951
+perturbed expanding upwind chi:
+  - 18.402090482063794
+perturbed expanding upwind chi divergence:
+  - 7.6911817325029839
+  - 5.5633478785394512
+perturbed expanding upwind flux 0:
+  - 0.9002227633306028
+perturbed expanding upwind flux 0 divergence:
+  - 0.36987723356898267
+  - 0.86643691769022457
+perturbed expanding upwind flux 1:
+  - 1.4621522679203709
+perturbed expanding upwind flux 1 divergence:
+  - 0.55210630482796386
+  - 0.63873631727845914
+perturbed expanding upwind flux 2:
+  - 1.1005405698670474
+perturbed expanding upwind flux 2 divergence:
+  - 0.41507494989283888
+  - 0.039529915989569862
+perturbed expanding upwind flux 3:
+  - 2.7082774017162126
+perturbed expanding upwind flux 3 divergence:
+  - 1.1149305652947512
+  - -0.32627036530130837
+perturbed expanding upwind rhs/m:
+  - 0.42588923480930241
+  - -0.62754395917854233
+perturbed expanding upwind rhs/rho:
+  - 0.36964310208340767
+  - -0.7472457236881016
+perturbed expanding upwind rhs/s:
+  - 0.34436536376570975
+  - 0.40134961448826462
+perturbed expanding upwind/expanding_faces:
+  - 0.38087510288920362
+perturbed expanding upwind/mass_rho:
+  - 1.1998034118172385
+perturbed expanding upwind/mass_s:
+  - -1.0817821486937955
+perturbed expanding weno3 J dH/m:
+  - 0.36892544167584679
+  - -0.54569226041930952
+perturbed expanding weno3 J dH/rho:
+  - 0.37008009391304469
+  - -0.66122875847396434
+perturbed expanding weno3 J dH/s:
+  - 0.33799929050747807
+  - 0.44535503827134798
+perturbed expanding weno3 chi:
+  - 22.238357083825552
+perturbed expanding weno3 chi divergence:
+  - 1.228931289069277
+  - 1.3055360176159523
+perturbed expanding weno3 flux 0:
+  - 0.899805002807751
+perturbed expanding weno3 flux 0 divergence:
+  - 0.37008009391304469
+  - 0.86383265473663873
+perturbed expanding weno3 flux 1:
+  - 1.4617782749086736
+perturbed expanding weno3 flux 1 divergence:
+  - 0.55221194571625543
+  - 0.63591354245121612
+perturbed expanding weno3 flux 2:
+  - 1.1003828792420489
+perturbed expanding weno3 flux 2 divergence:
+  - 0.41516428294354268
+  - 0.04091089911722369
+perturbed expanding weno3 flux 3:
+  - 2.7055620665376572
+perturbed expanding weno3 flux 3 divergence:
+  - 1.1150389514542731
+  - -0.32568556105792629
+perturbed expanding weno3 rhs/m:
+  - 0.42609497777863503
+  - -0.62452904659816255
+perturbed expanding weno3 rhs/rho:
+  - 0.36977496113941194
+  - -0.73564927308244443
+perturbed expanding weno3 rhs/s:
+  - 0.34474060061443962
+  - 0.40026492273605752
+perturbed expanding weno3/expanding_faces:
+  - 0.056054228198569055
+perturbed expanding weno3/mass_rho:
+  - 1.1998034118172385
+perturbed expanding weno3/mass_s:
+  - -1.0817821486937955
+perturbed expanding/expanding_faces:
+  - 0.38087510288920362
+perturbed expanding/mass_rho:
+  - 1.1998034118172385
+perturbed expanding/mass_s:
+  - -1.0817821486937955
+perturbed gibbs-duhem J dH/m:
+  - 0.36893156874892513
+  - -0.5456098815128595
+perturbed gibbs-duhem J dH/rho:
+  - 0.3700865198920073
+  - -0.66103456190676246
+perturbed gibbs-duhem J dH/s:
+  - 0.33800967150195305
+  - 0.44539705134644103
+perturbed gibbs-duhem flux 0:
+  - 0.89976717517798566
+perturbed gibbs-duhem flux 0 divergence:
+  - 0.3700865198920073
+  - 0.86374550981610032
+perturbed gibbs-duhem flux 1:
+  - 1.4617340618365724
+perturbed gibbs-duhem flux 1 divergence:
+  - 0.55221296324086178
+  - 0.63580012576447675
+perturbed gibbs-duhem flux 2:
+  - 1.1003870477537925
+perturbed gibbs-duhem flux 2 divergence:
+  - 0.41516865299254746
+  - 0.040912720161729539
+perturbed gibbs-duhem flux 3:
+  - 2.7053805266559277
+perturbed gibbs-duhem flux 3 divergence:
+  - 1.1150615454554738
+  - -0.32489702793648223
+perturbed gibbs-duhem rhs/m:
+  - 0.42611421808726035
+  - -0.62444666769171209
+perturbed gibbs-duhem rhs/rho:
+  - 0.36977963471620051
+  - -0.73545507651524422
+perturbed gibbs-duhem rhs/s:
+  - 0.34473878571968014
+  - 0.4003069358111534
+perturbed gibbs-duhem/mass_rho:
+  - 1.1998034118172385
+perturbed gibbs-duhem/mass_s:
+  - -1.0817821486937955

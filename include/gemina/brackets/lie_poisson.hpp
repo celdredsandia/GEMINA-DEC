@@ -213,7 +213,7 @@ public:
      *        as a declib::frozen_apply() node on the copies of the state and
      *        the frozen gradient it holds, and the Coriolis term as value-wise
      *        products with a per-cell rotation (declib::fiber_map), and the
-     *        Gibbs-Duhem correction with its face values as frozen nodes.
+     *        Gibbs-Duhem correction with its face values as point nodes (frozen with `expanding_faces`).
      */
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
                                                        const GradientExprs& a) const override;
@@ -253,8 +253,7 @@ public:
      * (rho, m, E) that belongs to these face values. @p flux receives n + 2
      * forms on the flux space of the densities, in this order (mass, the n
      * momentum components, energy), such that the tendencies are -d flux.
-     * Faces on the boundary of the domain carry zero. The call prepares the
-     * bracket at (@p x, @p frozen).
+     * Faces on the boundary of the domain carry zero.
      *
      * With `expanding_faces` the mass and energy fluxes are those of the
      * blended face values, with rho_f [mu] + s_f [T] in place of [p]; the
@@ -266,17 +265,16 @@ public:
      */
     bool conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const;
     /**
-     * @brief The compression indicator chi of every face of the flux space at the last prepare()
+     * @brief The compression indicator chi of every face of the flux space at the last evaluation of the face values
      *        (1 on compressed and boundary faces), or null without `expanding_faces`.
      */
-    [[nodiscard]] const std::vector<Real>* compression_indicator() const noexcept;
+    [[nodiscard]] const declib::Form* compression_indicator() const noexcept;
     /// @brief True when conservative_fluxes() is available (after bind_energy()).
     [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
 
 private:
     struct Quantity;
     struct OpenFace;
-    struct OpenScratch;
     struct GibbsDuhem;
     struct FaceRatios;
     /// Build the mass flux of h that carries densities by face ratios (FaceRatios). @p path for errors.
@@ -288,8 +286,16 @@ private:
     /// The entropy-conserving face ratio of @p q.
     [[nodiscard]] declib::Expr two_point_ratio(const Quantity& q, const StateExprs& x) const;
     void build_limiter_graph(const State& Y) const;
-    void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
-    /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as frozen nodes of
+    struct FaceFields;
+    /// The cell values of the Gibbs-Duhem face values brought to the faces.
+    [[nodiscard]] FaceFields face_fields(const StateExprs& x, const GradientExprs& frozen) const;
+    /// rho_f, s_f, the mean pressure, the pressure jump of the energy flux and chi on every face, with the blend of
+    /// `expanding_faces`: values without derivatives.
+    [[nodiscard]] std::vector<declib::Expr> face_fluxes(const FaceFields& q, const StateExprs& x,
+                                                        const GradientExprs& frozen) const;
+    /// |f| [u_n] of the cell velocities.
+    [[nodiscard]] declib::Expr normal_jump(const FaceFields& q) const;
+    /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as nodes of
     /// (x, frozen), the block linear in @p a.
     void gibbs_duhem_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
                                 std::vector<declib::Expr>& out) const;
@@ -322,12 +328,6 @@ private:
     std::vector<OpenFace> open_;
     declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities
     declib::OpPtr dF_;     // d : F -> densities
-    std::unique_ptr<declib::Form> orient_;          // d^T 1: the incidence of each boundary face with its cell
-    std::vector<std::unique_ptr<declib::Form>> area_; // per axis: |f| n_b on boundary faces (outward)
-    Vec sign_m_ = nullptr;                            // pairing signs of m (u = sign * dH/dm)
-    std::vector<Vec> sign_q_;                         // pairing signs of each quantity
-    std::unique_ptr<declib::Form> face_volume_;       // on boundary faces: |cell| of the cell inside
-    std::unique_ptr<OpenScratch> open_scratch_;
     bool gibbs_duhem_ = false;
     PointJacobians point_jacobians_ = PointJacobians::Cached; // `point_jacobians`: of the Gibbs-Duhem face node
     bool expanding_ = false;          // `expanding_faces`: upwind-biased face values on expanding faces
