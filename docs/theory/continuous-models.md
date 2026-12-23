@@ -154,6 +154,17 @@ relaxation $J = h(q_{sat} - q_v)/\tau$. The evaporation of rain is a second
 reaction of the same form. The conversion of cloud into rain changes neither
 $H$ nor $\mathcal S$ and is a forcing.
 
+A second entropy, $\eta = g\ln(s/g) - Rq_v(\ln(q_v/q_*) - 1)$, has $\mathcal S_S = g/s$, so $T = \pi s/g$, and
+$\mathcal S_{Q_v} = -R\ln(q_v/q_*)$. The affinity $L/T - R\ln(q_v/q_*)$ vanishes at $q_{sat} = q_*e^{L/(RT)}$, and
+$\Lambda = h\,(q_{sat} - q_v)/(\tau N[\mathcal S])$, which is positive on both sides of saturation, gives the same
+linear relaxation.
+
+**Cross effects.** Any positive semidefinite matrix may couple the forces of one point,
+$(A, G) = \int \sum_{ab} \mathcal L_{ab}\,X_a[A]\,X_b[G]$. By Curie's principle an isotropic fluid couples scalars with scalars and
+vectors with vectors. The scalars are the two reactions and the bulk strain $\nabla\cdot u[A] - \beta[A]\,\nabla\cdot u$, the
+vectors the gradients of $\beta[A]$ and of $\delta A/\delta Q_a$. In two dimensions vectors may also couple through the
+rotation by 90 degrees, with an antisymmetric matrix, if the fluid has a sense of rotation; that part is still symmetric in $A$ and $G$.
+
 ## Compressible Euler
 
 The variables are the mass density $\rho$, the entropy density $s$ and the

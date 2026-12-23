@@ -248,6 +248,13 @@ lies between $s_1$ and $s_2$. The brackets stay skew, so energy is conserved
 too. `curl-form` takes the value as $\sigma$ and `lie-poisson` as the ratio of
 the mixing ratio transport with the centred mass flux.
 
+For $\eta = g\ln(s/g) - Rq(\ln(q/q_*) - 1)$, $\eta_s = g/s$ and $\eta_q = -R\ln(q/q_*)$. Here $\eta - s\eta_s - q\eta_q = g\ln(s/g) - g + Rq$, so
+the two parts separate again, and with the logarithmic mean $\ell(a, b) = (a - b)/\ln(a/b)$ they vanish for
+
+$$
+q_e = \ell(q_1, q_2),\qquad s_e = \frac{[[\ln s]]}{-[[1/s]]} = \frac{s_1s_2}{\ell(s_1, s_2)} .
+$$
+
 (shallow-water-dissipation)=
 ## Viscosity and diffusion of shallow water
 
@@ -274,6 +281,39 @@ They are symmetric, $(A, A) \ge 0$, and $(A, H) = 0$ to round-off, for every $A$
 On the entropy $E[\mathcal S] = -D(u)/T$ and $\beta[\mathcal S] = 1/T$. The temperature then drops out of the stress,
 and $T_1T_2\,[[1/T]] = -[[T]]$, $\mathcal S_{Q_v} = -\frac{2L}{q_0H_0}q_v$ make the fluxes
 $-\frac{h_e\kappa}{\ell_e}[[T]]$ of heat and $-\frac{h_eD}{\ell_e}[[q_v]]$ of vapour, without an error in the coefficient.
+
+For the entropy $\eta = g\ln(s/g) - Rq(\ln(q/q_*) - 1)$ the mobility $q_0H_0/(2L)$ of the vapour becomes $\ell(q_1, q_2)/R$, with
+the logarithmic mean, so its flux is again exactly $-\frac{h_eD}{\ell_e}[[q_v]]$.
+
+(shallow-water-cross-effects)=
+**Cross effects.** Write each term of $(A, G)_{diff}$ as the product of the scaled forces $y_a[A] = \sqrt{K_a}\,X_a[A]$ of
+heat and the waters on an edge. With a symmetric matrix $C$ of unit diagonal and an antisymmetric $C'$,
+
+$$
+(A, G) = \sum_e \sum_{ab} C_{ab}\,y_a[A]\,y_b[G]
+ + \sum_c |c| \sum_{ab} C'_{ab}\,\big(\bar y_{a}^{y}[A]\,\bar y_{b}^{x}[G] - \bar y_{a}^{x}[A]\,\bar y_{b}^{y}[G]\big),
+$$
+
+where $\bar y^x$ is the mean over the two edges of a cell normal to $x$ of $y$ per root of the edge's area $\ell_e|f_e|$, and $\bar y^y$ the
+same for $y$. The mean over two edges and two edges is one over the four corners of the cell. Each corner has one edge of each
+direction, and the first sum also splits evenly over the corners. So
+
+$$
+(A, A) = \sum_{corners} \tfrac{|c|}4\;\begin{pmatrix} y^x\\ y^y\end{pmatrix}^T
+\begin{pmatrix} C & -C'\\ C' & C\end{pmatrix}\begin{pmatrix} y^x\\ y^y\end{pmatrix},
+$$
+
+which is non-negative for every state exactly when the Hermitian matrix $C + iC'$ is positive semidefinite. The coefficients $K_a$ may
+vary by any factor between the edges, because they are inside of $y$. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
+where they vary. The coupling needs no force that is absent: $X[H] = 0$ makes the energy exact with cross effects too.
+
+The scheme is second order. At a wall the discrete flux through the wall is zero. A smooth field that does not meet this
+condition, which with $C'$ involves the gradient along the wall, sees a first-order error in the cells next to it.
+
+**Reactions and the divergence of the flow.** `phase-change` with a `coupling` has the force
+$N_r[A] - L\,t_r(\nabla\cdot u[A] - \beta[A]\nabla\cdot u)$ in each cell. The divergence of the curl form is the exterior derivative of the
+$\star$-velocity, as above, and that of the Lie–Poisson form the trace of the centred gradient. Their transposes put the
+viscous pressure into the momentum equation, so the force vanishes on $H$ and the work is returned as heat to round-off.
 
 **Strain of the curl form.** In 2D $2D:D = (\nabla\cdot u)^2 + (u_x - v_y)^2 + (v_x + u_y)^2$.
 Each part is an exterior derivative of an edge velocity: with $\varepsilon$ the

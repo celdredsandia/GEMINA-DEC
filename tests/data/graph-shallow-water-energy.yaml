@@ -517,6 +517,52 @@ moist-galewsky-double.yaml/entropy gradient/h:
 moist-galewsky-double.yaml/entropy gradient/m:
   - 0
   - 0
+moist-soret-dufour-curl-form.yaml/energy:
+  - 6.8443069999563309e+19
+moist-soret-dufour-curl-form.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-soret-dufour-curl-form.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-soret-dufour-curl-form.yaml/energy gradient/Qv:
+  - 588320
+  - -33079.85898657309
+moist-soret-dufour-curl-form.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 916.34484681383333
+moist-soret-dufour-curl-form.yaml/energy gradient/h:
+  - 59308.329145337761
+  - 11825.579857127654
+moist-soret-dufour-curl-form.yaml/energy gradient/v:
+  - 20102849765.055443
+  - -6799980691.9164562
+moist-soret-dufour-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+moist-soret-dufour-curl-form.yaml/entropy:
+  - -1791664745835409.8
+moist-soret-dufour-curl-form.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-soret-dufour-curl-form.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-soret-dufour-curl-form.yaml/entropy gradient/Qv:
+  - 1544.6523582434684
+  - -85.665552821545248
+moist-soret-dufour-curl-form.yaml/entropy gradient/S:
+  - 15.932539328784985
+  - 2.2876151365520849
+moist-soret-dufour-curl-form.yaml/entropy gradient/h:
+  - 156.11246444778436
+  - -30.432512368213885
+moist-soret-dufour-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
+moist-soret-dufour-curl-form.yaml/entropy gradient/v_wall:
+  - 0
+  - 0
 moist-w2-channel.yaml/energy:
   - 1.4028896996955739e+22
 moist-w2-channel.yaml/energy gradient/Qc:
