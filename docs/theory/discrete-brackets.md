@@ -85,7 +85,7 @@ twisted complex, $R$ averages the depth to the vorticity cells and $\sigma$ is
 one value of $s = S/h$ per edge, the same in the flux of $S$ and in the
 gradient of $B_S$. $Q(q)F$ is the flux of potential vorticity,
 $(Q(q)F)_e = \sum_{e'} W_{ee'}\,\tfrac12(\hat q_e + \hat q_{e'})\,F_{e'}$, with
-the TRiSK weights $W$ and the mean $\hat q_e$ over the two ends of an edge.
+the TRiSK weights $W$ and a value $\hat q_e$ of $q$ on each edge, by default the mean over its two ends.
 
 **Skewness.** $W$ is skew and the coefficient $\tfrac12(\hat q_e + \hat q_{e'})$
 symmetric, so $\langle Q(q)F, F\rangle = 0$. Summation by parts gives
@@ -117,6 +117,43 @@ exactly.
   $\frac{d}{dt}\sum_c S_c^2/h_c = \sum_e F_e\,(s_1 - s_2)(s_1 + s_2 - 2\sigma_e) = 0$:
   the buoyancy variance is a discrete Casimir.
 - `entropy-conserving`, for the moist entropy; see below.
+
+**Upwinding.** Every coefficient of the bracket may depend on the state and on the
+direction of the flow, as long as the flux and the gradient term use the same one. With $r_e = \hat h_e/h_e$, $\hat h$
+a depth reconstructed from the upwind side of $F_e$, the bracket
+
+$$
+h_t = -\tilde d(rF),\qquad S_t = -\tilde d(\hat\sigma F),\qquad
+v_t = -Q(q)F - r\,dB_h - \hat\sigma\,dB_S
+$$
+
+has the mass flux $\hat h_e(\star v)_e$ and is skew. An upwinded buoyancy is $\hat\sigma_e = \hat S_e/h_e$, with $\hat S$
+reconstructed like $\hat h$, and $S_t = \,-\tilde d(\hat S\star v)$; the centred
+values become $\hat\sigma = r\sigma$. In both the density flux and the
+pressure force follow the flow: no choice of $r$, $\hat\sigma$ or $\hat q$ changes the energy, and the
+dissipation of upwinding acts on the variance of $S/h$ and on the potential enstrophy. WENO weights are not
+invariant to a factor, because of their $\epsilon$. The bracket reconstructs $h$, $S$
+and $q$ divided by their means over the initial state, so $\hat S = s_0\hat h$ holds
+exactly where $S = s_0h$, and the results do not depend on the units.
+
+The edge value $\hat q_e$ of WENO has a one-sided value for each direction of the
+velocity $v_e^\perp$ across the edge. On an edge along the flow $v^\perp_e$ is
+round-off, and the two values differ by the size of the reconstruction error. In
+$h$ and $S$ this does no harm, since the edge value multiplies the vanishing flux of the edge itself.
+In $Q(q)F$ it does: $\tfrac12(\hat q_e + \hat q_{e'})$ multiplies the flux of the
+neighbours $e'$ as well, which is that of the flow. `weno_upwind: smooth` therefore weighs the
+two values with $\tfrac12(1\pm c)$, $c = v^\perp_e/|v_e|$, which is continuous
+there and fully upwind for a flow across the edge.
+
+**Lie transport.** With `transport.scheme: lie` the diagonal coefficients become the operators of the
+Lie–Poisson bracket: $K_aF = i_X a$ with $X = F/h_e$ and the face values of $a$
+frozen at the energy's own flux, $a_t = -\tilde dK_aF$ for $a = h, S,\dots$ and
+$v_t = -Q(q)F - \sum_a K_a^\dagger dB_a$. With centred face values $K_h$ is the
+identity and $K_S$ multiplies by the ratio of means. The `interior-product`
+vorticity term is the skew part of the same construction for $\eta = dv + f$:
+with $K_\eta F = i_X\eta$ in 2D the pairing of 1-forms is antisymmetric, and
+$Q F = \tfrac12(K_\eta F + K_\eta^\dagger F)$ satisfies $\langle QF, F\rangle = 0$. It has no
+analogue of $dW = R\tilde d$, so a uniform potential vorticity is kept only to the order of the scheme.
 
 **Walls.** Both complexes end at a wall, in different ways, and skewness needs
 $F$ to vanish there.

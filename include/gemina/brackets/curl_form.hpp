@@ -4,12 +4,14 @@
  */
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "gemina/brackets/transport_options.hpp"
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
@@ -35,8 +37,8 @@ class MoistShallowWaterEntropy;
  *
  * - the potential vorticity q = (d v + f) / (R h), f the Coriolis 2-form and
  *   R DecLib++'s declib::TriskR;
- * - Q(q) the energy-conserving potential vorticity flux of declib::TriskQ
- *   with centered edge values, which is skew for every q, and with q = 1
+ * - Q(q) the energy-conserving potential vorticity flux of declib::TriskQ,
+ *   which is skew for every q and every edge value of q, and with q = 1
  *   satisfies d Q(1) = R d;
  * - sigma_a the edge value of a / h, the same diagonal matrix in the flux
  *   and in the gradient term.
@@ -45,7 +47,22 @@ class MoistShallowWaterEntropy;
  * are conserved. For densities a = c h with one constant c, a_t = c h_t and
  * q = 1 stays 1.
  *
- * Edge values (`transport.buoyancy`), used for S and for the passive densities:
+ * Edge values of the potential vorticity (`vorticity.edge`): `centered` (default), `apvm`
+ * (the anticipated potential vorticity method, constant `apvm_c`), `weno3` or `weno5`, whose
+ * two one-sided values are weighed by the direction of the flow across the edge: continuously
+ * (`weno_upwind: smooth`, the default) or by its sign (`sign`).
+ *
+ * Upwinded depth (`transport.depth`: `upwind`, `weno3`, `weno5`): with r = h^ / h_e the ratio of
+ * the upwind-biased depth on the edge to the centred one (declib::MassFluxRatio), upwind by the
+ * sign of the flux dH/dv, the bracket is
+ *
+ *     h_t = -d (r F),   a_t = -d (r sigma_a F),   v_t = -Q(q) F - r d B_h - sum_a r sigma_a d B_a.
+ *
+ * Upwinded buoyancy (`transport.buoyancy`: the same values) replaces r sigma_S by the upwind-biased
+ * S over h_e, reconstructed like the depth, so that S = s0 h stays so. The smoothness weights
+ * see h, S and q relative to their means over the initial state, which makes `weno_epsilon` a relative number.
+ *
+ * Centred edge values (`transport.buoyancy`), used for S and, unless they say otherwise, for the passive densities:
  * - `ratio-of-means` (default): sigma = mean(a / |c|) / mean(h / |c|) over
  *   the two cells of the edge. With the thermal shallow water energy the
  *   gradient terms are then the discrete pressure force d(S h / 2) / h_e, and
@@ -56,6 +73,20 @@ class MoistShallowWaterEntropy;
  *   mean corrected to MoistShallowWaterEntropy::entropy_conserving_buoyancy(),
  *   which together conserve the total entropy of moist shallow water exactly
  *   in the semi-discrete system. Needs the entropy `moist-shallow-water`.
+ *
+ * `transport.scheme: lie` transports every density by the interior product i_X a of a
+ * transport scheme, linearized in a, with the frozen velocity X = F / h_e:
+ *
+ *     a_t = -d K_a F,   v_t = -Q(q) F - sum_a K_a^+ d B_a,   K_a = i_( . / h_e) a,
+ *
+ * a among h, S and the rest, and K_a^+ the adjoint. `per_variable` and `mixing_ratios` are those of the `lie-poisson` bracket.
+ * With walls it needs `twisted-on-primal`.
+ *
+ * `vorticity.scheme: interior-product` builds the vorticity term from the interior product of
+ * d v + f: Q F = (K F + K^+ F) / 2, K = i_( . / h_e) (d v + f). It is skew too, since the pairing of
+ * 1-forms changes sign when its arguments swap,
+ * but q = 1 does not stay 1, and next to `straight-on-primal` walls the circulation of
+ * the walls drifts.
  *
  * Walls (`slip-wall` boundaries) with `mesh.grid_mapping: straight-on-primal`. The
  * walls run through the points where h lives: the mass cells beside them are
@@ -89,12 +120,17 @@ class MoistShallowWaterEntropy;
  * ocean models): energy and mass are still exact, the
  * circulation and a uniform potential vorticity are not.
  *
- * YAML: `coriolis` (f, a number or a scalar profile; default 0), `vorticity`
- * (`wall_rule`, read with `straight-on-primal`; `wall_circulation`, read with
- * `twisted-on-primal`), `transport` (`buoyancy`).
+ * YAML: `coriolis` (f, a number or a scalar profile; default 0);
+ * `vorticity`: `scheme` (`trisk`, default, or `interior-product`), `wall_circulation`, with `trisk`
+ * `weights` (`metric`, default, or `combinatorial`), `edge`, `apvm_c` (0.5), `weno_epsilon`
+ * (1e-6), `weno_upwind`, `wall_rule`, and with `interior-product` the keys of a transport scheme;
+ * `transport`: `scheme` (`trisk`, default, or `lie`), with `trisk` `depth`, `buoyancy`,
+ * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme;
+ * `per_variable` and `mixing_ratios` (`lie` only).
  *
- * Rectilinear meshes. The whole bracket is one expression graph with exact
- * first and second derivatives.
+ * Rectilinear meshes. The whole bracket is one expression graph. With centred edge values its first and second
+ * derivatives are exact; upwinded ones have the derivative of the active branch, and
+ * interior products that of their frozen weights.
  *
  * Statistics: `mass_<a>` for every density, `total_vorticity` (sum of
  * d v + f), `potential_enstrophy` (sum of q^2 R h / 2) and, with a variable
@@ -127,10 +163,29 @@ public:
 
 private:
     /// A density of the model other than h.
-    struct Density {
-        std::size_t index = 0;
-        std::string name;
+    struct Density : AdvectedQuantity { // the members of the base beyond index and name: lie_
+        declib::OpPtr flux, gradient;   // X -> i_X a (frozen) and its pairing adjoint
     };
+    /// The two uses of the edge weights rho_a of a density: F -> rho_a F and G -> rho_a G.
+    struct EdgeWeights {
+        std::function<declib::Expr(const declib::Expr&)> flux, gradient;
+    };
+    /// The ratio of an upwinded to the centred edge value of a density, applied to fluxes and to gradients.
+    struct Upwinding {
+        declib::NaryPtr flux, gradient;       // null: centred
+        std::shared_ptr<declib::Form> scale;  // 1 / the mean density, a parameter of the graph
+    };
+    void read_vorticity(const Config& block);
+    void read_transport(const Config& bracket);
+    void bind_reconstructions(const VariableSet& vars);
+    /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux.
+    [[nodiscard]] declib::Expr vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F) const;
+    /// 1 / h on the edges, the factor from a flux to its velocity.
+    [[nodiscard]] declib::Expr inverse_depth(const StateExprs& x) const;
+    /// rho of @p q, upwinded by the flux @p Fg of the energy (@p X, its velocity, with lie_).
+    [[nodiscard]] EdgeWeights edge_weights(const Density& q, const StateExprs& x, const declib::Expr& Fg,
+                                           const declib::Expr& X) const;
+    [[nodiscard]] Real potential_enstrophy(const State& x) const;
     /// A closed curve of wall: around the box, or one wall of a channel.
     struct WallLoop {
         std::string suffix;                                  ///< of the names of its statistics
@@ -157,7 +212,11 @@ private:
     enum class EdgeValues { RatioOfMeans, MeanOfRatios, EntropyConserving } edge_values_ = EdgeValues::RatioOfMeans;
     const MoistShallowWaterEntropy* entropy_ = nullptr; // edge_values_ EntropyConserving
     const Hamiltonian* H_ = nullptr;                    // the wall sources
-    declib::QWallRule wall_rule_ = declib::QWallRule::BoundaryData;
+    declib::TriskQOptions vorticity_;                   // vorticity.scheme trisk
+    std::shared_ptr<const declib::ExtrusionScheme> vorticity_scheme_; // of interior-product (null: trisk)
+    declib::MassFluxRatioOptions depth_, buoyancy_;     // transport.scheme trisk
+    bool lie_ = false;                                  // transport.scheme lie
+    TransportOptions lie_options_;
     std::unique_ptr<ScalarField> f_profile_;
     Real f_value_ = 0;
 
@@ -170,6 +229,12 @@ private:
     declib::BilinearPtr mean_twisted_, mean_straight_; // (1, w) -> the signed mean of w over the cells of an edge
     std::unique_ptr<declib::Form> f_, inv_vol_, one_straight_, one_twisted_, sign_twisted_, sign_straight_;
     ScalarNodes stats_;
+    Upwinding depth_upwinding_, buoyancy_upwinding_;
+    std::shared_ptr<declib::Form> q_scale_, q_unit_; // 1 / q0 on the vertices and q0 on the edges (edge: weno3 | weno5)
+    // Interior products: the frozen copies their operators hold, F -> F / h, and the operator of the vorticity.
+    std::unique_ptr<declib::Form> X_frozen_, eta_frozen_;
+    std::shared_ptr<const declib::DensityWeightedVelocity> velocity_;
+    declib::OpPtr vorticity_flux_, vorticity_flux_adjoint_, to_straight_;
     mutable declib::ComposedPtr vorticity_graph_; // the diagnostic fields
 
     std::vector<WallLoop> loops_;                 // empty on a periodic mesh

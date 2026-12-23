@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <deque>
-#include <limits>
 #include <map>
 #include <petscvec.h>
 #include <tuple>
@@ -82,15 +81,9 @@ struct GibbsDuhemFaceKernel {
 
 } // namespace
 
-struct LiePoissonBracket::Quantity {
-    std::size_t index = 0;
-    std::string name;
-    bool density = false;                     // twisted scalar n-form
-    std::unique_ptr<declib::Form> frozen;     // the form the linearizations hold
+struct LiePoissonBracket::Quantity : AdvectedQuantity {
     std::shared_ptr<const declib::LieDerivative> L;
-    declib::OpPtr T, TT;                      // w -> L_w a (frozen) and its pairing adjoint
-    declib::MixingRatio mixing;               // a density carried by another (mixing_ratios), or none
-    std::string carrier_name;
+    declib::OpPtr T, TT; // w -> L_w a (frozen) and its pairing adjoint
 };
 
 struct LiePoissonBracket::OpenScratch {
@@ -161,13 +154,16 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         defect_bound_ = e.get<Real>("defect_bound", defect_bound_);
         if (!(defect_bound_ >= 0)) throw ConfigError(e.child("defect_bound").path(), "must not be negative");
     }
-    transport_ = block.child_or_empty("transport");
-    (void)make_transport_scheme(transport_); // validate now
-    per_variable_ = block.child_or_empty("per_variable");
-    if (!per_variable_.is_null()) {
-        if (!per_variable_.is_map()) throw ConfigError(per_variable_.path(), "expected a map from variable names to schemes");
-        for (const auto& k : per_variable_.keys()) (void)make_transport_scheme(per_variable_.child(k));
+    const Config ratios = block.child_or_empty("mixing_ratios");
+    if (!ratios.is_null() && !ratios.is_map() && !ratios.is_sequence()) {
+        const std::string path = ratios.path();
+        if (ratios.as<std::string>() != "entropy-conserving")
+            throw ConfigError(path, "must be entropy-conserving or a map from variable names to {carrier, lower, upper}");
+        if (ctx_->has_open_boundaries()) throw ConfigError(path, "entropy-conserving needs a mesh without open boundaries");
+        if (gibbs_duhem_) throw ConfigError(path, "entropy-conserving does not combine with face_means: gibbs-duhem");
+        entropy_ratios_ = true;
     }
+    transport_ = TransportOptions(block, {}, !entropy_ratios_);
     const auto adv = block.get<std::string>("momentum_advection", "adjoint-fiber");
     if (adv == "velocity-gradient") velocity_gradient_ = true;
     else if (adv != "adjoint-fiber")
@@ -188,30 +184,6 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         }
     }
     density_name_ = block.get<std::string>("density", "");
-    mixing_ratios_ = block.child_or_empty("mixing_ratios");
-    if (!mixing_ratios_.is_null() && !mixing_ratios_.is_map() && !mixing_ratios_.is_sequence()) {
-        const std::string path = mixing_ratios_.path();
-        if (mixing_ratios_.as<std::string>() != "entropy-conserving")
-            throw ConfigError(path, "must be entropy-conserving or a map from variable names to {carrier, lower, upper}");
-        if (ctx_->has_open_boundaries()) throw ConfigError(path, "entropy-conserving needs a mesh without open boundaries");
-        if (gibbs_duhem_) throw ConfigError(path, "entropy-conserving does not combine with face_means: gibbs-duhem");
-        entropy_ratios_ = true;
-        mixing_ratios_ = Config();
-    }
-    if (!mixing_ratios_.is_null()) {
-        if (!mixing_ratios_.is_map())
-            throw ConfigError(mixing_ratios_.path(), "expected entropy-conserving or a map from variable names to {carrier, "
-                                                     "lower, upper}");
-        for (const auto& k : mixing_ratios_.keys()) {
-            const Config c = mixing_ratios_.child(k);
-            c.expect_keys({"carrier", "lower", "upper"});
-            if (!c.has("carrier")) throw ConfigError(c.path(), "needs the carrier density ('carrier')");
-            if (c.get<std::string>("carrier") == k) throw ConfigError(c.child("carrier").path(), "a density cannot carry itself");
-            const Real lo = c.get<Real>("lower", -std::numeric_limits<Real>::infinity());
-            const Real hi = c.get<Real>("upper", std::numeric_limits<Real>::infinity());
-            if (!(lo <= hi)) throw ConfigError(c.path(), "needs lower <= upper");
-        }
-    }
 }
 
 struct LiePoissonBracket::GibbsDuhem {
@@ -298,10 +270,6 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     u_frozen_ = std::make_unique<declib::Form>(U_->zeros());
     m_frozen_ = std::make_unique<declib::Form>(M_->zeros());
 
-    auto scheme_for = [this](const std::string& name) {
-        if (!per_variable_.is_null() && per_variable_.has(name)) return make_transport_scheme(per_variable_.child(name));
-        return make_transport_scheme(transport_);
-    };
     // On a bounded mesh every boundary face is closed: the transport fluxes
     // are projected onto the faces inside the domain.
     const auto regions = ctx_->boundary_regions();
@@ -342,9 +310,9 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     declib::LieOptions mopt;
     mopt.fiber = velocity_gradient_ ? declib::LieFiber::Gradient : declib::LieFiber::Adjoint;
     const std::string mwhat = velocity_gradient_ ? "momentum_advection: velocity-gradient" : "momentum advection";
-    std::tie(Lm_, A_) = lie(M_, scheme_for("m"), mopt, *m_frozen_, mwhat);
+    std::tie(Lm_, A_) = lie(M_, transport_.scheme("m"), mopt, *m_frozen_, mwhat);
     if (bounded) {
-        const auto [Kc, K] = closed(M_, scheme_for("m"), *m_frozen_, mwhat);
+        const auto [Kc, K] = closed(M_, transport_.scheme("m"), *m_frozen_, mwhat);
         if (velocity_gradient_) A_ = A_ - K + Kc; // DecLib's fiber term, with the closed transport
         else A_ = Kc - Kc->pairing_adjoint();
     }
@@ -367,45 +335,16 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         q.frozen = std::make_unique<declib::Form>(space->zeros());
         quantities_.push_back(std::move(q));
     }
-    if (!mixing_ratios_.is_null())
-        for (const auto& k : mixing_ratios_.keys()) {
-            const Config c = mixing_ratios_.child(k);
-            const std::string carrier = c.get<std::string>("carrier");
-            auto find = [this](const std::string& name) -> Quantity* {
-                for (auto& q : quantities_)
-                    if (q.name == name) return &q;
-                return nullptr;
-            };
-            Quantity* q = find(k);
-            const Quantity* cq = find(carrier);
-            if (!q) throw ConfigError(c.path(), "'" + k + "' is not an advected variable");
-            if (!cq) throw ConfigError(c.child("carrier").path(), "'" + carrier + "' is not an advected variable");
-            if (!q->density || !cq->density)
-                throw ConfigError(c.path(), "a mixing ratio needs '" + k + "' and its carrier '" + carrier +
-                                                "' to be densities (twisted n-forms)");
-            // The ratio is transported by the carrier's mass flux, which the
-            // kernel recomputes: both need the same reconstruction and bound
-            // (the ratio keys may differ).
-            auto base = [](std::string name) {
-                const auto p = name.find("-ratio-");
-                return p == std::string::npos ? name : name.substr(0, p);
-            };
-            if (base(scheme_for(k)->name()) != base(scheme_for(carrier)->name()))
-                throw ConfigError(c.path(), "'" + k + "' (" + scheme_for(k)->name() + ") and its carrier '" + carrier +
-                                                "' (" + scheme_for(carrier)->name() +
-                                                ") need the same transport scheme");
-            q->mixing.carrier = cq->frozen.get();
-            q->mixing.lower = c.get<Real>("lower", -std::numeric_limits<Real>::infinity());
-            q->mixing.upper = c.get<Real>("upper", std::numeric_limits<Real>::infinity());
-            q->carrier_name = carrier;
-        }
+    std::vector<AdvectedQuantity*> advected;
+    for (auto& q : quantities_) advected.push_back(&q);
+    transport_.attach_carriers(advected);
     for (auto& q : quantities_) {
         auto space = vars.space(q.name);
-        const std::string what = "transport of '" + q.name + "'" + (q.mixing.carrier ? " carried by '" + q.carrier_name + "'" : "");
+        const std::string what = q.description();
         declib::LieOptions lo;
         lo.mixing_ratio = q.mixing;
-        std::tie(q.L, q.T) = lie(space, scheme_for(q.name), lo, *q.frozen, what);
-        if (bounded && q.density) q.T = closed(space, scheme_for(q.name), *q.frozen, what, q.mixing).first;
+        std::tie(q.L, q.T) = lie(space, transport_.scheme(q.name), lo, *q.frozen, what);
+        if (bounded && q.density) q.T = closed(space, transport_.scheme(q.name), *q.frozen, what, q.mixing).first;
         q.TT = q.T->pairing_adjoint();
     }
     if (ctx_->has_open_boundaries()) build_open_boundaries(vars);
@@ -474,7 +413,7 @@ void LiePoissonBracket::bind_entropy(const Entropy& S)
     for (const auto& q : quantities_)
         if (two_point(q)) t.densities.push_back(&q);
     t.C = vars_->space("h");
-    const Config block = !per_variable_.is_null() && per_variable_.has("h") ? per_variable_.child("h") : transport_;
+    const Config block = transport_.block("h");
     try {
         const auto flux = declib::InteriorProduct::create(U_, t.C, make_transport_scheme(block));
         t.F = flux->range();
@@ -567,10 +506,8 @@ std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, con
     if (entropy_ratios_) two_point_expression(x, frozen, a, out);
     for (const auto& q : quantities_) {
         if (two_point(q)) continue;
-        std::vector<std::pair<declib::Form*, declib::Expr>> c{u, {q.frozen.get(), x.at(q.index)}};
-        if (q.mixing.carrier)
-            for (const auto& cq : quantities_)
-                if (cq.name == q.carrier_name) c.emplace_back(const_cast<declib::Form*>(q.mixing.carrier), x.at(cq.index));
+        auto c = q.coefficients(x);
+        c.insert(c.begin(), u);
         if (w) add(q.index, -declib::frozen_apply(q.T, c, w, "transport of " + q.name));
         if (a.at(q.index)) add(im_, declib::frozen_apply(q.TT, c, a.at(q.index), "diamond of " + q.name));
     }
@@ -694,7 +631,7 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
     g.n = ctx_->dim();
     const std::string rname = fluid->mass_variable(), sname = fluid->entropy_variable();
     auto centered = [this](const std::string& name) {
-        const Config b = !per_variable_.is_null() && per_variable_.has(name) ? per_variable_.child(name) : transport_;
+        const Config b = transport_.block(name);
         return b.get<std::string>("reconstruction", "upwind") == "centered";
     };
     for (const auto& name : {rname, sname, std::string("m")})
@@ -708,7 +645,7 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
     if (!vars_->contains(rname) || !vars_->contains(sname))
         throw ConfigError(path_ + ".face_means", "gibbs-duhem: the mass or entropy density is not in the model");
     g.C = vars_->space(rname);
-    const auto block = !per_variable_.is_null() && per_variable_.has(rname) ? per_variable_.child(rname) : transport_;
+    const Config block = transport_.block(rname);
     try {
         const auto ip = declib::InteriorProduct::create(U_, g.C, make_transport_scheme(block));
         g.F = ip->range();

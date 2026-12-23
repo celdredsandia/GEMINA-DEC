@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "bracket_graph.hpp"
+#include "curl_form_case.hpp"
 #include "declib/declib.hpp"
 #include "gemina/brackets/curl_form.hpp"
 #include "gemina/core/config.hpp"
@@ -18,106 +19,14 @@
 #include "gemina/system/simulation.hpp"
 
 using namespace gemina;
+using namespace gemina::test;
 
 namespace {
-
-const char* kUnitBox = R"(
-mesh: {dim: 2, cells: [16, 12], lengths: [1.0, 1.5], periodic: true, grid_mapping: twisted-on-primal}
-model:
-  poisson_brackets: [{type: curl-form, coriolis: 5.0}]
-  hamiltonian: {type: thermal-shallow-water}
-initial-conditions: {name: density-wave}
-timestepping: {method: ssprk3, cfl: 0.4, num_steps: 2}
-)";
-
-const char* kDoubleVortex = R"(
-mesh: {dim: 2, cells: [16, 16], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
-model:
-  poisson_brackets: [{type: curl-form, coriolis: 6.147e-5}]
-  hamiltonian: {type: thermal-shallow-water}
-initial-conditions: {name: double-vortex, params: {f: 6.147e-5}}
-timestepping: {method: ssprk3, cfl: 0.4, num_steps: 5}
-)";
-
-const std::vector<std::string> kMappings{"twisted-on-primal", "straight-on-primal"};
-const std::vector<std::string>& kWallMappings = kMappings;
-const std::vector<std::string> kBuoyancy{"ratio-of-means", "mean-of-ratios"};
 
 class CurlForm : public ::testing::Test {
 protected:
     static void SetUpTestSuite() { register_builtin_components(); }
 };
-
-const MetriplecticSystem& metriplectic(const Simulation& sim) { return dynamic_cast<const MetriplecticSystem&>(sim.system()); }
-
-Config config(const char* text, const std::string& mapping, const std::string& buoyancy = "ratio-of-means")
-{
-    Config c = Config::load_string(text);
-    c.set("mesh.grid_mapping", mapping);
-    const auto f = c.child("model").child("poisson_brackets").at(0).get<std::string>("coriolis");
-    c.set("model.poisson_brackets", "[{type: curl-form, coriolis: " + f + ", transport: {buoyancy: " + buoyancy + "}}]");
-    return c;
-}
-
-/// The moist Hamiltonian and a tracer: four passive densities.
-void add_passive_densities(Config& c)
-{
-    c.set("model.hamiltonian.type", "moist-thermal-shallow-water");
-    c.set("model.variables", "{tracers: [{name: q}]}");
-    c.set("initial-conditions", "{name: density-wave, params: {tracers: {Qv: {shape: constant, value: 1}, Qc: {shape: constant, "
-                                "value: 0}, Qr: {shape: constant, value: 0}, q: {shape: gaussian}}}}");
-}
-
-void randomize(declib::MultiForm& f, unsigned seed)
-{
-    PetscRandom r;
-    PetscRandomCreate(PETSC_COMM_WORLD, &r);
-    PetscRandomSetSeed(r, seed);
-    PetscRandomSeed(r);
-    PetscRandomSetInterval(r, -1.0, 1.0);
-    VecSetRandom(f.global_vec(), r);
-    PetscRandomDestroy(&r);
-}
-
-/// Random velocities in [-1, 1] and densities in [1, 3] per cell.
-State random_state(const MetriplecticSystem& sys, unsigned seed)
-{
-    const auto& vars = sys.variables();
-    State x = vars.make_state();
-    randomize(x, seed);
-    for (std::size_t i = 0; i < vars.size(); ++i)
-        if (vars[i].name != "v") VecShift(x[i].global_vec(), 2.0);
-    return x;
-}
-
-Real total(const declib::Form& f)
-{
-    PetscScalar s;
-    VecSum(f.global_vec(), &s);
-    return PetscRealPart(s);
-}
-
-Real vmax(const declib::Form& f)
-{
-    PetscReal v;
-    VecNorm(f.global_vec(), NORM_INFINITY, &v);
-    return v;
-}
-
-Real l1(const declib::Form& f)
-{
-    PetscReal v;
-    VecNorm(f.global_vec(), NORM_1, &v);
-    return v;
-}
-
-/// max |a - b| for forms whose values are laid out alike.
-Real difference(const declib::Form& a, const declib::Form& b)
-{
-    declib::Form d = a.copy();
-    VecAXPY(d.global_vec(), -1.0, b.global_vec());
-    return vmax(d);
-}
 
 } // namespace
 
@@ -332,13 +241,6 @@ std::vector<std::string> loop_suffixes(const std::string& periodic)
     if (periodic == "[true, false]") return {"_y_low", "_y_high"};
     if (periodic == "[false, true]") return {"_x_low", "_x_high"};
     return {""};
-}
-
-StatsRow bracket_statistics(const MetriplecticSystem& sys, const State& x)
-{
-    StatsRow row;
-    sys.poisson_brackets().at(0)->statistics(x, row);
-    return row;
 }
 
 } // namespace
@@ -862,10 +764,6 @@ TEST_F(CurlForm, ConfigurationErrorsNameTheKey)
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, vorticity: {wall_rule: mean}}]")).find("wall_rule"),
               std::string::npos);
     EXPECT_NE(message(with("mesh", "{dim: 1, cells: [16], periodic: true}")).find("mesh.dim 2"), std::string::npos);
-    EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, transport: {buoyancy: upwind}}]")).find("buoyancy"),
-              std::string::npos);
-    EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, transport: {depth: weno5}}]")).find("depth"),
-              std::string::npos);
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form}, {type: lie-poisson}]")).find("'m'"), std::string::npos);
     EXPECT_NE(message(with("model.variables", "{tracers: [{name: a, degree: 1}]}")).find("'a'"), std::string::npos);
     EXPECT_NE(message(with("model.hamiltonian", "{type: compressible-euler}")).find("reads 'm'"), std::string::npos);

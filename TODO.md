@@ -233,9 +233,8 @@
       60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
 - [ ] Curl-form (CF) bracket, thermal shallow water in 2D: `curl-form` runs with both grid mappings on
-      periodic grids and with slip walls (steps 1 and 2 of
-      `plans/TODO-curl-form-thermal-shallow-water.md`). Left: APVM, upwind and WENO edge values and the Lie derivative options with
-      their adjoints (step 3); the other kinetic energies and the verification studies (step 4); open
+      periodic grids and with slip walls, with centred, APVM and WENO edge values and Lie transport
+      (steps 1 to 3 of `plans/TODO-curl-form-thermal-shallow-water.md`). Left: the other kinetic energies and the verification studies (step 4); open
       boundaries (step 5). The plan file is kept when the work is finished (marked finished, not
       deleted)
   - [ ] Irreversible processes for `curl-form` and `lie-poisson` (section Q of the same plan): the moist
@@ -248,6 +247,12 @@
   - [ ] `v_wall` takes the wall value of B_S from the cell beside the wall. Where the buoyancy varies
         along a wall and B_S across it this is a first-order term; an extrapolation from two cells
         would remove it (measured with 20% variation: order 1.8 in L2, so it does not dominate)
+  - [ ] `vorticity.scheme: interior-product` on the Galewsky jet: with the smooth switch it takes ten times
+        as long as `edge: weno5` at 128 x 96 cells (160 s against 16 s), and waves on an unperturbed jet still
+        grow a hundred times larger; with the sign switch the jet breaks up at once. Next to
+        `straight-on-primal` walls it needs a rule for the flux along the walls
+  - [ ] Tracers and water with the TRiSK transport have centred ratios to h on the edges, also when h and S are
+        upwinded (the ask of DecLib++ below); `lie` upwinds them
   - [ ] Later asks of DecLib++ (gaps 3 and 4): `vector_field_jacobian` and mixing ratios for forms on
         cut dual cells (Lie transport next to `straight-on-primal` walls); the ratio of a second
         density to the edge depth in `MassFluxRatio` (upwinded moisture on the TRiSK path)
