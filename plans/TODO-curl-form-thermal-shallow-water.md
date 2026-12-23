@@ -1,8 +1,8 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
 Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids),
-2 (walls), 3 (edge values and Lie options) and 6 (moist entropy and phase changes, both models) of section M are
-implemented; steps 4, 5, 7 and 8 are open.** Chris approved the order of work
+2 (walls), 3 (edge values and Lie options), 6 (moist entropy and phase changes, both models) and 7 (viscosity,
+conduction and diffusion, both models) of section M are implemented; steps 4, 5 and 8 are open.** Chris approved the order of work
 on 2026-12-22, and asked the same day for the irreversible processes of section
 Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
@@ -178,6 +178,38 @@ what is there.
   makes 3.4 times as much.
 - `tswe-geostrophic` is dry and did not change.
 
+**What step 7 did differently from section Q.**
+
+- `shallow-water-viscosity` works with any entropy that depends on `S`, so dry
+  flows can use it with `total-entropy` of `S`. `moist-diffusion` needs the moist
+  entropy.
+- Both brackets are written as their tendency (`expression`), as in step 6. They
+  share the cell-wise part (`pi`, `T`, the entropy production) in
+  `brackets/shallow_water_metric.hpp`.
+- The stress channel that `viscous-regularization` had is now `FaceStrain`
+  (`discrete/face_strain.hpp`), and both brackets use it. The Euler results did
+  not change.
+- Walls of the Lie–Poisson form need more than "no weight on boundary faces"
+  (Q.7): without the normal stress at the wall the stress divergence in the wall cells is
+  inconsistent (the error grew under refinement). `FaceStrain` has a
+  slip-wall mode, with the strain of the half cell beside the wall. `viscous-regularization`
+  keeps no weight there; its viscosity vanishes with the grid size.
+- `v_wall` takes the viscous tendency that leaves the vorticity on the wall unchanged, the condition
+  of a wall without stress.
+- The no-slip option (Q.7) is not there; it is in `TODO.md`.
+- In the Lie–Poisson form a shear wave two cells long is damped at half the
+  exact rate, since the tangential derivatives are centred.
+- The coefficient keys `soret` and `odd` of Q.6 are unknown keys until step 8.
+- The manufactured solution of Q.9 is a unit test of the tendency instead of a run in time:
+  stress, heating, conduction and diffusion against the exact terms, second order (above 1.9) in
+  both models, periodic and in a channel.
+- `FaceMean`, the cell-to-face mean that both forms share with the Euler viscosity, is now
+  applied as a sparse matrix on every mesh; it took nearly all of the time of a
+  Lie–Poisson step with viscosity (23 times faster at 64 x 48 cells).
+- Measured (studies `tswe-galewsky-viscous` and `tswe-equilibration`): the viscous jet at 128 x 96 cells
+  loses 17% of its kinetic energy in six days in the curl form and 16% in the Lie–Poisson form,
+  with energy to 1e-8; the final kinetic energies differ by 0.4%. A closed box of moist fluid comes to rest in 60
+  days with one temperature and one mixing ratio to 1e-5, energy to 5e-9.
 **This file is kept.** When the work is done it stays in `plans/` as the
 record of the scheme and of why it was chosen (Chris, 2026-12-13): it is
 marked finished at the top, its row in `plans/README.md` says so, and it
@@ -1327,14 +1359,14 @@ update; long runs go to CI.
    ratio for `lie-poisson`; the three framework changes of Q.7.
    `three-way-physics` is removed here, with its configs, sweeps and report
    pages moved over. Needs step 1 and nothing from DecLib++.
-7. **Viscosity, conduction and diffusion, both models** (Q.3).
+7. **Viscosity, conduction and diffusion, both models** (Q.3). Done (2026-12-23).
    `shallow-water-viscosity`, with the stress channel shared with
    `viscous-regularization`, and `moist-diffusion`; the manufactured solution
    and the equilibrium study. After step 6.
 8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
    Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
 
-Steps 1 and 2 give a complete model. Recommended order of what is left: 7, 4,
+Steps 1 and 2 give a complete model. Recommended order of what is left: 4,
 8, 5 (N.11). With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 

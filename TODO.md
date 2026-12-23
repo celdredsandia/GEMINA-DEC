@@ -113,6 +113,9 @@
       waves (ideal gas and JWL) and the vacuum problem below 100 cells (all of it with `wavespeed`); in
       2D/3D the same happens to Noh's implosion at the usual p0 = 1e-6 (the studies use 1e-2), to the
       Mach 80 jet at cfl 0.3 (it runs at 0.1) and to the Mach 2000 jet at every cfl tried (0.05 to 0.3)
+- [ ] `viscous-regularization` leaves the normal viscous stress out at walls. The stress divergence in the wall
+      cells is then consistent only because the viscosity vanishes with the grid size; a constant physical viscosity
+      needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity` has it
 - [ ] Compressible Euler: with `entropy-viscosity` the Mach 5 stationary shock leaves its place from 100
       cells on (density error 8.9 at 400 cells) and the Mach 2 error stalls at 2.3e-2; `wavespeed` converges
       at first order on both
@@ -239,8 +242,11 @@
       boundaries (step 5). The plan file is kept when the work is finished (marked finished, not
       deleted)
   - [ ] Irreversible processes for `curl-form` and `lie-poisson` (section Q of the same plan): the moist
-        entropy and phase changes are done (step 6); left: viscosity, conduction and diffusion as metric
-        brackets (step 7), the cross effects between them and an ideal-gas-like entropy (step 8)
+        entropy and phase changes (step 6) and viscosity, conduction and diffusion (step 7) are done; left:
+        the cross effects between them and an ideal-gas-like entropy (step 8)
+  - [ ] `shallow-water-viscosity`: no-slip walls (walls are free slip), and mapped meshes (both forms use
+        the axes of the grid; `moist-diffusion` is refused there too, although its fluxes would only need the
+        metric of the faces)
   - [ ] `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to
         the wall (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the
         depth of a half cell belongs a quarter cell inside. The fix belongs to DecLib++'s operators

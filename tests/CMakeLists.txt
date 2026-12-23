@@ -17,6 +17,7 @@ add_executable(gemina-tests
   test_maxwell.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp
+  test_shallow_water_dissipation.cpp
   test_curl_form.cpp
   test_curl_form_options.cpp
   test_moist_shallow_water.cpp

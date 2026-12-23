@@ -411,6 +411,48 @@ sections:
           values: [drift:mass_h, drift:total_water, drift:energy, total_cloud]
           max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:energy: 1.0e-6}
 
+      - name: tswe-galewsky-viscous
+        title: the viscous Galewsky jet in both models
+        sweep: tswe-galewsky-viscous.yaml
+        text: |
+          The perturbed double Galewsky jet with a shear viscosity of $10^5$ m²/s for six days, with the
+          centred brackets of both models and `total-entropy` of S as the entropy. The viscosity is the only
+          dissipation. It takes 17% of the kinetic energy in the curl form and 16% in the Lie–Poisson form at
+          128 cells, and the heat it makes keeps the energy to the time error of RK4. The final kinetic
+          energies of the two models differ by 1.5% at 64 cells and by 0.4% at 128. `decrease:entropy` is the
+          largest relative fall of the entropy between two records: it never falls. The figure shows the
+          depth at the end.
+        solutions:
+          - {type: maps, fields: [h], columns: 2}
+        analysis:
+          type: table
+          values: [drift:mass_h, drift:energy, decrease:entropy, kinetic_energy]
+          max: {drift:mass_h: 1.0e-12, drift:energy: 1.0e-6, decrease:entropy: 0.0}
+
+      - name: tswe-equilibration
+        title: a closed box of moist fluid comes to rest
+        sweep: tswe-equilibration.yaml
+        text: |
+          Two warm vortices of unsaturated moist fluid in a closed box without rotation, with viscosity, heat
+          conduction and diffusion of vapour for 60 days on 32 x 32 cells. The fluid comes to rest: the kinetic
+          energy falls by a factor of $2\cdot10^8$. The temperature starts between 378 and 968 and the vapour
+          between 0.62 and 1.59 g/kg, and both end uniform to a relative $10^{-5}$, the state of largest entropy at the given
+          energy, mass and water. The two models end at slightly different temperatures (445.09 and
+          444.27) because the Lie–Poisson form starts with 2% less kinetic energy: its momentum is
+          a cell integral. Water is exact, energy has the time error of RK4, and
+          the entropy grows in every record.
+        solutions:
+          - {type: history, values: [energy, min_temperature, max_temperature, min_vapour, max_vapour]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, min_temperature, max_temperature, min_vapour, max_vapour]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-6
+            decrease:entropy: 0.0
+            max_temperature: {lie-poisson: 444.28, default: 445.10}
+            max_vapour: 1.4895e-3
+
   - title: Lie–Poisson compressible Euler
     studies:
       - name: euler-smooth
