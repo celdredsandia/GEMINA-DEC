@@ -40,6 +40,13 @@ public:
     [[nodiscard]] virtual bool applies_constraints() const { return false; }
 
     /**
+     * @brief False for an integrator that does not step System::rhs() itself:
+     *        a splitting, or a method made for one process. The others refuse
+     *        a system with a System::tendency_obstacle().
+     */
+    [[nodiscard]] virtual bool uses_tendency() const { return true; }
+
+    /**
      * @brief Check that the integrator can step @p system.
      * @throws ConfigError (naming @p path) for an unsupported system, so a bad
      *         combination fails when the run is built, not at its first step.
@@ -70,12 +77,13 @@ using IntegratorRegistry = Registry<Integrator, const Config&>;
 /**
  * @brief The checks every integrator needs: Integrator::check(), and a
  *        ConfigError (naming @p path) when @p system is constrained and the
- *        integrator does not apply constraints.
+ *        integrator does not apply constraints, or has a tendency_obstacle()
+ *        and the integrator steps the tendency.
  */
 void check_integrator(const Integrator& integrator, const System& system, const std::string& path);
 
 /// @brief Register ButcherRK under every tableau name, `kinnmark-gray`, the diagonally implicit methods, the
-///        staggered integrators and `energy-conserving`.
+///        staggered integrators, `energy-conserving`, `split` and `saturation-adjustment`.
 void register_builtin_integrators();
 
 } // namespace gemina

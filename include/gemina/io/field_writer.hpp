@@ -34,6 +34,8 @@ public:
     void write(const State& x, Real t);
     /// @brief Save @p f once (no time) under @p name, as an eigen run saves its modes.
     void write_form(const declib::Form& f, const std::string& name);
+    /// @brief Append @p f, a field computed from the state, at time @p t under @p name.
+    void write_form(const declib::Form& f, const std::string& name, Real t);
     /// @brief Write the XDMF description and close the file.
     void close();
 

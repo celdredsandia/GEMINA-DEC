@@ -1,0 +1,28 @@
+# A coastal Kelvin wave in curl form: it travels along the wall y = 0 of a channel with the wall on its
+# right and decays away from it over the deformation radius sqrt(s0 H0) / f = 860 km. Exact solution
+# of the linear equations, at an amplitude of 1e-4 of the depth. The wave needs 5.8e4 s for the box.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: [true, false]
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0e-4
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: kelvin-wave
+  params: {f: 1.0e-4, H0: 750.0, s0: 9.80616, epsilon: 1.0e-4}
+
+timestepping:
+  method: rk4
+  dt: 300.0
+  final_time: 43200.0  # 12 hours
+
+output:
+  directory: runs/kelvin-wave-curl-form
+  stats_every: 24

@@ -1,0 +1,27 @@
+# M1a without moisture, in curl form: a sine jet u = U0 sin(2 pi y / Ly) on a doubly periodic f-plane
+# in exact thermal geostrophic balance. Steady: the errors are against the initial state.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [2.8306e7, 2.0016e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0313e-4
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: zonal-flow
+  params: {profile: sine, U0: 20.0, f0: 1.0313e-4, H0: 3059.2, delta: 0.05}
+
+timestepping:
+  method: rk4
+  cfl: 0.6
+  final_time: 432000.0  # 5 days
+
+output:
+  directory: runs/thermal-jet-curl-form
+  stats_every: 20

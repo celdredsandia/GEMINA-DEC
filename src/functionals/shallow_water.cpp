@@ -20,7 +20,12 @@ ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<c
                                                                const Config& block, bool moist)
     : ctx_(std::move(ctx)), path_(block.path()), moist_(moist)
 {
-    block.expect_keys({"type", "topography"});
+    if (moist_) block.expect_keys({"type", "topography", "latent_energy"});
+    else block.expect_keys({"type", "topography"});
+    if (moist_) {
+        L_ = block.get<Real>("latent_energy", 0.0);
+        if (!(L_ >= 0)) throw ConfigError(block.path() + ".latent_energy", "must not be negative");
+    }
     if (ctx_->dim() > 2)
         throw ConfigError(block.path(), "shallow water needs dim 1 or 2, the mesh has dim " + std::to_string(ctx_->dim()));
     topography_ = block.child_or_empty("topography");
@@ -43,15 +48,25 @@ std::vector<StateVariable> ThermalShallowWaterHamiltonian::variables() const
 void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
 {
     const int n = ctx_->dim();
-    im_ = vars.index("m");
+    velocity_form_ = vars.contains("v");
+    if (velocity_form_ == vars.contains("m"))
+        throw ConfigError(path_, velocity_form_ ? "the model has both the momentum m and the velocity v"
+                                                : "needs the momentum m of a lie-poisson bracket or the velocity v of "
+                                                  "a curl-form bracket");
+    im_ = vars.index(velocity_form_ ? "v" : "m");
     ih_ = vars.index("h");
     iS_ = vars.index("S");
+    if (moist_) {
+        iv_ = vars.index("Qv");
+        ic_ = vars.index("Qc");
+        ir_ = vars.index("Qr");
+    }
     names_.clear();
     for (std::size_t i = 0; i < vars.size(); ++i) names_.push_back(vars[i].name);
     const auto hspace = vars.space("h");
     if (!(vars[iS_].type == vars[ih_].type))
         throw ConfigError(path_, "h and S must be forms of the same type");
-    if (vars.space("m")->local_size() != hspace->local_size() * static_cast<std::size_t>(n))
+    if (!velocity_form_ && vars.space("m")->local_size() != hspace->local_size() * static_cast<std::size_t>(n))
         throw ConfigError(path_, "m and h do not share their cells (use mesh.grid_mapping: twisted-on-primal)");
     const auto centers = hspace->dual_space();
 
@@ -79,25 +94,53 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     check(VecAXPY(half_inv_vol_h_->global_vec(), 0.5, inv_vol_->global_vec()));
     b_h_ = std::make_unique<declib::Form>(hspace->zeros());
     check(VecCopy(b_->global_vec(), b_h_->global_vec()));
+    if (velocity_form_) {
+        star_ = declib::HodgeStar::create(vars.space("v"));
+        phi_ = declib::TriskPhi::create(vars.space("v"));
+        const auto periodic = ctx_->periodic();
+        const bool walls = !(periodic[0] && periodic[1]);
+        if (walls && vars.space("v")->cells().complex == declib::Complex::Dual) {
+            // The flux edges *e that lie in a wall are primal cells, the edges e of v that cross it dual ones.
+            const declib::SpacePtr flux = vars.dual_space("v");
+            no_flux_ = declib::boundary_projection(flux, {declib::BoundaryRegion::all()});
+            to_flux_ = declib::layout_identity(vars.space("v"), flux);
+            from_flux_ = declib::layout_identity(flux, vars.space("v"));
+            declib::Form one = flux->zeros();
+            one.fill(1);
+            no_flux_mask_ = std::make_unique<declib::Form>((*no_flux_)(one));
+        }
+        return;
+    }
     const std::vector<Scalar> unit(static_cast<std::size_t>(n), 1);
     fiber_sum_ = declib::fiber_map(vars.space("m"), hspace, unit);
     fiber_copy_ = declib::fiber_map(hspace, vars.space("m"), unit);
 }
 
+declib::Expr ThermalShallowWaterHamiltonian::squared_speed(const StateExprs& x) const
+{
+    // Two nodes instead of declib::KineticEnergy, which has no third derivative: with them the tendency
+    // has second-order adjoints.
+    return (*phi_)(x.at(im_), (*star_)(x.at(im_)));
+}
+
 declib::Expr ThermalShallowWaterHamiltonian::kinetic_density(const StateExprs& x) const
 {
     namespace vw = declib::valuewise;
+    if (velocity_form_) return vw::multiply(depth(x), squared_speed(x));
     // 1/2 sum_a m_ca^2 / h_c per cell, without the 1/2.
     return (*fiber_sum_)(vw::divide(vw::multiply(x.at(im_), x.at(im_)), (*fiber_copy_)(x.at(ih_))));
 }
 
 declib::Expr ThermalShallowWaterHamiltonian::potential_density(const StateExprs& x) const
 {
-    namespace vw = declib::valuewise;
     // S_c (h_c / (2|c|) + b_c) per cell.
-    return vw::multiply(x.at(iS_),
-                        vw::multiply(x.at(ih_), declib::Expr::constant(half_inv_vol_h_->copy(), "1/(2|c|)")) +
-                            declib::Expr::constant(b_h_->copy(), "b"));
+    return declib::valuewise::multiply(x.at(iS_), buoyancy_gradient(x));
+}
+
+declib::Expr ThermalShallowWaterHamiltonian::buoyancy_gradient(const StateExprs& x) const
+{
+    return declib::valuewise::multiply(x.at(ih_), declib::Expr::constant(half_inv_vol_h_->copy(), "1/(2|c|)")) +
+           declib::Expr::constant(b_h_->copy(), "b");
 }
 
 declib::Expr ThermalShallowWaterHamiltonian::depth(const StateExprs& x) const
@@ -107,7 +150,8 @@ declib::Expr ThermalShallowWaterHamiltonian::depth(const StateExprs& x) const
 
 std::optional<declib::ScalarExpr> ThermalShallowWaterHamiltonian::expression(const StateExprs& x) const
 {
-    return 0.5 * declib::sum_of(kinetic_density(x)) + declib::sum_of(potential_density(x));
+    const declib::ScalarExpr e = 0.5 * declib::sum_of(kinetic_density(x)) + declib::sum_of(potential_density(x));
+    return L_ > 0 ? e - L_ * declib::sum_of(x.at(iv_)) : e;
 }
 
 Real ThermalShallowWaterHamiltonian::max_wavespeed(const State& x) const
@@ -115,9 +159,11 @@ Real ThermalShallowWaterHamiltonian::max_wavespeed(const State& x) const
     return stats_(x, "wave speed", [this](const StateExprs& v) {
         namespace vw = declib::valuewise;
         // max_c sum_a |m_ca / h_c| + sqrt(S_c / |c|), the gravity wave speed clipped at 0.
-        const declib::Expr u = (*fiber_sum_)(vw::abs(vw::divide(v.at(im_), (*fiber_copy_)(v.at(ih_)))));
-        const declib::Expr c =
-            vw::sqrt(vw::max(vw::multiply(v.at(iS_), declib::Expr::constant(inv_vol_h_->copy(), "1/|c|")), 0));
+        const declib::Expr iv = declib::Expr::constant(inv_vol_h_->copy(), "1/|c|");
+        const declib::Expr u =
+            velocity_form_ ? vw::sqrt(vw::max(2.0 * vw::multiply(squared_speed(v), iv), 0))
+                           : (*fiber_sum_)(vw::abs(vw::divide(v.at(im_), (*fiber_copy_)(v.at(ih_)))));
+        const declib::Expr c = vw::sqrt(vw::max(vw::multiply(v.at(iS_), iv), 0));
         return declib::max_of(u + c);
     });
 }
@@ -130,13 +176,41 @@ void ThermalShallowWaterHamiltonian::statistics(const State& x, StatsRow& row) c
                                        [this](const StateExprs& v) { return declib::sum_of(potential_density(v)); }));
     row.add("min_h", stats_(x, "min h", [this](const StateExprs& v) { return declib::min_of(depth(v)); }));
     row.add("max_h", stats_(x, "max h", [this](const StateExprs& v) { return declib::max_of(depth(v)); }));
+    if (!moist_) return;
+    const auto total = [this, &x](const char* key, std::size_t i) {
+        return stats_(x, key, [i](const StateExprs& v) { return declib::sum_of(v.at(i)); });
+    };
+    const Real vapour = total("total vapour", iv_), cloud = total("total cloud", ic_), rain = total("total rain", ir_);
+    row.add("latent_energy", -L_ * vapour);
+    row.add("total_water", vapour + cloud + rain);
+    row.add("total_cloud", cloud);
+    row.add("total_rain", rain);
+}
+
+void ThermalShallowWaterHamiltonian::constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const
+{
+    if (!no_flux_) return;
+    // The mask is the same diagonal for v and for its gradient (one value per edge in one order).
+    for (std::size_t i : vars)
+        if (i == im_) check(VecPointwiseMult(v[i].global_vec(), v[i].global_vec(), no_flux_mask_->global_vec()));
+}
+
+std::vector<declib::Expr> ThermalShallowWaterHamiltonian::constraint_expression(const StateExprs& v,
+                                                                                const std::vector<std::size_t>& vars) const
+{
+    if (!no_flux_) return {};
+    std::vector<declib::Expr> out = v;
+    for (std::size_t i : vars)
+        if (i == im_) out[i] = (*from_flux_)((*no_flux_)((*to_flux_)(v[i])));
+    return out;
 }
 
 bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,
                                                 declib::Form& out) const
 {
     if (t > 0 && !ic.has_exact_solution()) return false;
-    if (var != im_) {
+    const bool wall_velocity = velocity_form_ && var < names_.size() && names_[var] == "v_wall";
+    if (var != im_ && !wall_velocity) {
         // Scalars (h, S, the water densities, tracers): cell integrals of the density, at t > 0 from the
         // initial condition's exact solution.
         InitialCondition::ScalarFunction f;
@@ -154,6 +228,12 @@ bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCo
     if (!h || !ic.vector_field("u", t, u)) {
         if (t > 0) return false;
         throw ConfigError("initial-conditions", "shallow water needs the scalar 'h' and the vector field 'u'");
+    }
+    if (velocity_form_) {
+        declib::Form v = out.space().from_function(
+            [&u](std::span<const Real> x, std::span<Scalar> c) { u(x, c); }, declib::FieldKind::OneForm);
+        out.fill(0).axpy(1, v);
+        return true;
     }
     const int n = ctx_->dim();
     declib::Form g = out.space().from_function([h, &u, n](std::span<const Real> x, std::span<Scalar> v) {

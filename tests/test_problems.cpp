@@ -7,6 +7,7 @@
 #include <numbers>
 #include <string>
 
+#include "gemina/brackets/phase_change.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/dec_context.hpp"
@@ -204,8 +205,6 @@ TEST_F(Problems, SteadyZonalFlowConvergesAtSecondOrder)
         c.set("mesh.cells", "[" + n + ", " + n + "]");
         c.set("timestepping.dt", std::to_string(4800 >> r));
         c.set("timestepping.final_time", "38400");
-        c.set("model.forcings", "[{type: three-way-physics, tau: " + std::to_string(4800 >> r) +
-                                    ", q0: 0.007, H0: 3059.2, L: 10.0, initial_relative_humidity: 1.0}]");
         err[r] = run_error(c, "error_m");
     }
     EXPECT_GT(std::log2(err[0] / err[1]), 1.6) << err[0] << " " << err[1];
@@ -261,28 +260,23 @@ TEST_F(Problems, GeostrophicAdjustmentFourierSeriesMatchesTheBump)
     EXPECT_FALSE(thermal.has_exact_solution());
 }
 
-TEST_F(Problems, MoistPhysicsConservesEquivalentBuoyancyAndStartsSaturated)
+TEST_F(Problems, SaturatedLakeAtRestConservesEnergyAndStartsSaturated)
 {
-    // M4a with saturated vapour from the discrete cell means: the physics alone (no brackets) makes no
-    // cloud, and S - beta2 Qv is conserved by physics and brackets together.
+    // M4a over its mountain with saturated vapour from the discrete cell means.
     Config c = config_file("shallow-water/thermal-lake-at-rest-a.yaml");
     c.set("mesh.cells", "[16, 16]");
     c.set("timestepping.final_time", "4000");
     Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = dynamic_cast<const MetriplecticSystem&>(sim.system());
+    // At the start no cell is off saturation: an adjustment makes no cloud, to round-off.
+    State x = sim.state().copy();
+    const auto& bracket = dynamic_cast<const PhaseChangeBracket&>(*sys.metric_brackets().at(0));
+    bracket.advance(x, 400, 4);
+    EXPECT_LT(x[sys.variables().index("Qc")].norm2(), 1e-15 * x[sys.variables().index("Qv")].norm2());
     sim.run();
     const auto& h = sim.history();
-    const Real eb0 = h.front().get("equivalent_buoyancy"), w0 = h.front().get("total_water");
+    const Real w0 = h.front().get("total_water");
     EXPECT_EQ(h.front().get("total_cloud"), 0.0);
-    EXPECT_LT(std::abs(h.back().get("equivalent_buoyancy") - eb0), 1e-12 * std::abs(eb0));
     EXPECT_LT(std::abs(h.back().get("total_water") - w0), 1e-12 * w0);
-
-    // At the start the physics tendency is zero in every cell: no cell is supersaturated.
-    Config p = config_file("shallow-water/thermal-lake-at-rest-a.yaml");
-    p.set("mesh.cells", "[16, 16]");
-    Simulation start(PETSC_COMM_WORLD, p);
-    const auto& sys = dynamic_cast<const MetriplecticSystem&>(start.system());
-    State xdot = sys.variables().make_state();
-    sys.rhs_terms(0, start.state(), xdot, sys.select_terms({"three-way-physics"}, "test"));
-    EXPECT_EQ(xdot[sys.variables().index("Qc")].norm2(), 0.0);
-    EXPECT_EQ(xdot[sys.variables().index("Qv")].norm2(), 0.0);
+    EXPECT_LT(std::abs(h.back().get("energy_change")), 1e-9);
 }

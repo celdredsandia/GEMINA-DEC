@@ -1,0 +1,188 @@
+/**
+ * @file curl_form.hpp
+ * @brief The curl-form (vector-invariant) bracket for a velocity 1-form and densities, on TRiSK operators.
+ */
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "gemina/ic/scalar_field.hpp"
+#include "gemina/system/bracket.hpp"
+#include "gemina/system/graph.hpp"
+
+namespace gemina {
+
+class MoistShallowWaterEntropy;
+
+/**
+ * @brief `curl-form`: the Poisson bracket of a velocity 1-form v, a mass
+ *        density h and every other density of the model, with optional
+ *        Coriolis force, in 2D.
+ *
+ * v is a straight 1-form (the circulation of the velocity along the edges
+ * of the straight complex), h and the other densities twisted 2-forms (cell
+ * integrals). For a gradient (F, B_h, B_a), F = dH/dv the mass flux, the action is
+ *
+ *     h_t = -d F,
+ *     a_t = -d (sigma_a F),
+ *     v_t = -Q(q) F - d B_h - sum_a sigma_a d B_a,
+ *
+ * with
+ *
+ * - the potential vorticity q = (d v + f) / (R h), f the Coriolis 2-form and
+ *   R DecLib++'s declib::TriskR;
+ * - Q(q) the energy-conserving potential vorticity flux of declib::TriskQ
+ *   with centered edge values, which is skew for every q, and with q = 1
+ *   satisfies d Q(1) = R d;
+ * - sigma_a the edge value of a / h, the same diagonal matrix in the flux
+ *   and in the gradient term.
+ *
+ * So <a, J b> = -<b, J a> exactly, and mass and the total of every density
+ * are conserved. For densities a = c h with one constant c, a_t = c h_t and
+ * q = 1 stays 1.
+ *
+ * Edge values (`transport.buoyancy`), used for S and for the passive densities:
+ * - `ratio-of-means` (default): sigma = mean(a / |c|) / mean(h / |c|) over
+ *   the two cells of the edge. With the thermal shallow water energy the
+ *   gradient terms are then the discrete pressure force d(S h / 2) / h_e, and
+ *   a state at rest with uniform S h over a flat bottom is steady to round-off.
+ * - `mean-of-ratios`: sigma = mean(a / h), which conserves sum a^2 / h
+ *   exactly in the semi-discrete system.
+ * - `entropy-conserving`: mean(a / h) for every density but S, and for S the
+ *   mean corrected to MoistShallowWaterEntropy::entropy_conserving_buoyancy(),
+ *   which together conserve the total entropy of moist shallow water exactly
+ *   in the semi-discrete system. Needs the entropy `moist-shallow-water`.
+ *
+ * Walls (`slip-wall` boundaries) with `mesh.grid_mapping: straight-on-primal`. The
+ * walls run through the points where h lives: the mass cells beside them are
+ * halves, or quarters in corners, and the velocity along a wall is part of v. No flux
+ * crosses the walls because the wall faces of those cells carry none; v is
+ * not constrained. Everything above holds with walls too. The sum of
+ * d v + f changes along the walls: by the vorticity flux between wall
+ * edges, which `vorticity.wall_rule` closes, and by the baroclinic source
+ * -sum_a sum_walls sigma_a d B_a, which is physical.
+ *
+ * `vorticity.wall_rule`:
+ * - `boundary-data` (default): pairs of wall edges use a potential vorticity
+ *   that is held, on each wall loop the mean of the initial q over the cells
+ *   beside it;
+ * - `loop-mean`: they use that mean at the current state;
+ * - `plain`: no rule; the total circulation then drifts.
+ *
+ * Walls with `mesh.grid_mapping: twisted-on-primal`. The walls run through the edges of the
+ * flux: the mass cells are whole, and v is zero on the edges that cross a
+ * wall. The velocity along the wall is not among the values of v; it is the
+ * variable `v_wall`, a 1-form on the boundary, which enters d v in the half and quarter
+ * cells of the vorticity beside the wall and obeys
+ *
+ *     v_wall,t = -d B_h,w - sum_a sigma_a,w d B_a,w        along the wall.
+ *
+ * B_h,w is the wall value of B_h that makes v_t zero on the crossing edges, B_a,w is B_a
+ * in the cell beside the wall, and sigma_a,w the edge value of a / h of the
+ * two wall cells at the ends of a wall edge. Then the circulation of every loop of wall changes by the
+ * baroclinic source alone. `vorticity.wall_circulation: hold` drops the
+ * variable and keeps the velocity along the walls at zero (the free-slip mask of
+ * ocean models): energy and mass are still exact, the
+ * circulation and a uniform potential vorticity are not.
+ *
+ * YAML: `coriolis` (f, a number or a scalar profile; default 0), `vorticity`
+ * (`wall_rule`, read with `straight-on-primal`; `wall_circulation`, read with
+ * `twisted-on-primal`), `transport` (`buoyancy`).
+ *
+ * Rectilinear meshes. The whole bracket is one expression graph with exact
+ * first and second derivatives.
+ *
+ * Statistics: `mass_<a>` for every density, `total_vorticity` (sum of
+ * d v + f), `potential_enstrophy` (sum of q^2 R h / 2) and, with a variable
+ * S, `buoyancy_variance` (sum of S^2 / h). With walls, for every loop of
+ * wall `wall_circulation` (the circulation of v around it, with the
+ * orientation in which the loops add up to the sum of d v) and
+ * `baroclinic_wall_source` (its rate of change by the source above); in a
+ * channel the two walls are two loops, and the names end in `_x_low`,
+ * `_x_high`, `_y_low` or `_y_high`. Diagnostic fields:
+ * `potential_vorticity` and `relative_vorticity`, twisted 0-forms.
+ */
+class CurlFormBracket final : public PoissonBracket {
+public:
+    /// @brief Build from the bracket's block. @throws ConfigError on bad keys or a mesh it does not support.
+    CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Config& block);
+
+    [[nodiscard]] std::string name() const override { return "curl-form"; }
+    [[nodiscard]] std::vector<StateVariable> variables() const override;
+    void bind(const VariableSet& vars) override;
+    void bind_energy(const Hamiltonian& H) override { H_ = &H; }
+    void bind_entropy(const Entropy& S) override;
+    /// @brief Records the potential vorticity of the walls (`wall_rule: boundary-data`).
+    void initialized(const State& x) override;
+    /// @brief The bracket as expressions. It is linear in @p a and does not read @p frozen: its
+    ///        coefficients q and sigma_a depend on the state only.
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
+                                                       const GradientExprs& a) const override;
+    void statistics(const State& x, StatsRow& row) const override;
+    [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const override;
+
+private:
+    /// A density of the model other than h.
+    struct Density {
+        std::size_t index = 0;
+        std::string name;
+    };
+    /// A closed curve of wall: around the box, or one wall of a channel.
+    struct WallLoop {
+        std::string suffix;                                  ///< of the names of its statistics
+        std::unique_ptr<declib::Form> cells;                 ///< the number of its edges on each straight 2-cell
+        std::unique_ptr<declib::Form> indicator;             ///< 1 on the loop, a boundary 0-form paired with v's trace
+    };
+    void bind_walls(const VariableSet& vars);
+    /// sum_a sigma_a d B_a along the walls, a boundary 1-form.
+    [[nodiscard]] declib::Expr wall_gradient(const StateExprs& x, const GradientExprs& a) const;
+    /// The edge value of @p q over h on the boundary 1-cells, from the wall cells at their ends.
+    [[nodiscard]] declib::Expr wall_ratio(const Density& q, const StateExprs& x) const;
+    /// v with `v_wall` as its boundary data.
+    [[nodiscard]] declib::Expr with_wall_velocity(const StateExprs& x) const;
+    /// The 0-form @p B with the wall values that make @p residual + d B zero on the edges that cross a wall
+    /// (without @p residual the values of the cells beside it); @p B itself where no edge does.
+    [[nodiscard]] declib::Expr with_wall_values(const declib::Expr& B, const declib::Expr& residual = {}) const;
+    [[nodiscard]] declib::Expr absolute_vorticity(const StateExprs& x) const;  ///< d v + f, a straight 2-form
+    [[nodiscard]] declib::Expr potential_vorticity(const StateExprs& x) const; ///< q, a twisted 0-form
+    /// Edge values of the density @p q over h, as twisted (first) and straight (second) 1-forms.
+    [[nodiscard]] std::pair<declib::Expr, declib::Expr> edge_ratio(const Density& q, const StateExprs& x) const;
+
+    std::shared_ptr<const DecContext> ctx_;
+    std::string path_;
+    enum class EdgeValues { RatioOfMeans, MeanOfRatios, EntropyConserving } edge_values_ = EdgeValues::RatioOfMeans;
+    const MoistShallowWaterEntropy* entropy_ = nullptr; // edge_values_ EntropyConserving
+    const Hamiltonian* H_ = nullptr;                    // the wall sources
+    declib::QWallRule wall_rule_ = declib::QWallRule::BoundaryData;
+    std::unique_ptr<ScalarField> f_profile_;
+    Real f_value_ = 0;
+
+    std::size_t iv_ = 0, ih_ = 0;
+    std::vector<Density> densities_;
+    declib::OpPtr dv_, dF_, dB_;          // d on straight 1-forms, twisted 1-forms and straight 0-forms
+    declib::OpPtr R_, to_vertices_, star_vorticity_; // R; straight 2-forms -> twisted 0-forms, values and star
+    declib::NaryPtr Q_;                   // (q, F, v) -> Q(q) F
+    declib::OpPtr to_centers_, to_twisted_; // densities -> straight 0-forms and straight -> twisted 1-forms, value by value
+    declib::BilinearPtr mean_twisted_, mean_straight_; // (1, w) -> the signed mean of w over the cells of an edge
+    std::unique_ptr<declib::Form> f_, inv_vol_, one_straight_, one_twisted_, sign_twisted_, sign_straight_;
+    ScalarNodes stats_;
+    mutable declib::ComposedPtr vorticity_graph_; // the diagnostic fields
+
+    std::vector<WallLoop> loops_;                 // empty on a periodic mesh
+    std::shared_ptr<const declib::BoundaryTopologicalPairing> wall_pairing_;
+    bool hold_wall_velocity_ = false;             // `wall_circulation: hold`
+    std::optional<std::size_t> iw_;               // v_wall
+    // Walls that cross edges of v (null otherwise): the closure's wall values, the projection of F, and
+    // d and the mean of boundary 0-forms.
+    declib::NaryPtr wall_values_;
+    declib::OpPtr no_flux_, wall_d_, wall_mean_;
+    std::unique_ptr<declib::Form> zero_;
+    std::shared_ptr<declib::Form> q_wall_;        // wall_rule_ BoundaryData: q on the wall, a parameter of the graph
+    mutable declib::ComposedPtr wall_graph_;      // (x, dH) -> v and wall_gradient() on the wall
+};
+
+} // namespace gemina

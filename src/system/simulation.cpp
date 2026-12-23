@@ -93,6 +93,8 @@ void Simulation::run()
     // The exact solution at the current time, next to the state in fields.h5.
     auto write_fields = [&]() {
         fields.write(*state_, t_);
+        if (fields.enabled())
+            for (const auto& [name, f] : system_->diagnostic_fields(*state_)) fields.write_form(f, name, t_);
         if (exact_fields_ && system_->exact_state(*ic_, t_, *exact_)) exact_fields.write(*exact_, t_);
     };
     {

@@ -5,11 +5,11 @@ compressible-euler/cylinder-bow-shock.yaml/energy gradient/m:
   - 169.70661666575478
   - 318.16788554524385
 compressible-euler/cylinder-bow-shock.yaml/energy gradient/rho:
-  - 65.553148916575054
-  - -115.0328010581423
+  - 65.553148916575068
+  - -115.03280105814228
 compressible-euler/cylinder-bow-shock.yaml/energy gradient/s:
   - 40.406983979564579
-  - 54.922564187053339
+  - 54.922564187053311
 compressible-euler/cylinder-bow-shock.yaml/entropy:
   - -9.7118808107383039
 compressible-euler/cylinder-bow-shock.yaml/entropy gradient/m:
@@ -23,13 +23,13 @@ compressible-euler/cylinder-bow-shock.yaml/entropy gradient/s:
   - 76.570302335234359
 compressible-euler/cylinder-bow-shock.yaml/model/m:
   - 1.5653820408730321
-  - 4.205658884770247
+  - 4.2056588847702461
 compressible-euler/cylinder-bow-shock.yaml/model/rho:
   - 0.52175724839640214
-  - 0.70163949903106781
+  - 0.70163949903106759
 compressible-euler/cylinder-bow-shock.yaml/model/s:
   - 0.61438276144649517
-  - 0.031869555817059983
+  - 0.031869555817060094
 compressible-euler/double-mach-reflection.yaml/energy:
   - 264.46187295055739
 compressible-euler/double-mach-reflection.yaml/energy gradient/m:
@@ -54,24 +54,24 @@ compressible-euler/double-mach-reflection.yaml/entropy gradient/s:
   - -36.602634089694611
 compressible-euler/double-mach-reflection.yaml/model/m:
   - 90.180546228843028
-  - 106.87075139305927
+  - 106.87075139305924
 compressible-euler/double-mach-reflection.yaml/model/rho:
   - 8.444057123903864
   - 32.636905587716896
 compressible-euler/double-mach-reflection.yaml/model/s:
   - 111.39565702403313
-  - 315.06924776344476
+  - 315.06924776344465
 compressible-euler/entropy-wave.yaml/energy:
   - 3.0006008306708249
 compressible-euler/entropy-wave.yaml/energy gradient/m:
   - 7.9982673518530216
   - 5.3972162752461452
 compressible-euler/entropy-wave.yaml/energy gradient/rho:
-  - 23.706559338835532
-  - 24.153642765433752
+  - 23.706559338835536
+  - 24.153642765433755
 compressible-euler/entropy-wave.yaml/energy gradient/s:
-  - 8.2503809610633514
-  - 7.2154080739401003
+  - 8.2503809610633532
+  - 7.215408073940103
 compressible-euler/entropy-wave.yaml/entropy:
   - -0.034881716129586196
 compressible-euler/entropy-wave.yaml/entropy gradient/m:
@@ -98,11 +98,11 @@ compressible-euler/isentropic-vortex.yaml/energy gradient/m:
   - 91.720367646100087
   - -1.7939407455040048
 compressible-euler/isentropic-vortex.yaml/energy gradient/rho:
-  - 157.58789579179961
+  - 157.58789579179958
   - 5.6255288059254784
 compressible-euler/isentropic-vortex.yaml/energy gradient/s:
   - 63.534331667389438
-  - 2.6992648931137495
+  - 2.6992648931137406
 compressible-euler/isentropic-vortex.yaml/entropy:
   - 0
 compressible-euler/isentropic-vortex.yaml/entropy gradient/m:
@@ -115,11 +115,11 @@ compressible-euler/isentropic-vortex.yaml/entropy gradient/s:
   - 64
   - 2.4895286632026865
 compressible-euler/isentropic-vortex.yaml/model/m:
-  - 0.46794033187196976
-  - 0.35119629995966878
+  - 0.46794033187196959
+  - 0.35119629995966706
 compressible-euler/isentropic-vortex.yaml/model/rho:
-  - 0.14359824648893696
-  - -0.023172911199924248
+  - 0.14359824648893701
+  - -0.023172911199923915
 compressible-euler/isentropic-vortex.yaml/model/s:
   - 0
   - 0
@@ -129,11 +129,11 @@ compressible-euler/lax-liu-1.yaml/energy gradient/m:
   - 71.547602658106683
   - 6.2710309877685386
 compressible-euler/lax-liu-1.yaml/energy gradient/rho:
-  - 140.5472969356689
+  - 140.54729693566892
   - -63.894056434265373
 compressible-euler/lax-liu-1.yaml/energy gradient/s:
   - 46.354747964217374
-  - -10.478923908026022
+  - -10.478923908026047
 compressible-euler/lax-liu-1.yaml/entropy:
   - 5.6259981371236104e-05
 compressible-euler/lax-liu-1.yaml/entropy gradient/m:
@@ -161,10 +161,10 @@ compressible-euler/mach-2000-jet.yaml/energy gradient/m:
   - 0
 compressible-euler/mach-2000-jet.yaml/energy gradient/rho:
   - 195.6132726226644
-  - 1568.4138124813187
+  - 1568.4138124813182
 compressible-euler/mach-2000-jet.yaml/energy gradient/s:
   - 93.384828149469143
-  - 854.04684781054175
+  - 854.04684781054152
 compressible-euler/mach-2000-jet.yaml/entropy:
   - 0.10132894395858302
 compressible-euler/mach-2000-jet.yaml/entropy gradient/m:
@@ -192,10 +192,10 @@ compressible-euler/mach-80-jet.yaml/energy gradient/m:
   - 0
 compressible-euler/mach-80-jet.yaml/energy gradient/rho:
   - 195.609240477252
-  - 141.03465815478759
+  - 141.03465815478799
 compressible-euler/mach-80-jet.yaml/energy gradient/s:
   - 93.383596360239778
-  - 59.901988446763909
+  - 59.901988446763859
 compressible-euler/mach-80-jet.yaml/entropy:
   - 0.40531699991841419
 compressible-euler/mach-80-jet.yaml/entropy gradient/m:
@@ -208,13 +208,13 @@ compressible-euler/mach-80-jet.yaml/entropy gradient/s:
   - 113.13708498984761
   - 71.788480023143208
 compressible-euler/mach-80-jet.yaml/model/m:
-  - 119.58009777660767
-  - 58.8932413288275
+  - 119.58009777660766
+  - 58.893241328827493
 compressible-euler/mach-80-jet.yaml/model/rho:
   - 2.651650429449532
-  - 5.7009950167885126
+  - 5.7009950167885117
 compressible-euler/mach-80-jet.yaml/model/s:
-  - 14.189369369647794
+  - 14.189369369647792
   - -38.649344444833581
 compressible-euler/noh-2d.yaml/energy:
   - 0.49990781019995889
@@ -223,10 +223,10 @@ compressible-euler/noh-2d.yaml/energy gradient/m:
   - -60.781751309773774
 compressible-euler/noh-2d.yaml/energy gradient/rho:
   - 31.992760148232481
-  - 15.511188228589035
+  - 15.511188228589038
 compressible-euler/noh-2d.yaml/energy gradient/s:
-  - 6.4001693074955133e-05
-  - -3.1243499306612155e-05
+  - 6.4001693074955147e-05
+  - -3.1243499306612087e-05
 compressible-euler/noh-2d.yaml/entropy:
   - -20.723246705444275
 compressible-euler/noh-2d.yaml/entropy gradient/m:
@@ -240,7 +240,7 @@ compressible-euler/noh-2d.yaml/entropy gradient/s:
   - -37.556508093510679
 compressible-euler/noh-2d.yaml/model/m:
   - 0.045794649685445346
-  - -0.21297371334115475
+  - -0.21297371334115467
 compressible-euler/noh-2d.yaml/model/rho:
   - 0.048136817305910233
   - 0.2240515342844322
@@ -254,10 +254,10 @@ compressible-euler/noh-3d.yaml/energy gradient/m:
   - -29.763619893660263
 compressible-euler/noh-3d.yaml/energy gradient/rho:
   - 90.478330834835276
-  - -14.73717860145366
+  - -14.737178601453685
 compressible-euler/noh-3d.yaml/energy gradient/s:
   - 0.00018103341133896225
-  - 5.5061420799601612e-05
+  - 5.5061420799601503e-05
 compressible-euler/noh-3d.yaml/entropy:
   - -20.723266525754891
 compressible-euler/noh-3d.yaml/entropy gradient/m:
@@ -271,10 +271,10 @@ compressible-euler/noh-3d.yaml/entropy gradient/s:
   - 28.892848945820237
 compressible-euler/noh-3d.yaml/model/m:
   - 0.0161034080153745
-  - -0.022372843757670471
+  - -0.022372843757670468
 compressible-euler/noh-3d.yaml/model/rho:
   - 0.016233655830292491
-  - 0.038210898792772181
+  - 0.038210898792772188
 compressible-euler/noh-3d.yaml/model/s:
   - 459.08192553803406
   - 1439.0067567121291
@@ -284,11 +284,11 @@ compressible-euler/polar-noh.yaml/energy gradient/m:
   - 31.995947224511422
   - -123.90286560574083
 compressible-euler/polar-noh.yaml/energy gradient/rho:
-  - 12.984611176392452
-  - -30.417591670923844
+  - 12.984611176392454
+  - -30.417591670923859
 compressible-euler/polar-noh.yaml/energy gradient/s:
-  - 0.3201078506424444
-  - 0.23454165746677097
+  - 0.32010785064244446
+  - 0.23454165746677111
 compressible-euler/polar-noh.yaml/entropy:
   - -5.3707302177874272
 compressible-euler/polar-noh.yaml/entropy gradient/m:
@@ -301,14 +301,14 @@ compressible-euler/polar-noh.yaml/entropy gradient/s:
   - 32
   - 22.897255001988412
 compressible-euler/polar-noh.yaml/model/m:
-  - 0.048498024264101817
+  - 0.048498024264101831
   - -0.1962822302117494
 compressible-euler/polar-noh.yaml/model/rho:
   - 0.048465686565986606
   - 0.11421861017252888
 compressible-euler/polar-noh.yaml/model/s:
-  - 0.33485031967292034
-  - -0.15816936719268102
+  - 0.33485031967292039
+  - -0.15816936719268079
 compressible-euler/polar-sedov.yaml/energy:
   - 0.21792854499054434
 compressible-euler/polar-sedov.yaml/energy gradient/m:
@@ -316,10 +316,10 @@ compressible-euler/polar-sedov.yaml/energy gradient/m:
   - 0
 compressible-euler/polar-sedov.yaml/energy gradient/rho:
   - 290.85330314624491
-  - -2490.1302654270171
+  - -2490.1302654270166
 compressible-euler/polar-sedov.yaml/energy gradient/s:
   - 101.76765015624004
-  - 828.13252245995398
+  - 828.13252245995375
 compressible-euler/polar-sedov.yaml/entropy:
   - -14.00154582836017
 compressible-euler/polar-sedov.yaml/entropy gradient/m:
@@ -347,10 +347,10 @@ compressible-euler/quirk-duct.yaml/energy gradient/m:
   - 0.11577597044445591
 compressible-euler/quirk-duct.yaml/energy gradient/rho:
   - 301.55727600389383
-  - 18.957401121762729
+  - 18.957401121762725
 compressible-euler/quirk-duct.yaml/energy gradient/s:
   - 85.132874915492067
-  - -10.227479429440219
+  - -10.227479429440208
 compressible-euler/quirk-duct.yaml/entropy:
   - -11298.498528672553
 compressible-euler/quirk-duct.yaml/entropy gradient/m:
@@ -364,10 +364,10 @@ compressible-euler/quirk-duct.yaml/entropy gradient/s:
   - 0.55683018575836374
 compressible-euler/quirk-duct.yaml/model/m:
   - 682.653786005048
-  - 28.204886554056394
+  - 28.20488655405638
 compressible-euler/quirk-duct.yaml/model/rho:
   - 114.57259302412699
-  - 3.8006831492484321
+  - 3.8006831492484339
 compressible-euler/quirk-duct.yaml/model/s:
   - 1386.2385445182113
   - 14.350812274245085
@@ -378,10 +378,10 @@ compressible-euler/riemann-contact-100.yaml/energy gradient/m:
   - 33.704845818678066
 compressible-euler/riemann-contact-100.yaml/energy gradient/rho:
   - 52.040479264211442
-  - -173.58615307388649
+  - -173.58615307388644
 compressible-euler/riemann-contact-100.yaml/energy gradient/s:
   - 17.319930462466999
-  - -50.999983756241321
+  - -50.999983756241292
 compressible-euler/riemann-contact-100.yaml/entropy:
   - -402.88355613464097
 compressible-euler/riemann-contact-100.yaml/entropy gradient/m:
@@ -408,8 +408,8 @@ compressible-euler/riemann-jwl-blast.yaml/energy gradient/m:
   - 0
   - 0
 compressible-euler/riemann-jwl-blast.yaml/energy gradient/rho:
-  - 35394.543268821988
-  - -265267.99959659221
+  - 35394.543268821995
+  - -265267.99959659227
 compressible-euler/riemann-jwl-blast.yaml/energy gradient/s:
   - 7087.0239147108614
   - 64413.820491902145
@@ -440,10 +440,10 @@ compressible-euler/riemann-shu-osher.yaml/energy gradient/m:
   - 11.977621271833963
 compressible-euler/riemann-shu-osher.yaml/energy gradient/rho:
   - 68.279213737767861
-  - -9.771010809067878
+  - -9.7710108090678567
 compressible-euler/riemann-shu-osher.yaml/energy gradient/s:
   - 25.914135038227098
-  - -3.3606644439895819
+  - -3.3606644439895774
 compressible-euler/riemann-shu-osher.yaml/entropy:
   - 4.0614678407908427
 compressible-euler/riemann-shu-osher.yaml/entropy gradient/m:
@@ -471,10 +471,10 @@ compressible-euler/riemann-sod-entropy-dissipation.yaml/energy gradient/m:
   - 0
 compressible-euler/riemann-sod-entropy-dissipation.yaml/energy gradient/rho:
   - 54.330184072523068
-  - 249.4312696484437
+  - 249.43126964844367
 compressible-euler/riemann-sod-entropy-dissipation.yaml/energy gradient/s:
-  - 18.115846390899353
-  - 57.707905387106834
+  - 18.115846390899357
+  - 57.70790538710682
 compressible-euler/riemann-sod-entropy-dissipation.yaml/entropy:
   - 0.095146898356150394
 compressible-euler/riemann-sod-entropy-dissipation.yaml/entropy gradient/m:
@@ -749,7 +749,7 @@ maxwell/heat-conduction-box.yaml/model/D:
   - 0
 maxwell/heat-conduction-box.yaml/model/s:
   - 0.037146250457954166
-  - 0.020356608058135467
+  - 0.02035660805813546
 maxwell/overdamped-plane-wave.yaml/energy:
   - 1.0236631016223638
 maxwell/overdamped-plane-wave.yaml/energy gradient/B:
@@ -874,6 +874,52 @@ maxwell/yee-dispersion.yaml/model/B:
 maxwell/yee-dispersion.yaml/model/D:
   - 0.37292867730014934
   - -0.34696106276144212
+shallow-water/channel-jet-curl-form.yaml/energy:
+  - 1.4335084961769529e+22
+shallow-water/channel-jet-curl-form.yaml/energy gradient/S:
+  - 99806.588071887294
+  - -307.7645464898352
+shallow-water/channel-jet-curl-form.yaml/energy gradient/h:
+  - 1038595.0494139396
+  - -4219.7190470028536
+shallow-water/channel-jet-curl-form.yaml/energy gradient/v:
+  - 624290206683.74854
+  - 2504648317.5448275
+shallow-water/channel-jet-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/channel-jet-curl-form.yaml/model/S:
+  - 65385097.825946502
+  - -3336693.5298647648
+shallow-water/channel-jet-curl-form.yaml/model/h:
+  - 6635366.7839772329
+  - -428369.61237375141
+shallow-water/channel-jet-curl-form.yaml/model/v:
+  - 19.936007281821507
+  - -101.57449279379146
+shallow-water/channel-jet-curl-form.yaml/model/v_wall:
+  - 1.7100401745267393
+  - -0.19502330519548264
+shallow-water/double-vortex-curl-form.yaml/energy:
+  - 6.9478689283123945e+19
+shallow-water/double-vortex-curl-form.yaml/energy gradient/S:
+  - 23992.609203707689
+  - -998.84285202366266
+shallow-water/double-vortex-curl-form.yaml/energy gradient/h:
+  - 237265.42889268903
+  - -10028.682823780817
+shallow-water/double-vortex-curl-form.yaml/energy gradient/v:
+  - 20363692085.141293
+  - -83513.352754976921
+shallow-water/double-vortex-curl-form.yaml/model/S:
+  - 448138605.6797691
+  - -119210.56158445933
+shallow-water/double-vortex-curl-form.yaml/model/h:
+  - 13007250.082180247
+  - -18439.54283435618
+shallow-water/double-vortex-curl-form.yaml/model/v:
+  - 1182.9127957582464
+  - -353.27265914647677
 shallow-water/double-vortex-ec.yaml/energy:
   - 6.9470422363225154e+19
 shallow-water/double-vortex-ec.yaml/energy gradient/S:
@@ -886,86 +932,164 @@ shallow-water/double-vortex-ec.yaml/energy gradient/m:
   - 178.31852160588556
   - -248.72397444130101
 shallow-water/double-vortex-ec.yaml/model/S:
-  - 1975492978.2370968
-  - -59315710.586221591
+  - 1975492978.2370946
+  - -59315710.586222157
 shallow-water/double-vortex-ec.yaml/model/h:
-  - 200876292.71510249
-  - -21346714.744230974
+  - 200876292.71510252
+  - -21346714.744231004
 shallow-water/double-vortex-ec.yaml/model/m:
-  - 135270472871.88177
-  - -11974326453.822153
-shallow-water/double-vortex-moist.yaml/energy:
-  - 6.9477068904248189e+19
-shallow-water/double-vortex-moist.yaml/energy gradient/Qc:
+  - 135270472871.88179
+  - -11974326453.822149
+shallow-water/double-vortex-moist-curl-form.yaml/energy:
+  - 6.8170002856638521e+19
+shallow-water/double-vortex-moist-curl-form.yaml/energy gradient/Qc:
   - 0
   - 0
-shallow-water/double-vortex-moist.yaml/energy gradient/Qr:
+shallow-water/double-vortex-moist-curl-form.yaml/energy gradient/Qr:
   - 0
   - 0
-shallow-water/double-vortex-moist.yaml/energy gradient/Qv:
-  - 0
-  - 0
-shallow-water/double-vortex-moist.yaml/energy gradient/S:
+shallow-water/double-vortex-moist-curl-form.yaml/energy gradient/Qv:
+  - 2353280
+  - 71453.856525066585
+shallow-water/double-vortex-moist-curl-form.yaml/energy gradient/S:
   - 23992.609203707689
   - -998.84285202366266
-shallow-water/double-vortex-moist.yaml/energy gradient/h:
+shallow-water/double-vortex-moist-curl-form.yaml/energy gradient/h:
+  - 237265.42889268903
+  - -10028.682823780817
+shallow-water/double-vortex-moist-curl-form.yaml/energy gradient/v:
+  - 20363692085.141293
+  - -83513.352754976921
+shallow-water/double-vortex-moist-curl-form.yaml/entropy:
+  - -1066382852253062.4
+shallow-water/double-vortex-moist-curl-form.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form.yaml/entropy gradient/Qv:
+  - 6005.5496416630194
+  - 188.15165506395232
+shallow-water/double-vortex-moist-curl-form.yaml/entropy gradient/S:
+  - 60.20252923989387
+  - -3.0696840055707293
+shallow-water/double-vortex-moist-curl-form.yaml/entropy gradient/h:
+  - 584.21767768607185
+  - 16.015448189280733
+shallow-water/double-vortex-moist-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form.yaml/model/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form.yaml/model/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form.yaml/model/Qv:
+  - 1226082.4439331293
+  - -31.616338711905435
+shallow-water/double-vortex-moist-curl-form.yaml/model/S:
+  - 448037287.47774237
+  - -190372.8243350948
+shallow-water/double-vortex-moist-curl-form.yaml/model/h:
+  - 13007250.082180247
+  - -18439.54283435618
+shallow-water/double-vortex-moist-curl-form.yaml/model/v:
+  - 1182.9167518704933
+  - -353.27212443565611
+shallow-water/double-vortex-moist-relaxation.yaml/energy:
+  - 6.8168382477762765e+19
+shallow-water/double-vortex-moist-relaxation.yaml/energy gradient/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-relaxation.yaml/energy gradient/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-relaxation.yaml/energy gradient/Qv:
+  - 2353280
+  - 71453.856525066585
+shallow-water/double-vortex-moist-relaxation.yaml/energy gradient/S:
+  - 23992.609203707689
+  - -998.84285202366266
+shallow-water/double-vortex-moist-relaxation.yaml/energy gradient/h:
   - 235277.22964154155
   - -10028.150809773022
-shallow-water/double-vortex-moist.yaml/energy gradient/m:
+shallow-water/double-vortex-moist-relaxation.yaml/energy gradient/m:
   - 360.79306669985289
   - -0.008083286840779285
-shallow-water/double-vortex-moist.yaml/model+three-way-physics/Qc:
-  - 20283773.406028818
-  - -2853370.8295463156
-shallow-water/double-vortex-moist.yaml/model+three-way-physics/Qr:
+shallow-water/double-vortex-moist-relaxation.yaml/entropy:
+  - -1066382852253062.4
+shallow-water/double-vortex-moist-relaxation.yaml/entropy gradient/Qc:
   - 0
   - 0
-shallow-water/double-vortex-moist.yaml/model+three-way-physics/Qv:
-  - 20320880.558559552
-  - -3369376.641324332
-shallow-water/double-vortex-moist.yaml/model+three-way-physics/S:
-  - 2046296755.0011921
-  - -343152156.14117986
-shallow-water/double-vortex-moist.yaml/model+three-way-physics/h:
-  - 26122395.49038944
-  - -4507445.6215603631
-shallow-water/double-vortex-moist.yaml/model+three-way-physics/m:
-  - 67842318863.070854
-  - -5925689030.8831348
-shallow-water/double-vortex-moist.yaml/model/Qc:
+shallow-water/double-vortex-moist-relaxation.yaml/entropy gradient/Qr:
   - 0
   - 0
-shallow-water/double-vortex-moist.yaml/model/Qr:
+shallow-water/double-vortex-moist-relaxation.yaml/entropy gradient/Qv:
+  - 6005.5496416630194
+  - 188.15165506395232
+shallow-water/double-vortex-moist-relaxation.yaml/entropy gradient/S:
+  - 60.20252923989387
+  - -3.0696840055707293
+shallow-water/double-vortex-moist-relaxation.yaml/entropy gradient/h:
+  - 584.21767768607185
+  - 16.015448189280733
+shallow-water/double-vortex-moist-relaxation.yaml/entropy gradient/m:
   - 0
   - 0
-shallow-water/double-vortex-moist.yaml/model/Qv:
-  - 1225804.8639876042
-  - -1335.5595579483577
-shallow-water/double-vortex-moist.yaml/model/S:
-  - 475819004.45076394
-  - -9290242.3876884189
-shallow-water/double-vortex-moist.yaml/model/h:
-  - 26122395.49038944
-  - -4507445.6215603631
-shallow-water/double-vortex-moist.yaml/model/m:
-  - 67842318863.070854
-  - -5925689030.8831348
-shallow-water/double-vortex-moist.yaml/three-way-physics/Qc:
-  - 20283773.406028818
-  - -2853370.8295463156
-shallow-water/double-vortex-moist.yaml/three-way-physics/Qr:
+shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/Qc:
+  - 6229776.1210482018
+  - -868052.76130228641
+shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/Qr:
   - 0
   - 0
-shallow-water/double-vortex-moist.yaml/three-way-physics/Qv:
-  - 20283773.406028818
-  - -3368041.0817663823
-shallow-water/double-vortex-moist.yaml/three-way-physics/S:
-  - 1989059274.2326374
-  - -333861913.75349116
-shallow-water/double-vortex-moist.yaml/three-way-physics/h:
+shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/Qv:
+  - 6348334.4377345731
+  - -1028513.1386545504
+shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/S:
+  - 765867019.0133853
+  - -101780050.93662766
+shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/h:
+  - 24874780.997401986
+  - -7077.3684452213811
+shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/m:
+  - 67399850679.75663
+  - -5922526149.2616291
+shallow-water/double-vortex-moist-relaxation.yaml/model/Qc:
+  - 6229776.1210482018
+  - -868052.76130228641
+shallow-water/double-vortex-moist-relaxation.yaml/model/Qr:
   - 0
   - 0
-shallow-water/double-vortex-moist.yaml/three-way-physics/m:
+shallow-water/double-vortex-moist-relaxation.yaml/model/Qv:
+  - 6348334.4377345731
+  - -1028513.1386545504
+shallow-water/double-vortex-moist-relaxation.yaml/model/S:
+  - 765867019.0133853
+  - -101780050.93662766
+shallow-water/double-vortex-moist-relaxation.yaml/model/h:
+  - 24874780.997401986
+  - -7077.3684452213811
+shallow-water/double-vortex-moist-relaxation.yaml/model/m:
+  - 67399850679.75663
+  - -5922526149.2616291
+shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/Qv:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/S:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/h:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/m:
   - 0
   - 0
 shallow-water/gaussian-1d.yaml/energy:
@@ -988,8 +1112,34 @@ shallow-water/gaussian-1d.yaml/model/h:
 shallow-water/gaussian-1d.yaml/model/m:
   - 149403.33935442139
   - -847691.45517742331
+shallow-water/geostrophic-gyre-curl-form.yaml/energy:
+  - 6.8955153371374395e+19
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/S:
+  - 24000.972540696235
+  - -732.27940641523128
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/h:
+  - 235357.39004698672
+  - -9646.9196021312073
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/v:
+  - 12252604.981388101
+  - -7781.1290040519971
+shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/geostrophic-gyre-curl-form.yaml/model/S:
+  - 29071.958084935177
+  - -408.84403205333803
+shallow-water/geostrophic-gyre-curl-form.yaml/model/h:
+  - 2989.854045505992
+  - -172.1554125110292
+shallow-water/geostrophic-gyre-curl-form.yaml/model/v:
+  - 60.224936750401405
+  - 318.94372343145534
+shallow-water/geostrophic-gyre-curl-form.yaml/model/v_wall:
+  - 8.6377743103679165
+  - -14.857527701145656
 shallow-water/moist-w2-channel.yaml/energy:
-  - 1.4356156884046238e+22
+  - 1.4030881127558405e+22
 shallow-water/moist-w2-channel.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -997,35 +1147,37 @@ shallow-water/moist-w2-channel.yaml/energy gradient/Qr:
   - 0
   - 0
 shallow-water/moist-w2-channel.yaml/energy gradient/Qv:
-  - 0
-  - 0
+  - 13576450.198781712
+  - -82362.70125126229
 shallow-water/moist-w2-channel.yaml/energy gradient/S:
   - 141257.81725038413
   - -833.22138660326527
 shallow-water/moist-w2-channel.yaml/energy gradient/h:
   - 1434243.420192146
-  - -15439.210955631323
+  - -15439.210955631352
 shallow-water/moist-w2-channel.yaml/energy gradient/m:
   - 1810.1933774778079
   - -27.547599265441434
-shallow-water/moist-w2-channel.yaml/model+three-way-physics/Qc:
-  - 47383694.902813651
-  - 124068559.31294973
-shallow-water/moist-w2-channel.yaml/model+three-way-physics/Qr:
+shallow-water/moist-w2-channel.yaml/entropy:
+  - 2.2018026801776755e+17
+shallow-water/moist-w2-channel.yaml/entropy gradient/Qc:
   - 0
   - 0
-shallow-water/moist-w2-channel.yaml/model+three-way-physics/Qv:
-  - 47441681.731184594
-  - 92044470.91463919
-shallow-water/moist-w2-channel.yaml/model+three-way-physics/S:
-  - 4674378382.6416292
-  - 25030732512.106075
-shallow-water/moist-w2-channel.yaml/model+three-way-physics/h:
-  - 49094795.932656504
-  - 63321160.680868864
-shallow-water/moist-w2-channel.yaml/model+three-way-physics/m:
-  - 1315266899672.5706
-  - 72075269944.591949
+shallow-water/moist-w2-channel.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+shallow-water/moist-w2-channel.yaml/entropy gradient/Qv:
+  - 3124.528332287307
+  - -32.762072318233876
+shallow-water/moist-w2-channel.yaml/entropy gradient/S:
+  - 35.010141477925139
+  - 1.9911013587006627
+shallow-water/moist-w2-channel.yaml/entropy gradient/h:
+  - 329.73199486257681
+  - -23.035447384600115
+shallow-water/moist-w2-channel.yaml/entropy gradient/m:
+  - 0
+  - 0
 shallow-water/moist-w2-channel.yaml/model/Qc:
   - 0
   - 0
@@ -1033,32 +1185,72 @@ shallow-water/moist-w2-channel.yaml/model/Qr:
   - 0
   - 0
 shallow-water/moist-w2-channel.yaml/model/Qv:
-  - 134432.23038057491
-  - 565613.53382197733
+  - 134432.23038058123
+  - 565613.53382195754
 shallow-water/moist-w2-channel.yaml/model/S:
-  - 350954750.03556949
-  - 188221807.71160689
+  - 350954750.03555411
+  - 188221807.7115497
 shallow-water/moist-w2-channel.yaml/model/h:
-  - 49094795.932656504
-  - 63321160.680868864
+  - 49094795.932654403
+  - 63321160.680878602
 shallow-water/moist-w2-channel.yaml/model/m:
   - 1315266899672.5706
-  - 72075269944.591949
-shallow-water/moist-w2-channel.yaml/three-way-physics/Qc:
-  - 47383694.902813651
-  - 124068559.31294973
-shallow-water/moist-w2-channel.yaml/three-way-physics/Qr:
+  - 72075269944.591736
+shallow-water/thermal-lake-at-rest-a.yaml/energy:
+  - 6.7543156183466574e+19
+shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/Qc:
   - 0
   - 0
-shallow-water/moist-w2-channel.yaml/three-way-physics/Qv:
-  - 47383694.902813651
-  - 91478857.380816877
-shallow-water/moist-w2-channel.yaml/three-way-physics/S:
-  - 4646520936.0817471
-  - 24842510704.394524
-shallow-water/moist-w2-channel.yaml/three-way-physics/h:
+shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/Qr:
   - 0
   - 0
-shallow-water/moist-w2-channel.yaml/three-way-physics/m:
+shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/Qv:
+  - 2353280
+  - 71453.856525066585
+shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/S:
+  - 24157.847524324145
+  - -991.84666538088447
+shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/h:
+  - 233938.52162015261
+  - -9964.7360088220375
+shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/m:
   - 0
   - 0
+shallow-water/thermal-lake-at-rest-a.yaml/entropy:
+  - -1808786709979655
+shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/Qv:
+  - 6240.935478516426
+  - 185.47775608927827
+shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/S:
+  - 64.000835503810421
+  - -3.0942245617700284
+shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/h:
+  - 621.39567144726175
+  - 15.289960538368668
+shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/m:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/model/Qc:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/model/Qr:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/model/Qv:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/model/S:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/model/h:
+  - 0
+  - 0
+shallow-water/thermal-lake-at-rest-a.yaml/model/m:
+  - 1557850516.690125
+  - -5888742446.25597

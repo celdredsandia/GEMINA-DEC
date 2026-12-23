@@ -4,15 +4,15 @@
 |---|---|---|
 | core | `include/gemina/core/` | `Config` (YAML with dotted paths and strict keys), `Registry`, errors, logging, PETSc options |
 | discrete | `include/gemina/discrete/` | `DecContext`: the DecLib++ topology, geometry and manifold built from `mesh` |
-| variables | `include/gemina/variables/` | `StateVariable` (name, form type, role) and `VariableSet`, which owns the `MultiFormSpace` of the state |
+| variables | `include/gemina/variables/` | `StateVariable` (name, form type, role, on the domain or on its boundary) and `VariableSet`, which owns the `MultiFormSpace` of the state |
 | ic | `include/gemina/ic/` | pointwise `ScalarField` profiles, `InitialCondition`, and their discretization through `from_function` |
 | system | `include/gemina/system/` | the `System` interface ($x_t = f(t, x)$, with optional constraints `constrain(t, x)`), the optional `LinearizableSystem` interface (the linearization of $f$ as a DecLib++ `MultiOperator`, its quality, linearity and null space), the optional `SteadySystem` (a model's own steady problem) and `SymmetricSystem` (a symmetric form $-f_x = W^{-1}K$) interfaces, the component registrations, and the runs: `ModelRun` (the construction they share), `Simulation` (the time loop), `SteadyRun` and `EigenRun`, chosen by `make_run()` from the configuration's run block |
 | models | `include/gemina/models/` | concrete systems that are not assembled from brackets (`prescribed-advection`, `hodge-laplacian`, below), with the velocity registry and exact solutions by pullback (`velocity_fields.hpp`), the boundary plan and operators of the Hodge Laplacian (`hodge_problem.hpp`) and its material coefficients (`hodge_coefficients.hpp`) |
 | system (metriplectic) | `include/gemina/system/{bracket,functional,metriplectic}.hpp` | `PoissonBracket`, `MetricBracket`, `Hamiltonian`, `Entropy` and their registries; `MetriplecticSystem`, which assembles a model from them and exposes the partitioned structure (`PartitionedSystem`) that staggered integrators use |
 | system (forcings) | `include/gemina/system/forcing.hpp` | `Forcing`: physics outside the brackets, added to the tendency as a term of its own; `MetriplecticSystem::rhs_terms` evaluates any subset of the terms through its graph, and `TermSubsystem` is a view of one subset that split integrators advance |
-| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, and the metric brackets `dissipative-em`, `entropy-dissipation` and `viscous-regularization`) |
-| functionals | `include/gemina/functionals/` | concrete Hamiltonians and entropies (`maxwell`, `thermal-shallow-water`, `compressible-euler`, `total-entropy`); `FluidHamiltonian` gives metric brackets the thermodynamic state |
-| forcings | `include/gemina/forcings/` | concrete forcings (`three-way-physics`, `current`) |
+| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, `curl-form`, and the metric brackets `dissipative-em`, `entropy-dissipation`, `phase-change` and `viscous-regularization`) |
+| functionals | `include/gemina/functionals/` | concrete Hamiltonians (`maxwell`, `thermal-shallow-water`, `compressible-euler`) and entropies (`total-entropy`, `moist-shallow-water`); `FluidHamiltonian` gives metric brackets the thermodynamic state |
+| forcings | `include/gemina/forcings/` | concrete forcings (`rain-formation`, `current`) |
 | time | `include/gemina/time/` | tableaux, `ButcherRK`, `DiagonallyImplicitRK` (stage solves through DecLib++'s `LinearProblem` and `NonlinearProblem`, the tendency as a `declib::NonlinearOperator`), the staggered integrators, the energy-conserving collocation methods, quadrature and collocation polynomials, the `Integrator` interface and registry |
 | io | `include/gemina/io/` | statistics (`statistics.h5`), field output, run metadata |
 

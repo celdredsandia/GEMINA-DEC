@@ -1,4 +1,4 @@
-# Lie–Poisson shallow water: geostrophic adjustment
+# Shallow water: geostrophic adjustment
 
 A Gaussian height anomaly of 1% adjusting to geostrophic balance on the f-plane (12 hours,
 SSPRK3 at cfl 0.4), against the exact solution of the linearized equations (Fourier–Bessel

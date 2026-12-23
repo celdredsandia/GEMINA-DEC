@@ -64,7 +64,7 @@ void EnergyConserving::check(const System& system, const std::string& path) cons
     if (opt_.solver == "sweeps" && !sys->has_local_energy())
         throw ConfigError(path, "energy-conserving.solver: sweeps takes the entropy of every cell from the cell's energy "
                                 "balance, which the model's Hamiltonian does not provide (compressible-euler does)");
-    if (opt_.quadrature_points == 0 && sys->functional_degree() < 0)
+    if (opt_.quadrature_points == 0 && sys->functional_degree(target.terms) < 0)
         throw ConfigError(path, "the Hamiltonian or entropy is not a polynomial, so quadrature_points cannot be "
                                 "chosen automatically; give an integer");
 }
@@ -80,9 +80,10 @@ void EnergyConserving::statistics(StatsRow& row) const
 void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
 {
     const std::size_t s = basis_.size();
-    if (sys_ == &sys && !K_.empty() && K_[0].space().same_type_as(x.space())) return;
+    if (sys_ == &sys && quad_terms_ == terms_ && !K_.empty() && K_[0].space().same_type_as(x.space())) return;
     sys_ = &sys;
-    quad_ = gauss_legendre(quadrature_points(sys.functional_degree()));
+    quad_terms_ = terms_;
+    quad_ = gauss_legendre(quadrature_points(sys.functional_degree(terms_)));
     const std::size_t nq = quad_.nodes.size();
     U_.assign(nq, std::vector<Real>(s));
     W_.assign(nq, std::vector<Real>(s));
@@ -198,7 +199,7 @@ void EnergyConserving::setup_fixed_point(const declib::MultiSpacePtr& space)
     anderson.admissible = [this](const declib::MultiForm& k) {
         VecCopy(x_->global_vec(), work_->global_vec());
         VecAXPY(work_->global_vec(), dt_, k.global_vec());
-        return sys_->admissible(*work_);
+        return sys_->admissible(*work_, terms_);
     };
     fp_solver_ = std::make_unique<declib::NonlinearSolver>(
         space->comm(), declib::NonlinearSolverOptions{.prefix = "ec_",
@@ -257,7 +258,7 @@ void EnergyConserving::sweep(const declib::MultiForm& k, declib::MultiForm& y)
 {
     // x^{k+1} = x + dt F(Y^k; g^k), then the entropy of every cell from its energy balance with g^k, as
     // (x^{k+1} - x) / dt into u_ and y.
-    sys_->step_sweep(evaluations_, dt_);
+    sys_->step_sweep(evaluations_, dt_, terms_);
     VecCopy(k.global_vec(), K_[0].global_vec());
     stage_tendencies();
     VecCopy(x_->global_vec(), u_->global_vec());
@@ -288,7 +289,7 @@ void EnergyConserving::unpack(const declib::MultiForm& k, std::vector<State>& st
 void EnergyConserving::stage_tendencies()
 {
     const std::size_t s = basis_.size();
-    const bool metric = sys_->has_metric();
+    const bool metric = !sys_->metric_brackets(terms_).empty();
     for (std::size_t i = 0; i < s; ++i) {
         G_[i].fill(0);
         if (metric) S_[i].fill(0);
@@ -308,7 +309,7 @@ void EnergyConserving::stage_tendencies()
     for (std::size_t i = 0; i < s; ++i) {
         VecCopy(x_->global_vec(), u_->global_vec());
         for (std::size_t j = 0; j < s; ++j) u_->axpy(dt_ * A_[i][j], K_[j]);
-        sys_->rhs_frozen(*u_, G_[i], metric ? &S_[i] : nullptr, F_[i]);
+        sys_->rhs_frozen(*u_, G_[i], metric ? &S_[i] : nullptr, F_[i], terms_);
         if (!forcing_terms_.empty()) {
             sys_->rhs_terms(t_ + basis_.nodes()[i] * dt_, *u_, *grad_force_, forcing_terms_);
             F_[i].axpy(1, *grad_force_);
@@ -337,8 +338,9 @@ void EnergyConserving::solve_sweeps()
     // carry the conservation and the bounds of the limited sweep.
     struct End {
         const MetriplecticSystem* sys;
-        ~End() { sys->step_sweep(-1, 0); }
-    } end{sys_};
+        const std::vector<bool>& terms;
+        ~End() { sys->step_sweep(-1, 0, terms); }
+    } end{sys_, terms_};
     if (opt_.anderson > 0) sys_->state_weights(*x_, *weight_);
     fp_x_->fill(0);
     const auto r = solve_fixed_point();
@@ -372,8 +374,10 @@ void EnergyConserving::solve_newton()
 
 void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
 {
-    const auto* sys = metriplectic_target(system).system;
+    const auto target = metriplectic_target(system);
+    const auto* sys = target.system;
     if (!sys) throw Error("energy-conserving needs a metriplectic model");
+    terms_ = target.terms;
     setup(*sys, x);
     x_ = &x;
     dt_ = dt;
@@ -381,9 +385,7 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
     // Forcing terms advanced with the stages: those of this (sub)system, without the brackets.
     forcing_terms_.clear();
     if (opt_.forcings && sys->has_forcings()) {
-        const auto* sub = dynamic_cast<const TermSubsystem*>(&system);
-        forcing_terms_ = sub ? sub->terms() : sys->all_terms();
-        forcing_terms_[0] = false;
+        forcing_terms_ = sys->forcing_terms(terms_);
         if (std::none_of(forcing_terms_.begin(), forcing_terms_.end(), [](bool b) { return b; })) forcing_terms_.clear();
         if (!grad_force_) grad_force_ = std::make_unique<State>(x.space_ptr()->zeros());
     }

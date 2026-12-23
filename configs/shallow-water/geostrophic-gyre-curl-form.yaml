@@ -1,0 +1,27 @@
+# A steady gyre in a closed basin in curl form: a weak flow in geostrophic balance that runs along all
+# four walls. Exact solution of the linear equations, at an amplitude of 1e-4 of the depth.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: false
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0e-4
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: geostrophic-gyre
+  params: {f: 1.0e-4, H0: 750.0, s0: 9.80616, epsilon: 1.0e-4}
+
+timestepping:
+  method: rk4
+  dt: 300.0
+  final_time: 86400.0  # 1 day
+
+output:
+  directory: runs/geostrophic-gyre-curl-form
+  stats_every: 48

@@ -1,0 +1,31 @@
+# The double vortex in curl form: the velocity as a 1-form on DecLib++'s TRiSK operators, with the
+# energy-conserving integrator. The energy is a cubic polynomial in the state, so the quadrature
+# is exact and energy is conserved to the solver tolerance.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal   # h and S on the primal cells; straight-on-primal: on the dual cells
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 6.147e-5
+      transport: {buoyancy: ratio-of-means}
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: double-vortex
+  params: {f: 6.147e-5}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 1, rtol: 1e-13, atol: 1e-30}
+  dt: 450.0
+  final_time: 86400.0   # one day
+
+output:
+  directory: runs/double-vortex-curl-form
+  stats_every: 16
+  fields_every: 48      # with the potential and relative vorticity

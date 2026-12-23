@@ -142,6 +142,8 @@ private:
     const MetriplecticSystem* sys_ = nullptr;
     const State* x_ = nullptr;
     Real dt_ = 0, t_ = 0;
+    std::vector<bool> terms_;         // the terms of the system being stepped
+    std::vector<bool> quad_terms_;    // the terms quad_ was chosen for
     std::vector<bool> forcing_terms_; // the forcing terms advanced with the stages (empty: none)
     std::vector<State> K_, F_, Kold_;
     std::vector<Gradient> G_, S_;

@@ -60,7 +60,21 @@ namespace gemina {
  * sigma = a / rho of the carrier density rho, DecLib++'s MixingRatio, so
  * that with a bounded scheme (`bound: positive`, `ratio_bounds`) forward
  * Euler keeps lower <= sigma <= upper and the local ratio bounds; the
- * carrier is the frozen copy of rho, so J stays skew and energy-exact).
+ * carrier is the frozen copy of rho, so J stays skew and energy-exact), or
+ * `entropy-conserving`.
+ *
+ * Entropy-conserving ratios (`mixing_ratios: entropy-conserving`, moist
+ * shallow water with the entropy `moist-shallow-water`). Every density a
+ * other than h is transported by the mass flux of h, with the scheme of h,
+ * times a centered two-point value of a / h on the face,
+ *
+ *     T_a w = d (sigma_a P i_w h),
+ *
+ * the mean of the two cells for every density but S, and for S
+ * MoistShallowWaterEntropy::entropy_conserving_buoyancy(). The brackets then
+ * conserve the total entropy exactly in the semi-discrete system for any
+ * mass flux. The schemes of the other densities are not used. Not with open
+ * boundaries or `face_means: gibbs-duhem`.
  *
  * Periodic and bounded meshes. On a bounded mesh the forms must live on the
  * primal cells (`twisted-on-primal`) and the adjoint fiber term needs
@@ -177,6 +191,7 @@ public:
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
     void bind_energy(const Hamiltonian& H) override;
+    void bind_entropy(const Entropy& S) override;
     void prepare(const State& x, const Gradient& frozen) const override;
     /**
      * @brief The bracket as expressions: every frozen operator (the transport
@@ -248,6 +263,10 @@ private:
     struct OpenFace;
     struct OpenScratch;
     struct GibbsDuhem;
+    struct TwoPointRatios;
+    /// The transports and diamond terms of the densities with entropy-conserving ratios, added to @p out.
+    void two_point_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                              std::vector<declib::Expr>& out) const;
     void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
     /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as frozen nodes of
     /// (x, frozen), the block linear in @p a.
@@ -296,6 +315,9 @@ private:
     Real switch_width_ = 0.05, expanding_width_ = 0.1;
     Real defect_bound_ = 0.5;
     const VariableSet* vars_ = nullptr;
+    [[nodiscard]] bool two_point(const Quantity& q) const; ///< transported with an entropy-conserving ratio
+    bool entropy_ratios_ = false;
+    std::unique_ptr<TwoPointRatios> tp_;
     std::unique_ptr<GibbsDuhem> gd_;
 };
 

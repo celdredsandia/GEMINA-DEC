@@ -86,8 +86,8 @@
       beta plane and the f-plane alike, against second order without walls
 - [ ] Thermal lake at rest: no variant is exactly balanced with WENO transport; variant a
       (s constant, h + b constant) would need scale-consistent face values S_f = s0 h_f
-- [ ] A relative vorticity diagnostic or output field for the shallow water models (the Galewsky
-      jet's main plot)
+- [ ] A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky
+      jet's main plot); `curl-form` writes one
 - [ ] Maxwell test problems without a C++ reference: Python evaluators for the Hertzian dipole
       (point-dipole fields before the first reflection), the thermoelectric relaxation (linear
       Fourier solution) and the linearized heat conduction decay (their studies in `suite.yaml`
@@ -233,7 +233,27 @@
 - [ ] Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about
       60–80 ms per step at 64^2 on one rank)
 - [ ] MHD
-- [ ] Curl-form (CF) versions, once DecLib++ provides the PV and KE wedge products
+- [ ] Curl-form (CF) bracket, thermal shallow water in 2D: `curl-form` runs with both grid mappings on
+      periodic grids and with slip walls (steps 1 and 2 of
+      `plans/TODO-curl-form-thermal-shallow-water.md`). Left: APVM, upwind and WENO edge values and the Lie derivative options with
+      their adjoints (step 3); the other kinetic energies and the verification studies (step 4); open
+      boundaries (step 5). The plan file is kept when the work is finished (marked finished, not
+      deleted)
+  - [ ] Irreversible processes for `curl-form` and `lie-poisson` (section Q of the same plan): the moist
+        entropy and phase changes are done (step 6); left: viscosity, conduction and diffusion as metric
+        brackets (step 7), the cross effects between them and an ideal-gas-like entropy (step 8)
+  - [ ] `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to
+        the wall (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the
+        depth of a half cell belongs a quarter cell inside. The fix belongs to DecLib++'s operators
+        (its `TODO.md`)
+  - [ ] `v_wall` takes the wall value of B_S from the cell beside the wall. Where the buoyancy varies
+        along a wall and B_S across it this is a first-order term; an extrapolation from two cells
+        would remove it (measured with 20% variation: order 1.8 in L2, so it does not dominate)
+  - [ ] Later asks of DecLib++ (gaps 3 and 4): `vector_field_jacobian` and mixing ratios for forms on
+        cut dual cells (Lie transport next to `straight-on-primal` walls); the ratio of a second
+        density to the edge depth in `MassFluxRatio` (upwinded moisture on the TRiSK path)
+- [ ] Curl-form compressible Euler and MHD, and curl forms in 1D and 3D (the TRiSK operators are 2D
+      only)
 - [ ] Left from moving AdvectionModelDEC and HodgeLaplacianDEC here as the `prescribed-advection` and
       `hodge-laplacian` models (`plans/advection-and-hodge-laplacian-models.md`, steps 0 to 10, done;
       both repositories reached parity, with the deviations listed in the plan's steps 4, 7 and 8):

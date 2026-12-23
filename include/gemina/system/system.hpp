@@ -63,6 +63,14 @@ public:
     virtual void rhs(Real t, const State& x, State& xdot) const = 0;
 
     /**
+     * @brief Why rhs() leaves a part of the model out, or empty (the
+     *        default): an instantaneous process that only an integrator made
+     *        for it advances. check_integrator() refuses such a system for
+     *        an integrator that steps rhs().
+     */
+    [[nodiscard]] virtual std::string tendency_obstacle() const { return {}; }
+
+    /**
      * @brief True when the system imposes constraints on its state (strong
      *        boundary values) through constrain().
      *
@@ -96,6 +104,14 @@ public:
     /// @brief Fields that do not change during a run (such as material coefficients), written once to
     ///        `fields.h5` under their names by every run kind, after initialize().
     [[nodiscard]] virtual std::vector<std::pair<std::string, declib::Form>> static_fields() const { return {}; }
+
+    /// @brief Fields computed from the state @p x (such as a vorticity), written to `fields.h5` under
+    ///        their names at every output time of a time-stepping run.
+    [[nodiscard]] virtual std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const
+    {
+        (void)x;
+        return {};
+    }
 };
 
 /// @brief Registry of models, keyed by `model.type`; factories get the context and the `model` block.

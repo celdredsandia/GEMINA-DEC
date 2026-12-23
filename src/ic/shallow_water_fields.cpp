@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/functionals/moist_shallow_water.hpp"
 
 namespace gemina {
 
@@ -142,24 +143,16 @@ void ShallowWaterFields::set_moisture(const Config& params, Function depth, Func
         for (const char* q : {"Qv", "Qc", "Qr"}) set(q, [](std::span<const Real>) { return 0.0; });
         return;
     }
-    m.expect_keys({"xi", "q0", "H0", "g", "physics"});
-    Real q0 = 0.002, H0 = 750, g = 9.80616;
-    if (m.has("physics")) {
-        const Config ph = m.child("physics");
-        q0 = ph.get<Real>("q0", q0);
-        H0 = ph.get<Real>("H0", H0);
-        g = ph.get<Real>("g", g);
-        for (const char* k : {"q0", "H0", "g"})
+    m.expect_keys({"xi", "q0", "H0", "g", "alpha", "physics"});
+    if (m.has("physics"))
+        for (const char* k : {"q0", "H0", "g", "alpha"})
             if (m.has(k)) throw ConfigError(m.path() + "." + k, "give it in `physics` or here, not both");
-    }
-    q0 = positive(m, "q0", q0);
-    H0 = positive(m, "H0", H0);
-    g = positive(m, "g", g);
+    const SaturationCurve q_sat = SaturationCurve::from(m.has("physics") ? m.child("physics") : m);
     const Real xi = m.get<Real>("xi", 0.0);
     if (!(xi >= 0 && xi < 1)) throw ConfigError(m.path() + ".xi", "must be in [0, 1)");
     set("Qv", [=](std::span<const Real> x) {
         const Real h = depth(x), s = buoyancy(x);
-        return h * (1 - xi) * q0 * H0 / (h + topography(x)) * std::exp(20 * (1 - s / g));
+        return h * (1 - xi) * q_sat(0.5 * h + topography(x), s);
     });
     set("Qc", [](std::span<const Real>) { return 0.0; });
     set("Qr", [](std::span<const Real>) { return 0.0; });
@@ -178,6 +171,7 @@ DoubleVortex::DoubleVortex(std::shared_ptr<const DecContext> ctx, const Config& 
     const Real sx = positive(params, "sigma", 3.0 / 40.0 * Lx), sy = sx;
     const Real c = params.get<Real>("c", 0.05), a = positive(params, "a", 1.0 / 3.0), D = 0.5 * Lx;
     const Real zeta = params.get<Real>("zeta", 0.0), q0 = positive(params, "q0", 0.002);
+    const SaturationCurve q_sat{q0, H0, g};
     const Real xc1 = x0 + (0.5 - ox) * Lx, yc1 = y0 + (0.5 - oy) * Ly;
     const Real xc2 = x0 + (0.5 + ox) * Lx, yc2 = y0 + (0.5 + oy) * Ly;
     const Real xc = x0 + 0.5 * Lx, yc = y0 + 0.5 * Ly;
@@ -203,7 +197,7 @@ DoubleVortex::DoubleVortex(std::shared_ptr<const DecContext> ctx, const Config& 
     set("S", [=](std::span<const Real> x) { return depth(x) * buoyancy(x); });
     set("Qv", [=](std::span<const Real> x) {
         const Real h = depth(x), s = buoyancy(x);
-        return h * (1 - zeta) * q0 * H0 / h * std::exp(20 * (1 - s / g));
+        return h * (1 - zeta) * q_sat(0.5 * h, s);
     });
     set("Qc", [](std::span<const Real>) { return 0.0; });
     set("Qr", [](std::span<const Real>) { return 0.0; });
@@ -551,6 +545,96 @@ bool GeostrophicAdjustment::vector_field(const std::string& name, Real t, Vector
         v[1] = w;
     };
     return true;
+}
+
+KelvinWave::KelvinWave(std::shared_ptr<const DecContext> ctx, const Config& params)
+    : ShallowWaterFields(std::move(ctx), params)
+{
+    params.expect_keys({"f", "s0", "H0", "epsilon", "wavenumber", "wall", "tracers"});
+    need_dim(*ctx_, params, 2, "kelvin-wave");
+    if (!ctx_->periodic()[0] || ctx_->periodic()[1])
+        throw ConfigError(params.path(), "kelvin-wave needs a channel along x (mesh.periodic: [true, false])");
+    const Real f = params.get<Real>("f", 1e-4);
+    if (!(f != 0)) throw ConfigError(params.path() + ".f", "must not be zero (the wave is trapped by the rotation)");
+    s0_ = positive(params, "s0", 9.80616);
+    H0_ = positive(params, "H0", 750.0);
+    epsilon_ = params.get<Real>("epsilon", 1e-4);
+    const int waves = params.get<int>("wavenumber", 1);
+    const auto wall = params.get<std::string>("wall", "y-low");
+    if (wall != "y-low" && wall != "y-high") throw ConfigError(params.path() + ".wall", "must be y-low or y-high");
+    const bool low = wall == "y-low";
+    const Real c = std::sqrt(s0_ * H0_);
+    k_ = 2 * pi * waves / ctx_->lengths()[0];
+    decay_ = std::abs(f) / c;
+    inward_ = low ? 1 : -1;
+    speed_ = (f > 0 ? c : -c) * inward_;
+    x0_ = ctx_->origin()[0];
+    wall_ = ctx_->origin()[1] + (low ? 0 : ctx_->lengths()[1]);
+    const auto eta = elevation(0);
+    const Real H0 = H0_, s0 = s0_;
+    const auto depth = [=](std::span<const Real> x) { return H0 * (1 + eta(x)); };
+    set("h", depth);
+    set("S", [=](std::span<const Real> x) { return s0 * depth(x); });
+    set_moisture(params, depth, [s0](std::span<const Real>) { return s0; }, [](std::span<const Real>) { return 0.0; });
+}
+
+ShallowWaterFields::ScalarFunction KelvinWave::elevation(Real t) const
+{
+    const Real eps = epsilon_, k = k_, d = decay_, shift = x0_ + speed_ * t, wall = wall_, in = inward_;
+    return [=](std::span<const Real> x) {
+        return eps * std::exp(-d * in * (x[1] - wall)) * std::sin(k * (x[0] - shift));
+    };
+}
+
+bool KelvinWave::scalar_at(const std::string& name, Real t, ScalarFunction& f) const
+{
+    if (name != "h" && name != "S") return false;
+    const Real scale = name == "S" ? s0_ * H0_ : H0_;
+    f = [eta = elevation(t), scale](std::span<const Real> x) { return scale * (1 + eta(x)); };
+    return true;
+}
+
+bool KelvinWave::vector_field(const std::string& name, Real t, VectorFunction& f) const
+{
+    if (name != "u") return false;
+    f = [eta = elevation(t), c = speed_](std::span<const Real> x, std::span<Scalar> u) {
+        u[0] = c * eta(x);
+        u[1] = 0;
+    };
+    return true;
+}
+
+GeostrophicGyre::GeostrophicGyre(std::shared_ptr<const DecContext> ctx, const Config& params)
+    : ShallowWaterFields(std::move(ctx), params)
+{
+    params.expect_keys({"f", "s0", "H0", "epsilon", "wavenumbers", "tracers"});
+    need_dim(*ctx_, params, 2, "geostrophic-gyre");
+    const Real f = params.get<Real>("f", 1e-4);
+    if (!(f != 0)) throw ConfigError(params.path() + ".f", "must not be zero (the flow is geostrophic)");
+    const Real s0 = positive(params, "s0", 9.80616), H0 = positive(params, "H0", 750.0);
+    const Real eps = params.get<Real>("epsilon", 1e-4);
+    std::array<Real, 2> k{1, 1}, o{};
+    if (params.has("wavenumbers")) {
+        const Config w = params.child("wavenumbers");
+        if (!w.is_sequence() || w.size() != 2) throw ConfigError(w.path(), "expected two whole numbers");
+        for (int a = 0; a < 2; ++a) k[a] = w.at(a).as<int>();
+    }
+    for (int a = 0; a < 2; ++a) {
+        k[a] *= (ctx_->periodic()[a] ? 2 : 1) * pi / ctx_->lengths()[a];
+        o[a] = ctx_->origin()[a];
+    }
+    const auto depth = [=](std::span<const Real> x) {
+        return H0 * (1 + eps * std::sin(k[0] * (x[0] - o[0])) * std::sin(k[1] * (x[1] - o[1])));
+    };
+    set("h", depth);
+    set("S", [=](std::span<const Real> x) { return s0 * depth(x); });
+    set_moisture(params, depth, [s0](std::span<const Real>) { return s0; }, [](std::span<const Real>) { return 0.0; });
+    velocity_ = [=](std::span<const Real> x, std::span<Scalar> u) {
+        const Real a = s0 * H0 * eps / f, px = k[0] * (x[0] - o[0]), py = k[1] * (x[1] - o[1]);
+        u[0] = -a * k[1] * std::sin(px) * std::cos(py);
+        u[1] = a * k[0] * std::cos(px) * std::sin(py);
+    };
+    steady_ = true;
 }
 
 } // namespace gemina

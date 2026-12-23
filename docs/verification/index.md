@@ -32,7 +32,8 @@ discretization rather than set in the configuration:
   the medium. See {doc}`../theory/dec`.
 - **Grid**: `mesh.grid_mapping` places the variables; the Maxwell runs use
   the Yee placement (`straight-on-primal`) and the fluid runs the C-grid
-  placement (`twisted-on-primal`). The advection studies host each form on
+  placement (`twisted-on-primal`), except the curl-form shallow water runs next to
+  walls, which use both. The advection studies host each form on
   the complex AdvectionModelDEC used: the primal complex on open boxes
   (`straight-on-primal` for straight forms, `twisted-on-primal` for twisted
   ones), and `straight-on-primal` on periodic boxes.

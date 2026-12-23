@@ -77,7 +77,7 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
     if (has_exact_ && FormMeasures::available(*ctx_)) {
         try {
             for (const auto& v : system_->variables().all())
-                measures_.push_back(std::make_unique<FormMeasures>(ctx_->space(v.type)));
+                measures_.push_back(v.boundary ? nullptr : std::make_unique<FormMeasures>(ctx_->space(v.type)));
         } catch (const std::exception&) {
             // A space whose dual cells are laid out differently has no measures: only error_<var> then.
             measures_.clear();

@@ -6,12 +6,15 @@
 #include "gemina/brackets/dissipative_em.hpp"
 #include "gemina/brackets/entropy_dissipation.hpp"
 #include "gemina/forcings/current.hpp"
+#include "gemina/brackets/curl_form.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
+#include "gemina/brackets/phase_change.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
-#include "gemina/forcings/three_way_physics.hpp"
+#include "gemina/forcings/rain_formation.hpp"
 #include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/maxwell.hpp"
+#include "gemina/functionals/moist_shallow_water.hpp"
 #include "gemina/ic/euler_fields.hpp"
 #include "gemina/ic/form_fields.hpp"
 #include "gemina/ic/initial_condition.hpp"
@@ -135,18 +138,24 @@ void register_builtin_components()
             return std::make_unique<LiePoissonBracket>(std::move(ctx), b);
         },
         "momentum density m with every advected scalar form, optional Coriolis force (skew for every reconstruction)");
+    PoissonBracketRegistry::instance().add(
+        "curl-form",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<CurlFormBracket>(std::move(ctx), b);
+        },
+        "velocity v and densities on DecLib++'s TRiSK operators: energy-conserving PV flux, optional Coriolis force (2D, periodic)");
     HamiltonianRegistry::instance().add(
         "thermal-shallow-water",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<ThermalShallowWaterHamiltonian>(std::move(ctx), b, false);
         },
-        "|m|^2/(2h) + hS/2 + S b in h and S (1D or 2D, with lie-poisson)");
+        "|m|^2/(2h) + hS/2 + S b in h and S (1D or 2D with lie-poisson, h|v|^2/2 in 2D with curl-form)");
     HamiltonianRegistry::instance().add(
         "moist-thermal-shallow-water",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<ThermalShallowWaterHamiltonian>(std::move(ctx), b, true);
         },
-        "thermal-shallow-water plus passive water densities Qv, Qc, Qr");
+        "thermal-shallow-water plus the water densities Qv, Qc, Qr and the latent energy -L sum Qv");
     HamiltonianRegistry::instance().add(
         "compressible-euler",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
@@ -157,6 +166,18 @@ void register_builtin_components()
         "total-entropy",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) { return std::make_unique<TotalEntropy>(std::move(ctx), b); },
         "S = integral s, the total of an entropy density");
+    EntropyRegistry::instance().add(
+        "moist-shallow-water",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<MoistShallowWaterEntropy>(std::move(ctx), b);
+        },
+        "entropy of moist thermal shallow water, largest on the saturation curve of Zerroukat and Allen");
+    MetricBracketRegistry::instance().add(
+        "phase-change",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<PhaseChangeBracket>(std::move(ctx), b);
+        },
+        "condensation and evaporation of cloud and rain with latent heating of S (moist shallow water)");
     MetricBracketRegistry::instance().add(
         "viscous-regularization",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
@@ -176,11 +197,11 @@ void register_builtin_components()
         },
         "external current density J of Ampere's law: D_t += -J, J = amplitude g(t) profile(x) direction");
     ForcingRegistry::instance().add(
-        "three-way-physics",
+        "rain-formation",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
-            return std::make_unique<ThreeWayPhysics>(std::move(ctx), b);
+            return std::make_unique<RainFormation>(std::move(ctx), b);
         },
-        "condensation, evaporation and rain between Qv, Qc, Qr with latent heating of S (conserves total water)");
+        "cloud above a threshold turns into rain at a fixed rate (conserves water, energy and entropy)");
     InitialConditionRegistry::instance().add(
         "double-vortex",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {
@@ -217,6 +238,18 @@ void register_builtin_components()
             return std::make_unique<GeostrophicAdjustment>(std::move(ctx), params);
         },
         "Gaussian height anomaly released from rest on an f-plane, exact linear solution (2D shallow water)");
+    InitialConditionRegistry::instance().add(
+        "kelvin-wave",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<KelvinWave>(std::move(ctx), params);
+        },
+        "coastal Kelvin wave at a wall of a channel, exact linear solution (2D shallow water)");
+    InitialConditionRegistry::instance().add(
+        "geostrophic-gyre",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<GeostrophicGyre>(std::move(ctx), params);
+        },
+        "steady gyre in geostrophic balance in a basin with walls, exact linear solution (2D shallow water)");
     InitialConditionRegistry::instance().add(
         "riemann",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {

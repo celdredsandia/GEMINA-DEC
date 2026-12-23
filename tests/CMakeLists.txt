@@ -17,6 +17,8 @@ add_executable(gemina-tests
   test_maxwell.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp
+  test_curl_form.cpp
+  test_moist_shallow_water.cpp
   test_compressible_euler.cpp
   test_equation_of_state.cpp
   test_problems.cpp
@@ -200,7 +202,7 @@ foreach(np IN ITEMS 1 2 4)
 endforeach()
 
 # Shallow water through the driver: the double vortex conserves energy with the
-# energy-conserving integrator, and the moist double vortex conserves mass and
+# energy-conserving integrator in Lie-Poisson and in curl form, and the moist double vortex conserves mass and
 # total water to round-off through the split integrator.
 foreach(np IN ITEMS 1 2 4)
   set(_dir ${CMAKE_CURRENT_BINARY_DIR}/runs/double-vortex-ec-np${np})
@@ -210,6 +212,14 @@ foreach(np IN ITEMS 1 2 4)
                    --set timestepping.final_time=null --set timestepping.num_steps=6 --set output.stats_every=1 --output-dir ${_dir})
   set_tests_properties(gemina-run-double-vortex-ec-np${np} PROPERTIES PROCESSORS ${np}
                        ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP double-vortex-ec-np${np})
+  set(_cdir ${CMAKE_CURRENT_BINARY_DIR}/runs/double-vortex-curl-form-np${np})
+  add_test(NAME gemina-run-double-vortex-curl-form-np${np}
+           COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
+                   $<TARGET_FILE:gemina-run> ${PROJECT_SOURCE_DIR}/configs/shallow-water/double-vortex-curl-form.yaml
+                   --set mesh.cells=[32,32] --set timestepping.final_time=null --set timestepping.num_steps=6
+                   --set output.stats_every=1 --set output.fields_every=3 --output-dir ${_cdir})
+  set_tests_properties(gemina-run-double-vortex-curl-form-np${np} PROPERTIES PROCESSORS ${np}
+                       ENVIRONMENT "${_gemina_test_env}" LABELS "driver" FIXTURES_SETUP double-vortex-curl-form-np${np})
   set(_mdir ${CMAKE_CURRENT_BINARY_DIR}/runs/double-vortex-moist-np${np})
   add_test(NAME gemina-run-double-vortex-moist-np${np}
            COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${np} ${_gemina_preflags}
@@ -224,6 +234,11 @@ foreach(np IN ITEMS 1 2 4)
                      --conserved energy --conserved mass_h --conserved mass_S --rtol 1e-13)
     set_tests_properties(check-double-vortex-ec-np${np} PROPERTIES FIXTURES_REQUIRED double-vortex-ec-np${np}
                          LABELS "driver")
+    add_test(NAME check-double-vortex-curl-form-np${np}
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_cdir}/statistics.h5
+                     --conserved energy --conserved mass_h --conserved mass_S --conserved total_vorticity --rtol 1e-13)
+    set_tests_properties(check-double-vortex-curl-form-np${np} PROPERTIES FIXTURES_REQUIRED
+                         double-vortex-curl-form-np${np} LABELS "driver")
     add_test(NAME check-double-vortex-moist-np${np}
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_stats.py ${_mdir}/statistics.h5
                      --conserved total_water --conserved mass_h --rtol 1e-13)
