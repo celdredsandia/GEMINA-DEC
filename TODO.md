@@ -16,8 +16,7 @@ details further down.
 |---|---|---|---|
 | [D1](#d1) | Adjoints, tangent linear models and Hessian-vector products of a whole run | New | answers to the plan's questions, [PR 33](https://github.com/celdredsandia/GEMINA-DEC/pull/33) |
 | [N1](#n1) | Magnetohydrodynamics (MHD) | New |  |
-| [S1](#s1) | Viscosity, heat conduction and vapour diffusion as metric brackets, for `curl-form` and `lie-poisson` (step 7) | New | review of [PR 72](https://github.com/celdredsandia/GEMINA-DEC/pull/72) |
-| S2 | Curl form: the other kinetic energies and the verification studies (step 4) | New | S1 |
+| S1 | Curl form: the other kinetic energies and the verification studies (step 4) | New |  |
 | [E6](#e6) | `toro-5` shocks sit ahead of the exact positions at every resolution | Fix |  |
 | [T1](#t1) | Models in scaled (non-dimensional) variables | New | answers to the plan's three questions, [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73) |
 | [P1](#p1) | Hand-written loops left in the models: write them as stencil operators | Fix |  |
@@ -51,18 +50,19 @@ details further down.
 ### Shallow water
 
 Plan for the curl form and the irreversible processes: `plans/TODO-curl-form-thermal-shallow-water.md`. The
-plan file is kept when the work is finished (marked finished, not deleted). Its steps 1 to 3 and 6 are done.
+plan file is kept when the work is finished (marked finished, not deleted). Its steps 1 to 3, 6 and 7 are
+done.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [S1](#s1) | Viscosity, heat conduction and vapour diffusion as metric brackets, for `curl-form` and `lie-poisson` (step 7) | New | **Now** | review of [PR 72](https://github.com/celdredsandia/GEMINA-DEC/pull/72) |
-| S2 | Curl form: the other kinetic energies and the verification studies (step 4) | New | **Now** | S1 |
-| S3 | Curl form: open boundaries (step 5) | New | Next |  |
-| [S4](#s4) | Cross effects between the irreversible processes, and an ideal-gas-like entropy (step 8) | New | Next | S1 |
-| [S5](#s5) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
-| [S6](#s6) | `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall | Fix | Next | DecLib++ |
-| [S7](#s7) | Curl form: tracers and water on the TRiSK path are not upwinded | Fix | Next | DecLib++ |
-| [S8](#s8) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
+| S1 | Curl form: the other kinetic energies and the verification studies (step 4) | New | **Now** |  |
+| S2 | Curl form: open boundaries (step 5) | New | Next |  |
+| [S3](#s3) | Cross effects between the irreversible processes, and an ideal-gas-like entropy (step 8) | New | Next |  |
+| [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
+| [S5](#s5) | `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall | Fix | Next | DecLib++ |
+| [S6](#s6) | Curl form: tracers and water on the TRiSK path are not upwinded | Fix | Next | DecLib++ |
+| [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
+| [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
 | [S10](#s10) | Curl form: `interior-product` vorticity is slow and noisy on the Galewsky jet | Fix | Later |  |
 | [S11](#s11) | Curl form: `v_wall` takes B_S from one cell only | Fix | Later |  |
@@ -91,24 +91,25 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E7](#e7) | `energy-conserving` with `solver: sweeps`: some steps end unconverged; limits not yet measured | Fix | Next |  |
 | [E8](#e8) | `entropy-viscosity` misses shocks and contacts: a stationary shock drifts, contacts oscillate | Fix | Next |  |
 | [E9](#e9) | Noise near slow shocks and ripples behind 2D waves | Fix | Next |  |
-| [E10](#e10) | Inflow faces emit density disturbances of 1-2% | Fix | Next | E17 |
+| [E10](#e10) | Inflow faces emit density disturbances of 1-2% | Fix | Next | E18 |
 | [E11](#e11) | WENO3 and WENO5 reach only second order on a smooth wave | Fix | Next |  |
 | [E12](#e12) | Too much dissipation in smooth regions (Shu–Osher, Titarev–Toro) | Fix | Next |  |
 | [E13](#e13) | Slow convergence on Lax's tube and the modified Sod problem | Fix | Later |  |
 | [E14](#e14) | Low-dissipation limiters make the slow shock worse, and Jameson's switch oscillates | Fix | Later |  |
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
 | [E16](#e16) | `velocity-gradient` momentum advection: heuristic weight at open boundaries | Fix | Later |  |
+| [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
 
 **New capabilities**
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [E17](#e17) | Characteristic (non-reflecting) open boundaries | New | Next |  |
-| [E18](#e18) | Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase transitions | New | Later |  |
-| [E19](#e19) | Upwind or WENO transport with Gibbs–Duhem face means | New | Later |  |
-| [E20](#e20) | `entropy-dissipation`: larger time steps, WENO5 jumps, guaranteed positivity | New | Later |  |
-| [E21](#e21) | `convex_limiter`: guaranteed wave speeds, and open faces in the low-order update | New | Later |  |
-| [E22](#e22) | `expanding_faces`: proved bounds, momentum upwinding, mapped grids | New | Later | DecLib++ for block and directional stencils |
+| [E18](#e18) | Characteristic (non-reflecting) open boundaries | New | Next |  |
+| [E19](#e19) | Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase transitions | New | Later |  |
+| [E20](#e20) | Upwind or WENO transport with Gibbs–Duhem face means | New | Later |  |
+| [E21](#e21) | `entropy-dissipation`: larger time steps, WENO5 jumps, guaranteed positivity | New | Later |  |
+| [E22](#e22) | `convex_limiter`: guaranteed wave speeds, and open faces in the low-order update | New | Later |  |
+| [E23](#e23) | `expanding_faces`: proved bounds, momentum upwinding, mapped grids | New | Later | DecLib++ for block and directional stencils |
 
 ### Maxwell and dissipative electrodynamics
 
@@ -253,29 +254,29 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 ### Shallow water: details
 
-- <a id="s1"></a>**S1. Viscosity, heat conduction and vapour diffusion as metric brackets, for `curl-form` and
-  `lie-poisson` (step 7)**
-  <br>Section Q of the plan.
-- <a id="s4"></a>**S4. Cross effects between the irreversible processes, and an ideal-gas-like entropy (step
+- <a id="s3"></a>**S3. Cross effects between the irreversible processes, and an ideal-gas-like entropy (step
   8)**
   <br>Section Q of the plan.
-- <a id="s5"></a>**S5. `lie-poisson` next to slip walls converges at first order**
+- <a id="s4"></a>**S4. `lie-poisson` next to slip walls converges at first order**
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
   (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
   the f-plane alike, against second order without walls.
-- <a id="s6"></a>**S6. `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient
+- <a id="s5"></a>**S5. `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient
   normal to the wall**
   <br>`curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall
   (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the depth of a half cell
   belongs a quarter cell inside. The fix belongs to DecLib++'s operators (its `TODO.md`). `twisted-on-primal`
   walls do not have the problem.
-- <a id="s7"></a>**S7. Curl form: tracers and water on the TRiSK path are not upwinded**
+- <a id="s6"></a>**S6. Curl form: tracers and water on the TRiSK path are not upwinded**
   <br>Tracers and water with the TRiSK transport have centred ratios to h on the edges, also when h and S are
   upwinded (it needs the ratio of a second density to the edge depth in DecLib++'s `MassFluxRatio`, gap 4 of
   the plan); `lie` upwinds them.
-- <a id="s8"></a>**S8. Relative vorticity output for the `lie-poisson` models**
+- <a id="s7"></a>**S7. Relative vorticity output for the `lie-poisson` models**
   <br>A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky jet's main plot);
   `curl-form` writes one.
+- <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
+  <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
+  although its fluxes would only need the metric of the faces.
 - <a id="s9"></a>**S9. Curl form: Lie transport next to `straight-on-primal` walls**
   <br>Needs `vector_field_jacobian` and mixing ratios for forms on cut dual cells (gap 3 of the plan).
 - <a id="s10"></a>**S10. Curl form: `interior-product` vorticity is slow and noisy on the Galewsky jet**
@@ -392,28 +393,32 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="e16"></a>**E16. `velocity-gradient` momentum advection: heuristic weight at open boundaries**
   <br>Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on the momentum
   fiber term is a heuristic, not derived from the closed bracket.
-- <a id="e17"></a>**E17. Characteristic (non-reflecting) open boundaries**
+- <a id="e17"></a>**E17. `viscous-regularization` leaves the normal viscous stress out at walls**
+  <br>The stress divergence in the wall cells is then consistent only because the viscosity vanishes with the grid
+  size; a constant physical viscosity needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity`
+  has it.
+- <a id="e18"></a>**E18. Characteristic (non-reflecting) open boundaries**
   <br>Also the likely cure for E10.
-- <a id="e18"></a>**E18. Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase
+- <a id="e19"></a>**E19. Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase
   transitions**
   <br>General equations of state: Peng–Robinson and other cubic equations whose specific heat depends on the
   temperature are outside the Grüneisen family of `EquationOfState` (e = e_c(rho) + c_v T); tabulated
   (SESAME-like) equations of state; a general-EOS `simple-wave` and acoustic wave; the Gibbs–Duhem inversion
   below the van der Waals critical temperature relies on the starting density staying on its branch (phase
   transitions are not modelled).
-- <a id="e19"></a>**E19. Upwind or WENO transport with Gibbs–Duhem face means**
+- <a id="e20"></a>**E20. Upwind or WENO transport with Gibbs–Duhem face means**
   <br>Gibbs-Duhem face means with upwind or WENO transport: the identity rho_f [mu] + s_f [T] = [p] fixes the face
   values, so `face_means: gibbs-duhem` needs centered transport and all upwinding is in the metric brackets;
   open and slip-wall boundary faces keep the centered values.
-- <a id="e20"></a>**E20. `entropy-dissipation`: larger time steps, WENO5 jumps, guaranteed positivity**
+- <a id="e21"></a>**E21. `entropy-dissipation`: larger time steps, WENO5 jumps, guaranteed positivity**
   <br>`entropy-dissipation`: explicit steps need CFL about 0.1 with coefficient 1 (an implicit or local-time-step
   treatment of the bracket); WENO5 reconstructed jumps; positivity of rho and T is not guaranteed (Toro test 3
   still fails, as it does with every metric bracket).
-- <a id="e21"></a>**E21. `convex_limiter`: guaranteed wave speeds, and open faces in the low-order update**
+- <a id="e22"></a>**E22. `convex_limiter`: guaranteed wave speeds, and open faces in the low-order update**
   <br>`target: guermond-popov` with `convex_limiter`: a guaranteed bound of the wave speeds of each face's Riemann
   problem in place of max(|u| + c) (a strong shock moving into a quiet state is faster; `low_order_violations`
   counts the cells this costs); the boundary terms of open faces in the limiter's low-order update.
-- <a id="e22"></a>**E22. `expanding_faces`: proved bounds, momentum upwinding, mapped grids**
+- <a id="e23"></a>**E23. `expanding_faces`: proved bounds, momentum upwinding, mapped grids**
   <br>`expanding_faces` of the Lie-Poisson bracket: the momentum defect is bounded per face (`defect_bound`) but
   its sum over time is only measured; the convex limiter's low-order update is not the local Lax-Friedrichs
   one on the cells of expanding faces, so its bounds are not proved there (`low_order_violations` counts
