@@ -13,16 +13,15 @@
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
       `no-host-loops` test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with
-      second-order jets of its inputs) and the limiters, sensors and low-order substeps of
-      `viscous-regularization` (frozen and frozen-linear nodes). DecLib++'s stencil operators can
-      express them, with calls of C++ functions for the iterations (Chris, 2026-12-23)
+      second-order jets of its inputs). DecLib++'s stencil operators can express it, with calls of C++
+      functions for the iterations (Chris, 2026-12-23)
 - [ ] The equation of state's functions run on the host only: on a GPU build the nodes that call them
       are evaluated on the host. Kokkos-callable equations of state would remove that
 - [ ] Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face
       viscosity of `viscous-regularization`; the scale, WENO3 weights and wall weights of
       `entropy-dissipation`), kept frozen by Chris's choice (plan
       `plans/differentiable-metric-brackets.md`, finished); the whole-flux limiters (`target:
-      guermond-popov`, the convex limiter), kept frozen-linear by the same choice; and the Gibbs–Duhem
+      guermond-popov`, the convex limiter), kept frozen by the same choice; and the Gibbs–Duhem
       face values with `expanding_faces` (the blend with the upwind-biased reconstructions and its
       compression switch). Every other part of Euler is exact or piecewise: with a `constant`
       viscosity and no limiter every viscous-regularization example is piecewise

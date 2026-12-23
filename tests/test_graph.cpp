@@ -231,57 +231,66 @@ TEST_F(Graph, HandWrittenNodesComputeOncePerEvaluation)
     }
 }
 
-TEST_F(Graph, FrozenLinearNodesAreExactInTheirArgumentsAndFrozenInTheirCoefficients)
+TEST_F(Graph, FrozenNodesAreComputedOncePerChangeAndHeldInJacobians)
 {
-    // y0 = c a and y1 = 2 c a with c = u^2 computed by hand: the metric brackets' pattern.
+    // y = 3 c a with c = u^2, once by hand (frozen_nodes()) and once as an expression (frozen_values()): the metric
+    // brackets' pattern.
     Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
     const auto V = metriplectic(sim).variables().space("B");
-    declib::Form c = V->zeros(), o0 = V->zeros(), o1 = V->zeros();
-    int prepared = 0, applied = 0;
-    auto u = declib::Expr::argument(V, "u"), a = declib::Expr::argument(V, "a");
-    auto nodes = frozen_linear_nodes(
-        "scaled", {u}, {a}, {&o0, &o1},
-        [&](const std::vector<const declib::Form*>& coef) {
-            ++prepared;
-            VecPointwiseMult(c.global_vec(), coef[0]->global_vec(), coef[0]->global_vec());
-        },
-        [&](const std::vector<const declib::Form*>& args, const std::vector<declib::Form*>& out) {
-            ++applied;
-            VecPointwiseMult(out[0]->global_vec(), c.global_vec(), args[0]->global_vec());
-            VecPointwiseMult(out[1]->global_vec(), c.global_vec(), args[0]->global_vec());
-            VecScale(out[1]->global_vec(), 2);
-        });
-    auto G = declib::ComposedOperator::create(nodes[0] + nodes[1], {u, a}, "test");
-    declib::Form x = V->zeros(), v = V->zeros(), y = V->zeros();
-    x.fill(2);
-    v.fill(5);
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(prepared, 1);
-    EXPECT_EQ(applied, 1);
-    EXPECT_DOUBLE_EQ(y.norm_max(), 60);
-    // Unchanged inputs: nothing again; a new argument: applied again with the same coefficients.
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(applied, 1);
-    v.fill(1);
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(prepared, 1);
-    EXPECT_EQ(applied, 2);
-    EXPECT_DOUBLE_EQ(y.norm_max(), 12);
-    // Exact in the argument (3 c), frozen in the coefficient (zero in approximate Jacobians, none exact).
-    EXPECT_FALSE(G->has_exact_jacobian());
-    const std::vector<const declib::Form*> at{&x, &v};
-    declib::Form w = V->zeros(), z = V->zeros();
-    w.fill(1);
-    G->jacobian(at, 1, declib::Linearization::Approximate)->apply(w, z);
-    EXPECT_DOUBLE_EQ(z.norm_max(), 12);
-    G->jacobian(at, 0, declib::Linearization::Approximate)->apply(w, z);
-    EXPECT_DOUBLE_EQ(z.norm_max(), 0);
-    EXPECT_THROW((void)G->jacobian(at, 0), std::exception);
-    // A new coefficient state: prepared again.
-    x.fill(1);
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(prepared, 2);
-    EXPECT_DOUBLE_EQ(y.norm_max(), 3);
+    for (const bool expression : {false, true}) {
+        SCOPED_TRACE(expression ? "frozen_values" : "frozen_nodes");
+        declib::Form c = V->zeros();
+        int computed = 0;
+        auto epoch = std::make_shared<GraphEpoch>();
+        auto u = declib::Expr::argument(V, "u"), a = declib::Expr::argument(V, "a");
+        const auto nodes =
+            expression ? frozen_values("scale", {declib::valuewise::multiply(u, u)},
+                                       [&](const std::vector<const declib::Form*>& values) {
+                                           ++computed;
+                                           EXPECT_EQ(values.size(), 1U);
+                                       })
+                       : frozen_nodes("scale", {u}, {&c},
+                                      [&](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>& out) {
+                                          ++computed;
+                                          VecPointwiseMult(out[0]->global_vec(), in[0]->global_vec(), in[0]->global_vec());
+                                      },
+                                      epoch);
+        auto G = declib::ComposedOperator::create(3.0 * declib::valuewise::multiply(nodes[0], a), {u, a}, "test");
+        declib::Form x = V->zeros(), v = V->zeros(), y = V->zeros();
+        x.fill(2);
+        v.fill(5);
+        const std::vector<const declib::Form*> at{&x, &v};
+        G->apply(at, y);
+        EXPECT_EQ(computed, 1);
+        EXPECT_DOUBLE_EQ(y.norm_max(), 60);
+        // Unchanged inputs and a new argument: the same coefficients. (The input of frozen_values() is an expression,
+        // which every evaluation computes again.)
+        G->apply(at, y);
+        v.fill(1);
+        G->apply(at, y);
+        if (!expression) EXPECT_EQ(computed, 1);
+        EXPECT_DOUBLE_EQ(y.norm_max(), 12);
+        // Exact in the argument (3 c), frozen in the coefficient (zero in approximate Jacobians, none exact).
+        EXPECT_FALSE(G->has_exact_jacobian());
+        declib::Form w = V->zeros(), z = V->zeros();
+        w.fill(1);
+        G->jacobian(at, 1, declib::Linearization::Approximate)->apply(w, z);
+        EXPECT_DOUBLE_EQ(z.norm_max(), 12);
+        G->jacobian(at, 0, declib::Linearization::Approximate)->apply(w, z);
+        EXPECT_DOUBLE_EQ(z.norm_max(), 0);
+        EXPECT_THROW((void)G->jacobian(at, 0), std::exception);
+        // A new coefficient state: computed again.
+        x.fill(1);
+        G->apply(at, y);
+        const int before = computed;
+        EXPECT_GE(before, 2);
+        EXPECT_DOUBLE_EQ(y.norm_max(), 3);
+        if (expression) continue;
+        // The epoch moved: computed again at the same state.
+        epoch->next();
+        G->apply(at, y);
+        EXPECT_EQ(computed, before + 1);
+    }
 }
 
 // ---------------------------------------------------------------- same numbers

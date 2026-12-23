@@ -96,9 +96,10 @@ class LiePoissonBracket;
  * entropy grows by (S, S) = sum_k sum W_k Phi_k(dS)^2 >= 0 whenever T > 0.
  * Boundary faces carry no diffusive flux.
  *
- * **Coefficients.** One base viscosity nu = eps per cell. The coefficients are computed in prepare()
- * and frozen while the bracket is applied, so symmetry, positivity and
- * degeneracy hold however they are computed. `coefficient.type`:
+ * **Coefficients.** One base viscosity nu = eps per cell. The coefficients are computed at the state and
+ * gradient of every evaluation and held in derivatives (frozen_values()). They do not depend on the
+ * entropy gradient dS the bracket acts on, so symmetry, positivity and degeneracy hold however they are
+ * computed. `coefficient.type`:
  *
  * - `wavespeed`: nu = c_max h (|u| + c), first order and robust
  *   (`c_max`, default 0.5);
@@ -127,7 +128,7 @@ class LiePoissonBracket;
  * (default) or the larger value, `max` (Rusanov's local maximum).
  *
  * `limiter` (default `none`) scales the face viscosity by a factor in
- * [0, 1], frozen in prepare() like nu, so the bracket stays
+ * [0, 1], held in derivatives like nu, so the bracket stays
  * symmetric and dissipative:
  *
  * - `minbee`, `van-leer`, `van-albada`: 1 - min(L(j_- / j), L(j_+ / j)),
@@ -194,8 +195,8 @@ class LiePoissonBracket;
  * them when W bounds the wave speeds (Guermond and Popov's theorem for
  * (rho, m, E), and concavity of s for the entropy rate above). Then every
  * forward-Euler step dt <= tau, and every SSP Runge-Kutta step, keeps the
- * set: the factor uses no time step. The Poisson tendency passed to
- * prepare() enters the low-order update; boundary terms of open faces do
+ * set: the factor uses no time step. The Poisson part of the
+ * tendency enters the low-order update; boundary terms of open faces do
  * not. The limiter bounds the specific entropy from below only.
  *
  * Inside a step of an integrator that announces its sweeps (step_sweep();
@@ -259,22 +260,17 @@ public:
     [[nodiscard]] std::string name() const override { return "viscous-regularization"; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
-    void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
     /**
      * @brief The bracket as an expression graph with exact first and second derivatives in x and dH
      *        (piecewise: the branch of each face's secant update), apart from the face viscosity, a frozen
      *        node (the coefficient block: base, residuals, face value, limiter), or a constant with
-     *        `coefficient.type: constant` and no limiter. Empty with `target: guermond-popov` (a
-     *        frozen-linear bracket).
+     *        `coefficient.type: constant` and no limiter. With `target: guermond-popov` it is exact in dS
+     *        and every coefficient is frozen.
      */
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
-    /// @brief True: without an expression(), apply() is linear in dS with the coefficients of prepare()
-    ///        (frozen linear graph nodes).
-    [[nodiscard]] bool frozen_linear() const override { return true; }
-    void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
     void statistics(const State& x, StatsRow& row) const override;
-    /// @brief With `target: guermond-popov`: true, and the following prepare() belongs to sweep @p sweep of a
+    /// @brief With `target: guermond-popov`: true, and the next evaluation is sweep @p sweep of a
     ///        step of size @p dt (see the class description); a negative @p sweep ends the step.
     bool step_sweep(int sweep, Real dt) const override;
     /// @brief Inside a step with the convex limiter: true if every cell of @p x has rho > 0 and a specific
@@ -282,13 +278,13 @@ public:
     ///        for an ideal gas).
     [[nodiscard]] bool step_admissible(const State& x) const override;
 
-    /// @brief The base viscosity nu per cell of the last prepare() (for tests).
-    [[nodiscard]] const std::vector<Real>& viscosity() const noexcept { return nu_; }
-    /// @brief The limiter value phi per local face of the last prepare(); the face viscosity
-    ///        is scaled by 1 - phi. Empty without a limiter (for tests).
-    [[nodiscard]] const std::vector<Real>& limiter() const noexcept { return phi_; }
+    /// @brief The base viscosity nu per cell of the last evaluation (point values; for tests).
+    [[nodiscard]] const declib::Form& viscosity() const noexcept;
+    /// @brief The limiter's factor of the face viscosity per face at the last evaluation (1 without a limiter and on
+    ///        boundary faces; for tests).
+    [[nodiscard]] const declib::Form& limiter_factor() const noexcept;
     /// @brief The mean and the smallest theta of the convex limiter over the interior faces, and the number of
-    ///        cells whose low-order update left the invariant set, at the last prepare() (for tests).
+    ///        cells whose low-order update left the invariant set, at the last evaluation (for tests).
     [[nodiscard]] Real mean_theta() const noexcept { return mean_theta_; }
     [[nodiscard]] Real min_theta() const noexcept { return min_theta_; }
     [[nodiscard]] Real low_order_violations() const noexcept { return low_order_violations_; }
@@ -296,8 +292,6 @@ public:
     [[nodiscard]] int low_order_substeps() const noexcept { return substeps_; }
 
 private:
-    /// Mapped grids: face axes, orientations, normals, centroid distances and |f| / h_f.
-    void bind_mapped_faces();
     enum class Coefficient { Wavespeed, EntropyViscosity, Constant };
     enum class Stress { Symmetric, Full };
     enum class Heat { None, Scaled, Prandtl, Constant };
@@ -305,41 +299,63 @@ private:
     enum class Indicator { Energy, Density, Pressure };
     enum class Residual { Energy, SpecificEntropy, EntropyFunction };
     struct Ops;
+    struct Target;
+    struct Fields;
+    struct Viscosity;
+    struct Chain;
 
-    /// The face viscosity @p nuf of the coefficient block (base, residuals, face value, limiter) and the cell
-    /// thermodynamics @p th at (x, dH, poisson); also sets the frozen cell values of Ops and nu_.
-    void face_viscosity(const State& x, const Gradient& dH, const State& poisson, CellThermodynamics& th,
-                        declib::Form& nuf) const;
-    /// Lowers nu_ to the entropy viscosity c_E h^2 R / n where that is smaller.
-    void residual_viscosity(const State& x, const State& poisson, const Gradient& dH, const CellThermodynamics& th) const;
-    /// The limiter factor of the face viscosity (Ops::fac), from @p th and the frozen velocity.
-    void limit(const CellThermodynamics& th) const;
-    /// target: guermond-popov: the flux difference from the Lie-Poisson bracket, the channels at factor 1, the
-    /// convex limiter and the final face factors; @p nuf is the face viscosity of the coefficient block.
-    void prepare_target(const State& x, const Gradient& dH, const State& poisson, const CellThermodynamics& th,
-                        const declib::Form& nuf) const;
-    /// The convex limiter's theta per face (Ops::theta), from the fluxes at factor 1 and the Poisson tendency.
-    void convex_limit(const State& x, const State& poisson, const CellThermodynamics& th) const;
-    /// The limiter inside a step (step_sweep()): freezes c_H at the start state and sets theta per face and
-    /// the flux the limiter adds (Ops::Step::corr) from the step's own low-order update.
-    void step_limit(const State& x, const Gradient& dH, const State& poisson, const CellThermodynamics& th) const;
-    /// The smallest specific entropy s / rho over every cell and its face neighbours.
-    [[nodiscard]] std::vector<Real> min_specific_entropy(const State& x) const;
+    /// @p e on the space of the mass density (the same cells).
+    [[nodiscard]] declib::Expr on_cells(const declib::Expr& e) const;
+    /// The mean over the faces inside the domain (1 without one).
+    [[nodiscard]] Real interior_mean(const declib::Form& face) const;
+    [[nodiscard]] Fields fields(const StateExprs& x, const GradientExprs& dH) const;
+    /// The coefficient block: base, residuals, face value and limiter.
+    [[nodiscard]] Viscosity viscosity_expression(const Fields& q, const StateExprs& x, const StateExprs& poisson) const;
+    /// The largest normalized residual R / n of the entropy viscosity, per cell.
+    [[nodiscard]] declib::Expr residual(const Fields& q, const StateExprs& x, const StateExprs& poisson) const;
+    /// The limiter's factor of the face viscosity.
+    [[nodiscard]] declib::Expr limiter_factor(const Fields& q, const declib::Expr& wave_speed) const;
+    /// The face viscosity of `target: diffusion`: a frozen node, or a constant.
+    [[nodiscard]] declib::Expr face_viscosity(const Fields& q, const StateExprs& x, const StateExprs& poisson) const;
+    /// The point values of ViscousCellKernel, and the chain rule's.
+    [[nodiscard]] std::vector<declib::Expr> cell_values(const Fields& q, Chain& chain) const;
+    /// `stress: full`: the inputs of the face kernel but the weight.
+    [[nodiscard]] std::vector<declib::Expr> full_inputs(const Fields& q, const Chain& chain,
+                                                        const std::vector<declib::Expr>& cell) const;
+    /// `stress: full`: the jumps of the gradient (gr, gm, gs) in the conservative variables.
+    [[nodiscard]] std::vector<declib::Expr> full_forces(const Chain& chain, const declib::Expr& gr, const declib::Expr& gm,
+                                                        const declib::Expr& gs) const;
+    /// The rates of (rho, m, s) from the rates @p P of (rho, m, E).
+    void from_conservative(const Chain& chain, const std::vector<declib::Expr>& P, declib::Expr& drho, declib::Expr& dm,
+                           declib::Expr& ds) const;
+    /// `target: diffusion`: the mass, energy, stress and heat channels for the face viscosity @p nuf on the physical
+    /// gradient values (gr, gm, gs).
+    void diffusion_channels(const Fields& q, const declib::Expr& nuf, const declib::Expr& gr, const declib::Expr& gm,
+                            const declib::Expr& gs, declib::Expr& drho, declib::Expr& dm, declib::Expr& ds) const;
+
+    // target: guermond-popov (viscous_target.cpp).
+    void bind_target();
+    void target_channels(const StateExprs& x, const GradientExprs& dH, const StateExprs& poisson, const declib::Expr& gr,
+                         const declib::Expr& gm, const declib::Expr& gs, declib::Expr& drho, declib::Expr& dm,
+                         declib::Expr& ds) const;
+    /// The frozen coefficients @p out of target_channels() at a point: the fluxes at factor 1, the convex limiter and
+    /// the final face factors.
+    void prepare_target(const State& x, const Gradient& dH, const State& poisson, const std::vector<declib::Form*>& out) const;
+    /// The means of the two cells' Euler fluxes of (rho, m, E), from point values.
+    [[nodiscard]] std::vector<declib::Expr> central_fluxes(const std::vector<declib::Expr>& u, const declib::Expr& density,
+                                                           const declib::Expr& energy, const declib::Expr& pressure) const;
+    /// The largest forward-Euler step of the low-order scheme per cell, for the face weights @p base = |f| W.
+    [[nodiscard]] declib::Expr low_order_budget(const declib::Expr& base) const;
     /// The smallest of the cell values @p v over every cell and its face neighbours.
-    [[nodiscard]] std::vector<Real> neighbour_min(const std::vector<Real>& v) const;
+    [[nodiscard]] declib::Expr neighbour_min(const declib::Expr& v) const;
+    /// The convex limiter's theta per face from the fluxes at factor 1 (@p A) and the Poisson tendency.
+    void convex_limit(const State& x, const State& poisson, const declib::MultiForm& A) const;
+    /// The limiter inside a step (step_sweep()): freezes c_H at the start state and sets theta per face and
+    /// the flux the limiter adds from the step's own low-order update.
+    void step_limit(const State& x, const Gradient& dH, const State& poisson, const declib::MultiForm& A) const;
     /// `low_order_substeps`: replaces the low-order flux and rate of the step that starts at @p x by those
-    /// of forward-Euler substeps within the low-order scheme's budget, and widens the entropy bound.
-    void subcycle_low_order(const State& x) const;
-    /// The face mobilities and weights of the channels for the face viscosity @p nuf.
-    void prepare_channels(const CellThermodynamics& th, const declib::Form& nuf) const;
-    /// The tendency of the mass, internal-energy and stress channels for the physical gradient
-    /// values (gr, gm, gs).
-    void apply_channels(const std::vector<Real>& gr, const std::vector<Real>& gm, const std::vector<Real>& gs,
-                        std::vector<Real>& drho, std::vector<Real>& dm, std::vector<Real>& ds) const;
-    /// The heat channel Phi = Tg [a_s / T] with the face weights Went, into @p ds.
-    void apply_heat(const std::vector<Real>& gs, std::vector<Real>& ds) const;
-    /// The largest limiter factor over the cell indicators @p qs, per face, into @p out.
-    void indicator_factor(const std::vector<std::vector<Real>>& qs, declib::Form& out) const;
+    /// of forward-Euler substeps within the low-order scheme's budget (@p budget at @p x), and widens the entropy bound.
+    void subcycle_low_order(const State& x, Real budget) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -361,10 +377,6 @@ private:
     PointJacobians point_jacobians_ = PointJacobians::Cached;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
-    mutable std::vector<Real> nu_;
-    mutable Real max_nu_ = 0;
-    mutable std::vector<Real> phi_;
-    mutable Real mean_factor_ = 1;
     mutable Real mean_theta_ = 1, min_theta_ = 1, low_order_violations_ = 0;
     mutable int substeps_ = 1;
 };

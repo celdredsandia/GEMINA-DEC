@@ -1,8 +1,6 @@
 #include "gemina/brackets/entropy_dissipation.hpp"
 
 #include <cmath>
-#include <functional>
-#include <span>
 #include <utility>
 
 #include <petscvec.h>
@@ -14,58 +12,19 @@
 #include "gemina/system/functional.hpp"
 #include "gemina/system/graph.hpp"
 #include "gemina/system/point_nodes.hpp"
+#include "bracket_geometry.hpp"
 #include "gibbs_duhem_face.hpp"
 
 namespace gemina {
 
 namespace vw = declib::valuewise;
 
+using detail::evaluated_form;
+using detail::nonzero;
+using detail::sum_of_squares;
+using detail::unit_fluxes;
+
 namespace {
-
-using Forms = std::vector<const declib::Form*>;
-
-/// @p f of the forms @p x, evaluated once (geometry, when the bracket is bound).
-declib::Form evaluated(const Forms& x, const std::function<declib::Expr(const std::vector<declib::Expr>&)>& f)
-{
-    std::vector<declib::Expr> leaves;
-    for (const auto* v : x) leaves.push_back(declib::Expr::argument(v->space_ptr()));
-    const declib::Expr e = f(leaves);
-    declib::Form y = e.space()->zeros();
-    declib::ComposedOperator::create(std::vector<declib::Expr>{e}, leaves, "entropy-dissipation geometry",
-                                     declib::ComposedOptions{declib::Evaluation::PerNode})
-        ->apply(x, {&y});
-    return y;
-}
-
-/// 1 where the values of @p x are not zero, 0 elsewhere.
-declib::Expr nonzero(const declib::Expr& x) { return vw::plus(-1.0 * vw::step(-1.0 * vw::abs(x)), 1); }
-
-/// The fluxes of the unit vectors e_b through the faces of @p F, for every axis b.
-std::vector<declib::Form> unit_fluxes(const declib::FormSpace& F, int n)
-{
-    std::vector<declib::Form> flux;
-    for (int b = 0; b < n; ++b)
-        flux.push_back(F.from_function(
-            [b](std::span<const Real>, std::span<Scalar> v) {
-                for (std::size_t k = 0; k < v.size(); ++k) v[k] = (static_cast<int>(k) == b) ? 1 : 0;
-            },
-            declib::FieldKind::NMinusOneForm));
-    return flux;
-}
-
-/// The sum of the squares of the forms @p f.
-declib::Form sum_of_squares(const std::vector<declib::Form>& f)
-{
-    Forms x;
-    for (const auto& v : f) x.push_back(&v);
-    return evaluated(x, [](const std::vector<declib::Expr>& v) {
-        declib::Expr s = vw::multiply(v[0], v[0]);
-        for (std::size_t k = 1; k < v.size(); ++k) s = s + vw::multiply(v[k], v[k]);
-        return s;
-    });
-}
-
-} // namespace
 
 /// The general equation of state's cell values: the (rho, E) block (k0, k1, k2) of the inverse entropy
 /// Hessian at rest and rho T, from the gradient's T and B, the velocity u (n) and the seven fields of
@@ -191,6 +150,8 @@ void path_weight(int n, const FluidHamiltonian& fluid, Real gamma, Real Rgas, co
     for (int i = 0; i < K * K; ++i) w[i] *= sc;
 }
 
+} // namespace
+
 struct EntropyDissipation::Ops {
     int n = 1, K = 3; // K = n + 2 conservative components
     declib::SpacePtr C, U, F;
@@ -257,7 +218,7 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
             vol.axpy(1, ctx_->cell_volumes());
             declib::Form flux = o.F->zeros(); // +-|f|, by the orientation of the face
             cen->fix_left(ones)->apply(vol, flux);
-            o.area = std::make_unique<declib::Form>(evaluated({&flux}, [](const auto& v) { return vw::abs(v[0]); }));
+            o.area = std::make_unique<declib::Form>(evaluated_form({&flux}, [](const auto& v) { return vw::abs(v[0]); }));
         }
     } catch (const declib::Error& e) {
         throw ConfigError(path_, e.what());
@@ -266,7 +227,7 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
     // On a mapped grid |f| = |sum_k (flux of e_k) e_k| (the area of a plane face; the chord of a curved one).
     if (!o.area) {
         const declib::Form a2 = sum_of_squares(unit_fluxes(*o.F, o.n));
-        o.area = keep(evaluated({&a2}, [](const auto& v) { return vw::sqrt(v[0]); }));
+        o.area = keep(evaluated_form({&a2}, [](const auto& v) { return vw::sqrt(v[0]); }));
     }
     o.mask = std::make_unique<declib::Form>(o.F->zeros());
     o.mask->fill(1);
@@ -280,7 +241,7 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
     for (const auto& e : unit_fluxes(*ctx_->reference_manifold().space(o.F->type()), o.n)) {
         declib::Form f = o.F->zeros();
         VecCopy(e.global_vec(), f.global_vec());
-        o.axis.push_back(keep(evaluated({&f}, [](const auto& v) { return nonzero(v[0]); })));
+        o.axis.push_back(keep(evaluated_form({&f}, [](const auto& v) { return nonzero(v[0]); })));
     }
     o.sign_c = keep(o.C->zeros());
     o.sign_m = keep(o.U->zeros());
@@ -302,12 +263,12 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
         // The wall faces: those that the projection clears, next to a cell, with an area.
         const auto flux = unit_fluxes(*o.F, o.n);
         const declib::Form a2 = sum_of_squares(flux);
-        const declib::Form wall = evaluated({&inner, o.orient.get(), &a2}, [](const auto& v) {
+        const declib::Form wall = evaluated_form({&inner, o.orient.get(), &a2}, [](const auto& v) {
             return vw::multiply(vw::plus(-1.0 * nonzero(v[0]), 1), vw::multiply(nonzero(v[1]), nonzero(v[2])));
         });
-        o.wall_area = keep(evaluated({&wall, &a2}, [](const auto& v) { return vw::multiply(v[0], vw::sqrt(v[1])); }));
+        o.wall_area = keep(evaluated_form({&wall, &a2}, [](const auto& v) { return vw::multiply(v[0], vw::sqrt(v[1])); }));
         for (const auto& f : flux)
-            o.wall_normal.push_back(keep(evaluated({&wall, &a2, &f}, [](const auto& v) {
+            o.wall_normal.push_back(keep(evaluated_form({&wall, &a2, &f}, [](const auto& v) {
                 // (Divided by 1 on the faces off the walls.)
                 return vw::divide(vw::multiply(v[0], v[2]), vw::plus(vw::multiply(v[0], vw::plus(vw::sqrt(v[1]), -1)), 1));
             })));
@@ -315,23 +276,6 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
 }
 
 namespace {
-
-/// The wave speed |u| + c of a cell from u (n values) and c^2; throws where the temperature (the last input) is not
-/// positive.
-struct WaveSpeedKernel {
-    int n = 1;
-
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        using std::sqrt;
-        const Real T = value(in[n + 1]);
-        if (!(T > 0)) throw Error("entropy-dissipation: nonpositive temperature " + std::to_string(T));
-        S u2 = 0;
-        for (int a = 0; a < n; ++a) u2 += in[a] * in[a];
-        out[0] = sqrt(u2) + (value(in[n]) > 0 ? sqrt(in[n]) : S(0));
-    }
-};
 
 /// general_cell() as a point kernel: inputs T, B, u (n), the seven thermodynamic fields; outputs k0, k1, k2, rho T.
 struct GeneralCellKernel {
@@ -439,7 +383,7 @@ std::vector<declib::Expr> EntropyDissipation::expression(const StateExprs& x, co
     std::vector<declib::Expr> coefficients;
     // The scale c / 2 |f| (mean of lambda + |[lambda]| / 2) of every interior face, lambda = |u| + c the wave speed.
     const declib::Expr lambda = point_nodes("entropy-dissipation wave speed", {uM, th[2], T},
-                                            PointLayout{{n, 1, 1}, {o.C}, {1}, point_jacobians_}, WaveSpeedKernel{n})[0];
+                                            PointLayout{{n, 1, 1}, {o.C}, {1}, point_jacobians_}, detail::WaveSpeedKernel{n, "entropy-dissipation"})[0];
     coefficients.push_back(
         (0.5 * coefficient_) *
         vw::multiply(vw::multiply(MK, constant(*o.area, "face areas")), (*mean)(lambda) + 0.5 * vw::abs((*jump)(lambda))));

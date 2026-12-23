@@ -324,6 +324,27 @@ const ViscousRegularization& regularization(const MetriplecticSystem& sys)
     return dynamic_cast<const ViscousRegularization&>(*sys.metric_brackets().front());
 }
 
+/// The owned entries of a form.
+std::vector<Real> local_values(const declib::Form& f)
+{
+    PetscInt n = 0;
+    const PetscScalar* a = nullptr;
+    VecGetLocalSize(f.global_vec(), &n);
+    VecGetArrayRead(f.global_vec(), &a);
+    std::vector<Real> out(static_cast<std::size_t>(n));
+    for (PetscInt i = 0; i < n; ++i) out[static_cast<std::size_t>(i)] = PetscRealPart(a[i]);
+    VecRestoreArrayRead(f.global_vec(), &a);
+    return out;
+}
+
+/// phi = 1 - factor of the viscosity limiter per face.
+std::vector<Real> limiter_values(const MetriplecticSystem& sys)
+{
+    std::vector<Real> phi = local_values(regularization(sys).limiter_factor());
+    for (Real& p : phi) p = 1 - p;
+    return phi;
+}
+
 TEST_F(CompressibleEuler, AbdTendencyIsExactDiscreteDiffusionOfMassAndMomentum)
 {
     // Periodic 1D, constant eps: the mass and momentum tendencies are exactly eps Lap_h rho and
@@ -524,7 +545,7 @@ TEST_F(CompressibleEuler, LimitersSpareSmoothDataAndKeepSteps)
                 Gradient gs = sys.variables().make_gradient();
                 sys.entropy_gradient(x, gs);
                 production[limited] = sys.metric_bilinear(x, gs, gs);
-                if (limited) phi = regularization(sys).limiter();
+                if (limited) phi = limiter_values(sys);
             }
             ASSERT_GT(production[0], 0) << limiter;
             if (smooth) {
@@ -562,7 +583,7 @@ TEST_F(CompressibleEuler, CompressionSwitchActsOnlyWhereTheFlowCompresses)
     sys.entropy_gradient(x, gs);
     EXPECT_GT(sys.metric_bilinear(x, gs, gs), 0);
     Real counts[3] = {0, 0, 0}; // faces, faces switched off, largest factor
-    for (Real p : regularization(sys).limiter()) {
+    for (Real p : limiter_values(sys)) {
         counts[0] += 1;
         if (p == 1) counts[1] += 1;
         counts[2] = std::max(counts[2], 1 - p);
@@ -619,7 +640,7 @@ TEST_F(CompressibleEuler, EntropyResidualsAreSmallInSmoothFlowAndFullAtContacts)
             const State x = profile_state(sys, cell_volume(c), rho, [](Real) { return 1.0; }, [](Real) { return 0.5; });
             State xdot = sys.variables().make_state();
             sys.rhs(0, x, xdot); // prepares the bracket with the Poisson tendency
-            const auto& nu = regularization(sys).viscosity();
+            const auto nu = local_values(regularization(sys).viscosity());
             Vec r = x[sys.variables().index("rho")].global_vec();
             const PetscScalar* ra;
             VecGetArrayRead(r, &ra);
@@ -924,14 +945,14 @@ TEST_F(CompressibleEuler, ThermodynamicsNodesHaveExactDerivatives)
             }
 }
 
-/// The metric bracket of @p c through its expression graph at a random state: for the viscous regularization the
-/// tendency of prepare() and apply() to round-off; its face viscosity a frozen node, a constant viscosity a constant
-/// (the derivatives of the active branch of the secant update); the assembled Jacobian against the matrix-free one.
+/// The metric bracket of @p c through its expression graph at a random state: its face viscosity (or its flux limiter)
+/// a frozen node, a constant viscosity a constant (the derivatives of the active branch of the secant update); the
+/// assembled Jacobian against the matrix-free one.
 namespace {
 State random_mapped_state(const MetriplecticSystem& sys, const DecContext& ctx, unsigned seed);
 } // namespace
 
-static void expect_metric_graph_matches(const Config& c, const std::string& what)
+static void expect_metric_graph_assembles(const Config& c, const std::string& what)
 {
     const test::NodeByNode node_by_node; // the kernels of a Jacobian per configuration take minutes to compile
     Simulation sim(PETSC_COMM_WORLD, c);
@@ -944,14 +965,6 @@ static void expect_metric_graph_matches(const Config& c, const std::string& what
     Gradient dH = vars.make_gradient(), dS = vars.make_gradient();
     sys.energy_gradient(x, dH);
     randomize(dS, 62);
-    State zero = vars.make_state(), hand = vars.make_state(), graph = vars.make_state();
-    const bool hand_written = what.find("entropy-dissipation") == std::string::npos;
-    zero.fill(0);
-    hand.fill(0);
-    if (hand_written) {
-        br.prepare(x, dH, zero);
-        br.apply(x, dH, dS, hand);
-    }
 
     StateExprs xs, ps;
     GradientExprs hs, ss;
@@ -977,15 +990,8 @@ static void expect_metric_graph_matches(const Config& c, const std::string& what
         VecCopy(dS[i].global_vec(), X[2 * m + i].global_vec());
         VecSet(X[3 * m + i].global_vec(), 0);
     }
-    declib::MultiForm Y(G->ranges());
-    G->apply(X, Y);
-    for (std::size_t i = 0; hand_written && i < m; ++i) {
-        VecCopy(Y[i].global_vec(), graph[i].global_vec());
-        VecAXPY(graph[i].global_vec(), -1, hand[i].global_vec());
-        EXPECT_LE(graph[i].norm2(), 1e-11 * hand[i].norm2() + 1e-300) << what << " variable " << vars[i].name;
-    }
     // The assembled Jacobian (the frozen viscosity held) applies like the matrix-free one.
-    declib::MultiForm V(G->domains()), J1(G->ranges()), J2(G->ranges());
+    declib::MultiForm V(G->domains()), J1(G->ranges());
     for (std::size_t i = 0; i < X.size(); ++i) VecCopy(X[i].global_vec(), V[i].global_vec());
     V.scale(0.5);
     const auto kind = constant ? declib::Linearization::Piecewise : declib::Linearization::Approximate;
@@ -1006,18 +1012,18 @@ static void expect_metric_graph_matches(const Config& c, const std::string& what
     MatDestroy(&M);
 }
 
-TEST_F(CompressibleEuler, ViscousRegularizationGraphMatchesTheHandWrittenBracket)
+TEST_F(CompressibleEuler, ViscousRegularizationGraphAssemblesItsJacobian)
 {
     // The bracket as an expression graph (both stresses), for every coefficient, heat flux and limiter, on a bounded
     // 1D grid and a periodic 2D grid.
     for (const char* cfg : {kSod, kBox2D})
         for (const auto& metric : metric_variants()) {
-            if (metric.rfind("[{type: viscous-regularization", 0) != 0 || metric.find("guermond") != std::string::npos)
-                continue;
+            if (metric.rfind("[{type: viscous-regularization", 0) != 0) continue;
             Config c = Config::load_string(cfg);
             if (cfg == kBox2D) c.set("mesh.cells", "[8, 8]");
             c.set("model.metric_brackets", metric);
-            expect_metric_graph_matches(c, std::string(cfg == kSod ? "1D " : "2D ") + metric);
+            if (metric.find("guermond-popov") != std::string::npos) c.set("model.poisson_brackets", kGibbsDuhem);
+            expect_metric_graph_assembles(c, std::string(cfg == kSod ? "1D " : "2D ") + metric);
         }
 }
 
@@ -1397,7 +1403,7 @@ TEST_F(CompressibleEuler, ExpandingFacesUpwindInsideTheSkewBracket)
             const auto* chi = lp.compression_indicator();
             ASSERT_NE(chi, nullptr);
             Real count[3] = {0, 0, 0};
-            for (const Real v : *chi) {
+            for (const Real v : local_values(*chi)) {
                 EXPECT_GE(v, 0);
                 EXPECT_LE(v, 1);
                 count[0] += v == 1;
@@ -3077,7 +3083,7 @@ TEST_F(CompressibleEuler, SedovBlastHoldsItsShareOfTheEnergy)
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, bad), ConfigError);
 }
 
-TEST_F(CompressibleEuler, ViscousRegularizationGraphMatchesOnMappedMeshes)
+TEST_F(CompressibleEuler, ViscousRegularizationGraphAssemblesItsJacobianOnMappedMeshes)
 {
     // The symmetric face gradient of the stress with the normals and center-to-center directions of mapped faces, and
     // the full stress.
@@ -3087,10 +3093,13 @@ TEST_F(CompressibleEuler, ViscousRegularizationGraphMatchesOnMappedMeshes)
                                    "coefficient: 0.5}}]",
                                    "[{type: viscous-regularization, stress: full, heat_flux: {type: prandtl, prandtl: 0.7}}]",
                                    "[{type: viscous-regularization, coefficient: {type: constant, value: 0.01}, "
-                                   "heat_flux: {type: prandtl, prandtl: 0.7}}]"}) {
+                                   "heat_flux: {type: prandtl, prandtl: 0.7}}]",
+                                   "[{type: viscous-regularization, stress: full, target: guermond-popov, convex_limiter: true, "
+                                   "coefficient: {limiter: second-difference}}]"}) {
             Config c = Config::load_string(cfg);
             c.set("model.metric_brackets", metric);
-            expect_metric_graph_matches(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric);
+            if (std::string(metric).find("guermond-popov") != std::string::npos) c.set("model.poisson_brackets", kGibbsDuhem);
+            expect_metric_graph_assembles(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric);
         }
 }
 
@@ -3114,7 +3123,7 @@ TEST_F(CompressibleEuler, EntropyDissipationGraphAssemblesItsJacobian)
                     c.set("mesh.boundaries", "{default: slip-wall}");
                 }
                 c.set("model.metric_brackets", metric);
-                expect_metric_graph_matches(c, std::string(cfg == kSod ? "1D " : walls ? "2D walls " : "2D ") + metric);
+                expect_metric_graph_assembles(c, std::string(cfg == kSod ? "1D " : walls ? "2D walls " : "2D ") + metric);
             }
     for (const char* eos : {"{type: stiffened-gas, gamma: 4.4, p_inf: 1.0}",
                             "{type: noble-abel-stiffened-gas, gamma: 1.4, p_inf: 0.5, b: 0.2, q: 0.3}"})
@@ -3128,14 +3137,14 @@ TEST_F(CompressibleEuler, EntropyDissipationGraphAssemblesItsJacobian)
                 }
                 c.set("model.hamiltonian", std::string("{type: compressible-euler, eos: ") + eos + "}");
                 c.set("model.metric_brackets", metric);
-                expect_metric_graph_matches(c, std::string(cfg == kSod ? "1D " : "2D walls ") + eos + " " + metric);
+                expect_metric_graph_assembles(c, std::string(cfg == kSod ? "1D " : "2D walls ") + eos + " " + metric);
             }
     for (const char* cfg : {kAnnulus, kPerturbed})
         for (const char* metric : {"[{type: entropy-dissipation, reconstruction: jump}]",
                                    "[{type: entropy-dissipation, reconstruction: weno3, linearization: path}]"}) {
             Config c = Config::load_string(cfg);
             c.set("model.metric_brackets", metric);
-            expect_metric_graph_matches(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric);
+            expect_metric_graph_assembles(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric);
         }
 }
 
@@ -3194,6 +3203,79 @@ TEST_F(CompressibleEuler, EntropyDissipationKeepsItsFingerprints)
         c.set("model.metric_brackets", "[{type: entropy-dissipation, reconstruction: weno3, linearization: path}]");
         check(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + "path");
     }
+}
+
+TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
+{
+    // M(x; dH) dS at generic states, its viscosity and limiter statistics, recorded from the hand-written loops
+    // that graphs replaced (tests/fingerprints.hpp): every coefficient, residual, limiter, stress, heat flux and
+    // target; 1D, 2D, walls and mapped grids; and, for the Guermond-Popov target, two sweeps of a step with the
+    // convex limiter and low-order substeps.
+    const test::NodeByNode node_by_node;
+    test::Fingerprints fp("viscous-regularization");
+    const auto check = [&fp](const Config& c, const std::string& key, Real dt) {
+        SCOPED_TRACE(key);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const auto& br = *sys.metric_brackets().at(0);
+        Gradient dS = vars.make_gradient();
+        for (std::size_t i = 0; i < dS.size(); ++i)
+            VecCopy(test::generic_form(dS[i].space(), 11 + 7 * static_cast<unsigned>(i)).global_vec(), dS[i].global_vec());
+        const auto tendency = [&](const State& x, const std::string& name) {
+            Gradient dH = vars.make_gradient();
+            sys.energy_gradient(x, dH);
+            State poisson = vars.make_state(), y = vars.make_state();
+            poisson.fill(0);
+            y.fill(0);
+            for (const auto& p : sys.poisson_brackets()) test::apply_poisson(*p, vars, x, dH, dH, poisson);
+            test::apply_metric(br, vars, x, dH, dS, poisson, y);
+            fp.state(name, y, vars, nullptr, 1e-10);
+            StatsRow row;
+            br.statistics(x, row);
+            for (const auto& [k, v] : row.entries()) fp.numbers(name + "/" + k, {v}, {1e-10 * (std::abs(v) + 1e-3)});
+        };
+        State x = sim.state().copy();
+        test::perturb_generic(x, 7, 0.05);
+        if (dt == 0) return tendency(x, key);
+        br.step_sweep(0, dt);
+        tendency(x, key + " sweep 0");
+        test::perturb_generic(x, 8, 0.01);
+        br.step_sweep(1, dt);
+        tendency(x, key + " sweep 1");
+        br.step_sweep(-1, 0);
+    };
+    const auto config = [](const char* cfg, bool wall, const std::string& metric) {
+        Config c = Config::load_string(cfg);
+        if (cfg == kBox2D) c.set("mesh.cells", "[8, 8]");
+        if (wall) {
+            c.set("mesh.periodic", "false");
+            c.set("mesh.boundaries", "{default: slip-wall}");
+        }
+        c.set("model.metric_brackets", metric);
+        if (metric.find("guermond-popov") != std::string::npos) c.set("model.poisson_brackets", kGibbsDuhem);
+        return c;
+    };
+    const auto name = [](const char* cfg, bool wall) { return std::string(cfg == kSod ? "1D " : "2D ") + (wall ? "walls " : ""); };
+    for (const char* cfg : {kSod, kBox2D})
+        for (const bool wall : {false, true}) {
+            for (const auto& metric : metric_variants())
+                if (metric.rfind("[{type: viscous-regularization", 0) == 0) check(config(cfg, wall, metric), name(cfg, wall) + metric, 0);
+            // Steps of three times what one low-order step allows.
+            for (const char* extra : {"", ", low_order_substeps: 6"}) {
+                const std::string metric = std::string("[{type: viscous-regularization, stress: full, target: guermond-popov, "
+                                                       "convex_limiter: true") + extra + "}]";
+                check(config(cfg, wall, metric), name(cfg, wall) + "step " + metric, cfg == kSod ? 0.02 : 0.08);
+            }
+        }
+    for (const char* cfg : {kAnnulus, kPerturbed})
+        for (const auto& [metric, gd] : mapped_metric_variants()) {
+            if (std::string(metric).rfind("[{type: viscous-regularization", 0) != 0) continue;
+            Config c = Config::load_string(cfg);
+            c.set("model.metric_brackets", metric);
+            if (gd) c.set("model.poisson_brackets", kGibbsDuhem);
+            check(c, std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + metric, 0);
+        }
 }
 
 TEST_F(CompressibleEuler, EntropyDissipationGraphHasExactDerivativesWithFrozenCoefficients)
