@@ -15,6 +15,8 @@
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/dec_context.hpp"
+#include "gemina/discrete/form_values.hpp"
+#include "gemina/system/graph.hpp"
 #include "gemina/system/point_nodes.hpp"
 
 namespace {
@@ -54,7 +56,7 @@ void fill(declib::MultiForm& x, unsigned long seed, Real lo, Real hi)
 // nonlinear in every pair, with a branch on a value.
 struct Kernel {
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         using std::exp, std::log, std::sqrt;
         using gemina::exp, gemina::log, gemina::sqrt;
@@ -99,7 +101,7 @@ TEST_F(PointNodes, ValuesAreTheKernelsAtEveryEntry)
     for (PetscInt i = 0; i < n; ++i) {
         const Real in[3] = {pa[i], pb[2 * i], pb[2 * i + 1]};
         Real out[3];
-        Kernel{}(i, in, out);
+        Kernel{}(in, out);
         err = std::max({err, std::abs(out[0] - py0[i]), std::abs(out[1] - py1[2 * i]),
                         std::abs(out[2] - py1[2 * i + 1])});
     }
@@ -256,15 +258,62 @@ TEST_F(PointNodes, AssembledJacobiansApplyLikeTheMatrixFreeOnes)
     }
 }
 
+// A square root that throws below zero.
+struct Root {
+    template <class S>
+    void operator()(const S* in, S* out) const
+    {
+        using std::sqrt;
+        if (gemina::value(in[0]) < 0) throw gemina::Error("no root of a negative number");
+        out[0] = sqrt(in[0]);
+    }
+};
+
+TEST_F(PointNodes, AKernelWithoutAValueThrowsOnEveryRank)
+{
+    // One negative entry on one rank: the evaluation throws the kernel's message there and an error on the others,
+    // and the next one, with values the kernel takes, works. FormNodes gives gemina's error.
+    const gemina::FormNodes nodes;
+    declib::MultiForm x(declib::MultiFormSpace::create({V0}, {"a"}));
+    fill(x, 5, 0.5, 2);
+    const auto build = [this](const std::vector<gemina::StateExprs>& v) {
+        return gemina::point_nodes("root", {v.at(0).at(0)}, PointLayout{{1}, {V0}, {1}}, Root{});
+    };
+    const auto y0 = gemina::local_values(nodes({&x}, "root", build)[0]);
+    int rank = 0;
+    MPI_Comm_rank(PETSC_COMM_WORLD, &rank);
+    const PetscInt row = 0;
+    PetscScalar keep = 0, bad = -1;
+    if (rank == 0) {
+        VecGetValues(x[0].global_vec(), 1, &row, &keep);
+        VecSetValues(x[0].global_vec(), 1, &row, &bad, INSERT_VALUES);
+    }
+    VecAssemblyBegin(x[0].global_vec());
+    VecAssemblyEnd(x[0].global_vec());
+    try {
+        (void)nodes({&x}, "root", build);
+        ADD_FAILURE() << "no exception";
+    } catch (const gemina::Error& e) {
+        if (rank == 0) EXPECT_NE(std::string(e.what()).find("no root of a negative number"), std::string::npos) << e.what();
+    }
+    if (rank == 0) VecSetValues(x[0].global_vec(), 1, &row, &keep, INSERT_VALUES);
+    VecAssemblyBegin(x[0].global_vec());
+    VecAssemblyEnd(x[0].global_vec());
+    const auto y = gemina::local_values(nodes({&x}, "root", build)[0]), r = gemina::local_values(x[0]);
+    ASSERT_EQ(y.size(), r.size());
+    for (std::size_t i = 0; i < y.size(); ++i) {
+        EXPECT_EQ(y[i], y0[i]);
+        EXPECT_NEAR(y[i] * y[i], r[i], 1e-14);
+    }
+}
+
 TEST_F(PointNodes, LayoutsAreChecked)
 {
     EXPECT_THROW((void)gemina::point_nodes("bad", {a, b}, PointLayout{{1}, {V0}, {1}}, Kernel{}), gemina::Error);
     EXPECT_THROW((void)gemina::point_nodes("bad", {}, PointLayout{{}, {V0}, {1}}, Kernel{}), gemina::Error);
     // Entry counts differ: two values per entry of a 0-form.
-    const auto bad = gemina::point_nodes("bad", {a, b}, PointLayout{{2, 2}, {V0, V1}, {1, 2}}, Kernel{});
-    const auto G = declib::ComposedOperator::create(bad, {a, b}, "bad");
-    declib::MultiForm x(G->domains()), y(G->ranges());
-    EXPECT_THROW(G->apply(x, y), gemina::Error);
+    EXPECT_THROW((void)gemina::point_nodes("bad", {a, b}, PointLayout{{2, 2}, {V0, V1}, {1, 2}}, Kernel{}),
+                 gemina::Error);
 }
 
 } // namespace

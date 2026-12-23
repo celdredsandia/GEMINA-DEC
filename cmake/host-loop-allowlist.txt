@@ -3,15 +3,10 @@
 # DecLib++ backend layer) goes through DecLib++ operators, graphs and value-wise functors; the
 # no-host-loops test (cmake/check_host_loops.cmake) enforces it.
 #
-# TODO(stencil DSL, DecLib++ PR 99): these are per-face limiter and quadrature loops and per-cell
-# equation-of-state solves, frozen (or frozen-linear) nodes of the graphs since G6. Chris chose
-# (2026-12-13) to keep them hand-written until the stencil DSL can express them, rather than add a
-# face-kernel API to DecLib++ now. The equation of state's virtual functions are not Kokkos
-# kernels, which is why the per-cell evaluations stay here too.
+# These are per-face limiter and quadrature loops, frozen (or frozen-linear) nodes of the graphs. They
+# remain to be written as DecLib++ stencil operators (see TODO.md).
 #
 # <path relative to the source tree> <max lines naming VecGetArray> <what the loops are>
 src/brackets/lie_poisson.cpp 7 Gibbs-Duhem face quadrature (a node with second-order jets; frozen with expanding faces)
 src/brackets/entropy_dissipation.cpp 2 face limiters and entropy sensors (frozen-linear nodes)
 src/brackets/viscous_regularization.cpp 2 face stresses, heat fluxes and low-order substeps (frozen-linear nodes)
-src/functionals/compressible_euler.cpp 2 per-cell equation-of-state evaluations and solves (statistics, energy balance, weights)
-src/system/point_nodes.cpp 2 per-cell point kernels in Real, Dual and HyperDual (virtual, like the equation of state: not Kokkos kernels)

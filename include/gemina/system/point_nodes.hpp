@@ -1,7 +1,8 @@
 /**
  * @file point_nodes.hpp
  * @brief Per-entry maps of forms as differentiable nodes of an expression graph: one templated
- *        kernel gives the values (Real), the Jacobian (Dual) and the second derivatives (HyperDual).
+ *        kernel gives the values (Real), the Jacobian (Dual) and the second derivatives (HyperDual),
+ *        and the loops that DecLib++ generates call it at every entry.
  */
 #pragma once
 
@@ -14,30 +15,51 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/dual.hpp"
+#include "gemina/core/errors.hpp"
 #include "gemina/core/types.hpp"
 
 namespace gemina {
 
 /**
- * @brief The kernel of point_nodes(), behind a virtual interface: entry @p i of every input (its
- *        values side by side, input by input, each with its block size) to entry @p i of every output.
+ * @brief The kernel of point_nodes(), behind a virtual interface: an entry of every input (its
+ *        values side by side, input by input, each with its block size) to the entry of every output.
+ *
+ * The kernel sees the values only, not which entry it is at: what differs from entry to entry (a cell
+ * volume) is an input. It is called from several threads at once. It may throw where it has no value;
+ * the evaluation then throws the message on every rank.
  */
 class PointKernel {
 public:
     virtual ~PointKernel() = default;
-    virtual void eval(PetscInt i, const Real* in, Real* out) const = 0;
-    virtual void eval(PetscInt i, const Dual* in, Dual* out) const = 0;
-    virtual void eval(PetscInt i, const HyperDual* in, HyperDual* out) const = 0;
+    virtual void eval(const Real* in, Real* out) const = 0;
+    virtual void eval(const Dual* in, Dual* out) const = 0;
+    virtual void eval(const HyperDual* in, HyperDual* out) const = 0;
 };
 
-/// @brief A PointKernel from a callable with a templated `operator()(PetscInt i, const S* in, S* out)`.
+/// @brief A PointKernel from a callable with a templated `operator()(const S* in, S* out)`.
 template <class K>
 class PointKernelOf final : public PointKernel {
 public:
     explicit PointKernelOf(K k) : k_(std::move(k)) {}
-    void eval(PetscInt i, const Real* in, Real* out) const override { k_(i, in, out); }
-    void eval(PetscInt i, const Dual* in, Dual* out) const override { k_(i, in, out); }
-    void eval(PetscInt i, const HyperDual* in, HyperDual* out) const override { k_(i, in, out); }
+    void eval(const Real* in, Real* out) const override { k_(in, out); }
+    void eval(const Dual* in, Dual* out) const override { k_(in, out); }
+    void eval(const HyperDual* in, HyperDual* out) const override { k_(in, out); }
+
+private:
+    K k_;
+};
+
+/**
+ * @brief A PointKernel without derivatives, from a callable `operator()(const Real* in, Real* out)`: an
+ *        iteration whose result no graph differentiates. Its derivatives throw.
+ */
+template <class K>
+class ValueKernelOf final : public PointKernel {
+public:
+    explicit ValueKernelOf(K k) : k_(std::move(k)) {}
+    void eval(const Real* in, Real* out) const override { k_(in, out); }
+    void eval(const Dual*, Dual*) const override { throw Error("a point kernel without derivatives"); }
+    void eval(const HyperDual*, HyperDual*) const override { throw Error("a point kernel without derivatives"); }
 
 private:
     K k_;
