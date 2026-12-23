@@ -170,9 +170,9 @@ wedges and Lie derivatives, models use:
   tests use one (`tests/hand_written_forcing.hpp`) to check the refusals
   below.
 
-The per-face loop of the Gibbs–Duhem face values in the Lie–Poisson
-bracket is the only hand-written vector code left in the models, allowlisted
-in `cmake/host-loop-allowlist.txt` until it is written as a generated loop.
+The models have no hand-written loop over the entries of a vector: every
+one is generated from a graph, and `cmake/check_host_loops.cmake` (the
+`no-host-loops` test) keeps it so.
 
 **The system's graphs.** `MetriplecticSystem` builds one graph per set of
 terms (`rhs`, `rhs_terms`), one for the bracket part at frozen gradients

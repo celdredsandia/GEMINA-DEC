@@ -3278,6 +3278,79 @@ TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
         }
 }
 
+TEST_F(CompressibleEuler, LiePoissonBracketKeepsItsFingerprints)
+{
+    // The bracket at generic states, its Gibbs-Duhem face fluxes, compression indicator and open-boundary term,
+    // recorded from the hand-written loops that graphs replaced (tests/fingerprints.hpp): with and without
+    // expanding faces; 1D, 2D and mapped grids; walls, transmissive, inflow and segmented faces.
+    const test::NodeByNode node_by_node;
+    test::Fingerprints fp("lie-poisson");
+    const auto on_faces = [&fp](const std::string& key, const declib::Form& f, unsigned seed) {
+        const auto d = declib::ExteriorDerivative::create(f.space_ptr());
+        declib::Form div = d->range()->zeros();
+        d->apply(f, div);
+        fp.scalar(key, f.norm2(), 1e-10);
+        fp.form(key + " divergence", div, seed, 1e-10 * f.norm2(), 1e-10);
+    };
+    const auto check = [&fp, &on_faces](Config c, const std::string& key, const std::string& bracket) {
+        SCOPED_TRACE(key);
+        c.set("model.poisson_brackets", bracket);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const auto& lp = dynamic_cast<const LiePoissonBracket&>(*sys.poisson_brackets().front());
+        State x = sim.state().copy(), y = vars.make_state(), open = vars.make_state();
+        test::perturb_generic(x, 7, 0.05);
+        // A velocity that expands and compresses, whatever the initial condition.
+        const std::size_t im = vars.index("m");
+        x[im].axpy(0.5 * x[vars.index("rho")].norm_max(), test::generic_form(x[im].space(), 5));
+        sys.rhs(0, x, y); // sets the inflow states
+        fp.state(key + " rhs", y, vars, nullptr, 1e-10);
+        Gradient dH = vars.make_gradient();
+        sys.energy_gradient(x, dH);
+        y.fill(0);
+        test::apply_poisson(lp, vars, x, dH, dH, y);
+        fp.state(key + " J dH", y, vars, nullptr, 1e-10);
+        open.fill(0);
+        if (lp.open_boundary(x, dH, open)) fp.state(key + " open", open, vars, nullptr, 1e-10);
+        std::vector<declib::Form> flux;
+        if (lp.conservative_fluxes(x, dH, flux))
+            for (std::size_t i = 0; i < flux.size(); ++i)
+                on_faces(key + " flux " + std::to_string(i), flux[i], 41 + static_cast<unsigned>(i));
+        if (const auto* chi = lp.compression_indicator()) on_faces(key + " chi", *chi, 51);
+        StatsRow row;
+        lp.statistics(x, row);
+        for (const auto& [k, v] : row.entries()) fp.numbers(key + "/" + k, {v}, {1e-10 * (std::abs(v) + 1e-3)});
+    };
+    const std::vector<std::pair<std::string, std::string>> brackets = {
+        {"gibbs-duhem", kGibbsDuhem},
+        {"expanding", expanding_bracket("{}")},
+        {"expanding sharp", expanding_bracket("{width: 0, defect_bound: 1e300}")},
+        {"expanding weno3", expanding_bracket("{width: 1.0, switch_width: 0, transport: {reconstruction: weno3}}")},
+        {"expanding upwind", expanding_bracket("{transport: {reconstruction: upwind}}")}};
+    for (const auto& [name, bracket] : brackets) {
+        for (const char* cfg : {kSod, kBox2D})
+            for (const char* bc : {"", "{default: slip-wall}", "{default: transmissive}", "{x-low: inflow, x-high: transmissive}"}) {
+                Config c = Config::load_string(cfg);
+                if (cfg == kBox2D) c.set("mesh.cells", "[8, 8]");
+                c.set("mesh.periodic", *bc ? "false" : "true");
+                if (*bc) c.set("mesh.boundaries", bc);
+                check(c, std::string(cfg == kSod ? "1D " : "2D ") + bc + " " + name, bracket);
+            }
+        for (const char* cfg : {kAnnulus, kPerturbed})
+            check(Config::load_string(cfg), std::string(cfg == kAnnulus ? "annulus " : "perturbed ") + name, bracket);
+    }
+    // Open faces of the plain bracket: segments, and every face an inflow.
+    for (const char* bc : {"{x-low: [{type: inflow, y: [0.0, 0.5]}, {type: transmissive}], x-high: transmissive, "
+                           "y-low: [{type: transmissive, x: [0.25, 0.75]}]}",
+                           "{default: inflow}"}) {
+        Config c = Config::load_string(kChannel);
+        c.set("mesh.boundaries", bc);
+        check(c, std::string("channel ") + bc, "[{type: lie-poisson, transport: {reconstruction: weno3}}]");
+        check(c, std::string("channel ") + bc + " gibbs-duhem", kGibbsDuhem);
+    }
+}
+
 TEST_F(CompressibleEuler, EntropyDissipationGraphHasExactDerivativesWithFrozenCoefficients)
 {
     // With the scale, the WENO3 weights and the wall weights held, the graph has the first and second derivatives

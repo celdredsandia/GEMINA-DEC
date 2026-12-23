@@ -11,10 +11,10 @@
       shadow energies of staggered methods on nonlinear partitioned systems (modified Hamiltonians
       truncated at some order)
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
-- [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
-      `no-host-loops` test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with
-      second-order jets of its inputs). DecLib++'s stencil operators can express it, with calls of C++
-      functions for the iterations (Chris, 2026-12-23)
+- [ ] `expanding_faces` on mapped grids: the expansion rate and the one-sided values divide by the flux of
+      the field (1, ..., 1) through a face, which is its area only on rectilinear grids and vanishes on faces
+      along that direction (there the one-sided values count as zero). The face's area and a unit field
+      along its normal would be right
 - [ ] The equation of state's functions run on the host only: on a GPU build the nodes that call them
       are evaluated on the host. Kokkos-callable equations of state would remove that
 - [ ] Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face

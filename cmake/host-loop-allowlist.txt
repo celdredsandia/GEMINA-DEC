@@ -3,8 +3,7 @@
 # DecLib++ backend layer) goes through DecLib++ operators, graphs and value-wise functors; the
 # no-host-loops test (cmake/check_host_loops.cmake) enforces it.
 #
-# What is left is a per-face quadrature loop, a node of the graphs. It remains to be written as a generated
-# loop (see TODO.md).
+# No model source has such a loop. A new one is written as a stencil operator, a point kernel or a graph
+# (docs/developer/architecture.md), not added here.
 #
 # <path relative to the source tree> <max lines naming VecGetArray> <what the loops are>
-src/brackets/lie_poisson.cpp 7 Gibbs-Duhem face quadrature (a node with second-order jets; frozen with expanding faces)
