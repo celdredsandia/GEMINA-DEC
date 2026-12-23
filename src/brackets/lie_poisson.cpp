@@ -210,7 +210,7 @@ struct LiePoissonBracket::GibbsDuhem {
     // compression indicator chi of the last prepare().
     std::shared_ptr<const declib::InteriorProduct> ip_rho, ip_s;
     std::unique_ptr<declib::Form> eplus, eminus, earea, f2;
-    std::vector<Real> chi;
+    std::unique_ptr<declib::Form> chi;
     Real expanding_fraction = 0;
     // The expression of the correction block: the pairing signs as forms, the transposes of d and G, the maps
     // that pick and put fiber component k of m, and the state and gradient that the face-value node fills.
@@ -741,13 +741,14 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
         g.eminus->axpy(-1, *g.eplus);
         g.earea = std::make_unique<declib::Form>(g.F->zeros());
         g.G->apply(*g.eplus, *g.earea);
+        g.chi = std::make_unique<declib::Form>(g.F->zeros());
         g.f2 = std::make_unique<declib::Form>(g.F->zeros());
     }
 }
 
-const std::vector<Real>* LiePoissonBracket::compression_indicator() const noexcept
+const declib::Form* LiePoissonBracket::compression_indicator() const noexcept
 {
-    return gd_ && expanding_ ? &gd_->chi : nullptr;
+    return gd_ && expanding_ ? gd_->chi.get() : nullptr;
 }
 
 void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& frozen) const
@@ -858,7 +859,7 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
             farea[k] = std::abs(PetscRealPart(ea.a[k]));
             if (farea[k] > 0) un[k] = PetscRealPart(Gu.a[k]) / PetscRealPart(ea.a[k]);
         }
-        g.chi.assign(static_cast<std::size_t>(g.faces), 1);
+        g.chi->fill(1);
     }
     std::deque<ReadArray> area;
     if (expanding_)
@@ -867,6 +868,8 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
     // The Gibbs-Duhem face values (symmetrized Itoh-Abe) and their differences from the centered ones.
     ReadArray mk(*g.mask);
     WriteArray dr(*g.drho), dsf(*g.ds);
+    std::unique_ptr<WriteArray> indicator;
+    if (expanding_) indicator = std::make_unique<WriteArray>(*g.chi);
     std::vector<WriteArray> dmk;
     dmk.reserve(static_cast<std::size_t>(n));
     for (int a = 0; a < n; ++a) dmk.emplace_back(*g.dm[a]);
@@ -905,7 +908,7 @@ void LiePoissonBracket::prepare_gibbs_duhem(const State& x, const Gradient& froz
                 if (!(budget > 0)) chi = 1;
                 else if ((1 - chi) * defect > budget) chi = 1 - budget / defect;
             }
-            g.chi[f] = chi;
+            indicator->a[f] = chi;
             expanding_sum += 1 - chi;
             interior_faces += 1;
         }

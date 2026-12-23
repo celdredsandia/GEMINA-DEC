@@ -228,7 +228,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face viscosity
   of `viscous-regularization`; the scale, WENO3 weights and wall weights of `entropy-dissipation`), kept
   frozen by Chris's choice (plan `plans/differentiable-metric-brackets.md`, finished); the whole-flux limiters
-  (`target: guermond-popov`, the convex limiter), kept frozen-linear by the same choice; and the Gibbs–Duhem
+  (`target: guermond-popov`, the convex limiter), kept frozen by the same choice; and the Gibbs–Duhem
   face values with `expanding_faces` (the blend with the upwind-biased reconstructions and its compression
   switch). Every other part of Euler is exact or piecewise: with a `constant` viscosity and no limiter every
   viscous-regularization example is piecewise (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`).
@@ -564,8 +564,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 - <a id="p1"></a>**P1. Hand-written loops left in the models: write them as stencil operators**
   <br>The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the `no-host-loops`
-  test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs) and
-  the limiters, sensors and low-order substeps of `viscous-regularization` (frozen and frozen-linear nodes).
+  test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs).
   DecLib++'s stencil operators can
   express them, with calls to C++ functions for the iterations ([DecLib++ PR
   211](https://github.com/celdredsandia/DecLib/pull/211)). The conversion is step 7d of DecLib++'s

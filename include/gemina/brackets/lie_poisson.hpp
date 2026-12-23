@@ -255,7 +255,7 @@ public:
      * @brief The compression indicator chi of every face of the flux space at the last prepare()
      *        (1 on compressed and boundary faces), or null without `expanding_faces`.
      */
-    [[nodiscard]] const std::vector<Real>* compression_indicator() const noexcept;
+    [[nodiscard]] const declib::Form* compression_indicator() const noexcept;
     /// @brief True when conservative_fluxes() is available (after bind_energy()).
     [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
 
