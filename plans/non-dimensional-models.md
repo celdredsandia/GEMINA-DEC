@@ -247,17 +247,17 @@ Tests, from strict to loose:
 - **Structure:** energy conservation, skewness and entropy production in scaled runs, with the existing checks.
 - **Equations of state:** $e$, $T$, $p$, $c^2$ and $\eta$ of each one against its scaled version at random states.
 
-## F. Questions for Chris
+## F. Decisions
 
-The plan takes the first answer in each. F.1 is decided; F.2 and F.3 are open and do not block step 1.
+Decided by Chris, 2026-12-23. No question is open.
 
-1. **Input units.** Decided by Chris, 2026-12-23: (a). The options were: (a) The configuration stays in its own units and `scales` is added
+1. **Input units.** (a). The options were: (a) The configuration stays in its own units and `scales` is added
    to it. (b) The configuration is itself non-dimensional and takes `froude`, `rossby`, `mach`
    directly. (b) needs no conversions but edits every initial condition with a balance or a sound speed, and
    existing configurations and references would need rewriting.
-2. **Output default.** Physical units, or scaled?
+2. **Output default.** Physical units; `output.units: scaled` writes the scaled fields.
 3. **Default velocity.** The wave speed ($\sqrt{g_0H_0}$, $\sqrt{p_0/\rho_0}$, $c_0$), which needs no
-   knowledge of the flow, or require the user to give one?
+   knowledge of the flow. A configuration can still give another velocity in `scales`.
 
 ## G. What was checked
 
