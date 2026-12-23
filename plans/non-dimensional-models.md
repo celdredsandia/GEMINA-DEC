@@ -249,9 +249,9 @@ Tests, from strict to loose:
 
 ## F. Questions for Chris
 
-The plan takes the first answer in each; none blocks step 1 except F.1.
+The plan takes the first answer in each. F.1 is decided; F.2 and F.3 are open and do not block step 1.
 
-1. **Input units.** (a) The configuration stays in its own units and `scales` is added
+1. **Input units.** Decided by Chris, 2026-12-23: (a). The options were: (a) The configuration stays in its own units and `scales` is added
    to it. (b) The configuration is itself non-dimensional and takes `froude`, `rossby`, `mach`
    directly. (b) needs no conversions but edits every initial condition with a balance or a sound speed, and
    existing configurations and references would need rewriting.
