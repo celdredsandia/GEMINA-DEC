@@ -146,14 +146,17 @@ wedges and Lie derivatives, models use:
   per-face or per-cell algorithm computes from its inputs, again when an
   input changes (a new vector or state, decided on all ranks); no exact
   derivative, held fixed in approximate Jacobians (the Gibbs–Duhem face
-  values on expanding faces);
+  values on expanding faces). `frozen_values()` does the same for
+  coefficients that are expressions: the expressions run as generated
+  loops, and only their derivative is dropped;
 - frozen-linear nodes (`frozen_linear_nodes()`, `frozen_linear_metric()`):
   a metric bracket with `MetricBracket::frozen_linear()` is linear in $dS$
   with coefficients its `prepare()` computes from the state and $dH$
   (limiters, sensors, low-order substeps); exact in $dS$, frozen in the
   coefficients (`viscous-regularization` with `target: guermond-popov`).
-  `entropy-dissipation` is a graph with one frozen node (its scale, WENO3
-  weights and wall weights) and `viscous-regularization` otherwise a graph: point nodes for its cell
+  `entropy-dissipation` is a graph without loops of its own, whose scale,
+  WENO3 weights and wall weights are `frozen_values()`.
+  `viscous-regularization` is otherwise a graph: point nodes for its cell
   thermodynamics, mobilities and face secant updates, DecLib++ operators
   for the face gradients, means and jumps, and one frozen node, the face
   viscosity (a constant when `coefficient.type: constant` has no limiter);
@@ -206,7 +209,8 @@ cell.
 
 **Same numbers.** The graphs replaced hand-written code that computed the
 same quantities; tests keep those numbers through fingerprints
-(`tests/fingerprints.hpp`, data in `tests/data/graph-*.yaml`), recorded
+(`tests/fingerprints.hpp`, data in `tests/data/graph-*.yaml` and
+`tests/data/entropy-dissipation.yaml`), recorded
 while both existed: a norm of every energy gradient and tendency and its
 pairing with a generic form that does not depend on the decomposition, so
 the same data checks 1, 2 and 4 ranks.

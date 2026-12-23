@@ -13,7 +13,7 @@
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
       `no-host-loops` test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with
-      second-order jets of its inputs) and the limiters, sensors and low-order substeps of `entropy-dissipation` and
+      second-order jets of its inputs) and the limiters, sensors and low-order substeps of
       `viscous-regularization` (frozen and frozen-linear nodes). DecLib++'s stencil operators can
       express them, with calls of C++ functions for the iterations (Chris, 2026-12-23)
 - [ ] The equation of state's functions run on the host only: on a GPU build the nodes that call them
