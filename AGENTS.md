@@ -13,7 +13,8 @@ Conventions follow DecLib++'s `AGENTS.md` unless this file says otherwise.
 - Operators come from DecLib++. If a model needs an operator DecLib++ lacks,
   record it in `TODO.md` rather than writing DEC kernels here.
 - `TODO.md` lists the remaining work. Update it in the same pull request when
-  you finish, start or discover an item.
+  you finish, start or discover an item: a row in its category's table (kind, urgency) and the
+  evidence in the details, as the end of the file describes.
 
 ## Build and test
 
