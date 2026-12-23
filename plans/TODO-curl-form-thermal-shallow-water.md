@@ -2,9 +2,11 @@
 
 Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids),
 2 (walls), 3 (edge values and Lie options), 4 (kinetic energies and comparison studies), 6 (moist entropy and phase changes, both models) and 7 (viscosity,
-conduction and diffusion, both models) of section M are implemented; steps 5 and 8 are open.** Chris approved the order of work
+conduction and diffusion, both models) of section M are implemented; steps 5, 8 and 9 are open.** Chris approved the order of work
 on 2026-12-22, and asked the same day for the irreversible processes of section
-Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. This file is a plan, not documentation. It describes how
+Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. On
+2026-12-23 they asked for step 9 (section R): the bound-preserving energy-conserving integrator for this model,
+with positive tracers. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
 thermal shallow water equations in two dimensions, on both grid mappings
 (`straight-on-primal` and `twisted-on-primal`), with the semi-discrete
@@ -1222,6 +1224,8 @@ Test L.1 records the list, so that it can only get shorter.
   `lie-poisson`, whose implicit runs need `picard`; whether the exact
   Jacobian products (no differencing) remove that need is measured in step 4.
 - `split` with forcings (moist physics) as now.
+- `energy-conserving` with `solver: sweeps` (bounds inside the step) is refused for this model
+  today; section R extends it.
 - The staggered integrators do not apply: `v_t` reads `F`, its own
   gradient, through `Q`, so there is no partition.
 
@@ -1388,7 +1392,13 @@ update; long runs go to CI.
 8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
    Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
 
-Steps 1 and 2 give a complete model. Recommended order of what is left: 8, 5 (N.11). With other plans later: learned closures (PR 39), the adjoint drivers
+9. **Bounded energy-conserving stepping, both models** (section R). `solver: sweeps` for the
+   shallow water models with the energy closed by the velocity; the limiter of the edge values inside the step for the
+   buoyancy, the water and passive tracers; the same for diffusion and phase
+   changes. Two pull requests: the limiter node in DecLib++, then
+   GEMINA-DEC. Needs steps 3, 6 and 7, all done, and nothing of 5 or 8.
+
+Steps 1 and 2 give a complete model. Recommended order of what is left: 9, 8, 5 (N.11, N.18). With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 
 ## N. Open questions, with recommendations
@@ -1473,6 +1483,18 @@ For the irreversible processes (section Q):
     step. *Recommended: `tau: 0` with the adjustment, its limit; one example with a
     physical `tau`.*
 
+For the bounded energy-conserving stepping (section R):
+
+16. **Closing the energy after a fixed number of sweeps.** One factor on the
+    velocity, relaxation along the step, or converged steps only? *Recommended: the factor on
+    the velocity (R.4), with `converged` as the choice where circulation must be exact too.*
+17. **Default bounds.** `positive` or `local` ratios? *Recommended: `positive` for every
+    density. `local` flattens smooth extrema, and phase changes move the ratios of water
+    out of their old range anyway; it is an option per variable.*
+18. **When.** *Recommended: before the cross effects (step 8) and open boundaries (step 5): the
+    water on the TRiSK path has centred edge values today, and those undershoot
+    a sharp tracer patch by half its height in the prototype (`results.txt`).*
+
 Settled in the revision of 2026-12-22, from the first version's list:
 
 - Upwinded buoyancy on the TRiSK path is a composition of existing nodes, so
@@ -1525,8 +1547,13 @@ Settled in the revision of 2026-12-22, from the first version's list:
   saturation adjustment as a fast-relaxation limit" (draft, 2026-12-22):
   section Q. Its sources for the published physics: Zerroukat and Allen
   (2015); Hartney, Bendall and Shipton (2024); Cotter, Holm and Street (2026).
-- Prototypes: project files `curl-form-tswe/`: `irreversible/` (section Q,
-  2026-12-22); `graph/` (`tswe_graph.cpp`,
+- S. T. Zalesak, "Fully multidimensional flux-corrected transport algorithms
+  for fluids", J. Comput. Phys. 31 (1979), and D. I. Ketcheson, "Relaxation
+  Runge-Kutta methods: conservation and stability for inner-product norms",
+  SIAM J. Numer. Anal. 57 (2019): section R, cited from memory, not re-read.
+- `plans/bound-preserving-energy-conserving-stepping.md`: section R.
+- Prototypes: project files `curl-form-tswe/`: `step9/` (section R,
+  2026-12-23); `irreversible/` (section Q, 2026-12-22); `graph/` (`tswe_graph.cpp`,
   `results.txt`; the expression graph, 2026-12-22) and `tswe_check.cpp`,
   `results.txt` (separate operator calls, 2026-12-12).
 
@@ -1857,3 +1884,278 @@ published step); configuration errors (negative or indefinite coefficients,
 | `tau` to 0 | the relaxation converges to the adjustment, first order in `tau` |
 | relaxation to equilibrium: rest, conduction and diffusion on | energy constant, entropy grows to a state with uniform `T` and vapour chemical potential |
 | Galewsky jet with viscosity | the usual viscous comparison at exact energy, `curl-form` against `lie-poisson` |
+
+## R. Bounded energy-conserving stepping, for both models
+
+Asked by Chris on 2026-12-23: extend the strong-stability-preserving (SSP)
+energy-conserving integrator as needed so that it can be used with the curl
+form, above all for active tracers that must stay positive. The integrator is
+`energy-conserving` with `solver: sweeps`, built for compressible Euler
+(`bound-preserving-energy-conserving-stepping.md`). This section says what
+carries over, what does not, and what replaces it. It is step 9 of section M.
+
+### R.1 What the integrator needs, and what the curl form lacks
+
+The one-stage method is, with `gbar = (Fbar, Bbar_h, Bbar_a)` the average of
+`dH` over the segment from `x0` to `x1`,
+
+```
+x1 = x0 + dt J(Y) gbar,      Y = (x0 + x1) / 2        sweep k:  x^{k+1} = x0 + dt J(Y^k) gbar^k
+```
+
+| Piece | Compressible Euler | Curl form and Lie–Poisson shallow water |
+|---|---|---|
+| energy after a finite number of sweeps | the entropy of each cell is taken from the cell's energy balance | not possible: there is no entropy variable to absorb the difference, the buoyancy `S` is conserved itself, and the kinetic energy of `v` is not a sum over cells. `solver: sweeps` therefore refuses these models today |
+| who limits | `viscous-regularization`, a metric bracket, told the sweep and `dt` by `step_sweep()` | must be the Poisson bracket: the tracers move by its edge values. Poisson brackets are not told |
+| low-order update | local Lax–Friedrichs flux of `x0`, `dt` up to a CFL number of 1/2 | donor cell with the mass flux of the sweep (R.2) |
+| what a limited face does to the energy | leaves the bracket form, is still conservative | nothing: the edge value is a coefficient of a skew operator (R.2) |
+| moisture | none | the metric brackets of section Q move water too (R.5) |
+
+What works today: `energy-conserving` with `picard` or `newton` keeps the
+energy of the curl form exactly and has no bounds; `transport.scheme: lie`
+with `mixing_ratios` and an SSP Runge–Kutta method keeps the bounds and
+changes the energy by the time error. Neither has both.
+
+### R.2 The limiter: a coefficient of the bracket
+
+One sweep moves every density with the same mass flux `M = r Fbar` (`r` the
+depth ratio of F.3):
+
+```
+h1 = h0 - dt d~ M,        a1 = a0 - dt d~ (sigma_a M),        v1 = v0 - dt (Q Fbar + r d Bbar_h + sum_a r sigma_a d Bbar_a)
+```
+
+Let `c0 = a0 / h0`, `c_up,e` the value of `c0` in the donor cell of `M_e`, and
+`s_ce` the sign with which edge `e` leaves cell `c`. The limited edge value is
+
+```
+sigma_a,e = c_up,e + theta_e (sigma^H_a,e - c_up,e),      0 <= theta_e <= 1
+```
+
+with `sigma^H` any edge value of F.3, evaluated at `Y^k`.
+
+**Donor cell is bounded.** With `theta = 0`,
+
+```
+a1_c = c0_c (h0_c - dt sum_out |M_e|) + dt sum_in c_up,e |M_e|,      h1_c = (h0_c - dt sum_out |M_e|) + dt sum_in |M_e|
+```
+
+so `a1 / h1` is an average of the old ratios of the cell and its inflow
+neighbours, and `h1 >= 0`, whenever
+
+```
+nu_c = dt sum_{e out of c} |M_e| / h0_c  <=  1                  (the outflow number)
+```
+
+This holds for any mass flux, so for every iterate `Fbar^k`, converged or not.
+It is the only condition on the step.
+
+**The rest is limited against `h1`** (Zalesak 1979). With `a^L` the donor-cell
+result, the extra fluxes `A_e = dt (sigma^H - c_up)_e M_e` and bounds `c_min,
+c_max`,
+
+```
+P+_c = sum_e max(0, -s_ce A_e),     R+_c = min(1, (c_max h1 - a^L)_c / P+_c)
+P-_c = sum_e max(0,  s_ce A_e),     R-_c = min(1, (a^L - c_min h1)_c / P-_c)
+theta_e = min(R-(cell that loses A_e), R+(cell that gains it))
+```
+
+Bounds: `positive` (`c_min = 0`, no upper bound), `local` (the smallest and
+largest `c0` among the cell and its face neighbours) or `global` (given
+numbers, or those of the initial state). `a1` is then within `[c_min h1, c_max
+h1]` after every sweep, and a uniform ratio stays uniform.
+
+**The energy does not see the limiter.** `sigma_a` stands in the flux and in
+the gradient term, so `<gbar, J gbar> = 0` for every `theta`. The converged
+step is exactly energy conserving with the limiter active, for active and
+passive tracers alike. This is simpler than for Euler, where a limited face is
+a blend with an explicit flux.
+
+**Relation to the SSP theory.** The memo shows that the average vector field
+method has SSP coefficient 2 if one Euler step keeps the bounds for every
+frozen gradient. The transport of a density has that property, because `M`
+above is arbitrary. So with a limiter that sees only its own state
+(`FaceBound`, `RatioBounds`) the converged step is bounded up to twice the
+Euler step, but its iterates and a fixed number of sweeps are not. The limiter
+above knows `x0` and `dt` and is bounded in every sweep, so it is the one to
+build.
+
+### R.3 The iteration
+
+- `theta` may only decrease from the fourth sweep on, as for Euler. Smaller
+  factors remain admissible.
+- **New here: the upwind sides of an active density are held from the fourth
+  sweep on.** Where `M_e` is near zero its sign flips from sweep to sweep. The
+  flux `sigma M` is continuous there, but the force `sigma_a d Bbar_a` jumps,
+  and the iteration then stalls (measured, with and without the limiter).
+  The same holds for the sides of an upwinded depth, whose ratio `r` multiplies
+  `d Bbar_h`.
+  Tracers with `d B_a = 0` (vapour, cloud, rain: their energy is linear) exert
+  no force and keep their true sides, so their bounds stay exact. For `S` the
+  bound then holds up to the flux on the edges that flip.
+- The plain iteration contracts by `dt omega / 2`, `omega` the fastest
+  frequency (`2 sqrt(2) c / dx` for gravity waves), so convergence needs a
+  gravity-wave Courant number below 0.7 and takes 20 to 45 sweeps for
+  round-off at 0.2 to 0.4. `anderson` exists and should shorten this; not
+  measured for this model.
+- `solver: newton` cannot take this limiter (its factors depend on the history
+  of the sweeps) and is refused with it.
+- If the outflow number exceeds 1, the donor-cell update can be split into `K`
+  equal substeps with the same `M` (`low_order_substeps`), since `h` then
+  moves in a straight line. In subcritical flow the gravity-wave limit is
+  reached first.
+
+### R.4 A fixed number of sweeps
+
+Every sweep is bounded and conserves mass and every density, so the iteration
+can be cut. What is left over is the energy, by O(dt^4) per step after three
+sweeps. Three sweeps are stable for `dt omega <= 2` on the imaginary axis
+(`ssprk3`: 1.73) at three evaluations.
+
+**Closing the energy.** `H` is quadratic in the velocity, with `h`, `S` and
+the water fixed, so one number does it:
+
+```
+v <- alpha v,      alpha^2 = (H(x0) - H(0, h1, a1)) / (H(v1, h1, a1) - H(0, h1, a1))
+```
+
+It leaves the densities, their totals and their bounds as they are. It is a
+global correction, so it also changes the circulation and the potential
+vorticity by the factor `alpha - 1`, and a uniform `q` stays uniform only to
+that size. It does nothing where the kinetic energy is below round-off of the
+energy. The Lie–Poisson form scales `m` in the same way.
+
+The alternative, relaxation along the step (`x0 + gamma (x1 - x0)`, Ketcheson
+2019), was tried and is not recommended: near balance the step has almost no
+energy signal, `gamma` was up to 9% off 1 with three sweeps, and `gamma > 1`
+breaks the bounds.
+
+So `sweeps: converged` keeps the whole structure (energy, circulation, uniform
+`q`, bounds), and `sweeps: 3` keeps energy, densities and bounds at the cost
+of an explicit method.
+
+### R.5 Water: phase changes and diffusion
+
+Transport alone does not make the water positive. In the order in which a
+sweep applies them:
+
+1. **Transport**, limited as above. Its result `a^T >= 0` is the budget of the
+   rest.
+2. **`moist-diffusion`.** One factor per edge scales the whole matrix `K_ab`
+   of that edge, from `a^T` by the same formula with `c_min = 0`. The matrix
+   stays symmetric and positive, so energy and the sign of the entropy
+   production are kept.
+3. **`phase-change`.** One factor per cell scales the reaction matrix `LL` so
+   that a reaction takes at most the water that is left. Same argument.
+
+`prepare()` of the metric brackets already receives the Poisson tendency, so
+the budget is at hand. The stiff limit `tau: 0` stays with
+`saturation-adjustment` in a split group, which is positive and energy
+conserving on its own. `rain-formation` is a forcing: in a split group, or
+with `forcings: midpoint` and a check that `dt k_r <= 1`.
+
+With a finite number of sweeps the velocity factor of R.4 closes the energy
+including these processes.
+
+### R.6 Configuration and statistics
+
+```yaml
+model:
+  poisson_brackets:
+    - type: curl-form                                  # the same block for lie-poisson
+      transport: {buoyancy: weno5}
+      step_limiter:
+        default: {bounds: positive}                    # positive | local | global (lower, upper) | none
+        per_variable: {S: {bounds: local}}
+timestepping:
+  method: energy-conserving
+  cfl: 0.6
+  energy-conserving:
+    solver: sweeps
+    sweeps: 3                                          # or converged, with anderson
+    close_energy: velocity                             # velocity (default for shallow water) | none
+    low_order_substeps: 1
+```
+
+`step_limiter` needs an integrator that announces its sweeps; any other is a
+`ConfigError`. Statistics: `max_outflow_number`, `mean_limiter_theta_<a>`,
+`min_ratio_<a>` and `max_ratio_<a>`, `energy_closure` (`alpha - 1`), and the
+solver's own.
+
+### R.7 Implementation
+
+- **Integrator.** `solver: sweeps` accepts a Hamiltonian that provides either
+  the cells' energy balance (Euler, as today) or `close_energy(x0, x)` (both
+  shallow water forms). The Euler path does not change; its fingerprints and
+  tests stay as they are.
+- **Brackets.** `PoissonBracket::step_sweep(sweep, dt, x0)`, the counterpart
+  of the metric brackets' hook. `theta`, the donor values and the held sides
+  are parameters of the graph (as `q_wall` is), so the tendency stays one
+  compiled graph, linear and skew in the gradient.
+- **One limiter for both forms.** For `lie-poisson` `M = h_f u_f` and the edge
+  values of the other densities relative to `h` are the same kind of
+  coefficient, so the limiter is shared. `transport.scheme: lie` in the curl
+  form scales the frozen weights of a density by `sigma / sigma^H`.
+- **DecLib++.** The limiter is generic, so it belongs next to `FaceBound` and
+  `RatioBounds`: a node that takes `(a0, h0, M, sigma^H, dt)` and returns the
+  limited edge ratio, with the bounds of R.2. Useful with it, and already
+  asked for: the upwinded ratio of a second density on the TRiSK path (J, gap
+  4), without which `sigma^H` of the water is centred there.
+- **Walls.** No flux crosses them, so the bounds hold unchanged. With
+  `straight-on-primal` the wall cells are halves and quarters, and the outflow
+  number sees their smaller mass.
+- **Adjoints** see the limiter and the sides as frozen.
+
+### R.8 What the prototype shows
+
+`curl-form-tswe/step9/` in the project files (`ecssp.py`, `results.txt`;
+NumPy, periodic, TRiSK, no moisture). Two vortices, 64² cells, gravity-wave
+Courant number 0.4, a square patch of 20% more buoyancy and a square tracer
+patch on zero background, WENO5 edge ratios.
+
+| Step | Energy change | Tracer minimum, overshoot | Buoyancy outside its range | Sweeps |
+|---|---|---|---|---|
+| converged, no limiter, sides free | 8e-8 | -9e-3, 2e-2 | 1e-4 | 46 of 160 steps do not converge in 80 |
+| converged, no limiter, sides held | 2e-16 | -1e-4, 8e-3 | 1e-4 | 43 |
+| **converged, local bounds, sides held** | **2e-16** | **0, 0** | **7e-16** | 43 |
+| 3 sweeps, limiter that sees only its own state | 5e-5 | -5e-6, 2e-2 | 1e-4 | 3 |
+| 3 sweeps, local bounds | 5e-5 | -2e-24, 0 | 1e-15 | 3 |
+| **3 sweeps, local bounds, velocity factor** | **2e-15** | **-1e-22, 2e-16** | **2e-15** | 3 |
+| 3 sweeps, local bounds, relaxation | 0 | -1e-6, 7e-8 | 3e-7 | 3 |
+
+The first and the last four rows run to `t = 1`, the second and third to `t =
+0.5`.
+
+- The velocity factor was at most 2e-4 off 1 with three sweeps and 3e-5 with
+  four. Two sweeps fail in this run with and without it, so three is the
+  smallest number offered.
+- Order in time 2.0 for smooth fields, converged and with three sweeps, with
+  the same errors at small steps; 1.8 to 2.0 with the patches.
+- The bound of R.2 on 40 random states per value, random fluxes and edge
+  values: violation 2e-16 up to an outflow number of 1, 3e-2 at 1.2.
+- With centred edge values in place of WENO5 and held sides `S` left its range
+  by up to 7e-5; the tracer did not leave it.
+- **Not checked:** walls, the Lie–Poisson form, moisture and diffusion (R.5 is
+  argument only), substeps, `anderson`, and flows faster than gravity waves.
+
+### R.9 Tests and studies
+
+Unit tests, both forms, both mappings, periodic and with walls, 1, 2 and 4
+ranks:
+
+- bounds after every number of sweeps for random states with an outflow number
+  up to 1, uniform ratios kept, totals exact;
+- energy to the solver tolerance when converged with the limiter active, and
+  to round-off with the velocity factor for 3 and 4 sweeps;
+- `theta = 1` everywhere on smooth positive data: the step equals `solver:
+  picard`'s;
+- water non-negative with diffusion and phase changes on cells that dry out in
+  the step;
+- the Euler results unchanged bit for bit; configuration errors.
+
+| Study | Expectation |
+|---|---|
+| double vortex and Galewsky jet with buoyancy and tracer patches | energy at round-off, ratios within their initial range; against `ssprk3` with `lie` transport and against `picard` without limiter |
+| moist M3, moist M5, double vortex with rain | no negative water, energy with its latent part at round-off, entropy not decreasing |
+| convergence on the steady jets and geostrophic adjustment | second order in time; the order in space of the unlimited scheme with `positive` |
+| cost | three sweeps against `ssprk3`; converged with and without `anderson` |

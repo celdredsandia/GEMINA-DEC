@@ -244,6 +244,10 @@
   - [ ] Irreversible processes for `curl-form` and `lie-poisson` (section Q of the same plan): the moist
         entropy and phase changes (step 6) and viscosity, conduction and diffusion (step 7) are done; left:
         the cross effects between them and an ideal-gas-like entropy (step 8)
+  - [ ] Bounds and exact energy together for `curl-form` and `lie-poisson` shallow water (section R of the same
+        plan, step 9): `energy-conserving` with `solver: sweeps` refuses these models; it needs a limiter of the
+        edge values inside the step and another way to close the energy. Asks of DecLib++: the limited edge
+        ratio as a node, next to `FaceBound` and `RatioBounds`
   - [ ] `shallow-water-viscosity`: no-slip walls (walls are free slip), and mapped meshes (both forms use
         the axes of the grid; `moist-diffusion` is refused there too, although its fluxes would only need the
         metric of the faces)
