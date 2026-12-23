@@ -1,8 +1,8 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
 Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids),
-2 (walls), 3 (edge values and Lie options), 6 (moist entropy and phase changes, both models) and 7 (viscosity,
-conduction and diffusion, both models) of section M are implemented; steps 4, 5 and 8 are open.** Chris approved the order of work
+2 (walls), 3 (edge values and Lie options), 4 (kinetic energies and comparison studies), 6 (moist entropy and phase changes, both models) and 7 (viscosity,
+conduction and diffusion, both models) of section M are implemented; steps 5 and 8 are open.** Chris approved the order of work
 on 2026-12-22, and asked the same day for the irreversible processes of section
 Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
@@ -143,6 +143,28 @@ them blocks step 1.
   the range of `s` by 58% of the jump, WENO5 by 0.4%, WENO5 `lie` with mixing ratios not at all.
 - Measured on the Galewsky jet (`tswe-galewsky`, 128 x 96 cells, six days): potential
   enstrophy changes by 2.2e-4 (centred), 1.7e-2 (APVM) and 1.2e-2 (WENO5), energy by less than 4e-8.
+
+**What step 4 did differently from the text below.**
+
+- `kinetic_energy` takes a name, or a block with `scheme` and `blend` or `cross_weight`. `metric` is
+  there but equals `combinatorial` on the uniform meshes that the curl form takes, next to walls too.
+- `hollingsworth` uses the `KineticEnergy` node as planned. Its first derivatives are exact.
+- The recommendation of N.7 holds and now has numbers: linearized about a
+  uniform flow, the depth-weighted equations are neutral with every kinetic
+  energy, for flows of 0.5, 1.5 and 5 times the wave speed. In height coordinates the
+  same analysis shows the instability, and that `cross_weight: 0.25` removes it.
+- `hollingsworth` makes the errors of the steady jet 8 times larger; `blended` is as accurate as the default.
+  Along `straight-on-primal` walls `hollingsworth` is first order (the others 1.5), because its cross average
+  is scaled by star weights that are halved at the wall (an ask of DecLib++ in `TODO.md`; gap 9).
+- The lakes at rest of L.2 are not exact as runs from an initial condition, because `h` is a cell mean and the
+  topography a point value; the unit tests check the balance with matching values.
+- The `q = 1` run of L.2 stays a unit test of the tendency. The front study of L.2 came with step 3, the
+  wall studies with step 2, the moist studies with step 6.
+- Curl form against Lie–Poisson (`tswe-models`, centred, 128 cells): errors of `h` 4.5 times smaller on the
+  steady jet and 2.6 times smaller in geostrophic adjustment; along walls second against first
+  order. On the double vortex the two converge to each other (22%, 8.4%, 2.3%).
+- Implicit runs work but are slow: the TRiSK factors have no assembly with one argument
+  fixed (an ask of DecLib++ in `TODO.md`).
 
 **What step 6 did differently from section Q.** Q describes the design; this is
 what is there.
@@ -1344,7 +1366,7 @@ update; long runs go to CI.
    WENO depth and buoyancy (`s_ref`); the shared transport helper (I.2);
    `lie` transport with `per_variable` and `mixing_ratios`; the
    `interior-product` vorticity term. The Galewsky and front studies.
-4. **Kinetic energies, moisture, report.** `kinetic_energy` options; the
+4. **Kinetic energies, moisture, report.** Done (2026-12-23). `kinetic_energy` options; the
    moist studies (after step 6); energy-conserving and implicit
    runs; the verification studies and the comparison pages (`lie-poisson`
    against `curl-form`, the two mappings, the options).
@@ -1366,8 +1388,7 @@ update; long runs go to CI.
 8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
    Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
 
-Steps 1 and 2 give a complete model. Recommended order of what is left: 4,
-8, 5 (N.11). With other plans later: learned closures (PR 39), the adjoint drivers
+Steps 1 and 2 give a complete model. Recommended order of what is left: 8, 5 (N.11). With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 
 ## N. Open questions, with recommendations

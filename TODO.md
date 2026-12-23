@@ -238,7 +238,7 @@
 - [ ] MHD
 - [ ] Curl-form (CF) bracket, thermal shallow water in 2D: `curl-form` runs with both grid mappings on
       periodic grids and with slip walls, with centred, APVM and WENO edge values and Lie transport
-      (steps 1 to 3 of `plans/TODO-curl-form-thermal-shallow-water.md`). Left: the other kinetic energies and the verification studies (step 4); open
+      and four kinetic energies (steps 1 to 4 of `plans/TODO-curl-form-thermal-shallow-water.md`). Left: open
       boundaries (step 5). The plan file is kept when the work is finished (marked finished, not
       deleted)
   - [ ] Irreversible processes for `curl-form` and `lie-poisson` (section Q of the same plan): the moist
@@ -260,6 +260,13 @@
         `straight-on-primal` walls it needs a rule for the flux along the walls
   - [ ] Tracers and water with the TRiSK transport have centred ratios to h on the edges, also when h and S are
         upwinded (the ask of DecLib++ below); `lie` upwinds them
+  - [ ] Ask of DecLib++: `assemble()` of `TriskPhi` and `TriskQ` with one argument fixed. They fall back to one
+        product per column, so an implicit step of the curl form takes 2 s at 32^2 cells (2 Newton and
+        15 linear iterations; the Lie–Poisson form takes 0.3 s) and grows with the square of the cells
+  - [ ] Ask of DecLib++: the cross average of `PhiScheme::Hollingsworth` next to `straight-on-primal` walls. Its
+        scaling with the square root of the star weights, halved at the wall, gives a uniform flow the speeds 1.21
+        and 0.85 in the first two rows, so `kinetic_energy: hollingsworth` is first order along such walls
+        (study `tswe-kinetic-energy`)
   - [ ] Later asks of DecLib++ (gaps 3 and 4): `vector_field_jacobian` and mixing ratios for forms on
         cut dual cells (Lie transport next to `straight-on-primal` walls); the ratio of a second
         density to the edge depth in `MassFluxRatio` (upwinded moisture on the TRiSK path)

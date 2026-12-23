@@ -1,0 +1,25 @@
+# The kinetic energies of the curl form on three exact solutions, 12 hours each: the steady thermal jet, geostrophic
+# adjustment and a jet along slip walls (on both grid mappings). `metric` equals `combinatorial` on these uniform meshes.
+template: ../../configs/shallow-water/thermal-jet-curl-form.yaml
+run_name_template: "{variant}__{model.hamiltonian.kinetic_energy}__n{mesh.cells.0}"
+variants:
+  jet: {}
+  adjustment:
+    template: ../../configs/shallow-water/geostrophic-adjustment-curl-form.yaml
+    timestepping.method: rk4
+  channel: {template: ../../configs/shallow-water/channel-jet-curl-form.yaml}
+  channel-straight: {template: ../../configs/shallow-water/channel-jet-curl-form.yaml, mesh.grid_mapping: straight-on-primal}
+parameters:
+  model.hamiltonian.kinetic_energy: [combinatorial, blended, hollingsworth]
+tied_parameter_sets:
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+refinement_scaling:
+  refinement_keys: [mesh.cells]
+  reference_overrides: {mesh.cells: [16, 16], timestepping.dt: 1200.0}
+fixed:
+  timestepping.cfl: null
+  timestepping.final_time: 43200.0
+  output.stats_every: 100000
+  output.exact_fields: true
