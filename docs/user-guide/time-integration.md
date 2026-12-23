@@ -76,7 +76,7 @@ brackets and `current` forcings. On the driven damped cavity
 (`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
 `sdirk2` takes two Newton iterations and three GMRES iterations per stage.
 Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`,
-`phase-change` and `rain-formation`) also has graphs. With `upwind` transport its
+`phase-change`, `shallow-water-viscosity`, `moist-diffusion` and `rain-formation`) also has graphs. With `upwind` transport its
 linearization is the exact derivative where the upwind sides do not switch
 (`piecewise`); with the `weno3` and `weno5` presets it is piecewise too
 (the presets' domain-mean epsilon has its chain rule), but dense once

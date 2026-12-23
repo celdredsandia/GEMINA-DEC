@@ -94,69 +94,7 @@ void conservative_mobility(int n, const S& rho, const S& y2, const S& h2, const 
         for (int j = i + 1; j < k; ++j) K[i * k + j] = K[j * k + i] = 0.5 * (K[i * k + j] + K[j * k + i]);
 }
 
-/// The compact distance, normal, center-to-center direction and |f| over that distance of a mapped face, from its
-/// physical area vector (n), the jumps of the cells' centroids (n), its reference orientation, 1 inside the domain,
-/// and the mean width of its cells. Outputs: the distance, |f| / distance, the normal (n), the direction (n).
-struct MappedFaceKernel {
-    int n = 1;
-    std::vector<Real> period; // per axis: the length a coordinate wraps by, 0 without
-
-    void operator()(const Real* in, Real* out) const
-    {
-        const Real orientation = in[2 * n], width = in[2 * n + 2];
-        const bool inside = in[2 * n + 1] != 0;
-        Real a2 = 0, l2 = 0, d[3] = {0, 0, 0};
-        for (int k = 0; k < n; ++k) {
-            a2 += in[k] * in[k];
-            d[k] = -orientation * in[n + k]; // from the cell behind to the cell ahead along +xi_b
-            const Real L = period[static_cast<std::size_t>(k)];
-            if (L > 0) d[k] -= L * std::round(d[k] / L);
-            l2 += d[k] * d[k];
-        }
-        // On boundary faces the jump is the inside cell alone: no distance, and no flux crosses them.
-        const Real A = std::sqrt(a2), ell = inside && l2 > 0 ? std::sqrt(l2) : width;
-        out[0] = ell;
-        out[1] = A / ell;
-        for (int k = 0; k < n; ++k) {
-            out[2 + k] = A > 0 ? orientation * in[k] / A : 0;
-            out[2 + n + k] = inside && l2 > 0 ? d[k] / ell : out[2 + k];
-        }
-    }
-};
-
-/// The weights of the symmetric face gradient (Ops::sym_gradient()) from the unit normal nv (n) and the unit vector
-/// tv (n) between the two cell centers: cD (n^2) and cG (n^3).
-struct FaceGradientKernel {
-    int n = 1;
-
-    void operator()(const Real* in, Real* out) const
-    {
-        const Real *nv = in, *tv = in + n;
-        Real *cD = out, *cG = out + n * n;
-        Real tn = 0;
-        for (int a = 0; a < n; ++a) tn += tv[a] * nv[a];
-        for (int k = 0; k < n; ++k)
-            for (int a = 0; a < n; ++a) {
-                cD[k * n + a] = 0.5 * (tn * (a == k ? 1 : 0) + tv[k] * nv[a]);
-                for (int j = 0; j < n; ++j)
-                    cG[(k * n + a) * n + j] = 0.5 * ((a == k ? nv[j] : 0) + (j == k ? nv[a] : 0) -
-                                                     (a == k ? tn * tv[j] : 0) - tv[k] * nv[a] * tv[j]);
-            }
-    }
-};
-
 declib::StencilValue number(const Values& v, Real c) { return v[0].stencil()->constant(c); }
-
-/// A node per output of a kernel without derivatives: scalar inputs and @p outputs forms of @p V.
-template <class K>
-std::vector<declib::Expr> value_nodes(const std::string& name, const std::vector<declib::Expr>& in, const declib::SpacePtr& V,
-                                      std::size_t outputs, K k)
-{
-    return point_nodes(name, in,
-                       PointLayout{std::vector<int>(in.size(), 1), std::vector<declib::SpacePtr>(outputs, V),
-                                   std::vector<int>(outputs, 1)},
-                       std::make_shared<const ValueKernelOf<K>>(std::move(k)));
-}
 
 /**
  * The cell values of the channels from the gradient temperature T, the
@@ -387,50 +325,6 @@ declib::Expr ViscousRegularization::Ops::face_max(const declib::Expr& v) const
     return (*mean)(v) + 0.5 * vw::abs(inner_jump(v));
 }
 
-std::vector<declib::Expr> ViscousRegularization::Ops::sym_gradient(const declib::Expr& w) const
-{
-    // With t the unit vector between the two cell centers and n the unit normal (both e_b on a rectilinear face
-    // normal to b), psi = sym(G_f) n, G_f = Gbar + (D - Gbar t) t^T: psi_k = sum_a wd_ka D_a + sum_aj wg_kaj Gbar_aj,
-    // with D_a the compact difference of w_a and Gbar the face mean of the cell-centered gradient.
-    const auto nn = static_cast<std::size_t>(n);
-    std::vector<declib::Expr> D(nn), Gb(nn * nn), psi(nn);
-    for (std::size_t a = 0; a < nn; ++a) D[a] = vw::multiply(difference, (*jump)((*pick[a])(w)));
-    const declib::Expr Gw = n > 1 ? (*grad)(w) : declib::Expr{};
-    for (std::size_t k = 0; k < nn; ++k) {
-        for (std::size_t a = 0; a < nn; ++a)
-            if (wd[k * nn + a]) accumulate(psi[k], vw::multiply(wd[k * nn + a], D[a]));
-        for (std::size_t a = 0; a < nn && n > 1; ++a)
-            for (std::size_t j = 0; j < nn; ++j) {
-                const declib::Expr& c = wg[(k * nn + a) * nn + j];
-                if (!c) continue;
-                if (!Gb[a * nn + j]) Gb[a * nn + j] = (*mean)((*pick_grad[a * nn + j])(Gw));
-                accumulate(psi[k], vw::multiply(c, Gb[a * nn + j]));
-            }
-    }
-    return psi;
-}
-
-declib::Expr ViscousRegularization::Ops::sym_gradient_transpose(const std::vector<declib::Expr>& y) const
-{
-    const auto nn = static_cast<std::size_t>(n);
-    declib::Expr out, gsum;
-    for (std::size_t a = 0; a < nn; ++a) {
-        declib::Expr fa;
-        for (std::size_t k = 0; k < nn; ++k)
-            if (wd[k * nn + a]) accumulate(fa, vw::multiply(wd[k * nn + a], y[k]));
-        if (fa) accumulate(out, (*put[a])((*d)(vw::multiply(difference, fa))));
-    }
-    for (std::size_t a = 0; a < nn && n > 1; ++a)
-        for (std::size_t j = 0; j < nn; ++j) {
-            declib::Expr fa;
-            for (std::size_t k = 0; k < nn; ++k)
-                if (wg[(k * nn + a) * nn + j]) accumulate(fa, vw::multiply(wg[(k * nn + a) * nn + j], y[k]));
-            if (fa) accumulate(gsum, (*put_grad[a * nn + j])((*meanT)(fa)));
-        }
-    if (gsum) accumulate(out, (*declib::transpose(grad))(gsum));
-    return out;
-}
-
 void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
 {
     fluid_ = dynamic_cast<const FluidHamiltonian*>(&H);
@@ -443,31 +337,20 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     is_ = vars.index(fluid_->entropy_variable());
     ops_ = std::make_unique<Ops>();
     auto& o = *ops_;
-    o.n = n;
-    o.C = vars.space(fluid_->mass_variable());
-    o.M = vars.dual_space("m");
-    if (vars.space("m")->local_size() != o.C->local_size() * static_cast<std::size_t>(n))
+    const auto C = vars.space(fluid_->mass_variable()), M = vars.dual_space("m");
+    if (vars.space("m")->local_size() != C->local_size() * static_cast<std::size_t>(n))
         throw ConfigError(path_, "m and the densities do not share their cells (use twisted-on-primal)");
-    o.mapped = ctx_->mapped();
-    declib::Form volume = o.C->zeros(), width = o.C->zeros();
-    volume.axpy(1, ctx_->cell_volumes());
-    width.axpy(1, ctx_->cell_widths());
     try {
-        o.ip = declib::InteriorProduct::create(o.M, o.C, declib::ExtrusionScheme::centered());
-        o.F = o.ip->range();
-        o.d = declib::ExteriorDerivative::create(o.F);
-        o.grad = declib::VelocityGradient::create(o.M, o.C);
+        o.build(*ctx_, M, C);
+        o.strain = std::make_unique<FaceStrain>(o);
         if (gp_target_) {
-            o.vol = std::make_unique<declib::Form>(volume.copy());
+            o.vol = std::make_unique<declib::Form>(C->zeros());
+            o.vol->axpy(1, ctx_->cell_volumes());
             o.G = o.ip->fix_right(*o.vol);
         }
-        o.fm = std::make_unique<FaceMean>(*ctx_, o.M, o.C, o.F, declib::ExtrusionScheme::centered());
     } catch (const declib::Error& e) {
         throw ConfigError(path_, e.what());
     }
-    o.jump = declib::transpose(o.d);
-    o.mean = face_mean_operator(*o.fm, o.C, o.F);
-    o.meanT = declib::transpose(o.mean);
     const auto unit = [](std::size_t size, std::size_t i) {
         std::vector<Scalar> e(size, 0);
         e[i] = 1;
@@ -478,10 +361,7 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         o.pick.push_back(declib::fiber_map(o.M, o.C, unit(nn, a)));
         o.put.push_back(declib::fiber_map(o.C, o.M, unit(nn, a)));
     }
-    for (std::size_t i = 0; i < nn * nn; ++i) {
-        o.pick_grad.push_back(declib::fiber_map(o.grad->range(), o.C, unit(nn * nn, i)));
-        o.put_grad.push_back(declib::fiber_map(o.C, o.grad->range(), unit(nn * nn, i)));
-    }
+    for (std::size_t i = 0; i < nn * nn; ++i) o.pick_grad.push_back(declib::fiber_map(o.grad->range(), o.C, unit(nn * nn, i)));
     const auto constant = [](declib::Form f, const char* name) { return declib::Expr::constant(std::move(f), name); };
     declib::Form sign = o.C->zeros(), sign_m = o.M->zeros();
     for (const auto& [V, to] : {std::pair{o.C, &sign}, std::pair{vars.space("m"), &sign_m}}) {
@@ -492,87 +372,16 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     o.sign = constant(std::move(sign), "pairing signs");
     o.sign_m = constant(std::move(sign_m), "pairing signs of m");
 
-    // Faces inside the domain.
-    o.mask = std::make_unique<declib::Form>(vw::constant(o.F, 1));
-    const auto regions = ctx_->boundary_regions();
-    if (!regions.empty()) declib::boundary_projection(o.F, regions)->apply(vw::constant(o.F, 1), *o.mask);
-    // The axis and orientation of every face against +e_b, from the fluxes of e_b on the reference grid (nonzero
-    // exactly on the faces normal to xi_b), and its distance, |f| / distance, normal and direction.
-    std::vector<declib::Form> reference;
-    for (const auto& e : detail::unit_fluxes(*ctx_->reference_manifold().space(o.F->type()), n)) {
-        reference.push_back(o.F->zeros());
-        VecCopy(e.global_vec(), reference.back().global_vec());
-    }
-    const std::vector<declib::Form> physical = detail::unit_fluxes(*o.F, n);
-    std::vector<const declib::Form*> in{&volume, &width, o.mask.get()};
-    for (const std::vector<declib::Form>* list : {&std::as_const(reference), &std::as_const(physical)})
-        for (const auto& f : *list) in.push_back(&f);
-    for (const auto& f : ctx_->cell_centroids()) in.push_back(&f);
-    auto geometry = detail::evaluated(in, [&](const std::vector<declib::Expr>& x) {
-        const declib::Expr &V = x[0], &h = x[1], &inside = x[2];
-        const declib::Expr *ref = &x[3], *area = ref + n, *center = area + n;
-        std::vector<declib::Expr> axis, normal, direction;
-        declib::Expr flux, distance, weight;
-        const declib::Expr mean_width = (*o.mean)(h);
-        for (int b = 0; b < n; ++b) {
-            axis.push_back(detail::nonzero(ref[b]));
-            accumulate(flux, ref[b]);
-        }
-        const declib::Expr orientation = vw::sign(flux);
-        if (!o.mapped) {
-            for (int b = 0; b < n; ++b) {
-                accumulate(distance, ctx_->spacing(b) * axis[static_cast<std::size_t>(b)]);
-                accumulate(weight, 1 / ctx_->spacing(b) * vw::abs(ref[b]));
-            }
-            normal = direction = axis;
-        } else {
-            // Periodic perturbed-line axes wrap by their length.
-            const bool wrap = ctx_->geometry().type == MeshGeometry::Type::PerturbedLine;
-            MappedFaceKernel kernel{n, std::vector<Real>(nn, 0)};
-            std::vector<declib::Expr> fin(area, area + n);
-            for (int k = 0; k < n; ++k) {
-                const auto a = static_cast<std::size_t>(k);
-                fin.push_back((*o.jump)(declib::layout_identity(center[k].space(), o.C)->operator()(center[k])));
-                if (wrap && ctx_->periodic()[a]) kernel.period[a] = ctx_->lengths()[a];
-            }
-            fin.insert(fin.end(), {orientation, inside, mean_width});
-            const auto f = value_nodes("mapped faces", fin, o.F, 2 + 2 * nn, kernel);
-            distance = f[0];
-            weight = f[1];
-            normal.assign(f.begin() + 2, f.begin() + 2 + n);
-            direction.assign(f.begin() + 2 + n, f.end());
-        }
-        std::vector<declib::Expr> out{mean_width, (*o.mean)(V), distance, vw::multiply(inside, weight),
-                                      -1.0 * vw::divide(orientation, distance)};
-        out.insert(out.end(), axis.begin(), axis.end());
-        for (const auto& a : axis) out.push_back((*o.meanT)(vw::multiply(a, inside)));
-        for (const auto& a : axis) out.push_back((*o.d)(vw::multiply(a, inside)));
-        std::vector<declib::Expr> gin = normal;
-        gin.insert(gin.end(), direction.begin(), direction.end());
-        const auto w = value_nodes("face gradient weights", gin, o.F, nn * nn + nn * nn * nn, FaceGradientKernel{n});
-        out.insert(out.end(), w.begin(), w.end());
+    auto counts = detail::evaluated({o.mask.get()}, [&o](const std::vector<declib::Expr>& inside) {
+        std::vector<declib::Expr> out;
+        for (const auto& a : o.axis) out.push_back((*o.meanT)(vw::multiply(a, inside[0])));
+        for (const auto& a : o.axis) out.push_back((*o.d)(vw::multiply(a, inside[0])));
         return out;
     });
-    o.volume = constant(std::move(volume), "cell volumes");
-    o.width = constant(std::move(width), "cell widths");
-    o.inside = constant(o.mask->copy(), "interior faces");
-    std::size_t at = 0;
-    const auto next = [&](const char* name) { return constant(std::move(geometry[at++]), name); };
-    o.mean_width = next("mean cell widths");
-    o.mean_volume = next("mean cell volumes");
-    o.distance = next("distances of the cell centers");
-    o.weight = next("interior face weights");
-    o.difference = next("normal differences");
-    for (int b = 0; b < n; ++b) o.axis.push_back(next("faces normal to an axis"));
-    for (int b = 0; b < n; ++b) o.share.push_back(next("half the interior faces along an axis"));
-    for (int b = 0; b < n; ++b) o.balance.push_back(next("incidences of the interior faces along an axis"));
-    const auto unless_zero = [&](const char* name) {
-        const bool zero = geometry[at].norm2() == 0;
-        ++at;
-        return zero ? declib::Expr{} : constant(std::move(geometry[at - 1]), name);
-    };
-    for (std::size_t i = 0; i < nn * nn; ++i) o.wd.push_back(unless_zero("face gradient weights"));
-    for (std::size_t i = 0; i < nn * nn * nn; ++i) o.wg.push_back(unless_zero("face gradient weights"));
+    for (std::size_t b = 0; b < nn; ++b) {
+        o.share.push_back(constant(std::move(counts[b]), "half the interior faces along an axis"));
+        o.balance.push_back(constant(std::move(counts[nn + b]), "incidences of the interior faces along an axis"));
+    }
 
     o.nu = std::make_unique<declib::Form>(o.C->zeros());
     o.factor = std::make_unique<declib::Form>(vw::constant(o.F, 1));
@@ -964,14 +773,14 @@ void ViscousRegularization::diffusion_channels(const Fields& q, const declib::Ex
                                                              (*o.mean)(q.th[0])),
                                                 Tf);
             const declib::Expr ratio = vw::divide((*o.mean)(gs), Tf);
-            const auto psiu = o.sym_gradient(q.uM), psig = o.sym_gradient(gm);
+            const auto psiu = (*o.strain)(q.uM), psig = (*o.strain)(gm);
             std::vector<declib::Expr> psi(nn);
             declib::Expr work;
             for (std::size_t k = 0; k < nn; ++k) {
                 psi[k] = vw::multiply(W, psig[k] - vw::multiply(ratio, psiu[k]));
                 accumulate(work, -1.0 * vw::divide(vw::multiply(psi[k], psiu[k]), Tf));
             }
-            dm = dm + o.sym_gradient_transpose(psi);
+            dm = dm + o.strain->transpose(psi);
             ds = ds + (*o.meanT)(work);
         }
     }

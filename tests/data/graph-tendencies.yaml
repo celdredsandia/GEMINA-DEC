@@ -1112,6 +1112,37 @@ shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/h:
 shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/m:
   - 0
   - 0
+shallow-water/galewsky-viscous-curl-form.yaml/energy:
+  - 2.8001850591004996e+23
+shallow-water/galewsky-viscous-curl-form.yaml/energy gradient/S:
+  - 554901.28448122088
+  - 2375.9578249638735
+shallow-water/galewsky-viscous-curl-form.yaml/energy gradient/h:
+  - 5472889.6495804396
+  - 33044.92884712806
+shallow-water/galewsky-viscous-curl-form.yaml/energy gradient/v:
+  - 5454498193374.1621
+  - 19897964655.209885
+shallow-water/galewsky-viscous-curl-form.yaml/entropy:
+  - 5.5561415422251155e+19
+shallow-water/galewsky-viscous-curl-form.yaml/entropy gradient/S:
+  - 110.85125168440814
+  - -0.57748133343019237
+shallow-water/galewsky-viscous-curl-form.yaml/entropy gradient/h:
+  - 0
+  - 0
+shallow-water/galewsky-viscous-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
+shallow-water/galewsky-viscous-curl-form.yaml/model/S:
+  - 22350711808.7537
+  - -20175413281.492565
+shallow-water/galewsky-viscous-curl-form.yaml/model/h:
+  - 2380278619.1492581
+  - -655746575.33110559
+shallow-water/galewsky-viscous-curl-form.yaml/model/v:
+  - 7505.5436500085189
+  - 20269.850109384719
 shallow-water/gaussian-1d.yaml/energy:
   - 2914271.4826047351
 shallow-water/gaussian-1d.yaml/energy gradient/S:
@@ -1158,6 +1189,73 @@ shallow-water/geostrophic-gyre-curl-form.yaml/model/v:
 shallow-water/geostrophic-gyre-curl-form.yaml/model/v_wall:
   - 8.6377743103679165
   - -14.857527701145656
+shallow-water/moist-equilibration-curl-form.yaml/energy:
+  - 6.8450394835566862e+19
+shallow-water/moist-equilibration-curl-form.yaml/energy gradient/Qc:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/energy gradient/Qr:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/energy gradient/Qv:
+  - 1176640
+  - 129003.58257552946
+shallow-water/moist-equilibration-curl-form.yaml/energy gradient/S:
+  - 11996.283635037562
+  - -3455.5994264722608
+shallow-water/moist-equilibration-curl-form.yaml/energy gradient/h:
+  - 118629.36541124836
+  - -44199.591987320287
+shallow-water/moist-equilibration-curl-form.yaml/energy gradient/v:
+  - 20311320259.95517
+  - 1690138081.5730953
+shallow-water/moist-equilibration-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/entropy:
+  - -416030738230792.94
+shallow-water/moist-equilibration-curl-form.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/entropy gradient/Qv:
+  - 2355.0227911064253
+  - 239.03741341690991
+shallow-water/moist-equilibration-curl-form.yaml/entropy gradient/S:
+  - 30.098064322824175
+  - -8.7340192239457934
+shallow-water/moist-equilibration-curl-form.yaml/entropy gradient/h:
+  - 293.20859911078077
+  - 114.13676003134984
+shallow-water/moist-equilibration-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/entropy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/model/Qc:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/model/Qr:
+  - 0
+  - 0
+shallow-water/moist-equilibration-curl-form.yaml/model/Qv:
+  - 2098276.4366479078
+  - -52543.233823995288
+shallow-water/moist-equilibration-curl-form.yaml/model/S:
+  - 3480431088.0188141
+  - -62695041.982506834
+shallow-water/moist-equilibration-curl-form.yaml/model/h:
+  - 94942250.993512616
+  - -12458968.714539716
+shallow-water/moist-equilibration-curl-form.yaml/model/v:
+  - 1293.0037407605419
+  - -1125.3627457255755
+shallow-water/moist-equilibration-curl-form.yaml/model/v_wall:
+  - 1.8163666704226857
+  - -0.17364714869632314
 shallow-water/moist-w2-channel.yaml/energy:
   - 1.4030881127558405e+22
 shallow-water/moist-w2-channel.yaml/energy gradient/Qc:

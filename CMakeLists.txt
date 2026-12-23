@@ -53,6 +53,7 @@ add_library(gemina
   src/core/petsc_options.cpp
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
+  src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
   src/discrete/form_values.cpp
   src/variables/variable_set.cpp
@@ -92,6 +93,9 @@ add_library(gemina
   src/brackets/curl_form.cpp
   src/brackets/lie_poisson.cpp
   src/brackets/phase_change.cpp
+  src/brackets/moist_diffusion.cpp
+  src/brackets/shallow_water_metric.cpp
+  src/brackets/shallow_water_viscosity.cpp
   src/brackets/transport_options.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/viscous_target.cpp
