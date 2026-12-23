@@ -8,7 +8,9 @@
 #include "gemina/forcings/current.hpp"
 #include "gemina/brackets/curl_form.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
+#include "gemina/brackets/moist_diffusion.hpp"
 #include "gemina/brackets/phase_change.hpp"
+#include "gemina/brackets/shallow_water_viscosity.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/forcings/rain_formation.hpp"
@@ -178,6 +180,18 @@ void register_builtin_components()
             return std::make_unique<PhaseChangeBracket>(std::move(ctx), b);
         },
         "condensation and evaporation of cloud and rain with latent heating of S (moist shallow water)");
+    MetricBracketRegistry::instance().add(
+        "shallow-water-viscosity",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<ShallowWaterViscosity>(std::move(ctx), b);
+        },
+        "shear and bulk viscosity of thermal shallow water with its heating of S, for curl-form and lie-poisson");
+    MetricBracketRegistry::instance().add(
+        "moist-diffusion",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<MoistDiffusionBracket>(std::move(ctx), b);
+        },
+        "heat conduction and diffusion of vapour in moist shallow water, for curl-form and lie-poisson");
     MetricBracketRegistry::instance().add(
         "viscous-regularization",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {

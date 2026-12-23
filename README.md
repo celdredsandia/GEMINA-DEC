@@ -61,6 +61,9 @@ Models are assembled from YAML and run with one driver, `gemina-run`.
   changes with latent heat as a metric bracket (`phase-change`: energy and water conserved exactly,
   entropy never decreases), instantaneous condensation as a step (`saturation-adjustment`), and edge
   values with which the transport conserves the entropy (`entropy-conserving`)
+- Viscosity (`shallow-water-viscosity`, dry or moist), heat conduction and diffusion of vapour
+  (`moist-diffusion`) as metric brackets of both shallow water brackets: exact energy and water,
+  entropy never decreases, free-slip walls
 - Compressible Euler in Lie–Poisson form (`compressible-euler` Hamiltonian, entropy density as a state
   variable) with the Abgrall–Busto–Dumbser / Svärd thermodynamically compatible viscous regularization
   as a metric bracket (`viscous-regularization`: symmetric or full velocity-gradient stress, optional

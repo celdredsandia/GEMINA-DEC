@@ -1,0 +1,12 @@
+# The double Galewsky jet with a shear viscosity of 1e5 m^2/s for six days, in curl form and in Lie-Poisson form.
+template: ../../configs/shallow-water/galewsky-viscous-curl-form.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  curl-form: {}
+  lie-poisson:
+    model.poisson_brackets.0: {type: lie-poisson, coriolis: 1.0313e-4, transport: {reconstruction: centered}}
+tied_parameter_sets:
+  - {mesh.cells: [64, 48]}
+  - {mesh.cells: [128, 96]}
+fixed:
+  output.stats_every: 50

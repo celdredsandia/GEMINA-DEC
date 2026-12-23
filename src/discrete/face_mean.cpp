@@ -13,7 +13,7 @@ struct FaceMean::Impl {
     bool copy = false;     // operators on the reference manifold: copy the run's forms in and out
     declib::OpPtr avg;     // Cr -> Fr: |f| x the face mean of a density
     std::unique_ptr<declib::Form> ones, vol, den, c, f;
-    Mat A = nullptr;       // mapped grids: the face mean as a sparse matrix (DecLib's operator is costly there)
+    Mat A = nullptr;       // the face mean as a sparse matrix, much cheaper to apply than avg
     ~Impl()
     {
         if (A) MatDestroy(&A);
@@ -132,23 +132,14 @@ FaceMean::FaceMean(const DecContext& ctx, const declib::SpacePtr& U, const decli
     m.avg->apply(*m.vol, *m.den);
     m.c = std::make_unique<declib::Form>(Cr->zeros());
     m.f = std::make_unique<declib::Form>(Fr->zeros());
-    if (m.copy) m.A = assemble_mean(*m.avg, *m.vol, *m.den, *m.c, *m.f);
+    m.A = m.copy ? assemble_mean(*m.avg, *m.vol, *m.den, *m.c, *m.f) : assemble(MATAIJKOKKOS);
 }
 
 FaceMean::~FaceMean() = default;
 
 void FaceMean::mean(const declib::Form& cell, declib::Form& face) const
 {
-    auto& m = *impl_;
-    if (m.A) {
-        PetscCallAbort(PETSC_COMM_WORLD, MatMult(m.A, cell.global_vec(), face.global_vec()));
-        return;
-    }
-    PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(m.c->global_vec(), m.vol->global_vec(), cell.global_vec()));
-    {
-        m.avg->apply(*m.c, face);
-        PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseDivide(face.global_vec(), face.global_vec(), m.den->global_vec()));
-    }
+    PetscCallAbort(PETSC_COMM_WORLD, MatMult(impl_->A, cell.global_vec(), face.global_vec()));
 }
 
 Mat FaceMean::assemble(MatType type) const
@@ -172,16 +163,7 @@ Mat FaceMean::assemble(MatType type) const
 
 void FaceMean::mean_transpose(const declib::Form& face, declib::Form& cell) const
 {
-    auto& m = *impl_;
-    if (m.A) {
-        PetscCallAbort(PETSC_COMM_WORLD, MatMultTranspose(m.A, face.global_vec(), cell.global_vec()));
-        return;
-    }
-    PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseDivide(m.f->global_vec(), face.global_vec(), m.den->global_vec()));
-    {
-        m.avg->apply_transpose(*m.f, cell);
-        PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(cell.global_vec(), cell.global_vec(), m.vol->global_vec()));
-    }
+    PetscCallAbort(PETSC_COMM_WORLD, MatMultTranspose(impl_->A, face.global_vec(), cell.global_vec()));
 }
 
 namespace {
