@@ -16,39 +16,24 @@
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/core/dual.hpp"
 #include "gemina/core/errors.hpp"
-#include "gemina/discrete/face_mean.hpp"
+#include "gemina/discrete/face_strain.hpp"
 #include "gemina/system/graph.hpp"
 #include "gemina/system/point_nodes.hpp"
 
 namespace gemina {
 
-struct ViscousRegularization::Ops {
-    int n = 1;
-    bool mapped = false;
-    declib::SpacePtr C, M, F;           // densities, momentum gradients (vector 0-forms), fluxes
-    std::unique_ptr<FaceMean> fm;       // held by mean
-    declib::OpPtr d, jump, mean, meanT; // F -> C and its transpose [.]; face means and their transpose
-    std::shared_ptr<const declib::InteriorProduct> ip;    // centered interior product (energy flux)
-    std::shared_ptr<const declib::VelocityGradient> grad; // of a vector per cell
-    std::vector<declib::OpPtr> pick, put; // component a of a vector per cell, and its transpose
-    std::vector<declib::OpPtr> pick_grad, put_grad; // the same for the n^2 entries of grad
+struct ViscousRegularization::Ops : FaceGeometry {
+    std::unique_ptr<FaceStrain> strain;  // the symmetric face gradient of a vector per cell
+    std::vector<declib::OpPtr> pick;     // component a of a vector per cell
+    std::vector<declib::OpPtr> put;      // its transpose
+    std::vector<declib::OpPtr> pick_grad; // the n^2 entries of grad
     // target: guermond-popov.
     declib::OpPtr G;                   // M -> F: w -> |f| (centered normal face velocity of w)
     std::unique_ptr<declib::Form> vol; // the cell volumes (held by G)
 
-    // Geometry. Per cell: the volume, the smallest width, the signs of the topological pairing (of vectors: sign_m).
-    declib::Expr volume, width, sign, sign_m;
-    // Per face: the means of the width and the volume over its two cells, the distance fh of the cells' centers,
-    // 1 on the faces inside the domain (diffusive fluxes vanish on the boundary), and |f| / fh on them.
-    declib::Expr mean_width, mean_volume, distance, inside, weight;
-    std::unique_ptr<declib::Form> mask; // the values of inside
-    std::vector<declib::Expr> axis;     // per axis: 1 on the faces normal to it, 0 elsewhere
-    std::vector<declib::Expr> share;    // per axis and cell: half the number of the cell's faces inside
-    std::vector<declib::Expr> balance;  // per axis and cell: their incidences' sum
-    // The symmetric face gradient (sym_gradient()): the factor of a jump that gives the compact difference along
-    // +xi_b, and the weights of the compact differences and of the mean cell gradients (empty where zero).
-    declib::Expr difference;
-    std::vector<declib::Expr> wd, wg;
+    declib::Expr sign, sign_m;         // per cell: the signs of the topological pairing (of vectors: sign_m)
+    std::vector<declib::Expr> share;   // per axis and cell: half the number of the cell's faces inside
+    std::vector<declib::Expr> balance; // per axis and cell: their incidences' sum
 
     // The values of the last evaluation, for statistics() and tests.
     std::unique_ptr<declib::Form> nu, factor;
@@ -56,10 +41,6 @@ struct ViscousRegularization::Ops {
     [[nodiscard]] declib::Expr inner_jump(const declib::Expr& v) const;
     /// The larger of the two cell values of @p v on every face.
     [[nodiscard]] declib::Expr face_max(const declib::Expr& v) const;
-    /// The b-th row of the symmetric face gradient of the cell vectors @p w on every face normal to b.
-    [[nodiscard]] std::vector<declib::Expr> sym_gradient(const declib::Expr& w) const;
-    /// Its transpose, applied to n face fields.
-    [[nodiscard]] declib::Expr sym_gradient_transpose(const std::vector<declib::Expr>& y) const;
 
     // target: guermond-popov (viscous_target.cpp).
     std::unique_ptr<Target> target;

@@ -199,6 +199,28 @@ galewsky-curl-form.yaml/energy gradient/h:
 galewsky-curl-form.yaml/energy gradient/v:
   - 3526753531503.5132
   - -291864844544.89838
+galewsky-viscous-curl-form.yaml/energy:
+  - 2.7930526971915316e+23
+galewsky-viscous-curl-form.yaml/energy gradient/S:
+  - 80090.927572294444
+  - -1027.8534925110243
+galewsky-viscous-curl-form.yaml/energy gradient/h:
+  - 787873.39955727092
+  - 2991.6950194051246
+galewsky-viscous-curl-form.yaml/energy gradient/v:
+  - 3526753531503.5132
+  - -291864844544.89838
+galewsky-viscous-curl-form.yaml/entropy:
+  - 5.5561394989571121e+19
+galewsky-viscous-curl-form.yaml/entropy gradient/S:
+  - 16
+  - -0.19636499978544439
+galewsky-viscous-curl-form.yaml/entropy gradient/h:
+  - 0
+  - 0
+galewsky-viscous-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
 geostrophic-adjustment-curl-form.yaml/energy:
   - 2.7592598995103914e+20
 geostrophic-adjustment-curl-form.yaml/energy gradient/S:
@@ -287,6 +309,52 @@ kelvin-wave-curl-form.yaml/energy gradient/v:
   - 6544190.8616004232
   - -31165.28600093862
 kelvin-wave-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+moist-equilibration-curl-form.yaml/energy:
+  - 6.8443069999563309e+19
+moist-equilibration-curl-form.yaml/energy gradient/Qc:
+  - 0
+  - 0
+moist-equilibration-curl-form.yaml/energy gradient/Qr:
+  - 0
+  - 0
+moist-equilibration-curl-form.yaml/energy gradient/Qv:
+  - 588320
+  - -33079.85898657309
+moist-equilibration-curl-form.yaml/energy gradient/S:
+  - 5998.1039110224456
+  - 916.34484681383333
+moist-equilibration-curl-form.yaml/energy gradient/h:
+  - 59308.329145337761
+  - 11825.579857127654
+moist-equilibration-curl-form.yaml/energy gradient/v:
+  - 20102849765.055443
+  - -6799980691.9164543
+moist-equilibration-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+moist-equilibration-curl-form.yaml/entropy:
+  - -413475754218101.88
+moist-equilibration-curl-form.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+moist-equilibration-curl-form.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+moist-equilibration-curl-form.yaml/entropy gradient/Qv:
+  - 1177.3265243023438
+  - -62.144159411813419
+moist-equilibration-curl-form.yaml/entropy gradient/S:
+  - 15.043661667588756
+  - 2.3193268237559899
+moist-equilibration-curl-form.yaml/entropy gradient/h:
+  - 146.552235855086
+  - -30.52440098851531
+moist-equilibration-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
+moist-equilibration-curl-form.yaml/entropy gradient/v_wall:
   - 0
   - 0
 moist-galewsky-channel.yaml/energy:

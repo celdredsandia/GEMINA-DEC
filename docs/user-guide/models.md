@@ -789,6 +789,8 @@ entropy, and everything below works with `lie-poisson` and with `curl-form`:
 |---|---|---|
 | `moist-shallow-water` | `entropy` | the entropy of moist air and its saturation curve |
 | `phase-change` | `metric_brackets` | condensation, evaporation of cloud and of rain, with latent heat |
+| `shallow-water-viscosity` | `metric_brackets` | [viscosity and its heat](#shallow-water-viscosity), for dry flows too |
+| `moist-diffusion` | `metric_brackets` | [heat conduction and diffusion of vapour](#moist-diffusion) |
 | `rain-formation` | `forcings` | cloud above a threshold turns into rain |
 | `saturation-adjustment` | a `split` group's method | takes `phase-change` as a step (needed for `tau: 0`) |
 
@@ -873,7 +875,7 @@ error of the transport.
 
 **Statistics.** With the moist Hamiltonian: `latent_energy`, `total_water`,
 `total_cloud`, `total_rain`; with an entropy: `entropy`; with positive times:
-`entropy_production_phase-change`.
+`entropy_production_phase-change`. [Viscosity and diffusion](#shallow-water-viscosity) add their own.
 
 Measured on the double vortex ($64^2$ cells, one day, 450 s steps for the
 curl form):
@@ -883,6 +885,92 @@ curl form):
 | `double-vortex-moist-curl-form.yaml` | entropy-conserving, energy-conserving integrator, saturation adjustment | at most $4\times10^{-15}$ | rises in every step | $10^{-14}$ |
 | `double-vortex-moist-relaxation.yaml` | `lie-poisson`, entropy-conserving, relaxation in 30 min, RK4 | $-1\times10^{-10}$ | rises in every step | $10^{-14}$ |
 | `double-vortex-moist.yaml` ($32^2$) | `lie-poisson` with WENO3, RK4, saturation adjustment | $2\times10^{-11}$ | rises in every step | $10^{-14}$ |
+
+(shallow-water-viscosity)=
+### Viscosity
+
+`shallow-water-viscosity` is the viscous stress of `thermal-shallow-water` and
+`moist-thermal-shallow-water`, with the heat it makes, for `lie-poisson` and for
+`curl-form`:
+
+```yaml
+  entropy: {type: total-entropy, variable: S}        # dry; or moist-shallow-water
+  metric_brackets:
+    - {type: shallow-water-viscosity, nu: 1.0e5}     # lambda: bulk viscosity, default 2 nu
+```
+
+$$
+h\,u_t = \nabla\cdot\tau,\qquad S_t = \frac{\tau : \nabla u}{\pi},\qquad
+\tau = h\,\big(2\nu D(u) + \lambda (\nabla\cdot u) I\big),\quad D(u) = \tfrac12(\nabla u + \nabla u^T).
+$$
+
+`nu` (shear) and `lambda` (bulk) are constants in length²/time, at least 0 and
+not both 0. The default $\lambda = 2\nu$ is that of a thin layer of a fluid with
+isotropic viscosity. Energy is conserved exactly in space, momentum is on
+periodic grids of `lie-poisson`, and the entropy never falls. The kinetic energy that the
+stress takes appears in $S$.
+
+The tendency does not depend on the entropy; the entropy only sets the
+statistic. Any entropy that grows with $S$ will do: `moist-shallow-water`, or
+`total-entropy` with `variable: S` in a dry run, where the total of $S$ grows.
+
+Walls are free slip: they let no fluid through and exert no stress along them.
+No-slip walls are not implemented. The mesh has to be rectilinear, in 1D or 2D
+(the curl form in 2D), periodic or with `slip-wall` boundaries.
+
+The two models have different grid modes. The curl form's strain is compact
+and damps every wave of the grid. In the Lie–Poisson form the derivatives along
+a face are centred over two cells: a shear wave two cells long is damped at half the
+exact rate, and `lambda` alone (`nu: 0`) does not act on odd-even modes.
+
+An explicit integrator needs a step below about $\Delta x^2/(4(2\nu + \lambda))$ in 2D,
+which `cfl` does not know about: at the $\nu$ that a resolved flow needs, the
+gravity waves are the tighter limit, but for strong viscosity give `dt`.
+
+Statistic: `entropy_production_shallow-water-viscosity`, the rate of entropy at
+the state.
+
+(moist-diffusion)=
+### Heat conduction and diffusion
+
+`moist-diffusion` conducts heat down the temperature $T = \pi/y$ and diffuses vapour down its mixing ratio,
+for both brackets with the same code:
+
+```yaml
+    - {type: moist-diffusion, conductivity: 1.0e4, vapour_diffusivity: 1.0e4}
+```
+
+$$
+S_t = \frac1\pi\,\nabla\cdot(h\,\kappa\,\nabla T),\qquad
+(Q_v)_t = \nabla\cdot(h\,D\,\nabla q_v).
+$$
+
+`conductivity` $\kappa$ and `vapour_diffusivity` $D$ are at least 0, default 0, and
+not both 0. Energy, vapour and mass are conserved exactly in space, the last two
+cell by cell through fluxes, and the entropy never falls. At uniform depth $\nabla T = T\,\frac\alpha g\nabla s$, so
+$\kappa$ diffuses the buoyancy $s$ with the diffusivity $\kappa\,\alpha T/(g\pi)$. Heat is
+$\pi\,dS$ here, and vapour carries no heat with it. The entropy does not
+depend on cloud and rain, so they are not diffused. Nothing passes through a wall.
+
+The bracket needs the `moist-thermal-shallow-water` Hamiltonian and the
+`moist-shallow-water` entropy. The explicit step has to stay below about
+$\Delta x^2/(4\max(D, \kappa\,\alpha T/(g\pi)))$ in 2D.
+
+Statistics: `entropy_production_moist-diffusion`, and the ranges over the cells
+of what the bracket evens out, `min_temperature`, `max_temperature`,
+`min_vapour` and `max_vapour` (of $T$ and $q_v$).
+
+Two examples: `galewsky-viscous-curl-form.yaml`, the double Galewsky jet with
+$\nu = 10^5$ m²/s, and `moist-equilibration-curl-form.yaml`, a closed box in which two
+vortices come to rest with one temperature and one mixing ratio.
+
+| Run | Energy, relative change | Kinetic energy | Result |
+|---|---|---|---|
+| `galewsky-viscous-curl-form.yaml`, six days | $-9\times10^{-9}$ | $-17$% | the entropy rises in every record |
+| the same with `lie-poisson`, centred | $-5\times10^{-9}$ | $-16$% | the final kinetic energy is within 0.4% of the curl form's |
+| `moist-equilibration-curl-form.yaml`, 60 days | $5\times10^{-9}$ | to $5\times10^{-9}$ of the initial | $T$ from 378–968 to 445.093–445.096, $q_v$ from 0.62–1.59 to 1.48947–1.48948 g/kg |
+
+The changes of energy are the time error of RK4.
 
 ### Initial conditions
 

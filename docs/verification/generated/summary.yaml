@@ -17,6 +17,8 @@ tswe-patch: {runs: 15, failed_runs: 0, checks: 10, failures: 0}
 tswe-patch-sharp: {runs: 5, failed_runs: 0, checks: 2, failures: 0}
 tswe-galewsky: {runs: 8, failed_runs: 0, checks: 16, failures: 0}
 tswe-moist-problems: {runs: 5, failed_runs: 0, checks: 15, failures: 0}
+tswe-galewsky-viscous: {runs: 4, failed_runs: 0, checks: 12, failures: 0}
+tswe-equilibration: {runs: 3, failed_runs: 0, checks: 15, failures: 0}
 euler-smooth: {runs: 32, failed_runs: 0, checks: 24, failures: 0}
 euler-vortex: {runs: 8, failed_runs: 0, checks: 6, failures: 0}
 euler-eos-smooth: {runs: 40, failed_runs: 0, checks: 20, failures: 0}
