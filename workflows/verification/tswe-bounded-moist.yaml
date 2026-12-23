@@ -1,0 +1,31 @@
+# The patch of supersaturated air in dry surroundings of the example (64^2 cells, 12 hours) with and without
+# step_limiter, in both forms, and with rain, whose formation is a group of its own of a split step.
+template: ../../configs/shallow-water/double-vortex-bounded-curl-form.yaml
+run_name_template: "{variant}"
+variants:
+  curl-none: {model.poisson_brackets.0.step_limiter: {default: {bounds: none}}}
+  curl-bounded: {}
+  curl-bounded-converged: {timestepping.energy-conserving: {solver: sweeps, anderson: 5, quadrature_points: 3, rtol: 1.0e-12, atol: 1.0e-30}}
+  curl-bounded-straight: {mesh.grid_mapping: straight-on-primal}
+  lie-poisson-none:
+    model.poisson_brackets.0: {type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: none}}}
+  lie-poisson-bounded:
+    model.poisson_brackets.0:
+      type: lie-poisson
+      coriolis: 6.147e-5
+      transport: {reconstruction: weno5}
+      step_limiter: {default: {bounds: positive}, per_variable: {S: {bounds: local}}}
+  curl-bounded-rain:
+    model.forcings: [{type: rain-formation, rate: 1.0e-4, threshold: 1.0e-4}]
+    timestepping:
+      method: split
+      cfl: 0.6
+      final_time: 43200.0
+      split:
+        scheme: strang
+        groups:
+          - {terms: [model], method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+          - {terms: [rain-formation], method: ssprk3}
+fixed:
+  timestepping.final_time: 43200.0
+  output.stats_every: 1

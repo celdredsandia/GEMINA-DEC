@@ -20,8 +20,9 @@ namespace gemina {
  *        (`h`, `S`, the water densities and any tracers) and the velocity `u`.
  *
  * Scalars are densities (S = h s, Q = h q). Every IC also accepts
- * `tracers`, a map from extra field names to profile blocks (see
- * make_scalar_field()), for passive tracers declared in `model.variables`.
+ * `tracers`, a map from field names to profile blocks (see
+ * make_scalar_field()), for passive tracers declared in `model.variables` and
+ * for the water densities in place of its own.
  * A steady IC (steady_) gives its initial fields at every time, so runs
  * report `error_*` against it.
  */
@@ -240,6 +241,7 @@ private:
  * and P = (1 - tanh((r - radius) / width)) / 2, or the step from 1 to 0 at the radius with
  * width 0. The pressure s h^2 / 2 is uniform, so without rotation the patch keeps its shape: an
  * exact solution for every size of the jump. It tests how a scheme transports a buoyancy front.
+ * The `tracers` move with the flow too, so the exact solution has them as well.
  *
  * `params`: `velocity` (one number per axis, default 10 along each), `s0` (9.80616), `H0` (750),
  * `jump` (0.2), `center` (the middle of the box), `radius` (a quarter of

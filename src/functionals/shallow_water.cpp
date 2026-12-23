@@ -1,5 +1,7 @@
 #include "gemina/functionals/shallow_water.hpp"
 
+#include <cmath>
+
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -208,10 +210,59 @@ Real ThermalShallowWaterHamiltonian::max_wavespeed(const State& x) const
     });
 }
 
+Real ThermalShallowWaterHamiltonian::kinetic_energy(const State& x) const
+{
+    return stats_(x, "kinetic energy", [this](const StateExprs& v) { return 0.5 * declib::sum_of(kinetic_density(v)); });
+}
+
+Real ThermalShallowWaterHamiltonian::close_energy(Real change, Real scale, State& x) const
+{
+    const Real K = kinetic_energy(x);
+    if (!(K > 1e-12 * scale)) return 0;
+    const Real square = 1 + change / K;
+    if (!(square > 0))
+        throw Error("thermal-shallow-water: the kinetic energy " + std::to_string(K) + " cannot give up the " +
+                    std::to_string(-change) + " that the energy of the step is off by; reduce the time step or take more sweeps");
+    const Real alpha = std::sqrt(square);
+    x[im_].scale(alpha);
+    for (std::size_t i = 0; i < names_.size(); ++i)
+        if (velocity_form_ && names_[i] == "v_wall") x[i].scale(alpha);
+    return alpha - 1;
+}
+
+bool ThermalShallowWaterHamiltonian::admissible(const State& x) const
+{
+    for (const std::size_t i : {ih_, iS_}) {
+        PetscReal least = 0;
+        check(VecMin(x[i].global_vec(), nullptr, &least));
+        if (!(least > 0)) return false;
+    }
+    return true;
+}
+
+void ThermalShallowWaterHamiltonian::state_weights(const State& x, State& w) const
+{
+    const auto mean = [&x](std::size_t i) {
+        PetscReal s = 0;
+        check(VecNorm(x[i].global_vec(), NORM_1, &s));
+        return s / static_cast<Real>(x[i].space().global_size());
+    };
+    PetscScalar cells = 0;
+    check(VecSum(inv_vol_->global_vec(), &cells));
+    const Real n = static_cast<Real>(inv_vol_->space().global_size());
+    const Real width = std::pow(n / PetscRealPart(cells), 1.0 / ctx_->dim());
+    const Real h = mean(ih_), c = max_wavespeed(x);
+    for (std::size_t i = 0; i < names_.size(); ++i) {
+        const bool momentum = i == im_ || names_[i] == "v_wall";
+        const Real q = momentum ? c * (velocity_form_ ? width : h) : mean(i);
+        // A water density that is still zero is measured by h.
+        w[i].fill(1 / (q > 0 ? q * q : (h > 0 ? h * h : 1)));
+    }
+}
+
 void ThermalShallowWaterHamiltonian::statistics(const State& x, StatsRow& row) const
 {
-    row.add("kinetic_energy", stats_(x, "kinetic energy",
-                                     [this](const StateExprs& v) { return 0.5 * declib::sum_of(kinetic_density(v)); }));
+    row.add("kinetic_energy", kinetic_energy(x));
     row.add("potential_energy", stats_(x, "potential energy",
                                        [this](const StateExprs& v) { return declib::sum_of(potential_density(v)); }));
     row.add("min_h", stats_(x, "min h", [this](const StateExprs& v) { return declib::min_of(depth(v)); }));

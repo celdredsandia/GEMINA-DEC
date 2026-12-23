@@ -466,17 +466,33 @@ TEST_F(ShallowWater, SplitConfigurationErrorsNameTheKey)
     fails("model.forcings", "[{type: rain-formation}]", "model.forcings[0].rate");
 }
 
-TEST_F(ShallowWater, SweepsSolverNeedsAHamiltonianWithALocalEnergyBalance)
+TEST_F(ShallowWater, SweepsSolverNeedsAHamiltonianThatCanCloseTheEnergyAndThreeSweeps)
 {
-    Config c = Config::load_string(kDoubleVortex);
-    c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, quadrature_points: 6}, "
-                          "dt: 1800.0, num_steps: 1}");
-    try {
-        Simulation sim(PETSC_COMM_WORLD, c);
-        ADD_FAILURE() << "no error for solver: sweeps";
-    } catch (const ConfigError& e) {
-        EXPECT_NE(std::string(e.what()).find("energy-conserving.solver"), std::string::npos) << e.what();
-    }
+    const auto refused = [](Config c, const std::string& sweeps, const std::string& expect) {
+        c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: " + sweeps +
+                                  ", quadrature_points: 6}, dt: 100.0, num_steps: 1}");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(expect), std::string::npos) << e.what();
+            return true;
+        }
+        return false;
+    };
+    const Config vortex = Config::load_string(kDoubleVortex);
+    EXPECT_FALSE(refused(vortex, "converged", ""));
+    EXPECT_FALSE(refused(vortex, "3", ""));
+    EXPECT_TRUE(refused(vortex, "2", "energy-conserving.sweeps"));
+    // The Maxwell Hamiltonian has neither an entropy nor a velocity.
+    const Config maxwell = Config::load_string(R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+initial-conditions: {name: plane-wave, params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}}
+timestepping: {method: rk4, dt: 0.01, num_steps: 1}
+)");
+    EXPECT_TRUE(refused(maxwell, "converged", "energy-conserving.solver"));
 }
 
 TEST_F(ShallowWater, StrangSplittingIsSecondOrder)

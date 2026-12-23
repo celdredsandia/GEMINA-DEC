@@ -1,0 +1,32 @@
+# Self-convergence in time of the bounded energy-conserving step on the double vortex (32^2 cells, 6 hours) with a
+# smooth tracer: three and four sweeps and the converged step, with local bounds, in both forms.
+template: ../../configs/shallow-water/double-vortex-curl-form.yaml
+run_name_template: "{variant}__steps{timestepping.num_steps}"
+variants:
+  curl-3-sweeps: {}
+  curl-3-sweeps-none: {model.poisson_brackets.0.step_limiter: {default: {bounds: none}}}
+  curl-4-sweeps: {timestepping.energy-conserving.sweeps: 4}
+  curl-converged: {timestepping.energy-conserving: {solver: sweeps, rtol: 1.0e-13, atol: 1.0e-30}}
+  lie-poisson-3-sweeps:
+    model.poisson_brackets.0: {type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: local}}}
+    timestepping.energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 4}
+  lie-poisson-converged:
+    model.poisson_brackets.0: {type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: local}}}
+    timestepping.energy-conserving: {solver: sweeps, quadrature_points: 4, rtol: 1.0e-13, atol: 1.0e-30}
+tied_parameter_sets:
+  - {timestepping.num_steps: 48, timestepping.dt: 450.0}
+  - {timestepping.num_steps: 96, timestepping.dt: 225.0}
+  - {timestepping.num_steps: 192, timestepping.dt: 112.5}
+  - {timestepping.num_steps: 768, timestepping.dt: 28.125}
+fixed:
+  mesh.cells: [32, 32]
+  model.variables: {tracers: [{name: q}]}
+  model.poisson_brackets.0:
+    type: curl-form
+    coriolis: 6.147e-5
+    transport: {buoyancy: weno5, tracers: weno5}
+    step_limiter: {default: {bounds: local}}
+  initial-conditions.params.tracers: {q: {shape: gaussian, center: [2.5e+6, 2.5e+6], width: 6.0e+5, amplitude: 500.0, background: 100.0}}
+  timestepping: {method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 3}}
+  output.stats_every: 1000
+  output.fields_every: 0

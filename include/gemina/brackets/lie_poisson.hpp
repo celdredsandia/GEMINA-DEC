@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "gemina/brackets/step_limiter.hpp"
 #include "gemina/brackets/transport_options.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
@@ -115,6 +116,12 @@ namespace gemina {
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
  *
+ * Bounded ratios (`step_limiter`, shallow water, not with open faces). Keeps
+ * the ratios a / h of the densities in bounds inside the steps of
+ * `energy-conserving` with `solver: sweeps`, see StepLimiter: the face value
+ * of a is then the mass flux of h times a limited ratio, in the flux and in
+ * the diamond term, so the energy balance is not affected.
+ *
  * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler with
  * centered transport). The centered face values of rho, s and m are replaced
  * by face values that satisfy, on every face f between cells A and B,
@@ -194,6 +201,11 @@ public:
     void bind_energy(const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
     void prepare(const State& x, const Gradient& frozen) const override;
+    [[nodiscard]] bool limits_steps() const override { return limiter_ != nullptr; }
+    [[nodiscard]] bool keeps_positive(std::size_t var) const override { return limiter_ && limiter_->keeps_positive(var); }
+    void step_sweep(int sweep, Real dt, const State& x0) const override;
+    void limit_step(const State& Y, const Gradient& g) const override;
+    void withhold(State& budget) const override;
     /**
      * @brief The bracket as expressions: every frozen operator (the transport
      *        of each quantity, its pairing adjoint, the momentum advection)
@@ -213,6 +225,7 @@ public:
                                                                 const GradientExprs& frozen) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
+    void initialized(const State& x) override;
     void statistics(const State& x, StatsRow& row) const override;
 
     /// @brief The transport T_a w of variable @p var in direction @p w, with the prepared weights (for tests).
@@ -264,10 +277,16 @@ private:
     struct OpenFace;
     struct OpenScratch;
     struct GibbsDuhem;
-    struct TwoPointRatios;
-    /// The transports and diamond terms of the densities with entropy-conserving ratios, added to @p out.
-    void two_point_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
-                              std::vector<declib::Expr>& out) const;
+    struct FaceRatios;
+    /// Build the mass flux of h that carries densities by face ratios (FaceRatios). @p path for errors.
+    void build_face_ratios(const std::string& path);
+    /// The transports and diamond terms of the densities carried by face ratios (entropy-conserving, or limited
+    /// inside a step), added to @p out.
+    void face_ratio_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                               std::vector<declib::Expr>& out) const;
+    /// The entropy-conserving face ratio of @p q.
+    [[nodiscard]] declib::Expr two_point_ratio(const Quantity& q, const StateExprs& x) const;
+    void build_limiter_graph(const State& Y) const;
     void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
     /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as frozen nodes of
     /// (x, frozen), the block linear in @p a.
@@ -317,7 +336,10 @@ private:
     const VariableSet* vars_ = nullptr;
     [[nodiscard]] bool two_point(const Quantity& q) const; ///< transported with an entropy-conserving ratio
     bool entropy_ratios_ = false;
-    std::unique_ptr<TwoPointRatios> tp_;
+    std::unique_ptr<FaceRatios> ratios_;
+    std::unique_ptr<StepLimiter> limiter_; // step_limiter
+    mutable declib::ComposedPtr limiter_graph_;
+    mutable std::vector<declib::Form> limiter_fluxes_; // its values: of h and the limited densities, for u and for a unit u
     std::unique_ptr<GibbsDuhem> gd_;
 };
 

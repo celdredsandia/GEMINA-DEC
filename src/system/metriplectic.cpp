@@ -908,6 +908,15 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
                                     const std::vector<bool>& terms) const
 {
     const std::vector<bool> metric = metric_flags(terms);
+    if (step_start_) {
+        for (const auto& b : poisson_)
+            if (b->limits_steps()) b->limit_step(Y, g);
+        const auto limited = metric_brackets(terms);
+        if (sigma && std::any_of(limited.begin(), limited.end(), [](const auto* b) { return b->limits_to_budget(); })) {
+            rhs_in_turn(Y, g, *sigma, xdot, metric);
+            return;
+        }
+    }
     std::vector<const declib::Form*> in = components(Y);
     for (const auto* f : components(g)) in.push_back(f);
     if (std::find(metric.begin(), metric.end(), true) != metric.end()) {
@@ -917,11 +926,82 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
     evaluate(frozen_graph(metric), in, components(xdot));
 }
 
-bool MetriplecticSystem::step_sweep(int sweep, Real dt, const std::vector<bool>& terms) const
+const declib::ComposedOperator& MetriplecticSystem::metric_graph(std::size_t k) const
+{
+    auto& G = metric_graphs_[k];
+    if (G) return *G;
+    StateExprs p;
+    for (std::size_t i = 0; i < vars_.size(); ++i)
+        p.push_back(declib::Expr::argument(vars_.space(vars_[i].name), "poisson_" + vars_[i].name));
+    StateExprs y = metric_exprs(k, g_, sigma_, p);
+    for (std::size_t i = 0; i < vars_.size(); ++i) y[i] = or_zero(y[i], vars_.space(vars_[i].name));
+    std::vector<declib::Expr> args = x_;
+    args.insert(args.end(), g_.begin(), g_.end());
+    args.insert(args.end(), sigma_.begin(), sigma_.end());
+    args.insert(args.end(), p.begin(), p.end());
+    G = declib::ComposedOperator::create(constrained(y, all_), args, "metric bracket at frozen gradients");
+    return *G;
+}
+
+void MetriplecticSystem::rhs_in_turn(const State& Y, const Gradient& g, const Gradient& sigma, State& xdot,
+                                     const std::vector<bool>& metric) const
+{
+    std::vector<const declib::Form*> in = components(Y);
+    for (const auto* f : components(g)) in.push_back(f);
+    evaluate(frozen_graph(std::vector<bool>(metric.size(), false)), in, components(xdot));
+    const State poisson = xdot.copy();
+    State budget = step_start_->copy(), part = xdot.copy();
+    budget.axpy(step_dt_, xdot);
+    // Round-off of the sum that makes the next iterate must not take more than there is, so a bracket is told of a
+    // little less: 1e-14 of everything that came or went, and what the transport left for that.
+    for (const auto& b : poisson_)
+        if (b->limits_steps()) b->withhold(budget);
+    State moved = step_start_->copy(), left = budget.copy();
+    if (VecAbs(moved.global_vec())) throw Error("rhs_frozen: PETSc error");
+    const auto count = [&](const State& term) {
+        VecCopy(term.global_vec(), left.global_vec());
+        VecAbs(left.global_vec());
+        moved.axpy(step_dt_, left);
+    };
+    count(poisson);
+    for (const auto* f : components(sigma)) in.push_back(f);
+    for (const auto* f : components(poisson)) in.push_back(f);
+    for (std::size_t k = 0; k < metric.size(); ++k) {
+        if (!metric[k]) continue;
+        if (metric_[k]->limits_to_budget()) {
+            VecWAXPY(left.global_vec(), -1e-14, moved.global_vec(), budget.global_vec());
+            metric_[k]->limit_step(Y, g, sigma, left);
+        }
+        evaluate(metric_graph(k), in, components(part));
+        xdot.axpy(1, part);
+        budget.axpy(step_dt_, part);
+        count(part);
+    }
+}
+
+bool MetriplecticSystem::step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms) const
 {
     bool any = false;
     for (const auto* b : metric_brackets(terms)) any = b->step_sweep(sweep, dt) || any;
-    return any;
+    if (!limits_steps()) return any;
+    step_start_ = sweep < 0 ? nullptr : &x0;
+    step_dt_ = dt;
+    for (const auto& b : poisson_)
+        if (b->limits_steps()) b->step_sweep(sweep, dt, x0);
+    return true;
+}
+
+bool MetriplecticSystem::limits_steps() const
+{
+    return std::any_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->limits_steps(); });
+}
+
+bool MetriplecticSystem::can_close_energy() const { return H_->can_close_energy(); }
+
+Real MetriplecticSystem::close_energy(Real target, State& x) const
+{
+    const Real H = energy(x);
+    return H_->close_energy(target - H, std::max(std::abs(H), std::abs(target)), x);
 }
 
 bool MetriplecticSystem::has_local_energy() const { return H_->has_local_energy(); }

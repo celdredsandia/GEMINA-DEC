@@ -1053,7 +1053,8 @@ and `q0`, `H0`, `g`, `alpha` either as keys or from `physics`, the entropy's
 block through a YAML alias (`moisture: {xi: 0.0, physics: *moist}`), so the
 initial condition and the physics use the same saturation. Without the block
 the water densities are zero. Each initial condition also takes `tracers`,
-a map from extra field names to scalar profiles.
+a map from field names to scalar profiles, for passive tracers and for the water
+densities `Qv`, `Qc` and `Qr` (in place of those above).
 
 When an initial condition has an exact solution (the steady states and the
 linear adjustment), the Hamiltonian discretizes every scalar from it at

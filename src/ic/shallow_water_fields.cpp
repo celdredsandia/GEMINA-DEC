@@ -112,7 +112,11 @@ ShallowWaterFields::ShallowWaterFields(std::shared_ptr<const DecContext> ctx, co
     };
 }
 
-void ShallowWaterFields::set(const std::string& name, Function f) { fields_[name] = std::make_unique<FunctionField>(std::move(f)); }
+void ShallowWaterFields::set(const std::string& name, Function f)
+{
+    if (name.starts_with('Q') && fields_.contains(name)) return; // the profile of `tracers`
+    fields_[name] = std::make_unique<FunctionField>(std::move(f));
+}
 
 const ScalarField* ShallowWaterFields::scalar(const std::string& name) const
 {
@@ -659,7 +663,19 @@ ShallowWaterFields::ScalarFunction BuoyancyPatch::buoyancy(Real t) const
 
 bool BuoyancyPatch::scalar_at(const std::string& name, Real t, ScalarFunction& f) const
 {
-    if (name != "h" && name != "S") return false;
+    if (name != "h" && name != "S") {
+        const ScalarField* tracer = scalar(name);
+        if (!tracer) return false;
+        f = [tracer, t, u = velocity_field_, lengths = lengths_, origin = ctx_->origin()](std::span<const Real> x) {
+            std::vector<Real> from(x.begin(), x.end());
+            for (std::size_t a = 0; a < lengths.size() && t != 0; ++a) {
+                const Real d = from[a] - origin[a] - u[a] * t;
+                from[a] = origin[a] + d - lengths[a] * std::floor(d / lengths[a]);
+            }
+            return (*tracer)(from);
+        };
+        return true;
+    }
     f = [s = buoyancy(t), s0 = s0_, H0 = H0_, density = name == "S"](std::span<const Real> x) {
         const Real b = s(x), h = H0 * std::sqrt(s0 / b);
         return density ? b * h : h;

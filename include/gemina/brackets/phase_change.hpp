@@ -49,6 +49,11 @@ class ThermalShallowWaterHamiltonian;
  * (vapour does not condense on rain) and min(1, q_r / (q_sat - q_v))
  * elsewhere.
  *
+ * With a `step_limiter` that keeps the water of the Poisson bracket non-negative
+ * (StepLimiter), Lambda_r is scaled in every cell inside a step so that a
+ * reaction takes no more cloud, rain or vapour than transport and diffusion
+ * leave there. The bracket stays symmetric and positive.
+ *
  * `tau: 0` is the limit of instantaneous relaxation. It has no tendency;
  * advance() and the integrator `saturation-adjustment` in a `split` group
  * of its own take it as a step.
@@ -75,6 +80,10 @@ public:
     [[nodiscard]] std::string name() const override { return "phase-change"; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
+    void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
+    bool step_sweep(int sweep, Real dt) const override;
+    [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
+    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const override;
     [[nodiscard]] std::string tendency_obstacle() const override;
     void adjust_initial_state(State& x) const override;
     /// @brief The tendency above as value-wise expressions, linear in @p dS; reactions with tau = 0 are left out.
@@ -128,6 +137,11 @@ private:
     const MoistShallowWaterEntropy* S_ = nullptr;
     declib::OpPtr to_h_;                     // the dual of h -> h, value by value
     std::unique_ptr<declib::Form> sign_;     // pairing signs of h (null when they are all 1)
+    bool bounded_ = false;                             // the Poisson bracket's limiter keeps the water >= 0
+    std::vector<std::shared_ptr<declib::Form>> theta_; // the factor on Lambda_r in every cell, 1 outside a step
+    mutable declib::ComposedPtr limiter_graph_;        // the factors, of (x, dH/dS, dS, the budget, dt)
+    std::unique_ptr<declib::Form> dt_;
+    mutable int sweep_ = -1;
     ScalarNodes stats_;
     mutable std::map<int, declib::ComposedPtr> steps_; // advance() by number of iterations
     mutable std::vector<declib::Form> ratios_;         // tau / dt per reaction, the last arguments of the graphs

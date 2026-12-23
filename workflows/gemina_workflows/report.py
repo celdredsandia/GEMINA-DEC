@@ -24,6 +24,7 @@ analyse its runs, and the text of its section::
 
 Values are statistics columns of the final row (``error_D``), the largest relative drift of a column
 over the run (``drift:energy``), the largest relative decrease between rows (``decrease:entropy``),
+its smallest or largest value over the run (``min:min_ratio_q``, ``max:max_ratio_q``),
 L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
 smooth exact solution (``exact:rho``), or entry ``i`` of a column of an eigen run's spectrum
 (``spectrum:error:0``, the relative error of the lowest eigenvalue). ``self-convergence`` compares the final fields of every run with
@@ -179,6 +180,11 @@ def value(spec: str, row: dict, run_dir: Path) -> float:
             scale = abs(vals[0]) if vals[0] != 0 else 1.0
             return max(abs(v - vals[0]) for v in vals) / scale
         return max([0.0] + [(a - b) / max(abs(a), abs(b), 1e-300) for a, b in zip(vals, vals[1:])])
+    if kind in ("min", "max"):
+        vals = [_float(r.get(arg)) for r in _stats_rows(run_dir)]
+        if not vals or any(math.isnan(v) for v in vals):
+            return math.nan
+        return min(vals) if kind == "min" else max(vals)
     if kind in ("riemann", "exact"):
         from . import euler
 
@@ -193,7 +199,7 @@ def value(spec: str, row: dict, run_dir: Path) -> float:
             return float(read_statistics(run_dir, "spectrum")[column][int(index)])
         except (KeyError, IndexError, ValueError):
             return math.nan
-    raise ReportError(f"unknown value '{spec}' (column, drift:, decrease:, riemann:, exact:, spectrum:)")
+    raise ReportError(f"unknown value '{spec}' (column, drift:, decrease:, min:, max:, riemann:, exact:, spectrum:)")
 
 
 def final_fields(run_dir: Path) -> dict:
@@ -441,7 +447,7 @@ def options_markdown(runs: list[dict]) -> str:
 
 def _table(a: dict, runs: list[dict], res: Result, out_dir: Path) -> None:
     cols = list(a.get("values") or [])
-    limits = a.get("max") or {}
+    limits, floors = a.get("max") or {}, a.get("min") or {}
     keys = _group_keys(runs, None)
     lines = ["| Run | " + " | ".join(f"`{c}`" for c in cols) + " |", "|---" * (len(cols) + 1) + "|"]
     for r in runs:
@@ -451,22 +457,24 @@ def _table(a: dict, runs: list[dict], res: Result, out_dir: Path) -> None:
             v = value(c, r["row"], r["dir"]) if r["ok"] else math.nan
             rec[c] = v
             text = _fmt(v) if r["ok"] else "failed"
-            lim = _limit_for(limits, c, rec["run"])
-            if lim is not None:
+            for lim, sign in ((_limit_for(limits, c, rec["run"]), ">"), (_limit_for(floors, c, rec["run"]), "<")):
+                if lim is None:
+                    continue
                 # A run that failed cannot meet its limits: it counts as one failed check per limited value.
-                good = r["ok"] and math.isfinite(v) and v <= lim
+                good = r["ok"] and math.isfinite(v) and (v <= lim if sign == ">" else v >= lim)
                 res.checks += 1
                 res.failures += not good
                 if r["ok"]:
-                    text += " ✓" if good else f" ✗ (> {lim:g})"
+                    text += " ✓" if good else f" ✗ ({sign} {lim:g})"
                 else:
                     text += " ✗"
             cells.append(text)
         res.csv_rows.append(rec)
         lines.append(f"| {rec['run']} | " + " | ".join(cells) + " |")
-    if limits:
+    if limits or floors:
         lines.append("")
-        lines.append("Limits: " + "; ".join(f"`{k}` ≤ {_limits_text(v)}" for k, v in limits.items()) + ".")
+        lines.append("Limits: " + "; ".join([f"`{k}` ≤ {_limits_text(v)}" for k, v in limits.items()] +
+                                            [f"`{k}` ≥ {_limits_text(v)}" for k, v in floors.items()]) + ".")
     if a.get("figure"):
         png = _field_grid(res.study, runs, a["figure"], out_dir)
         if png:

@@ -99,6 +99,15 @@ public:
      */
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
+    [[nodiscard]] bool can_close_energy() const override { return true; }
+    /// @brief The factor alpha on m, or on v and its values along the walls, with (alpha^2 - 1) K = @p change; 1
+    ///        where the kinetic energy K is below 1e-12 @p scale.
+    Real close_energy(Real change, Real scale, State& x) const override;
+    /// @brief True where h and S are positive in every cell.
+    [[nodiscard]] bool admissible(const State& x) const override;
+    /// @brief 1 / q^2 with one size q per variable: the mean of h, S and the water, and for m and v the wave speed
+    ///        times the mean h, or times the mean width of a cell.
+    void state_weights(const State& x, State& w) const override;
     /// @brief Zero v (and F) on the edges that cross a wall.
     void constrain(declib::MultiForm& v, const std::vector<std::size_t>& vars) const override;
     [[nodiscard]] bool has_constraint() const override { return no_flux_ != nullptr; }
@@ -130,6 +139,7 @@ private:
     [[nodiscard]] declib::Expr squared_speed(const StateExprs& x) const;     ///< 2 K per cell (v only)
     [[nodiscard]] declib::Expr potential_density(const StateExprs& x) const; ///< S_c (h_c / (2|c|) + b_c)
     [[nodiscard]] declib::Expr depth(const StateExprs& x) const;             ///< h_c / |c|
+    [[nodiscard]] Real kinetic_energy(const State& x) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
