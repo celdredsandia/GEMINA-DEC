@@ -101,12 +101,12 @@ Final Qv/h, Qc/h (t = 43200).
 | Run | `drift:energy` | `drift:total_water` | `min:min_ratio_Qv` | `min:min_ratio_Qc` | `min:min_ratio_Qr` | `decrease:entropy` | `total_cloud` | `total_rain` |
 |---|---|---|---|---|---|---|---|---|
 | curl-none | 2.374e-16 ✓ | 7.969e-15 ✓ | -2.102e-08 | -2.166e-06 | 0 | 0 ✓ | 3.904e+12 | 0 |
-| curl-bounded | 4.748e-16 ✓ | 9.063e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 |
-| curl-bounded-converged | 1.187e-16 ✓ | 8.281e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 |
-| curl-bounded-straight | 4.749e-16 ✓ | 1.186e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 |
+| curl-bounded | 2.374e-16 ✓ | 7.813e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 |
+| curl-bounded-converged | 3.561e-16 ✓ | 7.813e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 |
+| curl-bounded-straight | 7.123e-16 ✓ | 1.079e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 |
 | lie-poisson-none | 2.374e-16 ✓ | 7.344e-15 ✓ | -8.095e-06 | -8.615e-06 | 0 | 0 ✓ | 3.906e+12 | 0 |
 | lie-poisson-bounded | 3.561e-16 ✓ | 8.906e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.907e+12 | 0 |
-| curl-bounded-rain | 7.715e-15 ✓ | 1.266e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.793e+11 | 3.442e+12 |
+| curl-bounded-rain | 7.122e-15 ✓ | 1.234e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.793e+11 | 3.442e+12 |
 
 Limits: `drift:energy` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `decrease:entropy` ≤ 0; `min:min_ratio_Qv` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-straight), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qc` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-straight), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qr` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-straight), 0 (curl-bounded-rain), 0 (lie-poisson-bounded).
 
