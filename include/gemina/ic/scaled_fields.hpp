@@ -50,7 +50,7 @@ public:
     ScaledInitialCondition(std::unique_ptr<InitialCondition> ic, std::shared_ptr<const DecContext> ctx);
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    bool scalar_at(const std::string& name, Real t, ScalarFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return ic_->has_exact_solution(); }
     [[nodiscard]] bool exact_in_medium() const override { return ic_->exact_in_medium(); }
 
