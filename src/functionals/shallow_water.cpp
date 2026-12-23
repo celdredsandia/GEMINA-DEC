@@ -176,6 +176,9 @@ void ThermalShallowWaterHamiltonian::statistics(const State& x, StatsRow& row) c
                                        [this](const StateExprs& v) { return declib::sum_of(potential_density(v)); }));
     row.add("min_h", stats_(x, "min h", [this](const StateExprs& v) { return declib::min_of(depth(v)); }));
     row.add("max_h", stats_(x, "max h", [this](const StateExprs& v) { return declib::max_of(depth(v)); }));
+    const auto buoyancy = [this](const StateExprs& v) { return declib::valuewise::divide(v.at(iS_), v.at(ih_)); };
+    row.add("min_buoyancy", stats_(x, "min buoyancy", [&](const StateExprs& v) { return declib::min_of(buoyancy(v)); }));
+    row.add("max_buoyancy", stats_(x, "max buoyancy", [&](const StateExprs& v) { return declib::max_of(buoyancy(v)); }));
     if (!moist_) return;
     const auto total = [this, &x](const char* key, std::size_t i) {
         return stats_(x, key, [i](const StateExprs& v) { return declib::sum_of(v.at(i)); });

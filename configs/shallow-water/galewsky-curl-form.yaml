@@ -1,0 +1,34 @@
+# The double Galewsky jet in curl form: an eastward jet of 80 m/s and its mirror image on a doubly periodic
+# f-plane, with a depth perturbation of 120 m on the eastward jet, which rolls up into vortices from day 4.
+# Dry, uniform buoyancy. WENO edge values of the potential vorticity dissipate the enstrophy that
+# reaches the grid scale and leave the energy to the time stepping.
+mesh:
+  dim: 2
+  cells: [128, 96]
+  lengths: [2.8306e7, 2.0016e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0313e-4
+      vorticity: {edge: weno5}
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: double-galewsky
+    f0: 1.0313e-4
+    H0: 10000.0
+    perturbation: {amplitude: 120.0}
+
+timestepping:
+  method: rk4
+  cfl: 0.8
+  final_time: 518400.0  # 6 days
+
+output:
+  directory: runs/galewsky-curl-form
+  stats_every: 50
