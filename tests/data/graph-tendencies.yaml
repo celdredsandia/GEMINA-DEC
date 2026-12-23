@@ -874,6 +874,26 @@ maxwell/yee-dispersion.yaml/model/B:
 maxwell/yee-dispersion.yaml/model/D:
   - 0.37292867730014934
   - -0.34696106276144212
+shallow-water/buoyancy-patch-curl-form.yaml/energy:
+  - 9.8405422580961018e+19
+shallow-water/buoyancy-patch-curl-form.yaml/energy gradient/S:
+  - 23576.17282045586
+  - -991.88308108210254
+shallow-water/buoyancy-patch-curl-form.yaml/energy gradient/h:
+  - 342434.51662173704
+  - -13779.008288217388
+shallow-water/buoyancy-patch-curl-form.yaml/energy gradient/v:
+  - 208385625202.00739
+  - -649980146.25295973
+shallow-water/buoyancy-patch-curl-form.yaml/model/S:
+  - 7122893884.949173
+  - -1408336443.2713916
+shallow-water/buoyancy-patch-curl-form.yaml/model/h:
+  - 664583191.84388542
+  - -104294729.97710052
+shallow-water/buoyancy-patch-curl-form.yaml/model/v:
+  - 71.661455308986874
+  - -198.13299430257936
 shallow-water/channel-jet-curl-form.yaml/energy:
   - 1.4335084961769529e+22
 shallow-water/channel-jet-curl-form.yaml/energy gradient/S:

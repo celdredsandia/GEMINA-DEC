@@ -1,0 +1,14 @@
+# The moving buoyancy patch of the curl form with a sharp edge, one period on 64 x 64 cells.
+template: ../../configs/shallow-water/buoyancy-patch-curl-form.yaml
+run_name_template: "{variant}"
+variants:
+  ratio-of-means: {model.poisson_brackets.0.vorticity: {}, model.poisson_brackets.0.transport: {}}
+  mean-of-ratios: {model.poisson_brackets.0.vorticity: {}, model.poisson_brackets.0.transport: {buoyancy: mean-of-ratios}}
+  upwind: {model.poisson_brackets.0.vorticity: {}, model.poisson_brackets.0.transport: {depth: upwind, buoyancy: upwind}}
+  weno5: {}
+  lie-weno5-ratio:
+    model.poisson_brackets.0.transport: {scheme: lie, reconstruction: weno5}
+    model.poisson_brackets.0.mixing_ratios: {S: {carrier: h}}
+fixed:
+  initial-conditions.params.width: 0.0
+  output.stats_every: 5

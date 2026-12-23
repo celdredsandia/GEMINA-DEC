@@ -69,7 +69,7 @@ namespace gemina {
  * it also discretizes the scalars at t > 0 from InitialCondition::scalar_at(),
  * so steady and linear exact states give `error_*` statistics for every field.
  *
- * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`; moist:
+ * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`, `min_buoyancy`, `max_buoyancy` (of S / h); moist:
  * `latent_energy`, `total_water`, `total_cloud`, `total_rain`.
  */
 class ThermalShallowWaterHamiltonian final : public Hamiltonian {
