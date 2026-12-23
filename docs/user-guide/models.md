@@ -1133,6 +1133,7 @@ model:
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0
+    kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
 ```
 
 The mesh is 2D and rectilinear, periodic or with [walls](#curl-form-walls). Both grid mappings work:
@@ -1179,6 +1180,65 @@ Measured on periodic grids, the same on both mappings:
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
 | `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
+
+(curl-form-kinetic-energy)=
+### Kinetic energy
+
+The energy is $\sum_c h_c K_c(v)/|c|$ plus the potential energy, and
+`hamiltonian.kinetic_energy` chooses $K$. Give a name, or a block with the
+parameter of the scheme:
+
+```yaml
+  hamiltonian:
+    type: thermal-shallow-water
+    kinetic_energy: {scheme: blended, blend: 0.75}
+```
+
+| `scheme` | $K$ on a cell | Parameter |
+|---|---|---|
+| `combinatorial` | half of $\tfrac12 v_e (\star v)_e$ of each of its edges | |
+| `metric` | the share of each edge that lies in the cell by area; the same as `combinatorial` on the uniform meshes of this bracket | |
+| `blended` | the mean of the cells' energy and of the energy at the vertices, averaged back to the cells (Gassmann) | `blend`, the weight of the cells' energy, 0.75 |
+| `hollingsworth` | $(1 - \beta) K(v) + \beta K(\bar v)$, $\bar v$ the mean of the two parallel edges on either side across the flow (Hollingsworth et al.) | `cross_weight`, $\beta$, 0.25 |
+
+The mass flux $F$ and $B_h$ are the exact derivatives of the energy for each
+of them, so everything that the bracket conserves stays conserved, and the energy stays a cubic polynomial.
+All converge at second order on periodic grids and along `twisted-on-primal` walls; along
+`straight-on-primal` walls the order of $h$ is 1.5, and 1 with `hollingsworth`, whose average is
+not exact for a uniform flow next to such a wall. On the steady thermal jet at $128^2$ cells the
+error of $v$ is $6.7\times10^{-5}$ with `combinatorial`, $6.6\times10^{-5}$
+with `blended` and $5.3\times10^{-4}$ with `hollingsworth`, whose average across the flow
+is a second-order error of its own.
+
+`blended` and `hollingsworth` were made for models in height
+coordinates, where the simple energy makes a uniform flow unstable at the grid
+scale. The equations of this bracket, with the depth inside the flux, do not
+have that instability: linearized about a uniform flow, all four are
+neutral up to at least five times the speed of the gravity waves
+([Discrete brackets](../theory/discrete-brackets.md)). Keep the default unless you
+compare schemes. The Lie–Poisson form has no such choice and refuses the key.
+
+(curl-form-against-lie-poisson)=
+### Against the Lie–Poisson form
+
+Both forms solve the same equations with the same energy. With centred edge
+values, relative L2 errors of $h$ (studies `tswe-models` and
+`tswe-models-vortex`):
+
+| Problem | Cells | `curl-form` | `lie-poisson` |
+|---|---|---|---|
+| steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $8.3\times10^{-6}$, order 2.0 |
+| geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $1.8\times10^{-5}$, order 2.0 |
+| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $9.8\times10^{-5}$, 1.4) | $1.4\times10^{-3}$, order 1.0 |
+| double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.1% |
+
+On the double vortex the two forms converge to each other: their difference in
+$h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
+buoyancy in the same way with every integrator. The curl form exists in 2D on uniform meshes with
+periodic and slip-wall boundaries; `lie-poisson` also runs in 1D, on mapped meshes and with open
+boundaries, and it bounds the mixing ratios. An implicit step of the curl form
+is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
+seven times the Lie–Poisson form's.
 
 (curl-form-edge-values)=
 ### Edge values

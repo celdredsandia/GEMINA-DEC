@@ -38,7 +38,7 @@ Types:
 
 Fields are, for compressible Euler, the density ``rho``, velocity ``u``, ``v``, temperature ``T``,
 pressure ``p``, specific internal energy ``e`` and specific entropy ``s`` (from the run's equation of state), and
-otherwise top-level forms stored per cell (``h``, ``S``, ``Qv``...) divided by the cell volume, a
+otherwise top-level densities (``h``, ``S``, ``Qv``...) divided by the cell volume, a
 ratio of two of them (``S/h``), or a 0-form as it is, on the cells or, on a periodic mesh, on the
 vertices (``relative_vorticity``).
 """
@@ -169,8 +169,8 @@ def _mesh(f) -> tuple[tuple[int, ...], tuple[float, ...], tuple[float, ...]]:
 def cell_field(run_dir: Path, name: str, filename: str = "fields.h5"):
     """A field of the last output of a run, axis 0 first: (array, time, cells, lengths, origin).
 
-    One value per cell. A 0-form on the vertices of a periodic mesh is returned on the cells around
-    them, with the origin half a cell lower.
+    One value per cell. A form on the vertices of a periodic mesh (a 0-form, or a density of the dual
+    cells) is returned on the cells around them, with the origin half a cell lower.
     """
     import h5py
 
@@ -195,7 +195,8 @@ def cell_field(run_dir: Path, name: str, filename: str = "fields.h5"):
         if not vertex and f"forms/{name}/element" not in f:
             raise FigureError(f"{run_dir}: no cell form '{name}' in {filename}")
         data = np.asarray(f[f"forms/{name}/{'vertex' if vertex else 'element'}"][-1], dtype=float)
-        point_values = vertex or int(f[f"forms/{name}"].attrs.get("degree", len(cells))) == 0
+        # On the vertices: 0-forms of the primal cells, or densities of the dual cells (`straight-on-primal`).
+        point_values = int(f[f"forms/{name}"].attrs.get("degree", 0 if vertex else len(cells))) == 0
         t = float(np.asarray(f[f"forms/{name}/time"][()]).reshape(-1)[-1])
     data = data.T  # stored last axis first
     if vertex:
