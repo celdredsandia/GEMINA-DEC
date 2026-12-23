@@ -16,6 +16,8 @@ void check(PetscErrorCode ierr)
     if (ierr) throw Error("shallow water metric brackets: PETSc error");
 }
 
+} // namespace
+
 declib::Form ones(const declib::SpacePtr& V)
 {
     declib::Form f = V->zeros();
@@ -23,7 +25,41 @@ declib::Form ones(const declib::SpacePtr& V)
     return f;
 }
 
-} // namespace
+declib::Expr constant(const declib::Form& f, const char* name) { return declib::Expr::constant(f.copy(), name); }
+
+declib::Form pairing_signs(const declib::SpacePtr& V, const declib::SpacePtr& layout)
+{
+    declib::Form f = layout->zeros();
+    Vec s = declib::TopologicalPairing::signs(*V);
+    check(VecCopy(s, f.global_vec()));
+    check(VecDestroy(&s));
+    return f;
+}
+
+declib::Form axis_orientation(const declib::SpacePtr& F, int axis)
+{
+    // The flux of a unit vector along the axis over its size; a component that is not there counts as 1.
+    declib::Form f = F->from_function(
+        [axis](std::span<const Real>, std::span<Scalar> o) {
+            o[0] = axis == 0 ? 1 : 0;
+            o[1] = axis == 1 ? 1 : 0;
+        },
+        declib::FieldKind::NMinusOneForm);
+    declib::Form size = f.copy();
+    check(VecAbs(size.global_vec()));
+    check(VecReciprocal(size.global_vec())); // leaves 0 as it is
+    check(VecPointwiseMult(f.global_vec(), f.global_vec(), size.global_vec()));
+    return f;
+}
+
+declib::Form axis_signs(const declib::SpacePtr& F)
+{
+    declib::Form x = axis_orientation(F, 0), y = axis_orientation(F, 1);
+    check(VecAbs(x.global_vec()));
+    check(VecAbs(y.global_vec()));
+    x.axpy(-1, y);
+    return x;
+}
 
 void ShallowWaterCells::bind(const VariableSet& vars, const Hamiltonian& energy, const std::string& path, const std::string& name)
 {
@@ -72,6 +108,14 @@ void ShallowWaterCells::check_temperature(const State& x, const std::string& pat
                                     std::to_string(least) + " somewhere: raise the zero level of the topography");
 }
 
+void ShallowWaterCells::check_buoyancy(const State& x, const std::string& path, const std::string& name) const
+{
+    const Real least = stats_(x, "min s", [this](const StateExprs& v) { return declib::min_of(vw::divide(v[S], v[h])); });
+    if (!(least > 0))
+        throw ConfigError(path, name + " with the entropy family ideal-gas-like needs a positive buoyancy S / h; the initial state has " +
+                                    std::to_string(least) + " somewhere");
+}
+
 Real ShallowWaterCells::entropy_production(const MetricBracket& M, const Entropy& entropy, const State& x) const
 {
     return stats_(x, "entropy production", [this, &M, &entropy](const StateExprs& v) {
@@ -97,6 +141,7 @@ CellPairs::CellPairs(const DecContext& ctx, const declib::SpacePtr& C)
         faces_.build(ctx, ctx.space(momentum)->dual_space(), C);
         const auto op = faces_.mean();
         mean = [op](const declib::Expr& e) { return (*op)(e); };
+        mean_transpose = [op](const declib::Expr& e) { return (*declib::transpose(op))(e); };
         divergence = faces_.d;
         declib::Form w = faces_.wface->copy();
         check(VecPointwiseMult(w.global_vec(), w.global_vec(), faces_.mask->global_vec()));
@@ -111,12 +156,93 @@ CellPairs::CellPairs(const DecContext& ctx, const declib::SpacePtr& C)
         const declib::Expr u = declib::Expr::constant(unit.copy(), "1"),
                            s = declib::Expr::constant((*op)(unit, ones(C)), "sign");
         mean = [op, u, s](const declib::Expr& e) { return vw::multiply(s, (*op)(u, e)); };
+        const auto phi = declib::TriskPhi::create(S1);
+        mean_transpose = [phi, u, s](const declib::Expr& e) { return (*phi)(u, vw::multiply(s, e)); };
         divergence = declib::ExteriorDerivative::create(T1);
         declib::Form w = (*declib::HodgeStar::create(S1))(unit);
         check(VecAbs(w.global_vec()));
         weight = declib::Expr::constant(std::move(w), "edge weights");
     }
     jump = declib::transpose(divergence);
+}
+
+CurlFormForce::CurlFormForce(const DecContext& ctx, const VariableSet& vars)
+    : v(vars.index("v")), dv(declib::ExteriorDerivative::create(vars.space("v"))),
+      vertex_weight(std::make_unique<declib::Form>(ones(dv->range()))), S1_(vars.space("v")), T1_(vars.dual_space("v")),
+      signs_(pairing_signs(S1_, S1_)), to_straight_(declib::layout_identity(T1_, S1_))
+{
+    const auto periodic = ctx.periodic();
+    if ((periodic[0] && periodic[1]) || S1_->cells().complex == declib::Complex::Primal) return;
+    // Walls through the vorticity points: no stress there.
+    const declib::SpacePtr S2 = dv->range(), T0 = S2->dual_space();
+    to_vertices_ = declib::layout_identity(S2, T0);
+    const declib::Form inside = (*declib::boundary_projection(T0, {declib::BoundaryRegion::all()}))(ones(T0));
+    declib::layout_identity(T0, S2)->apply(inside, *vertex_weight);
+    if (!vars.contains("v_wall")) return;
+    iw_ = vars.index("v_wall");
+    // The circulation g along the walls enters d v as sign g.
+    const declib::SpacePtr B = vars.space("v_wall");
+    to_wall_ = declib::layout_identity(T0->boundary_space(), B);
+    no_flux_ = declib::boundary_projection(T1_, {declib::BoundaryRegion::all()});
+    const declib::Expr g = declib::Expr::argument(B, "g");
+    const auto probe = declib::ComposedOperator::create(
+        {(*to_wall_)(at_walls(declib::with_boundary_values(declib::Expr::constant(S1_->zeros(), "0"), g)))}, {g},
+        "circulation of the walls in dv");
+    wall_sign_ = std::make_unique<declib::Form>(B->zeros());
+    const declib::Form unit = ones(B);
+    probe->apply(std::vector<const declib::Form*>{&unit}, std::vector<declib::Form*>{wall_sign_.get()});
+}
+
+/// d of @p w at the vorticity points on the walls, as a form on the walls.
+declib::Expr CurlFormForce::at_walls(const declib::Expr& w) const
+{
+    return declib::boundary_values((*to_vertices_)((*dv)(w)));
+}
+
+void CurlFormForce::apply(const declib::Expr& force, std::vector<declib::Expr>& out) const
+{
+    const declib::Expr v_t = vw::multiply(constant(signs_, "pairing signs of v"), (*to_straight_)(force));
+    out[v] = v_t;
+    if (!iw_) return;
+    // d v_t = 0 at the vorticity points on the walls, with v_t = 0 on the edges that cross them.
+    const auto to_twisted = declib::layout_identity(S1_, T1_);
+    const declib::Expr inside = (*to_straight_)((*no_flux_)((*to_twisted)(v_t)));
+    const declib::Expr without = declib::with_boundary_values(inside, declib::Expr::constant(S1_->boundary_space()->zeros(), "0"));
+    out[*iw_] = -vw::multiply(constant(*wall_sign_, "wall signs"), (*to_wall_)(at_walls(without)));
+}
+
+CellDivergence::CellDivergence(const DecContext& ctx, const VariableSet& vars)
+{
+    if (vars.contains("v")) {
+        edges_ = std::make_unique<CellPairs>(ctx, vars.space("h"));
+        force_ = std::make_unique<CurlFormForce>(ctx, vars);
+        return;
+    }
+    im_ = vars.index("m");
+    signs_ = std::make_unique<declib::Form>(pairing_signs(vars.space("m"), vars.dual_space("m")));
+    g_.build(ctx, vars.dual_space("m"), vars.space("h"));
+    strain_ = std::make_unique<FaceStrain>(g_, FaceStrain::Walls::Slip);
+    to_m_ = declib::layout_identity(g_.M, vars.space("m"));
+}
+
+declib::Expr CellDivergence::operator()(const ShallowWaterCells& cells, const StateExprs& x, const GradientExprs& a) const
+{
+    const declib::Expr& e = a.at(force_ ? force_->v : im_);
+    if (!e) return {};
+    if (strain_) return strain_->divergence(vw::multiply(e, constant(*signs_, "pairing signs of m")));
+    const declib::Expr iv = cells.inverse_volumes(), depth = edges_->mean(vw::multiply(x.at(cells.h), iv));
+    return vw::multiply(iv, (*edges_->divergence)(vw::divide(e, depth)));
+}
+
+void CellDivergence::transpose(const ShallowWaterCells& cells, const StateExprs& x, const declib::Expr& p,
+                               std::vector<declib::Expr>& out) const
+{
+    if (strain_) {
+        out[im_] = (*to_m_)(strain_->divergence_transpose(p));
+        return;
+    }
+    const declib::Expr iv = cells.inverse_volumes(), depth = edges_->mean(vw::multiply(x.at(cells.h), iv));
+    force_->apply(vw::divide((*edges_->jump)(vw::multiply(iv, p)), depth), out);
 }
 
 } // namespace gemina

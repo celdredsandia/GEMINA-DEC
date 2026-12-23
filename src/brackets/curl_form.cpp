@@ -478,15 +478,16 @@ std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const Density&
     const declib::Expr u = constant(one_straight_, "1"), g = constant(one_twisted_, "1");
     if (edge_values_ != EdgeValues::RatioOfMeans) {
         const declib::Expr s = vw::divide(a, h);
-        const declib::Expr twisted = vw::multiply(constant(sign_twisted_, "sign"), (*mean_twisted_)(u, s)),
-                           straight = vw::multiply(constant(sign_straight_, "sign"), (*mean_straight_)(g, s));
-        if (edge_values_ == EdgeValues::MeanOfRatios || q.name != "S") return {twisted, straight};
+        const auto twisted = [&](const declib::Expr& c) { return vw::multiply(constant(sign_twisted_, "sign"), (*mean_twisted_)(u, c)); };
+        const auto straight = [&](const declib::Expr& c) { return vw::multiply(constant(sign_straight_, "sign"), (*mean_straight_)(g, c)); };
+        if (edge_values_ == EdgeValues::MeanOfRatios || (q.name != "S" && q.name != "Qv")) return {twisted(s), straight(s)};
         if (!entropy_)
             throw ConfigError(path_ + ".transport.buoyancy",
                               "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
-        const declib::Expr jump = (*dB_)(with_wall_values((*to_centers_)(s)));
-        return {entropy_->entropy_conserving_buoyancy(twisted, (*to_twisted_)(jump)),
-                entropy_->entropy_conserving_buoyancy(straight, jump)};
+        const auto jump = [&](const declib::Expr& c) { return (*dB_)(with_wall_values((*to_centers_)(c))); };
+        const auto twisted_jump = [&](const declib::Expr& c) { return (*to_twisted_)(jump(c)); };
+        if (q.name == "Qv") return {entropy_->vapour_edge_value(s, twisted, twisted_jump), entropy_->vapour_edge_value(s, straight, jump)};
+        return {entropy_->entropy_conserving_buoyancy(s, twisted, twisted_jump), entropy_->entropy_conserving_buoyancy(s, straight, jump)};
     }
     // The signs cancel in the quotients.
     const declib::Expr iv = constant(inv_vol_, "1/|c|");
