@@ -106,6 +106,23 @@ centred mass flux, and $B_h = (K + S/2)/|c|$, $B_S = h/(2|c|) + b$. It is a
 polynomial of degree 3, which the energy-conserving integrator integrates
 exactly.
 
+**Other kinetic energies.** `kinetic_energy` replaces $\phi$ or takes
+$K = (1 - \beta)\,\tfrac12\Phi(v, \star v) + \beta\,\tfrac12\Phi(Av, \star Av)$ with $A$ the
+average across the flow; $F$ and $B_h$ follow as the derivatives of $H$, so the
+argument above holds unchanged.
+
+They were made against an instability (Hollingsworth et al. 1983): in height
+coordinates the equations linearized about a uniform flow $U$ have, next to
+$-U\zeta'$ from the vorticity term, the gradient of a kinetic energy that does not cancel it
+at the grid scale. With the depth in the flux the linearized
+equations are different. A Fourier analysis of the bracket with the centred $q$
+about a uniform flow in geostrophic balance, over all waves of a $48^2$ grid, for
+$U/c = 0.5$, 1.5 and 5 with the wave speed $c = \sqrt{s h}$, without rotation and
+with $f\Delta x/c = 0.1$, gives growth rates of at most $10^{-12}\,c/\Delta x$ for `combinatorial`, `blended` and
+`hollingsworth`. The same analysis in height coordinates (a constant depth in the vorticity flux and
+in the wave term) gives $5\times10^{-3}$ to $0.15\,c/\Delta x$ for `combinatorial`, less for `blended` and for
+$\beta = 1/3$, and zero for $\beta = 1/4$ only.
+
 **The edge buoyancy.** The bracket offers three values of $\sigma$:
 
 - `ratio-of-means`, $\sigma_e = S_e/h_e$ with the same mean $\sum_c \phi_{ce}$
