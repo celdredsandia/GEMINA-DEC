@@ -233,6 +233,11 @@ def test_solution_maps_and_histories(tmp_path):
     a, _, cells, _, origin = figures.cell_field(r["dir"], "relative_vorticity")
     assert a.shape == cells and a[3, 5] == z[5, 3] and origin == (-0.25, -0.25)
     assert np.array_equal(figures.cell_field(r["dir"], "potential_vorticity")[0], h.T)
+    # A density of the dual cells is stored on the vertices too, and is divided by the cell area.
+    with h5py.File(r["dir"] / "fields.h5", "a") as f:
+        f["forms/dual_h/vertex"], f["forms/dual_h/time"] = z[None], np.array([[1.5]])
+        f["forms/dual_h"].attrs["degree"] = 2
+    assert figures.cell_field(r["dir"], "dual_h")[0][3, 5] == pytest.approx(z[5, 3] / 0.25)
     write_statistics(r["dir"], {"step": [0, 1, 2], "time": [0, 0.5, 1.0], "energy": [2.0, 2.0000002, 1.9999998]})
     ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
     out = figures.draw({"type": "maps", "fields": ["h", "S/h", "relative_vorticity"]}, [r], ctx)

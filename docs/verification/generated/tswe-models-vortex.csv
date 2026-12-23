@@ -1,0 +1,10 @@
+run,status,drift:energy,drift:mass_h,drift:mass_S,kinetic_energy
+"curl, energy-conserving=None, method=rk4",completed,3.767548759519258e-09,1.9208995647427507e-15,3.4677378208109394e-15,2.6136178900244624e+17
+"curl, energy-conserving=None, method=implicit-midpoint",completed,2.7187862176497345e-07,1.2805997098285005e-15,3.987898493932581e-15,2.6866058102156067e+17
+"curl, energy-conserving=stages-1-rtol-1e-13-atol-1e-30, method=energy-conserving",completed,2.476106517439379e-15,1.9208995647427507e-15,3.1209640387298458e-15,2.616274945235516e+17
+"curl-straight, energy-conserving=None, method=rk4",completed,3.767506436157072e-09,2.134332849714169e-15,4.854833108646737e-15,2.6136156815242163e+17
+"curl-straight, energy-conserving=None, method=implicit-midpoint",completed,2.7187901192867907e-07,1.920899564742752e-15,4.334672418434586e-15,2.6866036969943667e+17
+"curl-straight, energy-conserving=stages-1-rtol-1e-13-atol-1e-30, method=energy-conserving",completed,2.1223770849022086e-15,1.494032994799918e-15,4.334672418434586e-15,2.616272648058296e+17
+"lie-poisson, energy-conserving=None, method=rk4",completed,4.21687801232213e-09,1.4940329947999173e-15,4.508059167054222e-15,2.5327617362813725e+17
+"lie-poisson, energy-conserving=None, method=implicit-midpoint",completed,3.637308011733052e-07,1.9208995647427507e-15,3.987898493932581e-15,2.6062455367360006e+17
+"lie-poisson, energy-conserving=stages-1-quadrature_points-6-rtol-1e-13-atol-1e-30, method=energy-conserving",completed,2.9480159721247693e-15,2.561199419657001e-15,3.4677378208109394e-15,2.5354225663007062e+17
