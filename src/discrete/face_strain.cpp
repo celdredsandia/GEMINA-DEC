@@ -1,10 +1,9 @@
 #include "gemina/discrete/face_strain.hpp"
 
-#include <algorithm>
-#include <cmath>
-#include <petscvec.h>
+#include <utility>
 
 #include "declib/declib.hpp"
+#include "entry_formulas.hpp"
 #include "gemina/core/errors.hpp"
 
 namespace gemina {
@@ -12,42 +11,40 @@ namespace gemina {
 namespace {
 
 namespace vw = declib::valuewise;
-
-void check(PetscErrorCode ierr)
-{
-    if (ierr) throw Error("face geometry: PETSc error");
-}
-
-std::vector<Real> values(const declib::Form& f)
-{
-    PetscInt n;
-    const PetscScalar* a;
-    check(VecGetLocalSize(f.global_vec(), &n));
-    check(VecGetArrayRead(f.global_vec(), &a));
-    std::vector<Real> v(static_cast<std::size_t>(n));
-    for (PetscInt i = 0; i < n; ++i) v[static_cast<std::size_t>(i)] = PetscRealPart(a[i]);
-    check(VecRestoreArrayRead(f.global_vec(), &a));
-    return v;
-}
-
-void set_values(declib::Form& f, const std::vector<Real>& v)
-{
-    PetscScalar* a;
-    check(VecGetArray(f.global_vec(), &a));
-    std::copy(v.begin(), v.end(), a);
-    check(VecRestoreArray(f.global_vec(), &a));
-}
-
-/// The flux of the unit vector e_b.
-auto unit_flux(int b)
-{
-    return [b](std::span<const Real>, std::span<Scalar> v) {
-        for (std::size_t k = 0; k < v.size(); ++k) v[k] = static_cast<int>(k) == b ? 1 : 0;
-    };
-}
+using Values = std::vector<declib::StencilValue>;
 
 /// Adds the term @p t to @p sum (empty: zero).
 void add(declib::Expr& sum, const declib::Expr& t) { sum = sum ? sum + t : t; }
+
+declib::Expr constant(declib::Form f, const char* name) { return declib::Expr::constant(std::move(f), name); }
+
+/// Takes the forms of a list one after the other as constants of a graph.
+class Constants {
+public:
+    explicit Constants(std::vector<declib::Form> forms) : forms_(std::move(forms)) {}
+    [[nodiscard]] declib::Expr next(const char* name) { return constant(std::move(forms_.at(at_++)), name); }
+    /// Empty where the form is zero.
+    [[nodiscard]] declib::Expr next_unless_zero(const char* name)
+    {
+        if (forms_.at(at_).norm2() > 0) return next(name);
+        ++at_;
+        return {};
+    }
+
+private:
+    std::vector<declib::Form> forms_;
+    std::size_t at_ = 0;
+};
+
+/// The entry @p d of the vector between two cells on an axis of period @p L (0: not periodic).
+declib::Expr nearest(const declib::Expr& d, Real L)
+{
+    if (!(L > 0)) return d;
+    return detail::formula("nearest periodic image", {d}, d.space(), [L](const Values& v) {
+        using declib::stencil_math::select;
+        return select(v[0] - 0.5 * L, v[0] - L, select(-0.5 * L - v[0], v[0] + L, v[0]));
+    });
+}
 
 } // namespace
 
@@ -57,105 +54,113 @@ void FaceGeometry::build(const DecContext& ctx, const declib::SpacePtr& vectors,
     mapped = ctx.mapped();
     C = densities;
     M = vectors;
-    F = declib::InteriorProduct::create(M, C, declib::ExtrusionScheme::centered())->range();
+    if (ctx.cell_volumes().space().local_size() != C->local_size() || ctx.cell_widths().space().local_size() != C->local_size())
+        throw Error("face geometry: the cells of the densities are not the primal cells of the mesh");
+    ip = declib::InteriorProduct::create(M, C, declib::ExtrusionScheme::centered());
+    F = ip->range();
     d = declib::ExteriorDerivative::create(F);
+    jump = declib::transpose(d);
     grad = declib::VelocityGradient::create(M, C);
     fm = std::make_unique<FaceMean>(ctx, M, C, F, declib::ExtrusionScheme::centered());
-    volume = values(ctx.cell_volumes());
-    cells = static_cast<PetscInt>(C->local_size());
-    h = ctx.cell_widths();
-    if (h.size() != static_cast<std::size_t>(cells) || volume.size() != h.size())
-        throw Error("face geometry: the cells of the densities are not the primal cells of the mesh");
+    mean = face_mean_operator(*fm, C, F);
+    meanT = declib::transpose(mean);
 
-    mask = std::make_unique<declib::Form>(F->zeros());
-    mask->fill(1);
+    declib::Form volumes = C->zeros(), widths = C->zeros();
+    volumes.axpy(1, ctx.cell_volumes());
+    widths.axpy(1, ctx.cell_widths());
+    mask = std::make_unique<declib::Form>(vw::constant(F, 1));
     const auto regions = ctx.boundary_regions();
-    if (!regions.empty()) {
-        declib::Form ones = mask->copy();
-        declib::boundary_projection(F, regions)->apply(ones, *mask);
+    if (!regions.empty()) declib::boundary_projection(F, regions)->apply(vw::constant(F, 1), *mask);
+
+    // The fluxes of e_b on the reference grid are nonzero exactly on the faces normal to xi_b: they give the axis
+    // and the orientation of every face.
+    std::vector<declib::Form> reference;
+    for (const auto& e : detail::unit_fluxes(*ctx.reference_manifold().space(F->type()), n)) {
+        reference.push_back(F->zeros());
+        VecCopy(e.global_vec(), reference.back().global_vec());
     }
-    faces = static_cast<PetscInt>(values(*mask).size());
-    const auto nf = static_cast<std::size_t>(faces);
-    const auto nn = static_cast<std::size_t>(n);
-
-    const auto face_mean = [this](const std::vector<Real>& v) {
-        declib::Form c = C->zeros(), f = F->zeros();
-        set_values(c, v);
-        fm->mean(c, f);
-        return values(f);
-    };
-    hf = face_mean(h);
-    volf = face_mean(volume);
-
-    faxis.assign(nf, -1);
-    forient.assign(nf, 0);
-    fh.assign(nf, 1);
-    std::vector<Real> w(nf, 0);
-    std::vector<Real> area(mapped ? nf * nn : 0, 0);
-    const auto Fref = mapped ? ctx.reference_manifold().space(F->type()) : F;
-    for (int b = 0; b < n; ++b) {
-        const auto e = values(Fref->from_function(unit_flux(b), declib::FieldKind::NMinusOneForm));
-        for (std::size_t f = 0; f < nf; ++f) {
-            if (!mapped) w[f] += std::abs(e[f]) / ctx.spacing(b);
-            if (e[f] == 0) continue;
-            faxis[f] = b;
-            forient[f] = e[f] > 0 ? 1 : -1;
-            if (!mapped) fh[f] = ctx.spacing(b);
+    std::vector<declib::Form> physical = detail::unit_fluxes(*F, n);
+    std::vector<const declib::Form*> in{&volumes, &widths, mask.get()};
+    for (const std::vector<declib::Form>* list : {&std::as_const(reference), &std::as_const(physical)})
+        for (const auto& f : *list) in.push_back(&f);
+    for (const auto& f : ctx.cell_centroids()) in.push_back(&f);
+    Constants g(detail::evaluated(in, [&](const std::vector<declib::Expr>& x) {
+        const declib::Expr &V = x[0], &h = x[1], &interior = x[2];
+        const declib::Expr *ref = &x[3], *flux = ref + n, *center = flux + n;
+        const declib::Expr hf = (*mean)(h);
+        std::vector<declib::Expr> on_axis, nv, tv;
+        declib::Expr sum, dist, w;
+        for (int b = 0; b < n; ++b) {
+            on_axis.push_back(detail::nonzero(ref[b]));
+            add(sum, ref[b]);
         }
-        if (!mapped) continue;
-        const auto p = values(F->from_function(unit_flux(b), declib::FieldKind::NMinusOneForm));
-        for (std::size_t f = 0; f < nf; ++f) area[f * nn + static_cast<std::size_t>(b)] = p[f];
-    }
-
-    if (mapped) {
-        // The vector from the cell behind to the cell ahead along +xi_b: kNormalSign forient [x] (the jump
-        // of the centroids). Periodic perturbed-line axes wrap by their length.
-        const auto& xc = ctx.cell_centroids();
-        const auto to_faces = jump();
-        std::vector<std::vector<Real>> dx;
-        for (std::size_t k = 0; k < nn; ++k) {
-            std::vector<Real> x(static_cast<std::size_t>(cells));
-            for (std::size_t c = 0; c < x.size(); ++c) x[c] = xc[c * nn + k];
-            declib::Form c = C->zeros();
-            set_values(c, x);
-            dx.push_back(values((*to_faces)(c)));
-        }
-        const bool wrap = ctx.geometry().type == MeshGeometry::Type::PerturbedLine;
-        const auto inside = values(*mask);
-        nrm.assign(nf * nn, 0);
-        tc.assign(nf * nn, 0);
-        for (std::size_t f = 0; f < nf; ++f) {
-            Real a2 = 0, l2 = 0, delta[3] = {0, 0, 0};
-            for (std::size_t k = 0; k < nn; ++k) {
-                a2 += area[f * nn + k] * area[f * nn + k];
-                delta[k] = kNormalSign * forient[f] * dx[k][f];
-                if (wrap && ctx.periodic()[k]) delta[k] -= ctx.lengths()[k] * std::round(delta[k] / ctx.lengths()[k]);
-                l2 += delta[k] * delta[k];
+        const declib::Expr sign = vw::sign(sum);
+        if (!mapped) {
+            for (int b = 0; b < n; ++b) {
+                add(dist, ctx.spacing(b) * on_axis[static_cast<std::size_t>(b)]);
+                add(w, 1 / ctx.spacing(b) * vw::abs(ref[b]));
             }
-            const Real A = std::sqrt(a2);
+            nv = tv = on_axis;
+        } else {
+            // The vector from the cell behind to the cell ahead along +xi_b: minus orientation [x] (the jump of the
+            // centroids). Periodic perturbed-line axes wrap by their length.
+            const bool wrap = ctx.geometry().type == MeshGeometry::Type::PerturbedLine;
+            std::vector<declib::Expr> delta;
+            declib::Expr a2, l2;
+            for (int k = 0; k < n; ++k) {
+                const auto to_cells = declib::layout_identity(center[k].space(), C);
+                const declib::Expr v = -1.0 * vw::multiply(sign, (*jump)((*to_cells)(center[k])));
+                delta.push_back(nearest(v, wrap && ctx.periodic()[k] ? ctx.lengths()[k] : 0));
+                add(a2, vw::multiply(flux[k], flux[k]));
+                add(l2, vw::multiply(delta.back(), delta.back()));
+            }
             // On boundary faces the jump is the inside cell alone: no distance, and no flux crosses them.
-            const bool two_cells = inside[f] != 0 && l2 > 0;
-            const Real ell = two_cells ? std::sqrt(l2) : hf[f];
-            fh[f] = ell;
-            w[f] = A / ell;
-            for (std::size_t k = 0; k < nn; ++k) {
-                // The area vector carries the face's own orientation: forient turns it to +xi_b.
-                nrm[f * nn + k] = A > 0 ? forient[f] * area[f * nn + k] / A : 0;
-                tc[f * nn + k] = two_cells ? delta[k] / ell : nrm[f * nn + k];
-            }
+            dist = detail::formula("distances of the cell centers", {l2, interior, hf}, F, [](const Values& v) {
+                using namespace declib::stencil_math;
+                return select(-1.0 * v[0] * abs(v[1]), v[2], sqrt(v[0]));
+            });
+            w = vw::divide(vw::sqrt(a2), dist);
+            for (int k = 0; k < n; ++k)
+                nv.push_back(detail::formula("face normals", {sign, flux[k], a2}, F, [](const Values& v) {
+                    using namespace declib::stencil_math;
+                    return select(-1.0 * v[2], 0.0 * v[1], v[0] * v[1] / sqrt(v[2]));
+                }));
+            for (int k = 0; k < n; ++k)
+                tv.push_back(detail::formula("directions of the cell centers", {delta[static_cast<std::size_t>(k)], dist, l2, interior,
+                                                                                nv[static_cast<std::size_t>(k)]},
+                                             F, [](const Values& v) {
+                                                 using namespace declib::stencil_math;
+                                                 return select(-1.0 * v[2] * abs(v[3]), v[4], v[0] / v[1]);
+                                             }));
         }
-    }
-    wface = std::make_unique<declib::Form>(F->zeros());
-    set_values(*wface, w);
+        std::vector<declib::Expr> out{hf, (*mean)(V), dist, vw::multiply(interior, w), sign};
+        for (const auto* list : {&on_axis, &nv, &tv}) out.insert(out.end(), list->begin(), list->end());
+        return out;
+    }));
+    volume = constant(std::move(volumes), "cell volumes");
+    width = constant(std::move(widths), "cell widths");
+    inside = constant(mask->copy(), "interior faces");
+    mean_width = g.next("mean cell widths");
+    mean_volume = g.next("mean cell volumes");
+    distance = g.next("distances of the cell centers");
+    weight = g.next("interior face weights");
+    orientation = g.next("orientations of the faces");
+    axis.clear();
+    area.clear();
+    normal.clear();
+    direction.clear();
+    for (int b = 0; b < n; ++b) axis.push_back(g.next("faces normal to an axis"));
+    for (auto& f : physical) area.push_back(constant(std::move(f), "face areas"));
+    for (int b = 0; b < n; ++b) normal.push_back(g.next("face normals"));
+    for (int b = 0; b < n; ++b) direction.push_back(g.next("directions of the cell centers"));
 }
 
 FaceStrain::FaceStrain(const FaceGeometry& g, Walls walls)
-    : slip_(walls == Walls::Slip), n_(static_cast<std::size_t>(g.n)), C_(g.C), M_(g.M), mean_(g.mean()), mean_t_(declib::transpose(mean_)), jump_(g.jump()),
+    : slip_(walls == Walls::Slip), n_(static_cast<std::size_t>(g.n)), C_(g.C), M_(g.M), mean_(g.mean), mean_t_(g.meanT), jump_(g.jump),
       d_(g.d)
 {
     if (slip_ && g.mapped) throw Error("face strain: slip walls need a rectilinear mesh");
-    const std::size_t nn = n_, nf = static_cast<std::size_t>(g.faces);
-    const auto inside = values(*g.mask);
+    const std::size_t nn = n_;
     for (std::size_t a = 0; a < nn; ++a) {
         std::vector<Scalar> e(nn, 0);
         e[a] = 1;
@@ -174,65 +179,49 @@ FaceStrain::FaceStrain(const FaceGeometry& g, Walls walls)
         }
     }
 
-    std::vector<Real> scale(nf);
-    std::vector<std::vector<Real>> cd(nn * nn, std::vector<Real>(nf, 0)), cg(nn > 1 ? nn * nn * nn : 0, std::vector<Real>(nf, 0));
-    for (std::size_t f = 0; f < nf; ++f) {
-        scale[f] = FaceGeometry::kNormalSign * g.forient[f] / g.fh[f];
-        Real t[3] = {0, 0, 0}, nv[3] = {0, 0, 0}, tn = 0;
-        if (g.mapped) {
-            for (std::size_t a = 0; a < nn; ++a) {
-                t[a] = g.tc[f * nn + a];
-                nv[a] = g.nrm[f * nn + a];
-            }
-        } else if (g.faxis[f] >= 0) {
-            t[g.faxis[f]] = nv[g.faxis[f]] = 1;
-        }
-        for (std::size_t a = 0; a < nn; ++a) tn += t[a] * nv[a];
-        if (slip_ && inside[f] == 0) {
-            // The jump on a wall is the value of the cell inside, half a cell away.
-            scale[f] *= 2;
-            const auto b = static_cast<std::size_t>(g.faxis[f]);
-            cd[b * nn + b][f] = 1;
-            continue;
-        }
+    Constants c(detail::evaluated({g.mask.get()}, [&](const std::vector<declib::Expr>& x) {
+        const declib::Expr &inside = x[0], outside = vw::plus(-1.0 * inside, 1);
+        const auto &nv = g.normal, &tv = g.direction;
+        // The derivative along +e_b is minus the jump times the orientation over the distance. The jump on a wall is
+        // the value of the cell inside, half a cell away.
+        const declib::Expr scale = -1.0 * vw::divide(g.orientation, g.distance);
+        const declib::Expr volumes = vw::multiply(inside, g.mean_volume);
+        std::vector<declib::Expr> out;
+        if (slip_) out = {scale + vw::multiply(outside, scale), volumes + 0.5 * vw::multiply(outside, g.mean_volume)};
+        else out = {scale, volumes};
+        declib::Expr tn;
+        for (std::size_t a = 0; a < nn; ++a) add(tn, vw::multiply(tv[a], nv[a]));
         for (std::size_t k = 0; k < nn; ++k)
             for (std::size_t a = 0; a < nn; ++a) {
-                cd[k * nn + a][f] = 0.5 * (tn * (a == k ? 1 : 0) + t[k] * nv[a]);
-                for (std::size_t j = 0; j < nn && nn > 1; ++j)
-                    cg[(k * nn + a) * nn + j][f] = 0.5 * ((a == k ? nv[j] : 0) + (j == k ? nv[a] : 0) -
-                                                          (a == k ? tn * t[j] : 0) - t[k] * nv[a] * t[j]);
+                declib::Expr w = vw::multiply(tv[k], nv[a]);
+                if (a == k) add(w, tn);
+                w = 0.5 * w;
+                if (slip_) w = vw::multiply(inside, w);
+                if (slip_ && a == k) add(w, vw::multiply(outside, g.axis[k]));
+                out.push_back(w);
             }
-    }
-    const auto constant = [&g](const std::vector<Real>& v, const char* name) {
-        declib::Form f = g.F->zeros();
-        set_values(f, v);
-        PetscReal big = 0;
-        check(VecNorm(f.global_vec(), NORM_INFINITY, &big));
-        return big == 0 ? declib::Expr{} : declib::Expr::constant(std::move(f), name);
-    };
-    scale_ = constant(scale, "normal differences");
-    for (const auto& c : cd) cd_.push_back(constant(c, "face gradient weights"));
-    for (const auto& c : cg) cg_.push_back(constant(c, "face gradient weights"));
-
-    std::vector<Real> volume = g.volf;
-    for (std::size_t f = 0; f < nf; ++f)
-        if (inside[f] == 0) volume[f] *= slip_ ? 0.5 : 0;
-    volumes_ = std::make_unique<declib::Form>(g.F->zeros());
-    set_values(*volumes_, volume);
+        for (std::size_t k = 0; k < nn && nn > 1; ++k)
+            for (std::size_t a = 0; a < nn; ++a)
+                for (std::size_t j = 0; j < nn; ++j) {
+                    declib::Expr w = -1.0 * vw::multiply(vw::multiply(tv[k], nv[a]), tv[j]);
+                    if (a == k) w = w + nv[j] - vw::multiply(tn, tv[j]);
+                    if (j == k) w = w + nv[a];
+                    w = 0.5 * w;
+                    out.push_back(slip_ ? vw::multiply(inside, w) : w);
+                }
+        if (!slip_) return out;
+        for (std::size_t a = 0; a < nn; ++a)
+            for (std::size_t j = 0; j < nn; ++j) out.push_back(a == j ? vw::multiply(inside, g.area[j]) : 1.0 * g.area[j]);
+        out.push_back(vw::pow(g.volume, -1));
+        return out;
+    }));
+    scale_ = c.next("normal differences");
+    volumes_ = c.next("face volumes");
+    for (std::size_t i = 0; i < nn * nn; ++i) cd_.push_back(c.next_unless_zero("face gradient weights"));
+    for (std::size_t i = 0; i < nn * nn * nn && nn > 1; ++i) cg_.push_back(c.next_unless_zero("face gradient weights"));
     if (!slip_) return;
-    const auto w = values(*g.wface);
-    for (std::size_t a = 0; a < nn; ++a)
-        for (std::size_t j = 0; j < nn; ++j) {
-            std::vector<Real> area(nf, 0);
-            for (std::size_t f = 0; f < nf; ++f)
-                if (g.faxis[f] == static_cast<int>(j) && (inside[f] != 0 || a != j)) area[f] = g.forient[f] * w[f] * g.fh[f];
-            area_.push_back(constant(area, "face areas"));
-        }
-    std::vector<Real> inverse(g.volume.size());
-    for (std::size_t c = 0; c < inverse.size(); ++c) inverse[c] = 1 / g.volume[c];
-    declib::Form iv = C_->zeros();
-    set_values(iv, inverse);
-    inv_volume_ = declib::Expr::constant(std::move(iv), "1/|c|");
+    for (std::size_t i = 0; i < nn * nn; ++i) area_.push_back(c.next("face areas"));
+    inv_volume_ = c.next("1/|c|");
 }
 
 declib::Expr FaceStrain::slip_gradient(std::size_t a, std::size_t j, const declib::Expr& wa) const

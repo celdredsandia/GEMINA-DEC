@@ -18,7 +18,6 @@ details further down.
 | [N1](#n1) | Magnetohydrodynamics (MHD) | New |  |
 | [E6](#e6) | `toro-5` shocks sit ahead of the exact positions at every resolution | Fix |  |
 | [T1](#t1) | Models in scaled (non-dimensional) variables | New |  |
-| [P1](#p1) | Hand-written loops left in the models: write them as stencil operators | Fix |  |
 
 ## All items by category
 
@@ -167,7 +166,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [P1](#p1) | Hand-written loops left in the models: write them as stencil operators | Fix | **Now** |  |
 | [P2](#p2) | Lie–Poisson stages assemble the frozen Jacobians every time | Fix | Next | DecLib++ |
 | [P3](#p3) | Moving inflow re-discretizes the whole grid at every stage | Fix | Next |  |
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
@@ -225,7 +223,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face viscosity
   of `viscous-regularization`; the scale, WENO3 weights and wall weights of `entropy-dissipation`), kept
   frozen by Chris's choice (plan `plans/differentiable-metric-brackets.md`, finished); the whole-flux limiters
-  (`target: guermond-popov`, the convex limiter), kept frozen-linear by the same choice; and the Gibbs–Duhem
+  (`target: guermond-popov`, the convex limiter), kept frozen by the same choice; and the Gibbs–Duhem
   face values with `expanding_faces` (the blend with the upwind-biased reconstructions and its compression
   switch). Every other part of Euler is exact or piecewise: with a `constant` viscosity and no limiter every
   viscous-regularization example is piecewise (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`).
@@ -437,7 +435,10 @@ the deviations listed in the plan's steps 4, 7 and 8).
   its sum over time is only measured; the convex limiter's low-order update is not the local Lax-Friedrichs
   one on the cells of expanding faces, so its bounds are not proved there (`low_order_violations` counts
   failures); the one-sided values need DecLib++'s pencil stencil (the block and directional stencils take no
-  bound or mixing ratio); no upwinding of the momentum face value (m_f = rho_f mean(u)); not on mapped grids.
+  bound or mixing ratio); no upwinding of the momentum face value (m_f = rho_f mean(u)).
+  <br>Mapped grids: the expansion rate and the one-sided values divide by the flux of the field (1, ..., 1)
+  through a face, which is its area only on rectilinear grids and vanishes on faces along that direction (there
+  the one-sided values count as zero). The face's area and a unit field along its normal would be right.
 
 ### Maxwell and dissipative electrodynamics: details
 
@@ -560,14 +561,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 ### Speed and code structure: details
 
-- <a id="p1"></a>**P1. Hand-written loops left in the models: write them as stencil operators**
-  <br>The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the `no-host-loops`
-  test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs) and
-  the limiters, sensors and low-order substeps of `entropy-dissipation` and `viscous-regularization` (frozen
-  and frozen-linear nodes). DecLib++'s stencil operators can
-  express them, with calls to C++ functions for the iterations ([DecLib++ PR
-  211](https://github.com/celdredsandia/DecLib/pull/211)). The conversion is step 7d of DecLib++'s
-  `plans/TODO-stencil-dsl.md`, and that plan's closing audit (step 8) needs it.
 - <a id="p2"></a>**P2. Lie–Poisson stages assemble the frozen Jacobians every time**
   <br>Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about 60–80 ms per
   step at 64^2 on one rank).

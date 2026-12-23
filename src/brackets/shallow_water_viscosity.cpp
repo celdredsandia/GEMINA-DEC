@@ -90,7 +90,7 @@ struct ShallowWaterViscosity::LiePoisson {
     {
         g_.build(ctx, vars.dual_space("m"), vars.space("h"));
         strain_ = std::make_unique<FaceStrain>(g_, FaceStrain::Walls::Slip);
-        mean_ = g_.mean();
+        mean_ = g_.mean;
         to_m_ = declib::layout_identity(g_.M, vars.space("m"));
     }
 
@@ -108,7 +108,7 @@ struct ShallowWaterViscosity::LiePoisson {
             std::vector<declib::Expr> psi_w, y;
             if (w) psi_w = (*strain_)(w);
             const declib::Expr pif = (*mean_)(pi), depth = (*mean_)(vw::multiply(h, cells.inverse_volumes()));
-            const declib::Expr W = 2 * nu_ * vw::multiply(vw::multiply(constant(strain_->volumes(), "face volumes"), depth),
+            const declib::Expr W = 2 * nu_ * vw::multiply(vw::multiply(strain_->volumes(), depth),
                                                           vw::divide(pif, (*mean_)(eta_s)));
             declib::Expr bf, work;
             if (beta) bf = vw::divide((*mean_)(vw::multiply(beta, pi)), pif);

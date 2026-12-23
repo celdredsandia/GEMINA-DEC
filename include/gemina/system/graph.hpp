@@ -78,13 +78,27 @@ using HandWrittenFunction =
  * transport: they have no exact derivative, and an approximate Jacobian holds them at their values
  * (a Picard linearization), so a component built on them has an approximate linearization.
  *
+ * With @p epoch, @p f also runs again when the counter has moved: for a function that depends on something
+ * else than its inputs (the sweep of a step, MetricBracket::step_sweep()), whose owner moves the counter when
+ * that changes.
+ *
  * @p out must outlive the nodes.
  */
 [[nodiscard]] std::vector<declib::Expr> frozen_nodes(std::string name, const std::vector<declib::Expr>& inputs,
-                                                     std::vector<declib::Form*> out, HandWrittenFunction f);
+                                                     std::vector<declib::Form*> out, HandWrittenFunction f,
+                                                     std::shared_ptr<const GraphEpoch> epoch = nullptr);
 
 /**
- * @brief While an object of this class lives, the nodes of frozen_nodes() keep the values they last
+ * @brief The values of @p coefficients as frozen nodes: coefficients that are expressions of the state, which
+ *        approximate Jacobians hold fixed as for frozen_nodes(). @p seen, when given, receives the values each
+ *        time they are computed (for statistics).
+ */
+[[nodiscard]] std::vector<declib::Expr>
+frozen_values(std::string name, const std::vector<declib::Expr>& coefficients,
+              std::function<void(const std::vector<const declib::Form*>& values)> seen = {});
+
+/**
+ * @brief While an object of this class lives, the nodes of frozen_nodes() and frozen_values() keep the values they last
  *        computed, whatever their inputs (a block that has not run yet still runs once).
  *
  * For tests: the tendency with its frozen coefficients held is the map whose exact derivatives
@@ -100,32 +114,6 @@ public:
     /// @brief Whether a hold is active.
     [[nodiscard]] static bool active() noexcept;
 };
-
-/// @brief Compute a block's frozen coefficients from its coefficient inputs.
-using FrozenPrepare = std::function<void(const std::vector<const declib::Form*>& coefficients)>;
-
-/**
- * @brief The outputs of a map linear in its arguments with frozen coefficients, as nodes of an
- *        expression graph: y_i = L_i(c) a.
- *
- * The inputs of every node are @p coefficients followed by @p arguments. @p prepare computes the
- * frozen data of L from the coefficient inputs (again when one of them changes: a new vector or
- * state, decided on all ranks); @p apply then fills every output from the arguments (at once, and
- * again when an input changes). The nodes are linear in the arguments, with exact derivatives there
- * (operators that apply L with one argument and zeros elsewhere; they assemble by DecLib++'s
- * generic probing), and hold the coefficients frozen: no exact derivative, and none in approximate
- * Jacobians (a Picard linearization). With @p epoch, @p prepare and @p apply also run again when
- * its count has moved (for functions that read data outside their inputs, held fixed during one
- * count, as hand_written_nodes()).
- *
- * @p out must outlive the nodes.
- */
-[[nodiscard]] std::vector<declib::Expr> frozen_linear_nodes(std::string name,
-                                                            const std::vector<declib::Expr>& coefficients,
-                                                            const std::vector<declib::Expr>& arguments,
-                                                            std::vector<declib::Form*> out, FrozenPrepare prepare,
-                                                            HandWrittenFunction apply,
-                                                            std::shared_ptr<const GraphEpoch> epoch = nullptr);
 
 /**
  * @brief The sum of the non-empty entries of @p terms, in order

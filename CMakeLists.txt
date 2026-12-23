@@ -87,7 +87,6 @@ add_library(gemina
   src/system/functional.cpp
   src/system/graph.cpp
   src/system/point_nodes.cpp
-  src/system/bracket.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
   src/brackets/dissipative_em.cpp
@@ -101,6 +100,7 @@ add_library(gemina
   src/brackets/shallow_water_viscosity.cpp
   src/brackets/transport_options.cpp
   src/brackets/viscous_regularization.cpp
+  src/brackets/viscous_target.cpp
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp
