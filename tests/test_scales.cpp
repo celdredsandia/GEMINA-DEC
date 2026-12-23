@@ -414,8 +414,6 @@ TEST_F(ScaledRun, DerivativesAreThoseOfTheUnscaledModel)
         Ghat.apply_second_derivative(y, vhat, vhat, jvhat, kind);
         rescale(jvhat, hat, Unit::one() / Unit::time(), true);
         EXPECT_LT(distance(moved(jvhat, sys), jv), 1e-9);
-        // The compiled second-order adjoint of WENO transport needs https://github.com/celdredsandia/DecLib/pull/216.
-        if (kind != declib::Linearization::Exact) continue;
         G.apply_second_derivative_transpose(x, v, w, z, kind);
         Ghat.apply_second_derivative_transpose(y, vhat, what, zhat, kind);
         same_covector(zhat, z);

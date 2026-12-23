@@ -192,14 +192,16 @@ public:
      *        whose value on each cell is its volume (the discrete density of 1).
      */
     [[nodiscard]] const declib::Form& cell_volumes() const { return *volumes_; }
-    /// @brief Centroid of every local primal n-cell, dim() entries per cell.
-    [[nodiscard]] const std::vector<Real>& cell_centroids() const noexcept { return centroids_; }
+    /// @brief The centroids of the primal n-cells: coordinate k of every cell as point values (not integrals) on
+    ///        the space of cell_volumes(), for every k < dim().
+    [[nodiscard]] const std::vector<declib::Form>& cell_centroids() const noexcept { return *centroids_; }
     /**
-     * @brief The smallest width of every local primal n-cell: min_spacing() on a
+     * @brief The smallest width of every primal n-cell, as point values on the space of
+     *        cell_volumes(): min_spacing() on a
      *        rectilinear grid; on an annulus min(dr, r_c dtheta[, dz]) with r_c the
      *        centroid radius; on a perturbed-line grid the smallest reference width.
      */
-    [[nodiscard]] const std::vector<Real>& cell_widths() const noexcept { return widths_; }
+    [[nodiscard]] const declib::Form& cell_widths() const { return *widths_; }
     /**
      * @brief The point one cell beyond the @p side face of @p axis from @p x:
      *        x +- h e_axis on a rectilinear grid, the next reference cell's image
@@ -248,7 +250,8 @@ private:
     std::shared_ptr<const declib::DiscreteManifold> manifold_;
     std::shared_ptr<const declib::DiscreteManifold> reference_;
     std::shared_ptr<const declib::Form> volumes_;
-    std::vector<Real> centroids_, widths_;
+    std::shared_ptr<const std::vector<declib::Form>> centroids_;
+    std::shared_ptr<const declib::Form> widths_;
 };
 
 /// @brief Parse "straight" or "twisted". @throws ConfigError otherwise.

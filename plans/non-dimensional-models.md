@@ -17,7 +17,7 @@ describes it (`docs/user-guide/models.md`, "Scaled variables").
   value in the configuration's units, so that the WENO weights are those of the unscaled run.
 - The scales are in `run-metadata.yaml`, not in the attributes of `fields.h5`.
 - The compiled second-order adjoint of WENO transport crashed with and without scales, a DecLib++ bug
-  (its PR 216).
+  that its PR 216 fixed.
 
 **Result.** All three models can run in scaled variables with their Poisson
 brackets unchanged. With the time scale $T = L/U$ every scale factor of the

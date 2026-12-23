@@ -415,33 +415,28 @@ void DecContext::build_grid(const Config& mesh)
     {
         // Centroids (the cell integrals of x_k over the volumes) and widths.
         const auto space = manifold_->space(density);
-        Vec vv = volumes_->global_vec();
-        PetscInt cells = 0;
-        VecGetLocalSize(vv, &cells);
-        const auto N = static_cast<std::size_t>(cells);
-        centroids_.assign(N * static_cast<std::size_t>(n), 0);
-        const PetscScalar* va = nullptr;
-        VecGetArrayRead(vv, &va);
+        std::vector<declib::Form> centroids;
         for (int k = 0; k < n; ++k) {
-            declib::Form xk = space->from_function([k](std::span<const Real> x, std::span<Scalar> v) { v[0] = x[k]; });
-            const PetscScalar* xa = nullptr;
-            VecGetArrayRead(xk.global_vec(), &xa);
-            for (std::size_t c = 0; c < N; ++c)
-                centroids_[c * n + k] = PetscRealPart(xa[c]) / PetscRealPart(va[c]);
-            VecRestoreArrayRead(xk.global_vec(), &xa);
+            centroids.push_back(
+                space->from_function([k](std::span<const Real> x, std::span<Scalar> v) { v[0] = x[k]; }));
+            VecPointwiseDivide(centroids.back().global_vec(), centroids.back().global_vec(),
+                               volumes_->global_vec());
         }
-        VecRestoreArrayRead(vv, &va);
-        widths_.assign(N, min_spacing_);
+        declib::Form widths = declib::valuewise::constant(space, min_spacing_);
         if (mg.type == MeshGeometry::Type::Annulus) {
             const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(cells_[0]);
             const Real dth = (mg.angles[1] - mg.angles[0]) / static_cast<Real>(cells_[1]);
-            for (std::size_t c = 0; c < N; ++c) {
-                const Real r = std::hypot(centroids_[c * n] - mg.center[0], centroids_[c * n + 1] - mg.center[1]);
-                Real w = std::min(dr, r * dth);
-                if (n == 3) w = std::min(w, lengths_[2] / static_cast<Real>(cells_[2]));
-                widths_[c] = w;
-            }
+            const Real across = n == 3 ? std::min(dr, lengths_[2] / static_cast<Real>(cells_[2])) : dr;
+            namespace vw = declib::valuewise;
+            const declib::Form x = vw::plus(centroids[0], -mg.center[0]), y = vw::plus(centroids[1], -mg.center[1]);
+            declib::Form r2 = vw::multiply(x, x);
+            r2.axpy(1, vw::multiply(y, y));
+            widths = vw::sqrt(r2);
+            widths.scale(dth);
+            widths = vw::min(widths, across);
         }
+        centroids_ = std::make_shared<const std::vector<declib::Form>>(std::move(centroids));
+        widths_ = std::make_shared<const declib::Form>(std::move(widths));
     }
 }
 
