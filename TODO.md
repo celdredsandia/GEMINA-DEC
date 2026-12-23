@@ -17,7 +17,7 @@ details further down.
 | [D1](#d1) | Adjoints, tangent linear models and Hessian-vector products of a whole run | New | answers to the plan's questions, [PR 33](https://github.com/celdredsandia/GEMINA-DEC/pull/33) |
 | [N1](#n1) | Magnetohydrodynamics (MHD) | New |  |
 | [E6](#e6) | `toro-5` shocks sit ahead of the exact positions at every resolution | Fix |  |
-| [T1](#t1) | Models in scaled (non-dimensional) variables | New | answers to the plan's three questions, [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73) |
+| [T1](#t1) | Models in scaled (non-dimensional) variables | New |  |
 | [P1](#p1) | Hand-written loops left in the models: write them as stencil operators | Fix |  |
 
 ## All items by category
@@ -153,7 +153,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [T1](#t1) | Models in scaled (non-dimensional) variables | New | **Now** | answers to the plan's three questions, [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73) |
+| [T1](#t1) | Models in scaled (non-dimensional) variables | New | **Now** |  |
 | [T2](#t2) | Preconditioner for `energy-conserving` with Newton | Fix | Next |  |
 | [T3](#t3) | Implicit methods with WENO reassemble their preconditioner at every Newton iteration | Fix | Next |  |
 | [T4](#t4) | Energy-conserving methods read inflow data of the step start, not of each collocation point | Fix | Next |  |
@@ -174,6 +174,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [P5](#p5) | `dissipative-em` right-hand side is 1.4 times the hand-written one | Fix | Later | a new measurement |
 | [P6](#p6) | `maxwell` right-hand side is 1.25 times the hand-written one | Fix | Later | a new measurement |
 | [P7](#p7) | Per-fiber statistics still read vectors on the host | Fix | Later |  |
+| [P8](#p8) | The equation of state's functions run on the host only | Fix | Later |  |
 
 ### Workflows, verification and output
 
@@ -522,8 +523,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 - <a id="t1"></a>**T1. Models in scaled (non-dimensional) variables**
   <br>A `scales` block for Maxwell, thermal shallow water and compressible Euler. The plan is
-  `plans/non-dimensional-models.md` in [PR 73](https://github.com/celdredsandia/GEMINA-DEC/pull/73); its
-  section F holds the open questions.
+  `plans/non-dimensional-models.md`; its questions are decided (section F) and none of its steps has started.
 - <a id="t2"></a>**T2. Preconditioner for `energy-conserving` with Newton**
   - `energy-conserving` with `solver: newton`: precondition the stacked stage system (it runs unpreconditioned
     GMRES), for example with the stage-diagonal blocks of a linearization.
@@ -552,14 +552,12 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 - <a id="p1"></a>**P1. Hand-written loops left in the models: write them as stencil operators**
   <br>The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the `no-host-loops`
-  test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs), the
-  limiters, sensors and low-order substeps of `entropy-dissipation` and `viscous-regularization` (frozen and
-  frozen-linear nodes), and `compressible-euler`'s per-cell equation-of-state evaluations. Chris chose
-  (2026-12-13) to keep them until DecLib++'s stencil language could express them, rather than add a
-  face-kernel API to DecLib++. It can now: `StencilOperator` with calls to C++ functions ([DecLib++ PR
-  211](https://github.com/celdredsandia/DecLib/pull/211), merged 2026-12-23). The conversion is step 7d of
-  DecLib++'s `plans/TODO-stencil-dsl.md`, and that plan's closing audit (step 8) needs it. Work has started on
-  the branch `claude/point-kernels-as-stencils`.
+  test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with second-order jets of its inputs) and
+  the limiters, sensors and low-order substeps of `entropy-dissipation` and `viscous-regularization` (frozen
+  and frozen-linear nodes). DecLib++'s stencil operators can
+  express them, with calls to C++ functions for the iterations ([DecLib++ PR
+  211](https://github.com/celdredsandia/DecLib/pull/211)). The conversion is step 7d of DecLib++'s
+  `plans/TODO-stencil-dsl.md`, and that plan's closing audit (step 8) needs it.
 - <a id="p2"></a>**P2. Lie–Poisson stages assemble the frozen Jacobians every time**
   <br>Faster Lie–Poisson stages: DecLib++ assembles the frozen Jacobian matrices every stage (about 60–80 ms per
   step at 64^2 on one rank).
@@ -584,6 +582,9 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="p7"></a>**P7. Per-fiber statistics still read vectors on the host**
   <br>The statistics' per-fiber reductions (`FormMeasures`) still read the vectors on the host (what is left of
   section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7, done).
+- <a id="p8"></a>**P8. The equation of state's functions run on the host only**
+  <br>On a GPU build the nodes that call them are evaluated on the host. Kokkos-callable equations of state would
+  remove that.
 
 ### Workflows, verification and output: details
 

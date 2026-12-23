@@ -697,7 +697,11 @@ void MetriplecticSystem::evaluate(const declib::ComposedOperator& G, const std::
                                   const std::vector<declib::Form*>& out) const
 {
     epoch_->next();
-    G.apply(in, out);
+    try {
+        G.apply(in, out);
+    } catch (const declib::Error& e) {
+        throw Error(e.what()); // a point kernel without a value (a state outside the equation of state), on every rank
+    }
 }
 
 void MetriplecticSystem::discretize_state(const InitialCondition& ic, State& x) const
