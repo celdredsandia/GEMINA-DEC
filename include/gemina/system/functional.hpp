@@ -28,6 +28,9 @@ class Functional {
 public:
     virtual ~Functional() = default;
 
+    /// @brief True when every dimensional key and statistic is scaled (DecContext::scaled(), Unit), so that a
+    ///        run may have a `scales` block. False by default: such a run then refuses the component.
+    [[nodiscard]] virtual bool supports_scales() const { return false; }
     /// @brief Names of the state variables the functional reads.
     [[nodiscard]] virtual std::vector<std::string> required_variables() const = 0;
 

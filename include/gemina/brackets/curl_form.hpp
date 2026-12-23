@@ -148,6 +148,7 @@ public:
     CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Config& block);
 
     [[nodiscard]] std::string name() const override { return "curl-form"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
     void bind_energy(const Hamiltonian& H) override { H_ = &H; }
@@ -159,7 +160,7 @@ public:
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
                                                        const GradientExprs& a) const override;
     void statistics(const State& x, StatsRow& row) const override;
-    [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const override;
+    [[nodiscard]] std::vector<DiagnosticField> diagnostic_fields(const State& x) const override;
 
 private:
     /// A density of the model other than h.

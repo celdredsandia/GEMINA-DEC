@@ -51,6 +51,7 @@ add_library(gemina
   src/core/config.cpp
   src/core/logging.cpp
   src/core/petsc_options.cpp
+  src/core/scales.cpp
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
@@ -58,6 +59,7 @@ add_library(gemina
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp
+  src/ic/scaled_fields.cpp
   src/ic/form_fields.cpp
   src/ic/hodge_manufactured.cpp
   src/ic/manufactured_form.cpp
@@ -75,6 +77,7 @@ add_library(gemina
   src/models/hodge_laplacian.cpp
   src/models/hodge_problem.cpp
   src/models/hodge_coefficients.cpp
+  src/io/output_frame.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp

@@ -14,6 +14,8 @@ std::string to_string(Role role)
     return "unknown";
 }
 
+Unit coefficient_unit(const StateVariable& v) { return Unit::value(v.name) * Unit::length(v.type.degree); }
+
 VariableSet::VariableSet(std::shared_ptr<const DecContext> ctx) : ctx_(std::move(ctx)) {}
 
 void VariableSet::add(StateVariable v, const std::string& config_path)

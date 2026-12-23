@@ -940,6 +940,26 @@ shallow-water/double-vortex-curl-form.yaml/model/h:
 shallow-water/double-vortex-curl-form.yaml/model/v:
   - 1182.9127957582464
   - -353.27265914647677
+shallow-water/double-vortex-curl-form-scaled.yaml/energy:
+  - 0.5038331993700379
+shallow-water/double-vortex-curl-form-scaled.yaml/energy gradient/S:
+  - 31.989902090251725
+  - -25.720075212423694
+shallow-water/double-vortex-curl-form-scaled.yaml/energy gradient/h:
+  - 32.260712950990857
+  - -14.272422210168967
+shallow-water/double-vortex-curl-form-scaled.yaml/energy gradient/v:
+  - 0.063361330531193819
+  - 0.16259937770734753
+shallow-water/double-vortex-curl-form-scaled.yaml/model/S:
+  - 0.00014200096834249366
+  - -0.00026537060446581645
+shallow-water/double-vortex-curl-form-scaled.yaml/model/h:
+  - 3.7750522622257993e-05
+  - 1.2197504457192541e-05
+shallow-water/double-vortex-curl-form-scaled.yaml/model/v:
+  - 0.16143731225407854
+  - 0.17961149949264316
 shallow-water/double-vortex-ec.yaml/energy:
   - 6.9470422363225154e+19
 shallow-water/double-vortex-ec.yaml/energy gradient/S:

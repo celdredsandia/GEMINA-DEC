@@ -35,6 +35,17 @@ density-wave.yaml/energy gradient/h:
 density-wave.yaml/energy gradient/m:
   - 11.241152022826816
   - -4.5956704099141827
+double-vortex-curl-form-scaled.yaml/energy:
+  - 0.50377035160969097
+double-vortex-curl-form-scaled.yaml/energy gradient/S:
+  - 7.997471881363257
+  - -1.638394851372496
+double-vortex-curl-form-scaled.yaml/energy gradient/h:
+  - 8.0640915713674595
+  - -0.93112504845225419
+double-vortex-curl-form-scaled.yaml/energy gradient/v:
+  - 0.062509531951867425
+  - 0.037404218748692999
 double-vortex-curl-form.yaml/energy:
   - 6.9469490687918801e+19
 double-vortex-curl-form.yaml/energy gradient/S:

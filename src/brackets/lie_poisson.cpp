@@ -14,7 +14,7 @@
 #include "gemina/system/functional.hpp"
 #include "gemina/system/point_nodes.hpp"
 #include "gibbs_duhem_face.hpp"
-#include "gemina/ic/scalar_field.hpp"
+#include "gemina/ic/scaled_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 
 namespace gemina {
@@ -163,7 +163,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         if (gibbs_duhem_) throw ConfigError(path, "entropy-conserving does not combine with face_means: gibbs-duhem");
         entropy_ratios_ = true;
     }
-    transport_ = TransportOptions(block, {}, !entropy_ratios_);
+    transport_ = TransportOptions(block, ctx_, {}, !entropy_ratios_);
     const auto adv = block.get<std::string>("momentum_advection", "adjoint-fiber");
     if (adv == "velocity-gradient") velocity_gradient_ = true;
     else if (adv != "adjoint-fiber")
@@ -175,12 +175,12 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         if (n == 1) throw ConfigError(c.path(), "the Coriolis force needs dim 2 or 3");
         if (n == 2) {
             coriolis_kind_ = 2;
-            if (c.is_map()) f_profile_ = make_scalar_field(c, *ctx_);
-            else f_value_ = c.as<Real>();
+            if (c.is_map()) f_profile_ = make_coefficient_field(c, *ctx_, Unit::one() / Unit::time());
+            else f_value_ = ctx_->scaled(c.as<Real>(), Unit::one() / Unit::time());
         } else {
             if (!c.is_sequence() || c.size() != 3) throw ConfigError(c.path(), "in 3D give the vector 2 Omega as three numbers");
             coriolis_kind_ = 3;
-            for (int a = 0; a < 3; ++a) two_omega_[a] = c.at(a).as<Real>();
+            for (int a = 0; a < 3; ++a) two_omega_[a] = ctx_->scaled(c.at(a).as<Real>(), Unit::one() / Unit::time());
         }
     }
     density_name_ = block.get<std::string>("density", "");
@@ -1364,9 +1364,9 @@ void LiePoissonBracket::statistics(const State& x, StatsRow& row) const
         if (!q.density) continue;
         PetscScalar s;
         VecSum(x[q.index].global_vec(), &s);
-        row.add("mass_" + q.name, PetscRealPart(s));
+        row.add("mass_" + q.name, PetscRealPart(s), Unit::value(q.name) * Unit::length(ctx_->dim()));
     }
-    if (gd_ && expanding_) row.add("expanding_faces", gd_->expanding_fraction);
+    if (gd_ && expanding_) row.add("expanding_faces", gd_->expanding_fraction, Unit::one());
 }
 
 } // namespace gemina

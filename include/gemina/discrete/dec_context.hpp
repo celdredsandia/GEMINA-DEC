@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "gemina/core/config.hpp"
+#include "gemina/core/scales.hpp"
 #include "gemina/core/types.hpp"
 
 namespace gemina {
@@ -122,10 +123,24 @@ struct MeshGeometry {
  * Maxwell's conducting walls only `slip-wall`, `hodge-laplacian` only
  * `essential` and `natural` (check_boundary_types()).
  */
-class DecContext {
+class DecContext : public std::enable_shared_from_this<DecContext> {
 public:
-    /// @brief Build from the `mesh` section. @throws ConfigError on bad or missing keys.
-    [[nodiscard]] static std::shared_ptr<const DecContext> create(MPI_Comm comm, const Config& mesh);
+    /**
+     * @brief Build from the `mesh` section. With @p scales every length is divided by the length
+     *        scale, and configured() keeps the mesh in the configuration's units.
+     * @throws ConfigError on bad or missing keys.
+     */
+    [[nodiscard]] static std::shared_ptr<const DecContext> create(MPI_Comm comm, const Config& mesh,
+                                                                  std::shared_ptr<const Scales> scales = nullptr);
+
+    /// @brief The scales of the solver's variables, or null when it works in the configuration's units.
+    [[nodiscard]] const Scales* scales() const noexcept { return scales_.get(); }
+    /// @brief The mesh in the configuration's units: this one, unless there are scales().
+    [[nodiscard]] std::shared_ptr<const DecContext> configured() const { return configured_ ? configured_ : shared_from_this(); }
+    /// @brief The size of @p unit in the configuration's units: 1 without scales().
+    [[nodiscard]] Real size(const Unit& unit) const { return scales_ ? scales_->size(unit) : 1; }
+    /// @brief The number @p value of the configuration, which has the unit @p unit, in the solver's variables.
+    [[nodiscard]] Real scaled(Real value, const Unit& unit) const { return scales_ ? value / scales_->size(unit) : value; }
 
     /// @brief The communicator of the run.
     [[nodiscard]] MPI_Comm comm() const noexcept { return comm_; }
@@ -214,6 +229,8 @@ public:
 
 private:
     DecContext() = default;
+    /// Everything that follows from the parsed mesh: the manifolds, the cell measures and the widths.
+    void build_grid(const Config& mesh);
 
     MPI_Comm comm_ = MPI_COMM_NULL;
     int dim_ = 0;
@@ -224,6 +241,9 @@ private:
     std::vector<BoundarySegment> segments_;
     std::string mapping_name_;
     MeshGeometry geometry_;
+    int stencil_width_ = 3;
+    std::shared_ptr<const Scales> scales_;
+    std::shared_ptr<const DecContext> configured_; // with scales: the mesh in the configuration's units
     Real min_spacing_ = 0;
     std::shared_ptr<const declib::DiscreteManifold> manifold_;
     std::shared_ptr<const declib::DiscreteManifold> reference_;

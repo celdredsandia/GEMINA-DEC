@@ -37,6 +37,9 @@ public:
 
     /// @brief YAML type name.
     [[nodiscard]] virtual std::string name() const = 0;
+    /// @brief True when every dimensional key and statistic is scaled (DecContext::scaled(), Unit), so that a
+    ///        run may have a `scales` block. False by default: such a run then refuses the component.
+    [[nodiscard]] virtual bool supports_scales() const { return false; }
 
     /// @brief Variables this bracket introduces into the state.
     [[nodiscard]] virtual std::vector<StateVariable> variables() const = 0;
@@ -163,7 +166,7 @@ public:
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 
     /// @brief Fields computed from the state @p x for System::diagnostic_fields(). None by default.
-    [[nodiscard]] virtual std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const
+    [[nodiscard]] virtual std::vector<DiagnosticField> diagnostic_fields(const State& x) const
     {
         (void)x;
         return {};
@@ -178,6 +181,9 @@ public:
     virtual ~MetricBracket() = default;
     /// @brief YAML type name.
     [[nodiscard]] virtual std::string name() const = 0;
+    /// @brief True when every dimensional key and statistic is scaled (DecContext::scaled(), Unit), so that a
+    ///        run may have a `scales` block. False by default: such a run then refuses the component.
+    [[nodiscard]] virtual bool supports_scales() const { return false; }
     /// @brief Look up variable indices and build operators once the variable set is complete; @p H is the model's energy.
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
     /**

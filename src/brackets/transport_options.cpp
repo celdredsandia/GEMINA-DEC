@@ -25,8 +25,9 @@ std::vector<std::pair<declib::Form*, declib::Expr>> AdvectedQuantity::coefficien
     return c;
 }
 
-TransportOptions::TransportOptions(const Config& block, std::vector<std::string> extra, bool mixing_ratios)
-    : transport_(block.child_or_empty("transport")), per_variable_(block.child_or_empty("per_variable")),
+TransportOptions::TransportOptions(const Config& block, std::shared_ptr<const DecContext> ctx,
+                                   std::vector<std::string> extra, bool mixing_ratios)
+    : ctx_(std::move(ctx)), transport_(block.child_or_empty("transport")), per_variable_(block.child_or_empty("per_variable")),
       mixing_ratios_(mixing_ratios ? block.child_or_empty("mixing_ratios") : Config()), extra_(std::move(extra))
 {
     (void)make_transport_scheme(transport_, extra_);
@@ -54,7 +55,7 @@ Config TransportOptions::block(const std::string& name) const
 
 std::shared_ptr<const declib::ExtrusionScheme> TransportOptions::scheme(const std::string& name) const
 {
-    return make_transport_scheme(block(name), extra_);
+    return make_transport_scheme(block(name), extra_, ctx_->size(Unit::velocity()));
 }
 
 void TransportOptions::attach_carriers(const std::vector<AdvectedQuantity*>& quantities) const
@@ -86,8 +87,9 @@ void TransportOptions::attach_carriers(const std::vector<AdvectedQuantity*>& qua
             throw ConfigError(c.path(), "'" + k + "' (" + mine + ") and its carrier '" + carrier + "' (" + its +
                                             ") need the same transport scheme");
         q->mixing.carrier = cq->frozen.get();
-        q->mixing.lower = c.get<Real>("lower", -infinity);
-        q->mixing.upper = c.get<Real>("upper", infinity);
+        const Unit ratio = Unit::value(k) / Unit::value(carrier);
+        q->mixing.lower = ctx_->scaled(c.get<Real>("lower", -infinity), ratio);
+        q->mixing.upper = ctx_->scaled(c.get<Real>("upper", infinity), ratio);
         q->carrier_name = carrier;
         q->carrier_index = cq->index;
     }
