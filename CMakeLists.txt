@@ -54,6 +54,7 @@ add_library(gemina
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
   src/discrete/form_measures.cpp
+  src/discrete/form_values.cpp
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp

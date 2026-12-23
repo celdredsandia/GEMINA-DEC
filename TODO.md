@@ -13,11 +13,11 @@
 - [ ] Integrator statistics summed over a step (a composition reports its last sub-step's solver data)
 - [ ] The hand-written loops left in the models (`cmake/host-loop-allowlist.txt`, checked by the
       `no-host-loops` test): the Gibbs–Duhem face quadrature of `lie-poisson` (a node with
-      second-order jets of its inputs), the limiters, sensors and low-order substeps of `entropy-dissipation` and
-      `viscous-regularization` (frozen and frozen-linear nodes), and `compressible-euler`'s per-cell
-      equation-of-state evaluations. Chris chose (2026-12-13) to keep them until the stencil DSL
-      (DecLib++ PR 99) can express them, rather than add a face-kernel API to DecLib++; the equation
-      of state needs Kokkos-callable kernels first
+      second-order jets of its inputs) and the limiters, sensors and low-order substeps of `entropy-dissipation` and
+      `viscous-regularization` (frozen and frozen-linear nodes). DecLib++'s stencil operators can
+      express them, with calls of C++ functions for the iterations (Chris, 2026-12-23)
+- [ ] The equation of state's functions run on the host only: on a GPU build the nodes that call them
+      are evaluated on the host. Kokkos-callable equations of state would remove that
 - [ ] Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face
       viscosity of `viscous-regularization`; the scale, WENO3 weights and wall weights of
       `entropy-dissipation`), kept frozen by Chris's choice (plan

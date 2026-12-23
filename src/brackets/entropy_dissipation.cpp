@@ -710,7 +710,7 @@ struct EntropyVariablesKernel {
     int n = 1;
 
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         const S &B = in[0], &T = in[1];
         out[0] = -B / T;
@@ -724,7 +724,7 @@ struct GeneralCellKernel {
     int n = 1;
 
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         general_cell<S>(n, in[0], in[1], in + 2, in + 2 + n, out);
     }
@@ -738,7 +738,7 @@ struct FaceWeightKernel {
     Real gamma = 0, R = 0;
 
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         const int K = n + 2;
         if (kind == Kind::Ideal) {

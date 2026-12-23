@@ -158,4 +158,28 @@ private:
     mutable StateExprs leaves_;
 };
 
+/**
+ * @brief Graphs that compute forms from states and gradients outside the tendency (point values, weights,
+ *        a cell's energy balance), built once per key.
+ *
+ * The companion of ScalarNodes for forms: @p build receives one list of argument leaves per element of
+ * @p args, each with one leaf per component, and returns the expressions of the outputs. The result
+ * stays valid until the next call with the same key.
+ */
+class FormNodes {
+public:
+    using Build = std::function<std::vector<declib::Expr>(const std::vector<StateExprs>& args)>;
+    /// @throws Error with the message of a point kernel that has no value somewhere, on every rank.
+    const declib::MultiForm& operator()(const std::vector<const declib::MultiForm*>& args, const std::string& key,
+                                        const Build& build) const;
+
+private:
+    struct Graph {
+        declib::ComposedPtr op;
+        std::vector<declib::MultiSpacePtr> spaces;
+        std::unique_ptr<declib::MultiForm> x, y;
+    };
+    mutable std::map<std::string, Graph> graphs_;
+};
+
 } // namespace gemina

@@ -349,4 +349,37 @@ Real ScalarNodes::operator()(const State& x, const std::string& key,
     return PetscRealPart(it->second->value(x));
 }
 
+const declib::MultiForm& FormNodes::operator()(const std::vector<const declib::MultiForm*>& args,
+                                               const std::string& key, const Build& build) const
+{
+    Graph& g = graphs_[key];
+    bool stale = !g.op || g.spaces.size() != args.size();
+    for (std::size_t k = 0; !stale && k < args.size(); ++k) stale = !g.spaces[k]->same_type_as(args[k]->space());
+    if (stale) {
+        g = Graph{};
+        std::vector<StateExprs> leaves(args.size());
+        std::vector<declib::Expr> all;
+        for (std::size_t k = 0; k < args.size(); ++k) {
+            const auto& V = args[k]->space();
+            for (std::size_t i = 0; i < args[k]->size(); ++i) {
+                leaves[k].push_back(declib::Expr::argument(V.component(i), V.name(i)));
+                all.push_back(leaves[k].back());
+            }
+            g.spaces.push_back(args[k]->space_ptr());
+        }
+        g.op = declib::ComposedOperator::create(build(leaves), all, key);
+        g.x = std::make_unique<declib::MultiForm>(g.op->domains());
+        g.y = std::make_unique<declib::MultiForm>(g.op->ranges());
+    }
+    std::size_t j = 0;
+    for (const auto* a : args)
+        for (std::size_t i = 0; i < a->size(); ++i, ++j) VecCopy((*a)[i].global_vec(), (*g.x)[j].global_vec());
+    try {
+        g.op->apply(*g.x, *g.y);
+    } catch (const declib::Error& e) {
+        throw Error(e.what());
+    }
+    return *g.y;
+}
+
 } // namespace gemina

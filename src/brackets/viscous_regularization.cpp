@@ -1984,7 +1984,7 @@ struct ViscousCellKernel {
     int n = 1;
 
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         using std::log;
         using gemina::log;
@@ -2021,7 +2021,7 @@ struct ViscousCellKernel {
 /// weight x L.
 struct ViscousFaceKernel {
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         S L[4] = {in[0], in[1], in[1], in[2]};
         const S z[2] = {-in[3], -in[4]}, d[2] = {in[5], in[6]};
@@ -2036,7 +2036,7 @@ struct FullCellKernel {
     int n = 1;
 
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         const int k = n + 2;
         std::vector<S> K(static_cast<std::size_t>(k * k));
@@ -2054,7 +2054,7 @@ struct FullFaceKernel {
     int n = 1;
 
     template <class S>
-    void operator()(PetscInt, const S* in, S* out) const
+    void operator()(const S* in, S* out) const
     {
         const int k = n + 2;
         const int t = k * (k + 1) / 2;
