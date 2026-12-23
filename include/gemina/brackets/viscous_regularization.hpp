@@ -296,8 +296,6 @@ public:
     [[nodiscard]] int low_order_substeps() const noexcept { return substeps_; }
 
 private:
-    /// Mapped grids: face axes, orientations, normals, centroid distances and |f| / h_f.
-    void bind_mapped_faces();
     enum class Coefficient { Wavespeed, EntropyViscosity, Constant };
     enum class Stress { Symmetric, Full };
     enum class Heat { None, Scaled, Prandtl, Constant };

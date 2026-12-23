@@ -22,7 +22,8 @@ namespace gemina {
  * built on the rectilinear reference manifold (DecContext::reference_manifold()),
  * whose interior product of the unit field is |f| on every face; the run's
  * forms are copied in and out (the layouts agree). On boundary faces the mean
- * is the value of the cell inside.
+ * is the value of the cell inside. The mean is applied as a sparse matrix with
+ * at most two entries per row.
  */
 class FaceMean {
 public:
