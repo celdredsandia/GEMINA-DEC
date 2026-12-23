@@ -231,6 +231,59 @@ lies between $s_1$ and $s_2$. The brackets stay skew, so energy is conserved
 too. `curl-form` takes the value as $\sigma$ and `lie-poisson` as the ratio of
 the mixing ratio transport with the centred mass flux.
 
+(shallow-water-dissipation)=
+## Viscosity and diffusion of shallow water
+
+Both brackets are sums of squares of forces that vanish on the energy. For a
+functional $A$ with the gradients $A_S$, $A_{Q_v}$ and the velocity $u[A]$
+($A_m$ on the cells for `lie-poisson`, $A_v/h_e$ on the edges for `curl-form`; $u[H] = u$), let
+
+$$
+\beta[A] = \frac{A_S}{\pi},\quad \pi = \frac{\delta H}{\delta S},\quad T = \frac{\pi}{\mathcal S_S},\quad
+E[A] = D(u[A]) - \beta[A]\,D(u) .
+$$
+
+$\beta[H] = 1$, so $E[H] = 0$, $[[\beta[H]]] = 0$, and $[[H_{Q_v}]] = [[-L]] = 0$. The brackets are
+
+$$
+\begin{aligned}
+(A, G)_{visc} &= \sum h\,T\,\big(2\nu\,E[A] : E[G] + \lambda\,\mathrm{tr}E[A]\,\mathrm{tr}E[G]\big),\\
+(A, G)_{diff} &= \sum_e \frac{|f_e|}{\ell_e}\Big(h_e\kappa\,T_1T_2\,[[\beta[A]]]\,[[\beta[G]]]
+  + \frac{h_e D\,q_0H_0}{2L}\,[[A_{Q_v}]]\,[[G_{Q_v}]]\Big) .
+\end{aligned}
+$$
+
+They are symmetric, $(A, A) \ge 0$, and $(A, H) = 0$ to round-off, for every $A$ and $G$.
+On the entropy $E[\mathcal S] = -D(u)/T$ and $\beta[\mathcal S] = 1/T$. The temperature then drops out of the stress,
+and $T_1T_2\,[[1/T]] = -[[T]]$, $\mathcal S_{Q_v} = -\frac{2L}{q_0H_0}q_v$ make the fluxes
+$-\frac{h_e\kappa}{\ell_e}[[T]]$ of heat and $-\frac{h_eD}{\ell_e}[[q_v]]$ of vapour, without an error in the coefficient.
+
+**Strain of the curl form.** In 2D $2D:D = (\nabla\cdot u)^2 + (u_x - v_y)^2 + (v_x + u_y)^2$.
+Each part is an exterior derivative of an edge velocity: with $\varepsilon$ the
+map that flips the sign of the values on the $y$ edges, $\nabla\cdot u$ and $u_x - v_y$
+are the divergences of $\star$-velocities $u$ and $\varepsilon u$ at the mass points, and $v_x + u_y$ is the curl
+of $\varepsilon u$ at the vorticity points. The transposed derivatives give the stress
+divergence, so the operator is as compact as the vector Laplacian and has no
+null modes. At a vorticity point $v$ the values of $\beta$ and $1/T$ are the
+area-weighted means of the cells around it, and the weight $h_v/\overline{1/T}$ makes
+the stress there exactly $\nu h_v(v_x + u_y)$ on the entropy.
+
+**Strain of the Lie–Poisson form.** $D$ sits on the faces, as in the
+[viscous regularization](#viscous-regularization-onsager-template): the derivative
+across a face is the difference of its two cells, the one along it the mean of
+their centred gradients. The bulk part uses the trace of the
+cell's centred gradient.
+
+**Free-slip walls.** The natural condition of the brackets is a wall
+without tangential stress and without fluxes: no vorticity point on a wall has a weight and no
+diffusive flux crosses one. The normal stress does no work since $u\cdot n = 0$ there. In the
+Lie–Poisson form the momentum of the wall cell still feels it: the strain on the wall face
+is $(0 - u_n)/(\ell/2)$ over half the volume of an interior face. Without this
+term the stress divergence in the wall cells is inconsistent. With
+`twisted-on-primal` the curl form carries the velocity along the walls,
+`v_wall`. No functional of the metric brackets depends on it, and its viscous
+tendency is the one that leaves the vorticity at the wall vertices unchanged.
+
 (gibbs-duhem-face-means)=
 ## Gibbs–Duhem face means
 
