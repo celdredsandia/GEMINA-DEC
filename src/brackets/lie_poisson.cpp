@@ -268,10 +268,10 @@ struct LiePoissonBracket::GibbsDuhem {
     declib::Expr volume, mask, sc, sm;        // |cell|, 1 on the faces inside the domain, the pairing signs of rho and m
     std::vector<declib::Expr> area;           // per component k: |f| nu_k, the flux of the unit field e_k
     // Expanding faces (`expanding_faces`): the bounded upwind-biased interior products of rho and of s as a
-    // mixing ratio of rho with the unit fields +e and -e, which pick their left and right reconstructions (linear in
-    // the field, the densities held in Quantity::frozen), and the flux of +e.
+    // mixing ratio of rho with the unit fields +e and -e, which pick their left and right reconstructions, and
+    // the flux of +e.
     std::unique_ptr<declib::Form> eplus, eminus;
-    declib::OpPtr rho_side[2], s_side[2];
+    std::shared_ptr<const declib::InteriorProduct> ip_rho, ip_s;
     declib::Expr unit_flux;
     std::unique_ptr<declib::Form> chi; // the compression indicator of the last evaluation
     Real expanding_fraction = 0;
@@ -730,13 +730,8 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
             check(VecCopy(sm->global_vec(), g.eplus->global_vec()));
             g.eminus = std::make_unique<declib::Form>(U_->zeros());
             g.eminus->axpy(-1, *g.eplus);
-            const auto ip_rho = declib::InteriorProduct::create(U_, g.C, scheme);
-            const auto ip_s = declib::InteriorProduct::create(U_, g.C, scheme, mr);
-            for (int side = 0; side < 2; ++side) {
-                const declib::Form& e = side == 0 ? *g.eplus : *g.eminus;
-                g.rho_side[side] = ip_rho->approximate_jacobian_left(e, *quantity(g.irho).frozen);
-                g.s_side[side] = ip_s->approximate_jacobian_left(e, *quantity(g.is).frozen);
-            }
+            g.ip_rho = declib::InteriorProduct::create(U_, g.C, scheme);
+            g.ip_s = declib::InteriorProduct::create(U_, g.C, scheme, mr);
         } catch (const declib::Error& e) {
             throw ConfigError(path_ + ".expanding_faces" + (t.is_null() ? "" : ".transport"), e.what());
         }
@@ -794,14 +789,9 @@ std::vector<declib::Expr> LiePoissonBracket::face_fluxes(const FaceFields& q, co
         in.push_back((*g.mean)(vw::sqrt(vw::max(c2, 0.0))));
         in.push_back((*g.G)(or_zero(frozen.at(im_), U_)));
         // The reconstructions of rho and s from the two sides of every face.
-        using Held = std::vector<std::pair<declib::Form*, declib::Expr>>;
-        const Held rho{{quantity(g.irho).frozen.get(), x.at(g.irho)}};
-        const Held s{{quantity(g.is).frozen.get(), x.at(g.is)}, rho.front()};
         const declib::Expr e[2] = {declib::Expr::constant(g.eplus->copy(), "+e"), declib::Expr::constant(g.eminus->copy(), "-e")};
-        for (int side = 0; side < 2; ++side)
-            in.push_back(declib::frozen_apply(g.rho_side[side], rho, e[side], "one-sided values of rho"));
-        for (int side = 0; side < 2; ++side)
-            in.push_back(declib::frozen_apply(g.s_side[side], s, e[side], "one-sided values of s"));
+        for (const auto& side : e) in.push_back((*g.ip_rho)(side, x.at(g.irho)));
+        for (const auto& side : e) in.push_back(g.ip_s->with_carrier(side, x.at(g.is), x.at(g.irho)));
     }
     const FaceFluxKernel kernel{g.fluid,
                                 {gd_adaptive_jump, gd_quadrature_tol, gd_max_depth},

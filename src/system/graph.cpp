@@ -1,5 +1,7 @@
 #include "gemina/system/graph.hpp"
 
+#include <algorithm>
+
 #include <petscvec.h>
 
 #include "gemina/core/errors.hpp"
@@ -258,11 +260,25 @@ const declib::MultiForm& FormNodes::operator()(const std::vector<const declib::M
         g.x = std::make_unique<declib::MultiForm>(g.op->domains());
         g.y = std::make_unique<declib::MultiForm>(g.op->ranges());
     }
-    std::size_t j = 0;
+    // The graph reads the arguments in place, with the ghost values they already have. It reads a copy of those
+    // with boundary data (it takes their values only) and of its own outputs of the last call.
+    std::vector<const declib::Form*> x;
+    std::vector<declib::Form*> y;
+    for (std::size_t i = 0; i < g.y->size(); ++i) y.push_back(&(*g.y)[i]);
     for (const auto* a : args)
-        for (std::size_t i = 0; i < a->size(); ++i, ++j) VecCopy((*a)[i].global_vec(), (*g.x)[j].global_vec());
+        for (std::size_t i = 0; i < a->size(); ++i) {
+            const declib::Form& f = (*a)[i];
+            const bool own = std::any_of(y.begin(), y.end(), [&f](const auto* o) { return o->global_vec() == f.global_vec(); });
+            if (own || f.has_data()) {
+                declib::Form& copy = (*g.x)[x.size()];
+                VecCopy(f.global_vec(), copy.global_vec());
+                x.push_back(&copy);
+            } else {
+                x.push_back(&f);
+            }
+        }
     try {
-        g.op->apply(*g.x, *g.y);
+        g.op->apply(x, y);
     } catch (const declib::Error& e) {
         throw Error(e.what());
     }
