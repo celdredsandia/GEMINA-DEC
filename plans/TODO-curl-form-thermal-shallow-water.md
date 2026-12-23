@@ -1,8 +1,8 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
 Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids),
-2 (walls) and 6 (moist entropy and phase changes, both models) of section M are
-implemented; steps 3 to 5, 7 and 8 are open.** Chris approved the order of work
+2 (walls), 3 (edge values and Lie options) and 6 (moist entropy and phase changes, both models) of section M are
+implemented; steps 4, 5, 7 and 8 are open.** Chris approved the order of work
 on 2026-12-22, and asked the same day for the irreversible processes of section
 Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. This file is a plan, not documentation. It describes how
 GEMINA-DEC gets its curl-form (vector-invariant) bracket, starting with the
@@ -110,6 +110,39 @@ them blocks step 1.
   `twisted-on-primal` scheme converges to itself at order 1.8 in L2, 1.45 in the maximum.
 - `hold` makes the error of the jet 31 times larger at 32 cells and leaves
   the Kelvin wave and the gyre, whose velocity along the walls is weak, almost unchanged.
+
+**What step 3 did differently from the text below.**
+
+- `vorticity.edge` takes `weno3` and `weno5`, like the keys of `transport`,
+  instead of `weno` with a `weno_order`. The keys of a transport scheme of
+  `interior-product` and `lie` stand directly in the `vorticity` and
+  `transport` blocks.
+- There is no `density_order`. The face density of `F / h_bar` is second
+  order; the fourth-order one is not a diagonal map and has no adjoint as a
+  graph node.
+- Instead of `S / s_ref`, the WENO reconstructions see `h`, `S` and `q`
+  divided by their means over the initial state. A uniform buoyancy stays
+  uniform as with `s_ref`, and `weno_epsilon` is a relative number for all
+  three, so the results do not depend on the units.
+- The passive densities are carried with their centred ratio times the
+  depth ratio `r`.
+- WENO edge values of `q` that take the upwind side by the sign of the
+  cross-flow, as DecLib++ had them, break up the Galewsky jet on coarse grids. On the edges
+  along the jet the sign is that of round-off, and the energy-conserving `Q`
+  multiplies the jump of the edge value by the flux of the jet. At 192 x 144
+  cells a perturbation of 1 mm grew to vorticity waves of 8e-8 1/s in a day, and of
+  5e-12 1/s with the smooth weights `(1 +- cos)/2` of DecLib++ pull request 208,
+  `weno_upwind: smooth`, the default. APVM never had the problem.
+- `interior-product` has the same problem and only a partial cure in its smooth switch
+  (`TODO.md`). Next to `straight-on-primal` walls the circulation of the
+  walls drifts with it, because it has no rule for the flux along them.
+- The front study moves a buoyancy patch at uniform pressure, an exact solution
+  (`buoyancy-patch`), instead of a steepening front. Measured (`tswe-patch`, 32, 64 and
+  128 cells, error of `h`): centred 8.6e-3, 4.0e-3, 1.3e-3; WENO5 1.5e-3, 1.9e-4, 1.9e-5, the same with
+  `lie`. With a sharp edge (`tswe-patch-sharp`) the centred values leave
+  the range of `s` by 58% of the jump, WENO5 by 0.4%, WENO5 `lie` with mixing ratios not at all.
+- Measured on the Galewsky jet (`tswe-galewsky`, 128 x 96 cells, six days): potential
+  enstrophy changes by 2.2e-4 (centred), 1.7e-2 (APVM) and 1.2e-2 (WENO5), energy by less than 4e-8.
 
 **What step 6 did differently from section Q.** Q describes the design; this is
 what is there.
@@ -1075,9 +1108,10 @@ scheme, the second derivative of the whole tendency; open boundaries (G.5).
 | 3 | `lie` transport with `straight-on-primal` walls | throws: forms on cut dual cells have no `vector_field_jacobian`, no mixing ratio, no `advected_density` | the option is refused there |
 | 4 | Upwinded transport on the TRiSK path for densities that can vanish (moisture) | `MassFluxRatio` divides by the density's own edge value; a ratio of a second density to `h_e` is missing | passive densities are centred, or use `lie`. Small to add when it is wanted |
 | 5 | Third derivative of the `KineticEnergy` node | the node declares none, although a quadratic form's is zero | avoided by writing `K` with `Phi` (section E); matters for `hollingsworth` only |
-| 6 | WENO epsilon of `MassFluxRatio` and `TriskQ` is absolute | `S / s_ref` avoids it for the buoyancy | none for this plan |
+| 6 | WENO epsilon of `MassFluxRatio` and `TriskQ` is absolute | the bracket scales `h`, `S` and `q` by their initial means | none for this plan |
 | 7 | Consistency at `straight-on-primal` walls | O(1) defect for normal depth gradients (in DecLib++'s `TODO.md`) | measured in L.2; not fixed here |
 | 8 | WENO edge values of `q` and of the depth | their own Jiang–Shu WENO3/5 in index space, not the extrusion framework (no TENO, limiters, positivity) | the `lie` and `interior-product` options are the way to those |
+| 8b | WENO edge values of `q` jump where the cross-flow changes sign | `QWenoUpwind::Smooth`, DecLib++ pull request 208 | used by step 3 |
 | 9 | Stability of the Hollingsworth kinetic energy on stretched grids and next to walls | not measured | offered as an option, default stays `combinatorial` |
 | 10 | 1D and 3D | the TRiSK operators are 2D only | later curl-form models in 1D or 3D use the `lie` and `interior-product` forms |
 | 11 | Steps that are not compiled yet | listed in K.1 | the results are the same; the stencil DSL's step 8 covers them |
@@ -1273,7 +1307,8 @@ update; long runs go to CI.
      I.4), wall Bernoulli values, the thermal wall term, `hold`;
    - L.1 with walls; M1b, the Kelvin wave and the basin; the wall
      statistics.
-3. **Edge values and the Lie options.** APVM and WENO edge PV; upwind and
+3. **Edge values and the Lie options.** Done (2026-12-22), after DecLib++ pull
+   request 208 with the smooth upwinding of the WENO edge values. APVM and WENO edge PV; upwind and
    WENO depth and buoyancy (`s_ref`); the shared transport helper (I.2);
    `lie` transport with `per_variable` and `mixing_ratios`; the
    `interior-product` vorticity term. The Galewsky and front studies.
@@ -1299,7 +1334,7 @@ update; long runs go to CI.
 8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
    Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
 
-Steps 1 and 2 give a complete model. Recommended order of what is left: 7, 3, 4,
+Steps 1 and 2 give a complete model. Recommended order of what is left: 7, 4,
 8, 5 (N.11). With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 

@@ -218,9 +218,24 @@ def test_solution_maps_and_histories(tmp_path):
     assert a[1, 0] == pytest.approx(2 * 2 / 0.25)  # x index 1, y index 0, divided by the cell area
     ratio = figures.cell_field(r["dir"], "S/h")[0]
     assert np.allclose(ratio, 3.0)
+    # 0-forms: point values, on the cells or on the vertices of a periodic mesh.
+    with h5py.File(r["dir"] / "fields.h5", "a") as f:
+        z = np.arange(35, dtype=float).reshape(7, 5)
+        f["forms/relative_vorticity/vertex"], f["forms/potential_vorticity/element"] = z[None], h[None]
+        for q in ("relative_vorticity", "potential_vorticity"):
+            f[f"forms/{q}/time"] = np.array([[1.5]])
+            f[f"forms/{q}"].attrs["degree"] = 0
+        with pytest.raises(figures.FigureError, match="walls"):
+            f["meshes/mesh"].attrs["boundary"] = "periodic,ghosted"
+            f.flush()
+            figures.cell_field(r["dir"], "relative_vorticity")
+        f["meshes/mesh"].attrs["boundary"] = "periodic,periodic"
+    a, _, cells, _, origin = figures.cell_field(r["dir"], "relative_vorticity")
+    assert a.shape == cells and a[3, 5] == z[5, 3] and origin == (-0.25, -0.25)
+    assert np.array_equal(figures.cell_field(r["dir"], "potential_vorticity")[0], h.T)
     write_statistics(r["dir"], {"step": [0, 1, 2], "time": [0, 0.5, 1.0], "energy": [2.0, 2.0000002, 1.9999998]})
     ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
-    out = figures.draw({"type": "maps", "fields": ["h", "S/h"]}, [r], ctx)
+    out = figures.draw({"type": "maps", "fields": ["h", "S/h", "relative_vorticity"]}, [r], ctx)
     # A column only some runs have (shadow_energy) is skipped for the others.
     out += figures.draw({"type": "history", "values": ["energy", "shadow_energy"]}, [r], ctx)
     assert figures._series(r["dir"], "shadow_energy") == ([], [])
@@ -229,6 +244,9 @@ def test_solution_maps_and_histories(tmp_path):
     assert "t = 1.5" in out[0][1]
     with pytest.raises(figures.FigureError):
         figures.draw({"type": "maps", "select": {"resolution": "max"}}, [r], ctx)
+    assert figures.draw({"type": "maps", "fields": ["h"], "columns": 2}, [r, r, r], ctx)
+    with pytest.raises(figures.FigureError, match="columns"):
+        figures.draw({"type": "maps", "fields": ["h", "S/h"], "columns": 2}, [r], ctx)
 
 
 def test_expected_orders_per_group_and_value():

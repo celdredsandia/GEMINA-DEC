@@ -1,0 +1,29 @@
+# A buoyancy front in curl form: a disc of 20% higher buoyancy at uniform pressure s h^2 / 2, carried once
+# through the periodic box (diagonally) by a uniform flow without rotation. The exact solution is the moving
+# disc. WENO edge values for the depth, the buoyancy and the potential vorticity.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      vorticity: {edge: weno5}
+      transport: {depth: weno5, buoyancy: weno5}
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: buoyancy-patch
+  params: {velocity: [40.0, 40.0], jump: 0.2, radius: 1.25e6, width: 2.5e5}
+
+timestepping:
+  method: rk4
+  cfl: 0.8
+  final_time: 1.25e5  # one period
+
+output:
+  directory: runs/buoyancy-patch-curl-form
+  stats_every: 20

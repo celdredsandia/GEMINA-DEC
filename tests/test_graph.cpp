@@ -125,7 +125,8 @@ Real component_distance(const State& a, const State& ref)
 /// The kinds of components and of mesh a configuration uses: the types of
 /// its brackets, energy, entropy and forcings, its tracers, and the mesh's
 /// boundaries, geometry and dimension. Options inside a component change its
-/// numbers, not how the system wires it into the graphs.
+/// numbers, not how the system wires it into the graphs; the edge values of the
+/// curl form's vorticity count, because they choose the nodes of its graph.
 std::string signature(const Config& c)
 {
     std::string key;
@@ -134,8 +135,10 @@ std::string signature(const Config& c)
         if (model.has(k)) {
             const Config b = model.child(k);
             if (b.is_sequence())
-                for (std::size_t i = 0; i < b.size(); ++i)
+                for (std::size_t i = 0; i < b.size(); ++i) {
+                    if (b.at(i).child_or_empty("vorticity").has("edge")) key += b.at(i).child("vorticity").child("edge").dump();
                     key += std::string(k) + ":" + (b.at(i).has("type") ? b.at(i).child("type").dump() : b.at(i).dump());
+                }
             else key += std::string(k) + ":" + (b.has("type") ? b.child("type").dump() : b.dump());
         }
     if (model.child_or_empty("hamiltonian").has("internal_energy")) key += "internal_energy";
@@ -534,7 +537,7 @@ TEST_F(Graph, ShallowWaterIsNative)
         // whose domain-mean epsilon has its chain rule (their upwind sides are piecewise). Mixing ratios with
         // bounds keep the epsilon fixed: approximate. The chain rule couples every cell, so those linearizations
         // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse. Centred
-        // values are smooth and sparse: the curl form is exact (its moist example takes the phase changes by
+        // values are smooth and sparse: the curl form is exact, piecewise with its WENO edge values (its moist example takes the phase changes by
         // saturation adjustment, outside the tendency), and with relaxed phase changes only their max(0, .) is
         // piecewise.
         std::ifstream in(e.path());
@@ -544,7 +547,7 @@ TEST_F(Graph, ShallowWaterIsNative)
         const bool centred = curl || has("reconstruction: centered");
         const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
         const auto quality = bounded ? LinearizationQuality::Approximate
-                             : curl  ? LinearizationQuality::Exact
+                             : curl && !has("weno5") ? LinearizationQuality::Exact
                                      : LinearizationQuality::Piecewise;
         EXPECT_EQ(sys.linearization_quality(), quality);
         EXPECT_EQ(sys.dense_linearization(), !bounded && !upwind && !centred);

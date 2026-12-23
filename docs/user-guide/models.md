@@ -673,6 +673,7 @@ dissipative test problems (energy-conserving method, configs in
 | `skin-effect.yaml` | oscillating current sheet in a conductor | 3.7e-2 and 9.0e-3 at 256 and 512 cells |
 | `driven-damped-cavity.yaml` | cavity driven with Ohmic loss, discrete wavenumber | 6e-6 at $t = 10$ |
 
+(lie-poisson-shallow-water)=
 ## Thermal shallow water (Lie–Poisson)
 
 The `lie-poisson` bracket with the `thermal-shallow-water` Hamiltonian
@@ -896,6 +897,12 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   $u = (0, \sin(2\pi x/L_x))$, $S = g h$: `f` (5), `g` (5).
 - `shallow-water-gaussian` (1D or 2D): a fluid at rest with a Gaussian bump
   in depth and buoyancy: `g`, `H0`, `dh`, `sigma`, `c`, `a`.
+- `buoyancy-patch` (1D or 2D, periodic, no Coriolis force): a disc of
+  buoyancy $s = s_0(1 + \text{jump}\cdot P(r))$ at uniform pressure $sh^2/2$ in
+  a uniform flow, which carries it unchanged: an exact solution for every size of the jump.
+  $P = \tfrac12(1 - \tanh((r - \text{radius})/\text{width}))$, or a step with `width: 0`.
+  `velocity` ([10, 10]), `s0` (9.80616), `H0` (750, the depth outside), `jump`
+  (0.2), `center`, `radius` (a quarter of the shortest side), `width` (a tenth of it).
 - `zonal-flow` (2D): a jet $u(\zeta)$ in exact thermal geostrophic balance,
   the planar analogue of Williamson's cases 2 and 5 and of the Galewsky jet.
   $\zeta = y - y_0$ (or, with `diagonal: true` on a square doubly periodic
@@ -966,6 +973,7 @@ later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
+`min_buoyancy`, `max_buoyancy` (of $S/h$),
 `mass_<a>` for every advected density, and those of the moist physics above.
 
 The test problems M1 to M5 (see the
@@ -1026,10 +1034,14 @@ model:
   poisson_brackets:
     - type: curl-form
       coriolis: 6.147e-5                        # f: a number (default 0) or a scalar profile
-      transport: {buoyancy: ratio-of-means}     # ratio-of-means (default) | mean-of-ratios | entropy-conserving
-      vorticity:                                # next to walls only
-        wall_rule: boundary-data                # straight-on-primal: boundary-data (default) | loop-mean | plain
-        wall_circulation: advance               # twisted-on-primal: advance (default) | hold
+      transport:
+        depth: centered                         # centered (default) | upwind | weno3 | weno5
+        buoyancy: ratio-of-means                # ratio-of-means (default) | mean-of-ratios | entropy-conserving
+                                                # | upwind | weno3 | weno5
+      vorticity:
+        edge: centered                          # centered (default) | apvm | weno3 | weno5
+        wall_rule: boundary-data                # straight-on-primal walls: boundary-data (default) | loop-mean | plain
+        wall_circulation: advance               # twisted-on-primal walls: advance (default) | hold
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0
@@ -1041,7 +1053,9 @@ the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
 errors.
 
-`transport.buoyancy` chooses $\sigma$ on an edge between two cells:
+[Edge values](#curl-form-edge-values) lists the upwinded edge values and the
+transport by Lie derivatives. The centred values of $\sigma$ on an edge
+between two cells (`transport.buoyancy`) are:
 
 | Value | $\sigma$ | Also exact |
 |---|---|---|
@@ -1049,12 +1063,13 @@ errors.
 | `mean-of-ratios` | mean of $s = S/h$ | the buoyancy variance $\sum S^2/h$ is conserved |
 | `entropy-conserving` | mean of $s$ minus $\frac g\alpha(d\coth d - 1)$ | the moist entropy is conserved ([moist physics](#moist-shallow-water)); needs `entropy: {type: moist-shallow-water}` |
 
-With either choice the bracket is skew, so the spatial discretization
+With every choice the bracket is skew, so the spatial discretization
 conserves energy, mass and every other density exactly; a uniform buoyancy
 stays uniform; a lake at rest with uniform buoyancy over topography stays at
 rest; and with uniform buoyancy a uniform potential vorticity stays uniform.
-Potential enstrophy is not conserved, and nothing in the scheme dissipates
-it: a flow with a cascade to the grid scale needs a dissipation of its own.
+Potential enstrophy is not conserved, and nothing in the centred scheme dissipates
+it: a flow with a cascade to the grid scale needs `vorticity.edge: weno5` or
+`apvm`, which dissipate it and leave the energy alone.
 
 Statistics: `mass_<density>`, `total_vorticity` ($\sum (dv + f)$),
 `potential_enstrophy` ($\tfrac12\sum q^2\, R h$) and `buoyancy_variance`
@@ -1076,6 +1091,84 @@ Measured on periodic grids, the same on both mappings:
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
 | `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
+
+(curl-form-edge-values)=
+### Edge values
+
+The default is centred everywhere: second order, no dissipation, and grid noise at fronts
+and where vorticity reaches the grid scale. The other edge values change the
+bracket without touching its skewness, so the energy, the mass and every density
+are still conserved exactly in space. For a flow with fronts and eddies use
+
+```yaml
+      vorticity: {edge: weno5}
+      transport: {depth: weno5, buoyancy: weno5}
+```
+
+| Key | Values | |
+|---|---|---|
+| `vorticity.edge` | `centered`, `apvm`, `weno3`, `weno5` | the edge value of $q$ |
+| `vorticity.apvm_c` | 0.5 | the constant of the anticipated potential vorticity method |
+| `vorticity.weno_upwind` | `smooth`, `sign` | the weights of the two one-sided WENO values: $\tfrac12(1 \pm c)$ with $c$ the cosine of the angle between the flow and the normal of the edge, or 1 and 0 by its sign |
+| `vorticity.weights` | `metric`, `combinatorial` | the TRiSK weights of $R$ and $Q$ |
+| `transport.depth` | `centered`, `upwind`, `weno3`, `weno5` | the depth in the mass flux; carries every other density with it |
+| `transport.buoyancy` | the centred values above, `upwind`, `weno3`, `weno5` | $S$ on the edges |
+| `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $q$ (root mean square), $h$ and $S$ |
+
+- Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With only one of them
+  the two reconstructions differ, and a uniform buoyancy does not stay uniform.
+- Tracers and water keep centred ratios to $h$ on the edges. Where they
+  have fronts, use `lie`.
+- `weno_upwind: sign` jumps on edges along the flow, where the sign of the cross-flow is
+  that of round-off. In a jet along the grid these jumps, times the large
+  flux of the jet, set off its instability everywhere (below).
+
+**Lie transport.** `transport.scheme: lie` moves $h$, $S$ and every other density with
+DecLib++'s interior products and their adjoints, as `lie-poisson` does. It
+takes the keys of the [transport block](#lie-poisson-shallow-water), and
+`per_variable` and `mixing_ratios` next to it:
+
+```yaml
+      transport: {scheme: lie, reconstruction: weno5}
+      mixing_ratios: {S: {carrier: h}}          # S as S/h: the buoyancy keeps its minimum and maximum
+```
+
+With `reconstruction: centered` it is the default scheme. Next to walls it needs
+`twisted-on-primal`.
+
+**Vorticity by an interior product.** `vorticity: {scheme: interior-product,
+reconstruction: weno5, upwind_switch: algebraic, switch_width: 1.0}` takes
+the vorticity flux from the interior product of $dv + f$ and its adjoint. A uniform potential
+vorticity does not stay uniform with it, next to `straight-on-primal` walls the circulation of the walls drifts, and on the
+Galewsky jet with the smooth switch it takes ten times as long as `edge: weno5`. It is there for the
+reconstructions that TRiSK lacks (TENO, limiters, wide stencils).
+
+**Moving front** (`buoyancy-patch-curl-form.yaml`): a disc of 20% higher
+buoyancy carried once through the periodic box. Relative L2 errors of $h$
+for a smooth edge at $32^2$, $64^2$ and $128^2$ cells
+([report](../verification/generated/tswe-patch.md)), and the range of $S/h$ for a
+sharp edge at $64^2$, exactly 9.806 to 11.767
+([report](../verification/generated/tswe-patch-sharp.md)):
+
+| Depth and buoyancy | Smooth edge: error of $h$ | Sharp edge: range of $S/h$ |
+|---|---|---|
+| centred, `ratio-of-means` | 8.6e-3, 4.0e-3, 1.3e-3 | 8.96 to 12.91 |
+| `upwind` | 1.9e-2, 1.3e-2, 8.9e-3 | 9.81 to 11.48 |
+| `weno3` | 5.4e-3, 1.7e-3, 3.3e-4 | |
+| `weno5` | 1.5e-3, 1.9e-4, 1.9e-5 | 9.802 to 11.776 |
+| `lie`, `weno5` | 1.5e-3, 2.1e-4, 1.9e-5 | 9.806 to 11.767 with `mixing_ratios` |
+
+**Galewsky jet** (`galewsky-curl-form.yaml`): two opposite jets on the periodic plane for six
+days, one of them perturbed ([report](../verification/generated/tswe-galewsky.md)).
+Largest relative change of the potential enstrophy at $64\times48$ and $128\times96$ cells; the energy
+changes by less than 7e-7 and 4e-8 with RK4 (by 3e-6 at $64\times48$ with `sign`):
+
+| `vorticity.edge` | Potential enstrophy | |
+|---|---|---|
+| `centered` | 1.0e-3, 2.2e-4 | grid noise in the vortices |
+| `apvm` | 5.3e-3, 1.7e-2 | smooth; the instability grows more slowly on coarse grids |
+| `weno5` | 1.9e-2, 1.2e-2 | the same vortices on both grids; the unperturbed jet stays straight |
+| `weno5` with `weno_upwind: sign` | 5.9e-2, 3.8e-2 | both jets break up everywhere |
 
 (curl-form-walls)=
 ### Walls

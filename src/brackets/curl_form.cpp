@@ -1,11 +1,13 @@
 #include "gemina/brackets/curl_form.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
+#include "gemina/models/prescribed_advection.hpp"
 
 namespace gemina {
 
@@ -35,7 +37,7 @@ bool is_density(const StateVariable& v)
 CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "coriolis", "vorticity", "transport"});
+    block.expect_keys({"type", "coriolis", "vorticity", "transport", "per_variable", "mixing_ratios"});
     if (ctx_->dim() != 2)
         throw ConfigError(path_, "curl-form needs mesh.dim 2, the mesh has dim " + std::to_string(ctx_->dim()));
     if (ctx_->mapped()) throw ConfigError(path_, "curl-form needs a rectilinear mesh (mesh.geometry: rectilinear)");
@@ -45,26 +47,102 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
         if (c.is_map()) f_profile_ = make_scalar_field(c, *ctx_);
         else f_value_ = c.as<Real>();
     }
-    const Config z = block.child_or_empty("vorticity");
-    if (!z.is_null()) {
-        z.expect_keys({"wall_rule", "wall_circulation"});
-        const auto w = z.get<std::string>("wall_circulation", "advance");
-        if (w == "hold") hold_wall_velocity_ = true;
-        else if (w != "advance") throw ConfigError(z.child("wall_circulation").path(), "must be advance or hold");
-        const auto r = z.get<std::string>("wall_rule", "boundary-data");
-        if (r == "loop-mean") wall_rule_ = declib::QWallRule::LoopMean;
-        else if (r == "plain") wall_rule_ = declib::QWallRule::Plain;
-        else if (r != "boundary-data")
-            throw ConfigError(z.child("wall_rule").path(), "must be boundary-data, loop-mean or plain");
+    read_vorticity(block.child_or_empty("vorticity"));
+    read_transport(block);
+}
+
+void CurlFormBracket::read_vorticity(const Config& z)
+{
+    if (z.is_null()) return;
+    const auto scheme = z.get<std::string>("scheme", "trisk");
+    if (scheme != "trisk" && scheme != "interior-product")
+        throw ConfigError(z.child("scheme").path(), "must be trisk or interior-product");
+    const auto w = z.get<std::string>("wall_circulation", "advance");
+    if (w == "hold") hold_wall_velocity_ = true;
+    else if (w != "advance") throw ConfigError(z.child("wall_circulation").path(), "must be advance or hold");
+    if (scheme == "interior-product") {
+        vorticity_scheme_ = make_transport_scheme(z, {"scheme", "wall_circulation"});
+        return;
     }
+
+    z.expect_keys({"scheme", "weights", "edge", "apvm_c", "weno_epsilon", "weno_upwind", "wall_rule", "wall_circulation"});
+    const auto weights = z.get<std::string>("weights", "metric");
+    if (weights == "combinatorial") vorticity_.weights = declib::TriskWeights::Combinatorial;
+    else if (weights != "metric") throw ConfigError(z.child("weights").path(), "must be metric or combinatorial");
+    const auto edge = z.get<std::string>("edge", "centered");
+    if (edge == "apvm") vorticity_.edge = declib::QEdgeReconstruction::Apvm;
+    else if (edge == "weno3" || edge == "weno5") {
+        vorticity_.edge = declib::QEdgeReconstruction::Weno;
+        vorticity_.weno_order = edge == "weno3" ? 3 : 5;
+    } else if (edge != "centered")
+        throw ConfigError(z.child("edge").path(), "must be centered, apvm, weno3 or weno5");
+    if (z.has("apvm_c")) {
+        if (vorticity_.edge != declib::QEdgeReconstruction::Apvm) throw ConfigError(z.child("apvm_c").path(), "needs edge: apvm");
+        vorticity_.apvm_c = z.get<Real>("apvm_c");
+        if (!(vorticity_.apvm_c >= 0)) throw ConfigError(z.child("apvm_c").path(), "must not be negative");
+    }
+    for (const char* key : {"weno_epsilon", "weno_upwind"})
+        if (z.has(key) && vorticity_.edge != declib::QEdgeReconstruction::Weno)
+            throw ConfigError(z.child(key).path(), "needs edge: weno3 or weno5");
+    const auto upwind = z.get<std::string>("weno_upwind", "smooth");
+    if (upwind == "smooth") vorticity_.weno_upwind = declib::QWenoUpwind::Smooth;
+    else if (upwind != "sign") throw ConfigError(z.child("weno_upwind").path(), "must be smooth or sign");
+    if (z.has("weno_epsilon")) {
+        vorticity_.weno_epsilon = z.get<Real>("weno_epsilon");
+        if (!(vorticity_.weno_epsilon > 0)) throw ConfigError(z.child("weno_epsilon").path(), "must be positive");
+    }
+    const auto r = z.get<std::string>("wall_rule", "boundary-data");
+    if (r == "loop-mean") vorticity_.wall_rule = declib::QWallRule::LoopMean;
+    else if (r == "plain") vorticity_.wall_rule = declib::QWallRule::Plain;
+    else if (r != "boundary-data")
+        throw ConfigError(z.child("wall_rule").path(), "must be boundary-data, loop-mean or plain");
+}
+
+void CurlFormBracket::read_transport(const Config& block)
+{
     const Config t = block.child_or_empty("transport");
-    if (!t.is_null()) {
-        t.expect_keys({"buoyancy"});
-        const auto b = t.get<std::string>("buoyancy", "ratio-of-means");
-        if (b == "mean-of-ratios") edge_values_ = EdgeValues::MeanOfRatios;
-        else if (b == "entropy-conserving") edge_values_ = EdgeValues::EntropyConserving;
-        else if (b != "ratio-of-means")
-            throw ConfigError(t.child("buoyancy").path(), "must be ratio-of-means, mean-of-ratios or entropy-conserving");
+    const auto scheme = t.is_null() ? std::string("trisk") : t.get<std::string>("scheme", "trisk");
+    if (scheme != "trisk" && scheme != "lie") throw ConfigError(t.child("scheme").path(), "must be trisk or lie");
+    if (scheme == "lie") {
+        const auto periodic = ctx_->periodic();
+        const declib::FormType density{2, declib::Orientation::Twisted, declib::Bundle::scalar()};
+        if (!(periodic[0] && periodic[1]) && ctx_->space(density)->cells().complex == declib::Complex::Dual)
+            throw ConfigError(t.child("scheme").path(),
+                              "lie needs mesh.grid_mapping twisted-on-primal next to walls (straight-on-primal cuts the cells "
+                              "of the densities there)");
+        lie_ = true;
+        lie_options_ = TransportOptions(block, {"scheme"});
+        return;
+    }
+    for (const char* key : {"per_variable", "mixing_ratios"})
+        if (block.has(key) && !block.child(key).is_null())
+            throw ConfigError(block.child(key).path(), "needs transport.scheme: lie");
+    if (t.is_null()) return;
+
+    t.expect_keys({"scheme", "depth", "buoyancy", "weno_epsilon"});
+    // Sets the reconstruction; false for a value that names none.
+    const auto reconstruction = [](const std::string& name, declib::MassFluxRatioOptions& o) {
+        if (name == "upwind") o.reconstruction = declib::DepthReconstruction::Upwind;
+        else if (name == "weno3" || name == "weno5") {
+            o.reconstruction = declib::DepthReconstruction::Weno;
+            o.weno_order = name == "weno3" ? 3 : 5;
+        } else
+            return false;
+        return true;
+    };
+    const auto d = t.get<std::string>("depth", "centered");
+    if (d != "centered" && !reconstruction(d, depth_)) throw ConfigError(t.child("depth").path(), "must be centered, upwind, weno3 or weno5");
+    const auto b = t.get<std::string>("buoyancy", "ratio-of-means");
+    if (b == "mean-of-ratios") edge_values_ = EdgeValues::MeanOfRatios;
+    else if (b == "entropy-conserving") edge_values_ = EdgeValues::EntropyConserving;
+    else if (b != "ratio-of-means" && !reconstruction(b, buoyancy_))
+        throw ConfigError(t.child("buoyancy").path(),
+                          "must be ratio-of-means, mean-of-ratios, entropy-conserving, upwind, weno3 or weno5");
+    if (t.has("weno_epsilon")) {
+        if (depth_.reconstruction != declib::DepthReconstruction::Weno && buoyancy_.reconstruction != declib::DepthReconstruction::Weno)
+            throw ConfigError(t.child("weno_epsilon").path(), "needs weno3 or weno5 for depth or buoyancy");
+        depth_.weno_epsilon = buoyancy_.weno_epsilon = t.get<Real>("weno_epsilon");
+        if (!(depth_.weno_epsilon > 0)) throw ConfigError(t.child("weno_epsilon").path(), "must be positive");
     }
 }
 
@@ -93,26 +171,32 @@ void CurlFormBracket::bind(const VariableSet& vars)
     ih_ = vars.index("h");
     if (!is_density(vars[ih_])) throw ConfigError(path_, "curl-form needs 'h' to be a density (a twisted 2-form)");
     densities_.clear();
+    const auto add = [this](std::size_t index, const std::string& name) {
+        Density q;
+        q.index = index;
+        q.name = name;
+        q.density = true;
+        densities_.push_back(std::move(q));
+    };
+    add(ih_, "h");
     for (std::size_t i = 0; i < vars.size(); ++i) {
         if (i == iv_ || i == ih_ || (vars[i].name == "v_wall" && vars[i].boundary)) continue;
         if (!is_density(vars[i]))
             throw ConfigError(path_, "curl-form advects densities (twisted 2-forms) only; '" + vars[i].name + "' is not one");
-        densities_.push_back({i, vars[i].name});
+        add(i, vars[i].name);
     }
 
     const declib::SpacePtr S1 = vars.space("v"), T1 = vars.dual_space("v"), T2 = vars.space("h"), S0 = vars.dual_space("h");
     dv_ = declib::ExteriorDerivative::create(S1);
     dF_ = declib::ExteriorDerivative::create(T1);
     dB_ = declib::ExteriorDerivative::create(S0);
-    R_ = declib::TriskR::create(T2);
+    R_ = declib::TriskR::create(T2, vorticity_.weights);
     const declib::SpacePtr S2 = dv_->range(), T0 = S2->dual_space();
     to_vertices_ = declib::layout_identity(S2, T0);
     to_centers_ = declib::layout_identity(T2, S0);
     to_twisted_ = declib::layout_identity(S1, T1);
     star_vorticity_ = declib::HodgeStar::create(S2);
-    declib::TriskQOptions vorticity;
-    vorticity.wall_rule = wall_rule_;
-    Q_ = declib::TriskQ::node(T1, vorticity);
+    bind_reconstructions(vars);
 
     const ScalarField* prof = f_profile_.get();
     const Real value = f_value_;
@@ -134,6 +218,66 @@ void CurlFormBracket::bind(const VariableSet& vars)
     sign_twisted_ = std::make_unique<declib::Form>((*mean_twisted_)(*one_straight_, *one_density));
     sign_straight_ = std::make_unique<declib::Form>((*mean_straight_)(*one_twisted_, *one_density));
     bind_walls(vars);
+}
+
+void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
+{
+    const declib::SpacePtr S1 = vars.space("v"), T1 = vars.dual_space("v"), T2 = vars.space("h"), S2 = dv_->range();
+    const auto attempt = [this](const std::string& key, const auto& create) {
+        try {
+            create();
+        } catch (const declib::Error& e) {
+            throw ConfigError(path_ + "." + key, e.what());
+        }
+    };
+    if (lie_ || vorticity_scheme_) {
+        velocity_ = declib::DensityWeightedVelocity::create(T1, T2);
+        X_frozen_ = std::make_unique<declib::Form>(T1->zeros());
+        to_straight_ = declib::layout_identity(T1, S1);
+    }
+    if (vorticity_scheme_) {
+        attempt("vorticity", [&] {
+            eta_frozen_ = std::make_unique<declib::Form>(S2->zeros());
+            const auto product = declib::InteriorProduct::create(T1, S2, vorticity_scheme_);
+            vorticity_flux_ = product->approximate_jacobian_left(*X_frozen_, *eta_frozen_);
+            vorticity_flux_adjoint_ = vorticity_flux_->pairing_adjoint();
+        });
+    } else {
+        attempt("vorticity.edge", [&] { Q_ = declib::TriskQ::node(T1, vorticity_); });
+        if (vorticity_.edge == declib::QEdgeReconstruction::Weno) {
+            q_scale_ = ones(S2->dual_space());
+            q_unit_ = ones(S1);
+        }
+    }
+    if (lie_) {
+        std::vector<AdvectedQuantity*> advected;
+        for (auto& q : densities_) {
+            q.frozen = std::make_unique<declib::Form>(T2->zeros());
+            advected.push_back(&q);
+        }
+        lie_options_.attach_carriers(advected);
+        for (auto& q : densities_)
+            try {
+                const auto scheme = lie_options_.scheme(q.name);
+                const auto product = q.mixing.carrier ? declib::InteriorProduct::create(T1, T2, scheme, q.mixing)
+                                                      : declib::InteriorProduct::create(T1, T2, scheme);
+                q.flux = product->approximate_jacobian_left(*X_frozen_, *q.frozen);
+                q.gradient = q.flux->pairing_adjoint();
+            } catch (const declib::Error& e) {
+                throw ConfigError(path_ + ".transport", q.description() + ": " + e.what());
+            }
+        return;
+    }
+    const auto ratio = [&](const declib::MassFluxRatioOptions& o, const char* key, Upwinding& u) {
+        if (o.reconstruction == declib::DepthReconstruction::Centered) return;
+        attempt(std::string("transport.") + key, [&] {
+            u.flux = declib::MassFluxRatio::node(T1, o, declib::MassFluxRatioPart::Flux);
+            u.gradient = declib::MassFluxRatio::node(T1, o, declib::MassFluxRatioPart::Gradient);
+        });
+        u.scale = ones(T2);
+    };
+    ratio(depth_, "depth", depth_upwinding_);
+    ratio(buoyancy_, "buoyancy", buoyancy_upwinding_);
 }
 
 void CurlFormBracket::bind_walls(const VariableSet& vars)
@@ -188,22 +332,43 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
         }
         loops_.push_back(std::move(loop));
     }
-    if (wall_rule_ == declib::QWallRule::BoundaryData && !no_flux_)
+    if (Q_ && vorticity_.wall_rule == declib::QWallRule::BoundaryData && !no_flux_)
         q_wall_ = std::make_shared<declib::Form>(to_vertices_->range()->boundary_space()->zeros());
 }
 
 void CurlFormBracket::initialized(const State& x)
 {
+    // The reconstructions with an absolute epsilon see values of order 1.
+    const auto sum = [](const declib::Form& f) {
+        PetscScalar s;
+        check(VecSum(f.global_vec(), &s));
+        return PetscRealPart(s);
+    };
+    const auto set_scale = [](const std::shared_ptr<declib::Form>& f, Real value) {
+        if (f && std::isfinite(value) && value != 0) f->fill(value);
+    };
+    const Real area = sum(declib::trisk_cell_measures(x[ih_].space_ptr()));
+    set_scale(depth_upwinding_.scale, area / sum(x[ih_]));
+    for (const Density& q : densities_)
+        if (q.name == "S") set_scale(buoyancy_upwinding_.scale, area / sum(x[q.index]));
+    if (q_scale_) {
+        const Real rms = std::sqrt(2 * potential_enstrophy(x) / sum(x[ih_]));
+        set_scale(q_scale_, 1 / rms);
+        set_scale(q_unit_, rms);
+    }
+
     if (!q_wall_) return;
     const auto fields = diagnostic_fields(x);
     const declib::Form& q = fields.front().second;
+    PetscReal unit = 1; // of q in the graph
+    if (q_scale_) check(VecMax(q_scale_->global_vec(), nullptr, &unit));
     // One constant per loop: the mean of q over the wall edges, each with the value of the cell beside it.
     std::vector<Real> mean;
     for (const auto& loop : loops_) {
         PetscScalar sum, edges;
         check(VecDot(q.global_vec(), loop.cells->global_vec(), &sum));
         check(VecSum(loop.cells->global_vec(), &edges));
-        mean.push_back(PetscRealPart(sum) / PetscRealPart(edges));
+        mean.push_back(PetscRealPart(sum) / PetscRealPart(edges) * unit);
     }
     const int a = ctx_->periodic()[0] ? 1 : 0;
     const Real middle = ctx_->origin()[a] + 0.5 * ctx_->lengths()[a];
@@ -254,6 +419,7 @@ declib::Expr CurlFormBracket::wall_gradient(const StateExprs& x, const GradientE
 {
     declib::Expr sum;
     for (const Density& q : densities_) {
+        if (q.index == ih_) continue;
         const declib::Expr& B = a.at(q.index);
         if (!B) continue;
         const declib::Expr e = no_flux_ ? vw::multiply(wall_ratio(q, x), (*wall_d_)(declib::boundary_values(with_wall_values(B))))
@@ -289,47 +455,112 @@ std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const Density&
             vw::divide((*mean_straight_)(g, ad), (*mean_straight_)(g, hd))};
 }
 
+declib::Expr CurlFormBracket::vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F) const
+{
+    if (vorticity_scheme_) {
+        // The skew part of F -> i_{F / h} eta. The pairing of 1-forms changes sign when its arguments swap.
+        const declib::Expr w = inverse_depth(x);
+        const std::vector<std::pair<declib::Form*, declib::Expr>> at{{X_frozen_.get(), X}, {eta_frozen_.get(), absolute_vorticity(x)}};
+        return 0.5 * declib::frozen_apply(vorticity_flux_, at, vw::multiply(w, F), "vorticity flux") +
+               0.5 * vw::multiply((*to_straight_)(w), declib::frozen_apply(vorticity_flux_adjoint_, at, F, "vorticity flux adjoint"));
+    }
+    const auto parameter = [](const std::shared_ptr<declib::Form>& f, const char* name) {
+        return declib::Expr::parameter(std::shared_ptr<const declib::Form>(f), name);
+    };
+    declib::Expr q = potential_vorticity(x);
+    if (q_scale_) q = vw::multiply(q, parameter(q_scale_, "1/q0"));
+    if (q_wall_) q = declib::with_boundary_values(q, parameter(q_wall_, "q_wall"));
+    const declib::Expr QF = (*Q_)({q, F, x.at(iv_)});
+    return q_unit_ ? vw::multiply(QF, parameter(q_unit_, "q0")) : QF;
+}
+
+declib::Expr CurlFormBracket::inverse_depth(const StateExprs& x) const
+{
+    return (*velocity_)(declib::Expr::constant(one_twisted_->copy(), "1"), x.at(ih_));
+}
+
+CurlFormBracket::EdgeWeights CurlFormBracket::edge_weights(const Density& q, const StateExprs& x, const declib::Expr& Fg,
+                                                           const declib::Expr& X) const
+{
+    if (lie_) {
+        auto at = q.coefficients(x);
+        at.insert(at.begin(), {X_frozen_.get(), X});
+        const declib::Expr w = inverse_depth(x);
+        return {[&q, at, w](const declib::Expr& F) { return declib::frozen_apply(q.flux, at, vw::multiply(w, F), "flux of " + q.name); },
+                [this, &q, at, w](const declib::Expr& G) {
+                    return vw::multiply((*to_straight_)(w), declib::frozen_apply(q.gradient, at, G, "gradient of " + q.name));
+                }};
+    }
+    declib::Expr twisted, straight;
+    if (q.index != ih_) std::tie(twisted, straight) = edge_ratio(q, x);
+    const bool own = q.name == "S" && buoyancy_upwinding_.flux;
+    const Upwinding& u = own ? buoyancy_upwinding_ : depth_upwinding_;
+    declib::Expr density;
+    if (u.flux)
+        density = vw::multiply(x.at(own ? q.index : ih_), declib::Expr::parameter(std::shared_ptr<const declib::Form>(u.scale), "scale"));
+    const auto weigh = [density, Fg](const declib::Expr& ratio, const declib::NaryPtr& upwind, const declib::Expr& e) {
+        const declib::Expr y = ratio ? vw::multiply(ratio, e) : e;
+        return upwind ? (*upwind)({density, Fg, y}) : y;
+    };
+    return {[=, &u](const declib::Expr& F) { return weigh(twisted, u.flux, F); },
+            [=, &u](const declib::Expr& G) { return weigh(straight, u.gradient, G); }};
+}
+
 std::vector<declib::Expr> CurlFormBracket::expression(const StateExprs& x, const GradientExprs& frozen,
                                                       const GradientExprs& a) const
 {
-    (void)frozen;
     std::vector<declib::Expr> out(x.size());
     declib::Expr residual; // of v_t without d B_h
     const auto add_residual = [&residual](const declib::Expr& e) { residual = residual ? residual + e : e; };
     const auto subtract = [&out](std::size_t i, const declib::Expr& e) { out[i] = out[i] ? out[i] - e : -e; };
-    declib::Expr F = a.at(iv_);
-    if (F && no_flux_) F = (*no_flux_)(F);
+    const auto no_flux = [this](const declib::Expr& F) { return F && no_flux_ ? (*no_flux_)(F) : F; };
+    const declib::Expr F = no_flux(a.at(iv_));
+    // The upwind sides and frozen weights belong to the flux of the energy.
+    declib::Expr Fg, X;
+    if (depth_upwinding_.flux || buoyancy_upwinding_.flux || velocity_) Fg = no_flux(frozen.at(iv_));
+    if (velocity_) X = (*velocity_)(Fg, x.at(ih_));
     if (F) {
-        declib::Expr pv = potential_vorticity(x);
-        if (q_wall_)
-            pv = declib::with_boundary_values(pv, declib::Expr::parameter(std::shared_ptr<const declib::Form>(q_wall_), "q_wall"));
-        const declib::Expr QF = (*Q_)({pv, F, x.at(iv_)});
+        const declib::Expr QF = vorticity_term(x, X, F);
         subtract(iv_, QF);
         add_residual(QF);
-        subtract(ih_, (*dF_)(F));
     }
+    EdgeWeights depth;
     for (const Density& q : densities_) {
         const declib::Expr& B = a.at(q.index);
         if (!F && !B) continue;
-        const auto [twisted, straight] = edge_ratio(q, x);
-        if (F) subtract(q.index, (*dF_)(vw::multiply(twisted, F)));
-        if (B) {
-            const declib::Expr e = vw::multiply(straight, (*dB_)(with_wall_values(B)));
+        const EdgeWeights w = edge_weights(q, x, Fg, X);
+        if (q.index == ih_) depth = w;
+        if (F) subtract(q.index, (*dF_)(w.flux(F)));
+        if (B && q.index != ih_) {
+            const declib::Expr e = w.gradient((*dB_)(with_wall_values(B)));
             subtract(iv_, e);
             add_residual(e);
         }
     }
     // On walls that cross edges of v, the wall value of B_h makes v_t zero there.
     declib::Expr Bh = a.at(ih_);
-    if (!Bh && wall_values_ && residual) Bh = declib::Expr::constant(dB_->domain()->zeros(), "0");
+    if (!Bh && wall_values_ && residual) {
+        Bh = declib::Expr::constant(dB_->domain()->zeros(), "0");
+        depth = edge_weights(densities_.front(), x, Fg, X);
+    }
     if (!Bh) return out;
     Bh = with_wall_values(Bh, residual);
-    subtract(iv_, (*dB_)(Bh));
+    subtract(iv_, depth.gradient((*dB_)(Bh)));
+    // The weight of a Lie derivative is not 1 on the crossing edges.
+    if (lie_ && no_flux_) out[iv_] = (*to_straight_)((*no_flux_)((*to_twisted_)(out[iv_])));
     if (iw_) {
         subtract(*iw_, (*wall_d_)(declib::boundary_values(Bh)));
         if (const declib::Expr e = wall_gradient(x, a)) subtract(*iw_, e);
     }
     return out;
+}
+
+Real CurlFormBracket::potential_enstrophy(const State& x) const
+{
+    return stats_(x, "potential enstrophy", [this](const StateExprs& y) {
+        const declib::Expr eta = absolute_vorticity(y);
+        return 0.5 * declib::sum_of(vw::divide(vw::multiply(eta, eta), (*R_)(y.at(ih_))));
+    });
 }
 
 void CurlFormBracket::statistics(const State& x, StatsRow& row) const
@@ -339,14 +570,10 @@ void CurlFormBracket::statistics(const State& x, StatsRow& row) const
         check(VecSum(x[i].global_vec(), &s));
         return PetscRealPart(s);
     };
-    row.add("mass_h", total(ih_));
     for (const Density& q : densities_) row.add("mass_" + q.name, total(q.index));
     row.add("total_vorticity", stats_(x, "total vorticity",
                                       [this](const StateExprs& y) { return declib::sum_of(absolute_vorticity(y)); }));
-    row.add("potential_enstrophy", stats_(x, "potential enstrophy", [this](const StateExprs& y) {
-                const declib::Expr eta = absolute_vorticity(y);
-                return 0.5 * declib::sum_of(vw::divide(vw::multiply(eta, eta), (*R_)(y.at(ih_))));
-            }));
+    row.add("potential_enstrophy", potential_enstrophy(x));
     for (const Density& q : densities_)
         if (q.name == "S")
             row.add("buoyancy_variance", stats_(x, "buoyancy variance", [this, i = q.index](const StateExprs& y) {
