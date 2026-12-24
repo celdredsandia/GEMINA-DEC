@@ -403,7 +403,7 @@ $$
 
 with the energy unit $H_0 U^2 L^n$ in $n$ dimensions. The initial condition,
 the Coriolis parameter, topography, `switch_width`, the bounds of
-`mixing_ratios`, boundary states and segments, `dt` and
+`mixing_ratios` and `step_limiter`, boundary states and segments, `dt` and
 `final_time` are converted when the run starts. The factors enter the
 tendency only as constants of its expression graph, so derivatives of every order
 (tangent, adjoint, second-order adjoint) are as exact as without

@@ -140,7 +140,7 @@ void expect_same_history(const Pair& p, Real tol)
             // Totals that may be zero up to round-off: relative to the size of what is summed.
             const DecContext& ctx = p.scaled->context();
             Real size = std::abs(v);
-            if (name == "energy_change") size = 1;
+            if (name == "energy_change" || name.find("energy_closure") != name.npos) size = 1;
             if (name.rfind("wall_circulation", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::length()));
             if (name.rfind("baroclinic_wall_source", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::velocity()));
             if (name.rfind("boundary_", 0) == 0) size = std::max(size, a[r].get("mass_h") / ctx.size(Unit::time()));
@@ -270,6 +270,13 @@ TEST_F(ScaledRun, EveryDimensionalKeyIsScaled)
     };
     const std::string brackets = "model.poisson_brackets";
     const std::string beta = "coriolis: {shape: linear, background: 6.0e-5, gradient: [0.0, 1.0e-11], center: [0.0, 0.0]}";
+    const auto straight = [](const std::string& example) {
+        Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/" + example + ".yaml");
+        c.set("mesh.cells", "[16, 16]");
+        c.set("mesh.grid_mapping", "straight-on-primal");
+        c.set("output", "{}");
+        return c;
+    };
     const std::vector<std::pair<std::string, Config>> cases{
         {"mountain, beta plane, origin and walls",
          with(kLiePoisson, {{"mesh.origin", "[-1.0e6, 2.0e6]"},
@@ -300,6 +307,8 @@ TEST_F(ScaledRun, EveryDimensionalKeyIsScaled)
                                        {"mesh.geometry", "{type: annulus, radii: [1.0e6, 3.0e6], angles: [0, 360], center: [2.0e5, "
                                                          "-1.0e5]}"},
                                        {"initial-conditions", "{name: shallow-water-gaussian, params: {g: 9.8, H0: 750.0, dh: 75.0}}"}})},
+        {"open faces of the curl form, straight-on-primal", straight("open-box-waves-curl-form")},
+        {"inflow faces of the curl form, straight-on-primal", straight("open-channel-jet-curl-form")},
         {"tracer", with(kLiePoisson, {{"model.variables", "{tracers: [{name: q}, {name: T, degree: 0}]}"},
                                       {"initial-conditions.params.tracers", "{q: {shape: gaussian}, T: {shape: sine}}"}})},
     };
@@ -356,7 +365,7 @@ TEST_F(ScaledRun, StepLimiterIsScaled)
         const std::string limiter = "step_limiter: {per_variable: {S: {bounds: global, lower: 9.803, upper: 10.0}}}";
         c.set("model.poisson_brackets", curl ? "[{type: curl-form, coriolis: 6.147e-5, " + limiter + "}]"
                                              : "[{type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: centered}, " + limiter + "}]");
-        c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 6}, dt: 900.0, num_steps: 4}");
+        c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 6, quadrature_points: 3}, dt: 900.0, num_steps: 4}");
         const Pair p(c, scales_for(c));
         p.plain->run();
         p.scaled->run();
