@@ -1,0 +1,40 @@
+# The double vortex in curl form with a sharp patch of supersaturated air in dry surroundings, advanced by
+# energy-conserving steps that keep vapour, cloud and rain non-negative and the buoyancy S / h between its values
+# in the neighbouring cells (step_limiter). Vapour condenses and cloud evaporates over 20 minutes, vapour and heat diffuse, and the
+# energy with its latent part stays at round-off: three sweeps per step, closed by a factor on the velocity.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal   # or straight-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form   # or lie-poisson, with transport: {reconstruction: weno5}
+      coriolis: 6.147e-5
+      transport: {depth: weno5, buoyancy: weno5, tracers: weno5}
+      step_limiter:
+        default: {bounds: positive}
+        per_variable: {S: {bounds: local}}
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 3.677e4}
+  entropy: {type: moist-shallow-water, q0: 0.002, H0: 750.0}
+  metric_brackets:
+    - {type: moist-diffusion, conductivity: 1.0e4, vapour_diffusivity: 1.0e4}
+    - {type: phase-change, condensation: {tau: 1200.0}, rain_evaporation: {tau: 7200.0}}
+
+initial-conditions:
+  name: double-vortex
+  params:
+    f: 6.147e-5
+    tracers: {Qv: {shape: step, low: [1.25e6, 1.25e6], high: [3.75e6, 3.75e6], inside: 2.0, outside: 0.0}}   # kg/m^2
+
+timestepping:
+  method: energy-conserving
+  cfl: 0.6
+  final_time: 86400.0   # one day
+  energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}
+
+output:
+  directory: runs/double-vortex-bounded-curl-form
+  stats_every: 20

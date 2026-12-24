@@ -1,0 +1,38 @@
+# The sharp buoyancy disc of tswe-patch-sharp with a square of a passive tracer on nothing, one period on 64 x 64
+# cells, with energy-conserving steps: with and without step_limiter, converged and with three sweeps, in both forms.
+template: ../../configs/shallow-water/buoyancy-patch-curl-form.yaml
+run_name_template: "{variant}"
+variants:
+  curl-ssprk3-lie:
+    model.poisson_brackets.0:
+      type: curl-form
+      transport: {scheme: lie, reconstruction: weno5}
+      mixing_ratios: {S: {carrier: h, lower: 9.80616, upper: 11.767392}, q: {carrier: h, lower: 0.0, upper: 0.7303}}
+    timestepping: {method: ssprk3, cfl: 0.6, final_time: 1.25e+5}
+  curl-converged-none:
+    model.poisson_brackets.0.step_limiter: {default: {bounds: none}}
+  curl-converged: {}
+  curl-3-sweeps-none:
+    model.poisson_brackets.0.step_limiter: {default: {bounds: none}}
+    timestepping.energy-conserving.sweeps: 3
+  curl-3-sweeps: {timestepping.energy-conserving.sweeps: 3}
+  curl-3-sweeps-straight: {mesh.grid_mapping: straight-on-primal, timestepping.energy-conserving.sweeps: 3}
+  lie-poisson-converged-none:
+    model.poisson_brackets.0: {type: lie-poisson, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: none}}}
+    timestepping.energy-conserving.quadrature_points: 4
+  lie-poisson-converged:
+    model.poisson_brackets.0: {type: lie-poisson, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: local}}}
+    timestepping.energy-conserving.quadrature_points: 4
+  lie-poisson-3-sweeps:
+    model.poisson_brackets.0: {type: lie-poisson, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: local}}}
+    timestepping.energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 4}
+fixed:
+  model.variables: {tracers: [{name: q}]}
+  model.poisson_brackets.0:
+    type: curl-form
+    transport: {depth: weno5, buoyancy: weno5, tracers: weno5}
+    step_limiter: {default: {bounds: local}}
+  initial-conditions.params.width: 0.0
+  initial-conditions.params.tracers: {q: {shape: step, low: [1.5e+6, 1.5e+6], high: [3.5e+6, 3.5e+6], inside: 500.0, outside: 0.0}}
+  timestepping: {method: energy-conserving, cfl: 0.6, final_time: 1.25e+5, energy-conserving: {solver: sweeps, anderson: 5, rtol: 1.0e-13, atol: 1.0e-30}}
+  output.stats_every: 5

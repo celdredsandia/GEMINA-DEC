@@ -60,6 +60,8 @@ def test_values_from_statistics(tmp_path):
     assert report.value("energy", row, tmp_path) == 1.999
     assert report.value("drift:energy", row, tmp_path) == pytest.approx(0.001)
     assert report.value("decrease:entropy", row, tmp_path) == pytest.approx(0.1 / 1.5)
+    assert (report.value("min:energy", row, tmp_path), report.value("max:energy", row, tmp_path)) == (1.999, 2.002)
+    assert math.isnan(report.value("min:missing", row, tmp_path))
     assert math.isnan(report.value("missing", row, tmp_path))
     with pytest.raises(report.ReportError):
         report.value("bogus:x", row, tmp_path)
@@ -163,6 +165,16 @@ def test_a_failed_run_fails_every_limit_of_a_table(tmp_path):
     report._table({"values": ["drift:mass"], "max": {"drift:mass": 1.0e-13}}, runs, res, tmp_path)
     assert (res.checks, res.failures) == (2, 1)
     assert "| bad | failed ✗ |" in res.markdown
+
+
+def test_a_table_checks_lower_limits(tmp_path):
+    write_statistics(tmp_path, {"step": [0, 1], "low": [0.0, -1.0e-20]})
+    study = report.Study("t", "T", tmp_path / "t.yaml", {"type": "table"})
+    runs = [{"name": n, "variant": n, "overrides": {}, "ok": True, "row": {}, "dir": tmp_path} for n in ("a", "b")]
+    res = report.Result(study, "")
+    report._table({"values": ["min:low"], "min": {"min:low": {"a": 0.0, "b": -1.0}}}, runs, res, tmp_path)
+    assert (res.checks, res.failures) == (2, 1)
+    assert "✗ (< 0)" in res.markdown and "≥" in res.markdown
 
 
 def _run(tmp_path, name, cfg, defaults=None, ok=True):

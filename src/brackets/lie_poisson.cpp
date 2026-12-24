@@ -154,6 +154,7 @@ struct FaceFluxKernel {
 struct LiePoissonBracket::Quantity : AdvectedQuantity {
     std::shared_ptr<const declib::LieDerivative> L;
     declib::OpPtr T, TT; // w -> L_w a (frozen) and its pairing adjoint
+    declib::OpPtr K;     // w -> P i_w a (frozen), the flux of T; of the densities of a step_limiter
 };
 
 struct LiePoissonBracket::OpenFace {
@@ -185,7 +186,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "transport", "per_variable", "momentum_advection", "coriolis", "density",
-                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians"});
+                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians", "step_limiter"});
     const auto fm = block.get<std::string>("face_means", "reconstruction");
     if (fm == "gibbs-duhem") gibbs_duhem_ = true;
     else if (fm != "reconstruction")
@@ -250,6 +251,11 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         }
     }
     density_name_ = block.get<std::string>("density", "");
+    if (const Config l = block.child_or_empty("step_limiter"); !l.is_null()) {
+        if (ctx_->has_open_boundaries()) throw ConfigError(l.path(), "needs a mesh without open boundaries");
+        if (gibbs_duhem_) throw ConfigError(l.path(), "does not combine with face_means: gibbs-duhem");
+        limiter_ = std::make_unique<StepLimiter>(l);
+    }
 }
 
 struct LiePoissonBracket::GibbsDuhem {
@@ -287,11 +293,12 @@ struct LiePoissonBracket::GibbsDuhem {
     Real interior_faces = 0;
 };
 
-// The transports of the densities with entropy-conserving ratios (bind_entropy()).
-struct LiePoissonBracket::TwoPointRatios {
-    const MoistShallowWaterEntropy* entropy = nullptr;
+// The densities carried by a face ratio times the mass flux of h: with entropy-conserving ratios (bind_entropy())
+// or, inside a step, limited ones.
+struct LiePoissonBracket::FaceRatios {
+    const MoistShallowWaterEntropy* entropy = nullptr; // null without `mixing_ratios: entropy-conserving`
     std::size_t ih = 0;
-    std::vector<const Quantity*> densities;          // every density but h
+    std::vector<const Quantity*> densities;          // those carried this way
     declib::SpacePtr C, F;
     declib::OpPtr K, KT;                             // w -> P i_w h (frozen) and its transpose
     declib::OpPtr d, dT, UtoM, toC;                  // toC: the dual of a density -> C, value by value
@@ -407,6 +414,25 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         q.TT = q.T->pairing_adjoint();
     }
     if (ctx_->has_open_boundaries()) build_open_boundaries(vars);
+    if (limiter_) {
+        std::vector<std::string> names;
+        for (const auto& q : quantities_)
+            if (q.density && q.name != "h") names.push_back(q.name);
+        limiter_->bind(vars, names, U_);
+        build_face_ratios(path_ + ".step_limiter");
+        // The unlimited fluxes, for the limiter alone.
+        for (auto& q : quantities_) {
+            if (!limiter_->find(q.index) || two_point(q)) continue;
+            try {
+                const auto flux = q.mixing.carrier ? declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name), q.mixing)
+                                                   : declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name));
+                q.K = flux->approximate_jacobian_left(*u_frozen_, *q.frozen);
+                if (bounded) q.K = declib::boundary_projection(ratios_->F, regions) * q.K;
+            } catch (const declib::Error& e) {
+                throw ConfigError(path_, q.description() + ": " + e.what());
+            }
+        }
+    }
 
     if (coriolis_kind_) {
         const int n = ctx_->dim();
@@ -464,12 +490,18 @@ void LiePoissonBracket::bind_entropy(const Entropy& S)
 {
     if (!entropy_ratios_) return;
     const std::string path = path_ + ".mixing_ratios";
-    tp_ = std::make_unique<TwoPointRatios>();
-    auto& t = *tp_;
-    t.entropy = &moist_entropy(&S, path, "entropy-conserving");
+    const auto* entropy = &moist_entropy(&S, path, "entropy-conserving");
+    if (!ratios_) build_face_ratios(path);
+    ratios_->entropy = entropy;
+}
+
+void LiePoissonBracket::build_face_ratios(const std::string& path)
+{
+    ratios_ = std::make_unique<FaceRatios>();
+    auto& t = *ratios_;
     t.ih = vars_->index("h");
     for (const auto& q : quantities_)
-        if (two_point(q)) t.densities.push_back(&q);
+        if (two_point(q) || (limiter_ && limiter_->find(q.index))) t.densities.push_back(&q);
     t.C = vars_->space("h");
     const Config block = transport_.block("h");
     try {
@@ -500,23 +532,34 @@ void LiePoissonBracket::bind_entropy(const Entropy& S)
     t.sm = signs(M_);
 }
 
-void LiePoissonBracket::two_point_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
-                                             std::vector<declib::Expr>& out) const
+declib::Expr LiePoissonBracket::two_point_ratio(const Quantity& q, const StateExprs& x) const
+{
+    const auto& t = *ratios_;
+    if (!t.entropy) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
+    const declib::Expr s = declib::valuewise::divide(x.at(q.index), x.at(t.ih));
+    const declib::Expr mean = (*face_mean_operator(*t.mean, t.C, t.F))(s);
+    return q.name == "S" ? t.entropy->entropy_conserving_buoyancy(mean, (*t.dT)(s)) : mean;
+}
+
+void LiePoissonBracket::face_ratio_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                              std::vector<declib::Expr>& out) const
 {
     namespace vw = declib::valuewise;
-    if (!tp_) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
-    const auto& t = *tp_;
-    const std::vector<std::pair<declib::Form*, declib::Expr>> at{{u_frozen_.get(), frozen.at(im_)},
-                                                                 {quantity(t.ih).frozen.get(), x.at(t.ih)}};
-    const auto mean = face_mean_operator(*t.mean, t.C, t.F);
+    if (!ratios_) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
+    const auto& t = *ratios_;
+    const std::vector<std::pair<declib::Form*, declib::Expr>> at{
+        {u_frozen_.get(), limiter_ ? limiter_->side(frozen.at(im_)) : frozen.at(im_)}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
     const declib::Expr& w = a.at(im_);
     const declib::Expr mass_flux = w ? declib::frozen_apply(t.K, at, w, "mass flux") : declib::Expr{};
     const declib::Expr sc = declib::Expr::constant(t.sc->copy(), "pairing signs of h");
     std::vector<declib::Expr> force; // sigma_a d^T B_a on the faces
     for (const Quantity* q : t.densities) {
-        const declib::Expr s = vw::divide(x.at(q->index), x.at(t.ih));
-        declib::Expr sigma = (*mean)(s);
-        if (q->name == "S") sigma = t.entropy->entropy_conserving_buoyancy(sigma, (*t.dT)(s));
+        // The entropy-conserving ratio, and in its place inside a step the limited one.
+        declib::Expr sigma = two_point(*q) ? two_point_ratio(*q, x) : declib::Expr{};
+        if (const auto* l = limiter_ ? limiter_->find(q->index) : nullptr) {
+            const declib::Expr limited = limiter_->ratio(*l);
+            sigma = sigma ? vw::multiply(limiter_->free(t.F), sigma) + limited : limited;
+        }
         if (w) {
             const declib::Expr e = -(*t.d)(vw::multiply(sigma, mass_flux));
             out[q->index] = out[q->index] ? out[q->index] + e : e;
@@ -529,6 +572,50 @@ void LiePoissonBracket::two_point_expression(const StateExprs& x, const Gradient
                                         declib::Expr::constant(t.sm->copy(), "pairing signs of m"));
     out[im_] = out[im_] ? out[im_] + e : e;
 }
+
+void LiePoissonBracket::step_sweep(int sweep, Real dt, const State& x0) const { limiter_->step_sweep(sweep, dt, x0); }
+
+void LiePoissonBracket::build_limiter_graph(const State& Y) const
+{
+    const auto& t = *ratios_;
+    StateExprs x;
+    for (std::size_t i = 0; i < Y.size(); ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
+    const declib::Expr u = declib::Expr::argument(U_, "u"), side = limiter_->side(u);
+    declib::Form ones = U_->zeros();
+    ones.fill(1);
+    const declib::Expr one = declib::Expr::constant(std::move(ones), "1");
+    const std::vector<std::pair<declib::Form*, declib::Expr>> at{{u_frozen_.get(), side}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
+    const declib::Expr mass = declib::frozen_apply(t.K, at, u, "mass flux"), unit = declib::frozen_apply(t.K, at, one, "mass flux");
+    std::vector<declib::Expr> of_flux{mass}, of_unit{unit};
+    for (const auto& l : limiter_->densities()) {
+        const Quantity& q = quantity(l.index);
+        if (two_point(q)) {
+            const declib::Expr sigma = two_point_ratio(q, x);
+            of_flux.push_back(declib::valuewise::multiply(sigma, mass));
+            of_unit.push_back(declib::valuewise::multiply(sigma, unit));
+            continue;
+        }
+        auto c = q.coefficients(x);
+        c.insert(c.begin(), {u_frozen_.get(), l.active ? side : u});
+        of_flux.push_back(declib::frozen_apply(q.K, c, u, "flux of " + q.name));
+        of_unit.push_back(declib::frozen_apply(q.K, c, one, "flux of " + q.name));
+    }
+    std::vector<declib::Expr> leaves = x, out = of_flux;
+    leaves.push_back(u);
+    out.insert(out.end(), of_unit.begin(), of_unit.end());
+    limiter_graph_ = declib::ComposedOperator::create(out, leaves, "fluxes for the step limiter");
+    limiter_fluxes_.clear();
+    for (std::size_t k = 0; k < out.size(); ++k) limiter_fluxes_.push_back(t.F->zeros());
+}
+
+void LiePoissonBracket::limit_step(const State& Y, const Gradient& g) const
+{
+    if (!limiter_graph_) build_limiter_graph(Y);
+    limiter_->follow(g[im_]);
+    limiter_->limit(*limiter_graph_, Y, g[im_], limiter_fluxes_);
+}
+
+void LiePoissonBracket::withhold(State& budget) const { limiter_->withhold(budget); }
 
 void LiePoissonBracket::transport(std::size_t var, const declib::Form& w, declib::Form& out) const
 {
@@ -550,7 +637,9 @@ std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, con
     auto add = [&out](std::size_t i, const declib::Expr& e) { out[i] = out[i] ? out[i] + e : e; };
     const declib::Expr& w = a.at(im_);
     // The operators read the frozen velocity and the frozen state; the nodes copy them in before every use.
-    const std::pair<declib::Form*, declib::Expr> u{u_frozen_.get(), frozen.at(im_)};
+    // Inside a step the limiter holds the sides of the momentum and of the densities with a force.
+    const std::pair<declib::Form*, declib::Expr> flow{u_frozen_.get(), frozen.at(im_)};
+    const std::pair<declib::Form*, declib::Expr> u{u_frozen_.get(), limiter_ ? limiter_->side(flow.second) : flow.second};
     const std::pair<declib::Form*, declib::Expr> m{m_frozen_.get(), x.at(im_)};
     if (w) {
         if (velocity_gradient_) {
@@ -561,13 +650,15 @@ std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, con
             add(im_, -declib::frozen_apply(A_, {u, m}, w, "momentum advection"));
         }
     }
-    if (entropy_ratios_) two_point_expression(x, frozen, a, out);
+    if (entropy_ratios_ || limiter_) face_ratio_expression(x, frozen, a, out);
     for (const auto& q : quantities_) {
         if (two_point(q)) continue;
         auto c = q.coefficients(x);
-        c.insert(c.begin(), u);
-        if (w) add(q.index, -declib::frozen_apply(q.T, c, w, "transport of " + q.name));
-        if (a.at(q.index)) add(im_, declib::frozen_apply(q.TT, c, a.at(q.index), "diamond of " + q.name));
+        const auto* limited = limiter_ ? limiter_->find(q.index) : nullptr;
+        c.insert(c.begin(), !limiter_ || q.name == "h" || q.name == "S" ? u : flow);
+        const auto own = [&](const declib::Expr& e) { return limited ? vw::multiply(limiter_->free(e.space()), e) : e; };
+        if (w) add(q.index, -own(declib::frozen_apply(q.T, c, w, "transport of " + q.name)));
+        if (a.at(q.index)) add(im_, own(declib::frozen_apply(q.TT, c, a.at(q.index), "diamond of " + q.name)));
     }
     if (gd_) gibbs_duhem_expression(x, frozen, a, out);
     if (coriolis_kind_ && w) {
@@ -1105,6 +1196,12 @@ void LiePoissonBracket::statistics(const State& x, StatsRow& row) const
     for (const auto& q : quantities_)
         if (q.density) row.add("mass_" + q.name, sum(x[q.index]));
     if (gd_ && expanding_) row.add("expanding_faces", gd_->expanding_fraction);
+    if (limiter_) limiter_->statistics(x, row);
+}
+
+void LiePoissonBracket::initialized(const State& x)
+{
+    if (limiter_) limiter_->initialized(x);
 }
 
 } // namespace gemina

@@ -1,6 +1,9 @@
 #include "gemina/brackets/moist_diffusion.hpp"
 
+#include <algorithm>
+
 #include "declib/declib.hpp"
+#include "gemina/brackets/step_limiter.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
 #include "shallow_water_metric.hpp"
@@ -49,6 +52,54 @@ void MoistDiffusionBracket::bind_entropy(const Entropy& S) { S_ = &moist_entropy
 
 void MoistDiffusionBracket::adjust_initial_state(State& x) const { cells_->check_temperature(x, path_, "moist-diffusion"); }
 
+void MoistDiffusionBracket::bind_poisson(const std::vector<const PoissonBracket*>& brackets)
+{
+    bounded_ = diffusivity_ > 0 &&
+               std::any_of(brackets.begin(), brackets.end(), [this](const auto* b) { return b->limits_steps() && b->keeps_positive(iv_); });
+    if (!bounded_) return;
+    limiter_ = declib::FluxLimiter::create(edges_->divergence->range());
+    theta_ = std::make_shared<declib::Form>(limiter_->fluxes()->zeros());
+    theta_->fill(1);
+}
+
+bool MoistDiffusionBracket::step_sweep(int sweep, Real dt) const
+{
+    if (!bounded_) return false;
+    sweep_ = sweep;
+    dt_ = dt;
+    if (sweep < 0) theta_->fill(1);
+    return true;
+}
+
+void MoistDiffusionBracket::limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const
+{
+    (void)dH;
+    if (!flux_graph_) {
+        StateExprs x;
+        for (std::size_t i = 0; i < Y.size(); ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
+        std::vector<declib::Expr> leaves = x;
+        leaves.push_back(declib::Expr::argument(dS[iv_].space_ptr(), "dS/dQv"));
+        flux_graph_ = declib::ComposedOperator::create({-vapour_flux(x, leaves.back())}, leaves, "diffusive flux of vapour");
+    }
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < Y.size(); ++i) in.push_back(&Y[i]);
+    in.push_back(&dS[iv_]);
+    declib::Form A = limiter_->fluxes()->zeros(), lower = limiter_->densities()->zeros();
+    flux_graph_->apply(in, {&A});
+    A.scale(dt_);
+    if (sweep_ < StepLimiter::settle_sweep) theta_->fill(1);
+    limiter_->factors(budget[iv_], &lower, nullptr, A, *theta_);
+}
+
+declib::Expr MoistDiffusionBracket::vapour_flux(const StateExprs& x, const declib::Expr& dSv) const
+{
+    const CellPairs& e = *edges_;
+    const declib::Expr weight = vw::multiply(e.weight, e.mean(vw::multiply(x.at(cells_->h), cells_->inverse_volumes())));
+    const SaturationCurve& c = S_->saturation();
+    const Real K = diffusivity_ * c.q0 * c.H0 / (2 * S_->latent_energy());
+    return K * vw::multiply(weight, (*e.jump)(cells_->point_values(dSv)));
+}
+
 std::vector<declib::Expr> MoistDiffusionBracket::expression(const StateExprs& x, const GradientExprs& dH,
                                                             const GradientExprs& dS, const StateExprs& poisson) const
 {
@@ -68,9 +119,11 @@ std::vector<declib::Expr> MoistDiffusionBracket::expression(const StateExprs& x,
         out[cells_->S] = vw::divide((*e.divergence)(vw::multiply(K, (*e.jump)(beta))), pi);
     }
     if (diffusivity_ > 0 && dS.at(iv_)) {
-        const SaturationCurve& c = S_->saturation();
-        const Real K = diffusivity_ * c.q0 * c.H0 / (2 * S_->latent_energy());
-        out[iv_] = (*e.divergence)(K * vw::multiply(weight, (*e.jump)(cells_->point_values(dS.at(iv_)))));
+        const declib::Expr flux = vapour_flux(x, dS.at(iv_));
+        out[iv_] = (*e.divergence)(bounded_ ? vw::multiply(declib::Expr::parameter(std::shared_ptr<const declib::Form>(theta_),
+                                                                                   "limiter of the vapour"),
+                                                           flux)
+                                            : flux);
     }
     return out;
 }

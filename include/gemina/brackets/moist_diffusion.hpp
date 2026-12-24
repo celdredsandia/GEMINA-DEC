@@ -48,6 +48,11 @@ struct CellPairs;
  * integrator needs a step below about l^2 / (4 max(D, kappa alpha T / (g pi)))
  * in two dimensions.
  *
+ * With a `step_limiter` that keeps the vapour of the Poisson bracket
+ * non-negative (StepLimiter), the vapour's term of every edge is scaled inside a step by
+ * a factor in [0, 1] (declib::FluxLimiter) so that no more
+ * diffuses out of a cell than the transport leaves there. The bracket stays symmetric and positive.
+ *
  * YAML: `conductivity` (kappa) and `vapour_diffusivity` (D), both >= 0 with
  * default 0, at least one positive.
  *
@@ -64,6 +69,10 @@ public:
     [[nodiscard]] std::string name() const override { return "moist-diffusion"; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
+    void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
+    bool step_sweep(int sweep, Real dt) const override;
+    [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
+    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const override;
     void adjust_initial_state(State& x) const override;
     /// @brief The tendency above, linear in @p dS, with exact derivatives.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
@@ -78,6 +87,14 @@ private:
     const MoistShallowWaterEntropy* S_ = nullptr;
     std::unique_ptr<ShallowWaterCells> cells_;
     std::unique_ptr<CellPairs> edges_;
+    bool bounded_ = false;                                // the Poisson bracket's limiter keeps Qv >= 0
+    std::shared_ptr<const declib::FluxLimiter> limiter_;
+    std::shared_ptr<declib::Form> theta_;                 // the factor of every edge, 1 outside a step
+    mutable declib::ComposedPtr flux_graph_;              // (x, dS/dQv) -> minus the diffusive flux without it
+    mutable int sweep_ = -1;
+    mutable Real dt_ = 0;
+    /// The diffusive flux of vapour into the cells, of dS/dQv = @p dSv.
+    [[nodiscard]] declib::Expr vapour_flux(const StateExprs& x, const declib::Expr& dSv) const;
     ScalarNodes stats_;
 };
 

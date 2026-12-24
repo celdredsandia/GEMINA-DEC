@@ -723,6 +723,7 @@ model:
       density: h                                # the density in the Coriolis force (default h, else rho)
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
                                                # or entropy-conserving, see "Moist physics"
+      # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0                             # a number or a scalar profile
@@ -876,6 +877,11 @@ error of the transport.
 **Statistics.** With the moist Hamiltonian: `latent_energy`, `total_water`,
 `total_cloud`, `total_rain`; with an entropy: `entropy`; with positive times:
 `entropy_production_phase-change`. [Viscosity and diffusion](#shallow-water-viscosity) add their own.
+
+**No negative water.** The transport of a front, diffusion over a long step and fast phase changes can each
+make vapour or cloud slightly negative. `step_limiter` in the Poisson bracket with
+[`energy-conserving` and `solver: sweeps`](time-integration.md#shallow-water-bounded-steps) prevents all
+three; example `double-vortex-bounded-curl-form.yaml`.
 
 Measured on the double vortex ($64^2$ cells, one day, 450 s steps for the
 curl form):
@@ -1053,7 +1059,8 @@ and `q0`, `H0`, `g`, `alpha` either as keys or from `physics`, the entropy's
 block through a YAML alias (`moisture: {xi: 0.0, physics: *moist}`), so the
 initial condition and the physics use the same saturation. Without the block
 the water densities are zero. Each initial condition also takes `tracers`,
-a map from extra field names to scalar profiles.
+a map from field names to scalar profiles, for passive tracers and for the water
+densities `Qv`, `Qc` and `Qr` (in place of those above).
 
 When an initial condition has an exact solution (the steady states and the
 linear adjustment), the Hamiltonian discretizes every scalar from it at
@@ -1236,7 +1243,7 @@ On the double vortex the two forms converge to each other: their difference in
 $h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
 buoyancy in the same way with every integrator. The curl form exists in 2D on uniform meshes with
 periodic and slip-wall boundaries; `lie-poisson` also runs in 1D, on mapped meshes and with open
-boundaries, and it bounds the mixing ratios. An implicit step of the curl form
+boundaries. An implicit step of the curl form
 is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
 seven times the Lie–Poisson form's.
 
@@ -1261,12 +1268,16 @@ are still conserved exactly in space. For a flow with fronts and eddies use
 | `vorticity.weights` | `metric`, `combinatorial` | the TRiSK weights of $R$ and $Q$ |
 | `transport.depth` | `centered`, `upwind`, `weno3`, `weno5` | the depth in the mass flux; carries every other density with it |
 | `transport.buoyancy` | the centred values above, `upwind`, `weno3`, `weno5` | $S$ on the edges |
+| `transport.tracers` | `centered`, `upwind`, `weno3`, `weno5` | the ratios $a/h$ of the water and the tracers |
 | `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $q$ (root mean square), $h$ and $S$ |
 
 - Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With only one of them
   the two reconstructions differ, and a uniform buoyancy does not stay uniform.
-- Tracers and water keep centred ratios to $h$ on the edges. Where they
-  have fronts, use `lie`.
+- Tracers and water have centred ratios to $h$ on the edges by default. Where they
+  have fronts, set `tracers`, or use `lie`.
+- None of these edge values bounds $a/h$ exactly. The key
+  [`step_limiter`](time-integration.md#shallow-water-bounded-steps) does, inside the energy-conserving step
+  and with the energy exact.
 - `weno_upwind: sign` jumps on edges along the flow, where the sign of the cross-flow is
   that of round-off. In a jet along the grid these jumps, times the large
   flux of the jet, set off its instability everywhere (below).

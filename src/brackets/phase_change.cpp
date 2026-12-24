@@ -1,8 +1,11 @@
 #include "gemina/brackets/phase_change.hpp"
 
+#include <algorithm>
+
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "gemina/brackets/step_limiter.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
 #include "gemina/functionals/shallow_water.hpp"
@@ -126,14 +129,99 @@ std::vector<declib::Expr> PhaseChangeBracket::expression(const StateExprs& x, co
     declib::Expr vapour;
     for (std::size_t k = 0; k < reactions_.size(); ++k) {
         if (!rate[k].J) continue;
-        vapour = vapour ? vapour + rate[k].J : rate[k].J;
-        out[reactions_[k].index] = -rate[k].J;
+        const declib::Expr J =
+            bounded_ ? vw::multiply(declib::Expr::parameter(std::shared_ptr<const declib::Form>(theta_[k]), "limiter of " + reactions_[k].key),
+                                    rate[k].J)
+                     : rate[k].J;
+        vapour = vapour ? vapour + J : J;
+        out[reactions_[k].index] = -J;
     }
     if (vapour) {
         out[iv_] = vapour;
         out[iS_] = H_->latent_energy() * vw::divide(vapour, pi);
     }
     return out;
+}
+
+void PhaseChangeBracket::bind_poisson(const std::vector<const PoissonBracket*>& brackets)
+{
+    const auto keeps = [&brackets](std::size_t i) {
+        return std::any_of(brackets.begin(), brackets.end(), [i](const auto* b) { return b->limits_steps() && b->keeps_positive(i); });
+    };
+    bounded_ = keeps(iv_) && std::all_of(reactions_.begin(), reactions_.end(), [&keeps](const Reaction& r) { return keeps(r.index); });
+    if (!bounded_) return;
+    dt_ = std::make_unique<declib::Form>(to_h_->range()->zeros());
+    for (std::size_t k = 0; k < reactions_.size(); ++k) {
+        theta_.push_back(std::make_shared<declib::Form>(to_h_->range()->zeros()));
+        theta_.back()->fill(1);
+    }
+}
+
+bool PhaseChangeBracket::step_sweep(int sweep, Real dt) const
+{
+    if (!bounded_) return false;
+    sweep_ = sweep;
+    dt_->fill(dt);
+    if (sweep < 0)
+        for (const auto& f : theta_) f->fill(1);
+    return true;
+}
+
+void PhaseChangeBracket::limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const
+{
+    std::vector<std::size_t> water{iv_};
+    for (const auto& r : reactions_) water.push_back(r.index);
+    if (!limiter_graph_) {
+        StateExprs x;
+        GradientExprs s;
+        for (std::size_t i = 0; i < size_; ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
+        for (std::size_t i = 0; i < size_; ++i) s.push_back(declib::Expr::argument(dS[i].space_ptr(), "dS" + std::to_string(i)));
+        const declib::Expr b = declib::Expr::argument(dH[iS_].space_ptr(), "dH/dS");
+        const declib::Expr dt = declib::Expr::argument(dt_->space_ptr(), "dt");
+        std::vector<declib::Expr> left;
+        for (const std::size_t i : water) left.push_back(declib::Expr::argument(Y[i].space_ptr(), "budget" + std::to_string(i)));
+        // The share of what the reactions take from a phase that is there.
+        const auto share = [](const declib::Expr& there, const declib::Expr& taken) {
+            return vw::min(vw::divide(vw::max(there, 0.0), vw::plus(taken, tiny)), 1.0);
+        };
+        const auto rate = rates(x, point_values(b), s);
+        declib::Expr condensing;
+        for (const auto& r : rate) {
+            const declib::Expr c = vw::max(-(vw::multiply(dt, or_zero(r.J, dt_->space_ptr()))), 0.0);
+            condensing = condensing ? condensing + c : c;
+        }
+        const declib::Expr vapour = share(left[0], condensing);
+        std::vector<declib::Expr> out;
+        for (std::size_t k = 0; k < rate.size(); ++k) {
+            const declib::Expr J = vw::multiply(dt, or_zero(rate[k].J, dt_->space_ptr()));
+            const declib::Expr evaporates = vw::step(J);
+            out.push_back(vw::multiply(evaporates, share(left[k + 1], vw::max(J, 0.0))) +
+                          vw::multiply(vw::plus(-evaporates, 1.0), vapour));
+        }
+        std::vector<declib::Expr> leaves = x;
+        leaves.insert(leaves.end(), s.begin(), s.end());
+        leaves.insert(leaves.end(), left.begin(), left.end());
+        leaves.push_back(b);
+        leaves.push_back(dt);
+        limiter_graph_ = declib::ComposedOperator::create(out, leaves, "limits of the phase changes");
+    }
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < size_; ++i) in.push_back(&Y[i]);
+    for (std::size_t i = 0; i < size_; ++i) in.push_back(&dS[i]);
+    for (const std::size_t i : water) in.push_back(&budget[i]);
+    in.push_back(&dH[iS_]);
+    in.push_back(dt_.get());
+    std::vector<declib::Form> next;
+    next.reserve(theta_.size());
+    for (const auto& f : theta_) next.push_back(f->space().zeros());
+    std::vector<declib::Form*> out;
+    for (auto& f : next) out.push_back(&f);
+    limiter_graph_->apply(in, out);
+    for (std::size_t k = 0; k < theta_.size(); ++k) {
+        Vec f = theta_[k]->global_vec();
+        if (sweep_ < StepLimiter::settle_sweep) check(VecCopy(next[k].global_vec(), f));
+        else check(VecPointwiseMin(f, f, next[k].global_vec()));
+    }
 }
 
 void PhaseChangeBracket::adjust_initial_state(State& x) const
