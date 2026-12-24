@@ -1,0 +1,12 @@
+# A hump of 10 m that spreads and leaves a box through its open faces, 15000 s, with both conditions and grid mappings.
+template: ../../configs/shallow-water/open-box-waves-curl-form.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  transmissive-twisted: {}
+  transmissive-straight: {mesh.grid_mapping: straight-on-primal}
+  inflow-twisted: &rest
+    mesh.boundaries: {default: {type: inflow, state: {name: shallow-water-gaussian, params: {H0: 1000.0, dh: 0.0, c: 0.0}}}}
+  inflow-straight: {<<: *rest, mesh.grid_mapping: straight-on-primal}
+tied_parameter_sets:
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}

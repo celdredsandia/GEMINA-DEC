@@ -1,0 +1,28 @@
+# A hump of 10 m on water of 1000 m, in curl form, spreads in rings that leave the box through its open
+# faces. After 15000 s, one and a half crossings of the box, 0.2 m are left at most: what the
+# condition for waves normal to a face sends back of oblique ones.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [1.0e6, 1.0e6]
+  periodic: false
+  grid_mapping: twisted-on-primal
+  boundaries: {default: transmissive}
+
+model:
+  poisson_brackets:
+    - type: curl-form
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: shallow-water-gaussian
+  params: {H0: 1000.0, dh: 10.0, sigma: 1.0e5, c: 0.0}
+
+timestepping:
+  method: rk4
+  cfl: 0.5
+  final_time: 15000.0
+
+output:
+  directory: runs/open-box-waves-curl-form
+  stats_every: 10

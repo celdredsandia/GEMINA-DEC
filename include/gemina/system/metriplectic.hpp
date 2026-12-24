@@ -355,8 +355,9 @@ private:
     mutable std::vector<std::unique_ptr<InitialCondition>> inflow_sources_;
     mutable bool any_moving_ = false;
     mutable Real inflow_time_ = 0;
-    mutable std::unique_ptr<State> inflow_scratch_;
-    mutable std::unique_ptr<Gradient> inflow_dH_;
+    mutable std::unique_ptr<State> inflow_scratch_, inflow_inside_;
+    mutable std::unique_ptr<Gradient> inflow_dH_, inflow_inside_dH_;
+    mutable std::pair<const InitialCondition*, Real> inflow_inside_of_{}; // the source and time of inflow_inside_
 
     // Expression graphs (see the class comment).
     struct PoissonExprs {
