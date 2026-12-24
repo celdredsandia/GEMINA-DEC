@@ -63,7 +63,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S16](#s16) | `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
 | [S18](#s18) | Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options | New | Later |  |
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
-| [S20](#s20) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
+| [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
 | [S17](#s17) | `step_limiter` does not limit forcings (`rain-formation`) | New | Later |  |
 
 ### Compressible Euler
@@ -299,7 +299,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
   hump of 10 m leaves 0.1 m in the box, `tswe-open-waves`), which a sponge or a higher-order condition would lower.
 
-- <a id="s20"></a>**S20. Curl form: waves along `straight-on-primal` walls have order 1.5**
+- <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
   <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
   along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the
   error of `twisted-on-primal` at 64 cells and twice that of `half_cells: compatible` (`tswe-walls`), and a uniform potential vorticity

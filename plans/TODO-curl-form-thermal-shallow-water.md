@@ -926,7 +926,7 @@ H_0j,t      = -F^x_{1/2,j} / (dx / 2) - (F^y_{0,j+1/2} - F^y_{0,j-1/2}) / dy
   the wall instead of means, and `P^+ Q P` (`TriskHalfCellFlux`) replaces `Q`, which gave the first edges normal to the
   wall half of the Coriolis term. Steady flows along walls are second order, and energy, mass and wall
   circulation stay exact. The price is a uniform `q` in the four cells beside a wall where the flow
-  converges, and a Kelvin wave keeps order 1.4 to 1.5 in `v` (`TODO.md`, S20).
+  converges, and a Kelvin wave keeps order 1.4 to 1.5 in `v` (`TODO.md`, S21).
 
 ### G.3 `twisted-on-primal`: walls through the normal velocity points
 
