@@ -60,7 +60,7 @@ Each run writes into `output.directory` (or `--output-dir`):
   `defaults` it lists every option the configuration left out, by dotted path
   (list entries as `[i]`), with the value the run used, for example
   `model.poisson_brackets[0].transport.velocity_order: 2`. A run with `scales` lists its
-  scales, the time scale and the Froude and Rossby numbers under `scales`, and
+  scales, the time scale and the Froude, Euler, Mach and Rossby numbers (those of the model) under `scales`, and
   `output_units`.
 
 All files are in the units of the configuration, also when the run has
