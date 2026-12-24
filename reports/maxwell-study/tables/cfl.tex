@@ -1,0 +1,19 @@
+\begin{table}[ht]\centering\small
+\caption{(P) Largest stable step $c\,\dt\,N$ of St\"ormer--Verlet on the finest grid run, from 60 power iterations, so the values may be a few percent high. The unit is $1/N$, not the smallest cell.}\label{tab:cfl}
+\begin{tabular}{@{}lccccccc@{}}\toprule
+ & \shortstack{uniform\\periodic} & \shortstack{stretched\\periodic} & \shortstack{wavy\\periodic} & \shortstack{uniform\\walls} & \shortstack{stretched\\walls} & \shortstack{wavy\\walls} & \shortstack{annulus\\walls}\\\midrule
+diagonal & 0.58 & 0.23 & -- & 0.58 & 0.23 & -- & 0.66\\
+Whitney & 0.34 & 0.14 & 0.31 & 0.34 & 0.14 & 0.32 & 0.39\\
+discrete geometric & 0.41 & 0.17 & 0.38 & 0.41 & 0.17 & 0.38 & 0.41\\
+metric-averaged & -- & -- & 0.53 & -- & -- & 0.53 & --\\
+metric-averaged, dual & -- & 0.23 & 0.51 & -- & 0.23 & 0.51 & 0.66\\
+Whitney, dual & 1.01 & -- & -- & 1.01 & -- & -- & --\\
+Pam 4 & 0.43 & -- & -- & 0.43 & -- & -- & --\\
+Full 4 & 0.51 & -- & -- & 0.51 & -- & -- & --\\
+Full 6 & 0.48 & -- & -- & 0.48 & -- & -- & --\\
+Sbp 4 & 0.50 & 0.20 & -- & 0.50 & 0.20 & -- & 0.57\\
+collocation 4 & 0.50 & 0.20 & 0.45 & 0.50 & 0.20 & 0.46 & 0.57\\
+collocation 6 & 0.47 & 0.19 & 0.43 & 0.46 & 0.19 & 0.42 & 0.53\\
+MGD 4 & 0.35 & 0.18 & 0.34 & 0.36 & 0.19 & 0.35 & 0.42\\
+MGD 6 & 0.36 & -- & -- & 0.37 & -- & -- & --\\
+\bottomrule\end{tabular}\end{table}

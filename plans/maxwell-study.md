@@ -110,6 +110,13 @@ What this says:
 
 These are eigenvalue errors on small grids for one mode. They choose what to run and are not results.
 
+**Added after the first time-dependent runs** (`reports/maxwell-study/`, first edition):
+
+6. **Eigenvalue errors flatter high order.** They scale like the square of the field error. On the wavy grid with walls and $14^3$ cells, collocation 4 is 60 times better than the metric-averaged star in the
+   eigenvalue, but 4.5 times better in the fields. In that case the metric-averaged star from the dual side with Störmer–Verlet reaches the same error in *less* time than collocation 4. Expectation B.1 fails there.
+7. **Walls must be imposed before the star is inverted.** GEMINA's formula $E = P\star D$ is right for the diagonal star. For a star that couples wall edges to interior edges it conserves energy but falls to first order or
+   less on the wavy grid. The right form solves $(P M_1 P)E = P D$. The table with walls above describes that form. For a star from the dual side it needs a solve for the wall values, so "both sparse" is not free of solves on `wavy` with walls.
+
 ### C.2 What GEMINA runs today
 
 | | Uniform box | Annulus | Perturbed line |
@@ -129,6 +136,7 @@ One-core times without compilation: Störmer–Verlet 0.47 s ($16^3$) and 3.6 s 
 | | Gap | Where |
 |---|---|---|
 | 1 | A `hodge_star` block in the `maxwell` energy: scheme, order, variant, which side is sparse, solver tolerance; and the same options for $E$ and $H$ separately. The initial condition and the forcing must use the same star, since with a mass star $D$ holds weighted values, not dual-face fluxes | `src/functionals/maxwell.cpp` (four places say `HodgeScheme::Diagonal`), `current` |
+| 1a | Walls as an essential condition, $(P M_1 P)E = P D$, for every star that couples wall and interior edges (C.1, point 7); a test against an exact mode, since energy conservation does not detect the error | `src/functionals/maxwell.cpp` |
 | 2 | `HighOrder` stars refuse any `Material`, also a constant one. Constant $\varepsilon$, $\mu$ must be plain factors; varying ones need collocation or a Galerkin star | GEMINA for constants; DecLib++ `TODO.md`, section 3, for the rest |
 | 3 | Grids `stretched` and `wavy` | GEMINA; shared with the studies of advection (PR 88), shallow water (PR 87) and the Hodge Laplacian |
 | 4 | Exact solutions as physical fields on every grid: the box modes under a map of the box to itself, and the annulus modes of section F. Refuse box solutions on the annulus | GEMINA |
@@ -292,7 +300,7 @@ One pull request per step, on Chris's go, each with tests, documentation and its
 
 | Step | Content | Needs |
 |---|---|---|
-| 1 | `hodge_star` in the `maxwell` energy, initial conditions and `current` (gaps 1, 2); errors of $E$ (gap 5); step estimate (gap 6). The existing Maxwell tests over all admissible stars | |
+| 1 | `hodge_star` in the `maxwell` energy, initial conditions and `current` (gaps 1, 1a, 2); errors of $E$ (gap 5); step estimate (gap 6). The existing Maxwell tests over all admissible stars | |
 | 2 | **Stages 1 and 2 on G1, G2** | 1 |
 | 3 | **Stage 3**; implicit step in $E$ (gap 8) if the implicit methods are otherwise too slow to compare | 1 |
 | 4 | `stretched` and `wavy` (gap 3, unless another study has added them), exact fields on mapped grids (gap 4); **stages 1 and 2 on G3 to G7** | 1 |
@@ -306,7 +314,10 @@ Steps 6 and 8 do not wait for 7: W0 with the best Maxwell star is a complete, se
 All new operators stay nodes of the expression graph, so that tangents, adjoints and the implicit methods keep working. The `scales` block for Maxwell (step 4 of `non-dimensional-models.md`) touches the same constructor as
 step 1 here; whichever comes second adapts.
 
-**Results.** The report gets a section "Maxwell study" with the table of properties, one page per stage, and error against time. CI on `main` keeps a small subset (under ten minutes). `TODO.md` items that this would close: X4, X6, X8 and
+**Report and slides.** `reports/maxwell-study/` holds a LaTeX report (`report.tex`: the scheme and the results) and Beamer slides (`slides.tex`). The first edition has the scheme and results from
+a separate test program and from today's GEMINA. Steps 2 to 8 each end with an update of both, in which GEMINA's results replace those of the test program.
+
+**Verification report.** It gets a section "Maxwell study" with the table of properties, one page per stage, and error against time. CI on `main` keeps a small subset (under ten minutes). `TODO.md` items that this would close: X4, X6, X8 and
 part of X5 and W3; X7 gets a measurement for every star.
 
 ## J. Risks

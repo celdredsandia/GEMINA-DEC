@@ -1,0 +1,212 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,amsmath,booktabs,graphicx}
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\usebeamercolor[fg]{footline}\scriptsize\insertframenumber\,/\,\inserttotalframenumber\hspace{1em}\vspace{.7em}}
+\definecolor{ink}{HTML}{1B3A57}
+\definecolor{accent}{HTML}{C4570A}
+\setbeamercolor{frametitle}{fg=ink}\setbeamercolor{title}{fg=ink}\setbeamercolor{structure}{fg=ink}
+\setbeamercolor{alerted text}{fg=accent}\setbeamercolor{footline}{fg=gray}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}\setbeamerfont{title}{series=\bfseries}
+\graphicspath{{figures/}}
+\input{common}
+\newcommand{\src}[1]{\vfill{\scriptsize\color{gray}#1}}
+\title{Structure-preserving Maxwell in GEMINA-DEC}
+\subtitle{Numerical scheme and first results of the Maxwell study}
+\author{GEMINA-DEC developers}
+\date{First edition, 23 December 2026}
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+
+\begin{frame}{The continuous model is a bracket and an energy}
+\[
+D_t=\dd\sH,\quad B_t=-\dd\sE,\qquad H=\half\int D\wedge\star_{1/\varepsilon}D+B\wedge\star_{1/\mu}B,\qquad \sE=\frac{\delta H}{\delta D},\ \sH=\frac{\delta H}{\delta B}
+\]
+\begin{itemize}
+\item The Born--Infeld bracket is skew, so energy is conserved. $\dd\dd=0$ keeps both charges.
+\item Metric and medium enter only through the two Hodge stars.
+\item Dissipation adds the entropy $s$, the temperature $T$ and a symmetric metric bracket:
+\[
+(A,G)=\sum_k\int\Lambda_k(A)\wedge\star\frac{\hat C_k}{T}\Lambda_k(G),\qquad \Lambda_k(H)=0
+\]
+for heat conduction, Ohmic conduction, magnetization and polarization relaxation.
+\item Energy is still conserved, and entropy never decreases.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{On the Yee layout only the stars are approximate}
+\[
+\dot D=d\T\sH,\qquad \dot B=-d\,\sE,\qquad \sE=S_ED,\quad \sH=S_HB
+\]
+\begin{itemize}
+\item $\sE$ on primal edges, $B$ on primal faces, $\sH$ on dual edges, $D$ on dual faces.
+\item $d$ is an incidence matrix. It is exact on every grid, mapped or not.
+\item \textbf{Any star keeps the charges} $dB$ and $dD$.
+\item \textbf{Symmetric stars conserve the energy:} $\dot H_h=\sE\T d\T\sH-\sH\T d\,\sE=0$.
+\item The star therefore decides accuracy, the largest stable step, and cost.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The Hodge stars under comparison}
+\footnotesize\centering
+\begin{tabular}{@{}llll@{}}
+\toprule
+Star & Idea & Grids & Solves per step\\
+\midrule
+Diagonal (Yee) & ratio of measures & orthogonal & 0\\
+Whitney, discrete geometric & lowest-order mass matrices & all & 1\\
+Metric-averaged & metric at points, averaged & all & 0 from the dual side$^*$\\
+\code{Pam}, \code{Full} 4, 6 & deconvolution to point values & rectilinear, uniform & 0\\
+\code{Sbp} 4, 6 & summation by parts at walls & orthogonal & 1\\
+Collocation 4, 6 & quadrature at staggered points & all & 1\\
+MGD 4, 6 & Galerkin difference mass matrices & all & 1\\
+\bottomrule
+\end{tabular}
+
+\medskip\raggedright
+A non-diagonal star is sparse in one direction and a linear solve in the other. Each step needs both directions.
+
+{\footnotesize $^*$ With walls on a non-orthogonal grid, a small solve for the wall values remains.}
+\end{frame}
+
+\begin{frame}{Walls: set $\sE=0$ before inverting the star}
+\[
+\text{projected: }\ \sE=PM_1^{-1}P\,D\qquad\qquad\text{essential: }\ (PM_1P)\,\sE=P\,D
+\]
+\begin{itemize}
+\item Both are symmetric, and \alert{both conserve energy}.
+\item They agree only if the star does not couple wall edges to interior edges.
+\end{itemize}
+\input{tables/walls_slide}
+\src{Separate test program with DecLib++ operators; cavity mode, errors on the finest grid with the order from the previous one.}
+\end{frame}
+
+\begin{frame}{Time integration}
+\begin{columns}[T]
+\begin{column}{.5\textwidth}
+\textbf{Without dissipation: staggered}
+\begin{itemize}
+\item St\"ormer--Verlet, compositions and splittings up to order 8
+\item Exact charges, bounded energy error
+\item A \emph{shadow energy} is conserved exactly:
+\[
+\widetilde H=H-\tfrac{\dt^2}{8}(d\sE)\T S_H(d\sE)
+\]
+\end{itemize}
+\end{column}
+\begin{column}{.5\textwidth}
+\textbf{With dissipation: implicit}
+\begin{itemize}
+\item Energy-conserving, order $2s$:
+\[
+x^{n+1}=x^n+\dt\,(J\bar g+K(\bar g)\nabla S)
+\]
+$K(\bar g)\bar g=0$ gives exact energy.
+\item Implicit midpoint, SDIRK2 (L-stable), SDIRK3
+\end{itemize}
+\end{column}
+\end{columns}
+\begin{center}\includegraphics[height=.36\textheight]{temporal}\end{center}
+\src{Verification report: plane wave, $16^3$ cells, diagonal star.}
+\end{frame}
+
+\begin{frame}{High-order stars keep their order on mapped grids, less so with walls}
+\centering\includegraphics[width=.95\linewidth]{convergence_slides}
+
+\begin{itemize}\small
+\item Without walls: order 4 for \code{Full} and collocation 4, also on the wavy grid. With walls: about 3.
+\item On $24^3$ periodic cells collocation 4 is \input{tables/ratioup}times more accurate than the best second-order star (uniform, stretched and wavy).
+\end{itemize}
+\src{Separate test program with DecLib++ operators; standing modes after $1\tfrac18$ periods, time error negligible.}
+\end{frame}
+
+\begin{frame}{High order pays on orthogonal grids, not yet on the wavy grid with walls}
+\centering\includegraphics[width=.9\linewidth]{work}
+
+\begin{itemize}\small
+\item High-order stars need a fourth-order integrator. The Yee star is better off with St\"ormer--Verlet.
+\item Wavy with walls: metric-averaged reaches $1.6\cdot10^{-3}$ in 0.5\,s; collocation 4 needs 2.4\,s for $2.3\cdot10^{-3}$.
+\end{itemize}
+\src{Same program, two runs at a time on a 4-core machine; step at 90\,\% of the stability limit. Timings are indicative.}
+\end{frame}
+
+\begin{frame}{Symmetric stars stay stable in long runs}
+\centering\includegraphics[width=.86\linewidth]{long}
+
+\begin{itemize}\small
+\item Symmetric stars: bounded energy, shadow energy constant to $2\cdot10^{-12}$ over 4000 steps.
+\item \alert{Cross-paired collocation} avoids all solves but is not symmetric at walls: its shadow energy grows by 17\,\%.
+\end{itemize}
+\src{Random divergence-free fields, wavy grid with walls, $10^3$ cells, St\"ormer--Verlet at 95\,\% of the limit.}
+\end{frame}
+
+\begin{frame}{Discretizing the metric bracket}
+\[
+\Lambda_j(a)_e=\overline{(a_s)}_e\sE_e-\overline T_e(a_D)_e,\qquad (A,G)_h=\sum_k\Lambda_k(a)\T W_k\Lambda_k(g),\qquad W_{ee}=\hat C\,\frac{|\star_{ee}|}{\overline T_e}
+\]
+\begin{columns}
+\begin{column}{.52\textwidth}
+\begin{itemize}
+\item Symmetric, degenerate on $H$, positive: exact for any state.
+\item With the diagonal star $T$ cancels, so the fields do not feel it.
+\item With a non-diagonal star the obvious weights W1 to W3 lose this. The error is second order, whatever the order of the star.
+\item \alert{W4, forces at quadrature points}, keeps it exactly.
+\end{itemize}
+\end{column}
+\begin{column}{.46\textwidth}\includegraphics[width=\linewidth]{weights}\end{column}
+\end{columns}
+\src{One-dimensional model with a fourth-order star and 50\,\% temperature variation. W4 is not in GEMINA-DEC yet.}
+\end{frame}
+
+\begin{frame}{Stiff conduction: exact energy or strong damping, not both}
+\begin{columns}
+\begin{column}{.56\textwidth}\includegraphics[width=\linewidth]{stiff}\end{column}
+\begin{column}{.42\textwidth}
+\begin{itemize}
+\item At $z=\sigma\dt/\varepsilon=50$ the energy-conserving methods remove 8\,\% ($s=1$) and 21\,\% ($s=2$) of the field per step. SDIRK2 removes 92\,\%.
+\item SDIRK2 changes the energy by up to $2.5\cdot10^{-4}$; the energy-conserving methods stay below $10^{-14}$.
+\item Planned: a split step with exact Ohmic decay that returns the lost energy as heat.
+\end{itemize}
+\end{column}
+\end{columns}
+\src{GEMINA-DEC, charge relaxation in a conductor, $6^3$ cells, 6 steps.}
+\end{frame}
+
+\begin{frame}{A closed box reaches the predicted equilibrium}
+\centering\includegraphics[width=.95\linewidth]{equilibrium}
+
+\begin{itemize}\small
+\item The final temperature must be $H/(cV)$: predicted 1.487297 and 1.196423, computed 1.487296 and 1.196423.
+\item Total energy constant to $10^{-14}$. Entropy grows in every step.
+\end{itemize}
+\src{GEMINA-DEC, $8^3$ cells, one-stage energy-conserving method, $\dt=0.05$, all processes on except the thermoelectric one.}
+\end{frame}
+
+\begin{frame}{Where this stands}
+\begin{columns}[T]
+\begin{column}{.5\textwidth}
+\textbf{Supported by the results so far}
+\begin{itemize}
+\item Orthogonal grids: \code{Sbp} or collocation 4 with a fourth-order splitting
+\item Wavy grid with walls: metric-averaged from the dual side with St\"ormer--Verlet
+\item Impose walls before inverting the star
+\item Use symmetric stars only
+\item Dissipation: energy-conserving methods, unless conduction is very stiff
+\end{itemize}
+\end{column}
+\begin{column}{.48\textwidth}
+\textbf{Missing}
+\begin{itemize}
+\item GEMINA-DEC offers only the diagonal star; the star results come from a separate program
+\item Grids beyond $28^3$, material jumps with high-order stars, full annulus, quiet timings
+\item Dissipation with non-diagonal stars; W4 needs an addition to DecLib++
+\end{itemize}
+\medskip
+The plan (\code{plans/maxwell-study.md}) has eight steps. The first makes the star selectable.
+\end{column}
+\end{columns}
+\end{frame}
+\end{document}
