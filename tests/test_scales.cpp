@@ -165,7 +165,7 @@ TEST_F(ScaledRun, RefusesWhatItCannotScale)
     Config electric = with("model.metric_brackets", "[{type: dissipative-em, conductivity: 1.0}]");
     electric.set("model.entropy", "{type: total-entropy, variable: S}");
     electric.set("model.poisson_brackets", "[{type: lie-poisson}]");
-    electric.set("mesh", "{dim: 3, cells: [4, 4, 4], periodic: true, grid_mapping: twisted-on-primal}");
+    electric.set("mesh", "{dim: 3, cells: [8, 8, 8], periodic: true, grid_mapping: twisted-on-primal}");
     EXPECT_EQ(path_of(electric), "model.metric_brackets[0].type");
     Config tracer = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/tracer-advection/tracer-2d.yaml");
     tracer.set("scales", good);
