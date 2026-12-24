@@ -82,10 +82,16 @@ void covolume_derivatives(Scalar rho, Real k, Real b, GruneisenEquationOfState::
  */
 class NasgEos : public GruneisenEquationOfState {
 public:
-    NasgEos(std::string type, Real gamma, Real cv, Real pinf, Real b, Real q)
-        : GruneisenEquationOfState(cv), type_(std::move(type)), g_(gamma), pinf_(pinf), b_(b), q_(q),
-          L0_(-std::log((gamma - 1) * cv))
+    /// @p L1 is added to L (zero in the units of the configuration), here and in the other classes.
+    NasgEos(std::string type, Real gamma, Real cv, Real pinf, Real b, Real q, Real L1 = 0)
+        : GruneisenEquationOfState(cv), type_(std::move(type)), g_(gamma), pinf_(pinf), b_(b), q_(q), L1_(L1),
+          L0_(-std::log((gamma - 1) * cv) + L1)
     {
+    }
+    [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
+    {
+        return std::make_unique<NasgEos>(type_, g_, cv_ / z.entropy, pinf_ / (z.density * z.energy), b_ * z.density,
+                                         q_ / z.energy, scaled_shift(z));
     }
     [[nodiscard]] std::string type() const override { return type_; }
     void curves(Scalar rho, Curves& c) const override
@@ -119,21 +125,35 @@ public:
         return std::isfinite(rho) && rho > 0;
     }
 
+protected:
+    /// The constant L1 of scaled(): p = K rho^gamma exp(eta / c_v) without p_inf and b, K = exp(L1).
+    [[nodiscard]] Real scaled_shift(const Sizes& z) const
+    {
+        return L1_ + (g_ - 1) * std::log(z.density) - std::log(z.energy);
+    }
+
 private:
     std::string type_;
-    Real g_, pinf_, b_, q_, L0_;
+    Real g_, pinf_, b_, q_, L1_, L0_;
 };
 
 /**
  * The ideal gas with the formulas of the original compressible-euler Hamiltonian:
- * p = rho^gamma exp(eta / c_v), T = p / (rho R), e = c_v T.
+ * p = rho^gamma exp(eta / c_v), T = p / (rho R), e = c_v T; with a factor exp(L1) in p in scaled variables.
  */
 class IdealGasEos final : public NasgEos {
 public:
-    IdealGasEos(Real gamma, Real R) : NasgEos("ideal-gas", gamma, R / (gamma - 1), 0, 0, 0), gamma_(gamma), R_(R) {}
+    IdealGasEos(Real gamma, Real R, Real L1 = 0)
+        : NasgEos("ideal-gas", gamma, R / (gamma - 1), 0, 0, 0, L1), gamma_(gamma), R_(R), k_(L1)
+    {
+    }
+    [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
+    {
+        return std::make_unique<IdealGasEos>(gamma_, R_ / z.entropy, scaled_shift(z));
+    }
     void evaluate(Scalar rho, Scalar eta, Scalar& e, Scalar& T, Scalar& p) const override
     {
-        p = std::pow(rho, gamma_) * std::exp(eta / cv_);
+        p = std::pow(rho, gamma_) * std::exp(eta / cv_ + k_);
         T = p / (rho * R_);
         e = cv_ * T;
     }
@@ -143,7 +163,7 @@ public:
     }
     void response(Real rho, Real eta, Real& c2, Real& cv, Real& pT) const override
     {
-        const Real p = std::pow(rho, gamma_) * std::exp(eta / cv_);
+        const Real p = std::pow(rho, gamma_) * std::exp(eta / cv_ + k_);
         c2 = gamma_ * p / rho;
         cv = cv_;
         pT = rho * R_;
@@ -151,7 +171,7 @@ public:
     [[nodiscard]] bool entropy(Real rho, Real p, Real& eta) const override
     {
         if (!(rho > 0 && p > 0)) return false;
-        eta = cv_ * std::log(p / std::pow(rho, gamma_));
+        eta = cv_ * (std::log(p / std::pow(rho, gamma_)) - k_);
         return std::isfinite(eta);
     }
     bool ideal_gas(Real& gamma, Real& R) const override
@@ -180,7 +200,7 @@ public:
     {
         if (!(T > 0)) return false;
         eta = gamma_ * cv_ - mu / T;
-        rho = std::pow(R_ * T * std::exp(-eta / cv_), 1 / (gamma_ - 1));
+        rho = std::pow(R_ * T * std::exp(-eta / cv_ - k_), 1 / (gamma_ - 1));
         return std::isfinite(rho) && rho > 0;
     }
 
@@ -194,7 +214,7 @@ private:
         const Real r = value(rho);
         const S rg = compose(rho, std::pow(r, gamma_), gamma_ * std::pow(r, gamma_ - 1),
                              gamma_ * (gamma_ - 1) * std::pow(r, gamma_ - 2));
-        const S p = rg * exp(eta / cv_);
+        const S p = rg * exp(eta / cv_ + k_);
         v.p = p;
         v.T = p / (rho * R_);
         v.e = cv_ * v.T;
@@ -203,7 +223,7 @@ private:
         v.cv = cv_;
     }
 
-    Real gamma_, R_;
+    Real gamma_, R_, k_;
 };
 
 /**
@@ -211,9 +231,15 @@ private:
  */
 class VanDerWaalsEos final : public GruneisenEquationOfState {
 public:
-    VanDerWaalsEos(Real a, Real b, Real gamma, Real R)
-        : GruneisenEquationOfState(R / (gamma - 1)), a_(a), b_(b), d_(gamma - 1), L0_(-std::log(R))
+    VanDerWaalsEos(Real a, Real b, Real gamma, Real R, Real L1 = 0)
+        : GruneisenEquationOfState(R / (gamma - 1)), a_(a), b_(b), gamma_(gamma), R_(R), d_(gamma - 1), L1_(L1),
+          L0_(-std::log(R) + L1)
     {
+    }
+    [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
+    {
+        return std::make_unique<VanDerWaalsEos>(a_ * z.density / z.energy, b_ * z.density, gamma_, R_ / z.entropy,
+                                                L1_ + d_ * std::log(z.density) - std::log(z.energy));
     }
     [[nodiscard]] std::string type() const override { return "van-der-waals"; }
     void curves(Scalar rho, Curves& c) const override
@@ -238,7 +264,7 @@ public:
     [[nodiscard]] Real max_density() const override { return b_ > 0 ? 1 / b_ : inf; }
 
 private:
-    Real a_, b_, d_, L0_;
+    Real a_, b_, gamma_, R_, d_, L1_, L0_;
 };
 
 /**
@@ -249,10 +275,16 @@ private:
  */
 class JwlEos final : public GruneisenEquationOfState {
 public:
-    JwlEos(Real A, Real B, Real R1, Real R2, Real omega, Real rho0, Real cv, Real q)
-        : GruneisenEquationOfState(cv), A_(A), B_(B), R1_(R1), R2_(R2), w_(omega), r0_(rho0), q_(q),
-          L0_(-std::log(omega * cv))
+    JwlEos(Real A, Real B, Real R1, Real R2, Real omega, Real rho0, Real cv, Real q, Real L1 = 0)
+        : GruneisenEquationOfState(cv), A_(A), B_(B), R1_(R1), R2_(R2), w_(omega), r0_(rho0), q_(q), L1_(L1),
+          L0_(-std::log(omega * cv) + L1)
     {
+    }
+    [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
+    {
+        const Real p = z.density * z.energy;
+        return std::make_unique<JwlEos>(A_ / p, B_ / p, R1_, R2_, w_, r0_ / z.density, cv_ / z.entropy, q_ / z.energy,
+                                        L1_ + w_ * std::log(z.density) - std::log(z.energy));
     }
     [[nodiscard]] std::string type() const override { return "jwl"; }
     void curves(Scalar rho, Curves& c) const override
@@ -284,7 +316,7 @@ public:
     }
 
 private:
-    Real A_, B_, R1_, R2_, w_, r0_, q_, L0_;
+    Real A_, B_, R1_, R2_, w_, r0_, q_, L1_, L0_;
 };
 
 /// The quintic Hermite interpolant on a cell of width @p h at t in [0, 1] from the node values e0 and
@@ -351,9 +383,11 @@ struct HermiteColdCurve {
  */
 class MieGruneisenEos final : public GruneisenEquationOfState {
 public:
-    MieGruneisenEos(Real rho0, Real c0, Real s, Real Gamma0, Real cv, Real chi_lo, Real chi_hi, int cells)
+    /// @p density_size only serves the messages, which give densities in the units of the configuration.
+    MieGruneisenEos(Real rho0, Real c0, Real s, Real Gamma0, Real cv, Real chi_lo, Real chi_hi, int cells, Real L1 = 0,
+                    Real density_size = 1)
         : GruneisenEquationOfState(cv), r0_(rho0), c0_(c0), s_(s), G0_(Gamma0), lo_(chi_lo), hi_(chi_hi), n_(cells),
-          L0_(-std::log(Gamma0 * cv))
+          L1_(L1), L0_(-std::log(Gamma0 * cv) + L1), density_size_(density_size)
     {
         h_ = (hi_ - lo_) / n_;
         e_.assign(static_cast<std::size_t>(n_ + 1), 0);
@@ -389,13 +423,19 @@ public:
         }
     }
     [[nodiscard]] std::string type() const override { return "mie-gruneisen"; }
+    [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
+    {
+        return std::make_unique<MieGruneisenEos>(r0_ / z.density, c0_ / std::sqrt(z.energy), s_, G0_, cv_ / z.entropy, lo_,
+                                                 hi_, n_, L1_ - std::log(z.energy), density_size_ * z.density);
+    }
     void curves(Scalar rho, Curves& c) const override
     {
         const Scalar chi = 1.0 - r0_ / rho;
         const Real xr = re(chi);
         if (!(xr >= lo_ && xr <= hi_))
-            throw Error("mie-gruneisen: density " + std::to_string(re(rho)) + " outside the tabulated range [" +
-                        std::to_string(r0_ / (1 - lo_)) + ", " + std::to_string(r0_ / (1 - hi_)) +
+            throw Error("mie-gruneisen: density " + std::to_string(density_size_ * re(rho)) +
+                        " outside the tabulated range [" + std::to_string(density_size_ * r0_ / (1 - lo_)) + ", " +
+                        std::to_string(density_size_ * r0_ / (1 - hi_)) +
                         "] (widen chi_range)");
         const int i = std::min(static_cast<int>((xr - lo_) / h_), n_ - 1);
         const Scalar t = (chi - node(i)) / h_;
@@ -463,7 +503,7 @@ private:
     }
     Real r0_, c0_, s_, G0_, lo_, hi_;
     int n_;
-    Real L0_, h_ = 0;
+    Real L1_, L0_, density_size_, h_ = 0;
     std::vector<Real> e_, d_, k_, de_; // node values, chi-derivatives (first, second), differences e_{i+1} - e_i
 };
 
@@ -552,6 +592,16 @@ std::vector<std::string> EquationOfState::types()
 std::unique_ptr<EquationOfState> EquationOfState::make_ideal_gas(Real gamma, Real gas_constant)
 {
     return std::make_unique<IdealGasEos>(gamma, gas_constant);
+}
+
+std::unique_ptr<EquationOfState> EquationOfState::of_hamiltonian(const Config& block)
+{
+    if (block.has("eos")) {
+        if (block.has("gamma") || block.has("gas_constant"))
+            throw ConfigError(block.path() + ".eos", "give either 'eos' or the ideal-gas keys 'gamma' and 'gas_constant'");
+        return create(block.child("eos"));
+    }
+    return make_ideal_gas(ratio_of_specific_heats(block), positive(block, "gas_constant", 1.0));
 }
 
 std::unique_ptr<EquationOfState> EquationOfState::create(const Config& b)

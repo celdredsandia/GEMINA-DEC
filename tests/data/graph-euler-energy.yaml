@@ -1033,6 +1033,28 @@ riemann-water-expansion.yaml/entropy gradient/rho:
 riemann-water-expansion.yaml/entropy gradient/s:
   - 5.6568542494923806
   - 4.578789045689744
+riemann-water-shock-tube-scaled.yaml/energy:
+  - 0.92325954947492406
+riemann-water-shock-tube-scaled.yaml/energy gradient/m:
+  - 0
+  - 0
+riemann-water-shock-tube-scaled.yaml/energy gradient/rho:
+  - 27.605027432405073
+  - 36.354394610995314
+riemann-water-shock-tube-scaled.yaml/energy gradient/s:
+  - 2.0115529484527519
+  - 2.0819995312403132
+riemann-water-shock-tube-scaled.yaml/entropy:
+  - -9.6925921713397081
+riemann-water-shock-tube-scaled.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-water-shock-tube-scaled.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-water-shock-tube-scaled.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - 4.578789045689744
 riemann-water-shock-tube.yaml/energy:
   - 923259549.47492468
 riemann-water-shock-tube.yaml/energy gradient/m:

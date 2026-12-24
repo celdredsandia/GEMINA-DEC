@@ -17,7 +17,7 @@ details further down.
 | [D1](#d1) | Adjoints, tangent linear models and Hessian-vector products of a whole run | New | answers to the plan's questions, [PR 33](https://github.com/celdredsandia/GEMINA-DEC/pull/33) |
 | [N1](#n1) | Magnetohydrodynamics (MHD) | New |  |
 | [E6](#e6) | `toro-5` shocks sit ahead of the exact positions at every resolution | Fix |  |
-| [T1](#t1) | Scaled (non-dimensional) variables for compressible Euler and Maxwell | New |  |
+| [T1](#t1) | Scaled (non-dimensional) variables for Maxwell | New |  |
 
 ## All items by category
 
@@ -97,6 +97,8 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
 | [E16](#e16) | `velocity-gradient` momentum advection: heuristic weight at open boundaries | Fix | Later |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
+| [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
+| [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
 
 **New capabilities**
 
@@ -152,7 +154,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [T1](#t1) | Scaled (non-dimensional) variables for compressible Euler and Maxwell | New | **Now** |  |
+| [T1](#t1) | Scaled (non-dimensional) variables for Maxwell | New | **Now** |  |
 | [T2](#t2) | Preconditioner for `energy-conserving` with Newton | Fix | Next |  |
 | [T3](#t3) | Implicit methods with WENO reassemble their preconditioner at every Newton iteration | Fix | Next |  |
 | [T4](#t4) | Energy-conserving methods read inflow data of the step start, not of each collocation point | Fix | Next |  |
@@ -439,6 +441,15 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Mapped grids: the expansion rate and the one-sided values divide by the flux of the field (1, ..., 1)
   through a face, which is its area only on rectilinear grids and vanishes on faces along that direction (there
   the one-sided values count as zero). The face's area and a unit field along its normal would be right.
+- <a id="e24"></a>**E24. `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock**
+  <br>`riemann-toro-3-energy-conserving-large-step` on 32 cells with a fixed step: the kinetic energy after the first
+  step is 2.481 on a domain of length 1 and, over the length, 2.529 on lengths 0.3 and 0.7. The flow is the same, only the round-off
+  of the cell volumes differs. A relative change of $10^{-14}$ in the left pressure changes nothing. Not looked into further.
+- <a id="e25"></a>**E25. `viscous-regularization`: second derivatives are noise between cells of almost equal states**
+  <br>The secant (BFGS) update of the face mobility divides by the product of two jumps. Where the jumps are
+  round-off, its second derivatives are round-off over round-off (`detail::secant_update` only leaves out faces whose
+  jumps are zero or almost orthogonal). Seen with a wave that is uniform along a diagonal; values and first derivatives are
+  fine. A smooth switch to the mean mobility for small jumps would cure it.
 
 ### Maxwell and dissipative electrodynamics: details
 
@@ -532,9 +543,9 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 ### Time integration and solvers: details
 
-- <a id="t1"></a>**T1. Scaled (non-dimensional) variables for compressible Euler and Maxwell**
-  <br>The `scales` block serves thermal shallow water, dry and moist. Next, in the order of
-  `plans/non-dimensional-models.md` (section E): compressible Euler; Maxwell with `dissipative-em` and `current`; a study of
+- <a id="t1"></a>**T1. Scaled (non-dimensional) variables for Maxwell**
+  <br>The `scales` block serves thermal shallow water, dry and moist, and compressible Euler. Next, in the order of
+  `plans/non-dimensional-models.md` (section E): Maxwell with `dissipative-em` and `current`; a study of
   solver iterations. Each component opts in through `supports_scales()`.
 - <a id="t2"></a>**T2. Preconditioner for `energy-conserving` with Newton**
   - `energy-conserving` with `solver: newton`: precondition the stacked stage system (it runs unpreconditioned

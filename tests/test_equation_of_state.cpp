@@ -231,6 +231,51 @@ TEST(EquationOfState, PointValuesCarryExactDerivatives)
     }
 }
 
+TEST(EquationOfState, ScaledIsTheSameEquationOfState)
+{
+    for (const Case& c : cases()) {
+        const auto eos = make(c.block);
+        const auto [r0, p0] = c.states[0];
+        // The entropy size is not c_v, and the energy size not p / rho.
+        const EquationOfState::Sizes z{.density = 1.3 * r0, .energy = 0.6 * p0 / r0, .entropy = 0.7 * eos->specific_heat()};
+        const Real psize = z.density * z.energy, Tsize = z.energy / z.entropy;
+        const auto once = eos->scaled(z);
+        // Scaling twice is scaling by the product.
+        const auto twice = eos->scaled({.density = 5.0, .energy = 0.2, .entropy = 3.0})
+                               ->scaled({.density = z.density / 5, .energy = z.energy / 0.2, .entropy = z.entropy / 3});
+        EXPECT_EQ(once->type(), eos->type());
+        for (const auto* hat : {once.get(), twice.get()})
+            for (const auto& [rho, p] : c.states) {
+                SCOPED_TRACE(c.block + " rho " + std::to_string(rho));
+                Real eta = 0, etahat = 0;
+                ASSERT_TRUE(eos->entropy(rho, p, eta));
+                ASSERT_TRUE(hat->entropy(rho / z.density, p / psize, etahat));
+                const Real cv = eos->specific_heat(), r = rho / z.density;
+                EXPECT_NEAR(hat->specific_heat() * z.entropy, cv, 1e-14 * cv);
+                EXPECT_NEAR(etahat * z.entropy, eta, 1e-13 * (cv + std::abs(eta)));
+                const Values a = at(*eos, rho, eta), b = at(*hat, r, eta / z.entropy);
+                // The pressure and the energy are sums of a cold and a thermal part.
+                const Real cold = std::abs(eos->cold_pressure(rho)), P = cold + std::abs(p), E = std::abs(a.e) + P / rho;
+                EXPECT_NEAR(b.T * Tsize, a.T, 1e-12 * a.T);
+                EXPECT_NEAR(b.p * psize, a.p, 1e-12 * P);
+                EXPECT_NEAR(b.e * z.energy, a.e, 1e-12 * E);
+                EXPECT_NEAR(b.mu * z.energy, a.mu, 1e-12 * (E + std::abs(a.T * eta)));
+                Real c2, cva, pT, d2, cvb, qT;
+                eos->response(rho, eta, c2, cva, pT);
+                hat->response(r, eta / z.entropy, d2, cvb, qT);
+                EXPECT_NEAR(d2 * z.energy, c2, 1e-12 * (std::abs(c2) + P / rho));
+                EXPECT_NEAR(qT * psize / Tsize, pT, 1e-12 * pT);
+                Real rback = r, eback = 0;
+                ASSERT_TRUE(hat->intensive_state(b.mu, b.T, rback, eback));
+                EXPECT_NEAR(rback, r, 1e-8 * r);
+                EosPointValues<Real> v;
+                ASSERT_TRUE(hat->point_values(r, eta / z.entropy, v));
+                EXPECT_NEAR(v.p, b.p, 1e-13 * P / psize);
+                EXPECT_NEAR(v.T, b.T, 1e-13 * b.T);
+            }
+    }
+}
+
 TEST(EquationOfState, IdealGasMatchesTheClosedForm)
 {
     const auto eos = make("{type: ideal-gas, gamma: 1.4, gas_constant: 2.0}");

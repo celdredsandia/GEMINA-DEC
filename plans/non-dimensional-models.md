@@ -1,7 +1,7 @@
 # Plan: non-dimensional Maxwell, thermal shallow water and compressible Euler
 
 2026-12-23. A plan, not documentation. Read against GEMINA-DEC `9eaa255` and
-DecLib++ `6a7a8e7`. Steps 1 and 2 (section E) are implemented; the user guide
+DecLib++ `6a7a8e7`. Steps 1 to 3 (section E) are implemented; the user guide
 describes them (`docs/user-guide/models.md`, "Scaled variables").
 
 **What step 1 did differently, and found.**
@@ -28,6 +28,22 @@ describes them (`docs/user-guide/models.md`, "Scaled variables").
   $d\coth d - 1$ lost its second derivative to cancellation where the buoyancy is almost uniform; it now comes from a
   continued fraction and the doubling $f(2d) = f(d) + d^2/(1 + f(d))$, which is smooth and exact for every $d$. The
   logarithmic means of the entropy `ideal-gas-like` use the same $f$, as $\tanh(d)/d = 1/(1 + f(d))$.
+
+**What step 3 did differently, and found.**
+
+- The entropy does not shift: there is no $\eta_0$ (section B.3). Rule 3 of B.1 holds for the bracket, but not for a WENO
+  reconstruction of $s$, whose weights are nonlinear, so a shifted run would differ from the unscaled one by its
+  truncation error. A constant in $\ln T$ of the scaled equation of state does the same work, and all output stays a
+  product with a size. The price is that $\hat s$ is $\ln(p/\rho^\gamma)$ in the units of the configuration, about 11 for air
+  in SI units, instead of order one.
+- The default temperature scale is $U^2/c_v$ instead of $p_0/(\rho_0c_v)$. They agree for the default velocity; with
+  another one it keeps $\hat c_v = 1$ and $\hat s$ of the same size.
+- The implicit water shock tube (stiffened gas, `energy-conserving` with Newton, 100 cells, the first 10 steps) takes 3
+  iterations per step instead of 11 to 29; with 200 cells it converges to the end only with `scales`.
+- Two places are at the mercy of round-off with and without scales. The convex limiter with low-order substeps
+  (Toro 3 at `cfl: 0.8`) changes its factor in the shock when the volume of a cell changes by round-off, by 2% of the kinetic energy
+  after one step on 32 cells. The secant mobility of `viscous-regularization` is a ratio of jumps, so its second derivatives are
+  round-off over round-off between cells of (almost) the same state; the first derivatives are not affected.
 - The cross effects of PR 82 are covered: `correlations` have no unit, `coupling` holds two times.
 - Clouds form from the small excess of vapour over saturation, so a scaled and an unscaled run agree
   to round-off of the vapour, not of the cloud.

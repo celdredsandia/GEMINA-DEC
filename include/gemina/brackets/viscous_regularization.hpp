@@ -258,6 +258,7 @@ public:
     ~ViscousRegularization() override;
 
     [[nodiscard]] std::string name() const override { return "viscous-regularization"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
     /**

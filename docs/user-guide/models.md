@@ -380,8 +380,13 @@ variables. Everything else in the configuration keeps its units, and so do the
 output files:
 
 ```yaml
-scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}
+scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}   # thermal shallow water
+scales: {length: 1.0, density: 1000.0, pressure: 1.0e+9}   # compressible Euler
 ```
+
+Time is measured in $T = L/U$, with $U$ the velocity scale. In these variables the brackets
+are unchanged, except that the Coriolis parameter becomes $fT$ (the inverse Rossby number); the
+one other dimensionless number is in the Hamiltonian. The keys for thermal shallow water:
 
 | Key | Meaning |
 |---|---|
@@ -393,9 +398,7 @@ scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}
 | `mixing_ratio` | $q_*$, for the waters of the [moist model](#moist-shallow-water); default: `q0` of the entropy |
 
 The variables are $h/H_0$, $S/(H_0 g_0)$, $v/U$, $m/(H_0 U)$ and, in the moist
-model, $Q_v$, $Q_c$ and $Q_r$ over $H_0 q_*$; other tracers keep their values. Time is measured in $T = L/U$. In these variables the brackets
-are unchanged, except that the Coriolis parameter becomes $fT$ (the inverse Rossby number),
-and the Hamiltonian is
+model, $Q_v$, $Q_c$ and $Q_r$ over $H_0 q_*$; other tracers keep their values. The Hamiltonian is
 
 $$
 \hat H = \int \frac{\hat h\,|\hat u|^2}{2} + \frac{1}{\mathrm{Fr}^2}\Big(\frac{\hat h \hat S}{2} + \hat S\,\hat b\Big),
@@ -404,8 +407,28 @@ $$
 
 with the energy unit $H_0 U^2 L^n$ in $n$ dimensions. The moist model subtracts
 $\int (L_v q_*/U^2)\,\hat Q_v$, with $L_v$ the `latent_energy`. The temperature
-$\pi/(\mathrm dS_{tot}/\mathrm dS)$ is measured in $U^2/g_0$ and the moist entropy in $H_0 g_0 L^n$. The initial condition,
-the Coriolis parameter, topography, `switch_width`, the bounds of
+$\pi/(\mathrm dS_{tot}/\mathrm dS)$ is measured in $U^2/g_0$ and the moist entropy in $H_0 g_0 L^n$.
+
+The keys for {ref}`compressible Euler <compressible-euler-model>`:
+
+| Key | Meaning |
+|---|---|
+| `length` | $L$, for the mesh, positions and widths |
+| `density`, `pressure` | $\rho_0$ and $p_0$ |
+| `velocity` | $U$; default: $\sqrt{p_0/\rho_0}$ |
+| `mach` | instead of `velocity`: $U = \mathrm{Ma}\,c(\rho_0, p_0)$, with $c$ the sound speed of the equation of state |
+| `temperature` | $T_0$; default: $U^2/c_v$, which makes the specific heat 1 |
+
+The variables are $\rho/\rho_0$, $m/(\rho_0 U)$ and $s/(\rho_0\sigma_0)$ with
+$\sigma_0 = U^2/T_0$, which is $c_v$ by default. The Hamiltonian keeps its form with the energy
+per mass $\hat e(\hat\rho, \hat\eta) = e(\rho_0\hat\rho, \sigma_0\hat\eta)/U^2$ and the energy unit
+$\rho_0 U^2 L^n$. This $\hat e$ is an equation of state of the same type with other constants (pressures
+over $\rho_0 U^2$, energies per mass over $U^2$, covolumes times $\rho_0$), and they hold the Euler number
+$\mathrm{Eu} = p_0/(\rho_0 U^2)$. Brackets and limiters read the pressure, the temperature
+and the sound speed from it, so they need no factors of their own. The specific entropy keeps its zero, the state
+$p = \rho = 1$ in the units of the configuration for the ideal gas.
+
+For every model the initial condition, the Coriolis parameter, topography, `switch_width`, the bounds of
 `mixing_ratios` and `step_limiter`, boundary states and segments, the constants of the entropy,
 the times, rates,
 viscosities and conductivities of brackets and forcings, `dt` and
@@ -414,19 +437,22 @@ tendency only as constants of its expression graph, so derivatives of every orde
 (tangent, adjoint, second-order adjoint) are as exact as without
 `scales`.
 
-The solution is the same up to round-off (bit for bit when every scale is
+The solution is the same up to round-off (for shallow water bit for bit when every scale is
 a power of two and the method is explicit). Implicit solvers gain, because
 the variables have similar sizes: `double-vortex-curl-form-scaled.yaml`
 takes 4 Newton iterations per step instead of 14, and
-`double-vortex-moist-curl-form-scaled.yaml` 4 instead of 16. The solver tolerances and
+`double-vortex-moist-curl-form-scaled.yaml` 4 instead of 16. In SI units the pressures, densities and
+entropies of the water shock tube `riemann-water-shock-tube-scaled.yaml` differ by
+nine orders of magnitude: with scales Newton's method takes 2 to 9 iterations per step, without them it does not
+converge. The solver tolerances and
 the statistic `solver_residual` refer to the scaled variables. Their round-off is about $10^{-15}$, so
 give `atol` a value such as `1e-14`; with a tiny `atol` a strict `rtol`
 may ask for a residual below round-off, and the step then fails.
 
 `scales` works for runs in time of `lie-poisson` and `curl-form` with the
-`thermal-shallow-water` or `moist-thermal-shallow-water` Hamiltonian, and with the brackets
-`phase-change`, `shallow-water-viscosity` and `moist-diffusion` and the forcing
-`rain-formation`. Other components refuse it by name.
+`thermal-shallow-water`, `moist-thermal-shallow-water` or `compressible-euler` Hamiltonian, and with the brackets
+`phase-change`, `shallow-water-viscosity`, `moist-diffusion`, `viscous-regularization` and `entropy-dissipation` and the
+forcing `rain-formation`. Other components refuse it by name.
 
 ## Maxwell's equations
 
@@ -1720,6 +1746,7 @@ Problems (`configs/compressible-euler/`, studies in the verification report):
 inflow on both circles) and `polar-sedov.yaml` (Sedov's blast on a quarter
 annulus around a small hole).
 
+(compressible-euler-model)=
 ## Compressible Euler (Lie–Poisson with a viscous regularization)
 
 The `lie-poisson` bracket with the `compressible-euler` Hamiltonian (1D, 2D
