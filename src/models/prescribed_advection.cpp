@@ -9,7 +9,8 @@
 namespace gemina {
 
 std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport,
-                                                                   const std::vector<std::string>& extra_keys)
+                                                                   const std::vector<std::string>& extra_keys,
+                                                                   Real velocity_size)
 {
     std::vector<std::string> keys{"reconstruction", "velocity_order", "weno_epsilon", "upwind_switch", "switch_width",
                                   "bound", "bound_kappa", "ratio_bounds", "ratio_band", "ratio_relaxation"};
@@ -37,7 +38,8 @@ std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Confi
     else
         throw ConfigError(transport.child("upwind_switch").path(),
                           "unknown switch '" + sw + "' (known: sign, tanh, algebraic)");
-    if (opt.upwind_switch != declib::UpwindSwitch::Sign) opt.switch_width = transport.get<Real>("switch_width", 0.0);
+    if (opt.upwind_switch != declib::UpwindSwitch::Sign)
+        opt.switch_width = transport.get<Real>("switch_width", 0.0) / velocity_size;
     if (opt.upwind_switch != declib::UpwindSwitch::Sign && !(opt.switch_width > 0))
         throw ConfigError(transport.path(), "a smooth upwind_switch needs a positive switch_width");
     // Bound-preserving limiters of the upwind-biased reconstructions (DecLib++'s FaceBound, RatioBounds).

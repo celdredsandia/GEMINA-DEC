@@ -84,7 +84,8 @@ void SplitIntegrator::statistics(StatsRow& row) const
     for (std::size_t i = 0; i < groups_.size(); ++i) {
         StatsRow sub;
         groups_[i].integrator->statistics(sub);
-        for (const auto& [k, v] : sub.entries()) row.add("group" + std::to_string(i) + "_" + k, v);
+        for (std::size_t j = 0; j < sub.entries().size(); ++j)
+            row.add("group" + std::to_string(i) + "_" + sub.entries()[j].first, sub.entries()[j].second, sub.unit(j));
     }
 }
 

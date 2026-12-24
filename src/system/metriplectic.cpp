@@ -7,7 +7,7 @@
 #include <span>
 
 #include "gemina/core/errors.hpp"
-#include "gemina/ic/initial_condition.hpp"
+#include "gemina/ic/scaled_fields.hpp"
 
 namespace gemina {
 
@@ -82,6 +82,11 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
     model.expect_keys({"type", "poisson_brackets", "metric_brackets", "hamiltonian", "entropy", "variables", "forcings"});
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "a metriplectic model");
 
+    const auto check_scales = [this](const auto& component, const Config& block) {
+        if (ctx_->scales() && !component.supports_scales())
+            throw ConfigError(block.child("type").path(), "'" + block.get<std::string>("type") +
+                                                              "' does not support scaled variables (the scales block) yet");
+    };
     auto add_variable = [this](const StateVariable& v, const std::string& path) {
         if (vars_.contains(v.name)) {
             if (!(vars_[vars_.index(v.name)].type == v.type))
@@ -97,6 +102,7 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
         const Config b = pb.at(i);
         poisson_.push_back(PoissonBracketRegistry::instance().create(b.get<std::string>("type"), b.child("type").path(),
                                                                      ctx_, b));
+        check_scales(*poisson_.back(), b);
         for (const auto& v : poisson_.back()->variables()) add_variable(v, b.path());
     }
     const Config mb = model.child_or_empty("metric_brackets");
@@ -106,16 +112,19 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
             const Config b = mb.at(i);
             metric_.push_back(MetricBracketRegistry::instance().create(b.get<std::string>("type"), b.child("type").path(),
                                                                        ctx_, b));
+            check_scales(*metric_.back(), b);
         }
     }
 
     const Config hc = model.child("hamiltonian");
     H_ = HamiltonianRegistry::instance().create(hc.get<std::string>("type"), hc.child("type").path(), ctx_, hc);
+    check_scales(*H_, hc);
     for (const auto& v : H_->variables()) add_variable(v, hc.path());
 
     const Config sc = model.child_or_empty("entropy");
     if (!sc.is_null()) {
         S_ = EntropyRegistry::instance().create(sc.get<std::string>("type"), sc.child("type").path(), ctx_, sc);
+        check_scales(*S_, sc);
         for (const auto& v : S_->variables()) add_variable(v, sc.path());
     }
 
@@ -156,6 +165,7 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
             const Config f = fc.at(i);
             forcings_.push_back(ForcingRegistry::instance().create(f.get<std::string>("type"), f.child("type").path(),
                                                                    ctx_, f));
+            check_scales(*forcings_.back(), f);
             for (const auto& v : forcings_.back()->variables()) {
                 if (vars_.contains(v.name))
                     throw ConfigError(f.path(), "the forcing's variable '" + v.name + "' already exists");
@@ -807,7 +817,7 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
             in.name = "of the run";
         } else {
             in.name = seg.state.get<std::string>("name");
-            inflow_sources_.push_back(InitialConditionRegistry::instance().create(
+            inflow_sources_.push_back(make_initial_condition(
                 in.name, seg.state.child("name").path(), ctx_, seg.state.child_or_empty("params")));
             in.source = inflow_sources_.back().get();
         }
@@ -839,9 +849,9 @@ bool MetriplecticSystem::exact_state(const InitialCondition& ic, Real t, State& 
 
 void MetriplecticSystem::rhs(Real t, const State& x, State& xdot) const { rhs_terms(t, x, xdot, all_terms()); }
 
-std::vector<std::pair<std::string, declib::Form>> MetriplecticSystem::diagnostic_fields(const State& x) const
+std::vector<DiagnosticField> MetriplecticSystem::diagnostic_fields(const State& x) const
 {
-    std::vector<std::pair<std::string, declib::Form>> fields;
+    std::vector<DiagnosticField> fields;
     for (const auto& b : poisson_)
         for (auto& f : b->diagnostic_fields(x)) fields.push_back(std::move(f));
     return fields;
@@ -1171,9 +1181,10 @@ void MetriplecticSystem::group_tendency(std::size_t g, const State& x, State& xd
 void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
 {
     const Real H = energy(x);
-    row.add("energy", H);
-    if (have_H0_) row.add("energy_change", H0_ != 0 ? (H - H0_) / std::abs(H0_) : H - H0_);
-    if (S_) row.add("entropy", entropy(x));
+    row.add("energy", H, Unit::energy());
+    if (have_H0_) row.add("energy_change", H0_ != 0 ? (H - H0_) / std::abs(H0_) : H - H0_,
+                           H0_ != 0 ? Unit::one() : Unit::energy());
+    if (S_) row.add("entropy", entropy(x), S_->unit());
     H_->statistics(x, row);
     if (S_) S_->statistics(x, row);
     for (const auto& b : poisson_) b->statistics(x, row);
@@ -1184,9 +1195,9 @@ void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
         if (boundary_term(x, beta)) {
             // Scalar nodes of the boundary graph, at the count of boundary_term(): the
             // hand-written nodes are not evaluated again.
-            row.add("boundary_energy_rate", PetscRealPart(boundary_energy_rate_->value(x)));
+            row.add("boundary_energy_rate", PetscRealPart(boundary_energy_rate_->value(x)), Unit::energy() / Unit::time());
             for (const auto& [i, rate] : boundary_mass_rates_)
-                row.add("boundary_mass_rate_" + vars_[i].name, PetscRealPart(rate->value(x)));
+                row.add("boundary_mass_rate_" + vars_[i].name, PetscRealPart(rate->value(x)), coefficient_unit(vars_[i]) / Unit::time());
         }
     }
     for (const auto& f : forcings_) f->statistics(t, x, row);

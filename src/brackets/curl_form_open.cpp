@@ -168,6 +168,8 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
         }
 }
 
+Expr CurlFormOpenBoundary::potential(const Expr& e) const { return ctx_->scales() ? ctx_->scales()->potential_factor() * e : e; }
+
 Expr CurlFormOpenBoundary::cell(const Expr& B) const { return (*to_cells_)(B); }
 
 Expr CurlFormOpenBoundary::at_edges(const Expr& c) const
@@ -254,7 +256,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         if (!f.inflow) {
             // B_w keeps v_t at zero up to the term of the outgoing wave, u_t = -(c + u) d_n u.
             const Expr change = vw::multiply(at_edges((*dF_)(vw::multiply(constant(*f.flux_mask, "normal"), V))), per_length);
-            const Expr c = vw::sqrt(vw::multiply(s_c, h_c));
+            const Expr c = vw::sqrt(potential(vw::multiply(s_c, h_c)));
             add(head, at_face(vw::multiply(outgoing_speed(c, u - 0.5 * change), 0.5 * change)));
             add(inside, mask);
             for (std::size_t k = 0; k < b_.densities.size(); ++k)
@@ -268,7 +270,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         const Expr leaves = vw::step(u), enters = vw::plus(-leaves, 1);
         const auto side = [&](const Expr& in, const Expr& from) { return vw::multiply(leaves, in) + vw::multiply(enters, from); };
         // s h of the state with the buoyancy s and the pressure of the exterior state is h_T sqrt(s_T s).
-        const Expr s = side(s_c, s_T), sh = vw::multiply(h_T, vw::sqrt(vw::multiply(s_T, s)));
+        const Expr s = side(s_c, s_T), sh = potential(vw::multiply(h_T, vw::sqrt(vw::multiply(s_T, s))));
         const Expr target = K_n + side(at_edges(tangential_energy(f, x)), K_t) + sh + vw::multiply(s, b_T);
         // At the pressure of the cell the buoyancy that enters has the depth h_c sqrt(s_c / s_T).
         depth = depth + at_face(vw::plus(side(own_depth, vw::multiply(parameter(e.pressure_step, "p_T/p_in"), vw::sqrt(vw::divide(s_c, s_T)))), -1));
@@ -321,7 +323,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
         order.push_back(&f);
         if (!f.inflow) {
             // u = u_inside - (l / 2) v_t / (c + u) with the tendency of the last edge normal to the face.
-            const Expr u = outward(f, V), c = vw::sqrt(vw::multiply(s_c, h_c));
+            const Expr u = outward(f, V), c = vw::sqrt(potential(vw::multiply(s_c, h_c)));
             const Expr rate = outward(f, (*star_)(vw::multiply(constant(*edge_length_, "l"), closed)));
             const Expr Fb = slots(f, vw::multiply(h_c, u - 0.5 * vw::divide(rate, outgoing_speed(c, u))));
             parts.emplace_back(Fb, Expr{});
@@ -332,7 +334,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
         const Expr h_T = parameter(e.h, "h_T"), s_T = parameter(e.s, "s_T"), b_T = parameter(e.b, "b_T"), u_T = parameter(e.u, "u_T"),
                    K_n = parameter(e.normal_energy, "K_n"), K_t = parameter(e.tangential_energy, "K_t"), F_T = parameter(e.flux, "F_T");
         const auto through = [&](const Expr& s, const Expr& K, const Expr& scale) {
-            const Expr sh = vw::multiply(h_T, vw::sqrt(vw::multiply(s_T, s))), w = outgoing_speed(vw::sqrt(sh), u_T);
+            const Expr sh = potential(vw::multiply(h_T, vw::sqrt(vw::multiply(s_T, s)))), w = outgoing_speed(vw::sqrt(sh), u_T);
             const Expr D = Bh + vw::multiply(s, BS) - K_n - K - sh - vw::multiply(s, b_T);
             return std::pair{(scale ? vw::multiply(F_T, scale) : F_T) + vw::multiply(h_c, vw::divide(D, w)), vw::divide(h_c, w)};
         };
@@ -398,7 +400,7 @@ void CurlFormOpenBoundary::build_exterior(const Face& f) const
     for (const auto& V : gradient_spaces_) g.push_back(Expr::argument(V, "g" + std::to_string(g.size())));
     const Expr &h = x.at(b_.h), &S = x.at(b_.S), iv = constant(*inv_vol_, "1/|c|"), V = (*star_)(x.at(b_.v));
     const Expr half_h = 0.5 * vw::multiply(h, iv), K_t = tangential_energy(f, x);
-    const Expr K_n = cell(g.at(b_.h)) - 0.5 * vw::multiply(S, iv) - K_t, b = cell(g.at(b_.S)) - half_h;
+    const Expr K_n = cell(g.at(b_.h)) - 0.5 * potential(vw::multiply(S, iv)) - K_t, b = cell(g.at(b_.S)) - potential(half_h);
     std::vector<Expr> out;
     const auto give = [&](Param& p, const Expr& v, bool averaged) {
         p = std::make_shared<Form>(v.space()->zeros());
@@ -474,7 +476,7 @@ void CurlFormOpenBoundary::set_exterior(std::size_t segment, const State& inner,
         // An exterior state that is faster than its waves fixes more or fewer values than the one condition here.
         const Expr h = Expr::argument(e.h->space_ptr(), "h"), s = Expr::argument(e.s->space_ptr(), "s"), u = Expr::argument(e.u->space_ptr(), "u");
         const Expr mask = b_.wall_values ? constant(*f.mask, "face") : constant(product(absolute(f.inverse_length->copy()), reciprocal(f.inverse_length->copy())), "face");
-        const auto excess = declib::ComposedOperator::create({vw::multiply(mask, vw::multiply(u, u) - vw::multiply(s, h))}, {h, s, u}, "u^2 - c^2");
+        const auto excess = declib::ComposedOperator::create({vw::multiply(mask, vw::multiply(u, u) - potential(vw::multiply(s, h)))}, {h, s, u}, "u^2 - c^2");
         Form value = e.h->space().zeros();
         excess->apply({e.h.get(), e.s.get(), e.u.get()}, {&value});
         PetscReal largest = 0;
