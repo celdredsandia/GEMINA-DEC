@@ -1,0 +1,408 @@
+# Plan: a detailed study of thermal shallow water, curl form and Lie–Poisson
+
+2026-12-23. A plan, not documentation: nothing here is implemented. Read against GEMINA-DEC `da75903` and
+DecLib++ `ee7c734`. "Measured" marks numbers obtained for this plan, with the programs listed in section L;
+other numbers are cited.
+
+Chris asked for a comparison, for both the curl form (CF) and the Lie–Poisson form (LP), of reconstructions and
+limiters for the transport, of Hodge stars with their kinetic and potential energies, and of explicit SSP and
+energy-conserving SSP time integrators, on rectilinear and mapped grids, with and without boundaries. The measures are
+accuracy, efficiency, stability (above all the Hollingsworth instability) and the properties each scheme keeps.
+
+## A. Summary
+
+- **Five questions** decide what is run (section B). The result is a recommended configuration per form and use, a table of
+  which scheme keeps which property, and new defaults where the evidence supports them.
+- **A full factorial is out of reach** (tens of thousands of combinations), so the study has five stages: exact
+  properties, linear stability, screening one factor at a time, finalists on every grid and boundary, and cost
+  (section G). About 3,350 runs and spectra, an estimated 25 to 35 core hours without kernel compilation.
+- **Hollingsworth needs harder tests than the documentation has.** The user guide says that the curl form does not have the
+  instability. That is right for a uniform flow on a uniform grid. Measured here, it fails for a sheared jet in thin layers and,
+  weakly, for a flow oblique to a stretched grid (section F). The literature reports the depth-weighted TRiSK
+  scheme unstable on spherical grids.
+- **A large part of the comparison cannot run today.** CF refuses every mapped grid. LP runs on the annulus but on no non-orthogonal
+  grid. The Hodge stars are fixed to the diagonal one. The bracket's limiter works with the energy-conserving integrator only, and most of DecLib++'s
+  reconstructions have no key. Section C lists what is missing and section H the pull requests that add it.
+- **Steps 1 to 3 need nothing new from DecLib++** and already answer the property, stability and transport questions on
+  uniform grids. Mapped grids and stars follow.
+
+## B. Questions and what is expected
+
+Each expectation is there to be refuted. A result against it is a finding.
+
+1. **Transport.** Which reconstruction and limiter for $h$, $S$, tracers, $q$ (CF) and $m$ (LP)?
+   *Expected:* on smooth flows everything above first order is limited to second order by the rest of the scheme, so WENO7 or
+   TENO buys smaller errors only at fronts. Dissipation of $q$ matters more to CF than that of $h$ and $S$.
+2. **Hodge stars and energies.** What do higher-order stars and the four kinetic energies buy?
+   *Expected:* order 4 stars make linear gravity waves fourth order and reduce their dispersion error. The full equations stay
+   second order, because $R$, $W$ and $\Phi$ (CF) and the face velocities (LP) are.
+   The gain is then a constant, against a wider stencil or a solve per evaluation.
+3. **Time stepping.** When is an energy-conserving step with bounds worth more than an explicit SSP step?
+   *Expected:* the energy error of SSPRK3 is far below the spatial error in short runs. The energy-conserving step
+   pays off in long runs, through its bounds, or where its larger steps make up for its cost.
+4. **Stability.** Which combinations grow noise at the grid scale, at which depth and on which grid?
+   *Expected:* CF grows where the grid or flow is not uniform and $c/U$ is small. LP has no such cancellation to lose, but its gradients span two cells,
+   so its weak point is the undamped odd–even mode.
+5. **Properties.** Which hold to round-off, on which grid and next to which boundary? Section E lists the expected table.
+
+**CF against LP** runs through all five: every table has both, at equal cells and at equal cost.
+
+## C. What works today and what is missing
+
+Probed with `gemina-run --validate`; the runs marked "runs" also took five steps.
+
+| | CF | LP |
+|---|---|---|
+| Uniform periodic, channel, box | yes, both mappings | yes; walls on `twisted-on-primal` only, first order |
+| Open faces | yes, not with `lie` or `step_limiter` | yes, not with `step_limiter` |
+| Annulus (orthogonal) | **refused** | runs, also open, with `step_limiter` or with mixing ratios |
+| Perturbed grid line (not orthogonal) | **refused** | **fails**: the Hamiltonian's diagonal star needs an orthogonal grid |
+| Stretched, smooth non-orthogonal periodic | **no such `mesh.geometry`** | **no such `mesh.geometry`** |
+| Reconstructions | centred, upwind, WENO3, WENO5 | the same |
+| Limiters with explicit methods | `bound`, `mixing_ratios`, with `transport.scheme: lie` | `bound`, `mixing_ratios` |
+| Limiters with `energy-conserving` | `step_limiter` | `step_limiter` |
+| `step_limiter` with SSPRK | **refused** | **refused** |
+| Kinetic energies | four | one, cell by cell |
+| Hodge stars | **diagonal only, no key** | **diagonal only, no key** |
+| `velocity_order: 4` | with `lie` | periodic only, with `adjoint-fiber` |
+
+Gaps, with where they belong:
+
+| | Gap | Where |
+|---|---|---|
+| 1 | LP reports no vorticity, potential vorticity, circulation or total momentum (S7 in `TODO.md`); neither form reports noise at the grid scale | GEMINA |
+| 2 | `eigen` runs find the eigenvalues nearest a real target; growth rates need those with the largest real part | GEMINA |
+| 3 | No keys for DecLib++'s WENO-Z, WENO7, TENO, MP5, PPM, slope limiters, centred orders 4 and 6, or `geometric_carrier` | GEMINA |
+| 4 | Two grids: `stretched` (orthogonal) and `wavy` (smooth, not orthogonal, periodic or box) | GEMINA; the maps exist in DecLib++ |
+| 5 | CF on mapped grids. DecLib++ tests its TRiSK operators on a perturbed periodic map and an annulus sector; the bracket, `v_wall`, the limiter and the initial circulations are to be checked | GEMINA |
+| 6 | A choice of star in the Hamiltonian, for the velocity and for the densities | GEMINA |
+| 7 | Walls on `twisted-on-primal` need a diagonal star, and so an orthogonal grid | DecLib++ (kept as a limit) |
+| 8 | TRiSK's own WENO works in index space and has no variants; for them CF uses `transport.scheme: lie` | DecLib++ (kept as a limit) |
+| 9 | `hollingsworth` with a star other than the diagonal one, or with $\beta = 1/4$ on non-uniform grids, is not derived | DecLib++ (measured first) |
+
+Gaps 3 and 4 are shared with the studies of the advection model and of the Hodge Laplacian that are being planned at the
+same time. Whichever starts first adds them, once.
+
+## D. What is compared
+
+One **baseline** per form. Each factor is varied alone from it; the pairs that are expected to interact are crossed (last table).
+`*` marks what needs a gap closed.
+
+- **CF baseline:** `twisted-on-primal`, `depth`, `buoyancy` and `vorticity.edge: weno5` with smooth weights,
+  `combinatorial`, diagonal stars, SSPRK3.
+- **LP baseline:** `weno5` for all variables, `adjoint-fiber`, `velocity_order: 2`, diagonal stars, SSPRK3.
+
+### D.1 Transport
+
+| Factor | CF | LP |
+|---|---|---|
+| Centred | `ratio-of-means`, `mean-of-ratios`; orders 4*, 6* with `lie` | orders 2, 4*, 6* |
+| Upwind-biased | `upwind`, `weno3`, `weno5`; `lie` with `weno5`, WENO5-Z*, WENO7-Z*, TENO6*, MP5* | `upwind`, `weno3`, `weno5`, WENO5-Z*, WENO7-Z*, TENO6*, MP5* |
+| TVD | `lie` with MC* and Koren* | MC*, Koren* |
+| Vorticity or momentum | `centered`, `apvm`, `weno3`, `weno5` (`smooth`; `sign` as a known failure) | $m$ centred with $h, S$ upwinded, and the reverse; `velocity-gradient` |
+| Velocity order | 2, 4 | 2, 4 |
+
+The three reconstructions for fronts (TENO6, MP5, WENO5-Z) are those that DecLib++'s own comparison recommends; the study does not
+repeat that comparison.
+
+### D.2 Limiters
+
+| Limiter | With | Settings |
+|---|---|---|
+| none | all | |
+| `bound: positive` | LP; CF with `lie` | `bound_kappa` 2 |
+| `mixing_ratios` | LP; CF with `lie` | `local`, `global`, `relaxed` |
+| `step_limiter` | `energy-conserving`; SSPRK* | `positive`, `local`, `global` |
+
+Explicit and energy-conserving runs have different limiters today, which mixes two effects. In Shu–Osher form
+every SSPRK stage is a combination of forward Euler steps, and the `step_limiter` limits exactly such a step. Letting SSPRK use
+it separates limiter from integrator (step 6; question 1).
+
+### D.3 Hodge stars and energies
+
+The energy is $\sum_c \frac{h_c}{|c|}K_c + \sum_c S_c\,(\tfrac12(\star h)_c + b_c)$. The stars enter in two places,
+chosen separately:
+
+- **The velocity star** (CF only), in $K = \tfrac12\Phi(v, \star v)$ and in the mass flux.
+- **The density star**, in the potential energy (both forms). LP's kinetic energy $|m|^2/2h$ uses it to turn cell
+  integrals into point values.
+
+| Star | Grids | Note |
+|---|---|---|
+| diagonal | orthogonal | baseline |
+| `HighOrder`, `Full`, orders 4 and 6 | rectilinear, periodic | cell integrals on both sides |
+| `HighOrder`, `Sbp`, orders 4 and 6 | rectilinear and orthogonal, walls | norm-weighted dual values |
+| Galerkin, order 2 (Whitney) | all | the first choice on `wavy` |
+| collocation, `Mass`, order 4 | all | the high-order choice on `wavy` |
+
+Kinetic energies of CF: `combinatorial`, `metric` (differs on mapped grids only), `blended` with 0.75 and 0.625,
+`hollingsworth` with 1/4 and 1/3.
+
+Three points to settle on paper before any code:
+
+1. **What survives.** The mass flux and the Bernoulli function stay exact derivatives of the energy for any star, so energy is
+   conserved with every one. A symmetric density star keeps the lake at rest with uniform buoyancy, since $\star(s_0h) = s_0\star h$. The lake
+   with uniform pressure $hS/2$ (`ratio-of-means`) is balanced only by the diagonal star.
+2. **Positivity.** With a star that is not diagonal, $\sum_c h_cK_c$ is not obviously positive where $h$ varies strongly. The alternative is a
+   square of reconstructed point values. The smallest $K_c$ is recorded in every run.
+3. **What the derivatives mean.** With a high-order star $\delta H/\delta h$ is a weighted value and not a point value, and the bracket differences
+   it as one. This decides whether LP can gain an order at all.
+
+### D.4 Time integrators
+
+| Method | Role |
+|---|---|
+| `ssprk3`, `ssprk43`, `ssprk104` | explicit SSP: SSP coefficients 1, 2, 6 for 3, 4, 10 stages |
+| `rk4` | not SSP; reference for smooth flows |
+| `energy-conserving`, `solver: sweeps`, 3 sweeps, `close_energy: velocity` | the practical energy-conserving SSP step |
+| the same, `converged`, with `anderson: 0` and `5` | exact energy without the correction of the velocity |
+| the same, 3 sweeps, `close_energy: none` | what the correction does to vorticity and circulation |
+| `energy-conserving`, `solver: newton` | reference without a limiter |
+
+The energy-conserving step is second order in time and SSPRK3 is third order, so both are compared at equal step and at equal error.
+
+### D.5 Grids and boundaries
+
+| | Grid | Boundaries | CF mapping | CF star |
+|---|---|---|---|---|
+| G1 | uniform | periodic | both | all |
+| G2 | `stretched`* in one or two directions, ratio 2 | periodic, box | both | diagonal, `Sbp` |
+| G3 | `wavy`*, amplitudes 0.05 and 0.1 | periodic | both | Galerkin, collocation |
+| G4 | annulus | periodic in angle, two curved walls | both | diagonal, `Sbp` |
+| G5 | uniform | channel, box | both | diagonal, `Sbp` |
+| G6 | `wavy`* | box | `straight-on-primal` only (gap 7) | Galerkin |
+| G7 | uniform | `inflow`, `transmissive` | `twisted-on-primal` | diagonal |
+
+LP uses `twisted-on-primal` throughout. The perturbed grid line is a stress test of the finalists: its Jacobian jumps, so no convergence is expected.
+
+### D.6 Pairs that are crossed
+
+| Pair | Why |
+|---|---|
+| kinetic energy × vorticity edge value | both sides of the Hollingsworth cancellation |
+| kinetic energy × velocity star | the cross average uses the star's weights |
+| reconstruction × limiter | a limiter can remove the gain of a high order |
+| limiter × integrator | bounds hold per stage or per step |
+| star × grid | the reason for the Galerkin and collocation stars |
+
+## E. Test problems and measures
+
+### E.1 Problems
+
+| | Problem | Status | What it shows |
+|---|---|---|---|
+| P1 | random smooth states, one tendency | unit-test tooling exists | properties, to round-off |
+| P2 | steady thermal jet; the same at 45° | exists (`zonal-flow`) | order, balance, alignment with the grid |
+| P3 | geostrophic adjustment, Kelvin wave, gyre | exist | dispersion, walls; exact for the linearized equations |
+| P4 | **steady thermal vortex*** | new | one exact nonlinear solution on every grid |
+| P5 | buoyancy patch, smooth and sharp, with a tracer | exists | fronts, bounds |
+| P6 | lakes at rest a, b, c over topography | exist | balance |
+| P7 | double vortex, 1 day; 20 days for stability | exists | mature nonlinear flow |
+| P8 | Galewsky jet, perturbed and unperturbed, 6 days | exists | noise, false instability |
+| P9 | **thermal instability of a vortex*** | new (arXiv:2411.08064, section 5.2; also 2511.20181) | long run with fine buoyancy filaments, known to break centred schemes |
+| P10 | **uniform-depth jet held by topography*** | new (the idea of Peixoto et al.) | Hollingsworth at any $c/U$ |
+| P11 | open channel jet, patch leaving | exist | open faces |
+| P12 | moist double vortex | exists | finalists only: water stays non-negative |
+
+P4 is a swirl $u_\theta(r)$ with compact support at uniform depth $H$ and
+$s'(r) = \frac{2}{H}\left(\frac{u_\theta^2}{r} + f u_\theta\right)$, since the pressure term is $\frac1h\nabla\frac{h^2s}{2} = \frac H2\nabla s$. With $f = 0$ it can also be carried by a
+uniform flow. The same flow then runs on the periodic, stretched, wavy and walled grids, and centred on the hole on the annulus.
+
+### E.2 Accuracy
+
+Relative L2 and maximum errors of $h$, $s$, the velocity and the potential vorticity at 32, 64 and 128 cells, with
+observed orders. Finalists also run at 256. P7 to P9 have no exact solution. They use self-convergence and the difference between the CF and the LP
+result on the finest grid. For CF against LP the velocity is compared at the cell centres.
+
+### E.3 Efficiency
+
+Error against wall time, wall time per simulated day at the largest stable step, tendency evaluations or sweeps per step, and time per cell and step.
+Largest stable step: bisection in `cfl` on P7, checked against the spectral radius of the linearization, since `cfl` means something
+different for CF and LP (their grid-scale waves differ in speed). Compile time of kernels is reported apart: it dominates short first runs.
+
+First numbers (measured, one core of the session's machine, double vortex, 20 steps, kernels cached; single runs, so read them to about 20%):
+
+| Scheme | $64^2$, ms per step | $128^2$, ms per step |
+|---|---|---|
+| CF centred, SSPRK3 | 4 | 15 |
+| CF WENO5, SSPRK3 | 12 | 31 |
+| CF WENO5 with `apvm`, SSPRK3 | 12 | 39 |
+| CF `lie` WENO5 with mixing ratios, SSPRK3 | 15 | 44 |
+| CF WENO5, 3 sweeps, `local` limiter | 17 | 65 |
+| LP centred, SSPRK3 | 3 | 6 |
+| LP WENO5, SSPRK3 | 10 | 35 |
+| LP WENO5, 3 sweeps, `local` limiter | 30 | 98 |
+
+### E.4 Properties
+
+Expected for uniform periodic grids. Stage 1 fills in this table for every grid, boundary and scheme.
+
+| Property | CF | LP | Measured by |
+|---|---|---|---|
+| Mass, buoyancy, tracers | exact | exact | exists |
+| Energy, in space | exact, every option | exact, every option | exists |
+| Energy, in time | `energy-conserving` | `energy-conserving` | exists |
+| Total vorticity $\sum(dv + f)$ | exact | not expected | CF exists; LP* |
+| Vorticity equation follows from the velocity equation ($d\,d = 0$; no curl of a gradient) | exact for uniform $s$ and centred depth | not expected | new* |
+| Uniform potential vorticity stays uniform (uniform $s$) | exact with centred depth; lost with upwinded depth | not expected | unit test; statistic* |
+| Uniform buoyancy stays uniform | exact if $h$ and $S$ share a scheme | exact if they share a scheme or with mixing ratios | exists |
+| Buoyancy variance $\sum S^2/h$ | exact with `mean-of-ratios`; decays when upwinded | not expected centred | CF exists; LP* |
+| Potential enstrophy | not conserved; must not grow when $q$ is upwinded | not conserved | CF exists; LP* |
+| Total momentum ($f = 0$, flat bottom) | not expected | almost (below) | new* |
+| Circulation of each wall | exact up to the baroclinic source | not expected | CF exists; LP* |
+| Lake at rest: uniform $s$; uniform $hS/2$ | exact; exact with `ratio-of-means` | to the order of the scheme | exists |
+| Bounds on $s$ and $q/h$ | `mixing_ratios`, `step_limiter` | the same | exists |
+| Steady geostrophic modes of the linearized equations | to be measured | to be measured | eigenvalues* |
+
+The involution constraint here is $d(dv) = 0$, trivial in two dimensions. Its useful consequences are the rows on vorticity. LP evolves
+momentum, so for LP they are measured as errors with an order.
+
+*LP momentum.* With centred face values the pressure part telescopes exactly, because $\bar h[S] + \bar S[h] = [hS]$. The rest leaves
+a defect cubic in the jumps, since $\overline{hu} \ne \bar h\bar u$. Measured on a perturbed jet ($16^2$ cells, 20 steps, $f = 0$): the total momentum changes by $1.4\times10^{-5}$ of $\sum|m|$ centred
+and $3.9\times10^{-4}$ with WENO5. Face values $\hat m = \bar h\bar u$ should make it exact. Step 6 adds them as an option,
+the shallow water counterpart of `face_means: gibbs-duhem`.
+
+## F. Stability and the Hollingsworth instability
+
+### F.1 What is known
+
+- The instability comes from $\nabla K$ and the vorticity flux not cancelling on the grid. It grows fastest at small equivalent depth, where $c = \sqrt{sh}$ is
+  below the flow speed $U$ (Hollingsworth et al. 1983; Bell, Peixoto and Thuburn 2017).
+- With the depth inside the vorticity flux, as in CF, GEMINA-DEC and DecLib++ found all kinetic energies neutral about a uniform flow
+  on a uniform grid. **Confirmed** (measured, $32^2$ waves, $c/U$ from 1 down to 0.02, three flow angles): below $2\times10^{-12}\,U/\Delta x$. The same program in
+  height coordinates reproduces DecLib++'s growth of 0.22 at $c/U = 0.1$, and zero with $\beta = 1/4$.
+- Peixoto, Thuburn and Bell (2018) report the *depth-weighted* TRiSK scheme **unstable on the sphere's quasi-uniform grids**, more slowly
+  than in height coordinates. At 1 m depth its e-folding time is about 6.5 days with rotation, and 1.6 days at 0.1 m. Gassmann's energy slows the growth and does not remove it.
+  They found other depth-weighted schemes, on rectangular grids, stable on the plane.
+
+### F.2 What the uniform-flow analysis misses (measured)
+
+A jet $u = U\sin(2\pi y/L)$ at uniform depth on a uniform periodic $N^2$ grid, centred CF, $fL/U = 10$, held steady by a constant
+force that stands for topography. Largest growth rate in units of $U/L$:
+
+| $c/U$ | Kinetic energy | CF, $N$ = 16, 32, 48 | Height coordinates, $N$ = 16, 32, 48 |
+|---|---|---|---|
+| 5 | `combinatorial` | 3.7e-4, 1.6e-4, 8.0e-5 | 1.6e-2, 1.7e-2, 1.7e-2 |
+| 5 | `hollingsworth` | 2.9e-4, 1.4e-4, 7.4e-5 | 2.1e-3, 6.0e-4, 3.4e-4 |
+| 1 | `combinatorial` | 0, 3.0e-2, 1.3e-3 | 0.24, 0.28, 0.28 |
+| 1 | `blended` | 3.3e-3, 2.5e-3, 1.2e-2 | 0.07, 0.11, 0.11 |
+| 0.3 | `combinatorial` | 0.13, 0.028, 0.022 | 2.1, 2.3, 1.9 |
+| 0.1 | `combinatorial` | **8.1, 7.0**, 1.6 | 2.3, 5.1, 6.6 |
+| 0.1 | `blended` | **6.6, 4.9**, 0.02 | 1.0, 2.5, 3.6 |
+| 0.1 | `hollingsworth` | **5.6, 2.4**, 0.05 | 0.28, 0.33, 0.21 |
+
+- **At $c/U \ge 0.3$** CF with `combinatorial` grows between nine and two hundred times more slowly than height coordinates. With
+  `hollingsworth` the two forms are closer, and equal at $c/U = 1$, $N = 32$.
+- **At $c/U = 0.1$** CF grows as fast as height coordinates on coarse grids, with every kinetic energy, and then falls quickly with the cells.
+- **The fast growth at $c/U = 0.1$ is numerical.** The modes behind every CF rate above 1 in the table do not vary along the jet. For such modes
+  the continuous linearized equations with uniform buoyancy conserve $\int \frac{f}{f - U'}u'^2 + v'^2 + c^2h'^2\,dy$ (with $H = 1$), which is positive here since $f = 10$ and
+  $|U'| \le 2\pi$. The continuous jet is therefore neutral to them.
+- **The small rates** belong to modes that vary along the jet. Their continuous growth rate was not computed, so part of them may be
+  physical. That comparison is the first task of stage 2.
+
+On a stretched orthogonal grid (cell heights varying by ±30%) a uniform flow along the grid is neutral. At 45° and $c/U = 0.1$ it grows at 3 to 6e-3 $U/\Delta x$ at $16^2$; at $32^2$ one of
+four cases still grows (`combinatorial`, $f = 0$, 2.9e-4).
+
+These programs cover the centred scheme with diagonal stars only. The prototypes are independent of DecLib++, so stage 2 repeats the cases with
+GEMINA-DEC's own linearization.
+
+### F.3 What stage 2 does
+
+1. **Spectra** of the linearized tendency at $16^2$ and $24^2$ cells: dense for these sizes, or the eigenvalues of largest real part (gap 2).
+   Where the linearization is approximate (WENO in LP), growth is measured by the rescaled time stepping of Peixoto et al. instead.
+2. **Base flows:** uniform at three angles, P10, the thermal jet and P4; $c/U$ = 5, 1, 0.3, 0.1; with and without rotation.
+3. **Schemes:** the CF kinetic energies crossed with the edge values of $q$ and with the stars; LP with both momentum options and its transports.
+4. **Grids:** G1 to G3, both CF mappings, then a channel.
+5. **Reference:** the continuous growth rate of each base flow, from a spectral discretization in $y$, subtracted from the discrete one.
+6. **Nonlinear check:** the ten fastest and ten slowest growing cases run P10 and P8 for 30 days.
+
+Height coordinates stay in the prototype as the positive control: a test that does not find that instability is not a test.
+
+**When a scheme counts as stable:** its growth beyond the continuous rate is below $0.05\,U/L$ at $c/U \ge 0.3$, falls under refinement, and leaves P8
+without perturbation straight for six days. At $c/U = 0.1$ the rates are reported without a threshold. The numbers 0.05 and 0.3 are proposals (question 3).
+
+### F.4 Other instabilities to look for
+
+- **LP's odd–even modes.** Its pressure gradient does not see a wave of two cells, and in a skew bracket no upwinding removes
+  energy from it. Measure: the share of the variance above two thirds of the largest wavenumber, over time, and the zero eigenvalues of the linearization.
+- **Growth of buoyancy variance** with centred transport on P9.
+- **Fronts and sign switches:** `weno_upwind: sign` on a jet along the grid is the known failure that the noise measure must find.
+- **Energy without dissipation of energy.** All schemes conserve energy, so a cascade ends at the grid scale. The spectra of P7 and P9 show
+  where it goes. Metric brackets stay off, except for one run per form with `shallow-water-viscosity` as a reference.
+
+## G. Stages
+
+| Stage | Content | Runs (estimate) | Decides |
+|---|---|---|---|
+| 1. Properties | P1 and P6, every valid combination of D, all grids, 1 and 4 ranks | 600, seconds each | which schemes break a promise; bugs first |
+| 2. Linear stability | section F.3 | 1,000 spectra | which kinetic energies and edge values go on |
+| 3. Screening | one factor at a time and the crossed pairs, on G1 (P2, P4, P5, P7, P9) | 750 | at most four finalists per form |
+| 4. Finalists | 8 schemes × 3 integrators × G1 to G7 × the problems that fit | 900 | the recommendation |
+| 5. Cost | finalists at their largest stable step, three repeats, one machine | 100 | error against time |
+
+- **Estimate:** a run of one simulated day at $128^2$ takes 620 steps, 20 to 60 s on one core with the rates of E.3. A 256² run costs about
+  eight times as much. Stage 3 is then about 7 core hours, stage 4 about 15 and all stages 25 to 35. Mapped grids are counted as up to three times as expensive, as for the Euler runs.
+  First compilations add 5 to 15 s per new combination.
+- **Where:** on GitHub CI through the report tooling, as separate dispatched runs per stage. Stage 5 needs one quiet machine, since CI runners differ.
+- **A scheme leaves** when it breaks an expected exact property, fails F.3's criterion, or is beaten in error *and* cost by another scheme on every problem of its stage.
+  The reason is recorded. Known failures (`sign`, `upwind`) stay as controls and never count as finalists.
+
+## H. Order of work
+
+One pull request per step, each with tests, documentation and its study pages.
+
+| Step | Content | Needs |
+|---|---|---|
+| 1 | Diagnostics for both forms: vorticity, potential vorticity, circulation, momentum, buoyancy variance, grid-scale noise, smallest $K$ (gap 1); initial conditions P4, P9, P10; **stage 1 on uniform grids** | |
+| 2 | Growth rates in `eigen` runs, the rescaled time stepping, the continuous reference (gap 2); **stage 2 on uniform grids** | 1 |
+| 3 | Keys for DecLib++'s reconstructions (gap 3); **stage 3, transport and explicit integrators** | 1 |
+| 4 | Grids `stretched` and `wavy` (gap 4); CF on orthogonal grids (gap 5); stages 1 and 2 there | 1, 2 |
+| 5 | Stars for velocity and densities (gap 6), after the three points of D.3; CF and LP on `wavy`; **stage 3, stars** | 4 |
+| 6 | `step_limiter` with SSPRK; momentum-conserving face values of LP; **stage 3, limiters and integrators** | 3 |
+| 7 | **Stages 4 and 5**, the recommendation, changed defaults, and a correction of the user guide's paragraph on the instability | all |
+
+The `scales` block (PR 83) is useful from step 2 on, since it makes $c/U$ and $f$ explicit, but nothing waits for it.
+
+**Results.** The report gets a section "Thermal shallow water study": the property table, growth rates over $c/U$, error against wall time, and one
+page per stage. CI on `main` keeps a small subset (one resolution less, finalists only, under ten minutes); the full pages come from dispatched runs, as for
+the Euler viscosity comparison. The recommendation also goes into the user guide.
+
+## I. Risks
+
+- **CF on non-orthogonal grids may be only first order or unstable.** That is a result, but step 5 stops there and reports before
+  stage 4 spends runs on it.
+- **High-order stars may cost a solve per tendency.** The stars are taken in their sparse direction. If the density star needs the other one, it is dropped from the finalists.
+- **Kernel compilation:** the many combinations of stage 1 may take longer to compile than to run. It runs grouped, with CI's kernel cache.
+- **Walls limit LP to first order (S4) and CF on `straight-on-primal` to 1.5 (S5).** These known defects would hide differences between
+  schemes, so walls enter in stage 4 only, and interior errors are reported apart from those next to walls.
+
+## J. Not in this plan
+
+Fixing S4 and S5; the sphere; moisture beyond P12; tuning of metric brackets; implicit methods; the potential-enstrophy and doubly
+conserving vorticity fluxes, which DecLib++ does not have; one-dimensional runs.
+
+## K. Questions, with recommendations
+
+None blocks steps 1 to 3.
+
+1. **Should SSPRK get the `step_limiter`?** Recommended: yes (step 6). Without it, the comparison of the two kinds of integrators also compares two limiters.
+2. **How far should the high-order stars go?** Recommended: stars only, reported as smaller errors at second order. A fourth-order CF needs
+   new $R$, $W$ and $\Phi$ operators in DecLib++ and would be its own plan.
+3. **Is the stability criterion of F.3 right?** Recommended: judge down to $c/U = 0.3$ and only report 0.1. Models with many thin layers would need the stricter one.
+4. **Is one non-orthogonal grid enough?** Recommended: yes, `wavy`. The quasi-uniform spherical grids of the literature are out of reach of a structured planar mesh.
+5. **Should open boundaries take part?** Recommended: finalists only (G7). They have no `step_limiter` yet (S18).
+
+## L. Sources
+
+Programs of this plan, in the project files folder `tswe-study/` (not in the repository): `lin.py` (uniform flow), `jet.py`
+(sheared jet), `stretch.py` (stretched grid).
+
+- Hollingsworth, Kållberg, Renner, Burridge, *An internal symmetric computational instability*, Q. J. R. Meteorol. Soc. 109 (1983).
+- Bell, Peixoto, Thuburn, [*Numerical instabilities of vector-invariant momentum equations on rectangular C-grids*](https://ore.exeter.ac.uk/repository/handle/10871/24089), Q. J. R. Meteorol. Soc. 143 (2017).
+- Peixoto, Thuburn, Bell, [*Numerical instabilities of spherical shallow-water models considering small equivalent depths*](https://pedrosp.ime.usp.br/papers/Peixoto2017-QJRMS.pdf), Q. J. R. Meteorol. Soc. 144 (2018).
+- Eldred, Bauer, [*An interpretation of TRiSK-type schemes from a discrete exterior calculus perspective*](https://arxiv.org/abs/2210.07476).
+- [*Energy and entropy conserving compatible finite elements with upwinding for the thermal shallow water equations*](https://arxiv.org/abs/2411.08064): thermal balance, thermal instability and double vortex.
+- [*High order tracer variance stable transport with low order energy conserving dynamics for the thermal shallow water equations*](https://arxiv.org/abs/2511.20181): the same instability; noise and growing variance without upwinding.
+- [*An entropy stable discontinuous Galerkin method for the spherical thermal shallow water equations*](https://arxiv.org/abs/2310.16237).
+- DecLib++: `tools/studies/trisk-hollingsworth/`, `tools/studies/extrusion-reconstructions/FINDINGS.md`, `docs/theory/hodge-star-constructions.md`.
+- Here: `TODO-curl-form-thermal-shallow-water.md`, `mtswe-maxwell-test-problems.md`, `bound-preserving-energy-conserving-stepping.md`, `non-dimensional-models.md`.
