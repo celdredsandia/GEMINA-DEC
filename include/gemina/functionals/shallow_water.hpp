@@ -53,6 +53,11 @@ namespace gemina {
  * walls, the curl-form's variable `v_wall`; its initial value is the circulation of u along
  * the wall edges.
  *
+ * In scaled variables (Scales, the `scales` block) the potential energy has the factor
+ * P = 1 / Fr^2: H = integral |m|^2 / (2 h) + P (h S / 2 + S b), and B_S = P (h / 2 + b). P is
+ * part of the constant coefficients of the graphs, so they and their derivatives are the same as
+ * without scales.
+ *
  * h and S are twisted scalar n-forms (cell integrals). The moist version
  * adds the water densities `Qv` (vapour), `Qc` (cloud) and `Qr` (rain) and
  * the latent energy
@@ -85,6 +90,8 @@ public:
     /// @brief Build from the `hamiltonian` block. @throws ConfigError on a 3D mesh or bad keys.
     ThermalShallowWaterHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block, bool moist);
 
+    /// @brief True for the dry energy.
+    [[nodiscard]] bool supports_scales() const override { return !moist_; }
     /// @brief h and S. bind() checks that the model has one of the momentum variables m and v.
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "S"}; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
@@ -94,7 +101,7 @@ public:
     void statistics(const State& x, StatsRow& row) const override;
     /**
      * @brief The maximum over the cells of the sum over the axes of |u_a|,
-     *        plus sqrt(S / |c|). In v the sum is bounded by sqrt(2) |u| with
+     *        plus sqrt(P S / |c|). In v the sum is bounded by sqrt(2) |u| with
      *        |u|^2 = 2 K_c / |c|.
      */
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
@@ -125,7 +132,8 @@ public:
 
     /// @brief The topography b at the cell centers (a straight 0-form, the dual of h).
     [[nodiscard]] const declib::Form& topography() const { return *b_; }
-    /// @brief pi = dH/dS = h / (2 |c|) + b per cell, half the depth plus the topography, in the layout of h.
+    /// @brief pi = dH/dS = P (h / (2 |c|) + b) per cell, half the depth plus the topography (P = 1 without
+    ///        scales), in the layout of h.
     [[nodiscard]] declib::Expr buoyancy_gradient(const StateExprs& x) const;
     /// @brief True for `moist-thermal-shallow-water`.
     [[nodiscard]] bool moist() const noexcept { return moist_; }
@@ -137,7 +145,7 @@ public:
 private:
     [[nodiscard]] declib::Expr kinetic_density(const StateExprs& x) const;   ///< |m_c|^2 / h_c per cell, or 2 K_c h_c / |c|
     [[nodiscard]] declib::Expr squared_speed(const StateExprs& x) const;     ///< 2 K per cell (v only)
-    [[nodiscard]] declib::Expr potential_density(const StateExprs& x) const; ///< S_c (h_c / (2|c|) + b_c)
+    [[nodiscard]] declib::Expr potential_density(const StateExprs& x) const; ///< P S_c (h_c / (2|c|) + b_c)
     [[nodiscard]] declib::Expr depth(const StateExprs& x) const;             ///< h_c / |c|
     [[nodiscard]] Real kinetic_energy(const State& x) const;
 
@@ -145,6 +153,7 @@ private:
     std::string path_;
     bool moist_ = false;
     Real L_ = 0;
+    Real P_ = 1; // 1 / Fr^2 in scaled variables (Scales::potential_factor())
     Config topography_;
     std::optional<declib::PhiOptions> kinetic_; // of `kinetic_energy`, when given
     std::size_t im_ = 0, ih_ = 0, iS_ = 0; // im_: the momentum variable, m or v
@@ -152,7 +161,7 @@ private:
     bool velocity_form_ = false;           // the momentum variable is v
     std::vector<std::string> names_; // variable names, for exact scalar fields
     std::unique_ptr<declib::Form> b_, inv_vol_;
-    std::unique_ptr<declib::Form> inv_vol_h_, half_inv_vol_h_, b_h_; // 1/|c|, 1/(2|c|) and b in the layout of h
+    std::unique_ptr<declib::Form> inv_vol_h_, half_inv_vol_h_, b_h_; // 1/|c|, P/(2|c|) and P b in the layout of h
     declib::OpPtr fiber_sum_, fiber_copy_;                // m -> h (sum of components) and h -> m (copy)
     declib::OpPtr star_;                                  // v -> *v
     declib::BilinearPtr phi_;                             // (v, *v) -> h, or null:

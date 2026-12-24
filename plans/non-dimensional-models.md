@@ -1,7 +1,23 @@
 # Plan: non-dimensional Maxwell, thermal shallow water and compressible Euler
 
-2026-12-23. A plan, not documentation: nothing here is implemented. Read
-against GEMINA-DEC `9eaa255` and DecLib++ `6a7a8e7`.
+2026-12-23. A plan, not documentation. Read against GEMINA-DEC `9eaa255` and
+DecLib++ `6a7a8e7`. Step 1 (section E) is implemented; the user guide
+describes it (`docs/user-guide/models.md`, "Scaled variables").
+
+**What step 1 did differently, and found.**
+
+- Quantities carry a `Unit` (a product of powers of length, time, ...), and `Scales::size(unit)` gives its
+  size. Statistics and diagnostic fields declare their unit where they are computed; a statistic without one is an
+  error in a scaled run that writes physical units.
+- Components opt in (`supports_scales()`), so an unconverted one refuses `scales` instead of ignoring it.
+- The solver tolerances act on the scaled variables. The curl-form double vortex with `rtol: 1e-13, atol:
+  1e-30` stops converging, because that target lies below the round-off of the scaled residual ($10^{-15}$); `atol:
+  1e-14` is the matching setting.
+- The curl form scales its vorticity by the initial rms value. Without any initial vorticity it uses the
+  value in the configuration's units, so that the WENO weights are those of the unscaled run.
+- The scales are in `run-metadata.yaml`, not in the attributes of `fields.h5`.
+- The compiled second-order adjoint of WENO transport crashed with and without scales, a DecLib++ bug
+  that its PR 216 fixed.
 
 **Result.** All three models can run in scaled variables with their Poisson
 brackets unchanged. With the time scale $T = L/U$ every scale factor of the

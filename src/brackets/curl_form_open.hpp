@@ -110,6 +110,8 @@ private:
     [[nodiscard]] declib::Expr extrapolated(const declib::Expr& in_cell, const declib::Expr& on_edge, const declib::Expr& leaves) const;
     /// The values @p r of the edges parallel to the face next to it, at the face.
     [[nodiscard]] declib::Expr on_last_edge(const Face& f, const declib::Expr& r) const;
+    /// @p e times the factor 1 / Fr^2 of the potential energy in scaled variables (s h, b and c^2 have it).
+    [[nodiscard]] declib::Expr potential(const declib::Expr& e) const;
     [[nodiscard]] declib::Expr cell(const declib::Expr& B) const;           ///< a gradient as values in the layout of h
     [[nodiscard]] declib::Expr at_edges(const declib::Expr& c) const;       ///< mean of cell values, on a face the cell's own
     [[nodiscard]] declib::Expr tangential_energy(const Face& f, const StateExprs& x) const;
