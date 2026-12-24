@@ -361,11 +361,18 @@ TEST_F(StepLimiterTest, DiffusionAndPhaseChangesLeaveNoNegativeWater)
 {
     // Relaxation times and diffusion fast enough to empty a cell within the step. The iteration does not converge then,
     // so its last sweep counts, after few and after many.
-    const std::string metric = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.2}, "
-                               "{type: phase-change, condensation: {tau: 0.004}, rain_evaporation: {tau: 0.004}}";
+    const std::string plain = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.2}, "
+                              "{type: phase-change, condensation: {tau: 0.004}, rain_evaporation: {tau: 0.004}}";
+    // The same with cross effects: forces of heat and vapour that move cloud and rain, along and across them.
+    const std::string water = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.2, cloud_diffusivity: 0.2, "
+                              "rain_diffusivity: 0.1, correlations: {heat_vapour: 0.3, vapour_cloud: 0.6, vapour_rain: -0.3}",
+                      reactions = "{type: phase-change, condensation: {tau: 0.004}, rain_evaporation: {tau: 0.004}, "
+                                  "coupling: {reactions: -0.7, condensation: 0.02}}";
+    const std::string coupled = water + "}, " + reactions, odd = water + ", odd_correlations: {vapour_cloud: 0.4}}, " + reactions;
+    const std::vector<std::pair<std::string, std::string>> runs{{plain, "3"}, {plain, "15"}, {coupled, "3"}, {coupled, "15"}, {odd, "3"}, {odd, "15"}};
     for (const auto& m : models())
-        for (const std::string number : {"3", "15"}) {
-            SCOPED_TRACE(m.name + ", sweeps " + number);
+        for (const auto& [metric, number] : runs) {
+            SCOPED_TRACE(m.name + ", sweeps " + number + " " + metric);
             Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric)),
                 free(PETSC_COMM_WORLD, config(m, "", metric));
             const auto& sys = metriplectic(sim);

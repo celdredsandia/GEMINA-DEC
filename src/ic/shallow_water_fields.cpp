@@ -147,9 +147,9 @@ void ShallowWaterFields::set_moisture(const Config& params, Function depth, Func
         for (const char* q : {"Qv", "Qc", "Qr"}) set(q, [](std::span<const Real>) { return 0.0; });
         return;
     }
-    m.expect_keys({"xi", "q0", "H0", "g", "alpha", "physics"});
+    m.expect_keys({"xi", "family", "q0", "H0", "g", "alpha", "physics"});
     if (m.has("physics"))
-        for (const char* k : {"q0", "H0", "g", "alpha"})
+        for (const char* k : {"family", "q0", "H0", "g", "alpha"})
             if (m.has(k)) throw ConfigError(m.path() + "." + k, "give it in `physics` or here, not both");
     const SaturationCurve q_sat = SaturationCurve::from(m.has("physics") ? m.child("physics") : m);
     const Real xi = m.get<Real>("xi", 0.0);

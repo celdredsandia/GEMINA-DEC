@@ -70,8 +70,9 @@ class MoistShallowWaterEntropy;
  *   a state at rest with uniform S h over a flat bottom is steady to round-off.
  * - `mean-of-ratios`: sigma = mean(a / h), which conserves sum a^2 / h
  *   exactly in the semi-discrete system.
- * - `entropy-conserving`: mean(a / h) for every density but S, and for S the
- *   mean corrected to MoistShallowWaterEntropy::entropy_conserving_buoyancy(),
+ * - `entropy-conserving`: mean(a / h) for every density but S and Qv, for Qv
+ *   MoistShallowWaterEntropy::vapour_edge_value(), and for S
+ *   MoistShallowWaterEntropy::entropy_conserving_buoyancy(),
  *   which together conserve the total entropy of moist shallow water exactly
  *   in the semi-discrete system. Needs the entropy `moist-shallow-water`.
  *

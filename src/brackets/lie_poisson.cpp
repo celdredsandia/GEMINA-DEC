@@ -537,8 +537,10 @@ declib::Expr LiePoissonBracket::two_point_ratio(const Quantity& q, const StateEx
     const auto& t = *ratios_;
     if (!t.entropy) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
     const declib::Expr s = declib::valuewise::divide(x.at(q.index), x.at(t.ih));
-    const declib::Expr mean = (*face_mean_operator(*t.mean, t.C, t.F))(s);
-    return q.name == "S" ? t.entropy->entropy_conserving_buoyancy(mean, (*t.dT)(s)) : mean;
+    const auto mean = [&t](const declib::Expr& c) { return (*face_mean_operator(*t.mean, t.C, t.F))(c); };
+    const auto jump = [&t](const declib::Expr& c) { return (*t.dT)(c); };
+    if (q.name == "S") return t.entropy->entropy_conserving_buoyancy(s, mean, jump);
+    return q.name == "Qv" ? t.entropy->vapour_edge_value(s, mean, jump) : mean(s);
 }
 
 void LiePoissonBracket::face_ratio_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,

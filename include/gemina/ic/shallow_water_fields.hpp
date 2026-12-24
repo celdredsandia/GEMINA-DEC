@@ -44,7 +44,7 @@ protected:
      *        Qv = h (1 - xi) q_sat(h / 2 + b, s), Qc = Qr = 0.
      *
      * q_sat is the SaturationCurve of the entropy `moist-shallow-water`. The
-     * block takes `xi` (0), and the curve's `q0`, `H0`, `g` and `alpha`
+     * block takes `xi` (0), and the curve's `family`, `q0`, `H0`, `g` and `alpha`
      * either directly or from `physics`, the entropy's own block (a YAML
      * alias), so the IC and the model cannot disagree. Without the block
      * Qv = Qc = Qr = 0.

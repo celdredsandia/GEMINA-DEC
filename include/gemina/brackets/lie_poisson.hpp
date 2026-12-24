@@ -72,7 +72,8 @@ namespace gemina {
  *
  *     T_a w = d (sigma_a P i_w h),
  *
- * the mean of the two cells for every density but S, and for S
+ * the mean of the two cells for every density but S and Qv, for Qv
+ * MoistShallowWaterEntropy::vapour_edge_value(), and for S
  * MoistShallowWaterEntropy::entropy_conserving_buoyancy(). The brackets then
  * conserve the total entropy exactly in the semi-discrete system for any
  * mass flux. The schemes of the other densities are not used. Not with open

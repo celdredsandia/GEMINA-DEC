@@ -54,7 +54,6 @@ and 9 are done.
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | S2 | Curl form: open boundaries (step 5) | New | Next |  |
-| [S3](#s3) | Cross effects between the irreversible processes, and an ideal-gas-like entropy (step 8) | New | Next |  |
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S5](#s5) | `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall | Fix | Next | DecLib++ |
 | [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
@@ -253,9 +252,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 ### Shallow water: details
 
-- <a id="s3"></a>**S3. Cross effects between the irreversible processes, and an ideal-gas-like entropy (step
-  8)**
-  <br>Section Q of the plan.
 - <a id="s4"></a>**S4. `lie-poisson` next to slip walls converges at first order**
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
   (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
@@ -271,7 +267,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
   `curl-form` writes one.
 - <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
   <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
-  although its fluxes would only need the metric of the faces.
+  although its fluxes would only need the metric of the faces, and so is the coupling of `phase-change` to the flow.
 - <a id="s9"></a>**S9. Curl form: Lie transport next to `straight-on-primal` walls**
   <br>Needs `vector_field_jacobian` and mixing ratios for forms on cut dual cells (gap 3 of the plan).
 - <a id="s10"></a>**S10. Curl form: `interior-product` vorticity is slow and noisy on the Galewsky jet**

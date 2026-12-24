@@ -453,6 +453,52 @@ sections:
             max_temperature: {lie-poisson: 444.28, default: 445.10}
             max_vapour: 1.4895e-3
 
+      - name: tswe-cross-equilibration
+        title: the same rest with cross effects between heat and vapour
+        sweep: tswe-cross-equilibration.yaml
+        text: |
+          The closed box of `tswe-equilibration` with the entropy `ideal-gas-like`, twice the diffusion of vapour and
+          Soret and Dufour effects of `moist-diffusion`: a correlation of 0.6 between heat and vapour along the gradients
+          and 0.5 across them. The state of largest entropy at the given energy, mass and water does not depend on the
+          cross effects, so the runs with and without them have to end at the same temperature and mixing ratio. They
+          do, but more slowly: the fluxes across the gradients bring in wider patterns than the two symmetric vortices start with, and those
+          take four times as long to even out. After 60 days the vapour is uniform to a relative $6\cdot10^{-3}$ and the temperature to
+          $2\cdot10^{-4}$, against $10^{-6}$ or less for the vapour without cross effects.
+          Water is exact, energy has the time error of RK4, and the entropy grows in every record.
+        solutions:
+          - {type: history, values: [min_temperature, max_temperature, min_vapour, max_vapour]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, min_temperature, max_temperature, min_vapour, max_vapour]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-6
+            decrease:entropy: 0.0
+            max_temperature: 378.08
+            max_vapour: 1.496e-3
+          min:
+            min_temperature: 377.95
+            min_vapour: 1.485e-3
+
+      - name: tswe-cross-reactions
+        title: coupled phase changes
+        sweep: tswe-cross-reactions.yaml
+        text: |
+          The moist double vortex with phase changes that take time (32 x 32 cells, 12 hours), in which condensation and the
+          evaporation of rain drive each other (0.6) and the divergence of the flow drives both, with a time of 15 minutes. Both
+          entropies, both models, and the curl form without the coupling. The matrix of the coupled reactions stays positive
+          semidefinite and its forces vanish on the energy: water is conserved to round-off, energy to the time
+          error of RK4 as without the coupling, and the entropy grows in every record.
+        solutions:
+          - {type: history, values: [energy, entropy]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, total_cloud, total_rain]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-9
+            decrease:entropy: 0.0
+
       - name: tswe-models
         title: the curl form against the Lie–Poisson form
         sweep: tswe-models.yaml
