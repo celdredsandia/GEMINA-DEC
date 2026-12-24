@@ -12,7 +12,8 @@ accuracy, efficiency, stability (above all the Hollingsworth instability) and th
 ## A. Summary
 
 - **Five questions** decide what is run (section B). The result is a recommended configuration per form and use, a table of
-  which scheme keeps which property, and new defaults where the evidence supports them.
+  which scheme keeps which property, and new defaults where the evidence supports them. A TeX report and Beamer
+  slides present the scheme and the results (section H.1).
 - **A full factorial is out of reach** (tens of thousands of combinations), so the study has five stages: exact
   properties, linear stability, screening one factor at a time, finalists on every grid and boundary, and cost
   (section G). About 3,350 runs and spectra, an estimated 25 to 35 core hours without kernel compilation.
@@ -349,7 +350,7 @@ without perturbation straight for six days. At $c/U = 0.1$ the rates are reporte
 
 ## H. Order of work
 
-One pull request per step, each with tests, documentation and its study pages.
+One pull request per step, each with tests, documentation, its study pages and its chapters of the report (section H.1).
 
 | Step | Content | Needs |
 |---|---|---|
@@ -359,13 +360,58 @@ One pull request per step, each with tests, documentation and its study pages.
 | 4 | Grids `stretched` and `wavy` (gap 4); CF on orthogonal grids (gap 5); stages 1 and 2 there | 1, 2 |
 | 5 | Stars for velocity and densities (gap 6), after the three points of D.3; CF and LP on `wavy`; **stage 3, stars** | 4 |
 | 6 | `step_limiter` with SSPRK; momentum-conserving face values of LP; **stage 3, limiters and integrators** | 3 |
-| 7 | **Stages 4 and 5**, the recommendation, changed defaults, and a correction of the user guide's paragraph on the instability | all |
+| 7 | **Stages 4 and 5**, the recommendation, changed defaults, and a correction of the user guide's paragraph on the instability; final report and slides | all |
 
 The `scales` block (PR 83) is useful from step 2 on, since it makes $c/U$ and $f$ explicit, but nothing waits for it.
 
 **Results.** The report gets a section "Thermal shallow water study": the property table, growth rates over $c/U$, error against wall time, and one
 page per stage. CI on `main` keeps a small subset (one resolution less, finalists only, under ten minutes); the full pages come from dispatched runs, as for
 the Euler viscosity comparison. The recommendation also goes into the user guide.
+
+### H.1 Report and slides
+
+Asked for by Chris on 2026-12-23: a TeX report with the details of the numerical scheme and the results, and Beamer slides that summarize both.
+They are written along with the steps, not at the end.
+
+```
+reports/thermal-shallow-water/
+  report.tex    slides.tex    references.bib
+  macros.tex    notation, shared by both
+  generated/    tables (.tex) and figures (.pdf) written from the study's results
+```
+
+**Report** (about 40 to 60 pages, `article`):
+
+| Chapter | Content | Written in step |
+|---|---|---|
+| 1. Summary | the recommended configurations and what they rest on | 7 |
+| 2. Continuous model | thermal shallow water in both forms, brackets, Hamiltonian, Casimirs, boundary conditions | 1 |
+| 3. Discrete spaces | the two meshes and mappings, where each variable lives, mapped grids, boundary forms | 1, mapped grids in 4 |
+| 4. Curl form | the bracket with $R$, $W$, $\Phi$ and $Q$; edge values of $q$; face values of $h$ and $S$; walls and open faces; stencils written out on the uniform grid | 1 |
+| 5. Lie–Poisson form | the bracket, transport of $m$, $h$ and $S$ as Lie derivatives and their adjoints, momentum options, walls | 1 |
+| 6. Energies and Hodge stars | kinetic and potential energies, every star, the exact derivatives, positivity | 1, completed in 5 |
+| 7. Reconstructions and limiters | formulas and parameters of everything in D.1 and D.2 | 3 and 6 |
+| 8. Time integrators | SSPRK methods, the energy-conserving step with sweeps, the bounds and SSP coefficients | 3 and 6 |
+| 9. Properties | statements with short proofs for what holds exactly, next to the measured table of E.4 | 1, completed in 5 |
+| 10. Stability | linear analysis, growth rates against $c/U$, nonlinear checks | 2, mapped grids in 4 |
+| 11. Results | accuracy, screening, finalists on all grids and boundaries, cost | 3 to 7 |
+| 12. Limits and open questions | what failed, what was not tested | 7 |
+| Appendix | test problems with all constants; configuration keys for each scheme; versions, machine and commands of every run | 1 to 7 |
+
+**Slides** (about 20 to 25, 16:9, for a talk of half an hour): the question and the two forms (3), the scheme (6), what is conserved (2), Hollingsworth (4),
+accuracy and limiters (4), mapped grids and boundaries (3), cost and recommendation (2). A first version with the scheme, the properties and the stability results comes with step 2.
+
+**Rules**
+
+- **No number is typed by hand.** A command added to the workflow tooling writes `generated/` from the statistics files of the runs; report, slides and the
+  verification pages use the same data. The commits of GEMINA-DEC and DecLib++ stand on the title page.
+- **The equations follow the code.** Chapters 4 to 8 start from `docs/theory/` and are checked against the source. The discrete formulas of chapters 4 and 5 are
+  also checked by a small independent program on a $16^2$ grid against GEMINA-DEC's tendency, as `lin.py` does now for the centred curl form.
+- **Preliminary results are marked.** The growth rates of section F come from prototypes. They are replaced by GEMINA-DEC's own in step 2.
+- **Build:** `latexmk -pdf` with standard packages only. The PDFs are not committed: a CI job, triggered by changes in `reports/` only, builds both and keeps them as
+  artifacts, and `reports/**` joins `plans/**` in the ignored paths of the long CI job.
+- The studies of the advection, Maxwell and Hodge Laplacian models get the same two documents, one directory each in `reports/`. The
+  CI job and the export command are shared, and are added once by whichever study starts first.
 
 ## I. Risks
 
