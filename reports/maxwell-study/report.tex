@@ -1,0 +1,444 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,graphicx,xcolor,caption,enumitem,array}
+\usepackage[colorlinks=true,allcolors=blue!50!black]{hyperref}
+\graphicspath{{figures/}}
+\newtheorem{proposition}{Proposition}
+\input{common}
+\title{Structure-preserving discretizations of Maxwell's equations in GEMINA-DEC\\[4pt]
+\large Numerical scheme and first results of the Maxwell study}
+\author{GEMINA-DEC developers}
+\date{First edition, 23 December 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent
+GEMINA-DEC solves Maxwell's equations, with or without dissipation, as a metriplectic system discretized with discrete exterior calculus on
+staggered grids. This report describes the scheme: the bracket, the choices of discrete Hodge star, the treatment of conducting walls,
+the metric bracket for the dissipative terms, and the time integrators. It then gives the first results of the Maxwell study.
+Fourth-order collocation stars reach fourth order on periodic grids, uniform, stretched and non-orthogonal, and about third order with walls.
+Together with a fourth-order integrator they are cheaper than the second-order schemes on uniform grids and, for errors below about $3\cdot10^{-3}$, on the annulus. On a non-orthogonal grid with walls they are not yet:
+at the accuracies tested, the second-order metric-averaged star reaches the same error in less time, because it needs far less solver work. Where a star couples wall edges to interior edges, the wall condition must
+be imposed before the star is inverted. Projecting afterwards, which is what the present formula in GEMINA-DEC would do with such a star, still conserves
+energy but loses the order of accuracy. For the dissipative system the energy-conserving integrators keep the energy to round-off
+at any stiffness but damp stiff modes poorly, while the L-stable method damps them well and does not conserve energy.
+\end{abstract}
+
+\noindent\fbox{\parbox{0.97\linewidth}{\textbf{Status.} This is a first edition. The study is planned in seven stages
+(\code{plans/maxwell-study.md}) and none of them has been run in full. The results here come from three sources, named with every table and figure:
+(V)~GEMINA-DEC's existing verification report, (G)~new runs of the unchanged \code{gemina-run}, and (P)~separate test programs that use the operators of DecLib++,
+because GEMINA-DEC only offers the diagonal star today. Grids are small, at most $28^3$ cells in (G) and (P). Section~\ref{sec:open} lists what is missing.}}
+
+\tableofcontents
+
+\section{The continuous model}
+\subsection{Maxwell's equations as a Hamiltonian system}
+The unknowns are the electric displacement $D$, a twisted 2-form, and the magnetic induction $B$, a straight 2-form. For a linear medium with
+permittivity $\varepsilon$ and permeability $\mu$ the energy and its derivatives are
+\begin{equation}
+H=\half\int D\wedge\star_{1/\varepsilon}D+B\wedge\star_{1/\mu}B,\qquad
+\sE=\frac{\delta H}{\delta D}=\star_{1/\varepsilon}D,\qquad \sH=\frac{\delta H}{\delta B}=\star_{1/\mu}B .
+\label{eq:energy}
+\end{equation}
+The Born--Infeld bracket
+\begin{equation}
+\{F,G\}=\int\frac{\delta F}{\delta D}\wedge\dd\frac{\delta G}{\delta B}-\frac{\delta G}{\delta D}\wedge\dd\frac{\delta F}{\delta B}
+\label{eq:bracket}
+\end{equation}
+gives the equations of motion
+\begin{equation}
+D_t=\dd\sH,\qquad B_t=-\dd\sE .
+\label{eq:maxwell}
+\end{equation}
+The bracket is skew, so $H$ is constant. Since $\dd\dd=0$, the magnetic charge $\dd B$ and the free charge $\dd D$ do not change either.
+The metric and the medium enter only through the two Hodge stars in \eqref{eq:energy}; the bracket contains neither.
+On a perfectly conducting wall the tangential part of $\sE$ vanishes.
+
+\subsection{Dissipative electrodynamics}
+\label{sec:diss-cont}
+The dissipative model adds the entropy density $s$, a twisted 3-form, an internal energy, and the total entropy:
+\[
+H=H_{EM}[D,B]+\int u(s),\qquad T=\frac{\delta H}{\delta s},\qquad S=\int s,\qquad
+\dot F=\{F,H\}+(F,S).
+\]
+The internal energy is that of a medium with constant volumetric heat capacity $c$, $u=c\,T_0\,e^{s/c}$, so $T=T_0e^{s/c}$ is positive for every $s$.
+The symmetric, positive semidefinite metric bracket follows \"Ottinger~\cite{ottinger}:
+\begin{equation}
+(A,G)=\sum_k\int\Lambda_k(A)\wedge\star\frac{\hat C_k}{T}\Lambda_k(G),
+\label{eq:metric}
+\end{equation}
+with one force for each process, written with $a=\delta A/\delta x$:
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Process & Force $\Lambda_k(A)$ & Value at $A=S$ & Coefficient\\
+\midrule
+heat conduction & $a_s\,\dd T-T\,\dd a_s$ & $\dd T$ & $\hat C_{qq}$\\
+Ohmic conduction & $a_s\,\sE-T\,a_D$ & $\sE$ & $\hat C_{jj}$\\
+magnetization relaxation & $a_s\,\dd\sE-T\,\dd a_D$ & $\dd\sE$ & $\hat C_{HH}$\\
+polarization relaxation & $a_s\,\dd\sH-T\,\dd a_B$ & $\dd\sH$ & $\hat C_{EE}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Heat and Ohmic conduction may be coupled by a thermoelectric coefficient with $\hat C_{qj}^2\le\hat C_{qq}\hat C_{jj}$. Every force vanishes at $A=H$, so the bracket
+conserves energy, and the weights are positive, so $(S,S)\ge0$. The resulting equations are
+\begin{align*}
+D_t&=\dd\sH-\dd(\hat C_{HH}\star\dd\sE)-\hat C_{jj}\star\sE-\hat C_{qj}\star\dd T, &
+B_t&=-\dd\sE-\dd(\hat C_{EE}\star\dd\sH),\\
+s_t&=\dd(\hat C_{qq}\star\dd T+\hat C_{qj}\star\sE)+\Pi, & \Pi&\ge0 .
+\end{align*}
+With $\hat C_{qj}=0$ and constant coefficients, the temperature drops out of the equations for $D$ and $B$. Section~\ref{sec:metric} asks which discretizations keep this.
+
+\section{Discretization in space}
+\subsection{Grids and forms}
+The Yee layout~\cite{yee} (\code{straight-on-primal} in GEMINA-DEC) uses a primal grid of hexahedral cells and its dual. The degrees of freedom are integrals over cells
+of the matching dimension:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Field & Form & Lives on\\
+\midrule
+$\sE$ & straight 1-form & primal edges\\
+$B$ & straight 2-form & primal faces\\
+$\sH$ & twisted 1-form & dual edges (one per primal face)\\
+$D$ & twisted 2-form & dual faces (one per primal edge)\\
+$s$ & twisted 3-form & dual cells (one per primal vertex)\\
+$T$ & straight 0-form & primal vertices\\
+\bottomrule
+\end{tabular}
+\end{center}
+The exterior derivative is an incidence matrix with entries $0,\pm1$. We write $d$ for the one from primal edges to primal faces. By Stokes' theorem it is exact on any
+grid, and up to orientation signs, which we leave out, the derivative from dual edges to dual faces is $d\T$. The semi-discrete system is
+\begin{equation}
+\dot D=d\T\sH,\qquad\dot B=-d\,\sE,\qquad \sE=S_ED,\qquad\sH=S_HB,
+\label{eq:semi}
+\end{equation}
+where $S_E$ and $S_H$ are the discrete Hodge stars.
+
+\begin{proposition}\label{prop:energy}
+If $S_E$ and $S_H$ are symmetric, \eqref{eq:semi} conserves $H_h=\half D\T S_ED+\half B\T S_HB$. For any $S_E$ and $S_H$, symmetric or not, the discrete charges
+of $B$ and $D$ are constant.
+\end{proposition}
+\begin{proof}
+$\dot H_h=\sE\T d\T\sH-\sH\T d\,\sE=0$. The charges are constant because $\dot B$ and $\dot D$ are images of incidence matrices whose product with the next one is zero.
+\end{proof}
+So the choice of star decides energy conservation, accuracy, the largest stable step and the cost, but never the charges.
+
+\subsection{Discrete Hodge stars}
+\label{sec:stars}
+Let $M_k$ be the matrix that takes primal $k$-form values to values on the dual $(3-k)$-cells. The energy needs $S_H\approx M_2$ (with $1/\mu$) and
+$S_E\approx M_1^{-1}$ (with $\varepsilon$ in $M_1$). A non-diagonal star is sparse in one direction only and its inverse is dense, so a step normally applies one sparse matrix and
+solves one linear system. Table~\ref{tab:stars} lists the stars of DecLib++ that the study compares~\cite{declib}.
+
+\begin{table}[ht]
+\centering\small
+\caption{Hodge stars. ``Dual side'' says what the values on the dual cells mean. ``Solve'' is the number of Krylov solves for the two stars of a step.}
+\label{tab:stars}
+\begin{tabular}{@{}>{\raggedright}p{2.2cm}>{\raggedright}p{5cm}>{\raggedright}p{1.9cm}>{\raggedright}p{2.2cm}>{\raggedright\arraybackslash}p{2cm}@{}}
+\toprule
+Star & Construction & Grids & Dual side & Solve\\
+\midrule
+Diagonal & ratio of measures $|\tilde\sigma_i|/|\sigma_i|$ & orthogonal & cell integrals & 0\\
+Whitney & mass matrix $\int W_i\wedge\star W_j$ of the lowest-order Whitney forms~\cite{bossavit} & all & weighted integrals & 1\\
+Discrete geometric & piecewise uniform basis from edge and face vectors~\cite{codecasa} & all & cell integrals & 1\\
+Metric-averaged & metric sampled at points and averaged symmetrically & all & cell integrals & 1, or 0 from the dual side\\
+\code{Pam}, \code{Full} & point values from cell integrals by deconvolution $D$; \code{Full} also integrates over the target cell & rectilinear, uniform & cell integrals & 0\\
+\code{Sbp} & $S\T H_cS$, summation by parts at walls & orthogonal & norm-weighted values & 1\\
+Collocation & $G\T H\,\kappa\,G$, point values $G$, metric $\kappa$, weights $H$ & all & weighted values & 1\\
+MGD & mass matrix of Galerkin differences~\cite{banks} & all & weighted integrals & 1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Diagonal star.} $(M_k)_{ii}=|\tilde\sigma_i|/|\sigma_i|$. This gives the Yee scheme. It needs a dual cell orthogonal to its primal cell, which excludes general mapped grids.
+
+\paragraph{Mass-matrix stars.} With basis forms $W_i$ that satisfy $\int_{\sigma_j}W_i=\delta_{ij}$,
+\[
+(M_k)_{ij}=\int W_i\wedge\star W_j .
+\]
+The matrix is symmetric positive definite on every grid. The Whitney basis gives second order. The Galerkin difference (MGD) bases of degree 3 and 5 give orders 4 and 6 with longer stencils.
+
+\paragraph{Collocation star.} The mass matrix is evaluated by a quadrature whose points are the staggered points of the grid:
+\[
+M_k=G\T H\,\kappa\,G,\qquad G=\prod_{a\in Q}\frac{D_a}{h_a},\qquad \kappa=\sqrt g\,(g^{-1})^{(k)} .
+\]
+Here $Q$ is the set of axes a cell spans, and $D_a$ is the deconvolution that turns cell integrals into point values, $\tfrac1{24}[-1,\ 26,\ -1]$ in the interior at order 4.
+At walls $D_a$ is replaced by a summation-by-parts closure of lower order. On a grid that is not orthogonal, $\kappa$ has off-diagonal terms between components that
+live at different points, and a symmetric interpolation connects them. On orthogonal grids this star is \code{Sbp}.
+
+\paragraph{Deconvolution stars.} \code{Full} applies $D_a$ along the axes the source cell spans and the average $\tfrac1{24}[1,\ 22,\ 1]$ along the others. It is sparse in the direction that is needed for both $\sE$ and
+$\sH$, so there is no solve, but it exists on rectilinear grids only. \code{Pam} leaves out the averaging, which makes it second order here, since its edge values are point values.
+
+\paragraph{Which side carries the metric.} The sparse matrix of a pair can also be built from the dual side, so that $\sE=\tilde M_1D$ needs no solve. The program calls these stars
+``dual''. This is consistent only if the values on both sides are cell integrals. The dual mass matrix of the Whitney forms returns weighted integrals, to which $d$ is then applied as if they were edge integrals. The
+result is still second order, but the measured errors are \input{tables/dualratio}times larger (Table~\ref{tab:conv}).
+
+\subsection{Conducting walls}
+\label{sec:walls}
+On a perfect conductor the values of $\sE$ on wall edges are zero. Let $P$ set these values to zero. Split the edges into interior ones ($i$) and wall ones ($w$).
+For the diagonal star GEMINA-DEC uses
+\begin{equation}
+\text{(projected)}\qquad\sE=P M_1^{-1}P\,D .
+\label{eq:proj}
+\end{equation}
+For a general star the finite element treatment of an essential condition is instead
+\begin{equation}
+\text{(essential)}\qquad (PM_1P)\,\sE=P\,D,\qquad\text{that is}\quad \sE_i=(M_{ii})^{-1}D_i,\quad\sE_w=0 .
+\label{eq:ess}
+\end{equation}
+
+\begin{proposition}\label{prop:walls}
+Both \eqref{eq:proj} and \eqref{eq:ess} are symmetric and conserve the discrete energy. They are equal if and only if $M_1$ does not couple wall edges to interior edges, $M_{iw}=0$.
+\end{proposition}
+\begin{proof}
+Both matrices are symmetric with range in the interior edges, so Proposition~\ref{prop:energy} applies with $P\dot D$. The interior block of $M_1^{-1}$ is
+$(M_{ii}-M_{iw}M_{ww}^{-1}M_{wi})^{-1}$. This equals $M_{ii}^{-1}$ exactly when $M_{iw}M_{ww}^{-1}M_{wi}=0$, and since $M_{ww}$ is positive definite, when $M_{iw}=0$.
+\end{proof}
+The projected form answers a different question: it lets the wall values of $\sE$ be whatever makes $D_w=0$, and then discards them. Its error is of order one in the first row of cells.
+\emph{Energy conservation does not reveal this.} Among the stars tested, the diagonal, \code{Pam}, \code{Full}, \code{Sbp} and collocation stars have $M_{iw}=0$ on orthogonal grids, so the two
+forms agree there. Whitney, discrete geometric and MGD stars couple across the wall row on every grid, and every star does so on the wavy grid of Section~\ref{sec:grids}. Section~\ref{sec:res-walls} measures the
+difference. When the star is built from the dual side, \eqref{eq:ess} needs the wall values $D_w$ that make $\sE_w=0$, a solve on the wall edges only.
+
+\subsection{Material media}
+In a medium the diagonal star takes $\varepsilon$ at edge midpoints and $\mu$ at face centres. The initial $D$ is computed as $\star_\varepsilon$ of the edge integrals of $\sE$, not as the flux of $\varepsilon\sE$, which
+would sample $\varepsilon$ at a jump. The high-order rectilinear stars do not take a material yet.
+
+\section{Discretization of the metric bracket}
+\label{sec:metric}
+\subsection{Forces and weights}
+GEMINA-DEC discretizes the forces of \eqref{eq:metric} with the symmetrized cup product. On a primal edge $e$ from vertex 1 to vertex 2, write $\overline T_e=\half(T_1+T_2)$. Then
+\begin{equation}
+\Lambda_j(a)_e=\overline{(a_s)}_e\,\sE_e-\overline T_e\,(a_D)_e,\qquad
+\Lambda_q(a)_e=\overline{(a_s)}_e\,(dT)_e-\overline T_e\,(da_s)_e ,
+\end{equation}
+and in the same way on faces for magnetization relaxation. Polarization relaxation lives on dual faces, each identified with its primal edge. The bracket is
+\begin{equation}
+(A,G)_h=\sum_k\Lambda_k(a)\T W_k\Lambda_k(g),\qquad (W_k)_{ii}=\hat C_k\frac{|\star_{ii}|}{\overline T_i}.
+\label{eq:metric-h}
+\end{equation}
+
+\begin{proposition}
+For any state, $(A,G)_h$ is symmetric; $(A,H)_h=0$; and $(S,S)_h\ge0$. If $\hat C_{jj}$ is constant and $\hat C_{qj}=0$, Ohmic conduction changes $D$ at the rate $-\hat C_{jj}\star\sE$, whatever $T$ is.
+\end{proposition}
+\begin{proof}
+$W_k$ is diagonal and nonnegative. At $a=\nabla H$, that is $a_s=T$, $a_D=\sE$, the two terms of each force are equal value by value. For the last statement take $a_s=1$, $a_D=0$: the force is $\sE_e$, the weighted force is
+$\hat C_{jj}|\star_{ee}|\sE_e/\overline T_e$, and the transpose of $a_D\mapsto-\overline T_e(a_D)_e$ multiplies it by $-\overline T_e$.
+\end{proof}
+
+\subsection{The bracket with a non-diagonal star}
+The last property depends on $\overline T_e$ cancelling edge by edge. With a star $M=R\T QR$, where $R$ maps edge values to quadrature points and $Q$ is a positive diagonal matrix, we compare
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+& Force & Weight (times $\hat C_{jj}$)\\
+\midrule
+W1 & on edges & $\overline T^{-1/2}M\,\overline T^{-1/2}$\\
+W2 & on edges & $\half(\overline T^{-1}M+M\overline T^{-1})$\\
+W3 & on edges & $R\T(Q/T)R$\\
+W4 & at quadrature points, $(R_0a_s)(R\sE)-(R_0T)(Ra_D)$ & $Q/(R_0T)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+where $R_0$ averages vertex values to the quadrature points. All four are symmetric and conserve energy. W1, W3 and W4 are positive for every temperature; W2 is not guaranteed to be: a $2\times2$ block of the Whitney mass matrix becomes indefinite
+at a temperature ratio between 60 and 70. Only W4 keeps the fields independent of $T$ exactly, because $R_0T$ is one number per quadrature point and cancels there.
+
+\subsection{Heat conduction}
+With $a=\nabla S$ the energy that crosses edge $e$ is $T_1T_2\,W_e\,(dT)_e$. The present weight $\hat C_{qq}|\star|/\overline T$ gives a conductivity close to $\hat C_{qq}T$. The weight $\kappa|\star|/(T_1T_2)$ would give
+Fourier's law with flux $\kappa\,|\star|\,dT$ exactly. It is an option in the plan and not implemented.
+
+\section{Discretization in time}
+\label{sec:time}
+\subsection{Staggered methods}
+For Maxwell's equations without dissipation, $\dot B=f_0(D)$ and $\dot D=f_1(B)$, so the methods alternate \emph{kicks} $B\mathrel{+}=b_j\dt f_0(D)$ and \emph{drifts} $D\mathrel{+}=a_j\dt f_1(B)$. St\"ormer--Verlet is a half
+kick, a drift and a half kick, which is Yee's leapfrog with synchronized output. Table~\ref{tab:time} lists the methods.
+
+\begin{table}[ht]
+\centering\small
+\caption{Time integrators. $n$ is the number of evaluations of a pair of stars per step. The limit is on $\omega_{\max}\dt$; dividing it by $n$ gives a measure of the largest step per unit of work. Limits from GEMINA-DEC's user guide.}
+\label{tab:time}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & Order & $n$ & Limit & Limit$/n$\\
+\midrule
+St\"ormer--Verlet, Yee & 2 & 1 & 2 & 2.00\\
+modified-equation leapfrog (ME4) & 4 & 3 & 5.69 & 1.90\\
+Yoshida 4~\cite{yoshida} & 4 & 3 & 1.574 & 0.52\\
+Suzuki 4 & 4 & 5 & 2.721 & 0.54\\
+Blanes--Moan 4~\cite{blanes} & 4 & 6 & 3.133 & 0.52\\
+Kahan--Li 6~\cite{kahan} & 6 & 9 & 2.533 & 0.28\\
+Blanes--Moan 6~\cite{blanes} & 6 & 10 & 3.135 & 0.31\\
+energy-conserving, $s$ stages & $2s$ & implicit & none & \\
+implicit midpoint; SDIRK2; SDIRK3 & 2; 2; 3 & implicit & none & \\
+RK4 & 4 & 4 & 2.83 & 0.71\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Shadow energy.} Let $L=-f_1f_0$, which is self-adjoint and positive in the energy inner product when the stars are symmetric. St\"ormer--Verlet conserves
+\begin{equation}
+\widetilde H^n=H(D^n,B^n)-\frac{\dt^2}{8}\,(d\sE^n)\T S_H\,(d\sE^n)
+=\half\langle D^n,S_ED^n\rangle+\half\langle B^{n+1/2},S_HB^{n-1/2}\rangle
+\label{eq:shadow}
+\end{equation}
+exactly. On a mode of frequency $\omega$ it is positive definite when $\omega\dt<2$, so it also proves stability. The compositions conserve similar polynomials in $\dt^2L$. The proof uses only the symmetry of the stars, so it covers every star
+of Table~\ref{tab:stars} and both wall treatments of Section~\ref{sec:walls}.
+
+\subsection{Methods for the dissipative system}
+The metric bracket couples all variables, so the staggered methods do not apply.
+
+\paragraph{Energy-conserving methods.} With $J$ and the metric operator $K$ frozen at the midpoint and $\bar g=\int_0^1\nabla H(x^n+\tau(x^{n+1}-x^n))\,\mathrm d\tau$,
+\begin{equation}
+x^{n+1}=x^n+\dt\,\big(J\bar g+K(\bar g)\,\nabla S\big).
+\end{equation}
+The energy change is $\bar g\T(x^{n+1}-x^n)=\dt\,\bar g\T K(\bar g)\nabla S=0$, because $K(\bar g)\bar g=0$. The entropy grows, since $\nabla S\T K\nabla S\ge0$ and $S$ is linear. The $s$-stage Cohen--Hairer version~\cite{cohen} has order $2s$. The stage equations are solved with
+Newton--Krylov, whose tolerance sets the energy error.
+
+\paragraph{Diagonally implicit Runge--Kutta.} The implicit midpoint rule is symplectic and A-stable. SDIRK2 with $\gamma=1-1/\sqrt2$ is L-stable, and SDIRK3 is A-stable with $|R(\infty)|=0.73$. None of them conserves the energy of the dissipative system exactly, because $u(s)$ is not quadratic.
+
+\paragraph{Stiffness.} For Ohmic decay $\dot\sE=-(\sigma/\varepsilon)\sE$ put $z=\sigma\dt/\varepsilon$. The one-stage energy-conserving method multiplies $\sE$ by $(1-z/2)/(1+z/2)$, which tends to $-1$: it stays stable, but a stiff field oscillates instead of decaying. For
+an L-stable method the factor tends to 0.
+
+\section{Test problems and set-up}
+\label{sec:grids}
+\paragraph{Grids.} All are maps of a box with $N^3$ cells: \emph{uniform}; \emph{stretched}, $x_a=\xi_a+0.1\sin2\pi\xi_a$ (cell ratio about 4); \emph{wavy}, $x_a=\xi_a+0.04\prod_b\sin2\pi\xi_b$, which is not orthogonal; and a quarter \emph{annulus}, $1<r<2$. The first three are periodic or have conducting walls on all sides. The annulus has walls.
+
+\paragraph{Exact solutions.} Standing modes $\sE(t)=\sE_0\cos\omega t$, $B(t)=-d\,\sE_0\sin(\omega t)/\omega$:
+\begin{itemize}[nosep]
+\item periodic: $\sE_0=(1,-1,1)\cos2\pi(x+y)$, $\omega=\sqrt8\,\pi$;
+\item walls: the cavity mode $(1,1,1)$ with $\omega=\sqrt3\,\pi$, all three components nonzero;
+\item annulus: $E_z=R(r)\sin2\theta$ with Bessel functions, $\omega$ from $J_2(\omega)Y_2(2\omega)=J_2(2\omega)Y_2(\omega)$.
+\end{itemize}
+The physical fields are the same on every map of the box. Initial edge values come from Gauss quadrature, and $D(0)=M_1\sE(0)$ with the star under test.
+
+\paragraph{Error.} We report the root mean square of the relative errors of $\sE$ and $B$ in the Euclidean norm of the edge and face integrals, each relative to the amplitude of the mode, after $1\tfrac18$ periods. $D$ is not compared, since its values mean different things for different stars.
+On the stretched and mapped grids this norm weights cells unevenly.
+
+\section{Results without dissipation}
+\subsection{Verification of the model in GEMINA-DEC}
+Table~\ref{tab:verif} collects results of the existing verification report (V) for the diagonal star. Space is second order, also across jumps in $\varepsilon$ that lie on vertex planes, and the integrators reach their design orders. Figure~\ref{fig:temporal} shows the errors in time, and Table~\ref{tab:invariants} the invariants in a cavity with varying $\varepsilon$ and $\mu$.
+
+\input{tables/verif}
+\begin{figure}[ht]\centering\includegraphics[width=.8\linewidth]{temporal}
+\caption{(V) Error in time of the integrators in GEMINA-DEC for a plane wave on $16^3$ cells, measured against the same method with 256 steps.}\label{fig:temporal}\end{figure}
+\input{tables/invariants}
+
+\subsection{Accuracy of the Hodge stars}
+\label{sec:res-stars}
+Figure~\ref{fig:conv} and Table~\ref{tab:conv} show the error of the stars (P). The integrator is Blanes--Moan 6 with a small step, so the error in space dominates.
+\begin{figure}[p]\centering\includegraphics[width=\linewidth]{convergence}
+\caption{(P) Error after $1\tfrac18$ periods against the number of cells per side, with walls imposed as in \eqref{eq:ess}. Grey lines have slope 2 and 4.}\label{fig:conv}\end{figure}
+\input{tables/conv}
+\begin{itemize}
+\item \textbf{Second-order stars} all converge at order 2.0. On orthogonal grids none is clearly better than the diagonal star, which is also the cheapest. On the wavy grid the metric-averaged star built from the dual side has the smallest error of the group.
+\item \textbf{High order without walls.} \code{Full}, \code{Sbp} and collocation of order 4 converge at 3.9 to 4.0, and order 6 at 5.6 to 6.0, also on the wavy grid. On $24^3$ cells the error of collocation 4 is \input{tables/ratioup}times smaller than that of the best second-order star on the uniform, stretched and wavy grids.
+\item \textbf{High order with walls.} The order drops to about 3 for the fourth-order stars, on every grid, because their closures at walls are of lower order. Sixth-order collocation reaches 3 to 5. On the stretched grid with walls it is less accurate than collocation 4 on both grids where both were run ($N=20$ and 28).
+\item \textbf{MGD} is the most accurate family where it was run on uniform grids. On a uniform periodic grid it converges at orders 6 and 10, above the nominal orders 4 and 6 of its two bases. On the mapped grids only $N\le14$ was affordable, and its orders there (3 to 4.3) come from very coarse grids.
+\item \code{Pam} is second order for Maxwell's equations, as expected.
+\end{itemize}
+The plan for this study compared the stars by the eigenvalue error of one mode. That measure exaggerates the gain from high order. On the wavy grid with walls and $N=14$ the eigenvalue of collocation 4 was about 60 times more accurate than that of the metric-averaged star in its primal form
+($6.8\cdot10^{-5}$ against $4.1\cdot10^{-3}$), but the fields are only 4.5 times more accurate ($2.3\cdot10^{-3}$ against $1.0\cdot10^{-2}$). For a symmetric scheme the eigenvalue error is of the order of the square of the field error.
+
+\subsection{Imposing the wall condition}
+\label{sec:res-walls}
+Table~\ref{tab:walls} compares \eqref{eq:proj} and \eqref{eq:ess}. 
+\input{tables/walls}
+All these runs conserve energy equally well, with energy changes below $2\cdot10^{-8}$ in either form for these cases. Only the comparison with an exact solution shows the difference:
+\begin{itemize}[nosep]
+\item On the uniform grid the projected form makes the error of the second-order stars about 2.4 times larger and brings MGD 4 down to second order.
+\item On the wavy grid the projected form converges at first order or less, for the second-order stars too.
+\end{itemize}
+GEMINA-DEC is correct today, because it only offers the diagonal star. The formula has to change when other stars are added.
+The essential form costs an outer iteration: on the wavy grid, 16 to 18 steps of conjugate gradients with a Jacobi preconditioner for collocation 4 and 33 for Whitney, which replace the solve that the star needs in any case. For the metric-averaged star from the dual side, 6 to 7 steps on the wall values are needed where there was no solve before.
+
+\subsection{Largest stable step}
+\input{tables/cfl}
+Table~\ref{tab:cfl} gives the limits for St\"ormer--Verlet; those of the other methods follow from Table~\ref{tab:time}. The stars differ by up to a factor of 1.7 (leaving out the inaccurate dual Whitney star). The diagonal and metric-averaged stars allow the longest steps, Whitney the shortest. Collocation 4 loses about 14\,\% against them. The limits with and without walls are nearly the same.
+
+\subsection{Error against cost}
+\label{sec:res-work}
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{work}
+\caption{(P) Error against wall time for pairs of star and integrator. Each point is one grid. The step is 90\,\% of the stability limit of the method on that grid. Solid: St\"ormer--Verlet; dashed: Blanes--Moan 4.}\label{fig:work}\end{figure}
+
+Figure~\ref{fig:work} compares error and time.
+\begin{itemize}[nosep]
+\item \textbf{Star and integrator must match.} With St\"ormer--Verlet every high-order star is limited by the error in time and converges at order 2. With Blanes--Moan 4 the diagonal star becomes \emph{less} accurate than with St\"ormer--Verlet, whose errors in space and time partly cancel.
+\item \textbf{Uniform, periodic.} Collocation 4 with Blanes--Moan 4 on $12^3$ cells has an error of $1.6\cdot10^{-3}$ in 0.07\,s. The Yee scheme needs 0.09\,s for $7.3\cdot10^{-3}$ on $24^3$. MGD 4 is better still, because its solve is a fast tensor-product solve here. \code{Full} has no solve but was slower than collocation in these runs.
+\item \textbf{Annulus.} \code{Sbp} 4 with Blanes--Moan 4 passes the Yee scheme at an error of about $3\cdot10^{-3}$, and its advantage grows from there.
+\item \textbf{Wavy grid with walls.} The second-order metric-averaged star from the dual side with St\"ormer--Verlet reaches $1.6\cdot10^{-3}$ in 0.5\,s. Collocation 4 needs 2.4\,s for $2.3\cdot10^{-3}$ and 9\,s for $8.9\cdot10^{-4}$. High order does not pay at these accuracies unless its solves become much cheaper.
+\end{itemize}
+MGD on mapped grids was too slow for this comparison: one run of Section~\ref{sec:res-stars} on the wavy grid with walls and $14^3$ cells took 253\,s, against 5\,s with collocation 4.
+The times are single measurements with two runs at once on a four-core machine, and neither the stars nor the solvers were tuned. Differences below a factor of two should not be read as results.
+
+\subsection{Long runs}
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{long}
+\caption{(P) Random divergence-free fields on the wavy grid with walls, $10^3$ cells, St\"ormer--Verlet at 95\,\% of the stability limit. Left: energy. Right: change of the shadow energy \eqref{eq:shadow}.}\label{fig:long}\end{figure}
+
+Figure~\ref{fig:long} runs random data for 4000 steps, the classical test for late-time instability of schemes on non-orthogonal grids. With the symmetric stars the energy oscillates within a fixed band, as \eqref{eq:shadow} predicts, and the shadow energy changes by less than
+$2\cdot10^{-12}$. The cross-paired collocation star, which has no solve in either direction, is not symmetric at walls. Its shadow energy, measured in its own pairing, grows by 17\,\% in 4000 steps and shows no sign of levelling off. It should not be used with walls.
+
+\section{Results with dissipation}
+These runs (G) use GEMINA-DEC's bracket with the diagonal star.
+\subsection{Accuracy and conservation}
+
+\input{tables/disstable}
+Table~\ref{tab:diss} shows that every method reaches its order. Only the energy-conserving methods keep the total energy to round-off. The implicit midpoint rule gives the same error of the fields as the one-stage energy-conserving method, but changes the energy by
+about $10^{-7}$ at $\dt=0.04$, and the SDIRK methods by $10^{-4}$. The entropy grew in every step, and $dB$ stayed below $10^{-16}$.
+
+\subsection{Stiff conduction}
+\begin{figure}[ht]\centering\includegraphics[width=.62\linewidth]{stiff}
+\caption{(G) Damping of $\sE$ per step in a conductor against $z=\sigma\dt/\varepsilon$ (geometric mean over 6 steps, $6^3$ cells). Dotted: the exact factor $e^{-z}$.}\label{fig:stiff}\end{figure}
+
+In Figure~\ref{fig:stiff} the methods agree with the exact decay up to $z\approx1$ and part beyond it. At $z=50$ the one-stage energy-conserving method removes only 8\,\% of the field per step and the two-stage method 21\,\%, while SDIRK2 removes 92\,\%. In exchange SDIRK2 changes the total energy by up to $2.5\cdot10^{-4}$,
+half of the electric energy at the start, whereas the energy-conserving methods stay below $10^{-14}$. No method available today does both. A splitting with the exact Ohmic step, which puts the lost field energy into $s$, could; it is in the plan.
+
+\subsection{Approach to equilibrium}
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{equilibrium}
+\caption{(G) A closed conducting box and a closed quarter annulus ($8^3$ cells) with Ohmic and heat conduction and both relaxation processes, one-stage energy-conserving method, $\dt=0.05$. Left: energies. Middle: largest and smallest temperature; the dotted lines are the values predicted from the initial energy. Right: change of the total energy.}\label{fig:equil}\end{figure}
+
+At rest, a closed adiabatic body without static fields has the uniform temperature $T_\infty=H/(cV)$ when $u=cT$. The runs of Figure~\ref{fig:equil} end at $t=10$ with $1.487296$ in the box, where the initial energy predicts $1.487297$, and at $1.196423$ in the annulus, as predicted. The largest and smallest temperatures then differ by less than $4\cdot10^{-7}$.
+The total energy changes by less than $10^{-14}$ over 200 steps, and the entropy grows in every step. The test involves both brackets, the mapped grid and the integrator, and does not depend on an exact solution for the transient.
+
+\subsection{Weights for a non-diagonal star}
+\begin{figure}[ht]\centering\includegraphics[width=.62\linewidth]{weights}
+\caption{(P) One-dimensional model: relative error of $D_t$ caused by a smooth temperature with 50\,\% variation, for the weights W1 to W4 with a fourth-order star.}\label{fig:weights}\end{figure}
+
+Section~\ref{sec:metric} predicts that only W4 keeps the fields independent of the temperature. Figure~\ref{fig:weights} confirms it: the error with W4 is below $2\cdot10^{-16}$. With W1 to W3 it falls at second order, so these weights would limit a scheme of any order to order 2 wherever the temperature varies. On $32$ cells it is $1.7\cdot10^{-3}$.
+With a rough temperature that alternates from vertex to vertex the errors are similar in size, $5\cdot10^{-4}$ to $6\cdot10^{-3}$ for contrasts of 10 to 99\,\%.
+
+\section{Conclusions so far, and what is missing}
+\label{sec:open}
+
+\textbf{What the results support so far}
+\begin{enumerate}[nosep]
+\item On orthogonal grids: \code{Sbp}, which is collocation, of order 4 with a fourth-order splitting. On the annulus the Yee scheme remains the choice for errors above about $3\cdot10^{-3}$.
+\item On non-orthogonal grids with walls: the metric-averaged star from the dual side with St\"ormer--Verlet, until the solves of the collocation star are cheaper.
+\item On periodic uniform grids MGD 4 has the best ratio of error to time, thanks to its tensor-product solve.
+\item Walls must be imposed as in \eqref{eq:ess} for every star that couples wall and interior edges. Energy conservation is not a test for this.
+\item Stars must be symmetric. The explicit cross-paired pairs drift when there are walls.
+\item With dissipation: the energy-conserving methods, unless $\sigma\dt/\varepsilon\gg1$, where they hardly damp.
+\end{enumerate}
+
+\medskip\noindent\textbf{What is missing}
+\begin{itemize}[nosep]
+\item In GEMINA-DEC: a choice of star in the energy and in the bracket, the wall treatment \eqref{eq:ess}, the stretched and wavy grids, exact solutions on mapped grids. At present \code{error\_D} and \code{error\_B} are reported on the annulus against solutions for a box and mean nothing there.
+\item Runs: larger grids; plane waves in many directions and broadband pulses; material jumps with high-order stars; the full annulus with harmonic fields; quiet, repeated timings; parallel runs.
+\item Dissipation with non-diagonal stars, on the wavy grid, with a jump in conductivity, and with Fourier's law. W4 needs an addition to DecLib++.
+\item A split method that combines a staggered step with an exact or L-stable dissipative step.
+\end{itemize}
+This report will be extended after each stage of the plan, and its preliminary (P) results replaced by runs of GEMINA-DEC.
+
+\appendix
+\section{Reproducing the results}
+\begin{itemize}[nosep]
+\item (V): the pages \code{maxwell-*} in \code{docs/verification/generated/} and the sweep files in \code{workflows/verification/}.
+\item (G): \code{programs/dissipative\_runs.py} writes the input files for \code{gemina-run}. The values used here are in \code{data/dissipative.json}.
+\item (P): \code{programs/maxwell\_time\_domain.cpp} and \code{programs/metric\_weights*.py}. The usage is at the top of each file. The raw output is in \code{data/}.
+\item \code{python3 programs/make\_figures.py} rebuilds all figures and the generated tables; \code{latexmk -pdf report.tex slides.tex} builds the documents.
+\end{itemize}
+Versions: GEMINA-DEC \code{da75903}, DecLib++ \code{ee7c734}. Runs used one thread. Krylov solves for the stars use a relative tolerance of $10^{-12}$.
+
+\input{refs}
+\end{document}
