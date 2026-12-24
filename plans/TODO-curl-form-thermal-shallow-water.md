@@ -108,7 +108,7 @@ them blocks step 1.
 - Measured (study `tswe-walls`, 16, 32 and 64 cells): `twisted-on-primal` is second order in the
   jet, the Kelvin wave and the gyre (1.9 to 2.0). `straight-on-primal` has order 1.7, 1.85 and 1.5,
   with errors of `v` 5 to 45 times larger at 64 cells; the O(1) defect of G.2 costs half
-  an order in L2 and stays at the wall.
+  an order in L2 and stays at the wall. (Fixed later, see G.2.)
 - With `s` varying by 20% along the walls of a box the
   `twisted-on-primal` scheme converges to itself at order 1.8 in L2, 1.45 in the maximum.
 - `hold` makes the error of the jet 31 times larger at 32 cells and leaves
@@ -302,7 +302,9 @@ open.
 - A test in physical units found an area missing in the tangential kinetic energy that a unit box did not show.
 - Initial conditions with an exact solution can be exterior states that move.
 - Measured (studies `tswe-open` and `tswe-open-waves`): second order on `twisted-on-primal`; on `straight-on-primal` the half
-  cells give first order in `v` where a front leaves and at corners with flow along the wall.
+  cells give first order in `v` where a front leaves and at corners with flow along the wall. (Fixed later, see G.2. At the
+  corners the flux of a boundary form also leaked through the wall, which `TriskOpenBoundary::slot_flux_node` cures, and the wall
+  rule has to be `plain`.)
 - DecLib++ pull request 217: a box on ranks that own no corner of it hung, for closed boxes too.
 
 Contents
@@ -920,6 +922,11 @@ H_0j,t      = -F^x_{1/2,j} / (dx / 2) - (F^y_{0,j+1/2} - F^y_{0,j-1/2}) / dy
   while `B_h` is used at the wall vertex. The thermal term
   `B_S = h / (2|c|) + b` inherits it. This plan measures it (L.2) and does not fix it; a fix
   belongs in DecLib++.
+  **Fixed on 2026-12-24** (DecLib++ pull request 222). There were two errors: the half cells now hold the values at
+  the wall instead of means, and `P^+ Q P` (`TriskHalfCellFlux`) replaces `Q`, which gave the first edges normal to the
+  wall half of the Coriolis term. Steady flows along walls are second order, and energy, mass and wall
+  circulation stay exact. The price is a uniform `q` in the four cells beside a wall where the flow
+  converges, and a Kelvin wave keeps order 1.4 to 1.5 in `v` (`TODO.md`, S20).
 
 ### G.3 `twisted-on-primal`: walls through the normal velocity points
 

@@ -1,6 +1,6 @@
 # The curl form with open faces against exact solutions, on both grid mappings: a steady jet through a channel
-# with open ends (one day), the same with a uniform flow, which is not zero at the walls, and a buoyancy patch that enters and
-# one that leaves through the faces with an exterior state that moves. The CFL number is fixed.
+# with open ends (one day), the same with a uniform flow, which is not zero at the walls, that flow with four open faces, two of
+# them along it, and a buoyancy patch that enters and one that leaves through the faces with an exterior state that moves. The CFL number is fixed.
 template: ../../configs/shallow-water/open-channel-jet-curl-form.yaml
 run_name_template: "{variant}__n{mesh.cells.0}"
 variants:
@@ -8,6 +8,8 @@ variants:
   jet-straight: {mesh.grid_mapping: straight-on-primal}
   westerly-twisted: {initial-conditions.params.profile: uniform}
   westerly-straight: {initial-conditions.params.profile: uniform, mesh.grid_mapping: straight-on-primal}
+  along-twisted: {initial-conditions.params.profile: uniform, mesh.boundaries: {default: inflow}}
+  along-straight: {initial-conditions.params.profile: uniform, mesh.boundaries: {default: inflow}, mesh.grid_mapping: straight-on-primal}
   leaves-twisted: {template: ../../configs/shallow-water/open-buoyancy-patch-curl-form.yaml}
   leaves-straight: {template: ../../configs/shallow-water/open-buoyancy-patch-curl-form.yaml, mesh.grid_mapping: straight-on-primal}
   enters-twisted: {template: ../../configs/shallow-water/open-buoyancy-patch-curl-form.yaml, initial-conditions.params.center: [-0.5e+6, 0.0]}

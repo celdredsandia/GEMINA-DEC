@@ -52,7 +52,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
-| [S5](#s5) | `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall | Fix | Next | DecLib++ |
 | [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
@@ -61,9 +60,10 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S11](#s11) | Curl form: `v_wall` takes B_S from one cell only | Fix | Later |  |
 | [S12](#s12) | Thermal lake at rest is not exactly balanced with WENO transport | Fix | Later |  |
 | S13 | Thermal shallow water with the `viscous-regularization` bracket | New | Later |  |
-| [S16](#s16) | `kinetic_energy: hollingsworth` is first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
+| [S16](#s16) | `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
 | [S18](#s18) | Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options | New | Later |  |
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
+| [S20](#s20) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
 | [S17](#s17) | `step_limiter` does not limit forcings (`rain-formation`) | New | Later |  |
 
 ### Compressible Euler
@@ -257,13 +257,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
   (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
   the f-plane alike, against second order without walls.
-- <a id="s5"></a>**S5. `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient
-  normal to the wall**
-  <br>`curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall
-  (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the depth of a half cell
-  belongs a quarter cell inside. The fix belongs to DecLib++'s operators (its `TODO.md`). `twisted-on-primal`
-  walls do not have the problem. Open faces of this mapping suffer too: first order in v where a buoyancy front leaves, and
-  in the corners where flow along a wall meets an open face (`tswe-open`).
 - <a id="s7"></a>**S7. Relative vorticity output for the `lie-poisson` models**
   <br>A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky jet's main plot);
   `curl-form` writes one.
@@ -288,9 +281,10 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>`assemble()` of DecLib++'s `TriskPhi` and `TriskQ` with one argument fixed falls back to one product per
   column, so an implicit step of the curl form takes 2 s at 32^2 cells (2 Newton and 15 linear iterations; the
   Lie–Poisson form takes 0.3 s) and grows with the square of the cells.
-- <a id="s16"></a>**S16. `kinetic_energy: hollingsworth` is first order along `straight-on-primal` walls**
+- <a id="s16"></a>**S16. `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls**
   <br>The cross average of DecLib++'s `PhiScheme::Hollingsworth` scales with the square root of the star weights,
-  halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows (study
+  halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
+  has order 0.8 in v and 0.7 in h from 128 to 256 cells; the other kinetic energies are second order (study
   `tswe-kinetic-energy`).
 - <a id="s17"></a>**S17. `step_limiter` does not limit forcings (`rain-formation`)**
   <br>A forcing inside the energy-conserving step can take more cloud than a cell has. `rain-formation` runs in a
@@ -304,6 +298,12 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
   hump of 10 m leaves 0.1 m in the box, `tswe-open-waves`), which a sponge or a higher-order condition would lower.
+
+- <a id="s20"></a>**S20. Curl form: waves along `straight-on-primal` walls have order 1.5**
+  <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
+  along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the
+  error of `twisted-on-primal` at 64 cells and twice that of `half_cells: compatible` (`tswe-walls`), and a uniform potential vorticity
+  changes in the four cells beside the wall. No local antisymmetric operator without these errors is known (DecLib++'s `TODO.md`).
 
 ### Compressible Euler: details
 

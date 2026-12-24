@@ -153,10 +153,33 @@ TEST_F(CurlFormOpen, PatchEntersAndLeavesAtSecondOrder)
                 ev.push_back(sim.history().back().get("error_v"));
             }
             EXPECT_LT(eh[1], 2e-3);
-            // The values of half cells are less accurate, as at the walls of this mapping.
-            EXPECT_GT(std::log2(eh[0] / eh[1]), mapping == "straight-on-primal" ? 1.3 : 1.7) << eh[0] << " " << eh[1];
-            const bool leaves_half_cells = mapping == "straight-on-primal" && start != "[0.0, 0.3]";
-            EXPECT_GT(std::log2(ev[0] / ev[1]), leaves_half_cells ? 1.0 : 1.5) << ev[0] << " " << ev[1];
+            EXPECT_GT(std::log2(eh[0] / eh[1]), 1.7) << eh[0] << " " << eh[1];
+            EXPECT_GT(std::log2(ev[0] / ev[1]), 1.5) << ev[0] << " " << ev[1];
+        }
+}
+
+TEST_F(CurlFormOpen, GeostrophicFlowRunsAlongOpenFacesAndThroughOpenCorners)
+{
+    // The same flow everywhere, balanced by the slope of the depth: along two faces and through the other two,
+    // with all faces open or with walls beside it.
+    for (const auto& mapping : kMappings)
+        for (const bool walls : {false, true}) {
+            SCOPED_TRACE(mapping + (walls ? " walls" : " open"));
+            std::vector<Real> eh, ev;
+            for (int n : {16, 32}) {
+                Config c = Config::load_string(kJet);
+                c.set("mesh.grid_mapping", mapping);
+                if (!walls) c.set("mesh.boundaries", "{default: inflow}");
+                c.set("initial-conditions.params.profile", "uniform");
+                set_cells(c, n);
+                Simulation sim(PETSC_COMM_WORLD, c);
+                sim.run();
+                eh.push_back(sim.history().back().get("error_h"));
+                ev.push_back(sim.history().back().get("error_v"));
+            }
+            EXPECT_GT(std::log2(eh[0] / eh[1]), 1.8) << eh[0] << " " << eh[1];
+            EXPECT_GT(std::log2(ev[0] / ev[1]), 1.5) << ev[0] << " " << ev[1];
+            EXPECT_LT(ev[1], 5e-3);
         }
 }
 
