@@ -723,6 +723,48 @@ moist-w5-mountain.yaml/entropy gradient/h:
 moist-w5-mountain.yaml/entropy gradient/m:
   - 0
   - 0
+open-box-waves-curl-form.yaml/energy:
+  - 4.9101376458638479e+18
+open-box-waves-curl-form.yaml/energy gradient/S:
+  - 8005.7556539492289
+  - -645.51921867550368
+open-box-waves-curl-form.yaml/energy gradient/h:
+  - 78505.720863530732
+  - -1285.679565047297
+open-box-waves-curl-form.yaml/energy gradient/v:
+  - 0
+  - 0
+open-box-waves-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+open-buoyancy-patch-curl-form.yaml/energy:
+  - 9.8361288768975208e+19
+open-buoyancy-patch-curl-form.yaml/energy gradient/S:
+  - 5884.4549019511405
+  - 856.51576185611214
+open-buoyancy-patch-curl-form.yaml/energy gradient/h:
+  - 85682.93969969888
+  - 16479.418050326538
+open-buoyancy-patch-curl-form.yaml/energy gradient/v:
+  - 214641323796.70233
+  - -10817236788.269135
+open-buoyancy-patch-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+open-channel-jet-curl-form.yaml/energy:
+  - 1.9861368552819484e+22
+open-channel-jet-curl-form.yaml/energy gradient/S:
+  - 24761.679376979209
+  - 144.27326978255587
+open-channel-jet-curl-form.yaml/energy gradient/h:
+  - 256295.14032535386
+  - 729.17976732168972
+open-channel-jet-curl-form.yaml/energy gradient/v:
+  - 897884795480.87097
+  - -10064707187.32642
+open-channel-jet-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
 thermal-jet-curl-form.yaml/energy:
   - 2.8087325052763137e+22
 thermal-jet-curl-form.yaml/energy gradient/S:

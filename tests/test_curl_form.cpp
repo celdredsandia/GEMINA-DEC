@@ -758,9 +758,6 @@ TEST_F(CurlForm, ConfigurationErrorsNameTheKey)
     };
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, vorticity: {wall_circulation: drop}}]")).find("wall_circulation"),
               std::string::npos);
-    Config open = with("mesh.periodic", "[true, false]");
-    open.set("mesh.boundaries", "{default: transmissive}");
-    EXPECT_NE(message(open).find("mesh.boundaries"), std::string::npos);
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, vorticity: {wall_rule: mean}}]")).find("wall_rule"),
               std::string::npos);
     EXPECT_NE(message(with("mesh", "{dim: 1, cells: [16], periodic: true}")).find("mesh.dim 2"), std::string::npos);

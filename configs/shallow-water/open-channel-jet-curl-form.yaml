@@ -1,0 +1,29 @@
+# M1a without moisture, in curl form, in a channel with open ends: a sine jet in exact thermal
+# geostrophic balance between slip walls in y, which enters and leaves through x. The exterior state is the
+# initial one. Steady: the errors are against the initial state.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [2.0016e7, 2.0016e7]
+  periodic: false
+  grid_mapping: twisted-on-primal
+  boundaries: {default: slip-wall, x-low: inflow, x-high: inflow}
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0313e-4
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: zonal-flow
+  params: {profile: sine, U0: 20.0, f0: 1.0313e-4, H0: 3059.2, delta: 0.05}
+
+timestepping:
+  method: rk4
+  cfl: 0.5
+  final_time: 86400.0  # 1 day
+
+output:
+  directory: runs/open-channel-jet-curl-form
+  stats_every: 24

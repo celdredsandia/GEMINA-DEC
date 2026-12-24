@@ -66,7 +66,7 @@ public:
         };
         return true;
     }
-    [[nodiscard]] bool has_exact_solution() const override { return false; }
+    [[nodiscard]] bool has_exact_solution() const override { return ic_.has_exact_solution(); }
 
 private:
     const InitialCondition& ic_;
@@ -748,14 +748,33 @@ void MetriplecticSystem::set_inflow(const Inflow& in, Real t) const
         inflow_dH_ = std::make_unique<Gradient>(vars_.make_gradient());
     }
     State& g = *inflow_scratch_;
-    if (!in.moving) {
-        discretize_state(shifted, g);
-    } else if (!discretize_state_at(shifted, t, g)) {
-        throw ConfigError(seg.path, "a moving inflow needs a state whose fields are defined at every time (the "
-                                    "initial condition '" + in.name + "' gives only its initial fields)");
-    }
+    const auto discretize = [&](const InitialCondition& ic, State& to) {
+        if (!in.moving) {
+            discretize_state(ic, to);
+        } else if (!discretize_state_at(ic, t, to)) {
+            throw ConfigError(seg.path, "a moving inflow needs a state whose fields are defined at every time (the "
+                                        "initial condition '" + in.name + "' gives only its initial fields)");
+        }
+    };
+    discretize(shifted, g);
     H_->gradient(g, *inflow_dH_);
-    for (const auto& b : poisson_) b->set_inflow_state(in.segment, g, *inflow_dH_);
+    if (std::any_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->reads_state_inside(); })) {
+        if (!inflow_inside_) {
+            inflow_inside_ = std::make_unique<State>(vars_.make_state());
+            inflow_inside_dH_ = std::make_unique<Gradient>(vars_.make_gradient());
+        }
+        // Faces that share a source share the state inside.
+        const std::pair<const InitialCondition*, Real> now{in.source, in.moving ? t : 0.0};
+        if (inflow_inside_of_ != now) {
+            discretize(*in.source, *inflow_inside_);
+            H_->gradient(*inflow_inside_, *inflow_inside_dH_);
+            inflow_inside_of_ = now;
+        }
+    }
+    for (const auto& b : poisson_) {
+        if (b->reads_state_inside()) b->set_inflow_states(in.segment, *inflow_inside_, *inflow_inside_dH_, g, *inflow_dH_);
+        else b->set_inflow_state(in.segment, g, *inflow_dH_);
+    }
     // The exterior state enters the time step: a jet faster than anything inside the domain.
     in.speed = H_->max_wavespeed(g);
 }
@@ -776,6 +795,7 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
     // Inflow segments: their state one cell beyond the face, at the initial time.
     inflows_.clear();
     inflow_sources_.clear();
+    inflow_inside_of_ = {};
     any_moving_ = false;
     for (const auto& seg : ctx_->boundary_segments()) {
         if (seg.type != BoundaryType::Inflow) continue;

@@ -548,7 +548,8 @@ TEST_F(Graph, ShallowWaterIsNative)
         // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse. Centred
         // values are smooth and sparse: the curl form is exact, piecewise with its WENO edge values (its moist example takes the phase changes by
         // saturation adjustment, outside the tendency), and with relaxed phase changes only their max(0, .) is
-        // piecewise. The logarithmic means of the entropy ideal-gas-like have a floor for vanishing ratios.
+        // piecewise. The logarithmic means of the entropy ideal-gas-like have a floor for vanishing ratios, and open
+        // faces switch between the values inside and outside.
         std::ifstream in(e.path());
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         const auto has = [&](const char* s) { return text.find(s) != std::string::npos; };
@@ -556,7 +557,7 @@ TEST_F(Graph, ShallowWaterIsNative)
         const bool centred = curl || has("reconstruction: centered");
         const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
         const auto quality = bounded ? LinearizationQuality::Approximate
-                             : curl && !has("weno5") && !has("ideal-gas-like") ? LinearizationQuality::Exact
+                             : curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {") ? LinearizationQuality::Exact
                                      : LinearizationQuality::Piecewise;
         EXPECT_EQ(sys.linearization_quality(), quality);
         EXPECT_EQ(sys.dense_linearization(), !bounded && !upwind && !centred);
