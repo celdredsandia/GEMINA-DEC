@@ -279,6 +279,17 @@ double-vortex.yaml/energy gradient/h:
 double-vortex.yaml/energy gradient/m:
   - 85.177906760255681
   - 58.541997103972491
+galewsky-curl-form-scaled.yaml/energy:
+  - 284.8263435627731
+galewsky-curl-form-scaled.yaml/energy gradient/S:
+  - 8.0090927572294497
+  - -0.50287103257984311
+galewsky-curl-form-scaled.yaml/energy gradient/h:
+  - 8.0344742443246879
+  - -0.032232272417987484
+galewsky-curl-form-scaled.yaml/energy gradient/v:
+  - 1.1262261897060157
+  - -0.062755504108872082
 galewsky-curl-form.yaml/energy:
   - 2.7930526971915316e+23
 galewsky-curl-form.yaml/energy gradient/S:
