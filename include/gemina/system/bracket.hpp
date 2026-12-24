@@ -191,6 +191,21 @@ public:
         (void)segment, (void)g, (void)dg;
     }
 
+    /**
+     * @brief True for a bracket that also reads the exterior state inside the domain: the system then calls
+     *        set_inflow_states() instead of set_inflow_state().
+     */
+    [[nodiscard]] virtual bool reads_state_inside() const { return false; }
+    /**
+     * @brief As set_inflow_state(), with the exterior state discretized in the domain itself (@p inner, @p d_inner)
+     *        and one cell beyond the face (@p outer, @p d_outer), so that their mean belongs to the face.
+     */
+    virtual void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
+                                   const Gradient& d_outer) const
+    {
+        (void)segment, (void)inner, (void)d_inner, (void)outer, (void)d_outer;
+    }
+
     /// @brief Extra statistics (for example constraint residuals).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 

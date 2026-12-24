@@ -1275,7 +1275,7 @@ model:
     kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
 ```
 
-The mesh is 2D and rectilinear, periodic or with [walls](#curl-form-walls). Both grid mappings work:
+The mesh is 2D and rectilinear, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces). Both grid mappings work:
 `twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
 the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
@@ -1465,8 +1465,7 @@ changes by less than 7e-7 and 4e-8 with RK4 (by 3e-6 at $64\times48$ with `sign`
 (curl-form-walls)=
 ### Walls
 
-The faces of a non-periodic axis are slip walls (`mesh.boundaries: {default:
-slip-wall}`, the default; `transmissive` and `inflow` are errors). No fluid
+The faces of a non-periodic axis are slip walls unless `mesh.boundaries` opens them. No fluid
 crosses them, and the fluid moves freely along them. The grid mapping decides
 where a wall cuts the staggered grid:
 
@@ -1515,6 +1514,64 @@ The `straight-on-primal` scheme is inconsistent for a depth gradient normal
 to a wall: the mean depth of a half cell belongs to a point a quarter cell
 inside, and the pressure uses it at the wall. The largest errors sit at the
 walls and fall at first order in $h$. Prefer `twisted-on-primal` with walls.
+
+(curl-form-open-faces)=
+### Open faces
+
+```yaml
+mesh:
+  periodic: false
+  boundaries: {default: slip-wall, x-low: inflow, x-high: transmissive}
+```
+
+The types are those of the [Lie–Poisson bracket](#lp-boundaries). `inflow` compares the flow with an exterior state: the
+initial condition of the run, another `state`, or with `moving: true` the state at each stage time.
+`transmissive` compares it with the cells beside the face. Both let waves that travel outward leave.
+
+The bracket stays closed and skew, and a term outside of it adds the flux through the faces. With the outward flux
+$F_b$ through a piece $b$ of a face,
+
+$$
+h_t \mathrel{-}= F_b, \qquad a_t \mathrel{-}= \sigma_a F_b, \qquad
+\frac{dH}{dt} = -\sum_b F_b\,B^*_b, \qquad B^* = K + s\,(h + b),
+$$
+
+where $\sigma_a = a/h$ is the value inside where the fluid leaves and the exterior one where it enters. The statistics
+`boundary_energy_rate` and `boundary_mass_rate_<a>` give the rates, and the budgets close to round-off. One condition holds
+at each open face, that for the wave that would travel inward. With the outward velocity $u$, the exterior state $T$
+and $c = \sqrt{s h_T}$,
+
+$$
+B^* - B^*_T = (c + u_T)\,(u - u_T).
+$$
+
+Where the fluid leaves, $T$ has the buoyancy and the tangential velocity of the fluid inside and the pressure
+$s h^2/2$ of the exterior state, so a front of buoyancy passes without a reflection. For `transmissive` faces the condition
+becomes $u_t + (c + u)\,\partial_n u = 0$. The potential vorticity that enters is that of the exterior state, or $f/h$
+through a `transmissive` face.
+
+- The condition is exact for waves normal to the face. Oblique ones reflect in part: of a round hump of 10 m, 0.13 m or less are
+  left in the box after one and a half crossings on `twisted-on-primal`, and 0.3 m or less on `straight-on-primal`.
+- A `transmissive` face has no memory of a state to return to, and where fluid enters through one it brings the
+  values of the cells beside it. Use `inflow` where fluid enters for long.
+- The exterior state has to flow through the face more slowly than its gravity waves ($|u| < \sqrt{s h}$), and a whole face
+  takes one type and one state.
+- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold`, `wall_rule:
+  boundary-data` and `step_limiter` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
+
+Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
+[verification report](../verification/generated/tswe-open.md):
+
+| Config | Problem | `twisted-on-primal` | `straight-on-primal` |
+|---|---|---|---|
+| `open-channel-jet-curl-form.yaml` | sine jet through a channel with open ends, one day | 8.2e-3, 2.1e-3, 5.3e-4 | 1.2e-2, 2.6e-3, 5.9e-4 |
+| the same, `profile: uniform` | uniform flow, not zero at the walls | 3.4e-3, 1.1e-3, 2.9e-4 | 2.6e-1, 1.2e-1, 5.4e-2 |
+| `open-buoyancy-patch-curl-form.yaml` | a disc of 20% higher buoyancy leaves | 1.1e-4, 3.2e-5, 8.4e-6 | 9.5e-4, 4.1e-4, 1.9e-4 |
+| the same, `center: [-0.5e+6, 0.0]` | the disc enters | 8.0e-5, 2.2e-5, 5.6e-6 | 3.3e-5, 9.2e-6, 2.3e-6 |
+
+On `twisted-on-primal` every case is second order. On `straight-on-primal` the half cells beside the faces lower the order
+to 1 in $v$ where a front leaves and in the corners where fluid that moves along a wall meets an open face. Prefer
+`twisted-on-primal` here too. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
 
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket

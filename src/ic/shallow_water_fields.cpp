@@ -624,7 +624,8 @@ BuoyancyPatch::BuoyancyPatch(std::shared_ptr<const DecContext> ctx, const Config
     };
     std::vector<Real> middle;
     for (int a = 0; a < n; ++a) {
-        if (!ctx_->periodic()[a]) throw ConfigError(params.path(), "buoyancy-patch needs a periodic mesh (mesh.periodic: true)");
+        if (!ctx_->periodic()[a] && (ctx_->boundary(a, 0) == BoundaryType::SlipWall || ctx_->boundary(a, 1) == BoundaryType::SlipWall))
+            throw ConfigError(params.path(), "buoyancy-patch needs a mesh without walls (periodic axes or open boundaries)");
         lengths_.push_back(ctx_->lengths()[a]);
         middle.push_back(ctx_->origin()[a] + 0.5 * lengths_.back());
     }
@@ -648,11 +649,11 @@ ShallowWaterFields::ScalarFunction BuoyancyPatch::buoyancy(Real t) const
 {
     std::vector<Real> centre = centre_;
     for (std::size_t a = 0; a < centre.size(); ++a) centre[a] += velocity_field_[a] * t;
-    return [centre, lengths = lengths_, s0 = s0_, jump = jump_, radius = radius_, width = width_](std::span<const Real> x) {
+    return [centre, lengths = lengths_, periodic = ctx_->periodic(), s0 = s0_, jump = jump_, radius = radius_, width = width_](std::span<const Real> x) {
         Real r2 = 0;
         for (std::size_t a = 0; a < centre.size(); ++a) {
             Real d = x[a] - centre[a];
-            d -= lengths[a] * std::round(d / lengths[a]);
+            if (periodic[a]) d -= lengths[a] * std::round(d / lengths[a]);
             r2 += d * d;
         }
         const Real r = std::sqrt(r2);
@@ -666,11 +667,11 @@ bool BuoyancyPatch::scalar_at(const std::string& name, Real t, ScalarFunction& f
     if (name != "h" && name != "S") {
         const ScalarField* tracer = scalar(name);
         if (!tracer) return false;
-        f = [tracer, t, u = velocity_field_, lengths = lengths_, origin = ctx_->origin()](std::span<const Real> x) {
+        f = [tracer, t, u = velocity_field_, lengths = lengths_, periodic = ctx_->periodic(), origin = ctx_->origin()](std::span<const Real> x) {
             std::vector<Real> from(x.begin(), x.end());
             for (std::size_t a = 0; a < lengths.size() && t != 0; ++a) {
                 const Real d = from[a] - origin[a] - u[a] * t;
-                from[a] = origin[a] + d - lengths[a] * std::floor(d / lengths[a]);
+                from[a] = origin[a] + d - (periodic[a] ? lengths[a] * std::floor(d / lengths[a]) : 0);
             }
             return (*tracer)(from);
         };

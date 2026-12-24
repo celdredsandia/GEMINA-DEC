@@ -48,12 +48,10 @@ details further down.
 ### Shallow water
 
 Plan for the curl form and the irreversible processes: `plans/TODO-curl-form-thermal-shallow-water.md`. The
-plan file is kept when the work is finished (marked finished, not deleted). Its steps 1 to 4, 6, 7
-and 9 are done.
+plan file is kept now that the work is finished; what is left of it is in this list.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| S2 | Curl form: open boundaries (step 5) | New | Next |  |
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S5](#s5) | `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall | Fix | Next | DecLib++ |
 | [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
@@ -65,6 +63,8 @@ and 9 are done.
 | [S12](#s12) | Thermal lake at rest is not exactly balanced with WENO transport | Fix | Later |  |
 | S13 | Thermal shallow water with the `viscous-regularization` bracket | New | Later |  |
 | [S16](#s16) | `kinetic_energy: hollingsworth` is first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
+| [S18](#s18) | Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options | New | Later |  |
+| [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
 | [S17](#s17) | `step_limiter` does not limit forcings (`rain-formation`) | New | Later |  |
 
 ### Compressible Euler
@@ -261,7 +261,8 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>`curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall
   (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the depth of a half cell
   belongs a quarter cell inside. The fix belongs to DecLib++'s operators (its `TODO.md`). `twisted-on-primal`
-  walls do not have the problem.
+  walls do not have the problem. Open faces of this mapping suffer too: first order in v where a buoyancy front leaves, and
+  in the corners where flow along a wall meets an open face (`tswe-open`).
 - <a id="s7"></a>**S7. Relative vorticity output for the `lie-poisson` models**
   <br>A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky jet's main plot);
   `curl-form` writes one.
@@ -293,6 +294,15 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="s17"></a>**S17. `step_limiter` does not limit forcings (`rain-formation`)**
   <br>A forcing inside the energy-conserving step can take more cloud than a cell has. `rain-formation` runs in a
   group of its own of a `split` step (`tswe-bounded-moist.yaml`), which keeps the water non-negative at second order in time.
+- <a id="s18"></a>**S18. Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options**
+  <br>`curl-form` refuses `step_limiter`, `transport.scheme: lie` and `vorticity.scheme: interior-product` next to `transmissive`
+  and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The limiter needs the
+  boundary flux in its donor-cell step; the metric brackets need a flux of momentum, heat and vapour through the face, or
+  none.
+- <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
+  <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
+  values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
+  hump of 10 m leaves 0.1 m in the box, `tswe-open-waves`), which a sponge or a higher-order condition would lower.
 
 ### Compressible Euler: details
 

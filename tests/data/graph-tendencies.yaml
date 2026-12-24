@@ -1392,6 +1392,84 @@ shallow-water/moist-w2-channel.yaml/model/h:
 shallow-water/moist-w2-channel.yaml/model/m:
   - 1315266899672.5706
   - 72075269944.591736
+shallow-water/open-box-waves-curl-form.yaml/energy:
+  - 4.9101381199120138e+18
+shallow-water/open-box-waves-curl-form.yaml/energy gradient/S:
+  - 32023.025406906974
+  - -502.43269631677896
+shallow-water/open-box-waves-curl-form.yaml/energy gradient/h:
+  - 314022.88683556771
+  - -2278.3278414870401
+shallow-water/open-box-waves-curl-form.yaml/energy gradient/v:
+  - 0
+  - 0
+shallow-water/open-box-waves-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/open-box-waves-curl-form.yaml/model/S:
+  - 0
+  - 0
+shallow-water/open-box-waves-curl-form.yaml/model/h:
+  - 0
+  - 0
+shallow-water/open-box-waves-curl-form.yaml/model/v:
+  - 176.18639579925019
+  - -565.38970964894349
+shallow-water/open-box-waves-curl-form.yaml/model/v_wall:
+  - 9.8624635701391643
+  - -6.2107107503281354
+shallow-water/open-buoyancy-patch-curl-form.yaml/energy:
+  - 9.8360404402534285e+19
+shallow-water/open-buoyancy-patch-curl-form.yaml/energy gradient/S:
+  - 23537.964264789935
+  - -731.7736546493353
+shallow-water/open-buoyancy-patch-curl-form.yaml/energy gradient/h:
+  - 342732.90920763521
+  - -13331.671172200462
+shallow-water/open-buoyancy-patch-curl-form.yaml/energy gradient/v:
+  - 209720721992.01077
+  - -1532899946.9984236
+shallow-water/open-buoyancy-patch-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/open-buoyancy-patch-curl-form.yaml/model/S:
+  - 4977239139.1406193
+  - -1344805440.1892865
+shallow-water/open-buoyancy-patch-curl-form.yaml/model/h:
+  - 465976854.72723335
+  - -119515878.16716734
+shallow-water/open-buoyancy-patch-curl-form.yaml/model/v:
+  - 76.390682435438251
+  - 358.37880031849096
+shallow-water/open-buoyancy-patch-curl-form.yaml/model/v_wall:
+  - 10.868469214922856
+  - 5.7198307788569691
+shallow-water/open-channel-jet-curl-form.yaml/energy:
+  - 1.9866378346875576e+22
+shallow-water/open-channel-jet-curl-form.yaml/energy gradient/S:
+  - 99060.621176208282
+  - 92.554732150351128
+shallow-water/open-channel-jet-curl-form.yaml/energy gradient/h:
+  - 1025296.6084369686
+  - 281.99655964938029
+shallow-water/open-channel-jet-curl-form.yaml/energy gradient/v:
+  - 877917473309.22961
+  - 408486297.45011753
+shallow-water/open-channel-jet-curl-form.yaml/energy gradient/v_wall:
+  - 0
+  - 0
+shallow-water/open-channel-jet-curl-form.yaml/model/S:
+  - 3615938145.6893983
+  - -1946881.4441824993
+shallow-water/open-channel-jet-curl-form.yaml/model/h:
+  - 355100457.98247898
+  - -168835.7403655755
+shallow-water/open-channel-jet-curl-form.yaml/model/v:
+  - 121.21091553357705
+  - 402.85586100009772
+shallow-water/open-channel-jet-curl-form.yaml/model/v_wall:
+  - 31.228588156282424
+  - 67.871478033570241
 shallow-water/thermal-lake-at-rest-a.yaml/energy:
   - 6.7543156183466574e+19
 shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/Qc:

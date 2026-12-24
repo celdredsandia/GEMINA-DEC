@@ -4,6 +4,7 @@
 #include <cmath>
 #include <petscvec.h>
 
+#include "curl_form_open.hpp"
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
@@ -42,7 +43,7 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     if (ctx_->dim() != 2)
         throw ConfigError(path_, "curl-form needs mesh.dim 2, the mesh has dim " + std::to_string(ctx_->dim()));
     if (ctx_->mapped()) throw ConfigError(path_, "curl-form needs a rectilinear mesh (mesh.geometry: rectilinear)");
-    ctx_->check_boundary_types({BoundaryType::SlipWall}, "curl-form");
+    ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "curl-form");
     if (block.has("coriolis") && !block.child("coriolis").is_null()) {
         const Config c = block.child("coriolis");
         if (c.is_map()) f_profile_ = make_coefficient_field(c, *ctx_, Unit::one() / Unit::time());
@@ -51,7 +52,23 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     read_vorticity(block.child_or_empty("vorticity"));
     read_transport(block);
     if (const Config l = block.child_or_empty("step_limiter"); !l.is_null()) limiter_ = std::make_unique<StepLimiter>(l);
+    if (!ctx_->has_open_boundaries()) return;
+    const auto refuse = [&](bool used, const std::string& key) {
+        if (used) throw ConfigError(path_ + "." + key, "needs a mesh without open boundaries");
+    };
+    refuse(vorticity_scheme_ != nullptr, "vorticity.scheme");
+    refuse(hold_wall_velocity_, "vorticity.wall_circulation");
+    refuse(lie_, "transport.scheme");
+    refuse(limiter_ != nullptr, "step_limiter");
+    const Config z = block.child_or_empty("vorticity");
+    if (vorticity_.wall_rule == declib::QWallRule::BoundaryData) {
+        refuse(!z.is_null() && z.has("wall_rule"), "vorticity.wall_rule");
+        vorticity_.wall_rule = declib::QWallRule::LoopMean; // the walls are not loops
+    }
+    vorticity_.open = CurlFormOpenBoundary::regions(*ctx_);
 }
+
+CurlFormBracket::~CurlFormBracket() = default;
 
 void CurlFormBracket::read_vorticity(const Config& z)
 {
@@ -239,6 +256,20 @@ void CurlFormBracket::bind(const VariableSet& vars)
     sign_twisted_ = std::make_unique<declib::Form>((*mean_twisted_)(*one_straight_, *one_density));
     sign_straight_ = std::make_unique<declib::Form>((*mean_straight_)(*one_twisted_, *one_density));
     bind_walls(vars);
+    if (!ctx_->has_open_boundaries()) return;
+    CurlFormOpenBoundary::Bracket b;
+    b.v = iv_, b.h = ih_, b.S = vars.index("S"), b.v_wall = iw_;
+    for (const Density& q : densities_)
+        if (q.index != ih_) b.densities.push_back({q.index, [this, &q](const StateExprs& x) { return edge_ratio(q, x).first; }});
+    b.wall_values = wall_values_;
+    b.no_flux = no_flux_;
+    b.potential_vorticity = [this](const StateExprs& x) { return potential_vorticity(x); };
+    b.vorticity_term = [this](const StateExprs& x, const declib::Expr& q, const declib::Expr& F) { return vorticity_term(x, {}, F, q); };
+    try {
+        open_ = std::make_unique<CurlFormOpenBoundary>(ctx_, vars, std::move(b), path_);
+    } catch (const declib::Error& e) {
+        throw ConfigError("mesh.boundaries", e.what());
+    }
 }
 
 void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
@@ -268,6 +299,8 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
         if (vorticity_.edge == declib::QEdgeReconstruction::Weno) {
             q_scale_ = ones(S2->dual_space());
             q_unit_ = ones(S1);
+            if (ctx_->has_open_boundaries() && S1->cells().complex == declib::Complex::Primal)
+                q_scale_wall_ = ones(S2->dual_space()->boundary_space());
         }
     }
     if (lie_) {
@@ -327,6 +360,7 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
         if (vars.contains("v_wall")) iw_ = vars.index("v_wall");
     }
 
+    if (ctx_->has_open_boundaries()) return; // the walls are not closed
     // The loops: one around a box, one per wall of a channel.
     struct Face {
         int axis, side;
@@ -398,6 +432,7 @@ void CurlFormBracket::initialized(const State& x)
         if (rms == 0) rms = 1 / ctx_->size(Unit::velocity() / Unit::length() / Unit::value("h"));
         set_scale(q_scale_, 1 / rms);
         set_scale(q_unit_, rms);
+        set_scale(q_scale_wall_, 1 / rms);
     }
 
     if (!q_wall_) return;
@@ -499,7 +534,8 @@ std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const Density&
             vw::divide((*mean_straight_)(g, ad), (*mean_straight_)(g, hd))};
 }
 
-declib::Expr CurlFormBracket::vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F) const
+declib::Expr CurlFormBracket::vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
+                                             const declib::Expr& q_data) const
 {
     if (vorticity_scheme_) {
         // The skew part of F -> i_{F / h} eta. The pairing of 1-forms changes sign when its arguments swap.
@@ -512,8 +548,11 @@ declib::Expr CurlFormBracket::vorticity_term(const StateExprs& x, const declib::
         return declib::Expr::parameter(std::shared_ptr<const declib::Form>(f), name);
     };
     declib::Expr q = potential_vorticity(x);
+    // Edge values of q with a gradient read the data in the open faces with every flux.
+    const declib::Expr q_wall = open_ && !q_data ? open_->inside(q) : q_data;
     if (q_scale_) q = vw::multiply(q, parameter(q_scale_, "1/q0"));
-    if (q_wall_) q = declib::with_boundary_values(q, parameter(q_wall_, "q_wall"));
+    if (q_wall) q = declib::with_boundary_values(q, q_scale_wall_ ? vw::multiply(q_wall, parameter(q_scale_wall_, "1/q0")) : q_wall);
+    else if (q_wall_) q = declib::with_boundary_values(q, parameter(q_wall_, "q_wall"));
     const declib::Expr QF = (*Q_)({q, F, x.at(iv_)});
     return q_unit_ ? vw::multiply(QF, parameter(q_unit_, "q0")) : QF;
 }
@@ -623,6 +662,18 @@ std::vector<declib::Expr> CurlFormBracket::expression(const StateExprs& x, const
         if (const declib::Expr e = wall_gradient(x, a)) subtract(*iw_, e);
     }
     return out;
+}
+
+std::vector<declib::Expr> CurlFormBracket::boundary_expression(const StateExprs& x, const GradientExprs& frozen) const
+{
+    if (!open_) return {};
+    return open_->expression(x, frozen, no_flux_ ? declib::Expr{} : expression(x, frozen, frozen).at(iv_));
+}
+
+void CurlFormBracket::set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
+                                        const Gradient& d_outer) const
+{
+    open_->set_exterior(segment, inner, d_inner, outer, d_outer);
 }
 
 void CurlFormBracket::step_sweep(int sweep, Real dt, const State& x0) const { limiter_->step_sweep(sweep, dt, x0); }

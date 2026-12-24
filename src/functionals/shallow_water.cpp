@@ -146,7 +146,10 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
         if (walls && vars.space("v")->cells().complex == declib::Complex::Dual) {
             // The flux edges *e that lie in a wall are primal cells, the edges e of v that cross it dual ones.
             const declib::SpacePtr flux = vars.dual_space("v");
-            no_flux_ = declib::boundary_projection(flux, {declib::BoundaryRegion::all()});
+            const auto closed = ctx_->has_open_boundaries() ? ctx_->regions(BoundaryType::SlipWall)
+                                                            : std::vector{declib::BoundaryRegion::all()};
+            if (closed.empty()) return;
+            no_flux_ = declib::boundary_projection(flux, closed);
             to_flux_ = declib::layout_identity(vars.space("v"), flux);
             from_flux_ = declib::layout_identity(flux, vars.space("v"));
             declib::Form one = flux->zeros();
@@ -325,9 +328,9 @@ bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCo
         discretize_scalar(field, out, "initial-conditions");
         return true;
     }
-    const ScalarField* h = ic.scalar("h");
+    InitialCondition::ScalarFunction h;
     InitialCondition::VectorFunction u;
-    if (!h || !ic.vector_field("u", t, u)) {
+    if (!ic.scalar_at("h", t, h) || !ic.vector_field("u", t, u)) {
         if (t > 0) return false;
         throw ConfigError("initial-conditions", "shallow water needs the scalar 'h' and the vector field 'u'");
     }
@@ -338,9 +341,9 @@ bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCo
         return true;
     }
     const int n = ctx_->dim();
-    declib::Form g = out.space().from_function([h, &u, n](std::span<const Real> x, std::span<Scalar> v) {
+    declib::Form g = out.space().from_function([&h, &u, n](std::span<const Real> x, std::span<Scalar> v) {
         u(x, v);
-        const Real hx = (*h)(x);
+        const Real hx = h(x);
         for (int a = 0; a < n; ++a) v[a] *= hx;
     });
     out.fill(0).axpy(1, g);
