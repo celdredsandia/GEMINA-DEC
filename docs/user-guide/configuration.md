@@ -48,8 +48,9 @@ Exit code 2 means a configuration error, 1 any other failure.
 | `cosine-bell` | `center`, `radius` (default 0.2 L), `amplitude` (1), `background` (0) |
 | `cone` | `center`, `radius` (default 0.2 L), `amplitude` (1), `background` (0): `background` + `amplitude` $(1 - r/R)$ inside the radius |
 | `linear` | `center` (box centre), `gradient` (one per axis), `background` (0): `background` + $\sum_a g_a (x_a - c_a)$; a nonzero gradient along a periodic axis is an error (the beta plane: `coriolis: {shape: linear, background: f0, gradient: [0, beta], center: [0, y_ref]}`) |
-| `sine` | `wavenumbers`, `amplitude` (1), `background` (0), `phase` (0): the product of $\sin(2\pi n_a x_a/L_a)$ over the axes with a nonzero wavenumber; along walls $n_a$ may be a half-integer (`0.5` is one half wave, the shape of a cavity mode), along periodic axes it must be whole |
+| `sine` | `wavenumbers`, `amplitude` (1), `background` (0), `phase` (0; a number or one per axis): the product of $\sin(2\pi n_a x_a/L_a + \phi_a)$ over the axes with a nonzero wavenumber; along walls $n_a$ may be a half-integer (`0.5` is one half wave, the shape of a cavity mode), along periodic axes it must be whole |
 | `step` | `low`, `high` (box corners), `inside` (1), `outside` (0) |
+| `layers` | `axis` (0, 1, 2 or `x`, `y`, `z`), `interfaces` (increasing positions along it), `values` (one more than `interfaces`): piecewise constant slabs, `values[i]` between interfaces $i-1$ and $i$ |
 
 Distances use the nearest periodic image on periodic axes. A 0-form takes
 the profile's vertex values; an n-form takes its cell integrals. The same
@@ -82,8 +83,8 @@ models that read `tracer-fields` read it too.
 `plane-wave`, `cavity-mode`, `electrostatic`, `current-driven`,
 `matched-pulse`, `layered-pulse` and `layered-cavity` give the
 electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,
-`shallow-water-gaussian`, `zonal-flow`, `lake-at-rest` and
-`geostrophic-adjustment` give the shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,
+`shallow-water-gaussian`, `buoyancy-patch`, `zonal-flow`, `lake-at-rest`,
+`geostrophic-adjustment`, `kelvin-wave` and `geostrophic-gyre` give the shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,
 `acoustic-wave`, `simple-wave` and `isentropic-vortex` give the compressible Euler fields;
 see [Models](models.md). `hodge-manufactured` gives the manufactured
 solutions of `hodge-laplacian`.

@@ -4,15 +4,15 @@
 |---|---|---|
 | core | `include/gemina/core/` | `Config` (YAML with dotted paths and strict keys), `Registry`, errors, logging, PETSc options |
 | discrete | `include/gemina/discrete/` | `DecContext`: the DecLib++ topology, geometry and manifold built from `mesh` |
-| variables | `include/gemina/variables/` | `StateVariable` (name, form type, role) and `VariableSet`, which owns the `MultiFormSpace` of the state |
+| variables | `include/gemina/variables/` | `StateVariable` (name, form type, role, on the domain or on its boundary) and `VariableSet`, which owns the `MultiFormSpace` of the state |
 | ic | `include/gemina/ic/` | pointwise `ScalarField` profiles, `InitialCondition`, and their discretization through `from_function` |
 | system | `include/gemina/system/` | the `System` interface ($x_t = f(t, x)$, with optional constraints `constrain(t, x)`), the optional `LinearizableSystem` interface (the linearization of $f$ as a DecLib++ `MultiOperator`, its quality, linearity and null space), the optional `SteadySystem` (a model's own steady problem) and `SymmetricSystem` (a symmetric form $-f_x = W^{-1}K$) interfaces, the component registrations, and the runs: `ModelRun` (the construction they share), `Simulation` (the time loop), `SteadyRun` and `EigenRun`, chosen by `make_run()` from the configuration's run block |
-| models | `include/gemina/models/` | concrete systems that are not assembled from brackets (`prescribed-advection`, `hodge-laplacian`) |
+| models | `include/gemina/models/` | concrete systems that are not assembled from brackets (`prescribed-advection`, `hodge-laplacian`, below), with the velocity registry and exact solutions by pullback (`velocity_fields.hpp`), the boundary plan and operators of the Hodge Laplacian (`hodge_problem.hpp`) and its material coefficients (`hodge_coefficients.hpp`) |
 | system (metriplectic) | `include/gemina/system/{bracket,functional,metriplectic}.hpp` | `PoissonBracket`, `MetricBracket`, `Hamiltonian`, `Entropy` and their registries; `MetriplecticSystem`, which assembles a model from them and exposes the partitioned structure (`PartitionedSystem`) that staggered integrators use |
 | system (forcings) | `include/gemina/system/forcing.hpp` | `Forcing`: physics outside the brackets, added to the tendency as a term of its own; `MetriplecticSystem::rhs_terms` evaluates any subset of the terms through its graph, and `TermSubsystem` is a view of one subset that split integrators advance |
-| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, and the metric brackets `dissipative-em`, `entropy-dissipation` and `viscous-regularization`) |
-| functionals | `include/gemina/functionals/` | concrete Hamiltonians and entropies (`maxwell`, `thermal-shallow-water`, `compressible-euler`, `total-entropy`); `FluidHamiltonian` gives metric brackets the thermodynamic state |
-| forcings | `include/gemina/forcings/` | concrete forcings (`three-way-physics`, `current`) |
+| brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, `curl-form`, and the metric brackets `dissipative-em`, `entropy-dissipation`, `moist-diffusion`, `phase-change`, `shallow-water-viscosity` and `viscous-regularization`) |
+| functionals | `include/gemina/functionals/` | concrete Hamiltonians (`maxwell`, `thermal-shallow-water`, `compressible-euler`) and entropies (`total-entropy`, `moist-shallow-water`); `FluidHamiltonian` gives metric brackets the thermodynamic state |
+| forcings | `include/gemina/forcings/` | concrete forcings (`rain-formation`, `current`) |
 | time | `include/gemina/time/` | tableaux, `ButcherRK`, `DiagonallyImplicitRK` (stage solves through DecLib++'s `LinearProblem` and `NonlinearProblem`, the tendency as a `declib::NonlinearOperator`), the staggered integrators, the energy-conserving collocation methods, quadrature and collocation polynomials, the `Integrator` interface and registry |
 | io | `include/gemina/io/` | statistics (`statistics.h5`), field output, run metadata |
 
@@ -22,6 +22,48 @@ integrators are the exception: they update the variables of one group at a
 time, through the group indices that `PartitionedSystem` reports.
 Integrators stay whole-state vector programs over the graph tendencies
 below (making a step a graph waits for the stencil DSL, see `TODO.md`).
+
+## Models outside the brackets
+
+Two models are `System`s of their own rather than metriplectic assemblies.
+They came from the AdvectionModelDEC and HodgeLaplacianDEC repositories
+(`plans/advection-and-hodge-laplacian-models.md`) and use the same
+integrators, run kinds, output and workflows as the bracket models.
+
+- `prescribed-advection` (`PrescribedAdvection`, a `LinearizableSystem`):
+  the tendency $-L_X \alpha$ of every tracer is one DecLib++
+  `ComposedOperator` over DecLib++'s Lie derivative, for forms of any
+  degree, orientation and bundle. The velocity comes from the registry in
+  `velocity_fields.hpp`, which also knows the inverse flow maps, so the
+  exact solution is the pullback of the initial form. Open boxes take
+  inflow data as exterior values on a copy of the state; strong inflow of
+  the skew form is a constraint (`System::constrain`). Its linearization is
+  the Jacobian of that graph, so the implicit methods apply.
+- `hodge-laplacian` (`HodgeLaplacian`, a `LinearizableSystem`,
+  `SteadySystem` and `SymmetricSystem`): `HodgeProblem` chooses, from the
+  host of the form and the type of each face, how a boundary condition
+  enters (essential values, an implicit natural condition, or the Hodge
+  dual, which solves for `star_u` on the other complex), and builds the
+  primal operator (DecLib++'s, or composed from $d$, $\delta$ and the
+  weights), the mixed operator on `(sigma, u)` and the harmonic forms. The
+  same model is a steady problem (its own `LinearProblem`, with solver
+  options per formulation), a symmetric pencil $K v = \lambda W v$ for
+  eigen runs, and a tendency $-L u$ for the heat equation. Coefficients
+  (`HodgeWeights`) are DecLib++ materials in the Hodge stars of each
+  degree. Exact solutions come from `ManufacturedForm`
+  (`include/gemina/ic/manufactured_form.hpp`): forms on a box with exact
+  $d$, $\delta$, $\star$ and $\Delta$, and the box's exact eigenforms.
+
+**Run kinds.** A configuration has exactly one run block. `make_run()`
+builds the shared part (`ModelRun`: context, variables, model, initial
+state, output) and then a `Simulation` (`timestepping`), a `SteadyRun`
+(`steady`: a `SteadySystem`'s own problem, or Newton on the tendency of a
+`LinearizableSystem`) or an `EigenRun` (`eigen`: DecLib++'s `EigenSolver`
+on a `SymmetricSystem`'s pencil or on the linearization).
+`System::check_run_kind()` lets a model refuse a run kind (the mixed
+formulation has no time stepping). Steady runs write one statistics row;
+eigen runs add the `/spectrum` table to `statistics.h5` and the modes to
+`fields.h5`.
 
 ## Models are expression graphs
 
@@ -74,16 +116,50 @@ wedges and Lie derivatives, models use:
   reconstruction weights) are frozen at copies of the state and the frozen
   gradient, so that the transport and its pairing adjoint see the same
   coefficients (the `lie-poisson` bracket);
+- point nodes (`point_nodes()` in `system/point_nodes.hpp`): a per-face or
+  per-cell algorithm without a closed form (iterations, adaptive
+  quadrature), written once as a kernel templated on its number type
+  (`core/dual.hpp`) and run in real numbers for values, dual numbers for
+  first derivatives and hyper-dual numbers for second derivatives, so the
+  node has exact derivatives of both orders. The kernel branches on
+  `value()` only, so that every number type takes the same branch. It is a
+  C++ function (`declib::PointFunction`) that the loops generated by
+  DecLib++ call at every entry, so a point node is a
+  `declib::StencilOperator` and fuses with the nodes around it. It sees the
+  values of its inputs only: what differs from entry to entry, such as the
+  cell volume, is an input. A kernel may throw where it has no value (a
+  state outside the equation of state); the message is then thrown on every
+  rank. Where a graph is differentiated node by node, first derivatives are
+  dense blocks cached per point, or applied on the fly (`PointJacobians`,
+  the configuration key `point_jacobians`). The
+  Gibbs–Duhem face values are point nodes, and so are the cell
+  thermodynamics of a fluid (`FluidHamiltonian::thermodynamics_nodes()`,
+  from `EquationOfState::point_values()`, which composes the curves of a
+  Grüneisen-type equation of state and their first four derivatives with
+  the density);
+- graphs outside the tendency: `ScalarNodes` (statistics: the largest wave
+  speed and Mach number, the smallest temperature and pressure) and
+  `FormNodes` (the state weights and the cell energy balance of the
+  energy-conserving methods) in `system/graph.hpp` build such a graph once
+  and evaluate it at given states;
 - frozen nodes (`frozen_nodes()` in `system/graph.hpp`): coefficients that a
-  per-face or per-cell algorithm without a closed form computes from its
-  inputs, again when an input changes (a new vector or state, decided on
-  all ranks); no exact derivative, held fixed in approximate Jacobians (the
-  Gibbs–Duhem quadrature, the upwind sides of open faces);
-- frozen-linear nodes (`frozen_linear_nodes()`, `frozen_linear_metric()`):
-  a metric bracket with `MetricBracket::frozen_linear()` is linear in $dS$
-  with coefficients its `prepare()` computes from the state and $dH$
-  (limiters, sensors, low-order substeps); exact in $dS$, frozen in the
-  coefficients (`entropy-dissipation`, `viscous-regularization`);
+  per-face or per-cell algorithm computes from its inputs, again when an
+  input changes (a new vector or state, decided on all ranks); no exact
+  derivative, held fixed in approximate Jacobians (the Gibbs–Duhem face
+  values on expanding faces). `frozen_values()` does the same for
+  coefficients that are expressions: the expressions run as generated
+  loops, and only their derivative is dropped;
+  `entropy-dissipation` is a graph whose scale, WENO3 weights and wall
+  weights are `frozen_values()`. `viscous-regularization` has point nodes
+  for its cell thermodynamics, mobilities and face secant updates, DecLib++
+  operators for the face gradients, means and jumps, and one frozen
+  coefficient, the face viscosity (a constant when
+  `coefficient.type: constant` has no limiter). With
+  `target: guermond-popov` it is exact in $dS$, and one frozen node gives
+  its coefficients: the face mobilities and the flux of the convex limiter
+  (`src/brackets/viscous_target.cpp`). That node is a sequence of graphs
+  (`FormNodes`), one per sweep and per low-order substep, and only the
+  sequence, which depends on the time step, is written by hand;
 - hand-written nodes (`hand_written_nodes()`): the extension point for a
   component that has no expression yet. One node per output, all computed
   by one call of the component's `apply()` (or `gradient()`,
@@ -94,13 +170,9 @@ wedges and Lie derivatives, models use:
   tests use one (`tests/hand_written_forcing.hpp`) to check the refusals
   below.
 
-The per-face and per-cell loops inside the frozen and frozen-linear nodes
-are the only hand-written vector code left in the models, allowlisted in
-`cmake/host-loop-allowlist.txt` until the stencil DSL (DecLib++ PR 99) can
-express them; so are the per-cell equation-of-state evaluations of
-`compressible-euler` (temperature, pressure and Mach statistics, the energy
-balance and state weights of the energy-conserving methods), since the
-equation of state's virtual functions are not Kokkos kernels.
+The models have no hand-written loop over the entries of a vector: every
+one is generated from a graph, and `cmake/check_host_loops.cmake` (the
+`no-host-loops` test) keeps it so.
 
 **The system's graphs.** `MetriplecticSystem` builds one graph per set of
 terms (`rhs`, `rhs_terms`), one for the bracket part at frozen gradients
@@ -121,8 +193,8 @@ system (`rhs`, `constrain`) and solves through DecLib++'s `LinearProblem`
 and `NonlinearProblem`. `check_integrator()` adds the check that a
 constrained model (`System::constrained()`) gets an integrator that applies
 the constraints to every stage value. The linearization is exact when
-every node has an exact derivative; with `frozen_apply`, frozen or
-frozen-linear nodes (the Lie–Poisson bracket, the Euler metric brackets)
+every node has an exact derivative; with `frozen_apply` or frozen
+nodes (the Lie–Poisson bracket, the Euler metric brackets)
 it is the graph's approximate one, which freezes the coefficients (a Picard
 linearization), and the implicit methods use it to precondition
 Jacobian-free Newton–Krylov.
@@ -137,7 +209,8 @@ cell.
 
 **Same numbers.** The graphs replaced hand-written code that computed the
 same quantities; tests keep those numbers through fingerprints
-(`tests/fingerprints.hpp`, data in `tests/data/graph-*.yaml`), recorded
+(`tests/fingerprints.hpp`, data in `tests/data/graph-*.yaml` and
+`tests/data/entropy-dissipation.yaml`), recorded
 while both existed: a norm of every energy gradient and tendency and its
 pairing with a generic form that does not depend on the decomposition, so
 the same data checks 1, 2 and 4 ranks.

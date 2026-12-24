@@ -10,6 +10,7 @@
 
 #include "gemina/functionals/thermodynamics.hpp"
 #include "gemina/system/bracket.hpp"
+#include "gemina/system/point_nodes.hpp"
 
 namespace gemina {
 
@@ -81,7 +82,8 @@ namespace gemina {
  * YAML: `reconstruction` (jump | weno3, default weno3), `coefficient`
  * (default 1), `weno_epsilon` (default 1e-6, relative to the largest
  * squared jump of each component), `linearization` (mean | path, default
- * mean). Needs compressible Euler (an ideal gas: dU/dv uses gamma = 1 + p /
+ * mean), `point_jacobians` (cached | on-the-fly, default cached: the first
+ * derivatives of the graph's point nodes). Needs compressible Euler (an ideal gas: dU/dv uses gamma = 1 + p /
  * (rho e)).
  */
 class EntropyDissipation final : public MetricBracket {
@@ -91,10 +93,13 @@ public:
 
     [[nodiscard]] std::string name() const override { return "entropy-dissipation"; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
-    void prepare(const State& x, const Gradient& dH, const State& poisson) const override;
-    /// @brief True: apply() is linear in dS with the coefficients of prepare() (frozen linear graph nodes).
-    [[nodiscard]] bool frozen_linear() const override { return true; }
-    void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const override;
+    /**
+     * @brief The bracket as an expression graph with exact first and second derivatives in x and dH, apart
+     *        from its viscosity coefficients, one frozen node: the scale c / 2 |f| lambda, the WENO3 weights
+     *        of the reconstructed jumps and the wall weights c |f| lambda rho T.
+     */
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
+                                                       const GradientExprs& dS, const StateExprs& poisson) const override;
 
 private:
     struct Ops;
@@ -105,6 +110,8 @@ private:
     const FluidHamiltonian* fluid_ = nullptr;
     bool ideal_ = true; // ideal gas: the closed-form dU/dv of Barth; otherwise the general one
     std::size_t irho_ = 0, im_ = 0, is_ = 0;
+    const VariableSet* vars_ = nullptr;
+    PointJacobians point_jacobians_ = PointJacobians::Cached;
     std::unique_ptr<Ops> ops_;
 };
 

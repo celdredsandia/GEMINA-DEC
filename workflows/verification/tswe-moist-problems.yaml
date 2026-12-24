@@ -1,5 +1,5 @@
-# The moist problems without an exact solution, one day on coarse grids: budgets of water and of the
-# equivalent buoyancy S - beta2 Qv, and the cloud they form.
+# The moist problems without an exact solution, one day on coarse grids: budgets of water
+# and energy, the entropy, and the cloud they form.
 template: ../../configs/shallow-water/moist-w5-mountain.yaml
 run_name_template: "{variant}"
 variants:

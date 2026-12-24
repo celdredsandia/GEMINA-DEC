@@ -1,0 +1,22 @@
+# The Hodge Laplacian source problem L u = f on the unit square for 0-, 1- and 2-forms of both orientations, on
+# four boundary sets (periodic, essential, natural, and essential and natural faces mixed), with the
+# manufactured k-form whose four traces are nonzero. Each orientation sits on the primal complex
+# (straight-on-primal, twisted-on-primal); the dual-hosted cases and their half-cell exceptions are in the unit
+# tests. u, du and delta u converge at second order in the weighted norms.
+template: templates/hodge-steady-2d.yaml
+run_name_template: "{variant}__k{model.variables.u.degree}__n{mesh.cells.0}"
+variants:
+  straight-periodic: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.periodic: true}
+  straight-essential: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.boundaries: {default: essential}}
+  straight-natural: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.boundaries: {default: natural}}
+  straight-mixed: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}}
+  twisted-periodic: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.periodic: true}
+  twisted-essential: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.boundaries: {default: essential}}
+  twisted-natural: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.boundaries: {default: natural}}
+  twisted-mixed: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}}
+parameters:
+  model.variables.u.degree: [0, 1, 2]
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}

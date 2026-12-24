@@ -24,14 +24,26 @@ python -m gemina_workflows.collect ../runs/tracer-weno-refinement/manifest.yaml 
 | `tied_parameter_sets` | a list of override maps, one more axis |
 | `refinement_scaling` | `refinement_keys` and `reference_overrides`: `dt` keys are divided by the refinement ratio, `num_steps` and `*_every` keys multiplied by it |
 | `fixed` | overrides for every run |
+| `links` | rules `{when: {key: value, ...}, set: {key: value, ...}}`: in every run whose config has the `when` values (`variant` matches the variant name), set the `set` keys; a value tied to another, such as the grid mapping that hosts a form of either orientation on the primal complex |
 | `exclude` | maps that drop matching runs (`variant` matches the variant name) |
 
 Value specs: `{linspace: [a, b, n]}`, `{logspace: [a, b, n]}` (geometric from
 `a` to `b`) and `{random: {low, high, n, seed, distribution: uniform|loguniform}}`.
 Dotted keys index lists with integers (`mesh.cells.0`).
 
-Overrides apply in the order fixed, variant, parameters, tied set,
-refinement scaling. Every generated config is checked with
+Overrides apply in the order fixed, variant, parameters, tied set, links,
+refinement scaling. A parameter's values may be whole blocks, but a link
+keeps the run names short: sweep `initial-conditions.params.q.shape` and
+let links add each shape's own keys.
+
+```yaml
+links:
+  - when: {model.variables.tracers.0.orientation: twisted}
+    set: {mesh.grid_mapping: twisted-on-primal}
+  - when: {initial-conditions.params.q.shape: cosine-bell}
+    set: {initial-conditions.params.q.radius: 0.2}
+```
+ Every generated config is checked with
 `gemina-run --validate` before `manifest.yaml` is written.
 
 ## Running
@@ -109,7 +121,8 @@ base64 tar.gz.
 
 Values: a statistics column of the final row (`error_D`), the largest
 relative drift of a column over the run (`drift:energy`), its largest
-relative decrease between rows (`decrease:entropy`), and L1 errors of
+relative decrease between rows (`decrease:entropy`), its smallest or largest
+value over the run (`min:min_ratio_q`, `max:max_ratio_q`), and L1 errors of
 compressible Euler fields against an exact Riemann solution (`riemann:rho`)
 or a smooth exact solution (`exact:rho`). Runs reuse completed results
 and failed ones, so a rerun only does new runs; `--retry-failed` runs the

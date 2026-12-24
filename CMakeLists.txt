@@ -53,7 +53,9 @@ add_library(gemina
   src/core/petsc_options.cpp
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
+  src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
+  src/discrete/form_values.cpp
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
   src/ic/scalar_fields.cpp
@@ -67,11 +69,13 @@ add_library(gemina
   src/time/collocation.cpp
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
+  src/time/saturation_adjustment.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp
   src/models/velocity_fields.cpp
   src/models/hodge_laplacian.cpp
   src/models/hodge_problem.cpp
+  src/models/hodge_coefficients.cpp
   src/io/statistics.cpp
   src/io/field_writer.cpp
   src/io/metadata.cpp
@@ -82,20 +86,30 @@ add_library(gemina
   src/system/eigen_run.cpp
   src/system/functional.cpp
   src/system/graph.cpp
-  src/system/bracket.cpp
+  src/system/point_nodes.cpp
   src/system/metriplectic.cpp
   src/brackets/born_infeld.cpp
   src/brackets/dissipative_em.cpp
+  src/brackets/curl_form.cpp
+  src/brackets/curl_form_open.cpp
+  src/brackets/step_limiter.cpp
   src/brackets/lie_poisson.cpp
+  src/brackets/phase_change.cpp
+  src/brackets/moist_diffusion.cpp
+  src/brackets/shallow_water_metric.cpp
+  src/brackets/shallow_water_viscosity.cpp
+  src/brackets/transport_options.cpp
   src/brackets/viscous_regularization.cpp
+  src/brackets/viscous_target.cpp
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp
+  src/functionals/moist_shallow_water.cpp
   src/functionals/compressible_euler.cpp
   src/functionals/equation_of_state.cpp
   src/forcings/current.cpp
   src/forcings/current_source.cpp
-  src/forcings/three_way_physics.cpp
+  src/forcings/rain_formation.cpp
   src/ic/shallow_water_fields.cpp
   src/ic/euler_fields.cpp
   src/ic/maxwell_fields.cpp

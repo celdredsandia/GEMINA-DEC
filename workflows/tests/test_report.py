@@ -60,9 +60,26 @@ def test_values_from_statistics(tmp_path):
     assert report.value("energy", row, tmp_path) == 1.999
     assert report.value("drift:energy", row, tmp_path) == pytest.approx(0.001)
     assert report.value("decrease:entropy", row, tmp_path) == pytest.approx(0.1 / 1.5)
+    assert (report.value("min:energy", row, tmp_path), report.value("max:energy", row, tmp_path)) == (1.999, 2.002)
+    assert math.isnan(report.value("min:missing", row, tmp_path))
     assert math.isnan(report.value("missing", row, tmp_path))
     with pytest.raises(report.ReportError):
         report.value("bogus:x", row, tmp_path)
+
+
+def test_values_from_the_spectrum_of_an_eigen_run(tmp_path):
+    import h5py
+
+    write_statistics(tmp_path, {"max_eigenvalue_error": [0.003]})
+    with h5py.File(tmp_path / "statistics.h5", "a") as f:
+        g = f.create_group("spectrum")
+        g.attrs["columns"] = ["index", "eigenvalue", "error"]
+        for k, v in {"index": [0, 1], "eigenvalue": [9.86, 19.72], "error": [8e-4, 3e-3]}.items():
+            g.create_dataset(k, data=v)
+    assert report.value("spectrum:error:1", {}, tmp_path) == pytest.approx(3e-3)
+    assert report.value("spectrum:eigenvalue:0", {}, tmp_path) == pytest.approx(9.86)
+    assert math.isnan(report.value("spectrum:error:2", {}, tmp_path))  # fewer eigenpairs
+    assert math.isnan(report.value("spectrum:exact:0", {}, tmp_path))  # no exact spectrum
 
 
 def test_a_report_with_a_stand_in_gemina_run(tmp_path, fake_gemina_run, template):
@@ -150,6 +167,16 @@ def test_a_failed_run_fails_every_limit_of_a_table(tmp_path):
     assert "| bad | failed ✗ |" in res.markdown
 
 
+def test_a_table_checks_lower_limits(tmp_path):
+    write_statistics(tmp_path, {"step": [0, 1], "low": [0.0, -1.0e-20]})
+    study = report.Study("t", "T", tmp_path / "t.yaml", {"type": "table"})
+    runs = [{"name": n, "variant": n, "overrides": {}, "ok": True, "row": {}, "dir": tmp_path} for n in ("a", "b")]
+    res = report.Result(study, "")
+    report._table({"values": ["min:low"], "min": {"min:low": {"a": 0.0, "b": -1.0}}}, runs, res, tmp_path)
+    assert (res.checks, res.failures) == (2, 1)
+    assert "✗ (< 0)" in res.markdown and "≥" in res.markdown
+
+
 def _run(tmp_path, name, cfg, defaults=None, ok=True):
     d = tmp_path / name
     d.mkdir()
@@ -203,9 +230,29 @@ def test_solution_maps_and_histories(tmp_path):
     assert a[1, 0] == pytest.approx(2 * 2 / 0.25)  # x index 1, y index 0, divided by the cell area
     ratio = figures.cell_field(r["dir"], "S/h")[0]
     assert np.allclose(ratio, 3.0)
+    # 0-forms: point values, on the cells or on the vertices of a periodic mesh.
+    with h5py.File(r["dir"] / "fields.h5", "a") as f:
+        z = np.arange(35, dtype=float).reshape(7, 5)
+        f["forms/relative_vorticity/vertex"], f["forms/potential_vorticity/element"] = z[None], h[None]
+        for q in ("relative_vorticity", "potential_vorticity"):
+            f[f"forms/{q}/time"] = np.array([[1.5]])
+            f[f"forms/{q}"].attrs["degree"] = 0
+        with pytest.raises(figures.FigureError, match="walls"):
+            f["meshes/mesh"].attrs["boundary"] = "periodic,ghosted"
+            f.flush()
+            figures.cell_field(r["dir"], "relative_vorticity")
+        f["meshes/mesh"].attrs["boundary"] = "periodic,periodic"
+    a, _, cells, _, origin = figures.cell_field(r["dir"], "relative_vorticity")
+    assert a.shape == cells and a[3, 5] == z[5, 3] and origin == (-0.25, -0.25)
+    assert np.array_equal(figures.cell_field(r["dir"], "potential_vorticity")[0], h.T)
+    # A density of the dual cells is stored on the vertices too, and is divided by the cell area.
+    with h5py.File(r["dir"] / "fields.h5", "a") as f:
+        f["forms/dual_h/vertex"], f["forms/dual_h/time"] = z[None], np.array([[1.5]])
+        f["forms/dual_h"].attrs["degree"] = 2
+    assert figures.cell_field(r["dir"], "dual_h")[0][3, 5] == pytest.approx(z[5, 3] / 0.25)
     write_statistics(r["dir"], {"step": [0, 1, 2], "time": [0, 0.5, 1.0], "energy": [2.0, 2.0000002, 1.9999998]})
     ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
-    out = figures.draw({"type": "maps", "fields": ["h", "S/h"]}, [r], ctx)
+    out = figures.draw({"type": "maps", "fields": ["h", "S/h", "relative_vorticity"]}, [r], ctx)
     # A column only some runs have (shadow_energy) is skipped for the others.
     out += figures.draw({"type": "history", "values": ["energy", "shadow_energy"]}, [r], ctx)
     assert figures._series(r["dir"], "shadow_energy") == ([], [])
@@ -214,6 +261,9 @@ def test_solution_maps_and_histories(tmp_path):
     assert "t = 1.5" in out[0][1]
     with pytest.raises(figures.FigureError):
         figures.draw({"type": "maps", "select": {"resolution": "max"}}, [r], ctx)
+    assert figures.draw({"type": "maps", "fields": ["h"], "columns": 2}, [r, r, r], ctx)
+    with pytest.raises(figures.FigureError, match="columns"):
+        figures.draw({"type": "maps", "fields": ["h", "S/h"], "columns": 2}, [r], ctx)
 
 
 def test_expected_orders_per_group_and_value():

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -84,7 +85,11 @@ public:
  * The right-hand side is a sum of terms: `model` (the brackets, and the
  * boundary term of open faces, see boundary_term()) and one per forcing,
  * named by its type. rhs_terms() evaluates a subset, which is what
- * split integrators advance separately.
+ * split integrators advance separately. A split integrator may also name a
+ * metric bracket by its type, which takes the bracket out of `model`
+ * (select_terms()). A set of terms is a vector of flags: `model`, the
+ * forcings and, optionally, one flag per metric bracket; without the last,
+ * `model` has every metric bracket.
  *
  * **Expression graphs.** Every evaluation goes through DecLib++
  * expression graphs, built once after the components are bound: one
@@ -114,7 +119,7 @@ public:
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
     [[nodiscard]] bool has_exact_variable(std::size_t var) const override
     {
-        return !is_accumulator(var) && H_->exact_variable(var);
+        return !is_accumulator(var) && !vars_[var].boundary && H_->exact_variable(var);
     }
     /// @brief True for a variable that a forcing introduced (an accumulator).
     [[nodiscard]] bool is_accumulator(std::size_t var) const
@@ -124,6 +129,8 @@ public:
     void rhs(Real t, const State& x, State& xdot) const override;
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
+    /// @brief The diagnostic fields of the Poisson brackets.
+    [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const override;
 
     /// @brief Overwrite @p xdot with the selected terms (index 0 = `model`, then the forcings in order).
     void rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const;
@@ -133,6 +140,11 @@ public:
     [[nodiscard]] std::vector<std::string> hand_written_components(const std::vector<bool>& terms) const;
     /// @brief The linearization of rhs_terms() at (@p t, @p x): the exact Jacobian of tendency_graph().
     [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x, const std::vector<bool>& terms) const;
+    /// @brief The graph's Linearization::Approximate of rhs_terms() at (@p t, @p x): sparse once assembled.
+    [[nodiscard]] declib::MultiOpPtr approximate_linearization(Real t, const State& x,
+                                                               const std::vector<bool>& terms) const;
+    /// @brief True when linearization() for @p terms is dense once assembled (ComposedOperator::has_dense_jacobian()).
+    [[nodiscard]] bool dense_linearization(const std::vector<bool>& terms) const;
     /// @brief Why rhs_terms() for @p terms has no linearization, or empty.
     [[nodiscard]] std::string linearization_obstacle(const std::vector<bool>& terms) const;
     /// @brief True when rhs_terms() for @p terms is linear in the state.
@@ -152,6 +164,11 @@ public:
     {
         return linearization(t, x, all_terms());
     }
+    [[nodiscard]] declib::MultiOpPtr approximate_linearization(Real t, const State& x) const override
+    {
+        return approximate_linearization(t, x, all_terms());
+    }
+    [[nodiscard]] bool dense_linearization() const override { return dense_linearization(all_terms()); }
     /// @brief Exact, or Approximate when a node of the graph has no exact derivative (frozen upwinding and weights).
     [[nodiscard]] LinearizationQuality linearization_quality() const override
     {
@@ -164,28 +181,62 @@ public:
     [[nodiscard]] const std::vector<std::string>& term_names() const noexcept { return term_names_; }
     /// @brief Every term switched on.
     [[nodiscard]] std::vector<bool> all_terms() const;
-    /// @brief The terms named in @p names. @throws ConfigError (naming @p path) for an unknown name.
-    [[nodiscard]] std::vector<bool> select_terms(const std::vector<std::string>& names, const std::string& path) const;
+    /**
+     * @brief The terms named in @p names: `model`, forcings and metric
+     *        brackets by type. `model` stands for the Poisson brackets and
+     *        every metric bracket whose type is not in @p separate (the
+     *        types that a split integrator names in any of its groups).
+     * @throws ConfigError (naming @p path) for an unknown name.
+     */
+    [[nodiscard]] std::vector<bool> select_terms(const std::vector<std::string>& names, const std::string& path,
+                                                 const std::vector<std::string>& separate = {}) const;
+    /// @brief @p terms with one flag per metric bracket at the end (those of `model` if @p terms has none).
+    [[nodiscard]] std::vector<bool> expand_terms(std::vector<bool> terms) const;
+    /// @brief @p terms without `model` and the metric brackets.
+    [[nodiscard]] std::vector<bool> forcing_terms(const std::vector<bool>& terms) const;
+    /// @brief The name of entry @p i of expand_terms(): `model`, or the type of a forcing or metric bracket.
+    [[nodiscard]] std::string term_name(std::size_t i) const;
+    /// @brief The metric brackets that @p terms selects.
+    [[nodiscard]] std::vector<const MetricBracket*> metric_brackets(const std::vector<bool>& terms) const;
+    /// @brief MetricBracket::tendency_obstacle() of the first of the metric brackets of @p terms that has one, or empty.
+    [[nodiscard]] std::string tendency_obstacle(const std::vector<bool>& terms) const;
+    [[nodiscard]] std::string tendency_obstacle() const override { return tendency_obstacle(all_terms()); }
     /// @brief True when the model has forcings.
     [[nodiscard]] bool has_forcings() const noexcept { return !forcings_.empty(); }
 
     /// @brief xdot = sum_i J_i(Y) g + sum_j M_j(Y; g) sigma, the bracket part with frozen gradients.
-    void rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const;
+    void rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot) const
+    {
+        rhs_frozen(Y, g, sigma, xdot, all_terms());
+    }
+    /// @brief rhs_frozen() with the metric brackets of @p terms only (@p sigma may be null when there are none).
+    void rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot,
+                    const std::vector<bool>& terms) const;
 
     /**
-     * @brief Announce to the metric brackets that the next rhs_frozen() is
-     *        sweep @p sweep (from 0) of an iteration for one step of size
-     *        @p dt (MetricBracket::step_sweep()); a negative @p sweep ends
-     *        the step. Returns true if a bracket limits inside the step.
+     * @brief Announce to the brackets that the next rhs_frozen() is sweep
+     *        @p sweep (from 0) of an iteration for one step of size @p dt from
+     *        @p x0 (MetricBracket::step_sweep(), PoissonBracket::step_sweep());
+     *        a negative @p sweep ends the step. Returns true if a bracket
+     *        limits inside the step. Of the metric brackets only those of
+     *        @p terms are told. @p x0 must stay until the step ends.
      */
-    bool step_sweep(int sweep, Real dt) const;
+    bool step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms) const;
+    /// @brief True when a Poisson bracket needs an integrator that announces its sweeps (PoissonBracket::limits_steps()).
+    [[nodiscard]] bool limits_steps() const;
+    /// @brief True when Hamiltonian::close_energy() is available.
+    [[nodiscard]] bool can_close_energy() const;
+    /// @brief Bring the energy of @p x to @p target by a factor on its velocity (Hamiltonian::close_energy());
+    ///        returns the factor less 1.
+    Real close_energy(Real target, State& x) const;
     /// @brief True when the Hamiltonian can restore the cells' energy balance (Hamiltonian::has_local_energy()).
     [[nodiscard]] bool has_local_energy() const;
     /// @brief Hamiltonian::restore_local_energy() of the model's energy.
     Real restore_local_energy(const State& x0, const Gradient& g, State& x) const;
     /// @brief Hamiltonian::admissible() of the model's energy and, inside a step, MetricBracket::step_admissible()
-    ///        of every metric bracket.
-    [[nodiscard]] bool admissible(const State& x) const;
+    ///        of the metric brackets of @p terms.
+    [[nodiscard]] bool admissible(const State& x, const std::vector<bool>& terms) const;
+    [[nodiscard]] bool admissible(const State& x) const { return admissible(x, all_terms()); }
     /// @brief Hamiltonian::state_weights() of the model's energy.
     void state_weights(const State& x, State& w) const;
 
@@ -214,8 +265,10 @@ public:
     void entropy_gradient(const State& x, Gradient& g) const;
     /// @brief True when the model has metric brackets.
     [[nodiscard]] bool has_metric() const noexcept { return !metric_.empty(); }
-    /// @brief Largest polynomial degree of H and S, or -1 if either is not a polynomial.
-    [[nodiscard]] int functional_degree() const;
+    /// @brief Largest polynomial degree of H and, when @p terms has metric brackets, S; -1 if either is not a
+    ///        polynomial.
+    [[nodiscard]] int functional_degree(const std::vector<bool>& terms) const;
+    [[nodiscard]] int functional_degree() const { return functional_degree(all_terms()); }
     /// @brief The Hamiltonian.
     [[nodiscard]] const Hamiltonian& hamiltonian() const noexcept { return *H_; }
     /// @brief The metric brackets, in the order of `model.metric_brackets`.
@@ -280,7 +333,8 @@ private:
     std::vector<std::unique_ptr<Forcing>> forcings_;
     std::vector<std::size_t> accumulators_; // variables introduced by forcings
     std::vector<std::string> term_names_;
-    std::vector<std::shared_ptr<const declib::TopologicalPairing>> pairings_;
+    /// Each variable's pairing with its dual space (the boundary pairing for a boundary variable).
+    std::vector<std::function<Scalar(const declib::Form&, const declib::Form&)>> pairings_;
     std::unique_ptr<Gradient> scratch_dH_, scratch_dS_;
     std::vector<std::vector<std::size_t>> groups_;
     std::vector<std::size_t> all_;
@@ -301,8 +355,9 @@ private:
     mutable std::vector<std::unique_ptr<InitialCondition>> inflow_sources_;
     mutable bool any_moving_ = false;
     mutable Real inflow_time_ = 0;
-    mutable std::unique_ptr<State> inflow_scratch_;
-    mutable std::unique_ptr<Gradient> inflow_dH_;
+    mutable std::unique_ptr<State> inflow_scratch_, inflow_inside_;
+    mutable std::unique_ptr<Gradient> inflow_dH_, inflow_inside_dH_;
+    mutable std::pair<const InitialCondition*, Real> inflow_inside_of_{}; // the source and time of inflow_inside_
 
     // Expression graphs (see the class comment).
     struct PoissonExprs {
@@ -316,7 +371,18 @@ private:
     [[nodiscard]] GradientExprs functional_gradient(const Functional& F, const declib::ComposedFunctionalPtr& graph,
                                                     const std::string& name, const std::vector<std::size_t>* vars) const;
     [[nodiscard]] StateExprs constrained(const StateExprs& v, const std::vector<std::size_t>& vars) const;
-    [[nodiscard]] StateExprs bracket_part(const GradientExprs& frozen, const GradientExprs* dS, bool boundary) const;
+    /// The metric brackets of @p metric (one flag each) with dS, and the Poisson brackets if @p poisson; or the
+    /// boundary part.
+    [[nodiscard]] StateExprs bracket_part(const GradientExprs& frozen, const GradientExprs* dS, bool boundary,
+                                          bool poisson, const std::vector<bool>& metric) const;
+    /// The entries of expand_terms(@p terms) that belong to the metric brackets.
+    [[nodiscard]] std::vector<bool> metric_flags(const std::vector<bool>& terms) const;
+    /// The bracket part at frozen gradients with the metric brackets @p metric (built on first use).
+    [[nodiscard]] const declib::ComposedOperator& frozen_graph(const std::vector<bool>& metric) const;
+    /// Metric bracket @p k alone, of the state, the frozen gradients and the Poisson part (built on first use).
+    [[nodiscard]] const declib::ComposedOperator& metric_graph(std::size_t k) const;
+    /// rhs_frozen() inside a step whose metric brackets limit themselves to what the ones before them leave.
+    void rhs_in_turn(const State& Y, const Gradient& g, const Gradient& sigma, State& xdot, const std::vector<bool>& metric) const;
     [[nodiscard]] declib::MultiForm& scratch(bool gradient) const;
     void evaluate(const declib::ComposedOperator& G, const std::vector<const declib::Form*>& in,
                   const std::vector<declib::Form*>& out) const;
@@ -331,7 +397,11 @@ private:
     std::string hand_written_energy_;
     bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
-    declib::ComposedPtr frozen_graph_, boundary_graph_;
+    mutable std::map<std::vector<bool>, declib::ComposedPtr> frozen_graphs_;
+    mutable std::map<std::size_t, declib::ComposedPtr> metric_graphs_;
+    mutable const State* step_start_ = nullptr; // inside a step that a Poisson bracket bounds
+    mutable Real step_dt_ = 0;
+    declib::ComposedPtr boundary_graph_;
     mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
     mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use
     std::array<declib::ComposedPtr, 2> group_graphs_;
@@ -364,10 +434,11 @@ public:
 
     /// @brief The full system.
     [[nodiscard]] const MetriplecticSystem& base() const noexcept { return sys_; }
-    /// @brief The selected terms (index 0 = `model`, then the forcings).
+    /// @brief The selected terms (MetriplecticSystem::expand_terms(): `model`, the forcings, the metric brackets).
     [[nodiscard]] const std::vector<bool>& terms() const noexcept { return terms_; }
-    /// @brief True when only the `model` term is selected.
-    [[nodiscard]] bool brackets_only() const noexcept;
+    /// @brief True when `model` is selected and no forcing.
+    [[nodiscard]] bool brackets_only() const;
+    [[nodiscard]] std::string tendency_obstacle() const override { return sys_.tendency_obstacle(terms_); }
 
     [[nodiscard]] bool is_partitioned() const override
     {
@@ -393,6 +464,11 @@ public:
     {
         return sys_.linearization(t, x, terms_);
     }
+    [[nodiscard]] declib::MultiOpPtr approximate_linearization(Real t, const State& x) const override
+    {
+        return sys_.approximate_linearization(t, x, terms_);
+    }
+    [[nodiscard]] bool dense_linearization() const override { return sys_.dense_linearization(terms_); }
     [[nodiscard]] LinearizationQuality linearization_quality() const override
     {
         return sys_.linearization_quality(terms_);
@@ -413,6 +489,7 @@ private:
 struct MetriplecticTarget {
     const MetriplecticSystem* system = nullptr;
     bool brackets_only = false;
+    std::vector<bool> terms; ///< the terms advanced (MetriplecticSystem::expand_terms())
 };
 
 /// @brief See MetriplecticTarget.

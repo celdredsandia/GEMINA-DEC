@@ -123,14 +123,65 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH="$HOME/declib-install" \
-            -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe -DGEMINA_DECLIB_GIT_HASH="$DECLIB_SHA" \
+            -DGEMINA_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none" -DGEMINA_DECLIB_GIT_HASH="$DECLIB_SHA" \
             -DPython3_EXECUTABLE="$(which python)"
 
       - name: Build
         run: cmake --build build -j
 
+      # CTest starts the slowest entries first when it knows their times from an earlier run.
+      - name: Restore CTest timings
+        uses: actions/cache/restore@v4
+        with:
+          path: build/Testing/Temporary/CTestCostData.txt
+          key: ctest-costs-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ctest-costs-
+
+      # The kernels that DecLib++ generated and compiled in the last run of this branch, or of main: most of
+      # the time of the tests is compiling them. A kernel's file name is a hash of its source, compiler, flags
+      # and libraries, so a restored kernel is the one the tests would build. The access times mark the ones
+      # they load.
+      - name: Identify the kernel build
+        run: |
+          id=$( (cat /opt/petsc/include/KokkosCore_config.h; mpicxx --version) | sha256sum | cut -c1-16)
+          echo "KERNEL_BUILD_ID=$id" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.cache/declib/kernels"
+
+      - name: Restore generated kernels
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/declib/kernels
+          key: kernels-${{ env.KERNEL_BUILD_ID }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: kernels-${{ env.KERNEL_BUILD_ID }}-
+
+      - name: Mark the restored kernels unused
+        run: find "$HOME/.cache/declib/kernels" -maxdepth 1 -name 'declib_*.so' -exec touch -a -d 2000-01-01 {} +
+
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build -j 4 --output-on-failure
+
+      # Saved after a failure or a timeout too, without the kernels no test loaded.
+      - name: Drop kernels the tests did not load
+        if: always() && env.KERNEL_BUILD_ID != ''
+        run: |
+          find "$HOME/.cache/declib/kernels" -maxdepth 1 -name 'declib_*.so' ! -newerat 2000-01-02 -print0 |
+            while IFS= read -r -d '' so; do rm -f "$so" "${so%.so}.cpp" "${so%.so}.log"; done
+          find "$HOME/.cache/declib/kernels" -maxdepth 1 \( -name 'declib_*.*.*' -o -name 'pch-*' \) -exec rm -rf {} +
+          du -sh "$HOME/.cache/declib/kernels"
+
+      - name: Save generated kernels
+        if: always() && env.KERNEL_BUILD_ID != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/declib/kernels
+          key: kernels-${{ env.KERNEL_BUILD_ID }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save CTest timings
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: build/Testing/Temporary/CTestCostData.txt
+          key: ctest-costs-${{ github.run_id }}-${{ github.run_attempt }}
 
       # On pushes to main (and on demand) rebuild the verification report and publish it with the docs.
       # The nightly run stops after the tests.

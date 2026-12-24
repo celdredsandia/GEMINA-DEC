@@ -11,8 +11,8 @@ integrators, steady and eigen runs, output and the `gemina-run` driver), a
 tracer model advected by a prescribed velocity, the Hodge Laplacian (Poisson,
 eigenvalue and heat problems), Maxwell's equations on the Yee grid (with dissipative
 electrodynamics as a metric bracket), thermal and moist
-shallow water and compressible Euler in Lie–Poisson form (with a viscous
-regularization as a metric bracket), and the Python tooling for parameter
+shallow water in Lie–Poisson and curl form, compressible Euler in Lie–Poisson
+form (with a viscous regularization as a metric bracket), and the Python tooling for parameter
 sweeps, batch runs and the verification report.
 
 ```{toctree}

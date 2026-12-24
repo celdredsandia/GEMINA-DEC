@@ -51,7 +51,6 @@ class CompressibleEulerHamiltonian final : public Hamiltonian, public FluidHamil
 public:
     /// @brief Build from the `hamiltonian` block. @throws ConfigError on bad keys or values.
     CompressibleEulerHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block);
-    ~CompressibleEulerHamiltonian() override;
 
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"m", "rho", "s"}; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
@@ -68,8 +67,11 @@ public:
     [[nodiscard]] std::string mass_variable() const override { return "rho"; }
     [[nodiscard]] std::string entropy_variable() const override { return "s"; }
     void thermodynamics(const State& x, CellThermodynamics& out) const override;
+    [[nodiscard]] std::vector<declib::Expr> thermodynamics_nodes(const std::vector<declib::Expr>& x,
+                                                                 PointJacobians mode) const override;
     bool intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal = nullptr) const override;
     [[nodiscard]] bool has_intensive_state() const override { return true; }
+    bool intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const override;
     bool ideal_gas(Real& gamma, Real& R) const override { return eos_->ideal_gas(gamma, R); }
     [[nodiscard]] Real internal_energy(Real rho, Real s) const override;
     [[nodiscard]] Real entropy_at_energy(Real rho, Real U, Real s_guess) const override;
@@ -94,11 +96,11 @@ public:
     [[nodiscard]] Real entropy_density(Real rho, Real p, std::string* bad = nullptr) const;
 
 private:
-    struct EosExtrema {
-        Real min_T = 0, min_p = 0, max_mach = 0, speed = 0;
-    };
-    /// The extrema that need the equation of state's temperature, pressure and sound speed per cell.
-    [[nodiscard]] EosExtrema eos_extrema(const State& x) const;
+    [[nodiscard]] declib::Expr sound_speed(const StateExprs& x) const;
+    [[nodiscard]] declib::Expr inverse_volume() const; ///< 1 / |c|
+    /// The gradient (g_rho, g_s, g_m) paired with a tendency cell by cell: times the pairing signs, in the layouts of
+    /// the variables.
+    [[nodiscard]] StateExprs cell_gradient(const GradientExprs& g) const;
     [[nodiscard]] declib::Expr density(const StateExprs& x) const;         ///< rho_c / |c|
     [[nodiscard]] declib::Expr specific_energy(const StateExprs& x) const; ///< e(rho_c / |c|, s_c / rho_c)
     /// e(rho, eta) = target solved for eta from the guess in @p eta (from @p fallback if that guess is not
@@ -109,12 +111,12 @@ private:
     std::string path_;
     std::unique_ptr<EquationOfState> eos_;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
-    std::vector<Real> inv_volume_; // 1 / |cell| per local cell
-    Vec sign_m_ = nullptr, sign_rho_ = nullptr;
-    std::unique_ptr<declib::Form> inv_vol_rho_; // 1 / |cell| in the layout of rho, for expression()
+    std::vector<declib::SpacePtr> spaces_;      // of the state's variables
+    std::unique_ptr<declib::Form> inv_vol_rho_; // 1 / |cell| in the layout of rho
     declib::OpPtr fiber_sum_, fiber_copy_;      // m -> rho (sum of components) and rho -> m (copy)
     std::vector<declib::OpPtr> component_;      // m -> its a-th component, in the layout of rho
     ScalarNodes stats_;                         // statistics and admissibility as scalar graphs
+    FormNodes forms_;                           // point values, weights and the energy balance as graphs
 };
 
 /**

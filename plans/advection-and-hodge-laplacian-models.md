@@ -891,6 +891,18 @@ independent of each other. The adjoint plan starts after this one (L.12).
    studies in the report, the docs pages, the workflow gaps of G.1 that
    advection needs (with their `declib.post` additions in DecLib++).
    AdvectionModelDEC reaches parity.
+   *Done as:* PR 50 (models, tests, examples) and step 4b (the studies):
+   16 specs in `workflows/verification/advection-*.yaml` and the
+   "Prescribed advection" section of `suite.yaml`, with `min_order` =
+   AdvectionModelDEC's expected order less its tolerance, keyed by
+   reconstruction or variant. The CFLs are converted (GEMINA-DEC's speed is
+   $\sum_a |X^a|$ and is not scaled by the SSP coefficient), and the sweep
+   gains `links` for the grid mapping that follows the orientation and for
+   profile keys. At `ci` the 2D studies run their two finest grids
+   (the `density` study 64 and 128); the 3D study and the three 256²
+   bundle studies (open box, vortex, schemes in the vortex) run at `full`
+   only. Deferred to `TODO.md`: figures of k-forms and
+   bundles through `declib.post`.
 5. **DecLib++ `EigenSolver`** (H). A DecLib++ pull request:
    `EigenProblem`, `EigenSolver`, optional SLEPc, the Python mirror, the
    spectrum tests, docs. Independent of steps 1 to 4; it can start first.
@@ -922,12 +934,56 @@ independent of each other. The adjoint plan starts after this one (L.12).
    the coefficient eigenproblem; the sweeps in the report, the theory
    pages, the workflow gaps of G.1 for spectra. HodgeLaplacianDEC reaches
    parity.
+   *Done as:* `model.coefficients` (`include/gemina/models/hodge_coefficients.hpp`:
+   the physical slot table, `HodgeWeights` per straight degree, `WeightedForm`
+   for the weighted traces and source from the jets of the profiles,
+   `weighted_exact_modes`) on DecLib++ `Material` and `MaterialSet`, with the
+   layered series side chosen per slot; values are numbers, profile blocks
+   (new `layers` shape, per-axis `sine` phase, `ScalarField::jet`), lists for
+   diagonal tensors, or `{checkpoint, dataset}`; weighted harmonic forms by
+   MINRES; `System::static_fields` writes `coefficient_<name>` to `fields.h5`;
+   the theory page `docs/theory/hodge-laplacian.md`; four studies in a
+   "Hodge Laplacian" section of the report and the value kind
+   `spectrum:<column>:<i>` (eigenvalue errors per mode, the G.1 spectrum gap).
+   `test_coefficient` and `Output.CoefficientFields` are
+   `tests/test_hodge_coefficients.cpp`. Deviations: the HodgeLaplacianDEC
+   string coefficient types (`trig:`, `layers:`, `box:`) are GEMINA-DEC profile
+   blocks (`box` is `step`); the 24 `hodge_flow` pytest tests are not ported,
+   because their subjects are GEMINA-DEC's workflows now (config schema and
+   options translation: `--validate` and the ConfigError tests; sweeps and the
+   run, collect and plot workflow: `workflows/tests`; the shipped sweeps: the
+   four report studies); `declib.post` field plots of k-forms stay in
+   `TODO.md`; variable-coefficient spectra are checked by self-convergence in
+   the unit tests only (the report compares eigenvalues with exact spectra).
 9. **Heat equation.** Tests and an example of time stepping
    `hodge-laplacian` with the implicit methods (F.3).
+   *Done as:* `hodge-manufactured` `family: mode` (eigenform number `mode` of
+   the box, `InitialCondition::manufactured_eigenvalue`), whose heat flow
+   without a source the model compares with its exact decay
+   ($e^{-\lambda t}$, split into exact and coexact parts with constant
+   coefficients); `tests/test_hodge_heat.cpp` (decay at second order in space
+   for every degree and orientation, 1D and 2D on all four boundary sets, 3D
+   on the mixed one; constant coefficients; temporal orders 2, 2, 2 and 3 of
+   `implicit-midpoint`, `crank-nicolson`, `sdirk2` and `sdirk3` against the
+   semi-discrete exact decay of a discrete eigenvector; stiff steps); the
+   example `heat-mode-1form-2d.yaml`.
 10. **Wrap-up.** `README.md`, `docs/developer/architecture.md`,
     `TODO.md`; the three sentences in DecLib++; then, once a license is
     chosen (L.17), the last commits of the two repositories and their
     archiving.
+    *Done as:* the README lists both models, the implicit methods and the
+    verification report; `docs/developer/architecture.md` has a section on
+    the two models and the run kinds; `TODO.md` keeps what is left of the
+    move (figures of k-forms, the DecLib++ items the models wait for) under
+    one item. DecLib++ PR 144 changes the three sentences, citing
+    GEMINA-DEC's own orders for the outflow closure (`advection-inflow-2d`:
+    WENO5 L2 3.4 and L-infinity 3.0, WENO3 L-infinity 2.8, from 64 to 128
+    cells). Both repositories were unchanged since the commits this plan was
+    read against (`fc600dd`, `d56bac0`), so the ledgers of steps 4 and 8
+    stand. Chris chose the BSD 3-Clause license (L.17): `LICENSE` here, and
+    in the last commits of the two repositories, pull requests on each with
+    a README banner and a table of where each part went. Archiving them
+    after those merge is Chris's step.
 
 Steps G1 to G7 (section M.7) move all of GEMINA-DEC to DecLib++
 expressions and solvers; steps 3 to 9 are written that way from the start.

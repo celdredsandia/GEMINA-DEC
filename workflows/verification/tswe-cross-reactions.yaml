@@ -1,0 +1,18 @@
+# The moist double vortex with coupled phase changes: condensation and evaporation of rain drive each other and the
+# divergence of the flow (32^2 cells, 12 hours), with both entropies and both models.
+template: ../../configs/shallow-water/double-vortex-moist-relaxation.yaml
+run_name_template: "{model.entropy.family}__{variant}"
+variants:
+  lie-poisson: {}
+  curl-form: {model.poisson_brackets.0: {type: curl-form, transport: {buoyancy: entropy-conserving}, coriolis: 6.147e-5}}
+  curl-form-uncoupled:
+    model.poisson_brackets.0: {type: curl-form, transport: {buoyancy: entropy-conserving}, coriolis: 6.147e-5}
+    model.metric_brackets.0.coupling: null
+parameters:
+  model.entropy.family: [zerroukat-allen, ideal-gas-like]
+fixed:
+  mesh.cells: [32, 32]
+  model.metric_brackets.0.coupling: {reactions: 0.6, condensation: 900.0, rain_evaporation: 900.0}
+  timestepping.dt: 200.0
+  timestepping.final_time: 43200.0
+  output.stats_every: 6

@@ -1,0 +1,13 @@
+# Observed orders in 2D for every reconstruction, degree and orientation (AdvectionModelDEC rates_2d): the sine
+# translated diagonally to t = 0.5 with SSPRK(10,4) at AdvectionModelDEC's CFL 0.2 (GEMINA-DEC's cfl 2.4).
+template: templates/advection-2d.yaml
+run_name_template: "{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__{model.variables.tracers.0.orientation}__n{mesh.cells.0}"
+parameters:
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.variables.tracers.0.degree: [0, 1, 2]
+  model.variables.tracers.0.orientation: [straight, twisted]
+tied_parameter_sets:
+  - {mesh.cells: [64, 64]}
+  - {mesh.cells: [128, 128]}
+fixed:
+  timestepping.cfl: 2.4

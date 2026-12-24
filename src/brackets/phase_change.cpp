@@ -1,0 +1,391 @@
+#include "gemina/brackets/phase_change.hpp"
+
+#include <algorithm>
+
+#include <petscvec.h>
+
+#include "declib/declib.hpp"
+#include "gemina/brackets/step_limiter.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/functionals/moist_shallow_water.hpp"
+#include "gemina/functionals/shallow_water.hpp"
+#include "shallow_water_metric.hpp"
+
+namespace gemina {
+
+namespace {
+
+namespace vw = declib::valuewise;
+
+// Far below any mixing ratio: the limiters below are quotients that stay defined at saturation.
+constexpr Real tiny = 1e-30;
+
+void check(PetscErrorCode ierr)
+{
+    if (ierr) throw Error("phase-change: PETSc error");
+}
+
+
+} // namespace
+
+PhaseChangeBracket::PhaseChangeBracket(std::shared_ptr<const DecContext> ctx, const Config& block)
+    : ctx_(std::move(ctx)), path_(block.path())
+{
+    block.expect_keys({"type", "condensation", "rain_evaporation", "coupling", "initial_relative_humidity"});
+    const auto add = [this, &block](const char* key, const char* variable, bool condenses) {
+        const Config b = block.child_or_empty(key);
+        if (b.is_null()) return;
+        b.expect_keys({"tau"});
+        if (!b.has("tau"))
+            throw ConfigError(b.path() + ".tau", "missing (the relaxation time in seconds, or 0 with saturation-adjustment)");
+        Reaction r{key, variable, condenses, 0, b.get<Real>("tau", 0.0)};
+        if (!(r.tau >= 0)) throw ConfigError(b.path() + ".tau", "must not be negative");
+        reactions_.push_back(std::move(r));
+    };
+    add("condensation", "Qc", true);
+    add("rain_evaporation", "Qr", false);
+    if (reactions_.empty()) throw ConfigError(path_, "phase-change needs a reaction: condensation, rain_evaporation or both");
+    if (const Config c = block.child_or_empty("coupling"); !c.is_null()) {
+        c.expect_keys({"reactions", "condensation", "rain_evaporation"});
+        coupling_ = c.get<Real>("reactions", 0.0);
+        if (!(coupling_ >= -1 && coupling_ <= 1)) throw ConfigError(c.path() + ".reactions", "must be in [-1, 1]");
+        if (coupling_ != 0 && reactions_.size() < 2)
+            throw ConfigError(c.path() + ".reactions", "needs both condensation and rain_evaporation");
+        for (const char* key : {"condensation", "rain_evaporation"}) {
+            const Real t = c.get<Real>(key, 0.0);
+            if (t == 0) continue;
+            const auto r = std::find_if(reactions_.begin(), reactions_.end(), [key](const Reaction& q) { return q.key == key; });
+            if (r == reactions_.end()) throw ConfigError(c.path() + "." + key, std::string("needs the reaction ") + key);
+            r->bulk = t;
+        }
+        if (!advance_obstacle().empty())
+            for (const auto& r : reactions_)
+                if (r.tau == 0) throw ConfigError(path_ + "." + r.key + ".tau", "must be positive with a coupling");
+    }
+    if (block.has("initial_relative_humidity")) {
+        initial_rh_ = block.get<Real>("initial_relative_humidity", 1.0);
+        if (!(initial_rh_ >= 0)) throw ConfigError(path_ + ".initial_relative_humidity", "must be 0 or more");
+    }
+}
+
+PhaseChangeBracket::~PhaseChangeBracket() = default;
+
+void PhaseChangeBracket::bind(const VariableSet& vars, const Hamiltonian& H)
+{
+    H_ = dynamic_cast<const ThermalShallowWaterHamiltonian*>(&H);
+    if (!H_ || !H_->moist()) throw ConfigError(path_, "phase-change needs the moist-thermal-shallow-water Hamiltonian");
+    size_ = vars.size();
+    ih_ = vars.index("h");
+    iS_ = vars.index("S");
+    iv_ = vars.index("Qv");
+    for (auto& r : reactions_) r.index = vars.index(r.variable);
+    space_ = vars.space("h");
+    cells_ = std::make_unique<ShallowWaterCells>();
+    cells_->bind(vars, H, path_, "phase-change");
+    divergence_.reset();
+    if (std::none_of(reactions_.begin(), reactions_.end(), [](const Reaction& r) { return r.bulk != 0; })) return;
+    if (ctx_->mapped()) throw ConfigError(path_ + ".coupling", "the coupling to the flow needs a rectilinear mesh (mesh.geometry: rectilinear)");
+    ctx_->check_boundary_types({BoundaryType::SlipWall}, "the coupling of phase-change to the flow");
+    try {
+        divergence_ = std::make_unique<CellDivergence>(*ctx_, vars);
+    } catch (const declib::Error& e) {
+        throw ConfigError(path_ + ".coupling", e.what());
+    }
+}
+
+void PhaseChangeBracket::bind_entropy(const Entropy& S) { S_ = &moist_entropy(&S, path_, "phase-change"); }
+
+std::string PhaseChangeBracket::tendency_obstacle() const
+{
+    for (const auto& r : reactions_)
+        if (r.tau == 0)
+            return path_ + "." + r.key +
+                   ".tau is 0, an instantaneous reaction without a rate: name phase-change in a split group of its own "
+                   "with method saturation-adjustment, or give a positive time";
+    return {};
+}
+
+std::string PhaseChangeBracket::advance_obstacle() const
+{
+    const bool bulk = std::any_of(reactions_.begin(), reactions_.end(), [](const Reaction& r) { return r.bulk != 0; });
+    return coupling_ != 0 || bulk ? path_ + ".coupling needs an integrator that takes the tendency of phase-change" : std::string{};
+}
+
+std::vector<PhaseChangeBracket::Rate> PhaseChangeBracket::rates(const StateExprs& x, const GradientExprs& dH,
+                                                                const GradientExprs& dS) const
+{
+    const SaturationCurve& curve = S_->saturation();
+    const Real L = H_->latent_energy();
+    const declib::Expr& h = x.at(ih_);
+    const declib::Expr pi = cells_->point_values(dH.at(iS_));
+    const declib::Expr qv = vw::divide(x.at(iv_), h), s = vw::divide(x.at(iS_), h), q_sat = curve(pi, s);
+    const bool uniform = curve.family == SaturationCurve::Family::ZerroukatAllen; // the mobility is one number
+    declib::Expr mobility;
+    if (!uniform) mobility = S_->reaction_mobility(q_sat, qv);
+    // dS/dQv + L beta, without the parts of dS that are zero.
+    declib::Expr common, beta;
+    if (dS.at(iS_)) common = L * vw::divide(cells_->point_values(dS.at(iS_)), pi);
+    if (dS.at(iS_) && divergence_) beta = vw::divide(cells_->point_values(dS.at(iS_)), pi);
+    if (dS.at(iv_)) {
+        const declib::Expr v = cells_->point_values(dS.at(iv_));
+        common = common ? common + v : v;
+    }
+    // div u[dS] - beta div u, and what t div u adds to q_sat - q_v per t.
+    declib::Expr strain, drift;
+    if (divergence_) {
+        const declib::Expr div = (*divergence_)(*cells_, x, dH);
+        strain = (*divergence_)(*cells_, x, dS);
+        if (beta) strain = strain ? strain - vw::multiply(beta, div) : -vw::multiply(beta, div);
+        drift = uniform ? vw::multiply(q_sat, div)
+                        : vw::multiply(mobility, vw::multiply(L * vw::divide(curve.entropy_slope(s), pi), div));
+    }
+    std::vector<Rate> out;
+    std::vector<declib::Expr> Lambda;
+    for (const auto& r : reactions_) {
+        Rate rate;
+        rate.N = common;
+        if (dS.at(r.index)) {
+            const declib::Expr v = cells_->point_values(dS.at(r.index));
+            rate.N = common ? common - v : -v;
+        }
+        if (r.bulk != 0 && strain) rate.N = rate.N ? rate.N - (L * r.bulk) * strain : -((L * r.bulk) * strain);
+        Lambda.emplace_back();
+        if (r.tau > 0) {
+            // m = min(1, q / deficit), and where the deficit is 0: 1 for a phase that condenses, else 0.
+            const declib::Expr excess = r.bulk != 0 ? q_sat - qv + r.bulk * drift : q_sat - qv;
+            const declib::Expr deficit = vw::max(excess, 0.0);
+            declib::Expr available = vw::min(vw::max(vw::divide(x.at(r.index), h), 0.0), deficit), wanted = deficit;
+            if (r.condenses && r.bulk != 0) {
+                // The flow can condense more than the vapour there is.
+                const declib::Expr surplus = vw::max(-excess, 0.0);
+                available = available + vw::min(vw::max(qv, 0.0), surplus);
+                wanted = wanted + surplus;
+            }
+            const declib::Expr m = vw::divide(r.condenses ? vw::plus(available, tiny) : available, vw::plus(wanted, tiny));
+            Lambda.back() = uniform ? vw::multiply(h, m) * (curve.q0 * curve.H0 / (2 * L * r.tau))
+                                    : vw::multiply(vw::multiply(h, m), mobility) * (1 / r.tau);
+            if (rate.N) rate.J = vw::multiply(Lambda.back(), rate.N);
+        }
+        out.push_back(std::move(rate));
+    }
+    if (coupling_ != 0) {
+        // c sqrt(Lambda_1 Lambda_2), at most, with a derivative that stays finite where one of them is 0.
+        const declib::Expr both = vw::multiply(Lambda[0], Lambda[1]);
+        const declib::Expr cross = coupling_ * vw::divide(both, vw::sqrt(vw::plus(both, tiny)));
+        for (std::size_t k = 0; k < 2; ++k) {
+            if (!out[1 - k].N) continue;
+            const declib::Expr J = vw::multiply(cross, out[1 - k].N);
+            out[k].J = out[k].J ? out[k].J + J : J;
+        }
+    }
+    return out;
+}
+
+std::vector<declib::Expr> PhaseChangeBracket::expression(const StateExprs& x, const GradientExprs& dH,
+                                                         const GradientExprs& dS, const StateExprs& poisson) const
+{
+    (void)poisson;
+    const declib::Expr pi = cells_->point_values(dH.at(iS_));
+    const Real L = H_->latent_energy();
+    const auto rate = rates(x, dH, dS);
+    std::vector<declib::Expr> out(x.size());
+    declib::Expr vapour, pressure;
+    for (std::size_t k = 0; k < reactions_.size(); ++k) {
+        if (!rate[k].J) continue;
+        const declib::Expr J =
+            bounded_ ? vw::multiply(declib::Expr::parameter(std::shared_ptr<const declib::Form>(theta_[k]), "limiter of " + reactions_[k].key),
+                                    rate[k].J)
+                     : rate[k].J;
+        vapour = vapour ? vapour + J : J;
+        out[reactions_[k].index] = -J;
+        if (reactions_[k].bulk == 0) continue;
+        const declib::Expr p = (L * reactions_[k].bulk) * J;
+        pressure = pressure ? pressure + p : p;
+    }
+    if (vapour) {
+        out[iv_] = vapour;
+        out[iS_] = L * vw::divide(vapour, pi);
+    }
+    if (pressure) {
+        divergence_->transpose(*cells_, x, -pressure, out);
+        out[iS_] = out[iS_] + vw::divide(vw::multiply(pressure, (*divergence_)(*cells_, x, dH)), pi);
+    }
+    return out;
+}
+
+void PhaseChangeBracket::bind_poisson(const std::vector<const PoissonBracket*>& brackets)
+{
+    const auto keeps = [&brackets](std::size_t i) {
+        return std::any_of(brackets.begin(), brackets.end(), [i](const auto* b) { return b->limits_steps() && b->keeps_positive(i); });
+    };
+    bounded_ = keeps(iv_) && std::all_of(reactions_.begin(), reactions_.end(), [&keeps](const Reaction& r) { return keeps(r.index); });
+    if (!bounded_) return;
+    dt_ = std::make_unique<declib::Form>(space_->zeros());
+    for (std::size_t k = 0; k < reactions_.size(); ++k) {
+        theta_.push_back(std::make_shared<declib::Form>(space_->zeros()));
+        theta_.back()->fill(1);
+    }
+}
+
+bool PhaseChangeBracket::step_sweep(int sweep, Real dt) const
+{
+    if (!bounded_) return false;
+    sweep_ = sweep;
+    dt_->fill(dt);
+    if (sweep < 0)
+        for (const auto& f : theta_) f->fill(1);
+    return true;
+}
+
+void PhaseChangeBracket::limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const
+{
+    std::vector<std::size_t> water{iv_};
+    for (const auto& r : reactions_) water.push_back(r.index);
+    if (!limiter_graph_) {
+        StateExprs x;
+        GradientExprs b, s;
+        for (std::size_t i = 0; i < size_; ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
+        for (std::size_t i = 0; i < size_; ++i) s.push_back(declib::Expr::argument(dS[i].space_ptr(), "dS" + std::to_string(i)));
+        for (std::size_t i = 0; i < size_; ++i) b.push_back(declib::Expr::argument(dH[i].space_ptr(), "dH" + std::to_string(i)));
+        const declib::Expr dt = declib::Expr::argument(dt_->space_ptr(), "dt");
+        std::vector<declib::Expr> left;
+        for (const std::size_t i : water) left.push_back(declib::Expr::argument(Y[i].space_ptr(), "budget" + std::to_string(i)));
+        // The share of what the reactions take from a phase that is there.
+        const auto share = [](const declib::Expr& there, const declib::Expr& taken) {
+            return vw::min(vw::divide(vw::max(there, 0.0), vw::plus(taken, tiny)), 1.0);
+        };
+        const auto rate = rates(x, b, s);
+        declib::Expr condensing;
+        for (const auto& r : rate) {
+            const declib::Expr c = vw::max(-(vw::multiply(dt, or_zero(r.J, dt_->space_ptr()))), 0.0);
+            condensing = condensing ? condensing + c : c;
+        }
+        const declib::Expr vapour = share(left[0], condensing);
+        std::vector<declib::Expr> out;
+        for (std::size_t k = 0; k < rate.size(); ++k) {
+            const declib::Expr J = vw::multiply(dt, or_zero(rate[k].J, dt_->space_ptr()));
+            const declib::Expr evaporates = vw::step(J);
+            out.push_back(vw::multiply(evaporates, share(left[k + 1], vw::max(J, 0.0))) +
+                          vw::multiply(vw::plus(-evaporates, 1.0), vapour));
+        }
+        // Coupled reactions keep one matrix, so they take the smaller factor of the two.
+        if (coupling_ != 0) out[0] = out[1] = vw::min(out[0], out[1]);
+        std::vector<declib::Expr> leaves = x;
+        leaves.insert(leaves.end(), s.begin(), s.end());
+        leaves.insert(leaves.end(), left.begin(), left.end());
+        leaves.insert(leaves.end(), b.begin(), b.end());
+        leaves.push_back(dt);
+        limiter_graph_ = declib::ComposedOperator::create(out, leaves, "limits of the phase changes");
+    }
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < size_; ++i) in.push_back(&Y[i]);
+    for (std::size_t i = 0; i < size_; ++i) in.push_back(&dS[i]);
+    for (const std::size_t i : water) in.push_back(&budget[i]);
+    for (std::size_t i = 0; i < size_; ++i) in.push_back(&dH[i]);
+    in.push_back(dt_.get());
+    std::vector<declib::Form> next;
+    next.reserve(theta_.size());
+    for (const auto& f : theta_) next.push_back(f->space().zeros());
+    std::vector<declib::Form*> out;
+    for (auto& f : next) out.push_back(&f);
+    limiter_graph_->apply(in, out);
+    for (std::size_t k = 0; k < theta_.size(); ++k) {
+        Vec f = theta_[k]->global_vec();
+        if (sweep_ < StepLimiter::settle_sweep) check(VecCopy(next[k].global_vec(), f));
+        else check(VecPointwiseMin(f, f, next[k].global_vec()));
+    }
+}
+
+void PhaseChangeBracket::adjust_initial_state(State& x) const
+{
+    cells_->check_temperature(x, path_, "phase-change");
+    if (S_->saturation().family == SaturationCurve::Family::IdealGasLike) cells_->check_buoyancy(x, path_, "phase-change");
+    if (initial_rh_ < 0) return;
+    // Qv = r h q_sat(pi, S / h), a graph of h and S.
+    StateExprs v(size_);
+    v[ih_] = declib::Expr::argument(x[ih_].space_ptr(), "h");
+    v[iS_] = declib::Expr::argument(x[iS_].space_ptr(), "S");
+    const declib::Expr q = S_->saturation()(H_->buoyancy_gradient(v), vw::divide(v[iS_], v[ih_]));
+    const auto G = declib::ComposedOperator::create({vw::multiply(v[ih_], q) * initial_rh_}, {v[ih_], v[iS_]}, "initial vapour");
+    G->apply(std::vector<const declib::Form*>{&x[ih_], &x[iS_]}, std::vector<declib::Form*>{&x[iv_]});
+}
+
+void PhaseChangeBracket::advance(State& x, Real dt, int iterations) const
+{
+    if (const std::string why = advance_obstacle(); !why.empty()) throw ConfigError(path_ + ".coupling", "has no step of its own");
+    auto& G = steps_[iterations];
+    if (!G) {
+        const SaturationCurve& q_sat = S_->saturation();
+        const Real L = H_->latent_energy();
+        StateExprs v;
+        for (std::size_t i = 0; i < size_; ++i) v.push_back(declib::Expr::argument(x[i].space_ptr(), "x" + std::to_string(i)));
+        std::vector<declib::Expr> args = v;
+        const declib::Expr h = v[ih_], pi = H_->buoyancy_gradient(v);
+        const declib::Expr kappa = vw::divide(q_sat.alpha * L / q_sat.g, pi); // d ln q_sat / de
+        for (const auto& r : reactions_) {
+            args.push_back(declib::Expr::argument(x[ih_].space_ptr(), "tau/dt of " + r.key));
+            const declib::Expr one_r = vw::plus(args.back(), 1.0);
+            const declib::Expr qv = vw::divide(v[iv_], h), qs = q_sat(pi, vw::divide(v[iS_], h));
+            const bool ideal = q_sat.family == SaturationCurve::Family::IdealGasLike;
+            const declib::Expr s = vw::divide(v[iS_], h), heating = vw::divide(L, pi);
+            declib::Expr e;
+            for (int k = 0; k < iterations; ++k) {
+                // F = q_v - (1 + tau/dt) e - q_sat(e), which falls with e and is concave.
+                // d ln q_sat / de is one number for zerroukat-allen.
+                const declib::Expr se = ideal && e ? s - vw::multiply(heating, e) : s;
+                const declib::Expr slope = ideal ? vw::multiply(heating, q_sat.log_slope(pi, se)) : kappa;
+                const declib::Expr qe = !e ? qs : ideal ? q_sat(pi, se) : vw::multiply(qs, vw::exp(vw::multiply(kappa, e)));
+                const declib::Expr F = e ? qv - vw::multiply(one_r, e) - qe : qv - qe;
+                const declib::Expr step = vw::divide(F, one_r + vw::multiply(slope, qe));
+                e = e ? e + step : step;
+            }
+            // The mass that condenses: no more evaporates than there is.
+            const declib::Expr water = v[r.index];
+            declib::Expr E = vw::max(vw::multiply(h, e), -vw::divide(vw::max(water, 0.0), one_r));
+            if (!r.condenses) E = vw::min(E, 0.0);
+            v[iv_] = v[iv_] - E;
+            v[r.index] = water + E;
+            v[iS_] = v[iS_] - L * vw::divide(E, pi);
+        }
+        std::vector<declib::Expr> out{v[iS_], v[iv_]};
+        for (const auto& r : reactions_) out.push_back(v[r.index]);
+        G = declib::ComposedOperator::create(out, args, "phase changes, backward Euler");
+    }
+    if (ratios_.empty())
+        for (std::size_t k = 0; k < reactions_.size(); ++k) ratios_.push_back(x[ih_].space().zeros());
+    for (std::size_t k = 0; k < reactions_.size(); ++k) ratios_[k].fill(reactions_[k].tau / dt);
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < size_; ++i) in.push_back(&x[i]);
+    for (const auto& r : ratios_) in.push_back(&r);
+    std::vector<declib::Form> next;
+    next.reserve(2 + reactions_.size());
+    next.push_back(x[iS_].space().zeros());
+    next.push_back(x[iv_].space().zeros());
+    for (const auto& r : reactions_) next.push_back(x[r.index].space().zeros());
+    std::vector<declib::Form*> out;
+    for (auto& f : next) out.push_back(&f);
+    G->apply(in, out);
+    check(VecCopy(next[0].global_vec(), x[iS_].global_vec()));
+    check(VecCopy(next[1].global_vec(), x[iv_].global_vec()));
+    for (std::size_t k = 0; k < reactions_.size(); ++k) check(VecCopy(next[2 + k].global_vec(), x[reactions_[k].index].global_vec()));
+}
+
+void PhaseChangeBracket::statistics(const State& x, StatsRow& row) const
+{
+    if (!tendency_obstacle().empty()) return;
+    row.add("entropy_production_phase-change", stats_(x, "entropy production", [this](const StateExprs& v) {
+                // N_r[S] J_r at the state, with the entropy gradient of the graph of S.
+                const auto S = declib::ComposedFunctional::create(*S_->expression(v), v, "entropy");
+                GradientExprs dS;
+                for (std::size_t j = 0; j < v.size(); ++j) dS.push_back(S->gradient_expression(static_cast<int>(j)));
+                declib::ScalarExpr total;
+                const auto energy = declib::ComposedFunctional::create(*H_->expression(v), v, "energy");
+                GradientExprs dH;
+                for (std::size_t j = 0; j < v.size(); ++j) dH.push_back(energy->gradient_expression(static_cast<int>(j)));
+                for (const auto& r : rates(v, dH, dS))
+                    total = total + declib::sum_of(vw::multiply(r.N, r.J));
+                return total;
+            }));
+}
+
+} // namespace gemina

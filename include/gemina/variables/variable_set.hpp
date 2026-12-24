@@ -31,6 +31,9 @@ struct StateVariable {
     Role role = Role::Inactive;
     std::string dH_name;    ///< Name of its functional derivative (empty for inactive variables).
     std::string dS_name;    ///< Name of its entropy derivative, if any.
+    /// A form on the boundary of the domain (declib::BoundaryFormSpace) of the given degree and orientation:
+    /// one value per boundary cell. Functionals do not depend on it, and it has no error norms.
+    bool boundary = false;
 };
 
 /**
@@ -59,6 +62,8 @@ public:
     /// @brief True if a variable is named @p name.
     [[nodiscard]] bool contains(const std::string& name) const;
 
+    /// @brief The space of variable @p i: forms of its type on the domain, or on the boundary.
+    [[nodiscard]] declib::SpacePtr space(std::size_t i) const;
     /// @brief The space of variable @p name.
     [[nodiscard]] declib::SpacePtr space(const std::string& name) const;
     /// @brief The dual space (derivatives) of variable @p name.

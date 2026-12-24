@@ -20,7 +20,8 @@ Types:
     ``fields`` of the final output of each selected run as images; with an exact solution (a
     compressible-Euler one, or the run's ``exact.h5``), the exact field and the error of the first
     field follow. On a 3D mesh the images show the cells of one z layer,
-    ``plane: low | mid | high`` (default mid).
+    ``plane: low | mid | high`` (default mid). One row per run; with a single image per run,
+    ``columns`` runs share a row.
 ``lines`` (quasi-1D 3D)
     For each of ``forms`` (default D, B), the component with the largest values along x on the
     line through the middle of the other axes, as a density (the cochain value divided by its
@@ -37,8 +38,9 @@ Types:
 
 Fields are, for compressible Euler, the density ``rho``, velocity ``u``, ``v``, temperature ``T``,
 pressure ``p``, specific internal energy ``e`` and specific entropy ``s`` (from the run's equation of state), and
-otherwise top-level forms stored per cell (``h``, ``S``, ``Qv``...) divided by the cell volume, or a
-ratio of two of them (``S/h``).
+otherwise top-level densities (``h``, ``S``, ``Qv``...) divided by the cell volume, a
+ratio of two of them (``S/h``), or a 0-form as it is, on the cells or, on a periodic mesh, on the
+vertices (``relative_vorticity``).
 """
 
 from __future__ import annotations
@@ -59,7 +61,8 @@ EULER_FIELDS = ("rho", "u", "v", "w", "T", "p", "e", "s")
 
 #: Axis labels of the Euler fields.
 LABELS = {"rho": "density ρ", "u": "velocity u", "v": "velocity v", "w": "velocity w", "T": "temperature T",
-          "p": "pressure p", "e": "internal energy e", "s": "specific entropy s"}
+          "p": "pressure p", "e": "internal energy e", "s": "specific entropy s",
+          "relative_vorticity": "relative vorticity"}
 
 
 class FigureError(ValueError):
@@ -152,6 +155,10 @@ def _is_euler(cfg: dict) -> bool:
     return ((cfg.get("model") or {}).get("hamiltonian") or {}).get("type") == "compressible-euler"
 
 
+def _text(v) -> str:
+    return v.decode() if isinstance(v, bytes) else str(v)
+
+
 def _mesh(f) -> tuple[tuple[int, ...], tuple[float, ...], tuple[float, ...]]:
     np = _np()
     a = f["meshes/mesh"].attrs
@@ -160,7 +167,11 @@ def _mesh(f) -> tuple[tuple[int, ...], tuple[float, ...], tuple[float, ...]]:
 
 
 def cell_field(run_dir: Path, name: str, filename: str = "fields.h5"):
-    """A cell field of the last output of a run, axis 0 first: (array, time, cells, lengths, origin)."""
+    """A field of the last output of a run, axis 0 first: (array, time, cells, lengths, origin).
+
+    One value per cell. A form on the vertices of a periodic mesh (a 0-form, or a density of the dual
+    cells) is returned on the cells around them, with the origin half a cell lower.
+    """
     import h5py
 
     np = _np()
@@ -178,14 +189,22 @@ def cell_field(run_dir: Path, name: str, filename: str = "fields.h5"):
         return a / b, t, cells, lengths, origin
     with h5py.File(run_dir / filename, "r") as f:
         cells, lengths, origin = _mesh(f)
-        if f"forms/{name}/element" not in f:
+        vertex = f"forms/{name}/element" not in f and f"forms/{name}/vertex" in f
+        if vertex and set(_text(f["meshes/mesh"].attrs.get("boundary", "")).split(",")) != {"periodic"}:
+            raise FigureError(f"{run_dir}: '{name}' lives on the vertices of a mesh with walls")
+        if not vertex and f"forms/{name}/element" not in f:
             raise FigureError(f"{run_dir}: no cell form '{name}' in {filename}")
-        data = np.asarray(f[f"forms/{name}/element"][-1], dtype=float)
+        data = np.asarray(f[f"forms/{name}/{'vertex' if vertex else 'element'}"][-1], dtype=float)
+        # On the vertices: 0-forms of the primal cells, or densities of the dual cells (`straight-on-primal`).
+        point_values = int(f[f"forms/{name}"].attrs.get("degree", 0 if vertex else len(cells))) == 0
         t = float(np.asarray(f[f"forms/{name}/time"][()]).reshape(-1)[-1])
     data = data.T  # stored last axis first
+    if vertex:
+        data = data[tuple(slice(n) for n in cells)]  # the last vertex of an axis repeats the first
+        origin = tuple(o - 0.5 * L / n for o, L, n in zip(origin, lengths, cells))
     if data.shape != cells:
         raise FigureError(f"{run_dir}: form '{name}' has shape {data.shape}, not one value per cell {cells}")
-    volume = math.prod(L / n for L, n in zip(lengths, cells))
+    volume = 1.0 if point_values else math.prod(L / n for L, n in zip(lengths, cells))
     return data / volume, t, cells, lengths, origin
 
 
@@ -352,6 +371,7 @@ def _image(ax, a, cells, lengths, origin, title, cmap="viridis", symmetric=False
         ax.tick_params(labelsize=6)
         cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
         cb.ax.tick_params(labelsize=6)
+        cb.ax.yaxis.get_offset_text().set_fontsize(6)
         cb.formatter.set_powerlimits((-2, 3))
         cb.update_ticks()
         return
@@ -369,6 +389,7 @@ def _image(ax, a, cells, lengths, origin, title, cmap="viridis", symmetric=False
     ax.tick_params(labelsize=6)
     cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
     cb.ax.tick_params(labelsize=6)
+    cb.ax.yaxis.get_offset_text().set_fontsize(6)
     cb.formatter.set_powerlimits((-2, 3))
     cb.update_ticks()
 
@@ -399,7 +420,15 @@ def _maps(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
         if v.ndim == 4:
             v = v[:, :, {"low": 0, "mid": (v.shape[2] - 1) // 2, "high": v.shape[2] - 1}[plane], :2]
         return v
-    fig, axes = plt.subplots(len(done), ncol, figsize=(2.5 * ncol, 2.3 * len(done)), dpi=110, squeeze=False)
+    columns = int(spec.get("columns", 1))
+    if columns < 1 or (columns > 1 and ncol > 1):
+        raise FigureError("maps: columns must be a positive number, and needs a single image per run")
+    nrow = -(-len(done) // columns)
+    fig, axes = plt.subplots(nrow, ncol * columns, figsize=(2.5 * ncol * columns, 2.3 * nrow), dpi=110, squeeze=False)
+    if columns > 1:
+        axes = axes.reshape(-1, 1)
+        for ax in axes[len(done):, 0]:
+            ax.set_axis_off()
     time = None
     for i, r in enumerate(done):
         label = ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "")
@@ -408,7 +437,9 @@ def _maps(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
             a, time, cells, lengths, origin = cell_field(r["dir"], name)
             a = layer(a)
             title = LABELS.get(name, name)
-            _image(axes[i][j], a, cells, lengths, origin, f"{label}\n{title}" if j == 0 else title, vertices=v)
+            signed = name.endswith("vorticity")
+            _image(axes[i][j], a, cells, lengths, origin, f"{label}\n{title}" if j == 0 else title,
+                   "RdBu_r" if signed else "viridis", signed, vertices=v)
         if with_exact:
             a, time, cells, lengths, origin = cell_field(r["dir"], fields[0])
             a, ex = layer(a), layer(_exact_map(r["dir"], fields[0]))
@@ -531,6 +562,7 @@ def _slices(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]
                 ax.tick_params(labelsize=6)
                 cb = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.03)
                 cb.ax.tick_params(labelsize=6)
+                cb.ax.yaxis.get_offset_text().set_fontsize(6)
                 cb.formatter.set_powerlimits((-2, 3))
                 cb.update_ticks()
     fig.tight_layout()

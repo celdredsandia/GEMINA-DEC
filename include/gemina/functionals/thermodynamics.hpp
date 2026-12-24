@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "gemina/core/types.hpp"
+#include "gemina/system/point_nodes.hpp"
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
@@ -28,6 +29,17 @@ struct CellThermodynamics {
 };
 
 /**
+ * @brief The first and second derivatives of the density rho(mu, T) and the entropy density
+ *        s(mu, T) of the states of FluidHamiltonian::intensive_state() (rho = dp/dmu and
+ *        s = dp/dT, so the first derivatives are the Hessian of the pressure p(mu, T)).
+ */
+struct IntensiveDerivatives {
+    Real rho_mu = 0, rho_T = 0, s_mu = 0, s_T = 0;
+    Real rho_mumu = 0, rho_muT = 0, rho_TT = 0; ///< second derivatives of rho
+    Real s_mumu = 0, s_muT = 0, s_TT = 0;       ///< second derivatives of s
+};
+
+/**
  * @brief A Hamiltonian of a fluid with a mass density and an entropy
  *        density, which a thermodynamically compatible metric bracket reads.
  *
@@ -44,6 +56,21 @@ public:
     [[nodiscard]] virtual std::string entropy_variable() const = 0;
     /// @brief Point values of the thermodynamic fields at @p x.
     virtual void thermodynamics(const State& x, CellThermodynamics& out) const = 0;
+    /**
+     * @brief The fields of thermodynamics() as point nodes of the state @p x (one expression per
+     *        variable, in the order of the state), with exact first and second derivatives: density,
+     *        temperature, sound_speed2, heat_capacity, pressure, energy and pressure_temperature, in
+     *        the order of CellThermodynamics, each a form of the mass density's space whose values
+     *        are the point values (not integrals). Empty where the fluid gives none (the default).
+     * @param x     the state, one expression per variable
+     * @param mode  how the nodes apply their first derivatives
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> thermodynamics_nodes(const std::vector<declib::Expr>& x,
+                                                                         PointJacobians mode) const
+    {
+        (void)x, (void)mode;
+        return {};
+    }
     /**
      * @brief The point values of the state with chemical potential @p mu
      *        (= dU/drho) and temperature @p T: density @p rho, entropy
@@ -74,6 +101,16 @@ public:
     }
     /// @brief Whether intensive_state() can invert (mu, T).
     [[nodiscard]] virtual bool has_intensive_state() const { return false; }
+    /**
+     * @brief The derivatives of the state of intensive_state() with density @p rho and temperature
+     *        @p T in (mu, T), by the implicit function theorem. Returns false where the fluid does not
+     *        give them (the default) or the state is not a strict minimum of the Helmholtz energy in rho.
+     */
+    virtual bool intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const
+    {
+        (void)rho, (void)T, (void)d;
+        return false;
+    }
     /// @brief If the fluid is an ideal gas: true, with its ratio of specific heats and gas constant.
     virtual bool ideal_gas(Real& gamma, Real& R) const
     {

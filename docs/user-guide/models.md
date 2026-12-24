@@ -223,6 +223,42 @@ FGMRES and the exact Schur complement as preconditioner. Its eigen runs solve
 the pencil with mass $\mathrm{diag}(0, W_k)$. The mixed formulation needs a
 solved form of degree $k \ge 1$ and runs `steady` and `eigen` only.
 
+**Coefficients.** `coefficients` weights the inner products by material
+coefficients: the model then solves $L_w u = w_k^{-1}\delta(w_{k+1} du) +
+d(w_{k-1}^{-1}\delta(w_k u))$, for example $-\nabla\cdot(\kappa\nabla T)$
+divided by $\rho c$, or $\varepsilon^{-1}\nabla\times(\mu^{-1}\nabla\times E)$
+plus a gauge term ([theory](../theory/hodge-laplacian.md#material-coefficients)).
+
+```yaml
+model:
+  type: hodge-laplacian
+  variables: {u: {degree: 1, orientation: straight}}
+  coefficients:
+    physics: electromagnetics          # diffusion | electromagnetics | none (default)
+    average: layered                   # point | arithmetic | harmonic | layered (default)
+    permittivity: {shape: layers, axis: x, interfaces: [0.5], values: [1, 4]}
+    permeability: 2                    # a number, a profile, a list (diagonal tensor) or a checkpoint
+```
+
+The names are physical: `diffusion` takes `density`, `conductivity` and
+`gauge`, `electromagnetics` takes `permittivity`, `permeability` and `gauge`.
+The physics and the degree of the problem's straight form decide which weight
+each name sets and whether it enters inverted (the
+[slot table](../theory/hodge-laplacian.md#physical-names)); a twisted form takes
+the names of its star conjugate. A name the problem has no weight for is a
+configuration error, and a weight without a name is 1. A value is a positive
+number, a [profile](configuration.md#initial-conditions) block (`sine`,
+`layers`, `step`, ...; it must stay positive), a list of $n$ of those
+(`conductivity`, `permittivity` and `permeability` only, a diagonal tensor,
+where their weight acts on 1-forms or $(n-1)$-forms), or
+`{checkpoint: FILE, dataset: NAME}`, a 0-form saved in a DecLib++ checkpoint
+such as the `coefficient_<name>` fields of an earlier run. The interfaces of
+`layers` and `step` profiles must lie on primal grid planes, where the
+`layered` average is exact, unless `allow_misaligned: true`. A manufactured
+source needs smooth coefficients (numbers, `constant` and `sine` profiles);
+the others are for eigen runs and `source: none`. Every run writes the
+coefficients to `fields.h5` as `coefficient_<name>`.
+
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
 ($\mathrm{tr}\star u$ and $\mathrm{tr}\star du$ prescribed), one type per
@@ -255,12 +291,17 @@ solved form `<u>` (`u` or `star_u`), plus the errors when the source is
 `manufactured`: `error_weighted_<u>` and `error_max_<u>` (relative, in the
 $W$ norm and the largest value), `error_du` ($k < n$) and `error_delta_u`
 ($k > 0$, from `sigma` in the mixed formulation), relative in the $W$ norms
-of their degrees, besides the run's `error_<var>` columns. Eigen runs of
+of their degrees, besides the run's `error_<var>` columns. The heat flow of
+a `family: mode` initial condition without a source reports
+`error_weighted_<u>` and `error_max_<u>` against its exact decay instead
+(see below). Eigen runs of
 rectilinear boxes also give the exact eigenvalues of $L$ on $k$-forms with
 the faces' conditions: each component $u_A$ is a product of 1D modes, with
 $\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
 essential faces, $a \in A$ on natural ones) and $\cos$-type factors
-otherwise.
+otherwise. With coefficients that are all scalar constants each eigenvalue
+splits into an exact one scaled by $w_k/w_{k-1}$ and a coexact one scaled by
+$w_{k+1}/w_k$; other coefficients have no exact spectrum.
 
 **`hodge-manufactured`.** An exact steady solution in the mesh's box, the
 same at every time (the solution of the steady problem and of the heat flow
@@ -276,6 +317,14 @@ it starts); rectilinear meshes only. `params.family`:
   separable trigonometric terms fitted to the faces' types, with
   `boundary_data`: `inhomogeneous` (the default; each of the four traces is
   nonzero on its faces) or `homogeneous`.
+- `mode`: `amplitude` (default 1) times eigenform number `mode` (default 0,
+  the lowest, counting harmonic forms and repeated eigenvalues) of the box
+  for the model's degree and the faces' types, with homogeneous traces. With
+  `source: none` the heat flow decays it exactly: $u(t) = e^{-\lambda t} u_0$,
+  and with constant scalar coefficients its exact part
+  $d\delta u_0/\lambda$ decays at $\lambda w_k/w_{k-1}$ and its coexact part
+  $\delta d u_0/\lambda$ at $\lambda w_{k+1}/w_k$. Runs compare with that
+  decay (`error_<var>` and the statistics above).
 
 **Accuracy.** The $W$-norm errors of $u$, $du$ and $\delta u$ converge at
 second order for every degree, orientation, mapping and boundary set, with
@@ -284,13 +333,19 @@ essential faces converges at 3/2 in the $W$ norm and first order in the
 largest value (its data sit on half cells), and a primal-hosted $k$-form
 ($k \ge 1$) with natural faces on two or more axes has a first-order largest
 error at the corners (quarter cells; the $W$ norm stays second order).
-Eigenvalues converge at second order.
+Eigenvalues converge at second order. The heat flow of a mode converges at
+the same spatial orders, and in time at the order of the method: 2 for
+`implicit-midpoint`, `crank-nicolson` and `sdirk2`, 3 for `sdirk3`, with steps
+far above the explicit stability limit.
 
 The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady
 0-form, second order in the mesh size), `poisson-1form-mixed-2d.yaml` (a
-mixed 1-form through the Hodge-dual route), `eigen-2d.yaml` (the six lowest
+mixed 1-form through the Hodge-dual route), `poisson-coefficients-2d.yaml`
+(variable conductivity), `eigen-2d.yaml` (the six lowest
 eigenvalues, errors below 0.4 % at $32^2$), `eigen-1form-3d.yaml` (1-forms in
-a cube with one harmonic form) and `heat-2d.yaml` (implicit midpoint).
+a cube with one harmonic form), `cavity-layers-2d.yaml` (the modes of a cavity
+half filled with a dielectric), `heat-2d.yaml` (implicit midpoint) and
+`heat-mode-1form-2d.yaml` (the exact decay of a 1-form mode with SDIRK3).
 
 ## Metriplectic models
 
@@ -618,6 +673,7 @@ dissipative test problems (energy-conserving method, configs in
 | `skin-effect.yaml` | oscillating current sheet in a conductor | 3.7e-2 and 9.0e-3 at 256 and 512 cells |
 | `driven-damped-cavity.yaml` | cavity driven with Ohmic loss, discrete wavenumber | 6e-6 at $t = 10$ |
 
+(lie-poisson-shallow-water)=
 ## Thermal shallow water (Lie–Poisson)
 
 The `lie-poisson` bracket with the `thermal-shallow-water` Hamiltonian
@@ -666,6 +722,8 @@ model:
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
       density: h                                # the density in the Coriolis force (default h, else rho)
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
+                                               # or entropy-conserving, see "Moist physics"
+      # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0                             # a number or a scalar profile
@@ -718,42 +776,292 @@ Bounded meshes work too, with the forms on the primal cells
 (`twisted-on-primal`) and, for `adjoint-fiber`, `velocity_order: 2`; see
 {ref}`lp-boundaries` for the boundary types.
 
-`moist-thermal-shallow-water` adds the passive densities `Qv`, `Qc` and `Qr`
-(vapour, cloud and rain water, $Q = h q$). The `three-way-physics` forcing
-exchanges water between them and heats $S$, cell by cell (DIMSWE's
-ThreeWayPhysics):
+(moist-shallow-water)=
+### Moist physics
 
-$$
-\begin{aligned}
-q_{sat} &= \frac{q_0 H_0}{h + b}\, e^{20(1 - s/g)}, \qquad
-\gamma_v = \Big(1 + \frac{20\, q_{sat}\, \beta_2}{g}\Big)^{-1},\qquad \beta_2 = gL,\\
-D_{qv} &= \max\Big(0, \frac{\gamma_v (q_v - q_{sat})}{\tau}\Big),\qquad
-D_{qc} = \min\Big(\frac{q_c}{\tau}, \max\Big(0, \frac{\gamma_v (q_{sat} - q_v)}{\tau}\Big)\Big),\\
-D_{qr} &= \min\Big(\max\Big(0, \frac{\gamma_r (q_c - q_{precip})}{\tau}\Big), \max\Big(0, \frac{q_c}{\tau} - D_{qc}\Big)\Big),\\
-(Q_v)_t &= h(D_{qc} - D_{qv}),\quad (Q_c)_t = h(D_{qv} - D_{qc} - D_{qr}),\quad (Q_r)_t = h D_{qr},\quad S_t = \beta_2 (Q_v)_t .
-\end{aligned}
-$$
+`moist-thermal-shallow-water` adds the densities `Qv`, `Qc` and `Qr`
+(vapour, cloud and rain water, $Q = h q$) and, with `latent_energy` $L$
+(default 0), their latent energy: $H$ gains $-L\sum Q_v$ (measured from
+vapour, so evaporation costs the thermal energy $L$ per mass of water).
+Phase changes are a metric bracket that conserves this energy and raises an
+entropy, and everything below works with `lie-poisson` and with `curl-form`:
 
-The water tendencies cancel cell by cell, so total water is conserved to
-round-off.
+| Component | Block | What it does |
+|---|---|---|
+| `moist-shallow-water` | `entropy` | the entropy of moist air and its saturation curve |
+| `phase-change` | `metric_brackets` | condensation, evaporation of cloud and of rain, with latent heat |
+| `shallow-water-viscosity` | `metric_brackets` | [viscosity and its heat](#shallow-water-viscosity), for dry flows too |
+| `moist-diffusion` | `metric_brackets` | [heat conduction and diffusion of vapour](#moist-diffusion) |
+| `rain-formation` | `forcings` | cloud above a threshold turns into rain |
+| `saturation-adjustment` | a `split` group's method | takes `phase-change` as a step (needed for `tau: 0`) |
 
 ```yaml
 model:
-  hamiltonian: {type: moist-thermal-shallow-water}
+  poisson_brackets: [{type: lie-poisson, coriolis: 6.147e-5}]    # or curl-form
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 3.677e4}
+  entropy: {type: moist-shallow-water, q0: 0.002, H0: 750.0}
+  metric_brackets:
+    - type: phase-change
+      condensation: {tau: 0.0}               # cloud <-> vapour; 0: instantaneous
+      rain_evaporation: {tau: 7200.0}        # optional: rain -> vapour
+      initial_relative_humidity: 1.0         # optional: vapour from the discrete cell means
   forcings:
-    - type: three-way-physics
-      tau: 400.0          # required: relaxation time (DIMSWE uses the time step)
-      gamma_r: 1.0e-3     # rain conversion rate
-      qprecip: 1.0e-4     # precipitation threshold
-      L: 10.0             # latent heat scaling, beta2 = g L
-      g: 9.80616
-      q0: 0.002
-      H0: 750.0
+    - {type: rain-formation, rate: 2.5e-6, threshold: 1.0e-4}
 ```
 
-Forcings sit outside the brackets, so a model with forcings is advanced with
-the `split` integrator (see [Time integration](time-integration.md)), with
-the brackets in one group and each forcing in another.
+**Entropy and saturation.** With the buoyancy $s = S/h$ and
+$\pi = \delta H/\delta S = h/2 + b$, the entropy (Zerroukat and Allen's
+moist physics) and its saturation curve are
+
+$$
+\mathcal S = \sum_c h\Big[\frac g\alpha(1 - y) - \frac{L}{q_0H_0}\,q_v^2\Big],\quad
+y = e^{\alpha(1 - s/g)},\qquad
+q_{sat} = \frac{q_0H_0}{2\pi}\,y = \frac{q_0H_0}{h + 2b}\,y ,
+$$
+
+with the temperature $\pi/y$. Vapour and cloud are in equilibrium, that is
+the entropy of a cell at fixed energy and water is largest, exactly at
+$q_v = q_{sat}$. The topography enters with $h + 2b$ because $\pi$ is the
+derivative of the energy; where $b$ is a large part of the depth, $q_{sat}$ is
+well below its value with the free surface $h + b$. Keys of the entropy: `q0`
+(0.002), `H0` (750), `g` (9.80616), `alpha` (20) and `family`
+(`zerroukat-allen`, the entropy above, or [`ideal-gas-like`](#ideal-gas-like)). `latent_energy` $= \beta_2 H_0/2$
+reproduces a heating of $\beta_2$ per mass of vapour at the depth $H_0$
+($\beta_2 = 10g$ in the examples).
+
+(ideal-gas-like)=
+**An entropy like that of an ideal gas.** `family: ideal-gas-like` replaces the entropy by
+
+$$
+\eta(s, q_v) = g\,\ln\frac sg - R\,q_v\Big(\ln\frac{q_v}{q_*} - 1\Big),\qquad
+R = \frac{2L}{\alpha H_0},\quad q_* = q_0e^{-\alpha},
+$$
+
+which makes the temperature linear in the buoyancy and the saturation curve one of the Clausius–Clapeyron kind:
+
+$$
+T = \frac{\pi s}g,\qquad
+q_{sat} = q_0\,\exp\Big(\frac{L}{R\,T} - \alpha\Big) = q_0\,\exp\Big(\alpha\Big(\frac{g\,H_0}{2\pi s} - 1\Big)\Big).
+$$
+
+$R$ and $q_*$ are chosen so that both families have the same $q_{sat} = q_0$ and the same slope in $s$ at $s = g$,
+$\pi = H_0/2$. ($s$ grows with the density, so $q_{sat}$ falls as $T$ grows, as with `zerroukat-allen`.) Away from that point
+the curves differ: this one depends much more strongly on the depth. The keys are the same, $s$ has to be positive, and
+the initial conditions' `moisture` block takes the `family` too.
+
+**Phase changes.** `phase-change` relaxes each cell to saturation,
+
+$$
+\begin{aligned}
+J_c &= \frac{h\,m_c\,(q_{sat} - q_v)}{\tau_c},\qquad J_r = \frac{h\,m_r\,(q_{sat} - q_v)}{\tau_r},\\
+(Q_v)_t &= J_c + J_r,\quad (Q_c)_t = -J_c,\quad (Q_r)_t = -J_r,\quad
+S_t = \frac L\pi\,(J_c + J_r).
+\end{aligned}
+$$
+
+$m_c$ is 1 where the air is supersaturated and
+$\min(1, q_c/(q_{sat} - q_v))$ elsewhere, so no more cloud evaporates than there
+is; $m_r$ is the same for rain, and 0 in supersaturated air. $S$ falls where
+vapour condenses: the buoyancy $s$ of this model grows with density. Energy
+and the water of every cell are conserved and the entropy never falls, each to
+round-off and for any `tau`. Give `condensation`, `rain_evaporation` or both.
+A model with positive times can use any integrator; `tau: 0` has no tendency
+and needs `saturation-adjustment`
+(see [Time integration](time-integration.md)).
+
+`initial_relative_humidity` $r$ sets the initial vapour from the discrete cell
+means, $Q_v = r\,h\,q_{sat}$, in place of the cell integral of the initial
+condition's $h q_v$. With $r = 1$ no cell starts supersaturated by truncation
+error, so nothing condenses in the first step (the cell integral leaves about
+half the cells supersaturated by $O(\Delta x^2)$).
+
+(coupled-reactions)=
+**Coupled phase changes.** Two reactions in one cell may drive each other, and a reaction and the divergence of the flow may
+too:
+
+```yaml
+    - type: phase-change
+      condensation: {tau: 1800.0}
+      rain_evaporation: {tau: 7200.0}
+      coupling:
+        reactions: 0.6            # between the two reactions, in [-1, 1]
+        condensation: 900.0       # between condensation and the divergence, a time
+        rain_evaporation: 900.0
+```
+
+With $c$ = `reactions` the rate of each reaction gains $c\sqrt{\Lambda_c\Lambda_r}$ times the drive of the other. A time $t_r$
+shifts the saturation value of reaction $r$ (for `zerroukat-allen` and $c = 0$) to
+
+$$
+J_r = \frac{h\,m_r}{\tau_r}\big(q_{sat}\,(1 + t_r\nabla\cdot u) - q_v\big),
+$$
+
+so with $t_r > 0$ converging flow condenses vapour before it is saturated. The same matrix then demands the reverse effect, a
+viscous pressure $p = -L\sum_r t_rJ_r$ in the momentum equation, whose work appears as heat. Energy, water and the sign of the entropy
+production hold to round-off for any $c$ in $[-1, 1]$ and any $t_r$. With a coupling to the flow no more vapour condenses
+than there is. The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
+one of dimension 2. `saturation-adjustment` refuses a `coupling`.
+
+**Rain.** `rain-formation` is
+$(Q_r)_t = -(Q_c)_t = \texttt{rate}\,\max(Q_c - \texttt{threshold}\,h, 0)$
+(`rate` required, in 1/s; `threshold` 1e-4). Cloud and rain have the same
+energy and entropy, so it changes neither. Rain stays in the layer.
+
+**Entropy of the transport.** The brackets conserve $\mathcal S$ only with edge
+values made for it: `transport.buoyancy: entropy-conserving` in `curl-form`
+and `mixing_ratios: entropy-conserving` in `lie-poisson`. For `zerroukat-allen` both carry vapour
+with the mean mixing ratio of the two cells and $S$ with
+
+$$
+s_e = \frac{s_1 + s_2}2 - \frac g\alpha\,(d\coth d - 1),\qquad d = \frac{\alpha(s_1 - s_2)}{2g}
+$$
+
+(see [Discrete brackets](../theory/discrete-brackets.md)). For `ideal-gas-like` vapour takes the logarithmic mean
+$(q_1 - q_2)/\ln(q_1/q_2)$, and $S$ the value $s_1s_2$ over the logarithmic mean of $s$. They are second
+order and centred. Then the entropy changes only by the phase changes and the
+time error, and without them (`weno3`, for example) also by the truncation
+error of the transport.
+
+**Statistics.** With the moist Hamiltonian: `latent_energy`, `total_water`,
+`total_cloud`, `total_rain`; with an entropy: `entropy`; with positive times:
+`entropy_production_phase-change`. [Viscosity and diffusion](#shallow-water-viscosity) add their own.
+
+**No negative water.** The transport of a front, diffusion over a long step and fast phase changes can each
+make vapour or cloud slightly negative. `step_limiter` in the Poisson bracket with
+[`energy-conserving` and `solver: sweeps`](time-integration.md#shallow-water-bounded-steps) prevents all
+three; example `double-vortex-bounded-curl-form.yaml`.
+
+Measured on the double vortex ($64^2$ cells, one day, 450 s steps for the
+curl form):
+
+| Config | Scheme | Relative change of energy | Entropy | Water |
+|---|---|---|---|---|
+| `double-vortex-moist-curl-form.yaml` | entropy-conserving, energy-conserving integrator, saturation adjustment | at most $4\times10^{-15}$ | rises in every step | $10^{-14}$ |
+| `double-vortex-moist-relaxation.yaml` | `lie-poisson`, entropy-conserving, relaxation in 30 min, RK4 | $-1\times10^{-10}$ | rises in every step | $10^{-14}$ |
+| `double-vortex-moist.yaml` ($32^2$) | `lie-poisson` with WENO3, RK4, saturation adjustment | $2\times10^{-11}$ | rises in every step | $10^{-14}$ |
+
+(shallow-water-viscosity)=
+### Viscosity
+
+`shallow-water-viscosity` is the viscous stress of `thermal-shallow-water` and
+`moist-thermal-shallow-water`, with the heat it makes, for `lie-poisson` and for
+`curl-form`:
+
+```yaml
+  entropy: {type: total-entropy, variable: S}        # dry; or moist-shallow-water
+  metric_brackets:
+    - {type: shallow-water-viscosity, nu: 1.0e5}     # lambda: bulk viscosity, default 2 nu
+```
+
+$$
+h\,u_t = \nabla\cdot\tau,\qquad S_t = \frac{\tau : \nabla u}{\pi},\qquad
+\tau = h\,\big(2\nu D(u) + \lambda (\nabla\cdot u) I\big),\quad D(u) = \tfrac12(\nabla u + \nabla u^T).
+$$
+
+`nu` (shear) and `lambda` (bulk) are constants in length²/time, at least 0 and
+not both 0. The default $\lambda = 2\nu$ is that of a thin layer of a fluid with
+isotropic viscosity. Energy is conserved exactly in space, momentum is on
+periodic grids of `lie-poisson`, and the entropy never falls. The kinetic energy that the
+stress takes appears in $S$.
+
+The tendency does not depend on the entropy; the entropy only sets the
+statistic. Any entropy that grows with $S$ will do: `moist-shallow-water`, or
+`total-entropy` with `variable: S` in a dry run, where the total of $S$ grows.
+
+Walls are free slip: they let no fluid through and exert no stress along them.
+No-slip walls are not implemented. The mesh has to be rectilinear, in 1D or 2D
+(the curl form in 2D), periodic or with `slip-wall` boundaries.
+
+The two models have different grid modes. The curl form's strain is compact
+and damps every wave of the grid. In the Lie–Poisson form the derivatives along
+a face are centred over two cells: a shear wave two cells long is damped at half the
+exact rate, and `lambda` alone (`nu: 0`) does not act on odd-even modes.
+
+An explicit integrator needs a step below about $\Delta x^2/(4(2\nu + \lambda))$ in 2D,
+which `cfl` does not know about: at the $\nu$ that a resolved flow needs, the
+gravity waves are the tighter limit, but for strong viscosity give `dt`.
+
+Statistic: `entropy_production_shallow-water-viscosity`, the rate of entropy at
+the state.
+
+(moist-diffusion)=
+### Heat conduction and diffusion
+
+`moist-diffusion` conducts heat down the temperature $T$ ($\pi/y$ for `zerroukat-allen`) and diffuses vapour down its mixing ratio,
+for both brackets with the same code:
+
+```yaml
+    - {type: moist-diffusion, conductivity: 1.0e4, vapour_diffusivity: 1.0e4}
+```
+
+$$
+S_t = \frac1\pi\,\nabla\cdot(h\,\kappa\,\nabla T),\qquad
+(Q_v)_t = \nabla\cdot(h\,D\,\nabla q_v).
+$$
+
+`conductivity` $\kappa$ and `vapour_diffusivity` $D$ are at least 0, default 0, and
+not both 0. Energy, vapour and mass are conserved exactly in space, the last two
+cell by cell through fluxes, and the entropy never falls. For `zerroukat-allen` at uniform depth $\nabla T = T\,\frac\alpha g\nabla s$, so
+$\kappa$ diffuses the buoyancy $s$ with the diffusivity $\kappa\,\alpha T/(g\pi)$. Heat is
+$\pi\,dS$ here, and vapour carries no heat with it. (For `ideal-gas-like` the diffusivity of $s$ is $\kappa/g$.) The entropy does not
+depend on cloud and rain, so they are not diffused. Nothing passes through a wall.
+
+(moist-cross-effects)=
+**Cross effects.** A gradient of the temperature can also drive vapour (Soret effect), and a gradient of the
+vapour heat (Dufour effect):
+
+```yaml
+    - type: moist-diffusion
+      conductivity: 4.0e7
+      vapour_diffusivity: 4.0e6
+      cloud_diffusivity: 4.0e6             # cloud and rain move by cross effects only
+      correlations: {heat_vapour: 0.6, vapour_cloud: 0.3}
+      odd_correlations: {heat_vapour: 0.5}
+```
+
+`correlations` holds the numbers $C_{ab}$ in $[-1, 1]$ for the pairs `heat_vapour`, `heat_cloud`,
+`heat_rain`, `vapour_cloud`, `vapour_rain` and `cloud_rain`. With the forces $X_{heat} = \nabla(1/T)$ and $X_a = \nabla(\delta\mathcal S/\delta Q_a)$,
+and $K_a$ the coefficient that conduction or diffusion alone would have,
+
+$$
+J_a = \sum_b \sqrt{K_aK_b}\,\big(C_{ab}\,X_b + C'_{ab}\,\hat z\times X_b\big),\qquad
+K_{heat} = h\kappa T^2,\quad K_v = hDk,\quad K_{c,r} = h D_{c,r}\,k'q_{c,r} .
+$$
+
+$k$ is the mobility of vapour, $q_0H_0/(2L)$ for `zerroukat-allen` and $q_v/R$ for `ideal-gas-like`; $k'$ is
+$H_0/(2L)$ and $1/R$. The Soret flux of vapour, for example, is
+$-C\,h\sqrt{\kappa Dk}\;\nabla T/T$. By Onsager's relations $C$ is symmetric, so one number gives both effects.
+A `vapour_cloud` correlation moves cloud along or against the diffusion of vapour. The cloud's flux over an edge vanishes when one of its cells
+has none.
+
+`odd_correlations` holds the antisymmetric $C'_{ab}$: fluxes perpendicular to the forces, which a mirror image of the
+flow would have with the opposite sign. They make no entropy, and need a 2D mesh. The entropy production is
+non-negative in every state if the Hermitian matrix $C + iC'$ is positive semidefinite, for two quantities
+$C_{ab}^2 + C_{ab}'^2 \le 1$. That is checked at the start. Cross effects change neither the conservation of energy and water nor the state of
+rest, one temperature and one mixing ratio, but how the fluid gets there.
+
+The bracket needs the `moist-thermal-shallow-water` Hamiltonian and the
+`moist-shallow-water` entropy. The explicit step has to stay below about
+$\Delta x^2/(4\max(D, \kappa\,\alpha T/(g\pi)))$ in 2D.
+
+Statistics: `entropy_production_moist-diffusion`, and the ranges over the cells
+of what the bracket evens out, `min_temperature`, `max_temperature`,
+`min_vapour` and `max_vapour` (of $T$ and $q_v$).
+
+Three examples: `galewsky-viscous-curl-form.yaml`, the double Galewsky jet with
+$\nu = 10^5$ m²/s, and `moist-equilibration-curl-form.yaml`, a closed box in which two
+vortices come to rest with one temperature and one mixing ratio, and `moist-soret-dufour-curl-form.yaml`, the same with
+Soret and Dufour effects and the entropy `ideal-gas-like`.
+
+| Run | Energy, relative change | Kinetic energy | Result |
+|---|---|---|---|
+| `galewsky-viscous-curl-form.yaml`, six days | $-9\times10^{-9}$ | $-17$% | the entropy rises in every record |
+| the same with `lie-poisson`, centred | $-5\times10^{-9}$ | $-16$% | the final kinetic energy is within 0.4% of the curl form's |
+| `moist-equilibration-curl-form.yaml`, 60 days | $5\times10^{-9}$ | to $5\times10^{-9}$ of the initial | $T$ from 378–968 to 445.093–445.096, $q_v$ from 0.62–1.59 to 1.48947–1.48948 g/kg |
+
+The changes of energy are the time error of RK4.
+
+### Initial conditions
 
 Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr`) and the
 velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
@@ -766,6 +1074,12 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   $u = (0, \sin(2\pi x/L_x))$, $S = g h$: `f` (5), `g` (5).
 - `shallow-water-gaussian` (1D or 2D): a fluid at rest with a Gaussian bump
   in depth and buoyancy: `g`, `H0`, `dh`, `sigma`, `c`, `a`.
+- `buoyancy-patch` (1D or 2D, periodic, no Coriolis force): a disc of
+  buoyancy $s = s_0(1 + \text{jump}\cdot P(r))$ at uniform pressure $sh^2/2$ in
+  a uniform flow, which carries it unchanged: an exact solution for every size of the jump.
+  $P = \tfrac12(1 - \tanh((r - \text{radius})/\text{width}))$, or a step with `width: 0`.
+  `velocity` ([10, 10]), `s0` (9.80616), `H0` (750, the depth outside), `jump`
+  (0.2), `center`, `radius` (a quarter of the shortest side), `width` (a tenth of it).
 - `zonal-flow` (2D): a jet $u(\zeta)$ in exact thermal geostrophic balance,
   the planar analogue of Williamson's cases 2 and 5 and of the Galewsky jet.
   $\zeta = y - y_0$ (or, with `diagonal: true` on a square doubly periodic
@@ -809,45 +1123,48 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   `buoyancy_amplitude` (0; a thermal anomaly, no exact solution) and
   `moisture`.
 
+- `kelvin-wave` (2D, periodic in x with walls in y): a Kelvin wave trapped at
+  one wall. With $c = \sqrt{s_0H_0}$ and $d$ the distance from the wall,
+  $h = H_0(1 + \epsilon e^{-|f|d/c}\sin k(x \mp ct))$, $u = \pm c(h/H_0 - 1)$
+  and $v = 0$: it travels with the wall on its right for $f > 0$. Exact
+  for the equations linearized about rest, to $O(\epsilon)$. Keys: `f` (1e-4),
+  `s0`, `H0` (750), `epsilon` (1e-4), `wavenumber` (1) and `wall` (`y-low` or
+  `y-high`).
+- `geostrophic-gyre` (2D): a steady flow in geostrophic balance along the
+  walls of a basin, $h = H_0(1 + \epsilon\sin\frac{m\pi x}{L_x}\sin\frac{n\pi y}{L_y})$
+  and $u = \frac{s_0}{f}(-h_y, h_x)$ (whole sines along periodic axes). Exact
+  for the linearized equations, to $O(\epsilon)$. Keys: `f` (1e-4), `s0`, `H0`
+  (750), `epsilon` (1e-4) and `wavenumbers` (`[1, 1]`).
+
 `zonal-flow`, `lake-at-rest` and `geostrophic-adjustment` take a `moisture`
-block: $Q_v = h(1 - \xi)\,q_{sat}(h + b, s)$, $Q_c = Q_r = 0$, with `xi` (0)
-and $q_0$, $H_0$, $g$ either as keys or from `physics`, the forcing's block
-through a YAML alias (`moisture: {xi: 0.0, physics: *moist}`), so the
+block: $Q_v = h(1 - \xi)\,q_{sat}(h/2 + b, s)$, $Q_c = Q_r = 0$, with `xi` (0)
+and `q0`, `H0`, `g`, `alpha` either as keys or from `physics`, the entropy's
+block through a YAML alias (`moisture: {xi: 0.0, physics: *moist}`), so the
 initial condition and the physics use the same saturation. Without the block
 the water densities are zero. Each initial condition also takes `tracers`,
-a map from extra field names to scalar profiles.
+a map from field names to scalar profiles, for passive tracers and for the water
+densities `Qv`, `Qc` and `Qr` (in place of those above).
 
 When an initial condition has an exact solution (the steady states and the
 linear adjustment), the Hamiltonian discretizes every scalar from it at
 later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
-`three-way-physics` takes `initial_relative_humidity` $r$: it then sets the
-initial vapour from the discrete cell means,
-$Q_{v,i} = r\,h_i\,q_{sat}(h_i/|V_i| + b_i, S_i/h_i)$, in place of the cell
-integral of the initial condition's $h q_v$. With $r = 1$ no cell starts
-supersaturated by truncation error, so nothing condenses in the first step
-(the cell integral leaves about half the cells supersaturated by
-$O(\Delta x^2)$).
-
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
-`mass_<a>` for every advected density, and with the moist physics
-`total_water`, `equivalent_buoyancy` $= \sum(S - \beta_2 Q_v)$ (the physics
-changes $S$ by $\beta_2$ times its change of $Q_v$ in every cell and the
-brackets conserve both totals, so it is conserved to round-off),
-`total_cloud` and `total_rain`.
+`min_buoyancy`, `max_buoyancy` (of $S/h$),
+`mass_<a>` for every advected density, and those of the moist physics above.
 
 The test problems M1 to M5 (see the
 [plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md)) have configs in
-`configs/shallow-water/`. Measured (WENO3, split RK4 sub-cycles and Euler
-physics):
+`configs/shallow-water/`. Measured (WENO3, two RK4 substeps and a saturation
+adjustment per step):
 
 | Config | Problem | Measured |
 |---|---|---|
-| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.83e-4 ($128^2$), order 2.0 |
+| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.82e-4 ($128^2$), order 2.0 |
 | `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | 4.31e-2 ($64\times32$), 2.23e-2 ($128\times64$), order 1.0 |
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
-| `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water`, `equivalent_buoyancy` to 1e-14 |
+| `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
 | `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 2.0e-5, 3.0e-4 |
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
@@ -866,6 +1183,345 @@ and the energy-conserving method by $8\times10^{-16}$. Examples:
 `configs/shallow-water/double-vortex.yaml`, `double-vortex-ec.yaml`,
 `double-vortex-moist.yaml` (split), `density-wave.yaml`
 (`velocity-gradient`, WENO5) and `gaussian-1d.yaml`.
+
+(curl-form)=
+## Thermal shallow water (curl form)
+
+The `curl-form` bracket takes the same `thermal-shallow-water` Hamiltonian
+with the velocity as a straight 1-form $v$ (its circulation along the edges)
+in place of the momentum density, on DecLib++'s TRiSK operators. The state is
+$(v, h, S)$, and with the mass flux $F = \delta H/\delta v$ the equations are
+
+$$
+\begin{aligned}
+h_t &= -\tilde d F, \qquad S_t = -\tilde d(\sigma F),\\
+v_t &= -Q(q)\,F - d B_h - \sigma\, d B_S, \qquad q = \frac{dv + f}{R h},
+\end{aligned}
+$$
+
+with $\sigma$ the buoyancy on the edges, $Q(q)$ the energy-conserving TRiSK
+flux of potential vorticity and $R$ the map from the depth to the vorticity
+cells; [Discrete brackets](../theory/discrete-brackets.md) derives them. All
+other densities of the model (the water densities of the moist Hamiltonian
+and `model.variables.tracers`) are transported like $S$, except that
+`entropy-conserving` carries them with the mean of their mixing ratios.
+
+```yaml
+mesh: {dim: 2, cells: [64, 64], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 6.147e-5                        # f: a number (default 0) or a scalar profile
+      transport:
+        depth: centered                         # centered (default) | upwind | weno3 | weno5
+        buoyancy: ratio-of-means                # ratio-of-means (default) | mean-of-ratios | entropy-conserving
+                                                # | upwind | weno3 | weno5
+      vorticity:
+        edge: centered                          # centered (default) | apvm | weno3 | weno5
+        wall_rule: boundary-data                # straight-on-primal walls: boundary-data (default) | loop-mean | plain
+        wall_circulation: advance               # twisted-on-primal walls: advance (default) | hold
+  hamiltonian:
+    type: thermal-shallow-water                 # or moist-thermal-shallow-water
+    topography: 0.0
+    kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
+```
+
+The mesh is 2D and rectilinear, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces). Both grid mappings work:
+`twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
+the vertices, `straight-on-primal` puts them on the dual cells and the
+vorticity on the primal cells. On a periodic grid the two give the same
+errors.
+
+[Edge values](#curl-form-edge-values) lists the upwinded edge values and the
+transport by Lie derivatives. The centred values of $\sigma$ on an edge
+between two cells (`transport.buoyancy`) are:
+
+| Value | $\sigma$ | Also exact |
+|---|---|---|
+| `ratio-of-means` | mean of $S$ over mean of $h$ | a state at rest with uniform pressure $hS/2$ on a flat bottom stays at rest |
+| `mean-of-ratios` | mean of $s = S/h$ | the buoyancy variance $\sum S^2/h$ is conserved |
+| `entropy-conserving` | mean of $s$ minus $\frac g\alpha(d\coth d - 1)$ | the moist entropy is conserved ([moist physics](#moist-shallow-water)); needs `entropy: {type: moist-shallow-water}` |
+
+With every choice the bracket is skew, so the spatial discretization
+conserves energy, mass and every other density exactly; a uniform buoyancy
+stays uniform; a lake at rest with uniform buoyancy over topography stays at
+rest; and with uniform buoyancy a uniform potential vorticity stays uniform.
+Potential enstrophy is not conserved, and nothing in the centred scheme dissipates
+it: a flow with a cascade to the grid scale needs `vorticity.edge: weno5` or
+`apvm`, which dissipate it and leave the energy alone.
+
+Statistics: `mass_<density>`, `total_vorticity` ($\sum (dv + f)$),
+`potential_enstrophy` ($\tfrac12\sum q^2\, R h$) and `buoyancy_variance`
+($\sum S^2/h$), besides the Hamiltonian's. The run also writes the fields
+`potential_vorticity` ($q$) and `relative_vorticity` ($\nabla\times u$) at the
+vorticity points to `fields.h5` at every output time.
+
+The energy is a cubic polynomial in $(v, h, S)$, so the energy-conserving
+integrator takes `quadrature_points: auto` and conserves energy to its
+solver tolerance. The gravity waves of the staggered grid are faster than
+those of `lie-poisson` at the grid scale (up to $2\sqrt2\,c/\Delta x$ in 2D),
+which bounds the explicit time step: `cfl` below about 0.6 with `ssprk3` and
+below about 1 with `rk4`.
+
+Measured on periodic grids, the same on both mappings:
+
+| Config | Problem | Measured |
+|---|---|---|
+| `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
+| `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
+| `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
+
+(curl-form-kinetic-energy)=
+### Kinetic energy
+
+The energy is $\sum_c h_c K_c(v)/|c|$ plus the potential energy, and
+`hamiltonian.kinetic_energy` chooses $K$. Give a name, or a block with the
+parameter of the scheme:
+
+```yaml
+  hamiltonian:
+    type: thermal-shallow-water
+    kinetic_energy: {scheme: blended, blend: 0.75}
+```
+
+| `scheme` | $K$ on a cell | Parameter |
+|---|---|---|
+| `combinatorial` | half of $\tfrac12 v_e (\star v)_e$ of each of its edges | |
+| `metric` | the share of each edge that lies in the cell by area; the same as `combinatorial` on the uniform meshes of this bracket | |
+| `blended` | the mean of the cells' energy and of the energy at the vertices, averaged back to the cells (Gassmann) | `blend`, the weight of the cells' energy, 0.75 |
+| `hollingsworth` | $(1 - \beta) K(v) + \beta K(\bar v)$, $\bar v$ the mean of the two parallel edges on either side across the flow (Hollingsworth et al.) | `cross_weight`, $\beta$, 0.25 |
+
+The mass flux $F$ and $B_h$ are the exact derivatives of the energy for each
+of them, so everything that the bracket conserves stays conserved, and the energy stays a cubic polynomial.
+All converge at second order on periodic grids and along `twisted-on-primal` walls; along
+`straight-on-primal` walls the order of $h$ is 1.5, and 1 with `hollingsworth`, whose average is
+not exact for a uniform flow next to such a wall. On the steady thermal jet at $128^2$ cells the
+error of $v$ is $6.7\times10^{-5}$ with `combinatorial`, $6.6\times10^{-5}$
+with `blended` and $5.3\times10^{-4}$ with `hollingsworth`, whose average across the flow
+is a second-order error of its own.
+
+`blended` and `hollingsworth` were made for models in height
+coordinates, where the simple energy makes a uniform flow unstable at the grid
+scale. The equations of this bracket, with the depth inside the flux, do not
+have that instability: linearized about a uniform flow, all four are
+neutral up to at least five times the speed of the gravity waves
+([Discrete brackets](../theory/discrete-brackets.md)). Keep the default unless you
+compare schemes. The Lie–Poisson form has no such choice and refuses the key.
+
+(curl-form-against-lie-poisson)=
+### Against the Lie–Poisson form
+
+Both forms solve the same equations with the same energy. With centred edge
+values, relative L2 errors of $h$ (studies `tswe-models` and
+`tswe-models-vortex`):
+
+| Problem | Cells | `curl-form` | `lie-poisson` |
+|---|---|---|---|
+| steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $8.3\times10^{-6}$, order 2.0 |
+| geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $1.8\times10^{-5}$, order 2.0 |
+| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $9.8\times10^{-5}$, 1.4) | $1.4\times10^{-3}$, order 1.0 |
+| double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.1% |
+
+On the double vortex the two forms converge to each other: their difference in
+$h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
+buoyancy in the same way with every integrator. The curl form exists in 2D on uniform meshes with
+periodic and slip-wall boundaries; `lie-poisson` also runs in 1D, on mapped meshes and with open
+boundaries. An implicit step of the curl form
+is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
+seven times the Lie–Poisson form's.
+
+(curl-form-edge-values)=
+### Edge values
+
+The default is centred everywhere: second order, no dissipation, and grid noise at fronts
+and where vorticity reaches the grid scale. The other edge values change the
+bracket without touching its skewness, so the energy, the mass and every density
+are still conserved exactly in space. For a flow with fronts and eddies use
+
+```yaml
+      vorticity: {edge: weno5}
+      transport: {depth: weno5, buoyancy: weno5}
+```
+
+| Key | Values | |
+|---|---|---|
+| `vorticity.edge` | `centered`, `apvm`, `weno3`, `weno5` | the edge value of $q$ |
+| `vorticity.apvm_c` | 0.5 | the constant of the anticipated potential vorticity method |
+| `vorticity.weno_upwind` | `smooth`, `sign` | the weights of the two one-sided WENO values: $\tfrac12(1 \pm c)$ with $c$ the cosine of the angle between the flow and the normal of the edge, or 1 and 0 by its sign |
+| `vorticity.weights` | `metric`, `combinatorial` | the TRiSK weights of $R$ and $Q$ |
+| `transport.depth` | `centered`, `upwind`, `weno3`, `weno5` | the depth in the mass flux; carries every other density with it |
+| `transport.buoyancy` | the centred values above, `upwind`, `weno3`, `weno5` | $S$ on the edges |
+| `transport.tracers` | `centered`, `upwind`, `weno3`, `weno5` | the ratios $a/h$ of the water and the tracers |
+| `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $q$ (root mean square), $h$ and $S$ |
+
+- Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With only one of them
+  the two reconstructions differ, and a uniform buoyancy does not stay uniform.
+- Tracers and water have centred ratios to $h$ on the edges by default. Where they
+  have fronts, set `tracers`, or use `lie`.
+- None of these edge values bounds $a/h$ exactly. The key
+  [`step_limiter`](time-integration.md#shallow-water-bounded-steps) does, inside the energy-conserving step
+  and with the energy exact.
+- `weno_upwind: sign` jumps on edges along the flow, where the sign of the cross-flow is
+  that of round-off. In a jet along the grid these jumps, times the large
+  flux of the jet, set off its instability everywhere (below).
+
+**Lie transport.** `transport.scheme: lie` moves $h$, $S$ and every other density with
+DecLib++'s interior products and their adjoints, as `lie-poisson` does. It
+takes the keys of the [transport block](#lie-poisson-shallow-water), and
+`per_variable` and `mixing_ratios` next to it:
+
+```yaml
+      transport: {scheme: lie, reconstruction: weno5}
+      mixing_ratios: {S: {carrier: h}}          # S as S/h: the buoyancy keeps its minimum and maximum
+```
+
+With `reconstruction: centered` it is the default scheme. Next to walls it needs
+`twisted-on-primal`.
+
+**Vorticity by an interior product.** `vorticity: {scheme: interior-product,
+reconstruction: weno5, upwind_switch: algebraic, switch_width: 1.0}` takes
+the vorticity flux from the interior product of $dv + f$ and its adjoint. A uniform potential
+vorticity does not stay uniform with it, next to `straight-on-primal` walls the circulation of the walls drifts, and on the
+Galewsky jet with the smooth switch it takes ten times as long as `edge: weno5`. It is there for the
+reconstructions that TRiSK lacks (TENO, limiters, wide stencils).
+
+**Moving front** (`buoyancy-patch-curl-form.yaml`): a disc of 20% higher
+buoyancy carried once through the periodic box. Relative L2 errors of $h$
+for a smooth edge at $32^2$, $64^2$ and $128^2$ cells
+([report](../verification/generated/tswe-patch.md)), and the range of $S/h$ for a
+sharp edge at $64^2$, exactly 9.806 to 11.767
+([report](../verification/generated/tswe-patch-sharp.md)):
+
+| Depth and buoyancy | Smooth edge: error of $h$ | Sharp edge: range of $S/h$ |
+|---|---|---|
+| centred, `ratio-of-means` | 8.6e-3, 4.0e-3, 1.3e-3 | 8.96 to 12.91 |
+| `upwind` | 1.9e-2, 1.3e-2, 8.9e-3 | 9.81 to 11.48 |
+| `weno3` | 5.4e-3, 1.7e-3, 3.3e-4 | |
+| `weno5` | 1.5e-3, 1.9e-4, 1.9e-5 | 9.802 to 11.776 |
+| `lie`, `weno5` | 1.5e-3, 2.1e-4, 1.9e-5 | 9.806 to 11.767 with `mixing_ratios` |
+
+**Galewsky jet** (`galewsky-curl-form.yaml`): two opposite jets on the periodic plane for six
+days, one of them perturbed ([report](../verification/generated/tswe-galewsky.md)).
+Largest relative change of the potential enstrophy at $64\times48$ and $128\times96$ cells; the energy
+changes by less than 7e-7 and 4e-8 with RK4 (by 3e-6 at $64\times48$ with `sign`):
+
+| `vorticity.edge` | Potential enstrophy | |
+|---|---|---|
+| `centered` | 1.0e-3, 2.2e-4 | grid noise in the vortices |
+| `apvm` | 5.3e-3, 1.7e-2 | smooth; the instability grows more slowly on coarse grids |
+| `weno5` | 1.9e-2, 1.2e-2 | the same vortices on both grids; the unperturbed jet stays straight |
+| `weno5` with `weno_upwind: sign` | 5.9e-2, 3.8e-2 | both jets break up everywhere |
+
+(curl-form-walls)=
+### Walls
+
+The faces of a non-periodic axis are slip walls unless `mesh.boundaries` opens them. No fluid
+crosses them, and the fluid moves freely along them. The grid mapping decides
+where a wall cuts the staggered grid:
+
+| | `twisted-on-primal` (default) | `straight-on-primal` |
+|---|---|---|
+| The wall runs through | the edges of the flux $F$ | the points of $h$ |
+| Mass cells beside it | whole | halves, quarters in corners |
+| No flux | $v = 0$ on the edges that cross the wall | the wall faces of the half cells carry none |
+| Velocity along the wall | the variable `v_wall`, a 1-form on the boundary | part of $v$ |
+| Measured order | 2 | 1.5 to 1.8 |
+
+On both, energy, mass and every other density are conserved exactly, lakes at
+rest stay at rest, and with uniform buoyancy so does the circulation of each
+wall, and a uniform potential vorticity stays uniform up to the walls. With a varying
+buoyancy the circulation of a wall changes by the baroclinic source
+$-\oint \sigma\,dB_S$ along it, and by nothing else.
+
+- `vorticity.wall_circulation: hold` leaves `v_wall` out and keeps the
+  velocity along the walls at zero in the vorticity, the free-slip mask of many ocean models.
+  Energy and mass are still exact; the vorticity next to a wall is then
+  wrong wherever the fluid moves along it. In the channel jet below, `error_v` at $32^2$
+  is 2.4e-3 instead of 7.8e-5.
+- `vorticity.wall_rule` sets the potential vorticity that couples two wall edges on
+  `straight-on-primal` walls: for each wall the mean of the initial $q$ beside
+  it (`boundary-data`), the mean of the current $q$ (`loop-mean`), or no rule
+  (`plain`), with which the total circulation drifts. In the runs below the three differ by less than
+  0.01%, and in a box with 20% variation in buoyancy the first two differed by a hundredth of the
+  discretization error.
+
+With walls the statistics gain `wall_circulation` and
+`baroclinic_wall_source`, its rate of change, for the wall around a box, or
+per wall in a channel (`wall_circulation_y_low`, `wall_circulation_y_high`).
+They are oriented so that the circulations add up to $\sum dv$. `v_wall` is
+written to `fields.h5`; it has no `error_*`.
+
+Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
+[verification report](../verification/generated/tswe-walls.md):
+
+| Config | Problem | `twisted-on-primal` | `straight-on-primal` |
+|---|---|---|---|
+| `channel-jet-curl-form.yaml` | M1b without moisture, uniform jet in a channel, one day | 3.0e-4, 7.8e-5, 2.0e-5 | 9.7e-3, 2.9e-3, 9.1e-4 |
+| `kelvin-wave-curl-form.yaml` | coastal Kelvin wave, 12 hours | 3.1e-2, 7.8e-3, 2.0e-3 | 1.2e-1, 3.5e-2, 9.8e-3 |
+| `geostrophic-gyre-curl-form.yaml` | steady gyre in a closed basin, one day | 3.8e-3, 1.0e-3, 2.7e-4 | 2.2e-2, 8.0e-3, 2.8e-3 |
+
+The `straight-on-primal` scheme is inconsistent for a depth gradient normal
+to a wall: the mean depth of a half cell belongs to a point a quarter cell
+inside, and the pressure uses it at the wall. The largest errors sit at the
+walls and fall at first order in $h$. Prefer `twisted-on-primal` with walls.
+
+(curl-form-open-faces)=
+### Open faces
+
+```yaml
+mesh:
+  periodic: false
+  boundaries: {default: slip-wall, x-low: inflow, x-high: transmissive}
+```
+
+The types are those of the [Lie–Poisson bracket](#lp-boundaries). `inflow` compares the flow with an exterior state: the
+initial condition of the run, another `state`, or with `moving: true` the state at each stage time.
+`transmissive` compares it with the cells beside the face. Both let waves that travel outward leave.
+
+The bracket stays closed and skew, and a term outside of it adds the flux through the faces. With the outward flux
+$F_b$ through a piece $b$ of a face,
+
+$$
+h_t \mathrel{-}= F_b, \qquad a_t \mathrel{-}= \sigma_a F_b, \qquad
+\frac{dH}{dt} = -\sum_b F_b\,B^*_b, \qquad B^* = K + s\,(h + b),
+$$
+
+where $\sigma_a = a/h$ is the value inside where the fluid leaves and the exterior one where it enters. The statistics
+`boundary_energy_rate` and `boundary_mass_rate_<a>` give the rates, and the budgets close to round-off. One condition holds
+at each open face, that for the wave that would travel inward. With the outward velocity $u$, the exterior state $T$
+and $c = \sqrt{s h_T}$,
+
+$$
+B^* - B^*_T = (c + u_T)\,(u - u_T).
+$$
+
+Where the fluid leaves, $T$ has the buoyancy and the tangential velocity of the fluid inside and the pressure
+$s h^2/2$ of the exterior state, so a front of buoyancy passes without a reflection. For `transmissive` faces the condition
+becomes $u_t + (c + u)\,\partial_n u = 0$. The potential vorticity that enters is that of the exterior state, or $f/h$
+through a `transmissive` face.
+
+- The condition is exact for waves normal to the face. Oblique ones reflect in part: of a round hump of 10 m, 0.13 m or less are
+  left in the box after one and a half crossings on `twisted-on-primal`, and 0.3 m or less on `straight-on-primal`.
+- A `transmissive` face has no memory of a state to return to, and where fluid enters through one it brings the
+  values of the cells beside it. Use `inflow` where fluid enters for long.
+- The exterior state has to flow through the face more slowly than its gravity waves ($|u| < \sqrt{s h}$), and a whole face
+  takes one type and one state.
+- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold`, `wall_rule:
+  boundary-data` and `step_limiter` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
+
+Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
+[verification report](../verification/generated/tswe-open.md):
+
+| Config | Problem | `twisted-on-primal` | `straight-on-primal` |
+|---|---|---|---|
+| `open-channel-jet-curl-form.yaml` | sine jet through a channel with open ends, one day | 8.2e-3, 2.1e-3, 5.3e-4 | 1.2e-2, 2.6e-3, 5.9e-4 |
+| the same, `profile: uniform` | uniform flow, not zero at the walls | 3.4e-3, 1.1e-3, 2.9e-4 | 2.6e-1, 1.2e-1, 5.4e-2 |
+| `open-buoyancy-patch-curl-form.yaml` | a disc of 20% higher buoyancy leaves | 1.1e-4, 3.2e-5, 8.4e-6 | 9.5e-4, 4.1e-4, 1.9e-4 |
+| the same, `center: [-0.5e+6, 0.0]` | the disc enters | 8.0e-5, 2.2e-5, 5.6e-6 | 3.3e-5, 9.2e-6, 2.3e-6 |
+
+On `twisted-on-primal` every case is second order. On `straight-on-primal` the half cells beside the faces lower the order
+to 1 in $v$ where a front leaves and in the corners where fluid that moves along a wall meets an open face. Prefer
+`twisted-on-primal` here too. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
 
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket
@@ -1033,6 +1689,7 @@ model:
       transport: {reconstruction: centered}
       face_means: gibbs-duhem                  # momentum-conserving face values (default reconstruction)
       # expanding_faces: {width: 0.1}          # optional: upwind inside the bracket on expanding faces
+      # point_jacobians: on-the-fly            # derivatives without stored blocks (default cached)
   metric_brackets:
     - type: viscous-regularization
       coefficient: {type: entropy-viscosity}   # wavespeed (default) | entropy-viscosity | constant
@@ -1077,7 +1734,8 @@ $p_H = \rho_0 c_0^2\chi/(1 - s\chi)^2$, $e_H = p_H\chi/(2\rho_0)$,
 $\chi = 1 - \rho_0/\rho$ and $\Gamma\rho = \Gamma_0\rho_0$; its cold curve
 solves a linear ODE in $\chi$ and is tabulated on `table_cells` intervals of
 `chi_range` (default $[-1, 0.9/s]$, a run fails if a density leaves it) with
-cubic Hermite interpolation. A state $(\rho, p)$ of an initial condition
+quintic Hermite interpolation (exact first and second node derivatives, so the
+cold energy is $C^2$ and its third derivative is piecewise continuous). A state $(\rho, p)$ of an initial condition
 must have a positive temperature ($p$ above the cold curve, $\rho < 1/b$),
 otherwise the configuration is rejected.
 
@@ -1086,7 +1744,22 @@ at the face quadrature points by a safeguarded Newton iteration in
 $\ln\rho$ that starts from the interpolated cell densities. It needs
 $(\partial p/\partial\rho)_T > 0$: below the van der Waals critical
 temperature $8a/(27bR)$ several densities share $\mu$ and $T$, and the
-iteration stays on the branch of its starting density. The convergence
+iteration stays on the branch of its starting density. The face values
+are a node of the tendency graph with exact first and second derivatives:
+the quadrature runs once more in dual numbers (first derivatives) and
+hyper-dual numbers (second derivatives) of the face means and jumps of
+$\mu$ and $T$, and the inversion is differentiated by the implicit
+function theorem from the second and third derivatives of the Helmholtz
+energy $F(\rho, T) = \rho e - Ts$ ($\partial(\rho, s)/\partial(\mu, T)$
+is the inverse of its Hessian in $\rho$). The key `point_jacobians`
+chooses how the first derivatives are applied: `cached` (the default)
+stores a small dense block per face at each point, the fewest quadrature
+runs; `on-the-fly` stores nothing and runs the quadrature in dual numbers
+at every product (once per face, or once per input of a face for a
+transposed product), which saves memory on large 3D grids. Both give the
+same derivative to round-off. Expanding faces
+(`expanding_faces`) keep the face values as a frozen coefficient, so their
+linearization is approximate. The convergence
 study [euler-eos-smooth](../verification/generated/euler-eos-smooth.md)
 shows second order with every type on entropy waves; the 1D problems of
 [Reference solutions](reference-solutions.md) cover shock tubes, Noh
@@ -1240,6 +1913,23 @@ metric_brackets:
   - type: viscous-regularization
     coefficient: {type: wavespeed, face: mean, limiter: van-leer}
 ```
+
+**Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
+point nodes: the cell thermodynamics, the cell mobilities (with
+`stress: full`, the conservative-variable $K^{-1}$ of each cell, a dense
+solve) and the secant update on each face are
+point nodes with exact first and second derivatives (`point_jacobians`:
+`cached`, the default, stores each point's first-derivative block, and
+`on-the-fly` recomputes it from the point), and the face gradients, means
+and jumps are DecLib++ operators. The face viscosity, with its limiter, is
+a frozen node: approximate Jacobians and the time integrators' Newton
+solves hold it fixed at the state, and tangents, adjoints and Hessian–vector
+products report the derivative as approximate. With
+`coefficient.type: constant` and no limiter the viscosity is a constant, so
+the whole bracket has exact derivatives except on faces whose jump is too
+small for the secant update (there $L = L_0$), which makes it piecewise
+differentiable. With `target: guermond-popov` the bracket is
+exact in $dS$, with every coefficient frozen at the state.
 
 **Guermond–Popov target and convex limiter.** `target: guermond-popov`
 (with `stress: full` and the Lie–Poisson bracket's `face_means: gibbs-duhem`)
@@ -1447,6 +2137,17 @@ degenerate (it conserves energy and produces entropy); it acts as a force
 normal to the wall. Without it, curved walls left an O(dtheta) angular
 artefact on the polar Noh problem. Transmissive and inflow faces, and the
 slip-wall segments of a segmented face, carry no dissipation.
+
+**Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
+point nodes: the cell thermodynamics, the face weights (the mean-state
+matrix, the general equation of state's boosted matrix, or the path
+quadrature, whose states come from the equation of state with derivatives
+by the implicit function theorem) and the entropy variables have exact first
+and second derivatives (`point_jacobians` as for the viscous
+regularization). Its viscosity coefficients form one frozen node: the scale
+$c/2\,|f|\,\lambda$, the WENO3 weights of the reconstructed jumps and the
+wall weights $c\,|f|\,\lambda\rho T$. Approximate Jacobians hold them fixed,
+and the derivative is reported as approximate.
 
 Explicit stepping with viscosity needs `cfl` up to about 0.3 (0.4 fails with
 `upwind` transport). Measured L1 errors at 400 cells with centered transport,

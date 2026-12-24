@@ -10,9 +10,12 @@
 #include <string>
 #include <vector>
 
+#include "gemina/brackets/step_limiter.hpp"
+#include "gemina/brackets/transport_options.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
+#include "gemina/system/point_nodes.hpp"
 
 namespace declib {
 class LieDerivative;
@@ -59,7 +62,22 @@ namespace gemina {
  * sigma = a / rho of the carrier density rho, DecLib++'s MixingRatio, so
  * that with a bounded scheme (`bound: positive`, `ratio_bounds`) forward
  * Euler keeps lower <= sigma <= upper and the local ratio bounds; the
- * carrier is the frozen copy of rho, so J stays skew and energy-exact).
+ * carrier is the frozen copy of rho, so J stays skew and energy-exact), or
+ * `entropy-conserving`.
+ *
+ * Entropy-conserving ratios (`mixing_ratios: entropy-conserving`, moist
+ * shallow water with the entropy `moist-shallow-water`). Every density a
+ * other than h is transported by the mass flux of h, with the scheme of h,
+ * times a centered two-point value of a / h on the face,
+ *
+ *     T_a w = d (sigma_a P i_w h),
+ *
+ * the mean of the two cells for every density but S and Qv, for Qv
+ * MoistShallowWaterEntropy::vapour_edge_value(), and for S
+ * MoistShallowWaterEntropy::entropy_conserving_buoyancy(). The brackets then
+ * conserve the total entropy exactly in the semi-discrete system for any
+ * mass flux. The schemes of the other densities are not used. Not with open
+ * boundaries or `face_means: gibbs-duhem`.
  *
  * Periodic and bounded meshes. On a bounded mesh the forms must live on the
  * primal cells (`twisted-on-primal`) and the adjoint fiber term needs
@@ -98,6 +116,12 @@ namespace gemina {
  * statistics record. Open boundaries need a Hamiltonian whose gradient is
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
+ *
+ * Bounded ratios (`step_limiter`, shallow water, not with open faces). Keeps
+ * the ratios a / h of the densities in bounds inside the steps of
+ * `energy-conserving` with `solver: sweeps`, see StepLimiter: the face value
+ * of a is then the mass flux of h times a limited ratio, in the flux and in
+ * the diamond term, so the energy balance is not affected.
  *
  * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler with
  * centered transport). The centered face values of rho, s and m are replaced
@@ -176,14 +200,20 @@ public:
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
     void bind_energy(const Hamiltonian& H) override;
+    void bind_entropy(const Entropy& S) override;
     void prepare(const State& x, const Gradient& frozen) const override;
+    [[nodiscard]] bool limits_steps() const override { return limiter_ != nullptr; }
+    [[nodiscard]] bool keeps_positive(std::size_t var) const override { return limiter_ && limiter_->keeps_positive(var); }
+    void step_sweep(int sweep, Real dt, const State& x0) const override;
+    void limit_step(const State& Y, const Gradient& g) const override;
+    void withhold(State& budget) const override;
     /**
      * @brief The bracket as expressions: every frozen operator (the transport
      *        of each quantity, its pairing adjoint, the momentum advection)
      *        as a declib::frozen_apply() node on the copies of the state and
      *        the frozen gradient it holds, and the Coriolis term as value-wise
      *        products with a per-cell rotation (declib::fiber_map), and the
-     *        Gibbs-Duhem correction with its face values as frozen nodes.
+     *        Gibbs-Duhem correction with its face values as point nodes (frozen with `expanding_faces`).
      */
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
                                                        const GradientExprs& a) const override;
@@ -196,6 +226,7 @@ public:
                                                                 const GradientExprs& frozen) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
+    void initialized(const State& x) override;
     void statistics(const State& x, StatsRow& row) const override;
 
     /// @brief The transport T_a w of variable @p var in direction @p w, with the prepared weights (for tests).
@@ -222,8 +253,7 @@ public:
      * (rho, m, E) that belongs to these face values. @p flux receives n + 2
      * forms on the flux space of the densities, in this order (mass, the n
      * momentum components, energy), such that the tendencies are -d flux.
-     * Faces on the boundary of the domain carry zero. The call prepares the
-     * bracket at (@p x, @p frozen).
+     * Faces on the boundary of the domain carry zero.
      *
      * With `expanding_faces` the mass and energy fluxes are those of the
      * blended face values, with rho_f [mu] + s_f [T] in place of [p]; the
@@ -235,20 +265,37 @@ public:
      */
     bool conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const;
     /**
-     * @brief The compression indicator chi of every face of the flux space at the last prepare()
+     * @brief The compression indicator chi of every face of the flux space at the last evaluation of the face values
      *        (1 on compressed and boundary faces), or null without `expanding_faces`.
      */
-    [[nodiscard]] const std::vector<Real>* compression_indicator() const noexcept;
+    [[nodiscard]] const declib::Form* compression_indicator() const noexcept;
     /// @brief True when conservative_fluxes() is available (after bind_energy()).
     [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
 
 private:
     struct Quantity;
     struct OpenFace;
-    struct OpenScratch;
     struct GibbsDuhem;
-    void prepare_gibbs_duhem(const State& x, const Gradient& frozen) const;
-    /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as frozen nodes of
+    struct FaceRatios;
+    /// Build the mass flux of h that carries densities by face ratios (FaceRatios). @p path for errors.
+    void build_face_ratios(const std::string& path);
+    /// The transports and diamond terms of the densities carried by face ratios (entropy-conserving, or limited
+    /// inside a step), added to @p out.
+    void face_ratio_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                               std::vector<declib::Expr>& out) const;
+    /// The entropy-conserving face ratio of @p q.
+    [[nodiscard]] declib::Expr two_point_ratio(const Quantity& q, const StateExprs& x) const;
+    void build_limiter_graph(const State& Y) const;
+    struct FaceFields;
+    /// The cell values of the Gibbs-Duhem face values brought to the faces.
+    [[nodiscard]] FaceFields face_fields(const StateExprs& x, const GradientExprs& frozen) const;
+    /// rho_f, s_f, the mean pressure, the pressure jump of the energy flux and chi on every face, with the blend of
+    /// `expanding_faces`: values without derivatives.
+    [[nodiscard]] std::vector<declib::Expr> face_fluxes(const FaceFields& q, const StateExprs& x,
+                                                        const GradientExprs& frozen) const;
+    /// |f| [u_n] of the cell velocities.
+    [[nodiscard]] declib::Expr normal_jump(const FaceFields& q) const;
+    /// The Gibbs-Duhem correction block as expressions, added to @p out: the face values as nodes of
     /// (x, frozen), the block linear in @p a.
     void gibbs_duhem_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
                                 std::vector<declib::Expr>& out) const;
@@ -259,14 +306,13 @@ private:
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    Config transport_, per_variable_;
+    TransportOptions transport_;
     bool velocity_gradient_ = false;
     int coriolis_kind_ = 0; // 0 none, 2 = f in 2D, 3 = 2 Omega in 3D
     std::unique_ptr<ScalarField> f_profile_;
     Real f_value_ = 0;
     std::array<Real, 3> two_omega_{0, 0, 0};
     std::string density_name_;
-    Config mixing_ratios_;
 
     std::size_t im_ = 0, irho_ = 0;
     declib::SpacePtr U_, M_;
@@ -282,18 +328,19 @@ private:
     std::vector<OpenFace> open_;
     declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities
     declib::OpPtr dF_;     // d : F -> densities
-    std::unique_ptr<declib::Form> orient_;          // d^T 1: the incidence of each boundary face with its cell
-    std::vector<std::unique_ptr<declib::Form>> area_; // per axis: |f| n_b on boundary faces (outward)
-    Vec sign_m_ = nullptr;                            // pairing signs of m (u = sign * dH/dm)
-    std::vector<Vec> sign_q_;                         // pairing signs of each quantity
-    std::unique_ptr<declib::Form> face_volume_;       // on boundary faces: |cell| of the cell inside
-    std::unique_ptr<OpenScratch> open_scratch_;
     bool gibbs_duhem_ = false;
+    PointJacobians point_jacobians_ = PointJacobians::Cached; // `point_jacobians`: of the Gibbs-Duhem face node
     bool expanding_ = false;          // `expanding_faces`: upwind-biased face values on expanding faces
     Config expanding_transport_;
     Real switch_width_ = 0.05, expanding_width_ = 0.1;
     Real defect_bound_ = 0.5;
     const VariableSet* vars_ = nullptr;
+    [[nodiscard]] bool two_point(const Quantity& q) const; ///< transported with an entropy-conserving ratio
+    bool entropy_ratios_ = false;
+    std::unique_ptr<FaceRatios> ratios_;
+    std::unique_ptr<StepLimiter> limiter_; // step_limiter
+    mutable declib::ComposedPtr limiter_graph_;
+    mutable std::vector<declib::Form> limiter_fluxes_; // its values: of h and the limited densities, for u and for a unit u
     std::unique_ptr<GibbsDuhem> gd_;
 };
 

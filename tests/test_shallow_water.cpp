@@ -52,8 +52,10 @@ const char* kMoist = R"(
 mesh: {dim: 2, cells: [16, 16], lengths: [5.0e6, 5.0e6], periodic: true, grid_mapping: twisted-on-primal}
 model:
   poisson_brackets: [{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 6.147e-5}]
-  hamiltonian: {type: moist-thermal-shallow-water}
-  forcings: [{type: three-way-physics, tau: 400.0}]
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 3.677e4}
+  entropy: {type: moist-shallow-water}
+  metric_brackets: [{type: phase-change, condensation: {tau: 0.0}}]
+  forcings: [{type: rain-formation, rate: 2.5e-6}]
 initial-conditions: {name: double-vortex, params: {f: 6.147e-5, zeta: -0.02}}
 timestepping:
   method: split
@@ -61,7 +63,8 @@ timestepping:
     scheme: lie
     groups:
       - {terms: [model], method: ssprk3, subcycles: 2}
-      - {terms: [three-way-physics], method: euler}
+      - {terms: [rain-formation], method: euler}
+      - {terms: [phase-change], method: saturation-adjustment}
   dt: 400.0
   num_steps: 6
 )";
@@ -425,7 +428,7 @@ TEST_F(ShallowWater, DoubleVortexConservesEnergyWithTheEnergyConservingIntegrato
 
 // ---------------------------------------------------------------- moist physics and split integrators
 
-TEST_F(ShallowWater, MoistPhysicsConservesWaterAndMass)
+TEST_F(ShallowWater, MoistRunConservesWaterMassAndEnergy)
 {
     Simulation sim(PETSC_COMM_WORLD, Config::load_string(kMoist));
     sim.run();
@@ -433,46 +436,12 @@ TEST_F(ShallowWater, MoistPhysicsConservesWaterAndMass)
     const auto& last = sim.history().back();
     for (const char* k : {"total_water", "mass_h"})
         EXPECT_LT(std::abs(last.get(k) - first.get(k)), 1e-13 * std::abs(first.get(k))) << k;
-    // Supersaturated air (zeta < 0) condenses: cloud water appears. S changes by beta2 = g L times the vapour.
-    EXPECT_GT(last.get("mass_Qc") + last.get("mass_Qr"), 0);
-    const Real beta2 = 9.80616 * 10;
-    const Real s0 = first.get("mass_S") - beta2 * first.get("mass_Qv");
-    const Real s1 = last.get("mass_S") - beta2 * last.get("mass_Qv");
-    EXPECT_NE(last.get("mass_S"), first.get("mass_S"));
-    EXPECT_LT(std::abs(s1 - s0), 1e-13 * std::abs(first.get("mass_S")));
-}
-
-TEST_F(ShallowWater, ForcingAloneConservesTotalWater)
-{
-    Simulation sim(PETSC_COMM_WORLD, Config::load_string(kMoist));
-    const auto& sys = metriplectic(sim);
-    const auto& vars = sys.variables();
-    State x = sim.state().copy();
-    // Supersaturate and add cloud water above the precipitation threshold so every branch is active.
-    VecScale(x[vars.index("Qv")].global_vec(), 1.5);
-    VecAXPY(x[vars.index("Qc")].global_vec(), 0.01, x[vars.index("h")].global_vec());
-    State xdot = vars.make_state();
-    std::vector<bool> only_physics(sys.term_names().size(), false);
-    only_physics[1] = true;
-    sys.rhs_terms(0, x, xdot, only_physics);
-    PetscScalar sv, sc, sr, sh, ss;
-    VecSum(xdot[vars.index("Qv")].global_vec(), &sv);
-    VecSum(xdot[vars.index("Qc")].global_vec(), &sc);
-    VecSum(xdot[vars.index("Qr")].global_vec(), &sr);
-    VecSum(xdot[vars.index("h")].global_vec(), &sh);
-    VecSum(xdot[vars.index("S")].global_vec(), &ss);
-    const Real scale = std::abs(PetscRealPart(sv)) + std::abs(PetscRealPart(sr));
-    EXPECT_GT(scale, 0);
-    EXPECT_LT(std::abs(PetscRealPart(sv + sc + sr)), 1e-12 * scale);
-    EXPECT_GT(PetscRealPart(sr), 0); // rain forms
-    EXPECT_EQ(PetscRealPart(sh), 0); // depth and momentum are untouched
-    // S_t = beta2 Qv_t cell by cell (beta2 = g L).
-    VecAXPY(xdot[vars.index("S")].global_vec(), -9.80616 * 10, xdot[vars.index("Qv")].global_vec());
-    PetscReal res, nS;
-    VecNorm(xdot[vars.index("S")].global_vec(), NORM_INFINITY, &res);
-    VecNorm(xdot[vars.index("Qv")].global_vec(), NORM_INFINITY, &nS);
-    EXPECT_LT(res, 1e-12 * 98.0616 * nS);
-    EXPECT_NE(PetscRealPart(ss), 0);
+    // Supersaturated air (zeta < 0) condenses: cloud water appears, at the cost of S.
+    EXPECT_GT(last.get("mass_Qc"), 0);
+    EXPECT_LT(last.get("mass_S"), first.get("mass_S"));
+    EXPECT_GT(last.get("entropy"), first.get("entropy"));
+    // The energy with its latent part changes by the time error of the bracket steps only.
+    EXPECT_LT(std::abs(last.get("energy_change")), 1e-7);
 }
 
 TEST_F(ShallowWater, SplitConfigurationErrorsNameTheKey)
@@ -487,38 +456,55 @@ TEST_F(ShallowWater, SplitConfigurationErrorsNameTheKey)
             EXPECT_NE(std::string(e.what()).find(expect), std::string::npos) << e.what();
         }
     };
-    fails("timestepping.split.groups", "[{terms: [model], method: ssprk3}]", "three-way-physics");
+    fails("timestepping.split.groups", "[{terms: [model], method: ssprk3}]", "rain-formation");
     fails("timestepping.split.groups", "[{terms: [model, rain], method: ssprk3}]", "rain");
     fails("timestepping.split.groups",
-          "[{terms: [model, three-way-physics], method: ssprk3}, {terms: [three-way-physics], method: euler}]",
-          "three-way-physics");
+          "[{terms: [model, rain-formation], method: ssprk3}, {terms: [rain-formation], method: euler}]",
+          "rain-formation");
     fails("timestepping.split.scheme", "yoshida", "timestepping.split.scheme");
     fails("timestepping.method", "energy-conserving", "split");
-    fails("model.forcings", "[{type: three-way-physics}]", "model.forcings[0].tau");
+    fails("model.forcings", "[{type: rain-formation}]", "model.forcings[0].rate");
 }
 
-TEST_F(ShallowWater, SweepsSolverNeedsAHamiltonianWithALocalEnergyBalance)
+TEST_F(ShallowWater, SweepsSolverNeedsAHamiltonianThatCanCloseTheEnergyAndThreeSweeps)
 {
-    Config c = Config::load_string(kDoubleVortex);
-    c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, quadrature_points: 6}, "
-                          "dt: 1800.0, num_steps: 1}");
-    try {
-        Simulation sim(PETSC_COMM_WORLD, c);
-        ADD_FAILURE() << "no error for solver: sweeps";
-    } catch (const ConfigError& e) {
-        EXPECT_NE(std::string(e.what()).find("energy-conserving.solver"), std::string::npos) << e.what();
-    }
+    const auto refused = [](Config c, const std::string& sweeps, const std::string& expect) {
+        c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: " + sweeps +
+                                  ", quadrature_points: 6}, dt: 100.0, num_steps: 1}");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(expect), std::string::npos) << e.what();
+            return true;
+        }
+        return false;
+    };
+    const Config vortex = Config::load_string(kDoubleVortex);
+    EXPECT_FALSE(refused(vortex, "converged", ""));
+    EXPECT_FALSE(refused(vortex, "3", ""));
+    EXPECT_TRUE(refused(vortex, "2", "energy-conserving.sweeps"));
+    // The Maxwell Hamiltonian has neither an entropy nor a velocity.
+    const Config maxwell = Config::load_string(R"(
+mesh: {dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: true, grid_mapping: straight-on-primal}
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+initial-conditions: {name: plane-wave, params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}}
+timestepping: {method: rk4, dt: 0.01, num_steps: 1}
+)");
+    EXPECT_TRUE(refused(maxwell, "converged", "energy-conserving.solver"));
 }
 
 TEST_F(ShallowWater, StrangSplittingIsSecondOrder)
 {
-    // Physics off the precipitation kinks: a short window of smooth condensation.
+    // A short window of smooth condensation, with a relaxation time that resolves it.
     auto final_qv = [](Real dt, int steps) {
         Config c = Config::load_string(kMoist);
         c.set("timestepping.split.scheme", "strang");
         c.set("timestepping.split.groups",
-              "[{terms: [model], method: rk4}, {terms: [three-way-physics], method: rk4}]");
-        c.set("model.forcings", "[{type: three-way-physics, tau: 4000.0}]");
+              "[{terms: [model], method: rk4}, {terms: [phase-change], method: rk4}]");
+        c.set("model.forcings", "null");
+        c.set("model.metric_brackets", "[{type: phase-change, condensation: {tau: 4000.0}}]");
         c.set("timestepping.dt", std::to_string(dt));
         c.set("timestepping.num_steps", std::to_string(steps));
         Simulation sim(PETSC_COMM_WORLD, c);

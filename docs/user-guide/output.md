@@ -36,8 +36,13 @@ Each run writes into `output.directory` (or `--output-dir`):
 `fields.h5`, `fields.xmf`
 : Every variable at the first step, every `fields_every` steps and at the
   last step, through DecLib++'s `CheckpointFile`. A steady run writes its
-  solution, and an eigen run its modes (`<var>_mode_<i>`). The XDMF file opens in
-  ParaView. GEMINA-DEC needs DecLib++ built with HDF5; its configure step
+  solution, and an eigen run its modes (`<var>_mode_<i>`). A `hodge-laplacian` run
+  with `model.coefficients` also writes each coefficient once, as `coefficient_<name>`:
+  its values at the primal cell centres as a dual-hosted 0-form (one component per
+  axis for a diagonal tensor), not inverted, which `{checkpoint: fields.h5, dataset:
+  coefficient_<name>}` reads back. The XDMF file opens in
+  ParaView. The `curl-form` bracket adds the fields `potential_vorticity` and
+  `relative_vorticity`. GEMINA-DEC needs DecLib++ built with HDF5; its configure step
   checks that.
 
 `exact.h5`, `exact.xmf`

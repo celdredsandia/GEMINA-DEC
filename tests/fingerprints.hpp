@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <mpi.h>
+#include <petscsys.h>
 #include <petscvec.h>
 #include <yaml-cpp/yaml.h>
 
@@ -48,12 +49,19 @@ inline Real generic_value(std::span<const Real> x, unsigned seed)
 /// order one, independent of the decomposition.
 inline declib::Form generic_form(const declib::FormSpace& V, unsigned seed)
 {
-    declib::Form f = V.from_function([seed](std::span<const Real> x, std::span<Scalar> o) {
-        for (std::size_t c = 0; c < o.size(); ++c) o[c] = generic_value(x, seed + 101 * static_cast<unsigned>(c));
-    });
-    const declib::Form one = V.from_function([](std::span<const Real>, std::span<Scalar> o) {
-        for (auto& c : o) c = 1;
-    });
+    // The components of a degree-1 form in 2D are those of the 1-form (declib asks which reading is meant).
+    const bool one_form = V.type().degree == 1 && V.manifold().dimension() == 2;
+    const auto kind = one_form ? declib::FieldKind::OneForm : declib::FieldKind::Components;
+    declib::Form f = V.from_function(
+        [seed](std::span<const Real> x, std::span<Scalar> o) {
+            for (std::size_t c = 0; c < o.size(); ++c) o[c] = generic_value(x, seed + 101 * static_cast<unsigned>(c));
+        },
+        kind);
+    const declib::Form one = V.from_function(
+        [](std::span<const Real>, std::span<Scalar> o) {
+            for (auto& c : o) c = 1;
+        },
+        kind);
     VecPointwiseDivide(f.global_vec(), f.global_vec(), one.global_vec());
     return f;
 }
@@ -69,6 +77,31 @@ inline void perturb_generic(declib::MultiForm& x, unsigned seed, Real e = 1e-3)
         VecPointwiseMult(x[i].global_vec(), x[i].global_vec(), g.global_vec());
     }
 }
+
+/// While it lives, new graphs are evaluated node by node on the host (`-declib_kernels pernode`): for tests of the
+/// numbers of many configurations, whose generated kernels would take minutes each to compile. Other tests run the
+/// same graphs compiled.
+class NodeByNode {
+public:
+    NodeByNode()
+    {
+        char value[32] = "";
+        PetscBool set = PETSC_FALSE;
+        PetscOptionsGetString(nullptr, nullptr, "-declib_kernels", value, sizeof value, &set);
+        if (set) before_ = value;
+        PetscOptionsSetValue(nullptr, "-declib_kernels", "pernode");
+    }
+    ~NodeByNode()
+    {
+        if (before_.empty()) PetscOptionsClearValue(nullptr, "-declib_kernels");
+        else PetscOptionsSetValue(nullptr, "-declib_kernels", before_.c_str());
+    }
+    NodeByNode(const NodeByNode&) = delete;
+    NodeByNode& operator=(const NodeByNode&) = delete;
+
+private:
+    std::string before_;
+};
 
 /// One file of fingerprints (tests/data/<name>.yaml): checked, or recorded with GEMINA_WRITE_FINGERPRINTS=1.
 class Fingerprints {

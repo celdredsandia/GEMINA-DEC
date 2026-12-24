@@ -65,6 +65,282 @@ The momentum block offers two fiber terms:
 
 The two agree to second order on smooth fields.
 
+## Curl-form bracket
+
+The curl form keeps the velocity as a straight 1-form $v$ and every density
+$a$ (the depth $h$, the buoyancy density $S$, tracers) as a twisted 2-form.
+The gradient of the energy is the mass flux $F = \delta H/\delta v$, a twisted
+1-form, and the Bernoulli functions $B_a = \delta H/\delta a$, straight
+0-forms. With DecLib++'s TRiSK operators,
+
+$$
+\begin{pmatrix} v_t \\ h_t \\ S_t \end{pmatrix} =
+\begin{pmatrix} -Q(q) & -d & -\sigma\, d \\ -\tilde d & 0 & 0 \\ -\tilde d\,\sigma & 0 & 0 \end{pmatrix}
+\begin{pmatrix} F \\ B_h \\ B_S \end{pmatrix},
+\qquad q = \frac{dv + f}{R h},
+$$
+
+where $d$ and $\tilde d$ are the exterior derivatives of the straight and the
+twisted complex, $R$ averages the depth to the vorticity cells and $\sigma$ is
+one value of $s = S/h$ per edge, the same in the flux of $S$ and in the
+gradient of $B_S$. $Q(q)F$ is the flux of potential vorticity,
+$(Q(q)F)_e = \sum_{e'} W_{ee'}\,\tfrac12(\hat q_e + \hat q_{e'})\,F_{e'}$, with
+the TRiSK weights $W$ and a value $\hat q_e$ of $q$ on each edge, by default the mean over its two ends.
+
+**Skewness.** $W$ is skew and the coefficient $\tfrac12(\hat q_e + \hat q_{e'})$
+symmetric, so $\langle Q(q)F, F\rangle = 0$. Summation by parts gives
+$\langle \sigma\,dB, F\rangle = -\langle B, \tilde d(\sigma F)\rangle$ because
+$\sigma$ multiplies edge by edge. Both hold for any $q$ and $\sigma$, so energy
+is conserved for every choice of them.
+
+**Hamiltonian.** In $v$ the thermal shallow water energy is
+
+$$
+H = \sum_c \frac{h_c}{|c|} K_c + \frac12 \frac{h_c S_c}{|c|} + S_c b_c,
+\qquad K = \tfrac12\,\Phi(v, \star v),
+$$
+
+with the TRiSK map $\Phi$ from a pair of 1-forms to the density cells. Its
+gradient is $F_e = h_e (\star v)_e$, $h_e = \sum_c \phi_{ce} h_c/|c|$, the
+centred mass flux, and $B_h = (K + S/2)/|c|$, $B_S = h/(2|c|) + b$. It is a
+polynomial of degree 3, which the energy-conserving integrator integrates
+exactly.
+
+**Other kinetic energies.** `kinetic_energy` replaces $\phi$ or takes
+$K = (1 - \beta)\,\tfrac12\Phi(v, \star v) + \beta\,\tfrac12\Phi(Av, \star Av)$ with $A$ the
+average across the flow; $F$ and $B_h$ follow as the derivatives of $H$, so the
+argument above holds unchanged.
+
+They were made against an instability (Hollingsworth et al. 1983): in height
+coordinates the equations linearized about a uniform flow $U$ have, next to
+$-U\zeta'$ from the vorticity term, the gradient of a kinetic energy that does not cancel it
+at the grid scale. With the depth in the flux the linearized
+equations are different. A Fourier analysis of the bracket with the centred $q$
+about a uniform flow in geostrophic balance, over all waves of a $48^2$ grid, for
+$U/c = 0.5$, 1.5 and 5 with the wave speed $c = \sqrt{s h}$, without rotation and
+with $f\Delta x/c = 0.1$, gives growth rates of at most $10^{-12}\,c/\Delta x$ for `combinatorial`, `blended` and
+`hollingsworth`. The same analysis in height coordinates (a constant depth in the vorticity flux and
+in the wave term) gives $5\times10^{-3}$ to $0.15\,c/\Delta x$ for `combinatorial`, less for `blended` and for
+$\beta = 1/3$, and zero for $\beta = 1/4$ only.
+
+**The edge buoyancy.** The bracket offers three values of $\sigma$:
+
+- `ratio-of-means`, $\sigma_e = S_e/h_e$ with the same mean $\sum_c \phi_{ce}$
+  for both. On a uniform grid with a flat bottom the terms of the velocity
+  equation without $K$ and $q$ add up to $d(hS/2)/h_e$ (point values), so a
+  state at rest with uniform pressure is steady.
+- `mean-of-ratios`, $\sigma_e = \sum_c \phi_{ce}\,s_c$. On a uniform grid this
+  is $\tfrac12(s_1 + s_2)$, and
+  $\frac{d}{dt}\sum_c S_c^2/h_c = \sum_e F_e\,(s_1 - s_2)(s_1 + s_2 - 2\sigma_e) = 0$:
+  the buoyancy variance is a discrete Casimir.
+- `entropy-conserving`, for the moist entropy; see below.
+
+**Upwinding.** Every coefficient of the bracket may depend on the state and on the
+direction of the flow, as long as the flux and the gradient term use the same one. With $r_e = \hat h_e/h_e$, $\hat h$
+a depth reconstructed from the upwind side of $F_e$, the bracket
+
+$$
+h_t = -\tilde d(rF),\qquad S_t = -\tilde d(\hat\sigma F),\qquad
+v_t = -Q(q)F - r\,dB_h - \hat\sigma\,dB_S
+$$
+
+has the mass flux $\hat h_e(\star v)_e$ and is skew. An upwinded buoyancy is $\hat\sigma_e = \hat S_e/h_e$, with $\hat S$
+reconstructed like $\hat h$, and $S_t = \,-\tilde d(\hat S\star v)$; the centred
+values become $\hat\sigma = r\sigma$. In both the density flux and the
+pressure force follow the flow: no choice of $r$, $\hat\sigma$ or $\hat q$ changes the energy, and the
+dissipation of upwinding acts on the variance of $S/h$ and on the potential enstrophy. WENO weights are not
+invariant to a factor, because of their $\epsilon$. The bracket reconstructs $h$, $S$
+and $q$ divided by their means over the initial state, so $\hat S = s_0\hat h$ holds
+exactly where $S = s_0h$, and the results do not depend on the units.
+
+The edge value $\hat q_e$ of WENO has a one-sided value for each direction of the
+velocity $v_e^\perp$ across the edge. On an edge along the flow $v^\perp_e$ is
+round-off, and the two values differ by the size of the reconstruction error. In
+$h$ and $S$ this does no harm, since the edge value multiplies the vanishing flux of the edge itself.
+In $Q(q)F$ it does: $\tfrac12(\hat q_e + \hat q_{e'})$ multiplies the flux of the
+neighbours $e'$ as well, which is that of the flow. `weno_upwind: smooth` therefore weighs the
+two values with $\tfrac12(1\pm c)$, $c = v^\perp_e/|v_e|$, which is continuous
+there and fully upwind for a flow across the edge.
+
+**Lie transport.** With `transport.scheme: lie` the diagonal coefficients become the operators of the
+Lie–Poisson bracket: $K_aF = i_X a$ with $X = F/h_e$ and the face values of $a$
+frozen at the energy's own flux, $a_t = -\tilde dK_aF$ for $a = h, S,\dots$ and
+$v_t = -Q(q)F - \sum_a K_a^\dagger dB_a$. With centred face values $K_h$ is the
+identity and $K_S$ multiplies by the ratio of means. The `interior-product`
+vorticity term is the skew part of the same construction for $\eta = dv + f$:
+with $K_\eta F = i_X\eta$ in 2D the pairing of 1-forms is antisymmetric, and
+$Q F = \tfrac12(K_\eta F + K_\eta^\dagger F)$ satisfies $\langle QF, F\rangle = 0$. It has no
+analogue of $dW = R\tilde d$, so a uniform potential vorticity is kept only to the order of the scheme.
+
+**Walls.** Both complexes end at a wall, in different ways, and skewness needs
+$F$ to vanish there.
+
+*Walls through the points of $h$* (`straight-on-primal`). The density cells beside a
+wall are cut, and $\tilde d F$ has a face in the wall that carries no flux;
+this is the natural condition of $\tilde d$, so $v$ is free and
+$\langle\sigma\,dB, F\rangle = -\langle B, \tilde d(\sigma F)\rangle$ has no
+boundary term. The vorticity cells are whole. The sum of $d(Q(q)F)$ over
+them is the sum of $Q(q)F$ along the walls, which vanishes if the pairs of
+wall edges share one value of $q$ and the pairs of a wall edge with an interior edge use the
+value of the interior edge. That value is `vorticity.wall_rule`.
+
+*Walls through the edges of $F$* (`twisted-on-primal`). The condition is
+essential: with $P$ the projection that zeroes the crossing edges the bracket
+is $PJP$, still skew. The velocity along the wall is not in $v$, but the half
+vorticity cells beside the wall need it. It is a boundary 1-form $v_w$ with
+
+$$
+(v_w)_t = -d_\partial B_{h,w} - \sigma_w\, d_\partial B_{S,w},
+$$
+
+where $d_\partial$ is the exterior derivative along the wall. $B_{h,w}$ is
+the multiplier of the condition, the wall value for which
+$(Q(q)F + dB_h + \sigma\,dB_S)_e = 0$ on each crossing edge $e$; $B_{S,w}$ is
+$B_S$ in the cell beside the wall; and $\sigma_w$ is the edge value of $s$ from the
+two wall cells at the ends of a wall edge. The energy does not depend on
+$v_w$, so its equation cannot break energy conservation. Summed along a
+closed wall the first term drops out, and with $S = s_0h$ so does the second: circulation is
+exact, and $dW = R\tilde d$ holds in the cut cells too. With a varying
+buoyancy the circulation of each wall changes by $-\sum\sigma_w\,d_\partial B_{S,w}$, the
+discrete $-\oint s\,dB_S$.
+
+**What else holds.** $\sum h$, $\sum S$ and every tracer are conserved because
+$\tilde d F$ is a flux difference, and $\sum(dv + f)$ because $dv$ is one.
+Where $S = s_0 h$ cell by cell, $\sigma = s_0$ and $S_t = s_0 h_t$, so a uniform
+buoyancy stays uniform, and the scheme is the TRiSK scheme of the shallow
+water equations with gravity $s_0$. It then keeps two more of their
+properties: a uniform potential vorticity stays uniform, since
+$Q(1) = W$ and $dW = R\tilde d$, and a lake at rest over topography is steady,
+since $d(B_h + s_0 B_S) = s_0\,d(h/|c| + b)$. With a varying buoyancy the
+vorticity equation is
+
+$$
+(dv + f)_t = -d\,(Q(q)F) - d(\sigma\, dB_S),
+$$
+
+whose last term is the discrete baroclinic source $ds\wedge dB_S$. Potential
+enstrophy is not conserved by this $Q$.
+
+(entropy-conserving-edges)=
+## Edge values that conserve an entropy
+
+Let the brackets carry the densities $h$, $S$ and $Q$ across the edge between
+cells 1 and 2 with the mass flux $F$ and the edge ratios $s_e$, $q_e$. The
+entropy $\mathcal S = \sum_c h_c\,\eta(s_c, q_c)$ then changes by
+
+$$
+\dot{\mathcal S} = \sum_e F_e\,\big[[\eta - s\,\eta_s - q\,\eta_q]\big] + F_e\,s_e\,[[\eta_s]] + F_e\,q_e\,[[\eta_q]],
+$$
+
+with $[[a]] = a_2 - a_1$ (Tadmor's condition for a flux that conserves the
+entropy). For the moist entropy $\eta = \frac g\alpha(1 - y) - \frac{L}{q_0H_0}q^2$,
+$\eta_s = y = e^{\alpha(1 - s/g)}$, the parts in $q$ and $s$ separate. The first
+vanishes for $q_e = \tfrac12(q_1 + q_2)$ and the second for
+
+$$
+s_e = \frac{[[s\,y]] + \frac g\alpha[[y]]}{[[y]]}
+    = \frac{s_1 + s_2}2 - \frac g\alpha\,(d\coth d - 1),\qquad d = \frac{\alpha(s_1 - s_2)}{2g} .
+$$
+
+$d\coth d - 1 = d^2/3 + O(d^4)$, so $s_e$ is a second-order centred value, below
+the mean. It is $g - \frac g\alpha\ln I(y_1, y_2)$ with the identric mean $I$, and
+lies between $s_1$ and $s_2$. The brackets stay skew, so energy is conserved
+too. `curl-form` takes the value as $\sigma$ and `lie-poisson` as the ratio of
+the mixing ratio transport with the centred mass flux.
+
+For $\eta = g\ln(s/g) - Rq(\ln(q/q_*) - 1)$, $\eta_s = g/s$ and $\eta_q = -R\ln(q/q_*)$. Here $\eta - s\eta_s - q\eta_q = g\ln(s/g) - g + Rq$, so
+the two parts separate again, and with the logarithmic mean $\ell(a, b) = (a - b)/\ln(a/b)$ they vanish for
+
+$$
+q_e = \ell(q_1, q_2),\qquad s_e = \frac{[[\ln s]]}{-[[1/s]]} = \frac{s_1s_2}{\ell(s_1, s_2)} .
+$$
+
+(shallow-water-dissipation)=
+## Viscosity and diffusion of shallow water
+
+Both brackets are sums of squares of forces that vanish on the energy. For a
+functional $A$ with the gradients $A_S$, $A_{Q_v}$ and the velocity $u[A]$
+($A_m$ on the cells for `lie-poisson`, $A_v/h_e$ on the edges for `curl-form`; $u[H] = u$), let
+
+$$
+\beta[A] = \frac{A_S}{\pi},\quad \pi = \frac{\delta H}{\delta S},\quad T = \frac{\pi}{\mathcal S_S},\quad
+E[A] = D(u[A]) - \beta[A]\,D(u) .
+$$
+
+$\beta[H] = 1$, so $E[H] = 0$, $[[\beta[H]]] = 0$, and $[[H_{Q_v}]] = [[-L]] = 0$. The brackets are
+
+$$
+\begin{aligned}
+(A, G)_{visc} &= \sum h\,T\,\big(2\nu\,E[A] : E[G] + \lambda\,\mathrm{tr}E[A]\,\mathrm{tr}E[G]\big),\\
+(A, G)_{diff} &= \sum_e \frac{|f_e|}{\ell_e}\Big(h_e\kappa\,T_1T_2\,[[\beta[A]]]\,[[\beta[G]]]
+  + \frac{h_e D\,q_0H_0}{2L}\,[[A_{Q_v}]]\,[[G_{Q_v}]]\Big) .
+\end{aligned}
+$$
+
+They are symmetric, $(A, A) \ge 0$, and $(A, H) = 0$ to round-off, for every $A$ and $G$.
+On the entropy $E[\mathcal S] = -D(u)/T$ and $\beta[\mathcal S] = 1/T$. The temperature then drops out of the stress,
+and $T_1T_2\,[[1/T]] = -[[T]]$, $\mathcal S_{Q_v} = -\frac{2L}{q_0H_0}q_v$ make the fluxes
+$-\frac{h_e\kappa}{\ell_e}[[T]]$ of heat and $-\frac{h_eD}{\ell_e}[[q_v]]$ of vapour, without an error in the coefficient.
+
+For the entropy $\eta = g\ln(s/g) - Rq(\ln(q/q_*) - 1)$ the mobility $q_0H_0/(2L)$ of the vapour becomes $\ell(q_1, q_2)/R$, with
+the logarithmic mean, so its flux is again exactly $-\frac{h_eD}{\ell_e}[[q_v]]$.
+
+(shallow-water-cross-effects)=
+**Cross effects.** Write each term of $(A, G)_{diff}$ as the product of the scaled forces $y_a[A] = \sqrt{K_a}\,X_a[A]$ of
+heat and the waters on an edge. With a symmetric matrix $C$ of unit diagonal and an antisymmetric $C'$,
+
+$$
+(A, G) = \sum_e \sum_{ab} C_{ab}\,y_a[A]\,y_b[G]
+ + \sum_c |c| \sum_{ab} C'_{ab}\,\big(\bar y_{a}^{y}[A]\,\bar y_{b}^{x}[G] - \bar y_{a}^{x}[A]\,\bar y_{b}^{y}[G]\big),
+$$
+
+where $\bar y^x$ is the mean over the two edges of a cell normal to $x$ of $y$ per root of the edge's area $\ell_e|f_e|$, and $\bar y^y$ the
+same for $y$. The mean over two edges and two edges is one over the four corners of the cell. Each corner has one edge of each
+direction, and the first sum also splits evenly over the corners. So
+
+$$
+(A, A) = \sum_{corners} \tfrac{|c|}4\;\begin{pmatrix} y^x\\ y^y\end{pmatrix}^T
+\begin{pmatrix} C & -C'\\ C' & C\end{pmatrix}\begin{pmatrix} y^x\\ y^y\end{pmatrix},
+$$
+
+which is non-negative for every state exactly when the Hermitian matrix $C + iC'$ is positive semidefinite. The coefficients $K_a$ may
+vary by any factor between the edges, because they are inside of $y$. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
+where they vary. The coupling needs no force that is absent: $X[H] = 0$ makes the energy exact with cross effects too.
+
+The scheme is second order. At a wall the discrete flux through the wall is zero. A smooth field that does not meet this
+condition, which with $C'$ involves the gradient along the wall, sees a first-order error in the cells next to it.
+
+**Reactions and the divergence of the flow.** `phase-change` with a `coupling` has the force
+$N_r[A] - L\,t_r(\nabla\cdot u[A] - \beta[A]\nabla\cdot u)$ in each cell. The divergence of the curl form is the exterior derivative of the
+$\star$-velocity, as above, and that of the Lie–Poisson form the trace of the centred gradient. Their transposes put the
+viscous pressure into the momentum equation, so the force vanishes on $H$ and the work is returned as heat to round-off.
+
+**Strain of the curl form.** In 2D $2D:D = (\nabla\cdot u)^2 + (u_x - v_y)^2 + (v_x + u_y)^2$.
+Each part is an exterior derivative of an edge velocity: with $\varepsilon$ the
+map that flips the sign of the values on the $y$ edges, $\nabla\cdot u$ and $u_x - v_y$
+are the divergences of $\star$-velocities $u$ and $\varepsilon u$ at the mass points, and $v_x + u_y$ is the curl
+of $\varepsilon u$ at the vorticity points. The transposed derivatives give the stress
+divergence, so the operator is as compact as the vector Laplacian and has no
+null modes. At a vorticity point $v$ the values of $\beta$ and $1/T$ are the
+area-weighted means of the cells around it, and the weight $h_v/\overline{1/T}$ makes
+the stress there exactly $\nu h_v(v_x + u_y)$ on the entropy.
+
+**Strain of the Lie–Poisson form.** $D$ sits on the faces, as in the
+[viscous regularization](#viscous-regularization-onsager-template): the derivative
+across a face is the difference of its two cells, the one along it the mean of
+their centred gradients. The bulk part uses the trace of the
+cell's centred gradient.
+
+**Free-slip walls.** The natural condition of the brackets is a wall
+without tangential stress and without fluxes: no vorticity point on a wall has a weight and no
+diffusive flux crosses one. The normal stress does no work since $u\cdot n = 0$ there. In the
+Lie–Poisson form the momentum of the wall cell still feels it: the strain on the wall face
+is $(0 - u_n)/(\ell/2)$ over half the volume of an interior face. Without this
+term the stress divergence in the wall cells is inconsistent. With
+`twisted-on-primal` the curl form carries the velocity along the walls,
+`v_wall`. No functional of the metric brackets depends on it, and its viscous
+tendency is the one that leaves the vorticity at the wall vertices unchanged.
+
 (gibbs-duhem-face-means)=
 ## Gibbs–Duhem face means
 
@@ -266,6 +542,7 @@ $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 | periodic | skew | energy, mass of every density |
 | slip wall | skew ($T_a = dPK_a$) | energy, mass of every density |
 | transmissive, inflow | skew bracket plus $\beta(x)$ | the budgets $dH/dt$ and $dM/dt$ equal the reported boundary rates |
+| transmissive, inflow (curl form) | skew bracket plus the flux $F_b$ and the head $B^*_b$ of each open face | $dH/dt = -\sum_b F_b B^*_b$; the masses change by $\sigma_a F_b$ ([conditions](../user-guide/models.md#curl-form-open-faces)) |
 | conducting wall (Maxwell) | $PJP$ | energy, $dB$, interior $dD$ |
 
 ## Born–Infeld bracket
@@ -501,8 +778,8 @@ order in the jumps, so in smooth flow it is small against $W[U]$.
 The factor is $c_f = 1 - \theta_f(1 - c_{H,f})$ with
 $c_H = \min(1, \epsilon_f/(hW_f))$ from the `coefficient` block, so the
 high-order target is the Lie–Poisson flux plus the fraction $c_H$ of the
-low-order dissipation. The coefficients are frozen in `prepare()`, so the
-bracket stays symmetric, positive and degenerate on $\nabla H$.
+low-order dissipation. The coefficients do not depend on the entropy
+gradient the bracket acts on, so the bracket stays symmetric, positive and degenerate on $\nabla H$.
 
 **Convex limiter.** Let $R_i = R^L_i - \sum_f \iota_{if}\,\theta_f a_f$ be the
 tendency of cell $i$ in $(\rho, m, E)$, with $R^L$ the low-order tendency,

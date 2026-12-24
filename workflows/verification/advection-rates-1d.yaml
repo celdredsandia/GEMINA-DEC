@@ -1,0 +1,14 @@
+# Observed orders in 1D for every reconstruction, degree and orientation (AdvectionModelDEC rates_1d): the sine
+# translated to t = 0.5 with SSPRK(10,4). AdvectionModelDEC's CFL 0.4 (of max|u|, scaled by the SSP coefficient
+# 6) is GEMINA-DEC's cfl 2.4 (of sum|u_a|, unscaled).
+template: templates/advection-1d.yaml
+run_name_template: "{model.transport.reconstruction}__k{model.variables.tracers.0.degree}__{model.variables.tracers.0.orientation}__n{mesh.cells.0}"
+parameters:
+  model.transport.reconstruction: [upwind, centered, weno3, weno5]
+  model.variables.tracers.0.degree: [0, 1]
+  model.variables.tracers.0.orientation: [straight, twisted]
+tied_parameter_sets:
+  - {mesh.cells: [64]}
+  - {mesh.cells: [128]}
+fixed:
+  timestepping.cfl: 2.4

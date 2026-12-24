@@ -98,11 +98,72 @@ Mass $\int h$ and $\int S$ are Casimirs, as is $\int h\,F(s, q)$ for any $F$
 of the buoyancy and potential vorticity $q = (\nabla\times u + f)/h$ in the
 continuum.
 
+The same system in curl form takes the velocity 1-form $v$ instead of $m$.
+The energy is $H = \int \tfrac12 h|v|^2 + \tfrac12 hS + S\,b$ with
+
+$$
+F = \frac{\delta H}{\delta v} = hu,\qquad
+B_h = \frac{|u|^2}{2} + \frac S2,\qquad B_S = \frac h2 + b,
+$$
+
+and the bracket gives
+
+$$
+h_t + \nabla\cdot F = 0,\qquad S_t + \nabla\cdot(sF) = 0,\qquad
+v_t + q\,\hat z\times F + \nabla B_h + s\,\nabla B_S = 0 .
+$$
+
+For smooth solutions the two forms are equivalent.
+
 The moist model adds the water densities $Q_v$, $Q_c$, $Q_r$ (vapour, cloud,
-rain), advected like $S$ and absent from the Hamiltonian. The
-`three-way-physics` forcing exchanges water between them and heats $S$; it
-lies outside the bracket, so the model is no longer Hamiltonian, but total
-water $\int Q_v + Q_c + Q_r$ is conserved cell by cell.
+rain), advected like $S$, and the latent energy to the Hamiltonian,
+
+$$
+H = \int \dots - L\,Q_v,\qquad \frac{\delta H}{\delta S} = \pi = \frac h2 + b,\qquad
+\frac{\delta H}{\delta Q_v} = -L,\quad \frac{\delta H}{\delta Q_c} = \frac{\delta H}{\delta Q_r} = 0 .
+$$
+
+Every function of the specific quantities is a Casimir,
+$\mathcal S = \int h\,\eta(s, q_v)$ among them, and phase changes are a metric
+bracket for it. With $\beta[A] = \pi^{-1}\,\delta A/\delta S$ the change of $A$
+in a reaction that evaporates condensed water at constant energy is
+
+$$
+N[A] = \frac{\delta A}{\delta Q_v} - \frac{\delta A}{\delta Q_c} + L\,\beta[A],\qquad
+(A, G) = \int \Lambda\,N[A]\,N[G],\quad \Lambda \ge 0 .
+$$
+
+$N[H] = -L + L = 0$, so energy is conserved; $N[\mathcal S]$ is the affinity of
+the reaction, so $\dot{\mathcal S} = \int\Lambda N[\mathcal S]^2 \ge 0$; and with
+$G = \mathcal S$ the equations are
+
+$$
+(Q_v)_t = J,\qquad (Q_c)_t = -J,\qquad S_t = \frac L\pi J,\qquad J = \Lambda\,N[\mathcal S] .
+$$
+
+The reaction stops where $N[\mathcal S] = 0$, so the entropy determines the
+saturation curve. For
+
+$$
+\eta = \frac g\alpha(1 - y) - \frac{L}{q_0H_0}q_v^2,\qquad y = e^{\alpha(1 - s/g)},
+$$
+
+$N[\mathcal S] = \frac{2L}{q_0H_0}(q_{sat} - q_v)$ with
+$q_{sat} = q_0H_0\,y/(2\pi)$, and $\Lambda = h\,q_0H_0/(2L\tau)$ is the linear
+relaxation $J = h(q_{sat} - q_v)/\tau$. The evaporation of rain is a second
+reaction of the same form. The conversion of cloud into rain changes neither
+$H$ nor $\mathcal S$ and is a forcing.
+
+A second entropy, $\eta = g\ln(s/g) - Rq_v(\ln(q_v/q_*) - 1)$, has $\mathcal S_S = g/s$, so $T = \pi s/g$, and
+$\mathcal S_{Q_v} = -R\ln(q_v/q_*)$. The affinity $L/T - R\ln(q_v/q_*)$ vanishes at $q_{sat} = q_*e^{L/(RT)}$, and
+$\Lambda = h\,(q_{sat} - q_v)/(\tau N[\mathcal S])$, which is positive on both sides of saturation, gives the same
+linear relaxation.
+
+**Cross effects.** Any positive semidefinite matrix may couple the forces of one point,
+$(A, G) = \int \sum_{ab} \mathcal L_{ab}\,X_a[A]\,X_b[G]$. By Curie's principle an isotropic fluid couples scalars with scalars and
+vectors with vectors. The scalars are the two reactions and the bulk strain $\nabla\cdot u[A] - \beta[A]\,\nabla\cdot u$, the
+vectors the gradients of $\beta[A]$ and of $\delta A/\delta Q_a$. In two dimensions vectors may also couple through the
+rotation by 90 degrees, with an antisymmetric matrix, if the fluid has a sense of rotation; that part is still symmetric in $A$ and $G$.
 
 ## Compressible Euler
 

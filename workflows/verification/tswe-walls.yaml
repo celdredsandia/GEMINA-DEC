@@ -1,0 +1,21 @@
+# The curl form with slip walls against exact solutions, on both grid mappings: the channel jet (one day),
+# a coastal Kelvin wave (12 hours) and a geostrophic gyre in a closed basin (one day). dt scales with the cells.
+template: ../../configs/shallow-water/channel-jet-curl-form.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  jet-twisted: {}
+  jet-straight: {mesh.grid_mapping: straight-on-primal}
+  kelvin-twisted: {template: ../../configs/shallow-water/kelvin-wave-curl-form.yaml}
+  kelvin-straight: {template: ../../configs/shallow-water/kelvin-wave-curl-form.yaml, mesh.grid_mapping: straight-on-primal}
+  gyre-twisted: {template: ../../configs/shallow-water/geostrophic-gyre-curl-form.yaml}
+  gyre-straight: {template: ../../configs/shallow-water/geostrophic-gyre-curl-form.yaml, mesh.grid_mapping: straight-on-primal}
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+refinement_scaling:
+  refinement_keys: [mesh.cells]
+  reference_overrides: {mesh.cells: [16, 16], timestepping.dt: 1200.0}
+fixed:
+  output.stats_every: 100000
+  output.exact_fields: true

@@ -20,8 +20,9 @@ namespace gemina {
  *        (`h`, `S`, the water densities and any tracers) and the velocity `u`.
  *
  * Scalars are densities (S = h s, Q = h q). Every IC also accepts
- * `tracers`, a map from extra field names to profile blocks (see
- * make_scalar_field()), for passive tracers declared in `model.variables`.
+ * `tracers`, a map from field names to profile blocks (see
+ * make_scalar_field()), for passive tracers declared in `model.variables` and
+ * for the water densities in place of its own.
  * A steady IC (steady_) gives its initial fields at every time, so runs
  * report `error_*` against it.
  */
@@ -40,12 +41,12 @@ protected:
     void set(const std::string& name, Function f);
     /**
      * @brief Define the water densities from the `moisture` block of @p params:
-     *        Qv = h (1 - xi) q_sat(h + b, s), Qc = Qr = 0.
+     *        Qv = h (1 - xi) q_sat(h / 2 + b, s), Qc = Qr = 0.
      *
-     * q_sat = q0 H0 / (h + b) exp(20 (1 - s / g)), as in three-way-physics.
-     * The block takes `xi` (0), and `q0` (0.002), `H0` (750), `g` (9.80616)
-     * either directly or from `physics`, the forcing's own block (a YAML
-     * alias), so the IC and the physics cannot disagree. Without the block
+     * q_sat is the SaturationCurve of the entropy `moist-shallow-water`. The
+     * block takes `xi` (0), and the curve's `family`, `q0`, `H0`, `g` and `alpha`
+     * either directly or from `physics`, the entropy's own block (a YAML
+     * alias), so the IC and the model cannot disagree. Without the block
      * Qv = Qc = Qr = 0.
      */
     void set_moisture(const Config& params, Function depth, Function buoyancy, Function topography);
@@ -66,7 +67,8 @@ private:
  * balance with the Coriolis parameter f, and the buoyancy
  * s = g (1 + c exp(-r^2 / (a D)^2)) with r measured from the box centre and
  * D = Lx/2; S = h s. With the moist model, Qv = h (1 - zeta) q_sat(h, s),
- * Qc = Qr = 0, q_sat as in three-way-physics with zero topography.
+ * Qc = Qr = 0, q_sat the SaturationCurve with zero topography, H0 and g of
+ * the initial condition and alpha = 20.
  *
  * `params` (defaults are DIMSWE's, for a 5000 km box): `f` (6.147e-5; must
  * match the bracket's `coriolis`), `g` (9.80616), `H0` (750), `dh` (75),
@@ -199,6 +201,82 @@ private:
     Real f_ = 1e-4, s0_ = 9.80616, H0_ = 750, amp_ = 0, radius_ = 1;
     std::array<Real, 2> centre_{}, lengths_{};
     int nx_ = 0, ny_ = 0;
+};
+
+/**
+ * @brief `kelvin-wave`: a coastal Kelvin wave on an f-plane, trapped at one wall of a channel.
+ *
+ * With c = sqrt(s0 H0), the distance d from the wall and D = +1 or -1 the direction that has the
+ * wall on its right for f > 0 (on its left for f < 0),
+ *
+ *     h = H0 (1 + epsilon exp(-|f| d / c) sin(k (x - D c t))),   u = D c (h / H0 - 1),   v = 0,
+ *
+ * and S = s0 h: an exact solution of the equations linearized about rest
+ * (valid to O(epsilon)), with no flow through either wall. The velocity
+ * along the wall is largest on the wall, so the case tests how a scheme treats it.
+ *
+ * `params`: `f` (1e-4; the bracket's `coriolis`), `s0` (9.80616), `H0`
+ * (750), `epsilon` (1e-4), `wavenumber` (whole number of waves along x, 1)
+ * and `wall` (`y-low` or `y-high`). Needs dim 2, periodic in x with walls in y.
+ */
+class KelvinWave final : public ShallowWaterFields {
+public:
+    KelvinWave(std::shared_ptr<const DecContext> ctx, const Config& params);
+    bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
+    [[nodiscard]] bool has_exact_solution() const override { return true; }
+
+private:
+    [[nodiscard]] ScalarFunction elevation(Real t) const; ///< h / H0 - 1
+    Real s0_ = 9.80616, H0_ = 750, epsilon_ = 1e-4;
+    Real k_ = 0, decay_ = 0, speed_ = 0, x0_ = 0, wall_ = 0, inward_ = 1; // speed_ = D c
+};
+
+/**
+ * @brief `buoyancy-patch`: a disc of other buoyancy that a uniform flow carries along.
+ *
+ *     s = s0 (1 + jump P(r)),   h = H0 sqrt(s0 / s),   u = velocity,   S = s h,
+ *
+ * with r the distance from the centre, periodic along periodic axes, which moves with the flow,
+ * and P = (1 - tanh((r - radius) / width)) / 2, or the step from 1 to 0 at the radius with
+ * width 0. The pressure s h^2 / 2 is uniform, so without rotation the patch keeps its shape: an
+ * exact solution for every size of the jump. It tests how a scheme transports a buoyancy front.
+ * The `tracers` move with the flow too, so the exact solution has them as well.
+ *
+ * `params`: `velocity` (one number per axis, default 10 along each), `s0` (9.80616), `H0` (750),
+ * `jump` (0.2), `center` (the middle of the box), `radius` (a quarter of
+ * the shortest side) and `width` (a tenth of it). Needs dim 1 or 2 and a mesh without walls; the
+ * bracket's `coriolis` must be 0.
+ */
+class BuoyancyPatch final : public ShallowWaterFields {
+public:
+    BuoyancyPatch(std::shared_ptr<const DecContext> ctx, const Config& params);
+    bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
+    [[nodiscard]] bool has_exact_solution() const override { return true; }
+
+private:
+    [[nodiscard]] ScalarFunction buoyancy(Real t) const;
+    Real s0_ = 9.80616, H0_ = 750, jump_ = 0.2, radius_ = 1, width_ = 0;
+    std::vector<Real> velocity_field_, centre_, lengths_;
+};
+
+/**
+ * @brief `geostrophic-gyre`: a flow in geostrophic balance on an f-plane that runs along the walls of a basin.
+ *
+ *     h = H0 (1 + epsilon X(x) Y(y)),   u = (s0 / f) (-h_y, h_x),   S = s0 h,
+ *
+ * with X and Y sines that vanish on walls, sin(m pi (x - x0) / L), or sin(2 m pi (x - x0) / L)
+ * along a periodic axis. The depth is constant along the walls, so no fluid crosses
+ * them. A steady solution of the equations linearized about rest (valid to
+ * O(epsilon)).
+ *
+ * `params`: `f` (1e-4; the bracket's `coriolis`), `s0` (9.80616), `H0`
+ * (750), `epsilon` (1e-4) and `wavenumbers` ([1, 1]). Needs dim 2.
+ */
+class GeostrophicGyre final : public ShallowWaterFields {
+public:
+    GeostrophicGyre(std::shared_ptr<const DecContext> ctx, const Config& params);
 };
 
 } // namespace gemina

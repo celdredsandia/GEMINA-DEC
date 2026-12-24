@@ -33,15 +33,18 @@ void SplitIntegrator::build_views(const MetriplecticSystem& sys, const std::stri
 {
     if (viewed_ == &sys) return;
     views_.clear();
-    std::vector<int> uses(sys.term_names().size(), 0);
+    // Every name of every group: a metric bracket among them is not part of `model`.
+    std::vector<std::string> named;
+    for (const auto& g : groups_) named.insert(named.end(), g.terms.begin(), g.terms.end());
+    std::vector<int> uses(sys.expand_terms(sys.all_terms()).size(), 0);
     for (const auto& g : groups_) {
-        auto terms = sys.select_terms(g.terms, g.terms_path);
+        auto terms = sys.select_terms(g.terms, g.terms_path, named);
         for (std::size_t i = 0; i < terms.size(); ++i) uses[i] += terms[i] ? 1 : 0;
         views_.push_back(std::make_unique<TermSubsystem>(sys, std::move(terms)));
     }
     for (std::size_t i = 0; i < uses.size(); ++i)
         if (uses[i] != 1)
-            throw ConfigError(path, "term '" + sys.term_names()[i] + "' must be in exactly one group (it is in " +
+            throw ConfigError(path, "term '" + sys.term_name(i) + "' must be in exactly one group (it is in " +
                                         std::to_string(uses[i]) + ")");
     viewed_ = &sys;
 }
@@ -90,7 +93,7 @@ void register_split_integrator()
     IntegratorRegistry::instance().add(
         "split",
         [](const Config& block) { return std::make_unique<SplitIntegrator>(block); },
-        "Lie or Strang splitting over groups of terms (model, forcings), each with its own method and subcycles");
+        "Lie or Strang splitting over groups of terms (model, forcings, metric brackets), each with its own method and subcycles");
 }
 
 } // namespace gemina

@@ -93,6 +93,8 @@ void Simulation::run()
     // The exact solution at the current time, next to the state in fields.h5.
     auto write_fields = [&]() {
         fields.write(*state_, t_);
+        if (fields.enabled())
+            for (const auto& [name, f] : system_->diagnostic_fields(*state_)) fields.write_form(f, name, t_);
         if (exact_fields_ && system_->exact_state(*ic_, t_, *exact_)) exact_fields.write(*exact_, t_);
     };
     {
@@ -115,6 +117,7 @@ void Simulation::run()
     try {
         record(0);
         write_fields();
+        for (const auto& [name, f] : system_->static_fields()) fields.write_form(f, name);
         for (long n = 1; adaptive_ ? t_ < final_time_ : n <= num_steps_; ++n) {
             if (adaptive_) {
                 // The rest of the run in equal steps within the budget of the current state.

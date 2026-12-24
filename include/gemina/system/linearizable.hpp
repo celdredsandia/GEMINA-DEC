@@ -6,7 +6,9 @@
 
 #include <string>
 
+#include <declib/operators/derivative_quality.hpp>
 #include <declib/operators/multi_operator.hpp>
+#include <declib/operators/nonlinear_operator.hpp>
 #include <declib/solvers/linear_solver.hpp>
 
 #include "gemina/system/system.hpp"
@@ -43,6 +45,32 @@ enum class LinearizationQuality { Exact, Piecewise, Approximate };
 }
 
 /**
+ * @brief The LinearizationQuality of a tendency whose first derivative has
+ *        DecLib++'s quality @p q (ComposedOperator::derivative_quality()).
+ *
+ * DerivativeQuality::None (no derivative at all) maps to `Approximate`:
+ * the graph's approximate Jacobian is then the linearization.
+ */
+[[nodiscard]] constexpr LinearizationQuality linearization_quality_of(declib::DerivativeQuality q) noexcept
+{
+    switch (q) {
+    case declib::DerivativeQuality::Exact: return LinearizationQuality::Exact;
+    case declib::DerivativeQuality::Piecewise: return LinearizationQuality::Piecewise;
+    default: return LinearizationQuality::Approximate;
+    }
+}
+
+/// @brief The DecLib++ Linearization that gives a Jacobian of quality @p q.
+[[nodiscard]] constexpr declib::Linearization linearization_of(LinearizationQuality q) noexcept
+{
+    switch (q) {
+    case LinearizationQuality::Exact: return declib::Linearization::Exact;
+    case LinearizationQuality::Piecewise: return declib::Linearization::Piecewise;
+    default: return declib::Linearization::Approximate;
+    }
+}
+
+/**
  * @brief A System whose tendency f(t, x) has a linearization J(t, x) ~ df/dx.
  *
  * An optional interface: implicit integrators find it with dynamic_cast and
@@ -67,6 +95,30 @@ public:
 
     /// @brief How linearization() relates to the derivative of rhs().
     [[nodiscard]] virtual LinearizationQuality linearization_quality() const = 0;
+
+    /**
+     * @brief A linearization that stays sparse once assembled, for Picard
+     *        iterations and preconditioners: linearization() unless that is
+     *        dense (dense_linearization()).
+     *
+     * Graph-based systems give the graph's Linearization::Approximate: the
+     * exact derivative of every node except those whose exact derivative
+     * couples every degree of freedom (an interior product with the
+     * domain-mean WENO epsilon), which keep their frozen weights.
+     */
+    [[nodiscard]] virtual declib::MultiOpPtr approximate_linearization(Real t, const State& x) const
+    {
+        return linearization(t, x);
+    }
+
+    /**
+     * @brief True when linearization() couples every degree of freedom (a
+     *        dependence on a domain-wide quantity, such as the domain-mean
+     *        epsilon of the WENO5 preset), so that it is dense once assembled:
+     *        solvers apply it matrix-free and assemble
+     *        approximate_linearization() instead. False by default.
+     */
+    [[nodiscard]] virtual bool dense_linearization() const { return false; }
 
     /// @brief True when rhs() is linear in x (affine is not enough: rhs(t, 0) must be 0).
     [[nodiscard]] virtual bool linear() const = 0;

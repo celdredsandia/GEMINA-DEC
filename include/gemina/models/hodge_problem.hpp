@@ -50,6 +50,7 @@
 
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/ic/manufactured_form.hpp"
+#include "gemina/models/hodge_coefficients.hpp"
 
 namespace gemina {
 
@@ -95,8 +96,9 @@ struct HodgePlan {
     [[nodiscard]] std::string describe() const;
 };
 
-/// @brief The diagonal of the inner product on @p space: pairing signs times the diagonal star.
-[[nodiscard]] declib::Form inner_product_weights(const declib::SpacePtr& space);
+/// @brief The diagonal of the inner product on @p space: pairing signs times the diagonal star (of
+///        @p material, when given).
+[[nodiscard]] declib::Form inner_product_weights(const declib::SpacePtr& space, declib::MaterialPtr material = nullptr);
 
 /// @brief \f$\sum_i w_i a_i b_i\f$.
 [[nodiscard]] Real weighted_dot(const declib::Form& w, const declib::Form& a, const declib::Form& b);
@@ -109,11 +111,14 @@ class HodgeProblem {
 public:
     /**
      * @brief Build for @p type on @p ctx's mesh.
-     * @param exact_u The exact \f$u\f$ (its traces become the boundary data and \f$\Delta u\f$ the
+     * @param exact_u The exact \f$u\f$ (its traces become the boundary data and \f$L_w u\f$ the
      *        source); without it every trace is zero.
+     * @param coefficients The material coefficients (none: all weights 1). With coefficients that are not
+     *        smooth (layers, steps, checkpoints) only \f$\mathrm{tr}\,u\f$ is taken from @p exact_u; the
+     *        other traces and the source are zero.
      */
     HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::FormType& type,
-                 const std::optional<ManufacturedForm>& exact_u);
+                 const std::optional<ManufacturedForm>& exact_u, const HodgeCoefficients& coefficients = {});
     ~HodgeProblem();
     HodgeProblem(const HodgeProblem&) = delete;
     HodgeProblem& operator=(const HodgeProblem&) = delete;
@@ -139,6 +144,16 @@ public:
     [[nodiscard]] const declib::SpacePtr& sigma_space() const noexcept { return V_sigma_; }
     /// @brief Degree \f$k+1\f$ (null for \f$k = n\f$).
     [[nodiscard]] const declib::SpacePtr& high_space() const noexcept { return V_high_; }
+
+    /// @brief The continuum weights \f$w_j\f$ of the solved form.
+    [[nodiscard]] const HodgeWeights& coefficient_weights() const noexcept { return *weights_; }
+    /// @brief Their DecLib++ materials (empty without coefficients).
+    [[nodiscard]] const declib::MaterialSet& materials() const noexcept { return materials_; }
+    /// @brief The exact solved form with its weighted quantities (needs exact()).
+    [[nodiscard]] WeightedForm weighted_exact() const;
+    /// @brief True if the exact traces of \f$\delta_w u\f$, \f$\star_w u\f$, \f$\star_w du\f$ and the source are known
+    ///        (an exact solution and smooth coefficients).
+    [[nodiscard]] bool weighted_data() const noexcept { return data_; }
 
     /// @brief The weights \f$W_k\f$ (positive).
     [[nodiscard]] const declib::Form& weights() const { return *w_; }
@@ -177,10 +192,15 @@ public:
     [[nodiscard]] declib::MultiOpPtr mixed_mass() const;
 
 private:
+    void make_weighted_harmonic(declib::Form& h) const;
+
     std::shared_ptr<const DecContext> ctx_;
     HodgePlan plan_;
     int n_ = 0, k_ = 0;
     std::optional<ManufacturedForm> exact_;
+    std::shared_ptr<const HodgeWeights> weights_;
+    declib::MaterialSet materials_;
+    bool data_ = false;
     std::vector<AxisBoundary> solve_boundary_;
     declib::SpacePtr V_, V0_, Vh_, V_low_, V_sigma_, V_high_;
     std::unique_ptr<declib::Form> w_, w_low_, w_high_, p_low_, source_, solution_;

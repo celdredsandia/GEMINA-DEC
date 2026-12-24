@@ -1,0 +1,20 @@
+# The six lowest eigenvalues of the Hodge Laplacian on the unit square for 0-, 1- and 2-forms of both
+# orientations, on the four boundary sets of hodge-source-2d, against the exact spectrum of the box. Zero
+# eigenvalues (harmonic forms) are part of the spectrum; some eigenvalues are exact to round-off.
+template: templates/hodge-eigen-2d.yaml
+run_name_template: "{variant}__k{model.variables.u.degree}__n{mesh.cells.0}"
+variants:
+  straight-periodic: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.periodic: true}
+  straight-essential: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.boundaries: {default: essential}}
+  straight-natural: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.boundaries: {default: natural}}
+  straight-mixed: {model.variables.u.orientation: straight, mesh.grid_mapping: straight-on-primal, mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}}
+  twisted-periodic: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.periodic: true}
+  twisted-essential: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.boundaries: {default: essential}}
+  twisted-natural: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.boundaries: {default: natural}}
+  twisted-mixed: {model.variables.u.orientation: twisted, mesh.grid_mapping: twisted-on-primal, mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}}
+parameters:
+  model.variables.u.degree: [0, 1, 2]
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}

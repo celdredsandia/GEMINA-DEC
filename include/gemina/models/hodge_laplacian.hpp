@@ -43,7 +43,11 @@ namespace gemina {
  *   steady and eigen runs only);
  * - `primal_operator`: `declib` (the default; declib::hodge_laplacian()) or
  *   `composed` (the product of \f$d\f$ and the weights), for steady and eigen
- *   runs of the primal formulation.
+ *   runs of the primal formulation;
+ * - `coefficients`: material coefficients (HodgeCoefficients): `physics` names them, and each weights
+ *   the inner product of one degree, so \f$L\f$ becomes
+ *   \f$L_w = w_k^{-1}\delta(w_{k+1} d\,\cdot) + d(w_{k-1}^{-1}\delta(w_k\,\cdot))\f$ (see
+ *   HodgeWeights). A manufactured source needs smooth coefficients (constants and `sine` profiles).
  *
  * Boundaries: every face of a non-periodic axis is `essential`
  * (\f$\mathrm{tr}\,u\f$ and \f$\mathrm{tr}\,\delta u\f$ prescribed) or
@@ -104,8 +108,14 @@ public:
     [[nodiscard]] declib::MultiOpPtr stiffness(Real t) const override;
     /// @brief \f$W\f$, or \f$\mathrm{diag}(0, W)\f$ for the mixed formulation.
     [[nodiscard]] declib::MultiOpPtr mass(Real t) const override;
-    /// @brief The lowest eigenvalues of \f$\Delta\f$ on \f$k\f$-forms in the box (rectilinear meshes).
+    /// @brief The lowest eigenvalues of \f$L_w\f$ on \f$k\f$-forms in the box (rectilinear meshes; none
+    ///        for coefficients that are not scalar constants).
     [[nodiscard]] std::vector<Real> exact_eigenvalues(std::size_t count) const override;
+    /// @brief `coefficient_<name>` per coefficient: its value at the centre of every primal n-cell (a
+    ///        0-form on the dual complex, rank n for a diagonal tensor), not inverted.
+    [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> static_fields() const override;
+    /// @brief The material coefficients.
+    [[nodiscard]] const HodgeCoefficients& coefficients() const noexcept { return coefficients_; }
 
     /// @brief How the conditions are imposed.
     [[nodiscard]] const HodgePlan& plan() const noexcept { return plan_; }
@@ -124,6 +134,8 @@ private:
     std::shared_ptr<const DecContext> ctx_;
     VariableSet vars_;
     HodgePlan plan_;
+    HodgeCoefficients coefficients_;
+    HodgeWeights weights_; ///< of the solved form, for the exact spectra
     Config source_;
     std::string path_, uname_;
     bool mixed_ = false;
@@ -136,6 +148,15 @@ private:
     mutable std::unique_ptr<declib::MultiForm> lin_point_; ///< where linearization() holds its Jacobian
     mutable declib::ComposedPtr tendency_;
     mutable std::vector<declib::MultiForm> harmonic_states_;
+    /// The heat flow of an eigenform (source none): its exact and coexact parts, projected on the
+    /// solved space, and their decay rates.
+    struct Decay {
+        std::unique_ptr<declib::Form> exact_part, coexact_part;
+        Real exact_rate = 0, coexact_rate = 0;
+    };
+    mutable std::optional<Decay> decay_;
+    /// @brief The decaying exact solution at @p t into @p u (needs decay_).
+    void decaying_solution(Real t, declib::Form& u) const;
 };
 
 } // namespace gemina

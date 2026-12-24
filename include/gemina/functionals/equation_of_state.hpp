@@ -11,9 +11,32 @@
 #include <declib/operators/composed.hpp>
 
 #include "gemina/core/config.hpp"
+#include "gemina/core/dual.hpp"
 #include "gemina/core/types.hpp"
 
 namespace gemina {
+
+/**
+ * @brief The second and third derivatives of the Helmholtz energy per unit volume F(rho, T):
+ *        F_rho = mu, F_T = -s, so that the Hessian of the pressure p(mu, T) = rho mu - F is the
+ *        inverse of F's Hessian in rho at fixed T (the Legendre transform in rho).
+ */
+struct HelmholtzDerivatives {
+    Real rr = 0, rT = 0, TT = 0;            ///< F_rho rho, F_rho T, F_TT
+    Real rrr = 0, rrT = 0, rTT = 0, TTT = 0; ///< the third derivatives
+};
+
+/**
+ * @brief The point values of an equation of state at (rho, eta) in any number type of the
+ *        forward-mode dual numbers: S = Real for values, Dual and HyperDual for their first and
+ *        second derivatives (EquationOfState::point_values()).
+ */
+template <class S>
+struct EosPointValues {
+    S e{}, T{}, p{};  ///< specific internal energy, temperature, pressure
+    S c2{}, pT{};     ///< adiabatic sound speed squared (dp/drho)_eta, (dp/dT)_rho
+    Real cv = 0;      ///< the specific heat at constant volume (a constant)
+};
 
 /**
  * @brief A complete equation of state: the specific internal energy e as a
@@ -87,6 +110,44 @@ public:
     }
 
     /**
+     * @brief The second and third derivatives of the Helmholtz energy per unit volume
+     *        F(rho, T) = rho e - T s at (@p rho, @p T), from which the derivatives of the states of
+     *        intensive_state() follow (FluidHamiltonian::intensive_derivatives()). Returns false
+     *        when the equation of state does not give them (the default).
+     */
+    virtual bool helmholtz(Real rho, Real T, HelmholtzDerivatives& h) const
+    {
+        (void)rho, (void)T, (void)h;
+        return false;
+    }
+
+    /**
+     * @brief e, T, p, c^2 and p_T at (@p rho, @p eta) in Real, Dual or HyperDual numbers: the values
+     *        of evaluate() and response() with exact first and second derivatives (the cell nodes of
+     *        the metric brackets). Returns false when the equation of state does not give them (the
+     *        default), or a specific heat that is not constant.
+     */
+    /// True if point_values() gives the values (in every number type, at every state in range).
+    [[nodiscard]] virtual bool has_point_values() const noexcept { return false; }
+    virtual bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const
+    {
+        (void)rho, (void)eta, (void)v;
+        return false;
+    }
+    /// @copydoc point_values(const Real&, const Real&, EosPointValues<Real>&) const
+    virtual bool point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const
+    {
+        (void)rho, (void)eta, (void)v;
+        return false;
+    }
+    /// @copydoc point_values(const Real&, const Real&, EosPointValues<Real>&) const
+    virtual bool point_values(const HyperDual& rho, const HyperDual& eta, EosPointValues<HyperDual>& v) const
+    {
+        (void)rho, (void)eta, (void)v;
+        return false;
+    }
+
+    /**
      * @brief The specific internal energy e(rho, eta) as an expression of two value forms of one
      *        space (the density and the specific entropy, cell by cell), or an empty Expr when the
      *        equation of state has none. Its derivatives are the graph's: e_rho = p / rho^2 and
@@ -122,13 +183,14 @@ public:
  *     e(rho, eta) = e_c(rho) + c_v T,   T = exp(L(rho) + eta / c_v),
  *     p = p_c(rho) + Gamma(rho) rho c_v T,   p_c = rho^2 e_c',   Gamma = rho L',
  *
- * so that (dp/dT)_rho = Gamma rho c_v. Subclasses give e_c and L with two derivatives.
+ * so that (dp/dT)_rho = Gamma rho c_v. Subclasses give e_c and L with three derivatives.
  */
 class GruneisenEquationOfState : public EquationOfState {
 public:
-    /// @brief e_c, L and their first two derivatives in rho.
+    /// @brief e_c, L and their first four derivatives in rho (the third for helmholtz(), the fourth for
+    ///        the second derivatives of c^2 in point_values()).
     struct Curves {
-        Scalar ec = 0, ec1 = 0, ec2 = 0, L = 0, L1 = 0, L2 = 0;
+        Scalar ec = 0, ec1 = 0, ec2 = 0, ec3 = 0, ec4 = 0, L = 0, L1 = 0, L2 = 0, L3 = 0, L4 = 0;
     };
 
     explicit GruneisenEquationOfState(Real cv) : cv_(cv) {}
@@ -149,6 +211,11 @@ public:
     [[nodiscard]] Real entropy_at_temperature(Real rho, Real T) const override;
     [[nodiscard]] Real isothermal_stiffness(Real rho, Real T) const override;
     [[nodiscard]] Real cold_pressure(Real rho) const override;
+    bool helmholtz(Real rho, Real T, HelmholtzDerivatives& h) const override;
+    [[nodiscard]] bool has_point_values() const noexcept override { return true; }
+    bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const override;
+    bool point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const override;
+    bool point_values(const HyperDual& rho, const HyperDual& eta, EosPointValues<HyperDual>& v) const override;
 
     /// @brief The constant specific heat at constant volume.
     [[nodiscard]] Real cv() const noexcept { return cv_; }

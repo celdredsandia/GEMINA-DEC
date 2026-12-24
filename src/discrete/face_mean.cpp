@@ -13,7 +13,7 @@ struct FaceMean::Impl {
     bool copy = false;     // operators on the reference manifold: copy the run's forms in and out
     declib::OpPtr avg;     // Cr -> Fr: |f| x the face mean of a density
     std::unique_ptr<declib::Form> ones, vol, den, c, f;
-    Mat A = nullptr;       // mapped grids: the face mean as a sparse matrix (DecLib's operator is costly there)
+    Mat A = nullptr;       // the face mean as a sparse matrix, much cheaper to apply than avg
     ~Impl()
     {
         if (A) MatDestroy(&A);
@@ -132,37 +132,65 @@ FaceMean::FaceMean(const DecContext& ctx, const declib::SpacePtr& U, const decli
     m.avg->apply(*m.vol, *m.den);
     m.c = std::make_unique<declib::Form>(Cr->zeros());
     m.f = std::make_unique<declib::Form>(Fr->zeros());
-    if (m.copy) m.A = assemble_mean(*m.avg, *m.vol, *m.den, *m.c, *m.f);
+    m.A = m.copy ? assemble_mean(*m.avg, *m.vol, *m.den, *m.c, *m.f) : assemble(MATAIJKOKKOS);
 }
 
 FaceMean::~FaceMean() = default;
 
 void FaceMean::mean(const declib::Form& cell, declib::Form& face) const
 {
+    PetscCallAbort(PETSC_COMM_WORLD, MatMult(impl_->A, cell.global_vec(), face.global_vec()));
+}
+
+Mat FaceMean::assemble(MatType type) const
+{
     auto& m = *impl_;
+    Mat A = nullptr;
     if (m.A) {
-        PetscCallAbort(PETSC_COMM_WORLD, MatMult(m.A, cell.global_vec(), face.global_vec()));
-        return;
+        PetscCallAbort(PETSC_COMM_WORLD, MatConvert(m.A, type, MAT_INITIAL_MATRIX, &A));
+        return A;
     }
-    PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(m.c->global_vec(), m.vol->global_vec(), cell.global_vec()));
-    {
-        m.avg->apply(*m.c, face);
-        PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseDivide(face.global_vec(), face.global_vec(), m.den->global_vec()));
-    }
+    // diag(1 / den) avg diag(vol).
+    A = m.avg->assemble(type);
+    Vec r = nullptr;
+    PetscCallAbort(PETSC_COMM_WORLD, VecDuplicate(m.den->global_vec(), &r));
+    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(m.den->global_vec(), r));
+    PetscCallAbort(PETSC_COMM_WORLD, VecReciprocal(r));
+    PetscCallAbort(PETSC_COMM_WORLD, MatDiagonalScale(A, r, m.vol->global_vec()));
+    PetscCallAbort(PETSC_COMM_WORLD, VecDestroy(&r));
+    return A;
 }
 
 void FaceMean::mean_transpose(const declib::Form& face, declib::Form& cell) const
 {
-    auto& m = *impl_;
-    if (m.A) {
-        PetscCallAbort(PETSC_COMM_WORLD, MatMultTranspose(m.A, face.global_vec(), cell.global_vec()));
-        return;
-    }
-    PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseDivide(m.f->global_vec(), face.global_vec(), m.den->global_vec()));
+    PetscCallAbort(PETSC_COMM_WORLD, MatMultTranspose(impl_->A, face.global_vec(), cell.global_vec()));
+}
+
+namespace {
+
+class FaceMeanOperator final : public declib::LinearOperator {
+public:
+    FaceMeanOperator(const FaceMean& fm, declib::SpacePtr C, declib::SpacePtr F)
+        : fm_(fm), C_(std::move(C)), F_(std::move(F))
     {
-        m.avg->apply_transpose(*m.f, cell);
-        PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseMult(cell.global_vec(), cell.global_vec(), m.vol->global_vec()));
     }
+    [[nodiscard]] const declib::SpacePtr& domain() const override { return C_; }
+    [[nodiscard]] const declib::SpacePtr& range() const override { return F_; }
+    void apply(const declib::Form& x, declib::Form& y) const override { fm_.mean(x, y); }
+    void apply_transpose(const declib::Form& y, declib::Form& x) const override { fm_.mean_transpose(y, x); }
+    [[nodiscard]] Mat assemble(MatType type) const override { return fm_.assemble(type); }
+    [[nodiscard]] std::string name() const override { return "face mean"; }
+
+private:
+    const FaceMean& fm_;
+    declib::SpacePtr C_, F_;
+};
+
+} // namespace
+
+declib::OpPtr face_mean_operator(const FaceMean& fm, declib::SpacePtr C, declib::SpacePtr F)
+{
+    return std::make_shared<const FaceMeanOperator>(fm, std::move(C), std::move(F));
 }
 
 } // namespace gemina

@@ -1,0 +1,22 @@
+# Heat flow u_t = -L u (source none) of a 1-form box mode, with an essential and a natural face on each axis: the
+# mode decays as exp(-lambda t), the exact solution the run's errors are measured against
+# (hodge-manufactured family: mode). The time step is far above the explicit stability limit (lambda_max dt is
+# about 40), which the A-stable SDIRK3 takes in stride.
+mesh:
+  dim: 2
+  cells: [32, 32]
+  periodic: false
+  grid_mapping: straight-on-primal
+  boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+
+model:
+  type: hodge-laplacian
+  variables: {u: {degree: 1, orientation: straight}}
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: mode, mode: 1}
+
+timestepping: {method: sdirk3, dt: 0.005, final_time: 0.1}
+
+output: {directory: runs/heat-mode-1form-2d, stats_every: 2}

@@ -151,12 +151,20 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
 
     // F(t_i, .) by its action, with the model's linearization as its exact
     // Jacobian (Exact, Piecewise) or as the approximate one that
-    // preconditions Jacobian-free Newton-Krylov (Approximate).
+    // preconditions Jacobian-free Newton-Krylov (Approximate). A dense
+    // linearization (the domain-mean WENO epsilon couples every cell) is
+    // applied matrix-free, preconditioned by the sparse approximate one.
     const declib::NonlinearOperator::MultiFormJacobian linearization = [this](const declib::MultiForm& y) {
         assemblies_ += 1;
         return lin_->linearization(ti_, y);
     };
     const bool exact = lin.linearization_quality() != LinearizationQuality::Approximate;
+    const bool dense = exact && lin.dense_linearization();
+    const declib::NonlinearOperator::MultiFormJacobian approximate =
+        !dense ? linearization : declib::NonlinearOperator::MultiFormJacobian([this](const declib::MultiForm& y) {
+            assemblies_ += 1;
+            return lin_->approximate_linearization(ti_, y);
+        });
     const auto F = declib::NonlinearOperator::from_functions(
         W, W,
         [this](const declib::MultiForm& y, declib::MultiForm& f) {
@@ -167,10 +175,13 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
                 throw;
             }
         },
-        exact ? linearization : declib::NonlinearOperator::MultiFormJacobian{}, linearization,
+        exact ? linearization : declib::NonlinearOperator::MultiFormJacobian{}, approximate,
         declib::Structure::Nonlinear, "model tendency");
     nonlinear_ = declib::NonlinearProblem::create(F, *rhs_);
-    if (opt_.picard) nonlinear_->set_jacobian(declib::JacobianMode::Approximate);
+    if (opt_.picard)
+        nonlinear_->set_jacobian(declib::JacobianMode::Approximate);
+    else if (dense)
+        nonlinear_->set_jacobian(declib::JacobianMode::ExactMatrixFree);
     nonlinear_->set_coefficients(1, -1);
     newton_ = std::make_unique<declib::NonlinearSolver>(comm, declib::NonlinearSolverOptions{
                                                                   .prefix = "time_",

@@ -1,4 +1,4 @@
-# The verification report of the Maxwell and Lie-Poisson models.
+# The verification report of the Maxwell, Lie-Poisson, prescribed-advection and Hodge Laplacian models.
 #   python -m gemina_workflows.report workflows/verification/suite.yaml -o docs/verification/generated --jobs 4
 # Level `ci` (default) uses the sizes in the sweep specs; level `full` refines further.
 title: Verification report
@@ -191,7 +191,7 @@ sections:
             charge_balance: {hertzian-dipole: 1.0e-13, driven-cavity-resonance: 1.0e-13}
             energy_balance: {hertzian-dipole: 1.0e-7}
 
-  - title: Lie–Poisson shallow water
+  - title: Shallow water
     studies:
       - name: tswe-energy
         title: energy and mass per scheme
@@ -231,19 +231,23 @@ sections:
                       energy-conserving-s1: 1.9, energy-conserving-s2: 3.8}
 
       - name: tswe-moist
-        title: water budget of the moist model
+        title: water, energy and entropy of the moist model
         sweep: tswe-moist.yaml
         text: |
-          The moist double vortex (32^2 cells, 20 steps of 400 s) through the `split` integrator, with the
-          brackets advanced by RK4 or SSPRK3 and the `three-way-physics` forcing by forward Euler. The
-          forcing moves water between vapour, cloud and rain cell by cell, so total water and depth are
-          conserved to round-off with either splitting.
+          The moist double vortex (32^2 cells, 20 steps of 400 s) through the `split` integrator: the
+          Lie–Poisson brackets advanced by RK4 or SSPRK3, or the curl form by the energy-conserving method,
+          and the `phase-change` bracket by `saturation-adjustment`, which takes every cell to saturation at
+          the energy and the water it has. Total water and depth are conserved to round-off with either
+          splitting. The energy, with its latent part, changes by the time error of the bracket steps
+          only: to the solver tolerance in curl form. There the edge values are `entropy-conserving`, so
+          the entropy only rises.
         solutions:
+          - {type: history, values: [energy, entropy], select: {where: {timestepping.split.scheme: lie}}}
           - {type: maps, fields: [h, Qv/h, Qc/h, Qr/h], select: {variants: [rk4], where: {timestepping.split.scheme: strang}}}
         analysis:
           type: table
-          values: [drift:total_water, drift:mass_h]
-          max: {drift:total_water: 1.0e-12, drift:mass_h: 1.0e-12}
+          values: [drift:total_water, drift:mass_h, drift:energy]
+          max: {drift:total_water: 1.0e-12, drift:mass_h: 1.0e-12, drift:energy: 1.0e-7}
 
       - name: tswe-steady-jets
         title: steady moist jets
@@ -255,8 +259,8 @@ sections:
           (`galewsky-double`). The free surface is η = H0 - (Φ - mean Φ)/g with the geostrophic stream
           function Φ, and s = g(1 + δ H0²/η²) makes the state steady for any δ. Vapour starts saturated
           from the discrete cell means (`initial_relative_humidity: 1`), so no cloud forms while the jet
-          stays steady. The brackets advance by RK4 (two subcycles) and the moist physics by forward Euler
-          in the `split` integrator; dt is proportional to the cell size (4800 s at 16 cells). Values are
+          stays steady. The brackets advance by RK4 (two subcycles) and the phase changes by saturation
+          adjustment in the `split` integrator; dt is proportional to the cell size (4800 s at 16 cells). Values are
           relative L2 errors of the final m, h, S and Qv against the initial state.
 
           Truncation errors that raise the vapour above saturation condense, so a little cloud forms
@@ -306,6 +310,125 @@ sections:
           - {type: maps, fields: [h], select: {resolution: max}}
         analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h], min_order: 1.8}
 
+      - name: tswe-walls
+        title: the curl form next to walls
+        sweep: tswe-walls.yaml
+        text: |
+          The curl form with slip walls on both grid mappings, against three exact solutions: a uniform jet
+          in thermal geostrophic balance in a channel (one day), a coastal Kelvin wave (12 hours) and a
+          steady geostrophic gyre in a closed basin (one day), the last two at an amplitude of 1e-4 of
+          the depth, so that the linear solution holds. With `twisted-on-primal` walls the velocity along
+          the walls is the variable `v_wall`, and every case converges at second order. With
+          `straight-on-primal` walls the mass cells beside a wall are halves whose mean depth sits a
+          quarter of a cell inside, while the pressure acts at the wall: the scheme is inconsistent for a
+          depth gradient normal to the wall, the errors at 64 cells are 5 to 45 times larger in v (up to
+          140 times in h) and the order is 1.5 to 1.8. Values are relative L2 errors.
+        solutions:
+          - {type: maps, fields: [h], select: {resolution: max, variants: [jet-twisted, kelvin-twisted, gyre-twisted]}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_v, error_h]
+          min_order: {jet-straight: 1.3, kelvin-straight: 1.5, gyre-straight: 1.3, default: 1.8}
+
+      - name: tswe-open
+        title: the curl form with open faces
+        sweep: tswe-open.yaml
+        text: |
+          The curl form with `inflow` faces on both grid mappings, against four exact solutions: a steady sine jet in
+          thermal geostrophic balance through a channel with open ends (`jet`, one day), the same with a uniform flow, which is
+          not zero at the walls (`westerly`), and a disc of 20% higher buoyancy at uniform pressure that leaves the box
+          (`leaves`) or enters it (`enters`) with a uniform flow, the exterior state being the moving solution. With
+          `twisted-on-primal` every case is second order. With `straight-on-primal` the mass cells beside a face are halves, whose
+          values do not sit where the scheme uses them: the velocity is first order where the disc leaves, and in the
+          corners where the uniform flow along the walls meets the open ends; its errors there at 64 cells are 20 and 190
+          times larger. Values are relative L2 errors.
+        solutions:
+          - {type: maps, fields: [S/h, h], select: {resolution: max, variants: [jet-twisted, leaves-twisted, enters-twisted]}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_v, error_h]
+          min_order: {jet-straight: 1.7, westerly-straight: 0.8, leaves-straight: 0.9, enters-straight: 1.3, default: 1.6}
+
+      - name: tswe-open-waves
+        title: waves that leave through open faces
+        sweep: tswe-open-waves.yaml
+        text: |
+          A round hump of 10 m on 1000 m of water at rest spreads and leaves the box through its four faces, with
+          `transmissive` faces and with `inflow` faces whose exterior state is the water at rest. After 15000 s a wave has
+          crossed the box one and a half times. The condition is exact for waves normal to a face and sends a part
+          of oblique ones back: at most 0.3 m are left. The energy of the box changes by the work at the faces alone.
+        solutions:
+          - {type: maps, fields: [h], select: {variants: [transmissive-twisted]}}
+          - {type: history, values: [energy_change, max_h]}
+        analysis:
+          type: table
+          values: [min_h, max_h, energy_change]
+          min: {min_h: 999.6}
+          max: {max_h: 1000.2}
+
+      - name: tswe-patch
+        title: edge values of the curl form on a smooth front
+        sweep: tswe-patch.yaml
+        text: |
+          A disc of 20% higher buoyancy at uniform pressure $s h^2/2$, carried diagonally once through the
+          periodic box by a uniform flow without rotation; its edge is a smooth step of width 250 km (4
+          cells at 64). The exact solution is the moving disc. `error_h` and `error_S` are relative L2
+          errors. The variants change the edge values: `ratio-of-means` is the centred default for
+          every quantity, `upwind`, `weno3` and `weno5` take these for the depth and the buoyancy (the
+          WENO variants for the potential vorticity too), and `lie-weno5` moves the depth and the
+          buoyancy with WENO5 interior products and their adjoints. The centred values are second order
+          once the edge is resolved, but at 128 cells WENO5 is 70 times more accurate.
+        solutions:
+          - {type: maps, fields: [S/h, h], select: {resolution: 64}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_h, error_S]
+          min_order: {ratio-of-means: 1.5, upwind: 0.4, weno3: 2.0, default: 2.8}
+
+      - name: tswe-patch-sharp
+        title: edge values of the curl form on a sharp front
+        sweep: tswe-patch-sharp.yaml
+        text: |
+          The same disc with a sharp edge on 64 x 64 cells. The exact buoyancy S/h lies between 9.806 and
+          11.767 m/s². The centred edge values disperse the edge into grid noise that fills the box and
+          leaves this range by up to 58% of the jump; both conserve the energy, and `mean-of-ratios`
+          the buoyancy variance too, up to the time stepping. The upwind values smear the disc. WENO5
+          keeps the edge within a few cells and exceeds the range by at most 0.5% of the jump;
+          reconstructing S by its ratio to h (`mixing_ratios`) in the `lie` transport keeps it within
+          the range. `drift:` is the largest relative change over the run.
+        solutions:
+          - {type: maps, fields: [S/h, h]}
+        analysis:
+          type: table
+          values: [error_h, min_buoyancy, max_buoyancy, drift:buoyancy_variance, drift:energy]
+          max:
+            max_buoyancy: {weno5: 11.80, lie-weno5-ratio: 11.77}
+
+      - name: tswe-galewsky
+        title: the Galewsky jet in curl form
+        sweep: tswe-galewsky.yaml
+        text: |
+          The eastward Galewsky jet (80 m/s) and its mirror image on the periodic f-plane, with a depth
+          perturbation of 120 m on the eastward jet only, for six days. The perturbed jet rolls up from
+          the perturbation outward; the westward jet stays zonal. The variants change the edge values
+          of the potential vorticity. The centred values conserve the potential enstrophy up to the
+          time stepping, so it collects in grid noise. APVM removes the noise and damps the instability on
+          coarse grids. WENO5 with the smooth upwinding (`weno5`, the default `weno_upwind`) has the same
+          vortices on both grids and keeps the westward jet straight, but for faint waves at 64 cells. With the upwind side taken by
+          the sign of the cross-flow (`weno5-sign`) round-off picks the side on the edges along the jet,
+          and both jets break up everywhere. The energy changes by the time stepping only.
+        solutions:
+          - {type: maps, fields: [relative_vorticity], columns: 2}
+        analysis:
+          type: table
+          values: [drift:energy, drift:potential_enstrophy]
+          max:
+            drift:energy: {weno5-sign: 5.0e-6, default: 1.0e-6}
+            drift:potential_enstrophy: {centered: 1.0e-2, apvm: 5.0e-2, weno5-sign: 1.0e-1, weno5: 3.0e-2}
+
       - name: tswe-moist-problems
         title: budgets of the moist problems
         sweep: tswe-moist-problems.yaml
@@ -313,18 +436,244 @@ sections:
           The moist problems without an exact solution, for one day on coarse grids: the planar
           Williamson case 5 (flow over an isolated mountain), the Galewsky jet in a channel, the double
           jet on the periodic plane and turned 45 degrees, and the moist geostrophic adjustment. Total
-          water and depth are conserved to round-off; the equivalent buoyancy S - β2 Qv (β2 = gL) is
-          conserved by the phase changes, so its drift is round-off as well. `total_cloud` and
-          `total_rain` are the integrals of Qc and Qr over the domain at the end (m^3; total water is
-          1.5e14 to 8e15, so the cloud is 0.1% to 0.4% of it): every problem forms cloud, and none rains within
-          a day.
+          water and depth are conserved to round-off. The phase changes conserve the energy with its
+          latent part cell by cell, so its drift is the time error of the RK4 steps of the brackets.
+          `total_cloud` is the integral of Qc over the domain at the end (m^3; total water is 1.5e14 to
+          8e15): every problem forms cloud.
         solutions:
-          - {type: history, values: [total_water, equivalent_buoyancy]}
+          - {type: history, values: [energy, total_cloud]}
           - {type: maps, fields: [h, S/h, Qv/h, Qc/h]}
         analysis:
           type: table
-          values: [drift:mass_h, drift:total_water, drift:equivalent_buoyancy, total_cloud, total_rain]
-          max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:equivalent_buoyancy: 1.0e-12}
+          values: [drift:mass_h, drift:total_water, drift:energy, total_cloud]
+          max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:energy: 1.0e-6}
+
+      - name: tswe-galewsky-viscous
+        title: the viscous Galewsky jet in both models
+        sweep: tswe-galewsky-viscous.yaml
+        text: |
+          The perturbed double Galewsky jet with a shear viscosity of $10^5$ m²/s for six days, with the
+          centred brackets of both models and `total-entropy` of S as the entropy. The viscosity is the only
+          dissipation. It takes 17% of the kinetic energy in the curl form and 16% in the Lie–Poisson form at
+          128 cells, and the heat it makes keeps the energy to the time error of RK4. The final kinetic
+          energies of the two models differ by 1.5% at 64 cells and by 0.4% at 128. `decrease:entropy` is the
+          largest relative fall of the entropy between two records: it never falls. The figure shows the
+          depth at the end.
+        solutions:
+          - {type: maps, fields: [h], columns: 2}
+        analysis:
+          type: table
+          values: [drift:mass_h, drift:energy, decrease:entropy, kinetic_energy]
+          max: {drift:mass_h: 1.0e-12, drift:energy: 1.0e-6, decrease:entropy: 0.0}
+
+      - name: tswe-equilibration
+        title: a closed box of moist fluid comes to rest
+        sweep: tswe-equilibration.yaml
+        text: |
+          Two warm vortices of unsaturated moist fluid in a closed box without rotation, with viscosity, heat
+          conduction and diffusion of vapour for 60 days on 32 x 32 cells. The fluid comes to rest: the kinetic
+          energy falls by a factor of $2\cdot10^8$. The temperature starts between 378 and 968 and the vapour
+          between 0.62 and 1.59 g/kg, and both end uniform to a relative $10^{-5}$, the state of largest entropy at the given
+          energy, mass and water. The two models end at slightly different temperatures (445.09 and
+          444.27) because the Lie–Poisson form starts with 2% less kinetic energy: its momentum is
+          a cell integral. Water is exact, energy has the time error of RK4, and
+          the entropy grows in every record.
+        solutions:
+          - {type: history, values: [energy, min_temperature, max_temperature, min_vapour, max_vapour]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, min_temperature, max_temperature, min_vapour, max_vapour]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-6
+            decrease:entropy: 0.0
+            max_temperature: {lie-poisson: 444.28, default: 445.10}
+            max_vapour: 1.4895e-3
+
+      - name: tswe-cross-equilibration
+        title: the same rest with cross effects between heat and vapour
+        sweep: tswe-cross-equilibration.yaml
+        text: |
+          The closed box of `tswe-equilibration` with the entropy `ideal-gas-like`, twice the diffusion of vapour and
+          Soret and Dufour effects of `moist-diffusion`: a correlation of 0.6 between heat and vapour along the gradients
+          and 0.5 across them. The state of largest entropy at the given energy, mass and water does not depend on the
+          cross effects, so the runs with and without them have to end at the same temperature and mixing ratio. They
+          do, but more slowly: the fluxes across the gradients bring in wider patterns than the two symmetric vortices start with, and those
+          take four times as long to even out. After 60 days the vapour is uniform to a relative $6\cdot10^{-3}$ and the temperature to
+          $2\cdot10^{-4}$, against $10^{-6}$ or less for the vapour without cross effects.
+          Water is exact, energy has the time error of RK4, and the entropy grows in every record.
+        solutions:
+          - {type: history, values: [min_temperature, max_temperature, min_vapour, max_vapour]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, min_temperature, max_temperature, min_vapour, max_vapour]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-6
+            decrease:entropy: 0.0
+            max_temperature: 378.08
+            max_vapour: 1.496e-3
+          min:
+            min_temperature: 377.95
+            min_vapour: 1.485e-3
+
+      - name: tswe-cross-reactions
+        title: coupled phase changes
+        sweep: tswe-cross-reactions.yaml
+        text: |
+          The moist double vortex with phase changes that take time (32 x 32 cells, 12 hours), in which condensation and the
+          evaporation of rain drive each other (0.6) and the divergence of the flow drives both, with a time of 15 minutes. Both
+          entropies, both models, and the curl form without the coupling. The matrix of the coupled reactions stays positive
+          semidefinite and its forces vanish on the energy: water is conserved to round-off, energy to the time
+          error of RK4 as without the coupling, and the entropy grows in every record.
+        solutions:
+          - {type: history, values: [energy, entropy]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, total_cloud, total_rain]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-9
+            decrease:entropy: 0.0
+
+      - name: tswe-models
+        title: the curl form against the Lie–Poisson form
+        sweep: tswe-models.yaml
+        text: |
+          Both forms with centred edge values on three exact solutions: the steady thermal jet (12 hours),
+          geostrophic adjustment (12 hours) and a jet along slip walls (one day), the curl form on both grid
+          mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
+          form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
+          adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
+          two. Along walls the Lie–Poisson form is first order, `straight-on-primal` about 1.5 and
+          `twisted-on-primal` second order. Values are relative L2 errors.
+        solutions:
+          - {type: maps, fields: [h], select: {resolution: max, variants: [adjustment-curl, adjustment-lie-poisson]}, columns: 2}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_h, error_S]
+          min_order: {channel-curl-straight: 1.3, channel-lie-poisson: 0.7, default: 1.8}
+
+      - name: tswe-models-vortex
+        title: the double vortex in both forms
+        sweep: tswe-models-vortex.yaml
+        text: |
+          The double vortex on 32 x 32 cells for one day in both forms with centred edge values: RK4 and the
+          energy-conserving method with 192 steps of 450 s, and implicit midpoint with 24 steps of one hour, twice
+          the explicit limit. Mass and buoyancy are exact with every method; the energy is exact to the
+          solver tolerance with the energy-conserving one and changes by the time error with the others. Without an
+          exact solution the two forms were compared with each other (RK4, dt proportional to the cells): their
+          relative difference in h is 22% at 32 cells, 8.4% at 64 and 2.3% at 128, and the change of h from 64 to
+          128 cells is 3.1% in the curl form and 9.1% in the Lie–Poisson form.
+        solutions:
+          - {type: maps, fields: [h, S/h], select: {where: {timestepping.method: energy-conserving}}}
+        analysis:
+          type: table
+          values: [drift:energy, drift:mass_h, drift:mass_S, kinetic_energy]
+          max:
+            drift:energy: {energy-conserving: 1.0e-12, rk4: 1.0e-7, implicit-midpoint: 1.0e-5}
+            drift:mass_h: 1.0e-12
+            drift:mass_S: 1.0e-12
+
+      - name: tswe-kinetic-energy
+        title: kinetic energies of the curl form
+        sweep: tswe-kinetic-energy.yaml
+        text: |
+          The options of `hamiltonian.kinetic_energy` on the steady thermal jet, geostrophic adjustment and a
+          jet along slip walls (`channel`, and `channel-straight` with `straight-on-primal`), 12 hours each. The mass
+          flux is the exact derivative of each energy. All are second order away from `straight-on-primal`
+          walls. `blended` is as accurate as the default `combinatorial`; the average across the flow in `hollingsworth`
+          makes the errors on the jet 8 times larger. Next to `straight-on-primal` walls the
+          errors of the first two are those of the wall depth, of order 1.5. `hollingsworth` is first order there (1.23
+          from 128 to 256 cells): its average is scaled by the areas of the edges, which are halved at the wall, so that
+          a uniform flow does not keep its kinetic energy in the two rows next to it.
+          Values are relative L2 errors.
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_v, error_h]
+          min_order:
+            "channel-straight, kinetic_energy=hollingsworth": 0.9
+            channel-straight: 1.3
+            default: 1.8
+
+      - name: tswe-lake-at-rest-curl-form
+        title: lakes at rest in both forms
+        sweep: tswe-lake-at-rest-curl-form.yaml
+        text: |
+          The three thermal-moist lakes of the study above, (a) uniform buoyancy over a mountain, (b) uniform pressure on
+          a flat bottom and (c) uniform depth over the mountain, in curl form with both centred edge
+          values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. The curl form keeps
+          (a), and (b) with `ratio-of-means`, exactly when the cell values are balanced (unit tests). Here they are cell means
+          of the exact lake, while the mountain enters by its values at the cell centres: that
+          imbalance is second order and starts gravity waves, whose size is the same in both forms.
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_h, error_S], min_order: 1.8}
+
+      - name: tswe-bounded-patch
+        title: bounded energy-conserving steps on a sharp patch
+        sweep: tswe-bounded-patch.yaml
+        text: |
+          The sharp buoyancy disc of the study above with a square of a passive tracer on nothing, carried once
+          through the box (453 steps) by `energy-conserving` with `solver: sweeps`: converged (`rtol: 1e-13`, with
+          `anderson: 5`) or with three sweeps, and with (`local` bounds) or without (`-none`) the bracket's `step_limiter`, in both forms with
+          WENO5. The exact S/h lies between 9.80616 and 11.767392 m/s² and q/h between 0 and 0.730297 kg/m³. With the
+          limiter no cell leaves these ranges in any step, for any number of sweeps, and the
+          errors are those of the unlimited scheme. The energy is at round-off in every energy-conserving run: the converged step
+          conserves it with the limiter active, and three sweeps close it with a factor on the velocity.
+          `curl-ssprk3-lie` is the explicit alternative that also keeps the ranges (`transport.scheme: lie` with
+          `mixing_ratios`): its energy changes by the time error. It has no `step_limiter`, so no `min_ratio_*` columns.
+        solutions:
+          - {type: maps, fields: [S/h, q/h], select: {variants: [curl-3-sweeps, lie-poisson-3-sweeps]}}
+        analysis:
+          type: table
+          values: [error_S, error_q, drift:energy, "min:min_ratio_q", "max:max_ratio_q", "min:min_ratio_S", "max:max_ratio_S", solver_iterations]
+          max:
+            drift:energy: {curl-ssprk3-lie: 1.0e-6, default: 1.0e-12}
+            "max:max_ratio_q": {curl-converged: 0.7302967434, curl-3-sweeps: 0.7302967434, curl-3-sweeps-straight: 0.7302967434, lie-poisson-converged: 0.7302967434, lie-poisson-3-sweeps: 0.7302967434}
+            "max:max_ratio_S": {curl-converged: 11.7673920001, curl-3-sweeps: 11.7673920001, curl-3-sweeps-straight: 11.7673920001, lie-poisson-converged: 11.7673920001, lie-poisson-3-sweeps: 11.7673920001}
+          min:
+            "min:min_ratio_q": {curl-converged: 0.0, curl-3-sweeps: 0.0, curl-3-sweeps-straight: 0.0, lie-poisson-converged: 0.0, lie-poisson-3-sweeps: 0.0}
+            "min:min_ratio_S": {curl-converged: 9.8061599999, curl-3-sweeps: 9.8061599999, curl-3-sweeps-straight: 9.8061599999, lie-poisson-converged: 9.8061599999, lie-poisson-3-sweeps: 9.8061599999}
+
+      - name: tswe-bounded-temporal
+        title: temporal order of the bounded energy-conserving step
+        sweep: tswe-bounded-temporal.yaml
+        text: |
+          The double vortex (32^2 cells, 6 hours) with a smooth tracer and `local` bounds on S and the tracer, with 48 to
+          192 steps, compared with the same method at 768 steps. Three sweeps, four sweeps and the converged step are
+          second order in both forms, with the same errors. The limiter (`-none`: without it) acts at the extrema of S
+          and of the tracer, where its factors switch from step to step; this shows in the potential vorticity
+          of the curl form, whose order is 1.8 with and 2.1 without it.
+        analysis:
+          type: self-convergence
+          resolution: timestepping.dt
+          min_order:
+            curl-3-sweeps: &bounded {S: 1.9, h: 1.9, q: 1.9, v: 1.9, relative_vorticity: 1.9, potential_vorticity: 1.7}
+            curl-4-sweeps: *bounded
+            curl-converged: *bounded
+            default: 1.9
+
+      - name: tswe-bounded-moist
+        title: water that stays non-negative
+        sweep: tswe-bounded-moist.yaml
+        text: |
+          A sharp patch of supersaturated air in dry surroundings, carried by the double vortex for 12 hours (103 steps),
+          with diffusion of heat and vapour, condensation over 20 minutes, evaporation of the cloud in the dry air, and in `-rain` the
+          formation of rain as a group of a split step. `-none` is the same step without `step_limiter`: vapour and cloud become
+          negative at the edge of the patch. With `positive` bounds no cell is negative after any step, with three
+          sweeps or converged: the transport is limited, and diffusion and phase changes take no more than it leaves.
+          Water and the energy with its latent part are conserved to round-off, and the entropy never falls.
+        solutions:
+          - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [curl-bounded, lie-poisson-bounded]}}
+        analysis:
+          type: table
+          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain]
+          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0}
+          min:
+            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
 
   - title: Lie–Poisson compressible Euler
     studies:
@@ -985,3 +1334,346 @@ sections:
           - {type: radial, fields: [rho, p], exact: false}
           - {type: maps, fields: [rho, p], exact: false}
         analysis: {type: table, values: [min_rho, min_T, max_mach, drift:energy]}
+
+  - title: Prescribed advection
+    studies:
+      - name: advection-rates-1d
+        title: observed orders in 1D
+        sweep: advection-rates-1d.yaml
+        text: |
+          The `sine` 0- and 1-form of either orientation translated around the periodic unit interval to t = 0.5 with
+          SSPRK(10,4), for every reconstruction. Values are relative L2 errors of the final form against the exact
+          solution. Upwind is first order, centered second, WENO3 third and WENO5 fourth or better (the time error
+          of SSPRK(10,4) is fourth order). The expected orders are AdvectionModelDEC's, less its tolerance.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16]}, {mesh.cells: [32]}, {mesh.cells: [64]}, {mesh.cells: [128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-rates-2d
+        title: observed orders in 2D
+        sweep: advection-rates-2d.yaml
+        text: |
+          The `sine` (product of sines) 0-, 1- and 2-forms of either orientation translated diagonally across the
+          periodic unit square to t = 0.5, for every reconstruction, with the orders of the 1D study.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-rates-3d
+        title: observed orders in 3D
+        sweep: advection-rates-3d.yaml
+        text: |
+          The same in 3D, every degree 0 to 3 and both orientations, to t = 0.1 (run at the `full` level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [8, 8, 8]}, {mesh.cells: [16, 16, 16]}, {mesh.cells: [32, 32, 32]}, {mesh.cells: [64, 64, 64]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-inflow-2d
+        title: translation through an open box
+        sweep: advection-inflow-2d.yaml
+        text: |
+          The translation of `advection-rates-2d` (velocity (1, -0.6)) through an open box whose every face is a
+          `moving` inflow of the exact solution, each form hosted on the primal complex (the grid mapping follows the
+          orientation). Upwind, centered and WENO3 keep their periodic orders; WENO5 has only its third-order
+          substencil at the last outflow face, so it tends to between third and fourth order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.25}
+
+      - name: advection-inflow-dual-2d
+        title: inflow onto the dual complex
+        sweep: advection-inflow-dual-2d.yaml
+        text: |
+          Straight forms hosted on the dual complex of the open box (`twisted-on-primal`): the boundary cuts the
+          boundary cells in half, and DecLib++ closes them with boundary fluxes. For 1- and 2-forms the cut cells
+          carry a first-order truncation error in one strip, so WENO3 and WENO5 lose about one order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.65, reconstruction=centered: 1.65, reconstruction=weno3: 2.4, reconstruction=weno5: 2.15}
+
+      - name: advection-inflow-rotation-2d
+        title: solid-body rotation through an open box
+        sweep: advection-inflow-rotation-2d.yaml
+        text: |
+          A Gaussian density (twisted 2-form) carried once around by solid-body rotation with SSPRK(3,3) to t = 1, on
+          an open box with the exact solution flowing in and on a periodic one, where the rotation is not periodic and
+          the part that crosses the edge is wrong: only the open box is checked (second order).
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [24, 24]}, {mesh.cells: [48, 48]}, {mesh.cells: [96, 96]}, {mesh.cells: [192, 192]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {open: 1.75}
+
+      - name: advection-skew-open-2d
+        title: energy-conserving skew form on an open box
+        sweep: advection-skew-open-2d.yaml
+        text: |
+          The skew form of the centered Lie derivative with implicit midpoint on an open box, with both treatments of
+          the inflow data (`sat` and `strong`), for a uniform and a solid-body velocity: second order in every case.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: 1.75
+
+      - name: advection-density-2d
+        title: density-weighted velocities
+        sweep: advection-density-2d.yaml
+        text: |
+          `velocity.density`: the run advects by F / rho_bar, with F the flux of rho u and rho_bar the second-order
+          face average of rho = 2 + sin(2 pi x) sin(2 pi y), on a periodic and an open box. F / rho_bar approximates u
+          at second order, so every reconstruction but upwind is second order, and WENO no faster.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-density4-2d
+        title: fourth-order face densities
+        sweep: advection-density4-2d.yaml
+        text: |
+          `density_order: 4` with `velocity_order: 4`: F / rho_bar approximates u at fourth order, so WENO5 reaches
+          fourth order on the periodic box and third on the open one (its last outflow face), for twisted 0-, 1- and
+          2-forms on the primal complex.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=centered: 1.7, periodic: 3.7, open: 2.7}
+
+      - name: advection-advected-density-2d
+        title: the advected density
+        sweep: advection-advected-density-2d.yaml
+        text: |
+          `velocity.density: advected`: the tracer, a twisted 2-form, is its own density, transported by
+          F / rho_bar(rho) with F the mass flux of the exact density (a nonlinear tendency). With the second-order
+          face density every reconstruction is second order; with the fourth-order one WENO5 reaches fourth order
+          (third on the open box). Centered with the second-order face density reproduces dF exactly, so only the
+          time error is left.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=centered: 1.7, density_order=2: 1.7, periodic: 3.7, open: 2.7}
+
+      - name: advection-bundles-2d
+        title: bundle-valued forms
+        sweep: advection-bundles-2d.yaml
+        text: |
+          Trivial (rank 2), tangent and cotangent bundles of 0-, 1- and 2-forms in the translation of
+          `advection-rates-2d`: the velocity-gradient term vanishes, so every bundle converges at the orders of its
+          scalar components. The two fiber components start as different sine waves; the error is over both.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.75, reconstruction=centered: 1.75, reconstruction=weno3: 2.75, reconstruction=weno5: 3.75}
+
+      - name: advection-bundles-open-2d
+        title: vectors and covectors rotated through an open box
+        sweep: advection-bundles-open-2d.yaml
+        text: |
+          Bundles carried a quarter turn by solid-body rotation through an open box with the exact solution flowing in,
+          with `velocity_order: 4`. DecLib++'s VelocityGradient is one-sided at the boundary and the fiber term is
+          exact for the affine rotation, so every bundle converges at the orders of its components (run at the `full`
+          level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=centered: 1.7, reconstruction=weno3: 2.7, reconstruction=weno5: 2.7}
+
+      - name: advection-bundles-vortex-2d
+        title: vectors and covectors in a vortex
+        sweep: advection-bundles-vortex-2d.yaml
+        text: |
+          Bundles in the smooth, non-affine part of a vortex, where the velocity-gradient term matters. With the
+          second-order velocity interpolation and fiber term every reconstruction but upwind is second order, and the
+          tangent and cotangent bundles track the trivial baseline (run at the `full` level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-schemes-vortex-2d
+        title: fiber terms and upwind switches in a vortex
+        sweep: advection-schemes-vortex-2d.yaml
+        text: |
+          A covector-valued density (twisted 2-form, cotangent fibers) in the vortex, with both fiber terms
+          (`gradient`, `adjoint`) and the three upwind switches (`sign`, and the `tanh` and `algebraic` blends of width
+          0.05): every reconstruction but upwind is second order, and the smooth switches keep the order of the sign
+          switch (run at the `full` level only).
+        levels:
+          ci: skip
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-adjoint-open-2d
+        title: the adjoint fiber term on an open box
+        sweep: advection-adjoint-open-2d.yaml
+        text: |
+          A covector-valued density rotating through an open box with the exact solution flowing in, with both fiber
+          terms. Rotation is affine, so the velocity-gradient term is exact and WENO5 runs above second order with it;
+          the adjoint term is second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}, {mesh.cells: [256, 256]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_l2_q]
+          min_order: {reconstruction=upwind: 0.7, default: 1.7}
+
+      - name: advection-translate-1d
+        title: reconstructions, profiles and time methods in 1D
+        sweep: advection-translate-1d.yaml
+        text: |
+          A 0-form carried once around the periodic unit interval (64 cells) for every reconstruction, the `sine`,
+          `cosine-bell` and `step` profiles, and SSPRK(3,3), SSPRK(10,4) and the implicit SDIRK3 (cfl 2). `undershoot_q`
+          and `overshoot_q` are how far the final values leave the initial range: WENO keeps the step within a few
+          percent where upwind smears it, and centered transport is left out at the step, where it rings.
+        analysis: {type: table, values: [error_l2_q, undershoot_q, overshoot_q]}
+
+  - title: Hodge Laplacian
+    studies:
+      - name: hodge-source-2d
+        title: source problems on k-forms
+        sweep: hodge-source-2d.yaml
+        text: |
+          The steady problem L u = f with L = d delta + delta d, for 0-, 1- and 2-forms of both orientations on
+          the unit square, with the manufactured k-form whose traces are nonzero on every face. The boundary
+          sets are periodic, essential (tr u and tr delta u given), natural (tr *u and tr *du given) and both
+          kinds of face mixed. Each orientation is hosted on the primal complex. `error_weighted_u`,
+          `error_du` and `error_delta_u` are relative errors in the weighted norms of the inner products;
+          all three converge at second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_weighted_u, error_du, error_delta_u]
+          min_order:
+            degree=0: {error_weighted_u: 1.8, error_du: 1.8}
+            degree=2: {error_weighted_u: 1.8, error_delta_u: 1.8}
+            default: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+
+      - name: hodge-eigen-2d
+        title: spectra on k-forms
+        sweep: hodge-eigen-2d.yaml
+        text: |
+          The six lowest eigenvalues of the same problems against the exact spectrum of the box, which is
+          made of products of 1D modes. `spectrum:error:i` is the relative error of eigenvalue i (absolute
+          for a zero eigenvalue, a harmonic form) and `max_eigenvalue_error` the largest. Eigenvalues
+          converge at second order; some are exact to round-off, so their columns show no order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
+          min_order: {default: {max_eigenvalue_error: 1.8}}
+
+      - name: hodge-coefficients-2d
+        title: variable material coefficients
+        sweep: hodge-coefficients-2d.yaml
+        text: |
+          The weighted problem L_w u = w_k^-1 delta (w_k+1 du) + d (w_k-1^-1 delta (w_k u)) = f with a
+          different positive sine profile in every weight and diagonal tensors where the physical names allow
+          them, on essential and natural faces mixed. Diffusion (density, conductivity, gauge) takes 0-, 1-
+          and 2-forms, and electromagnetics (permittivity, permeability, gauge) takes 1-forms. Each weight
+          enters the material Hodge star with the layered diamond average. u, du and delta_w u converge at
+          second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_weighted_u, error_du, error_delta_u]
+          min_order:
+            straight-k0-diffusion: {error_weighted_u: 1.8, error_du: 1.8}
+            straight-k1-diffusion: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            straight-k1-electromagnetics: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            straight-k2-diffusion: {error_weighted_u: 1.8, error_delta_u: 1.8}
+            twisted-k0-diffusion: {error_weighted_u: 1.8, error_du: 1.8}
+            twisted-k1-diffusion: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            twisted-k1-electromagnetics: {error_weighted_u: 1.8, error_du: 1.8, error_delta_u: 1.8}
+            twisted-k2-diffusion: {error_weighted_u: 1.8, error_delta_u: 1.8}
+
+      - name: hodge-eigen-weights-2d
+        title: spectra with constant coefficients
+        sweep: hodge-eigen-weights-2d.yaml
+        text: |
+          Constant coefficients scale the two halves of the Laplacian separately, so each eigenvalue lambda of
+          the box splits into an exact eigenvalue lambda w_k / w_k-1 and a coexact one lambda w_k+1 / w_k, the
+          reference spectrum here. Straight 0-, 1- and 2-forms, diffusion and electromagnetics, periodic and
+          with mixed faces. Eigenvalues converge at second order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
+          min_order: {default: {max_eigenvalue_error: 1.8}}

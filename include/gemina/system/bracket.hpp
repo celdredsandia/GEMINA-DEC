@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gemina/core/config.hpp"
@@ -48,6 +49,12 @@ public:
      *        frozen weights read its thermodynamics. The default ignores it.
      */
     virtual void bind_energy(const Hamiltonian& H) { (void)H; }
+    /**
+     * @brief Called with the model's entropy (bound), when it has one, before
+     *        expression(): for brackets whose transported values conserve
+     *        that entropy. The default ignores it.
+     */
+    virtual void bind_entropy(const Entropy& S) { (void)S; }
 
     /**
      * @brief Freeze the state-dependent parts of J at (@p x, @p frozen).
@@ -100,6 +107,35 @@ public:
         (void)x, (void)frozen;
         return {};
     }
+    /// @brief True when the bracket bounds the step of an integrator that announces its sweeps
+    ///        (step_sweep()). Only such an integrator can advance it. False by default.
+    [[nodiscard]] virtual bool limits_steps() const { return false; }
+    /// @brief True when the bracket's limiter keeps the variable @p var non-negative inside a step.
+    [[nodiscard]] virtual bool keeps_positive(std::size_t var) const
+    {
+        (void)var;
+        return false;
+    }
+    /**
+     * @brief Announce that the next limit_step() and expression() are sweep
+     *        @p sweep (from 0) of an iteration for one step of size @p dt from
+     *        @p x0; a negative @p sweep ends the step. Called for brackets
+     *        with limits_steps().
+     */
+    virtual void step_sweep(int sweep, Real dt, const State& x0) const { (void)sweep, (void)dt, (void)x0; }
+    /**
+     * @brief Inside a step: set the parameters of expression() for the sweep
+     *        that evaluates the bracket at the state @p Y with the averaged
+     *        energy gradient @p g. The system calls it before its graph.
+     */
+    virtual void limit_step(const State& Y, const Gradient& g) const { (void)Y, (void)g; }
+    /**
+     * @brief Inside a step, after limit_step(): take from @p budget (the state
+     *        after the Poisson brackets) what the limiter leaves in every
+     *        cell against round-off, which no other bracket may use.
+     */
+    virtual void withhold(State& budget) const { (void)budget; }
+
     /// @brief True when J does not depend on the state.
     [[nodiscard]] virtual bool state_independent() const { return false; }
 
@@ -152,8 +188,30 @@ public:
         (void)segment, (void)g, (void)dg;
     }
 
+    /**
+     * @brief True for a bracket that also reads the exterior state inside the domain: the system then calls
+     *        set_inflow_states() instead of set_inflow_state().
+     */
+    [[nodiscard]] virtual bool reads_state_inside() const { return false; }
+    /**
+     * @brief As set_inflow_state(), with the exterior state discretized in the domain itself (@p inner, @p d_inner)
+     *        and one cell beyond the face (@p outer, @p d_outer), so that their mean belongs to the face.
+     */
+    virtual void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
+                                   const Gradient& d_outer) const
+    {
+        (void)segment, (void)inner, (void)d_inner, (void)outer, (void)d_outer;
+    }
+
     /// @brief Extra statistics (for example constraint residuals).
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
+
+    /// @brief Fields computed from the state @p x for System::diagnostic_fields(). None by default.
+    [[nodiscard]] virtual std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const
+    {
+        (void)x;
+        return {};
+    }
 };
 
 /**
@@ -173,6 +231,23 @@ public:
      */
     virtual void bind_poisson(const std::vector<const PoissonBracket*>& brackets) { (void)brackets; }
     /**
+     * @brief Called after bind() with the model's entropy (bound), for
+     *        brackets whose coefficients read its thermodynamics at the
+     *        state. The gradient dS stays the argument the bracket is linear
+     *        in. The default ignores it.
+     */
+    virtual void bind_entropy(const Entropy& S) { (void)S; }
+    /**
+     * @brief Why the bracket has no tendency, or empty (the default): an
+     *        instantaneous process, which only an integrator made for it
+     *        advances (`saturation-adjustment`). The text starts with the
+     *        configuration key. expression() then leaves the process out.
+     */
+    [[nodiscard]] virtual std::string tendency_obstacle() const { return {}; }
+    /// @brief Adjust the discretized initial state before the run starts (as Forcing::adjust_initial_state(),
+    ///        before the forcings). The default does nothing.
+    virtual void adjust_initial_state(State& x) const { (void)x; }
+    /**
      * @brief Freeze the state-dependent coefficients of M before apply():
      *        @p x the state, @p dH the energy gradient M is degenerate on, and
      *        @p poisson the Poisson part of the tendency at @p x (for
@@ -184,19 +259,38 @@ public:
         (void)x, (void)dH, (void)poisson;
     }
     /**
-     * @brief Announce that the next prepare() and apply() are sweep @p sweep
+     * @brief Announce that the next evaluation of the bracket is sweep @p sweep
      *        (from 0) of an iteration for one time step of size @p dt, for
      *        brackets whose limiter bounds the step itself. Sweep 0 is
      *        evaluated at the state at the start of the step with its own
      *        energy gradient; later sweeps at a state inside the step with an
-     *        averaged gradient. A negative @p sweep ends the step: prepare()
-     *        is then again independent of any step. Returns true if the
+     *        averaged gradient. A negative @p sweep ends the step: the
+     *        coefficients are then again independent of any step. Returns true if the
      *        bracket uses the announcement; the default does not.
      */
     virtual bool step_sweep(int sweep, Real dt) const
     {
         (void)sweep, (void)dt;
         return false;
+    }
+    /**
+     * @brief True when the bracket keeps densities non-negative inside a step
+     *        by what the brackets before it leave (limit_step()). The system
+     *        then evaluates the brackets one after the other in such a step.
+     *        False by default.
+     */
+    [[nodiscard]] virtual bool limits_to_budget() const { return false; }
+    /**
+     * @brief Inside a step: set the parameters of expression() so that the
+     *        bracket takes no more than @p budget out of a cell in the step,
+     *        the state after the Poisson brackets and the metric brackets
+     *        before this one less a margin for round-off (nothing where it is
+     *        negative). @p Y, @p dH and @p dS are the arguments of the
+     *        sweep.
+     */
+    virtual void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const
+    {
+        (void)Y, (void)dH, (void)dS, (void)budget;
     }
     /**
      * @brief Inside a step announced with step_sweep(): true if @p x is in
@@ -224,15 +318,9 @@ public:
         return {};
     }
     /**
-     * @brief True when apply() is linear in dS and reads x, dH and the Poisson part only through
-     *        prepare(): the system then puts the bracket into its graphs as frozen linear nodes
-     *        (frozen_linear_metric()), with an approximate linearization. False by default.
-     */
-    [[nodiscard]] virtual bool frozen_linear() const { return false; }
-    /**
      * @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare(): the
-     *        hand-written bracket, for a bracket without an expression() and for a frozen_linear() one
-     *        (its kernel). A bracket with an expression is only a graph, and the default throws.
+     *        hand-written bracket, for a bracket without an expression(). A bracket with an expression is only a
+     *        graph, and the default throws.
      */
     virtual void apply(const State& x, const Gradient& dH, const Gradient& dS, State& xdot) const
     {
@@ -242,20 +330,6 @@ public:
     /// @brief Extra statistics.
     virtual void statistics(const State& x, StatsRow& row) const { (void)x, (void)row; }
 };
-
-/**
- * @brief A metric bracket as frozen linear nodes (frozen_linear_nodes()): for a bracket whose apply() is
- *        linear in dS and reads x, dH and the Poisson part only through prepare()
- *        (MetricBracket::frozen_linear()). The nodes are exact in dS and hold the coefficients of
- *        prepare() frozen, so the system has an approximate (Picard) linearization of the bracket.
- *        prepare() and apply() also run again when @p epoch moves (the step hooks of the
- *        energy-conserving method change them between evaluations). @p M and @p vars must outlive the
- *        nodes.
- */
-[[nodiscard]] std::vector<declib::Expr> frozen_linear_metric(const MetricBracket& M, const VariableSet& vars,
-                                                             const StateExprs& x, const GradientExprs& dH,
-                                                             const GradientExprs& dS, const StateExprs& poisson,
-                                                             std::shared_ptr<const GraphEpoch> epoch);
 
 /// @brief Poisson brackets by `model.poisson_brackets[i].type`.
 using PoissonBracketRegistry = Registry<PoissonBracket, std::shared_ptr<const DecContext>, const Config&>;

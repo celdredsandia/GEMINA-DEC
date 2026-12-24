@@ -61,10 +61,17 @@ void EnergyConserving::check(const System& system, const std::string& path) cons
                                 "energy-conserving.forcings: midpoint");
     if (const auto* sub = dynamic_cast<const TermSubsystem*>(&system); sub && !sub->terms().at(0))
         throw ConfigError(path, "energy-conserving needs the 'model' term in its group");
-    if (opt_.solver == "sweeps" && !sys->has_local_energy())
-        throw ConfigError(path, "energy-conserving.solver: sweeps takes the entropy of every cell from the cell's energy "
-                                "balance, which the model's Hamiltonian does not provide (compressible-euler does)");
-    if (opt_.quadrature_points == 0 && sys->functional_degree() < 0)
+    local_energy_ = sys->has_local_energy(); // the columns of the statistics must not change after the first row
+    if (opt_.solver == "sweeps" && !local_energy_) {
+        if (!sys->can_close_energy())
+            throw ConfigError(path, "energy-conserving.solver: sweeps keeps the energy by the entropy of every cell "
+                                    "(compressible-euler) or by the velocity (the shallow water models), and the model's "
+                                    "Hamiltonian provides neither");
+        if (opt_.sweeps > 0 && opt_.sweeps < 3)
+            throw ConfigError(path, "energy-conserving.sweeps must be converged or at least 3 for this model (fewer are "
+                                    "unstable for waves)");
+    }
+    if (opt_.quadrature_points == 0 && sys->functional_degree(target.terms) < 0)
         throw ConfigError(path, "the Hamiltonian or entropy is not a polynomial, so quadrature_points cannot be "
                                 "chosen automatically; give an integer");
 }
@@ -74,15 +81,17 @@ void EnergyConserving::statistics(StatsRow& row) const
     row.add("solver_iterations", iterations_);
     row.add("solver_residual", residual_);
     if (opt_.solver == "sweeps") row.add("solver_unconverged", unconverged_);
+    if (opt_.solver == "sweeps" && !local_energy_ && opt_.close_energy) row.add("energy_closure", closure_);
     if (opt_.anderson > 0) row.add("solver_fallbacks", fallbacks_);
 }
 
 void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
 {
     const std::size_t s = basis_.size();
-    if (sys_ == &sys && !K_.empty() && K_[0].space().same_type_as(x.space())) return;
+    if (sys_ == &sys && quad_terms_ == terms_ && !K_.empty() && K_[0].space().same_type_as(x.space())) return;
     sys_ = &sys;
-    quad_ = gauss_legendre(quadrature_points(sys.functional_degree()));
+    quad_terms_ = terms_;
+    quad_ = gauss_legendre(quadrature_points(sys.functional_degree(terms_)));
     const std::size_t nq = quad_.nodes.size();
     U_.assign(nq, std::vector<Real>(s));
     W_.assign(nq, std::vector<Real>(s));
@@ -109,6 +118,10 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
     weight_ = std::make_shared<State>(x.space_ptr()->zeros());
     weight_->fill(1);
     have_old_ = false;
+    local_energy_ = sys.has_local_energy();
+    const int degree = sys.functional_degree(terms_);
+    exact_quadrature_ = degree >= 0 && 2 * static_cast<int>(quad_.nodes.size()) >= degree * static_cast<int>(s);
+    if (!local_energy_) change_ = std::make_unique<State>(x.space_ptr()->zeros());
 
     // The s stages as one multi-form: every component of the state once per stage (Newton, Picard).
     const auto& space = x.space();
@@ -198,7 +211,7 @@ void EnergyConserving::setup_fixed_point(const declib::MultiSpacePtr& space)
     anderson.admissible = [this](const declib::MultiForm& k) {
         VecCopy(x_->global_vec(), work_->global_vec());
         VecAXPY(work_->global_vec(), dt_, k.global_vec());
-        return sys_->admissible(*work_);
+        return sys_->admissible(*work_, terms_);
     };
     fp_solver_ = std::make_unique<declib::NonlinearSolver>(
         space->comm(), declib::NonlinearSolverOptions{.prefix = "ec_",
@@ -225,7 +238,7 @@ PetscErrorCode EnergyConserving::fixed_point_converged(SNES, PetscInt, PetscReal
     if (self->opt_.solver == "sweeps") {
         // The entropies come from energies: they are converged to the tolerance times their scale in the
         // energy balance (and to no less than round-off).
-        self->residual_ = self->dt_ * fnorm;
+        self->residual_ = self->dt_ * (self->local_energy_ ? fnorm : self->change_norm_);
         const Real rtol = std::max(self->opt_.rtol, 50 * std::numeric_limits<Real>::epsilon());
         if (self->opt_.sweeps == 0 && self->residual_ <= rtol * (self->out_norm_ + self->out_scale_) + self->opt_.atol)
             *reason = SNES_CONVERGED_FNORM_ABS;
@@ -257,16 +270,42 @@ void EnergyConserving::sweep(const declib::MultiForm& k, declib::MultiForm& y)
 {
     // x^{k+1} = x + dt F(Y^k; g^k), then the entropy of every cell from its energy balance with g^k, as
     // (x^{k+1} - x) / dt into u_ and y.
-    sys_->step_sweep(evaluations_, dt_);
+    sys_->step_sweep(evaluations_, dt_, *x_, terms_);
     VecCopy(k.global_vec(), K_[0].global_vec());
     stage_tendencies();
     VecCopy(x_->global_vec(), u_->global_vec());
     u_->axpy(dt_, F_[0]);
+    if (!local_energy_) {
+        // No energy balance per cell: the tendency is the output, and the state is measured in its own units.
+        out_scale_ = 0;
+        out_norm_ = weighted_norm(*u_);
+        VecCopy(F_[0].global_vec(), y.global_vec());
+        VecCopy(y.global_vec(), u_->global_vec());
+        VecAXPY(u_->global_vec(), -1, k.global_vec());
+        change_norm_ = weighted_norm(*u_);
+        VecCopy(y.global_vec(), u_->global_vec());
+        return;
+    }
     out_scale_ = sys_->restore_local_energy(*x_, G_[0], *u_);
     out_norm_ = u_->norm2();
     u_->axpy(-1, *x_);
     u_->scale(1 / dt_);
     VecCopy(u_->global_vec(), y.global_vec());
+}
+
+Real EnergyConserving::weighted_norm(const declib::MultiForm& y)
+{
+    VecPointwiseMult(change_->global_vec(), weight_->global_vec(), y.global_vec());
+    PetscScalar s = 0;
+    VecDot(change_->global_vec(), y.global_vec(), &s);
+    return std::sqrt(PetscRealPart(s));
+}
+
+void EnergyConserving::close_energy(State& x, Real start)
+{
+    // The work of the forcings in the last sweep is not part of the brackets' balance.
+    const Real work = forcing_terms_.empty() ? 0 : dt_ * sys_->pair(*grad_force_, G_[0]);
+    closure_ = sys_->close_energy(start + work, x);
 }
 
 void EnergyConserving::pack(const std::vector<State>& stages, declib::MultiForm& k) const
@@ -288,7 +327,7 @@ void EnergyConserving::unpack(const declib::MultiForm& k, std::vector<State>& st
 void EnergyConserving::stage_tendencies()
 {
     const std::size_t s = basis_.size();
-    const bool metric = sys_->has_metric();
+    const bool metric = !sys_->metric_brackets(terms_).empty();
     for (std::size_t i = 0; i < s; ++i) {
         G_[i].fill(0);
         if (metric) S_[i].fill(0);
@@ -308,7 +347,7 @@ void EnergyConserving::stage_tendencies()
     for (std::size_t i = 0; i < s; ++i) {
         VecCopy(x_->global_vec(), u_->global_vec());
         for (std::size_t j = 0; j < s; ++j) u_->axpy(dt_ * A_[i][j], K_[j]);
-        sys_->rhs_frozen(*u_, G_[i], metric ? &S_[i] : nullptr, F_[i]);
+        sys_->rhs_frozen(*u_, G_[i], metric ? &S_[i] : nullptr, F_[i], terms_);
         if (!forcing_terms_.empty()) {
             sys_->rhs_terms(t_ + basis_.nodes()[i] * dt_, *u_, *grad_force_, forcing_terms_);
             F_[i].axpy(1, *grad_force_);
@@ -337,9 +376,11 @@ void EnergyConserving::solve_sweeps()
     // carry the conservation and the bounds of the limited sweep.
     struct End {
         const MetriplecticSystem* sys;
-        ~End() { sys->step_sweep(-1, 0); }
-    } end{sys_};
-    if (opt_.anderson > 0) sys_->state_weights(*x_, *weight_);
+        const State& x;
+        const std::vector<bool>& terms;
+        ~End() { sys->step_sweep(-1, 0, x, terms); }
+    } end{sys_, *x_, terms_};
+    if (opt_.anderson > 0 || !local_energy_) sys_->state_weights(*x_, *weight_);
     fp_x_->fill(0);
     const auto r = solve_fixed_point();
     VecCopy(u_->global_vec(), K_[0].global_vec());
@@ -372,8 +413,10 @@ void EnergyConserving::solve_newton()
 
 void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
 {
-    const auto* sys = metriplectic_target(system).system;
+    const auto target = metriplectic_target(system);
+    const auto* sys = target.system;
     if (!sys) throw Error("energy-conserving needs a metriplectic model");
+    terms_ = target.terms;
     setup(*sys, x);
     x_ = &x;
     dt_ = dt;
@@ -381,16 +424,19 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
     // Forcing terms advanced with the stages: those of this (sub)system, without the brackets.
     forcing_terms_.clear();
     if (opt_.forcings && sys->has_forcings()) {
-        const auto* sub = dynamic_cast<const TermSubsystem*>(&system);
-        forcing_terms_ = sub ? sub->terms() : sys->all_terms();
-        forcing_terms_[0] = false;
+        forcing_terms_ = sys->forcing_terms(terms_);
         if (std::none_of(forcing_terms_.begin(), forcing_terms_.end(), [](bool b) { return b; })) forcing_terms_.clear();
         if (!grad_force_) grad_force_ = std::make_unique<State>(x.space_ptr()->zeros());
     }
     const std::size_t s = basis_.size();
     if (opt_.solver == "sweeps") {
+        const bool close = !local_energy_ && opt_.close_energy;
+        const Real start = close ? sys->energy(x) : 0;
+        const Real unconverged = unconverged_;
         solve_sweeps();
         x.axpy(dt, K_[0]);
+        closure_ = 0;
+        if (close && (opt_.sweeps > 0 || !exact_quadrature_ || unconverged_ > unconverged)) close_energy(x, start);
         x_ = nullptr;
         return;
     }
@@ -415,8 +461,8 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
 
 std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
 {
-    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "sweeps", "anderson", "rtol", "atol", "max_iterations",
-                       "forcings"});
+    block.expect_keys({"stages", "nodes", "quadrature_points", "solver", "sweeps", "anderson", "close_energy", "rtol", "atol",
+                       "max_iterations", "forcings"});
     EnergyConserving::Options o;
     o.stages = block.get<int>("stages", 1);
     o.nodes = block.get<std::string>("nodes", "gauss");
@@ -454,10 +500,17 @@ std::unique_ptr<Integrator> make_energy_conserving(const Config& block)
         }
         o.anderson = block.get<int>("anderson", 0);
         if (o.anderson < 0 || o.anderson > 10) throw ConfigError(block.child("anderson").path(), "must be 0 to 10");
+        if (block.has("close_energy")) {
+            const auto close = block.get<std::string>("close_energy");
+            if (close == "none") o.close_energy = false;
+            else if (close != "velocity") throw ConfigError(block.child("close_energy").path(), "must be velocity or none");
+        }
     } else if (block.has("sweeps")) {
         throw ConfigError(block.child("sweeps").path(), "is a key of solver: sweeps");
     } else if (block.has("anderson")) {
         throw ConfigError(block.child("anderson").path(), "is a key of solver: sweeps");
+    } else if (block.has("close_energy")) {
+        throw ConfigError(block.child("close_energy").path(), "is a key of solver: sweeps");
     }
     o.rtol = block.get<Real>("rtol", o.rtol);
     o.atol = block.get<Real>("atol", o.atol);
@@ -477,7 +530,7 @@ void register_energy_conserving_integrators()
         "energy-conserving",
         [](const Config& block) { return make_energy_conserving(block); },
         "Cohen-Hairer energy-conserving collocation (s = 1: average vector field); keys stages, nodes, "
-        "quadrature_points, solver, sweeps, rtol, atol, max_iterations, forcings");
+        "quadrature_points, solver, sweeps, anderson, close_energy, rtol, atol, max_iterations, forcings");
 }
 
 } // namespace gemina

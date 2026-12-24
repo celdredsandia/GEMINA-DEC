@@ -13,7 +13,8 @@ Conventions follow DecLib++'s `AGENTS.md` unless this file says otherwise.
 - Operators come from DecLib++. If a model needs an operator DecLib++ lacks,
   record it in `TODO.md` rather than writing DEC kernels here.
 - `TODO.md` lists the remaining work. Update it in the same pull request when
-  you finish, start or discover an item.
+  you finish, start or discover an item: a row in its category's table (kind, urgency) and the
+  evidence in the details, as the end of the file describes.
 
 ## Build and test
 
@@ -21,9 +22,9 @@ Conventions follow DecLib++'s `AGENTS.md` unless this file says otherwise.
 export PKG_CONFIG_PATH=$PETSC_PREFIX/lib/pkgconfig
 export Kokkos_DIR=$PETSC_PREFIX/lib/cmake/Kokkos
 cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_PREFIX_PATH=$DECLIB_PREFIX \
-      -DGEMINA_MPIEXEC_PREFLAGS=--oversubscribe
+      -DGEMINA_MPIEXEC_PREFLAGS="--oversubscribe --bind-to none"
 cmake --build build -j
-ctest --test-dir build --output-on-failure      # GoogleTest on 1, 2, 4 ranks, driver checks, pytest
+ctest --test-dir build -j 4 --output-on-failure # GoogleTest suites on 1, 2, 4 ranks, driver checks, pytest
 sphinx-build -W --keep-going docs docs/_build/html
 ```
 

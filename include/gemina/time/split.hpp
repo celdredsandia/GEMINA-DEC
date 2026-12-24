@@ -21,14 +21,15 @@ namespace gemina {
  * - `scheme` (`lie`): `lie` (groups in order, each over dt) or `strang`
  *   (groups 1..m-1 over dt/2, group m over dt, then back over dt/2),
  * - `groups`: list of `{terms: [...], method: ..., subcycles: 1, <method>: {...}}`.
- *   `terms` names `model` (the brackets) and forcings by type; every term
- *   must be in exactly one group.
+ *   `terms` names `model` (the brackets), forcings by type and metric
+ *   brackets by type; every term must be in exactly one group. A metric
+ *   bracket that a group names is taken out of `model`; the others stay in
+ *   it.
  *
  * A typical moist run advances the brackets with an energy-conserving or
- * Runge-Kutta method and the moist physics with forward Euler, so the
- * bracket step keeps its exact properties and the physics is a separate,
- * reported step. Statistics of the group integrators are prefixed with
- * `group<i>_`.
+ * Runge-Kutta method and the phase changes with SaturationAdjustment, so
+ * both steps conserve energy. Statistics of the group integrators are
+ * prefixed with `group<i>_`.
  */
 class SplitIntegrator final : public Integrator {
 public:
@@ -36,6 +37,8 @@ public:
     explicit SplitIntegrator(const Config& block);
     void step(const System& system, State& x, Real t, Real dt) override;
     [[nodiscard]] std::string name() const override { return "split"; }
+    /// @brief False: the groups' integrators are checked with their own terms.
+    [[nodiscard]] bool uses_tendency() const override { return false; }
     void check(const System& system, const std::string& path) const override;
     void statistics(StatsRow& row) const override;
 

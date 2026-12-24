@@ -18,7 +18,8 @@ namespace gemina {
 /**
  * @brief `initial-conditions.name: hodge-manufactured`: an exact steady
  *        solution \f$u\f$ of \f$\Delta u = f\f$ in the box of the mesh
- *        (rectilinear meshes), the same at every time.
+ *        (rectilinear meshes), the same at every time, or an eigenform that
+ *        the heat flow decays.
  *
  * `params.family`:
  *
@@ -33,6 +34,12 @@ namespace gemina {
  *   `inhomogeneous` (the default; each of the four traces \f$\mathrm{tr}\,u\f$,
  *   \f$\mathrm{tr}\,\delta u\f$, \f$\mathrm{tr}\star u\f$,
  *   \f$\mathrm{tr}\star du\f$ is nonzero on its faces) or `homogeneous`.
+ * - `mode`: `amplitude` (default 1) times eigenform number `mode` (default 0,
+ *   the lowest) of exact_modes() for the model's degree and the faces' types,
+ *   with homogeneous traces. manufactured_eigenvalue() gives its eigenvalue,
+ *   so the heat flow without a source has the exact solution
+ *   \f$e^{-\lambda t} u_0\f$ (split into exact and coexact parts with
+ *   constant coefficients).
  *
  * Fields: manufactured_form() for the model; for 0-forms also the scalars
  * `u` and `source` (\f$f = \Delta u\f$) and the vector field `grad_u`.
@@ -49,6 +56,8 @@ public:
     [[nodiscard]] bool has_exact_solution() const override { return true; }
     /// @throws ConfigError for a degree other than 0 with `family: product`.
     [[nodiscard]] std::optional<ManufacturedForm> manufactured_form(int degree) const override;
+    /// @brief The eigenvalue of the `mode` family's form, nothing for the other families.
+    [[nodiscard]] std::optional<Real> manufactured_eigenvalue(int degree) const override;
 
     /// @brief \f$u(x)\f$ of the 0-form.
     [[nodiscard]] Real value(std::span<const Real> x) const;
@@ -59,7 +68,11 @@ private:
     struct Field;
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    bool product_ = true, inhomogeneous_ = true;
+    bool product_ = true, inhomogeneous_ = true, mode_family_ = false;
+    int mode_ = 0;
+    Real amplitude_ = 1;
+    /// @brief Eigenpair number mode_ of @p degree, the form scaled by amplitude_.
+    [[nodiscard]] ExactMode mode(int degree) const;
     ManufacturedForm u0_{1, 0}, f0_{1, 0}, du0_{1, 1};
     std::unique_ptr<Field> u_, f_;
 };

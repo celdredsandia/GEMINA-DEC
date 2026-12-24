@@ -16,6 +16,7 @@
 #include <fstream>
 #include <span>
 #include <map>
+#include <regex>
 #include <set>
 #include <petscvec.h>
 
@@ -124,7 +125,8 @@ Real component_distance(const State& a, const State& ref)
 /// The kinds of components and of mesh a configuration uses: the types of
 /// its brackets, energy, entropy and forcings, its tracers, and the mesh's
 /// boundaries, geometry and dimension. Options inside a component change its
-/// numbers, not how the system wires it into the graphs.
+/// numbers, not how the system wires it into the graphs; the edge values of the
+/// curl form's vorticity count, because they choose the nodes of its graph.
 std::string signature(const Config& c)
 {
     std::string key;
@@ -133,8 +135,10 @@ std::string signature(const Config& c)
         if (model.has(k)) {
             const Config b = model.child(k);
             if (b.is_sequence())
-                for (std::size_t i = 0; i < b.size(); ++i)
+                for (std::size_t i = 0; i < b.size(); ++i) {
+                    if (b.at(i).child_or_empty("vorticity").has("edge")) key += b.at(i).child("vorticity").child("edge").dump();
                     key += std::string(k) + ":" + (b.at(i).has("type") ? b.at(i).child("type").dump() : b.at(i).dump());
+                }
             else key += std::string(k) + ":" + (b.has("type") ? b.child("type").dump() : b.dump());
         }
     if (model.child_or_empty("hamiltonian").has("internal_energy")) key += "internal_energy";
@@ -230,57 +234,66 @@ TEST_F(Graph, HandWrittenNodesComputeOncePerEvaluation)
     }
 }
 
-TEST_F(Graph, FrozenLinearNodesAreExactInTheirArgumentsAndFrozenInTheirCoefficients)
+TEST_F(Graph, FrozenNodesAreComputedOncePerChangeAndHeldInJacobians)
 {
-    // y0 = c a and y1 = 2 c a with c = u^2 computed by hand: the metric brackets' pattern.
+    // y = 3 c a with c = u^2, once by hand (frozen_nodes()) and once as an expression (frozen_values()): the metric
+    // brackets' pattern.
     Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPlaneWave));
     const auto V = metriplectic(sim).variables().space("B");
-    declib::Form c = V->zeros(), o0 = V->zeros(), o1 = V->zeros();
-    int prepared = 0, applied = 0;
-    auto u = declib::Expr::argument(V, "u"), a = declib::Expr::argument(V, "a");
-    auto nodes = frozen_linear_nodes(
-        "scaled", {u}, {a}, {&o0, &o1},
-        [&](const std::vector<const declib::Form*>& coef) {
-            ++prepared;
-            VecPointwiseMult(c.global_vec(), coef[0]->global_vec(), coef[0]->global_vec());
-        },
-        [&](const std::vector<const declib::Form*>& args, const std::vector<declib::Form*>& out) {
-            ++applied;
-            VecPointwiseMult(out[0]->global_vec(), c.global_vec(), args[0]->global_vec());
-            VecPointwiseMult(out[1]->global_vec(), c.global_vec(), args[0]->global_vec());
-            VecScale(out[1]->global_vec(), 2);
-        });
-    auto G = declib::ComposedOperator::create(nodes[0] + nodes[1], {u, a}, "test");
-    declib::Form x = V->zeros(), v = V->zeros(), y = V->zeros();
-    x.fill(2);
-    v.fill(5);
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(prepared, 1);
-    EXPECT_EQ(applied, 1);
-    EXPECT_DOUBLE_EQ(y.norm_max(), 60);
-    // Unchanged inputs: nothing again; a new argument: applied again with the same coefficients.
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(applied, 1);
-    v.fill(1);
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(prepared, 1);
-    EXPECT_EQ(applied, 2);
-    EXPECT_DOUBLE_EQ(y.norm_max(), 12);
-    // Exact in the argument (3 c), frozen in the coefficient (zero in approximate Jacobians, none exact).
-    EXPECT_FALSE(G->has_exact_jacobian());
-    const std::vector<const declib::Form*> at{&x, &v};
-    declib::Form w = V->zeros(), z = V->zeros();
-    w.fill(1);
-    G->jacobian(at, 1, declib::Linearization::Approximate)->apply(w, z);
-    EXPECT_DOUBLE_EQ(z.norm_max(), 12);
-    G->jacobian(at, 0, declib::Linearization::Approximate)->apply(w, z);
-    EXPECT_DOUBLE_EQ(z.norm_max(), 0);
-    EXPECT_THROW((void)G->jacobian(at, 0), std::exception);
-    // A new coefficient state: prepared again.
-    x.fill(1);
-    G->apply(std::vector<const declib::Form*>{&x, &v}, y);
-    EXPECT_EQ(prepared, 2);
-    EXPECT_DOUBLE_EQ(y.norm_max(), 3);
+    for (const bool expression : {false, true}) {
+        SCOPED_TRACE(expression ? "frozen_values" : "frozen_nodes");
+        declib::Form c = V->zeros();
+        int computed = 0;
+        auto epoch = std::make_shared<GraphEpoch>();
+        auto u = declib::Expr::argument(V, "u"), a = declib::Expr::argument(V, "a");
+        const auto nodes =
+            expression ? frozen_values("scale", {declib::valuewise::multiply(u, u)},
+                                       [&](const std::vector<const declib::Form*>& values) {
+                                           ++computed;
+                                           EXPECT_EQ(values.size(), 1U);
+                                       })
+                       : frozen_nodes("scale", {u}, {&c},
+                                      [&](const std::vector<const declib::Form*>& in, const std::vector<declib::Form*>& out) {
+                                          ++computed;
+                                          VecPointwiseMult(out[0]->global_vec(), in[0]->global_vec(), in[0]->global_vec());
+                                      },
+                                      epoch);
+        auto G = declib::ComposedOperator::create(3.0 * declib::valuewise::multiply(nodes[0], a), {u, a}, "test");
+        declib::Form x = V->zeros(), v = V->zeros(), y = V->zeros();
+        x.fill(2);
+        v.fill(5);
+        const std::vector<const declib::Form*> at{&x, &v};
+        G->apply(at, y);
+        EXPECT_EQ(computed, 1);
+        EXPECT_DOUBLE_EQ(y.norm_max(), 60);
+        // Unchanged inputs and a new argument: the same coefficients. (The input of frozen_values() is an expression,
+        // which every evaluation computes again.)
+        G->apply(at, y);
+        v.fill(1);
+        G->apply(at, y);
+        if (!expression) EXPECT_EQ(computed, 1);
+        EXPECT_DOUBLE_EQ(y.norm_max(), 12);
+        // Exact in the argument (3 c), frozen in the coefficient (zero in approximate Jacobians, none exact).
+        EXPECT_FALSE(G->has_exact_jacobian());
+        declib::Form w = V->zeros(), z = V->zeros();
+        w.fill(1);
+        G->jacobian(at, 1, declib::Linearization::Approximate)->apply(w, z);
+        EXPECT_DOUBLE_EQ(z.norm_max(), 12);
+        G->jacobian(at, 0, declib::Linearization::Approximate)->apply(w, z);
+        EXPECT_DOUBLE_EQ(z.norm_max(), 0);
+        EXPECT_THROW((void)G->jacobian(at, 0), std::exception);
+        // A new coefficient state: computed again.
+        x.fill(1);
+        G->apply(at, y);
+        const int before = computed;
+        EXPECT_GE(before, 2);
+        EXPECT_DOUBLE_EQ(y.norm_max(), 3);
+        if (expression) continue;
+        // The epoch moved: computed again at the same state.
+        epoch->next();
+        G->apply(at, y);
+        EXPECT_EQ(computed, before + 1);
+    }
 }
 
 // ---------------------------------------------------------------- same numbers
@@ -509,8 +522,8 @@ TEST_F(Graph, MaxwellFamilyIsNative)
 
 TEST_F(Graph, ShallowWaterIsNative)
 {
-    // Every shallow water example (dry, moist with three-way-physics, Coriolis, topography, walls) has no
-    // hand-written component left; its linearization is the graph's approximate one (frozen transport).
+    // Every shallow water example (dry, moist with phase changes, Coriolis, topography, walls) has no
+    // hand-written component left; its linearization is the graph's (approximate where it freezes a part).
     int checked = 0;
     test::Fingerprints fp("graph-shallow-water-energy");
     for (const auto& e :
@@ -529,7 +542,25 @@ TEST_F(Graph, ShallowWaterIsNative)
         ++checked;
         EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
         EXPECT_EQ(sys.linearization_obstacle(), "");
-        EXPECT_EQ(sys.linearization_quality(), LinearizationQuality::Approximate);
+        // Piecewise: the upwind switches of the energy-conserving example, and the WENO3 and WENO5 presets,
+        // whose domain-mean epsilon has its chain rule (their upwind sides are piecewise). Mixing ratios with
+        // bounds keep the epsilon fixed: approximate. The chain rule couples every cell, so those linearizations
+        // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse. Centred
+        // values are smooth and sparse: the curl form is exact, piecewise with its WENO edge values (its moist example takes the phase changes by
+        // saturation adjustment, outside the tendency), and with relaxed phase changes only their max(0, .) is
+        // piecewise. The logarithmic means of the entropy ideal-gas-like have a floor for vanishing ratios, and open
+        // faces switch between the values inside and outside.
+        std::ifstream in(e.path());
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const auto has = [&](const char* s) { return text.find(s) != std::string::npos; };
+        const bool curl = has("type: curl-form"), bounded = has("carrier:");
+        const bool centred = curl || has("reconstruction: centered");
+        const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
+        const auto quality = bounded ? LinearizationQuality::Approximate
+                             : curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {") ? LinearizationQuality::Exact
+                                     : LinearizationQuality::Piecewise;
+        EXPECT_EQ(sys.linearization_quality(), quality);
+        EXPECT_EQ(sys.dense_linearization(), !bounded && !upwind && !centred);
         // The energy graph's value and gradient keep their recorded numbers at the initial state.
         ASSERT_TRUE(sys.energy_functional());
         const State& x = sim->state();
@@ -578,6 +609,59 @@ TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
     }
     EXPECT_EQ(types.size(), EquationOfState::types().size());
     EXPECT_GE(checked, 45);
+}
+
+TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
+{
+    // Every compressible Euler example: without a metric bracket the linearization is exact (piecewise with
+    // the upwind or WENO sides of the transport). A metric bracket freezes its viscosity coefficients, so the
+    // linearization is approximate; with the viscosity made constant (no limiter) it is piecewise again. The
+    // whole-flux limiters (Guermond-Popov target, convex limiter), the entropy-dissipation coefficients and
+    // the expanding Gibbs-Duhem faces stay frozen and are left out of the second check.
+    int checked = 0, constant = 0;
+    for (const auto& e :
+         std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "compressible-euler")) {
+        if (e.path().extension() != ".yaml") continue;
+        SCOPED_TRACE(e.path().filename().string());
+        std::ifstream in(e.path());
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        auto build = [&](const std::string& yaml) -> std::unique_ptr<Simulation> {
+            Config c = Config::load_string(yaml);
+            const int dim = c.get<int>("mesh.dim", 1);
+            c.set("mesh.cells", dim == 1 ? "[32]" : dim == 2 ? "[16, 16]" : "[8, 8, 8]");
+            try {
+                return std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
+            } catch (const std::exception&) {
+                return nullptr; // needs its own mesh (the same-numbers test runs those)
+            }
+        };
+        const auto sim = build(text);
+        if (!sim) continue;
+        const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim->system());
+        if (!sys) continue;
+        ++checked;
+        const bool metric = text.find("metric_brackets:") != std::string::npos;
+        const auto q = sys->linearization_quality();
+        if (!metric) {
+            EXPECT_NE(q, LinearizationQuality::Approximate);
+            continue;
+        }
+        EXPECT_EQ(q, LinearizationQuality::Approximate);
+        const bool frozen_by_design = text.find("target:") != std::string::npos ||
+                                      text.find("convex_limiter:") != std::string::npos ||
+                                      text.find("entropy-dissipation") != std::string::npos ||
+                                      text.find("expanding_faces:") != std::string::npos;
+        if (frozen_by_design) continue;
+        const std::regex coefficient(R"(coefficient: \{type: (entropy-viscosity|wavespeed)[^}]*\})");
+        ASSERT_TRUE(std::regex_search(text, coefficient));
+        text = std::regex_replace(text, coefficient, "coefficient: {type: constant, value: 0.001}");
+        const auto fixed = build(text);
+        ASSERT_TRUE(fixed);
+        ++constant;
+        EXPECT_EQ(metriplectic(*fixed).linearization_quality(), LinearizationQuality::Piecewise);
+    }
+    EXPECT_GE(checked, 45);
+    EXPECT_GE(constant, 40);
 }
 
 TEST_F(Graph, DissipativeElectrodynamicsGraphsKeepTheirNumbers)

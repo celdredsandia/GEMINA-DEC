@@ -75,16 +75,30 @@ or without an internal energy) with the `born-infeld` and `dissipative-em`
 brackets and `current` forcings. On the driven damped cavity
 (`configs/maxwell/driven-damped-cavity.yaml` at $8^3$, $\Delta t = 0.025$),
 `sdirk2` takes two Newton iterations and three GMRES iterations per stage.
-Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`
-and `three-way-physics`) also has graphs, but its transport freezes the
-upwind sides and reconstruction weights, so its linearization is only
-approximate. Its state is in SI units integrated over cells (values of
-$10^{12}$ to $10^{15}$ on the double vortex), where the finite-difference
-products of Jacobian-free Newton–Krylov lose most of their digits: the
-default stage solve converges, but slowly (about 20 iterations per stage at
-CFL 0.3 on $32^2$ cells). Use `jacobian: picard` there: the assembled
-linearization alone takes 7 iterations per stage at CFL 0.3, 9 at CFL 1 and
-about 18 at CFL 3, and the run is about 12 times faster
+Shallow water (the `thermal-shallow-water` and moist energies, `lie-poisson`,
+`phase-change`, `shallow-water-viscosity`, `moist-diffusion` and `rain-formation`) also has graphs. With `upwind` transport its
+linearization is the exact derivative where the upwind sides do not switch
+(`piecewise`); with the `weno3` and `weno5` presets it is piecewise too
+(the presets' domain-mean epsilon has its chain rule), but dense once
+assembled, since that epsilon couples every cell. Bounded mixing ratios
+keep the epsilon fixed (approximate). With `curl-form` it is the exact
+derivative.
+Compressible Euler's `lie-poisson` part is exact with `centered` transport
+(also with `face_means: gibbs-duhem`) and piecewise with `upwind`. The
+metric brackets are graphs with exact derivatives in the state and in
+$dH$ except for their viscosity coefficients, which are frozen nodes: the
+face viscosity of `viscous-regularization` (so its linearization is
+approximate, and piecewise with a `constant` coefficient without a
+limiter), the scale, WENO3 weights and wall weights of
+`entropy-dissipation`, and all the coefficients of the `guermond-popov`
+target and the convex limiter. A dense linearization is applied
+matrix-free, with the exact derivative, and preconditioned by the sparse
+approximate linearization (`approximate_linearization()`, the
+reconstruction's weights frozen at the iterate). On the shallow water
+double vortex ($32^2$ cells) Newton's method takes 2 iterations per stage
+at CFL 0.3 and 3 at CFL 1; `jacobian: picard`, which iterates with the
+sparse approximate linearization alone, takes 7 and 10 but needs no
+matrix-free products and is about 1.3 to 1.5 times faster in this case
 (`timestepping: {method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0}`; the
 test `Implicit.ShallowWaterStagesConvergeWithThePicardIteration` runs it on
 $16^2$ cells against `ssprk3` with small steps).
@@ -117,7 +131,9 @@ from the model's linearization $J$:
   $(I - hJ) Y_i = R_i$ as a `LinearProblem`, one Krylov solve per stage,
   and reuses the matrix and its preconditioner while $h$ is unchanged;
 - otherwise a `NonlinearProblem` with $\sigma = 1$, $\tau = -h$ is solved by
-  Newton's method: with the assembled matrix for an exact linearization,
+  Newton's method: with the assembled matrix for an exact linearization
+  (matrix-free, preconditioned by the sparse approximate linearization,
+  when it is dense),
   and for an approximate one (WENO transport, a face bound: the
   reconstruction frozen at the iterate) by Jacobian-free Newton–Krylov
   with the assembled matrix as the preconditioner; `jacobian: picard`
@@ -129,11 +145,15 @@ from the model's linearization $J$:
 
 Every example model has a linearization: shallow water, compressible
 Euler with any equation of state, Gibbs–Duhem face means, open faces,
-`entropy-dissipation` and `viscous-regularization` all have the graph's
-approximate one (frozen upwind sides, quadratures, limiters and
-viscosities). On Euler with the viscous regularization (`lax-liu-1`,
-16×16, CFL 0.5) Jacobian-free Newton–Krylov takes about five iterations
-per stage, the Picard iteration 16 to 40. The first matrix is assembled
+`entropy-dissipation` and `viscous-regularization`. It is approximate
+where a node is frozen (limiters, viscosities, the upwind-biased blend of
+`expanding_faces`, the epsilon of bounded mixing ratios). On Euler with
+the viscous regularization (`lax-liu-1`, 16×16, CFL 0.5, `sdirk2`)
+Jacobian-free Newton–Krylov takes 5 or 6 iterations per step of two
+stages with the entropy viscosity, and the Picard iteration 13 to 30;
+with a `constant` viscosity the linearization is the piecewise-exact
+Jacobian and Newton's method takes 2 iterations per stage
+(`Implicit.EulerWithConstantViscosityTakesExactNewtonSteps`). The first matrix is assembled
 at the state the run starts from, since these linearizations are not
 defined at the zero state.
 
@@ -166,8 +186,9 @@ blows up and `ssprk104` has 0.07; at CFL 1, `sdirk2` has 0.11 and `ssprk3`
 ## Split methods
 
 `split` advances the terms of a metriplectic model in groups, each with its
-own method and number of substeps. The terms are `model` (all the brackets)
-and each forcing, named by its type; every term belongs to exactly one
+own method and number of substeps. The terms are `model` (all the brackets),
+each forcing, named by its type, and each metric bracket that a group names by
+its type, which `model` then leaves out; every term belongs to exactly one
 group.
 
 ```yaml
@@ -177,7 +198,7 @@ timestepping:
     scheme: lie               # lie (first order) | strang (second order, symmetric)
     groups:
       - {terms: [model], method: ssprk3, subcycles: 2}
-      - {terms: [three-way-physics], method: euler}
+      - {terms: [phase-change], method: saturation-adjustment}
   dt: 400.0
 ```
 
@@ -190,6 +211,17 @@ its interval into equal substeps. A group with only `model` may use any
 integrator, including the energy-conserving and staggered ones; splits do
 not nest. Statistics are those of each group's method, prefixed with
 `group<i>_`.
+
+`saturation-adjustment` is a method for a group whose only term is the metric
+bracket `phase-change` of moist shallow water
+([Models](models.md#moist-shallow-water)). It takes one backward Euler step of
+length $\Delta t$ of the phase changes in each cell, the reactions one after the
+other, by `iterations` (4) Newton iterations in its block. Energy and water are
+conserved to round-off and the entropy does not fall, for any step. With
+`tau: 0` the step ends at saturation, or in dry air where the condensed water
+does not suffice; one iteration is then the published update of Zerroukat and
+Allen with the energy-conserving heating, and leaves
+$q_v - q_{sat}$ of second order in the supersaturation.
 
 ## Staggered methods
 
@@ -396,9 +428,11 @@ relative energy change stays below $10^{-12}$ over 100 steps at CFL 0.5.
 ### Sweeps that keep the energy and the bounds
 
 `solver: sweeps` is an iteration for the average vector field step
-(`stages: 1`, Gauss node) of a model whose energy is a sum of cell energies
-with an entropy variable; `compressible-euler` is the one such model. The
-state stays $(\rho, m, s)$. Each sweep applies the brackets at the
+(`stages: 1`, Gauss node) that keeps bounds and energy after every sweep. It
+runs `compressible-euler`, whose energy is a sum of cell energies with an entropy
+variable (below), and [shallow water](#shallow-water-bounded-steps).
+
+For `compressible-euler` the state stays $(\rho, m, s)$. Each sweep applies the brackets at the
 midpoint of the previous iterate with the averaged gradient, as `picard`
 does, and then takes the entropy of every cell from that cell's energy
 balance, a scalar equation solved with values of the energy. Every sweep
@@ -420,6 +454,7 @@ timestepping:
     rtol: 1.0e-10           # sweeps: converged only (these are the defaults with solver: sweeps)
     atol: 1.0e-14
     max_iterations: 50
+    close_energy: velocity  # shallow water only: velocity | none
 ```
 
 With `sweeps: converged` the iteration stops when the change of an iterate
@@ -520,3 +555,64 @@ Woodward–Colella blast waves, 6 in place of 1 on LeBlanc's tube).
 is Toro's third problem this way: 317 steps at 400 cells in place of the
 599 of `riemann-toro-3-energy-conserving.yaml`, with a density error of
 0.138 in place of 0.139.
+
+(shallow-water-bounded-steps)=
+### Shallow water steps that keep the energy and the bounds
+
+For `thermal-shallow-water` and `moist-thermal-shallow-water`, in curl form or Lie–Poisson form,
+`solver: sweeps` works together with the key `step_limiter` of the bracket
+({ref}`theory <bounded-shallow-water-step>`):
+
+```yaml
+model:
+  poisson_brackets:
+    - type: curl-form                                  # or lie-poisson, with its own transport block
+      transport: {depth: weno5, buoyancy: weno5, tracers: weno5}
+      step_limiter:
+        default: {bounds: positive}                    # positive | local | global | none
+        per_variable: {S: {bounds: local}, q: {bounds: global, lower: 0.0, upper: 1.0}}
+timestepping:
+  method: energy-conserving
+  cfl: 0.6
+  energy-conserving: {solver: sweeps, sweeps: 3}       # lie-poisson: also quadrature_points: 3 or more
+```
+
+- **Bounds.** The limiter acts on the ratios $a/h$ of the buoyancy, the water and the tracers.
+  `positive` keeps $a \ge 0$; `local` keeps $a/h$ between its smallest and largest value at the start of
+  the step in the cell and its face neighbours; `global` keeps it between `lower` and `upper`, or without
+  them between the extremes of the initial state. The bounds hold after every step for any number of
+  sweeps. Where the flow takes more than the mass of a cell out of it in a step (`max_outflow_number`
+  above 1), the low-order part is split into as many substeps as the bounds need. With four or more
+  sweeps those of `S` hold up to the flux through the faces whose flow turns after the third sweep.
+- **Energy.** The limiter does not change the energy, so the converged step conserves it to the solver
+  tolerance. After a fixed number of sweeps, at least three, or if the iteration does not converge, one
+  factor on the velocity (on the momentum in Lie–Poisson form) makes the energy exact
+  (`close_energy: velocity`; the statistic `energy_closure` is the factor less 1). It changes no density,
+  but it scales the vorticity too. To keep the circulation exactly, use `sweeps: converged`.
+- **Water.** With bounds that keep vapour, cloud and rain non-negative, [diffusion](#moist-diffusion) and
+  [phase changes](#moist-shallow-water) take no more water out of a cell than the transport leaves there.
+  A forcing is not limited: put `rain-formation` into a group of its own of a `split` step.
+- `step_limiter` needs `energy-conserving` with `solver: sweeps`; every other integrator refuses it.
+
+The step is second order in time in both forms, with three, four or converged sweeps
+([report](../verification/generated/tswe-bounded-temporal.md)). A sharp disc of buoyancy and a square of
+tracer carried once through the box (453 steps, $64^2$ cells, WENO5, `local` bounds; the exact ranges are 0
+to 0.7303 and 9.806 to 11.767; [report](../verification/generated/tswe-bounded-patch.md)):
+
+| Step | Relative change of the energy | Range of $q/h$ | Range of $S/h$ |
+|---|---|---|---|
+| `curl-form`, three sweeps | 1e-14 | 0 to 0.7303 | 9.806 to 11.767 |
+| the same without limiter | 2e-14 | -6e-5 to 0.7303 | 9.796 to 11.782 |
+| `lie-poisson`, three sweeps | 4e-14 | 0 to 0.7303 | 9.806 to 11.767 |
+| `lie-poisson`, converged, without limiter | 2e-14 | -1e-2 to 0.7505 | 9.763 to 11.827 |
+| `curl-form`, `scheme: lie` with `mixing_ratios`, `ssprk3` | 2e-7 | not recorded | not recorded |
+
+The errors are those of the unlimited step. Three sweeps with the limiter take 2.5 times as long as
+`ssprk3` without one; without the limiter they take 1.3 times as long. The converged step at `rtol: 1e-10`
+takes about 20 sweeps, or 15 with `anderson: 5`. The plain iteration contracts by $\omega\Delta t/2$ with
+$\omega$ the fastest frequency on the grid, so it converges for $\omega\Delta t < 2$; three sweeps are
+stable up to the same limit.
+
+`double-vortex-bounded-curl-form.yaml` carries a patch of cloudy air through dry surroundings
+([report](../verification/generated/tswe-bounded-moist.md)): no negative water in any step, water and
+energy with its latent part at round-off, and an entropy that never falls.

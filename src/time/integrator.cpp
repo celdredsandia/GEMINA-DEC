@@ -3,6 +3,7 @@
 #include "gemina/time/butcher_rk.hpp"
 #include "gemina/time/dirk.hpp"
 #include "gemina/time/energy_conserving.hpp"
+#include "gemina/time/saturation_adjustment.hpp"
 #include "gemina/time/split.hpp"
 #include "gemina/time/staggered.hpp"
 
@@ -14,6 +15,15 @@ void check_integrator(const Integrator& integrator, const System& system, const 
     if (system.constrained() && !integrator.applies_constraints())
         throw ConfigError(path, "'" + integrator.name() + "' does not apply the model's constraints (strong boundary "
                                 "values) to its stage values; use an explicit Runge-Kutta or diagonally implicit method");
+    if (integrator.uses_tendency())
+        if (const std::string why = system.tendency_obstacle(); !why.empty())
+            throw ConfigError(path, "'" + integrator.name() + "' cannot advance this: " + why);
+    if (integrator.uses_tendency() && !integrator.announces_sweeps()) {
+        const auto target = metriplectic_target(system);
+        if (target.system && target.terms.at(0) && target.system->limits_steps())
+            throw ConfigError(path, "'" + integrator.name() + "' cannot advance a bracket with a step_limiter; use "
+                                    "energy-conserving with solver: sweeps, or remove the step_limiter");
+    }
 }
 
 void register_builtin_integrators()
@@ -55,6 +65,7 @@ void register_builtin_integrators()
     register_staggered_integrators();
     register_energy_conserving_integrators();
     register_split_integrator();
+    register_saturation_adjustment();
 }
 
 } // namespace gemina
