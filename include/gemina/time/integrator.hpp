@@ -47,6 +47,13 @@ public:
     [[nodiscard]] virtual bool uses_tendency() const { return true; }
 
     /**
+     * @brief True when the integrator announces its sweeps to the brackets
+     *        (MetriplecticSystem::step_sweep()), so that it can advance one that
+     *        bounds the step (PoissonBracket::limits_steps()).
+     */
+    [[nodiscard]] virtual bool announces_sweeps() const { return false; }
+
+    /**
      * @brief Check that the integrator can step @p system.
      * @throws ConfigError (naming @p path) for an unsupported system, so a bad
      *         combination fails when the run is built, not at its first step.
@@ -78,7 +85,8 @@ using IntegratorRegistry = Registry<Integrator, const Config&>;
  * @brief The checks every integrator needs: Integrator::check(), and a
  *        ConfigError (naming @p path) when @p system is constrained and the
  *        integrator does not apply constraints, or has a tendency_obstacle()
- *        and the integrator steps the tendency.
+ *        or a bracket that bounds the step and the integrator steps the
+ *        tendency (without announcing its sweeps).
  */
 void check_integrator(const Integrator& integrator, const System& system, const std::string& path);
 

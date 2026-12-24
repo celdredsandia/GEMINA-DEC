@@ -14,7 +14,9 @@
 
 namespace gemina {
 
+class CellDivergence;
 class MoistShallowWaterEntropy;
+class ShallowWaterCells;
 class ThermalShallowWaterHamiltonian;
 
 /**
@@ -38,7 +40,9 @@ class ThermalShallowWaterHamiltonian;
  * conserved; all three hold to round-off for any Lambda_r >= 0.
  *
  * With the entropy `moist-shallow-water` and
- * Lambda_r = h m_r q0 H0 / (2 L tau_r) the rates are linear relaxations to
+ * Lambda_r = h m_r k / tau_r, k the mobility for which k N_r[S] = q_sat - q_v
+ * (MoistShallowWaterEntropy::reaction_mobility(), q0 H0 / (2 L) for the family
+ * `zerroukat-allen`), the rates are linear relaxations to
  * saturation,
  *
  *     J_r = h m_r (q_sat - q_v) / tau_r,
@@ -49,13 +53,39 @@ class ThermalShallowWaterHamiltonian;
  * (vapour does not condense on rain) and min(1, q_r / (q_sat - q_v))
  * elsewhere.
  *
+ * **Cross effects** (`coupling`). The two reactions couple to each other with
+ * -1 <= c <= 1,
+ *
+ *     (A, G) = sum_c sum_rs Lambda_rs N_r[A] N_s[G],   Lambda_rs = c sqrt(Lambda_r Lambda_s) for r != s,
+ *
+ * and to the divergence of the flow with a time t_r, which replaces N_r[A] by
+ *
+ *     N_r[A] - L t_r (div u[A] - beta[A] div u),
+ *
+ * u[A] the velocity that the gradient stands for (u[H] = u, zero for the entropy). Then
+ *
+ *     J_r = h m_r (q_sat (1 + t_r div u) - q_v) / tau_r
+ *
+ * for `zerroukat-allen` and c = 0: with t_r > 0 converging flow lowers the saturation value and
+ * condenses. The momentum equation gets the gradient of the viscous pressure p = -L sum_r t_r J_r / |c|, whose
+ * work heats the fluid, (1 / pi) L sum_r t_r J_r div u in S_t. Energy, water and the
+ * sign of the entropy production hold as before, for any c in [-1, 1] and any t_r. With t_r the switches m_r go by the sign
+ * of q_sat - q_v + k (L / T) t_r div u instead of that of q_sat - q_v, and condensation is limited to the vapour
+ * there is. Nothing exerts a stress along a wall. The coupling to the flow needs a rectilinear mesh of dimension 2 for the curl form.
+ *
+ * With a `step_limiter` that keeps the water of the Poisson bracket non-negative
+ * (StepLimiter), Lambda_r is scaled in every cell inside a step so that a
+ * reaction takes no more cloud, rain or vapour than transport and diffusion
+ * leave there (coupled reactions by the same factor). The bracket stays symmetric and positive.
+ *
  * `tau: 0` is the limit of instantaneous relaxation. It has no tendency;
  * advance() and the integrator `saturation-adjustment` in a `split` group
- * of its own take it as a step.
+ * of its own take it as a step, without `coupling`.
  *
  * YAML: `condensation: {tau: ...}` (cloud and vapour) and
  * `rain_evaporation: {tau: ...}`, one of them or both, each `tau` a time
- * >= 0; `initial_relative_humidity` (unset): r >= 0 sets the initial
+ * >= 0; `coupling: {reactions: c, condensation: t, rain_evaporation: t}` (all 0), t in units of time;
+ * `initial_relative_humidity` (unset): r >= 0 sets the initial
  * vapour from the discrete cell means, Qv = r h q_sat(pi, S / h), in place
  * of the cell integral of the initial condition's, so with r = 1 no cell
  * starts off saturation by truncation error.
@@ -72,10 +102,18 @@ public:
     /// @brief Build from the bracket's block. @throws ConfigError on bad keys.
     PhaseChangeBracket(std::shared_ptr<const DecContext> ctx, const Config& block);
 
+    ~PhaseChangeBracket() override;
+
     [[nodiscard]] std::string name() const override { return "phase-change"; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
+    void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
+    bool step_sweep(int sweep, Real dt) const override;
+    [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
+    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const override;
     [[nodiscard]] std::string tendency_obstacle() const override;
+    /// @brief Why advance() does not cover this bracket (a `coupling`), or empty.
+    [[nodiscard]] std::string advance_obstacle() const;
     void adjust_initial_state(State& x) const override;
     /// @brief The tendency above as value-wise expressions, linear in @p dS; reactions with tau = 0 are left out.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
@@ -110,24 +148,30 @@ private:
         bool condenses = false; // vapour can turn into this phase
         std::size_t index = 0;
         Real tau = 0;
+        Real bulk = 0;          // the time t_r of its coupling to div u
     };
-    /// The rate J_r per cell as an expression linear in dS, and N_r[dS].
+    /// The rate J_r per cell as an expression linear in dS, and the force N_r[dS].
     struct Rate {
         declib::Expr J, N;
     };
-    /// @p e of the dual of a density as point values in the layout of h.
-    [[nodiscard]] declib::Expr point_values(const declib::Expr& e) const;
-    [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const declib::Expr& pi, const GradientExprs& dS) const;
+    [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     std::vector<Reaction> reactions_;
+    Real coupling_ = 0;                      // c
+    std::unique_ptr<ShallowWaterCells> cells_;
+    std::unique_ptr<CellDivergence> divergence_; // if a reaction couples to it
     Real initial_rh_ = -1; // < 0: keep the initial condition's vapour
     std::size_t ih_ = 0, iS_ = 0, iv_ = 0, size_ = 0;
+    declib::SpacePtr space_;                     // of h
     const ThermalShallowWaterHamiltonian* H_ = nullptr;
     const MoistShallowWaterEntropy* S_ = nullptr;
-    declib::OpPtr to_h_;                     // the dual of h -> h, value by value
-    std::unique_ptr<declib::Form> sign_;     // pairing signs of h (null when they are all 1)
+    bool bounded_ = false;                             // the Poisson bracket's limiter keeps the water >= 0
+    std::vector<std::shared_ptr<declib::Form>> theta_; // the factor on Lambda_r in every cell, 1 outside a step
+    mutable declib::ComposedPtr limiter_graph_;        // the factors, of (x, dH, dS, the budget, dt)
+    std::unique_ptr<declib::Form> dt_;
+    mutable int sweep_ = -1;
     ScalarNodes stats_;
     mutable std::map<int, declib::ComposedPtr> steps_; // advance() by number of iterations
     mutable std::vector<declib::Form> ratios_;         // tau / dt per reaction, the last arguments of the graphs

@@ -216,13 +216,21 @@ public:
                     const std::vector<bool>& terms) const;
 
     /**
-     * @brief Announce to the metric brackets that the next rhs_frozen() is
-     *        sweep @p sweep (from 0) of an iteration for one step of size
-     *        @p dt (MetricBracket::step_sweep()); a negative @p sweep ends
-     *        the step. Returns true if a bracket limits inside the step.
-     *        Only the metric brackets of @p terms are told.
+     * @brief Announce to the brackets that the next rhs_frozen() is sweep
+     *        @p sweep (from 0) of an iteration for one step of size @p dt from
+     *        @p x0 (MetricBracket::step_sweep(), PoissonBracket::step_sweep());
+     *        a negative @p sweep ends the step. Returns true if a bracket
+     *        limits inside the step. Of the metric brackets only those of
+     *        @p terms are told. @p x0 must stay until the step ends.
      */
-    bool step_sweep(int sweep, Real dt, const std::vector<bool>& terms) const;
+    bool step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms) const;
+    /// @brief True when a Poisson bracket needs an integrator that announces its sweeps (PoissonBracket::limits_steps()).
+    [[nodiscard]] bool limits_steps() const;
+    /// @brief True when Hamiltonian::close_energy() is available.
+    [[nodiscard]] bool can_close_energy() const;
+    /// @brief Bring the energy of @p x to @p target by a factor on its velocity (Hamiltonian::close_energy());
+    ///        returns the factor less 1.
+    Real close_energy(Real target, State& x) const;
     /// @brief True when the Hamiltonian can restore the cells' energy balance (Hamiltonian::has_local_energy()).
     [[nodiscard]] bool has_local_energy() const;
     /// @brief Hamiltonian::restore_local_energy() of the model's energy.
@@ -372,6 +380,10 @@ private:
     [[nodiscard]] std::vector<bool> metric_flags(const std::vector<bool>& terms) const;
     /// The bracket part at frozen gradients with the metric brackets @p metric (built on first use).
     [[nodiscard]] const declib::ComposedOperator& frozen_graph(const std::vector<bool>& metric) const;
+    /// Metric bracket @p k alone, of the state, the frozen gradients and the Poisson part (built on first use).
+    [[nodiscard]] const declib::ComposedOperator& metric_graph(std::size_t k) const;
+    /// rhs_frozen() inside a step whose metric brackets limit themselves to what the ones before them leave.
+    void rhs_in_turn(const State& Y, const Gradient& g, const Gradient& sigma, State& xdot, const std::vector<bool>& metric) const;
     [[nodiscard]] declib::MultiForm& scratch(bool gradient) const;
     void evaluate(const declib::ComposedOperator& G, const std::vector<const declib::Form*>& in,
                   const std::vector<declib::Form*>& out) const;
@@ -387,6 +399,9 @@ private:
     bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     mutable std::map<std::vector<bool>, declib::ComposedPtr> frozen_graphs_;
+    mutable std::map<std::size_t, declib::ComposedPtr> metric_graphs_;
+    mutable const State* step_start_ = nullptr; // inside a step that a Poisson bracket bounds
+    mutable Real step_dt_ = 0;
     declib::ComposedPtr boundary_graph_;
     mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
     mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use

@@ -348,6 +348,25 @@ TEST_F(ScaledRun, ConservesEnergyWithFewerIterations)
     EXPECT_LT(p.scaled->history().back().get("solver_iterations"), p.plain->history().back().get("solver_iterations"));
 }
 
+TEST_F(ScaledRun, StepLimiterIsScaled)
+{
+    for (const bool curl : {false, true}) {
+        SCOPED_TRACE(curl ? "curl form" : "lie-poisson");
+        Config c = Config::load_string(curl ? kDoubleVortex : kLiePoisson);
+        const std::string limiter = "step_limiter: {per_variable: {S: {bounds: global, lower: 9.803, upper: 10.0}}}";
+        c.set("model.poisson_brackets", curl ? "[{type: curl-form, coriolis: 6.147e-5, " + limiter + "}]"
+                                             : "[{type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: centered}, " + limiter + "}]");
+        c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 6}, dt: 900.0, num_steps: 4}");
+        const Pair p(c, scales_for(c));
+        p.plain->run();
+        p.scaled->run();
+        // The bounds are inside the range of the buoyancy, so the limiter acts.
+        EXPECT_LT(p.plain->history().back().get("mean_limiter_theta_S"), 0.999);
+        EXPECT_LT(distance(p.result(), p.plain->state()), 1e-10);
+        expect_same_history(p, 1e-10);
+    }
+}
+
 // ---------------------------------------------------------------- derivatives
 
 TEST_F(ScaledRun, DerivativesAreThoseOfTheUnscaledModel)

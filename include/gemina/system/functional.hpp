@@ -170,6 +170,24 @@ public:
         throw Error("this Hamiltonian has no local energy balance to restore");
     }
 
+    /// @brief True when close_energy() is available.
+    [[nodiscard]] virtual bool can_close_energy() const { return false; }
+    /**
+     * @brief Change H(x) by @p change through one factor on the velocity or
+     *        momentum of @p x, whose kinetic energy is quadratic in it. The
+     *        densities do not change.
+     *
+     * Returns the factor less 1. Leaves @p x as it is, and returns 0, where
+     * the kinetic energy is below round-off of @p scale, the size of H. The
+     * default throws (see can_close_energy()).
+     * @throws Error if the kinetic energy is less than what has to be taken from it.
+     */
+    virtual Real close_energy(Real change, Real scale, State& x) const
+    {
+        (void)change, (void)scale, (void)x;
+        throw Error("this Hamiltonian has no kinetic energy to close an energy balance with");
+    }
+
     /**
      * @brief True if H and its gradient can be evaluated at @p x (for
      *        instance, every density is positive), decided for all ranks

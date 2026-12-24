@@ -1,8 +1,9 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
 Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids),
-2 (walls), 3 (edge values and Lie options), 4 (kinetic energies and comparison studies), 6 (moist entropy and phase changes, both models) and 7 (viscosity,
-conduction and diffusion, both models) of section M are implemented; steps 5, 8 and 9 are open.** Chris approved the order of work
+2 (walls), 3 (edge values and Lie options), 4 (kinetic energies and comparison studies), 6 (moist entropy and
+phase changes, both models), 7 (viscosity, conduction and diffusion, both models), 8 (cross effects, both models) and
+9 (bounded energy-conserving stepping, both models) of section M are implemented; step 5 is open.** Chris approved the order of work
 on 2026-12-22, and asked the same day for the irreversible processes of section
 Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. On
 2026-12-23 they asked for step 9 (section R): the bound-preserving energy-conserving integrator for this model,
@@ -239,6 +240,50 @@ record of the scheme and of why it was chosen (Chris, 2026-12-13): it is
 marked finished at the top, its row in `plans/README.md` says so, and it
 is not deleted or folded into another file. `TODO.md` keeps what remains
 open.
+
+**What step 9 did differently from section R.**
+
+- The limiter is DecLib++'s `FluxLimiter`, a class that is evaluated between the graph's face values and its
+  tendency, and not a node of the graph (pull request 214 there). The limited ratio enters the graph as a parameter, as R.7 says.
+- There is no key `low_order_substeps`. The number of donor-cell substeps follows from the outflow number, up to 50.
+- `transport.tracers` upwinds the ratios of water and tracers on the TRiSK path (gap 4 of section J). It needed no
+  new operator: the ratio of a second density is the ratio of two face values.
+- The held sides include those of the momentum in the Lie–Poisson form.
+- Bounds other than 0 are widened by 1e-14 of themselves, and a cell that a density leaves keeps 1e-14 of what it held.
+  Without that, round-off of the last operation left values of -1e-19, and in cells that were empty to the
+  smallest numbers a double can hold, -1e-22.
+- The budget of diffusion and phase changes is also reduced by the round-off of what has moved through the cell.
+- `bounds: none` turns the limiter off for a variable and still records its smallest and largest ratio.
+- Two sweeps are refused, as R.8 found them unstable.
+- The studies are `tswe-bounded-patch` (a buoyancy patch and a tracer square with an exact solution, both forms, against
+  `ssprk3` and against no limiter), `tswe-bounded-temporal` and `tswe-bounded-moist` (a patch of supersaturated
+  air, with and without rain). The Galewsky jet and the moist problems M3 and M5 were not run with it.
+- Measured (64 x 64 cells, WENO5): three sweeps with the limiter take 2.5 times as long as `ssprk3` without one in the
+  curl form and 2.4 times in the Lie–Poisson form; without the limiter 1.3 and 1.4 times. `anderson: 5` takes the
+  converged step from 22 to 15 sweeps (Lie–Poisson: 15 to 12).
+- With local bounds the potential vorticity of the double vortex converges in time at order 1.8 instead of 2.1.
+
+**What step 8 did differently from section Q.**
+
+- The keys say what they couple. `moist-diffusion` takes `correlations` and `odd_correlations`, maps from pairs such as
+  `heat_vapour` to numbers in [-1, 1], instead of `soret` and `odd`. `coupling` of `phase-change` has one level:
+  `{reactions, condensation, rain_evaporation}`.
+- One matrix covers heat, vapour, cloud and rain, so cross-diffusion between waters is there too. Cloud and rain have no force
+  of their own in either entropy, so they move only by the forces of heat and vapour (`cloud_diffusivity`, `rain_diffusivity`).
+- The test of positivity is one condition on constants, `C + iC'` positive semidefinite, checked at construction. It holds for
+  every state because the variable coefficients are inside of the scaled forces and the odd part pairs the edges at the corners of a cell.
+- The coefficient of cloud and rain has the harmonic mean of the ratio, so that no flux leaves an empty cell.
+- `ideal-gas-like` is written with the constants of the other family: `R = 2L / (alpha H0)` and `q* = q0 exp(-alpha)`, so
+  that both saturation curves touch at `s = g`, `pi = H0 / 2`. It got its own edge values that conserve the entropy: the logarithmic mean of
+  `q_v`, and `s_1 s_2` over that of `s`.
+- The mobility of the reactions is then `(q_sat - q_v)` over the affinity, which keeps the linear relaxation to saturation.
+- With a coupling to the flow the reactions switch by the sign of the whole force, and condensation is limited to the vapour there is.
+- Inside a limited step (section R) one factor per edge scales all coupled fluxes; the odd part has the factor on the
+  forces and on the fluxes, and gets half of the budget of a cell for each direction.
+- `saturation-adjustment` refuses a `coupling`; the instantaneous limit of coupled reactions was not worked out.
+- At walls the odd transport is first order for fields that do not satisfy the no-flux condition.
+- Measured (studies `tswe-cross-equilibration` and `tswe-cross-reactions`): a closed box comes to the same
+  temperature with and without cross effects, and more slowly with them; energy, water and the growth of the entropy hold as without.
 
 Contents
 
@@ -1389,16 +1434,16 @@ update; long runs go to CI.
    `shallow-water-viscosity`, with the stress channel shared with
    `viscous-regularization`, and `moist-diffusion`; the manufactured solution
    and the equilibrium study. After step 6.
-8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
-   Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
+8. **Cross effects, both models** (Q.3). Coupled reactions, the reaction and bulk coupling,
+   Soret, Dufour, cross-diffusion and the rotation-odd transport, and the entropy `ideal-gas-like`. Done (2026-12-23).
 
-9. **Bounded energy-conserving stepping, both models** (section R). `solver: sweeps` for the
+9. **Bounded energy-conserving stepping, both models** (section R). Done (2026-12-23). `solver: sweeps` for the
    shallow water models with the energy closed by the velocity; the limiter of the edge values inside the step for the
    buoyancy, the water and passive tracers; the same for diffusion and phase
    changes. Two pull requests: the limiter node in DecLib++, then
    GEMINA-DEC. Needs steps 3, 6 and 7, all done, and nothing of 5 or 8.
 
-Steps 1 and 2 give a complete model. Recommended order of what is left: 9, 8, 5 (N.11, N.18). With other plans later: learned closures (PR 39), the adjoint drivers
+Steps 1 and 2 give a complete model. Step 5 is left. With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 
 ## N. Open questions, with recommendations

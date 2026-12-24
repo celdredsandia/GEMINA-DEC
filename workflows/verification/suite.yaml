@@ -453,6 +453,52 @@ sections:
             max_temperature: {lie-poisson: 444.28, default: 445.10}
             max_vapour: 1.4895e-3
 
+      - name: tswe-cross-equilibration
+        title: the same rest with cross effects between heat and vapour
+        sweep: tswe-cross-equilibration.yaml
+        text: |
+          The closed box of `tswe-equilibration` with the entropy `ideal-gas-like`, twice the diffusion of vapour and
+          Soret and Dufour effects of `moist-diffusion`: a correlation of 0.6 between heat and vapour along the gradients
+          and 0.5 across them. The state of largest entropy at the given energy, mass and water does not depend on the
+          cross effects, so the runs with and without them have to end at the same temperature and mixing ratio. They
+          do, but more slowly: the fluxes across the gradients bring in wider patterns than the two symmetric vortices start with, and those
+          take four times as long to even out. After 60 days the vapour is uniform to a relative $6\cdot10^{-3}$ and the temperature to
+          $2\cdot10^{-4}$, against $10^{-6}$ or less for the vapour without cross effects.
+          Water is exact, energy has the time error of RK4, and the entropy grows in every record.
+        solutions:
+          - {type: history, values: [min_temperature, max_temperature, min_vapour, max_vapour]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, min_temperature, max_temperature, min_vapour, max_vapour]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-6
+            decrease:entropy: 0.0
+            max_temperature: 378.08
+            max_vapour: 1.496e-3
+          min:
+            min_temperature: 377.95
+            min_vapour: 1.485e-3
+
+      - name: tswe-cross-reactions
+        title: coupled phase changes
+        sweep: tswe-cross-reactions.yaml
+        text: |
+          The moist double vortex with phase changes that take time (32 x 32 cells, 12 hours), in which condensation and the
+          evaporation of rain drive each other (0.6) and the divergence of the flow drives both, with a time of 15 minutes. Both
+          entropies, both models, and the curl form without the coupling. The matrix of the coupled reactions stays positive
+          semidefinite and its forces vanish on the energy: water is conserved to round-off, energy to the time
+          error of RK4 as without the coupling, and the entropy grows in every record.
+        solutions:
+          - {type: history, values: [energy, entropy]}
+        analysis:
+          type: table
+          values: [drift:total_water, drift:energy, decrease:entropy, total_cloud, total_rain]
+          max:
+            drift:total_water: 1.0e-12
+            drift:energy: 1.0e-9
+            decrease:entropy: 0.0
+
       - name: tswe-models
         title: the curl form against the Lie–Poisson form
         sweep: tswe-models.yaml
@@ -526,6 +572,71 @@ sections:
           of the exact lake, while the mountain enters by its values at the cell centres: that
           imbalance is second order and starts gravity waves, whose size is the same in both forms.
         analysis: {type: convergence, resolution: mesh.cells.0, values: [error_h, error_S], min_order: 1.8}
+
+      - name: tswe-bounded-patch
+        title: bounded energy-conserving steps on a sharp patch
+        sweep: tswe-bounded-patch.yaml
+        text: |
+          The sharp buoyancy disc of the study above with a square of a passive tracer on nothing, carried once
+          through the box (453 steps) by `energy-conserving` with `solver: sweeps`: converged (`rtol: 1e-13`, with
+          `anderson: 5`) or with three sweeps, and with (`local` bounds) or without (`-none`) the bracket's `step_limiter`, in both forms with
+          WENO5. The exact S/h lies between 9.80616 and 11.767392 m/s² and q/h between 0 and 0.730297 kg/m³. With the
+          limiter no cell leaves these ranges in any step, for any number of sweeps, and the
+          errors are those of the unlimited scheme. The energy is at round-off in every energy-conserving run: the converged step
+          conserves it with the limiter active, and three sweeps close it with a factor on the velocity.
+          `curl-ssprk3-lie` is the explicit alternative that also keeps the ranges (`transport.scheme: lie` with
+          `mixing_ratios`): its energy changes by the time error. It has no `step_limiter`, so no `min_ratio_*` columns.
+        solutions:
+          - {type: maps, fields: [S/h, q/h], select: {variants: [curl-3-sweeps, lie-poisson-3-sweeps]}}
+        analysis:
+          type: table
+          values: [error_S, error_q, drift:energy, "min:min_ratio_q", "max:max_ratio_q", "min:min_ratio_S", "max:max_ratio_S", solver_iterations]
+          max:
+            drift:energy: {curl-ssprk3-lie: 1.0e-6, default: 1.0e-12}
+            "max:max_ratio_q": {curl-converged: 0.7302967434, curl-3-sweeps: 0.7302967434, curl-3-sweeps-straight: 0.7302967434, lie-poisson-converged: 0.7302967434, lie-poisson-3-sweeps: 0.7302967434}
+            "max:max_ratio_S": {curl-converged: 11.7673920001, curl-3-sweeps: 11.7673920001, curl-3-sweeps-straight: 11.7673920001, lie-poisson-converged: 11.7673920001, lie-poisson-3-sweeps: 11.7673920001}
+          min:
+            "min:min_ratio_q": {curl-converged: 0.0, curl-3-sweeps: 0.0, curl-3-sweeps-straight: 0.0, lie-poisson-converged: 0.0, lie-poisson-3-sweeps: 0.0}
+            "min:min_ratio_S": {curl-converged: 9.8061599999, curl-3-sweeps: 9.8061599999, curl-3-sweeps-straight: 9.8061599999, lie-poisson-converged: 9.8061599999, lie-poisson-3-sweeps: 9.8061599999}
+
+      - name: tswe-bounded-temporal
+        title: temporal order of the bounded energy-conserving step
+        sweep: tswe-bounded-temporal.yaml
+        text: |
+          The double vortex (32^2 cells, 6 hours) with a smooth tracer and `local` bounds on S and the tracer, with 48 to
+          192 steps, compared with the same method at 768 steps. Three sweeps, four sweeps and the converged step are
+          second order in both forms, with the same errors. The limiter (`-none`: without it) acts at the extrema of S
+          and of the tracer, where its factors switch from step to step; this shows in the potential vorticity
+          of the curl form, whose order is 1.8 with and 2.1 without it.
+        analysis:
+          type: self-convergence
+          resolution: timestepping.dt
+          min_order:
+            curl-3-sweeps: &bounded {S: 1.9, h: 1.9, q: 1.9, v: 1.9, relative_vorticity: 1.9, potential_vorticity: 1.7}
+            curl-4-sweeps: *bounded
+            curl-converged: *bounded
+            default: 1.9
+
+      - name: tswe-bounded-moist
+        title: water that stays non-negative
+        sweep: tswe-bounded-moist.yaml
+        text: |
+          A sharp patch of supersaturated air in dry surroundings, carried by the double vortex for 12 hours (103 steps),
+          with diffusion of heat and vapour, condensation over 20 minutes, evaporation of the cloud in the dry air, and in `-rain` the
+          formation of rain as a group of a split step. `-none` is the same step without `step_limiter`: vapour and cloud become
+          negative at the edge of the patch. With `positive` bounds no cell is negative after any step, with three
+          sweeps or converged: the transport is limited, and diffusion and phase changes take no more than it leaves.
+          Water and the energy with its latent part are conserved to round-off, and the entropy never falls.
+        solutions:
+          - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [curl-bounded, lie-poisson-bounded]}}
+        analysis:
+          type: table
+          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain]
+          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0}
+          min:
+            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
 
   - title: Lie–Poisson compressible Euler
     studies:

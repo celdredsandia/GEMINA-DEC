@@ -18,10 +18,12 @@ add_executable(gemina-tests
   test_dissipative_em.cpp
   test_shallow_water.cpp
   test_shallow_water_dissipation.cpp
+  test_moist_cross_effects.cpp
   test_scales.cpp
   test_curl_form.cpp
   test_curl_form_energy.cpp
   test_curl_form_options.cpp
+  test_step_limiter.cpp
   test_moist_shallow_water.cpp
   test_compressible_euler.cpp
   test_equation_of_state.cpp

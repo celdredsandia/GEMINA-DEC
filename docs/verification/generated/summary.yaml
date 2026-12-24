@@ -19,10 +19,15 @@ tswe-galewsky: {runs: 8, failed_runs: 0, checks: 16, failures: 0}
 tswe-moist-problems: {runs: 5, failed_runs: 0, checks: 15, failures: 0}
 tswe-galewsky-viscous: {runs: 4, failed_runs: 0, checks: 12, failures: 0}
 tswe-equilibration: {runs: 3, failed_runs: 0, checks: 15, failures: 0}
+tswe-cross-equilibration: {runs: 4, failed_runs: 0, checks: 28, failures: 0}
+tswe-cross-reactions: {runs: 6, failed_runs: 0, checks: 18, failures: 0}
 tswe-models: {runs: 27, failed_runs: 0, checks: 18, failures: 0}
 tswe-models-vortex: {runs: 9, failed_runs: 0, checks: 18, failures: 0}
 tswe-kinetic-energy: {runs: 36, failed_runs: 0, checks: 24, failures: 0}
 tswe-lake-at-rest-curl-form: {runs: 24, failed_runs: 0, checks: 24, failures: 0}
+tswe-bounded-patch: {runs: 9, failed_runs: 0, checks: 29, failures: 0}
+tswe-bounded-temporal: {runs: 24, failed_runs: 0, checks: 32, failures: 0}
+tswe-bounded-moist: {runs: 7, failed_runs: 0, checks: 36, failures: 0}
 euler-smooth: {runs: 32, failed_runs: 0, checks: 24, failures: 0}
 euler-vortex: {runs: 8, failed_runs: 0, checks: 6, failures: 0}
 euler-eos-smooth: {runs: 40, failed_runs: 0, checks: 20, failures: 0}

@@ -920,6 +920,64 @@ shallow-water/channel-jet-curl-form.yaml/model/v:
 shallow-water/channel-jet-curl-form.yaml/model/v_wall:
   - 1.7100401745267393
   - -0.19502330519548264
+shallow-water/double-vortex-bounded-curl-form.yaml/energy:
+  - 6.9019064226109202e+19
+shallow-water/double-vortex-bounded-curl-form.yaml/energy gradient/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-bounded-curl-form.yaml/energy gradient/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-bounded-curl-form.yaml/energy gradient/Qv:
+  - 2353280
+  - 71453.856525066585
+shallow-water/double-vortex-bounded-curl-form.yaml/energy gradient/S:
+  - 23992.609203707689
+  - -998.84285202366266
+shallow-water/double-vortex-bounded-curl-form.yaml/energy gradient/h:
+  - 237265.42889268903
+  - -10028.682823780817
+shallow-water/double-vortex-bounded-curl-form.yaml/energy gradient/v:
+  - 20363692085.141293
+  - -83513.352754456355
+shallow-water/double-vortex-bounded-curl-form.yaml/entropy:
+  - -213822198778019.66
+shallow-water/double-vortex-bounded-curl-form.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-bounded-curl-form.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-bounded-curl-form.yaml/entropy gradient/Qv:
+  - 4279.0260666197873
+  - -378.96536034073267
+shallow-water/double-vortex-bounded-curl-form.yaml/entropy gradient/S:
+  - 60.202529239893877
+  - -3.0696840055707391
+shallow-water/double-vortex-bounded-curl-form.yaml/entropy gradient/h:
+  - 587.83195027428008
+  - 16.945295671807596
+shallow-water/double-vortex-bounded-curl-form.yaml/entropy gradient/v:
+  - 0
+  - 0
+shallow-water/double-vortex-bounded-curl-form.yaml/model/Qc:
+  - 149706306.88496041
+  - -551710.17824783258
+shallow-water/double-vortex-bounded-curl-form.yaml/model/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-bounded-curl-form.yaml/model/Qv:
+  - 150081751.53792292
+  - -127711.66103404516
+shallow-water/double-vortex-bounded-curl-form.yaml/model/S:
+  - 15138147678.838522
+  - -55653420.540862516
+shallow-water/double-vortex-bounded-curl-form.yaml/model/h:
+  - 13545710.580696959
+  - -3416050.9475037185
+shallow-water/double-vortex-bounded-curl-form.yaml/model/v:
+  - 1183.2129768794766
+  - -353.29622493168148
 shallow-water/double-vortex-curl-form.yaml/energy:
   - 6.9478689283123945e+19
 shallow-water/double-vortex-curl-form.yaml/energy gradient/S:
