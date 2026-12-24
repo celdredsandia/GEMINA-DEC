@@ -33,6 +33,7 @@ add_executable(gemina-tests
   test_implicit.cpp
   test_graph.cpp
   test_point_nodes.cpp
+  test_face_mean.cpp
   test_run_kinds.cpp
   test_hodge_laplacian.cpp
   test_hodge_eigen.cpp

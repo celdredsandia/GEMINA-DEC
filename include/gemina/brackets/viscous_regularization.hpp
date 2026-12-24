@@ -79,7 +79,7 @@ class LiePoissonBracket;
  *     second's at distance l: G = Gbar + (D - Gbar t) t^T with Gbar the face
  *     mean of the cell gradients and D = [w] / l, and Psi = sym(G) n; the
  *     weights use |f| / l, the cell volumes and widths (DecContext::cell_widths()).
- *     The face means of every channel are taken on the reference grid (FaceMean).
+ *     The face means of every channel are taken of the point values (face_mean_operator()).
  * - `stress: full`: the Abgrall-Busto-Dumbser bracket itself, one channel with forces
  *   [phi] and the (n + 2) x (n + 2) secant mobility, so the tendency is
  *   exactly the discrete eps Lap_h (rho, m, E) (the full velocity-gradient

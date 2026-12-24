@@ -61,8 +61,7 @@ void FaceGeometry::build(const DecContext& ctx, const declib::SpacePtr& vectors,
     d = declib::ExteriorDerivative::create(F);
     jump = declib::transpose(d);
     grad = declib::VelocityGradient::create(M, C);
-    fm = std::make_unique<FaceMean>(ctx, M, C, F, declib::ExtrusionScheme::centered());
-    mean = face_mean_operator(*fm, C, F);
+    mean = face_mean_operator(C, F);
     meanT = declib::transpose(mean);
 
     declib::Form volumes = C->zeros(), widths = C->zeros();
