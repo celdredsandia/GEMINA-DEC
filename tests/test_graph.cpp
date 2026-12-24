@@ -544,7 +544,8 @@ TEST_F(Graph, ShallowWaterIsNative)
         EXPECT_EQ(sys.linearization_obstacle(), "");
         // Piecewise: the upwind switches of the energy-conserving example, and the WENO3 and WENO5 presets,
         // whose domain-mean epsilon has its chain rule (their upwind sides are piecewise). Mixing ratios with
-        // bounds keep the epsilon fixed: approximate. The chain rule couples every cell, so those linearizations
+        // bounds: the same with a DecLib++ that differentiates their epsilon, approximate and sparse with one that
+        // holds it fixed. The chain rule couples every cell, so those linearizations
         // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse. Centred
         // values are smooth and sparse: the curl form is exact, piecewise with its WENO edge values (its moist example takes the phase changes by
         // saturation adjustment, outside the tendency), and with relaxed phase changes only their max(0, .) is
@@ -556,11 +557,14 @@ TEST_F(Graph, ShallowWaterIsNative)
         const bool curl = has("type: curl-form"), bounded = has("carrier:");
         const bool centred = curl || has("reconstruction: centered");
         const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
-        const auto quality = bounded ? LinearizationQuality::Approximate
-                             : curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {") ? LinearizationQuality::Exact
+        const auto quality = curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {") ? LinearizationQuality::Exact
                                      : LinearizationQuality::Piecewise;
-        EXPECT_EQ(sys.linearization_quality(), quality);
-        EXPECT_EQ(sys.dense_linearization(), !bounded && !upwind && !centred);
+        if (bounded && sys.linearization_quality() == LinearizationQuality::Approximate) {
+            EXPECT_FALSE(sys.dense_linearization());
+        } else {
+            EXPECT_EQ(sys.linearization_quality(), quality);
+            EXPECT_EQ(sys.dense_linearization(), !upwind && !centred);
+        }
         // The energy graph's value and gradient keep their recorded numbers at the initial state.
         ASSERT_TRUE(sys.energy_functional());
         const State& x = sim->state();

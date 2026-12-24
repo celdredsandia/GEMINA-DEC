@@ -1,7 +1,8 @@
 # Plan: bounds for transport and sources in one unsplit step
 
-Written 2026-12-24, asked for by Chris the same day. **Status: proposed; nothing is implemented.** This file is a
-plan, not documentation. It says how one step that takes transport, diffusion, phase changes and other sources together
+Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
+nothing is implemented.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
 and the Lie–Poisson form.
@@ -11,7 +12,7 @@ that lower to it, and is differentiable in all its inputs, the time step include
 
 Contents: A. Summary. B. What exists. C. What is missing. D. The bounds. E. The limited stage. F. Explicit SSP methods.
 G. The energy-conserving method. H. Derivatives. I. DecLib++. J. GEMINA-DEC. K. What was checked. L. Order of work.
-M. Tests and studies. N. Decisions for Chris. O. Not in this plan. P. Sources.
+M. Tests and studies. N. Decisions. O. Not in this plan. P. Sources.
 
 ## A. Summary
 
@@ -32,6 +33,9 @@ M. Tests and studies. N. Decisions for Chris. O. Not in this plan. P. Sources.
 5. **Derivatives need care.** Factors of the form `min(1, room / P)` are differentiable, but two habits of the present
    code make derivatives as large as 1e25 in cells without water. Writing the limited *flux* instead of the *factor*, and
    the rates without quotients, brings the largest one down from 5e25 to about 20 (section H).
+6. **Sums of tracers can have bounds of their own.** Separate limiters let the total water leave its local range although
+   each water variable keeps its own. An option (`sums`) limits a sum such as `Qv + Qc + Qr` as well, with exact energy and
+   without loss of accuracy in the tests so far (section E.6).
 
 ## B. What exists
 
@@ -69,6 +73,7 @@ The limiter's theory for transport is in section R of `TODO-curl-form-thermal-sh
 | `S` | `> 0` (the wave speed is `sqrt(s h)`; the ideal-gas-like entropy needs `ln s`) | the same budget | **new** |
 | `S / h`, tracers | local range of the transported part, plus what the sources add | bounds of the transport stage | exists; the statement with sources is new |
 | saturation | a phase change does not cross it | cap of E.3 | **new** |
+| sums of tracers, e.g. total water | `positive`, `local` or `global` for the transported part | a second limiter on the sum (E.6), on request | **new** |
 | temperature, vapour ratio | an exchange between two cells does not reverse their order | cap of E.3 | **new** |
 | entropy | no source stage lowers it | follows from the two caps (E.4) | **new** |
 
@@ -175,6 +180,46 @@ Transport keeps `S^T` between `c_min h1` and `c_max h1` as today. The later term
 physics asks for, and are limited by `S > 0` and the caps only. The statistics report both the range of `S / h` and the
 largest change by sources, so that an overshoot of transport cannot hide behind heating.
 
+### E.6 Bounds for sums of tracers
+
+An option gives a weighted sum `Sigma = sum_a w_a a` of densities bounds of its own, for example the total water
+`Qv + Qc + Qr`. The bounds are those of a single density: `positive`, `local` or `global`, for `Sigma / h`.
+
+**Why separate limiters are not enough.** Each member stays in its own range, but their factors differ. In a cloud in air
+with uniform total water the sum then moves by the difference: 0.2% in the prototype, at every cloud edge.
+
+**The limiter.** All members use the same mass flux and donor cell, so the low-order sum is a donor-celled sum and lies in
+its local range for an outflow number of at most 1. With the members' own limited fluxes `W_a = theta_a A_a`, on each face:
+
+```
+A_S   = sum_a w_a W_a                                  flux of the sum
+D     = A_S - theta_S A_S                              what has to go; theta_S from the room of the sum, below and above
+P     = sum of |w_a W_a| over members with the sign of A_S          (P >= |A_S| >= |D|)
+W_a  <-  W_a (1 - |D| / P)                             for those members; the others stay
+```
+
+- **The sum is exact:** its flux becomes `theta_S A_S`, which is Zalesak's bounded flux.
+- **The members keep their bounds:** their fluxes only shrink, and a smaller antidiffusive flux is always allowed.
+- **Energy is exact:** the result is another factor in [0, 1] per member and face, thus another face ratio.
+- **Not one common factor.** Scaling all members by `theta_S` bounds the sum too, but is wrong where the members cancel.
+  With uniform total water `A_S` is round-off and there is no room, so the common factor removes the members' whole
+  high-order flux: the error of the cloud triples and derivatives reach 1e6. The rule above takes away only as much as the
+  sum has too much; there it is round-off, and the cloud keeps its accuracy (K.5).
+
+**With sources.** Phase changes and rain formation exchange water among the members, so they leave the total water of a cell
+as it is, whatever their factors. Vapour diffusion moves it, and gets the statement of E.5: the local range of the
+transported part, plus
+diffusion. For a sum that a reaction changes, such as one with `S`, the same statement holds with the reaction.
+
+**Rules.** A sum has at least two members, all transported with limits (`bounds: none` is refused); every density is in at
+most one sum, since reducing a flux for one sum can break another. Weights may be negative, but then a sum's bounds do not
+follow the members' and `positive` needs an initial state that satisfies it. In the sweeps of the energy-conserving method
+`theta_a` and `theta_S` only decrease from the fourth sweep, while the
+shares `1 - |D| / P` are computed anew in each: holding those would break the sum. With `S` in a sum the held upwind sides
+can differ between members, and the donor-celled sum is bounded only once they agree; such a sum is therefore refused
+until that
+is solved.
+
 ## F. Explicit SSP methods
 
 A method in Shu–Osher form is `u_i = sum_k alpha_ik (u_k + (beta_ik / alpha_ik) dt F(u_k))`. Each bracket becomes a
@@ -207,12 +252,14 @@ A sweep is `E(x0, dt; (x0 + x^k)/2, gbar^k, sigmabar^k)`, as today. New:
 
 - The caps use the content after the *sweep's* transport, so every sweep is bounded, conserves and does not cross
   equilibrium. The midpoint rule alone oscillates about saturation when `dt / tau` is large; the cap removes that.
-- **Stiff convergence.** The plain iteration contracts by about `dt (1 + alpha L q_sat / (g pi)) / (2 tau)` for the reaction, so it
+- **Stiff convergence.** The plain iteration contracts by about `dt (1 + alpha L q_sat / (g pi)) / (2 tau)` for the
+  reaction, so it
   diverges for stiff phase changes (A.3). Where the cap is active the reaction depends on `x^k` only through transport and
   `pi`, and the iteration is that of transport. Whether `converged` reaches its tolerance with cells that switch
   between capped and free is **not yet known**; step 2 measures it. If they flip, their choice is held from the fourth
   sweep, as the upwind sides are.
-- `psi`, `phi` only decrease from the fourth sweep, as `theta` does. A capped rate counts through its factor.
+- `psi`, `phi` and the factor of a sum (E.6) only decrease from the fourth sweep, as `theta` does. A capped rate counts
+  through its factor.
 - The energy closes with the velocity factor, forcings included when they do no work (rain formation does none).
 
 ## H. Derivatives
@@ -232,8 +279,13 @@ weights and limiters. Three rules come out of the prototype:
    factors). Uncoupled fluxes therefore get separate factors. Coupled ones (cross effects) need one factor to stay
    symmetric; their large derivatives in dry cells are a documented limit.
 
+The limiter for sums follows rule 1: the removed flux `D W_a / P` has bounded derivatives, since `|D| <= P` and
+`|W_a| <= P`. Where the sum is exactly uniform the step has a kink (the bounds coincide), so differences do not converge to
+the tangent there, as at any switch of a limiter; the derivative of the active branch stays of ordinary size (4).
+
 For the energy-conserving method a fixed number of sweeps is differentiated sweep by sweep. The history (factors that
-only decrease, held sides) is an input of each sweep and so part of the chain. A converged step is differentiated the same way over
+only decrease, held sides) is an input of each sweep and so part of the chain. A converged step is differentiated the same
+way over
 the sweeps it took; the adjoint plan (PR 33, section D) decides how that is stored.
 
 `linearization: frozen-weights` stays available for preconditioners: it holds all factors.
@@ -244,8 +296,10 @@ Step 4 of the local bounds plan (decided on 2026-12-23) already asks for the lim
 every input and the time step as a number in a `GlobalSpace`. This plan needs that step, with one addition: **sinks**.
 
 1. **`BoundedFlux`** `(b, A, P) -> theta A`: face fluxes `A` limited so that no cell loses more than its content `b`, with
-   `P` the other losses of the cell that share the content (zero for transport). Optional upper bound with its gains, for `local` and `global`
-   bounds. A `StencilOperator`: the sums of both cells are formed inside the statement, one pass, no stored factors.
+   `P` the other losses of the cell that share the content (zero for transport). Optional upper bound with its gains, for
+   `local` and `global`
+   bounds and for sums (E.6), which need no operator of their own: the sharing among members is value-wise on faces. A
+   `StencilOperator`: the sums of both cells are formed inside the statement, one pass, no stored factors.
 2. **`BoundedSink`** `(b, A, P) -> theta P`: the same factor for a cell sink.
 3. **Time step** as a scalar of the graph (`component(dt, 0) * A`), so one operator serves every stage.
 4. **`cap`**: an optional input with the largest factors, for the sweeps of G; and the factor itself as an output for
@@ -258,13 +312,15 @@ GEMINA-DEC.
 
 A probe of items 1 to 3 is in the project files (`probe.cpp`): two operators of 15 lines, joined with `d` and
 the time step in one graph. It compiles to one kernel program, keeps the bound to 2e-16, and its derivatives in content,
-flux, sink and `dt` agree with differences to 2e-10 or better and with their transposes to 1e-13 (one 3e-13), also with empty cells.
+flux, sink and `dt` agree with differences to 2e-10 or better and with their transposes to 1e-13 (one 3e-13), also with
+empty cells.
 
 On acceptance of this plan the first DecLib++ pull request also amends step 4 of the plan there.
 
 ## J. GEMINA-DEC
 
-**`BoundedStage`** (`system/bounded_stage.*`) replaces `rhs_in_turn` and the PETSc operations of `StepLimiter`: it builds one graph
+**`BoundedStage`** (`system/bounded_stage.*`) replaces `rhs_in_turn` and the PETSc operations of `StepLimiter`: it builds
+one graph
 
 ```
 (x0, Y, g, sigma, dt, history)  ->  (x1 - x0) / dt, history, diagnostics
@@ -296,6 +352,8 @@ model:
       step_limiter:
         default: {bounds: positive}
         per_variable: {S: {bounds: local}}
+        sums:                               # optional; none by default
+          total_water: {of: [Qv, Qc, Qr], bounds: local}    # or of: {Qv: 1, Qc: 1, Qr: 1} with weights
         equilibrium: cap                    # cap (default) | none: sources stop at their equilibrium
   metric_brackets:
     - {type: phase-change, condensation: {tau: 0.0}, rain_evaporation: {tau: 7200.0}}     # tau 0 inside the step
@@ -306,8 +364,10 @@ timestepping:
   ssprk3: {close_energy: none}              # none (default) | velocity
 ```
 
-**Statistics:** `max_reaction_number` (`dt` over the reaction's own time) and `max_diffusion_number`; `capped_cells` and `capped_edges`; mean factor per process; the
-entropy change of the source stage. The two numbers tell a user when a cap is doing the work of a smaller step: capped
+**Statistics:** `max_reaction_number` (`dt` over the reaction's own time) and `max_diffusion_number`; `capped_cells` and
+`capped_edges`; mean factor per process; the
+entropy change of the source stage; for each sum the range of its ratio and its mean factor. The two numbers tell a user
+when a cap is doing the work of a smaller step: capped
 cells are robust, not accurate.
 
 ## K. What was checked
@@ -369,14 +429,41 @@ runs that finish.
 ### K.4 Bounds and derivatives
 
 - One stage from 2000 random states (half of the water cells empty, `dt` over each reaction's time from 0.01 to 100): water
-  non-negative to 2e-17 up to an outflow number of 1, and negative at 1.3, as the theory says. Without a budget for `S` it reached
+  non-negative to 2e-17 up to an outflow number of 1, and negative at 1.3, as the theory says. Without a budget for `S` it
+  reached
   -0.4 to -0.5. With `tau: 0` and only the cloud limiting `e*`, `S` reached -0.004: the limit by `S > 0` in E.3 is needed.
 - Derivatives of three whole steps in state, `dt` and `kappa`: differences converge to the tangent at second order (2.5e-7
-  at the smallest increment), and tangent and adjoint agree to 2e-13, for `ssprk3` and four sweeps with limiter, cap of the phase
+  at the smallest increment), and tangent and adjoint agree to 2e-13, for `ssprk3` and four sweeps with limiter, cap of
+  the phase
   change and energy closure (the pair cap was not included).
 
-**Not checked:** two dimensions, the Lie–Poisson form, walls, cross effects, the ideal-gas-like entropy, `local` bounds together
-with sources, convergence to a tolerance with caps, and cost.
+### K.5 Bounds for total water
+
+- One stage of transport from 4000 random states at an outflow number of 0.99, half of the water cells empty, half of the
+  states with uniform total water: with the limiter for the sum the total stays in its local range to 9e-14 (in units of the
+  saturation ratio scale `q_0`), without it far outside in cells that are almost emptied. No member is below 0 and water is
+  conserved to 4e-16.
+- 170 steps with cap, reactions and rain, no diffusion; error is relative L1 against 800 cells:
+
+| Cloud in uniform total water, 100 cells | Total leaves its range by | Error of vapour, cloud, rain |
+|---|---|---|
+| `ssprk3`, separate limiters | 1.7e-3 | 0.0084, 0.030, 0.044 |
+| `ssprk3`, sum limited, common factor | 1e-12 | 0.026, 0.089, 0.150 |
+| `ssprk3`, sum limited as in E.6 | 2e-12 | 0.0085, 0.030, 0.044 |
+| 3 sweeps, separate limiters | 1.7e-3 | 0.0084, 0.030, 0.044 |
+| 3 sweeps, sum limited as in E.6 | 2e-12 | 0.0085, 0.030, 0.044 |
+
+- 12 sweeps give the same picture, and so does a supersaturated patch (excess 7e-4 without, 5e-13 with, errors equal
+  within 0.5%).
+  Energy is exact to 5e-15.
+- Derivatives of three whole steps with limiter, cap of the phase change and energy closure, from a state with non-uniform total: differences agree with the
+  tangent to 3e-8
+  and tangent with adjoint to 1e-13, largest derivative 3.7, with and without the limiter for the sum. From a uniform
+  total: largest derivative 4 (`ssprk3`) and 7 (four sweeps); with a common factor 6e5 and 1e6.
+
+**Not checked:** two dimensions, the Lie–Poisson form, walls, cross effects, the ideal-gas-like entropy, `local` bounds
+together
+with sources, convergence to a tolerance with caps, sums with weights other than 1, and cost.
 
 ## L. Order of work
 
@@ -388,14 +475,15 @@ One pull request per step, each from `main`, on Chris's go.
 | 2. Iteration with caps | GEMINA-DEC | Convergence of `converged` and `anderson` with capped cells, held choices if needed; `tau: 0` inside the step | iteration counts in the report; no unconverged steps in the moist studies |
 | 3. Bounded flux and sink | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
 | 4. One graph per stage | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
-| 5. Explicit SSP | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
-| 6. Forcings in the budget | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
-| 7. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
-| 8. Studies and documentation | GEMINA-DEC | Section M; theory page, user guide | report pages |
+| 5. Sums of tracers | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
+| 6. Explicit SSP | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
+| 7. Forcings in the budget | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
+| 8. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
+| 9. Studies and documentation | GEMINA-DEC | Section M; theory page, user guide | report pages |
 
 Step 1 goes first because it corrects a wrong answer that `main` gives today, and it needs nothing else. Its expressions move
 into the graph of step 4 unchanged. Until step 4 its factors are frozen in derivatives, like those that are there now.
-Step 3 can run at the same time as steps 1 and 2. Step 7 needs the recorded step of the adjoint plan (PR 33) only for
+Step 3 can run at the same time as steps 1 and 2. Step 8 needs the recorded step of the adjoint plan (PR 33) only for
 long runs; single steps can be tested without it.
 
 ## M. Tests and studies
@@ -406,6 +494,9 @@ long runs; single steps can be tested without it.
   `h` non-negative, water and energy exact, entropy of the source stage not falling;
 - a cap that is not active changes nothing, bit for bit;
 - every SSP method in the list at an outflow number of 1 per stage; refusal of the others;
+- sums: random states with empty cells and uniform totals, members and sum in their ranges; a sum that is not limited
+  changes nothing;
+  refusal of overlapping sums, unknown members and members without limits;
 - `tau: 0` in the step against `saturation-adjustment` for a fluid at rest;
 - derivatives: Taylor tests in every input, transposes, and a ceiling on their size with dry cells;
 - the present results of `test_step_limiter` with caps off.
@@ -418,22 +509,24 @@ long runs; single steps can be tested without it.
 | `tswe-bounded-moist` (extended) | unsplit rain, `ssprk3`, `ssprk43` |
 | `tswe-bounded-temporal` (extended) | order in time with sources, slow and stiff |
 | M2, M3 and M5 of the moist problems | the bounded step on real flows, which has not been run yet |
+| `tswe-bounded-total-water` | a cloud in uniform and in varying total water: range of the total, errors of the members, with and without `sums` |
 | cost | time per simulated day: limited `ssprk3` against three sweeps, before and after step 4 |
 
-The shallow water study (PR 87) lists "`step_limiter` with SSPRK: refused"; step 5 removes that row.
+The shallow water study (PR 87) lists "`step_limiter` with SSPRK: refused"; step 6 removes that row.
 
-## N. Decisions for Chris
+## N. Decisions
 
-Each has a default; work follows the defaults unless Chris says otherwise.
+Chris decided on 2026-12-24: the proposed defaults, except for number 5.
 
-1. **Caps on by default** with `step_limiter`? They change results only where the step is too long for the source, and
-   those results are wrong today. *Default: yes; `equilibrium: none` for comparison.*
-2. **Cap or implicit reaction** as the stiff treatment? *Default: cap (second order where the source is slow, one
-   evaluation, bracket form).*
-3. **Energy closure for SSP Runge–Kutta:** off unless asked for, so `ssprk3` stays what its name says? *Default: off.*
-4. **`local` bounds with sources** as "local range of the transported part, plus sources" (E.5)? *Default: yes.*
-5. **Total water:** also bound `Qv + Qc + Qr` by its local range? Separate limiters do not give that. *Default: no; report it.*
-6. **Order:** step 1 before the DecLib++ step, with frozen factors until step 4? *Default: yes.*
+1. **Caps** are on by default with `step_limiter`. They change results only where the step is too long for the source, and
+   those results are wrong today. `equilibrium: none` is there for comparison.
+2. **Stiff sources** are capped, not implicit: second order where the source is slow, one evaluation, bracket form.
+3. **Energy closure** for SSP Runge–Kutta methods is off unless asked for, so `ssprk3` stays what its name says.
+4. **`local` bounds with sources** mean "local range of the transported part, plus sources" (E.5).
+5. **Sums of related tracers**, such as the total water `Qv + Qc + Qr`, can be bounded on request (E.6). The proposal had
+been
+   to report the total only. Off by default.
+6. **Order:** step 1 comes before the DecLib++ step, with frozen factors until step 4.
 
 ## O. Not in this plan
 

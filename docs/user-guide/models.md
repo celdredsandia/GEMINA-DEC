@@ -382,6 +382,7 @@ output files:
 ```yaml
 scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}   # thermal shallow water
 scales: {length: 1.0, density: 1000.0, pressure: 1.0e+9}   # compressible Euler
+scales: {length: 0.1, electric_field: 3.0e+6}              # Maxwell
 ```
 
 Time is measured in $T = L/U$, with $U$ the velocity scale. In these variables the brackets
@@ -428,6 +429,30 @@ $\mathrm{Eu} = p_0/(\rho_0 U^2)$. Brackets and limiters read the pressure, the t
 and the sound speed from it, so they need no factors of their own. The specific entropy keeps its zero, the state
 $p = \rho = 1$ in the units of the configuration for the ideal gas.
 
+The keys for [Maxwell's equations](#maxwells-equations) and
+[dissipative electrodynamics](#dissipative-electrodynamics):
+
+| Key | Meaning |
+|---|---|
+| `length` | $L$, for the mesh, positions and widths |
+| `permittivity`, `permeability` | $\varepsilon_0$ and $\mu_0$; default: the Hamiltonian's `epsilon` and `mu`, required where these are profiles |
+| `electric_field` | $E_0$; default 1 |
+| `velocity` | $U$; default: the light speed $c_0 = 1/\sqrt{\varepsilon_0\mu_0}$ |
+| `temperature` | $T_0$, with `internal_energy` only; default: its `reference_temperature` |
+
+The variables are $D/(\varepsilon_0 E_0)$, $BU/E_0$ and $sT_0/(\varepsilon_0 E_0^2)$, and $\mathsf H$ is over
+$\varepsilon_0 E_0 U$. The Hamiltonian is
+
+$$
+\hat H = \int \frac{|\hat D|^2}{2\,\varepsilon/\varepsilon_0} + \beta^2\,\frac{|\hat B|^2}{2\,\mu/\mu_0} + \hat u(\hat s),
+\qquad \beta = \frac{c_0}{U},
+$$
+
+with the energy unit $\varepsilon_0 E_0^2 L^3$; $\hat u$ has the heat capacity $cT_0/(\varepsilon_0 E_0^2)$.
+A velocity below $c_0$ suits conductors, where diffusion sets the time.
+Set `electric_field` near the size of the field: without currents and dissipation it
+only changes the absolute tolerance of the solvers.
+
 For every model the initial condition, the Coriolis parameter, topography, `switch_width`, the bounds of
 `mixing_ratios` and `step_limiter`, boundary states and segments, the constants of the entropy,
 the times, rates,
@@ -437,22 +462,63 @@ tendency only as constants of its expression graph, so derivatives of every orde
 (tangent, adjoint, second-order adjoint) are as exact as without
 `scales`.
 
-The solution is the same up to round-off (for shallow water bit for bit when every scale is
-a power of two and the method is explicit). Implicit solvers gain, because
-the variables have similar sizes: `double-vortex-curl-form-scaled.yaml`
-takes 4 Newton iterations per step instead of 14, and
-`double-vortex-moist-curl-form-scaled.yaml` 4 instead of 16. In SI units the pressures, densities and
-entropies of the water shock tube `riemann-water-shock-tube-scaled.yaml` differ by
-nine orders of magnitude: with scales Newton's method takes 2 to 9 iterations per step, without them it does not
-converge. The solver tolerances and
+The solution is the same up to round-off (for shallow water and Maxwell without dissipation bit for bit when every scale is
+a power of two and the method is explicit). Newton's method in the
+`energy-conserving` step gains most, as the [next section](#solver-iterations-with-scales) shows. The solver tolerances and
 the statistic `solver_residual` refer to the scaled variables. Their round-off is about $10^{-15}$, so
 give `atol` a value such as `1e-14`; with a tiny `atol` a strict `rtol`
 may ask for a residual below round-off, and the step then fails.
 
-`scales` works for runs in time of `lie-poisson` and `curl-form` with the
-`thermal-shallow-water`, `moist-thermal-shallow-water` or `compressible-euler` Hamiltonian, and with the brackets
-`phase-change`, `shallow-water-viscosity`, `moist-diffusion`, `viscous-regularization` and `entropy-dissipation` and the
-forcing `rain-formation`. Other components refuse it by name.
+(solver-iterations-with-scales)=
+#### Solver iterations with scales
+
+Iterations per step over the first ten steps of six examples in SI units, without and with `scales`, for a relative
+tolerance `rtol: 1e-9` and `atol: 0`. In parentheses: the Krylov iterations per step, each of which evaluates the
+tendency once.
+
+| Example | Scales | Newton | Newton, `ds` | Picard | `sdirk2` |
+|---|---|---|---|---|---|
+| `double-vortex-ec` (Lie–Poisson) | no | 11.3 (136) | 3.0 (32) | 56.8 | 4.4 (40) |
+|  | yes | 3.0 (32) | 3.0 (32) | 56.8 | 4.1 (26) |
+| `double-vortex-curl-form-scaled` | no | 10.4 (146) | 2.5 (22) | 15.2 | – |
+|  | yes | 2.0 (15) | 2.7 (23) | 15.2 | – |
+| `double-vortex-moist-curl-form-scaled` | no | 10.2 (144) | 2.3 (21) | 22.1 | – |
+|  | yes | 2.0 (16) | 2.7 (23) | 22.1 | – |
+| `galewsky-curl-form-scaled` | no | fails | 3.3 (31) | 20.4 | – |
+|  | yes | 2.0 (16) | 4.0 (35) | 20.2 | – |
+| `riemann-water-shock-tube-scaled` | no | 20.4 (187) | 3.0 (18) | 16.3 | 5.1 (29) |
+|  | yes | 2.9 (17) | 3.0 (18) | 16.2 | 4.5 (18) |
+| `damped-cavity-scaled` | no | 2.2 (20) | 2.1 (14) | 6.7 | 4.0 (6) |
+|  | yes | 2.0 (14) | 2.1 (16) | 7.0 | 4.0 (6) |
+
+- **Newton's method** of the `energy-conserving` step takes 4 to 7 times fewer iterations with scales on the double vortices and
+  the water shock tube, at an equal or smaller error, and the Galewsky jet runs with scales only. The cause is its
+  matrix-free Jacobian, a difference quotient $(F(K + h a) - F(K))/h$. PETSc's default increment is proportional to
+  $\sqrt{1 + \lVert K\rVert}/\lVert a\rVert$: for the large numbers of SI units it is too small a part of $K$, and the
+  quotient is mostly round-off. A tighter or looser linear solver does not change the number of Newton iterations.
+- **Another increment** (`petsc: {options: "-mat_mffd_type ds"}`, the column "Newton, `ds`") removes most of the
+  difference without scales. It does not replace them everywhere: the full water shock tube
+  `riemann-water-shock-tube-scaled.yaml` stops after 11 steps in SI units, after 45 with this increment, and runs to
+  the end with scales.
+- **`solver: picard`** takes the same iterations with and without scales, as it only evaluates the tendency.
+- **`sdirk2`** has an exact or assembled Jacobian. Scales save about a third of its Krylov iterations on the
+  vortex and the shock tube, and few Newton iterations. It was not run in curl form, whose exact linearization is dense: a step takes about half a minute.
+- **Tolerances.** `atol` means the same for every scaled run. In SI units it can be too large: the default `atol: 1e-12` of
+  `sdirk2` leaves an error of $3\cdot 10^{-6}$ in the damped cavity, whose $D$ is about $10^{-4}$, and round-off with
+  scales. With `atol: 0` a tolerance of `1e-12` is below round-off for some scaled runs, which then fail. The cavity
+  in SI units reaches `rtol: 1e-12` in 3 iterations per step but stops at the `1e-13` of its example.
+
+The errors behind this comparison are those of the final state against a run with a tight tolerance, relative to
+the change during the run; they are below $10^{-9}$ in every run of the table. The Lie–Poisson vortex runs with
+`centered` transport here: with `upwind` the equations of the implicit step have several solutions, because the
+upwind side is decided by the sign of a velocity that is part of the solution. Newton's method and the Picard iteration then
+converge to different ones, 0.8% of the change apart after ten steps.
+
+`python -m gemina_workflows.scales_study --out runs/scales-study` (in `workflows/`) repeats the
+study, with more tolerances and the errors.
+
+`scales` works for runs in time of the metriplectic models: `lie-poisson`, `curl-form` and `born-infeld` with every
+Hamiltonian, metric bracket and forcing of this page. `prescribed-advection` and `hodge-laplacian` refuse it.
 
 ## Maxwell's equations
 
@@ -750,6 +816,7 @@ dissipative test problems (energy-conserving method, configs in
 | `overdamped-plane-wave.yaml` | magnetic diffusion (slow real root) | 3.7e-3 (D), 1.0e-2 (B) at $t = 1$ |
 | `thermoelectric-relaxation.yaml` | Seebeck relaxation from a temperature wave | budgets (no exact solution in C++) |
 | `damped-cavity.yaml` | damped cavity mode, discrete wavenumber | 7.5e-9 (D), 1.4e-6 (B) at $t = 2$ |
+| `damped-cavity-scaled.yaml` | cavity with Ohmic loss in SI units, with [`scales`](#scaled-variables) | 1.3e-6 (D), 5.7e-5 (B) after one oscillation |
 | `heat-conduction-box.yaml` | heat conduction between adiabatic walls | $T$ reaches the mean of its initial profile (1.044) |
 | `uniform-current-conductor.yaml` | uniform current charging a conductor | 1.0e-8; `energy_balance` 5e-15 |
 | `skin-effect.yaml` | oscillating current sheet in a conductor | 3.7e-2 and 9.0e-3 at 256 and 512 cells |

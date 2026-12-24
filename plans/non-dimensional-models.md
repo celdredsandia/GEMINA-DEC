@@ -1,7 +1,7 @@
 # Plan: non-dimensional Maxwell, thermal shallow water and compressible Euler
 
 2026-12-23. A plan, not documentation. Read against GEMINA-DEC `9eaa255` and
-DecLib++ `6a7a8e7`. Steps 1 to 3 (section E) are implemented; the user guide
+DecLib++ `6a7a8e7`. All five steps (section E) are done and the plan is finished; the user guide
 describes them (`docs/user-guide/models.md`, "Scaled variables").
 
 **What step 1 did differently, and found.**
@@ -72,6 +72,31 @@ scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}   # velocity defaults t
 ```
 
 Without the block nothing changes, bit for bit.
+
+**What step 4 did differently, and found.**
+
+- `permittivity` and `permeability` default to the Hamiltonian's `epsilon` and `mu`, not to 1, and are required where
+  these are profiles; `temperature` defaults to the `reference_temperature`. SI input then needs only `length` and
+  `electric_field`.
+- No shift of the entropy: the model already has $s = 0$ at the reference temperature.
+- The factors of section C were right as derived. They follow from the units of a flux over its force, so the code
+  states those units and computes no factor by hand. The initial conditions of the current share its parser and read it
+  on the mesh in the configuration's units, so they need no conversion.
+- A lossy 10 cm cavity in SI units (`damped-cavity-scaled.yaml`, $16^3$ cells): Newton's method takes 2 iterations per step.
+  Without `scales` it stops after 11 steps at the example's `rtol: 1e-13`, and takes 3 per step at `1e-12`.
+
+**What step 5 did, and found** (table in the user guide; script `workflows/gemina_workflows/scales_study.py`).
+
+- The study compares runs at equal relative tolerance and measures the error of each against a tight reference, since iterations alone do not
+  compare solvers whose stopping tests weigh the variables differently.
+- Newton's method in the energy-conserving step gains a factor of 4 to 7 on the vortices and the water shock tube. The cause is PETSc's increment for the
+  difference quotients, not the linear solver's tolerance: with `-mat_mffd_type ds` the counts without scales nearly equal those with
+  them (TODO.md, T1). The full water shock tube still needs the scales.
+- The Picard iteration does not depend on the scales. `sdirk2` saves about a third of its Krylov iterations.
+- With `upwind` Lie–Poisson transport the equations of the implicit step have several solutions, 0.8% of the change apart after ten steps,
+  each with a residual of $10^{-12}$; with `centered` transport all solvers agree to $10^{-12}$.
+- The scaled Galewsky jet uses the energy-conserving implicit step, not the explicit one of `galewsky-curl-form.yaml`, where scales
+  gain nothing.
 
 ## A. Why it is worth doing
 

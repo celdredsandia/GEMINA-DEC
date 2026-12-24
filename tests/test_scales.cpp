@@ -16,6 +16,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/shallow_water.hpp"
 #include "gemina/io/output_frame.hpp"
+#include "hand_written_forcing.hpp"
 #include "scaled_pair.hpp"
 
 using namespace gemina;
@@ -162,17 +163,14 @@ TEST_F(ScaledRun, RefusesWhatItCannotScale)
     EXPECT_EQ(path_of(with("scales", "{length: 1.0, depth: 1.0, buoyancy: 1.0, velocity: 1.0, froude: 1.0}")), "scales");
     EXPECT_EQ(path_of(with("scales.mixing_ratio", "0.002")), "scales.mixing_ratio"); // of the moist model
     // Components without scaled variables.
-    Config electric = with("model.metric_brackets", "[{type: dissipative-em, conductivity: 1.0}]");
-    electric.set("model.entropy", "{type: total-entropy, variable: S}");
-    electric.set("model.poisson_brackets", "[{type: lie-poisson}]");
-    electric.set("mesh", "{dim: 3, cells: [8, 8, 8], periodic: true, grid_mapping: twisted-on-primal}");
-    EXPECT_EQ(path_of(electric), "model.metric_brackets[0].type");
+    register_hand_written_forcing();
+    EXPECT_EQ(path_of(with("model.forcings", "[{type: test-hand-written}]")), "model.forcings[0].type");
     Config tracer = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/tracer-advection/tracer-2d.yaml");
     tracer.set("scales", good);
     EXPECT_EQ(path_of(tracer), "scales");
     Config maxwell = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/maxwell/plane-wave.yaml");
     maxwell.set("scales", good);
-    EXPECT_EQ(path_of(maxwell), "scales");
+    EXPECT_EQ(path_of(maxwell), "scales.depth"); // the keys of another model
     // Scaled output needs scales, and only time runs take them.
     Config c = Config::load_string(kLiePoisson);
     c.set("output.units", "scaled");

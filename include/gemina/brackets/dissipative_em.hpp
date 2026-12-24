@@ -99,6 +99,7 @@ public:
     ~DissipativeEM() override;
 
     [[nodiscard]] std::string name() const override { return "dissipative-em"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     /**
      * @brief M(x; dH) dS as a graph: the forces as wedge and exterior
