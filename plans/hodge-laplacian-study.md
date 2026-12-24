@@ -1,7 +1,7 @@
 # Plan: a detailed study of the Hodge Laplacian model
 
-2026-12-24. A plan, not documentation: nothing here is implemented except the
-probe of section 2. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
+2026-12-24. A plan, not documentation: nothing here is implemented in the model.
+The probe of section 2 has become the first edition of a report. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 
 **What Chris asked for.** A detailed study of the `hodge-laplacian` model that
 compares low- and high-order Hodge stars for arbitrary $k$-forms, on
@@ -76,8 +76,8 @@ This is also a strong correctness test of any new star, grid or coefficient.
 
 ## 2. What was measured for this plan
 
-A stand-alone probe (270 lines, DecLib++ only, not in the repository; project
-files, `hodge-study/probe/`) builds the pencil above for each star. It uses homogeneous
+A stand-alone probe (DecLib++ only; its successor is
+`reports/hodge-laplacian/code/`) builds the pencil above for each star. It uses homogeneous
 conditions and compares the first eight eigenvalues, zeros and copies included,
 with the exact spectrum. Largest relative error on the finer grid, and rate, for **2D 1-forms with
 essential walls**:
@@ -112,8 +112,9 @@ What the probe adds to the design of the study:
   version gains nothing over order 4.
 - **`Pam` is second order** used this way, periodic grids included: with every
   sparse direction primal, the degrees where it is only second order enter.
-- **The uniform-dual layout spoils the diagonal star**: rate 1.3 with essential
-  walls in 2D, against 2.0 for Whitney on the same grid.
+- **The uniform-dual layout slows the diagonal star**: rate 1.3 with essential
+  walls between 20 and 40 cells in 2D, rising to 1.7 at 64, against 2.0 for
+  Whitney on the same grid.
 - **The quarter annulus agrees with the Bessel roots**: the lowest nonzero 1-form
   eigenvalue is 1.79721411; with natural walls at 24² the diagonal star
   gives 1.794864, collocation 4 gives 1.797223, MGD 4 gives 1.7972141.
@@ -130,8 +131,16 @@ What the probe adds to the design of the study:
   PETSc's `MatIsSymmetric`, which probably also compares the nonzero patterns
   (not confirmed). `check_symmetry = false` avoids it.
 
-Not probed: nonzero boundary data, source problems, piecewise-constant or
-tensor coefficients, dual-hosted forms, several ranks.
+**Since then (2026-12-24)** the probe has grown into the first edition of the
+study's report and slides, in `reports/hodge-laplacian/`, with its program and
+data. It adds more levels, the source problem with homogeneous data and the
+checkerboard of study E3. Its main new result: **walls lower the order of the
+source solution even with homogeneous data**. On the wavy grid with essential
+walls $du$ falls from 3.9 to 2.7 for collocation 4 and from 5.8 to 3.8 for collocation 6. MGD 4 and 6
+stay at 3.6 and 5.5.
+
+Still not run: nonzero boundary data, layered or tensor coefficients,
+dual-hosted forms, several ranks.
 
 ## 3. Questions the study answers
 
@@ -153,7 +162,9 @@ Two hypotheses worth trying to refute:
   problem of the collocation and `Sbp` stars falls to order 2 and 3 in the
   largest error. DecLib++ measures the second half (its `TODO.md`, "the `Sbp`
   1-form Hodge Laplacian with wall data"). Study B runs both data sets on the
-  same grids, which separates the operator from its data.
+  same grids, which separates the operator from its data. The first report
+  supports the eigenvalue half and shows that part of the source loss is there
+  with homogeneous data too, so it is not only the data.
 - **H2.** At a fixed error in the lowest eigenvalues, MGD 4 beats collocation 6
   even counting its denser matrices. The probe supports the accuracy half.
 
@@ -386,7 +397,7 @@ Each step is one pull request with tests and documentation.
 | 7 | **Study C** | same; the limits of C4 stated per star |
 | 8 | **Studies D and E** | same |
 | 9 | **Studies F and G**, with the dual-hosted route they recommend | default route for dual-hosted forms chosen from data |
-| 10 | **Write-up**: a documentation page with the recommendations, a decision table (grid, walls, coefficient → star), `TODO.md` updated | published with the docs |
+| 10 | **Write-up**: final edition of the LaTeX report and the Beamer slides, a documentation page with the recommendations, a decision table (grid, walls, coefficient → star), `TODO.md` updated | report and slides built from the committed data; page published with the docs |
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.
@@ -407,6 +418,10 @@ needs nothing and can start at once.
   with the pair before to 0.3, and above ten times the solver tolerance.
   Otherwise the table says "not asymptotic" or "round-off". Eigensolver
   tolerance $10^{-12}$, linear solver $10^{-13}$ for MGD 6.
+- **Report and slides** (asked for by Chris, 2026-12-24) are in
+  `reports/hodge-laplacian/`: `report.tex` has the scheme and the results,
+  `slides.tex` summarizes both. The first edition exists. Each of steps 6 to 9
+  adds its results to both in the same pull request.
 - **Refusals are results**: a combination that DecLib++ refuses appears in the
   tables with its reason.
 
