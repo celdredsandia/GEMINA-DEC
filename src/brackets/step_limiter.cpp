@@ -94,7 +94,10 @@ struct StepLimiter::Work {
 
 StepLimiter::StepLimiter(const Config& block) : path_(block.path())
 {
-    block.expect_keys({"default", "per_variable"});
+    block.expect_keys({"default", "per_variable", "equilibrium"});
+    const auto equilibrium = block.get<std::string>("equilibrium", "cap");
+    if (equilibrium != "cap" && equilibrium != "none") throw ConfigError(block.path() + ".equilibrium", "must be cap or none");
+    caps_sources_ = equilibrium == "cap";
     if (block.has("default")) default_ = read_bounds(block.child("default"));
     const Config each = block.child_or_empty("per_variable");
     if (each.is_null()) return;

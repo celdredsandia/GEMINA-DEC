@@ -76,7 +76,14 @@ class ThermalShallowWaterHamiltonian;
  * With a `step_limiter` that keeps the water of the Poisson bracket non-negative
  * (StepLimiter), Lambda_r is scaled in every cell inside a step so that a
  * reaction takes no more cloud, rain or vapour than transport and diffusion
- * leave there (coupled reactions by the same factor). The bracket stays symmetric and positive.
+ * leave there (coupled reactions by the same factor); condensation takes its latent energy from S, which
+ * counts likewise where the limiter bounds S. With `equilibrium: cap` of the limiter a reaction also stops at
+ * saturation of the cell that transport and
+ * diffusion leave, the rain where the cloud's reaction leaves it, and rests where transport carried the cell across
+ * saturation. The
+ * entropy of a cell is then not lowered by a step of any size. Coupled reactions stop together, where the entropy
+ * they produce would
+ * change its sign to first order. The bracket stays symmetric and positive.
  *
  * `tau: 0` is the limit of instantaneous relaxation. It has no tendency;
  * advance() and the integrator `saturation-adjustment` in a `split` group
@@ -95,7 +102,10 @@ class ThermalShallowWaterHamiltonian;
  * may not lie deeper than half the depth below its zero level).
  *
  * Statistics: `entropy_production_phase-change`, (S, S) at the state, when
- * every tau is positive.
+ * every tau is positive. With bounded steps `max_reaction_number`, the largest step over the time in which a
+ * reaction reaches saturation, tau / (1 + (L / pi) |d q_sat / ds|), and `capped_cells`, the number of cells where
+ * one stopped there,
+ * both in the last sweep of the last step.
  */
 class PhaseChangeBracket final : public MetricBracket {
 public:
@@ -154,8 +164,15 @@ private:
     /// The rate J_r per cell as an expression linear in dS, and the force N_r[dS].
     struct Rate {
         declib::Expr J, N;
+        declib::Expr shift; // what the coupling to the flow adds to q_sat, null without one
     };
     [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS) const;
+
+    /// The vapour that condenses per unit of mass (< 0 where water evaporates) until q_v = q_sat(pi, s) + @p shift.
+    [[nodiscard]] declib::Expr condensate(const declib::Expr& pi, const declib::Expr& s, const declib::Expr& qv,
+                                          const declib::Expr& shift) const;
+    /// limiter_graph_, with the budgets of the variables @p water: Qv, the reactions' water, h and S.
+    void build_limiter_graph(const State& Y, const Gradient& dH, const Gradient& dS, const std::vector<std::size_t>& water) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -170,7 +187,10 @@ private:
     const MoistShallowWaterEntropy* S_ = nullptr;
     bool bounded_ = false;                             // the Poisson bracket's limiter keeps the water >= 0
     std::vector<std::shared_ptr<declib::Form>> theta_; // the factor on Lambda_r in every cell, 1 outside a step
-    mutable declib::ComposedPtr limiter_graph_;        // the factors, of (x, dH, dS, the budget, dt)
+    mutable std::vector<declib::Form> share_;          // its part from the budget, of the sweeps so far
+    bool keeps_buoyancy_ = false, caps_ = false;       // S has a budget; reactions stop at saturation
+    std::unique_ptr<declib::Form> number_, capped_;    // for the statistics: step over reaction time, 1 where capped
+    mutable declib::ComposedPtr limiter_graph_;        // (x, dH, dS, the budget, dt) -> shares, caps, number_, capped_
     std::unique_ptr<declib::Form> dt_;
     mutable int sweep_ = -1;
     ScalarNodes stats_;

@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-nothing is implemented.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+step 1 is done (section L.1).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -57,7 +57,7 @@ The limiter's theory for transport is in section R of `TODO-curl-form-thermal-sh
 | | Gap | Evidence |
 |---|---|---|
 | 1 | Phase changes and diffusion overshoot their equilibrium when the step is long compared to their time scale | A.3 and K.1; for conduction the prototype's `S` falls from 0.8 to 0.3 at a heat number of 0.6 and the entropy falls |
-| 2 | `S` has no budget: evaporation cools and conduction moves heat out of a cell without a limit | read from the code (the limiters cover water only); the prototype's single stage with random data gives `S < 0` |
+| 2 | `S` has no budget: condensation takes its latent energy from it and conduction moves heat out of a cell without a limit | read from the code (the limiters cover water only); the prototype's single stage with random data gives `S < 0` |
 | 3 | SSP Runge–Kutta methods refuse `step_limiter` | `ConfigError` today; in the tables of the shallow water study plan (PR 87) |
 | 4 | Forcings are outside the budget, so rain formation needs a split step | S17 of `TODO.md` |
 | 5 | `tau: 0` needs a split step, first or second order in the coupling | `tendency_obstacle()` |
@@ -114,8 +114,8 @@ result as the start (non-negative for an outflow number `dt sum_out M / h0 <= 1`
 `g`, `sigma`: they only enter through fluxes and rates. So the bound holds for every stage and every sweep, converged or
 not, and there is no condition on `dt / tau` or on the diffusion number.
 
-Gains and losses are counted per species: rain formation and evaporation of cloud draw on the same cloud, evaporation of
-cloud and of rain on the same heat (`S` loses `(L / pi)` times the vapour formed).
+Gains and losses are counted per species: rain formation and evaporation of cloud draw on the same cloud,
+condensation on vapour and on `S`, which loses `(L / pi)` times the vapour that condenses.
 
 **One joint factor instead of three in turn** was tried: all losses of a species share the donor-cell content. It is
 simpler (one pass) and has the same bounds. It limits more under stress (mean transport factor 0.46 to 0.60 against 0.65
@@ -136,7 +136,8 @@ dt J = dt J^H                         if it has the sign of e* and is no larger
 - It is a factor in [0, 1] on the coefficient `Lambda`, so energy, water and the symmetry of the bracket are exact.
 - Non-stiff cells take `J^H`: the order of the method stays (K.2). Stiff cells go to saturation: no instability for any
   `dt / tau`, and `tau: 0` is simply `dt J = e*`, inside the step.
-- `e*` is itself limited by the cloud that is there and by `S > 0`. Rain evaporates by the same rule from what the cloud
+- `e*` is itself limited by the cloud that is there (evaporation) and by `S > 0` (condensation). Rain evaporates by the
+  same rule from what the cloud
   reaction leaves.
 - With the coupling of reactions to the flow or to each other the factor of the pair is the smaller of the two, as now.
 
@@ -427,7 +428,10 @@ runs that finish.
 - One stage from 2000 random states (half of the water cells empty, `dt` over each reaction's time from 0.01 to 100): water
   non-negative to 2e-17 up to an outflow number of 1, and negative at 1.3, as the theory says. Without a budget for `S` it
   reached
-  -0.4 to -0.5. With `tau: 0` and only the cloud limiting `e*`, `S` reached -0.004: the limit by `S > 0` in E.3 is needed.
+  -0.4 to -0.5. With `tau: 0` and only the cloud limiting `e*`, `S` became
+  negative (-0.4 in later runs with `S` near 0): the limit by `S > 0` in E.3 is needed. The first prototype had it on
+  evaporation instead of
+  condensation; with the right side `S` stays positive in 4000 random states.
 - Derivatives of three whole steps in state, `dt` and `kappa`: differences converge to the tangent at second order (2.5e-7
   at the smallest increment), and tangent and adjoint agree to 2e-13, for `ssprk3` and four sweeps with limiter, cap of
   the phase
@@ -467,7 +471,7 @@ One pull request per step, each from `main`, on Chris's go.
 
 | Step | Where | Content | Done when |
 |---|---|---|---|
-| 1. Sources stop at equilibrium | GEMINA-DEC | Cap of the phase change, pair cap of diffusion, budget for `S`, in today's `limit_step` graphs; `equilibrium` key; the numbers and counters | the runs of K.1 at `tau` = 60 s are within a few percent of the reference, entropy rises; results at `tau` = 1200 s unchanged where nothing is capped |
+| 1. Sources stop at equilibrium (done) | GEMINA-DEC | Cap of the phase change, pair cap of diffusion, budget for `S`, in today's `limit_step` graphs; `equilibrium` key; the numbers and counters | the runs of K.1 at `tau` = 60 s are within a few percent of the reference, entropy rises; results at `tau` = 1200 s unchanged where nothing is capped |
 | 2. Iteration with caps | GEMINA-DEC | Convergence of `converged` and `anderson` with capped cells, held choices if needed; `tau: 0` inside the step | iteration counts in the report; no unconverged steps in the moist studies |
 | 3. Bounded flux and sink | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
 | 4. One graph per stage | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
@@ -481,6 +485,31 @@ Step 1 goes first because it corrects a wrong answer that `main` gives today, an
 into the graph of step 4 unchanged. Until step 4 its factors are frozen in derivatives, like those that are there now.
 Step 3 can run at the same time as steps 1 and 2. Step 8 needs the recorded step of the adjoint plan (PR 33) only for
 long runs; single steps can be tested without it.
+
+### L.1 What step 1 did
+
+- Cap of the phase change, pair cap, budget of `S`, key `equilibrium`, the four statistics, as in E.2 to E.4. For the
+  `ideal-gas-like` family the pair's equilibrium is linear in `s` and needs no Newton solve.
+- The part of a factor that comes from the budget only decreases from the fourth sweep; the part that comes from the
+  equilibrium is found anew
+  in each, as in the prototype. Holding it as section G proposed would keep a cell from saturation when its rate falls
+  between sweeps.
+- With cross effects the smaller of two caps would stop fluxes that run against their own gradient, which is what a cross
+  effect is.
+  So the shared factor is the one for which the entropy production of the pair or cell does not change its sign, to first order.
+- `capped_cells` and `capped_edges` count what stopped on its way to equilibrium, not the small exchanges that rest
+  because the transport
+  turned their gradient around.
+- The runs of K.1, 32 x 32 cells, three sweeps:
+
+| `tau` | Caps | Total cloud (reference) | Entropy | Largest reaction number |
+|---|---|---|---|---|
+| 60 s | no | 1.166e13 (3.802e12) | falls in 26 of 51 steps | 25 |
+| 60 s | yes | 3.807e12 | rises in every step | 21 |
+| 1200 s | no | 3.812e12 (3.811e12) | rises | 1.0 |
+| 1200 s | yes | 3.812e12 | rises | 1.0 |
+
+- `sweeps: converged` gives the right cloud too (3.808e12) but does not reach its tolerance in 50 of 51 steps at 60 s: step 2.
 
 ## M. Tests and studies
 
