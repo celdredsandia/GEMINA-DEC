@@ -72,13 +72,13 @@ void BornInfeldBracket::statistics(const State& x, StatsRow& row) const
 {
     declib::Form divB = divB_->range()->zeros();
     divB_->apply(x[iB_], divB);
-    row.add("max_divB", divB.norm_max());
+    row.add("max_divB", divB.norm_max(), Unit::value("B") * Unit::length(2));
     if (divD0_) {
         declib::Form divD = divD_->range()->zeros();
         divD_->apply(x[iD_], divD);
         divD.axpy(-1, *divD0_);
         if (interior_) VecPointwiseMult(divD.global_vec(), interior_->global_vec(), divD.global_vec());
-        row.add("charge_drift", divD.norm_max());
+        row.add("charge_drift", divD.norm_max(), Unit::value("D") * Unit::length(2));
     }
 }
 

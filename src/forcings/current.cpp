@@ -182,21 +182,22 @@ void CurrentForcing::statistics(Real t, const State& x, StatsRow& row) const
 {
     Gradient g = vars_->make_gradient();
     H_->partial_gradient(x, {iD_}, g);
-    row.add("current_power", -time_factor(t) * PetscRealPart((*pair_)(*pattern_, g[iD_])));
+    row.add("current_power", -time_factor(t) * PetscRealPart((*pair_)(*pattern_, g[iD_])), Unit::energy() / Unit::time());
 
     PetscScalar W = 0;
     PetscCallAbort(PETSC_COMM_WORLD, VecSum(x[iW_].global_vec(), &W));
-    row.add("current_work", PetscRealPart(W));
+    row.add("current_work", PetscRealPart(W), Unit::energy());
     if (charge0_) {
+        const Unit charge = Unit::value("D") * Unit::length(2);
         const Real H = H_->value(x) + PetscRealPart(W);
-        row.add("energy_balance", H0_ != 0 ? (H - H0_) / std::abs(H0_) : H - H0_);
+        row.add("energy_balance", H0_ != 0 ? (H - H0_) / std::abs(H0_) : H - H0_, H0_ != 0 ? Unit::one() : Unit::energy());
         declib::Form q = div_->range()->zeros(), c = div_->range()->zeros();
         div_->apply(x[iQ_], q);
-        row.add("current_charge", q.norm_max());
+        row.add("current_charge", q.norm_max(), charge);
         div_->apply(x[iD_], c);
         c.axpy(1, q).axpy(-1, *charge0_);
         if (interior_) VecPointwiseMult(c.global_vec(), interior_->global_vec(), c.global_vec());
-        row.add("charge_balance", c.norm_max());
+        row.add("charge_balance", c.norm_max(), charge);
     }
 }
 

@@ -1,7 +1,7 @@
 # Plan: non-dimensional Maxwell, thermal shallow water and compressible Euler
 
 2026-12-23. A plan, not documentation. Read against GEMINA-DEC `9eaa255` and
-DecLib++ `6a7a8e7`. Steps 1 to 3 (section E) are implemented; the user guide
+DecLib++ `6a7a8e7`. Steps 1 to 4 (section E) are implemented; the user guide
 describes them (`docs/user-guide/models.md`, "Scaled variables").
 
 **What step 1 did differently, and found.**
@@ -72,6 +72,18 @@ scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}   # velocity defaults t
 ```
 
 Without the block nothing changes, bit for bit.
+
+**What step 4 did differently, and found.**
+
+- `permittivity` and `permeability` default to the Hamiltonian's `epsilon` and `mu`, not to 1, and are required where
+  these are profiles; `temperature` defaults to the `reference_temperature`. SI input then needs only `length` and
+  `electric_field`.
+- No shift of the entropy: the model already has $s = 0$ at the reference temperature.
+- The factors of section C were right as derived. They follow from the units of a flux over its force, so the code
+  states those units and computes no factor by hand. The initial conditions of the current share its parser and read it
+  on the mesh in the configuration's units, so they need no conversion.
+- A lossy 10 cm cavity in SI units (`damped-cavity-scaled.yaml`, $16^3$ cells): Newton's method takes 2 iterations per step,
+  and without `scales` it stops at a failed line search.
 
 ## A. Why it is worth doing
 

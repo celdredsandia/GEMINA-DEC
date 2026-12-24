@@ -72,8 +72,9 @@ struct Pair {
     }
 };
 
-/// The tendencies of both runs at one generic state near the initial one, and how much round-off changes them.
-inline void expect_same_tendency(const Config& c, const std::string& scales)
+/// The tendencies of both runs at one generic state near the initial one and the time @p t, and how much round-off
+/// changes them.
+inline void expect_same_tendency(const Config& c, const std::string& scales, Real t = 0)
 {
     const Pair p(c, scales);
     // DecLib++ differentiates a mapping by differences, whose round-off depends on the size of the coordinates.
@@ -84,14 +85,15 @@ inline void expect_same_tendency(const Config& c, const std::string& scales)
     State y = moved(x, hat);
     rescale(y, hat, Unit::one());
     State f = sys.variables().make_state(), g = hat.variables().make_state(), f2 = f.copy();
-    sys.rhs(0, x, f);
-    hat.rhs(0, y, g);
+    const Real that = p.scaled->context().scaled(t, Unit::time());
+    sys.rhs(t, x, f);
+    hat.rhs(that, y, g);
     rescale(g, hat, Unit::one() / Unit::time(), true);
     State x2 = x.copy();
     perturb_generic(x2, 5, 1e-15);
-    sys.rhs(0, x2, f2);
+    sys.rhs(t, x2, f2);
     EXPECT_LT(distance(moved(g, sys), f, &hat), std::max(1e-11, 100 * distance(f2, f, &hat)));
-    const Real c0 = sys.max_wavespeed(0, x), c1 = hat.max_wavespeed(0, y) * hat.variables().context().size(Unit::velocity());
+    const Real c0 = sys.max_wavespeed(t, x), c1 = hat.max_wavespeed(that, y) * hat.variables().context().size(Unit::velocity());
     EXPECT_NEAR(c1 / c0, 1, 1e-12);
 }
 
@@ -145,6 +147,7 @@ inline void expect_same_derivatives(const Config& c, const std::string& scales, 
     Ghat.apply_jacobian(y, vhat, jvhat, kind);
     rescale(jvhat, hat, Unit::one() / Unit::time(), true);
     EXPECT_LT(distance(moved(jvhat, sys), jv), 1e-10);
+    const State first = jv.copy();
 
     // Covectors of the state scale with the inverse size.
     const auto same_covector = [&](declib::MultiForm& zhat, const declib::MultiForm& z) {
@@ -162,7 +165,13 @@ inline void expect_same_derivatives(const Config& c, const std::string& scales, 
     G.apply_second_derivative(x, v, v, jv, kind);
     Ghat.apply_second_derivative(y, vhat, vhat, jvhat, kind);
     rescale(jvhat, hat, Unit::one() / Unit::time(), true);
-    EXPECT_LT(distance(moved(jvhat, sys), jv), second);
+    // The second derivative of a linear equation is zero up to round-off: relative to the first one at least.
+    const State jvback = moved(jvhat, sys);
+    for (std::size_t i = 0; i < jv.size(); ++i) {
+        declib::Form d = jv[i].copy();
+        VecAXPY(d.global_vec(), -1.0, jvback[i].global_vec());
+        EXPECT_LE(d.norm2(), second * std::max(jv[i].norm2(), 1e-3 * first[i].norm2())) << vars[i].name;
+    }
     G.apply_second_derivative_transpose(x, v, w, z, kind);
     Ghat.apply_second_derivative_transpose(y, vhat, what, zhat, kind);
     same_covector(zhat, z);

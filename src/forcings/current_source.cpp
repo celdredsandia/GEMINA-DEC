@@ -4,6 +4,7 @@
 #include <numbers>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/ic/scaled_fields.hpp"
 
 namespace gemina {
 
@@ -13,6 +14,7 @@ CurrentSource CurrentSource::parse(const Config& block, const DecContext& ctx)
     CurrentSource s;
     s.amplitude = block.get<Real>("amplitude", 1.0);
     if (!std::isfinite(s.amplitude)) throw ConfigError(block.path() + ".amplitude", "must be finite");
+    s.amplitude = ctx.scaled(s.amplitude, Unit::value("D") / Unit::time());
     if (block.has("direction")) {
         const Config d = block.child("direction");
         if (!d.is_sequence() || d.size() != 3) throw ConfigError(d.path(), "expected three values");
@@ -20,7 +22,7 @@ CurrentSource CurrentSource::parse(const Config& block, const DecContext& ctx)
         if (s.direction[0] == 0 && s.direction[1] == 0 && s.direction[2] == 0)
             throw ConfigError(d.path(), "must not be zero");
     }
-    if (block.has("profile")) s.profile = make_scalar_field(block.child("profile"), ctx);
+    if (block.has("profile")) s.profile = make_coefficient_field(block.child("profile"), ctx, Unit::one());
     const Config tc = block.child_or_empty("time");
     if (!tc.is_null()) {
         tc.expect_keys({"shape", "frequency", "phase", "ramp", "center", "width"});
@@ -54,6 +56,8 @@ CurrentSource CurrentSource::parse(const Config& block, const DecContext& ctx)
         if (s.shape != Shape::GaussianPulse && s.shape != Shape::Ricker)
             for (const char* key : {"center", "width"})
                 if (tc.has(key)) throw ConfigError(tc.path() + "." + key, "only the pulse shapes take it");
+        s.frequency = ctx.scaled(s.frequency, Unit::one() / Unit::time());
+        for (Real* t : {&s.ramp, &s.center, &s.width}) *t = ctx.scaled(*t, Unit::time());
     }
     return s;
 }
