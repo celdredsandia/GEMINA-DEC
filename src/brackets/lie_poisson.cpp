@@ -270,7 +270,6 @@ struct LiePoissonBracket::GibbsDuhem {
     std::vector<declib::OpPtr> pick, put;     // fiber component k of m <-> C
     std::map<std::size_t, declib::OpPtr> toC; // dual of rho or s -> C, value by value
     std::unique_ptr<declib::Form> vol;        // |cell| (held by G)
-    std::unique_ptr<FaceMean> fm;             // held by mean
     declib::Expr volume, mask, sc, sm;        // |cell|, 1 on the faces inside the domain, the pairing signs of rho and m
     std::vector<declib::Expr> area;           // per component k: |f| nu_k, the flux of the unit field e_k
     // Expanding faces (`expanding_faces`): the bounded upwind-biased interior products of rho and of s as a
@@ -302,7 +301,7 @@ struct LiePoissonBracket::FaceRatios {
     declib::SpacePtr C, F;
     declib::OpPtr K, KT;                             // w -> P i_w h (frozen) and its transpose
     declib::OpPtr d, dT, UtoM, toC;                  // toC: the dual of a density -> C, value by value
-    std::unique_ptr<FaceMean> mean;
+    declib::OpPtr mean;                              // C -> F: the face mean of point values
     std::unique_ptr<declib::Form> sc, sm;            // pairing signs of the densities and of m
 };
 
@@ -513,9 +512,7 @@ void LiePoissonBracket::build_face_ratios(const std::string& path)
         t.KT = declib::transpose(t.K);
         t.d = declib::ExteriorDerivative::create(t.F);
         t.dT = declib::transpose(t.d);
-        declib::ExtrusionOptions centered;
-        centered.reconstruction = declib::Reconstruction::Centered;
-        t.mean = std::make_unique<FaceMean>(*ctx_, U_, t.C, t.F, declib::ExtrusionScheme::create(centered));
+        t.mean = face_mean_operator(t.C, t.F);
     } catch (const declib::Error& e) {
         throw ConfigError(path, e.what());
     }
@@ -537,7 +534,7 @@ declib::Expr LiePoissonBracket::two_point_ratio(const Quantity& q, const StateEx
     const auto& t = *ratios_;
     if (!t.entropy) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
     const declib::Expr s = declib::valuewise::divide(x.at(q.index), x.at(t.ih));
-    const auto mean = [&t](const declib::Expr& c) { return (*face_mean_operator(*t.mean, t.C, t.F))(c); };
+    const auto mean = [&t](const declib::Expr& c) { return (*t.mean)(c); };
     const auto jump = [&t](const declib::Expr& c) { return (*t.dT)(c); };
     if (q.name == "S") return t.entropy->entropy_conserving_buoyancy(s, mean, jump);
     return q.name == "Qv" ? t.entropy->vapour_edge_value(s, mean, jump) : mean(s);
@@ -761,11 +758,10 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
         g.vol = std::make_unique<declib::Form>(g.C->zeros()); // fix_right() holds it by reference
         g.vol->fill(0).axpy(1, ctx_->cell_volumes());
         g.G = ip->fix_right(*g.vol);
-        g.fm = std::make_unique<FaceMean>(*ctx_, U_, g.C, g.F, make_transport_scheme(block));
+        g.mean = face_mean_operator(g.C, g.F);
     } catch (const declib::Error& e) {
         throw ConfigError(path_ + ".face_means", e.what());
     }
-    g.mean = face_mean_operator(*g.fm, g.C, g.F);
     g.dT = declib::transpose(g.d);
     g.GT = declib::transpose(g.G);
     g.UtoM = declib::layout_identity(U_, M_);
