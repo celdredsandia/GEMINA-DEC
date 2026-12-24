@@ -1,0 +1,317 @@
+# Plan: a detailed study of the advection model
+
+2026-12-24. A plan, not documentation: nothing here is implemented. Read against GEMINA-DEC `da75903` and
+DecLib++ `ee7c734`. "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators
+(section K); other numbers are cited.
+
+Chris asked for a detailed study of the advection model (`prescribed-advection`) that compares a variety of reconstructions and
+limiters for arbitrary $k$-forms, on rectilinear and mapped grids, with and without boundaries.
+
+## A. Summary
+
+- **The niche.** DecLib++ has already compared its reconstructions for densities (`tools/studies/extrusion-reconstructions/FINDINGS.md`).
+  The literature on transporting $k$-forms tests smooth or periodic 1-forms in 2D and has no limiters. Discontinuous forms with $0 < k < n$,
+  forms on mapped grids, and forms that cross a boundary are open in both. This study fills that gap and does not repeat the rest.
+- **Limiters do not mean the same thing for every degree.** Only $0$-forms and densities ($n$-forms) have a maximum principle. For
+  $0 < k < n$ the study measures what a limiter does instead. Measured already: superbee raises the largest component of a moving 1-form
+  loop by 24 %, and `bound: positive` makes the error of a moving *0-form* disc 2.7 times larger (section C).
+- **On mapped grids a constant form does not stay constant** for $k \ge 1$. DecLib++ repairs this for densities only. On a
+  jittered grid the error for 1-forms did not converge with any scheme that was refined.
+- **Walls hide the reconstruction.** On an open box, WENO5-Z, TENO6, MP5 and PPM have the same maximum error. Interior and boundary errors
+  are therefore reported apart.
+- **GEMINA is the bottleneck, not DecLib++.** The model exposes 4 reconstructions and one useful limiter, and refuses open boundaries on mapped
+  meshes, which the operator already handles. Section D lists the gaps.
+- **Size.** Six stages, about 4,500 runs, an estimated 40 core hours without kernel compilation. Eight pull requests (section H); the first three
+  need nothing new from DecLib++ and answer the questions on rectilinear grids.
+
+## B. Questions and what is expected
+
+Each expectation is there to be refuted. A result against it is a finding.
+
+1. **Does the ranking of reconstructions known for densities hold for every degree?**
+   *Expected:* mostly. For closed forms it must follow the degree below: the scheme computes $\alpha_t = -d\, i_X\alpha$, so if $\alpha = d\psi$, then
+   $\psi_t = -i_X d\psi$ is the same scheme for $\psi$ (exactly for a 0-form $\psi$, up to a gauge term above that). A closed 1-form is transported exactly as its potential is, and its
+   overshoots are those of the slopes of $\psi$. A non-closed form adds the term $i_X d\alpha$, reconstructed at degree $k+1$.
+2. **What does a limiter do when $0 < k < n$?**
+   *Expected:* no scheme keeps component bounds. Dissipative ones overshoot little, compressive ones (superbee, BVD) more.
+3. **How much accuracy does a mapped grid cost, and why?**
+   *Expected:* with a flux velocity, second order for every scheme; with a vector velocity, more. Loss of the constant
+   form dominates on grids whose map is not smooth.
+4. **What do boundaries cost?**
+   *Expected:* the closure next to an open face sets the maximum error, and forms hosted on the dual complex lose the most because of
+   their cut cells. In $L^1$, and away from the boundary, the interior scheme decides.
+5. **Which scheme gives a requested error most cheaply?**
+   *Expected:* order 5 to 7 on pencils with velocity order 4. Blocks and velocity order 6 do not pay in 3D.
+6. **Which structure survives?**
+   *Expected:* on every grid $d L_X = L_X d$, closedness, circulations over periodic cycles, and total mass, all to round-off, with
+   every nonlinear scheme. Energy decays with upwind-biased schemes and is not conserved by any of them.
+
+**The result** is a recommended reconstruction and limiter per degree and grid, a table of which scheme keeps which property, and new defaults
+where the evidence supports them.
+
+## C. What was measured for this plan
+
+2D, straight forms (twisted for the density bounds), both hostings (**p**: on the primal complex, **d**: on the dual one). Grids: box, a smooth wavy map (amplitude 0.05), a quarter
+annulus, and a grid with every vertex displaced randomly by up to a quarter cell ("jittered").
+
+**What runs.** 19 schemes on 6 grids with $k = 0, 1, 2$ and both hostings. All combinations run, also on mapped grids with walls and inflow data, except:
+
+| Refused by DecLib++ | Where |
+|---|---|
+| mixing-ratio and volume bounds | 1-forms (0-forms accept the option; what it does there was not checked); densities hosted on the dual complex next to walls |
+| block and directional stencils | dual-hosted forms on grids with walls |
+| `geometric_carrier` | dual-hosted forms, $k \ge 1$, on mapped grids with walls |
+
+**Constant forms under a constant velocity.** The exact tendency is zero. Largest $|L_X\alpha|\,h$ on primal-hosted forms, 32² cells:
+
+| | wavy, periodic | annulus with walls | jittered |
+|---|---|---|---|
+| $k=0$, every scheme | 0 | 0 | 0 |
+| $k=1$, WENO5 / upwind / superbee | 1e-4 / 5e-3 / 5e-3 | 4e-6 / 5e-4 / 1e-5 | 1.0 / 1.0 / 1.0 |
+| $k=2$, WENO5 / upwind / superbee | 2e-4 / 4e-3 / 4e-3 | 4e-6 / 4e-6 / 4e-6 | 0.5 / 0.8 / 0.8 |
+| $k=1$ twisted, WENO5 without / with `geometric_carrier` | 3e-4 / 3e-4 | 1e-5 / 1e-5 | 1.0 / **1.0** |
+| $k=2$ twisted, WENO5 without / with `geometric_carrier` | 3e-5 / **1e-12** | 4e-13 / 2e-13 | 0.4 / **8e-15** |
+
+On the wavy grid and the annulus the straight forms' errors fall under refinement (16² to 64²). On the jittered grid they do not (WENO5, upwind and centred were refined). Dual-hosted forms on the
+annulus are worse (4e-4 with WENO5), because of the cut cells at the walls. On the box the constant is exact everywhere.
+
+Straight and twisted forms differ here, on the same cells and with the same scheme. A flux velocity is a twisted form: it lives on the faces of the cells of a twisted density, but on the
+other complex for a straight one. Orientation is therefore a factor of its own on mapped grids.
+
+**Order of $L_X$ for smooth forms, 32² to 64² cells.**
+
+- *Periodic box:* every scheme has its design order in the maximum norm, for every $k$ and hosting; TVD limiters drop to first order for $k \ge 1$, and PPM is at 2.3 to 3.1 for primal-hosted $k \ge 1$.
+- *Wavy, periodic, flux velocity:* second order for WENO7-Z and TENO6, whatever the velocity order. This is a documented limit of
+  DecLib++'s flux velocities on curved maps; vector velocities keep the order.
+- *Open box:*
+
+| Rate | $k=0$ p, d | $k=1$ p | $k=1$ d | $k=2$ p | $k=2$ d |
+|---|---|---|---|---|---|
+| maximum norm, WENO5-Z = TENO6 = MP5 = PPM | 3.0 | 2.0 | **1.0** | 2.0 | 2.0 |
+| maximum norm, WENO7-Z | 3.9 | 3.1 | **1.0** | 2.9 | 1.9 |
+| $L^1$, WENO5-Z | 4.2, 4.3 | 3.1 | 2.5 | 3.1 | 3.1 |
+| $L^1$, WENO7-Z | 5.0, 5.1 | 4.5 | 2.3 | 4.2 | 3.2 |
+
+**Moving jumps.** Periodic box, 64² cells, velocity (1, 1), one period, SSPRK3. *Loop:* $\alpha = d\max(0.3 - r, 0)$, a closed 1-form with a jump; relative $L^1$ error, energy over initial energy,
+largest component over the initial one. *Patch:* a disc of $dx + \tfrac12 dy$, not closed. *Disc:* a 0-form jump.
+
+| Scheme | loop $L^1$ | loop energy | loop max | patch $L^1$ | disc $L^1$ |
+|---|---|---|---|---|---|
+| centred | 0.509 | 0.987 | 1.51 | 0.449 | 0.484 |
+| upwind | 0.829 | 0.248 | 0.51 | 0.637 | 0.651 |
+| WENO5 | 0.127 | 0.918 | 1.02 | 0.133 | 0.159 |
+| WENO5-Z | 0.115 | 0.915 | 1.00 | 0.123 | 0.154 |
+| WENO7-Z | 0.095 | 0.934 | 1.00 | 0.103 | 0.132 |
+| TENO6 | 0.091 | 0.946 | 1.01 | 0.095 | 0.121 |
+| MP5 | 0.099 | 0.938 | 1.01 | 0.101 | 0.125 |
+| PPM | 0.113 | 0.924 | 1.01 | 0.116 | 0.146 |
+| MC limiter | 0.183 | 0.882 | 1.03 | 0.175 | 0.206 |
+| superbee | 0.131 | 0.999 | **1.24** | 0.117 | 0.151 |
+| WENO5-Z with BVD | **0.073** | 0.945 | 1.00 | 0.087 | 0.119 |
+| WENO5, `bound: positive` | **0.583** | 0.498 | 0.93 | 0.285 | **0.433** |
+
+- Superbee also raises the largest component of the patch by 16 %, but not that of the 0-form disc.
+- $|d\alpha|$ of the loop stays below 1e-16 with every scheme, also the nonlinear ones.
+- `bound: positive` limits the components of the form that is *reconstructed*. For a 0-form $f$ that is $df$, which has both signs, so the limiter damages even a
+  nonnegative $f$. It is meant for densities. GEMINA should refuse or warn elsewhere (question 3).
+
+One velocity, one resolution and one time step: these numbers choose what to study and are not results.
+
+## D. What works today and what is missing
+
+GEMINA's model has exact solutions (pullback along the flow map) for every degree and bundle, four families of
+divergence-free velocities and one compressible one, inflow, transmissive and slip-wall faces, and 16 studies in the report. They check orders for smooth data, on rectilinear grids.
+
+| | Gap | Where |
+|---|---|---|
+| 1 | Keys for DecLib++'s other schemes. Today `reconstruction` is `centered`, `upwind`, `weno3` or `weno5`. Missing: centred 4 and 6, WENO-Z, WENO7, TENO, MP5, PPM, slope limiters, BVD, epsilon and indicator choices, stencils, `geometric_carrier` | GEMINA |
+| 2 | Density bounds: the ratio keys do nothing in this model because it has no carrier. Missing: `MixingRatio::volume()` with neighbourhoods, and a tracer carried by a density | GEMINA |
+| 3 | Open boundaries on mapped meshes: refused with a `ConfigError` | GEMINA |
+| 4 | Grids: only `annulus` and `perturbed-line` exist. Missing: `stretched` (orthogonal, non-uniform), `wavy` (smooth, not orthogonal, periodic or box), `jittered` | GEMINA; the maps exist in DecLib++ |
+| 5 | Error norms, energy and component ranges on mapped meshes: no `FormMeasures` there, so no convergence study is possible | GEMINA |
+| 6 | Initial data: forms $d\psi$ from a potential, exact to round-off; slotted cylinder; Jiang–Shu profile. Jumps need cell integrals accurate to better than the scheme's error | GEMINA |
+| 7 | Diagnostics for every degree (section F.2) | GEMINA |
+| 8 | Discrete fluxes that are divergence-free to round-off (from a stream function or vector potential), for the density bounds. Both `representation: flux` and `vector` exist | GEMINA, to be checked first |
+| 9 | Stage-consistent inflow data (A2 in `TODO.md`): moving data reduce every scheme to second order in time | GEMINA |
+| 10 | Figures of $k$-forms in the report (W5) | GEMINA |
+| 11 | Constant forms on mapped grids for $0 < k < n$; closures at outflow and in cut cells; `Monotone` bounds of 0-forms (step 3 of DecLib++'s local-bounds plan) | DecLib++ |
+
+Gaps 1 and 4 are shared with the shallow water study (`thermal-shallow-water-study.md`, PR 87) and the study of the Hodge
+Laplacian that is being planned. Whichever starts first adds them, once.
+
+## E. What is compared
+
+### E.1 Reconstructions
+
+DecLib++'s study has already removed the dominated schemes (mapped weights, TENO7, minmod, van Leer and others). What stays:
+
+| Group | Schemes | Role |
+|---|---|---|
+| Controls | upwind, centred 2, WENO3 | known failures; upwind is today's default |
+| Linear | centred 4, 6 | no dissipation; smooth data only |
+| Weighted | WENO5 (the best option GEMINA has today), WENO5-Z, WENO7-Z, TENO6 | main candidates |
+| Limited | MC, superbee, MP5, PPM | "limiter" in the TVD and monotonicity-preserving sense |
+| Sharpening | WENO5-Z with BVD | best on jumps; 2.3 to 2.5 times the cost of WENO5 |
+| Truly multidimensional | block WENO5, block with Barth–Jespersen limiting | finalist stage only: 3.4 times the cost in 2D, 23 times in 3D |
+
+That is 14 pencil schemes and 2 block schemes. WENO-CU6, CWENO, TENO5 and TENO8, Koren, and the directional and sector stencils are left to a later sweep unless a
+result calls for them.
+
+### E.2 Limiters, by degree
+
+| Degree | Guarantee that exists | Compared |
+|---|---|---|
+| $k = 0$ | global range, once `Monotone` exists in DecLib++; it does not today | none; `Monotone` when available |
+| $0 < k < n$ | none known, in DecLib++ or in the literature searched | the limited reconstructions of E.1, judged by F.2; `bound: positive` as a documented failure |
+| $k = n$ | positivity; local or global range of the density for divergence-free flow | none; `positive`; volume ratio `local` with neighbourhoods `axis`, `star`, `block`; `relaxed`; `global` |
+| $k = n$, tracer | range of the mixing ratio, for any flow | ratio to the carrying density, the same bounds |
+
+Density bounds are crossed with WENO5, WENO5-Z, MP5 and WENO5-Z with BVD only.
+
+For $0 < k < n$ one idea is worth a test, for **closed** forms: limit the potential $\psi$ with `Monotone` instead of $\alpha = d\psi$. By question B.1 this is the
+same scheme for 1-forms, so a closed one inherits the bound on its potential. It says nothing on the components of $\alpha$.
+
+### E.3 Forms
+
+Every $k$ from 0 to $n$ in 1D, 2D and 3D. Orientation and hosting (set by `grid_mapping`) give four cases per degree. On uniform boxes stage 1 checks whether
+two of them suffice; on mapped grids all four run in stages 1 and 2 (section C), and the finalists use the two of `twisted-on-primal`, GEMINA's default for fluids. Bundle-valued forms (vector and covector fields) take part with
+the finalists, because their components are transported by the same scheme plus a fiber term of second order.
+
+### E.4 Grids and boundaries
+
+| | Grid | Boundaries |
+|---|---|---|
+| G1 | uniform box | periodic |
+| G2 | uniform box | inflow and outflow; slip walls |
+| G3 | `stretched`*, ratio 2 | periodic; inflow and outflow |
+| G4 | `wavy`*, amplitudes 0.05 and 0.1 | periodic |
+| G5 | `wavy`* | inflow and outflow* |
+| G6 | annulus | slip walls, periodic in angle; a sector with inflow and outflow* |
+| G7 | `jittered`*, quarter cell | periodic |
+
+`*` needs a gap closed. G7 is a stress test: no convergence is expected for $k \ge 1$ (section C), and the size of the error is the result. The perturbed grid line
+serves the same purpose with one bad plane and stays a unit test.
+
+### E.5 Held fixed, or varied alone
+
+- **Time integrator:** SSPRK3 for jumps; SSPRK(10,4) with small steps for orders, so that space errors dominate. The CFL number is varied alone (stage 3): the limiters' guarantees and
+  the compressive schemes depend on it.
+- **Lie derivative:** `cartan`. `skew` only for $k = 0$, where DecLib++ has it on open grids.
+- **Velocity order:** 2, 4 and 6 with one scheme; then 4 on G1 and G2. On mapped grids flux and vector velocities are compared at order 4.
+
+## F. Test problems and measures
+
+### F.1 Problems
+
+| | Problem | Degrees | Grids | Tests |
+|---|---|---|---|---|
+| P1 | constant form, constant velocity | all | all | steadiness |
+| P2 | smooth product of sines, translated | all | G1 to G5 | order |
+| P3 | sine with critical points (Henrick, Aslam and Powers) | all, in 1D and 2D | G1 | order at extrema |
+| P4 | Jiang–Shu profile, translated for 10 periods | 0, 1 in 1D | G1, G3 | jumps, long times |
+| P5 | loop $d\psi$ with $\psi = \max(R - r, 0)$, velocity not aligned with the grid | 1 in 2D; 1, 2 in 3D | G1 to G7 | closed form with a jump |
+| P6 | patch: a disc of a constant form | $0 < k < n$ | G1 to G7 | jump that is not closed |
+| P7 | slotted cylinder, cone and cosine bell in solid rotation | $0$, $n$; as $d\psi$ for $k = 1$ | G1, G2, G6 | the classical comparison |
+| P8 | reversing deformation, back to the initial form at $t = T$ | all | G1, G4 | filaments, mixing |
+| P9 | loop and disc that leave through an open face, and enter through one | all | G2, G5, G6 | closures, reflections |
+| P10 | compressible flow | $n$, tracer; $k = 1$ | G1, G4 | positivity, ratio bounds |
+
+P5 in 2D uses the field-loop set-up of the magnetohydrodynamics literature ($R = 0.3$, domain $2 \times 1$, velocity (2, 1)), so that
+the energy decay can be compared with published constrained-transport results. In 3D the 2-form is $d$ of a 1-form potential: magnetic induction in a given flow.
+
+### F.2 Measures, for every degree
+
+- **Error:** $L^1$, $L^2$ and $L^\infty$ of the difference of the cochains divided by cell measure, weighted with dual volumes. This needs no Hodge star, so it is the
+  same on every grid. Reported for all cells, for cells more than four away from a boundary, and for the rest.
+- **Range:** largest and smallest component against the exact range at that time, including inflow data (A5 in `TODO.md`); undershoot of a sign.
+- **Structure:** $\max|d\alpha|$ of closed forms; $\|d L_X\alpha - L_X d\alpha\|$; circulations over the periodic cycles; for densities, the change of mass minus the boundary flux.
+- **Dissipation:** energy over initial energy, against the exact value, and total variation in 1D.
+- **Mixing** (P8): the filament and mixing diagnostics of Lauritzen et al. for correlated tracers.
+- **Cost:** wall time per step, and error against wall time at equal error, not only at equal resolution.
+
+Orders are judged from three resolutions; a rate from a jump is reported and never required.
+
+## G. Stages
+
+| Stage | Content | Runs (estimate) | Decides |
+|---|---|---|---|
+| 1. Properties | P1 and the structure measures; 16 schemes, 7 grids, all four cases of each $k$, one step; 1 and 4 ranks for a subset | 1,300 | bugs first; what may be compared once |
+| 2. Smooth accuracy | P2, P3; 14 schemes, all $k$ in 2D, G1 to G4, 32² to 128² | 1,300 | orders; velocity type and order |
+| 3. Jumps and limiters | P4 to P7, G1, 14 schemes, 64² and 128²; the bounds of E.2; CFL numbers | 800 | at most 5 finalists per degree |
+| 4. Finalists | 5 finalists, all grids with and without boundaries, P5 to P10, 128² and 256²; bundles | 800 | the recommendation |
+| 5. 3D | 3 finalists, $k = 0$ to 3, G1, G2 and G4, P2, P5 and P8, 32³ and 64³ | 200 | whether 2D conclusions carry over |
+| 6. Cost | finalists, three repeats, one quiet machine | 100 | error against time |
+
+- **Estimate.** A period at 64² cells took 0.7 s on one core in the probe. That gives about 6 s at 128² and 45 s at 256²; mapped grids are counted as three times as expensive, and 64³ as two to
+  three minutes. Stage 2 needs small steps and takes about 10 core hours, stage 4 about 18, stage 5 about 9, and all stages about 40. Compiling kernels comes on top and is not included.
+- **Where.** On GitHub CI through the report tooling, one dispatched run per stage. Stage 6 needs one machine.
+- **A scheme leaves** when it breaks a property expected to be exact, or is beaten in error *and* cost by one other scheme on every problem of its stage. The reason is
+  recorded. Controls stay throughout.
+- **Finalists are chosen per degree.** If the same ones win for all degrees, that is a result (question B.1).
+
+## H. Order of work
+
+One pull request per step, on Chris's go, each with tests, documentation and its study pages.
+
+| Step | Content | Needs |
+|---|---|---|
+| 1 | Keys for DecLib++'s reconstructions and for density bounds (gaps 1, 2); the check on `bound: positive`; shared by all models that call `make_transport_scheme` | |
+| 2 | Measures for every degree, interior and boundary errors apart (gap 7); initial data (gap 6); **stage 1 on G1, G2** | 1 |
+| 3 | **Stages 2 and 3 on G1, G2**; first findings | 2 |
+| 4 | Grids `stretched`, `wavy`, `jittered` (gap 4), measures on mapped meshes (gap 5), fluxes from a potential (gap 8); **stages 1 and 2 there** | 2 |
+| 5 | Open boundaries on mapped meshes (gap 3); stage-consistent inflow data (gap 9) | 4 |
+| 6 | **Stage 4**, with figures of forms (gap 10) | 3, 5 |
+| 7 | **Stage 5** (3D) | 6 |
+| 8 | **Stage 6**, recommendations, changed defaults, theory and user guide | 6, 7 |
+
+DecLib++'s gaps (gap 11) are not steps here. The study measures how much they matter and records them in `TODO.md`; the most useful outcome would be evidence on whether constant
+forms with $0 < k < n$ on mapped grids are worth an operator of their own.
+
+**Results.** The report gets a section "Advection study" with the property table, one page per stage, and error against wall time. CI on `main` keeps a small subset
+(finalists, one resolution less, under ten minutes). The recommendation goes into the user guide's section on transport, and the theory page gains what limiters mean for each degree.
+
+## I. Risks
+
+- **Compile time.** Each new combination of scheme, degree and grid type compiles kernels. A cold CI run took over an hour before. Stages run separately, so that the kernel cache survives.
+- **The exact solution may limit the error.** Cell integrals of jumps and of mapped cells must be better than the best scheme. Step 2 tests this by doubling the quadrature.
+- **The boundary closure hides the scheme.** Hence the split errors, and problems whose features cross the interior first.
+- **Too much to read.** Every page opens with its conclusion, and tables show finalists and controls only; the rest is in the data files.
+
+## J. Not in this plan
+
+- New schemes, closures or limiters in DecLib++.
+- Advection with diffusion (N5), nonlinear transport, and transport inside the Lie–Poisson models, beyond handing them the recommendation.
+- Semi-Lagrangian, implicit-in-time and discontinuous Galerkin transport.
+- Repeating DecLib++'s dispersion, Jacobian and density studies.
+
+## K. Questions, with recommendations
+
+None blocks steps 1 to 3.
+
+1. **Is the short list of E.1 right?** Recommended: yes, 14 pencil schemes and 2 block schemes, reduced to 5 finalists per degree.
+2. **Wait for `Monotone` and the relaxed bounds of DecLib++'s local-bounds plan?** Recommended: no. Start now, and rerun the 0-form and density rows of stage 3 when they land.
+3. **What should GEMINA do with `bound: positive` on forms that are not densities?** Recommended: a `ConfigError` that says why. This would break configurations that use it, if there are any.
+4. **Fix the inflow order reduction (A2) as part of the study?** Recommended: yes, in step 5. Without it, moving inflow hides every scheme above second order unless the step is tiny. It was deferred on 2026-12-13.
+5. **How much 3D?** Recommended: finalists only, up to 64³.
+6. **Bundle-valued forms?** Recommended: finalists only. The request names $k$-forms.
+7. **Change the defaults?** This model's is `upwind`. Recommended: change it at the end of the study; for the fluid models only after their own checks.
+
+## L. Sources
+
+**Programs.** The probe, its raw output and its build file are in the project files under `advection-study/`: `support.txt` (what runs), `fs*.txt`, `jit*.txt` and `tw.txt`
+(constant forms), `ordmax.txt` and `ordl1.txt` (orders), `loop.txt` and `pos.txt` (moving jumps). They used DecLib++ `ee7c734`, one thread.
+
+**In the repositories.** DecLib++: `tools/studies/extrusion-reconstructions/FINDINGS.md`, `plans/TODO-local-bounds-limiting.md`. GEMINA-DEC: `docs/theory/advection.md`, `TODO.md`
+(A2, A3, A5, G1, W5), `plans/thermal-shallow-water-study.md` (PR 87).
+
+**Literature.**
+
+- Transport of discrete forms: [Mullen et al., 2011](https://arxiv.org/pdf/0912.1177) (1-forms in 2D, periodic, upwind and WENO7);
+  [Heumann and Hiptmair](https://arxiv.org/pdf/1001.1031) and their [stabilized Galerkin methods for magnetic advection](https://www.numdam.org/articles/10.1051/m2an/2013085/) (1-forms in 2D).
+- Field loop and constrained transport: [Fromang et al., 2006](https://arxiv.org/pdf/astro-ph/0607230), after Gardiner and Stone;
+  [Teyssier et al., 2006](https://arxiv.org/pdf/astro-ph/0601715) (kinematic dynamos); [high-order constrained transport](https://arxiv.org/pdf/1711.07439).
+- Transport tests and mixing diagnostics: [Lauritzen et al., 2012](https://gmd.copernicus.org/articles/5/887/2012/).
+- Constant states on curvilinear grids: [free-stream preserving WENO](https://arxiv.org/pdf/1811.06325) and [a later variant](https://arxiv.org/pdf/2101.05886).
+- Order reduction with inflow data: Carpenter, Gottlieb, Abarbanel and Don, 1995.
+
+The search for this plan found no theory of limiters for $0 < k < n$. It was a search, not a survey.
