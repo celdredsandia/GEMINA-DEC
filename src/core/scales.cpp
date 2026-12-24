@@ -60,10 +60,11 @@ std::shared_ptr<const Scales> Scales::create(const Config& block, const Config& 
     const Config hamiltonian = model.child_or_empty("hamiltonian");
     const std::string type = hamiltonian.is_map() ? hamiltonian.get<std::string>("type") : std::string();
     if (type == "compressible-euler") return euler(block, model, dim);
+    if (type == "maxwell") return maxwell(block, model);
     const bool moist = type == "moist-thermal-shallow-water";
     if (moist || type == "thermal-shallow-water") return shallow_water(block, model, dim, moist);
     throw ConfigError(block.path(), "scaled variables need model.hamiltonian.type: thermal-shallow-water, "
-                                    "moist-thermal-shallow-water or compressible-euler" +
+                                    "moist-thermal-shallow-water, compressible-euler or maxwell" +
                                         (type.empty() ? std::string() : ", not '" + type + "'"));
 }
 
@@ -138,6 +139,44 @@ std::shared_ptr<const Scales> Scales::euler(const Config& block, const Config& m
                    {"euler", p0 / p}};
     if (c2 > 0) s->summary_.emplace_back("mach", U / std::sqrt(c2));
     add_rossby(model, U / L, s->summary_);
+    return s;
+}
+
+std::shared_ptr<const Scales> Scales::maxwell(const Config& block, const Config& model)
+{
+    if (!block.is_map()) throw ConfigError(block.path(), "expected {length}");
+    block.expect_keys({"length", "permittivity", "permeability", "electric_field", "velocity", "temperature"});
+    const Config hamiltonian = model.child("hamiltonian");
+    // The medium's own number, when it is uniform.
+    const auto coefficient = [&](const char* key, const char* of) {
+        if (given(block, key)) return positive(block, key);
+        if (hamiltonian.has(of) && hamiltonian.child(of).is_map())
+            throw ConfigError(block.path() + "." + key, std::string("is required where model.hamiltonian.") + of + " is a profile");
+        const Real v = hamiltonian.has(of) ? positive(hamiltonian, of) : 1;
+        block.note_default(key, v);
+        return v;
+    };
+    const auto optional = [&block](const char* key, Real fallback) {
+        if (given(block, key)) return positive(block, key);
+        block.note_default(key, fallback);
+        return fallback;
+    };
+    const Real L = positive(block, "length"), eps0 = coefficient("permittivity", "epsilon"), mu0 = coefficient("permeability", "mu");
+    const Real E0 = optional("electric_field", 1), light = 1 / std::sqrt(eps0 * mu0), U = optional("velocity", light);
+    const bool thermal = hamiltonian.has("internal_energy");
+    if (!thermal && given(block, "temperature"))
+        throw ConfigError(block.child("temperature").path(), "is for a Hamiltonian with internal_energy");
+    const Real T0 = thermal ? optional("temperature", hamiltonian.child("internal_energy").get<Real>("reference_temperature", 1)) : 1;
+    // B_t = -dE and D_t = dH keep their form with B over E0 / U and H over D0 U.
+    const Real T = L / U, D0 = eps0 * E0, u = D0 * E0;
+    auto s = std::shared_ptr<Scales>(new Scales());
+    s->units_ = {{"length", L}, {"time", T}, {"velocity", U}, {"temperature", T0}, {"energy", u * L * L * L},
+                 {"value D", D0}, {"value B", E0 / U}, {"value E", E0}, {"value H", D0 * U}, {"value phi", E0 * L},
+                 {"value T", T0}, {"value s", u / T0},
+                 {"value Q_J", D0}, {"value W_J", u * L}}; // W_J holds an energy per dof of a 2-form
+    s->summary_ = {{"length", L}, {"permittivity", eps0}, {"permeability", mu0}, {"electric_field", E0}, {"velocity", U}, {"time", T}};
+    if (thermal) s->summary_.emplace_back("temperature", T0);
+    s->summary_.emplace_back("beta", light / U);
     return s;
 }
 
