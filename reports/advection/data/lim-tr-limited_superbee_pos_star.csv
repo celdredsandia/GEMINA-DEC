@@ -1,0 +1,4 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,limited:superbee/pos/star,density,64,5.9859e-02,0.9607,1.0000,6.030e-91,0.00e+00,7.07e-15
+transport,wavy,limited:superbee/pos/star,density,64,5.8985e-02,0.9593,1.0000,1.559e-51,0.00e+00,1.75e-14
+transport,jitter,limited:superbee/pos/star,density,64,7.8547e-02,0.9468,1.0000,8.548e-23,0.00e+00,1.41e-14

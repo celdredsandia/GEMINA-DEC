@@ -133,8 +133,9 @@ divergence-free velocities and one compressible one, inflow, transmissive and sl
 | 7 | Diagnostics for every degree (section F.2) | GEMINA |
 | 8 | Discrete fluxes that are divergence-free to round-off (from a stream function or vector potential), for the density bounds. Both `representation: flux` and `vector` exist | GEMINA, to be checked first |
 | 9 | Stage-consistent inflow data (A2 in `TODO.md`): moving data reduce every scheme to second order in time | GEMINA |
-| 10 | Figures of $k$-forms in the report (W5) | GEMINA |
-| 11 | Constant forms on mapped grids for $0 < k < n$; closures at outflow and in cut cells; `Monotone` bounds of 0-forms (step 3 of DecLib++'s local-bounds plan) | DecLib++ |
+| 10 | Data that disagree with the initial value at an inflow wall never enter, for primal-hosted forms with $k < n$: the wall's own cells follow the time derivative of the data and are not damped towards it (found with the report, section "Open boundaries") | DecLib++ or a penalty term in GEMINA |
+| 11 | Figures of $k$-forms in the report (W5) | GEMINA |
+| 12 | Constant forms on mapped grids for $0 < k < n$; closures at outflow and in cut cells; the speed of `LieDerivative` on mapped grids (WENO5 takes 10 to 20 times as long as on the box); `Monotone` bounds of 0-forms (step 3 of DecLib++'s local-bounds plan) | DecLib++ |
 
 Gaps 1 and 4 are shared with the shallow water study (`thermal-shallow-water-study.md`, PR 87) and the study of the Hodge
 Laplacian that is being planned. Whichever starts first adds them, once.
@@ -259,15 +260,18 @@ One pull request per step, on Chris's go, each with tests, documentation and its
 | 2 | Measures for every degree, interior and boundary errors apart (gap 7); initial data (gap 6); **stage 1 on G1, G2** | 1 |
 | 3 | **Stages 2 and 3 on G1, G2**; first findings | 2 |
 | 4 | Grids `stretched`, `wavy`, `jittered` (gap 4), measures on mapped meshes (gap 5), fluxes from a potential (gap 8); **stages 1 and 2 there** | 2 |
-| 5 | Open boundaries on mapped meshes (gap 3); stage-consistent inflow data (gap 9) | 4 |
-| 6 | **Stage 4**, with figures of forms (gap 10) | 3, 5 |
+| 5 | Open boundaries on mapped meshes (gap 3); stage-consistent inflow data (gap 9), the inflow wall (gap 10) | 4 |
+| 6 | **Stage 4**, with figures of forms (gap 11) | 3, 5 |
 | 7 | **Stage 5** (3D) | 6 |
 | 8 | **Stage 6**, recommendations, changed defaults, theory and user guide | 6, 7 |
 
-DecLib++'s gaps (gap 11) are not steps here. The study measures how much they matter and records them in `TODO.md`; the most useful outcome would be evidence on whether constant
+DecLib++'s gaps (gap 12) are not steps here. The study measures how much they matter and records them in `TODO.md`; the most useful outcome would be evidence on whether constant
 forms with $0 < k < n$ on mapped grids are worth an operator of their own.
 
-**Results.** The report gets a section "Advection study" with the property table, one page per stage, and error against wall time. CI on `main` keeps a small subset
+**Report and slides** (Chris, 2026-12-23). The study is written up as a LaTeX report with the numerical scheme and the results, `reports/advection/report.tex`, and as Beamer slides, `reports/advection/slides.tex`.
+Their first edition has the scheme and results of DecLib++'s operators in 2D. Steps 3, 4, 6, 7 and 8 each update both. Tables and figures come from the data files, so an update is a rerun and a revision of the text.
+
+**Verification report.** It gets a section "Advection study" with the property table, one page per stage, and error against wall time. CI on `main` keeps a small subset
 (finalists, one resolution less, under ten minutes). The recommendation goes into the user guide's section on transport, and the theory page gains what limiters mean for each degree.
 
 ## I. Risks

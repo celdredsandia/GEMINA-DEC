@@ -1,0 +1,17 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+through,box-open,weno5,loop-centred,32,3.6739e-01,0.8698,1.0111,1.239e-09,5.64e-05,4.31e+14
+through,box-open,weno5,loop-gone,32,6.3938e-04,,,,,
+through,box-open,weno5,loop-centred,64,2.3271e-01,0.9228,1.0124,5.509e-14,3.12e-05,3.74e+13
+through,box-open,weno5,loop-gone,64,3.9264e-05,,,,,
+through,box-open,weno5,patch-centred,32,2.8782e-01,0.8792,1.0245,5.271e-10,1.04e-02,7.51e-02
+through,box-open,weno5,patch-gone,32,5.2405e-04,,,,,
+through,box-open,weno5,patch-centred,64,2.3465e-01,0.9415,1.0227,3.946e-14,4.81e-03,1.02e-01
+through,box-open,weno5,patch-gone,64,2.8481e-05,,,,,
+through,box-open,weno5,disc-centred,32,5.1392e-01,0.6013,0.8817,-3.593e-02,0.00e+00,4.40e-02
+through,box-open,weno5,disc-gone,32,6.9703e-01,,,,,
+through,box-open,weno5,disc-centred,64,4.6230e-01,0.6528,0.8751,-2.245e-01,0.00e+00,5.88e-02
+through,box-open,weno5,disc-gone,64,6.9363e-01,,,,,
+through,box-open,weno5,density-centred,32,1.4010e-01,0.8795,1.0259,-1.686e-02,0.00e+00,3.08e-02
+through,box-open,weno5,density-gone,32,1.0485e-06,,,,,
+through,box-open,weno5,density-centred,64,8.9627e-02,0.9276,1.0217,-1.656e-02,0.00e+00,1.47e-02
+through,box-open,weno5,density-gone,64,5.1407e-10,,,,,

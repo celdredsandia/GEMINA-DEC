@@ -1,0 +1,263 @@
+\FloatBarrier
+\subsection{Order on the periodic box}
+
+Every reconstruction has its design order for every degree (Table~\ref{tab:order-box}). The exceptions are the limiters: MC and superbee clip smooth extrema and fall to first order in the maximum norm for $k\ge1$, and PPM falls to about 3 for $k=1$. For $k=0$ the slope limiters keep second order.
+Primal-hosted and dual-hosted forms, straight or twisted, give the same rates here.
+
+\begin{table}[htbp]
+\centering
+\caption{Errors of $\Lie_X\alpha$ on the periodic box for primal-hosted straight forms, and rates from $64^2$ to $128^2$. $a\,(b)$ means $a\cdot10^{b}$. Schemes above second order use velocity order 6.}
+\label{tab:order-box}
+\input{generated/order-box}
+\end{table}
+
+\FloatBarrier
+\subsection{The boundary}
+\label{sec:res-boundary}
+
+With inflow and outflow the picture changes (Table~\ref{tab:order-open}). Farther than $1/8$ from the boundary every scheme keeps its order. Over all cells the closures decide: WENO5, WENO5-Z, TENO6, MP5 and PPM have \emph{the same} maximum error (Table~\ref{tab:error-open}). Only WENO7-Z is more accurate, for primal-hosted forms.
+Dual-hosted 1-forms are first order at the wall with every scheme, because of their cut cells, and upwind does not converge there at all in the maximum norm.
+
+The errors differ by orders of magnitude. For WENO5 at $128^2$ and $k=1$ on the primal complex the error is $4\cdot10^{-8}$ in the interior and $7\cdot10^{-4}$ at the wall. Work on the closures would gain more than any change of the reconstruction.
+
+\begin{table}[htbp]
+\centering
+\caption{Rates of the maximum error on the open box, $64^2$ to $128^2$. p: primal-hosted, d: dual-hosted; straight forms.}
+\label{tab:order-open}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/order-open}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Maximum error over all cells of the open box, $128^2$.}
+\label{tab:error-open}
+\input{generated/error-open}
+\end{table}
+
+\FloatBarrier
+\subsection{Mapped grids: order}
+\label{sec:res-grids}
+
+With a flux velocity every scheme above second order levels off at second order on the wavy grid, with the same error (Table~\ref{tab:order-mapped}). The reason is the value of $\det J$ at the face centre (Section~\ref{sec:mapped}), not the reconstruction.
+On the quarter annulus the limit is lower and appears later: WENO7-Z and TENO6 have fallen to rates between 2 and 3, WENO5 and MP5 have not reached it yet.
+
+Table~\ref{tab:vector} confirms the cause. With the velocity given as a vector at points, the same schemes keep their full order on the same grid, and WENO7-Z is four orders of magnitude more accurate at $128^2$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{$L^1$ errors at $128^2$ and rates on mapped grids, primal-hosted straight forms of degree 0, 1 and 2, velocity given as a flux.}
+\label{tab:order-mapped}
+\setlength{\tabcolsep}{2.6pt}
+\input{generated/order-mapped}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The representation of the velocity on the wavy grid: maximum errors at $128^2$ and rates for degrees 0, 1 and 2. Rates above the design order mean that the coarser grid is not yet in the asymptotic range.}
+\label{tab:vector}
+\setlength{\tabcolsep}{2.6pt}
+\input{generated/vector}
+\end{table}
+
+\FloatBarrier
+\subsection{Constant forms on mapped grids}
+
+A constant form under a constant velocity should not change. On the box it does not, and for $k=0$ it does not on any grid. For $k\ge1$ on mapped grids it does (Table~\ref{tab:constant}, Figure~\ref{fig:constant}):
+\begin{itemize}
+  \item On smooth maps the defect converges, at third order in this measure for WENO5 (second for $\Lie_X\alpha$ itself) and at second for upwind.
+  \item On the jittered grid it does not decrease, with any scheme. The tendency $\Lie_X\alpha$ itself then \emph{grows} like $1/h$.
+  \item The geometric carrier removes the defect for densities, down to round-off, on all three grids. For 1-forms it does nothing, as Section~\ref{sec:mapped} explains.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Constant forms: $h\max\abs{\Lie_X\alpha}/\max\abs\alpha$ at $128^2$ for primal-hosted forms, by degree and orientation (s: straight, t: twisted). The exact value is zero.}
+\label{tab:constant}
+\setlength{\tabcolsep}{3pt}
+\input{generated/constant}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/constant.pdf}
+\caption{Constant twisted forms under refinement. Only the density with the geometric carrier is steady.}
+\label{fig:constant}
+\end{figure}
+
+\FloatBarrier
+\subsection{Moving jumps on the box}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/loop.pdf}
+\caption{Magnitude of the closed 1-form $\dd\max(R-r,0)$ after one period, $128^2$ cells. The exact magnitude is 1 inside the loop.}
+\label{fig:loop}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/convergence.pdf}
+\caption{Error of the four moving forms after one period of the periodic box.}
+\label{fig:convergence}
+\end{figure}
+
+Table~\ref{tab:transport-box} and Figures~\ref{fig:loop} and~\ref{fig:convergence} show translation over one period.
+\begin{itemize}
+  \item \textbf{The ranking is nearly the same for every degree.} WENO5-Z with BVD, TENO6, WENO7-Z and MP5 are the best four for $k=0$ and for both 1-forms, in this group if not in this exact order. This is what the potential argument of Section~\ref{sec:exact} suggests for closed forms.
+  \item \textbf{Superbee is the exception.} For the density it is among the best and keeps the range. For 1-forms it overshoots the largest magnitude by 35\,\% (loop) and 25\,\% (patch). For the loop the overshoot grows with resolution: 10, 24 and 35\,\% at $32^2$, $64^2$ and $128^2$.
+  \item \textbf{Closedness} holds: $\max\abs{\dd\alpha}$ of the loop stays below $10^{-15}$ for every scheme, in all runs without inflow. Densities keep their mass to round-off.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Translation over one period of the box, $128^2$ cells. ``max'' is the largest component (for 1-forms in magnitude) over the exact one.}
+\label{tab:transport-box}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/transport-box}
+\end{table}
+
+\FloatBarrier
+\subsection{What limiters do}
+\label{sec:res-limiters}
+
+\paragraph{One dimension: the same profile as a 0-form and as a 1-form.} In 1D the 1-form is a density, and the slope limiters keep it within $[0,1]$. The 0-form with the same profile overshoots by 17\,\% with superbee and undershoots by 4\,\% with MC (Table~\ref{tab:line}, Figure~\ref{fig:line}). This is the clearest
+demonstration that a limited reconstruction does not bound a 0-form: it limits $\dd f$.
+
+\begin{table}[htbp]
+\centering
+\caption{Jiang and Shu's profile after four periods, 200 cells. The exact range is $[0,1]$.}
+\label{tab:line}
+\input{generated/line}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/line.pdf}
+\caption{Jiang and Shu's profile after four periods, 200 cells, as a 0-form (values at vertices) and as a 1-form (means over cells).}
+\label{fig:line}
+\end{figure}
+
+\paragraph{Density bounds.} Table~\ref{tab:limiters} compares the bounds of Section~\ref{sec:limiters} for a disc of density 1. The global, relaxed and local bounds keep the upper bound to round-off on every grid. The positive bound keeps zero but not one.
+\begin{itemize}
+  \item \textbf{They cost little accuracy with WENO5}: the errors of all bounds are within 3\,\% of each other on the box, and the local bounds clip only slightly more than the global one. Sharper schemes lose more: the local bounds raise the error of MP5 by 13\,\% and that of WENO5-Z with BVD by 78\,\%. Superbee loses nothing, because it is within the bounds already.
+  \item \textbf{They repair the jittered grid.} Without a bound the density reaches 2.4 times its exact maximum there. With one, the error halves. The geometric carrier, on which the bounds are built, gives most of that alone.
+  \item \textbf{The time step matters.} The undershoots of about $10^{-6}$ on the box come from a step 1.6 times larger than the positivity condition of Section~\ref{sec:limiters} allows. Repeated with the Courant number 0.5 instead of 0.8, the minimum is nonnegative.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Bounds of a density, translation over one period, $64^2$ cells. WENO5 unless named. All bounds include positivity. ``min'' and ``max$-1$'' are the violations of the exact range $[0,1]$; 0 means below $10^{-12}$.}
+\label{tab:limiters}
+\setlength{\tabcolsep}{3.5pt}
+\input{generated/limiters}
+\end{table}
+
+\paragraph{The positive bound on other degrees.} Table~\ref{tab:positive} applies it to every form. It is harmless for the density. For the 0-form it raises the error of WENO5 by a factor of 2.7 and for the loop by 4.6, although the 0-form is nonnegative. GEMINA-DEC accepts \texttt{bound: positive} for every degree.
+
+\begin{table}[htbp]
+\centering
+\caption{The positive bound applied to every degree: $L^1$ errors and energies after one period of the box, $64^2$ cells.}
+\label{tab:positive}
+\small\setlength{\tabcolsep}{4pt}
+\input{generated/positive}
+\end{table}
+
+\FloatBarrier
+\subsection{Moving jumps on mapped grids}
+
+\begin{table}[htbp]
+\centering
+\caption{$L^1$ errors of the translated forms at $128^2$ on three grids.}
+\label{tab:transport-grids}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/transport-grids}
+\end{table}
+
+The smooth wavy map costs nothing: for forms with jumps the errors equal those of the box (Table~\ref{tab:transport-grids}). On the jittered grid the degrees part.
+\begin{itemize}
+  \item \textbf{0-forms} are hardly affected and converge.
+  \item \textbf{1-forms and densities} barely converge. With WENO5 the loop's error is 0.39, 0.36 and 0.32 at $32^2$, $64^2$ and $128^2$; on the box it is 0.22, 0.13 and 0.07. The choice of the scheme hardly matters any more.
+  The density reaches twice its exact maximum, because a uniform density is not steady there.
+  \item \textbf{Centred} transport of 1-forms and densities is unstable on the jittered grid.
+\end{itemize}
+For the density the geometric carrier restores convergence: 0.21, 0.14 and 0.11 at the three resolutions, against 0.34, 0.29 and 0.24 without it. For 1-forms there is nothing comparable.
+
+The swirl (Table~\ref{tab:swirl}) gives the same ranking. Its centred results are not a sign of accuracy: the flow reverses, the centred scheme is nearly reversible in time, and so it returns to the initial data whatever it does in between. A reversing flow only tests schemes with dissipation.
+
+\begin{table}[htbp]
+\centering
+\caption{$L^1$ errors after LeVeque's reversing swirl, $64^2$ cells, velocity order 4.}
+\label{tab:swirl}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/swirl}
+\end{table}
+
+One rotation of the annulus between two walls (Table~\ref{tab:annulus}) is the longest path here, about 16 diameters of the form. High order pays most: TENO6 and WENO7-Z have between 64 and 80\,\% of the error of WENO5. Upwind and centred have lost the form. Here superbee does not overshoot, but BVD does: by 42\,\% for the loop and 20\,\% for the density. Compressive schemes keep the range of 1-forms in no reliable way.
+
+\begin{table}[htbp]
+\centering
+\caption{One rotation in the full annulus, $32\times256$ cells: $L^1$ errors and relative maxima.}
+\label{tab:annulus}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/annulus}
+\end{table}
+
+\FloatBarrier
+\subsection{Forms that enter and leave}
+\label{sec:res-open}
+
+\begin{table}[htbp]
+\centering\small
+\caption{A form enters an open box through a corner and is centred at $t=0.9$: $L^1$ errors at $64^2$. ``Gone'' is what is left at $t=1.8$, when the exact form has left, relative to the size of the form.}
+\label{tab:through}
+\setlength{\tabcolsep}{3pt}
+\input{generated/through}
+\end{table}
+
+Loops, patches and densities enter and leave cleanly with the upwind-biased schemes (Table~\ref{tab:through}): less than 0.2\,\% remains on the box. On the wavy box up to 4\,\% of the 1-forms does. The primal-hosted disc does not. Its error does not converge, and about two thirds of its size or more remains in the box after it has left, with every scheme.
+
+The cause is the inflow wall (Section~\ref{sec:open}, equation~\eqref{eq:wall}). A simpler run isolates it: in a channel with $X=(1,0)$ the form starts as a constant, and the inflow data are zero. It should be gone after $t=1$. Table~\ref{tab:wall} shows what is left at $t=2$: \emph{all of it}, for primal-hosted forms with $k<n$, independently of the resolution
+and the scheme. Dual-hosted forms and densities leave.
+
+\begin{table}[htbp]
+\centering
+\caption{A constant form with inflow data zero in a channel: the largest value left at $t=2$ relative to the start. The exact value is 0. The forms are $1$, $\dd y$ and $\dd x\wedge\dd y$, straight, 64 cells along the channel.}
+\label{tab:wall}
+\input{generated/wall}
+\end{table}
+
+This does not contradict the measured orders, which use data that agree with the solution. It matters when the data jump, when they disagree with the initial state, and for long runs, since nothing damps errors at the wall. The affected case is common: a scalar on the vertices of the primal grid.
+
+The centred scheme reads exterior values on the outflow side too. With the exact data given on all sides it still amplifies the disc, so it should not be used with open boundaries and jumps.
+
+\FloatBarrier
+\subsection{Cost}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/work.pdf}
+\caption{Error against the estimated work of one period on one core: $7.5N$ applications of $\Lie_X$, timed at $128^2$ and scaled with the number of cells. The markers are $32^2$, $64^2$ and $128^2$ cells.}
+\label{fig:work}
+\end{figure}
+
+On the box (Table~\ref{tab:cost}) WENO5-Z is cheaper than WENO5, MP5 costs the same, WENO7-Z 1.4 to 1.5 times and TENO6 about 2.5 times as much. BVD costs five times and blocks nine times as much. 1-forms cost about twice as much as 0-forms and densities, because both of Cartan's terms are present.
+
+Table~\ref{tab:equal} compares the schemes at equal work, read off the lines of Figure~\ref{fig:work}. MP5, WENO5-Z and WENO7-Z are close to each other and ahead of WENO5 for every degree. The gains of TENO6 are mostly used up by its cost. BVD pays only for the density. Superbee has the smallest error for all of these forms, which have jumps and little else, but it overshoots the 1-forms and flattens smooth extrema. On blocks WENO5 is less accurate than on pencils (0.160 against 0.127 for the loop at $64^2$).
+
+\begin{table}[htbp]
+\centering
+\caption{$L^1$ error after one period of the box at the work of WENO5 on $96^2$ cells, interpolated between $32^2$ and $128^2$. The value of superbee is that at $128^2$, for less work.}
+\label{tab:equal}
+\input{generated/equal-work}
+\end{table}
+
+\textbf{On mapped grids WENO5 is 10 to 20 times slower.} Upwind loses nearly as much time in absolute terms, a factor of 90 or more, so most of the added time is not spent in the reconstruction. The exception is the density with the geometric carrier or bounds on the wavy grid, which runs at nearly the speed of the box. We did not trace the cause; that path is the one that DecLib++ lowers to generated kernels.
+The timings of mapped grids scatter more than those of the box.
+
+\begin{table}[htbp]
+\centering
+\caption{Time of one application of $\Lie_X$ relative to WENO5 on the box for the same degree, $128^2$ cells, one core, best of ten.}
+\label{tab:cost}
+\input{generated/cost}
+\end{table}
