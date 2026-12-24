@@ -12,7 +12,8 @@ example `timestepping.cfl: must be positive`).
 | `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, exactly one of `num_steps` and `final_time`, and `adaptive` (default false) |
 | `steady` | instead of `timestepping`: a steady run, `rtol`, `atol`, `max_iterations`, `time` (see [Run kinds](run-kinds.md)) |
 | `eigen` | instead of `timestepping`: an eigen run, `count`, `target`, `tol`, `max_iterations`, `complete_eigenspaces`, `check_multiplicity`, `time` (see [Run kinds](run-kinds.md)) |
-| `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `log_level` |
+| `scales` | optional: `length`, `depth`, `buoyancy` and at most one of `velocity` and `froude`; the solver then works in scaled variables, while the configuration and the output keep their units (dry thermal shallow water; see {ref}`scaled-variables`) |
+| `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `units` (`physical` (default) or `scaled`, with `scales`), `log_level` |
 | `petsc` | `options`: a string or a map of PETSc options; the command line wins |
 
 Exactly one of `timestepping`, `steady` and `eigen` is given.

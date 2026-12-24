@@ -725,19 +725,19 @@ TEST_F(CurlForm, DiagnosticFieldsAreTheVorticities)
         State x = sim.state().copy();
         const auto fields = sys.diagnostic_fields(x);
         ASSERT_EQ(fields.size(), 2u);
-        EXPECT_EQ(fields[0].first, "potential_vorticity");
-        EXPECT_EQ(fields[1].first, "relative_vorticity");
-        const declib::Form& zeta = fields[1].second;
+        EXPECT_EQ(fields[0].name, "potential_vorticity");
+        EXPECT_EQ(fields[1].name, "relative_vorticity");
+        const declib::Form& zeta = fields[1].form;
         const declib::Form exact = zeta.space().from_function(
             [](std::span<const Real> p, std::span<Scalar> v) { v[0] = 2 * M_PI * std::cos(2 * M_PI * p[0]); });
         EXPECT_LT(difference(zeta, exact), 0.01 * 2 * M_PI) << mapping;
         x[vars.index("v")].fill(0);
         x[vars.index("h")] = vars.space("h")->from_function([](auto, auto v) { v[0] = 2.0; });
         const auto rest = sys.diagnostic_fields(x);
-        declib::Form q = rest[0].second.copy();
+        declib::Form q = rest[0].form.copy();
         VecShift(q.global_vec(), -2.5);
         EXPECT_LT(vmax(q), 1e-13) << mapping;
-        EXPECT_EQ(vmax(rest[1].second), 0) << mapping;
+        EXPECT_EQ(vmax(rest[1].form), 0) << mapping;
     }
 }
 

@@ -114,6 +114,8 @@ public:
     /// @brief Assemble from the `model` block.
     MetriplecticSystem(std::shared_ptr<const DecContext> ctx, const Config& model);
 
+    /// @brief True: the constructor refuses the components that do not support scales.
+    [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] const VariableSet& variables() const override { return vars_; }
     void initialize(const InitialCondition& ic, State& x) const override;
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
@@ -130,7 +132,7 @@ public:
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override;
     void statistics(Real t, const State& x, StatsRow& row) const override;
     /// @brief The diagnostic fields of the Poisson brackets.
-    [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const override;
+    [[nodiscard]] std::vector<DiagnosticField> diagnostic_fields(const State& x) const override;
 
     /// @brief Overwrite @p xdot with the selected terms (index 0 = `model`, then the forcings in order).
     void rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const;
