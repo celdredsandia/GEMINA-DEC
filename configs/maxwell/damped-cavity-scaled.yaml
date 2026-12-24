@@ -1,7 +1,7 @@
 # The damped cavity in SI units: a 10 cm box filled with a lossy dielectric (eps_r = 4, sigma = 0.01 S/m), the
 # fundamental mode at 3 MV/m, one oscillation. The size of D and the heat capacity are ten orders of magnitude apart in
-# these units, and Newton's method stops without `scales`. With them it solves for numbers near one, and the output is
-# still in SI units.
+# these units, and without `scales` Newton's method cannot reach this tolerance. With them it solves for numbers near one,
+# and the output is still in SI units.
 mesh:
   dim: 3
   cells: [16, 16, 16]
