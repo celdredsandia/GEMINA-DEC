@@ -168,6 +168,7 @@ public:
     ~CurlFormBracket() override;
 
     [[nodiscard]] std::string name() const override { return "curl-form"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
     void bind_energy(const Hamiltonian& H) override { H_ = &H; }
@@ -189,7 +190,7 @@ public:
     void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
                            const Gradient& d_outer) const override;
     void statistics(const State& x, StatsRow& row) const override;
-    [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const override;
+    [[nodiscard]] std::vector<DiagnosticField> diagnostic_fields(const State& x) const override;
 
 private:
     /// A density of the model other than h.

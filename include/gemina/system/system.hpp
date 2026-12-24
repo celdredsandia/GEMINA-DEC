@@ -31,6 +31,9 @@ class System {
 public:
     virtual ~System() = default;
 
+    /// @brief True when the model can run in scaled variables (the `scales` block). False by default.
+    [[nodiscard]] virtual bool supports_scales() const { return false; }
+
     /// @brief The prognostic variables.
     [[nodiscard]] virtual const VariableSet& variables() const = 0;
 
@@ -107,7 +110,7 @@ public:
 
     /// @brief Fields computed from the state @p x (such as a vorticity), written to `fields.h5` under
     ///        their names at every output time of a time-stepping run.
-    [[nodiscard]] virtual std::vector<std::pair<std::string, declib::Form>> diagnostic_fields(const State& x) const
+    [[nodiscard]] virtual std::vector<DiagnosticField> diagnostic_fields(const State& x) const
     {
         (void)x;
         return {};

@@ -189,7 +189,8 @@ std::vector<T> per_axis(const Config& mesh, const std::string& key, int dim, con
 
 } // namespace
 
-std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config& mesh)
+std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config& mesh,
+                                                     std::shared_ptr<const Scales> scales)
 {
     mesh.expect_keys({"dim", "cells", "lengths", "origin", "periodic", "grid_mapping", "stencil_width", "boundaries",
                       "geometry"});
@@ -333,82 +334,110 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
     }
     const int width = mesh.get<int>("stencil_width", 3);
     if (width < 1) throw ConfigError(mesh.child("stencil_width").path(), "must be at least 1");
+    ctx->stencil_width_ = width;
     ctx->mapping_name_ = mesh.get<std::string>("grid_mapping", "twisted-on-primal");
-    declib::GridMapping mapping = declib::GridMapping::twisted_on_primal();
-    if (ctx->mapping_name_ == "straight-on-primal") mapping = declib::GridMapping::straight_on_primal();
-    else if (ctx->mapping_name_ != "twisted-on-primal")
+    if (ctx->mapping_name_ != "straight-on-primal" && ctx->mapping_name_ != "twisted-on-primal")
         throw ConfigError(mesh.child("grid_mapping").path(),
                           "unknown mapping '" + ctx->mapping_name_ + "' (known: twisted-on-primal, straight-on-primal)");
     ctx->geometry_ = parse_geometry(mesh, n, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_);
-    const auto& mg = ctx->geometry_;
+    ctx->build_grid(mesh);
+    if (!scales) return ctx;
+
+    // The same mesh with every length over the length scale.
+    auto out = std::shared_ptr<DecContext>(new DecContext(*ctx));
+    out->configured_ = ctx;
+    out->scales_ = std::move(scales);
+    const Real L = out->scales_->size(Unit::length());
+    for (Real& l : out->lengths_) l /= L;
+    for (Real& o : out->origin_) o /= L;
+    for (auto& seg : out->segments_)
+        for (int a = 0; a < 3; ++a) {
+            seg.lo[a] /= L;
+            seg.hi[a] /= L;
+        }
+    for (Real& r : out->geometry_.radii) r /= L;
+    for (Real& c : out->geometry_.center) c /= L;
+    out->geometry_.position /= L;
+    out->build_grid(mesh);
+    return out;
+}
+
+void DecContext::build_grid(const Config& mesh)
+{
+    const int n = dim_, width = stencil_width_;
+    const MPI_Comm comm = comm_;
+    const declib::GridMapping mapping = mapping_name_ == "straight-on-primal" ? declib::GridMapping::straight_on_primal()
+                                                                             : declib::GridMapping::twisted_on_primal();
+    const auto& mg = geometry_;
     try {
         switch (n) {
-        case 1: ctx->manifold_ = build<1>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, mg); break;
-        case 2: ctx->manifold_ = build<2>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, mg); break;
-        default: ctx->manifold_ = build<3>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, mg); break;
+        case 1: manifold_ = build<1>(comm, cells_, lengths_, origin_, periodic_, width, mapping, mg); break;
+        case 2: manifold_ = build<2>(comm, cells_, lengths_, origin_, periodic_, width, mapping, mg); break;
+        default: manifold_ = build<3>(comm, cells_, lengths_, origin_, periodic_, width, mapping, mg); break;
         }
     } catch (const declib::Error& e) {
         throw ConfigError(mesh.has("geometry") ? mesh.child("geometry").path() : (mesh.path().empty() ? "mesh" : mesh.path()),
                           e.what());
     }
-    ctx->reference_ = ctx->manifold_;
-    if (ctx->mapped()) {
+    reference_ = manifold_;
+    if (mapped()) {
         MeshGeometry box;
         switch (n) {
-        case 2: ctx->reference_ = build<2>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, box, &ctx->manifold_->topology()); break;
-        default: ctx->reference_ = build<3>(comm, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_, width, mapping, box, &ctx->manifold_->topology()); break;
+        case 2: reference_ = build<2>(comm, cells_, lengths_, origin_, periodic_, width, mapping, box, &manifold_->topology()); break;
+        default: reference_ = build<3>(comm, cells_, lengths_, origin_, periodic_, width, mapping, box, &manifold_->topology()); break;
         }
     }
     const declib::FormType density{n, declib::Orientation::Twisted, declib::Bundle::scalar()};
-    if (ctx->mapped()) {
-        ctx->volumes_ = std::make_shared<const declib::Form>(
-            ctx->manifold_->space(density)->from_function([](std::span<const Real>, std::span<Scalar> v) { v[0] = 1; }));
+    if (mapped()) {
+        volumes_ = std::make_shared<const declib::Form>(
+            manifold_->space(density)->from_function([](std::span<const Real>, std::span<Scalar> v) { v[0] = 1; }));
     } else {
         // The exact product of the widths (bitwise the volume the uniform code paths used).
         Real V = 1;
-        for (int a = 0; a < n; ++a) V *= ctx->lengths_[a] / static_cast<Real>(ctx->cells_[a]);
-        auto vol = std::make_shared<declib::Form>(ctx->manifold_->space(density)->zeros());
+        for (int a = 0; a < n; ++a) V *= lengths_[a] / static_cast<Real>(cells_[a]);
+        auto vol = std::make_shared<declib::Form>(manifold_->space(density)->zeros());
         vol->fill(V);
-        ctx->volumes_ = vol;
+        volumes_ = vol;
     }
-    ctx->min_spacing_ = ctx->lengths_[0] / static_cast<Real>(ctx->cells_[0]);
-    for (int a = 1; a < n; ++a) ctx->min_spacing_ = std::min(ctx->min_spacing_, ctx->lengths_[a] / static_cast<Real>(ctx->cells_[a]));
+    min_spacing_ = lengths_[0] / static_cast<Real>(cells_[0]);
+    for (int a = 1; a < n; ++a) min_spacing_ = std::min(min_spacing_, lengths_[a] / static_cast<Real>(cells_[a]));
     if (mg.type == MeshGeometry::Type::Annulus) {
         // The shortest primal edge: radial dr, or the arc r0 dtheta of the inner circle (or dz).
-        const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(ctx->cells_[0]);
-        const Real arc = mg.radii[0] * (mg.angles[1] - mg.angles[0]) / static_cast<Real>(ctx->cells_[1]);
-        ctx->min_spacing_ = std::min(dr, arc);
-        if (n == 3) ctx->min_spacing_ = std::min(ctx->min_spacing_, ctx->lengths_[2] / static_cast<Real>(ctx->cells_[2]));
+        const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(cells_[0]);
+        const Real arc = mg.radii[0] * (mg.angles[1] - mg.angles[0]) / static_cast<Real>(cells_[1]);
+        min_spacing_ = std::min(dr, arc);
+        if (n == 3) min_spacing_ = std::min(min_spacing_, lengths_[2] / static_cast<Real>(cells_[2]));
     } else if (mg.type == MeshGeometry::Type::PerturbedLine) {
         // Edges across the moved plane are shortened by up to amplitude h_axis.
-        const Real h = ctx->lengths_[mg.axis] / static_cast<Real>(ctx->cells_[mg.axis]);
-        ctx->min_spacing_ = std::min(ctx->min_spacing_, (1 - std::abs(mg.amplitude)) * h);
+        const Real h = lengths_[mg.axis] / static_cast<Real>(cells_[mg.axis]);
+        min_spacing_ = std::min(min_spacing_, (1 - std::abs(mg.amplitude)) * h);
     }
     {
         // Centroids (the cell integrals of x_k over the volumes) and widths.
-        const auto space = ctx->manifold_->space(density);
+        const auto space = manifold_->space(density);
+        std::vector<declib::Form> centroids;
         for (int k = 0; k < n; ++k) {
-            ctx->centroids_.push_back(
+            centroids.push_back(
                 space->from_function([k](std::span<const Real> x, std::span<Scalar> v) { v[0] = x[k]; }));
-            VecPointwiseDivide(ctx->centroids_.back().global_vec(), ctx->centroids_.back().global_vec(),
-                               ctx->volumes_->global_vec());
+            VecPointwiseDivide(centroids.back().global_vec(), centroids.back().global_vec(),
+                               volumes_->global_vec());
         }
-        declib::Form widths = declib::valuewise::constant(space, ctx->min_spacing_);
+        declib::Form widths = declib::valuewise::constant(space, min_spacing_);
         if (mg.type == MeshGeometry::Type::Annulus) {
-            const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(ctx->cells_[0]);
-            const Real dth = (mg.angles[1] - mg.angles[0]) / static_cast<Real>(ctx->cells_[1]);
-            const Real across = n == 3 ? std::min(dr, ctx->lengths_[2] / static_cast<Real>(ctx->cells_[2])) : dr;
+            const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(cells_[0]);
+            const Real dth = (mg.angles[1] - mg.angles[0]) / static_cast<Real>(cells_[1]);
+            const Real across = n == 3 ? std::min(dr, lengths_[2] / static_cast<Real>(cells_[2])) : dr;
             namespace vw = declib::valuewise;
-            const declib::Form x = vw::plus(ctx->centroids_[0], -mg.center[0]), y = vw::plus(ctx->centroids_[1], -mg.center[1]);
+            const declib::Form x = vw::plus(centroids[0], -mg.center[0]), y = vw::plus(centroids[1], -mg.center[1]);
             declib::Form r2 = vw::multiply(x, x);
             r2.axpy(1, vw::multiply(y, y));
             widths = vw::sqrt(r2);
             widths.scale(dth);
             widths = vw::min(widths, across);
         }
-        ctx->widths_ = std::make_shared<const declib::Form>(std::move(widths));
+        centroids_ = std::make_shared<const std::vector<declib::Form>>(std::move(centroids));
+        widths_ = std::make_shared<const declib::Form>(std::move(widths));
     }
-    return ctx;
 }
 
 std::string to_string(BoundaryType t)

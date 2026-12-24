@@ -31,6 +31,7 @@ public:
     RainFormation(std::shared_ptr<const DecContext> ctx, const Config& block);
 
     [[nodiscard]] std::string name() const override { return "rain-formation"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "Qc", "Qr"}; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH) const override;

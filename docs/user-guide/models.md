@@ -372,6 +372,62 @@ gradient, so the bracket acts as $P J P$ and stays skew. Statistics:
 `energy`, `energy_change` (relative to the initial energy), `entropy` with an
 entropy, and those of each component.
 
+(scaled-variables)=
+### Scaled variables
+
+With a top-level block `scales` the solver works in non-dimensional
+variables. Everything else in the configuration keeps its units, and so do the
+output files:
+
+```yaml
+scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}
+```
+
+| Key | Meaning |
+|---|---|
+| `length` | $L$, for the mesh, positions and widths |
+| `depth` | $H_0$, for $h$ and the topography |
+| `buoyancy` | $g_0$, for $s = S/h$ |
+| `velocity` | $U$; default: the wave speed $\sqrt{g_0 H_0}$ |
+| `froude` | instead of `velocity`: $U = \mathrm{Fr}\sqrt{g_0 H_0}$ |
+| `mixing_ratio` | $q_*$, for the waters of the [moist model](#moist-shallow-water); default: `q0` of the entropy |
+
+The variables are $h/H_0$, $S/(H_0 g_0)$, $v/U$, $m/(H_0 U)$ and, in the moist
+model, $Q_v$, $Q_c$ and $Q_r$ over $H_0 q_*$; other tracers keep their values. Time is measured in $T = L/U$. In these variables the brackets
+are unchanged, except that the Coriolis parameter becomes $fT$ (the inverse Rossby number),
+and the Hamiltonian is
+
+$$
+\hat H = \int \frac{\hat h\,|\hat u|^2}{2} + \frac{1}{\mathrm{Fr}^2}\Big(\frac{\hat h \hat S}{2} + \hat S\,\hat b\Big),
+\qquad \mathrm{Fr} = \frac{U}{\sqrt{g_0 H_0}},
+$$
+
+with the energy unit $H_0 U^2 L^n$ in $n$ dimensions. The moist model subtracts
+$\int (L_v q_*/U^2)\,\hat Q_v$, with $L_v$ the `latent_energy`. The temperature
+$\pi/(\mathrm dS_{tot}/\mathrm dS)$ is measured in $U^2/g_0$ and the moist entropy in $H_0 g_0 L^n$. The initial condition,
+the Coriolis parameter, topography, `switch_width`, the bounds of
+`mixing_ratios` and `step_limiter`, boundary states and segments, the constants of the entropy,
+the times, rates,
+viscosities and conductivities of brackets and forcings, `dt` and
+`final_time` are converted when the run starts. The factors enter the
+tendency only as constants of its expression graph, so derivatives of every order
+(tangent, adjoint, second-order adjoint) are as exact as without
+`scales`.
+
+The solution is the same up to round-off (bit for bit when every scale is
+a power of two and the method is explicit). Implicit solvers gain, because
+the variables have similar sizes: `double-vortex-curl-form-scaled.yaml`
+takes 4 Newton iterations per step instead of 14, and
+`double-vortex-moist-curl-form-scaled.yaml` 4 instead of 16. The solver tolerances and
+the statistic `solver_residual` refer to the scaled variables. Their round-off is about $10^{-15}$, so
+give `atol` a value such as `1e-14`; with a tiny `atol` a strict `rtol`
+may ask for a residual below round-off, and the step then fails.
+
+`scales` works for runs in time of `lie-poisson` and `curl-form` with the
+`thermal-shallow-water` or `moist-thermal-shallow-water` Hamiltonian, and with the brackets
+`phase-change`, `shallow-water-viscosity` and `moist-diffusion` and the forcing
+`rain-formation`. Other components refuse it by name.
+
 ## Maxwell's equations
 
 The `born-infeld` bracket with the `maxwell` Hamiltonian:
@@ -937,6 +993,7 @@ curl form):
 | Config | Scheme | Relative change of energy | Entropy | Water |
 |---|---|---|---|---|
 | `double-vortex-moist-curl-form.yaml` | entropy-conserving, energy-conserving integrator, saturation adjustment | at most $4\times10^{-15}$ | rises in every step | $10^{-14}$ |
+| `double-vortex-moist-curl-form-scaled.yaml` | the same in {ref}`scaled variables <scaled-variables>` | at most $6\times10^{-15}$ | the same to $10^{-14}$ | $10^{-14}$ |
 | `double-vortex-moist-relaxation.yaml` | `lie-poisson`, entropy-conserving, relaxation in 30 min, RK4 | $-1\times10^{-10}$ | rises in every step | $10^{-14}$ |
 | `double-vortex-moist.yaml` ($32^2$) | `lie-poisson` with WENO3, RK4, saturation adjustment | $2\times10^{-11}$ | rises in every step | $10^{-14}$ |
 
@@ -1270,6 +1327,7 @@ Measured on periodic grids, the same on both mappings:
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
 | `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
+| `double-vortex-curl-form-scaled.yaml` | the same in {ref}`scaled variables <scaled-variables>` | the same fields and statistics to round-off, 4 Newton iterations per step instead of 14 |
 
 (curl-form-kinetic-energy)=
 ### Kinetic energy

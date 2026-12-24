@@ -26,10 +26,11 @@ namespace gemina {
  * (`bound`, `bound_kappa`, `ratio_bounds`, `ratio_band`,
  * `ratio_relaxation`). @p extra_keys are keys of the block that the caller
  * reads (the advection model's `lie_form`, `fiber_term`, `density_order` and
- * `inflow`).
+ * `inflow`). `switch_width` is divided by @p velocity_size, the size of the caller's
+ * unit of velocity (DecContext::size()).
  */
 [[nodiscard]] std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(
-    const Config& transport, const std::vector<std::string>& extra_keys = {});
+    const Config& transport, const std::vector<std::string>& extra_keys = {}, Real velocity_size = 1);
 
 /**
  * @brief `prescribed-advection`: \f$\partial_t \alpha = -L_X \alpha\f$ for each advected form, with a

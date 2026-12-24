@@ -3,9 +3,11 @@
 #include <cmath>
 #include <filesystem>
 #include <limits>
+#include <map>
 
 #include "gemina/core/logging.hpp"
 #include "gemina/core/petsc_options.hpp"
+#include "gemina/ic/scaled_fields.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/eigen_run.hpp"
 #include "gemina/system/simulation.hpp"
@@ -36,12 +38,12 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
 {
     register_builtin_components();
     Config::clear_defaults_used();
-    config_.expect_keys({"mesh", "model", "initial-conditions", "timestepping", "steady", "eigen", "output", "petsc"});
+    config_.expect_keys({"mesh", "model", "initial-conditions", "timestepping", "steady", "eigen", "output", "petsc", "scales"});
     if (run_kind(config_) != kind)
         throw ConfigError(config_.path(), "expected a '" + kind + "' block, got '" + run_kind(config_) + "'");
 
     const Config output = config_.child_or_empty("output");
-    output.expect_keys({"directory", "stats_every", "fields_every", "exact_fields", "log_level"});
+    output.expect_keys({"directory", "stats_every", "fields_every", "exact_fields", "log_level", "units"});
     if (output.has("log_level")) set_log_level(parse_log_level(output.get<std::string>("log_level")));
     directory_ = output.get<std::string>("directory", "");
     stats_every_ = output.get<int>("stats_every", 1);
@@ -52,18 +54,36 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
 
     insert_petsc_options(config_.child_or_empty("petsc"));
 
-    ctx_ = DecContext::create(comm_, config_.child("mesh"));
-
+    const Config mesh = config_.child("mesh");
     const Config model = config_.child("model");
+    const Config sc = config_.child_or_empty("scales");
+    std::shared_ptr<const Scales> scales;
+    if (!sc.is_null()) {
+        if (kind != "timestepping") throw ConfigError(sc.path(), "only time runs (timestepping) take scales");
+        scales = Scales::create(sc, model, mesh.get<int>("dim"));
+    }
+    if (output.has("units")) {
+        const auto units = output.get<std::string>("units");
+        const std::string where = output.child("units").path();
+        if (units != "physical" && units != "scaled") throw ConfigError(where, "must be physical or scaled");
+        scaled_output_ = units == "scaled";
+        if (scaled_output_ && !scales) throw ConfigError(where, "scaled needs a scales block");
+    } else if (scales) {
+        output.note_default("units", std::string("physical"));
+    }
+    ctx_ = DecContext::create(comm_, mesh, scales);
+
     const std::string type = model.get<std::string>("type", "metriplectic");
     system_ = SystemRegistry::instance().create(type, model.has("type") ? model.child("type").path() : model.path(), ctx_,
                                                 model);
+    if (scales && !system_->supports_scales())
+        throw ConfigError(sc.path(), "model.type '" + type + "' does not support scaled variables yet");
     system_->check_run_kind(kind, config_);
+    frame_ = std::make_unique<OutputFrame>(system_->variables(), scaled_output_);
 
     const Config icc = config_.child("initial-conditions");
     icc.expect_keys({"name", "params"});
-    ic_ = InitialConditionRegistry::instance().create(icc.get<std::string>("name"), icc.child("name").path(), ctx_,
-                                                      icc.child_or_empty("params"));
+    ic_ = make_initial_condition(icc.get<std::string>("name"), icc.child("name").path(), ctx_, icc.child_or_empty("params"));
 
     state_ = std::make_unique<State>(system_->variables().make_state());
     system_->initialize(*ic_, *state_);
@@ -100,37 +120,40 @@ void ModelRun::add_errors(StatsRow& row) const
             const int r = m ? m->rank() : 1;
             if (!exact_now_) {
                 const Real nan = std::numeric_limits<Real>::quiet_NaN();
-                row.add("error_" + name, nan);
+                row.add("error_" + name, nan, Unit::one());
                 if (!m) continue;
                 for (const char* norm : {"l1", "l2", "linf"}) {
-                    row.add(std::string("error_") + norm + "_" + name, nan);
+                    row.add(std::string("error_") + norm + "_" + name, nan, Unit::one());
                     for (int c = 0; c < r && r > 1; ++c)
-                        row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), nan);
+                        row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), nan, Unit::one());
                 }
                 continue;
             }
             declib::Form diff = (*state_)[i].copy();
             diff.axpy(-1, (*exact_)[i]);
             const Real ref = (*exact_)[i].norm2();
-            row.add("error_" + name, ref > 0 ? diff.norm2() / ref : diff.norm2());
+            row.add("error_" + name, ref > 0 ? diff.norm2() / ref : diff.norm2(),
+                    ref > 0 ? Unit::one() : coefficient_unit(system_->variables()[i]));
             if (!m) continue;
+            const Unit linf = Unit::value(name), l1 = linf * Unit::length(ctx_->dim()), l2 = linf * Unit::length(0.5 * ctx_->dim());
+            const std::map<std::string, Unit> units{{"l1", l1}, {"l2", l2}, {"linf", linf}};
             const std::vector<std::pair<const char*, std::vector<Real>>> fibers{
                 {"l1", r > 1 ? m->fiber_l1(diff) : std::vector<Real>{}},
                 {"l2", r > 1 ? m->fiber_l2(diff) : std::vector<Real>{}},
                 {"linf", r > 1 ? m->fiber_linf(diff) : std::vector<Real>{}}};
-            row.add("error_l1_" + name, m->l1(diff));
-            row.add("error_l2_" + name, m->l2(diff));
-            row.add("error_linf_" + name, m->linf(diff));
+            row.add("error_l1_" + name, m->l1(diff), l1);
+            row.add("error_l2_" + name, m->l2(diff), l2);
+            row.add("error_linf_" + name, m->linf(diff), linf);
             for (const auto& [norm, values] : fibers)
                 for (std::size_t c = 0; c < values.size(); ++c)
-                    row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), values[c]);
+                    row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), values[c], units.at(norm));
         }
     }
 }
 
 bool ModelRun::refresh_exact(Real t)
 {
-    exact_now_ = has_exact_ && system_->exact_state(*ic_, t, *exact_);
+    exact_now_ = has_exact_ && system_->exact_state(*ic_, t / time_size(), *exact_);
     return exact_now_;
 }
 

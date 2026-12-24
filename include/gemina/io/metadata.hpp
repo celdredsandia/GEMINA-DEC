@@ -5,6 +5,8 @@
 #pragma once
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <mpi.h>
 
@@ -20,6 +22,8 @@ struct RunMetadata {
     double wall_seconds = 0;   ///< Wall time of the time loop.
     long steps = 0;            ///< Steps taken.
     double final_time = 0;     ///< Model time at the end.
+    std::vector<std::pair<std::string, double>> scales; ///< Scales and dimensionless numbers (Scales::summary()), or empty.
+    std::string output_units;  ///< With scales: `physical` or `scaled`.
     std::string status;        ///< "completed", "failed: ..." or "validated".
 };
 

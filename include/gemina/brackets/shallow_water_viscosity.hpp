@@ -78,6 +78,7 @@ public:
     ~ShallowWaterViscosity() override;
 
     [[nodiscard]] std::string name() const override { return "shallow-water-viscosity"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
     void adjust_initial_state(State& x) const override;

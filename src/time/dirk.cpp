@@ -107,8 +107,8 @@ void DiagonallyImplicitRK::check(const System& system, const std::string& path) 
 
 void DiagonallyImplicitRK::statistics(StatsRow& row) const
 {
-    row.add("nonlinear_iterations", static_cast<double>(nonlinear_iterations_));
-    row.add("linear_iterations", static_cast<double>(linear_iterations_));
+    row.add("nonlinear_iterations", static_cast<double>(nonlinear_iterations_), Unit::one());
+    row.add("linear_iterations", static_cast<double>(linear_iterations_), Unit::one());
 }
 
 void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem& lin, const State& x)

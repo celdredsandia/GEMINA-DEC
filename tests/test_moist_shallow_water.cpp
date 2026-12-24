@@ -275,6 +275,37 @@ TEST_F(MoistShallowWater, EntropyConservingValuesKeepAUniformBuoyancy)
     }
 }
 
+TEST_F(MoistShallowWater, EntropyConservingBuoyancyIsSmoothInTheJump)
+{
+    // F(d) = d coth d - 1 and its first two derivatives, from jumps of zero to jumps far above those of a flow.
+    Simulation sim(PETSC_COMM_WORLD, config(entropy_conserving_models().front()));
+    const auto& sys = metriplectic(sim);
+    const auto& S = dynamic_cast<const MoistShallowWaterEntropy&>(*sys.entropy_functional());
+    const auto space = sim.state()[sys.variables().index("h")].space_ptr();
+    const auto jump = declib::Expr::argument(space, "jump");
+    const auto G = declib::ComposedOperator::create({S.entropy_conserving_buoyancy(jump, [](const declib::Expr& e) { return 0.0 * e; }, [](const declib::Expr& e) { return e; })}, {jump}, "s_e");
+    declib::Form x = space->zeros(), one = space->zeros(), f = space->zeros(), f1 = space->zeros(), f2 = space->zeros();
+    one.fill(1.0);
+    for (const Real d : {0.0, 1e-12, 1e-8, 1e-4, 0.01, 0.3, 1.0, 3.0, 12.0, 40.0}) {
+        SCOPED_TRACE(d);
+        const Real per_jump = kalpha / (2 * kg);
+        x.fill(d / per_jump);
+        G->apply(std::vector<const declib::Form*>{&x}, std::vector<declib::Form*>{&f});
+        G->apply_jacobian(x, one, f1);
+        G->apply_second_derivative(x, one, one, f2);
+        // By series where d is small, else by the closed forms.
+        const Real c = 1 / std::tanh(d), q = c * c - 1; // coth d and 1 / sinh^2 d
+        const bool small = d <= 0.01;
+        const Real F = small ? d * d / 3 - std::pow(d, 4) / 45 : d * c - 1;
+        const Real F1 = small ? 2 * d / 3 - 4 * std::pow(d, 3) / 45 : c - d * q;
+        const Real F2 = small ? 2.0 / 3 - 12 * d * d / 45 : 2 * q * (d * c - 1);
+        const Real k = -kg / kalpha;
+        for (const Real v : values(f)) EXPECT_NEAR(v, k * F, 1e-12);
+        for (const Real v : values(f1)) EXPECT_NEAR(v, k * F1 * per_jump, 1e-12);
+        for (const Real v : values(f2)) EXPECT_NEAR(v / (k * per_jump * per_jump), F2, 1e-8);
+    }
+}
+
 // ---------------------------------------------------------------- the bracket
 
 TEST_F(MoistShallowWater, PhaseChangeIsSymmetricPositiveAndDegenerateOnTheEnergy)

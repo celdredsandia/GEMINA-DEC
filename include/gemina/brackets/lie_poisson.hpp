@@ -197,6 +197,7 @@ public:
     ~LiePoissonBracket() override;
 
     [[nodiscard]] std::string name() const override { return "lie-poisson"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
     void bind_energy(const Hamiltonian& H) override;
