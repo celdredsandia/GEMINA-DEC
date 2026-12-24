@@ -305,9 +305,11 @@ TEST_F(CurlFormOptions, UpwindedTendenciesHavePiecewiseDerivatives)
     randomize(d, 32);
     randomize(w, 33);
     EXPECT_LT(declib::check_adjoint(sys.tendency_graph(sys.all_terms()), x, d, w, declib::Linearization::Piecewise), 1e-13);
-    // The operators of a Lie derivative hold their weights.
-    Simulation frozen(PETSC_COMM_WORLD, configured(kMappings[0], "true", kLieRatio));
-    EXPECT_EQ(metriplectic(frozen).linearization_quality(), LinearizationQuality::Approximate);
+    // The operators of a Lie derivative hold their weights, or (DecLib++ with every operator on generated
+    // statements) differentiate them on their active branches.
+    Simulation lie(PETSC_COMM_WORLD, configured(kMappings[0], "true", kLieRatio));
+    const auto q = metriplectic(lie).linearization_quality();
+    EXPECT_TRUE(q == LinearizationQuality::Approximate || q == LinearizationQuality::Piecewise);
 }
 
 TEST_F(CurlFormOptions, ConfigurationErrorsNameTheKey)
