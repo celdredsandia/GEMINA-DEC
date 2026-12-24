@@ -132,6 +132,11 @@ void StepLimiter::bind(const VariableSet& vars, const std::vector<std::string>& 
         for (const auto& [other, b] : per_variable_)
             if (other == name) q.bounds = b;
         if (q.bounds.kind == Bounds::Kind::None) continue;
+        if (q.bounds.given) {
+            const Unit unit = Unit::value(name) / Unit::value("h");
+            q.bounds.lower = vars.context().scaled(q.bounds.lower, unit);
+            q.bounds.upper = vars.context().scaled(q.bounds.upper, unit);
+        }
         q.index = vars.index(name);
         q.name = name;
         q.active = name == "S";
@@ -362,12 +367,15 @@ void StepLimiter::withhold(State& budget) const
 
 void StepLimiter::statistics(const State& x, StatsRow& row) const
 {
-    row.add("max_outflow_number", outflow_number_);
-    for (const auto& q : densities_) row.add("mean_limiter_theta_" + q.name, q.mean_theta);
+    row.add("max_outflow_number", outflow_number_, Unit::one());
+    for (const auto& q : densities_) row.add("mean_limiter_theta_" + q.name, q.mean_theta, Unit::one());
     for (const auto& [name, index] : carried_) {
+        const Unit unit = Unit::value(name) / Unit::value("h");
         const auto ratio = [this, i = index](const StateExprs& v) { return vw::divide(v.at(i), v.at(ih_)); };
-        row.add("min_ratio_" + name, stats_(x, "min ratio " + name, [&](const StateExprs& v) { return declib::min_of(ratio(v)); }));
-        row.add("max_ratio_" + name, stats_(x, "max ratio " + name, [&](const StateExprs& v) { return declib::max_of(ratio(v)); }));
+        row.add("min_ratio_" + name, stats_(x, "min ratio " + name, [&](const StateExprs& v) { return declib::min_of(ratio(v)); }),
+                unit);
+        row.add("max_ratio_" + name, stats_(x, "max ratio " + name, [&](const StateExprs& v) { return declib::max_of(ratio(v)); }),
+                unit);
     }
 }
 

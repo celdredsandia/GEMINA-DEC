@@ -12,23 +12,28 @@ namespace {
 
 namespace vw = declib::valuewise;
 
-// Mixing ratios below this one have its logarithm.
-constexpr Real dry = 1e-30;
-
-/// |d| with a floor of 1e-8, for quotients that are even in d and regular at 0: it moves d coth d - 1 = d^2 / 3 + ...
-/// and tanh(d) / d by less than 1e-16.
-declib::Expr away_from_zero(const declib::Expr& d) { return vw::sqrt(vw::plus(vw::multiply(d, d), 1e-16)); }
+/// f = d coth d - 1, which is smooth in z = d^2 while its closed form loses the second derivative to cancellation where
+/// d is small. So take f at d / 16 from five levels of Lambert's continued fraction z / (3 + z / (5 + ...)) and
+/// double d four times, f(4 z) = f(z) + z / (1 + f(z)): exact to round-off for every d, without a branch.
+declib::Expr d_coth_d_less_1(const declib::Expr& d)
+{
+    const auto times_plus = [](const declib::Expr& a, const declib::Expr& b, Real c) { return vw::plus(vw::multiply(a, b), c); };
+    const declib::Expr part = d * (1.0 / 16), z = vw::multiply(part, part);
+    const declib::Expr p = times_plus(vw::plus(z, 189.0), z, 3465.0), q = times_plus(vw::plus(21.0 * z, 1260.0), z, 10395.0);
+    declib::Expr f = vw::divide(vw::multiply(z, p), q);
+    for (Real scale : {1.0, 4.0, 16.0, 64.0}) f = f + scale * vw::divide(z, vw::plus(f, 1.0));
+    return f;
+}
 
 /// The logarithmic mean (a - b) / ln(a / b) from @p mean = (a + b) / 2 and @p half_log = ln(a / b) / 2.
 declib::Expr logarithmic_mean(const declib::Expr& mean, const declib::Expr& half_log)
 {
-    const declib::Expr d = away_from_zero(half_log);
-    return vw::multiply(mean, vw::divide(vw::tanh(d), d));
+    return vw::divide(mean, vw::plus(d_coth_d_less_1(half_log), 1.0)); // mean tanh(d) / d
 }
 
 } // namespace
 
-SaturationCurve SaturationCurve::from(const Config& block)
+SaturationCurve SaturationCurve::from(const Config& block, const DecContext& ctx)
 {
     const auto positive = [&block](const char* key, Real fallback) {
         const Real v = block.get<Real>(key, fallback);
@@ -36,9 +41,10 @@ SaturationCurve SaturationCurve::from(const Config& block)
         return v;
     };
     SaturationCurve c;
-    c.q0 = positive("q0", c.q0);
-    c.H0 = positive("H0", c.H0);
-    c.g = positive("g", c.g);
+    c.q0 = ctx.scaled(positive("q0", c.q0), Unit::value("Qv") / Unit::value("h"));
+    // q_sat = q0 H0 / (2 pi): the reference depth is measured in the unit of pi, not in that of h.
+    c.H0 = ctx.scaled(positive("H0", c.H0), ThermalShallowWaterHamiltonian::buoyancy_gradient_unit());
+    c.g = ctx.scaled(positive("g", c.g), Unit::value("S") / Unit::value("h"));
     c.alpha = positive("alpha", c.alpha);
     const auto family = block.get<std::string>("family", "zerroukat-allen");
     if (family == "ideal-gas-like") c.family = Family::IdealGasLike;
@@ -77,7 +83,8 @@ MoistShallowWaterEntropy::MoistShallowWaterEntropy(std::shared_ptr<const DecCont
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "family", "q0", "H0", "g", "alpha"});
-    curve_ = SaturationCurve::from(block);
+    curve_ = SaturationCurve::from(block, *ctx_);
+    dry_ = ctx_->scaled(1e-30, Unit::value("Qv") / Unit::value("h"));
 }
 
 void MoistShallowWaterEntropy::bind_energy(const Hamiltonian& H)
@@ -104,7 +111,7 @@ std::optional<declib::ScalarExpr> MoistShallowWaterEntropy::expression(const Sta
     const declib::Expr s = vw::divide(x.at(iS_), h);
     if (curve_.family == SaturationCurve::Family::IdealGasLike) {
         // q (ln(q / q_*) - 1), continued as a tangent below the floor.
-        const declib::Expr q = vw::divide(Qv, h), m = vw::max(q, dry);
+        const declib::Expr q = vw::divide(Qv, h), m = vw::max(q, dry_);
         const declib::Expr f = vw::multiply(q, vw::plus(vw::log(m), curve_.alpha - std::log(curve_.q0))) - m;
         return declib::sum_of(curve_.g * vw::multiply(h, vw::log(s * (1 / curve_.g))) -
                               (1 / condensate_mobility()) * vw::multiply(h, f));
@@ -122,14 +129,13 @@ declib::Expr MoistShallowWaterEntropy::entropy_conserving_buoyancy(const declib:
         return vw::divide(vw::multiply(m, m) - vw::multiply(half, half), logarithmic_mean(m, 0.5 * jump(vw::log(s))));
     }
     const declib::Expr d = jump(s) * (0.5 * curve_.alpha / curve_.g);
-    const declib::Expr a = away_from_zero(d);
-    return mean(s) - (curve_.g / curve_.alpha) * vw::plus(vw::divide(a, vw::tanh(a)), -1.0);
+    return mean(s) - (curve_.g / curve_.alpha) * d_coth_d_less_1(d);
 }
 
 declib::Expr MoistShallowWaterEntropy::vapour_edge_value(const declib::Expr& q, const EdgeMap& mean, const EdgeMap& jump) const
 {
     if (curve_.family == SaturationCurve::Family::ZerroukatAllen) return mean(q);
-    return logarithmic_mean(mean(q), 0.5 * jump(vw::log(vw::max(q, dry))));
+    return logarithmic_mean(mean(q), 0.5 * jump(vw::log(vw::max(q, dry_))));
 }
 
 declib::Expr MoistShallowWaterEntropy::vapour_mobility(const declib::Expr& q, const EdgeMap& mean, const EdgeMap& jump) const
@@ -145,7 +151,7 @@ declib::Expr MoistShallowWaterEntropy::reaction_mobility(const declib::Expr& q_s
 {
     if (curve_.family == SaturationCurve::Family::ZerroukatAllen)
         return declib::Expr::constant(vw::constant(q.space(), curve_.q0 * curve_.H0 / (2 * L_)), "mobility of a reaction");
-    const declib::Expr m = vw::max(q, dry);
+    const declib::Expr m = vw::max(q, dry_);
     return condensate_mobility() * logarithmic_mean(0.5 * (q_sat + m), 0.5 * (vw::log(q_sat) - vw::log(m)));
 }
 

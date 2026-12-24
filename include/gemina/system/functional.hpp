@@ -28,6 +28,9 @@ class Functional {
 public:
     virtual ~Functional() = default;
 
+    /// @brief True when every dimensional key and statistic is scaled (DecContext::scaled(), Unit), so that a
+    ///        run may have a `scales` block. False by default: such a run then refuses the component.
+    [[nodiscard]] virtual bool supports_scales() const { return false; }
     /// @brief Names of the state variables the functional reads.
     [[nodiscard]] virtual std::vector<std::string> required_variables() const = 0;
 
@@ -243,6 +246,8 @@ public:
 /// @brief The entropy of a model with metric brackets.
 class Entropy : public Functional {
 public:
+    /// @brief The unit of S, for the statistics of a run with scales. Unknown by default.
+    [[nodiscard]] virtual Unit unit() const { return {}; }
     /**
      * @brief Called before bind() with the model's energy (bound), for an
      *        entropy that shares constants with it. The default ignores it.

@@ -78,11 +78,11 @@ void EnergyConserving::check(const System& system, const std::string& path) cons
 
 void EnergyConserving::statistics(StatsRow& row) const
 {
-    row.add("solver_iterations", iterations_);
-    row.add("solver_residual", residual_);
-    if (opt_.solver == "sweeps") row.add("solver_unconverged", unconverged_);
-    if (opt_.solver == "sweeps" && !local_energy_ && opt_.close_energy) row.add("energy_closure", closure_);
-    if (opt_.anderson > 0) row.add("solver_fallbacks", fallbacks_);
+    row.add("solver_iterations", iterations_, Unit::one());
+    row.add("solver_residual", residual_, Unit::one()); // of the solver's variables, scaled or not
+    if (opt_.solver == "sweeps") row.add("solver_unconverged", unconverged_, Unit::one());
+    if (opt_.solver == "sweeps" && !local_energy_ && opt_.close_energy) row.add("energy_closure", closure_, Unit::one());
+    if (opt_.anderson > 0) row.add("solver_fallbacks", fallbacks_, Unit::one());
 }
 
 void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)

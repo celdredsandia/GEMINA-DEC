@@ -8,6 +8,7 @@
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
+#include "gemina/ic/scaled_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 
 namespace gemina {
@@ -45,8 +46,8 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "curl-form");
     if (block.has("coriolis") && !block.child("coriolis").is_null()) {
         const Config c = block.child("coriolis");
-        if (c.is_map()) f_profile_ = make_scalar_field(c, *ctx_);
-        else f_value_ = c.as<Real>();
+        if (c.is_map()) f_profile_ = make_coefficient_field(c, *ctx_, Unit::one() / Unit::time());
+        else f_value_ = ctx_->scaled(c.as<Real>(), Unit::one() / Unit::time());
     }
     read_vorticity(block.child_or_empty("vorticity"));
     read_transport(block);
@@ -79,7 +80,7 @@ void CurlFormBracket::read_vorticity(const Config& z)
     if (w == "hold") hold_wall_velocity_ = true;
     else if (w != "advance") throw ConfigError(z.child("wall_circulation").path(), "must be advance or hold");
     if (scheme == "interior-product") {
-        vorticity_scheme_ = make_transport_scheme(z, {"scheme", "wall_circulation"});
+        vorticity_scheme_ = make_transport_scheme(z, {"scheme", "wall_circulation"}, ctx_->size(Unit::velocity()));
         return;
     }
 
@@ -129,7 +130,7 @@ void CurlFormBracket::read_transport(const Config& block)
                               "lie needs mesh.grid_mapping twisted-on-primal next to walls (straight-on-primal cuts the cells "
                               "of the densities there)");
         lie_ = true;
-        lie_options_ = TransportOptions(block, {"scheme"});
+        lie_options_ = TransportOptions(block, ctx_, {"scheme"});
         return;
     }
     for (const char* key : {"per_variable", "mixing_ratios"})
@@ -426,7 +427,9 @@ void CurlFormBracket::initialized(const State& x)
     }
     if (limiter_) limiter_->initialized(x);
     if (q_scale_) {
-        const Real rms = std::sqrt(2 * potential_enstrophy(x) / sum(x[ih_]));
+        Real rms = std::sqrt(2 * potential_enstrophy(x) / sum(x[ih_]));
+        // Without any initial vorticity: values in the configuration's units, with or without scales.
+        if (rms == 0) rms = 1 / ctx_->size(Unit::velocity() / Unit::length() / Unit::value("h"));
         set_scale(q_scale_, 1 / rms);
         set_scale(q_unit_, rms);
         set_scale(q_scale_wall_, 1 / rms);
@@ -434,7 +437,7 @@ void CurlFormBracket::initialized(const State& x)
 
     if (!q_wall_) return;
     const auto fields = diagnostic_fields(x);
-    const declib::Form& q = fields.front().second;
+    const declib::Form& q = fields.front().form;
     PetscReal unit = 1; // of q in the graph
     if (q_scale_) check(VecMax(q_scale_->global_vec(), nullptr, &unit));
     // One constant per loop: the mean of q over the wall edges, each with the value of the cell beside it.
@@ -726,15 +729,16 @@ void CurlFormBracket::statistics(const State& x, StatsRow& row) const
         check(VecSum(x[i].global_vec(), &s));
         return PetscRealPart(s);
     };
-    for (const Density& q : densities_) row.add("mass_" + q.name, total(q.index));
-    row.add("total_vorticity", stats_(x, "total vorticity",
-                                      [this](const StateExprs& y) { return declib::sum_of(absolute_vorticity(y)); }));
-    row.add("potential_enstrophy", potential_enstrophy(x));
+    for (const Density& q : densities_) row.add("mass_" + q.name, total(q.index), Unit::value(q.name) * Unit::length(2));
+    const Unit circulation = Unit::velocity() * Unit::length(), vorticity = Unit::velocity() / Unit::length();
+    row.add("total_vorticity",
+            stats_(x, "total vorticity", [this](const StateExprs& y) { return declib::sum_of(absolute_vorticity(y)); }), circulation);
+    row.add("potential_enstrophy", potential_enstrophy(x), vorticity * circulation / Unit::value("h"));
     for (const Density& q : densities_)
         if (q.name == "S")
             row.add("buoyancy_variance", stats_(x, "buoyancy variance", [this, i = q.index](const StateExprs& y) {
                         return declib::sum_of(vw::divide(vw::multiply(y.at(i), y.at(i)), y.at(ih_)));
-                    }));
+                    }), Unit::value("S") * Unit::value("S") / Unit::value("h") * Unit::length(2));
     if (limiter_) limiter_->statistics(x, row);
     if (loops_.empty()) return;
     const std::size_t m = x.size();
@@ -757,12 +761,13 @@ void CurlFormBracket::statistics(const State& x, StatsRow& row) const
     declib::Form v = wall_pairing_->left()->zeros(), source = v.copy();
     wall_graph_->apply(in, {&v, &source});
     for (const auto& loop : loops_) {
-        row.add("wall_circulation" + loop.suffix, PetscRealPart((*wall_pairing_)(v, *loop.indicator)));
-        row.add("baroclinic_wall_source" + loop.suffix, -PetscRealPart((*wall_pairing_)(source, *loop.indicator)));
+        row.add("wall_circulation" + loop.suffix, PetscRealPart((*wall_pairing_)(v, *loop.indicator)), circulation);
+        row.add("baroclinic_wall_source" + loop.suffix, -PetscRealPart((*wall_pairing_)(source, *loop.indicator)),
+                circulation / Unit::time());
     }
 }
 
-std::vector<std::pair<std::string, declib::Form>> CurlFormBracket::diagnostic_fields(const State& x) const
+std::vector<DiagnosticField> CurlFormBracket::diagnostic_fields(const State& x) const
 {
     if (!vorticity_graph_) {
         StateExprs y;
@@ -774,9 +779,10 @@ std::vector<std::pair<std::string, declib::Form>> CurlFormBracket::diagnostic_fi
     for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
     declib::Form q = to_vertices_->range()->zeros(), zeta = star_vorticity_->range()->zeros();
     vorticity_graph_->apply(in, {&q, &zeta});
-    std::vector<std::pair<std::string, declib::Form>> fields;
-    fields.emplace_back("potential_vorticity", std::move(q));
-    fields.emplace_back("relative_vorticity", std::move(zeta));
+    const Unit vorticity = Unit::velocity() / Unit::length();
+    std::vector<DiagnosticField> fields;
+    fields.push_back({"potential_vorticity", std::move(q), vorticity / Unit::value("h")});
+    fields.push_back({"relative_vorticity", std::move(zeta), vorticity});
     return fields;
 }
 

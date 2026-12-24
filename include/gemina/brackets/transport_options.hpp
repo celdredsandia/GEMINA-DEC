@@ -12,6 +12,7 @@
 #include "declib/declib.hpp"
 
 #include "gemina/core/config.hpp"
+#include "gemina/discrete/dec_context.hpp"
 #include "gemina/system/graph.hpp"
 
 namespace gemina {
@@ -42,11 +43,13 @@ public:
     TransportOptions() = default;
     /**
      * @brief Reads and checks the three keys of the bracket block @p block.
+     * @param ctx The model's context: with scales, `switch_width`, `lower` and `upper` are scaled.
      * @param extra Keys of `transport` that the bracket reads itself.
      * @param mixing_ratios False leaves `mixing_ratios` to the bracket.
      * @throws ConfigError with the path of the key.
      */
-    explicit TransportOptions(const Config& block, std::vector<std::string> extra = {}, bool mixing_ratios = true);
+    TransportOptions(const Config& block, std::shared_ptr<const DecContext> ctx, std::vector<std::string> extra = {},
+                     bool mixing_ratios = true);
 
     /// @brief The scheme block of variable @p name.
     [[nodiscard]] Config block(const std::string& name) const;
@@ -60,6 +63,7 @@ public:
     void attach_carriers(const std::vector<AdvectedQuantity*>& quantities) const;
 
 private:
+    std::shared_ptr<const DecContext> ctx_;
     Config transport_, per_variable_, mixing_ratios_;
     std::vector<std::string> extra_;
 };
