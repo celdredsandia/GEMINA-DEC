@@ -135,18 +135,44 @@ void expect_same_history(const Pair& p, Real tol)
             const auto& [name, v] = a[r].entries()[i];
             EXPECT_EQ(name, b[r].entries()[i].first);
             const Real w = b[r].entries()[i].second;
-            if (name == "solver_residual" || name == "solver_iterations") continue; // of the solver's own variables
+            if (name.find("solver_residual") != name.npos || name.find("solver_iterations") != name.npos) continue; // of the solver's own variables
+            // On faces next to cells without condensate the factor is 0 or 1 by the sign of a round-off.
+            if (name.find("mean_limiter_theta_Qc") != name.npos || name.find("mean_limiter_theta_Qr") != name.npos) continue;
             if (name.rfind("error_", 0) == 0) continue; // cancellations: compared where they are large
             // Totals that may be zero up to round-off: relative to the size of what is summed.
             const DecContext& ctx = p.scaled->context();
             Real size = std::abs(v);
             if (name == "energy_change" || name.find("energy_closure") != name.npos) size = 1;
+            // Clouds form from the small excess of the vapour over saturation, and carry its round-off.
+            if (name == "total_cloud" || name == "total_rain" || name == "mass_Qc" || name == "mass_Qr")
+                size = std::max(size, a[r].get("total_water"));
             if (name.rfind("wall_circulation", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::length()));
             if (name.rfind("baroclinic_wall_source", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::velocity()));
             if (name.rfind("boundary_", 0) == 0) size = std::max(size, a[r].get("mass_h") / ctx.size(Unit::time()));
             EXPECT_NEAR(w, v, tol * std::max(size, 1e-300)) << name << " row " << r;
         }
     }
+}
+
+/// Three steps of both runs, with their statistics.
+void expect_same_steps(const Config& c)
+{
+    Config three = c.clone();
+    three.set("timestepping.final_time", "null");
+    three.set("timestepping.num_steps", "3");
+    const Pair p(three, scales_for(three));
+    p.plain->run();
+    p.scaled->run();
+    // The clouds against the vapour they form from, whose round-off they carry.
+    State a = p.result(), b = p.plain->state().copy();
+    const auto& vars = p.plain->system().variables();
+    const Real vapour = b[vars.index("Qv")].norm2();
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        const Real size = vars[i].name == "Qc" || vars[i].name == "Qr" ? vapour : b[i].norm2();
+        VecAXPY(a[i].global_vec(), -1.0, b[i].global_vec());
+        EXPECT_LE(a[i].norm2(), 1e-9 * size) << vars[i].name;
+    }
+    expect_same_history(p, 1e-9);
 }
 
 } // namespace
@@ -197,11 +223,11 @@ TEST_F(ScaledRun, RefusesWhatItCannotScale)
     EXPECT_EQ(path_of(with("scales.depth", "-1.0")), "scales.depth");
     EXPECT_EQ(path_of(with("scales.pressure", "1.0")), "scales.pressure");
     EXPECT_EQ(path_of(with("scales", "{length: 1.0, depth: 1.0, buoyancy: 1.0, velocity: 1.0, froude: 1.0}")), "scales");
+    EXPECT_EQ(path_of(with("scales.mixing_ratio", "0.002")), "scales.mixing_ratio"); // of the moist model
     // Components without scaled variables.
-    EXPECT_EQ(path_of(with("model.hamiltonian.type", "moist-thermal-shallow-water")), "scales");
-    Config viscous = with("model.metric_brackets", "[{type: shallow-water-viscosity, nu: 1.0e5}]");
-    viscous.set("model.entropy", "{type: total-entropy}");
-    EXPECT_EQ(path_of(viscous), "model.metric_brackets[0].type");
+    Config regularized = with("model.metric_brackets", "[{type: viscous-regularization}]");
+    regularized.set("model.entropy", "{type: total-entropy, variable: S}");
+    EXPECT_EQ(path_of(regularized), "model.metric_brackets[0].type");
     Config tracer = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/tracer-advection/tracer-2d.yaml");
     tracer.set("scales", good);
     EXPECT_EQ(path_of(tracer), "scales");
@@ -245,20 +271,23 @@ TEST_F(ScaledRun, PowersOfTwoGiveTheSameBits)
     }
 }
 
-TEST_F(ScaledRun, EveryDryExampleHasTheSameTendency)
+TEST_F(ScaledRun, EveryShallowWaterExampleIsTheSame)
 {
     int checked = 0;
     for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(GEMINA_SOURCE_DIR) / "configs" / "shallow-water")) {
         Config c = Config::load_file(e.path().string());
-        if (c.child("model").child("hamiltonian").get<std::string>("type") != "thermal-shallow-water") continue;
-        if (c.child("model").has("metric_brackets") || c.has("scales")) continue;
+        if (c.has("scales")) continue;
         SCOPED_TRACE(e.path().filename().string());
         c.set("mesh.cells", c.child("mesh").get<int>("dim") == 1 ? "[32]" : "[16, 16]");
         c.set("output", "{}");
-        expect_same_tendency(c);
         ++checked;
+        // Phase changes with tau 0 have no tendency: compare the steps of the split integrator.
+        if (Simulation(PETSC_COMM_WORLD, c.clone()).system().tendency_obstacle().empty()) expect_same_tendency(c);
+        else expect_same_steps(c);
+        // The step limiter acts in the steps of `solver: sweeps` alone.
+        if (c.child("model").child("poisson_brackets").at(0).has("step_limiter")) expect_same_steps(c);
     }
-    EXPECT_GE(checked, 13);
+    EXPECT_GE(checked, 28);
 }
 
 TEST_F(ScaledRun, EveryDimensionalKeyIsScaled)
@@ -318,6 +347,55 @@ TEST_F(ScaledRun, EveryDimensionalKeyIsScaled)
     }
 }
 
+/// The moist model with every process, on the momentum or the velocity form (@p curl).
+static Config moist_case(bool curl)
+{
+    Config c = Config::load_string(curl ? kDoubleVortex : kLiePoisson);
+    c.set("model.poisson_brackets", curl ? "[{type: curl-form, coriolis: 6.147e-5, transport: {buoyancy: entropy-conserving}}]"
+                                         : "[{type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: weno3}, "
+                                           "mixing_ratios: {Qv: {carrier: h, lower: 0.0, upper: 0.02}}}]");
+    c.set("model.hamiltonian", "{type: moist-thermal-shallow-water, latent_energy: 3.677e4, topography: {shape: gaussian, "
+                               "amplitude: 150.0, width: 8.0e5}}");
+    c.set("model.entropy", "{type: moist-shallow-water, q0: 0.002, H0: 750.0, g: 9.7, alpha: 18.0}");
+    c.set("model.metric_brackets", "[{type: phase-change, condensation: {tau: 1800.0}, rain_evaporation: {tau: 7200.0}}, "
+                                   "{type: shallow-water-viscosity, nu: 2.0e6, lambda: 1.0e6}, "
+                                   "{type: moist-diffusion, conductivity: 1.0e6, vapour_diffusivity: 2.0e6}]");
+    c.set("model.forcings", "[{type: rain-formation, rate: 1.0e-4, threshold: 5.0e-6}]");
+    c.set("initial-conditions.params", "{f: 6.147e-5, zeta: -0.02}"); // clouds form at once
+    c.set("timestepping", "{method: rk4, dt: 200.0, num_steps: 5}");
+    return c;
+}
+
+TEST_F(ScaledRun, MoistProcessesAreScaled)
+{
+    for (const bool curl : {false, true})
+        for (const bool walls : {false, true}) {
+            SCOPED_TRACE(std::string(curl ? "curl form" : "lie-poisson") + (walls ? ", walls" : ""));
+            Config c = moist_case(curl);
+            if (walls) c.set("mesh.periodic", "[true, false]");
+            // Five steps make clouds and rain, so that every process is at work.
+            const Pair p(c, scales_for(c));
+            p.plain->run();
+            p.scaled->run();
+            const StatsRow& end = p.plain->history().back();
+            EXPECT_GT(end.get("total_cloud"), 0);
+            EXPECT_GT(end.get("total_rain"), 0);
+            EXPECT_LT(distance(p.result(), p.plain->state()), 1e-9);
+            expect_same_history(p, 1e-9);
+            // The waters are of order one, by default over q0 of the entropy.
+            EXPECT_DOUBLE_EQ(p.scaled->context().size(Unit::value("Qv") / Unit::value("h")), 0.002);
+        }
+    // The unit of the waters is a choice without effect on the results.
+    const Config c = moist_case(false);
+    std::string scales = scales_for(c);
+    scales.insert(scales.size() - 1, ", mixing_ratio: 0.013");
+    const Pair p(c, scales);
+    p.plain->run();
+    p.scaled->run();
+    EXPECT_LT(distance(p.result(), p.plain->state()), 1e-9);
+    expect_same_history(p, 1e-9);
+}
+
 TEST_F(ScaledRun, StatisticsAndErrorsAreInTheConfigurationsUnits)
 {
     // A channel with wall statistics and an exact solution, and an open mesh with boundary rates.
@@ -357,6 +435,26 @@ TEST_F(ScaledRun, ConservesEnergyWithFewerIterations)
     EXPECT_LT(p.scaled->history().back().get("solver_iterations"), p.plain->history().back().get("solver_iterations"));
 }
 
+TEST_F(ScaledRun, CrossEffectsAreScaled)
+{
+    for (const bool curl : {false, true}) {
+        SCOPED_TRACE(curl ? "curl form" : "lie-poisson");
+        Config c = moist_case(curl);
+        c.set("model.entropy", "{type: moist-shallow-water, family: ideal-gas-like, q0: 0.002, H0: 750.0, g: 9.7, alpha: 18.0}");
+        c.set("model.metric_brackets",
+              "[{type: phase-change, condensation: {tau: 1800.0}, rain_evaporation: {tau: 7200.0}, "
+              "coupling: {reactions: 0.3, condensation: 600.0, rain_evaporation: -300.0}}, "
+              "{type: moist-diffusion, conductivity: 1.0e6, vapour_diffusivity: 2.0e6, cloud_diffusivity: 1.0e6, rain_diffusivity: 5.0e5, "
+              "correlations: {heat_vapour: 0.5, vapour_cloud: 0.3, heat_rain: 0.2}, odd_correlations: {heat_vapour: 0.4}}]");
+        const Pair p(c, scales_for(c));
+        p.plain->run();
+        p.scaled->run();
+        EXPECT_GT(p.plain->history().back().get("total_cloud"), 0);
+        EXPECT_LT(distance(p.result(), p.plain->state()), 1e-9);
+        expect_same_history(p, 1e-9);
+    }
+}
+
 TEST_F(ScaledRun, StepLimiterIsScaled)
 {
     for (const bool curl : {false, true}) {
@@ -378,74 +476,97 @@ TEST_F(ScaledRun, StepLimiterIsScaled)
 
 // ---------------------------------------------------------------- derivatives
 
+/// The factors are constants of the expression graphs: every derivative keeps its quality, the adjoint is the
+/// transpose of the tangent, and tangent, adjoint and second-order adjoint products are the scaled ones.
+static void expect_same_derivatives(Config c)
+{
+    c.set("model.hamiltonian.topography", "{shape: gaussian, amplitude: 150.0, width: 8.0e5}");
+    const Pair p(c, scales_for(c));
+    const auto &sys = metriplectic(*p.plain), &hat = metriplectic(*p.scaled);
+    EXPECT_TRUE(hat.hand_written_components(hat.all_terms()).empty());
+    EXPECT_EQ(hat.linearization_quality(), sys.linearization_quality());
+    const auto &G = sys.tendency_graph(sys.all_terms()), &Ghat = hat.tendency_graph(hat.all_terms());
+    for (int order : {1, 2}) EXPECT_EQ(Ghat.derivative_quality(order), G.derivative_quality(order)) << order;
+    const auto kind = G.derivative_quality(2) == declib::DerivativeQuality::Exact       ? declib::Linearization::Exact
+                      : G.derivative_quality(2) == declib::DerivativeQuality::Piecewise ? declib::Linearization::Piecewise
+                                                                                        : declib::Linearization::Approximate;
+
+    const auto& vars = sys.variables();
+    const State &x = p.plain->state(), &y = p.scaled->state();
+    // A direction v of the size of the state and a weight w on the tendency, of size one in scaled variables.
+    State vhat = hat.variables().make_state(), what = vhat.copy();
+    for (std::size_t i = 0; i < y.size(); ++i) {
+        declib::Form g = generic_form(y[i].space(), 40 + static_cast<unsigned>(i));
+        VecCopy(g.global_vec(), vhat[i].global_vec());
+        vhat[i].scale(0.1 * y[i].norm2() / g.norm2());
+        VecCopy(generic_form(y[i].space(), 50 + static_cast<unsigned>(i)).global_vec(), what[i].global_vec());
+    }
+    const State v = [&] {
+        State a = vhat.copy();
+        rescale(a, hat, Unit::one(), true);
+        return moved(a, sys);
+    }();
+    // <what, dyhat/dt> = <w, dx/dt> up to one factor per component: w = what T / size.
+    const State w = [&] {
+        State a = what.copy();
+        rescale(a, hat, Unit::one() / Unit::time());
+        return moved(a, sys);
+    }();
+    EXPECT_LT(declib::check_adjoint(Ghat, y, vhat, what, kind), 1e-12);
+
+    State jv = vars.make_state(), jvhat = hat.variables().make_state();
+    G.apply_jacobian(x, v, jv, kind);
+    Ghat.apply_jacobian(y, vhat, jvhat, kind);
+    rescale(jvhat, hat, Unit::one() / Unit::time(), true);
+    EXPECT_LT(distance(moved(jvhat, sys), jv), 1e-10);
+
+    // Covectors of the state scale with the inverse size.
+    const auto same_covector = [&](declib::MultiForm& zhat, const declib::MultiForm& z) {
+        for (std::size_t i = 0; i < z.size(); ++i) {
+            zhat[i].scale(1 / hat.variables().context().size(coefficient_unit(vars[i])));
+            declib::Form d = z[i].copy();
+            VecAXPY(d.global_vec(), -1.0, zhat[i].global_vec());
+            EXPECT_LE(d.norm2(), 1e-9 * z[i].norm2()) << vars[i].name;
+        }
+    };
+    State z = vars.make_state(), zhat = hat.variables().make_state();
+    G.apply_jacobian_transpose(x, w, z, kind);
+    Ghat.apply_jacobian_transpose(y, what, zhat, kind);
+    same_covector(zhat, z);
+    G.apply_second_derivative(x, v, v, jv, kind);
+    Ghat.apply_second_derivative(y, vhat, vhat, jvhat, kind);
+    rescale(jvhat, hat, Unit::one() / Unit::time(), true);
+    EXPECT_LT(distance(moved(jvhat, sys), jv), 1e-9);
+    G.apply_second_derivative_transpose(x, v, w, z, kind);
+    Ghat.apply_second_derivative_transpose(y, vhat, what, zhat, kind);
+    same_covector(zhat, z);
+}
+
 TEST_F(ScaledRun, DerivativesAreThoseOfTheUnscaledModel)
 {
-    // The factors are constants of the expression graphs: every derivative keeps its quality, the adjoint is the
-    // transpose of the tangent, and tangent, adjoint and second-order adjoint products are the scaled ones.
     Config centered = Config::load_string(kLiePoisson);
     centered.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, coriolis: 6.147e-5}]");
-    for (Config c : {centered, Config::load_string(kLiePoisson), Config::load_string(kDoubleVortex)}) {
-        c.set("model.hamiltonian.topography", "{shape: gaussian, amplitude: 150.0, width: 8.0e5}");
-        const Pair p(c, scales_for(c));
-        const auto &sys = metriplectic(*p.plain), &hat = metriplectic(*p.scaled);
-        EXPECT_TRUE(hat.hand_written_components(hat.all_terms()).empty());
-        EXPECT_EQ(hat.linearization_quality(), sys.linearization_quality());
-        const auto &G = sys.tendency_graph(sys.all_terms()), &Ghat = hat.tendency_graph(hat.all_terms());
-        for (int order : {1, 2}) EXPECT_EQ(Ghat.derivative_quality(order), G.derivative_quality(order)) << order;
-        const auto kind = G.derivative_quality(2) == declib::DerivativeQuality::Exact       ? declib::Linearization::Exact
-                          : G.derivative_quality(2) == declib::DerivativeQuality::Piecewise ? declib::Linearization::Piecewise
-                                                                                            : declib::Linearization::Approximate;
+    for (const Config& c : {centered, Config::load_string(kLiePoisson), Config::load_string(kDoubleVortex)}) expect_same_derivatives(c);
+}
 
-        const auto& vars = sys.variables();
-        const State &x = p.plain->state(), &y = p.scaled->state();
-        // A direction v of the size of the state and a weight w on the tendency, of size one in scaled variables.
-        State vhat = hat.variables().make_state(), what = vhat.copy();
-        for (std::size_t i = 0; i < y.size(); ++i) {
-            declib::Form g = generic_form(y[i].space(), 40 + static_cast<unsigned>(i));
-            VecCopy(g.global_vec(), vhat[i].global_vec());
-            vhat[i].scale(0.1 * y[i].norm2() / g.norm2());
-            VecCopy(generic_form(y[i].space(), 50 + static_cast<unsigned>(i)).global_vec(), what[i].global_vec());
-        }
-        const State v = [&] {
-            State a = vhat.copy();
-            rescale(a, hat, Unit::one(), true);
-            return moved(a, sys);
-        }();
-        // <what, dyhat/dt> = <w, dx/dt> up to one factor per component: w = what T / size.
-        const State w = [&] {
-            State a = what.copy();
-            rescale(a, hat, Unit::one() / Unit::time());
-            return moved(a, sys);
-        }();
-        EXPECT_LT(declib::check_adjoint(Ghat, y, vhat, what, kind), 1e-12);
+TEST_F(ScaledRun, MoistLiePoissonDerivativesAreThoseOfTheUnscaledModel) { expect_same_derivatives(moist_case(false)); }
 
-        State jv = vars.make_state(), jvhat = hat.variables().make_state();
-        G.apply_jacobian(x, v, jv, kind);
-        Ghat.apply_jacobian(y, vhat, jvhat, kind);
-        rescale(jvhat, hat, Unit::one() / Unit::time(), true);
-        EXPECT_LT(distance(moved(jvhat, sys), jv), 1e-10);
+// In two halves: the second-order adjoint of all processes at once is a kernel that compiles for many minutes.
+TEST_F(ScaledRun, MoistCurlFormDerivativesAreThoseOfTheUnscaledModel)
+{
+    Config c = moist_case(true);
+    c.set("model.metric_brackets", "[{type: phase-change, condensation: {tau: 1800.0}, rain_evaporation: {tau: 7200.0}}]");
+    expect_same_derivatives(c);
+}
 
-        // Covectors of the state scale with the inverse size.
-        const auto same_covector = [&](declib::MultiForm& zhat, const declib::MultiForm& z) {
-            for (std::size_t i = 0; i < z.size(); ++i) {
-                zhat[i].scale(1 / hat.variables().context().size(coefficient_unit(vars[i])));
-                declib::Form d = z[i].copy();
-                VecAXPY(d.global_vec(), -1.0, zhat[i].global_vec());
-                EXPECT_LE(d.norm2(), 1e-9 * z[i].norm2()) << vars[i].name;
-            }
-        };
-        State z = vars.make_state(), zhat = hat.variables().make_state();
-        G.apply_jacobian_transpose(x, w, z, kind);
-        Ghat.apply_jacobian_transpose(y, what, zhat, kind);
-        same_covector(zhat, z);
-        G.apply_second_derivative(x, v, v, jv, kind);
-        Ghat.apply_second_derivative(y, vhat, vhat, jvhat, kind);
-        rescale(jvhat, hat, Unit::one() / Unit::time(), true);
-        EXPECT_LT(distance(moved(jvhat, sys), jv), 1e-9);
-        G.apply_second_derivative_transpose(x, v, w, z, kind);
-        Ghat.apply_second_derivative_transpose(y, vhat, what, zhat, kind);
-        same_covector(zhat, z);
-    }
+TEST_F(ScaledRun, ViscousCurlFormDerivativesAreThoseOfTheUnscaledModel)
+{
+    Config c = moist_case(true);
+    c.set("model.poisson_brackets", "[{type: curl-form, coriolis: 6.147e-5, transport: {buoyancy: ratio-of-means}}]");
+    c.set("model.metric_brackets", "[{type: shallow-water-viscosity, nu: 2.0e6, lambda: 1.0e6}, "
+                                   "{type: moist-diffusion, conductivity: 1.0e6, vapour_diffusivity: 2.0e6}]");
+    c.set("model.forcings", "[]");
+    expect_same_derivatives(c);
 }
 
 // ---------------------------------------------------------------- output

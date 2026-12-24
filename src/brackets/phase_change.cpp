@@ -38,7 +38,7 @@ PhaseChangeBracket::PhaseChangeBracket(std::shared_ptr<const DecContext> ctx, co
         b.expect_keys({"tau"});
         if (!b.has("tau"))
             throw ConfigError(b.path() + ".tau", "missing (the relaxation time in seconds, or 0 with saturation-adjustment)");
-        Reaction r{key, variable, condenses, 0, b.get<Real>("tau", 0.0)};
+        Reaction r{key, variable, condenses, 0, ctx_->scaled(b.get<Real>("tau", 0.0), Unit::time())};
         if (!(r.tau >= 0)) throw ConfigError(b.path() + ".tau", "must not be negative");
         reactions_.push_back(std::move(r));
     };
@@ -56,7 +56,7 @@ PhaseChangeBracket::PhaseChangeBracket(std::shared_ptr<const DecContext> ctx, co
             if (t == 0) continue;
             const auto r = std::find_if(reactions_.begin(), reactions_.end(), [key](const Reaction& q) { return q.key == key; });
             if (r == reactions_.end()) throw ConfigError(c.path() + "." + key, std::string("needs the reaction ") + key);
-            r->bulk = t;
+            r->bulk = ctx_->scaled(t, Unit::time());
         }
         if (!advance_obstacle().empty())
             for (const auto& r : reactions_)
@@ -152,13 +152,16 @@ std::vector<PhaseChangeBracket::Rate> PhaseChangeBracket::rates(const StateExprs
         Lambda.emplace_back();
         if (r.tau > 0) {
             // m = min(1, q / deficit), and where the deficit is 0: 1 for a phase that condenses, else 0.
-            const declib::Expr excess = r.bulk != 0 ? q_sat - qv + r.bulk * drift : q_sat - qv;
-            const declib::Expr deficit = vw::max(excess, 0.0);
-            declib::Expr available = vw::min(vw::max(vw::divide(x.at(r.index), h), 0.0), deficit), wanted = deficit;
+            // How far the cell is below saturation, 0 above it. At a tie a minimum takes the derivative of its first
+            // argument: here and in `available` that keeps the derivatives of m zero in a saturated cell without
+            // cloud, where they would be 1 / tiny.
+            const declib::Expr saturated = r.bulk != 0 ? q_sat + r.bulk * drift : q_sat;
+            const declib::Expr deficit = saturated - vw::min(saturated, qv);
+            declib::Expr available = vw::min(deficit, vw::max(vw::divide(x.at(r.index), h), 0.0)), wanted = deficit;
             if (r.condenses && r.bulk != 0) {
                 // The flow can condense more than the vapour there is.
-                const declib::Expr surplus = vw::max(-excess, 0.0);
-                available = available + vw::min(vw::max(qv, 0.0), surplus);
+                const declib::Expr surplus = qv - vw::min(qv, saturated);
+                available = available + vw::min(surplus, vw::max(qv, 0.0));
                 wanted = wanted + surplus;
             }
             const declib::Expr m = vw::divide(r.condenses ? vw::plus(available, tiny) : available, vw::plus(wanted, tiny));
@@ -298,8 +301,8 @@ void PhaseChangeBracket::limit_step(const State& Y, const Gradient& dH, const Gr
 
 void PhaseChangeBracket::adjust_initial_state(State& x) const
 {
-    cells_->check_temperature(x, path_, "phase-change");
-    if (S_->saturation().family == SaturationCurve::Family::IdealGasLike) cells_->check_buoyancy(x, path_, "phase-change");
+    cells_->check_temperature(*ctx_, x, path_, "phase-change");
+    if (S_->saturation().family == SaturationCurve::Family::IdealGasLike) cells_->check_buoyancy(*ctx_, x, path_, "phase-change");
     if (initial_rh_ < 0) return;
     // Qv = r h q_sat(pi, S / h), a graph of h and S.
     StateExprs v(size_);
@@ -385,7 +388,7 @@ void PhaseChangeBracket::statistics(const State& x, StatsRow& row) const
                 for (const auto& r : rates(v, dH, dS))
                     total = total + declib::sum_of(vw::multiply(r.N, r.J));
                 return total;
-            }));
+            }), S_->unit() / Unit::time());
 }
 
 } // namespace gemina

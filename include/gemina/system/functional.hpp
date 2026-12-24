@@ -246,6 +246,8 @@ public:
 /// @brief The entropy of a model with metric brackets.
 class Entropy : public Functional {
 public:
+    /// @brief The unit of S, for the statistics of a run with scales. Unknown by default.
+    [[nodiscard]] virtual Unit unit() const { return {}; }
     /**
      * @brief Called before bind() with the model's energy (bound), for an
      *        entropy that shares constants with it. The default ignores it.

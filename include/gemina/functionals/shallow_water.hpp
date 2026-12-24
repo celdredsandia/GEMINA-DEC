@@ -91,7 +91,7 @@ public:
     ThermalShallowWaterHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block, bool moist);
 
     /// @brief True for the dry energy.
-    [[nodiscard]] bool supports_scales() const override { return !moist_; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     /// @brief h and S. bind() checks that the model has one of the momentum variables m and v.
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "S"}; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
@@ -135,6 +135,8 @@ public:
     /// @brief pi = dH/dS = P (h / (2 |c|) + b) per cell, half the depth plus the topography (P = 1 without
     ///        scales), in the layout of h.
     [[nodiscard]] declib::Expr buoyancy_gradient(const StateExprs& x) const;
+    /// @brief The unit of pi and of the temperature, U^2 / g0 (a length without scales).
+    [[nodiscard]] static Unit buoyancy_gradient_unit();
     /// @brief True for `moist-thermal-shallow-water`.
     [[nodiscard]] bool moist() const noexcept { return moist_; }
     /// @brief L, the energy per mass that condensation takes from S (0 for the dry energy).

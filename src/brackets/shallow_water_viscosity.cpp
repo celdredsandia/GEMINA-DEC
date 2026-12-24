@@ -156,6 +156,8 @@ ShallowWaterViscosity::ShallowWaterViscosity(std::shared_ptr<const DecContext> c
     if (!(nu_ >= 0)) throw ConfigError(path_ + ".nu", "must not be negative");
     lambda_ = block.get<Real>("lambda", 2 * nu_);
     if (!(lambda_ >= 0)) throw ConfigError(path_ + ".lambda", "must not be negative");
+    nu_ = ctx_->scaled(nu_, Unit::velocity() * Unit::length());
+    lambda_ = ctx_->scaled(lambda_, Unit::velocity() * Unit::length());
     if (nu_ == 0 && lambda_ == 0) throw ConfigError(path_, "shallow-water-viscosity needs a positive nu, lambda or both");
 }
 
@@ -187,7 +189,7 @@ void ShallowWaterViscosity::bind_entropy(const Entropy& S)
 
 void ShallowWaterViscosity::adjust_initial_state(State& x) const
 {
-    cells_->check_temperature(x, path_, "shallow-water-viscosity");
+    cells_->check_temperature(*ctx_, x, path_, "shallow-water-viscosity");
 }
 
 std::vector<declib::Expr> ShallowWaterViscosity::expression(const StateExprs& x, const GradientExprs& dH,
@@ -207,7 +209,7 @@ std::vector<declib::Expr> ShallowWaterViscosity::expression(const StateExprs& x,
 
 void ShallowWaterViscosity::statistics(const State& x, StatsRow& row) const
 {
-    row.add("entropy_production_shallow-water-viscosity", cells_->entropy_production(*this, *S_, x));
+    row.add("entropy_production_shallow-water-viscosity", cells_->entropy_production(*this, *S_, x), S_->unit() / Unit::time());
 }
 
 } // namespace gemina

@@ -63,9 +63,10 @@ private:
  * T = `length` / `velocity`, so the Poisson brackets keep their form (the Coriolis parameter
  * becomes f T) and one number is left, in the Hamiltonian (`plans/non-dimensional-models.md`).
  *
- * For `model.hamiltonian.type: thermal-shallow-water` the keys are `length`, `depth` and
+ * For the Hamiltonians `thermal-shallow-water` and `moist-thermal-shallow-water` the keys are `length`, `depth` and
  * `buoyancy` (required), and at most one of `velocity` and `froude`; the default velocity is
- * the wave speed sqrt(buoyancy depth), so that the Froude number is 1. A field the model
+ * the wave speed sqrt(buoyancy depth), so that the Froude number is 1. The moist model also takes `mixing_ratio`,
+ * the size of Qv / h, Qc / h and Qr / h (default: `q0` of the entropy). A field the model
  * does not know (a tracer) has scale 1. Other Hamiltonians do not support the block yet.
  */
 class Scales {

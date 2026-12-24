@@ -1184,7 +1184,7 @@ void MetriplecticSystem::statistics(Real t, const State& x, StatsRow& row) const
     row.add("energy", H, Unit::energy());
     if (have_H0_) row.add("energy_change", H0_ != 0 ? (H - H0_) / std::abs(H0_) : H - H0_,
                            H0_ != 0 ? Unit::one() : Unit::energy());
-    if (S_) row.add("entropy", entropy(x));
+    if (S_) row.add("entropy", entropy(x), S_->unit());
     H_->statistics(x, row);
     if (S_) S_->statistics(x, row);
     for (const auto& b : poisson_) b->statistics(x, row);
