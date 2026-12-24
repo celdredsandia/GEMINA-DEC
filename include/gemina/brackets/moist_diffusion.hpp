@@ -4,8 +4,10 @@
  */
 #pragma once
 
+#include <array>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
@@ -17,39 +19,73 @@ class ShallowWaterCells;
 struct CellPairs;
 
 /**
- * @brief `moist-diffusion`: conduction of heat and diffusion of vapour
- *        between neighbouring cells, for the curl form and the Lie-Poisson
- *        form alike.
+ * @brief `moist-diffusion`: conduction of heat, diffusion of vapour and their
+ *        cross effects between neighbouring cells, for the curl form and
+ *        the Lie-Poisson form alike.
  *
  * With pi = dH/dS, beta[A] = (dA/dS) / pi, the temperature
  * T = pi / (dS/dS) and [.] the difference over an edge between two cells,
- * the bracket is a sum over the edges, of length |f| and with the distance l
- * between the two cells,
+ * the forces of a gradient are
  *
- *     (A, G) = sum_e (|f| / l) ( h_e kappa T_1 T_2 [beta[A]] [beta[G]]
- *                                + h_e D q0 H0 / (2 L) [dA/dQv] [dG/dQv] ),
+ *     X_heat[A] = [beta[A]],   X_a[A] = [dA/dQa]   (a = vapour, cloud, rain),
  *
- * with h_e the mean depth of the two cells. Both forces vanish on the
+ * and the bracket without cross effects is a sum over the edges, of length
+ * |f| and with the distance l between the two cells,
+ *
+ *     (A, G) = sum_e sum_a K_a X_a[A] X_a[G],
+ *     K_heat = (|f| / l) h_e kappa T_1 T_2,   K_vapour = (|f| / l) h_e D k_e,
+ *
+ * with h_e the mean depth of the two cells and k_e the mobility of vapour
+ * (MoistShallowWaterEntropy::vapour_mobility()), q0 H0 / (2 L) for the family
+ * `zerroukat-allen`. All forces vanish on the
  * energy (beta[H] = 1, dH/dQv = -L), so energy, vapour and h are conserved
  * and entropy never falls. The fluxes are exact on every edge: T_1 T_2 [1/T] = -[T]
- * and dS/dQv is linear in the mixing ratio, so
+ * and k_e [dS/dQv] = -[q_v], so
  *
  *     S_t  = (1 / pi) div(h kappa grad T),     Qv_t = div(h D grad q_v),
  *
- * heat conduction down the temperature, and Fick's law. At uniform depth
+ * heat conduction down the temperature, and Fick's law. At uniform depth and for `zerroukat-allen`
  * grad T = T (alpha / g) grad s, so conduction diffuses the buoyancy s with
  * the diffusivity kappa alpha T / (g pi).
  *
- * The entropy does not depend on cloud and rain, so they have no diffusive
- * force and do not diffuse. Nothing passes through a wall.
+ * **Cross effects.** With the scaled forces y_a = sqrt(K_a) X_a the full bracket is
+ *
+ *     (A, G) = sum_e sum_ab C_ab y_a[A] y_b[G]
+ *              + sum_c |c| sum_ab C'_ab ( ybar_ay[A] ybar_bx[G] - ybar_ax[A] ybar_by[G] ),
+ *
+ * C symmetric with unit diagonal and C' antisymmetric. C_ab (`correlations`)
+ * couples the flux of one quantity to the gradient of another: heat and vapour are the
+ * Soret and Dufour effects, two kinds of water cross-diffusion. C'_ab
+ * (`odd_correlations`) is the transport that depends on the sense of rotation: the flux of a is
+ * perpendicular to the force of b, J_a = C'_ab sqrt(K_a K_b) z x X_b. ybar_x and ybar_y are the means of
+ * y / sqrt(l |f|) over the two edges of a cell normal to x and to y, so every corner of a cell joins one edge of each kind.
+ * If the Hermitian matrix C + i C' is positive semidefinite (checked at
+ * construction) so is the bracket, for any state: a corner sees
+ * the scaled forces with constant coefficients. The Soret flux of vapour, for one, is
+ * -C h sqrt(kappa D k) grad(T) / T.
+ *
+ * Neither entropy depends on cloud and rain, so they have no diffusive
+ * force of their own and do not diffuse; they move by the forces of heat and vapour.
+ * Their K_a = (|f| / l) h_e D_a k' q_a, with q_a the harmonic mean over the two
+ * cells and k' MoistShallowWaterEntropy::condensate_mobility(), vanishes where one cell has none.
+ *
+ * Nothing passes through a wall.
  *
  * Needs the `moist-thermal-shallow-water` Hamiltonian, the entropy
  * `moist-shallow-water` and pi > 0 (checked at the start). An explicit
  * integrator needs a step below about l^2 / (4 max(D, kappa alpha T / (g pi)))
  * in two dimensions.
  *
+ * With a `step_limiter` that keeps the water of the Poisson bracket
+ * non-negative (StepLimiter), the bracket is scaled inside a step on every edge by
+ * a factor in [0, 1] (declib::FluxLimiter) so that no more water
+ * diffuses out of a cell than the transport leaves there: the vapour's term alone without cross
+ * effects, else all of them. The bracket stays symmetric and positive.
+ *
  * YAML: `conductivity` (kappa) and `vapour_diffusivity` (D), both >= 0 with
- * default 0, at least one positive.
+ * default 0, at least one positive; `cloud_diffusivity`, `rain_diffusivity`
+ * (D_a >= 0, for the cross effects only); `correlations` and `odd_correlations`, maps from pairs `<a>_<b>` of
+ * `heat`, `vapour`, `cloud`, `rain`, in this order, to numbers in [-1, 1]. `odd_correlations` need dim 2.
  *
  * Statistics: `entropy_production_moist-diffusion`, (S, S) at the state, and
  * the ranges over the cells of what the bracket evens out: `min_temperature`
@@ -65,6 +101,10 @@ public:
     [[nodiscard]] bool supports_scales() const override { return true; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
+    void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
+    bool step_sweep(int sweep, Real dt) const override;
+    [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
+    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const override;
     void adjust_initial_state(State& x) const override;
     /// @brief The tendency above, linear in @p dS, with exact derivatives.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
@@ -72,13 +112,42 @@ public:
     void statistics(const State& x, StatsRow& row) const override;
 
 private:
+    /// Heat, vapour, cloud and rain.
+    static constexpr std::size_t kinds = 4;
+    using Matrix = std::array<std::array<Real, kinds>, kinds>;
+    /// The edges normal to x and to y, for the odd transport.
+    struct Corners;
+
+    /// Read `correlations` or `odd_correlations` into @p C, with C_ba = @p sign C_ab.
+    void read(const Config& block, Real sign, Matrix& C) const;
+    /// K_a X_a on the edges without cross effects, null for what has no force.
+    [[nodiscard]] std::array<declib::Expr, kinds> forces(const GradientExprs& dH, const GradientExprs& dS) const;
+    [[nodiscard]] std::array<declib::Expr, kinds> coefficients(const StateExprs& x, const GradientExprs& dH) const;
+    /**
+     * The fluxes into the cells with all cross effects. With @p bound: bounds of their sizes, whatever the limiter does.
+     */
+    [[nodiscard]] std::array<declib::Expr, kinds> fluxes(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
+                                                         bool bound) const;
+    /// The factors of the limiter, a parameter on the edges.
+    [[nodiscard]] declib::Expr limiter() const;
+
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    Real kappa_ = 0, diffusivity_ = 0;
-    std::size_t iv_ = 0;
+    std::array<Real, kinds> D_{};               // conductivity and diffusivities
+    Matrix C_{}, odd_{};
+    bool coupled_ = false, rotates_ = false;    // C is not the identity; C' is not zero
+    std::array<std::size_t, kinds> index_{};    // of S, Qv, Qc, Qr
+    std::vector<std::size_t> moving_;           // the kinds of water that a flux can move
     const MoistShallowWaterEntropy* S_ = nullptr;
     std::unique_ptr<ShallowWaterCells> cells_;
     std::unique_ptr<CellPairs> edges_;
+    std::unique_ptr<Corners> corners_;
+    bool bounded_ = false;                                // the Poisson bracket's limiter keeps the moving water >= 0
+    std::shared_ptr<const declib::FluxLimiter> limiter_;
+    std::shared_ptr<declib::Form> theta_;                 // the factor of every edge, 1 outside a step
+    mutable declib::ComposedPtr flux_graph_;              // (x, dH, dS) -> minus the fluxes of the moving water without it
+    mutable int sweep_ = -1;
+    mutable Real dt_ = 0;
     ScalarNodes stats_;
 };
 

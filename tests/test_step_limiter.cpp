@@ -1,0 +1,570 @@
+// The key step_limiter and energy-conserving with solver: sweeps for thermal shallow water: bounds in every step for any
+// number of sweeps, energy closed by the velocity, water that diffuses and changes phase, in curl form on both mappings and
+// in Lie-Poisson form, periodic and with walls. CTest runs this file on 1, 2 and 4 ranks.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <numbers>
+#include <petscvec.h>
+
+#include "curl_form_case.hpp"
+#include "declib/declib.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/system/components.hpp"
+#include "gemina/time/integrator.hpp"
+
+using namespace gemina;
+using namespace gemina::test;
+
+namespace {
+
+constexpr Real pi = std::numbers::pi;
+
+const char* const kModel = R"(
+mesh: {dim: 2, cells: [16, 12], lengths: [1.0, 0.75], periodic: true, grid_mapping: twisted-on-primal, stencil_width: 3}
+model:
+  poisson_brackets: []
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 0.3, topography: {shape: gaussian, width: 0.2, amplitude: 0.1}}
+  entropy: {type: moist-shallow-water, q0: 0.2, H0: 1.0, g: 1.0, alpha: 2.0}
+initial-conditions: {name: density-wave, params: {tracers: {Qv: {shape: constant, value: 0.5}, Qc: {shape: constant, value: 0.1}, Qr: {shape: constant, value: 0}}}}
+timestepping: {method: energy-conserving, dt: 1.0e-3, num_steps: 1, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+)";
+
+struct Model {
+    std::string name, mapping, periodic;
+    bool curl_form;
+};
+
+std::vector<Model> models()
+{
+    std::vector<Model> out;
+    for (const char* p : {"[true, true]", "[true, false]", "[false, false]"}) {
+        for (const auto& m : kMappings) out.push_back({"curl-form " + m + " " + p, m, p, true});
+        out.push_back({std::string("lie-poisson ") + p, "twisted-on-primal", p, false});
+    }
+    return out;
+}
+
+/// The model with @p limiter (a step_limiter block, or empty) and upwind-biased face values of the densities.
+Config config(const Model& m, const std::string& limiter, const std::string& metric = "", const std::string& scheme = "weno3")
+{
+    Config c = Config::load_string(kModel);
+    c.set("mesh.grid_mapping", m.mapping);
+    c.set("mesh.periodic", m.periodic);
+    std::string b;
+    if (m.curl_form)
+        b = scheme == "centered" ? "{type: curl-form, coriolis: 2.0"
+                                 : "{type: curl-form, coriolis: 2.0, transport: {buoyancy: " + scheme + ", tracers: " + scheme + "}";
+    else
+        b = "{type: lie-poisson, coriolis: 2.0, transport: {reconstruction: " + scheme + "}";
+    c.set("model.poisson_brackets", "[" + b + (limiter.empty() ? "" : ", step_limiter: " + limiter) + "}]");
+    if (!metric.empty()) c.set("model.metric_brackets", "[" + metric + "]");
+    return c;
+}
+
+const char* const kEveryBound =
+    "{default: {bounds: local}, per_variable: {Qv: {bounds: positive}, Qr: {bounds: global, lower: 0.0, upper: 1.0}}}";
+
+std::unique_ptr<Integrator> sweeps(const MetriplecticSystem& sys, const std::string& number, const std::string& more = "")
+{
+    // The energy of the momentum is not a polynomial and needs a number of quadrature points.
+    const std::string points = sys.variables().contains("m") ? ", quadrature_points: 3" : "";
+    const Config block = Config::load_string("{solver: sweeps, max_iterations: 200, sweeps: " + number + points + more + "}");
+    auto method = IntegratorRegistry::instance().create("energy-conserving", "timestepping.method", block);
+    check_integrator(*method, sys, "timestepping.method");
+    return method;
+}
+
+using Field = std::function<Real(Real, Real)>;
+
+/// Cell integrals of a density, as its value in the middle of a cell times the area (so that signs and ratios are exact).
+declib::Form density(const declib::SpacePtr& V, const Field& f)
+{
+    declib::Form out = V->from_function([&f](std::span<const Real> x, std::span<Scalar> o) { o[0] = f(x[0], x[1]); });
+    return out;
+}
+
+bool inside(Real x, Real y, Real x0, Real y0) { return std::abs(x - x0) < 0.16 && std::abs(y - y0) < 0.16; }
+
+/// A flow with speeds up to about @p speed, and patches of buoyancy, vapour, cloud and rain on nothing.
+State patches(const MetriplecticSystem& sys, Real speed, bool smooth = false)
+{
+    const auto& vars = sys.variables();
+    State x = vars.make_state();
+    const Field h = [](Real a, Real b) { return 1 + 0.2 * std::sin(2 * pi * a) * std::cos(2 * pi * b / 0.75); };
+    for (std::size_t i = 0; i < vars.size(); ++i) {
+        const std::string& name = vars[i].name;
+        if (name == "v" || name == "m") {
+            const auto u = [&, momentum = name == "m"](std::span<const Real> p, std::span<Scalar> o) {
+                const Real w = speed * (momentum ? h(p[0], p[1]) : 1);
+                o[0] = w * (0.3 + std::sin(2 * pi * p[0]) * std::cos(pi * p[1] / 0.75));
+                o[1] = w * std::cos(2 * pi * p[0] + 0.7) * std::sin(2 * pi * p[1] / 0.75);
+            };
+            x[i] = name == "v" ? vars.space(name)->from_function(u, declib::FieldKind::OneForm) : vars.space(name)->from_function(u);
+        } else if (vars[i].boundary) {
+            x[i].fill(0);
+        } else {
+            x[i] = density(vars.space(name), h);
+            declib::Form c = density(vars.space(name), [&](Real a, Real b) {
+                const Real wave = 0.5 + 0.2 * std::sin(2 * pi * (a + b / 0.75));
+                if (name == "h") return 1.0;
+                if (name == "S") return smooth ? 0.5 + wave : (inside(a, b, 0.4, 0.3) ? 1.2 : 1.0);
+                if (smooth) return wave;
+                if (name == "Qv") return inside(a, b, 0.5, 0.4) ? 1.0 : 0.0;
+                if (name == "Qc") return inside(a, b, 0.3, 0.5) ? 0.8 : 0.1;
+                return inside(a, b, 0.7, 0.2) ? 1.0 : 0.0;
+            });
+            // The mean of c over a cell takes the place of a step inside it.
+            const declib::Form one = density(vars.space(name), [](Real, Real) { return 1.0; });
+            VecPointwiseDivide(c.global_vec(), c.global_vec(), one.global_vec());
+            VecPointwiseMult(x[i].global_vec(), x[i].global_vec(), c.global_vec());
+        }
+    }
+    sys.hamiltonian().constrain(x, {vars.contains("v") ? vars.index("v") : vars.index("m")});
+    return x;
+}
+
+/// The values of @p x as a state of @p sys, the same model built again.
+State on(const MetriplecticSystem& sys, const State& x)
+{
+    State y = sys.variables().make_state();
+    VecCopy(x.global_vec(), y.global_vec());
+    return y;
+}
+
+declib::Form ratio(const State& x, std::size_t a, std::size_t h)
+{
+    declib::Form c = x[a].copy();
+    VecPointwiseDivide(c.global_vec(), x[a].global_vec(), x[h].global_vec());
+    return c;
+}
+
+Real least(const declib::Form& f)
+{
+    PetscReal v = 0;
+    VecMin(f.global_vec(), nullptr, &v);
+    return v;
+}
+
+Real most(const declib::Form& f)
+{
+    PetscReal v = 0;
+    VecMax(f.global_vec(), nullptr, &v);
+    return v;
+}
+
+/// How far @p c leaves the range of @p before over each cell and its neighbours.
+Real outside_neighbours(const declib::Form& c, const declib::Form& before)
+{
+    Real worst = 0;
+    for (const auto e : {declib::Extremum::Minimum, declib::Extremum::Maximum}) {
+        const auto op = declib::NeighbourExtremum::create(c.space_ptr(), e);
+        declib::Form bound = c.space_ptr()->zeros();
+        op->apply({&before}, bound);
+        bound.axpy(-1, c);
+        worst = std::max(worst, e == declib::Extremum::Minimum ? most(bound) : -least(bound));
+    }
+    return worst;
+}
+
+StatsRow statistics(const Integrator& method, const MetriplecticSystem& sys, const State& x)
+{
+    StatsRow row = bracket_statistics(sys, x);
+    method.statistics(row);
+    return row;
+}
+
+Real relative_energy_change(const MetriplecticSystem& sys, const State& x, Real before) { return std::abs(sys.energy(x) / before - 1); }
+
+class StepLimiterTest : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+TEST_F(StepLimiterTest, EveryStepIsBoundedAndConservesEnergyForAnyNumberOfSweeps)
+{
+    for (const auto& m : models())
+        for (const std::string number : {"3", "4", "converged"}) {
+            SCOPED_TRACE(m.name + ", sweeps " + number);
+            Simulation sim(PETSC_COMM_WORLD, config(m, kEveryBound));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const std::size_t ih = vars.index("h"), iS = vars.index("S"), iv = vars.index("Qv"), ic = vars.index("Qc"), ir = vars.index("Qr");
+            State x = patches(sys, 0.5);
+            const auto method = sweeps(sys, number);
+            std::vector<Real> totals;
+            for (const std::size_t i : {ih, iS, iv, ic, ir}) totals.push_back(total(x[i]));
+            const Real H = sys.energy(x), dt = 0.012;
+            Real theta = 1;
+            for (int n = 0; n < 6; ++n) {
+                const declib::Form s0 = ratio(x, iS, ih), c0 = ratio(x, ic, ih);
+                method->step(sys, x, n * dt, dt);
+                EXPECT_GE(least(x[iv]), 0.0);
+                EXPECT_GE(least(x[ir]), 0.0);
+                EXPECT_LT(most(ratio(x, ir, ih)), 1 + 1e-12);
+                EXPECT_LT(outside_neighbours(ratio(x, ic, ih), c0), 1e-12);
+                // S is bounded up to the flux through the faces that turn after the third sweep.
+                EXPECT_LT(outside_neighbours(ratio(x, iS, ih), s0), number == "3" ? 1e-12 : 1e-4);
+                const StatsRow row = statistics(*method, sys, x);
+                EXPECT_LT(row.get("max_outflow_number"), 1);
+                EXPECT_GT(row.get("max_outflow_number"), 0.05);
+                theta = std::min(theta, row.get("mean_limiter_theta_Qv"));
+                if (number == "converged") {
+                    EXPECT_EQ(row.get("solver_unconverged"), 0);
+                } else {
+                    EXPECT_LT(std::abs(row.get("energy_closure")), 1e-2);
+                }
+            }
+            EXPECT_LT(theta, 0.999); // the limiter had work to do
+            EXPECT_LT(relative_energy_change(sys, x, H), number == "converged" ? 1e-10 : 1e-13);
+            std::size_t k = 0;
+            for (const std::size_t i : {ih, iS, iv, ic, ir}) {
+                EXPECT_NEAR(total(x[i]), totals[k], 1e-13 * std::abs(totals[k])) << vars[i].name;
+                ++k;
+            }
+        }
+}
+
+TEST_F(StepLimiterTest, WithoutItTheBoundsAreLostAndWithoutTheFactorTheEnergy)
+{
+    for (const auto& m : models()) {
+        SCOPED_TRACE(m.name);
+        Simulation sim(PETSC_COMM_WORLD, config(m, ""));
+        const auto& sys = metriplectic(sim);
+        const std::size_t iv = sys.variables().index("Qv");
+        const State x0 = patches(sys, 0.5);
+        const Real H = sys.energy(x0);
+        State x = x0.copy(), y = x0.copy();
+        const auto method = sweeps(sys, "3"), open = sweeps(sys, "3", ", close_energy: none");
+        for (int n = 0; n < 6; ++n) {
+            method->step(sys, x, n * 0.012, 0.012);
+            open->step(sys, y, n * 0.012, 0.012);
+        }
+        EXPECT_LT(least(x[iv]), -1e-8);
+        EXPECT_LT(relative_energy_change(sys, x, H), 1e-13);
+        EXPECT_GT(relative_energy_change(sys, y, H), 1e-10);
+    }
+}
+
+TEST_F(StepLimiterTest, SmoothPositiveDensitiesAreNotLimited)
+{
+    // The step is then the one of the same method without the limiter, and of solver: picard.
+    for (const auto& m : models()) {
+        SCOPED_TRACE(m.name);
+        Simulation limited(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}")), plain(PETSC_COMM_WORLD, config(m, ""));
+        const auto& sys = metriplectic(limited);
+        const auto& ref = metriplectic(plain);
+        const State x0 = patches(sys, 0.3, true);
+        State x = x0.copy(), y = on(ref, x0), z = on(ref, x0);
+        const auto a = sweeps(sys, "4", ", close_energy: none"), b = sweeps(ref, "4", ", close_energy: none");
+        a->step(sys, x, 0, 0.01);
+        b->step(ref, y, 0, 0.01);
+        EXPECT_EQ(statistics(*a, sys, x).get("mean_limiter_theta_Qv"), 1);
+        for (std::size_t i = 0; i < x.size(); ++i) EXPECT_LT(difference(x[i], y[i]), 1e-13 * vmax(y[i])) << sys.variables()[i].name;
+
+        const std::string points = m.curl_form ? "" : ", quadrature_points: 3";
+        const auto picard = IntegratorRegistry::instance().create("energy-conserving", "timestepping.method",
+                                                                  Config::load_string("{solver: picard" + points + "}"));
+        State w = x0.copy();
+        sweeps(sys, "converged", ", close_energy: none")->step(sys, w, 0, 0.01);
+        picard->step(ref, z, 0, 0.01);
+        for (std::size_t i = 0; i < x.size(); ++i) EXPECT_LT(difference(w[i], z[i]), 1e-8 * vmax(z[i])) << sys.variables()[i].name;
+    }
+}
+
+TEST_F(StepLimiterTest, UniformRatiosStayUniform)
+{
+    for (const auto& m : models())
+        for (const char* scheme : {"weno3", "centered"}) {
+            SCOPED_TRACE(m.name + " " + scheme);
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: local}}", "", scheme));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const std::size_t ih = vars.index("h");
+            State x = patches(sys, 0.5);
+            const std::vector<std::pair<std::string, Real>> values{{"S", 1.3}, {"Qv", 0.7}, {"Qc", 0.01}, {"Qr", 0}};
+            for (const auto& [name, c] : values) x[vars.index(name)].fill(0).axpy(c, x[ih]);
+            const auto method = sweeps(sys, "4");
+            for (int n = 0; n < 4; ++n) method->step(sys, x, n * 0.012, 0.012);
+            for (const auto& [name, c] : values) {
+                const declib::Form r = ratio(x, vars.index(name), ih);
+                EXPECT_LT(std::max(most(r) - c, c - least(r)), 1e-13) << name;
+            }
+        }
+}
+
+TEST_F(StepLimiterTest, AStateAtRestStaysAtRestWithLocalBounds)
+{
+    // The curl form keeps rest with uniform S h over a flat bottom to round-off, with S / h at its bounds in many cells.
+    for (const auto& m : models()) {
+        if (!m.curl_form) continue;
+        SCOPED_TRACE(m.name);
+        Config c = config(m, "{default: {bounds: local}}", "", "centered");
+        c.set("model.hamiltonian.topography", "0.0");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        State x = patches(sys, 0.0);
+        const std::size_t iv = vars.index("v"), ih = vars.index("h"), iS = vars.index("S");
+        const declib::Form area = density(vars.space("h"), [](Real, Real) { return 1.0; });
+        VecPointwiseMult(x[iS].global_vec(), area.global_vec(), area.global_vec());
+        VecPointwiseDivide(x[iS].global_vec(), x[iS].global_vec(), x[ih].global_vec());
+        for (const std::string number : {"3", "converged"}) {
+            State y = x.copy();
+            const auto method = sweeps(sys, number);
+            for (int n = 0; n < 20; ++n) method->step(sys, y, n * 0.012, 0.012);
+            EXPECT_LT(vmax(y[iv]), 1e-14) << number;
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, FastFlowTakesDonorCellSubsteps)
+{
+    for (const auto& m : models()) {
+        if (m.periodic[1] == 'f') continue; // a stream through the box
+        SCOPED_TRACE(m.name);
+        Config c = config(m, kEveryBound);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const std::size_t ih = vars.index("h"), iv = vars.index("Qv"), ir = vars.index("Qr");
+        // A uniform stream along the first axis, much faster than the waves, that changes h little.
+        State x = patches(sys, 0.0);
+        const declib::Form one = density(vars.space("h"), [](Real, Real) { return 1.0; });
+        for (const char* name : {"Qv", "Qc", "Qr"}) {
+            const declib::Form c = ratio(x, vars.index(name), ih);
+            VecPointwiseMult(x[vars.index(name)].global_vec(), c.global_vec(), one.global_vec());
+        }
+        VecCopy(one.global_vec(), x[ih].global_vec());
+        x[vars.index("S")].fill(0).axpy(0.02, one);
+        const std::string name = m.curl_form ? "v" : "m";
+        const auto u = [](std::span<const Real>, std::span<Scalar> o) {
+            o[0] = 1.0;
+            o[1] = 0.0;
+        };
+        x[vars.index(name)] = m.curl_form ? vars.space(name)->from_function(u, declib::FieldKind::OneForm) : vars.space(name)->from_function(u);
+        const Real dt = 1.7 / 16;
+        const auto method = sweeps(sys, "3");
+        method->step(sys, x, 0, dt);
+        EXPECT_GT(statistics(*method, sys, x).get("max_outflow_number"), 1.5);
+        EXPECT_GE(least(x[iv]), 0.0);
+        EXPECT_GE(least(x[ir]), 0.0);
+        EXPECT_LT(most(ratio(x, ir, ih)), 1 + 1e-12);
+    }
+}
+
+TEST_F(StepLimiterTest, DiffusionAndPhaseChangesLeaveNoNegativeWater)
+{
+    // Relaxation times and diffusion fast enough to empty a cell within the step. The iteration does not converge then,
+    // so its last sweep counts, after few and after many.
+    const std::string plain = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.2}, "
+                              "{type: phase-change, condensation: {tau: 0.004}, rain_evaporation: {tau: 0.004}}";
+    // The same with cross effects: forces of heat and vapour that move cloud and rain, along and across them.
+    const std::string water = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.2, cloud_diffusivity: 0.2, "
+                              "rain_diffusivity: 0.1, correlations: {heat_vapour: 0.3, vapour_cloud: 0.6, vapour_rain: -0.3}",
+                      reactions = "{type: phase-change, condensation: {tau: 0.004}, rain_evaporation: {tau: 0.004}, "
+                                  "coupling: {reactions: -0.7, condensation: 0.02}}";
+    const std::string coupled = water + "}, " + reactions, odd = water + ", odd_correlations: {vapour_cloud: 0.4}}, " + reactions;
+    const std::vector<std::pair<std::string, std::string>> runs{{plain, "3"}, {plain, "15"}, {coupled, "3"}, {coupled, "15"}, {odd, "3"}, {odd, "15"}};
+    for (const auto& m : models())
+        for (const auto& [metric, number] : runs) {
+            SCOPED_TRACE(m.name + ", sweeps " + number + " " + metric);
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric)),
+                free(PETSC_COMM_WORLD, config(m, "", metric));
+            const auto& sys = metriplectic(sim);
+            const auto& ref = metriplectic(free);
+            const auto& vars = sys.variables();
+            const std::vector<std::size_t> water{vars.index("Qv"), vars.index("Qc"), vars.index("Qr")};
+            const auto content = [&](const State& y) {
+                Real s = 0;
+                for (const std::size_t i : water) s += total(y[i]);
+                return s;
+            };
+            State x = patches(sys, 0.5), y = on(ref, x);
+            // The quadrature of the entropy's gradient needs a number of points.
+            const std::string more = m.curl_form ? ", quadrature_points: 3" : "";
+            const auto method = sweeps(sys, number, more), other = sweeps(ref, "3", more);
+            const Real H = sys.energy(x), W = content(x);
+            const Real dt = 0.012;
+            for (int n = 0; n < 6; ++n) {
+                method->step(sys, x, n * dt, dt);
+                for (const std::size_t i : water) EXPECT_GE(least(x[i]), 0.0) << vars[i].name << " step " << n;
+            }
+            other->step(ref, y, 0, dt);
+            EXPECT_LT(std::min({least(y[water[0]]), least(y[water[1]]), least(y[water[2]])}), -1e-6); // not so without the limiter
+            EXPECT_LT(relative_energy_change(sys, x, H), 1e-12);
+            EXPECT_NEAR(content(x), W, 1e-13 * W);
+        }
+}
+
+TEST_F(StepLimiterTest, NearlyEmptyCellsStayNonNegative)
+{
+    // Contents near the smallest numbers a double can hold, where a small part of a cell is no longer exact.
+    for (const auto& m : models()) {
+        SCOPED_TRACE(m.name);
+        Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}"));
+        const auto& sys = metriplectic(sim);
+        const std::vector<std::pair<std::string, Real>> scales{{"Qv", 1e-300}, {"Qc", 1e-304}, {"Qr", 1e-307}};
+        State x = patches(sys, 0.5);
+        for (const auto& [name, c] : scales) x[sys.variables().index(name)].scale(c);
+        const auto method = sweeps(sys, "3");
+        for (int n = 0; n < 12; ++n) {
+            method->step(sys, x, n * 0.012, 0.012);
+            for (const auto& [name, c] : scales) EXPECT_GE(least(x[sys.variables().index(name)]), 0.0) << name << " step " << n;
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, BracketsWithLimitersStaySkewOutsideAStep)
+{
+    for (const auto& m : models()) {
+        SCOPED_TRACE(m.name);
+        Simulation sim(PETSC_COMM_WORLD, config(m, kEveryBound)), plain(PETSC_COMM_WORLD, config(m, ""));
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        State x = patches(sys, 0.5);
+        Gradient a = vars.make_gradient(), b = vars.make_gradient();
+        randomize(a, 1);
+        randomize(b, 2);
+        // The bracket is one of functionals that do not depend on v_wall, as the energy.
+        if (vars.contains("v_wall")) {
+            a[vars.index("v_wall")].fill(0);
+            b[vars.index("v_wall")].fill(0);
+        }
+        const Real ab = sys.poisson_bilinear(x, a, b);
+        EXPECT_LT(std::abs(ab + sys.poisson_bilinear(x, b, a)), 1e-12 * (std::abs(ab) + 1));
+        // Before and after a step the tendency is the bracket's own.
+        State r = vars.make_state(), s = vars.make_state(), y = x.copy();
+        State other = on(metriplectic(plain), x), t = other.copy();
+        metriplectic(plain).rhs(0, other, t);
+        VecCopy(t.global_vec(), s.global_vec());
+        sys.rhs(0, x, r);
+        for (std::size_t i = 0; i < x.size(); ++i) EXPECT_LT(difference(r[i], s[i]), 1e-13 * vmax(s[i])) << vars[i].name;
+        sweeps(sys, "4")->step(sys, y, 0, 0.01);
+        sys.rhs(0, x, r);
+        for (std::size_t i = 0; i < x.size(); ++i) EXPECT_LT(difference(r[i], s[i]), 1e-13 * vmax(s[i])) << vars[i].name;
+    }
+}
+
+TEST_F(StepLimiterTest, LieTransportOfTheCurlFormAndEntropyConservingRatios)
+{
+    // The other face values that the limiter can take: interior products, mixing ratios and two-point ratios.
+    const std::string limiter = std::string(", step_limiter: ") + kEveryBound + "}]";
+    for (const std::string bracket :
+         {std::string("[{type: curl-form, coriolis: 2.0, transport: {scheme: lie, reconstruction: weno3}"),
+          std::string("[{type: curl-form, coriolis: 2.0, transport: {depth: upwind, buoyancy: weno3, tracers: weno5}"),
+          std::string("[{type: curl-form, coriolis: 2.0, transport: {buoyancy: entropy-conserving}"),
+          std::string("[{type: lie-poisson, coriolis: 2.0, transport: {reconstruction: centered}, mixing_ratios: entropy-conserving"),
+          std::string("[{type: lie-poisson, coriolis: 2.0, transport: {reconstruction: weno3}, mixing_ratios: {S: {carrier: h}, Qv: "
+                      "{carrier: h, lower: 0, upper: 1}}")}) {
+        SCOPED_TRACE(bracket);
+        Config c = Config::load_string(kModel);
+        c.set("mesh.periodic", "[true, false]");
+        c.set("model.poisson_brackets", bracket + limiter);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const std::size_t ih = vars.index("h"), iv = vars.index("Qv"), ic = vars.index("Qc"), ir = vars.index("Qr");
+        State x = patches(sys, 0.5);
+        const Real H = sys.energy(x);
+        const auto method = sweeps(sys, "4");
+        for (int n = 0; n < 4; ++n) {
+            const declib::Form c0 = ratio(x, ic, ih);
+            method->step(sys, x, n * 0.012, 0.012);
+            EXPECT_GE(least(x[iv]), 0.0);
+            EXPECT_GE(least(x[ir]), 0.0);
+            EXPECT_LT(most(ratio(x, ir, ih)), 1 + 1e-12);
+            EXPECT_LT(outside_neighbours(ratio(x, ic, ih), c0), 1e-12);
+        }
+        EXPECT_LT(relative_energy_change(sys, x, H), 1e-13);
+    }
+}
+
+TEST_F(StepLimiterTest, AndersonAccelerationKeepsBoundsAndEnergy)
+{
+    for (const auto& m : models()) {
+        SCOPED_TRACE(m.name);
+        Simulation sim(PETSC_COMM_WORLD, config(m, kEveryBound));
+        const auto& sys = metriplectic(sim);
+        const std::size_t iv = sys.variables().index("Qv");
+        const State x0 = patches(sys, 0.5);
+        State x = x0.copy(), y = x0.copy();
+        const auto plain = sweeps(sys, "converged"), fast = sweeps(sys, "converged", ", anderson: 5");
+        plain->step(sys, x, 0, 0.02);
+        fast->step(sys, y, 0, 0.02);
+        const StatsRow a = statistics(*plain, sys, x), b = statistics(*fast, sys, y);
+        EXPECT_EQ(b.get("solver_unconverged"), 0);
+        EXPECT_LT(b.get("solver_iterations"), a.get("solver_iterations"));
+        EXPECT_GE(least(y[iv]), 0.0);
+        EXPECT_LT(relative_energy_change(sys, y, sys.energy(x0)), 1e-10);
+    }
+}
+
+TEST_F(StepLimiterTest, ARunRecordsTheBoundsTheEnergyAndTheErrorsOfTheTracers)
+{
+    // A square of tracer and a sharp disc of buoyancy carried a quarter of the way through a periodic box.
+    for (const std::string bracket :
+         {"{type: curl-form, transport: {buoyancy: weno3, tracers: weno3}", "{type: lie-poisson, transport: {reconstruction: weno3}"})
+        for (const std::string bounds : {"local", "none"}) {
+            SCOPED_TRACE(bracket + " " + bounds);
+            Config c = Config::load_string(R"(
+mesh: {dim: 2, cells: [24, 24], lengths: [1.0, 1.0], periodic: true, grid_mapping: twisted-on-primal, stencil_width: 3}
+model:
+  poisson_brackets: []
+  variables: {tracers: [{name: q}]}
+  hamiltonian: {type: thermal-shallow-water, topography: 0.0}
+initial-conditions:
+  name: buoyancy-patch
+  params: {velocity: [1.0, 1.0], s0: 1.0, H0: 1.0, jump: 0.2, width: 0.0, tracers: {q: {shape: step, low: [0.2, 0.3], high: [0.6, 0.7], inside: 1.0, outside: 0.0}}}
+timestepping: {method: energy-conserving, cfl: 0.6, final_time: 0.25, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+)");
+            c.set("model.poisson_brackets", "[" + bracket + ", step_limiter: {default: {bounds: " + bounds + "}}}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            sim.run();
+            const StatsRow &first = sim.history().front(), &last = sim.history().back();
+            EXPECT_EQ(first.entries().size(), last.entries().size());
+            EXPECT_NEAR(last.get("energy") / first.get("energy"), 1, 1e-13);
+            EXPECT_LT(last.get("error_q"), 0.45);
+            EXPECT_GT(last.get("error_q"), 0.05);
+            const bool limited = bounds == "local";
+            Real low = 0, high = 0;
+            for (const StatsRow& row : sim.history()) {
+                low = std::min(low, row.get("min_ratio_q"));
+                high = std::max(high, row.get("max_ratio_S"));
+            }
+            EXPECT_EQ(low >= 0, limited) << low;
+            EXPECT_EQ(high < 1.2 * (1 + 1e-12), limited) << high;
+        }
+}
+
+TEST_F(StepLimiterTest, Refusals)
+{
+    const Model curl = models()[0], lie = models()[2];
+    const auto refused = [&](const Model& m, const std::string& limiter, const std::string& path) {
+        try {
+            Simulation sim(PETSC_COMM_WORLD, config(m, limiter));
+            ADD_FAILURE() << "accepted " << limiter;
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(path), std::string::npos) << e.what();
+        }
+    };
+    for (const Model& m : {curl, lie}) {
+        refused(m, "{default: {bounds: tight}}", "step_limiter.default.bounds");
+        refused(m, "{default: {bounds: local, lower: 0}}", "step_limiter.default.lower");
+        refused(m, "{default: {bounds: global, lower: 0}}", "step_limiter.default");
+        refused(m, "{default: {bounds: global, lower: 1, upper: 0}}", "step_limiter.default.lower");
+        refused(m, "{per_variable: {T: {bounds: local}}}", "step_limiter.per_variable.T");
+        refused(m, "{limits: 1}", "step_limiter");
+    }
+    // Integrators that do not announce their sweeps, and too few of them.
+    for (const std::string method : {"{method: rk4, dt: 0.001}", "{method: energy-conserving, dt: 0.001, energy-conserving: {solver: picard}}",
+                                     "{method: energy-conserving, dt: 0.001, energy-conserving: {solver: sweeps, sweeps: 2}}"}) {
+        Config c = config(curl, "{default: {bounds: positive}}");
+        c.set("timestepping", method);
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << method;
+    }
+}

@@ -20,8 +20,9 @@ namespace gemina {
  *        (`h`, `S`, the water densities and any tracers) and the velocity `u`.
  *
  * Scalars are densities (S = h s, Q = h q). Every IC also accepts
- * `tracers`, a map from extra field names to profile blocks (see
- * make_scalar_field()), for passive tracers declared in `model.variables`.
+ * `tracers`, a map from field names to profile blocks (see
+ * make_scalar_field()), for passive tracers declared in `model.variables` and
+ * for the water densities in place of its own.
  * A steady IC (steady_) gives its initial fields at every time, so runs
  * report `error_*` against it.
  */
@@ -43,7 +44,7 @@ protected:
      *        Qv = h (1 - xi) q_sat(h / 2 + b, s), Qc = Qr = 0.
      *
      * q_sat is the SaturationCurve of the entropy `moist-shallow-water`. The
-     * block takes `xi` (0), and the curve's `q0`, `H0`, `g` and `alpha`
+     * block takes `xi` (0), and the curve's `family`, `q0`, `H0`, `g` and `alpha`
      * either directly or from `physics`, the entropy's own block (a YAML
      * alias), so the IC and the model cannot disagree. Without the block
      * Qv = Qc = Qr = 0.
@@ -236,14 +237,15 @@ private:
  *
  *     s = s0 (1 + jump P(r)),   h = H0 sqrt(s0 / s),   u = velocity,   S = s h,
  *
- * with r the periodic distance from the centre, which moves with the flow,
+ * with r the distance from the centre, periodic along periodic axes, which moves with the flow,
  * and P = (1 - tanh((r - radius) / width)) / 2, or the step from 1 to 0 at the radius with
  * width 0. The pressure s h^2 / 2 is uniform, so without rotation the patch keeps its shape: an
  * exact solution for every size of the jump. It tests how a scheme transports a buoyancy front.
+ * The `tracers` move with the flow too, so the exact solution has them as well.
  *
  * `params`: `velocity` (one number per axis, default 10 along each), `s0` (9.80616), `H0` (750),
  * `jump` (0.2), `center` (the middle of the box), `radius` (a quarter of
- * the shortest side) and `width` (a tenth of it). Needs dim 1 or 2 and a periodic mesh; the
+ * the shortest side) and `width` (a tenth of it). Needs dim 1 or 2 and a mesh without walls; the
  * bracket's `coriolis` must be 0.
  */
 class BuoyancyPatch final : public ShallowWaterFields {

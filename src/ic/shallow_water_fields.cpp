@@ -112,7 +112,11 @@ ShallowWaterFields::ShallowWaterFields(std::shared_ptr<const DecContext> ctx, co
     };
 }
 
-void ShallowWaterFields::set(const std::string& name, Function f) { fields_[name] = std::make_unique<FunctionField>(std::move(f)); }
+void ShallowWaterFields::set(const std::string& name, Function f)
+{
+    if (name.starts_with('Q') && fields_.contains(name)) return; // the profile of `tracers`
+    fields_[name] = std::make_unique<FunctionField>(std::move(f));
+}
 
 const ScalarField* ShallowWaterFields::scalar(const std::string& name) const
 {
@@ -143,9 +147,9 @@ void ShallowWaterFields::set_moisture(const Config& params, Function depth, Func
         for (const char* q : {"Qv", "Qc", "Qr"}) set(q, [](std::span<const Real>) { return 0.0; });
         return;
     }
-    m.expect_keys({"xi", "q0", "H0", "g", "alpha", "physics"});
+    m.expect_keys({"xi", "family", "q0", "H0", "g", "alpha", "physics"});
     if (m.has("physics"))
-        for (const char* k : {"q0", "H0", "g", "alpha"})
+        for (const char* k : {"family", "q0", "H0", "g", "alpha"})
             if (m.has(k)) throw ConfigError(m.path() + "." + k, "give it in `physics` or here, not both");
     const SaturationCurve q_sat = SaturationCurve::from(m.has("physics") ? m.child("physics") : m, *ctx_);
     const Real xi = m.get<Real>("xi", 0.0);
@@ -620,7 +624,8 @@ BuoyancyPatch::BuoyancyPatch(std::shared_ptr<const DecContext> ctx, const Config
     };
     std::vector<Real> middle;
     for (int a = 0; a < n; ++a) {
-        if (!ctx_->periodic()[a]) throw ConfigError(params.path(), "buoyancy-patch needs a periodic mesh (mesh.periodic: true)");
+        if (!ctx_->periodic()[a] && (ctx_->boundary(a, 0) == BoundaryType::SlipWall || ctx_->boundary(a, 1) == BoundaryType::SlipWall))
+            throw ConfigError(params.path(), "buoyancy-patch needs a mesh without walls (periodic axes or open boundaries)");
         lengths_.push_back(ctx_->lengths()[a]);
         middle.push_back(ctx_->origin()[a] + 0.5 * lengths_.back());
     }
@@ -644,11 +649,11 @@ ShallowWaterFields::ScalarFunction BuoyancyPatch::buoyancy(Real t) const
 {
     std::vector<Real> centre = centre_;
     for (std::size_t a = 0; a < centre.size(); ++a) centre[a] += velocity_field_[a] * t;
-    return [centre, lengths = lengths_, s0 = s0_, jump = jump_, radius = radius_, width = width_](std::span<const Real> x) {
+    return [centre, lengths = lengths_, periodic = ctx_->periodic(), s0 = s0_, jump = jump_, radius = radius_, width = width_](std::span<const Real> x) {
         Real r2 = 0;
         for (std::size_t a = 0; a < centre.size(); ++a) {
             Real d = x[a] - centre[a];
-            d -= lengths[a] * std::round(d / lengths[a]);
+            if (periodic[a]) d -= lengths[a] * std::round(d / lengths[a]);
             r2 += d * d;
         }
         const Real r = std::sqrt(r2);
@@ -659,7 +664,19 @@ ShallowWaterFields::ScalarFunction BuoyancyPatch::buoyancy(Real t) const
 
 bool BuoyancyPatch::scalar_at(const std::string& name, Real t, ScalarFunction& f) const
 {
-    if (name != "h" && name != "S") return false;
+    if (name != "h" && name != "S") {
+        const ScalarField* tracer = scalar(name);
+        if (!tracer) return false;
+        f = [tracer, t, u = velocity_field_, lengths = lengths_, periodic = ctx_->periodic(), origin = ctx_->origin()](std::span<const Real> x) {
+            std::vector<Real> from(x.begin(), x.end());
+            for (std::size_t a = 0; a < lengths.size() && t != 0; ++a) {
+                const Real d = from[a] - origin[a] - u[a] * t;
+                from[a] = origin[a] + d - (periodic[a] ? lengths[a] * std::floor(d / lengths[a]) : 0);
+            }
+            return (*tracer)(from);
+        };
+        return true;
+    }
     f = [s = buoyancy(t), s0 = s0_, H0 = H0_, density = name == "S"](std::span<const Real> x) {
         const Real b = s(x), h = H0 * std::sqrt(s0 / b);
         return density ? b * h : h;

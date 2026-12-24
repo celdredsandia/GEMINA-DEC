@@ -136,11 +136,13 @@ void expect_same_history(const Pair& p, Real tol)
             EXPECT_EQ(name, b[r].entries()[i].first);
             const Real w = b[r].entries()[i].second;
             if (name.find("solver_residual") != name.npos || name.find("solver_iterations") != name.npos) continue; // of the solver's own variables
+            // On faces next to cells without condensate the factor is 0 or 1 by the sign of a round-off.
+            if (name.find("mean_limiter_theta_Qc") != name.npos || name.find("mean_limiter_theta_Qr") != name.npos) continue;
             if (name.rfind("error_", 0) == 0) continue; // cancellations: compared where they are large
             // Totals that may be zero up to round-off: relative to the size of what is summed.
             const DecContext& ctx = p.scaled->context();
             Real size = std::abs(v);
-            if (name == "energy_change") size = 1;
+            if (name == "energy_change" || name.find("energy_closure") != name.npos) size = 1;
             // Clouds form from the small excess of the vapour over saturation, and carry its round-off.
             if (name == "total_cloud" || name == "total_rain" || name == "mass_Qc" || name == "mass_Qr")
                 size = std::max(size, a[r].get("total_water"));
@@ -282,6 +284,8 @@ TEST_F(ScaledRun, EveryShallowWaterExampleIsTheSame)
         // Phase changes with tau 0 have no tendency: compare the steps of the split integrator.
         if (Simulation(PETSC_COMM_WORLD, c.clone()).system().tendency_obstacle().empty()) expect_same_tendency(c);
         else expect_same_steps(c);
+        // The step limiter acts in the steps of `solver: sweeps` alone.
+        if (c.child("model").child("poisson_brackets").at(0).has("step_limiter")) expect_same_steps(c);
     }
     EXPECT_GE(checked, 28);
 }
@@ -295,6 +299,13 @@ TEST_F(ScaledRun, EveryDimensionalKeyIsScaled)
     };
     const std::string brackets = "model.poisson_brackets";
     const std::string beta = "coriolis: {shape: linear, background: 6.0e-5, gradient: [0.0, 1.0e-11], center: [0.0, 0.0]}";
+    const auto straight = [](const std::string& example) {
+        Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/" + example + ".yaml");
+        c.set("mesh.cells", "[16, 16]");
+        c.set("mesh.grid_mapping", "straight-on-primal");
+        c.set("output", "{}");
+        return c;
+    };
     const std::vector<std::pair<std::string, Config>> cases{
         {"mountain, beta plane, origin and walls",
          with(kLiePoisson, {{"mesh.origin", "[-1.0e6, 2.0e6]"},
@@ -325,6 +336,8 @@ TEST_F(ScaledRun, EveryDimensionalKeyIsScaled)
                                        {"mesh.geometry", "{type: annulus, radii: [1.0e6, 3.0e6], angles: [0, 360], center: [2.0e5, "
                                                          "-1.0e5]}"},
                                        {"initial-conditions", "{name: shallow-water-gaussian, params: {g: 9.8, H0: 750.0, dh: 75.0}}"}})},
+        {"open faces of the curl form, straight-on-primal", straight("open-box-waves-curl-form")},
+        {"inflow faces of the curl form, straight-on-primal", straight("open-channel-jet-curl-form")},
         {"tracer", with(kLiePoisson, {{"model.variables", "{tracers: [{name: q}, {name: T, degree: 0}]}"},
                                       {"initial-conditions.params.tracers", "{q: {shape: gaussian}, T: {shape: sine}}"}})},
     };
@@ -420,6 +433,45 @@ TEST_F(ScaledRun, ConservesEnergyWithFewerIterations)
     EXPECT_LT(distance(p.result(), p.plain->state()), 1e-11);
     EXPECT_LT(std::abs(p.scaled->history().back().get("energy_change")), 1e-13);
     EXPECT_LT(p.scaled->history().back().get("solver_iterations"), p.plain->history().back().get("solver_iterations"));
+}
+
+TEST_F(ScaledRun, CrossEffectsAreScaled)
+{
+    for (const bool curl : {false, true}) {
+        SCOPED_TRACE(curl ? "curl form" : "lie-poisson");
+        Config c = moist_case(curl);
+        c.set("model.entropy", "{type: moist-shallow-water, family: ideal-gas-like, q0: 0.002, H0: 750.0, g: 9.7, alpha: 18.0}");
+        c.set("model.metric_brackets",
+              "[{type: phase-change, condensation: {tau: 1800.0}, rain_evaporation: {tau: 7200.0}, "
+              "coupling: {reactions: 0.3, condensation: 600.0, rain_evaporation: -300.0}}, "
+              "{type: moist-diffusion, conductivity: 1.0e6, vapour_diffusivity: 2.0e6, cloud_diffusivity: 1.0e6, rain_diffusivity: 5.0e5, "
+              "correlations: {heat_vapour: 0.5, vapour_cloud: 0.3, heat_rain: 0.2}, odd_correlations: {heat_vapour: 0.4}}]");
+        const Pair p(c, scales_for(c));
+        p.plain->run();
+        p.scaled->run();
+        EXPECT_GT(p.plain->history().back().get("total_cloud"), 0);
+        EXPECT_LT(distance(p.result(), p.plain->state()), 1e-9);
+        expect_same_history(p, 1e-9);
+    }
+}
+
+TEST_F(ScaledRun, StepLimiterIsScaled)
+{
+    for (const bool curl : {false, true}) {
+        SCOPED_TRACE(curl ? "curl form" : "lie-poisson");
+        Config c = Config::load_string(curl ? kDoubleVortex : kLiePoisson);
+        const std::string limiter = "step_limiter: {per_variable: {S: {bounds: global, lower: 9.803, upper: 10.0}}}";
+        c.set("model.poisson_brackets", curl ? "[{type: curl-form, coriolis: 6.147e-5, " + limiter + "}]"
+                                             : "[{type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: centered}, " + limiter + "}]");
+        c.set("timestepping", "{method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 6, quadrature_points: 3}, dt: 900.0, num_steps: 4}");
+        const Pair p(c, scales_for(c));
+        p.plain->run();
+        p.scaled->run();
+        // The bounds are inside the range of the buoyancy, so the limiter acts.
+        EXPECT_LT(p.plain->history().back().get("mean_limiter_theta_S"), 0.999);
+        EXPECT_LT(distance(p.result(), p.plain->state()), 1e-10);
+        expect_same_history(p, 1e-10);
+    }
 }
 
 // ---------------------------------------------------------------- derivatives

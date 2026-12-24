@@ -283,7 +283,7 @@ TEST_F(MoistShallowWater, EntropyConservingBuoyancyIsSmoothInTheJump)
     const auto& S = dynamic_cast<const MoistShallowWaterEntropy&>(*sys.entropy_functional());
     const auto space = sim.state()[sys.variables().index("h")].space_ptr();
     const auto jump = declib::Expr::argument(space, "jump");
-    const auto G = declib::ComposedOperator::create({S.entropy_conserving_buoyancy(0.0 * jump, jump)}, {jump}, "s_e");
+    const auto G = declib::ComposedOperator::create({S.entropy_conserving_buoyancy(jump, [](const declib::Expr& e) { return 0.0 * e; }, [](const declib::Expr& e) { return e; })}, {jump}, "s_e");
     declib::Form x = space->zeros(), one = space->zeros(), f = space->zeros(), f1 = space->zeros(), f2 = space->zeros();
     one.fill(1.0);
     for (const Real d : {0.0, 1e-12, 1e-8, 1e-4, 0.01, 0.3, 1.0, 3.0, 12.0, 40.0}) {

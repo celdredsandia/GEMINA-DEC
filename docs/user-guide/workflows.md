@@ -121,7 +121,8 @@ base64 tar.gz.
 
 Values: a statistics column of the final row (`error_D`), the largest
 relative drift of a column over the run (`drift:energy`), its largest
-relative decrease between rows (`decrease:entropy`), and L1 errors of
+relative decrease between rows (`decrease:entropy`), its smallest or largest
+value over the run (`min:min_ratio_q`, `max:max_ratio_q`), and L1 errors of
 compressible Euler fields against an exact Riemann solution (`riemann:rho`)
 or a smooth exact solution (`exact:rho`). Runs reuse completed results
 and failed ones, so a rerun only does new runs; `--retry-failed` runs the

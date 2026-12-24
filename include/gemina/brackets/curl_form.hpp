@@ -11,12 +11,15 @@
 #include <utility>
 #include <vector>
 
+#include "gemina/brackets/step_limiter.hpp"
 #include "gemina/brackets/transport_options.hpp"
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
 
 namespace gemina {
+
+class CurlFormOpenBoundary;
 
 class MoistShallowWaterEntropy;
 
@@ -69,10 +72,18 @@ class MoistShallowWaterEntropy;
  *   a state at rest with uniform S h over a flat bottom is steady to round-off.
  * - `mean-of-ratios`: sigma = mean(a / h), which conserves sum a^2 / h
  *   exactly in the semi-discrete system.
- * - `entropy-conserving`: mean(a / h) for every density but S, and for S the
- *   mean corrected to MoistShallowWaterEntropy::entropy_conserving_buoyancy(),
+ * - `entropy-conserving`: mean(a / h) for every density but S and Qv, for Qv
+ *   MoistShallowWaterEntropy::vapour_edge_value(), and for S
+ *   MoistShallowWaterEntropy::entropy_conserving_buoyancy(),
  *   which together conserve the total entropy of moist shallow water exactly
  *   in the semi-discrete system. Needs the entropy `moist-shallow-water`.
+ *
+ * Upwinded ratios of the other densities (`transport.tracers`: `upwind`, `weno3`, `weno5`; default
+ * `centered`, the centred edge values above): sigma_a is the ratio a / h of the cells reconstructed on the
+ * edge by declib::FaceValue, on the side the flux comes from.
+ *
+ * `step_limiter` bounds the ratios a / h inside the steps of `energy-conserving` with `solver:
+ * sweeps`, see StepLimiter. The energy balance is not affected.
  *
  * `transport.scheme: lie` transports every density by the interior product i_X a of a
  * transport scheme, linearized in a, with the frozen velocity X = F / h_e:
@@ -87,6 +98,14 @@ class MoistShallowWaterEntropy;
  * 1-forms changes sign when its arguments swap,
  * but q = 1 does not stay 1, and next to `straight-on-primal` walls the circulation of
  * the walls drifts.
+ *
+ * Open faces (`transmissive`, `inflow`): the bracket stays closed, and boundary_expression() adds the outward
+ * flux F_b of h and sigma_a F_b of the others with its head B* = K + s (h + b), so that the energy changes by
+ * -sum F_b B* exactly. sigma_a is the value inside where the flow leaves and that of the exterior state T where it enters. The
+ * condition B* - B*_T = (c + u_T) (u - u_T), c = sqrt(s h_T), u outward, lets waves normal to the face leave. For `transmissive` faces T is
+ * the state beside the face; for `inflow` faces it has to flow through the face more slowly than its waves.
+ * The options `lie`, `interior-product`, `wall_circulation: hold`, `wall_rule: boundary-data` and
+ * `step_limiter` are not for open faces.
  *
  * Walls (`slip-wall` boundaries) with `mesh.grid_mapping: straight-on-primal`. The
  * walls run through the points where h lives: the mass cells beside them are
@@ -124,9 +143,9 @@ class MoistShallowWaterEntropy;
  * `vorticity`: `scheme` (`trisk`, default, or `interior-product`), `wall_circulation`, with `trisk`
  * `weights` (`metric`, default, or `combinatorial`), `edge`, `apvm_c` (0.5), `weno_epsilon`
  * (1e-6), `weno_upwind`, `wall_rule`, and with `interior-product` the keys of a transport scheme;
- * `transport`: `scheme` (`trisk`, default, or `lie`), with `trisk` `depth`, `buoyancy`,
+ * `transport`: `scheme` (`trisk`, default, or `lie`), with `trisk` `depth`, `buoyancy`, `tracers`,
  * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme;
- * `per_variable` and `mixing_ratios` (`lie` only).
+ * `per_variable` and `mixing_ratios` (`lie` only); `step_limiter`.
  *
  * Rectilinear meshes. The whole bracket is one expression graph. With centred edge values its first and second
  * derivatives are exact; upwinded ones have the derivative of the active branch, and
@@ -134,7 +153,7 @@ class MoistShallowWaterEntropy;
  *
  * Statistics: `mass_<a>` for every density, `total_vorticity` (sum of
  * d v + f), `potential_enstrophy` (sum of q^2 R h / 2) and, with a variable
- * S, `buoyancy_variance` (sum of S^2 / h). With walls, for every loop of
+ * S, `buoyancy_variance` (sum of S^2 / h); those of `step_limiter`. With walls, for every loop of
  * wall `wall_circulation` (the circulation of v around it, with the
  * orientation in which the loops add up to the sum of d v) and
  * `baroclinic_wall_source` (its rate of change by the source above); in a
@@ -146,6 +165,7 @@ class CurlFormBracket final : public PoissonBracket {
 public:
     /// @brief Build from the bracket's block. @throws ConfigError on bad keys or a mesh it does not support.
     CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Config& block);
+    ~CurlFormBracket() override;
 
     [[nodiscard]] std::string name() const override { return "curl-form"; }
     [[nodiscard]] bool supports_scales() const override { return true; }
@@ -159,6 +179,16 @@ public:
     ///        coefficients q and sigma_a depend on the state only.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& frozen,
                                                        const GradientExprs& a) const override;
+    [[nodiscard]] bool limits_steps() const override { return limiter_ != nullptr; }
+    [[nodiscard]] bool keeps_positive(std::size_t var) const override { return limiter_ && limiter_->keeps_positive(var); }
+    void step_sweep(int sweep, Real dt, const State& x0) const override;
+    void limit_step(const State& Y, const Gradient& g) const override;
+    void withhold(State& budget) const override;
+    /// @brief The fluxes through the open faces of the mesh and the heads there.
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& frozen) const override;
+    [[nodiscard]] bool reads_state_inside() const override { return open_ != nullptr; }
+    void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
+                           const Gradient& d_outer) const override;
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] std::vector<DiagnosticField> diagnostic_fields(const State& x) const override;
 
@@ -166,6 +196,7 @@ private:
     /// A density of the model other than h.
     struct Density : AdvectedQuantity { // the members of the base beyond index and name: lie_
         declib::OpPtr flux, gradient;   // X -> i_X a (frozen) and its pairing adjoint
+        std::shared_ptr<declib::Form> scale, unit; // tracers_: 1 / c0 on the cells and c0 on the edges, c0 the size of a / h
     };
     /// The two uses of the edge weights rho_a of a density: F -> rho_a F and G -> rho_a G.
     struct EdgeWeights {
@@ -176,11 +207,15 @@ private:
         declib::NaryPtr flux, gradient;       // null: centred
         std::shared_ptr<declib::Form> scale;  // 1 / the mean density, a parameter of the graph
     };
+    /// The mass flux with the depth and the unlimited fluxes of the limited densities: graph of (Y, dH/dv).
+    void build_limiter_graph(const State& Y) const;
     void read_vorticity(const Config& block);
     void read_transport(const Config& bracket);
     void bind_reconstructions(const VariableSet& vars);
-    /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux.
-    [[nodiscard]] declib::Expr vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F) const;
+    /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux and
+    /// @p q_data the potential vorticity on the boundary, if it is not that of the walls.
+    [[nodiscard]] declib::Expr vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
+                                              const declib::Expr& q_data = {}) const;
     /// 1 / h on the edges, the factor from a flux to its velocity.
     [[nodiscard]] declib::Expr inverse_depth(const StateExprs& x) const;
     /// rho of @p q, upwinded by the flux @p Fg of the energy (@p X, its velocity, with lie_).
@@ -216,6 +251,8 @@ private:
     declib::TriskQOptions vorticity_;                   // vorticity.scheme trisk
     std::shared_ptr<const declib::ExtrusionScheme> vorticity_scheme_; // of interior-product (null: trisk)
     declib::MassFluxRatioOptions depth_, buoyancy_;     // transport.scheme trisk
+    std::optional<declib::FaceValueOptions> tracers_;   // transport.tracers, unless centered
+    std::unique_ptr<StepLimiter> limiter_;              // step_limiter
     bool lie_ = false;                                  // transport.scheme lie
     TransportOptions lie_options_;
     std::unique_ptr<ScalarField> f_profile_;
@@ -231,6 +268,9 @@ private:
     std::unique_ptr<declib::Form> f_, inv_vol_, one_straight_, one_twisted_, sign_twisted_, sign_straight_;
     ScalarNodes stats_;
     Upwinding depth_upwinding_, buoyancy_upwinding_;
+    declib::NaryPtr tracer_value_;                      // (a / h, F) -> its edge values (tracers_)
+    mutable declib::ComposedPtr limiter_graph_;
+    mutable std::vector<declib::Form> limiter_fluxes_;  // its values: of h and the limited densities, for F and for a unit F
     std::shared_ptr<declib::Form> q_scale_, q_unit_; // 1 / q0 on the vertices and q0 on the edges (edge: weno3 | weno5)
     // Interior products: the frozen copies their operators hold, F -> F / h, and the operator of the vorticity.
     std::unique_ptr<declib::Form> X_frozen_, eta_frozen_;
@@ -249,6 +289,8 @@ private:
     std::unique_ptr<declib::Form> zero_;
     std::shared_ptr<declib::Form> q_wall_;        // wall_rule_ BoundaryData: q on the wall, a parameter of the graph
     mutable declib::ComposedPtr wall_graph_;      // (x, dH) -> v and wall_gradient() on the wall
+    std::unique_ptr<CurlFormOpenBoundary> open_;  // with `transmissive` or `inflow` faces
+    std::shared_ptr<declib::Form> q_scale_wall_;  // 1 / q0 on the boundary
 };
 
 } // namespace gemina

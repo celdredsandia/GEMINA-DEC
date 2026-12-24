@@ -18,6 +18,12 @@ void check_integrator(const Integrator& integrator, const System& system, const 
     if (integrator.uses_tendency())
         if (const std::string why = system.tendency_obstacle(); !why.empty())
             throw ConfigError(path, "'" + integrator.name() + "' cannot advance this: " + why);
+    if (integrator.uses_tendency() && !integrator.announces_sweeps()) {
+        const auto target = metriplectic_target(system);
+        if (target.system && target.terms.at(0) && target.system->limits_steps())
+            throw ConfigError(path, "'" + integrator.name() + "' cannot advance a bracket with a step_limiter; use "
+                                    "energy-conserving with solver: sweeps, or remove the step_limiter");
+    }
 }
 
 void register_builtin_integrators()

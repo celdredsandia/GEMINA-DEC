@@ -1,8 +1,9 @@
 # Plan: the curl-form model, thermal shallow water in 2D on the TRiSK operators
 
-Written 2026-12-12, revised 2026-12-22. **Status: steps 1 (periodic grids),
-2 (walls), 3 (edge values and Lie options), 4 (kinetic energies and comparison studies), 6 (moist entropy and phase changes, both models) and 7 (viscosity,
-conduction and diffusion, both models) of section M are implemented; steps 5, 8 and 9 are open.** Chris approved the order of work
+Written 2026-12-12, revised 2026-12-22. **Status: finished. All steps of section M are implemented: 1 (periodic grids),
+2 (walls), 3 (edge values and Lie options), 4 (kinetic energies and comparison studies), 5 (open boundaries), 6 (moist entropy and
+phase changes, both models), 7 (viscosity, conduction and diffusion, both models), 8 (cross effects, both models) and
+9 (bounded energy-conserving stepping, both models). The file is kept as a record; what is left is in `TODO.md`.** Chris approved the order of work
 on 2026-12-22, and asked the same day for the irreversible processes of section
 Q, in the curl form and the Lie–Poisson form; they are steps 6 to 8. On
 2026-12-23 they asked for step 9 (section R): the bound-preserving energy-conserving integrator for this model,
@@ -239,6 +240,70 @@ record of the scheme and of why it was chosen (Chris, 2026-12-13): it is
 marked finished at the top, its row in `plans/README.md` says so, and it
 is not deleted or folded into another file. `TODO.md` keeps what remains
 open.
+
+**What step 9 did differently from section R.**
+
+- The limiter is DecLib++'s `FluxLimiter`, a class that is evaluated between the graph's face values and its
+  tendency, and not a node of the graph (pull request 214 there). The limited ratio enters the graph as a parameter, as R.7 says.
+- There is no key `low_order_substeps`. The number of donor-cell substeps follows from the outflow number, up to 50.
+- `transport.tracers` upwinds the ratios of water and tracers on the TRiSK path (gap 4 of section J). It needed no
+  new operator: the ratio of a second density is the ratio of two face values.
+- The held sides include those of the momentum in the Lie–Poisson form.
+- Bounds other than 0 are widened by 1e-14 of themselves, and a cell that a density leaves keeps 1e-14 of what it held.
+  Without that, round-off of the last operation left values of -1e-19, and in cells that were empty to the
+  smallest numbers a double can hold, -1e-22.
+- The budget of diffusion and phase changes is also reduced by the round-off of what has moved through the cell.
+- `bounds: none` turns the limiter off for a variable and still records its smallest and largest ratio.
+- Two sweeps are refused, as R.8 found them unstable.
+- The studies are `tswe-bounded-patch` (a buoyancy patch and a tracer square with an exact solution, both forms, against
+  `ssprk3` and against no limiter), `tswe-bounded-temporal` and `tswe-bounded-moist` (a patch of supersaturated
+  air, with and without rain). The Galewsky jet and the moist problems M3 and M5 were not run with it.
+- Measured (64 x 64 cells, WENO5): three sweeps with the limiter take 2.5 times as long as `ssprk3` without one in the
+  curl form and 2.4 times in the Lie–Poisson form; without the limiter 1.3 and 1.4 times. `anderson: 5` takes the
+  converged step from 22 to 15 sweeps (Lie–Poisson: 15 to 12).
+- With local bounds the potential vorticity of the double vortex converges in time at order 1.8 instead of 2.1.
+
+**What step 8 did differently from section Q.**
+
+- The keys say what they couple. `moist-diffusion` takes `correlations` and `odd_correlations`, maps from pairs such as
+  `heat_vapour` to numbers in [-1, 1], instead of `soret` and `odd`. `coupling` of `phase-change` has one level:
+  `{reactions, condensation, rain_evaporation}`.
+- One matrix covers heat, vapour, cloud and rain, so cross-diffusion between waters is there too. Cloud and rain have no force
+  of their own in either entropy, so they move only by the forces of heat and vapour (`cloud_diffusivity`, `rain_diffusivity`).
+- The test of positivity is one condition on constants, `C + iC'` positive semidefinite, checked at construction. It holds for
+  every state because the variable coefficients are inside of the scaled forces and the odd part pairs the edges at the corners of a cell.
+- The coefficient of cloud and rain has the harmonic mean of the ratio, so that no flux leaves an empty cell.
+- `ideal-gas-like` is written with the constants of the other family: `R = 2L / (alpha H0)` and `q* = q0 exp(-alpha)`, so
+  that both saturation curves touch at `s = g`, `pi = H0 / 2`. It got its own edge values that conserve the entropy: the logarithmic mean of
+  `q_v`, and `s_1 s_2` over that of `s`.
+- The mobility of the reactions is then `(q_sat - q_v)` over the affinity, which keeps the linear relaxation to saturation.
+- With a coupling to the flow the reactions switch by the sign of the whole force, and condensation is limited to the vapour there is.
+- Inside a limited step (section R) one factor per edge scales all coupled fluxes; the odd part has the factor on the
+  forces and on the fluxes, and gets half of the budget of a cell for each direction.
+- `saturation-adjustment` refuses a `coupling`; the instantaneous limit of coupled reactions was not worked out.
+- At walls the odd transport is first order for fields that do not satisfy the no-flux condition.
+- Measured (studies `tswe-cross-equilibration` and `tswe-cross-reactions`): a closed box comes to the same
+  temperature with and without cross effects, and more slowly with them; energy, water and the growth of the entropy hold as without.
+
+**What step 5 did differently from the text below.**
+
+- The conditions are those of G.5. DecLib++'s `radiation_flux_node` and `radiation_bernoulli_node` have constants for buoyancy and wave
+  speed, so the bracket forms the head and the flux itself and uses DecLib++'s nodes for the slots, the wall values, the potential
+  vorticity through the faces and the circulation (`src/brackets/curl_form_open.cpp`).
+- The condition is on the velocity and not on the flux: a condition on `F` reflects a buoyancy front.
+- The outgoing state has the interior buoyancy at the exterior pressure. With the exterior depth instead, a front that
+  leaves makes the run blow up.
+- `twisted-on-primal`: the gradient of the energy gives `F_b` with the depth of the cell beside the face. That is wrong by a relative
+  `O(dx)`, which left the velocity at first order when a front enters or leaves. `F_b` takes the depth in the face: extrapolated where the
+  flow leaves, that of the entering buoyancy at the pressure in the face where it enters.
+- Extrapolation is not stable where fluid enters through a `transmissive` face, nor is the vorticity of the cells inside: there the cell's
+  own values and `f / h` enter. Found from the eigenvalues of the scheme linearized about uniform flows on 8 x 8 cells; the fastest growth left is 0.03 `u / dx`.
+- APVM and WENO edge values of `q` read its values in the faces with every flux, so the closed bracket gets them too.
+- A test in physical units found an area missing in the tangential kinetic energy that a unit box did not show.
+- Initial conditions with an exact solution can be exterior states that move.
+- Measured (studies `tswe-open` and `tswe-open-waves`): second order on `twisted-on-primal`; on `straight-on-primal` the half
+  cells give first order in `v` where a front leaves and at corners with flow along the wall.
+- DecLib++ pull request 217: a box on ranks that own no corner of it hung, for closed boxes too.
 
 Contents
 
@@ -961,13 +1026,23 @@ conditions:
   `radiation_bernoulli_node` gives the Bernoulli value of the open edges and
   `circulation_tendency_node` includes their PV flux.
 
-The curl form gets them in step 5, not in the first version. The thermal
+The curl form got them in step 5, not in the first version. The thermal
 part is not covered by DecLib++'s formulas: a radiation condition needs the
 buoyancy of the inflow (`sigma` at the face from `inflow` data, from the cell
 inside for outflow) and the local wave speed `sqrt(s h)` instead of
-`sqrt(g h)` with constants. That is to be written out and checked in a
-prototype before step 5 starts. Until then `curl-form` rejects `transmissive`
-and `inflow` with a `ConfigError`, and `TODO.md` records it.
+`sqrt(g h)` with constants. The conditions, checked in a 1D prototype on both mappings, are these. The bracket stays
+closed. With the outward flux `F_b` through a piece `b` of an open face and the head `B* = K + s (h + b)`,
+
+    h_t -= F_b,   a_t -= sigma_a F_b,   dH/dt = -sum_b F_b (B_h + sum_a sigma_a B_a)_b,
+    B* - B*_T = (c + u_T) (u - u_T),    c = sqrt(s h_T),
+
+with `sigma_a` from inside where the flow leaves and from outside where it enters.
+
+- `inflow`: `T` is the exterior state at the face. Where the flow leaves, `T` has the buoyancy and the tangential kinetic energy
+  of the cell inside at the pressure of the exterior state, `s h* = h_T sqrt(s_T s)`.
+- `transmissive`: `T` is the state half a cell inside, so that `u_t + (c + u) d_n u = 0`.
+- `twisted-on-primal`: `v` on the edges that cross the face is computed and `B*` is a wall value, `straight-on-primal`: `F_b` is
+  the natural data of `F`, computed from `B*`.
 
 ## H. Configuration and statistics
 
@@ -1042,7 +1117,7 @@ hand-written node and no loop over grid values.
 - `expression(x, frozen, a)`: below.
 - `statistics`: section H, as `ScalarNodes`.
 - `state_independent()` false; no `partition()`; `boundary_expression()`
-  empty until step 5.
+  only with open faces (step 5).
 
 `expression` for the default scheme, as it runs in the prototype (`g` is
 `frozen`, `a` the argument; walls in comments):
@@ -1376,7 +1451,7 @@ update; long runs go to CI.
    against `curl-form`, the two mappings, the options).
 5. **Open boundaries** (G.5): the thermal radiation and inflow conditions
    written out and checked in a prototype, then `transmissive` and `inflow`
-   on both mappings.
+   on both mappings. Done (2026-12-23).
 
 6. **Entropy and phase change, both models** (Q.2 to Q.6). Done (2026-12-22). The
    `moist-shallow-water` entropy and the latent energy; `phase-change` with both
@@ -1389,16 +1464,16 @@ update; long runs go to CI.
    `shallow-water-viscosity`, with the stress channel shared with
    `viscous-regularization`, and `moist-diffusion`; the manufactured solution
    and the equilibrium study. After step 6.
-8. **Cross effects** (Q.3). Coupled reactions, the reaction and bulk coupling,
-   Soret, Dufour, cross-diffusion and the rotation-odd transport. After step 7.
+8. **Cross effects, both models** (Q.3). Coupled reactions, the reaction and bulk coupling,
+   Soret, Dufour, cross-diffusion and the rotation-odd transport, and the entropy `ideal-gas-like`. Done (2026-12-23).
 
-9. **Bounded energy-conserving stepping, both models** (section R). `solver: sweeps` for the
+9. **Bounded energy-conserving stepping, both models** (section R). Done (2026-12-23). `solver: sweeps` for the
    shallow water models with the energy closed by the velocity; the limiter of the edge values inside the step for the
    buoyancy, the water and passive tracers; the same for diffusion and phase
    changes. Two pull requests: the limiter node in DecLib++, then
    GEMINA-DEC. Needs steps 3, 6 and 7, all done, and nothing of 5 or 8.
 
-Steps 1 and 2 give a complete model. Recommended order of what is left: 9, 8, 5 (N.11, N.18). With other plans later: learned closures (PR 39), the adjoint drivers
+Steps 1 and 2 give a complete model. All steps are done. With other plans later: learned closures (PR 39), the adjoint drivers
 (PR 33).
 
 ## N. Open questions, with recommendations

@@ -26,7 +26,9 @@ describes them (`docs/user-guide/models.md`, "Scaled variables").
 - Two derivatives were wrong with and without scales. The available share of a phase had a derivative of
   $10^{30}$ in a saturated cell without cloud, which spoiled the adjoint. The entropy-conserving buoyancy
   $d\coth d - 1$ lost its second derivative to cancellation where the buoyancy is almost uniform; it now comes from a
-  continued fraction and the doubling $f(2d) = f(d) + d^2/(1 + f(d))$, which is smooth and exact for every $d$.
+  continued fraction and the doubling $f(2d) = f(d) + d^2/(1 + f(d))$, which is smooth and exact for every $d$. The
+  logarithmic means of the entropy `ideal-gas-like` use the same $f$, as $\tanh(d)/d = 1/(1 + f(d))$.
+- The cross effects of PR 82 are covered: `correlations` have no unit, `coupling` holds two times.
 - Clouds form from the small excess of vapour over saturation, so a scaled and an unscaled run agree
   to round-off of the vapour, not of the cloud.
 

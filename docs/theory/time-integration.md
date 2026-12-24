@@ -335,6 +335,72 @@ local Lax–Friedrichs flux does not, because the entropy-conservative part
 uses $\bar g$ and not $\nabla H(Y)$. The limiter above therefore bounds
 each sweep directly.
 
+(bounded-shallow-water-step)=
+## Bounded steps of the shallow water models
+
+Shallow water has no entropy variable whose value the energy balance of a cell could set, and it does not
+need one: the bounds and the energy separate. In both forms, curl form and Lie–Poisson, one mass flux $M$
+on the faces $f$ of a cell $c$ carries every density $a$,
+
+$$
+\partial_t h = -\sum_f M_f, \qquad \partial_t a = -\sum_f \sigma^a_f M_f,
+$$
+
+and the same face ratios $\sigma^a$ multiply the differences of $\partial H/\partial a$ in the equation of the velocity
+or momentum. They are coefficients of a skew operator. Whatever values they take, the
+bracket conserves the energy, so the limiter may choose them freely.
+
+**The limiter.** In sweep $k$, with the state at the start of the step $x^0$ and the mass flux $M$ of the
+sweep, `step_limiter` uses
+
+$$
+\sigma_f = c^{\rm up}_f + \theta_f\,(\sigma^H_f - c^{\rm up}_f), \qquad 0 \le \theta_f \le 1,
+$$
+
+with $\sigma^H$ the bracket's own face ratio and $c^{\rm up}_f$ the ratio $a^0/h^0$ of the cell that $M_f$
+leaves. For $\theta = 0$,
+
+$$
+a^1_c = c^0_c\Big(h^0_c - \Delta t\sum_{\rm out}|M_f|\Big) + \Delta t\sum_{\rm in}|M_f|\,c^0_{c'},
+$$
+
+a combination of the old ratios with weights that sum to $h^1_c$, and none is negative while the outflow
+number $\Delta t\sum_{\rm out}|M_f|/h^0_c$ is at most 1. So $c_{\min}h^1 \le a^1 \le c_{\max}h^1$ for any
+bounds that contain the ratios of the cell and its neighbours. DecLib++'s `FluxLimiter` (Zalesak's) returns
+the largest $\theta$ that keep this. It bounds against $h^1$ of the same sweep, so no assumption on
+$\nabla\cdot u$ or on the convergence of the iteration enters. A uniform ratio stays uniform, because
+the low-order and the high-order flux are then both that ratio times $M$. For a larger outflow number the donor-cell part is
+split into $K$ substeps with the same $M$. Since $h$ moves linearly in them, each has a smaller outflow number,
+and $c^{\rm up}$ is the mean over the substeps.
+
+**Settling.** From the fourth sweep on $\theta$ may only decrease, and the upwind sides of $h$, of the
+momentum and of $S$ are held. The flux $\sigma M$ is continuous where $M_f$ changes sign, but the force
+$\sigma^S_f\,\delta(\partial H/\partial S)$ jumps with the side, and the iteration would
+not converge there. $S$ is then within its bounds up to the flux through the faces that turn later. The energy is
+linear in the water, and does not depend on passive tracers, so for them no force jumps, the
+sides follow $M$, and the bounds hold without exception.
+
+**Phase changes and diffusion.** The metric brackets move water too. They come after the transport in a
+sweep and see what it leaves, $a^T = a^0 - \Delta t\,\nabla\cdot(\sigma M) \ge 0$, as a budget. One factor per face
+scales the whole matrix of `moist-diffusion` on that face, one factor per cell the whole matrix of
+`phase-change`. A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
+is conserved and entropy does not decrease, as without the factors.
+
+**A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
+is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity
+at fixed densities, so one number closes it:
+
+$$
+v \leftarrow \alpha v, \qquad
+\alpha^2 = \frac{H(x^0) - H(0, h^1, a^1)}{H(v^1, h^1, a^1) - H(0, h^1, a^1)},
+$$
+
+and the same with $m$ in the Lie–Poisson form. It is a global correction that changes the circulation by the
+factor $\alpha$ as well. A relaxation along the whole step, $x^0 + \gamma(x^1 - x^0)$, would break the bounds for $\gamma > 1$.
+
+For a wave of frequency $\omega$ the plain iteration contracts by $\omega\Delta t/2$, and three sweeps are stable for
+$\omega\Delta t \le 2$ (`ssprk3`: 1.73).
+
 ## Splitting
 
 A model with forcings is advanced by Lie or Strang splitting over groups of

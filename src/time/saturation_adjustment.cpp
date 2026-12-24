@@ -33,6 +33,7 @@ void SaturationAdjustment::check(const System& system, const std::string& path) 
     if (!phase_change(system))
         throw ConfigError(path, "saturation-adjustment advances the metric bracket phase-change alone: use it in a split "
                                 "group with terms: [phase-change]");
+    if (const std::string why = phase_change(system)->advance_obstacle(); !why.empty()) throw ConfigError(path, why);
 }
 
 void SaturationAdjustment::step(const System& system, State& x, Real t, Real dt)
