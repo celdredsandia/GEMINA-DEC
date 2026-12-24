@@ -36,10 +36,9 @@ struct FaceGeometry {
     declib::SpacePtr F;          ///< fluxes
     std::shared_ptr<const declib::InteriorProduct> ip;    ///< the centered interior product M x C -> F
     std::shared_ptr<const declib::VelocityGradient> grad; ///< d_j w_a at component a n + j of the cells
-    std::unique_ptr<FaceMean> fm;                         ///< face means of cell values (held by mean)
     declib::OpPtr d;             ///< F -> C
     declib::OpPtr jump;          ///< the transpose of d: cell values to their jumps across the faces
-    declib::OpPtr mean;          ///< fm as an operator C -> F
+    declib::OpPtr mean;          ///< C -> F: the face mean of cell values
     declib::OpPtr meanT;         ///< its transpose
     std::unique_ptr<declib::Form> mask; ///< 1 on the faces inside the domain, 0 on its boundary
 
