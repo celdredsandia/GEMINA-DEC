@@ -208,17 +208,14 @@ W_a  <-  W_a (1 - |D| / P)                             for those members; the ot
 
 **With sources.** Phase changes and rain formation exchange water among the members, so they leave the total water of a cell
 as it is, whatever their factors. Vapour diffusion moves it, and gets the statement of E.5: the local range of the
-transported part, plus
-diffusion. For a sum that a reaction changes, such as one with `S`, the same statement holds with the reaction.
+transported part, plus diffusion. For a sum that a reaction changes, the same statement holds with the reaction.
 
 **Rules.** A sum has at least two members, all transported with limits (`bounds: none` is refused); every density is in at
 most one sum, since reducing a flux for one sum can break another. Weights may be negative, but then a sum's bounds do not
 follow the members' and `positive` needs an initial state that satisfies it. In the sweeps of the energy-conserving method
-`theta_a` and `theta_S` only decrease from the fourth sweep, while the
-shares `1 - |D| / P` are computed anew in each: holding those would break the sum. With `S` in a sum the held upwind sides
+`theta_a` and `theta_S` only decrease from the fourth sweep, while the shares `1 - |D| / P` are computed anew in each: holding those would break the sum. With `S` in a sum the held upwind sides
 can differ between members, and the donor-celled sum is bounded only once they agree; such a sum is therefore refused
-until that
-is solved.
+until that is solved.
 
 ## F. Explicit SSP methods
 
@@ -280,13 +277,12 @@ weights and limiters. Three rules come out of the prototype:
    symmetric; their large derivatives in dry cells are a documented limit.
 
 The limiter for sums follows rule 1: the removed flux `D W_a / P` has bounded derivatives, since `|D| <= P` and
-`|W_a| <= P`. Where the sum is exactly uniform the step has a kink (the bounds coincide), so differences do not converge to
+`|w_a W_a| <= P`. Where the sum is exactly uniform the step has a kink (the bounds coincide), so differences do not converge to
 the tangent there, as at any switch of a limiter; the derivative of the active branch stays of ordinary size (4).
 
 For the energy-conserving method a fixed number of sweeps is differentiated sweep by sweep. The history (factors that
 only decrease, held sides) is an input of each sweep and so part of the chain. A converged step is differentiated the same
-way over
-the sweeps it took; the adjoint plan (PR 33, section D) decides how that is stored.
+way over the sweeps it took; the adjoint plan (PR 33, section D) decides how that is stored.
 
 `linearization: frozen-weights` stays available for preconditioners: it holds all factors.
 
