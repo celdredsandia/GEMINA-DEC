@@ -29,6 +29,7 @@ add_executable(gemina-tests
   test_step_limiter.cpp
   test_moist_shallow_water.cpp
   test_compressible_euler.cpp
+  test_fourth_order.cpp
   test_equation_of_state.cpp
   test_problems.cpp
   test_statistics.cpp

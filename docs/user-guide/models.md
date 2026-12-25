@@ -2170,6 +2170,53 @@ above 1 `low_order_substeps` (the substeps of the last step); from the Hamiltoni
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 
+### Fourth-order regularization
+
+`fourth-order-regularization` is a metric bracket on second differences:
+hyperdiffusion of $x = (\rho, m, s)$ per volume with the heating that keeps
+the total energy. It damps waves at the grid scale, which centered transport
+leaves alone, and changes a smooth flow at third order in $h$. With $L$ the
+undivided second difference along an axis and $\nabla H = (B, u, T)$, the
+force of a gradient $a$ and the tendency on $\nabla S$, summed over the axes,
+are
+
+$$
+\Phi(a) = a_s L\nabla H - T L a,\qquad
+Q = w\,Lx\,(Lx\cdot\Phi(\nabla S)),\qquad
+\partial_t x = -L(TQ) + (0, 0, Q\cdot L\nabla H) .
+$$
+
+- **Structure.** The mobility $w\,Lx\,Lx^T$ is symmetric with $w \ge 0$, and
+  $\Phi(\nabla H) = 0$ in every cell, so energy is exact and entropy never
+  falls. $L$ removes linear fields, so mass, momentum, angular momentum and
+  the motion of the center of mass are exact too.
+- **Weight.** $w = \nu\,\psi(z)/(T b)$, with $b = Lx\cdot H_{xx}Lx$ from the
+  equation of state and $z = Lx\cdot L\nabla H/b$, which is near 1 where the
+  flow is resolved. $\psi = 1/z$ above $z = 1/10$, where the tendency is
+  $-L(\nu Lx)$ and the heating. Below it a cubic with one continuous
+  derivative takes $\psi$ to 0 at $z = 0$.
+- **Rate.** $\nu$ = `strength` × speed / $h$ per axis, with the speed
+  $\sqrt{c^2 + |\delta u|^2}$ from the jumps of $u$ to the neighbours. It is
+  the same in every frame moving with a constant velocity, unlike
+  $|u| + c$. At the default `strength` of 1/16 a wave of two cells decays at
+  the rate speed / $h$ per axis.
+- **Derivatives.** Nothing is frozen: the linearization is that of the active
+  branch of $\psi$ (piecewise).
+
+```yaml
+  metric_brackets:
+    - type: fourth-order-regularization
+      strength: 0.0625
+```
+
+The mesh has to be periodic and rectilinear. There is no limiter yet, so the
+bracket can overshoot at jumps: it is a filter for resolved flow, not a shock
+capturing term. An explicit integrator needs a step below about
+$2.5\,h/(n \cdot \text{speed})$ in $n$ dimensions (`ssprk3`, default
+strength). The example `isentropic-vortex-fourth-order.yaml` uses it with
+centered transport. Its statistics are the entropy production and
+`max_fourth_order_rate`, the largest $\nu$.
+
 ### Gibbs–Duhem face means
 
 With centered transport, the diamond terms $T_\rho^\dagger B_\rho + T_s^\dagger T$

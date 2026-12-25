@@ -650,6 +650,10 @@ TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
             EXPECT_NE(q, LinearizationQuality::Approximate);
             continue;
         }
+        if (text.find("viscous-regularization") == std::string::npos && text.find("entropy-dissipation") == std::string::npos) {
+            EXPECT_EQ(q, LinearizationQuality::Piecewise); // fourth-order-regularization alone freezes nothing
+            continue;
+        }
         EXPECT_EQ(q, LinearizationQuality::Approximate);
         const bool frozen_by_design = text.find("target:") != std::string::npos ||
                                       text.find("convex_limiter:") != std::string::npos ||
