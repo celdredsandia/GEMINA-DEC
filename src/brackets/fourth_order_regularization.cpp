@@ -8,6 +8,7 @@
 #include "declib/declib.hpp"
 #include "declib/operators/flux_limiter.hpp"
 #include "../discrete/entry_formulas.hpp"
+#include "velocity_jumps.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/system/functional.hpp"
 #include "gemina/system/graph.hpp"
@@ -156,6 +157,7 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
             return s.read(0, cell, up) - 2.0 * s.read(0, cell) + s.read(0, cell, down);
         };
         o.back.push_back(stencil("second difference", difference));
+        o.squared_jumps.push_back(detail::mean_squared_jump(o.C, static_cast<int>(a), ctx_->periodic()[a]));
         // |minmod| of three values: the smallest size if the signs agree, else 0.
         const auto shared = [](const declib::StencilValue& v, const declib::StencilValue& p, const declib::StencilValue& q) {
             const auto zero = v.stencil()->constant(0);
@@ -165,10 +167,6 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
             o.inner.push_back(nullptr);
             o.extend.push_back(nullptr);
             o.second.push_back(o.back.back());
-            o.squared_jumps.push_back(stencil("mean squared jump", [up, down](declib::Stencil& s, unsigned cell) {
-                const auto p = s.read(0, cell, up) - s.read(0, cell), q = s.read(0, cell, down) - s.read(0, cell);
-                return 0.5 * (p * p + q * q);
-            }));
             o.common.push_back(stencil("smallest common part", [up, down, shared](declib::Stencil& s, unsigned cell) {
                 return shared(s.read(0, cell), s.read(0, cell, up), s.read(0, cell, down));
             }));
@@ -182,12 +180,6 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
         o.second.push_back(stencil("second difference inside", [=](declib::Stencil& s, unsigned cell) {
             return where(s, cell, here, difference(s, cell), s.constant(0));
         }, {o.inner.back()}));
-        // (A neighbour that does not exist counts as equal.)
-        o.squared_jumps.push_back(stencil("mean squared jump", [up, down](declib::Stencil& s, unsigned cell) {
-            const auto zero = s.constant(0), v = s.read(0, cell);
-            const auto p = where(s, cell, up, s.read(0, cell, up) - v, zero), q = where(s, cell, down, s.read(0, cell, down) - v, zero);
-            return 0.5 * (p * p + q * q);
-        }, {o.ones}));
         // The cells beside a boundary have no second difference: their neighbours leave it out, and they take the
         // result of the next cell.
         o.common.push_back(stencil("smallest common part", [up, down, shared](declib::Stencil& s, unsigned cell) {

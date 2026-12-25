@@ -224,11 +224,11 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="d6"></a>**D6. Exact derivatives of the nodes still frozen (viscosity coefficients, whole-flux
   limiters, expanding faces)**
   <br>Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face viscosity
-  of `viscous-regularization`; the scale, WENO3 weights and wall weights of `entropy-dissipation`), kept
+  of `viscous-regularization` with the entropy viscosity, a ratio limiter or `compression`; the scale, WENO3 weights and wall weights of `entropy-dissipation`), kept
   frozen by Chris's choice (plan `plans/differentiable-metric-brackets.md`, finished); the whole-flux limiters
   (`target: guermond-popov`, the convex limiter), kept frozen by the same choice; and the Gibbs–Duhem
   face values with `expanding_faces` (the blend with the upwind-biased reconstructions and its compression
-  switch). Every other part of Euler is exact or piecewise: with a `constant` viscosity and no limiter every
+  switch). Every other part of Euler is exact or piecewise: with a `constant` or `wavespeed` viscosity (also with `jameson` or `second-difference`) every
   viscous-regularization example is piecewise (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`).
   With the entropy viscosity the linearization preconditions Jacobian-free Newton–Krylov (5 or 6 iterations
   per `sdirk2` step on `lax-liu-1` at $16^2$, against 13 to 30 for `jacobian: picard`).

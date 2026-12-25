@@ -2100,8 +2100,8 @@ cells (default) or the larger value, `max` (Rusanov's local maximum).
 
 `coefficient.limiter` (default `none`) multiplies the face viscosity by a
 factor in $[0, 1]$ to reduce the dissipation where the flow is
-smooth, as the `minbee` flux of DecLib's AdvDen does. The factor is frozen with
-$\nu$, so the bracket stays symmetric and dissipative.
+smooth, as the `minbee` flux of DecLib's AdvDen does. It depends on the state
+only, so the bracket stays symmetric and dissipative.
 
 - `minbee`, `van-leer`, `van-albada`: $1 - \min(L(j_-/j), L(j_+/j))$ with $j$
   the jump of an indicator $q$ across the face, $j_-$, $j_+$ its jumps across
@@ -2135,10 +2135,25 @@ coefficients and limiters on the 1D Riemann problems, with centered transport
 and with WENO5 transport and the tanh upwind switch, and sweeps the switch
 width.
 
+`coefficient.speed` is the wave speed in all of this: `absolute` (default) is
+$|u| + c$, which depends on the frame; `relative` is $\sqrt{c^2 + J}$ with $J$ the
+squared jumps of $u$ to the neighbours, averaged over the two of an axis and
+summed over the axes. With `relative` the bracket is the same in every
+frame that moves with a constant velocity, if the limiter is too: `none`,
+`jameson` or a ratio limiter on `pressure` or `density`, or `compression`.
+The `guermond-popov` target needs `absolute`.
+
+`coefficient.derivatives` says what a linearization sees of the viscosity.
+`exact` differentiates it (piecewise, the active branch). That is the default
+for the types `wavespeed` and `constant` with the limiter `none`, `jameson` or
+`second-difference`, which are formulas of a few cells. `frozen` holds it, for
+a sparser linearization; it is the only choice for everything else. The
+tendency is the same.
+
 ```yaml
 metric_brackets:
   - type: viscous-regularization
-    coefficient: {type: wavespeed, face: mean, limiter: van-leer}
+    coefficient: {type: wavespeed, face: mean, limiter: jameson, speed: absolute, derivatives: exact}
 ```
 
 **Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
@@ -2148,14 +2163,14 @@ solve) and the secant update on each face are
 point nodes with exact first and second derivatives (`point_jacobians`:
 `cached`, the default, stores each point's first-derivative block, and
 `on-the-fly` recomputes it from the point), and the face gradients, means
-and jumps are DecLib++ operators. The face viscosity, with its limiter, is
-a frozen node: approximate Jacobians and the time integrators' Newton
-solves hold it fixed at the state, and tangents, adjoints and Hessian–vector
-products report the derivative as approximate. With
-`coefficient.type: constant` and no limiter the viscosity is a constant, so
-the whole bracket has exact derivatives except on faces whose jump is too
-small for the secant update (there $L = L_0$), which makes it piecewise
-differentiable. With `target: guermond-popov` the bracket is
+and jumps are DecLib++ operators. With `coefficient.derivatives: exact` the
+face viscosity is part of the graph too, so the bracket has the exact
+derivatives of the active branches: of the viscosity's switches, and of the
+faces whose jump is too small for the secant update (there $L = L_0$). With
+`frozen` the face viscosity, with its limiter, is a frozen node: approximate
+Jacobians and the time integrators' Newton solves hold it fixed at the
+state, and tangents, adjoints and Hessian–vector products report the
+derivative as approximate. With `target: guermond-popov` the bracket is
 exact in $dS$, with every coefficient frozen at the state.
 
 **Guermond–Popov target and convex limiter.** `target: guermond-popov`
