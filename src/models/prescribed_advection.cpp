@@ -275,7 +275,7 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     // Transport: the scheme and the model's own keys.
     const Config transport = model.child_or_empty("transport");
     auto options = transport_scheme_options(
-        transport, {"lie_form", "fiber_term", "density_order", "inflow", "density_bounds", "flux_limiter"});
+        transport, {"lie_form", "fiber_term", "density_order", "inflow", "density_bounds", "flux_limiter", "stage_data"});
     const declib::MixingRatio density_bounds = read_bounds(transport, options);
     std::shared_ptr<const declib::ExtrusionScheme> scheme;
     try {
@@ -287,6 +287,13 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     if (lie_form != "cartan" && lie_form != "skew")
         throw ConfigError(transport.child("lie_form").path(), "unknown lie_form '" + lie_form + "' (known: cartan, skew)");
     const bool use_skew = lie_form == "skew";
+    // The data of a stage may leave the range of g(t), which would break a bound, and the skew form balances its
+    // energy with the data at the midpoint.
+    const bool exact_data = options.bound != declib::FaceBound::None || density_bounds.active() || euler_step_ || use_skew;
+    const auto stage_data = transport.get<std::string>("stage_data", exact_data ? "exact" : "consistent");
+    if (stage_data != "consistent" && stage_data != "exact")
+        throw ConfigError(transport.child("stage_data").path(), "unknown stage_data '" + stage_data + "' (known: consistent, exact)");
+    stage_data_ = stage_data == "consistent";
     const auto fiber = transport.get<std::string>("fiber_term", "gradient");
     if (fiber != "gradient" && fiber != "adjoint")
         throw ConfigError(transport.child("fiber_term").path(),
@@ -643,7 +650,9 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
     set_inflow(0.0, *w_);
     set_inflow(0.0, *wj_);
     set_inflow(0.0, *wa_);
-    t_w_ = t_wj_ = t_wa_ = 0;
+    t_w_ = t_wj_ = t_wa_ = InflowTime{};
+    stage_.reset();
+    nodes_.clear();
     have_inflow_ = true;
 }
 
@@ -698,16 +707,83 @@ void PrescribedAdvection::set_inflow(Real t, State& w) const
     }
 }
 
-const State& PrescribedAdvection::with_inflow(Real t, const State& x, State& w, Real& tw) const
+void PrescribedAdvection::begin_stage(Real t, Real dt, const std::vector<Real>& powers) const
+{
+    stage_.reset();
+    const std::size_t p = powers.size() - 1;
+    if (!moving_ || !stage_data_ || p == 0) return;
+    // The polynomial through the data at the nodes theta_q = q / p has g^(m)(t) dt^m = sum_q D_mq g_q with
+    // sum_q D_mq theta_q^j = j! delta_mj, so the weights W_q = sum_m powers[m] D_mq solve
+    // sum_q W_q theta_q^j = j! powers[j].
+    std::vector<std::vector<Real>> M(p + 1, std::vector<Real>(p + 2));
+    Real factorial = 1;
+    for (std::size_t j = 0; j <= p; ++j) {
+        if (j) factorial *= static_cast<Real>(j);
+        for (std::size_t q = 0; q <= p; ++q) M[j][q] = j ? std::pow(static_cast<Real>(q) / static_cast<Real>(p), j) : 1;
+        M[j][p + 1] = factorial * powers[j];
+    }
+    for (std::size_t c = 0; c <= p; ++c) {
+        std::size_t top = c;
+        for (std::size_t r = c + 1; r <= p; ++r)
+            if (std::abs(M[r][c]) > std::abs(M[top][c])) top = r;
+        std::swap(M[c], M[top]);
+        for (std::size_t r = 0; r <= p; ++r) {
+            if (r == c) continue;
+            const Real f = M[r][c] / M[c][c];
+            for (std::size_t k = c; k <= p + 1; ++k) M[r][k] -= f * M[c][k];
+        }
+    }
+    InflowTime s{t, dt, std::vector<Real>(p + 1)};
+    for (std::size_t q = 0; q <= p; ++q) s.weights[q] = M[q][p + 1] / M[q][q];
+    stage_ = std::move(s);
+}
+
+void PrescribedAdvection::set_nodes() const
+{
+    const std::size_t p = stage_->weights.size() - 1;
+    std::vector<std::pair<Real, State>> held = std::move(nodes_);
+    nodes_.clear();
+    for (std::size_t q = 0; q <= p; ++q) {
+        const Real tq = stage_->t + stage_->dt * static_cast<Real>(q) / static_cast<Real>(p);
+        // The last node of a step is the first of the next one.
+        const auto it = std::find_if(held.begin(), held.end(), [tq](const auto& n) { return n.first == tq; });
+        if (it != held.end()) {
+            nodes_.push_back(std::move(*it));
+            held.erase(it);
+            continue;
+        }
+        nodes_.emplace_back(tq, vars_.make_state());
+        set_inflow(tq, nodes_.back().second);
+    }
+}
+
+void PrescribedAdvection::update_inflow(Real t, State& w, InflowTime& held) const
+{
+    if (!moving_) return;
+    const InflowTime now = stage_ ? *stage_ : InflowTime{t, 0, {}};
+    if (now == held) return;
+    if (!stage_) {
+        set_inflow(t, w);
+    } else {
+        const std::size_t p = stage_->weights.size() - 1;
+        if (nodes_.size() != p + 1 || nodes_.front().first != stage_->t || nodes_.back().first != stage_->t + stage_->dt) set_nodes();
+        for (std::size_t i = 0; i < vars_.size(); ++i) {
+            Vec v = w[i].exterior_vec_mut();
+            PetscCallAbort(PETSC_COMM_WORLD, VecZeroEntries(v));
+            for (std::size_t q = 0; q <= p; ++q)
+                PetscCallAbort(PETSC_COMM_WORLD, VecAXPY(v, stage_->weights[q], nodes_[q].second[i].exterior_vec()));
+        }
+    }
+    held = now;
+}
+
+const State& PrescribedAdvection::with_inflow(Real t, const State& x, State& w, InflowTime& held) const
 {
     if (!open_) return x;
     if (!have_inflow_) throw Error("prescribed-advection: the inflow data are set by initialize()");
     for (std::size_t i = 0; i < vars_.size(); ++i)
         PetscCallAbort(PETSC_COMM_WORLD, VecCopy(x[i].global_vec(), w[i].global_vec()));
-    if (moving_ && t != tw) {
-        set_inflow(t, w);
-        tw = t;
-    }
+    update_inflow(t, w, held);
     return w;
 }
 
@@ -783,10 +859,7 @@ void PrescribedAdvection::constrain(Real t, State& x) const
 {
     if (!constrained()) return;
     if (!have_inflow_) throw Error("prescribed-advection: the inflow data are set by initialize()");
-    if (moving_ && t != t_w_) {
-        set_inflow(t, *w_);
-        t_w_ = t;
-    }
+    update_inflow(t, *w_, t_w_);
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         x[i].set_exterior_values((*w_)[i]);
         skew_[i]->impose_inflow(x[i]);

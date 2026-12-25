@@ -9,6 +9,7 @@
 #include <petscsnes.h>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/time/tableaux.hpp"
 
 namespace gemina {
 
@@ -92,7 +93,7 @@ std::vector<std::string> implicit_tableau_names()
 }
 
 DiagonallyImplicitRK::DiagonallyImplicitRK(ImplicitTableau tableau, Options options)
-    : tableau_(std::move(tableau)), opt_(options)
+    : tableau_(std::move(tableau)), powers_(stage_powers(tableau_.A, tableau_.order)), opt_(options)
 {
 }
 
@@ -290,6 +291,7 @@ void DiagonallyImplicitRK::step(const System& system, State& x, Real t, Real dt)
         for (int j = 0; j < i; ++j)
             if (tableau_.A[i][j] != 0) axpy(*rhs_, dt * tableau_.A[i][j], k_[j]);
         const Real ti = t + tableau_.c[i] * dt;
+        system.begin_stage(t, dt, powers_[i]);
         system.constrain(ti, *rhs_);
         const Real h = dt * tableau_.A[i][i];
         if (h == 0) {
@@ -301,6 +303,7 @@ void DiagonallyImplicitRK::step(const System& system, State& x, Real t, Real dt)
         check_petsc(VecWAXPY(k_[i].global_vec(), -1.0, rhs_->global_vec(), y_->global_vec()), "VecWAXPY");
         check_petsc(VecScale(k_[i].global_vec(), 1.0 / h), "VecScale");
     }
+    system.end_stage();
     for (int i = 0; i < s; ++i)
         if (tableau_.b[i] != 0) axpy(x, dt * tableau_.b[i], k_[i]);
     system.constrain(t + dt, x);

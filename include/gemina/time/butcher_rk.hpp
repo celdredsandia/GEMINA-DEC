@@ -43,6 +43,7 @@ private:
     void step_shu_osher(const System& system, State& x, Real t, Real dt);
 
     Tableau tableau_;
+    std::vector<std::vector<Real>> powers_; // per stage, for System::begin_stage()
     std::vector<Real> euler_; // per stage derivative, its Euler step over dt; empty if the method has none
     std::vector<State> k_;  // stage derivatives F(u^(j))
     std::vector<State> u_;  // Shu-Osher stage values

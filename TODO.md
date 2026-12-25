@@ -133,9 +133,8 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
-| [A2](#a2) | Time-dependent inflow data drop WENO5 to second order | Fix | Next |  |
 | [A14](#a14) | Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from potentials | New | Next |  |
-| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | A2, G5 ([PR 90](https://github.com/celdredsandia/GEMINA-DEC/pull/90)), DecLib++ (inflow walls) |
+| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | G5 ([PR 90](https://github.com/celdredsandia/GEMINA-DEC/pull/90)), DecLib++ (inflow walls) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -487,22 +486,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="a1"></a>**A1. Archive the two old repositories**
   <br>Archiving the two repositories, once their last commits (a README that points here and the BSD 3-Clause
   license that Chris chose, plan L.17) are merged; archiving is a repository setting, so it is Chris's step.
-- <a id="a2"></a>**A2. Time-dependent inflow data drop WENO5 to second order**
-  <br>`prescribed-advection`: WENO5 with `moving` inflow data onto the dual complex (`advection-inflow-dual-2d` in
-  the verification report) is second order for 0- and 1-forms at AdvectionModelDEC's step size (64 to 128
-  cells). The spatial error alone is fifth order (0-form: 4.0e-5, 1.3e-6 at 32 and 64 cells with a step 16
-  times smaller); the rest is the order reduction of Runge-Kutta methods with time-dependent boundary data
-  (Carpenter, Gottlieb, Abarbanel and Don 1995): the stages take the exact data g(t + c_i dt), SSPRK(10,4) has
-  stage order 1, and the error falls like dt^2. AdvectionModelDEC does the same: with the plane wave sin(2 pi
-  x) it measures 1.56e-5, 3.83e-6 (order 2.02) against GEMINA-DEC's 1.5e-5, 3.8e-6. Its own study measured 3.8
-  and 2.2 only because its `sine` is sin(2 pi (x + y)), which changes in time at 0.4 of the rate under the
-  velocity (1, -0.6), so its time error is about 50 times smaller. Fix: stage-consistent boundary data, g_i =
-  sum_k alpha_ik g_k + dt sum_k beta_ik dg/dt(t_k) (the exterior values stepped with the state, dg/dt = -L_X
-  of the exact solution for `moving` data), through a System hook for dg/dt in the explicit RK and DIRK
-  integrators.
-  Tested in a separate program: with WENO5 and SSPRK3 at Courant number 0.8 the order of a dual-hosted 0-form goes from
-  2.2 to 3.0 (`reports/advection/`, table "stage data"). Primal-hosted forms will need it too once DecLib++ lets their wall
-  cells follow the data (its `TODO.md`, section 5). Plan: `plans/advection-prerequisites.md`, pull request 5.
 - <a id="a3"></a>**A3. DecLib++ operators the two models wait for**
   <br>DecLib++ items the two models wait for, in DecLib++'s `TODO.md`: a WENO5 outflow closure of full order (and
   one for the cut cells of dual-hosted forms), the skew form for k >= 1 and for dual-hosted forms on open

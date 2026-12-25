@@ -101,7 +101,7 @@ On a non-periodic axis the form leaves through the outflow faces and enters
 through the inflow faces with inflow data: DecLib++'s exterior values, the
 de Rham map of a continuous form onto the ghost-layer cells beyond the
 boundary (and onto the outer halves of dual cells cut by it). The model
-writes them, at each stage time for `moving` data, into a copy of the state
+writes them, for every stage with `moving` data, into a copy of the state
 before applying the tendency. The interior product reads exterior densities
 only on the upwind side of a face. At outflow faces it reconstructs from
 inside the box: WENO5 with its inner substencils (third order at the last
@@ -191,8 +191,8 @@ measure, between two grids:
 | advected density, periodic and open (`density_order: 4`) | WENO5 | 4.36; 3.14 |
 | skew form with implicit midpoint, periodic; open box with SAT and strong inflow | centered | 1.98; 1.96 to 1.99 |
 
-With `moving` inflow data and SSPRK3 at CFL 0.4 the same WENO5 runs show 2.6
-for 0-forms and 3.25 for 1-forms: the exact data at the stage times enter
-the method with second order in time, so take small steps to see the order in
-space. At the last outflow face only WENO5's third-order substencil fits
+The small step shows the order in space. In larger steps the order in time
+depends on the inflow data that the stages take, see `stage_data` in
+[Models](../user-guide/models.md).
+At the last outflow face only WENO5's third-order substencil fits
 inside the box.

@@ -21,7 +21,7 @@ missing and the needed ones. The study's plan says what to compare; this one rep
 | DecLib++, section 2 | Transport on mapped grids without a generated kernel | added | 2 |
 | A13 | Keys for DecLib++'s reconstructions and bounds | written, off the list | 3 |
 | [A14](../TODO.md#a14) | Error norms and diagnostics for every degree, also on mapped meshes; initial forms from potentials | added | 4 |
-| [A2](../TODO.md#a2) | Time-dependent inflow data drop WENO5 to second order | was there | 5 |
+| A2 | Time-dependent inflow data drop WENO5 to second order | written, off the list | 5 |
 | [A5](../TODO.md#a5) | `transmissive` faces let nothing in; ranges ignore inflow data | was there | 6 |
 | [P3](../TODO.md#p3) | Moving inflow re-discretizes the whole grid at every stage | was there | 6 |
 | [A15](../TODO.md#a15) | Open boundaries on mapped meshes; divergence-free fluxes there | added | 7 and 8 |
@@ -128,6 +128,9 @@ all instructions of a profiled run. An experiment with room for 5 samples ran 2.
 - `moving` data are exact solutions, so $g' = -L_X g$. On the ghost cells the first version takes differences in time of the exact data. DIRK methods follow the same rule.
 - Can be written before number 1 for dual-hosted forms; primal-hosted ones need both.
 - Tests: section B's table in GEMINA-DEC; `advection-inflow-dual-2d` becomes third order in time with SSPRK3, and its 0-forms fifth order at AdvectionModelDEC's step size with a method of enough order.
+
+- **As written:** no time derivatives are needed. Each stage takes a fixed combination of the exact data at $p + 1$ times of the step, which is $\sum_m (A^m \mathbf 1)_i \Delta t^m g^{(m)}$ for the polynomial through them (`System::begin_stage()`, key `transport.stage_data`). Largest
+  error of a 0-form with WENO5 in 1D, 64 and 128 cells: SSPRK3 1.0e-4, 1.2e-5 (was 1.1e-3, 2.6e-4); SSPRK(10,4) at Courant number 1.7 4.4e-6, 1.6e-7 (was 1.7e-4, 4.0e-5). With a bound the data stay those at the stage times. The metriplectic models keep them too.
 
 ### 6. GEMINA-DEC: boundary data that behave (A5, P3)
 
