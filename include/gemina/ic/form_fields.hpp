@@ -53,7 +53,7 @@ using FormFunctionOfType = std::function<declib::FormFunction(const declib::Form
  *
  * The second is the de Rham map of \f$d\psi\f$ too, with a discrete exterior derivative that is zero to
  * round-off whatever the quadrature. A form with cut cells at a boundary takes the potential there as natural data.
- * @throws TypeError for the potential of a 0-form or of a form in a tangent or cotangent bundle.
+ * @throws declib::TypeError for the potential of a 0-form or of a form in a tangent or cotangent bundle.
  */
 void discretize_function(const FormFunctionOfType& f, bool potential, declib::Form& form, declib::Quadrature quad);
 
