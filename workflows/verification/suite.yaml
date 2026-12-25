@@ -319,37 +319,37 @@ sections:
           steady geostrophic gyre in a closed basin (one day), the last two at an amplitude of 1e-4 of
           the depth, so that the linear solution holds. With `twisted-on-primal` walls the velocity along
           the walls is the variable `v_wall`, and every case converges at second order. With
-          `straight-on-primal` walls the mass cells beside a wall are halves whose mean depth sits a
-          quarter of a cell inside, while the pressure acts at the wall: the scheme is inconsistent for a
-          depth gradient normal to the wall, the errors at 64 cells are 5 to 45 times larger in v (up to
-          140 times in h) and the order is 1.5 to 1.8. Values are relative L2 errors.
+          `straight-on-primal` walls (`-straight`) the mass cells beside a wall are halves. The two steady flows are
+          second order with the errors of the other mapping. The Kelvin wave, whose flow converges at the wall, has
+          order 1.5 in v and at 64 cells 12 times the error. `-compatible` leaves out the correction of the vorticity term
+          next to the half cells (`half_cells: compatible`): the errors in v of the steady flows are 20 to 90 times larger
+          and that of the Kelvin wave is half as large. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [h], select: {resolution: max, variants: [jet-twisted, kelvin-twisted, gyre-twisted]}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
           values: [error_v, error_h]
-          min_order: {jet-straight: 1.3, kelvin-straight: 1.5, gyre-straight: 1.3, default: 1.8}
+          min_order: {kelvin-straight: 1.3, jet-compatible: 1.3, kelvin-compatible: 1.5, gyre-compatible: 1.3, default: 1.8}
 
       - name: tswe-open
         title: the curl form with open faces
         sweep: tswe-open.yaml
         text: |
-          The curl form with `inflow` faces on both grid mappings, against four exact solutions: a steady sine jet in
+          The curl form with `inflow` faces on both grid mappings, against five exact solutions: a steady sine jet in
           thermal geostrophic balance through a channel with open ends (`jet`, one day), the same with a uniform flow, which is
-          not zero at the walls (`westerly`), and a disc of 20% higher buoyancy at uniform pressure that leaves the box
-          (`leaves`) or enters it (`enters`) with a uniform flow, the exterior state being the moving solution. With
-          `twisted-on-primal` every case is second order. With `straight-on-primal` the mass cells beside a face are halves, whose
-          values do not sit where the scheme uses them: the velocity is first order where the disc leaves, and in the
-          corners where the uniform flow along the walls meets the open ends; its errors there at 64 cells are 20 and 190
-          times larger. Values are relative L2 errors.
+          not zero at the walls (`westerly`), that flow in a box with four open faces, two of them along it (`along`), and a disc of 20% higher buoyancy at uniform pressure that leaves the box
+          (`leaves`) or enters it (`enters`) with a uniform flow, the exterior state being the moving solution. Every case is second
+          order on both mappings. The errors at 64 cells differ by less than half, but for the velocity of the disc, a
+          thousandth of the flow or less: with `straight-on-primal` it is 5 times larger where the disc leaves and 2.6 times smaller
+          where it enters. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [S/h, h], select: {resolution: max, variants: [jet-twisted, leaves-twisted, enters-twisted]}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
           values: [error_v, error_h]
-          min_order: {jet-straight: 1.7, westerly-straight: 0.8, leaves-straight: 0.9, enters-straight: 1.3, default: 1.6}
+          min_order: 1.8
 
       - name: tswe-open-waves
         title: waves that leave through open faces
@@ -545,15 +545,15 @@ sections:
           mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
           form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
           adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-          two. Along walls the Lie–Poisson form is first order, `straight-on-primal` about 1.5 and
-          `twisted-on-primal` second order. Values are relative L2 errors.
+          two. Along walls the Lie–Poisson form is first order and the curl form second order on
+          both mappings. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [h], select: {resolution: max, variants: [adjustment-curl, adjustment-lie-poisson]}, columns: 2}
         analysis:
           type: convergence
           resolution: mesh.cells.0
           values: [error_h, error_S]
-          min_order: {channel-curl-straight: 1.3, channel-lie-poisson: 0.7, default: 1.8}
+          min_order: {channel-lie-poisson: 0.7, default: 1.8}
 
       - name: tswe-models-vortex
         title: the double vortex in both forms
@@ -582,11 +582,10 @@ sections:
         text: |
           The options of `hamiltonian.kinetic_energy` on the steady thermal jet, geostrophic adjustment and a
           jet along slip walls (`channel`, and `channel-straight` with `straight-on-primal`), 12 hours each. The mass
-          flux is the exact derivative of each energy. All are second order away from `straight-on-primal`
+          flux is the exact derivative of each energy. All are second order but for `hollingsworth` next to `straight-on-primal`
           walls. `blended` is as accurate as the default `combinatorial`; the average across the flow in `hollingsworth`
-          makes the errors on the jet 8 times larger. Next to `straight-on-primal` walls the
-          errors of the first two are those of the wall depth, of order 1.5. `hollingsworth` is first order there (1.23
-          from 128 to 256 cells): its average is scaled by the areas of the edges, which are halved at the wall, so that
+          makes the errors on the jet 8 times larger. Next to `straight-on-primal` walls
+          `hollingsworth` is less than first order (0.8 in v and 0.7 in h from 128 to 256 cells): its average is scaled by the areas of the edges, which are halved at the wall, so that
           a uniform flow does not keep its kinetic energy in the two rows next to it.
           Values are relative L2 errors.
         analysis:
@@ -594,8 +593,7 @@ sections:
           resolution: mesh.cells.0
           values: [error_v, error_h]
           min_order:
-            "channel-straight, kinetic_energy=hollingsworth": 0.9
-            channel-straight: 1.3
+            "channel-straight, kinetic_energy=hollingsworth": 0.6
             default: 1.8
 
       - name: tswe-lake-at-rest-curl-form
@@ -663,17 +661,19 @@ sections:
           formation of rain as a group of a split step. `-none` is the same step without `step_limiter`: vapour and cloud become
           negative at the edge of the patch. With `positive` bounds no cell is negative after any step, with three
           sweeps or converged: the transport is limited, and diffusion and phase changes take no more than it leaves.
+          In `-tau-60` and `-tau-0` the phase changes take 60 s and no time at all, with steps of 420 s: they stop at saturation,
+          and the converged step takes at most one sweep more than with slow ones (`max:solver_iterations`).
           Water and the energy with its latent part are conserved to round-off, and the entropy never falls.
         solutions:
           - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [curl-bounded, lie-poisson-bounded]}}
         analysis:
           type: table
-          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain]
-          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0}
+          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain, "max:solver_iterations", solver_unconverged]
+          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0, solver_unconverged: {curl-bounded-converged: 0, curl-bounded-converged-tau-60: 0, curl-bounded-converged-tau-0: 0}}
           min:
-            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
 
   - title: Lie–Poisson compressible Euler
     studies:

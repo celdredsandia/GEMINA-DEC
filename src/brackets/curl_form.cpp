@@ -63,7 +63,9 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     const Config z = block.child_or_empty("vorticity");
     if (vorticity_.wall_rule == declib::QWallRule::BoundaryData) {
         refuse(!z.is_null() && z.has("wall_rule"), "vorticity.wall_rule");
-        vorticity_.wall_rule = declib::QWallRule::LoopMean; // the walls are not loops
+        // The walls are not loops. Where one meets an open face, flow along it leaves through the corner, which
+        // needs the potential vorticity there.
+        vorticity_.wall_rule = declib::QWallRule::Plain;
     }
     vorticity_.open = CurlFormOpenBoundary::regions(*ctx_);
 }
@@ -84,7 +86,7 @@ void CurlFormBracket::read_vorticity(const Config& z)
         return;
     }
 
-    z.expect_keys({"scheme", "weights", "edge", "apvm_c", "weno_epsilon", "weno_upwind", "wall_rule", "wall_circulation"});
+    z.expect_keys({"scheme", "weights", "edge", "apvm_c", "weno_epsilon", "weno_upwind", "wall_rule", "half_cells", "wall_circulation"});
     const auto weights = z.get<std::string>("weights", "metric");
     if (weights == "combinatorial") vorticity_.weights = declib::TriskWeights::Combinatorial;
     else if (weights != "metric") throw ConfigError(z.child("weights").path(), "must be metric or combinatorial");
@@ -115,6 +117,9 @@ void CurlFormBracket::read_vorticity(const Config& z)
     else if (r == "plain") vorticity_.wall_rule = declib::QWallRule::Plain;
     else if (r != "boundary-data")
         throw ConfigError(z.child("wall_rule").path(), "must be boundary-data, loop-mean or plain");
+    const auto half = z.get<std::string>("half_cells", "corrected");
+    if (half == "compatible") correct_half_cells_ = false;
+    else if (half != "corrected") throw ConfigError(z.child("half_cells").path(), "must be corrected or compatible");
 }
 
 void CurlFormBracket::read_transport(const Config& block)
@@ -264,7 +269,9 @@ void CurlFormBracket::bind(const VariableSet& vars)
     b.wall_values = wall_values_;
     b.no_flux = no_flux_;
     b.potential_vorticity = [this](const StateExprs& x) { return potential_vorticity(x); };
-    b.vorticity_term = [this](const StateExprs& x, const declib::Expr& q, const declib::Expr& F) { return vorticity_term(x, {}, F, q); };
+    b.vorticity_term = [this](const StateExprs& x, const declib::Expr& q, const declib::Expr& F, const auto& through) {
+        return vorticity_term(x, {}, F, q, through);
+    };
     try {
         open_ = std::make_unique<CurlFormOpenBoundary>(ctx_, vars, std::move(b), path_);
     } catch (const declib::Error& e) {
@@ -358,6 +365,13 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
         wall_mean_ = declib::BoundaryMean::create(dB_->domain());
         zero_ = std::make_unique<declib::Form>(S1->zeros());
         if (vars.contains("v_wall")) iw_ = vars.index("v_wall");
+    } else if (correct_half_cells_) {
+        try {
+            half_cells_ = declib::TriskHalfCellFlux::correction(vars.dual_space("v"));
+        } catch (const declib::Error& e) {
+            throw ConfigError(path_ + ".vorticity.half_cells", e.what());
+        }
+        half_cells_adjoint_ = half_cells_->pairing_adjoint();
     }
 
     if (ctx_->has_open_boundaries()) return; // the walls are not closed
@@ -535,7 +549,16 @@ std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const Density&
 }
 
 declib::Expr CurlFormBracket::vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
-                                             const declib::Expr& q_data) const
+                                             const declib::Expr& q_data,
+                                             const std::function<declib::Expr(const declib::Expr&)>& through) const
+{
+    if (!half_cells_) return uncorrected_vorticity_term(x, X, F, q_data);
+    const declib::Expr PF = (*half_cells_)(F);
+    return (*half_cells_adjoint_)(uncorrected_vorticity_term(x, X, through ? through(PF) : PF, q_data));
+}
+
+declib::Expr CurlFormBracket::uncorrected_vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
+                                                         const declib::Expr& q_data) const
 {
     if (vorticity_scheme_) {
         // The skew part of F -> i_{F / h} eta. The pairing of 1-forms changes sign when its arguments swap.

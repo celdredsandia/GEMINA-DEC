@@ -20,6 +20,8 @@ add_executable(gemina-tests
   test_shallow_water_dissipation.cpp
   test_moist_cross_effects.cpp
   test_scales.cpp
+  test_scales_euler.cpp
+  test_scales_maxwell.cpp
   test_curl_form.cpp
   test_curl_form_open.cpp
   test_curl_form_energy.cpp
@@ -33,6 +35,7 @@ add_executable(gemina-tests
   test_implicit.cpp
   test_graph.cpp
   test_point_nodes.cpp
+  test_face_mean.cpp
   test_run_kinds.cpp
   test_hodge_laplacian.cpp
   test_hodge_eigen.cpp

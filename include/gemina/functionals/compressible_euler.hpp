@@ -38,6 +38,9 @@ namespace gemina {
  * p = rho^gamma exp(s / (rho c_v)), c_v = R / (gamma - 1), so the specific
  * entropy is measured from the state with p = rho = 1.
  *
+ * With a `scales` block the equation of state is EquationOfState::scaled(): rho, m and s are over their
+ * scales, energies per mass over the square of the velocity scale, and the specific entropy keeps its zero.
+ *
  * Initial conditions supply the scalars `rho` and `p` and the velocity
  * vector field `u`; rho is discretized as cell integrals, s as the cell
  * integrals of rho eta(rho, p), and m as those of rho u. Initial
@@ -60,6 +63,7 @@ public:
      *        s_c / rho_c), with e the equation of state's specific_energy().
      */
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
+    [[nodiscard]] bool supports_scales() const override { return true; }
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;

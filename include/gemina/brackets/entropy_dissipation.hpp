@@ -92,6 +92,7 @@ public:
     ~EntropyDissipation() override;
 
     [[nodiscard]] std::string name() const override { return "entropy-dissipation"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     /**
      * @brief The bracket as an expression graph with exact first and second derivatives in x and dH, apart

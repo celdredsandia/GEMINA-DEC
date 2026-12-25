@@ -207,7 +207,7 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
                                                       "' (known: wavespeed, entropy-viscosity, constant)");
     if (coefficient_ == Coefficient::Constant) {
         if (!c.has("value")) throw ConfigError(c.path(), "the constant coefficient needs 'value'");
-        value_ = positive_or_zero(c, "value", 0.0);
+        value_ = ctx_->scaled(positive_or_zero(c, "value", 0.0), Unit::velocity() * Unit::length());
     } else {
         c_max_ = positive_or_zero(c, "c_max", 0.5);
     }
@@ -257,7 +257,9 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
             throw ConfigError(h.path() + ".prandtl", "must be in (0, 1] (kappa = eps rho c_p (1 - Pr) / Pr)");
         if (heat_ == Heat::Constant) {
             if (!h.has("value")) throw ConfigError(h.path(), "the constant heat flux needs 'value'");
-            heat_value_ = positive_or_zero(h, "value", 0.0);
+            // An energy flux over a temperature gradient: energy per volume x velocity x length / temperature.
+            heat_value_ = ctx_->scaled(positive_or_zero(h, "value", 0.0),
+                                       Unit::value("p") * Unit::velocity() * Unit::length() / Unit::temperature());
         }
     }
     const auto face = c.get<std::string>("face", "mean");
@@ -804,13 +806,13 @@ void ViscousRegularization::statistics(const State&, StatsRow& row) const
     const auto& o = *ops_;
     PetscReal largest = 0;
     VecMax(o.nu->global_vec(), nullptr, &largest);
-    row.add("max_viscosity", largest);
-    if (limiter_ != Limiter::None) row.add("mean_limiter_factor", interior_mean(*o.factor));
+    row.add("max_viscosity", largest, Unit::velocity() * Unit::length());
+    if (limiter_ != Limiter::None) row.add("mean_limiter_factor", interior_mean(*o.factor), Unit::one());
     if (convex_limiter_) {
-        row.add("mean_limiter_theta", mean_theta_);
-        row.add("min_limiter_theta", min_theta_);
-        row.add("low_order_violations", low_order_violations_);
-        if (low_order_substeps_ > 1) row.add("low_order_substeps", substeps_);
+        row.add("mean_limiter_theta", mean_theta_, Unit::one());
+        row.add("min_limiter_theta", min_theta_, Unit::one());
+        row.add("low_order_violations", low_order_violations_, Unit::one());
+        if (low_order_substeps_ > 1) row.add("low_order_substeps", substeps_, Unit::one());
     }
 }
 

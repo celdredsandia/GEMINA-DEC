@@ -495,6 +495,37 @@ compressible-euler/riemann-sod-entropy-dissipation.yaml/model/rho:
 compressible-euler/riemann-sod-entropy-dissipation.yaml/model/s:
   - 0.91171840694184214
   - -0.43066053201078669
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy:
+  - 0.92550209233228919
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy gradient/m:
+  - 0
+  - 0
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy gradient/rho:
+  - 69.545442310895396
+  - 241.36834355321571
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy gradient/s:
+  - 5.0712932213390411
+  - 14.258002087939074
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy:
+  - -9.6913420049563204
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy gradient/m:
+  - 0
+  - 0
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy gradient/rho:
+  - 0
+  - 0
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy gradient/s:
+  - 14.142135623730951
+  - 28.541876883864898
+compressible-euler/riemann-water-shock-tube-scaled.yaml/model/m:
+  - 0.71149894495338051
+  - -0.010888880778347423
+compressible-euler/riemann-water-shock-tube-scaled.yaml/model/rho:
+  - 6.0012839057383076e-05
+  - -0.00017673834533652225
+compressible-euler/riemann-water-shock-tube-scaled.yaml/model/s:
+  - 1.9079492550031667
+  - -0.60579480402521846
 compressible-euler/wall-reflection.yaml/energy:
   - 2.2858078588327988
 compressible-euler/wall-reflection.yaml/energy gradient/m:

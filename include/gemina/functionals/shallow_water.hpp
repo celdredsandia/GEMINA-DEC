@@ -163,6 +163,7 @@ private:
     bool velocity_form_ = false;           // the momentum variable is v
     std::vector<std::string> names_; // variable names, for exact scalar fields
     std::unique_ptr<declib::Form> b_, inv_vol_;
+    std::unique_ptr<declib::Form> wall_cells_, inner_cells_; // |c| and 0 on the cells the boundary cuts, 0 and 1 on the others (or null)
     std::unique_ptr<declib::Form> inv_vol_h_, half_inv_vol_h_, b_h_; // 1/|c|, P/(2|c|) and P b in the layout of h
     declib::OpPtr fiber_sum_, fiber_copy_;                // m -> h (sum of components) and h -> m (copy)
     declib::OpPtr star_;                                  // v -> *v

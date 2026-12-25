@@ -184,6 +184,17 @@ them is the sum of $Q(q)F$ along the walls, which vanishes if the pairs of
 wall edges share one value of $q$ and the pairs of a wall edge with an interior edge use the
 value of the interior edge. That value is `vorticity.wall_rule`.
 
+The points of $h$ in a cut cell lie on the wall, where $B$ acts, so its value is $h$ there and not the mean of the
+half cell. The other half of the cell is also missing in $Q(q)F$, which gives the first edge $e_1$ normal to the wall half of the
+Coriolis term of a flow along it. With $e_1, e_2, e_3$ the first edges on the line inward from the cell $c$, the map
+$P = 1 + N\tilde d$ adds $\mp(-1, 2, -1)$ times the outflow $(\tilde d F)_c$ to the flux through them, with the sign for which
+$P^\dagger$ replaces the value on $e_1$ by the linear extrapolation from $e_2$ and $e_3$. The vorticity term is
+$P^\dagger Q(q) P F$. It is skew because $Q$ is. $P^\dagger$ adds a gradient of values on the wall, so the
+circulation of the wall is that of $Q$, and $P F = F$ for a steady flow, whose $\tilde d F$ vanishes. But
+$dW\!PF = R\tilde d P F$ equals $R \tilde d F$ only where the cut cells have no outflow: a uniform $q$ is lost in the
+four cells beside a wall where the flow converges. `vorticity.half_cells: compatible` leaves $P$ out. Open faces use the same
+$P$, with the flux through the face in $\tilde d F$.
+
 *Walls through the edges of $F$* (`twisted-on-primal`). The condition is
 essential: with $P$ the projection that zeroes the crossing edges the bracket
 is $PJP$, still skew. The velocity along the wall is not in $v$, but the half
