@@ -5,7 +5,7 @@
 - `code/`: the program that ran them, the list of runs, and the script that makes the tables and figures.
 
 The study is planned in `plans/advection-study.md`. This is the first edition: DecLib++'s operators in 2D
-(DecLib++ `ee7c734`), driven directly.
+driven directly. Bounds, costs and the inflow tests used DecLib++ `c5ce544`, everything else `ee7c734`.
 
 Build the documents:
 

@@ -134,6 +134,9 @@ the deviations listed in the plan's steps 4, 7 and 8).
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A2](#a2) | Time-dependent inflow data drop WENO5 to second order | Fix | Next |  |
+| [A13](#a13) | Prescribed advection: keys for DecLib++'s other reconstructions and for bounds | New | Next |  |
+| [A14](#a14) | Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from potentials | New | Next |  |
+| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | A2, G5 ([PR 90](https://github.com/celdredsandia/GEMINA-DEC/pull/90)), DecLib++ (inflow walls) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -498,6 +501,9 @@ the deviations listed in the plan's steps 4, 7 and 8).
   sum_k alpha_ik g_k + dt sum_k beta_ik dg/dt(t_k) (the exterior values stepped with the state, dg/dt = -L_X
   of the exact solution for `moving` data), through a System hook for dg/dt in the explicit RK and DIRK
   integrators.
+  Tested in a separate program: with WENO5 and SSPRK3 at Courant number 0.8 the order of a dual-hosted 0-form goes from
+  2.2 to 3.0 (`reports/advection/`, table "stage data"). Primal-hosted forms will need it too once DecLib++ lets their wall
+  cells follow the data (its `TODO.md`, section 5). Plan: `plans/advection-prerequisites.md`, pull request 5.
 - <a id="a3"></a>**A3. DecLib++ operators the two models wait for**
   <br>DecLib++ items the two models wait for, in DecLib++'s `TODO.md`: a WENO5 outflow closure of full order (and
   one for the cut cells of dual-hosted forms), the skew form for k >= 1 and for dual-hosted forms on open
@@ -524,6 +530,24 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
   `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
   the modes and spectra.
+- <a id="a13"></a>**A13. Prescribed advection: keys for DecLib++'s other reconstructions and for bounds**
+  <br>`transport.reconstruction` knows `centered`, `upwind`, `weno3` and `weno5`. DecLib++ also has centred orders 4 and 6,
+  WENO5-Z, WENO7-Z, TENO6, MP5, PPM, slope limiters, BVD sharpening and block stencils; at equal work MP5, WENO5-Z and
+  WENO7-Z beat WENO5 on moving jumps of every degree (`reports/advection/`). Also missing: `geometric_carrier`, local
+  bounds of a plain density, the flux limiter of a step, and the bounds of 0-forms (`Monotone`, `SmoothExtrema`), which keep
+  a disc in range for 4% more error with WENO5. `bound: positive` is accepted on forms that are not densities, where it makes
+  the error 2.7 times (0-form) and 4.6 times (1-form) larger: refuse it there. The keys serve every model that calls
+  `make_transport_scheme`. Plan: `plans/advection-prerequisites.md`, pull request 3.
+- <a id="a14"></a>**A14. Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from
+  potentials**
+  <br>There are no error norms on mapped meshes, so no convergence study is possible there. Wanted: errors of cochains over cell
+  measure, which need no Hodge star, for all cells and for the interior alone; ranges, closedness, energy and the mass
+  balance with boundary fluxes; initial forms `d psi` exact to round-off, a slotted cylinder and the Jiang–Shu profile.
+  Plan: `plans/advection-prerequisites.md`, pull request 4.
+- <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
+  <br>The model refuses open boundaries on mapped meshes; DecLib++ runs them (`reports/advection/`). The density bounds need
+  fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
+  `plans/advection-prerequisites.md`, pull requests 7 and 8.
 
 ### Mapped meshes: details
 

@@ -138,19 +138,31 @@ demonstration that a limited reconstruction does not bound a 0-form: it limits $
 \label{fig:line}
 \end{figure}
 
-\paragraph{Density bounds.} Table~\ref{tab:limiters} compares the bounds of Section~\ref{sec:limiters} for a disc of density 1. The global, relaxed and local bounds keep the upper bound to round-off on every grid. The positive bound keeps zero but not one.
+\paragraph{Density bounds.} Table~\ref{tab:limiters} compares the bounds of Section~\ref{sec:limiters} for a disc of density 1. The global, relaxed and local bounds and the flux limiter keep the upper bound to round-off on every grid. The positive bound keeps zero but not one.
 \begin{itemize}
-  \item \textbf{They cost little accuracy with WENO5}: the errors of all bounds are within 3\,\% of each other on the box, and the local bounds clip only slightly more than the global one. Sharper schemes lose more: the local bounds raise the error of MP5 by 13\,\% and that of WENO5-Z with BVD by 78\,\%. Superbee loses nothing, because it is within the bounds already.
+  \item \textbf{They cost little accuracy with WENO5}: the errors of the global, relaxed and local bounds are within 3\,\% of each other on the box, and the local bounds clip only slightly more than the global one. Sharper schemes lose more: the local bounds raise the error of MP5 by 13\,\% and that of WENO5-Z with BVD by 78\,\%. Superbee loses nothing, because it is within the bounds already.
   \item \textbf{They repair the jittered grid.} Without a bound the density reaches 2.4 times its exact maximum there. With one, the error halves. The geometric carrier, on which the bounds are built, gives most of that alone.
+  \item \textbf{The flux limiter is the best bound at small steps and the worst at large ones.} On the box, at the Courant number 0.8 of the table, its error with WENO5, MP5 and BVD is 0.160, 0.141 and 0.119. At 0.5 it is 0.105, 0.077 and 0.042, below that of the local bounds and even of no bound at all. The mapped grids of the table were run at 0.5.
   \item \textbf{The time step matters.} The undershoots of about $10^{-6}$ on the box come from a step 1.6 times larger than the positivity condition of Section~\ref{sec:limiters} allows. Repeated with the Courant number 0.5 instead of 0.8, the minimum is nonnegative.
 \end{itemize}
 
 \begin{table}[htbp]
 \centering\small
-\caption{Bounds of a density, translation over one period, $64^2$ cells. WENO5 unless named. All bounds include positivity. ``min'' and ``max$-1$'' are the violations of the exact range $[0,1]$; 0 means below $10^{-12}$.}
+\caption{Bounds of a density, translation over one period, $64^2$ cells. WENO5 unless named. ``Flux limiter'' includes the geometric carrier. The Courant number is 0.8 on the box and 0.5 elsewhere. ``min'' and ``max$-1$'' are the violations of the exact range $[0,1]$; 0 means below $10^{-12}$.}
 \label{tab:limiters}
 \setlength{\tabcolsep}{3.5pt}
 \input{generated/limiters}
+\end{table}
+
+\paragraph{Bounds of 0-forms.} The monotone bound keeps the disc in range on every grid (Table~\ref{tab:zero}). It raises the error by at most 5\,\% with WENO5, 2\,\% with WENO7-Z, 7\,\% with MP5 and 10\,\% with BVD. The 1D profile, with its narrow peaks, pays more: the error of WENO5 goes from 0.194 to 0.299, or to 0.219 with smooth
+extrema kept; that of BVD from 0.107 to 0.214, or 0.150. For 1-forms no bound exists. The monotone bound can be switched on there, but it raises the error of the loop from 0.127 to 0.183 with WENO5 and guarantees nothing.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Bounds of a 0-form: the disc after one period, $64^2$ cells, as in Table~\ref{tab:limiters}.}
+\label{tab:zero}
+\setlength{\tabcolsep}{3.5pt}
+\input{generated/zero-forms}
 \end{table}
 
 \paragraph{The positive bound on other degrees.} Table~\ref{tab:positive} applies it to every form. It is harmless for the density. For the 0-form it raises the error of WENO5 by a factor of 2.7 and for the loop by 4.6, although the 0-form is nonnegative. GEMINA-DEC accepts \texttt{bound: positive} for every degree.
@@ -229,6 +241,17 @@ and the scheme. Dual-hosted forms and densities leave.
 
 This does not contradict the measured orders, which use data that agree with the solution. It matters when the data jump, when they disagree with the initial state, and for long runs, since nothing damps errors at the wall. The affected case is common: a scalar on the vertices of the primal grid.
 
+\paragraph{A remedy.} With the form's own wall value (Section~\ref{sec:open}) the constant leaves: $3\cdot10^{-10}$ is left with upwind and $2\cdot10^{-14}$ with WENO5, for $k=0$ and $k=1$. The order in space stays: for a smooth 0-form in the open box the largest error of WENO5 is $6.3\cdot10^{-6}$ at $64^2$ with small steps, against
+$5.2\cdot10^{-6}$, at order 5.0 in both cases. At a fixed Courant number the wall now loses an order in time, as dual-hosted 0-forms do already, and stage-consistent data restore it (Table~\ref{tab:wave}). Both changes belong together. They are prototypes here, not part of DecLib++.
+
+\begin{table}[htbp]
+\centering
+\caption{A smooth form in an open box at $t=1$, with SSPRK3 at the Courant number 0.8 and inflow data from the exact solution: the largest relative error with WENO5 (velocity order 4) at $64^2$ and $128^2$, for the inflow as DecLib++ has it and with the two remedies.}
+\label{tab:wave}
+\small\setlength{\tabcolsep}{4pt}
+\input{generated/wave}
+\end{table}
+
 The centred scheme reads exterior values on the outflow side too. With the exact data given on all sides it still amplifies the disc, so it should not be used with open boundaries and jumps.
 
 \FloatBarrier
@@ -241,7 +264,7 @@ The centred scheme reads exterior values on the outflow side too. With the exact
 \label{fig:work}
 \end{figure}
 
-On the box (Table~\ref{tab:cost}) WENO5-Z is cheaper than WENO5, MP5 costs the same, WENO7-Z 1.4 to 1.5 times and TENO6 about 2.5 times as much. BVD costs five times and blocks nine times as much. 1-forms cost about twice as much as 0-forms and densities, because both of Cartan's terms are present.
+On the box (Table~\ref{tab:cost}) WENO5-Z is cheaper than WENO5, MP5 costs the same, WENO7-Z 1.4 to 1.5 times and TENO6 about 2.6 times as much. BVD costs five times and blocks nine times as much. 1-forms cost about twice as much as 0-forms and densities, because both of Cartan's terms are present.
 
 Table~\ref{tab:equal} compares the schemes at equal work, read off the lines of Figure~\ref{fig:work}. MP5, WENO5-Z and WENO7-Z are close to each other and ahead of WENO5 for every degree. The gains of TENO6 are mostly used up by its cost. BVD pays only for the density. Superbee has the smallest error for all of these forms, which have jumps and little else, but it overshoots the 1-forms and flattens smooth extrema. On blocks WENO5 is less accurate than on pencils (0.160 against 0.127 for the loop at $64^2$).
 
@@ -252,12 +275,21 @@ Table~\ref{tab:equal} compares the schemes at equal work, read off the lines of 
 \input{generated/equal-work}
 \end{table}
 
-\textbf{On mapped grids WENO5 is 10 to 20 times slower.} Upwind loses nearly as much time in absolute terms, a factor of 90 or more, so most of the added time is not spent in the reconstruction. The exception is the density with the geometric carrier or bounds on the wavy grid, which runs at nearly the speed of the box. We did not trace the cause; that path is the one that DecLib++ lowers to generated kernels.
-The timings of mapped grids scatter more than those of the box.
+The bounds are cheap for 0-forms: the monotone bound costs nothing measurable. Local bounds of a density cost 2.4 times and the flux limiter 2.9 times as much as WENO5 without a bound.
+
+\textbf{Mapped grids cost as much as the box, or about ten times more.} A flux velocity on a periodic grid given by a formula runs at the speed of the box, and so do densities with the geometric carrier. Vector velocities, open boundaries on mapped grids, and WENO on the jittered grid take 9 to 14 times as long (Table~\ref{tab:paths}). There
+DecLib++ has no generated kernel. Its general kernel clears working memory for the largest stencil at every face, which was half of all instructions in a profile.
 
 \begin{table}[htbp]
 \centering
-\caption{Time of one application of $\Lie_X$ relative to WENO5 on the box for the same degree, $128^2$ cells, one core, best of ten.}
+\caption{Milliseconds per application of $\Lie_X$ at $64^2$ cells on one core, best of forty.}
+\label{tab:paths}
+\input{generated/paths}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Time of one application of $\Lie_X$ relative to WENO5 on the box for the same degree, $128^2$ cells, one core, best of forty. The wavy grid is periodic with a flux velocity.}
 \label{tab:cost}
 \input{generated/cost}
 \end{table}

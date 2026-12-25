@@ -121,7 +121,7 @@ $n$ & a density, $\partial_t\rho+\nabla\cdot(\rho X)=0$ & $\rho\ge0$ \\
 \end{itemize}
 \end{frame}
 
-\begin{frame}{Limiters do not bound 0-forms}
+\begin{frame}{Density limiters do not bound 0-forms}
 \begin{columns}[c]
 \begin{column}{0.6\linewidth}
 \includegraphics[width=\linewidth]{generated/line.pdf}
@@ -136,6 +136,9 @@ The limiter acts on what is reconstructed. For a 0-form that is $\dd f$.
 
 \medskip
 \alert{The positive bound is worse:} the error grows 2.7 times for a 0-form and 4.6 times for the loop.
+
+\medskip
+A bound made for 0-forms works. It costs WENO5 4\,\% for the disc and nothing in time.
 \end{column}
 \end{columns}
 \end{frame}
@@ -162,7 +165,7 @@ The limiter acts on what is reconstructed. For a 0-form that is $\dd f$.
     \dot f_0=-u\,\big(g(0,t)-g(-h,t)\big)/h .
   \]
   \item \alert{Data that disagree with the initial state never enter}, and errors at the wall are not damped.
-  \item Runs whose data match the solution do not show it.
+  \item \textbf{Remedy, tested:} use $f_0$ in place of $g(0,t)$. The form leaves, and WENO5 keeps its order in space. Data adapted to the Runge--Kutta stages keep the order in time.
 \end{itemize}
 \end{frame}
 
@@ -173,7 +176,7 @@ The limiter acts on what is reconstructed. For a 0-form that is $\dd f$.
 \begin{itemize}
   \item At equal work MP5, WENO5-Z and WENO7-Z are close together and ahead of WENO5 for every degree.
   \item TENO6 (2.5 times the cost of WENO5) gains little. BVD (5 times) pays only for densities.
-  \item \alert{On mapped grids WENO5 is 10 to 20 times slower}, mostly not because of the reconstruction.
+  \item Vector velocities, open boundaries and jitter on mapped grids: \alert{9 to 14 times slower}.
 \end{itemize}
 \end{frame}
 
@@ -183,8 +186,8 @@ The limiter acts on what is reconstructed. For a 0-form that is $\dd f$.
 \textbf{Use}
 \begin{itemize}
   \item WENO7-Z for any degree; MP5 or WENO5-Z with a narrower stencil.
-  \item Density in range: add positivity and local bounds.
-  \item No bound for $k<n$: avoid superbee, BVD and the positive bound.
+  \item Density in range: local bounds, or the flux limiter at small steps.
+  \item 0-form in range: the monotone bound. 1-forms: none exists; avoid superbee and BVD.
   \item Curved grids, smooth data: vector velocity.
 \end{itemize}
 \end{column}
@@ -192,7 +195,7 @@ The limiter acts on what is reconstructed. For a 0-form that is $\dd f$.
 \textbf{To do}
 \begin{itemize}
   \item GEMINA-DEC: keys for these schemes, open boundaries on mapped grids.
-  \item DecLib++: inflow wall, closures, speed on mapped grids, a bound for 0-forms.
+  \item DecLib++: inflow wall, closures, speed on mapped grids.
   \item Study: 3D and magnetic induction, bundles, stretched grids, $256^2$.
 \end{itemize}
 \end{column}

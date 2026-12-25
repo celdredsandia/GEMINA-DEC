@@ -135,7 +135,7 @@ divergence-free velocities and one compressible one, inflow, transmissive and sl
 | 9 | Stage-consistent inflow data (A2 in `TODO.md`): moving data reduce every scheme to second order in time | GEMINA |
 | 10 | Data that disagree with the initial value at an inflow wall never enter, for primal-hosted forms with $k < n$: the wall's own cells follow the time derivative of the data and are not damped towards it (found with the report, section "Open boundaries") | DecLib++ or a penalty term in GEMINA |
 | 11 | Figures of $k$-forms in the report (W5) | GEMINA |
-| 12 | Constant forms on mapped grids for $0 < k < n$; closures at outflow and in cut cells; the speed of `LieDerivative` on mapped grids (WENO5 takes 10 to 20 times as long as on the box); `Monotone` bounds of 0-forms (step 3 of DecLib++'s local-bounds plan) | DecLib++ |
+| 12 | Constant forms on mapped grids for $0 < k < n$; closures at outflow and in cut cells; the speed of `LieDerivative` on mapped grids (9 to 14 times the box with vector velocities, open sides or jitter) | DecLib++ |
 
 Gaps 1 and 4 are shared with the shallow water study (`thermal-shallow-water-study.md`, PR 87) and the study of the Hodge
 Laplacian that is being planned. Whichever starts first adds them, once.
@@ -162,9 +162,9 @@ result calls for them.
 
 | Degree | Guarantee that exists | Compared |
 |---|---|---|
-| $k = 0$ | global range, once `Monotone` exists in DecLib++; it does not today | none; `Monotone` when available |
+| $k = 0$ | local range, with DecLib++'s `Monotone` (new on 2026-12-24) | none; `Monotone`; `SmoothExtrema` |
 | $0 < k < n$ | none known, in DecLib++ or in the literature searched | the limited reconstructions of E.1, judged by F.2; `bound: positive` as a documented failure |
-| $k = n$ | positivity; local or global range of the density for divergence-free flow | none; `positive`; volume ratio `local` with neighbourhoods `axis`, `star`, `block`; `relaxed`; `global` |
+| $k = n$ | positivity; local or global range of the density for divergence-free flow | none; `positive`; volume ratio `local` with neighbourhoods `axis`, `star`, `block`; `relaxed`; `global`; the flux limiter of a step, at two Courant numbers |
 | $k = n$, tracer | range of the mixing ratio, for any flow | ratio to the carrying density, the same bounds |
 
 Density bounds are crossed with WENO5, WENO5-Z, MP5 and WENO5-Z with BVD only.
@@ -251,6 +251,8 @@ Orders are judged from three resolutions; a rate from a jump is reported and nev
 - **Finalists are chosen per degree.** If the same ones win for all degrees, that is a result (question B.1).
 
 ## H. Order of work
+
+**Superseded in part (2026-12-24):** [advection-prerequisites.md](advection-prerequisites.md) has the detailed plan of steps 1, 2, 4 and 5. The grids of step 4 are built by the Hodge Laplacian study (PR 90).
 
 One pull request per step, on Chris's go, each with tests, documentation and its study pages.
 

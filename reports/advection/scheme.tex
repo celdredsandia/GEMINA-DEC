@@ -181,9 +181,13 @@ there is no scalar volume to divide by, and no such option exists.
   \end{equation}
   Then $m_i\le\sigma_i\le M_i$ after a step with $2\kappa\,\dt\sum_{f\,\mathrm{out}}u_f^+\abs f\le\abs c$. With the volume form as the carrier this bounds the density itself, for a divergence-free discrete flux. The bounds $m,M$ are \emph{global}, or \emph{local}: the
   extrema over the neighbours along the axis, over all face neighbours (\emph{star}) or over all vertex neighbours (\emph{block}). \emph{Relaxed} widens the local bounds by a second difference, so that smooth extrema are not clipped.
+  \item \emph{Flux limiter}: Zalesak's limiter blends the scheme's flux with the upwind flux face by face, so that one Euler step of the given size $\dt$ stays in the range of the cell and its face neighbours before the step. It holds up to the full Courant number, but it depends on $\dt$.
 \end{itemize}
 
-\paragraph{Why limiters do not bound the other degrees.} The limiter acts on the form that is reconstructed. For $k=0$ that is $\dd f$, not $f$, so a limited reconstruction controls slopes and not values. For a closed 1-form $\alpha=\dd\psi$ it limits
+\paragraph{Bounds of a 0-form.} For $k=0$ the reconstructed form is $\dd f$, with values of both signs. The \emph{monotone} bound takes the face value between $0$ and $\kappa a_0$, whatever the sign of $a_0$. A forward Euler step is then a convex combination of $f$ at the vertex and at its upwind neighbours if
+$\kappa\,\dt\sum_b\abs{u^b}/h_b\le1$, so $f$ stays in its range. A variant widens the interval at extrema that the grid resolves (\emph{smooth extrema}).
+
+\paragraph{Why other limiters do not bound the other degrees.} The limiter acts on the form that is reconstructed. For $k=0$ that is $\dd f$, not $f$, so a limited reconstruction controls slopes and not values. For a closed 1-form $\alpha=\dd\psi$ it limits
 the slopes of the \emph{slopes} of $\psi$, in each direction separately, and nothing in the update bounds $\alpha$ itself. For the positive bound this is worse than useless: the components of $\dd f$ have both signs even if $f\ge0$, and wherever $a_0<0$ the bound
 cannot be met by any sensible value. Section~\ref{sec:res-limiters} measures the damage.
 
@@ -204,7 +208,10 @@ with data $g$ and $u>0$, the vertex on the inflow wall then obeys
   \dot f_0=-u\,\frac{g(0,t)-g(-h,t)}{h}\quad\text{(upwind)},
   \label{eq:wall}
 \end{equation}
-which does not contain $f_0$. The wall value integrates the time derivative of the data. That is consistent when the initial value agrees with the data, but an error made at the wall is never damped, and data that disagree with the initial value never enter. Section~\ref{sec:res-open} shows the effect.
+which does not contain $f_0$. The wall value integrates the time derivative of the data. That is consistent when the initial value agrees with the data, but an error made at the wall is never damped, and data that disagree with the initial value never enter.
+
+The remedy is to take the form's own value on the wall, $\dot f_0=-u\,(f_0-g(-h,t))/h$, which relaxes to the data. The wall then follows the data at the times of the Runge--Kutta stages, which costs an order in time~\cite{carpenter}. \emph{Stage-consistent data} avoid that: the data at each stage are what the method itself would
+produce from $g$, for SSPRK3 $g$, $g+\dt\,g'$ and $g+\tfrac12\dt\,g'+\tfrac14\dt^2g''$. Section~\ref{sec:res-open} tests both.
 
 \subsection{Time stepping}
 

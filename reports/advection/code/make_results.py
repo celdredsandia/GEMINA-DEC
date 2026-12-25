@@ -180,9 +180,10 @@ write("through", "@{}l" + "r" * 10 + "@{}", ["Scheme"] + ["loop", "patch", "dens
                      for d in ("loop-centred", "patch-centred", "density-centred", "disc-centred", "disc-gone")] for s in moving],
       " & \\multicolumn{5}{c}{open box} & \\multicolumn{5}{c}{open wavy box} \\\\\n\\cmidrule(lr){2-6}\\cmidrule(l){7-11}")
 LIM = [("weno5", "none"), ("weno5/geo", "carrier, no bound"), ("weno5/pos", "positive"), ("weno5/pos/global", "global"), ("weno5/pos/relaxed", "relaxed, axis"),
-       ("weno5/pos/wide", "local, block"), ("weno5/pos/star", "local, star"), ("weno5/pos/local", "local, axis"),
+       ("weno5/pos/wide", "local, block"), ("weno5/pos/star", "local, star"), ("weno5/pos/local", "local, axis"), ("weno5/geo/fct", "flux limiter"),
        ("limited:superbee", "superbee, none"), ("limited:superbee/pos/star", "superbee, local, star"), ("mp5", "MP5, none"),
-       ("mp5/pos/star", "MP5, local, star"), ("weno:5:z:auto:bvd", "BVD, none"), ("weno:5:z:auto:bvd/pos/star", "BVD, local, star")]
+       ("mp5/pos/star", "MP5, local, star"), ("mp5/geo/fct", "MP5, flux limiter"), ("weno:5:z:auto:bvd", "BVD, none"), ("weno:5:z:auto:bvd/pos/star", "BVD, local, star"),
+       ("weno:5:z:auto:bvd/geo/fct", "BVD, flux limiter")]
 
 
 def clean(x):
@@ -192,6 +193,15 @@ def clean(x):
 write("limiters", "@{}l" + "r" * 9 + "@{}", ["Bound"] + ["$L^1$", "min", "max$-1$"] * 3,
       [[n] + sum([[fix(get("transport", g, s, "density", 64, "l1")), clean(get("transport", g, s, "density", 64, "min")),
                    clean(get("transport", g, s, "density", 64, "max") - 1)] for g in ("box", "wavy", "jitter")], []) for s, n in LIM],
+      " & \\multicolumn{3}{c}{box} & \\multicolumn{3}{c}{wavy} & \\multicolumn{3}{c}{jittered} \\\\\n"
+      "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(l){8-10}")
+ZERO = [("weno5", "WENO5"), ("weno5/pos", "WENO5, positive"), ("weno5/mono", "WENO5, monotone"), ("weno5/monosmooth", "WENO5, smooth extrema"),
+        ("weno:7:z:auto", "WENO7-Z"), ("weno:7:z:auto/mono", "WENO7-Z, monotone"), ("mp5", "MP5"), ("mp5/mono", "MP5, monotone"),
+        ("limited:superbee", "Superbee"), ("limited:superbee/mono", "Superbee, monotone"),
+        ("weno:5:z:auto:bvd", "BVD"), ("weno:5:z:auto:bvd/mono", "BVD, monotone")]
+write("zero-forms", "@{}l" + "r" * 9 + "@{}", ["Scheme and bound"] + ["$L^1$", "min", "max$-1$"] * 3,
+      [[n] + sum([[fix(get("transport", g, s, "disc", 64, "l1")), clean(min(get("transport", g, s, "disc", 64, "min"), 0)),
+                   clean(max(get("transport", g, s, "disc", 64, "max") - 1, 0))] for g in ("box", "wavy", "jitter")], []) for s, n in ZERO],
       " & \\multicolumn{3}{c}{box} & \\multicolumn{3}{c}{wavy} & \\multicolumn{3}{c}{jittered} \\\\\n"
       "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(l){8-10}")
 write("positive", "@{}l" + "r" * 6 + "@{}", ["Scheme", "disc, $k=0$", "loop, $k=1$", "patch, $k=1$", "density, $k=2$", "loop energy", "disc energy"],
@@ -254,6 +264,13 @@ ax[-1].set_xlabel("$x$")
 fig.savefig(os.path.join(out, "line.pdf"))
 
 wall = {(r["scheme"], int(r["k"]), r["case"], int(r["N"])): float(r["left"]) for r in rows("wall")}
+wave = {(r["scheme"], int(r["k"]), r["case"], int(r["N"])): float(r["max"]) for r in rows("wave-step")}
+WAVE = [("weno5/u4", "as it is"), ("weno5/u4/ownwall", "own wall value"), ("weno5/u4/stage", "stage data"), ("weno5/u4/ownwall/stage", "both")]
+write("wave", "@{}l" + "r" * 9 + "@{}", ["Inflow"] + ["64", "128", "rate"] * 3,
+      [[n] + sum([[num(wave[s, k, c, 64]), num(wave[s, k, c, 128]), fix(math.log2(wave[s, k, c, 64] / wave[s, k, c, 128]), 1)]
+                  for k, c in ((0, "straight-primal"), (1, "straight-primal"), (0, "straight-dual"))], []) for s, n in WAVE],
+      " & \\multicolumn{3}{c}{0-form, primal} & \\multicolumn{3}{c}{1-form, primal} & \\multicolumn{3}{c}{0-form, dual} \\\\\n"
+      "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(l){8-10}")
 write("wall", "@{}l" + "r" * 6 + "@{}", ["Scheme"] + ["$k=0$", "$k=1$", "$k=2$"] * 2,
       [[NAMES[s]] + [num(wall[s, k, c, 64], 0) if wall[s, k, c, 64] < 0.99 else fix(wall[s, k, c, 64], 3) for c in (P, D) for k in range(3)] for s in ("upwind", "weno5")],
       " & \\multicolumn{3}{c}{primal-hosted} & \\multicolumn{3}{c}{dual-hosted} \\\\\n\\cmidrule(lr){2-4}\\cmidrule(l){5-7}")
@@ -277,10 +294,18 @@ cost = {(r["grid"], r["scheme"], int(r["k"])): float(r["seconds"]) for r in rows
 if cost:
     ref = {k: cost["box", "weno5", k] for k in range(3)}
     names = [(s, NAMES[s]) for s in ORDER] + [("weno5/u4", "WENO5, velocity order 4"), ("weno5/u6", "WENO5, velocity order 6"),
-                                              ("weno5/pos/star", "WENO5, local bounds"), ("weno5/block", "WENO5 on blocks")]
+                                              ("weno5/mono", "WENO5, monotone"),
+                                              ("weno5/pos/star", "WENO5, local bounds"), ("weno5/geo/fct", "WENO5, flux limiter"), ("weno5/block", "WENO5 on blocks")]
     write("cost", "@{}l" + "r" * 6 + "@{}", ["Scheme"] + ["$k=0$", "$k=1$", "$k=2$"] * 2,
           [[n] + [fix(cost.get((g, s, k), float("nan")) / ref[k], 2) for g in ("box", "wavy") for k in range(3)] for s, n in names if ("box", s, 2) in cost],
           " & \\multicolumn{3}{c}{box} & \\multicolumn{3}{c}{wavy} \\\\\n\\cmidrule(lr){2-4}\\cmidrule(l){5-7}")
+    paths = {(r["grid"], r["scheme"], int(r["k"])): 1e3 * float(r["seconds"]) for r in rows("paths")}
+    write("paths", "@{}lrrrrrr@{}", ["Grid and velocity"] + ["$k=0$", "$k=1$", "$k=2$"] * 2,
+          [[n] + [fix(paths[g, s, k], 2) for s in ("upwind", "weno5") for k in range(3)] if not v
+           else [n, "", "", ""] + [fix(paths[g, "weno5" + v, k], 2) for k in range(3)]
+           for g, v, n in (("box", "", "box, flux"), ("box", "/vec", "box, vector"), ("box-open", "", "open box, flux"), ("wavy", "", "wavy, flux"),
+                           ("wavy", "/vec", "wavy, vector"), ("wavy-open", "", "open wavy box, flux"), ("jitter", "", "jittered, flux"))],
+          " & \\multicolumn{3}{c}{upwind} & \\multicolumn{3}{c}{WENO5} \\\\\n\\cmidrule(lr){2-4}\\cmidrule(l){5-7}")
     fig, ax = plt.subplots(1, 3, figsize=(6.6, 2.4), sharey=True)
     for a, (d, k, title) in zip(ax, [("disc", 0, "disc, $k=0$"), ("loop", 1, "loop, $k=1$"), ("density", 2, "density, $k=2$")]):
         for s in STYLE:

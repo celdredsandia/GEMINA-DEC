@@ -1,4 +1,0 @@
-mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
-transport,box,weno:5:z:auto:bvd/pos/star,density,64,9.1078e-02,0.9338,1.0000,2.363e-25,0.00e+00,1.04e-14
-transport,wavy,weno:5:z:auto:bvd/pos/star,density,64,8.6456e-02,0.9364,1.0000,9.004e-17,0.00e+00,1.73e-14
-transport,jitter,weno:5:z:auto:bvd/pos/star,density,64,1.2491e-01,0.9102,1.0000,8.453e-17,0.00e+00,1.67e-14

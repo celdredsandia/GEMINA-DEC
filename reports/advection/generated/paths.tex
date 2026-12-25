@@ -1,0 +1,15 @@
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{upwind} & \multicolumn{3}{c}{WENO5} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Grid and velocity & $k=0$ & $k=1$ & $k=2$ & $k=0$ & $k=1$ & $k=2$ \\
+\midrule
+box, flux & 0.02 & 0.05 & 0.02 & 0.19 & 0.37 & 0.19 \\
+box, vector &  &  &  & 0.19 & 0.37 & 0.19 \\
+open box, flux & 0.06 & 0.11 & 0.04 & 0.26 & 0.52 & 0.22 \\
+wavy, flux & 0.03 & 0.08 & 0.02 & 0.19 & 0.39 & 0.19 \\
+wavy, vector &  &  &  & 2.21 & 4.67 & 2.29 \\
+open wavy box, flux & 2.14 & 4.42 & 2.09 & 2.38 & 4.81 & 2.29 \\
+jittered, flux & 0.03 & 0.08 & 0.02 & 2.51 & 5.15 & 2.48 \\
+\bottomrule
+\end{tabular}

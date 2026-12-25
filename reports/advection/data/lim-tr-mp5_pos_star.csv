@@ -1,4 +1,0 @@
-mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
-transport,box,mp5/pos/star,density,64,8.8806e-02,0.9365,1.0000,1.739e-17,0.00e+00,1.22e-14
-transport,wavy,mp5/pos/star,density,64,8.6025e-02,0.9382,1.0000,4.323e-14,0.00e+00,1.49e-14
-transport,jitter,mp5/pos/star,density,64,1.3918e-01,0.9000,1.0000,2.338e-13,0.00e+00,1.87e-14

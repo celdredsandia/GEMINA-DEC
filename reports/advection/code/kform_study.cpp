@@ -7,12 +7,15 @@
 //   kform_study annulus   <schemes> annulus <N,N,...>   the same forms, one turn in a full annulus with walls
 //   kform_study cost      <schemes> <grids> <N,N,...>   seconds per application of L_X
 //   kform_study line      <schemes> line    <N>         1D: the Jiang-Shu profile and a square wave, 0- and 1-forms
+//   kform_study wave      <schemes> <grids> <N,N,...>   a smooth form in an open box, inflow data from the exact solution
 //   kform_study wall      <schemes> wall    <N>         a channel: a constant form with inflow data zero, what is left at t = 2
 //
 // Schemes are DecLib++'s study specs (tests/recon_spec.hpp) with "/<token>": u4, u6 (velocity order), block,
 // pos (positive bound), local, star, wide, relaxed, global (bounds of a density against the volume form), geo
-// (geometric carrier), vec (velocity as a vector at points; mode operator). Output: comma-separated values with a header. With KFORM_FIELDS=<prefix>, transport and
-// line also write the final values. KFORM_COURANT=<number> changes the step (default 0.8, on mapped grids 0.5).
+// (geometric carrier), ownwall and stage (inflow data, see Problem::inflow() and run_wave()), vec (velocity as a vector at points; mode operator), mono, monosmooth (local bounds of 0-forms,
+// strict and with smooth extrema), smooth (bounds of a density that keep smooth extrema), fct (the flux limiter of a
+// density for the step, with fctsmooth its smooth extrema). Output: comma-separated values with a header. With KFORM_FIELDS=<prefix>, transport and
+// line also write the final values. KFORM_EXPLAIN=1 makes cost print how DecLib++ evaluates the operator. KFORM_COURANT=<number> changes the step (default 0.8, on mapped grids 0.5).
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -34,7 +37,10 @@ constexpr Real pi = test::pi;
 struct Scheme {
     std::string name;
     ExtrusionScheme::Options options;
-    bool volume = false, vector = false;
+    bool volume = false, vector = false, step_limited = false;
+    bool stage_data = false; // see run_wave()
+    bool own_wall = false; // see Problem::inflow()
+    RatioBounds step_bounds = RatioBounds::Local;
     Real lower = -std::numeric_limits<Real>::infinity(), upper = std::numeric_limits<Real>::infinity();
 };
 
@@ -53,10 +59,19 @@ Scheme parse(const std::string& spec)
         else if (token == "vec") s.vector = true;
         else if (token == "geo") o.geometric_carrier = true;
         else if (token == "pos") o.bound = FaceBound::Positive;
-        else if (token == "local" || token == "star" || token == "wide" || token == "relaxed" || token == "global") {
+        else if (token == "stage") s.stage_data = true;
+        else if (token == "ownwall") s.own_wall = true;
+        else if (token == "mono") o.bound = FaceBound::Monotone;
+        else if (token == "monosmooth") o.bound = FaceBound::SmoothExtrema;
+        else if (token == "fct" || token == "fctsmooth") {
+            s.step_limited = true;
+            if (token == "fctsmooth") s.step_bounds = RatioBounds::SmoothExtrema;
+        }
+        else if (token == "smooth" || token == "local" || token == "star" || token == "wide" || token == "relaxed" || token == "global") {
             s.volume = true;
             if (token == "star") o.ratio_neighbourhood = RatioNeighbourhood::Star;
             if (token == "wide") o.ratio_neighbourhood = RatioNeighbourhood::Block;
+            if (token == "smooth") o.ratio_bounds = RatioBounds::SmoothExtrema;
             if (token == "relaxed") o.ratio_bounds = RatioBounds::Relaxed;
             if (token == "global") o.ratio_bounds = RatioBounds::Global;
             s.lower = 0;
@@ -149,6 +164,7 @@ struct Problem { // X is held by reference by the operators: a Problem is not mo
     std::shared_ptr<const ExtrusionScheme> scheme;
     std::shared_ptr<const DiscreteManifold> M;
     SpacePtr velocities, V;
+    std::shared_ptr<const Form> step;
     int k;
     Problem(const Scheme& s, const std::string& g, PetscInt N, int degree, const Case& c)
         : scheme(ExtrusionScheme::create(s.options)),
@@ -159,13 +175,30 @@ struct Problem { // X is held by reference by the operators: a Problem is not mo
     }
     Problem(const Problem&) = delete;
     Form form(const FormFunction& f, int points) const { return test::from_components(V, f, {points}); }
-    void inflow(Form& a, const FormFunction& f, int points) const
+    // Inflow data f. A primal-hosted form with k < n has cells in the wall, and the data have values there too.
+    // d alpha on the first cells outside is taken from the data alone; with own_wall it uses the form's own wall
+    // values, so a wall value that differs from the data is transported away.
+    void inflow(Form& a, const FormFunction& f, int points, bool own_wall = false) const
     {
         a.set_exterior_values(f, test::components_kind(*V), {points});
+        if (own_wall && k < M->dimension() && V->cells().complex == Complex::Primal) {
+            Vec e = a.exterior_vec_mut();
+            DMGlobalToLocal(V->dm(), a.global_vec(), INSERT_VALUES, e); // leaves the cells outside alone
+        }
     }
-    std::shared_ptr<const LieDerivative> lie(const Scheme& s, const Form& X) const
+    // dt: the size of the Euler steps, for the flux limiter (densities; other forms are not limited by it).
+    std::shared_ptr<const LieDerivative> lie(const Scheme& s, const Form& X, Real dt = 0)
     {
         LieOptions o;
+        if (s.step_limited && k == M->dimension()) {
+            LimitedFluxOptions f;
+            f.bounds = s.step_bounds;
+            f.lower = 0;
+            f.upper = 1;
+            o.flux_limiter = LimitedFlux::create(V, f);
+            step = std::make_shared<const Form>(o.flux_limiter->steps()->form(std::vector<Scalar>{dt}));
+            o.time_step = step.get();
+        }
         if (s.volume) o.mixing_ratio = MixingRatio::volume(s.lower, s.upper);
         return LieDerivative::create(X, V, scheme, o);
     }
@@ -208,7 +241,7 @@ void run_operator(const Scheme& s, const std::string& g, const std::vector<int>&
     for (int k = 0; k <= 2; ++k)
         for (const Case& c : cases())
             for (const int N : Ns) try {
-                const Problem p(s, g, N, k, c);
+                Problem p(s, g, N, k, c);
                 const bool open = is_open(g);
                 const Form X = flux(p, u, open);
                 const auto L = p.lie(s, X);
@@ -345,13 +378,13 @@ void run_transport(const Scheme& s, const std::string& g, const std::vector<int>
 {
     for (const Datum& d : data())
         for (const int N : Ns) try {
-            if (s.volume && d.k != 2) continue;
-            const Problem p(s, g, N, d.k, *d.where);
+            if ((s.volume || s.step_limited) && d.k != 2) continue;
+            Problem p(s, g, N, d.k, *d.where);
             const Form X = flux(p, [](In, Out v) { v[0] = 1; v[1] = 1; }, false);
-            const auto L = p.lie(s, X);
+            const int steps = static_cast<int>(std::ceil(2 * N / courant(g)));
+            const auto L = p.lie(s, X, 1. / steps);
             const Form q0 = initial(p, d.name, 0.5, 0.5);
             Form q = q0.copy();
-            const int steps = static_cast<int>(std::ceil(2 * N / courant(g)));
             for (int n = 0; n < steps; ++n) ssprk3(q, 0, 1. / steps, [&](const Form& a, Real) { return (*L)(a); });
             report("transport", g, s, d, N, p, q, q0);
         }
@@ -363,8 +396,8 @@ void run_swirl(const Scheme& s, const std::string& g, const std::vector<int>& Ns
     const Real T = 1.5;
     for (const Datum& d : data())
         for (const int N : Ns) try {
-            if (s.volume && d.k != 2) continue;
-            const Problem p(s, g, N, d.k, *d.where);
+            if ((s.volume || s.step_limited) && d.k != 2) continue;
+            Problem p(s, g, N, d.k, *d.where);
             // The flux is the difference of the stream function, so it is divergence-free to round-off. It scales
             // with cos(pi t / T): one operator for each sign.
             const auto P = p.M->space(0, Orientation::Twisted);
@@ -374,10 +407,10 @@ void run_swirl(const Scheme& s, const std::string& g, const std::vector<int>& Ns
             const Form X = (*ExteriorDerivative::create(P))(psi);
             Form Y = X.copy();
             Y.scale(-1);
-            const auto Lp = p.lie(s, X), Lm = p.lie(s, Y);
+            const int steps = static_cast<int>(std::ceil(T * N * 2 / courant(g)));
+            const auto Lp = p.lie(s, X, T / steps), Lm = p.lie(s, Y, T / steps);
             const Form q0 = initial(p, d.name, 0.5, 0.65);
             Form q = q0.copy();
-            const int steps = static_cast<int>(std::ceil(T * N * 2 / courant(g)));
             for (int n = 0; n < steps; ++n)
                 ssprk3(q, n * T / steps, T / steps, [&](const Form& a, Real t) {
                     const Real c = std::cos(pi * t / T);
@@ -395,7 +428,7 @@ void run_through(const Scheme& s, const std::string& g, const std::vector<int>& 
 {
     for (const Datum& d : data())
         for (const int N : Ns) try {
-            const Problem p(s, g, N, d.k, *d.where);
+            Problem p(s, g, N, d.k, *d.where);
             const Form X = flux(p, [](In, Out v) { v[0] = 1; v[1] = 1; }, true);
             const auto L = p.lie(s, X);
             const auto at = [&](Real t) { return shape(d.name, t - 0.4, t - 0.4); };
@@ -405,7 +438,7 @@ void run_through(const Scheme& s, const std::string& g, const std::vector<int>& 
             const Real dt = 0.9 / half;
             for (int n = 0; n < 2 * half; ++n) {
                 ssprk3(q, n * dt, dt, [&](Form& a, Real t) {
-                    p.inflow(a, at(t), 8);
+                    p.inflow(a, at(t), 8, s.own_wall);
                     return (*L)(a);
                 });
                 if (n + 1 == half) report("through", g, s, d, N, p, q, centred, "-centred");
@@ -425,7 +458,7 @@ void run_annulus(const Scheme& s, const std::string& g, const std::vector<int>& 
 {
     for (const Datum& d : data())
         for (const int N : Ns) try {
-            const Problem p(s, g, N, d.k, *d.where);
+            Problem p(s, g, N, d.k, *d.where);
             const Form X = flux(p, [](In x, Out v) { v[0] = -2 * pi * x[1]; v[1] = 2 * pi * x[0]; }, false);
             const auto L = p.lie(s, X);
             const Form q0 = initial(p, d.name, 1.5, 0);
@@ -441,12 +474,16 @@ void run_cost(const Scheme& s, const std::string& g, const std::vector<int>& Ns)
 {
     for (const Datum& d : data())
         for (const int N : Ns) try {
-            if (std::string(d.name) == "patch" || (s.volume && d.k != 2)) continue;
-            const Problem p(s, g, N, d.k, *d.where);
+            if (std::string(d.name) == "patch" || ((s.volume || s.step_limited) && d.k != 2)) continue;
+            Problem p(s, g, N, d.k, *d.where);
             const Form X = flux(p, [](In x, Out v) { v[0] = 1 + 0.5 * std::sin(2 * pi * x[1]); v[1] = 1 + 0.5 * std::sin(2 * pi * x[0]); }, false);
-            const auto L = p.lie(s, X);
+            const auto L = p.lie(s, X, 0.4 / N);
             const Form q = p.form(with_components(d.k, smooth), 4);
             (void)(*L)(q);
+            if (std::getenv("KFORM_EXPLAIN")) {
+                const Expr arg = Expr::argument(p.V);
+                std::puts(ComposedOperator::create((*L)(arg), {arg})->explain().c_str());
+            }
             double best = 1e9;
             for (int rep = 0; rep < 10; ++rep) {
                 const auto t0 = std::chrono::steady_clock::now();
@@ -480,7 +517,7 @@ void run_line(const Scheme& s, const std::string& g, const std::vector<int>& Ns)
     for (int k = 0; k <= 1; ++k)
         for (const int N : Ns) {
             const Datum d{k ? "jiangshu1" : "jiangshu0", k, &cases()[0]};
-            const Problem p(s, g, N, k, *d.where);
+            Problem p(s, g, N, k, *d.where);
             const Form X = p.velocities->from_function([](In, Out v) { v[0] = 1; });
             const auto L = p.lie(s, X);
             const Form q0 = p.V->from_function([](In x, Out v) { v[0] = jiang_shu(x[0]); }, {8});
@@ -517,7 +554,7 @@ void run_wall(const Scheme& s, const std::vector<int>& Ns)
     for (int k = 0; k <= 2; ++k)
         for (int c = 0; c < 2; ++c)
             for (const int N : Ns) {
-                const Problem p(s, "channel", N, k, cases()[c]);
+                Problem p(s, "channel", N, k, cases()[c]);
                 const FormFunction one = [k](In, Out v) {
                     v[0] = k == 1 ? 0 : 1;
                     if (k == 1) v[1] = 1;
@@ -530,11 +567,62 @@ void run_wall(const Scheme& s, const std::vector<int>& Ns)
                 const int steps = static_cast<int>(std::ceil(2 * N / 0.4));
                 for (int n = 0; n < steps; ++n)
                     ssprk3(q, 0, 2. / steps, [&](Form& a, Real) {
-                        p.inflow(a, zero, 4);
+                        p.inflow(a, zero, 4, s.own_wall);
                         return (*L)(a);
                     });
                 std::printf("wall,%s,%d,%s,%d,%.3e\n", s.name.c_str(), k, cases()[c].name, N, q.norm_max() / start);
             }
+}
+
+// A smooth form in an open box up to t = 1, inflow data from the exact solution: the largest error over all cells and
+// the L^1 error. The step falls faster than the cells, so that the errors are those of the discretization in space; with
+// KFORM_COURANT it is proportional to them. With the token "stage" the data at the stages are those that SSP-RK3 itself
+// would reach from g and its derivatives in time (Carpenter et al. 1995), not g at the time of the stage.
+void run_wave(const Scheme& s, const std::string& g, const std::vector<int>& Ns)
+{
+    for (int k = 0; k <= 1; ++k)
+        for (int c = 0; c < 2; ++c)
+            for (const int N : Ns) try {
+                Problem p(s, g, N, k, cases()[c]);
+                const Form X = flux(p, [](In, Out v) { v[0] = U0; v[1] = U1; }, true);
+                const auto L = p.lie(s, X);
+                // g + c1 g' + c2 g'' at time t, for g the exact solution: a sum of two plane waves.
+                const auto data = [k](Real t, Real c1, Real c2) {
+                    return with_components(k, [=](Real x, Real y) {
+                        Real v = 1.5;
+                        for (const int sign : {1, -1}) {
+                            const Real w = -2 * pi * (U0 + sign * U1), phase = 2 * pi * (x + sign * y) + w * t;
+                            v += 0.5 * ((1 - c2 * w * w) * std::sin(phase) + c1 * w * std::cos(phase));
+                        }
+                        return v;
+                    });
+                };
+                const auto at = [&](Real t) { return data(t, 0, 0); };
+                Form q = p.form(at(0), 6);
+                const int steps = static_cast<int>(std::ceil(std::getenv("KFORM_COURANT") ? 1.6 * N / courant(g) : 2 * N * std::pow(N / 16., 2. / 3)));
+                const Real dt = 1. / steps;
+                for (int n = 0; n < steps; ++n) {
+                    const Real t0 = n * dt;
+                    ssprk3(q, t0, dt, [&](Form& a, Real t) {
+                        // The stages of ssprk3() are at t0, t0 + dt and t0 + dt / 2.
+                        const int stage = t < t0 + dt / 4 ? 0 : t > t0 + 3 * dt / 4 ? 1 : 2;
+                        const Real c1[] = {0, dt, dt / 2}, c2[] = {0, 0, dt * dt / 4};
+                        p.inflow(a, s.stage_data ? data(t0, c1[stage], c2[stage]) : at(t), 6, s.own_wall);
+                        return (*L)(a);
+                    });
+                }
+                const auto v = values(q), e = values(p.form(at(1), 6));
+                Real most = 0, size = 0, l1 = 0, n1 = 0;
+                for (std::size_t i = 0; i < v.size(); ++i) {
+                    most = std::max(most, std::abs(v[i] - e[i]));
+                    size = std::max(size, std::abs(e[i]));
+                    l1 += std::abs(v[i] - e[i]);
+                    n1 += std::abs(e[i]);
+                }
+                std::printf("wave,%s,%s,%d,%s,%d,%.3e,%.3e\n", g.c_str(), s.name.c_str(), k, cases()[c].name, N, most / size, l1 / n1);
+                std::fflush(stdout);
+            }
+            catch (const std::exception&) { std::printf("wave,%s,%s,%d,%s,%d,refused,\n", g.c_str(), s.name.c_str(), k, cases()[c].name, N); }
 }
 
 } // namespace
@@ -551,6 +639,7 @@ int main(int argc, char** argv)
     if (mode == "operator") std::puts("grid,scheme,k,case,N,max,l1,max_interior,l1_interior,constant");
     else if (mode == "cost") std::puts("mode,grid,scheme,k,N,seconds");
     else if (mode == "line") std::puts("mode,scheme,k,N,l1,max,min,variation");
+    else if (mode == "wave") std::puts("mode,grid,scheme,k,case,N,max,l1");
     else if (mode == "wall") std::puts("mode,scheme,k,case,N,left");
     else std::puts("mode,grid,scheme,data,N,l1,energy,max,min,closed,mass");
     for (const auto& g : test::split_specs(argv[3]))
@@ -564,6 +653,7 @@ int main(int argc, char** argv)
             else if (mode == "cost") run_cost(s, g, Ns);
             else if (mode == "line") run_line(s, g, Ns);
             else if (mode == "wall") run_wall(s, Ns);
+            else if (mode == "wave") run_wave(s, g, Ns);
             std::fflush(stdout);
         }
     PetscFinalize();

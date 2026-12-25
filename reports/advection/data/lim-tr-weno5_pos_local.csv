@@ -1,4 +1,0 @@
-mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
-transport,box,weno5/pos/local,density,64,1.0871e-01,0.9224,1.0000,1.612e-17,0.00e+00,8.84e-15
-transport,wavy,weno5/pos/local,density,64,1.0771e-01,0.9229,1.0000,2.544e-14,0.00e+00,1.81e-14
-transport,jitter,weno5/pos/local,density,64,1.4510e-01,0.8958,1.0000,1.760e-13,0.00e+00,1.47e-14
