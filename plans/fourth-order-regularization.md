@@ -1,0 +1,206 @@
+# `fourth-order-regularization`: implementation plan
+
+Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
+to GEMINA-DEC
+
+Status: decided, not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+(all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
+
+A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
+expression graph. Nothing in it is frozen: the viscosity, the switch and the limiter are nodes like any other, so
+Newton, tangent, adjoint and second-derivative operators follow from the graph. Five steps, one pull request each.
+
+## What changed from the memo
+
+The memo's limiter and switch were step functions or depended on the other tendencies. Three changes make the bracket
+differentiable and simpler. The prototype's shock results stay the same (last section).
+
+| Memo | Plan | Why |
+|---|---|---|
+| On/off switch where Δx · ΔH_x ≤ 0 | A smooth ramp ψ | Continuous first derivative |
+| Speed c + \|δu\| | sqrt(c² + mean squared jump of u to the neighbors) | No absolute value; still the same in every moving frame |
+| Limiter room after the other tendencies | Limiter reads the state only and assumes half of the step | No coupling between brackets, no time step in the bracket |
+| Full Laplacian | One force per axis, second differences | Explicit limit 2.5h/(n · speed) instead of 2.5h/(n² · speed); all invariants still exact |
+
+## Equations
+
+State x = (ρ, m, s) as densities at cells, gradients dH = (B, u, T) and dS = (0, 0, 1). L is the undivided second
+difference along one axis, and every formula below is summed over the axes. For a functional F:
+
+```latex
+\Phi(F) = F_s\,L\,dH - T\,L\,dF,\qquad Q = \theta\,w\,Lx\,\big(Lx\cdot\Phi(S)\big),\qquad
+\partial_t x = -L^T\!\big(T\,Q\big) + (0,\,0,\,Q\cdot L\,dH)
+```
+
+The mobility θ w Lx Lxᵀ has rank one, is symmetric and never negative. Energy is therefore exact and entropy never
+falls, for any θ and w ≥ 0 and for any dH, including the averaged gradients of the energy-conserving integrators.
+
+```latex
+w = \frac{\varepsilon\,\psi(z)}{T\,b},\quad z=\frac{Lx\cdot L\,dH}{b},\quad b = Lx\cdot H_{xx}\,Lx,\quad
+\psi(z)=\begin{cases}10\,t\,(3-2t) & t=\max(10z,0)<1\\ 1/z & z\ge 0.1\end{cases}
+```
+
+- Where ψ = 1/z the bracket is plain hyperdiffusion −L(εLx) of (ρ, m, s) plus the heating that returns the energy.
+- ε = `strength` · h · speed for undivided differences, `strength` = 1/16 by default. A two-cell wave then decays at
+  the rate speed/h per axis.
+- b needs no ideal gas. With C = ρc_v, p_T and c² from `FluidHamiltonian::thermodynamics_nodes`:
+  b = c²δρ²/ρ + 2(T p_T/C) δρ δσ + (ρ²T/C) δσ² + ρ|δu|², where δu = (Lm − u Lρ)/ρ, δσ = (Ls − σLρ)/ρ, σ = s/ρ.
+- A round-off floor (1e-24 ρT) in z and w makes uniform states safe.
+
+**Limiter.** Cell j sends each axis' Q_j to itself and two neighbors. θ_j is the largest factor in [0, 1] for which
+every contribution keeps ρ between its local minimum and maximum and s/ρ above its local minimum. Each receiving cell
+offers 1/(3n) of its room to each of its 3n contributions, over the step h/speed. That is twice the
+step h/(2 speed) the bound is meant for, because x + τ(R₁ + R₂) = ½(x + 2τR₁) + ½(x + 2τR₂): the other tendencies use
+the other half. If they keep the bounds at 2τ, the sum keeps them at τ. θ needs no time step, scales the coefficient per
+cell, and so leaves the bracket a bracket.
+
+## The graph in the stencil DSL
+
+Every node is a `declib::StencilOperator` or a `detail::formula` (the same thing per entry). There are no host loops and
+no hand-written derivatives.
+
+| Node | Stencil | Smoothness |
+|---|---|---|
+| u, σ, T, c², C, p_T | point values, existing nodes | smooth |
+| speed | jumps of u to the neighbors, then a point formula | smooth |
+| Lx, L dH, L dS | second difference per axis | linear |
+| b, z, w | point formulas | smooth (b, w), one continuous derivative (ψ) |
+| Local min/max of ρ and σ | `NeighbourExtremum` | piecewise |
+| θ | room in 3 cells against the parts of Q_j, one node per bound | piecewise |
+| Tendency | transpose of L, taken by DecLib | linear |
+
+**Keep the nodes small.** With large multi-input stencils the generated derivative kernels grew to megabytes of source. With small nodes, node by
+node evaluation needs only small kernels. Fused into one kernel, the second derivative of the limited bracket is still 9 MB of source and takes
+about 3 minutes to compile once; the cache then serves it. So CI should test second derivatives node by node and
+compile only the tendency and first derivatives. The rule for the implementation: neighbor reads go in
+nodes with one or two inputs, and formulas with many inputs are per cell.
+
+The DecLib program (`dsl-probe/probe.cpp`, 2D periodic, 24 × 24 cells, rough random state, ideal gas) gives,
+node by node and fused, on 1, 2 or 4 ranks:
+
+| Check | Without limiter | With limiter |
+|---|---|---|
+| Mass, momentum, energy, relative | 1e-15 | 1e-15 |
+| Entropy rate | positive | positive |
+| Largest and smallest ρ after a step of 0.4h, near h/(2 speed) | exceeds the old range slightly | inside |
+| Tangent against differences, in all 12 inputs (x, dH, dS) | 7e-10 | 6e-10 |
+| Adjoint against tangent | 2e-15 | 7e-15 |
+| Second derivative against differences of the tangent | 6e-10 | 7e-10 |
+| Its transpose | 2e-15 | 5e-14 |
+| One evaluation, one core | 0.23 ms | 0.45 ms |
+
+`derivative_quality` is `Piecewise` for the bracket: the exact derivative of the branch in use, which is all that
+min, max and a branch allow. θ also jumps at a local extremum that has no room left, so a finite difference across that
+point disagrees with the tangent. With `limiter: none` only ψ's bend and the two clamps remain, and the
+first derivative is continuous.
+
+## The second-order bracket next to it
+
+The bracket is a filter and shock runs need `viscous-regularization` as well. Its face viscosity is frozen in all
+linearizations, by Chris's earlier choice (TODO D6). A run with both brackets is only fully differentiable if that changes,
+so step 4 unfreezes the local coefficients: `wavespeed`, and the switches `jameson` and `second-difference`. They are
+already formulas on the graph; they lose the `frozen_values` wrapper and become piecewise.
+
+- New key `coefficient.derivatives: exact | frozen`. The default becomes `exact`, with `frozen` kept for cheaper
+  preconditioners. Tendencies do not change, so no fingerprint changes.
+- `entropy-viscosity` (normalized by a global maximum) and the `guermond-popov` target with its convex limiter
+  stay frozen. D6 keeps those.
+- `wavespeed` uses |u| + c, which depends on the frame. Runs that must keep Galilean symmetry need the new speed there
+  too: `coefficient.speed: relative`, not the default.
+
+## Configuration
+
+```yaml
+metric_brackets:
+- type: viscous-regularization
+  coefficient: {type: wavespeed, limiter: jameson, derivatives: exact}
+- type: fourth-order-regularization
+  strength: 0.0625        # c4 in epsilon = c4 h speed (undivided differences)
+  limiter: local          # local | none
+```
+
+| Case | Behavior |
+|---|---|
+| Lie–Poisson Euler, twisted-on-primal, 1D to 3D, any equation of state | Supported |
+| Stretched rectilinear grids | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
+| Walls, inflow, open boundaries | No force in the cells next to the boundary. Conservation and the entropy sign are unaffected; those cells are filtered only through their neighbors |
+| Mapped grids | Refused with a `ConfigError`: energy and entropy would hold, momentum and angular momentum would not |
+| `scales` block | Supported; `strength` is dimensionless |
+| Shallow water and curl-form models | Out of scope; go to TODO.md |
+
+## Time integrators
+
+- **Explicit.** Limit 2.5h/(n · speed) with `ssprk3` and 2.8h/(n · speed) with `rk4` at the default strength. In 2D and 3D this is close to the
+  transport's own limit. The bracket reports its rate through the same statistics as the viscous one.
+- **Bounds.** Guaranteed for a forward Euler step up to h/(2 speed), and so for SSP methods, if the other tendencies keep
+  the bounds at twice the step. The centered transport does not, so in practice only the bracket's own overshoots are
+  excluded.
+- **Implicit (`sdirk2` and others).** Newton gets the piecewise Jacobian; step 1 measures its iteration count.
+- **Energy conserving.** Works with averaged gradients unchanged. The bound of an SSP step does not carry over to these
+  implicit steps; the documentation says so.
+
+## Steps
+
+1. **The bracket on periodic grids, `limiter: none`.** Class `FourthOrderRegularization` in
+   `src/brackets/fourth_order_regularization.cpp`, registered in `src/system/components.cpp`. Statistics: entropy
+   production and the largest ε.
+2. **The limiter.** Nodes for the room and θ, `limiter: local` becomes the default. Statistic: the smallest θ and the
+   share of cells with θ < 1.
+3. **Boundaries and stretched grids.** The mask at walls and open boundaries, the weights, the refusal on mapped grids.
+4. **Differentiable viscosity in `viscous-regularization`.** `derivatives: exact | frozen` and `speed: relative`.
+   Independent of 1 to 3.
+5. **Studies and documentation.** Shu–Osher, Titarev–Toro, Sod, Lax and the slow shock with Jameson alone and with both
+   brackets; a 2D Lax–Liu case; a boosted vortex. New example configurations, a user guide section, a verification page
+   on CI, and updates of TODO E12, E14 and D6.
+
+A possible sixth step is the (ρ, m, E) form as an option `variables: energy`. It leaves the pressure at contacts
+undisturbed, which the (ρ, m, s) form does not. I would add it only if step 5 shows pressure noise at contacts.
+
+## Tests
+
+All on 1, 2 and 4 ranks, in 1D and 2D (3D for the invariants), ideal gas and one other equation of state.
+
+| Property | Test | Bound |
+|---|---|---|
+| Mass, momentum, energy, angular momentum, center of mass | Rates on a rough random state, with dH the gradient and with an arbitrary dH | round-off |
+| Entropy | Rate ≥ 0 on the same states, with and without the limiter | sign |
+| Galilean symmetry | Rate of a boosted state against the boosted rate | round-off |
+| Rigid rotation at uniform T | Rate in the interior | round-off |
+| Bounds | Density ratios 2 to 1000, bracket alone, step h/(2 speed) | no new extrema |
+| First derivatives | Taylor test and adjoint dot product in x, dH and dS | second-order remainder, round-off |
+| Second derivatives | Against differences of the tangent, and the transpose | as above |
+| No frozen node | `derivative_quality(1)` and `(2)` of the whole Euler tendency with both brackets | `Piecewise` |
+| Newton | `sdirk2` on a smooth flow | quadratic convergence |
+| Compiled against node by node | Same tendency; fingerprint in `tests/data` | round-off |
+| Accuracy | Effect on a smooth flow | third order in h |
+
+## Evidence so far
+
+Prototype, 200 cells (Sod, Lax) and 400 cells (Shu–Osher, whose 1600-cell reference has amplitude 1.25). L1 density
+errors.
+
+| Dissipation | Sod | Lax | Shu–Osher | Shu–Osher amplitude |
+|---|---|---|---|---|
+| Second order, second-difference sensor | 6.8e-3 | 2.65e-2 | 0.65 | 0.45 |
+| The same with this bracket | 6.7e-3 | 2.73e-2 | 0.67 | 0.44 |
+| Second order, Jameson | 6.9e-3 | 2.36e-2 | 1.39 | 1.09 |
+| The same with the memo's limited bracket, (ρ, m, s) form | 6.4e-3 | 2.25e-2 | 0.70 | 1.13 |
+| **The same with this bracket** | **6.3e-3** | **2.22e-2** | **0.73** | **1.15** |
+
+- Alone on density jumps of 2 to 1000 it creates no overshoot or undershoot.
+- On a smooth flow its effect falls at third order without the limiter and at about order 2.4 with it (7e-6 at 400
+  cells), because the limiter acts at smooth extrema.
+- The entropy undershoot of the transport stays on Sod with Jameson (−0.18, against −0.19 without this bracket).
+- In 2D the per-axis form keeps mass, momentum, energy, angular momentum and center of mass to 1e-17, and the rotating
+  equilibrium to 3e-13.
+- A full positive-definite mobility with this state-only limiter did not help Shu–Osher (error 1.39), so the rank-one
+  mobility is also the better one, not only the simpler one.
+
+Not tested yet: shocks in 2D, a boundary, another equation of state in time-dependent runs, and Newton convergence.
+
+## Decisions (Chris, 2026-12-24)
+
+1. Step 4 may unfreeze the local viscosities of `viscous-regularization` (`wavespeed` and the `jameson` and
+   `second-difference` switches), with `derivatives: exact` as the default and `frozen` as an option. This replaces the
+   earlier choice of a frozen viscosity for these coefficients only.
+2. The example configurations pair the new bracket with Jameson's switch.
