@@ -21,6 +21,14 @@ namespace gemina {
 
 class CurlFormOpenBoundary;
 
+/// The vorticity of the curl form and its parts: d v + f, d v and f.
+enum class CurlFormVorticity { Absolute, Relative, Coriolis };
+
+/// The potential vorticity (d v + f) / h on the boundary and its part f / h; both empty: none.
+struct CurlFormVorticityData {
+    declib::Expr whole, coriolis;
+};
+
 class MoistShallowWaterEntropy;
 
 /**
@@ -50,9 +58,20 @@ class MoistShallowWaterEntropy;
  * are conserved. For densities a = c h with one constant c, a_t = c h_t and
  * q = 1 stays 1.
  *
- * Edge values of the potential vorticity (`vorticity.edge`): `centered` (default), `apvm`
- * (the anticipated potential vorticity method, constant `apvm_c`), `weno3` or `weno5`, whose
- * two one-sided values are weighed by the direction of the flow across the edge: continuously
+ * The vorticity term is linear in the edge values of q, and its two parts d v / (R h) and f / (R h) have edge values
+ * of their own: Q(q) F = Q(d v / (R h)) F + Q(f / (R h)) F, each part skew. Upwinding dissipates the enstrophy of the flow; the
+ * Coriolis force is not transported and has centred values.
+ *
+ * - `vorticity.edge`, of the relative vorticity: `centered` (default), `centered4` or `centered6` (centred of
+ *   order 4 and 6), `apvm`, `weno3` or `weno5`.
+ * - `vorticity.coriolis_edge`, of f: `centered` (default), `centered4`, `centered6`, or `combined`: the edge values
+ *   of `vorticity.edge` for the whole q.
+ *
+ * With the same edge values for both (equal orders, or `combined`) q = 1 stays 1. Otherwise their edge values
+ * add up to 1 only up to the errors of the two reconstructions.
+ *
+ * `apvm` is the anticipated potential vorticity method, with the constant `apvm_c`. The
+ * two one-sided values of WENO are weighed by the direction of the flow across the edge: continuously
  * (`weno_upwind: smooth`, the default) or by its sign (`sign`).
  *
  * Upwinded depth (`transport.depth`: `upwind`, `weno3`, `weno5`): with r = h^ / h_e the ratio of
@@ -63,7 +82,7 @@ class MoistShallowWaterEntropy;
  *
  * Upwinded buoyancy (`transport.buoyancy`: the same values) replaces r sigma_S by the upwind-biased
  * S over h_e, reconstructed like the depth, so that S = s0 h stays so. The smoothness weights
- * see h, S and q relative to their means over the initial state, which makes `weno_epsilon` a relative number.
+ * see h, S and d v / h (q with `combined`) relative to their means over the initial state, which makes `weno_epsilon` a relative number.
  *
  * Centred edge values (`transport.buoyancy`), used for S and, unless they say otherwise, for the passive densities:
  * - `ratio-of-means` (default): sigma = mean(a / |c|) / mean(h / |c|) over
@@ -148,8 +167,8 @@ class MoistShallowWaterEntropy;
  *
  * YAML: `coriolis` (f, a number or a scalar profile; default 0);
  * `vorticity`: `scheme` (`trisk`, default, or `interior-product`), `wall_circulation`, with `trisk`
- * `weights` (`metric`, default, or `combinatorial`), `edge`, `apvm_c` (0.5), `weno_epsilon`
- * (1e-6), `weno_upwind`, `wall_rule`, `half_cells`, and with `interior-product` the keys of a transport scheme;
+ * `weights` (`metric`, default, or `combinatorial`), `edge`, `coriolis_edge`, `apvm_c` (0.5), `weno_epsilon`
+ * (1e-6), `weno_upwind`, `wall_rule`, `half_cells`, and with `interior-product` `coriolis_edge` and the keys of a transport scheme;
  * `transport`: `scheme` (`trisk`, default, or `lie`), with `trisk` `depth`, `buoyancy`, `tracers`,
  * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme;
  * `per_variable` and `mixing_ratios` (`lie` only); `step_limiter`.
@@ -222,20 +241,19 @@ private:
     void read_transport(const Config& bracket);
     void bind_reconstructions(const VariableSet& vars);
     /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux,
-    /// @p q_data the potential vorticity on the boundary, if it is not that of the walls, and @p through puts the
+    /// @p data the potential vorticity on the boundary, if it is not that of the walls, and @p through puts the
     /// flux through the open faces on a flux (as natural data, which @p F has already).
     [[nodiscard]] declib::Expr vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
-                                              const declib::Expr& q_data = {},
+                                              const CurlFormVorticityData& data = {},
                                               const std::function<declib::Expr(const declib::Expr&)>& through = {}) const;
     /// Q F without the correction in the half cells.
     [[nodiscard]] declib::Expr uncorrected_vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
-                                                          const declib::Expr& q_data) const;
+                                                          const CurlFormVorticityData& data) const;
     /// 1 / h on the edges, the factor from a flux to its velocity.
     [[nodiscard]] declib::Expr inverse_depth(const StateExprs& x) const;
     /// rho of @p q, upwinded by the flux @p Fg of the energy (@p X, its velocity, with lie_).
     [[nodiscard]] EdgeWeights edge_weights(const Density& q, const StateExprs& x, const declib::Expr& Fg,
                                            const declib::Expr& X) const;
-    [[nodiscard]] Real potential_enstrophy(const State& x) const;
     /// A closed curve of wall: around the box, or one wall of a channel.
     struct WallLoop {
         std::string suffix;                                  ///< of the names of its statistics
@@ -252,8 +270,24 @@ private:
     /// The 0-form @p B with the wall values that make @p residual + d B zero on the edges that cross a wall
     /// (without @p residual the values of the cells beside it); @p B itself where no edge does.
     [[nodiscard]] declib::Expr with_wall_values(const declib::Expr& B, const declib::Expr& residual = {}) const;
-    [[nodiscard]] declib::Expr absolute_vorticity(const StateExprs& x) const;  ///< d v + f, a straight 2-form
-    [[nodiscard]] declib::Expr potential_vorticity(const StateExprs& x) const; ///< q, a twisted 0-form
+    using Vorticity = CurlFormVorticity;
+    /// A part of q = (d v + f) / h with edge values of its own: its operator Q and what the operator reads.
+    struct VorticityPart {
+        CurlFormVorticity kind;
+        declib::NaryPtr Q = {};                         // (q, F, v) -> Q(q) F; null: no such part
+        std::shared_ptr<declib::Form> scale = {}, unit = {}; // 1 / q0 on the vertices and q0 on the edges (weno3 | weno5)
+        std::shared_ptr<declib::Form> wall_scale = {};  // 1 / q0 on the boundary, with open faces
+        std::shared_ptr<declib::Form> wall = {};        // wall_rule boundary-data: q0^-1 q on the wall, a parameter of the graph
+    };
+    /// Q F for one part of q, with @p data on the boundary (or none).
+    [[nodiscard]] declib::Expr vorticity_part_term(const VorticityPart& part, const StateExprs& x, const declib::Expr& F,
+                                                   const declib::Expr& data) const;
+    /// Sets the values @p part holds at the walls: on each loop the mean over the cells beside it at the state @p x.
+    void hold_wall_vorticity(const State& x, const VorticityPart& part) const;
+    [[nodiscard]] declib::Expr vorticity_form(const StateExprs& x, Vorticity kind = Vorticity::Absolute) const; ///< a straight 2-form
+    /// vorticity_form() / h, a twisted 0-form.
+    [[nodiscard]] declib::Expr potential_vorticity(const StateExprs& x, Vorticity kind = Vorticity::Absolute) const;
+    [[nodiscard]] Real potential_enstrophy(const State& x, Vorticity kind = Vorticity::Absolute) const;
     /// Edge values of the density @p q over h, as twisted (first) and straight (second) 1-forms.
     [[nodiscard]] std::pair<declib::Expr, declib::Expr> edge_ratio(const Density& q, const StateExprs& x) const;
 
@@ -263,6 +297,8 @@ private:
     const MoistShallowWaterEntropy* entropy_ = nullptr; // edge_values_ EntropyConserving
     const Hamiltonian* H_ = nullptr;                    // the wall sources
     declib::TriskQOptions vorticity_;                   // vorticity.scheme trisk
+    int coriolis_order_ = 2;                            // vorticity.coriolis_edge
+    bool combined_ = false;                             // vorticity.coriolis_edge combined
     std::shared_ptr<const declib::ExtrusionScheme> vorticity_scheme_; // of interior-product (null: trisk)
     declib::MassFluxRatioOptions depth_, buoyancy_;     // transport.scheme trisk
     std::optional<declib::FaceValueOptions> tracers_;   // transport.tracers, unless centered
@@ -276,7 +312,8 @@ private:
     std::vector<Density> densities_;
     declib::OpPtr dv_, dF_, dB_;          // d on straight 1-forms, twisted 1-forms and straight 0-forms
     declib::OpPtr R_, to_vertices_, star_vorticity_; // R; straight 2-forms -> twisted 0-forms, values and star
-    declib::NaryPtr Q_;                   // (q, F, v) -> Q(q) F
+    VorticityPart advected_{Vorticity::Absolute}; // the part with the edge values of vorticity.edge: d v, or all of it
+    VorticityPart coriolis_{Vorticity::Coriolis}; // f, where its edge values differ
     bool correct_half_cells_ = true;      // vorticity.half_cells
     declib::OpPtr half_cells_, half_cells_adjoint_; // P and its adjoint, where a boundary cuts cells in half (else null)
     declib::OpPtr to_centers_, to_twisted_; // densities -> straight 0-forms and straight -> twisted 1-forms, value by value
@@ -285,7 +322,6 @@ private:
     ScalarNodes stats_;
     Upwinding depth_upwinding_, buoyancy_upwinding_;
     declib::NaryPtr tracer_value_;                      // (a / h, F) -> its edge values (tracers_)
-    std::shared_ptr<declib::Form> q_scale_, q_unit_; // 1 / q0 on the vertices and q0 on the edges (edge: weno3 | weno5)
     // Interior products: the frozen copies their operators hold, F -> F / h, and the operator of the vorticity.
     std::unique_ptr<declib::Form> X_frozen_, eta_frozen_;
     std::shared_ptr<const declib::DensityWeightedVelocity> velocity_;
@@ -301,10 +337,8 @@ private:
     declib::NaryPtr wall_values_;
     declib::OpPtr no_flux_, wall_d_, wall_mean_;
     std::unique_ptr<declib::Form> zero_;
-    std::shared_ptr<declib::Form> q_wall_;        // wall_rule_ BoundaryData: q on the wall, a parameter of the graph
     mutable declib::ComposedPtr wall_graph_;      // (x, dH) -> v and wall_gradient() on the wall
     std::unique_ptr<CurlFormOpenBoundary> open_;  // with `transmissive` or `inflow` faces
-    std::shared_ptr<declib::Form> q_scale_wall_;  // 1 / q0 on the boundary
 };
 
 } // namespace gemina

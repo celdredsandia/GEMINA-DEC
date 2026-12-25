@@ -1,6 +1,6 @@
 # The double Galewsky jet in curl form: an eastward jet of 80 m/s and its mirror image on a doubly periodic
 # f-plane, with a depth perturbation of 120 m on the eastward jet, which rolls up into vortices from day 4.
-# Dry, uniform buoyancy. WENO edge values of the potential vorticity dissipate the enstrophy that
+# Dry, uniform buoyancy. WENO edge values of the relative vorticity dissipate the enstrophy that
 # reaches the grid scale and leave the energy to the time stepping.
 mesh:
   dim: 2
