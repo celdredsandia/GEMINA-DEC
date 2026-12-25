@@ -1,0 +1,5 @@
+mode,scheme,k,N,l1,max,min,variation
+line,limited:mc,0,100,7.7478e-01,0.7584,-7.757e-06,0.4035
+line,limited:mc,0,200,4.2892e-01,1.0122,-4.461e-02,0.7510
+line,limited:mc,1,100,7.3919e-01,0.7488,1.673e-09,0.4093
+line,limited:mc,1,200,3.8759e-01,0.9674,1.475e-24,0.7280

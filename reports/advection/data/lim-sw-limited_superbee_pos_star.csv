@@ -1,0 +1,7 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,box,limited:superbee/pos/star,density,32,9.5466e-02,0.9325,1.0000,0.000e+00,0.00e+00,3.53e-15
+swirl,box,limited:superbee/pos/star,density,64,5.6573e-02,0.9606,1.0000,0.000e+00,0.00e+00,4.32e-15
+swirl,wavy,limited:superbee/pos/star,density,32,1.1184e-01,0.9200,1.0000,0.000e+00,0.00e+00,1.18e-14
+swirl,wavy,limited:superbee/pos/star,density,64,6.2266e-02,0.9567,1.0000,0.000e+00,0.00e+00,2.04e-14
+swirl,jitter,limited:superbee/pos/star,density,32,1.2349e-01,0.9128,1.0000,0.000e+00,0.00e+00,6.09e-15
+swirl,jitter,limited:superbee/pos/star,density,64,7.0324e-02,0.9510,1.0000,0.000e+00,0.00e+00,1.26e-14

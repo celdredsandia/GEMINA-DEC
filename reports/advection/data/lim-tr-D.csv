@@ -1,0 +1,10 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,weno:5:z:auto:bvd/pos/star,density,64,9.1078e-02,0.9338,1.0000,2.363e-25,0.00e+00,1.04e-14
+transport,box,mp5/pos/star,density,64,8.8806e-02,0.9365,1.0000,1.739e-17,0.00e+00,1.22e-14
+transport,box,limited:superbee/pos/star,density,64,5.9859e-02,0.9607,1.0000,6.030e-91,0.00e+00,7.07e-15
+transport,wavy,weno:5:z:auto:bvd/pos/star,density,64,8.6456e-02,0.9364,1.0000,9.004e-17,0.00e+00,1.73e-14
+transport,wavy,mp5/pos/star,density,64,8.6025e-02,0.9382,1.0000,4.323e-14,0.00e+00,1.49e-14
+transport,wavy,limited:superbee/pos/star,density,64,5.8985e-02,0.9593,1.0000,1.559e-51,0.00e+00,1.75e-14
+transport,jitter,weno:5:z:auto:bvd/pos/star,density,64,1.2491e-01,0.9102,1.0000,8.453e-17,0.00e+00,1.67e-14
+transport,jitter,mp5/pos/star,density,64,1.3918e-01,0.9000,1.0000,2.338e-13,0.00e+00,1.87e-14
+transport,jitter,limited:superbee/pos/star,density,64,7.8547e-02,0.9468,1.0000,8.548e-23,0.00e+00,1.41e-14

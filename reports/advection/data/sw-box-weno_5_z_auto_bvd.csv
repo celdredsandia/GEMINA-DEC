@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,box,weno:5:z:auto:bvd/u4,loop,32,1.1257e-01,0.9187,1.0411,4.009e-29,2.21e-17,9.87e+00
+swirl,box,weno:5:z:auto:bvd/u4,loop,64,5.4144e-02,0.9590,1.0137,8.166e-51,1.73e-17,1.63e+00
+swirl,box,weno:5:z:auto:bvd/u4,patch,32,1.2623e-01,0.9078,1.0115,1.095e-23,2.92e-02,1.19e-02
+swirl,box,weno:5:z:auto:bvd/u4,patch,64,7.0912e-02,0.9505,1.0056,3.258e-43,1.09e-02,4.76e-03
+swirl,box,weno:5:z:auto:bvd/u4,disc,32,1.7563e-01,0.8530,1.0005,-2.917e-08,0.00e+00,2.56e-02
+swirl,box,weno:5:z:auto:bvd/u4,disc,64,1.0195e-01,0.9162,1.0000,-5.628e-14,0.00e+00,1.34e-02
+swirl,box,weno:5:z:auto:bvd/u4,density,32,7.3015e-02,0.9454,1.0001,-2.155e-03,0.00e+00,5.88e-15
+swirl,box,weno:5:z:auto:bvd/u4,density,64,4.2097e-02,0.9690,1.0001,-6.791e-04,0.00e+00,1.55e-14

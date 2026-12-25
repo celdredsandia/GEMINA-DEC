@@ -59,12 +59,15 @@ TEST_F(AdvectionOpen, TranslationConvergesOnAnOpenBox)
 {
     // The sine profile enters through the inflow faces with the exact solution as data and leaves through the
     // outflow faces: the periodic rates hold.
-    const std::pair<const char*, Real> schemes[] = {{"upwind", 0.85}, {"centered", 1.85}, {"weno3", 2.5}, {"weno5", 2.7}};
+    const std::pair<const char*, Real> schemes[] = {{"upwind", 0.85}, {"centered", 1.85}, {"weno3", 2.5}, {"weno5", 4.3}};
     for (int k : {0, 1})
         for (const char* o : {"straight", "twisted"})
             for (const auto& [recon, want] : schemes) {
                 Case c = open_box(1, 32, k, o);
                 c.reconstruction = recon;
+                // Small steps for the rate in space: the data at the stage times enter SSPRK3 with second order in
+                // time (TODO.md, A2).
+                if (c.reconstruction == "weno5") c.cfl = 0.1;
                 EXPECT_GT(rate(c), want) << c.describe();
             }
     for (int k : {0, 1, 2})
