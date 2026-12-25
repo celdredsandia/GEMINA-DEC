@@ -1,0 +1,10 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,weno:5:z:auto:bvd/fct,density,64,1.1949e-01,0.9153,1.0000,2.776e-18,0.00e+00,1.10e-14
+transport,box,mp5/fct,density,64,1.4050e-01,0.9006,1.0000,7.005e-13,0.00e+00,7.85e-15
+transport,box,limited:superbee/fct,density,64,1.2886e-01,0.9115,1.0000,1.160e-27,0.00e+00,1.22e-14
+transport,wavy,weno:5:z:auto:bvd/fct,density,64,4.8406e-02,0.9641,1.0000,3.924e-20,0.00e+00,1.69e-14
+transport,wavy,mp5/fct,density,64,7.8686e-02,0.9437,1.0000,2.450e-16,0.00e+00,1.94e-14
+transport,wavy,limited:superbee/fct,density,64,6.4661e-02,0.9547,1.0000,1.267e-46,0.00e+00,1.77e-14
+transport,jitter,weno:5:z:auto:bvd/fct,density,64,2.9911e-01,0.7933,0.9872,2.790e-13,0.00e+00,1.45e-14
+transport,jitter,mp5/fct,density,64,3.6369e-01,0.7492,0.9712,4.329e-11,0.00e+00,1.57e-14
+transport,jitter,limited:superbee/fct,density,64,3.6721e-01,0.7518,0.9705,2.879e-19,0.00e+00,1.61e-14

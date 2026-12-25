@@ -79,8 +79,9 @@ void TransportOptions::attach_carriers(const std::vector<AdvectedQuantity*>& qua
         // The ratio is transported by the carrier's mass flux, which the kernel recomputes: both need the
         // same reconstruction and bound (the ratio keys may differ).
         const auto base = [](std::string name) {
-            const auto p = name.find("-ratio-");
-            return p == std::string::npos ? name : name.substr(0, p);
+            for (const char* key : {"-ratio-global", "-ratio-relaxed", "-ratio-smooth", "-ratio-star", "-ratio-block"})
+                if (const auto p = name.find(key); p != std::string::npos) name.erase(p, std::string(key).size());
+            return name;
         };
         const std::string mine = scheme(k)->name(), its = scheme(carrier)->name();
         if (base(mine) != base(its))

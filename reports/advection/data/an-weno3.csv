@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+annulus,annulus,weno3,loop,16,1.0829e+00,0.1419,0.3398,2.789e-43,1.47e-17,4.88e+00
+annulus,annulus,weno3,loop,32,8.4075e-01,0.2893,0.5697,6.583e-82,2.43e-17,4.19e+00
+annulus,annulus,weno3,patch,16,8.8639e-01,0.4221,0.6472,7.965e-43,1.49e-02,1.99e-02
+annulus,annulus,weno3,patch,32,5.6384e-01,0.6208,0.8937,1.818e-81,7.49e-03,4.05e-03
+annulus,annulus,weno3,disc,16,9.3339e-01,0.3913,0.6958,-2.623e-03,0.00e+00,4.55e-02
+annulus,annulus,weno3,disc,32,5.9808e-01,0.6098,0.9613,-2.270e-03,0.00e+00,3.60e-03
+annulus,annulus,weno3,density,16,8.6276e-01,0.4640,0.6539,-5.719e-03,0.00e+00,1.47e-14
+annulus,annulus,weno3,density,32,5.0593e-01,0.6507,0.9049,-5.460e-03,0.00e+00,3.28e-14

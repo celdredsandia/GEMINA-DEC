@@ -54,6 +54,14 @@ public:
     [[nodiscard]] virtual bool announces_sweeps() const { return false; }
 
     /**
+     * @brief True when every stage is a convex combination of forward Euler
+     *        steps and the integrator gives their sizes to
+     *        System::set_euler_step(), so that it can advance a system that
+     *        limits them (System::limits_euler_steps()).
+     */
+    [[nodiscard]] virtual bool steps_by_euler() const { return false; }
+
+    /**
      * @brief Check that the integrator can step @p system.
      * @throws ConfigError (naming @p path) for an unsupported system, so a bad
      *         combination fails when the run is built, not at its first step.
@@ -86,7 +94,8 @@ using IntegratorRegistry = Registry<Integrator, const Config&>;
  *        ConfigError (naming @p path) when @p system is constrained and the
  *        integrator does not apply constraints, or has a tendency_obstacle()
  *        or a bracket that bounds the step and the integrator steps the
- *        tendency (without announcing its sweeps).
+ *        tendency (without announcing its sweeps), or limits Euler steps and
+ *        the integrator is not made of them.
  */
 void check_integrator(const Integrator& integrator, const System& system, const std::string& path);
 

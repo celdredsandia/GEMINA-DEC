@@ -18,6 +18,10 @@ void check_integrator(const Integrator& integrator, const System& system, const 
     if (integrator.uses_tendency())
         if (const std::string why = integrator.announces_sweeps() ? system.step_obstacle() : system.tendency_obstacle(); !why.empty())
             throw ConfigError(path, "'" + integrator.name() + "' cannot advance this: " + why);
+    if (system.limits_euler_steps() && !integrator.steps_by_euler())
+        throw ConfigError(path, "'" + integrator.name() + "' is not made of forward Euler steps, for which the model's flux "
+                                "limiter keeps its bounds; use a strong stability preserving method (euler, ssprk2, ssprk3, "
+                                "ssprk43, ssprk104, ...)");
     if (integrator.uses_tendency() && !integrator.announces_sweeps()) {
         const auto target = metriplectic_target(system);
         if (target.system && target.terms.at(0) && target.system->limits_steps())
