@@ -3,7 +3,7 @@
 Dec 24, 2026 · Chris Eldred · exported from the [Claude Doc](https://claude.ai/artifact/PJsp41wKPAYirYcrk37FRg) on 2026-12-24
 
 Status: design memo with a 1D prototype; nothing is implemented in GEMINA-DEC. The prototype (`bracket4.py`,
-`checks1d.py`, `checks2d.py`, `shocks.py`, `symbolic.py` and their output) is in the project files under `fourth-order-bracket/`.
+`checks1d.py`, `checks2d.py`, `shocks.py`, `formcheck.py`, `symbolic.py` and their output) is in the project files under `fourth-order-bracket/`.
 
 A metriplectic 4-bracket built on second-order operators exists for all of (ρ, m, E), mass diffusion included. It keeps energy, entropy production and Galilean symmetry exactly in space, and a limiter inside the bracket stops its overshoots. It is a background filter for smooth flow; shocks still need the second-order bracket.
 
@@ -39,7 +39,7 @@ Mass, momentum and energy are conserved because L removes constants. Each balanc
 | Heat | M only in the energy entry | Temperature |
 | Viscous | Force T ΔF\_m − F\_s Δv, giving ∂t m = −Δ(νΔv) and heating ν\|Δv\|²/T | Velocity only |
 
-- **Secant is the one to use.** It is hyperdiffusion of (ρ, m, E), switched off cell by cell where it would destroy entropy. It keeps p constant at a contact to round-off; the coupled channel moved p by 39% at a density ratio of 8.
+- **Secant is the best of these.** It is hyperdiffusion of (ρ, m, E), switched off cell by cell where it would destroy entropy. It keeps p constant at a contact to round-off; the coupled channel moved p by 39% at a density ratio of 8.
 - **Plain −Δ(εΔU) is not enough.** Its entropy production ΔU·(−ΔW) changes sign where gradients are steep. Second-order diffusion does not have this problem.
 - **Viscous alone is incomplete.** Odd-even noise in p and ρ survives it, because the centered transport does not couple that mode to velocity.
 
@@ -104,6 +104,28 @@ On a jump of 8 with 2% odd-even noise, the limited secant channel removed the no
 
 Fourth order adds nothing next to the second-difference sensor, which already switches on at grid noise and at smooth peaks. It pays off next to a sensor that stays off in smooth flow. There it halves the Shu–Osher error and keeps 2.5 times the wave amplitude of the second-difference sensor, but the entropy undershoots of the transport remain.
 
+## The same bracket in (ρ, m, s)
+
+The bracket above already advances (ρ, m, s). Total energy enters only through which combinations are smoothed. The Laplacian can instead act directly on the derivatives of the Lie–Poisson variables x = (ρ, m, s), with H\_x = (B, v, T) and B = g − |v|²/2:
+
+```latex
+A(F,K) = K_s\,L F_x - F_s\,L K_x,\qquad \partial_t x = -L Q + \Big(0,\,0,\,\tfrac{1}{T}\,Q\cdot L H_x\Big),\qquad Q = T M\,L H_x
+```
+
+The secant choice is Q = ε χ Δx: hyperdiffusion of ρ, m and s, plus the heating that returns the lost energy. The viscous channel is its m entry.
+
+| Property | Smoothing (ρ, m, E) | Smoothing (ρ, m, s) |
+| --- | --- | --- |
+| Energy, entropy, all Galilean invariants, boosts, rotating equilibrium | Exact | Exact |
+| Energy balance | Local flux form | Local flux form |
+| Small disturbances of a uniform state | −εΔ²U | The same |
+| Uniform s/ρ | Not kept | Changed only by the heating, so it never falls |
+| Pressure at a contact | Constant for an ideal gas | Disturbed: at p = 1 and density ratio 3, 3e-3 at 50 cells and 7e-4 at 100 |
+| Limiter for the entropy bound | Uses W of each receiving cell | Uses ρ and s directly; the heating only helps |
+| Needs | Entropy variables, with 1/T | The derivatives of H that the scheme already has |
+
+In the shock runs with a second-order bracket and the limiter, the two forms give density errors within about 3% of each other. On a sharp jump of density ratio 8 without a limiter, p drops by 31% in the (ρ, m, s) form and stays constant in the other; with the limiter both leave the jump unchanged.
+
 ## In GEMINA
 
 - **Lie–Poisson models.** M sits at cell centers and L is the cell Laplacian built from the discrete derivative and its adjoint. No face averages are needed, unlike the second-order bracket. The stencil has radius 2.
@@ -113,7 +135,9 @@ Fourth order adds nothing next to the second-difference sensor, which already sw
 
 ## Recommendation
 
-Add the limited secant channel to GEMINA as an optional metric bracket, paired with a second-order sensor that stays off in smooth flow. Keep the current sensor where strict entropy bounds matter more than wave amplitude.
+Add the limited secant channel to GEMINA as an optional metric bracket, in the (ρ, m, s) form. It uses the variables and derivatives of the Lie–Poisson scheme directly and never lowers a uniform s/ρ. Keep the (ρ, m, E) form as the option for flows where pressure at contacts must stay undisturbed.
+
+Pair it with a second-order sensor that stays off in smooth flow. Keep the current sensor where strict entropy bounds matter more than wave amplitude.
 
 ## Not settled
 
