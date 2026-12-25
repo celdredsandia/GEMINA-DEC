@@ -1586,7 +1586,8 @@ changes by less than 7e-7 and 4e-8 with RK4 (by 3e-6 at $64\times48$ with `sign`
 | `centered` | 1.0e-3, 2.2e-4 | grid noise in the vortices |
 | `apvm` | 5.3e-3, 1.7e-2 | smooth; the instability grows more slowly on coarse grids |
 | `weno5` | 1.9e-2, 1.2e-2 | the same vortices on both grids; the unperturbed jet stays straight |
-| `weno5` with `weno_upwind: sign` | 5.9e-2, 3.8e-2 | both jets break up everywhere |
+| `weno5` with `coriolis_edge: combined` | 1.9e-2, 1.2e-2 | the same as `weno5` |
+| `weno5` with `weno_upwind: sign` | 5.8e-2, 3.7e-2 | both jets break up everywhere |
 
 (curl-form-walls)=
 ### Walls

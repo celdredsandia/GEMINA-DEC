@@ -21,6 +21,9 @@ namespace gemina {
 
 class CurlFormOpenBoundary;
 
+/// The vorticity of the curl form and its parts: d v + f, d v and f.
+enum class CurlFormVorticity { Absolute, Relative, Coriolis };
+
 /// The potential vorticity (d v + f) / h on the boundary and its part f / h; both empty: none.
 struct CurlFormVorticityData {
     declib::Expr whole, coriolis;
@@ -266,11 +269,10 @@ private:
     /// The 0-form @p B with the wall values that make @p residual + d B zero on the edges that cross a wall
     /// (without @p residual the values of the cells beside it); @p B itself where no edge does.
     [[nodiscard]] declib::Expr with_wall_values(const declib::Expr& B, const declib::Expr& residual = {}) const;
-    /// The parts of the vorticity: d v + f, d v and f.
-    enum class Vorticity { Absolute, Relative, Coriolis };
+    using Vorticity = CurlFormVorticity;
     /// A part of q = (d v + f) / h with edge values of its own: its operator Q and what the operator reads.
     struct VorticityPart {
-        Vorticity kind;
+        CurlFormVorticity kind;
         declib::NaryPtr Q = {};                         // (q, F, v) -> Q(q) F; null: no such part
         std::shared_ptr<declib::Form> scale = {}, unit = {}; // 1 / q0 on the vertices and q0 on the edges (weno3 | weno5)
         std::shared_ptr<declib::Form> wall_scale = {};  // 1 / q0 on the boundary, with open faces

@@ -143,7 +143,8 @@ them blocks step 1.
   centred of higher order; the relative vorticity takes the upwinding). `vorticity.edge` is that of `zeta / h`, and
   `vorticity.coriolis_edge` that of `f / h`: `centered`, `centered4`, `centered6`, or `combined` for the form of
   section C with one edge value of `q`. The term is linear in the edge values, so energy, mass and wall circulations
-  do not change. A uniform `q` stays exactly uniform only with one edge value for both parts. Study `tswe-coriolis`.
+  do not change. A uniform `q` stays exactly uniform only with one edge value for both parts. Study `tswe-coriolis`; on the
+  Galewsky jet both forms give the same vortices.
 - The front study moves a buoyancy patch at uniform pressure, an exact solution
   (`buoyancy-patch`), instead of a steepening front. Measured (`tswe-patch`, 32, 64 and
   128 cells, error of `h`): centred 8.6e-3, 4.0e-3, 1.3e-3; WENO5 1.5e-3, 1.9e-4, 1.9e-5, the same with

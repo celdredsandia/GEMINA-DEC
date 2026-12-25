@@ -340,7 +340,8 @@ sections:
           for f/h, whose edge values are centred of the order in `vorticity.coriolis_edge`. The jet in a channel of the
           wall study, on both grid mappings (`-straight`), where the Coriolis force balances the pressure gradient: with WENO5
           values of ζ/h the error is that of f/h. Fourth-order values of f/h (`weno5-centered4`) make the error in v
-          3 to 4 times smaller at 64 cells. `weno5-combined` upwinds f/h together with ζ/h.
+          3 to 4 times smaller at 64 cells. `weno5-combined` upwinds f/h together with ζ/h. In this
+          smooth jet it is more accurate than second-order values of f/h, but for the coarsest grid with `-straight`.
           Values are relative L2 errors.
         analysis:
           type: convergence
