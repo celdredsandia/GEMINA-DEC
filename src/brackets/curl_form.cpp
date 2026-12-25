@@ -246,7 +246,7 @@ void CurlFormBracket::bind(const VariableSet& vars)
         std::vector<std::string> names;
         for (const Density& q : densities_)
             if (q.index != ih_) names.push_back(q.name);
-        limiter_->bind(vars, names, T1);
+        limiter_->bind(vars, names);
         if (!to_straight_) to_straight_ = declib::layout_identity(T1, S1);
     }
 
@@ -671,6 +671,12 @@ CurlFormBracket::EdgeWeights CurlFormBracket::edge_weights(const Density& q, con
 std::vector<declib::Expr> CurlFormBracket::expression(const StateExprs& x, const GradientExprs& frozen,
                                                       const GradientExprs& a) const
 {
+    return tendency(x, frozen, a, nullptr);
+}
+
+std::vector<declib::Expr> CurlFormBracket::tendency(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                                    const LimitedRatios* limited) const
+{
     std::vector<declib::Expr> out(x.size());
     declib::Expr residual; // of v_t without d B_h
     const auto add_residual = [&residual](const declib::Expr& e) { residual = residual ? residual + e : e; };
@@ -681,10 +687,10 @@ std::vector<declib::Expr> CurlFormBracket::expression(const StateExprs& x, const
     declib::Expr Fg, X;
     if (depth_upwinding_.flux || buoyancy_upwinding_.flux || tracer_value_ || velocity_) Fg = no_flux(frozen.at(iv_));
     if (velocity_) X = (*velocity_)(Fg, x.at(ih_));
-    // Inside a step the limiter holds the sides of the densities with a force.
+    // A bounded stage holds the sides of the densities with a force.
     declib::Expr Fs = Fg, Xs = X;
-    if (limiter_ && Fg) {
-        Fs = limiter_->side(Fg);
+    if (limited && Fg) {
+        Fs = limited->side;
         if (velocity_) Xs = (*velocity_)(Fs, x.at(ih_));
     }
     if (F) {
@@ -699,15 +705,13 @@ std::vector<declib::Expr> CurlFormBracket::expression(const StateExprs& x, const
         const bool active = q.index == ih_ || q.name == "S";
         EdgeWeights w = edge_weights(q, x, active ? Fs : Fg, active ? Xs : X);
         if (q.index == ih_) depth = w;
-        if (const auto* l = limiter_ ? limiter_->find(q.index) : nullptr) {
-            // Inside a step the limited ratio takes the place of the density's own, on the mass flux with its upwinded depth.
-            const declib::Expr s = limiter_->ratio(*l), free = limiter_->free(s.space());
+        if (limited && limited->of.count(q.index)) {
+            // The limited ratio takes the place of the density's own, on the mass flux with its upwinded depth.
+            const declib::Expr s = limited->of.at(q.index);
             if (!depth.flux) depth = edge_weights(densities_.front(), x, Fs, Xs);
-            const EdgeWeights own = w, h = depth;
-            w.flux = [=](const declib::Expr& e) { return vw::multiply(free, own.flux(e)) + vw::multiply(s, h.flux(e)); };
-            w.gradient = [=, this](const declib::Expr& e) {
-                return vw::multiply((*to_straight_)(free), own.gradient(e)) + h.gradient(vw::multiply((*to_straight_)(s), e));
-            };
+            const EdgeWeights h = depth;
+            w.flux = [=](const declib::Expr& e) { return vw::multiply(s, h.flux(e)); };
+            w.gradient = [=, this](const declib::Expr& e) { return h.gradient(vw::multiply((*to_straight_)(s), e)); };
         }
         if (F) subtract(q.index, (*dF_)(w.flux(F)));
         if (B && q.index != ih_) {
@@ -746,43 +750,28 @@ void CurlFormBracket::set_inflow_states(std::size_t segment, const State& inner,
     open_->set_exterior(segment, inner, d_inner, outer, d_outer);
 }
 
-void CurlFormBracket::step_sweep(int sweep, Real dt, const State& x0) const { limiter_->step_sweep(sweep, dt, x0); }
-
-void CurlFormBracket::build_limiter_graph(const State& Y) const
+std::vector<declib::Expr> CurlFormBracket::stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& g) const
 {
-    StateExprs x;
-    for (std::size_t i = 0; i < Y.size(); ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
-    const declib::Expr g = declib::Expr::argument(dF_->domain(), "F");
-    const declib::Expr F = no_flux_ ? (*no_flux_)(g) : g, Fs = limiter_->side(F), one = declib::Expr::constant(one_twisted_->copy(), "1");
+    const declib::Expr F = no_flux_ ? (*no_flux_)(g.at(iv_)) : g.at(iv_), one = declib::Expr::constant(one_twisted_->copy(), "1");
+    LimitedRatios limited;
+    limited.side = stage.held(g.at(iv_), "flux of the sides");
+    const declib::Expr& Fs = limited.side;
     declib::Expr X, Xs;
     if (velocity_) {
         X = (*velocity_)(F, x.at(ih_));
         Xs = (*velocity_)(Fs, x.at(ih_));
     }
     const EdgeWeights depth = edge_weights(densities_.front(), x, Fs, Xs);
-    std::vector<declib::Expr> of_flux{depth.flux(F)}, of_unit{depth.flux(one)};
+    StepLimiter::Fluxes f{depth.flux(F), depth.flux(one), {}, {}};
     for (const auto& l : limiter_->densities()) {
         const auto q = std::find_if(densities_.begin(), densities_.end(), [&l](const Density& d) { return d.index == l.index; });
         const EdgeWeights w = edge_weights(*q, x, l.active ? Fs : F, l.active ? Xs : X);
-        of_flux.push_back(w.flux(F));
-        of_unit.push_back(w.flux(one));
+        f.flux.push_back(w.flux(F));
+        f.units.push_back(w.flux(one));
     }
-    std::vector<declib::Expr> leaves = x, out = of_flux;
-    leaves.push_back(g);
-    out.insert(out.end(), of_unit.begin(), of_unit.end());
-    limiter_graph_ = declib::ComposedOperator::create(out, leaves, "fluxes for the step limiter");
-    limiter_fluxes_.clear();
-    for (std::size_t k = 0; k < out.size(); ++k) limiter_fluxes_.push_back(dF_->domain()->zeros());
+    limited.of = limiter_->ratios(stage, f);
+    return tendency(x, g, g, &limited);
 }
-
-void CurlFormBracket::limit_step(const State& Y, const Gradient& g) const
-{
-    if (!limiter_graph_) build_limiter_graph(Y);
-    limiter_->follow(g[iv_]);
-    limiter_->limit(*limiter_graph_, Y, g[iv_], limiter_fluxes_);
-}
-
-void CurlFormBracket::withhold(State& budget) const { limiter_->withhold(budget); }
 
 Real CurlFormBracket::potential_enstrophy(const State& x, Vorticity kind) const
 {

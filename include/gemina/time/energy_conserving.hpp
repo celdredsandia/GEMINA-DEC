@@ -57,7 +57,7 @@ namespace gemina {
  *
  * `solver: sweeps` (s = 1 with a Gauss node) iterates
  * x^{k+1} = x + dt F(Y^k; g^k) as `picard` does. The brackets are told the
- * sweep and the step (MetricBracket::step_sweep(), PoissonBracket::step_sweep())
+ * sweep and the step (MetriplecticSystem::step_sweep())
  * so that they can limit inside it. A step that does not converge in
  * `max_iterations` sweeps is accepted and counted. How the energy is kept after a finite
  * number of sweeps depends on the model:

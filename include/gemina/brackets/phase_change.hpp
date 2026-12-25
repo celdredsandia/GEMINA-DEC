@@ -123,10 +123,9 @@ public:
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
-    bool step_sweep(int sweep, Real dt) const override;
     [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
-    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget,
-                    const State& end) const override;
+    [[nodiscard]] std::vector<declib::Expr> stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& dH,
+                                                             const GradientExprs& dS, const StateExprs& budget) const override;
     [[nodiscard]] std::string tendency_obstacle() const override;
     /// @brief None where the reactions stop at saturation: `tau: 0` then goes there in every sweep.
     [[nodiscard]] std::string step_obstacle() const override;
@@ -174,7 +173,8 @@ private:
         declib::Expr slope, depletion; // dJ / d(q_sat - q_v), and dJ / dq of the water where that limits J (null if tau is 0)
         declib::Expr shift; // what the coupling to the flow adds to q_sat, null without one
     };
-    [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS) const;
+    /// With @p in_stage the switches m_r of uncoupled reactions go by the force, which is then not linear in @p dS.
+    [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, bool in_stage) const;
 
     /// The vapour that condenses per unit of mass (< 0 where water evaporates) until q_v = q_sat(pi, s) + @p shift.
     [[nodiscard]] declib::Expr condensate(const declib::Expr& pi, const declib::Expr& s, const declib::Expr& qv,
@@ -184,9 +184,10 @@ private:
     [[nodiscard]] std::vector<declib::Expr> settled(const std::vector<Rate>& rate, const std::vector<declib::Expr>& F,
                                                     const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
                                                     const declib::Expr& h1, const declib::Expr& response,
-                                                    const declib::Expr& dt) const;
-    /// limiter_graph_; @p water: the indices of Qv and the reactions' water.
-    void build_limiter_graph(const State& Y, const Gradient& dH, const Gradient& dS, const std::vector<std::size_t>& water) const;
+                                                    const declib::ScalarExpr& dt) const;
+    /// The tendency of the reactions with the rates @p J (empty ones are zero).
+    [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& dH,
+                                                     const std::vector<declib::Expr>& J) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -200,12 +201,8 @@ private:
     const ThermalShallowWaterHamiltonian* H_ = nullptr;
     const MoistShallowWaterEntropy* S_ = nullptr;
     bool bounded_ = false;                             // the Poisson bracket's limiter keeps the water >= 0
-    std::shared_ptr<declib::Form> free_;               // 1 outside a step and 0 inside
-    std::vector<std::shared_ptr<declib::Form>> limited_; // the rates J_r inside a step, 0 outside
     bool keeps_buoyancy_ = false, caps_ = false;       // S has a budget; reactions stop at saturation
-    std::unique_ptr<declib::Form> number_, capped_;    // for the statistics: step over reaction time, 1 where capped
-    mutable declib::ComposedPtr limiter_graph_;        // (x, dS, dH, budget and end, dt) -> limited_, number_, capped_
-    std::unique_ptr<declib::Form> dt_;
+    std::shared_ptr<declib::Form> number_, capped_;    // for the statistics: step over reaction time, 1 where capped
     ScalarNodes stats_;
     mutable std::map<int, declib::ComposedPtr> steps_; // advance() by number of iterations
     mutable std::vector<declib::Form> ratios_;         // tau / dt per reaction, the last arguments of the graphs
