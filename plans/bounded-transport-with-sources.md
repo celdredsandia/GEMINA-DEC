@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-steps 1 to 5 are done (sections L.1 to L.5).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+steps 1 to 6 are done (sections L.1 to L.6).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -481,7 +481,7 @@ One pull request per step, each from `main`, on Chris's go.
 | 3. Bounded flux and sink (done) | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
 | 4. One graph per stage (done) | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
 | 5. Sums of tracers (done) | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
-| 6. Explicit SSP | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
+| 6. Explicit SSP (done) | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
 | 7. Forcings in the budget | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
 | 8. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
 | 9. Studies and documentation | GEMINA-DEC | Section M; theory page, user guide | report pages |
@@ -596,6 +596,26 @@ long runs; single steps can be tested without it.
   So the cloud pays 6 to 11% here, where the prototype in one dimension had seen no loss: that is where the
   limiters of cloud and rain clip at different faces, and what they clip has to be taken from the others. The vapour gains.
 - The time of a step stays within the scatter of the measurement.
+
+### L.6 What step 6 did
+
+- `ssprk*` and `euler` take a bracket with a `step_limiter`. A model has had a way to ask for the size of the Euler steps since the flux
+  limiter of `prescribed-advection` (`set_euler_step()`), so the metriplectic system uses that, and `ButcherRK` steps `rhs()` as
+  before; there is no separate call with frozen gradients. Outside a step `rhs()` is the unlimited tendency.
+- `BoundedStage` has a second kind, a forward Euler step: the map (x_0, g, sigma, dt) without the end of the step and the
+  history. The difference that matters: the reactions take the rate of the start and not the solve of step 2, whose slope of
+  half a step would have made every stage first order.
+- `close_energy: velocity` for all SSP methods, with the work of the forcings from the weights of the method; also without a limiter.
+- **Bounds.** Every method with up to 10 stages, both forms, both mappings, at an outflow number of 0.78 to 0.9 per Euler step, with diffusion
+  and reactions 1.5 `tau` long: no negative water, water exact, energy closed. (Reaching that number takes a wind faster than the waves;
+  otherwise the waves limit the step.)
+- **Order.** `ssprk3` with reactions and diffusion on smooth data and `equilibrium: none`: 2.8 to 3.2, energy closed or not, and equal
+  to the unlimited step to 1e-12. With `equilibrium: cap` a single edge whose difference changes its sign within the step can
+  lower the order of the vapour there (2.5 in curl form, 0.6 in Lie–Poisson form in the largest norm).
+- **Fast condensation.** The runs of K.1 at 32 x 32 cells and 847 s: cloud within 0.05% of three sweeps for `tau` of 1200 s, 60 s and 0,
+  entropy rises in every step (table in the user guide).
+- **Cost**, 128 x 128 cells, compiled kernels, one core: a step of `ssprk3` with diffusion and phase changes takes 120 to 150 ms, three sweeps
+  200 to 220 ms. At this size and `tau` = 60 s (step 211 s) `ssprk3` without the limiter blows up within 20 steps.
 
 ## M. Tests and studies
 

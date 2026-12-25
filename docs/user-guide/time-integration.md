@@ -623,7 +623,8 @@ timestepping:
   iteration does not), `equilibrium: none` with a reaction number above 2, and a `coupling` of the
   `reactions` in cells where one of the two waters runs out.
   A forcing is not limited: put `rain-formation` into a group of its own of a `split` step.
-- `step_limiter` needs `energy-conserving` with `solver: sweeps`; every other integrator refuses it.
+- `step_limiter` needs `energy-conserving` with `solver: sweeps` or a strong stability preserving Runge–Kutta method
+  ({ref}`below <shallow-water-ssp-steps>`); every other integrator refuses it.
 
 The step is second order in time in both forms, with three, four or converged sweeps
 ([report](../verification/generated/tswe-bounded-temporal.md)). A sharp disc of buoyancy and a square of
@@ -643,6 +644,38 @@ The errors are those of the unlimited step. Three sweeps with the limiter take 2
 takes about 20 sweeps, or 15 with `anderson: 5`. The plain iteration contracts by $\omega\Delta t/2$ with
 $\omega$ the fastest frequency on the grid, so it converges for $\omega\Delta t < 2$; three sweeps are
 stable up to the same limit.
+
+(shallow-water-ssp-steps)=
+**Explicit steps.** The same limiter works in `euler` and the `ssprk` methods, unsplit with diffusion and phase changes:
+
+```yaml
+timestepping:
+  method: ssprk3            # euler, ssprk2, ssprk3, ssprk43, ssprk104, ssprk32 ... ssprk253
+  cfl: 0.6
+  ssprk3: {close_energy: velocity}   # none (default) | velocity
+```
+
+Every stage is a mean of limited Euler steps, so it keeps `positive` and `global` bounds, in one step of any length that the flow
+allows. `local` bounds hold per stage: after a step a ratio is between the extremes of the cells as many faces away as there are stages. The
+caps of the sources work per stage too, `tau: 0` included. `max_outflow_number` is that of the last Euler step, $\Delta t/C$ long for a method with
+SSP coefficient $C$; above 1 the donor-cell part takes substeps, as before. The waves have a stability limit of their own, which is
+usually the shorter one. Where nothing is limited the step is that of the method without a limiter, at its order; where a limit or a cap is
+active the order can fall, to about 2 for `ssprk3` with a few capped cells.
+
+An explicit step changes the energy by its time error. `close_energy: velocity` takes that away with one factor on the
+velocity, as after a fixed number of sweeps, and adds the work of the forcings. It keeps the order and all bounds, and it works without a
+`step_limiter` as well. It needs a shallow water model without open boundaries. The statistic `energy_closure` is the factor less 1.
+
+`double-vortex-bounded-curl-form.yaml` on $32^2$ cells for 12 hours, with `rain_evaporation` six times slower than `tau`, takes 51 steps of 847 s, or 17 with
+`ssprk104` at `cfl: 1.8`. The entropy rises in every step and no water is negative:
+
+| Step | Cloud, `tau: 1200` | `tau: 60` | `tau: 0` | Relative change of the energy |
+|---|---|---|---|---|
+| `energy-conserving`, three sweeps | 3.8125e12 | 3.8056e12 | 3.8051e12 | 2e-16 |
+| `ssprk3` | 3.8120e12 | 3.8057e12 | 3.8044e12 | 2e-6 |
+| `ssprk3`, `close_energy: velocity` | 3.8120e12 | 3.8057e12 | 3.8043e12 | 2e-16 |
+| `ssprk43` | 3.8120e12 | 3.8048e12 | 3.8043e12 | 9e-7 |
+| `ssprk104` | 3.8121e12 | 3.8052e12 | 3.8043e12 | 4e-7 |
 
 `double-vortex-bounded-curl-form.yaml` carries a patch of cloudy air through dry surroundings
 ([report](../verification/generated/tswe-bounded-moist.md)): no negative water in any step, water and

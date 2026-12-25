@@ -455,6 +455,23 @@ $\min(d, q)/\tau$, and every limited flux as a share of the content of its cell.
 between water variables are the exception. They go with the square root of
 a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
 
+**Explicit methods.** With the coefficients and the gradients at $x^0$ and $x^1 = x^0$ the stage is a forward Euler step, and
+the solve for reactions faster than the step falls away: the rate is that of $x^0$, up to the equilibrium. Let
+$F_k = (x - x^0)/\Delta t_k$ be its tendency from the stage value $x^0 = u^{(k)}$ of a Runge–Kutta method in Shu–Osher form,
+
+$$
+u^{(i)} = \sum_k \alpha_{ik}\Big(u^{(k)} + \frac{\beta_{ik}}{\alpha_{ik}}\Delta t\,F_k\Big),
+\qquad \Delta t_k = \Delta t\,\max_i\frac{\beta_{ik}}{\alpha_{ik}}.
+$$
+
+The bounds are linear in the densities, $c_{\min}h \le a \le c_{\max}h$. They hold at $u^{(k)}$ and at $u^{(k)} + \Delta t_kF_k$, so
+they hold at $u^{(k)} + sF_k$ for $0 \le s \le \Delta t_k$, a mean of the two, and at $u^{(i)}$, a mean of such states. One evaluation
+serves every stage that uses $F_k$. The entropy is concave, so that of $u^{(i)}$ is at least the mean of the entropies of what it combines.
+
+An explicit step changes the energy by its time error, and the factor on the velocity below takes that away. With forcings the
+target is $H(x^n) + \Delta t\sum_j b_j\langle f(u^{(j)}), \partial H(u^{(j)})\rangle$, in which the weights $b_j$ of the method integrate the
+work to its order. The factor is $1 + O(\Delta t^{p+1})$ for order $p$, so the order stays.
+
 **A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
 is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity
 at fixed densities, so one number closes it:
