@@ -1,0 +1,13 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,wavy,weno:5:z:auto:bvd,loop,32,1.1259e-01,0.9111,0.9690,2.434e-14,1.39e-17,1.90e+00
+transport,wavy,weno:5:z:auto:bvd,loop,64,5.2315e-02,0.9598,0.9845,7.468e-23,8.67e-18,9.52e+00
+transport,wavy,weno:5:z:auto:bvd,loop,128,2.6698e-02,0.9800,0.9931,2.163e-30,5.20e-18,2.30e+00
+transport,wavy,weno:5:z:auto:bvd,patch,32,1.6865e-01,0.8958,0.9473,3.011e-13,1.06e-02,8.15e-03
+transport,wavy,weno:5:z:auto:bvd,patch,64,9.1485e-02,0.9403,0.9830,1.142e-20,5.23e-03,2.07e-04
+transport,wavy,weno:5:z:auto:bvd,patch,128,5.3316e-02,0.9667,0.9910,5.170e-29,2.36e-03,1.49e-03
+transport,wavy,weno:5:z:auto:bvd,disc,32,2.1238e-01,0.8519,1.0002,-2.084e-04,0.00e+00,2.89e-03
+transport,wavy,weno:5:z:auto:bvd,disc,64,1.1794e-01,0.9188,1.0000,-4.444e-07,0.00e+00,3.12e-04
+transport,wavy,weno:5:z:auto:bvd,disc,128,6.7214e-02,0.9541,1.0000,-4.262e-10,0.00e+00,3.77e-04
+transport,wavy,weno:5:z:auto:bvd,density,32,7.6639e-02,0.9425,1.0083,-6.706e-06,0.00e+00,6.09e-15
+transport,wavy,weno:5:z:auto:bvd,density,64,4.1939e-02,0.9693,1.0030,-2.255e-06,0.00e+00,1.79e-14
+transport,wavy,weno:5:z:auto:bvd,density,128,2.1674e-02,0.9842,1.0013,-5.191e-06,0.00e+00,3.45e-14

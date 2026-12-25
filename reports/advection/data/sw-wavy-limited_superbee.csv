@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,wavy,limited:superbee/u4,loop,32,2.0677e-01,0.9697,1.1462,2.319e-34,2.26e-17,1.49e+00
+swirl,wavy,limited:superbee/u4,loop,64,1.1537e-01,1.0013,1.1333,1.826e-52,2.26e-17,2.64e+00
+swirl,wavy,limited:superbee/u4,patch,32,2.2189e-01,0.8749,0.9240,2.507e-20,1.48e-02,4.74e-03
+swirl,wavy,limited:superbee/u4,patch,64,1.2480e-01,0.9314,0.9991,1.026e-38,5.59e-03,2.16e-03
+swirl,wavy,limited:superbee/u4,disc,32,2.3309e-01,0.8320,1.0208,-5.608e-07,0.00e+00,9.45e-03
+swirl,wavy,limited:superbee/u4,disc,64,1.3470e-01,0.9060,1.0001,-7.694e-05,0.00e+00,1.35e-03
+swirl,wavy,limited:superbee/u4,density,32,1.1552e-01,0.9225,1.0207,-4.883e-03,0.00e+00,1.20e-14
+swirl,wavy,limited:superbee/u4,density,64,6.4241e-02,0.9577,1.0255,-5.202e-03,0.00e+00,2.61e-14

@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+annulus,annulus,teno:6:auto,loop,16,3.6585e-01,0.7086,0.9475,1.139e-33,9.02e-17,1.27e+01
+annulus,annulus,teno:6:auto,loop,32,2.2327e-01,0.8704,1.1285,1.233e-54,7.46e-17,3.71e+00
+annulus,annulus,teno:6:auto,patch,16,3.2767e-01,0.8254,1.0019,1.990e-33,4.17e-02,3.42e-02
+annulus,annulus,teno:6:auto,patch,32,2.0392e-01,0.8690,0.9872,4.467e-55,2.20e-02,3.74e-03
+annulus,annulus,teno:6:auto,disc,16,3.7817e-01,0.8021,1.0399,-3.977e-21,0.00e+00,3.84e-02
+annulus,annulus,teno:6:auto,disc,32,2.3332e-01,0.8540,1.0275,-9.682e-21,0.00e+00,5.63e-03
+annulus,annulus,teno:6:auto,density,16,2.7347e-01,0.8386,1.0944,-1.444e-06,0.00e+00,1.50e-14
+annulus,annulus,teno:6:auto,density,32,1.5103e-01,0.8982,1.0896,-1.957e-04,0.00e+00,2.87e-14

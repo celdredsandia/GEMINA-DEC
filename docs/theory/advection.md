@@ -181,7 +181,7 @@ measure, between two grids:
 
 | Case | Reconstruction | Order |
 |---|---|---|
-| translation across an open box, 1D, 0- and 1-forms (32 to 64 cells) | upwind, centered, WENO3, WENO5 | 0.94, 2.00, 2.8 to 3.0, 3.25 to 3.62 |
+| translation across an open box, 1D, 0- and 1-forms (32 to 64 cells) | upwind, centered, WENO3; WENO5 at CFL 0.1 | 0.94, 2.00, 2.8 to 3.0; 4.67 to 4.71 |
 | the same in 2D, every degree, orientation and representation (16 to 32) | centered | 2.00 |
 | dual-hosted forms across an open box, 2D | centered; WENO5 for 0-forms; WENO5 for 1- and 2-forms (32 to 64) | 2.01; 4.18; about 2.15 |
 | solid-body rotation through an open box, a twisted 2-form | centered (48 to 96); WENO5 (24 to 48) | 1.28; 2.40 |
@@ -191,6 +191,8 @@ measure, between two grids:
 | advected density, periodic and open (`density_order: 4`) | WENO5 | 4.36; 3.14 |
 | skew form with implicit midpoint, periodic; open box with SAT and strong inflow | centered | 1.98; 1.96 to 1.99 |
 
-The open-box orders of WENO5 for forms of degree $n$ and the advected
-density are about 3: at the last outflow face only the third-order
-substencil fits inside the box.
+With `moving` inflow data and SSPRK3 at CFL 0.4 the same WENO5 runs show 2.6
+for 0-forms and 3.25 for 1-forms: the exact data at the stage times enter
+the method with second order in time, so take small steps to see the order in
+space. At the last outflow face only WENO5's third-order substencil fits
+inside the box.

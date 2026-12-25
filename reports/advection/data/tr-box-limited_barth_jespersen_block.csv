@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,limited:barth_jespersen/block,loop,32,3.1346e-01,0.7666,1.0252,1.215e-09,1.04e-17,4.04e+00
+transport,box,limited:barth_jespersen/block,loop,64,2.1046e-01,0.8769,1.0401,8.389e-15,1.04e-17,4.39e+00
+transport,box,limited:barth_jespersen/block,patch,32,3.0302e-01,0.8065,1.0252,5.957e-09,5.26e-03,1.53e-02
+transport,box,limited:barth_jespersen/block,patch,64,1.9400e-01,0.8721,1.0128,5.647e-15,2.17e-03,4.32e-03
+transport,box,limited:barth_jespersen/block,disc,32,3.6644e-01,0.7758,1.0083,-1.996e-02,0.00e+00,2.36e-02
+transport,box,limited:barth_jespersen/block,disc,64,2.2390e-01,0.8580,1.0085,-3.499e-04,0.00e+00,1.31e-02
+transport,box,limited:barth_jespersen/block,density,32,2.4548e-01,0.8226,0.9999,-1.318e-07,0.00e+00,6.67e-15
+transport,box,limited:barth_jespersen/block,density,64,1.5733e-01,0.8894,1.0000,-3.149e-09,0.00e+00,1.02e-14

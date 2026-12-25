@@ -97,6 +97,16 @@ public:
      */
     virtual void constrain(Real t, State& x) const { (void)t, (void)x; }
 
+    /**
+     * @brief True when rhs() depends on the size of the forward Euler step that uses it, as a flux
+     *        limiter does. Only integrators made of such steps can advance the system
+     *        (Integrator::steps_by_euler()), and they call set_euler_step() first.
+     */
+    [[nodiscard]] virtual bool limits_euler_steps() const { return false; }
+
+    /// @brief The size of the Euler step that the next calls of rhs() are for. Does nothing by default.
+    virtual void set_euler_step(Real dt) const { (void)dt; }
+
     /// @brief A bound on the fastest signal speed (sum over axes of |u_a|), for CFL-based steps.
     [[nodiscard]] virtual Real max_wavespeed(Real t, const State& x) const = 0;
 
