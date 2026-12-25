@@ -133,7 +133,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
-| [A14](#a14) | Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from potentials | New | Next |  |
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | G5 ([PR 90](https://github.com/celdredsandia/GEMINA-DEC/pull/90)), DecLib++ (inflow walls) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
@@ -512,14 +511,10 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
   `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
   the modes and spectra.
-- <a id="a14"></a>**A14. Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from
-  potentials**
-  <br>There are no error norms on mapped meshes, so no convergence study is possible there. Wanted: errors of cochains over cell
-  measure, which need no Hodge star, for all cells and for the interior alone; ranges, closedness, energy and the mass
-  balance with boundary fluxes; initial forms `d psi` exact to round-off, a slotted cylinder and the Jiang–Shu profile.
-  Plan: `plans/advection-prerequisites.md`, pull request 4.
 - <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
-  <br>The model refuses open boundaries on mapped meshes; DecLib++ runs them (`reports/advection/`). The density bounds need
+  <br>The model refuses inflow and transmissive faces on mapped meshes; DecLib++ runs them (`reports/advection/`). Slip walls
+  work, but on an annulus the largest error of a 1-form hosted on the dual complex stays the same under refinement, in the
+  cut cells at the circles (0.17 and 0.13 with 16 and 32 cells across; second order inside). The density bounds need
   fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
   `plans/advection-prerequisites.md`, pull requests 7 and 8.
 

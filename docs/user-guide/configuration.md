@@ -13,7 +13,7 @@ example `timestepping.cfl: must be positive`).
 | `steady` | instead of `timestepping`: a steady run, `rtol`, `atol`, `max_iterations`, `time` (see [Run kinds](run-kinds.md)) |
 | `eigen` | instead of `timestepping`: an eigen run, `count`, `target`, `tol`, `max_iterations`, `complete_eigenspaces`, `check_multiplicity`, `time` (see [Run kinds](run-kinds.md)) |
 | `scales` | optional: `length`, `depth`, `buoyancy`, at most one of `velocity` and `froude`, and `mixing_ratio` for the moist model; for compressible Euler `length`, `density`, `pressure`, at most one of `velocity` and `mach`, and `temperature`; for Maxwell `length`, `electric_field`, `permittivity`, `permeability`, `velocity` and `temperature`; the solver then works in scaled variables, while the configuration and the output keep their units (thermal shallow water, compressible Euler and Maxwell; see {ref}`scaled-variables`) |
-| `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `units` (`physical` (default) or `scaled`, with `scales`), `log_level` |
+| `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `units` (`physical` (default) or `scaled`, with `scales`), `log_level`, `wall_layer` (default 0, off: with walls, also give the errors of the cells farther from them than this fraction of each axis; below 0.5) |
 | `petsc` | `options`: a string or a map of PETSc options; the command line wins |
 
 Exactly one of `timestepping`, `steady` and `eigen` is given.
@@ -51,9 +51,14 @@ Exit code 2 means a configuration error, 1 any other failure.
 | `linear` | `center` (box centre), `gradient` (one per axis), `background` (0): `background` + $\sum_a g_a (x_a - c_a)$; a nonzero gradient along a periodic axis is an error (the beta plane: `coriolis: {shape: linear, background: f0, gradient: [0, beta], center: [0, y_ref]}`) |
 | `sine` | `wavenumbers`, `amplitude` (1), `background` (0), `phase` (0; a number or one per axis): the product of $\sin(2\pi n_a x_a/L_a + \phi_a)$ over the axes with a nonzero wavenumber; along walls $n_a$ may be a half-integer (`0.5` is one half wave, the shape of a cavity mode), along periodic axes it must be whole |
 | `step` | `low`, `high` (box corners), `inside` (1), `outside` (0) |
+| `disc` | `center`, `radius` (default 0.2 L), `inside` (1), `outside` (0): a disc, in 3D a ball |
+| `slotted-cylinder` | `center`, `radius` (default 0.15 L), `slot_width` (a third of `radius`), `slot_length` (five thirds of `radius`), `inside` (1), `outside` (0): Zalesak's disc in the first two axes, with a slot along the second axis that starts at the rim on the low side |
+| `jiang-shu` | `axis` (0, 1, 2 or `x`, `y`, `z`; default 0), `amplitude` (1), `background` (0): the Gaussian, square, triangle and half ellipse of Jiang and Shu (1996), whose interval $[-1, 1]$ is the side of the domain |
 | `layers` | `axis` (0, 1, 2 or `x`, `y`, `z`), `interfaces` (increasing positions along it), `values` (one more than `interfaces`): piecewise constant slabs, `values[i]` between interfaces $i-1$ and $i$ |
 
-Distances use the nearest periodic image on periodic axes. A 0-form takes
+Distances use the nearest periodic image on periodic axes. On an annulus the
+profiles are functions of the physical coordinates, and $L$ is the diameter of
+the outer circle. A 0-form takes
 the profile's vertex values; an n-form takes its cell integrals. The same
 profiles describe spatially varying coefficients, such as Maxwell's
 `epsilon` and `mu`.
@@ -67,6 +72,14 @@ $f(x) \sum_I a_I\, dx^I$ on the basis k-forms in lexicographic order
 The form takes the de Rham map of these components with sixth-order
 quadrature; a 1-form in 2D reads them as a vector proxy.
 
+A block `potential` with such a profile of a $(k-1)$-form $\psi$ inside gives
+$d\psi$: the discrete exterior derivative of the de Rham map of $\psi$, which is
+closed to round-off. It takes scalar forms and forms in a trivial bundle, of
+degree 1 or more. Its exact solution is known like that of any other form,
+since the flow map commutes with $d$. Inflow data and an advected density need
+values, so there a potential is refused; give the inflow segment a `state` of
+its own.
+
 ```yaml
 initial-conditions:
   name: form-fields
@@ -76,6 +89,7 @@ initial-conditions:
       fiber:
         - {shape: gaussian, center: [0.5, 0.7], width: 0.12}
         - {shape: constant, value: 0}
+    closed: {potential: {shape: gaussian, width: 0.1}}          # d of a function
 ```
 
 An entry without `components` or `fiber` is also a scalar profile, so the
