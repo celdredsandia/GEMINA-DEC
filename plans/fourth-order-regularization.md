@@ -4,7 +4,7 @@ Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket
 to GEMINA-DEC
 
 Status: not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
-(@@PROBE_STATUS@@); both are in the project files under `fourth-order-bracket/`.
+(all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
 expression graph. Nothing in it is frozen: the viscosity, the switch and the limiter are nodes like any other, so
@@ -69,10 +69,25 @@ no hand-written derivatives.
 | θ | room in 3 cells against the parts of Q_j, one node per bound | piecewise |
 | Tendency | transpose of L, taken by DecLib | linear |
 
-**Keep the nodes small.** @@PROBE_SIZE@@ The rule for the implementation: neighbor reads go in
+**Keep the nodes small.** With large multi-input stencils the generated derivative kernels grew to megabytes of source. With small nodes, node by
+node evaluation needs only small kernels. Fused into one kernel, the second derivative of the limited bracket is still 9 MB of source and takes
+about 3 minutes to compile once; the cache then serves it. So CI should test second derivatives node by node and
+compile only the tendency and first derivatives. The rule for the implementation: neighbor reads go in
 nodes with one or two inputs, and formulas with many inputs are per cell.
 
-@@PROBE_TABLE@@
+The DecLib program (`dsl-probe/probe.cpp`, 2D periodic, 24 × 24 cells, rough random state, ideal gas) gives,
+node by node and fused, on 1, 2 or 4 ranks:
+
+| Check | Without limiter | With limiter |
+|---|---|---|
+| Mass, momentum, energy, relative | 1e-15 | 1e-15 |
+| Entropy rate | positive | positive |
+| Largest and smallest ρ after a step of 0.4h, near h/(2 speed) | exceeds the old range slightly | inside |
+| Tangent against differences, in all 12 inputs (x, dH, dS) | 7e-10 | 6e-10 |
+| Adjoint against tangent | 2e-15 | 7e-15 |
+| Second derivative against differences of the tangent | 6e-10 | 7e-10 |
+| Its transpose | 2e-15 | 5e-14 |
+| One evaluation, one core | 0.23 ms | 0.45 ms |
 
 `derivative_quality` is `Piecewise` for the bracket: the exact derivative of the branch in use, which is all that
 min, max and a branch allow. θ also jumps at a local extremum that has no room left, so a finite difference across that
@@ -115,7 +130,7 @@ metric_brackets:
 
 ## Time integrators
 
-- **Explicit.** Limit about 2.5h/(n · speed) for `rk4` at the default strength. In 2D and 3D this is close to the
+- **Explicit.** Limit 2.5h/(n · speed) with `ssprk3` and 2.8h/(n · speed) with `rk4` at the default strength. In 2D and 3D this is close to the
   transport's own limit. The bracket reports its rate through the same statistics as the viscous one.
 - **Bounds.** Guaranteed for a forward Euler step up to h/(2 speed), and so for SSP methods, if the other tendencies keep
   the bounds at twice the step. The centered transport does not, so in practice only the bracket's own overshoots are
