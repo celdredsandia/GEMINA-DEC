@@ -210,6 +210,7 @@ TEST_F(CurlFormOpen, EveryEdgeValueReadsTheOpenFaces)
     // The options of the bracket change the error of the steady jet by little; first-order values add their diffusion.
     for (const auto& mapping : kMappings)
         for (const std::string options : {"vorticity: {edge: apvm}", "vorticity: {edge: weno5}", "vorticity: {edge: weno3, weno_upwind: sign}",
+                                          "vorticity: {edge: weno5, coriolis_edge: centered4}", "vorticity: {edge: weno5, coriolis_edge: combined}",
                                           "transport: {depth: weno5, buoyancy: weno5}", "transport: {depth: upwind, buoyancy: upwind}"}) {
             SCOPED_TRACE(mapping + " " + options);
             Config c = Config::load_string(kJet);
@@ -220,6 +221,37 @@ TEST_F(CurlFormOpen, EveryEdgeValueReadsTheOpenFaces)
             const bool diffusive = options.find("depth: upwind") != std::string::npos;
             EXPECT_LT(sim.history().back().get("error_h"), diffusive ? 5e-3 : 1e-3);
             EXPECT_LT(sim.history().back().get("error_v"), diffusive ? 0.3 : 0.02);
+        }
+}
+
+TEST_F(CurlFormOpen, TheVorticityTermIsTheSumOfItsParts)
+{
+    // As between closed walls: a(4, 2) + a(2, 4) = a(4, 4) + a(2, 2) for the edge values of zeta / h and f / h, with the
+    // potential vorticity that enters through each kind of open face.
+    for (const auto& mapping : kMappings)
+        for (const std::string boundaries : {kInflow.c_str(), "{default: transmissive}", "jet"}) { // the jet has walls as well
+            // The flux through a transmissive face of straight-on-primal depends on v_t, thus on the edge values.
+            if (mapping == "straight-on-primal" && boundaries == "{default: transmissive}") continue;
+            const auto rate = [&](const std::string& zeta, const std::string& f) {
+                const bool jet = boundaries == "jet";
+                Config c = jet ? Config::load_string(kJet) : open_case(mapping, boundaries);
+                c.set("mesh.grid_mapping", mapping);
+                c.set("model.poisson_brackets", "[{type: curl-form, coriolis: " + std::string(jet ? "1.0313e-4" : "5.0") + ", vorticity: {edge: " + zeta + ", coriolis_edge: " + f + "}}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const State x = rough_state(sys, sim.state(), 0.2, 9);
+                State xdot = sys.variables().make_state();
+                sys.rhs(0, x, xdot);
+                return xdot[sys.variables().index("v")].copy();
+            };
+            const std::string what = mapping + " " + boundaries;
+            const declib::Form a22 = rate("centered", "centered"), a44 = rate("centered4", "centered4");
+            declib::Form mixed = rate("centered4", "centered"), one = a22.copy();
+            EXPECT_GT(difference(mixed, a22), 1e-4 * vmax(a22)) << what;
+            EXPECT_GT(difference(mixed, a44), 1e-4 * vmax(a22)) << what;
+            VecAXPY(mixed.global_vec(), 1, rate("centered", "centered4").global_vec()); // the forms of two simulations
+            VecAXPY(one.global_vec(), 1, a44.global_vec());
+            EXPECT_LT(difference(mixed, one), 1e-12 * vmax(one)) << what;
         }
 }
 

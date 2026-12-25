@@ -531,13 +531,8 @@ TEST_F(Graph, ShallowWaterIsNative)
         if (e.path().extension() != ".yaml") continue;
         SCOPED_TRACE(e.path().filename().string());
         Config c = Config::load_file(e.path().string());
-        c.set("mesh.cells", c.get<int>("mesh.dim", 2) == 1 ? "[32]" : "[16, 16]");
-        std::unique_ptr<Simulation> sim;
-        try {
-            sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
-        } catch (const ConfigError& err) {
-            continue; // a configuration that needs its own mesh is checked by the same-numbers test
-        }
+        c.set("mesh.cells", c.child("mesh").get<int>("dim", 2) == 1 ? "[32]" : "[16, 16]");
+        const auto sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
         const auto& sys = metriplectic(*sim);
         ++checked;
         EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
@@ -570,7 +565,7 @@ TEST_F(Graph, ShallowWaterIsNative)
         const State& x = sim->state();
         energy_fingerprints(fp, e.path().filename().string(), sys, x);
     }
-    EXPECT_GE(checked, 15);
+    EXPECT_GE(checked, 37);
 }
 
 TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
@@ -586,14 +581,9 @@ TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
         if (e.path().extension() != ".yaml") continue;
         SCOPED_TRACE(e.path().filename().string());
         Config c = Config::load_file(e.path().string());
-        const int dim = c.get<int>("mesh.dim", 1);
+        const int dim = c.child("mesh").get<int>("dim", 1);
         c.set("mesh.cells", dim == 1 ? "[32]" : dim == 2 ? "[16, 16]" : "[8, 8, 8]");
-        std::unique_ptr<Simulation> sim;
-        try {
-            sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
-        } catch (const std::exception&) {
-            continue; // needs its own mesh (the same-numbers test runs those)
-        }
+        const auto sim = std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
         const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim->system());
         if (!sys) continue;
         const auto* H = dynamic_cast<const CompressibleEulerHamiltonian*>(&sys->hamiltonian());
@@ -612,7 +602,7 @@ TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
         EXPECT_NEAR(r[1] / r[2], 4.0, 0.2);
     }
     EXPECT_EQ(types.size(), EquationOfState::types().size());
-    EXPECT_GE(checked, 45);
+    EXPECT_GE(checked, 82);
 }
 
 TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
@@ -629,18 +619,13 @@ TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
         SCOPED_TRACE(e.path().filename().string());
         std::ifstream in(e.path());
         std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        auto build = [&](const std::string& yaml) -> std::unique_ptr<Simulation> {
+        auto build = [&](const std::string& yaml) {
             Config c = Config::load_string(yaml);
-            const int dim = c.get<int>("mesh.dim", 1);
+            const int dim = c.child("mesh").get<int>("dim", 1);
             c.set("mesh.cells", dim == 1 ? "[32]" : dim == 2 ? "[16, 16]" : "[8, 8, 8]");
-            try {
-                return std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
-            } catch (const std::exception&) {
-                return nullptr; // needs its own mesh (the same-numbers test runs those)
-            }
+            return std::make_unique<Simulation>(PETSC_COMM_WORLD, c, e.path().string());
         };
         const auto sim = build(text);
-        if (!sim) continue;
         const auto* sys = dynamic_cast<const MetriplecticSystem*>(&sim->system());
         if (!sys) continue;
         ++checked;
@@ -648,6 +633,10 @@ TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
         const auto q = sys->linearization_quality();
         if (!metric) {
             EXPECT_NE(q, LinearizationQuality::Approximate);
+            continue;
+        }
+        if (text.find("viscous-regularization") == std::string::npos && text.find("entropy-dissipation") == std::string::npos) {
+            EXPECT_EQ(q, LinearizationQuality::Piecewise); // fourth-order-regularization alone freezes nothing
             continue;
         }
         EXPECT_EQ(q, LinearizationQuality::Approximate);
@@ -660,12 +649,11 @@ TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
         ASSERT_TRUE(std::regex_search(text, coefficient));
         text = std::regex_replace(text, coefficient, "coefficient: {type: constant, value: 0.001}");
         const auto fixed = build(text);
-        ASSERT_TRUE(fixed);
         ++constant;
         EXPECT_EQ(metriplectic(*fixed).linearization_quality(), LinearizationQuality::Piecewise);
     }
-    EXPECT_GE(checked, 45);
-    EXPECT_GE(constant, 40);
+    EXPECT_GE(checked, 82);
+    EXPECT_GE(constant, 69);
 }
 
 TEST_F(Graph, DissipativeElectrodynamicsGraphsKeepTheirNumbers)

@@ -42,6 +42,10 @@ struct Tableau {
 /// @brief The Butcher form of a Shu-Osher method with @p stages stages.
 [[nodiscard]] std::vector<std::vector<Real>> shu_osher_to_butcher(const ShuOsher& so, std::vector<Real>& b);
 
+/// @brief For each stage i of the Butcher matrix @p A the numbers \f$(A^m \mathbf 1)_i\f$, m = 0..@p order: what
+///        System::begin_stage() takes.
+[[nodiscard]] std::vector<std::vector<Real>> stage_powers(const std::vector<std::vector<Real>>& A, int order);
+
 /**
  * @brief Look up a tableau by YAML name.
  *

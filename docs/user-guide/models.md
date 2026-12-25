@@ -39,6 +39,7 @@ model:
     fiber_term: gradient       # gradient | adjoint (covector-valued twisted n-forms)
     density_order: 2           # 2 | 4: face density of velocity.density
     inflow: sat                # sat | strong: inflow data of the skew form on open grids
+    stage_data: consistent     # consistent | exact: `moving` data in the stages of a step (exact with a bound or lie_form: skew)
   variables:
     tracers:
       - {name: q}                                  # degree n (a twisted density) by default
@@ -136,7 +137,7 @@ that kind; other combinations are refused.
 
 | Type | In `prescribed-advection` |
 |---|---|
-| `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution at each stage time |
+| `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution (see `stage_data` below) |
 | `transmissive` | an outflow face: nothing enters |
 | `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
 
@@ -148,6 +149,17 @@ mesh:
   stencil_width: 4                            # WENO5 below degree n reads one cell more with inflow data
   boundaries: {default: {type: inflow, moving: true}}   # the exact solution flows in everywhere
 ```
+
+Exact data at the times of the stages lower every Runge–Kutta method to
+second order in time. With `stage_data: consistent`, the default, a stage takes the
+value that the method itself would give a cell that follows the data $g(t)$,
+$g_i = \sum_m (A^m \mathbf 1)_i\, \Delta t^m g^{(m)}(t)$ with $A$ the
+method's matrix, from the exact solution at $p + 1$ times of the step ($p$ the
+order). On 0-forms WENO5 then converges with order 3 for SSPRK3, 4.2 for RK4
+and 4.7 for SSPRK(10,4), instead of 2.0 to 2.1 (64 to 128 cells, steps in proportion). These
+values can leave the range of $g$ by $O(\Delta t^2)$, so with a bound the
+default is `exact`, the data at the times of the stages. So it is for the skew
+form, whose energy balance holds with the data at the midpoint.
 
 The data are written into DecLib++'s exterior values and read only where
 the velocity enters. A zero state (`state: {name: form-fields, params: {q:
@@ -212,8 +224,7 @@ exactly $\Delta t$ times it at the midpoint. The run adds the errors (see
 
 On open boxes, the tests (`tests/test_advection_open.cpp`) measure the
 periodic orders for translation (upwind 0.94, centered 2.00, WENO3 2.8 to
-3.0; WENO5 4.7 in 1D at CFL 0.1, less at larger steps because `moving` inflow
-data enter SSPRK3 with second order in time), second order for the
+3.0; WENO5 4.7 in 1D at CFL 0.1, where the error of SSPRK3 in time is small), second order for the
 density-weighted velocity, the adjoint fiber term and the skew form with
 either inflow, and 4.8 with `density_order: 4`. See
 [Advection of differential forms](../theory/advection.md) for the table.
@@ -1421,7 +1432,8 @@ model:
         buoyancy: ratio-of-means                # ratio-of-means (default) | mean-of-ratios | entropy-conserving
                                                 # | upwind | weno3 | weno5
       vorticity:
-        edge: centered                          # centered (default) | apvm | weno3 | weno5
+        edge: centered                          # of ζ/h: centered (default) | centered4 | centered6 | apvm | weno3 | weno5
+        coriolis_edge: centered                 # of f/h: centered (default) | centered4 | centered6 | combined
         wall_rule: boundary-data                # straight-on-primal walls: boundary-data (default) | loop-mean | plain
         half_cells: corrected                   # straight-on-primal walls and open faces: corrected (default) | compatible
         wall_circulation: advance               # twisted-on-primal walls: advance (default) | hold
@@ -1450,7 +1462,8 @@ between two cells (`transport.buoyancy`) are:
 With every choice the bracket is skew, so the spatial discretization
 conserves energy, mass and every other density exactly; a uniform buoyancy
 stays uniform; a lake at rest with uniform buoyancy over topography stays at
-rest; and with uniform buoyancy a uniform potential vorticity stays uniform.
+rest; and with uniform buoyancy a uniform potential vorticity stays uniform, if $\zeta/h$ and $f/h$ have the
+same [edge values](#curl-form-edge-values).
 Potential enstrophy is not conserved, and nothing in the centred scheme dissipates
 it: a flow with a cascade to the grid scale needs `vorticity.edge: weno5` or
 `apvm`, which dissipate it and leave the energy alone.
@@ -1551,15 +1564,23 @@ are still conserved exactly in space. For a flow with fronts and eddies use
 
 | Key | Values | |
 |---|---|---|
-| `vorticity.edge` | `centered`, `apvm`, `weno3`, `weno5` | the edge value of $q$ |
+| `vorticity.edge` | `centered`, `centered4`, `centered6`, `apvm`, `weno3`, `weno5` | the edge value of $\zeta/h$, the part of $q$ from the relative vorticity $\zeta = dv$ |
+| `vorticity.coriolis_edge` | `centered`, `centered4`, `centered6`, `combined` | the edge value of $f/h$, the part of $q$ from the Coriolis force; `combined`: that of `edge`, for $q$ as a whole |
 | `vorticity.apvm_c` | 0.5 | the constant of the anticipated potential vorticity method |
 | `vorticity.weno_upwind` | `smooth`, `sign` | the weights of the two one-sided WENO values: $\tfrac12(1 \pm c)$ with $c$ the cosine of the angle between the flow and the normal of the edge, or 1 and 0 by its sign |
 | `vorticity.weights` | `metric`, `combinatorial` | the TRiSK weights of $R$ and $Q$ |
 | `transport.depth` | `centered`, `upwind`, `weno3`, `weno5` | the depth in the mass flux; carries every other density with it |
 | `transport.buoyancy` | the centred values above, `upwind`, `weno3`, `weno5` | $S$ on the edges |
 | `transport.tracers` | `centered`, `upwind`, `weno3`, `weno5` | the ratios $a/h$ of the water and the tracers |
-| `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $q$ (root mean square), $h$ and $S$ |
+| `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $\zeta/h$ (root mean square; $q$ with `combined` or without initial vorticity), $h$ and $S$ |
 
+- The Coriolis force is never upwinded. The vorticity term is $Q(\zeta/h)F + Q(f/h)F$, each part does no work,
+  and `edge` acts on the first. Its dissipation is meant for the vorticity that the flow carries to the grid scale; $f/h$ is part of the
+  geostrophic balance. `centered4` and `centered6` are centred with orders 4 and 6 and need `mesh.stencil_width` 2 and 3 (the
+  default is 3). The scheme as a whole stays second order.
+- With edge values of $\zeta/h$ and $f/h$ from two reconstructions a uniform $q$ is kept only up to their errors. Use equal centred
+  orders where it has to stay exactly uniform. `combined` keeps it with every `edge`, and upwinds the
+  Coriolis force; it is there for comparisons.
 - Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With only one of them
   the two reconstructions differ, and a uniform buoyancy does not stay uniform.
 - Tracers and water have centred ratios to $h$ on the edges by default. Where they
@@ -1586,7 +1607,8 @@ With `reconstruction: centered` it is the default scheme. Next to walls it needs
 
 **Vorticity by an interior product.** `vorticity: {scheme: interior-product,
 reconstruction: weno5, upwind_switch: algebraic, switch_width: 1.0}` takes
-the vorticity flux from the interior product of $dv + f$ and its adjoint. A uniform potential
+the vorticity flux from the interior product of $dv$ and its adjoint; the part of $f$ is TRiSK's, with `coriolis_edge`
+(`combined`: the interior product of $dv + f$). A uniform potential
 vorticity does not stay uniform with it, next to `straight-on-primal` walls the circulation of the walls drifts, and on the
 Galewsky jet with the smooth switch it takes ten times as long as `edge: weno5`. It is there for the
 reconstructions that TRiSK lacks (TENO, limiters, wide stencils).
@@ -1606,6 +1628,17 @@ sharp edge at $64^2$, exactly 9.806 to 11.767
 | `weno5` | 1.5e-3, 1.9e-4, 1.9e-5 | 9.802 to 11.776 |
 | `lie`, `weno5` | 1.5e-3, 2.1e-4, 1.9e-5 | 9.806 to 11.767 with `mixing_ratios` |
 
+**Coriolis force**: the steady jet in a channel (`channel-jet-curl-form.yaml`, one day), whose error comes from the edge
+values of $f/h$ in the geostrophic balance. Relative L2 errors of $v$ at $16^2$, $32^2$ and $64^2$ cells
+([report](../verification/generated/tswe-coriolis.md)):
+
+| `edge`, `coriolis_edge` | `twisted-on-primal` | `straight-on-primal` |
+|---|---|---|
+| `centered`, `centered` | 3.0e-4, 7.8e-5, 2.0e-5 | 3.2e-4, 8.2e-5, 2.1e-5 |
+| `weno5`, `centered` | 3.0e-4, 7.8e-5, 2.0e-5 | 3.2e-4, 8.2e-5, 2.1e-5 |
+| `weno5`, `centered4` | 1.5e-4, 3.2e-5, 6.9e-6 | 7.3e-5, 2.2e-5, 5.8e-6 |
+| `weno5`, `combined` | 9.9e-5, 2.3e-5, 5.7e-6 | 4.5e-4, 6.7e-5, 1.1e-5 |
+
 **Galewsky jet** (`galewsky-curl-form.yaml`): two opposite jets on the periodic plane for six
 days, one of them perturbed ([report](../verification/generated/tswe-galewsky.md)).
 Largest relative change of the potential enstrophy at $64\times48$ and $128\times96$ cells; the energy
@@ -1616,7 +1649,8 @@ changes by less than 7e-7 and 4e-8 with RK4 (by 3e-6 at $64\times48$ with `sign`
 | `centered` | 1.0e-3, 2.2e-4 | grid noise in the vortices |
 | `apvm` | 5.3e-3, 1.7e-2 | smooth; the instability grows more slowly on coarse grids |
 | `weno5` | 1.9e-2, 1.2e-2 | the same vortices on both grids; the unperturbed jet stays straight |
-| `weno5` with `weno_upwind: sign` | 5.9e-2, 3.8e-2 | both jets break up everywhere |
+| `weno5` with `coriolis_edge: combined` | 1.9e-2, 1.2e-2 | the same as `weno5` |
+| `weno5` with `weno_upwind: sign` | 5.8e-2, 3.7e-2 | both jets break up everywhere |
 
 (curl-form-walls)=
 ### Walls
@@ -2259,6 +2293,72 @@ whose low-order update left the invariant set), with `low_order_substeps`
 above 1 `low_order_substeps` (the substeps of the last step); from the Hamiltonian `kinetic_energy`,
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
+
+### Fourth-order regularization
+
+`fourth-order-regularization` is a metric bracket on second differences:
+hyperdiffusion of $x = (\rho, m, s)$ per volume with the heating that keeps
+the total energy. It damps waves at the grid scale, which centered transport
+leaves alone, and changes a smooth flow at third order in $h$. With $L$ the
+undivided second difference along an axis and $\nabla H = (B, u, T)$, the
+force of a gradient $a$ and the tendency on $\nabla S$, summed over the axes,
+are
+
+$$
+\Phi(a) = a_s L\nabla H - T L a,\qquad
+Q = w\,Lx\,(Lx\cdot\Phi(\nabla S)),\qquad
+\partial_t x = -L(TQ) + (0, 0, Q\cdot L\nabla H) .
+$$
+
+- **Structure.** The mobility $w\,Lx\,Lx^T$ is symmetric with $w \ge 0$, and
+  $\Phi(\nabla H) = 0$ in every cell, so energy is exact and entropy never
+  falls. $L$ removes linear fields, so mass, momentum, angular momentum and
+  the motion of the center of mass are exact too.
+- **Weight.** $w = \nu\,\psi(z)/(T b)$, with $b = Lx\cdot H_{xx}Lx$ from the
+  equation of state and $z = Lx\cdot L\nabla H/b$, which is near 1 where the
+  flow is resolved. $\psi = 1/z$ above $z = 1/10$, where the tendency is
+  $-L(\nu Lx)$ and the heating. Below it a cubic with one continuous
+  derivative takes $\psi$ to 0 at $z = 0$.
+- **Rate.** $\nu$ = `strength` × speed / $h$ per axis, with the speed
+  $\sqrt{c^2 + |\delta u|^2}$ from the jumps of $u$ to the neighbours. It is
+  the same in every frame moving with a constant velocity, unlike
+  $|u| + c$. At the default `strength` of 1/16 a wave of two cells decays at
+  the rate speed / $h$ per axis.
+- **Limiter.** A factor in $[0, 1]$ per cell and axis multiplies $w$, so none
+  of the properties above change. A cell sends its part of the tendency to itself
+  and its neighbours. The factor is the largest one for which no part takes $\rho$
+  out of the range of the receiving cell and its face neighbours, or $s/\rho$
+  below their lowest value, when that cell gives each part an equal
+  share of its room. `limiter` chooses the bounds:
+  - `relaxed` (default) widens them by the curvature that a cell shares
+    with its neighbours. That is zero beside a jump. At a smooth extreme it
+    is more than the bracket changes, so a smooth flow is not limited.
+  - `local` takes the bounds strictly. The factor then jumps at every smooth
+    extreme, where it switches the bracket off, and Newton's method can stall.
+    Use it with explicit integrators.
+  - `none` lets the bracket overshoot at jumps.
+- **Bounds.** With `local`, a forward Euler step (and so an SSP method) up to
+  $h/(2\,\text{speed})$ keeps the bounds if the rest of the system keeps them
+  over twice the step. Centered transport does not, so what is excluded are the
+  overshoots of this bracket.
+- **Derivatives.** Nothing is frozen: the linearization is that of the active
+  branches of $\psi$ and of the limiter (piecewise).
+
+```yaml
+  metric_brackets:
+    - type: fourth-order-regularization
+      strength: 0.0625
+      limiter: relaxed      # relaxed (default) | local | none
+```
+
+The mesh has to be periodic and rectilinear. The bracket is a filter, not a
+shock capturing term: shocks need `viscous-regularization` too. An explicit
+integrator needs a step below about
+$2.5\,h/(n \cdot \text{speed})$ in $n$ dimensions (`ssprk3`, default
+strength). The example `isentropic-vortex-fourth-order.yaml` uses it with
+centered transport. Its statistics are the entropy production,
+`max_fourth_order_rate`, the largest $\nu$, and `min_fourth_order_factor` and
+`mean_fourth_order_factor`, of the limiter's factor.
 
 ### Gibbs–Duhem face means
 

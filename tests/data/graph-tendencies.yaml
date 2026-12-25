@@ -92,6 +92,37 @@ compressible-euler/entropy-wave.yaml/model/rho:
 compressible-euler/entropy-wave.yaml/model/s:
   - 0.38795158908783395
   - 2.269623587023017
+compressible-euler/isentropic-vortex-fourth-order.yaml/energy:
+  - 344.74923832026946
+compressible-euler/isentropic-vortex-fourth-order.yaml/energy gradient/m:
+  - 91.720367646100087
+  - -1.7939407455040048
+compressible-euler/isentropic-vortex-fourth-order.yaml/energy gradient/rho:
+  - 157.58789579179958
+  - 5.6255288059254784
+compressible-euler/isentropic-vortex-fourth-order.yaml/energy gradient/s:
+  - 63.534331667389438
+  - 2.6992648931137406
+compressible-euler/isentropic-vortex-fourth-order.yaml/entropy:
+  - 0
+compressible-euler/isentropic-vortex-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
+compressible-euler/isentropic-vortex-fourth-order.yaml/entropy gradient/rho:
+  - 0
+  - 0
+compressible-euler/isentropic-vortex-fourth-order.yaml/entropy gradient/s:
+  - 64
+  - 2.4895286632026865
+compressible-euler/isentropic-vortex-fourth-order.yaml/model/m:
+  - 0.46381066214101019
+  - 0.31076734018387214
+compressible-euler/isentropic-vortex-fourth-order.yaml/model/rho:
+  - 0.14204422458779942
+  - -0.016435170480619193
+compressible-euler/isentropic-vortex-fourth-order.yaml/model/s:
+  - 0.00025561185290911182
+  - 3.4915404918219506e-06
 compressible-euler/isentropic-vortex.yaml/energy:
   - 344.74923832026946
 compressible-euler/isentropic-vortex.yaml/energy gradient/m:

@@ -1,4 +1,4 @@
-# The double Galewsky jet of the curl form for six days, with different edge values of the potential vorticity.
+# The double Galewsky jet of the curl form for six days, with different edge values of the vorticity.
 template: ../../configs/shallow-water/galewsky-curl-form.yaml
 run_name_template: "{variant}__n{mesh.cells.0}"
 variants:
@@ -6,6 +6,7 @@ variants:
   apvm: {model.poisson_brackets.0.vorticity: {edge: apvm}}
   weno5-sign: {model.poisson_brackets.0.vorticity: {edge: weno5, weno_upwind: sign}}
   weno5: {}
+  weno5-combined: {model.poisson_brackets.0.vorticity: {edge: weno5, coriolis_edge: combined}}
 tied_parameter_sets:
   - {mesh.cells: [64, 48]}
   - {mesh.cells: [128, 96]}
