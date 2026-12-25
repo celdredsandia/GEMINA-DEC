@@ -120,6 +120,9 @@ std::vector<std::string> bracket_variants()
     for (const char* vo : {"2", "4"})
         v.push_back(std::string("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno5, velocity_order: ") +
                     vo + ", bound: positive, ratio_bounds: relaxed}, mixing_ratios: {S: {carrier: h, lower: 0.0}}}]");
+    v.push_back("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: mp5}}]");
+    v.push_back("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno5-z, ratio_bounds: smooth-extrema, "
+                "ratio_neighbourhood: star}, mixing_ratios: {S: {carrier: h}}}]");
     return v;
 }
 

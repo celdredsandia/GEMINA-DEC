@@ -1,0 +1,5 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,wavy,limited:barth_jespersen/block,loop,64,2.0665e-01,0.8745,1.0201,4.616e-15,7.37e-18,1.42e+00
+transport,wavy,limited:barth_jespersen/block,patch,64,2.1472e-01,0.8629,0.9740,1.272e-14,2.15e-03,7.38e-03
+transport,wavy,limited:barth_jespersen/block,disc,64,2.2454e-01,0.8509,1.0025,-6.682e-05,0.00e+00,7.36e-03
+transport,wavy,limited:barth_jespersen/block,density,64,1.6835e-01,0.8911,1.0438,7.044e-13,0.00e+00,1.51e-14

@@ -1,0 +1,13 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,jitter,weno:7:z:auto,loop,32,3.6932e-01,0.8032,0.9419,6.106e-11,1.65e-17,2.71e-01
+transport,jitter,weno:7:z:auto,loop,64,3.6388e-01,0.8482,1.0091,4.039e-18,1.04e-17,7.70e+00
+transport,jitter,weno:7:z:auto,loop,128,3.4302e-01,0.8940,1.0741,7.252e-28,6.94e-18,1.07e+00
+transport,jitter,weno:7:z:auto,patch,32,3.4454e-01,0.8435,0.9166,5.210e-13,1.40e-02,4.02e-03
+transport,jitter,weno:7:z:auto,patch,64,3.3241e-01,0.8942,1.0215,6.503e-20,5.83e-03,2.14e-03
+transport,jitter,weno:7:z:auto,patch,128,3.0413e-01,0.9240,1.0390,2.583e-28,3.09e-03,5.74e-04
+transport,jitter,weno:7:z:auto,disc,32,2.5497e-01,0.8170,1.0000,-5.854e-04,0.00e+00,3.03e-03
+transport,jitter,weno:7:z:auto,disc,64,1.5626e-01,0.8829,1.0000,-3.907e-07,0.00e+00,7.93e-03
+transport,jitter,weno:7:z:auto,disc,128,1.0072e-01,0.9301,1.0000,-7.291e-06,0.00e+00,3.29e-03
+transport,jitter,weno:7:z:auto,density,32,3.0306e-01,0.8670,1.6717,-1.482e-03,0.00e+00,6.87e-15
+transport,jitter,weno:7:z:auto,density,64,2.5777e-01,0.9149,2.0453,-4.162e-03,0.00e+00,7.86e-15
+transport,jitter,weno:7:z:auto,density,128,2.2314e-01,0.9502,2.0393,-6.650e-03,0.00e+00,3.22e-14

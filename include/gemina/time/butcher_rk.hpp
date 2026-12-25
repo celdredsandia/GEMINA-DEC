@@ -31,6 +31,9 @@ public:
     [[nodiscard]] Real stability_hint() const override { return tableau_.imaginary_stability; }
     [[nodiscard]] bool variable_step() const override { return true; }
     [[nodiscard]] bool applies_constraints() const override { return true; }
+    /// @brief True for the methods with a Shu-Osher form. The step given for a stage derivative is the largest of
+    ///        those that use it: what keeps convex bounds over it keeps them over the smaller ones.
+    [[nodiscard]] bool steps_by_euler() const override { return !euler_.empty(); }
     /// @brief The tableau.
     [[nodiscard]] const Tableau& tableau() const noexcept { return tableau_; }
 
@@ -40,6 +43,7 @@ private:
     void step_shu_osher(const System& system, State& x, Real t, Real dt);
 
     Tableau tableau_;
+    std::vector<Real> euler_; // per stage derivative, its Euler step over dt; empty if the method has none
     std::vector<State> k_;  // stage derivatives F(u^(j))
     std::vector<State> u_;  // Shu-Osher stage values
     std::unique_ptr<State> y_;
