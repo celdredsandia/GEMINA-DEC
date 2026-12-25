@@ -52,6 +52,7 @@ add_library(gemina
   src/core/logging.cpp
   src/core/petsc_options.cpp
   src/core/scales.cpp
+  src/discrete/box_maps.cpp
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp

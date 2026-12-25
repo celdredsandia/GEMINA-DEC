@@ -7,18 +7,31 @@
 #include <declib/stag/analytic_geometry.hpp>
 #include <declib/stag/polynomial_geometry.hpp>
 
+#include "box_maps.hpp"
+
 namespace gemina {
 
 namespace {
 
+/// The lengths, origin and layouts of @p box as the options of a DecLib++ geometry.
+template <class Options, int Dim>
+Options reference_options(const detail::ReferenceBox& box)
+{
+    Options o;
+    for (int a = 0; a < Dim; ++a) {
+        o.lengths[a] = box.lengths[a];
+        o.origin[a] = box.origin[a];
+        o.layout[a] = box.layout[a];
+    }
+    return o;
+}
+
 template <int Dim>
-std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::vector<PetscInt>& cells,
-                                                      const std::vector<Real>& lengths,
-                                                      const std::vector<Real>& origin,
-                                                      const std::vector<bool>& periodic, int stencil_width,
+std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const detail::ReferenceBox& box, int stencil_width,
                                                       declib::GridMapping mapping, const MeshGeometry& mg,
                                                       const declib::Topology* reuse = nullptr)
 {
+    const auto& [cells, lengths, origin, periodic, layout] = box;
     typename declib::stag::Topology<Dim>::Options topt;
     for (int a = 0; a < Dim; ++a) {
         topt.cells[a] = cells[a];
@@ -30,18 +43,10 @@ std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::
                       : declib::stag::Topology<Dim>::create(comm, topt);
     std::shared_ptr<const declib::Geometry> geom;
     if (mg.type == MeshGeometry::Type::Rectilinear) {
-        typename declib::stag::RectilinearGeometry<Dim>::Options gopt;
-        for (int a = 0; a < Dim; ++a) {
-            gopt.lengths[a] = lengths[a];
-            gopt.origin[a] = origin[a];
-        }
+        const auto gopt = reference_options<typename declib::stag::RectilinearGeometry<Dim>::Options, Dim>(box);
         geom = declib::stag::RectilinearGeometry<Dim>::create(topo, gopt);
     } else if (mg.type == MeshGeometry::Type::Annulus) {
-        typename declib::stag::AnalyticGeometry<Dim>::Options gopt;
-        for (int a = 0; a < Dim; ++a) {
-            gopt.lengths[a] = lengths[a];
-            gopt.origin[a] = origin[a];
-        }
+        auto gopt = reference_options<typename declib::stag::AnalyticGeometry<Dim>::Options, Dim>(box);
         gopt.orthogonal = true;
         const MeshGeometry g = mg;
         const std::vector<Real> o = origin, L = lengths;
@@ -74,15 +79,34 @@ std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::
             }
         };
         geom = declib::stag::AnalyticGeometry<Dim>::create(topo, gopt);
+    } else if (mg.type == MeshGeometry::Type::Stretched) {
+        std::array<typename declib::stag::AnalyticGeometry<Dim>::AxisMap, Dim> axes;
+        for (int a = 0; a < Dim; ++a) {
+            axes[a].f = [mg, box, a](Real x) { return detail::stretched(mg, box, a, x); };
+            axes[a].derivative = [mg, box, a](Real x) { return detail::stretched_derivative(mg, box, a, x); };
+        }
+        geom = declib::stag::AnalyticGeometry<Dim>::separable(
+            topo, axes, reference_options<typename declib::stag::AnalyticGeometry<Dim>::Options, Dim>(box));
+    } else if (mg.type == MeshGeometry::Type::Wavy || mg.type == MeshGeometry::Type::Sheared) {
+        auto gopt = reference_options<typename declib::stag::AnalyticGeometry<Dim>::Options, Dim>(box);
+        gopt.map = [mg, box](std::span<const Real> in, std::span<Real> out) {
+            for (std::size_t p = 0; p < in.size() / Dim; ++p)
+                detail::box_map(mg, box, in.subspan(p * Dim, Dim), out.subspan(p * Dim, Dim));
+        };
+        gopt.jacobian = [mg, box](std::span<const Real> in, std::span<Real> out) {
+            for (std::size_t p = 0; p < in.size() / Dim; ++p)
+                detail::box_jacobian(mg, box, in.subspan(p * Dim, Dim), out.subspan(p * Dim * Dim, Dim * Dim));
+        };
+        geom = declib::stag::AnalyticGeometry<Dim>::create(topo, gopt);
+    } else if (mg.type == MeshGeometry::Type::Rough) {
+        auto gopt = reference_options<typename declib::stag::PolynomialGeometry<Dim>::Options, Dim>(box);
+        gopt.degree = 1;
+        geom = declib::stag::PolynomialGeometry<Dim>::create(topo, detail::rough_vertices(mg, box), gopt);
     } else {
         // A rectilinear box whose vertices on one grid line (plane) are moved alternately by
         // +-amplitude h_axis along `axis` (Quirk's odd-even decoupling test).
-        typename declib::stag::PolynomialGeometry<Dim>::Options gopt;
+        auto gopt = reference_options<typename declib::stag::PolynomialGeometry<Dim>::Options, Dim>(box);
         gopt.degree = 1;
-        for (int a = 0; a < Dim; ++a) {
-            gopt.lengths[a] = lengths[a];
-            gopt.origin[a] = origin[a];
-        }
         const MeshGeometry g = mg;
         std::vector<Real> h(Dim);
         for (int a = 0; a < Dim; ++a) h[a] = lengths[a] / static_cast<Real>(cells[a]);
@@ -103,6 +127,22 @@ std::shared_ptr<const declib::DiscreteManifold> build(MPI_Comm comm, const std::
         geom = declib::stag::PolynomialGeometry<Dim>::interpolate(topo, map, gopt);
     }
     return declib::DiscreteManifold::create(topo, geom, mapping);
+}
+
+template <class T>
+std::vector<T> per_axis(const Config& mesh, const std::string& key, int dim, const T& fallback)
+{
+    if (!mesh.has(key)) {
+        mesh.note_default(key, std::vector<T>(dim, fallback));
+        return std::vector<T>(dim, fallback);
+    }
+    const Config c = mesh.child(key);
+    if (!c.is_sequence()) return std::vector<T>(dim, c.as<T>());
+    if (static_cast<int>(c.size()) != dim)
+        throw ConfigError(c.path(), "expected " + std::to_string(dim) + " entries, one per axis");
+    std::vector<T> out;
+    for (std::size_t i = 0; i < c.size(); ++i) out.push_back(c.at(i).as<T>());
+    return out;
 }
 
 /// Two numbers `[a, b]` at @p c.
@@ -168,22 +208,94 @@ MeshGeometry parse_geometry(const Config& mesh, int n, const std::vector<PetscIn
                 throw ConfigError(c.path(), "the alternating shift needs an even cell count on periodic axis " + std::to_string(b));
         return g;
     }
-    throw ConfigError(tpath, "unknown geometry '" + g.name + "' (known: rectilinear, annulus, perturbed-line)");
+    // The maps of the box. Their bounds keep det J > 0 everywhere.
+    constexpr Real pi = std::numbers::pi;
+    auto below = [](const Config& at, Real a, Real bound, const std::string& formula) {
+        if (!(std::abs(a) < bound))
+            throw ConfigError(at.path(), "the grid folds: needs |amplitude| < " + formula + " = " + std::to_string(bound));
+    };
+    if (g.name == "stretched") {
+        g.type = MeshGeometry::Type::Stretched;
+        if (!block) throw ConfigError(c.path(), "stretched needs an amplitude: {type: stretched, amplitude: 0.1}");
+        c.expect_keys({"type", "amplitude"});
+        (void)c.child("amplitude"); // required
+        const auto a = per_axis<Real>(c, "amplitude", n, 0);
+        for (int b = 0; b < n; ++b) {
+            below(c.child("amplitude"), a[b], 1 / (2 * pi), "1 / (2 pi)");
+            g.amplitudes[b] = a[b];
+        }
+        return g;
+    }
+    if (g.name == "wavy") {
+        g.type = MeshGeometry::Type::Wavy;
+        if (n < 2) throw ConfigError(tpath, "wavy needs dim 2 or 3 (use stretched)");
+        if (!block) throw ConfigError(c.path(), "wavy needs an amplitude: {type: wavy, amplitude: 0.05, shape: product}");
+        c.expect_keys({"type", "amplitude", "shape"});
+        g.amplitude = c.get<Real>("amplitude");
+        const auto shape = c.get<std::string>("shape", "product");
+        if (shape == "product") g.shape = MeshGeometry::Shape::Product;
+        else if (shape == "transverse") g.shape = MeshGeometry::Shape::Transverse;
+        else throw ConfigError(c.child("shape").path(), "unknown shape '" + shape + "' (known: product, transverse)");
+        // det J = 1 + a sum_b d_b prod sin in 1 / (2 pi) units: at most 1 in 2D and 2 / sqrt(3) in 3D.
+        if (n == 3 && g.shape == MeshGeometry::Shape::Product)
+            below(c.child("amplitude"), g.amplitude, std::sqrt(Real(3)) / (4 * pi), "sqrt(3) / (4 pi)");
+        else
+            below(c.child("amplitude"), g.amplitude, 1 / (2 * pi), "1 / (2 pi)");
+        return g;
+    }
+    if (g.name == "sheared") {
+        g.type = MeshGeometry::Type::Sheared;
+        if (n < 2) throw ConfigError(tpath, "sheared needs dim 2 or 3");
+        if (!block) throw ConfigError(c.path(), "sheared needs a shear: {type: sheared, shear: 0.5}");
+        c.expect_keys({"type", "shear"});
+        g.shear = c.get<Real>("shear");
+        if (!std::isfinite(g.shear)) throw ConfigError(c.child("shear").path(), "must be a number");
+        if (!periodic[0] || !periodic[1]) throw ConfigError(tpath, "sheared needs periodic axes 0 and 1");
+        return g;
+    }
+    if (g.name == "rough") {
+        g.type = MeshGeometry::Type::Rough;
+        if (!block) throw ConfigError(c.path(), "rough needs an amplitude: {type: rough, amplitude: 0.1, seed: 0}");
+        c.expect_keys({"type", "amplitude", "seed"});
+        g.amplitude = c.get<Real>("amplitude");
+        // Edge vectors of a cell: 1 +- 2a along their axis and +-2a across it, so J is diagonally dominant below this.
+        const Real bound = 1 / static_cast<Real>(2 * n);
+        if (!(g.amplitude >= 0 && g.amplitude <= bound))
+            throw ConfigError(c.child("amplitude").path(), "needs 0 <= amplitude <= 1 / (2 dim) = " + std::to_string(bound) +
+                                                               " cell widths, or cells could fold");
+        const auto seed = c.get<long long>("seed", 0);
+        if (seed < 0) throw ConfigError(c.child("seed").path(), "must not be negative");
+        g.seed = static_cast<std::uint64_t>(seed);
+        return g;
+    }
+    throw ConfigError(tpath, "unknown geometry '" + g.name +
+                                 "' (known: rectilinear, annulus, perturbed-line, stretched, wavy, sheared, rough)");
 }
 
-template <class T>
-std::vector<T> per_axis(const Config& mesh, const std::string& key, int dim, const T& fallback)
+/// The `mesh.layout` key.
+std::vector<declib::stag::AxisLayout> parse_layouts(const Config& mesh, int n, const std::vector<PetscInt>& cells,
+                                                    const std::vector<bool>& periodic)
 {
-    if (!mesh.has(key)) {
-        mesh.note_default(key, std::vector<T>(dim, fallback));
-        return std::vector<T>(dim, fallback);
+    using declib::stag::AxisLayout;
+    std::vector<AxisLayout> out;
+    const auto names = per_axis<std::string>(mesh, "layout", n, "uniform-primal");
+    for (int a = 0; a < n; ++a) {
+        const auto& s = names[static_cast<std::size_t>(a)];
+        AxisLayout l = AxisLayout::UniformPrimal;
+        if (s == "uniform-dual") l = AxisLayout::UniformDual;
+        else if (s == "shifted-dual") l = AxisLayout::ShiftedDual;
+        else if (s == "shifted-both") l = AxisLayout::ShiftedBoth;
+        else if (s != "uniform-primal")
+            throw ConfigError(mesh.child("layout").path(), "unknown layout '" + s + "' (known: uniform-primal, uniform-dual, "
+                                                           "shifted-dual, shifted-both)");
+        if (periodic[static_cast<std::size_t>(a)]) l = AxisLayout::UniformPrimal;
+        if ((l == AxisLayout::ShiftedDual || l == AxisLayout::ShiftedBoth) &&
+            cells[static_cast<std::size_t>(a)] < declib::stag::shifted_layout_min_cells)
+            throw ConfigError(mesh.child("layout").path(), "the shifted layouts need at least " +
+                                                               std::to_string(declib::stag::shifted_layout_min_cells) +
+                                                               " cells on axis " + std::to_string(a));
+        out.push_back(l);
     }
-    const Config c = mesh.child(key);
-    if (!c.is_sequence()) return std::vector<T>(dim, c.as<T>());
-    if (static_cast<int>(c.size()) != dim)
-        throw ConfigError(c.path(), "expected " + std::to_string(dim) + " entries, one per axis");
-    std::vector<T> out;
-    for (std::size_t i = 0; i < c.size(); ++i) out.push_back(c.at(i).as<T>());
     return out;
 }
 
@@ -193,7 +305,7 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
                                                      std::shared_ptr<const Scales> scales)
 {
     mesh.expect_keys({"dim", "cells", "lengths", "origin", "periodic", "grid_mapping", "stencil_width", "boundaries",
-                      "geometry"});
+                      "geometry", "layout"});
     auto ctx = std::shared_ptr<DecContext>(new DecContext());
     ctx->comm_ = comm;
     ctx->dim_ = mesh.get<int>("dim");
@@ -340,6 +452,12 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
         throw ConfigError(mesh.child("grid_mapping").path(),
                           "unknown mapping '" + ctx->mapping_name_ + "' (known: twisted-on-primal, straight-on-primal)");
     ctx->geometry_ = parse_geometry(mesh, n, ctx->cells_, ctx->lengths_, ctx->origin_, ctx->periodic_);
+    ctx->layouts_ = parse_layouts(mesh, n, ctx->cells_, ctx->periodic_);
+    if (ctx->geometry_.type == MeshGeometry::Type::PerturbedLine && !ctx->uniform_cells())
+        throw ConfigError(mesh.child("layout").path(), "perturbed-line needs the layout uniform-primal");
+    if (ctx->has_inflow() && ctx->mapped() && ctx->geometry_.type != MeshGeometry::Type::Annulus &&
+        ctx->geometry_.type != MeshGeometry::Type::PerturbedLine)
+        throw ConfigError(mesh.child("geometry").path(), ctx->geometry_.name + " grids take no inflow faces");
     ctx->build_grid(mesh);
     if (!scales) return ctx;
 
@@ -369,11 +487,12 @@ void DecContext::build_grid(const Config& mesh)
     const declib::GridMapping mapping = mapping_name_ == "straight-on-primal" ? declib::GridMapping::straight_on_primal()
                                                                              : declib::GridMapping::twisted_on_primal();
     const auto& mg = geometry_;
+    const detail::ReferenceBox box{cells_, lengths_, origin_, periodic_, layouts_};
     try {
         switch (n) {
-        case 1: manifold_ = build<1>(comm, cells_, lengths_, origin_, periodic_, width, mapping, mg); break;
-        case 2: manifold_ = build<2>(comm, cells_, lengths_, origin_, periodic_, width, mapping, mg); break;
-        default: manifold_ = build<3>(comm, cells_, lengths_, origin_, periodic_, width, mapping, mg); break;
+        case 1: manifold_ = build<1>(comm, box, width, mapping, mg); break;
+        case 2: manifold_ = build<2>(comm, box, width, mapping, mg); break;
+        default: manifold_ = build<3>(comm, box, width, mapping, mg); break;
         }
     } catch (const declib::Error& e) {
         throw ConfigError(mesh.has("geometry") ? mesh.child("geometry").path() : (mesh.path().empty() ? "mesh" : mesh.path()),
@@ -381,14 +500,16 @@ void DecContext::build_grid(const Config& mesh)
     }
     reference_ = manifold_;
     if (mapped()) {
-        MeshGeometry box;
+        const MeshGeometry identity;
+        const auto* topo = &manifold_->topology();
         switch (n) {
-        case 2: reference_ = build<2>(comm, cells_, lengths_, origin_, periodic_, width, mapping, box, &manifold_->topology()); break;
-        default: reference_ = build<3>(comm, cells_, lengths_, origin_, periodic_, width, mapping, box, &manifold_->topology()); break;
+        case 1: reference_ = build<1>(comm, box, width, mapping, identity, topo); break;
+        case 2: reference_ = build<2>(comm, box, width, mapping, identity, topo); break;
+        default: reference_ = build<3>(comm, box, width, mapping, identity, topo); break;
         }
     }
     const declib::FormType density{n, declib::Orientation::Twisted, declib::Bundle::scalar()};
-    if (mapped()) {
+    if (mapped() || !uniform_cells()) {
         volumes_ = std::make_shared<const declib::Form>(
             manifold_->space(density)->from_function([](std::span<const Real>, std::span<Scalar> v) { v[0] = 1; }));
     } else {
@@ -401,7 +522,8 @@ void DecContext::build_grid(const Config& mesh)
     }
     min_spacing_ = lengths_[0] / static_cast<Real>(cells_[0]);
     for (int a = 1; a < n; ++a) min_spacing_ = std::min(min_spacing_, lengths_[a] / static_cast<Real>(cells_[a]));
-    if (mg.type == MeshGeometry::Type::Annulus) {
+    const bool annulus = mg.type == MeshGeometry::Type::Annulus && uniform_cells();
+    if (annulus) {
         // The shortest primal edge: radial dr, or the arc r0 dtheta of the inner circle (or dz).
         const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(cells_[0]);
         const Real arc = mg.radii[0] * (mg.angles[1] - mg.angles[0]) / static_cast<Real>(cells_[1]);
@@ -423,7 +545,7 @@ void DecContext::build_grid(const Config& mesh)
                                volumes_->global_vec());
         }
         declib::Form widths = declib::valuewise::constant(space, min_spacing_);
-        if (mg.type == MeshGeometry::Type::Annulus) {
+        if (annulus) {
             const Real dr = (mg.radii[1] - mg.radii[0]) / static_cast<Real>(cells_[0]);
             const Real dth = (mg.angles[1] - mg.angles[0]) / static_cast<Real>(cells_[1]);
             const Real across = n == 3 ? std::min(dr, lengths_[2] / static_cast<Real>(cells_[2])) : dr;
@@ -434,10 +556,121 @@ void DecContext::build_grid(const Config& mesh)
             widths = vw::sqrt(r2);
             widths.scale(dth);
             widths = vw::min(widths, across);
+        } else if (mg.type != MeshGeometry::Type::PerturbedLine && (mapped() || !uniform_cells())) {
+            switch (n) {
+            case 1: measure_widths<1>(widths); break;
+            case 2: measure_widths<2>(widths); break;
+            default: measure_widths<3>(widths); break;
+            }
         }
         centroids_ = std::make_shared<const std::vector<declib::Form>>(std::move(centroids));
         widths_ = std::make_shared<const declib::Form>(std::move(widths));
     }
+}
+
+template <int Dim>
+void DecContext::measure_widths(declib::Form& widths)
+{
+    const detail::ReferenceBox box{cells_, lengths_, origin_, periodic_, layouts_};
+    std::array<declib::stag::AxisGrid, 3> axes{};
+    for (int a = 0; a < Dim; ++a) axes[a] = box.axis(a);
+    const auto* map = dynamic_cast<const declib::stag::GridMappedGeometry<Dim>*>(&manifold_->geometry());
+    using Point = std::array<Real, Dim>;
+    auto vertex = [&](const std::array<PetscInt, 3>& i) {
+        Point xi{}, x{};
+        for (int a = 0; a < Dim; ++a) xi[a] = axes[a].vertex(static_cast<int>(i[a]));
+        if (!map) return xi;
+        map->map(xi, x);
+        return x;
+    };
+    // The area between the vertices of the face of cell i normal to `axis`: an edge in 2D, half the cross product of
+    // the diagonals in 3D.
+    auto area = [&](std::array<PetscInt, 3> i, int axis, int side) -> Real {
+        if constexpr (Dim == 1) return 1;
+        i[axis] += side;
+        auto corner = [&](int s, int t) {
+            auto j = i;
+            j[(axis + 1) % Dim] += s;
+            if (Dim == 3) j[(axis + 2) % Dim] += t;
+            return vertex(j);
+        };
+        if constexpr (Dim == 2) {
+            const Point p = corner(0, 0), q = corner(1, 0);
+            return std::hypot(q[0] - p[0], q[1] - p[1]);
+        } else if constexpr (Dim == 3) {
+            const Point p = corner(0, 0), q = corner(1, 1), r = corner(1, 0), s = corner(0, 1);
+            Point d, e;
+            for (int k = 0; k < 3; ++k) d[k] = q[k] - p[k], e[k] = s[k] - r[k];
+            return std::hypot(d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]) / 2;
+        }
+        return 0;
+    };
+    const auto own = static_cast<const declib::stag::Topology<Dim>&>(manifold_->topology()).owned_box();
+    std::array<PetscInt, 3> lo{0, 0, 0}, count{1, 1, 1};
+    for (int a = 0; a < Dim; ++a) lo[a] = own.start[a], count[a] = own.extent[a];
+    Real smallest = std::numeric_limits<Real>::infinity();
+    const PetscScalar* V = nullptr;
+    PetscScalar* w = nullptr;
+    VecGetArrayRead(volumes_->global_vec(), &V);
+    VecGetArray(widths.global_vec(), &w);
+    std::size_t c = 0;
+    for (PetscInt k = 0; k < count[2]; ++k)
+        for (PetscInt j = 0; j < count[1]; ++j)
+            for (PetscInt i = 0; i < count[0]; ++i, ++c) {
+                Real largest = 0;
+                for (int a = 0; a < Dim; ++a)
+                    for (int side = 0; side < 2; ++side)
+                        largest = std::max(largest, area({lo[0] + i, lo[1] + j, lo[2] + k}, a, side));
+                w[c] = std::abs(V[c]) / largest;
+                smallest = std::min(smallest, std::abs(w[c]));
+            }
+    VecRestoreArray(widths.global_vec(), &w);
+    VecRestoreArrayRead(volumes_->global_vec(), &V);
+    MPI_Allreduce(&smallest, &min_spacing_, 1, MPIU_REAL, MPIU_MIN, comm_);
+}
+
+bool DecContext::uniform_cells() const noexcept
+{
+    return std::all_of(layouts_.begin(), layouts_.end(), [](declib::stag::AxisLayout l) {
+        return l == declib::stag::AxisLayout::UniformPrimal;
+    });
+}
+
+bool DecContext::keeps_box() const noexcept
+{
+    switch (geometry_.type) {
+    case MeshGeometry::Type::Annulus: return false;
+    case MeshGeometry::Type::Sheared: return geometry_.shear == std::round(geometry_.shear);
+    case MeshGeometry::Type::Wavy:
+        return geometry_.shape == MeshGeometry::Shape::Product || geometry_.amplitude == 0 ||
+               std::all_of(periodic_.begin(), periodic_.end(), [](bool p) { return p; });
+    default: return true;
+    }
+}
+
+void DecContext::image(std::span<const Real> xi, std::span<Real> x) const
+{
+    auto apply = [&]<int Dim>(std::integral_constant<int, Dim>) {
+        if (const auto* g = dynamic_cast<const declib::stag::GridMappedGeometry<Dim>*>(&manifold_->geometry())) g->map(xi, x);
+        else std::copy(xi.begin(), xi.end(), x.begin());
+    };
+    switch (dim_) {
+    case 1: apply(std::integral_constant<int, 1>{}); break;
+    case 2: apply(std::integral_constant<int, 2>{}); break;
+    default: apply(std::integral_constant<int, 3>{}); break;
+    }
+}
+
+std::vector<Real> DecContext::vertex_planes(int axis) const
+{
+    const detail::ReferenceBox box{cells_, lengths_, origin_, periodic_, layouts_};
+    const auto grid = box.axis(axis);
+    std::vector<Real> x;
+    for (int i = 0; i <= grid.N; ++i) {
+        x.push_back(grid.vertex(i));
+        if (geometry_.type == MeshGeometry::Type::Stretched) x.back() = detail::stretched(geometry_, box, axis, x.back());
+    }
+    return x;
 }
 
 std::string to_string(BoundaryType t)

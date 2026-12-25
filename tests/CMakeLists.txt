@@ -41,6 +41,7 @@ add_executable(gemina-tests
   test_hodge_eigen.cpp
   test_hodge_coefficients.cpp
   test_hodge_heat.cpp
+  test_mesh_geometry.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

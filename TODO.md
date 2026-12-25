@@ -137,7 +137,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A9](#a9) | Choice of the Hodge star in `hodge-laplacian` | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: wall data and harmonic forms for every Hodge star | New | Next | A9; DecLib++ (wall term of natural data) |
 | [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next | A9 |
-| [A6](#a6) | Hodge Laplacian on mapped meshes; what is left for material coefficients | New | Next | G5 for the new grids |
+| [A6](#a6) | Hodge Laplacian on mapped meshes; what is left for material coefficients | New | Next |  |
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next | A9 |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
@@ -151,7 +151,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 |---|---|---|---|---|
 | [G1](#g1) | A uniform flow is not exactly steady | Fix | Next | DecLib++ |
 | [G2](#g2) | Strong shocks fail with `entropy-dissipation` (Quirk's duct, polar Sedov) | Fix | Next |  |
-| [G5](#g5) | More grids: `stretched`, `wavy`, `sheared`, `rough`, and the axis layouts `mesh.layout` | New | Next |  |
 | [G3](#g3) | No dissipation at some boundary faces (2-4% artefacts in polar Noh) | Fix | Later |  |
 | [G4](#g4) | Three times the cost of a rectilinear mesh; approximate volumes in the Python reader | Fix | Later | DecLib++ |
 
@@ -579,11 +578,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Mapped meshes cost about three times a rectilinear cell-stage (DecLib++'s interior products build their
   quadrature plans at every application); the face means are an assembled matrix, the Lie derivatives are not.
   Python's reader takes the volumes of 3D perturbed-line cells as the reference volumes.
-- <a id="g5"></a>**G5. More grids: `stretched`, `wavy`, `sheared`, `rough`, and the axis layouts `mesh.layout`**
-  <br>`mesh.geometry` has `annulus` and `perturbed-line` only: no smooth map of a box, no non-orthogonal map, no
-  randomly perturbed grid, and no choice of DecLib++'s axis layouts (uniform dual, shifted). The studies of the
-  Hodge Laplacian and of advection both need them; the maps exist in DecLib++ and ran in the two studies' stand-alone
-  programs. Plan: `plans/hodge-laplacian-prerequisites.md`, pull request 5.
 
 ### Time integration and solvers: details
 

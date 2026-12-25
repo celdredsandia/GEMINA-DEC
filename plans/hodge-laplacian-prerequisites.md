@@ -1,6 +1,8 @@
 # Plan: what the Hodge Laplacian study needs first
 
-2026-12-24. A plan, not documentation: nothing here is implemented yet. Read against GEMINA-DEC `ff9c760` and
+2026-12-24. A plan, not documentation. Started 2026-12-25: pull requests 1 and 2 are
+[DecLib++ PR 232](https://github.com/celdredsandia/DecLib/pull/232), and the grids of pull request 5 are done (see "What
+was built" in sections 1, 2 and 5). Read against GEMINA-DEC `ff9c760` and
 DecLib++ `c5ce544`.
 
 **What Chris asked for.** Add to the `TODO.md` files of GEMINA-DEC and DecLib++ the items that the study in
@@ -26,11 +28,11 @@ work plan.
 
 | Item | What | Status | Pull request |
 |---|---|---|---|
-| DecLib++, section 9 | `EigenSolver` refuses symmetric matrices with one-sided round-off entries | added | 1 |
-| DecLib++, section 4 | Wall term of natural data for every Hodge star | added | 2 |
+| DecLib++, section 9 | `EigenSolver` refuses symmetric matrices with one-sided round-off entries | done, DecLib++ PR 232 | 1 |
+| DecLib++, section 4 | Wall term of natural data for every Hodge star | done, DecLib++ PR 232 | 2 |
 | [A9](../TODO.md#a9) | Choice of Hodge star in `hodge-laplacian` | added | 3 |
 | [A10](../TODO.md#a10) | Wall data and harmonic forms for every star | added | 4 |
-| [G5](../TODO.md#g5) | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | added | 5 |
+| G5 | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | done | 5 |
 | [A6](../TODO.md#a6) | Mapped meshes, exact layered spectrum, self-convergence check | was there | 5 and 8 |
 | [A12](../TODO.md#a12) | One error norm for all stars, wall layer, eigenvalue labels, cost | added | 6 |
 | [A8](../TODO.md#a8) | Targets inside the spectrum, figures of modes and spectra | was there | 7 |
@@ -98,6 +100,7 @@ at most 4e-16 without a partner on a 24 × 24 grid (row sums up to 7.7).
   `DIFFERENT_NONZERO_PATTERN`. `MatAXPY` works in parallel on every matrix type that the solver builds.
 - **Done when** a test with that star, on the uniform-dual layout with walls and on a stretched grid, solves
   with `check_symmetry` on, and a matrix with one entry changed by 1e-6 is still refused.
+- **What was built.** As above. The test takes that star on a uniform-dual grid and refuses a row scaled by $1 + 10^{-6}$.
 
 ### 2. DecLib++: the wall term of natural data
 
@@ -121,6 +124,11 @@ Form natural_load(const SpacePtr& space, const BoundaryRegion& region, const For
 
 The existing `hodge_laplacian_terms` stays as it is: it is written for pointwise operators, and other code uses it.
 Its documentation gets a sentence that points to the new function.
+
+**What was built.** `natural_load(space, region, omega, kind, options, quad)`, in Python too. Tests: `test_natural_load.cpp`, for eight
+stars. The largest error has the rates of essential data in 1D and 2D on uniform, stretched, wavy and curved grids, and
+in 3D up to order 4. One exception was found: 3D 1-forms with the second-order stars are first order in the largest error, next to the
+edges of the box.
 
 ### 3. GEMINA-DEC: choice of the Hodge star (A9)
 
@@ -178,7 +186,17 @@ $a$, and at build time from the sign of the Jacobian.
 `DecContext` fills cell volumes and the smallest spacing assuming equal cells, so both get computed, and models that rely on equal
 cells refuse the key. It starts with `hodge-laplacian` and `prescribed-advection`.
 
-**Mapped meshes in the model**:
+**What was built.** The grids and `mesh.layout` as above, tested in `tests/test_mesh_geometry.cpp` and described in
+`docs/user-guide/models.md`, "Mapped meshes". What differs from the text above:
+
+- A `rough` grid cannot fold in any random draw when the shift is at most $h/(2n)$, because the Jacobian is then diagonally dominant:
+  1/4 in 2D as planned, 1/6 in 3D.
+- `wavy` with `shape: product` folds in 3D from $\sqrt 3/4\pi \approx 0.138$, not from $1/2\pi$.
+- DecLib++ accepts `sheared` for any shear. A whole number for the shear leaves the periodic box unchanged.
+- The time step on these grids uses the smallest ratio of a cell's volume to its largest face.
+- Not taken yet: `inflow` faces on the new maps, and `sheared` in the viscous regularization.
+
+**Mapped meshes in the model** (not started):
 
 - `hodge-manufactured` drops its refusal of maps: its fields are functions of $x$, and the two traces
   are taken at physical points. The essential data of section B on the wavy grid worked this way.

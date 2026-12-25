@@ -134,6 +134,8 @@ public:
     PrescribedAdvection(std::shared_ptr<const DecContext> ctx, const Config& model);
     ~PrescribedAdvection() override;
 
+    /// @brief True: volumes, fluxes and reconstructions come from the grid.
+    [[nodiscard]] bool supports_layouts() const override { return true; }
     [[nodiscard]] const VariableSet& variables() const override { return vars_; }
     void initialize(const InitialCondition& ic, State& x) const override;
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;

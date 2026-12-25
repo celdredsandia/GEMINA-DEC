@@ -54,6 +54,8 @@ void FaceGeometry::build(const DecContext& ctx, const declib::SpacePtr& vectors,
     mapped = ctx.mapped();
     C = densities;
     M = vectors;
+    if (ctx.geometry().type == MeshGeometry::Type::Sheared)
+        throw ConfigError("mesh.geometry", "the viscous fluxes do not take sheared grids");
     if (ctx.cell_volumes().space().local_size() != C->local_size() || ctx.cell_widths().space().local_size() != C->local_size())
         throw Error("face geometry: the cells of the densities are not the primal cells of the mesh");
     ip = declib::InteriorProduct::create(M, C, declib::ExtrusionScheme::centered());
@@ -102,8 +104,8 @@ void FaceGeometry::build(const DecContext& ctx, const declib::SpacePtr& vectors,
             nv = tv = on_axis;
         } else {
             // The vector from the cell behind to the cell ahead along +xi_b: minus orientation [x] (the jump of the
-            // centroids). Periodic perturbed-line axes wrap by their length.
-            const bool wrap = ctx.geometry().type == MeshGeometry::Type::PerturbedLine;
+            // centroids). Periodic axes of a mapped box wrap by their length.
+            const bool wrap = ctx.geometry().type != MeshGeometry::Type::Annulus;
             std::vector<declib::Expr> delta;
             declib::Expr a2, l2;
             for (int k = 0; k < n; ++k) {

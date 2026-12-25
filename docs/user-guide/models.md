@@ -1802,7 +1802,45 @@ mesh:
   (|amplitude| < 0.5; an even cell count on periodic axes), as in Quirk's
   odd-even decoupling test. Each cell is a bilinear (trilinear) map.
 
-On a mapped mesh the cell volumes, widths and centroids come from the map,
+Four maps of the box serve grid studies. With $s_a = (\xi_a - o_a)/L_a$ the
+position along axis $a$ relative to its length:
+
+| `type` | Map of $s$ | Keys |
+|---|---|---|
+| `stretched` | $s_a + A_a \sin 2\pi s_a$ | `amplitude`: one number, or one per axis |
+| `wavy`, `shape: product` (default) | $s_a + A \prod_b \sin 2\pi s_b$ | `amplitude`; dim 2 or 3 |
+| `wavy`, `shape: transverse` | $s_a + A \sin 2\pi s_{a+1}$, axes taken cyclically | the same; walls become curved |
+| `sheared` | $s_0 + S s_1$ | `shear`; axes 0 and 1 must be periodic |
+| `rough` | every vertex moved at random by up to `amplitude` cell widths per coordinate | `amplitude`, `seed` (0) |
+
+- `stretched` is orthogonal, so every Hodge star takes it. The others need
+  a star for non-orthogonal grids where a model lets you choose one.
+- A grid that would fold is refused: `amplitude` must be below
+  $1/2\pi \approx 0.159$ (`wavy` with `product` in 3D: below
+  $\sqrt 3/4\pi \approx 0.138$), and at most $1/(2\,\mathrm{dim})$ for `rough`.
+- `rough` cells have straight edges, and walls stay flat. A vertex's shift
+  depends on `seed` and its number in the grid only, so the grid is the
+  same on any number of ranks. Refining the grid gives new shifts of the
+  same relative size: the cells never become smooth.
+- The domain stays the box for `stretched`, `wavy` with `product`, `rough`,
+  and a `sheared` grid with a whole number for `shear`. With other shears the
+  periodic copies are shifted along axis 0, and initial conditions must
+  have that period.
+- These grids take no `inflow` faces, and the `viscous-regularization` does
+  not take `sheared`.
+
+`mesh.layout` places the cells along each axis with walls (one name, or one per
+axis): `uniform-primal` (the default), `uniform-dual` (equal dual cells; the
+cells at the walls are 3/2 as wide as the others), `shifted-dual` and `shifted-both` (the two
+dual vertices next to a wall moved, with the first vertex plane too for
+`shifted-both`; at least 6 cells). DecLib++'s high-order Hodge stars have their
+best orders at walls on these. Periodic axes ignore the key. `hodge-laplacian` and
+`prescribed-advection` take every layout; other models need equal cells and
+refuse them.
+
+On a mapped mesh the cell volumes, widths and centroids come from the map
+(the width that the time step uses is, on the four maps of the box, the smallest
+ratio of a cell's volume to its largest face),
 the face means of the Lie–Poisson bracket (arithmetic and Gibbs–Duhem) are
 taken on the rectilinear reference grid of the same topology, and an
 `inflow` face evaluates its exterior state one cell beyond the face in the
