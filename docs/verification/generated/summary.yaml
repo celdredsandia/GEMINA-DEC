@@ -12,8 +12,8 @@ tswe-moist: {runs: 6, failed_runs: 0, checks: 18, failures: 0}
 tswe-steady-jets: {runs: 12, failed_runs: 0, checks: 16, failures: 0}
 tswe-lake-at-rest: {runs: 9, failed_runs: 0, checks: 9, failures: 0}
 tswe-geostrophic: {runs: 6, failed_runs: 0, checks: 4, failures: 0}
-tswe-walls: {runs: 18, failed_runs: 0, checks: 12, failures: 0}
-tswe-open: {runs: 24, failed_runs: 0, checks: 16, failures: 0}
+tswe-walls: {runs: 27, failed_runs: 0, checks: 18, failures: 0}
+tswe-open: {runs: 30, failed_runs: 0, checks: 20, failures: 0}
 tswe-open-waves: {runs: 8, failed_runs: 0, checks: 16, failures: 0}
 tswe-patch: {runs: 15, failed_runs: 0, checks: 10, failures: 0}
 tswe-patch-sharp: {runs: 5, failed_runs: 0, checks: 2, failures: 0}

@@ -5,8 +5,8 @@ geostrophic adjustment (12 hours) and a jet along slip walls (one day), the curl
 mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
 form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
 adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-two. Along walls the Lie–Poisson form is first order, `straight-on-primal` about 1.5 and
-`twisted-on-primal` second order. Values are relative L2 errors.
+two. Along walls the Lie–Poisson form is first order and the curl form second order on
+both mappings. Values are relative L2 errors.
 
 ## Solver options
 
@@ -139,13 +139,13 @@ Solution figure `maps` could not be drawn: maps: columns must be a positive numb
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 8.644e-04 | – | 8.721e-04 | – |
-| 64 | 2.662e-04 | 1.70 | 2.689e-04 | 1.70 |
-| 128 | 9.796e-05 | 1.44 | 9.928e-05 | 1.44 |
+| 32 | 4.887e-06 | – | 4.937e-06 | – |
+| 64 | 1.235e-06 | 1.98 | 1.249e-06 | 1.98 |
+| 128 | 3.109e-07 | 1.99 | 3.145e-07 | 1.99 |
 
-`error_h`: last observed order 1.44 (expected ≥ 1.3) ✓
+`error_h`: last observed order 1.99 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 1.44 (expected ≥ 1.3) ✓
+`error_S`: last observed order 1.99 (expected ≥ 1.8) ✓
 
 **channel-lie-poisson**
 

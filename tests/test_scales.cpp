@@ -56,10 +56,10 @@ std::string scales_for(const Config& c)
 void expect_same_tendency(const Config& c) { test::expect_same_tendency(c, scales_for(c)); }
 
 /// Tangents and adjoints of first and second order, over a mountain.
-void expect_same_derivatives(Config c)
+void expect_same_derivatives(Config c, Real perturbation = 0)
 {
     c.set("model.hamiltonian.topography", "{shape: gaussian, amplitude: 150.0, width: 8.0e5}");
-    test::expect_same_derivatives(c, scales_for(c));
+    test::expect_same_derivatives(c, scales_for(c), perturbation);
 }
 
 /// Both histories, statistic by statistic.
@@ -420,7 +420,9 @@ TEST_F(ScaledRun, DerivativesAreThoseOfTheUnscaledModel)
     for (const Config& c : {centered, Config::load_string(kLiePoisson), Config::load_string(kDoubleVortex)}) expect_same_derivatives(c);
 }
 
-TEST_F(ScaledRun, MoistLiePoissonDerivativesAreThoseOfTheUnscaledModel) { expect_same_derivatives(moist_case(false)); }
+// Perturbed: the symmetric vortices have equal ratios in neighbouring cells, where round-off picks the active branch of
+// the bounds of the mixing ratio (min, max) and with it the piecewise derivative.
+TEST_F(ScaledRun, MoistLiePoissonDerivativesAreThoseOfTheUnscaledModel) { expect_same_derivatives(moist_case(false), 0.02); }
 
 // In two halves: the second-order adjoint of all processes at once is a kernel that compiles for many minutes.
 TEST_F(ScaledRun, MoistCurlFormDerivativesAreThoseOfTheUnscaledModel)

@@ -116,6 +116,13 @@ class MoistShallowWaterEntropy;
  * edges, which `vorticity.wall_rule` closes, and by the baroclinic source
  * -sum_a sum_walls sigma_a d B_a, which is physical.
  *
+ * The half cells hold |c| times the values of h, S and the other densities on the wall, as B_h does.
+ * `vorticity.half_cells: corrected` (default) replaces Q by P^+ Q P, where P^+ extrapolates the value on
+ * the first edges normal to a wall from the next two (declib::TriskHalfCellFlux). Q alone gives these edges half of the
+ * Coriolis term of a flow along the wall. P^+ Q P is skew as well and keeps the circulation of the walls and
+ * every steady flow, but q = 1 changes in the four cells beside a wall where the flow converges.
+ * `compatible` keeps Q, and q = 1, and is first order at the wall. Open faces use the same.
+ *
  * `vorticity.wall_rule`:
  * - `boundary-data` (default): pairs of wall edges use a potential vorticity
  *   that is held, on each wall loop the mean of the initial q over the cells
@@ -142,7 +149,7 @@ class MoistShallowWaterEntropy;
  * YAML: `coriolis` (f, a number or a scalar profile; default 0);
  * `vorticity`: `scheme` (`trisk`, default, or `interior-product`), `wall_circulation`, with `trisk`
  * `weights` (`metric`, default, or `combinatorial`), `edge`, `apvm_c` (0.5), `weno_epsilon`
- * (1e-6), `weno_upwind`, `wall_rule`, and with `interior-product` the keys of a transport scheme;
+ * (1e-6), `weno_upwind`, `wall_rule`, `half_cells`, and with `interior-product` the keys of a transport scheme;
  * `transport`: `scheme` (`trisk`, default, or `lie`), with `trisk` `depth`, `buoyancy`, `tracers`,
  * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme;
  * `per_variable` and `mixing_ratios` (`lie` only); `step_limiter`.
@@ -213,10 +220,15 @@ private:
     void read_vorticity(const Config& block);
     void read_transport(const Config& bracket);
     void bind_reconstructions(const VariableSet& vars);
-    /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux and
-    /// @p q_data the potential vorticity on the boundary, if it is not that of the walls.
+    /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux,
+    /// @p q_data the potential vorticity on the boundary, if it is not that of the walls, and @p through puts the
+    /// flux through the open faces on a flux (as natural data, which @p F has already).
     [[nodiscard]] declib::Expr vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
-                                              const declib::Expr& q_data = {}) const;
+                                              const declib::Expr& q_data = {},
+                                              const std::function<declib::Expr(const declib::Expr&)>& through = {}) const;
+    /// Q F without the correction in the half cells.
+    [[nodiscard]] declib::Expr uncorrected_vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
+                                                          const declib::Expr& q_data) const;
     /// 1 / h on the edges, the factor from a flux to its velocity.
     [[nodiscard]] declib::Expr inverse_depth(const StateExprs& x) const;
     /// rho of @p q, upwinded by the flux @p Fg of the energy (@p X, its velocity, with lie_).
@@ -264,6 +276,8 @@ private:
     declib::OpPtr dv_, dF_, dB_;          // d on straight 1-forms, twisted 1-forms and straight 0-forms
     declib::OpPtr R_, to_vertices_, star_vorticity_; // R; straight 2-forms -> twisted 0-forms, values and star
     declib::NaryPtr Q_;                   // (q, F, v) -> Q(q) F
+    bool correct_half_cells_ = true;      // vorticity.half_cells
+    declib::OpPtr half_cells_, half_cells_adjoint_; // P and its adjoint, where a boundary cuts cells in half (else null)
     declib::OpPtr to_centers_, to_twisted_; // densities -> straight 0-forms and straight -> twisted 1-forms, value by value
     declib::BilinearPtr mean_twisted_, mean_straight_; // (1, w) -> the signed mean of w over the cells of an edge
     std::unique_ptr<declib::Form> f_, inv_vol_, one_straight_, one_twisted_, sign_twisted_, sign_straight_;

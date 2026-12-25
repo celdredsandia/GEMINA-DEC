@@ -162,6 +162,14 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
             declib::Form one = flux->zeros();
             one.fill(1);
             no_flux_mask_ = std::make_unique<declib::Form>((*no_flux_)(one));
+        } else if (walls) {
+            // The boundary runs through the centers of the outer cells of h.
+            declib::Form one = centers->zeros();
+            one.fill(1);
+            inner_cells_ = std::make_unique<declib::Form>((*declib::boundary_projection(centers, {declib::BoundaryRegion::all()}))(one));
+            one.axpy(-1, *inner_cells_);
+            wall_cells_ = std::make_unique<declib::Form>(centers->zeros());
+            check(VecPointwiseDivide(wall_cells_->global_vec(), one.global_vec(), inv_vol_->global_vec()));
         }
         return;
     }
@@ -334,6 +342,14 @@ bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCo
         } field;
         field.f = &f;
         discretize_scalar(field, out, "initial-conditions");
+        if (wall_cells_) {
+            // The value of a cell that the boundary cuts acts on the boundary, where the cell's center lies.
+            const declib::Form at = wall_cells_->space().from_function([&f](std::span<const Real> x, std::span<Scalar> v) { v[0] = f(x); });
+            check(VecPointwiseMult(out.global_vec(), out.global_vec(), inner_cells_->global_vec()));
+            declib::Form walls = out.space().zeros();
+            check(VecPointwiseMult(walls.global_vec(), at.global_vec(), wall_cells_->global_vec()));
+            out.axpy(1, walls);
+        }
         return true;
     }
     InitialCondition::ScalarFunction h;
