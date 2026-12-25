@@ -188,6 +188,108 @@ StatsRow metric_statistics(const MetriplecticSystem& sys, const State& x)
 
 Real relative_energy_change(const MetriplecticSystem& sys, const State& x, Real before) { return std::abs(sys.energy(x) / before - 1); }
 
+/// Evaluates the graphs built during its life node by node: the kernels of derivatives take minutes to compile and serve
+/// no other test.
+class EvaluationPerNode {
+public:
+    EvaluationPerNode()
+    {
+        PetscOptionsGetString(nullptr, nullptr, "-declib_kernels", before_, sizeof before_, &set_);
+        PetscOptionsSetValue(nullptr, "-declib_kernels", "pernode");
+    }
+    ~EvaluationPerNode()
+    {
+        if (set_) PetscOptionsSetValue(nullptr, "-declib_kernels", before_);
+        else PetscOptionsClearValue(nullptr, "-declib_kernels");
+    }
+    EvaluationPerNode(const EvaluationPerNode&) = delete;
+    EvaluationPerNode& operator=(const EvaluationPerNode&) = delete;
+
+private:
+    char before_[32] = {0};
+    PetscBool set_ = PETSC_FALSE;
+};
+
+/// The derivatives of the bounded stage with @p c about the middle of a step from @p x0.
+struct StageDerivatives {
+    std::vector<Real> tangent; ///< Largest relative difference to central differences, per part of the tendency.
+    Real adjoint = 0;          ///< Relative defect of the transpose.
+    Real largest = 0;          ///< Largest entry of the transpose times a random form.
+    Real theta = 1;            ///< The mean factor of the transport of vapour.
+};
+
+enum class Water { Smooth, Steep, Empty, Saturated };
+
+StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
+{
+    const EvaluationPerNode per_node;
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    State x0 = patches(sys, 0.3, water == Water::Smooth);
+    if (water == Water::Steep)
+        for (const char* name : {"Qv", "Qc", "Qr"}) x0[vars.index(name)].axpy(0.1, x0[vars.index("h")]);
+    const bool saturated = water == Water::Saturated;
+    if (water == Water::Smooth || water == Water::Steep) {
+        // Without the symmetries of the waves, where limiters switch.
+        State r = x0.copy();
+        randomize(r, 11);
+        r.scale(0.05);
+        VecShift(r.global_vec(), 1);
+        VecPointwiseMult(x0.global_vec(), x0.global_vec(), r.global_vec());
+    }
+    State x1 = x0.copy(), Y = x0.copy();
+    const auto method = sweeps(sys, "3", vars.contains("v") ? ", quadrature_points: 3" : "");
+    method->step(sys, x1, 0, dt);
+    Y.scale(0.5);
+    Y.axpy(0.5, x1);
+    Gradient g = vars.make_gradient(), sigma = vars.make_gradient();
+    if (saturated) Y[vars.index("Qv")].scale(0.5);
+    sys.energy_gradient(Y, g);
+    sys.entropy_gradient(Y, sigma);
+    if (saturated) {
+        // Coefficients at saturation and gradients of dry air, as averaged ones can be: rates over a distance of zero.
+        sys.metric_brackets().back()->adjust_initial_state(Y);
+        Y[vars.index("Qc")].fill(0);
+        Y[vars.index("Qr")].fill(0);
+    }
+    const auto& G = sys.bounded_stage().graph();
+    EXPECT_NE(G.derivative_quality(1), declib::DerivativeQuality::Approximate);
+    const auto in = sys.bounded_stage().inputs(dt, x0, x1, Y, g, sigma);
+    declib::MultiForm x(G.domains()), v(G.domains()), z(G.domains()), y(G.ranges()), above(G.ranges()), below(G.ranges()), w(G.ranges());
+    for (std::size_t i = 0; i < in.size(); ++i) VecCopy(in[i]->global_vec(), x[i].global_vec());
+    randomize(v, 3);
+    VecPointwiseMult(v.global_vec(), v.global_vec(), x.global_vec());
+    v[in.size() - 1].fill(0); // the switch for the first sweeps
+    G.apply_jacobian(x, v, y, declib::Linearization::Piecewise);
+    StageDerivatives out;
+    out.theta = statistics(*method, sys, x1).get("mean_limiter_theta_Qv");
+    randomize(w, 5);
+    out.tangent.assign(vars.size(), 1);
+    // The best of three, because a limiter may switch between the points of the larger ones.
+    for (const Real eps : {1e-6, 1e-7, 1e-8}) {
+        declib::MultiForm a = x.copy(), b = x.copy();
+        a.axpy(eps, v);
+        b.axpy(-eps, v);
+        G.apply(a, above);
+        G.apply(b, below);
+        above.axpy(-1, below);
+        above.scale(1 / (2 * eps));
+        for (std::size_t i = 0; i < vars.size(); ++i) {
+            above[i].axpy(-1, y[i]);
+            out.tangent[i] = std::min(out.tangent[i], vars[i].boundary ? 0 : vmax(above[i]) / vmax(y[i]));
+        }
+    }
+    for (std::size_t i = vars.size(); i < G.ranges()->size(); ++i) w[i].fill(0);
+    G.apply_jacobian_transpose(x, w, z, declib::Linearization::Piecewise);
+    PetscScalar forward = 0, reverse = 0;
+    VecDot(w.global_vec(), y.global_vec(), &forward);
+    VecDot(z.global_vec(), v.global_vec(), &reverse);
+    out.adjoint = std::abs(forward - reverse) / std::abs(forward);
+    for (std::size_t i = 0; i + 1 < in.size(); ++i) out.largest = std::max(out.largest, vmax(z[i]));
+    return out;
+}
+
 class StepLimiterTest : public ::testing::Test {
 protected:
     static void SetUpTestSuite() { register_builtin_components(); }
@@ -466,6 +568,80 @@ TEST_F(StepLimiterTest, SourcesStopAtTheirEquilibriumForAnyStep)
                     EXPECT_EQ(none.get("capped_cells") + none.get("capped_edges"), 0);
                 }
             }
+}
+
+TEST_F(StepLimiterTest, AStageHasExactAndBoundedDerivatives)
+{
+    // In the start, the coefficients, the gradients and the size of the step.
+    const auto metric = [](const std::string& tau, const std::string& more) {
+        return "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.02}, {type: phase-change, condensation: {tau: " + tau +
+               "}, rain_evaporation: {tau: 0.4}" + more + "}";
+    };
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        SCOPED_TRACE(m.name);
+        const std::string bounds = "{default: {bounds: local}}", positive = "{default: {bounds: positive}}";
+        for (const Water water : {Water::Smooth, Water::Steep})
+            for (const char* tau : {"0.2", "0.004"}) {
+                SCOPED_TRACE(std::string(water == Water::Steep ? "steep " : "smooth ") + tau);
+                const auto d = stage_derivatives(config(m, water == Water::Steep ? bounds : positive, metric(tau, "")), water, 0.012);
+                for (const Real e : d.tangent) EXPECT_LT(e, 1e-6);
+                if (water == Water::Steep) EXPECT_LT(d.theta, 0.95);
+                EXPECT_LT(d.adjoint, 1e-12);
+                // No faster than the fastest process, the reactions.
+                EXPECT_LT(d.largest, 4 / 0.004);
+            }
+        for (const Water water : {Water::Empty, Water::Saturated}) {
+            SCOPED_TRACE(water == Water::Saturated ? "saturated" : "empty cells");
+            const auto d = stage_derivatives(config(m, positive, metric("0.2", water == Water::Saturated ? ", initial_relative_humidity: 1.0" : "")),
+                                             water, 0.012);
+            EXPECT_LT(d.adjoint, 1e-12);
+            EXPECT_LT(d.largest, 1000);
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, ASweepIsTheGraphOfTheStage)
+{
+    // The sweep of an integrator is the graph that has the derivatives, also with a step that needs more substeps.
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        SCOPED_TRACE(m.name);
+        Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}",
+                                                "{type: phase-change, condensation: {tau: 0.2}, rain_evaporation: {tau: 0.4}}"));
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const State x = patches(sys, 0.5);
+        Gradient g = vars.make_gradient(), sigma = vars.make_gradient();
+        sys.energy_gradient(x, g);
+        sys.entropy_gradient(x, sigma);
+        const Real dt = 0.012;
+        State r = vars.make_state();
+        sys.step_sweep(0, dt, x, sys.all_terms());
+        sys.rhs_frozen(x, g, &sigma, r);
+        sys.step_sweep(-1, 0, x, sys.all_terms());
+        auto& stage = sys.bounded_stage();
+        const auto in = stage.inputs(dt, x, x, x, g, sigma);
+        for (const int substeps : {1, 2}) {
+            SCOPED_TRACE(substeps);
+            const auto& G = stage.graph(substeps);
+            declib::MultiForm at(G.domains()), out(G.ranges());
+            for (std::size_t i = 0; i < in.size(); ++i) VecCopy(in[i]->global_vec(), at[i].global_vec());
+            G.apply(at, out);
+            State y = x.copy(), change = vars.make_state();
+            for (std::size_t i = 0; i < vars.size(); ++i) {
+                VecCopy(out[i].global_vec(), change[i].global_vec());
+                if (substeps == 1) EXPECT_LE(difference(out[i], r[i]), 1e-13 * vmax(r[i])) << vars[i].name;
+                y[i].axpy(dt, out[i]);
+            }
+            EXPECT_LT(std::abs(sys.pair(change, g)), 1e-12 * std::abs(sys.energy(x)));
+            for (const char* name : {"S", "Qv", "Qc", "Qr"}) {
+                EXPECT_GE(least(y[vars.index(name)]), 0.0) << name;
+            }
+            const Real water = total(y[vars.index("Qv")]) + total(y[vars.index("Qc")]) + total(y[vars.index("Qr")]);
+            EXPECT_NEAR(water, total(x[vars.index("Qv")]) + total(x[vars.index("Qc")]) + total(x[vars.index("Qr")]), 1e-13 * water);
+        }
+    }
 }
 
 TEST_F(StepLimiterTest, FastCondensationEndsAtSaturation)

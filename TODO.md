@@ -301,7 +301,8 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>`phase-change` with `coupling: {reactions: c}` and `sweeps: converged`: the rate of the cross term goes with
   the square root of the cloud or rain, whose slope has no bound in cells where one of them runs out, at any `tau`, with the caps
   and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
-  Use three sweeps. A fix needs a cross term that ends linearly.
+  Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
+  entries without a bound in such cells, as do caps with `odd_correlations`.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
