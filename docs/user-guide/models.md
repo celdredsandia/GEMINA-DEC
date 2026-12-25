@@ -39,6 +39,7 @@ model:
     fiber_term: gradient       # gradient | adjoint (covector-valued twisted n-forms)
     density_order: 2           # 2 | 4: face density of velocity.density
     inflow: sat                # sat | strong: inflow data of the skew form on open grids
+    stage_data: consistent     # consistent | exact: `moving` data in the stages of a step (exact with a bound or lie_form: skew)
   variables:
     tracers:
       - {name: q}                                  # degree n (a twisted density) by default
@@ -136,7 +137,7 @@ that kind; other combinations are refused.
 
 | Type | In `prescribed-advection` |
 |---|---|
-| `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution at each stage time |
+| `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution (see `stage_data` below) |
 | `transmissive` | an outflow face: nothing enters |
 | `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
 
@@ -148,6 +149,17 @@ mesh:
   stencil_width: 4                            # WENO5 below degree n reads one cell more with inflow data
   boundaries: {default: {type: inflow, moving: true}}   # the exact solution flows in everywhere
 ```
+
+Exact data at the times of the stages lower every Runge–Kutta method to
+second order in time. With `stage_data: consistent`, the default, a stage takes the
+value that the method itself would give a cell that follows the data $g(t)$,
+$g_i = \sum_m (A^m \mathbf 1)_i\, \Delta t^m g^{(m)}(t)$ with $A$ the
+method's matrix, from the exact solution at $p + 1$ times of the step ($p$ the
+order). On 0-forms WENO5 then converges with order 3 for SSPRK3, 4.2 for RK4
+and 4.7 for SSPRK(10,4), instead of 2.0 to 2.1 (64 to 128 cells, steps in proportion). These
+values can leave the range of $g$ by $O(\Delta t^2)$, so with a bound the
+default is `exact`, the data at the times of the stages. So it is for the skew
+form, whose energy balance holds with the data at the midpoint.
 
 The data are written into DecLib++'s exterior values and read only where
 the velocity enters. A zero state (`state: {name: form-fields, params: {q:
@@ -212,8 +224,7 @@ exactly $\Delta t$ times it at the midpoint. The run adds the errors (see
 
 On open boxes, the tests (`tests/test_advection_open.cpp`) measure the
 periodic orders for translation (upwind 0.94, centered 2.00, WENO3 2.8 to
-3.0; WENO5 4.7 in 1D at CFL 0.1, less at larger steps because `moving` inflow
-data enter SSPRK3 with second order in time), second order for the
+3.0; WENO5 4.7 in 1D at CFL 0.1, where the error of SSPRK3 in time is small), second order for the
 density-weighted velocity, the adjoint fiber term and the skew form with
 either inflow, and 4.8 with `density_order: 4`. See
 [Advection of differential forms](../theory/advection.md) for the table.
