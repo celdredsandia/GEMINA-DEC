@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <string>
 
 #include <declib/operators/derived.hpp>
 #include <declib/operators/essential.hpp>
 #include <declib/operators/exterior_derivative.hpp>
+#include <petscmat.h>
 #include <petscsys.h>
 #include <petscvec.h>
 
@@ -21,13 +24,21 @@ void check(PetscErrorCode ierr, const char* what)
     if (ierr) throw Error(std::string("hodge-laplacian: PETSc error in ") + what);
 }
 
-// Insert -<prefix><name> <value> into the options database unless it is set.
+// Insert -<prefix><name> <value> into the options database unless the user set it. A default of an earlier problem in
+// this process, whose Hodge star may have wanted another value, is replaced.
 void default_option(const std::string& prefix, const char* name, const char* value)
 {
+    static std::map<std::string, std::string> defaults;
     const std::string key = "-" + prefix + name;
+    char current[256] = "";
     PetscBool set;
-    check(PetscOptionsHasName(nullptr, nullptr, key.c_str(), &set), "PetscOptionsHasName");
-    if (!set) check(PetscOptionsSetValue(nullptr, key.c_str(), value), "PetscOptionsSetValue");
+    check(PetscOptionsGetString(nullptr, nullptr, key.c_str(), current, sizeof(current), &set), "PetscOptionsGetString");
+    if (set) {
+        const auto it = defaults.find(key);
+        if (it == defaults.end() || it->second != current) return;
+    }
+    check(PetscOptionsSetValue(nullptr, key.c_str(), value), "PetscOptionsSetValue");
+    defaults[key] = value;
 }
 
 // The diagonal operator that zeroes the essential values of @p V.
@@ -50,7 +61,8 @@ Real relative(Real err2, Real ref2) { return ref2 > 1e-24 ? std::sqrt(err2 / ref
 HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Config& model)
     : ctx_(std::move(ctx)), vars_(ctx_), path_(model.path())
 {
-    model.expect_keys({"type", "variables", "source", "formulation", "primal_operator", "coefficients"});
+    model.expect_keys({"type", "variables", "source", "formulation", "primal_operator", "coefficients",
+                       "hodge_star"});
     ctx_->check_boundary_types({BoundaryType::Essential, BoundaryType::Natural}, "hodge-laplacian");
     const int n = ctx_->dim();
 
@@ -93,6 +105,19 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
     primal_op_ = op == "composed" ? HodgePrimalOperator::Composed : HodgePrimalOperator::DecLib;
     if (mixed_ && model.has("primal_operator"))
         throw ConfigError(model.child("primal_operator").path(), "belongs to formulation: primal");
+
+    star_ = read_hodge_options(model.child_or_empty("hodge_star"));
+    if (!star_.is_diagonal()) {
+        const std::string path = model.child("hodge_star").path();
+        if (!plan_.requested_primal)
+            throw ConfigError(path, "a star that is not diagonal needs a form on the primal complex (" +
+                                        declib::to_string(type) + " is on the dual one with this grid_mapping)");
+        if (plan_.solve_type.degree > 0 && !mixed_)
+            throw ConfigError(model.has("formulation") ? model.child("formulation").path() : path,
+                              "a star that is not diagonal needs formulation: mixed for k >= 1");
+        if (model.has("primal_operator"))
+            throw ConfigError(model.child("primal_operator").path(), "belongs to the diagonal star");
+    }
 
     if (mixed_)
         vars_.add({"sigma",
@@ -139,7 +164,16 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
     if (manufactured_ && !exact)
         throw ConfigError(source_.path(), "manufactured: the initial condition has no manufactured form "
                                           "(use hodge-manufactured)");
-    problem_ = std::make_unique<HodgeProblem>(ctx_, plan_.requested_type, exact, coefficients_);
+    if (star_.is_diagonal()) {
+        problem_ = std::make_unique<HodgeProblem>(ctx_, plan_.requested_type, exact, coefficients_);
+    } else {
+        // DecLib++ refuses grids that are too small, stencils that are too wide and geometries a star does not take.
+        try {
+            problem_ = std::make_unique<HodgeProblem>(ctx_, plan_.requested_type, exact, coefficients_, star_);
+        } catch (const std::exception& e) {
+            throw ConfigError(path_ + ".hodge_star", e.what());
+        }
+    }
     const HodgeProblem& P = *problem_;
     const declib::SpacePtr& V = P.space();
 
@@ -148,7 +182,35 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
     else if (!source_.is_null() && source_.as<std::string>() != "none") f_->fill(source_.as<Real>());
 
     const auto f = declib::Expr::constant(f_->copy(), "f");
-    if (!mixed_) {
+    if (!star_.is_diagonal()) {
+        // The residuals of the weak equations over the diagonals of the mass matrices, so that no solve is needed.
+        const int k = P.degree();
+        const auto over = [](const declib::Form& w, const declib::SpacePtr& space) {
+            declib::Form r = w.copy();
+            check(VecReciprocal(r.global_vec()), "VecReciprocal");
+            return free_values_mask(space) * HodgeProblem::weight_operator(space, r);
+        };
+        const auto u = declib::Expr::argument(V, uname_);
+        const auto Mf = declib::Expr::constant((*P.mass_operator(k, V))(*f_), "M f");
+        if (!mixed_) {
+            X_ = declib::MultiFormSpace::create({V}, {uname_});
+            tendency_ = declib::ComposedOperator::create(
+                {(*over(P.weights(), V))(Mf - (*P.primal_operator(primal_op_))(u))}, {u}, "hodge-laplacian residual");
+        } else {
+            X_ = P.mixed_space();
+            const auto s = declib::Expr::argument(P.sigma_space(), "sigma");
+            const declib::OpPtr M = P.mass_operator(k, V), D = declib::ExteriorDerivative::create(P.sigma_space());
+            const declib::OpPtr M0 = P.mass_operator(k - 1, P.sigma_space());
+            declib::Expr r1 = Mf - (*M)((*D)(s));
+            if (P.high_space()) {
+                const declib::OpPtr Du = declib::ExteriorDerivative::create(V);
+                r1 = r1 - (*(declib::transpose(Du) * P.mass_operator(k + 1) * Du))(u);
+            }
+            tendency_ = declib::ComposedOperator::create(
+                {(*over(*P.low_weights(), P.sigma_space()))((*(declib::transpose(D) * M))(u) - (*M0)(s)), (*over(P.weights(), V))(r1)},
+                {s, u}, "mixed hodge-laplacian residual");
+        }
+    } else if (!mixed_) {
         X_ = declib::MultiFormSpace::create({V}, {uname_});
         const auto u = declib::Expr::argument(V, uname_);
         tendency_ = declib::ComposedOperator::create(
@@ -281,20 +343,21 @@ Real HodgeLaplacian::max_wavespeed(Real t, const State& x) const
 void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
 {
     const HodgeProblem& P = problem();
+    const int k = P.degree();
     const declib::Form& u = x[iu()];
     PetscReal lo, hi;
     check(VecMin(u.global_vec(), nullptr, &lo), "VecMin");
     check(VecMax(u.global_vec(), nullptr, &hi), "VecMax");
     row.add(uname_ + "_min", lo);
     row.add(uname_ + "_max", hi);
-    row.add(uname_ + "_norm", std::sqrt(std::max<Real>(0, weighted_dot(P.weights(), u, u))));
+    row.add(uname_ + "_norm", std::sqrt(std::max<Real>(0, P.norm2(k, u))));
     if (decay_) {
         // The heat flow of an eigenform: errors against its exact decay.
         declib::Form exact = P.plain_space()->zeros(), e = P.plain_space()->zeros();
         decaying_solution(t, exact);
         check(VecWAXPY(e.global_vec(), -1, exact.global_vec(), u.global_vec()), "VecWAXPY");
         row.add("error_weighted_" + uname_,
-                relative(weighted_dot(P.weights(), e, e), weighted_dot(P.weights(), exact, exact)));
+                relative(P.norm2(k, e), P.norm2(k, exact)));
         row.add("error_max_" + uname_, e.norm_max() / std::max<Real>(exact.norm_max(), 1e-300));
         return;
     }
@@ -306,7 +369,7 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         declib::Form e = P.plain_space()->zeros();
         check(VecWAXPY(e.global_vec(), -1, P.solution().global_vec(), u.global_vec()), "VecWAXPY");
         row.add("error_weighted_" + uname_,
-                relative(weighted_dot(P.weights(), e, e), weighted_dot(P.weights(), P.solution(), P.solution())));
+                relative(P.norm2(k, e), P.norm2(k, P.solution())));
         row.add("error_max_" + uname_, e.norm_max() / std::max<Real>(P.solution().norm_max(), 1e-300));
     }
     if (P.high_space()) {
@@ -314,7 +377,7 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         const declib::Form exact = P.high_space()->from_function(dw.function(), dw.field_kind());
         declib::Form e = P.derivative_of(v);
         e.axpy(-1, exact);
-        row.add("error_du", relative(weighted_dot(*P.high_weights(), e, e), weighted_dot(*P.high_weights(), exact, exact)));
+        row.add("error_du", relative(P.norm2(k + 1, e), P.norm2(k + 1, exact)));
     }
     if (P.low_space()) {
         const declib::Form exact = P.low_space()->from_function(P.weighted_exact().codifferential(),
@@ -324,7 +387,7 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         else check(VecCopy(P.codifferential_of(v).global_vec(), e.global_vec()), "VecCopy");
         e.axpy(-1, exact);
         row.add("error_delta_u",
-                relative(weighted_dot(*P.low_weights(), e, e), weighted_dot(*P.low_weights(), exact, exact)));
+                relative(P.norm2(k - 1, e), P.norm2(k - 1, exact)));
     }
 }
 
@@ -333,6 +396,8 @@ void HodgeLaplacian::check_run_kind(const std::string& kind, const Config& confi
     (void)config;
     if (mixed_ && kind == "timestepping")
         throw ConfigError(path_ + ".formulation", "the mixed formulation runs steady and eigen only, not timestepping");
+    if (!star_.is_diagonal() && kind == "timestepping")
+        throw ConfigError(path_ + ".hodge_star", "a star that is not diagonal runs steady and eigen only, not timestepping");
 }
 
 declib::MultiOpPtr HodgeLaplacian::linearization(Real t, const State& x) const
@@ -366,23 +431,27 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
 {
     (void)t;
     const HodgeProblem& P = problem();
-    declib::Form b = f_->copy();
-    check(VecPointwiseMult(b.global_vec(), b.global_vec(), P.weights().global_vec()), "VecPointwiseMult");
+    const declib::Form b = (*P.mass_operator(P.degree(), P.space()))(*f_);
     if (!mixed_) {
         auto problem = declib::LinearProblem::create(P.primal_affine_operator(primal_op_), b);
         if (!P.harmonic().empty()) problem->set_null_space(P.harmonic_null_space(), P.harmonic_null_space());
         return problem;
     }
-    const declib::ComposedPtr G = P.mixed_affine_operator();
-    declib::MultiForm rhs = G->ranges()->zeros();
+    std::shared_ptr<declib::LinearProblem> problem;
+    declib::MultiForm rhs = P.mixed_space()->zeros();
     check(VecCopy(b.global_vec(), rhs[1].global_vec()), "VecCopy");
-    auto problem = declib::LinearProblem::create(G, rhs);
-    // Eliminating sigma (A00 = -W_{k-1} is diagonal) gives K exactly: precondition with it.
-    problem->set_schur_preconditioner(declib::schur_complement(problem->op()));
+    if (star_.is_diagonal()) {
+        problem = declib::LinearProblem::create(P.mixed_affine_operator(), rhs);
+        // Eliminating sigma (A00 = -W_{k-1} is diagonal) gives K exactly: precondition with it.
+        problem->set_schur_preconditioner(declib::schur_complement(problem->op()));
+    } else {
+        problem = declib::LinearProblem::create(P.mixed_positive_operator(), rhs);
+        problem->set_schur_preconditioner(P.lumped_schur_complement());
+    }
     if (!P.harmonic().empty()) {
         std::vector<declib::MultiForm> h;
         for (const auto& hf : P.harmonic()) {
-            declib::MultiForm v = G->domains()->zeros();
+            declib::MultiForm v = rhs.space_ptr()->zeros();
             check(VecCopy(hf.global_vec(), v[1].global_vec()), "VecCopy");
             h.push_back(std::move(v));
         }
@@ -406,13 +475,34 @@ void HodgeLaplacian::steady_solver_options(declib::LinearSolverOptions& options)
     const std::string& p = options.prefix;
     default_option(p, "ksp_gmres_restart", "200");
     default_option(p, "pc_fieldsplit_schur_fact_type", "full");
-    default_option(p, "fieldsplit_sigma_ksp_type", "preonly");
+    // M_{k-1} is inverted by one division (diagonal star) or by CG.
+    default_option(p, "fieldsplit_sigma_ksp_type", star_.is_diagonal() ? "preonly" : "cg");
+    if (!star_.is_diagonal()) default_option(p, "fieldsplit_sigma_ksp_rtol", "1e-13");
     default_option(p, "fieldsplit_sigma_pc_type", "jacobi");
     // The splits are named after the components: sigma and u (or star_u).
     const std::string u = "fieldsplit_" + uname_ + "_";
     default_option(p, (u + "ksp_type").c_str(), "cg");
-    default_option(p, (u + "pc_type").c_str(), "gamg");
-    default_option(p, (u + "ksp_rtol").c_str(), "1e-13");
+    if (star_.is_diagonal()) {
+        default_option(p, (u + "pc_type").c_str(), "gamg");
+        default_option(p, (u + "pc_gamg_agg_nsmooths").c_str(), "1");
+    } else {
+        // A factorization of the lumped complement keeps the iterations independent of the grid. 3D fill-in is too
+        // large for it. Smoothed aggregation turns indefinite there for some stars, plain aggregation does not.
+#if defined(PETSC_HAVE_MUMPS)
+        const bool factor = ctx_->dim() < 3;
+#else
+        const bool factor = false;
+#endif
+        default_option(p, (u + "pc_type").c_str(), factor ? "lu" : "gamg");
+        if (factor) {
+            default_option(p, (u + "pc_factor_mat_solver_type").c_str(), MATSOLVERMUMPS);
+            default_option(p, (u + "mat_mumps_icntl_14").c_str(), "200");
+        } else {
+            default_option(p, (u + "pc_gamg_agg_nsmooths").c_str(), "0");
+        }
+    }
+    // The exact complement needs one accurate solve; the lumped one is cheaper with a few outer iterations.
+    default_option(p, (u + "ksp_rtol").c_str(), star_.is_diagonal() ? "1e-13" : "1e-5");
 }
 
 void HodgeLaplacian::steady_solution(Real t, State& x) const
@@ -434,7 +524,7 @@ declib::MultiOpPtr HodgeLaplacian::mass(Real t) const
     (void)t;
     const HodgeProblem& P = problem();
     if (mixed_) return P.mixed_mass();
-    return declib::MultiOperator::from(HodgeProblem::weight_operator(P.homogeneous_space(), P.weights()));
+    return declib::MultiOperator::from(P.mass_operator(P.degree(), P.homogeneous_space()));
 }
 
 std::vector<Real> HodgeLaplacian::exact_eigenvalues(std::size_t count) const

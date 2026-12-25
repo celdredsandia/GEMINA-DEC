@@ -30,7 +30,7 @@ work plan.
 |---|---|---|---|
 | DecLib++, section 9 | `EigenSolver` refuses symmetric matrices with one-sided round-off entries | done, DecLib++ PR 232 | 1 |
 | DecLib++, section 4 | Wall term of natural data for every Hodge star | done, DecLib++ PR 232 | 2 |
-| [A9](../TODO.md#a9) | Choice of Hodge star in `hodge-laplacian` | added | 3 |
+| A9 | Choice of Hodge star in `hodge-laplacian` | done | 3 |
 | [A10](../TODO.md#a10) | Wall data and harmonic forms for every star | added | 4 |
 | G5 | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | done | 5 |
 | [A6](../TODO.md#a6) | Mapped meshes, exact layered spectrum, self-convergence check | was there | 5 and 8 |
@@ -151,6 +151,18 @@ hodge_star: {scheme: collocation, order: 4, metric_stencil: averaged}
   report are reproduced for each star family to the solver's tolerance, on 1, 2 and 4 ranks, and the
   iteration counts of the Schur complement stay within a factor of two from 16 to 64 cells. If that last
   one fails, LU becomes the default for these stars in 1D and 2D.
+
+**What was built.** The block and the refusals as planned; `tests/test_hodge_star.cpp` compares 87 spectra with
+the report's on four grids and runs source problems. What came out differently:
+
+- Multigrid on the lumped Schur complement misses the last criterion: 1-forms with walls take 20 to 22 iterations per solve
+  at 16 cells and 75 to 80 at 64 (Whitney), so LU with MUMPS is the default in 1D and 2D (at most 18 iterations
+  up to 128 cells). 3D keeps multigrid. Smoothed aggregation breaks down there ("indefinite preconditioner")
+  for some stars; plain aggregation works.
+- With harmonic forms the lumped complement is singular or nearly so. It is shifted by a small multiple of $M_k$.
+- The correction of the harmonic forms, planned for A10, is in: the source problem needs the true kernel.
+- Natural data other than zero are refused until A10.
+- `split` of order 6 is not in the test: its eigenvalue run needs the symmetry check of DecLib++ PR 232.
 
 ### 4. GEMINA-DEC: wall data and harmonic forms (A10)
 

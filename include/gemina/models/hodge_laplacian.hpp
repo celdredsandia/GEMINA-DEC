@@ -49,6 +49,10 @@ namespace gemina {
  *   \f$L_w = w_k^{-1}\delta(w_{k+1} d\,\cdot) + d(w_{k-1}^{-1}\delta(w_k\,\cdot))\f$ (see
  *   HodgeWeights). A manufactured source needs smooth coefficients (constants and `sine` profiles).
  *
+ * - `hodge_star`: the Hodge star of every inner product (read_hodge_options()); the diagonal star
+ *   without it. Other stars are for steady and eigen runs of forms on the primal complex, need
+ *   `formulation: mixed` for \f$k \ge 1\f$, and take no nonzero natural data yet.
+ *
  * Boundaries: every face of a non-periodic axis is `essential`
  * (\f$\mathrm{tr}\,u\f$ and \f$\mathrm{tr}\,\delta u\f$ prescribed) or
  * `natural` (\f$\mathrm{tr}\star u\f$ and \f$\mathrm{tr}\star du\f$), with the
@@ -88,9 +92,9 @@ public:
      *        derivative and codifferential.
      */
     void statistics(Real t, const State& x, StatsRow& row) const override;
-    /// @brief The mixed formulation has no time stepping.
     /// @brief True: the measures and stars come from the grid.
     [[nodiscard]] bool supports_layouts() const override { return true; }
+    /// @brief The mixed formulation and stars that are not diagonal have no time stepping.
     void check_run_kind(const std::string& kind, const Config& config) const override;
 
     [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override;
@@ -102,7 +106,9 @@ public:
 
     /// @brief \f$K u = W f\f$ (primal) or the mixed system, boundary data in the constant part.
     [[nodiscard]] std::shared_ptr<declib::LinearProblem> steady_problem(Real t) const override;
-    /// @brief CG with algebraic multigrid (primal); FGMRES with the exact Schur complement (mixed).
+    /// @brief CG with algebraic multigrid (primal); FGMRES with the exact Schur complement (mixed); with a
+    ///        star that is not diagonal its matrix-free form, preconditioned by multigrid on
+    ///        HodgeProblem::lumped_schur_complement().
     void steady_solver_options(declib::LinearSolverOptions& options) const override;
     /// @brief Set the harmonic part to the manufactured solution's (or zero).
     void steady_solution(Real t, State& x) const override;
@@ -125,6 +131,8 @@ public:
     [[nodiscard]] const HodgeProblem& problem() const;
     /// @brief The solved space, with the boundary conditions (after initialize()).
     [[nodiscard]] const declib::SpacePtr& space() const { return problem().space(); }
+    /// @brief The Hodge star of the inner products.
+    [[nodiscard]] const declib::HodgeOptions& hodge_star() const noexcept { return star_; }
     /// @brief True for `formulation: mixed`.
     [[nodiscard]] bool mixed() const noexcept { return mixed_; }
 
@@ -141,6 +149,7 @@ private:
     Config source_;
     std::string path_, uname_;
     bool mixed_ = false;
+    declib::HodgeOptions star_;
     HodgePrimalOperator primal_op_ = HodgePrimalOperator::DecLib;
     // Built in initialize(), from the initial condition's boundary data and source.
     mutable std::unique_ptr<HodgeProblem> problem_;

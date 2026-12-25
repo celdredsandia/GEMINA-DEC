@@ -259,6 +259,41 @@ source needs smooth coefficients (numbers, `constant` and `sine` profiles);
 the others are for eigen runs and `source: none`. Every run writes the
 coefficients to `fields.h5` as `coefficient_<name>`.
 
+**Hodge star.** Without `hodge_star` the inner products are the diagonal
+weights $W_j$ above. With it they are the mass matrices $M_j$ of another
+DecLib++ star, in the operator, the source, the mass of the eigenproblem and
+the norms of the statistics:
+
+```yaml
+model:
+  type: hodge-laplacian
+  formulation: mixed                 # needed for k >= 1
+  hodge_star: {scheme: collocation, order: 4, metric_stencil: averaged}
+  variables: {u: {degree: 1}}
+```
+
+| `scheme` | Other keys | Star |
+|---|---|---|
+| `diagonal` | | the default: ratios of measures, for orthogonal meshes |
+| `metric-averaged` | | second order, the diagonal star plus metric cross terms between neighbours, for non-orthogonal maps |
+| `discrete-geometric` | | second order, piecewise uniform basis from the cells' geometric vectors |
+| `galerkin` | `order`: 2 (default), 4, 6 | mass matrix of Whitney forms (2) or mimetic Galerkin differences (4, 6) |
+| `high-order` | `order`: 4 (default), 6; `variant`: `pam` (default), `full`, `sbp` | the diagonal star times 1D deconvolutions, on rectilinear meshes (`sbp`: summation-by-parts weights, also on orthogonal maps) |
+| `collocation` | `order`: 4 (default), 6; `metric_stencil`: `averaged` (default), `collocated`, `split` | high-order point values at the staggered points, on any map; `metric_stencil` sets how the metric cross terms are read |
+
+The higher orders need a wider `mesh.stencil_width` and enough cells per axis;
+DecLib++'s message says how many. $M_{k-1}^{-1}$ is not sparse for these stars,
+so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it, and
+the solved form must be hosted on the primal complex (choose
+`mesh.grid_mapping`). They run `steady` and `eigen`, not `timestepping`, and
+faces with `natural` data other than zero need the diagonal star for now
+(`boundary_data: homogeneous` in the manufactured solution works). The error
+columns use the norm of the chosen star. Steady runs of the mixed form
+precondition the Schur complement with
+$M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
+in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
+options `-steady_fieldsplit_u_pc_type` and so on override it.
+
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
 ($\mathrm{tr}\star u$ and $\mathrm{tr}\star du$ prescribed), one type per
