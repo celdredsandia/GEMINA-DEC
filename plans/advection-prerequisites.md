@@ -1,6 +1,6 @@
 # Plan: what the advection study needs first
 
-2026-12-24. A plan, not documentation: nothing here is implemented yet. Read against GEMINA-DEC `ff9c760` and DecLib++ `c5ce544`.
+2026-12-24. A plan, not documentation. Number 1 is written ([DecLib++ PR 233](https://github.com/celdredsandia/DecLib/pull/233)) and so is number 3 (in [PR 88](https://github.com/celdredsandia/GEMINA-DEC/pull/88), with this plan); the rest is not started. Read against GEMINA-DEC `ff9c760` and DecLib++ `c5ce544`.
 
 **What Chris asked for.** Add the items to the `TODO.md` files that the study in [advection-study.md](advection-study.md) needs and that they did not have, and plan the work on the
 missing and the needed ones. The study's plan says what to compare; this one replaces the short descriptions of its steps 1, 2, 4 and 5 by a work plan.
@@ -17,16 +17,16 @@ missing and the needed ones. The study's plan says what to compare; this one rep
 
 | Item | What | Status | Pull request |
 |---|---|---|---|
-| DecLib++, section 5 | Inflow data never reach the cells in an inflow wall | added | 1 |
+| DecLib++, section 5 | Inflow data never reach the cells in an inflow wall | written, off the list | 1 |
 | DecLib++, section 2 | Transport on mapped grids without a generated kernel | added | 2 |
-| [A13](../TODO.md#a13) | Keys for DecLib++'s reconstructions and bounds | added | 3 |
+| A13 | Keys for DecLib++'s reconstructions and bounds | written, off the list | 3 |
 | [A14](../TODO.md#a14) | Error norms and diagnostics for every degree, also on mapped meshes; initial forms from potentials | added | 4 |
 | [A2](../TODO.md#a2) | Time-dependent inflow data drop WENO5 to second order | was there | 5 |
 | [A5](../TODO.md#a5) | `transmissive` faces let nothing in; ranges ignore inflow data | was there | 6 |
 | [P3](../TODO.md#p3) | Moving inflow re-discretizes the whole grid at every stage | was there | 6 |
 | [A15](../TODO.md#a15) | Open boundaries on mapped meshes; divergence-free fluxes there | added | 7 and 8 |
 | [W5](../TODO.md#w5) | Figures of k-forms | was there | 9 |
-| [G5](https://github.com/celdredsandia/GEMINA-DEC/pull/90) | Grids `stretched`, `wavy`, `rough` (jittered) | planned in PR 90 | that plan's 5 |
+| [G5](https://github.com/celdredsandia/GEMINA-DEC/pull/90) | Grids `stretched`, `wavy`, `sheared`, `rough` (jittered) | written in PR 90 | that plan's 5 |
 
 The Hodge Laplacian study builds the grids (`hodge-laplacian-prerequisites.md` in PR 90), and this plan waits for them from number 7 on. [G4](../TODO.md#g4) (mapped meshes cost three times a rectilinear one) should shrink with number 2; measure it again then.
 
@@ -108,6 +108,9 @@ all instructions of a profiled run. An experiment with room for 5 samples ran 2.
 - `flux_limiter: {lower, upper, rule}` for DecLib++'s flux limiter, which limits for the Euler steps of an SSP method and is refused with other integrators. At Courant number 0.5 it is the most accurate bound measured (section E); at 0.8 the worst.
 - Every model that calls `make_transport_scheme` gets the keys; each refuses what it cannot use.
 - Tests: each key builds the DecLib++ scheme of that name; halo widths; refusals.
+- **As written:** also `koren`, `barth-jespersen` (the limiter of block stencils) and `ratio_neighbourhood` for mixing ratios. `density_bounds` and `flux_limiter` belong to `prescribed-advection`; the other models refuse them as unknown keys. A run whose tracers
+  are not all of the kind that a bound needs is refused, so forms of different degrees need separate runs. The integrators give the flux limiter the size of each stage's Euler step (`System::set_euler_step()`), a fraction $1/C$ of the step for a method with SSP
+  coefficient $C$: `ssprk104` keeps the bounds at Courant number 3 in the test. `lie-poisson` still applies `bound: positive` to the momentum too, whose components have both signs; the thermal shallow water study should check what that costs.
 
 ### 4. GEMINA-DEC: measures and initial forms (A14)
 

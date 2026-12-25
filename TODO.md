@@ -134,7 +134,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A2](#a2) | Time-dependent inflow data drop WENO5 to second order | Fix | Next |  |
-| [A13](#a13) | Prescribed advection: keys for DecLib++'s other reconstructions and for bounds | New | Next |  |
 | [A14](#a14) | Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from potentials | New | Next |  |
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | A2, G5 ([PR 90](https://github.com/celdredsandia/GEMINA-DEC/pull/90)), DecLib++ (inflow walls) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
@@ -530,14 +529,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
   `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
   the modes and spectra.
-- <a id="a13"></a>**A13. Prescribed advection: keys for DecLib++'s other reconstructions and for bounds**
-  <br>`transport.reconstruction` knows `centered`, `upwind`, `weno3` and `weno5`. DecLib++ also has centred orders 4 and 6,
-  WENO5-Z, WENO7-Z, TENO6, MP5, PPM, slope limiters, BVD sharpening and block stencils; at equal work MP5, WENO5-Z and
-  WENO7-Z beat WENO5 on moving jumps of every degree (`reports/advection/`). Also missing: `geometric_carrier`, local
-  bounds of a plain density, the flux limiter of a step, and the bounds of 0-forms (`Monotone`, `SmoothExtrema`), which keep
-  a disc in range for 4% more error with WENO5. `bound: positive` is accepted on forms that are not densities, where it makes
-  the error 2.7 times (0-form) and 4.6 times (1-form) larger: refuse it there. The keys serve every model that calls
-  `make_transport_scheme`. Plan: `plans/advection-prerequisites.md`, pull request 3.
 - <a id="a14"></a>**A14. Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from
   potentials**
   <br>There are no error norms on mapped meshes, so no convergence study is possible there. Wanted: errors of cochains over cell

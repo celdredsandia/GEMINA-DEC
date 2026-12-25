@@ -18,17 +18,32 @@
 namespace gemina {
 
 /**
- * @brief Build an ExtrusionScheme from a `transport` block.
+ * @brief The options of an ExtrusionScheme from a `transport` block.
  *
- * Keys: `reconstruction` (`centered`, `upwind`, `weno3`, `weno5`; default
- * `upwind`), `velocity_order` (2, 4, 6), `weno_epsilon`, `upwind_switch`
- * (`sign`, `tanh`, `algebraic`), `switch_width` and the bound limiters
- * (`bound`, `bound_kappa`, `ratio_bounds`, `ratio_band`,
- * `ratio_relaxation`). @p extra_keys are keys of the block that the caller
- * reads (the advection model's `lie_form`, `fiber_term`, `density_order` and
- * `inflow`). `switch_width` is divided by @p velocity_size, the size of the caller's
- * unit of velocity (DecContext::size()).
+ * Keys:
+ * - `reconstruction`: `centered`, `centered4`, `centered6`, `upwind` (default),
+ *   `weno3`, `weno5` (Jiang and Shu's weights), `weno5-z`, `weno7-z`, `teno6`,
+ *   the slope limiters `mc`, `koren` and `superbee`, `mp5`, `ppm`,
+ *   `weno5-z-bvd` (WENO5-Z sharpened by THINC-BVD) and `barth-jespersen`
+ *   (with `stencil: block`);
+ * - `stencil` (`pencil`, `block`), `geometric_carrier`, `velocity_order`
+ *   (2, 4, 6), `weno_epsilon` (where the weights scale their epsilon with the
+ *   data: `weno3`, `weno5`, and the others on blocks);
+ * - `upwind_switch` (`sign`, `tanh`, `algebraic`) and `switch_width`, divided
+ *   by @p velocity_size, the size of the caller's unit of velocity
+ *   (DecContext::size());
+ * - the bound limiters `bound` (`none`, `positive`, `monotone`,
+ *   `smooth-extrema`), `bound_kappa`, `ratio_bounds` (`local`, `global`,
+ *   `relaxed`, `smooth-extrema`), `ratio_neighbourhood` (`axis`, `star`,
+ *   `block`), `ratio_band` and `ratio_relaxation`.
+ *
+ * @p extra_keys are keys of the block that the caller reads.
+ * @throws ConfigError with the path of a key that is unknown or has a bad value.
  */
+[[nodiscard]] declib::ExtrusionOptions transport_scheme_options(
+    const Config& transport, const std::vector<std::string>& extra_keys = {}, Real velocity_size = 1);
+
+/// @brief The ExtrusionScheme of transport_scheme_options(). @throws ConfigError also for options that DecLib++ refuses.
 [[nodiscard]] std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(
     const Config& transport, const std::vector<std::string>& extra_keys = {}, Real velocity_size = 1);
 
@@ -66,6 +81,18 @@ namespace gemina {
  *   0-forms. Inflow data enter by a SAT penalty (`inflow: sat`, default) or
  *   strongly (`inflow: strong`: constrain() sets the inflow vertices to the
  *   data).
+ *
+ * **Bounds.** Every tracer must be of the kind that a key of `transport`
+ * bounds, else the constructor throws a ConfigError:
+ * - `bound: positive` for degree n, `bound: monotone` and `smooth-extrema` for
+ *   0-forms (declib::FaceBound);
+ * - `density_bounds: {lower, upper, rule, neighbourhood}` for twisted scalar
+ *   n-forms: bounds of the density itself, by its neighbours (`rule`, as
+ *   `ratio_bounds`) and by numbers (declib::MixingRatio::volume());
+ * - `flux_limiter: {lower, upper, rule, neighbourhood}` for twisted scalar
+ *   n-forms and a flux velocity: declib::LimitedFlux, which limits the flux
+ *   for the Euler step of set_euler_step(), so only for integrators made of
+ *   such steps (limits_euler_steps()).
  *
  * **Density-weighted velocities** (`velocity.density`): with a profile
  * block (the keys of make_scalar_field()) X is the mass flux \f$F\f$, the
@@ -108,7 +135,7 @@ namespace gemina {
  * # velocity.density: {shape: sine, background: 2}  # or: advected
  * transport: {reconstruction: weno5, velocity_order: 4}
  * # transport keys of the model: lie_form (cartan | skew), fiber_term (gradient | adjoint),
- * # density_order (2 | 4), inflow (sat | strong, skew form only)
+ * # density_order (2 | 4), inflow (sat | strong, skew form only), density_bounds, flux_limiter
  * variables:
  *   tracers:
  *     - {name: q, degree: 2, orientation: twisted}  # a density
@@ -150,6 +177,12 @@ public:
     [[nodiscard]] bool dense_linearization() const override;
     [[nodiscard]] bool linear() const override;
     [[nodiscard]] bool autonomous() const override;
+    /// @brief True with `transport.flux_limiter`.
+    [[nodiscard]] bool limits_euler_steps() const override { return euler_step_ != nullptr; }
+    void set_euler_step(Real dt) const override;
+    void check_run_kind(const std::string& kind, const Config& config) const override;
+    /// @brief The Cartan form \f$L_X\f$ of variable @p i, or null for the skew form.
+    [[nodiscard]] const declib::LieDerivative* lie(std::size_t i) const { return lie_.empty() ? nullptr : lie_.at(i).get(); }
 
     /// @brief The discrete velocity X (a flux or a vector 0-form), at the last time it was set.
     [[nodiscard]] const declib::Form& velocity_form() const noexcept { return *X_; }
@@ -184,6 +217,8 @@ private:
         std::vector<std::optional<FormProfile>> profiles; // per variable
     };
 
+    /// Read the bounds of @p transport into @p options and limiter_options_; the carrier of `density_bounds`.
+    [[nodiscard]] declib::MixingRatio read_bounds(const Config& transport, declib::ExtrusionOptions& options);
     /// Discretize X at @p t (a time-dependent velocity or an advected density only).
     void set_time(Real t) const;
     /// The velocity (or mass flux) X at @p t into @p X, with its exterior values on open grids.
@@ -210,6 +245,10 @@ private:
     std::vector<std::shared_ptr<const declib::SkewLieDerivative>> skew_;  // skew form
     declib::SkewInflow skew_inflow_ = declib::SkewInflow::Sat;
     declib::ComposedPtr tendency_;
+    // The flux limiter's bounds, and the Euler step it limits for (null without one).
+    declib::LimitedFluxOptions limiter_options_;
+    std::unique_ptr<declib::Form> euler_step_;
+    mutable Real dt_euler_ = 0;
     // Density-weighted velocity.
     DensityKind density_ = DensityKind::None;
     std::unique_ptr<ScalarField> density_profile_;

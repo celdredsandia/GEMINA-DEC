@@ -1,5 +1,7 @@
 #include "gemina/time/butcher_rk.hpp"
 
+#include <algorithm>
+
 #include <petscvec.h>
 
 namespace gemina {
@@ -14,7 +16,20 @@ void axpy(State& y, Real a, const State& x) { VecAXPY(y.global_vec(), a, x.globa
 
 } // namespace
 
-ButcherRK::ButcherRK(Tableau tableau) : tableau_(std::move(tableau)) {}
+ButcherRK::ButcherRK(Tableau tableau) : tableau_(std::move(tableau))
+{
+    if (!tableau_.shu_osher) return;
+    // u^(i) = sum_k alpha_ik (u^(k) + dt beta_ik / alpha_ik F(u^(k)))
+    const auto& so = *tableau_.shu_osher;
+    std::vector<Real> step(so.alpha.size(), 0.0);
+    for (std::size_t i = 0; i < so.alpha.size(); ++i)
+        for (std::size_t k = 0; k <= i; ++k) {
+            const Real alpha = so.alpha[i][k], beta = so.beta[i][k];
+            if (alpha < 0 || beta < 0 || (beta > 0 && alpha == 0)) return;
+            if (beta > 0) step[k] = std::max(step[k], beta / alpha);
+        }
+    euler_ = std::move(step);
+}
 
 void ButcherRK::allocate(const State& x)
 {
@@ -60,6 +75,7 @@ void ButcherRK::step_shu_osher(const System& system, State& x, Real t, Real dt)
         // F(u^(i-1)) is needed from here on; earlier ones are stored.
         const Real ti = t + tableau_.c[i - 1] * dt;
         system.constrain(ti, u_[i - 1]);
+        if (steps_by_euler()) system.set_euler_step(euler_[i - 1] * dt);
         system.rhs(ti, u_[i - 1], k_[i - 1]);
         VecZeroEntries(u_[i].global_vec());
         for (int k = 0; k < i; ++k) {
