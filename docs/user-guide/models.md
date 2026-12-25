@@ -2200,22 +2200,41 @@ $$
   the same in every frame moving with a constant velocity, unlike
   $|u| + c$. At the default `strength` of 1/16 a wave of two cells decays at
   the rate speed / $h$ per axis.
+- **Limiter.** A factor in $[0, 1]$ per cell and axis multiplies $w$, so none
+  of the properties above change. A cell sends its part of the tendency to itself
+  and its neighbours. The factor is the largest one for which no part takes $\rho$
+  out of the range of the receiving cell and its face neighbours, or $s/\rho$
+  below their lowest value, when that cell gives each part an equal
+  share of its room. `limiter` chooses the bounds:
+  - `relaxed` (default) widens them by the curvature that a cell shares
+    with its neighbours. That is zero beside a jump. At a smooth extreme it
+    is more than the bracket changes, so a smooth flow is not limited.
+  - `local` takes the bounds strictly. The factor then jumps at every smooth
+    extreme, where it switches the bracket off, and Newton's method can stall.
+    Use it with explicit integrators.
+  - `none` lets the bracket overshoot at jumps.
+- **Bounds.** With `local`, a forward Euler step (and so an SSP method) up to
+  $h/(2\,\text{speed})$ keeps the bounds if the rest of the system keeps them
+  over twice the step. Centered transport does not, so what is excluded are the
+  overshoots of this bracket.
 - **Derivatives.** Nothing is frozen: the linearization is that of the active
-  branch of $\psi$ (piecewise).
+  branches of $\psi$ and of the limiter (piecewise).
 
 ```yaml
   metric_brackets:
     - type: fourth-order-regularization
       strength: 0.0625
+      limiter: relaxed      # relaxed (default) | local | none
 ```
 
-The mesh has to be periodic and rectilinear. There is no limiter yet, so the
-bracket can overshoot at jumps: it is a filter for resolved flow, not a shock
-capturing term. An explicit integrator needs a step below about
+The mesh has to be periodic and rectilinear. The bracket is a filter, not a
+shock capturing term: shocks need `viscous-regularization` too. An explicit
+integrator needs a step below about
 $2.5\,h/(n \cdot \text{speed})$ in $n$ dimensions (`ssprk3`, default
 strength). The example `isentropic-vortex-fourth-order.yaml` uses it with
-centered transport. Its statistics are the entropy production and
-`max_fourth_order_rate`, the largest $\nu$.
+centered transport. Its statistics are the entropy production,
+`max_fourth_order_rate`, the largest $\nu$, and `min_fourth_order_factor` and
+`mean_fourth_order_factor`, of the limiter's factor.
 
 ### Gibbs–Duhem face means
 

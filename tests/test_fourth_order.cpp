@@ -2,6 +2,7 @@
 // Lie-Poisson compressible Euler equations. CTest runs this file on 1, 2 and 4 ranks.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -12,6 +13,7 @@
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
+#include "declib/operators/flux_limiter.hpp"
 #include "bracket_graph.hpp"
 #include "fingerprints.hpp"
 #include "gemina/brackets/fourth_order_regularization.hpp"
@@ -33,7 +35,7 @@ const std::vector<std::string> kMeshes = {
 const char* kIdealGas = "{type: ideal-gas, gamma: 1.4}";
 const char* kVanDerWaals = "{type: van-der-waals, a: 0.1, b: 0.075, gamma: 1.4}";
 
-Config config(const std::string& mesh, const std::string& eos = kIdealGas)
+Config config(const std::string& mesh, const std::string& eos = kIdealGas, const std::string& limiter = "relaxed")
 {
     Config c = Config::load_string(R"(
 model:
@@ -47,6 +49,7 @@ initial-conditions:
 timestepping: {method: ssprk3, cfl: 0.3, num_steps: 1}
 )");
     c.set("mesh", mesh);
+    c.set("model.metric_brackets", "[{type: fourth-order-regularization, limiter: " + limiter + "}]");
     c.set("model.hamiltonian", "{type: compressible-euler, eos: " + eos + "}");
     return c;
 }
@@ -174,9 +177,10 @@ TEST_F(FourthOrder, ConservesAndProducesEntropy)
     // On rough states: mass, momentum and energy to round-off, positive entropy production (also by the statistic); with
     // generic gradients: symmetric, positive, and degenerate on the energy gradient.
     for (const auto& mesh : kMeshes)
-        for (const char* eos : {kIdealGas, kVanDerWaals}) {
-            SCOPED_TRACE(mesh + " " + eos);
-            const Case c(config(mesh, eos));
+        for (const auto& [eos, limiter] : {std::pair{kIdealGas, "relaxed"}, std::pair{kIdealGas, "local"}, std::pair{kIdealGas, "none"},
+                                          std::pair{kVanDerWaals, "relaxed"}}) {
+            SCOPED_TRACE(mesh + " " + eos + " limiter " + limiter);
+            const Case c(config(mesh, eos, limiter));
             const State x = c.state([](const auto&, PetscInt i) { return rough(i); });
             Gradient dH = c.vars.make_gradient(), dS = c.vars.make_gradient();
             c.sys.energy_gradient(x, dH);
@@ -194,6 +198,12 @@ TEST_F(FourthOrder, ConservesAndProducesEntropy)
             c.sys.metric_brackets().at(0)->statistics(x, row);
             EXPECT_NEAR(row.get("entropy_production_fourth-order-regularization"), production, 1e-11 * production);
             EXPECT_GT(row.get("max_fourth_order_rate"), 0);
+            if (std::string(limiter) != "none") {
+                EXPECT_GE(row.get("min_fourth_order_factor"), 0);
+                EXPECT_LT(row.get("min_fourth_order_factor"), 1);
+                EXPECT_GT(row.get("mean_fourth_order_factor"), row.get("min_fourth_order_factor"));
+                EXPECT_LT(row.get("mean_fourth_order_factor"), 1);
+            }
 
             Gradient a = c.vars.make_gradient(), b = c.vars.make_gradient();
             generic_gradient(a, 3);
@@ -267,8 +277,9 @@ TEST_F(FourthOrder, IsTheSameInMovingFrames)
 TEST_F(FourthOrder, DampsGridScaleWavesAndLeavesSmoothFlowAlone)
 {
     const test::NodeByNode node_by_node; // (the last tests run compiled kernels)
-    // A small wave of two cells on a uniform fluid decays at the rate speed / h at the default strength; on a smooth
-    // flow the bracket is of third order in h. A uniform fluid is a fixed point.
+    // A small wave of two cells on a uniform fluid decays at the rate speed / h at the default strength, which the
+    // limiter allows; on a smooth flow the bracket is of third order in h, and the limiter leaves it
+    // alone. A uniform fluid is a fixed point.
     const Case c(config(kMeshes[0]));
     const Real h = 1.0 / 48, e = 1e-6;
     const auto uniform = [](const auto&, PetscInt) { return Point{1.2, 0.1, {0.3, 0, 0}}; };
@@ -284,16 +295,85 @@ TEST_F(FourthOrder, DampsGridScaleWavesAndLeavesSmoothFlowAlone)
     y[ir].axpy(speed / h, d[ir]);
     EXPECT_LT(y[ir].norm2(), 1e-5 * speed / h * d[ir].norm2());
 
-    std::vector<Real> size;
+    std::vector<Real> size, change;
     for (const char* cells : {"32", "64", "128"}) {
-        const Case f(config(std::string("{dim: 1, cells: [") + cells + "], lengths: [1.0], periodic: true}"));
-        const State rate = f.bracket(f.state([](const auto& at, PetscInt) {
+        const Case f(config(std::string("{dim: 1, cells: [") + cells + "], lengths: [1.0], periodic: true}", kIdealGas, "none"));
+        const Case l(config(std::string("{dim: 1, cells: [") + cells + "], lengths: [1.0], periodic: true}"));
+        const auto wave = [](const auto& at, PetscInt) {
             const Real w = 2 * std::numbers::pi * at[0];
             return Point{1.5 + 0.4 * std::sin(w), 0.2 * std::cos(w), {0.3 * std::sin(w + 1), 0, 0}};
-        }));
+        };
+        const State rate = f.bracket(f.state(wave));
         size.push_back(f.moment(rate, -1, -1)[1]); // the L1 norm of the rate of rho
+        State d = l.bracket(l.state(wave));
+        for (std::size_t i = 0; i < d.size(); ++i) VecAXPY(d[i].global_vec(), -1, rate[i].global_vec()); // (two meshes)
+        change.push_back(d.norm2() / rate.norm2());
     }
     EXPECT_NEAR(std::log2(size[1] / size[2]), 3.0, 0.15) << size[0] << " " << size[1] << " " << size[2];
+    EXPECT_LT(change[2], 1e-12) << change[0] << " " << change[1];
+}
+
+TEST_F(FourthOrder, LimiterCreatesNoExtremes)
+{
+    // A forward Euler step h / speed of the bracket alone, on jumps of the density up to 1000 and on
+    // rough states: rho stays in the range of the cell and its face neighbours and s / rho above their lowest value.
+    // Without the limiter the same step leaves them at moderate jumps. The relaxed bounds are the same
+    // ones beside a jump between uniform states; the strict ones also hold with noise around it.
+    const test::NodeByNode node_by_node;
+    const auto violation = [](const Case& c, const State& x) {
+        StatsRow row;
+        c.sys.metric_brackets().at(0)->statistics(x, row);
+        State y = x.copy();
+        y.axpy(1.0 / (16 * row.get("max_fourth_order_rate")), c.bracket(x)); // h / the largest speed
+        const auto C = c.vars.space("rho");
+        const auto low = declib::NeighbourExtremum::create(C, declib::Extremum::Minimum), high = declib::NeighbourExtremum::create(C, declib::Extremum::Maximum);
+        const auto on_cells = [&C](const declib::Form& f) {
+            declib::Form g = C->zeros();
+            VecCopy(f.global_vec(), g.global_vec());
+            return g;
+        };
+        const declib::Form r0 = on_cells(x[c.vars.index("rho")]), s0 = on_cells(x[c.vars.index("s")]);
+        const declib::Form r1 = on_cells(y[c.vars.index("rho")]), s1 = on_cells(y[c.vars.index("s")]);
+        declib::Form sigma0 = C->zeros(), sigma1 = C->zeros(), least = C->zeros(), most = C->zeros(), floor = C->zeros();
+        VecPointwiseDivide(sigma0.global_vec(), s0.global_vec(), r0.global_vec());
+        VecPointwiseDivide(sigma1.global_vec(), s1.global_vec(), r1.global_vec());
+        low->apply({&r0}, least);
+        high->apply({&r0}, most);
+        low->apply({&sigma0}, floor);
+        // The largest violation, relative to rho and absolute in sigma.
+        PetscReal a, b, d;
+        least.axpy(-1, r1);
+        VecPointwiseDivide(least.global_vec(), least.global_vec(), r0.global_vec());
+        most.scale(-1);
+        most.axpy(1, r1);
+        VecPointwiseDivide(most.global_vec(), most.global_vec(), r0.global_vec());
+        floor.axpy(-1, sigma1);
+        VecMax(least.global_vec(), nullptr, &a);
+        VecMax(most.global_vec(), nullptr, &b);
+        VecMax(floor.global_vec(), nullptr, &d);
+        PetscReal lowest;
+        VecMin(r1.global_vec(), nullptr, &lowest);
+        return std::max({a, b, lowest > 0 ? d : PetscReal(1)});
+    };
+    for (const auto& mesh : kMeshes)
+        for (const Real ratio : {0.0, 2.0, 8.0, 100.0, 1000.0}) {
+            SCOPED_TRACE(mesh + " ratio " + std::to_string(ratio));
+            const auto jump = [ratio](Real roughness) {
+                return [=](const std::array<Real, 3>& at, PetscInt i) {
+                    if (ratio == 0) return rough(i);
+                    const Real rho = (std::abs(at[0] - 0.5) < 0.25 ? 1.0 : 1.0 / ratio) * (1 + roughness * noise(i, 0));
+                    return Point{rho, -3.5 * std::log(rho), {0, 0, 0}}; // p = 1
+                };
+            };
+            const auto point = jump(0.02);
+            const Case limited(config(mesh, kIdealGas, "local")), relaxed(config(mesh));
+            EXPECT_LT(violation(limited, limited.state(point)), 1e-9);
+            if (ratio > 0) EXPECT_LT(violation(relaxed, relaxed.state(jump(0))), 1e-9);
+            // (At larger ratios the speed of the light fluid makes the step too short for that; rough states are only smoothed.)
+            if (ratio != 2 && ratio != 8) continue;
+            const Case free(config(mesh, kIdealGas, "none"));
+            EXPECT_GT(violation(free, free.state(point)), 1e-3);
+        }
 }
 
 TEST_F(FourthOrder, GraphHasExactDerivatives)
@@ -302,11 +382,11 @@ TEST_F(FourthOrder, GraphHasExactDerivatives)
     // tests, the dot-product test, the symmetry of the second-order adjoint). Node by node; the compiled tendency (and
     // the tangent in 1D) has the same numbers.
     for (std::size_t dim = 1; dim <= 2; ++dim)
-        for (const char* mode : {"cached", "on-the-fly"}) {
+        for (const auto& [mode, limiter] : {std::pair{"cached", "none"}, std::pair{"cached", "relaxed"}, std::pair{"on-the-fly", "local"}}) {
             if (dim == 2 && std::string(mode) == "on-the-fly") continue;
-            SCOPED_TRACE(std::to_string(dim) + "D " + mode);
+            SCOPED_TRACE(std::to_string(dim) + "D " + mode + " limiter " + limiter);
             Config cfg = config(dim == 1 ? kMeshes[0] : "{dim: 2, cells: [8, 8], lengths: [1.0, 1.0], periodic: true}", kVanDerWaals);
-            cfg.set("model.metric_brackets", std::string("[{type: fourth-order-regularization, point_jacobians: ") + mode + "}]");
+            cfg.set("model.metric_brackets", std::string("[{type: fourth-order-regularization, point_jacobians: ") + mode + ", limiter: " + limiter + "}]");
             const Case c(cfg);
             const std::size_t m = c.vars.size();
             const auto build = [&](declib::Evaluation how) {
@@ -378,10 +458,11 @@ TEST_F(FourthOrder, GraphHasExactDerivatives)
 
 TEST_F(FourthOrder, NewtonTakesExactSteps)
 {
-    // sdirk2 on two small jumps: the linearization of the whole system is piecewise exact, and
-    // Newton converges quadratically (at most 4 iterations per stage). The energy-conserving step keeps the energy.
+    // sdirk2 on a steepening wave: the linearization of the whole system is piecewise exact, and Newton converges
+    // in a few iterations, because the relaxed limiter has no jumps at smooth extremes (with `limiter: local` it does not
+    // converge here). The energy-conserving step keeps the energy.
     Config base = config(kMeshes[0]);
-    base.set("initial-conditions.params", "{left: {rho: 1.0, u: 0.0, p: 1.0}, right: {rho: 0.8, u: 0.0, p: 0.8}}");
+    base.set("initial-conditions", "{name: simple-wave, params: {amplitude: 0.1}}");
     base.set("output.stats_every", "1");
     Config implicit = base;
     implicit.set("timestepping", "{method: sdirk2, cfl: 0.5, num_steps: 3}");
@@ -391,7 +472,7 @@ TEST_F(FourthOrder, NewtonTakesExactSteps)
     const auto& h = sim.history();
     ASSERT_EQ(h.size(), 4U);
     for (std::size_t i = 1; i < h.size(); ++i) {
-        EXPECT_LE(h[i].get("nonlinear_iterations"), 8) << "step " << i;
+        EXPECT_LE(h[i].get("nonlinear_iterations"), 9) << "step " << i;
         EXPECT_GT(h[i].get("entropy"), h[i - 1].get("entropy")) << "step " << i;
     }
     Config conserving = base;
@@ -419,7 +500,7 @@ TEST_F(FourthOrder, RefusesWhatItDoesNotSupport)
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << key << " = " << value;
     };
     refused("model.metric_brackets", "[{type: fourth-order-regularization, strength: -1}]");
-    refused("model.metric_brackets", "[{type: fourth-order-regularization, limiter: local}]");
+    refused("model.metric_brackets", "[{type: fourth-order-regularization, limiter: minmod}]");
     refused("mesh.periodic", "[true, false]");
     refused("mesh.geometry", "{type: perturbed-line, axis: 1, position: 0.5, amplitude: 0.2}");
 }

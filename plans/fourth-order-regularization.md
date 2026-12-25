@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: decided; step 1 is implemented (`FourthOrderRegularization`), steps 2 to 5 are not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided; steps 1 and 2 are implemented (`FourthOrderRegularization`), steps 3 to 5 are not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -116,7 +116,7 @@ metric_brackets:
   coefficient: {type: wavespeed, limiter: jameson, derivatives: exact}
 - type: fourth-order-regularization
   strength: 0.0625        # c4 in epsilon = c4 speed / h (undivided differences)
-  limiter: local          # local | none
+  limiter: relaxed        # relaxed | local | none
 ```
 
 | Case | Behavior |
@@ -144,8 +144,15 @@ metric_brackets:
 1. **The bracket on periodic grids, without a limiter (done).** The `limiter` key comes with step 2. Class `FourthOrderRegularization` in
    `src/brackets/fourth_order_regularization.cpp`, registered in `src/system/components.cpp`. Statistics: entropy
    production and the largest ε.
-2. **The limiter.** Nodes for the room and θ, `limiter: local` becomes the default. Statistic: the smallest θ and the
-   share of cells with θ < 1.
+2. **The limiter (done).** Statistics: the smallest and the mean θ. Two changes from the plan above:
+   - θ bounds the parts taken for the total entropy, not for the given dS. Otherwise the bracket would not be linear in
+     dS, nor symmetric.
+   - The strict bounds make θ jump at every smooth extreme, and Newton stalled on a smooth wave (residual 2e-7). The
+     default is therefore `limiter: relaxed`, which adds the curvature shared by three neighboring cells to the room:
+     zero beside a jump, enough at a smooth extreme. Newton then takes 2 to 5 iterations per stage on that wave. In the
+     prototype with Jameson the errors are slightly lower than with `local`: Shu–Osher 0.69 against 0.73, Sod 6.0e-3
+     against 6.3e-3, Lax 2.18e-2 against 2.22e-2. On Lax the entropy undershoots by 1e-3. `local` stays an option for
+     explicit runs.
 3. **Boundaries and stretched grids.** The mask at walls and open boundaries, the weights, the refusal on mapped grids.
 4. **Differentiable viscosity in `viscous-regularization`.** `derivatives: exact | frozen` and `speed: relative`.
    Independent of 1 to 3.

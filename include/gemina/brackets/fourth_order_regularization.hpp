@@ -45,16 +45,35 @@ namespace gemina {
  * Everything is a graph of stencil operators and nothing is frozen, so the
  * derivatives are those of the active branch of psi (piecewise).
  *
- * There is no limiter: the bracket can overshoot at jumps, where
- * `viscous-regularization` is needed. An explicit integrator needs a step
- * below about 2.5 h / (dim * speed) at the default strength.
+ * **Limiter** (`limiter: relaxed`, the default, or `local`). A factor theta in [0, 1] per
+ * cell and axis multiplies w. It is the largest one for which no part that
+ * the cell sends to itself or a neighbour takes rho out of the range of the
+ * receiving cell and its face neighbours, or s / rho below their lowest
+ * value, when each cell gives every part an equal share of its room over the
+ * step h / speed. It depends on x and dH only, with the parts taken for the
+ * total entropy, so the bracket keeps all of the above. A forward Euler step
+ * up to h / (2 speed) keeps the bounds if the other tendencies keep them over twice
+ * the step; the bracket alone keeps them up to h / speed. Round-off (1e-10 of rho and
+ * rho c_v) counts as room.
+ *
+ * With the strict bounds (`local`) theta jumps at an extremum, which has no
+ * room, and Newton's method stalls there. `relaxed` adds the curvature that
+ * a cell shares with its neighbours (|minmod| of three second differences) to
+ * the room: zero beside a jump, and at a smooth extremum more than
+ * the bracket changes, so smooth flow is not limited. With `limiter: none` the
+ * bracket can overshoot at jumps.
+ *
+ * The limiter stops the overshoots of this bracket, not those of the
+ * transport: shocks need `viscous-regularization` as well. An explicit
+ * integrator needs a step below about 2.5 h / (dim * speed) at the default strength.
  *
  * Only periodic rectilinear meshes. YAML: `strength` (1/16, >= 0; at 1/16 a
- * wave of two cells decays at the rate speed / h per axis) and
- * `point_jacobians`.
+ * wave of two cells decays at the rate speed / h per axis), `limiter`
+ * (`relaxed`, `local` or `none`) and `point_jacobians`.
  *
- * Statistics: `entropy_production_fourth-order-regularization`, (S, S), and
- * `max_fourth_order_rate`, the largest nu.
+ * Statistics: `entropy_production_fourth-order-regularization`, (S, S),
+ * `max_fourth_order_rate`, the largest nu, and with the limiter
+ * `min_fourth_order_factor` and `mean_fourth_order_factor`, of theta.
  */
 class FourthOrderRegularization final : public MetricBracket {
 public:
@@ -74,16 +93,26 @@ public:
 private:
     struct Ops;
     struct Fields;
+    struct Rooms;
 
     /// @p e on the space of the mass density (the same cells).
     [[nodiscard]] declib::Expr on_cells(const declib::Expr& e) const;
     /// The values per cell of a gradient (a_rho, a_m by component, a_s).
     [[nodiscard]] std::vector<declib::Expr> gradient_values(const GradientExprs& a) const;
     [[nodiscard]] Fields fields(const StateExprs& x) const;
+    [[nodiscard]] Rooms rooms(const Fields& f) const;
+    /// The limiter's factor for the parts of rho and s that a cell sends along @p axis: 2 and twice -1 times
+    /// (@p mass, @p entropy) to itself and its neighbours.
+    [[nodiscard]] declib::Expr factor(const Fields& f, const Rooms& room, std::size_t axis, const declib::Expr& mass,
+                                      const declib::Expr& entropy) const;
+    /// expression(); the limiter's factors per axis are appended to @p factors where that is given.
+    [[nodiscard]] std::vector<declib::Expr> evaluate(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
+                                                     std::vector<declib::Expr>* factors) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    Real strength_ = 1.0 / 16;
+    Real strength_ = 1.0 / 16, min_spacing_ = 0;
+    bool limited_ = true, relaxed_ = true;
     PointJacobians point_jacobians_ = PointJacobians::Cached;
     const Hamiltonian* H_ = nullptr;
     const FluidHamiltonian* fluid_ = nullptr; ///< the same object
