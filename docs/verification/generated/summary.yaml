@@ -29,7 +29,7 @@ tswe-kinetic-energy: {runs: 36, failed_runs: 0, checks: 24, failures: 0}
 tswe-lake-at-rest-curl-form: {runs: 24, failed_runs: 0, checks: 24, failures: 0}
 tswe-bounded-patch: {runs: 9, failed_runs: 0, checks: 29, failures: 0}
 tswe-bounded-temporal: {runs: 24, failed_runs: 0, checks: 32, failures: 0}
-tswe-bounded-moist: {runs: 7, failed_runs: 0, checks: 36, failures: 0}
+tswe-bounded-moist: {runs: 9, failed_runs: 0, checks: 51, failures: 0}
 euler-smooth: {runs: 32, failed_runs: 0, checks: 24, failures: 0}
 euler-vortex: {runs: 8, failed_runs: 0, checks: 6, failures: 0}
 euler-eos-smooth: {runs: 40, failed_runs: 0, checks: 20, failures: 0}

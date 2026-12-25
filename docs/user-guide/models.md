@@ -942,7 +942,7 @@ entropy, and everything below works with `lie-poisson` and with `curl-form`:
 | `shallow-water-viscosity` | `metric_brackets` | [viscosity and its heat](#shallow-water-viscosity), for dry flows too |
 | `moist-diffusion` | `metric_brackets` | [heat conduction and diffusion of vapour](#moist-diffusion) |
 | `rain-formation` | `forcings` | cloud above a threshold turns into rain |
-| `saturation-adjustment` | a `split` group's method | takes `phase-change` as a step (needed for `tau: 0`) |
+| `saturation-adjustment` | a `split` group's method | takes `phase-change` as a step (`tau: 0` needs this or a `step_limiter`) |
 
 ```yaml
 model:
@@ -1015,8 +1015,8 @@ vapour condenses: the buoyancy $s$ of this model grows with density. Energy
 and the water of every cell are conserved and the entropy never falls, each to
 round-off and for any `tau`. Give `condensation`, `rain_evaporation` or both.
 A model with positive times can use any integrator; `tau: 0` has no tendency
-and needs `saturation-adjustment`
-(see [Time integration](time-integration.md)).
+and needs `saturation-adjustment` or the unsplit step of `energy-conserving` with a `step_limiter`
+whose `equilibrium` is `cap` (see [Time integration](time-integration.md)).
 
 `initial_relative_humidity` $r$ sets the initial vapour from the discrete cell
 means, $Q_v = r\,h\,q_{sat}$, in place of the cell integral of the initial

@@ -181,6 +181,7 @@ private:
     int evaluations_ = 0;            // evaluations of g in the current solve
     Real out_norm_ = 0, out_scale_ = 0; // of the last output: its norm, and the sweep's entropy scale
     mutable bool local_energy_ = true; // solver: sweeps: the model restores the energy of every cell; set by check()
+    std::unique_ptr<State> end_;     // solver: sweeps: the end of the step that a sweep starts from, without forcings
     std::unique_ptr<State> change_;  // solver: sweeps without it: change of the iterate and scratch
     Real change_norm_ = 0;
     bool exact_quadrature_ = true;   // of the averaged gradients

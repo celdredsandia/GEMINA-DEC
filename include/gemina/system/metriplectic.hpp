@@ -203,6 +203,9 @@ public:
     /// @brief MetricBracket::tendency_obstacle() of the first of the metric brackets of @p terms that has one, or empty.
     [[nodiscard]] std::string tendency_obstacle(const std::vector<bool>& terms) const;
     [[nodiscard]] std::string tendency_obstacle() const override { return tendency_obstacle(all_terms()); }
+    /// @brief MetricBracket::step_obstacle(), likewise.
+    [[nodiscard]] std::string step_obstacle(const std::vector<bool>& terms) const;
+    [[nodiscard]] std::string step_obstacle() const override { return step_obstacle(all_terms()); }
     /// @brief True when the model has forcings.
     [[nodiscard]] bool has_forcings() const noexcept { return !forcings_.empty(); }
 
@@ -221,9 +224,11 @@ public:
      *        @p x0 (MetricBracket::step_sweep(), PoissonBracket::step_sweep());
      *        a negative @p sweep ends the step. Returns true if a bracket
      *        limits inside the step. Of the metric brackets only those of
-     *        @p terms are told. @p x0 must stay until the step ends.
+     *        @p terms are told. @p end is the end of the step that the
+     *        sweep starts from, without what forcings add to it (null: @p x0).
+     *        Both must stay until the next call.
      */
-    bool step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms) const;
+    bool step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms, const State* end = nullptr) const;
     /// @brief True when a Poisson bracket needs an integrator that announces its sweeps (PoissonBracket::limits_steps()).
     [[nodiscard]] bool limits_steps() const;
     /// @brief True when Hamiltonian::close_energy() is available.
@@ -402,6 +407,7 @@ private:
     mutable std::map<std::vector<bool>, declib::ComposedPtr> frozen_graphs_;
     mutable std::map<std::size_t, declib::ComposedPtr> metric_graphs_;
     mutable const State* step_start_ = nullptr; // inside a step that a Poisson bracket bounds
+    mutable const State* step_end_ = nullptr;   // the input of the sweep
     mutable Real step_dt_ = 0;
     declib::ComposedPtr boundary_graph_;
     mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
@@ -441,6 +447,7 @@ public:
     /// @brief True when `model` is selected and no forcing.
     [[nodiscard]] bool brackets_only() const;
     [[nodiscard]] std::string tendency_obstacle() const override { return sys_.tendency_obstacle(terms_); }
+    [[nodiscard]] std::string step_obstacle() const override { return sys_.step_obstacle(terms_); }
 
     [[nodiscard]] bool is_partitioned() const override
     {

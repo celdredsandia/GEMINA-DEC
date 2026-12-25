@@ -74,7 +74,7 @@ class ThermalShallowWaterHamiltonian;
  * there is. Nothing exerts a stress along a wall. The coupling to the flow needs a rectilinear mesh of dimension 2 for the curl form.
  *
  * With a `step_limiter` that keeps the water of the Poisson bracket non-negative
- * (StepLimiter), Lambda_r is scaled in every cell inside a step so that a
+ * (StepLimiter), the rate J_r is limited in every cell inside a step so that a
  * reaction takes no more cloud, rain or vapour than transport and diffusion
  * leave there (coupled reactions by the same factor); condensation takes its latent energy from S, which
  * counts likewise where the limiter bounds S. With `equilibrium: cap` of the limiter a reaction also stops at
@@ -85,9 +85,13 @@ class ThermalShallowWaterHamiltonian;
  * they produce would
  * change its sign to first order. The bracket stays symmetric and positive.
  *
+ * For the iteration of the step to settle with reactions faster than the step, a sweep does not take the rate of the
+ * middle of the step as it is but solves for it in every cell, linear in the vapour and the water it moves (settled());
+ * where the iteration settles that is the same rate.
+ *
  * `tau: 0` is the limit of instantaneous relaxation. It has no tendency;
  * advance() and the integrator `saturation-adjustment` in a `split` group
- * of its own take it as a step, without `coupling`.
+ * of its own take it as a step, without `coupling`, and with `equilibrium: cap` a bounded step goes to saturation in each sweep.
  *
  * YAML: `condensation: {tau: ...}` (cloud and vapour) and
  * `rain_evaporation: {tau: ...}`, one of them or both, each `tau` a time
@@ -121,8 +125,11 @@ public:
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
     bool step_sweep(int sweep, Real dt) const override;
     [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
-    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const override;
+    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget,
+                    const State& end) const override;
     [[nodiscard]] std::string tendency_obstacle() const override;
+    /// @brief None where the reactions stop at saturation: `tau: 0` then goes there in every sweep.
+    [[nodiscard]] std::string step_obstacle() const override;
     /// @brief Why advance() does not cover this bracket (a `coupling`), or empty.
     [[nodiscard]] std::string advance_obstacle() const;
     void adjust_initial_state(State& x) const override;
@@ -164,6 +171,7 @@ private:
     /// The rate J_r per cell as an expression linear in dS, and the force N_r[dS].
     struct Rate {
         declib::Expr J, N;
+        declib::Expr slope, depletion; // dJ / d(q_sat - q_v), and dJ / dq of the water where that limits J (null if tau is 0)
         declib::Expr shift; // what the coupling to the flow adds to q_sat, null without one
     };
     [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS) const;
@@ -171,7 +179,13 @@ private:
     /// The vapour that condenses per unit of mass (< 0 where water evaporates) until q_v = q_sat(pi, s) + @p shift.
     [[nodiscard]] declib::Expr condensate(const declib::Expr& pi, const declib::Expr& s, const declib::Expr& qv,
                                           const declib::Expr& shift) const;
-    /// limiter_graph_, with the budgets of the variables @p water: Qv, the reactions' water, h and S.
+    /// The vapour that the reactions form in a sweep, @p F at its own state, corrected so that the iteration settles for
+    /// any step: @p left and @p end are Qv and the reactions' water after the transport and at the end that the sweep starts from.
+    [[nodiscard]] std::vector<declib::Expr> settled(const std::vector<Rate>& rate, const std::vector<declib::Expr>& F,
+                                                    const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
+                                                    const declib::Expr& h1, const declib::Expr& response,
+                                                    const declib::Expr& dt) const;
+    /// limiter_graph_; @p water: the indices of Qv and the reactions' water.
     void build_limiter_graph(const State& Y, const Gradient& dH, const Gradient& dS, const std::vector<std::size_t>& water) const;
 
     std::shared_ptr<const DecContext> ctx_;
@@ -186,13 +200,12 @@ private:
     const ThermalShallowWaterHamiltonian* H_ = nullptr;
     const MoistShallowWaterEntropy* S_ = nullptr;
     bool bounded_ = false;                             // the Poisson bracket's limiter keeps the water >= 0
-    std::vector<std::shared_ptr<declib::Form>> theta_; // the factor on Lambda_r in every cell, 1 outside a step
-    mutable std::vector<declib::Form> share_;          // its part from the budget, of the sweeps so far
+    std::shared_ptr<declib::Form> free_;               // 1 outside a step and 0 inside
+    std::vector<std::shared_ptr<declib::Form>> limited_; // the rates J_r inside a step, 0 outside
     bool keeps_buoyancy_ = false, caps_ = false;       // S has a budget; reactions stop at saturation
     std::unique_ptr<declib::Form> number_, capped_;    // for the statistics: step over reaction time, 1 where capped
-    mutable declib::ComposedPtr limiter_graph_;        // (x, dH, dS, the budget, dt) -> shares, caps, number_, capped_
+    mutable declib::ComposedPtr limiter_graph_;        // (x, dS, dH, budget and end, dt) -> limited_, number_, capped_
     std::unique_ptr<declib::Form> dt_;
-    mutable int sweep_ = -1;
     ScalarNodes stats_;
     mutable std::map<int, declib::ComposedPtr> steps_; // advance() by number of iterations
     mutable std::vector<declib::Form> ratios_;         // tau / dt per reaction, the last arguments of the graphs

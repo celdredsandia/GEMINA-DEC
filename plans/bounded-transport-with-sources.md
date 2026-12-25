@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-step 1 is done (section L.1).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+steps 1 and 2 are done (sections L.1 and L.2).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -254,8 +254,8 @@ A sweep is `E(x0, dt; (x0 + x^k)/2, gbar^k, sigmabar^k)`, as today. New:
   reaction, so it
   diverges for stiff phase changes (A.3). Where the cap is active the reaction depends on `x^k` only through transport and
   `pi`, and the iteration is that of transport. Whether `converged` reaches its tolerance with cells that switch
-  between capped and free is **not yet known**; step 2 measures it. If they flip, their choice is held from the fourth
-  sweep, as the upwind sides are.
+  between capped and free was not known when this was written. They do flip; step 2 solved it without holding choices
+  (section L.2).
 - `psi`, `phi` and the factor of a sum (E.6) only decrease from the fourth sweep, as `theta` does. A capped rate counts
   through its factor.
 - The energy closes with the velocity factor, forcings included when they do no work (rain formation does none).
@@ -472,7 +472,7 @@ One pull request per step, each from `main`, on Chris's go.
 | Step | Where | Content | Done when |
 |---|---|---|---|
 | 1. Sources stop at equilibrium (done) | GEMINA-DEC | Cap of the phase change, pair cap of diffusion, budget for `S`, in today's `limit_step` graphs; `equilibrium` key; the numbers and counters | the runs of K.1 at `tau` = 60 s are within a few percent of the reference, entropy rises; results at `tau` = 1200 s unchanged where nothing is capped |
-| 2. Iteration with caps | GEMINA-DEC | Convergence of `converged` and `anderson` with capped cells, held choices if needed; `tau: 0` inside the step | iteration counts in the report; no unconverged steps in the moist studies |
+| 2. Iteration with caps (done) | GEMINA-DEC | Convergence of `converged` and `anderson` with capped cells, held choices if needed; `tau: 0` inside the step | iteration counts in the report; no unconverged steps in the moist studies |
 | 3. Bounded flux and sink | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
 | 4. One graph per stage | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
 | 5. Sums of tracers | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
@@ -510,6 +510,30 @@ long runs; single steps can be tested without it.
 | 1200 s | yes | 3.812e12 | rises | 1.0 |
 
 - `sweeps: converged` gives the right cloud too (3.808e12) but does not reach its tolerance in 50 of 51 steps at 60 s: step 2.
+
+### L.2 What step 2 did
+
+- **Cause.** The rate in the middle of the step falls by `r / 2` per unit of what the previous sweep moved (`r`: reaction
+  number). For `r > 2` a sweep jumps from all to nothing and back, and a cap only bounds the jump.
+- **Fix.** Each sweep solves for the amounts per cell with the slope of the rate: a diagonal plus a rank-one matrix, in closed form
+  (theory page, "Sources faster than the step"). The fixed point is the same. Nothing is held, so Anderson mixing works and
+  the sweep is a differentiable map of the state. The factors that only decreased from the fourth sweep are gone for the reactions.
+- With two fast reactions, where one runs out of water the other has to be solved for with what the first one really took.
+- `tau: 0` works inside the step, for both entropy families: a sweep takes the distance to saturation.
+- Runs of K.1, 32 x 32 cells, 51 steps of 847 s; no unconverged step, no negative water, entropy rises in every step:
+
+| `tau` | Largest reaction number | Sweeps | With `anderson: 5` | Total cloud, converged | Three sweeps |
+|---|---|---|---|---|---|
+| 1200 s | 1.0 | 27 to 29 | 16 | 3.8129e12 | 3.8125e12 |
+| 60 s | 21 | 29 | 16 | 3.8062e12 | 3.8056e12 |
+| 1 s | 1240 | 29 | 16 | 3.8059e12 | 3.8053e12 |
+| 0 | - | 29 | 16 | 3.8056e12 | 3.8051e12 |
+
+- The report's `tswe-bounded-moist` has the counts on 64 x 64 cells: 19 sweeps with `tau` 1200 s, 20 with 60 s and with 0.
+- **Diffusion** was left as it is: at a diffusion number of 0.5 the step settles; at 5.3 the plain iteration hits its limit in
+  39 of 51 steps, Anderson mixing settles in 19 sweeps, and three sweeps are fine.
+- **Left over:** coupled reactions (`coupling.reactions`) do not settle in cells where one of the two waters runs out, because the
+  cross term goes with its square root. For a positive coupling that is so without caps too. TODO.md S20.
 
 ## M. Tests and studies
 
