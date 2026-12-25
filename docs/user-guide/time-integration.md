@@ -91,7 +91,8 @@ face viscosity of `viscous-regularization` (so its linearization is
 approximate, and piecewise with a `constant` coefficient without a
 limiter), the scale, WENO3 weights and wall weights of
 `entropy-dissipation`, and all the coefficients of the `guermond-popov`
-target and the convex limiter. A dense linearization is applied
+target and the convex limiter. `fourth-order-regularization` freezes nothing
+and is piecewise. A dense linearization is applied
 matrix-free, with the exact derivative, and preconditioned by the sparse
 approximate linearization (`approximate_linearization()`, the
 reconstruction's weights frozen at the iterate). On the shallow water

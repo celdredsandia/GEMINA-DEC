@@ -103,6 +103,7 @@ add_library(gemina
   src/brackets/shallow_water_metric.cpp
   src/brackets/shallow_water_viscosity.cpp
   src/brackets/transport_options.cpp
+  src/brackets/fourth_order_regularization.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/viscous_target.cpp
   src/brackets/entropy_dissipation.cpp

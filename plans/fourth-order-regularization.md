@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: decided, not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided; step 1 is implemented (`FourthOrderRegularization`), steps 2 to 5 are not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -41,8 +41,8 @@ w = \frac{\varepsilon\,\psi(z)}{T\,b},\quad z=\frac{Lx\cdot L\,dH}{b},\quad b = 
 ```
 
 - Where ψ = 1/z the bracket is plain hyperdiffusion −L(εLx) of (ρ, m, s) plus the heating that returns the energy.
-- ε = `strength` · h · speed for undivided differences, `strength` = 1/16 by default. A two-cell wave then decays at
-  the rate speed/h per axis.
+- ε = `strength` · speed / h per axis for undivided differences, `strength` = 1/16 by default. A two-cell wave then
+  decays at the rate speed/h per axis.
 - b needs no ideal gas. With C = ρc_v, p_T and c² from `FluidHamiltonian::thermodynamics_nodes`:
   b = c²δρ²/ρ + 2(T p_T/C) δρ δσ + (ρ²T/C) δσ² + ρ|δu|², where δu = (Lm − u Lρ)/ρ, δσ = (Ls − σLρ)/ρ, σ = s/ρ.
 - A round-off floor (1e-24 ρT) in z and w makes uniform states safe.
@@ -115,14 +115,14 @@ metric_brackets:
 - type: viscous-regularization
   coefficient: {type: wavespeed, limiter: jameson, derivatives: exact}
 - type: fourth-order-regularization
-  strength: 0.0625        # c4 in epsilon = c4 h speed (undivided differences)
+  strength: 0.0625        # c4 in epsilon = c4 speed / h (undivided differences)
   limiter: local          # local | none
 ```
 
 | Case | Behavior |
 |---|---|
 | Lie–Poisson Euler, twisted-on-primal, 1D to 3D, any equation of state | Supported |
-| Stretched rectilinear grids | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
+| Stretched rectilinear grids (GEMINA has none yet) | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
 | Walls, inflow, open boundaries | No force in the cells next to the boundary. Conservation and the entropy sign are unaffected; those cells are filtered only through their neighbors |
 | Mapped grids | Refused with a `ConfigError`: energy and entropy would hold, momentum and angular momentum would not |
 | `scales` block | Supported; `strength` is dimensionless |
@@ -141,7 +141,7 @@ metric_brackets:
 
 ## Steps
 
-1. **The bracket on periodic grids, `limiter: none`.** Class `FourthOrderRegularization` in
+1. **The bracket on periodic grids, without a limiter (done).** The `limiter` key comes with step 2. Class `FourthOrderRegularization` in
    `src/brackets/fourth_order_regularization.cpp`, registered in `src/system/components.cpp`. Statistics: entropy
    production and the largest ε.
 2. **The limiter.** Nodes for the room and θ, `limiter: local` becomes the default. Statistic: the smallest θ and the
