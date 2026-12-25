@@ -80,6 +80,7 @@ public:
     ~CurrentForcing() override;
 
     [[nodiscard]] std::string name() const override { return "current"; }
+    [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"D"}; }
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void initialized(const State& x) override;

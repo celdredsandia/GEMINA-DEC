@@ -6,6 +6,13 @@ variants:
   curl-none: {model.poisson_brackets.0.step_limiter: {default: {bounds: none}}}
   curl-bounded: {}
   curl-bounded-converged: {timestepping.energy-conserving: {solver: sweeps, anderson: 5, quadrature_points: 3, rtol: 1.0e-12, atol: 1.0e-30}}
+  # Phase changes faster than the step (420 s), with the converged step: the reactions stop at saturation.
+  curl-bounded-converged-tau-60:
+    model.metric_brackets.1: {type: phase-change, condensation: {tau: 60.0}, rain_evaporation: {tau: 360.0}}
+    timestepping.energy-conserving: {solver: sweeps, anderson: 5, quadrature_points: 3, rtol: 1.0e-12, atol: 1.0e-30}
+  curl-bounded-converged-tau-0:
+    model.metric_brackets.1: {type: phase-change, condensation: {tau: 0.0}, rain_evaporation: {tau: 0.0}}
+    timestepping.energy-conserving: {solver: sweeps, anderson: 5, quadrature_points: 3, rtol: 1.0e-12, atol: 1.0e-30}
   curl-bounded-straight: {mesh.grid_mapping: straight-on-primal}
   lie-poisson-none:
     model.poisson_brackets.0: {type: lie-poisson, coriolis: 6.147e-5, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: none}}}

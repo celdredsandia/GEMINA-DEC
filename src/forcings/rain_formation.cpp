@@ -7,13 +7,14 @@ namespace gemina {
 
 RainFormation::RainFormation(std::shared_ptr<const DecContext> ctx, const Config& block)
 {
-    (void)ctx;
     block.expect_keys({"type", "rate", "threshold"});
     if (!block.has("rate")) throw ConfigError(block.path() + ".rate", "missing (per second)");
     rate_ = block.get<Real>("rate", 0.0);
     if (!(rate_ >= 0)) throw ConfigError(block.path() + ".rate", "must not be negative");
+    rate_ = ctx->scaled(rate_, Unit::one() / Unit::time());
     threshold_ = block.get<Real>("threshold", threshold_);
     if (!(threshold_ >= 0)) throw ConfigError(block.path() + ".threshold", "must not be negative");
+    threshold_ = ctx->scaled(threshold_, Unit::value("Qc") / Unit::value("h"));
 }
 
 void RainFormation::bind(const VariableSet& vars, const Hamiltonian& H)

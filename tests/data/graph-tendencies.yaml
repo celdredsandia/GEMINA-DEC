@@ -495,6 +495,37 @@ compressible-euler/riemann-sod-entropy-dissipation.yaml/model/rho:
 compressible-euler/riemann-sod-entropy-dissipation.yaml/model/s:
   - 0.91171840694184214
   - -0.43066053201078669
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy:
+  - 0.92550209233228919
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy gradient/m:
+  - 0
+  - 0
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy gradient/rho:
+  - 69.545442310895396
+  - 241.36834355321571
+compressible-euler/riemann-water-shock-tube-scaled.yaml/energy gradient/s:
+  - 5.0712932213390411
+  - 14.258002087939074
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy:
+  - -9.6913420049563204
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy gradient/m:
+  - 0
+  - 0
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy gradient/rho:
+  - 0
+  - 0
+compressible-euler/riemann-water-shock-tube-scaled.yaml/entropy gradient/s:
+  - 14.142135623730951
+  - 28.541876883864898
+compressible-euler/riemann-water-shock-tube-scaled.yaml/model/m:
+  - 0.71149894495338051
+  - -0.010888880778347423
+compressible-euler/riemann-water-shock-tube-scaled.yaml/model/rho:
+  - 6.0012839057383076e-05
+  - -0.00017673834533652225
+compressible-euler/riemann-water-shock-tube-scaled.yaml/model/s:
+  - 1.9079492550031667
+  - -0.60579480402521846
 compressible-euler/wall-reflection.yaml/energy:
   - 2.2858078588327988
 compressible-euler/wall-reflection.yaml/energy gradient/m:
@@ -1038,6 +1069,64 @@ shallow-water/double-vortex-ec.yaml/model/h:
 shallow-water/double-vortex-ec.yaml/model/m:
   - 135270472871.88179
   - -11974326453.822149
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy:
+  - 0.49434304230424003
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy gradient/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy gradient/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy gradient/Qv:
+  - 0.6399460475183999
+  - 0.32768087313771344
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy gradient/S:
+  - 31.989902090251725
+  - -25.720075212423694
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy gradient/h:
+  - 32.260712950990857
+  - -14.272422210168967
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy gradient/v:
+  - 0.063361330531193819
+  - 0.16259937770734753
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/entropy:
+  - -0.005787475775002408
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/entropy gradient/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/entropy gradient/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/entropy gradient/Qv:
+  - 1.2248848089913591
+  - 3.0657983863938263
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/entropy gradient/S:
+  - 60.177748062451634
+  - -169.20421172196606
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/entropy gradient/h:
+  - 59.552133232863028
+  - 129.78787422239338
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/entropy gradient/v:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/model/Qc:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/model/Qr:
+  - 0
+  - 0
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/model/Qv:
+  - 0.0019090408342415663
+  - 0.0030931484652206771
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/model/S:
+  - 0.00014196776369237272
+  - -0.00026517509558173993
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/model/h:
+  - 3.7750522622257993e-05
+  - 1.2197504457192541e-05
+shallow-water/double-vortex-moist-curl-form-scaled.yaml/model/v:
+  - 0.16143783181183788
+  - 0.17961237181783188
 shallow-water/double-vortex-moist-curl-form.yaml/energy:
   - 6.8170002856638521e+19
 shallow-water/double-vortex-moist-curl-form.yaml/energy gradient/Qc:

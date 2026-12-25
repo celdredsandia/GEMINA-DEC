@@ -31,9 +31,9 @@ public:
     /// The gradient of the entropy @p S at the state @p x (argument leaves).
     [[nodiscard]] GradientExprs entropy_gradient(const Entropy& S, const StateExprs& x) const;
     /// @throws ConfigError at @p path unless pi = h / 2 + b, and with it the temperature, is positive at @p x.
-    void check_temperature(const State& x, const std::string& path, const std::string& name) const;
+    void check_temperature(const DecContext& ctx, const State& x, const std::string& path, const std::string& name) const;
     /// @throws ConfigError at @p path unless s = S / h, and with it the temperature of `ideal-gas-like`, is positive.
-    void check_buoyancy(const State& x, const std::string& path, const std::string& name) const;
+    void check_buoyancy(const DecContext& ctx, const State& x, const std::string& path, const std::string& name) const;
     /// (S, S), the entropy that the bracket @p M produces per time at @p x.
     [[nodiscard]] Real entropy_production(const MetricBracket& M, const Entropy& S, const State& x) const;
 

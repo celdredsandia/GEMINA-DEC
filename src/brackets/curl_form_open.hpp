@@ -59,8 +59,11 @@ public:
         declib::NaryPtr wall_values;    ///< (residual, B) -> B with the values of closed walls; null: straight-on-primal
         declib::OpPtr no_flux;          ///< zero flux through every face, with wall_values
         std::function<declib::Expr(const StateExprs&)> potential_vorticity;
-        /// Q(q) F for a potential vorticity with the boundary data (or none) and a flux.
-        std::function<declib::Expr(const StateExprs&, const declib::Expr& q_data, const declib::Expr& F)> vorticity_term;
+        /// Q(q) F for a potential vorticity with the boundary data (or none) and a flux; the last puts the flux
+        /// through the open faces on a flux without it (or nothing).
+        std::function<declib::Expr(const StateExprs&, const declib::Expr& q_data, const declib::Expr& F,
+                                   const std::function<declib::Expr(const declib::Expr&)>& through)>
+            vorticity_term;
     };
 
     /// @throws ConfigError at @p path or at a segment that is not a whole face; declib::Error.
@@ -136,7 +139,7 @@ private:
     declib::BilinearPtr phi_, mean_;
     std::unique_ptr<declib::Form> inv_vol_, one_, inverse_mean_, length_, edge_length_, unit_jump_, zero0_, zero1_, zeroq_;
     std::array<std::unique_ptr<declib::Form>, 2> unit_outward_; // the flux of the unit velocity out of a low and a high face
-    declib::NaryPtr open_values_, circulation_, open_pv_;
+    declib::NaryPtr open_values_, circulation_, open_pv_, slot_flux_; // the last: (F, a flux per face) -> F with these through the faces
     std::unique_ptr<declib::Form> outflow_; // straight-on-primal: a flux out of every open face
 };
 

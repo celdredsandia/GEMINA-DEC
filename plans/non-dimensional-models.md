@@ -1,8 +1,8 @@
 # Plan: non-dimensional Maxwell, thermal shallow water and compressible Euler
 
 2026-12-23. A plan, not documentation. Read against GEMINA-DEC `9eaa255` and
-DecLib++ `6a7a8e7`. Step 1 (section E) is implemented; the user guide
-describes it (`docs/user-guide/models.md`, "Scaled variables").
+DecLib++ `6a7a8e7`. All five steps (section E) are done and the plan is finished; the user guide
+describes them (`docs/user-guide/models.md`, "Scaled variables").
 
 **What step 1 did differently, and found.**
 
@@ -18,6 +18,35 @@ describes it (`docs/user-guide/models.md`, "Scaled variables").
 - The scales are in `run-metadata.yaml`, not in the attributes of `fields.h5`.
 - The compiled second-order adjoint of WENO transport crashed with and without scales, a DecLib++ bug
   that its PR 216 fixed.
+
+**What step 2 did differently, and found.**
+
+- The scale of the waters is the key `scales.mixing_ratio`, by default `q0` of the entropy (section B.2).
+- The moist double vortex in curl form takes 4 Newton iterations per step instead of 16.
+- Two derivatives were wrong with and without scales. The available share of a phase had a derivative of
+  $10^{30}$ in a saturated cell without cloud, which spoiled the adjoint. The entropy-conserving buoyancy
+  $d\coth d - 1$ lost its second derivative to cancellation where the buoyancy is almost uniform; it now comes from a
+  continued fraction and the doubling $f(2d) = f(d) + d^2/(1 + f(d))$, which is smooth and exact for every $d$. The
+  logarithmic means of the entropy `ideal-gas-like` use the same $f$, as $\tanh(d)/d = 1/(1 + f(d))$.
+
+**What step 3 did differently, and found.**
+
+- The entropy does not shift: there is no $\eta_0$ (section B.3). Rule 3 of B.1 holds for the bracket, but not for a WENO
+  reconstruction of $s$, whose weights are nonlinear, so a shifted run would differ from the unscaled one by its
+  truncation error. A constant in $\ln T$ of the scaled equation of state does the same work, and all output stays a
+  product with a size. The price is that $\hat s$ is $\ln(p/\rho^\gamma)$ in the units of the configuration, about 11 for air
+  in SI units, instead of order one.
+- The default temperature scale is $U^2/c_v$ instead of $p_0/(\rho_0c_v)$. They agree for the default velocity; with
+  another one it keeps $\hat c_v = 1$ and $\hat s$ of the same size.
+- The implicit water shock tube (stiffened gas, `energy-conserving` with Newton, 100 cells, the first 10 steps) takes 3
+  iterations per step instead of 11 to 29; with 200 cells it converges to the end only with `scales`.
+- Two places are at the mercy of round-off with and without scales. The convex limiter with low-order substeps
+  (Toro 3 at `cfl: 0.8`) changes its factor in the shock when the volume of a cell changes by round-off, by 2% of the kinetic energy
+  after one step on 32 cells. The secant mobility of `viscous-regularization` is a ratio of jumps, so its second derivatives are
+  round-off over round-off between cells of (almost) the same state; the first derivatives are not affected.
+- The cross effects of PR 82 are covered: `correlations` have no unit, `coupling` holds two times.
+- Clouds form from the small excess of vapour over saturation, so a scaled and an unscaled run agree
+  to round-off of the vapour, not of the cloud.
 
 **Result.** All three models can run in scaled variables with their Poisson
 brackets unchanged. With the time scale $T = L/U$ every scale factor of the
@@ -43,6 +72,31 @@ scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}   # velocity defaults t
 ```
 
 Without the block nothing changes, bit for bit.
+
+**What step 4 did differently, and found.**
+
+- `permittivity` and `permeability` default to the Hamiltonian's `epsilon` and `mu`, not to 1, and are required where
+  these are profiles; `temperature` defaults to the `reference_temperature`. SI input then needs only `length` and
+  `electric_field`.
+- No shift of the entropy: the model already has $s = 0$ at the reference temperature.
+- The factors of section C were right as derived. They follow from the units of a flux over its force, so the code
+  states those units and computes no factor by hand. The initial conditions of the current share its parser and read it
+  on the mesh in the configuration's units, so they need no conversion.
+- A lossy 10 cm cavity in SI units (`damped-cavity-scaled.yaml`, $16^3$ cells): Newton's method takes 2 iterations per step.
+  Without `scales` it stops after 11 steps at the example's `rtol: 1e-13`, and takes 3 per step at `1e-12`.
+
+**What step 5 did, and found** (table in the user guide; script `workflows/gemina_workflows/scales_study.py`).
+
+- The study compares runs at equal relative tolerance and measures the error of each against a tight reference, since iterations alone do not
+  compare solvers whose stopping tests weigh the variables differently.
+- Newton's method in the energy-conserving step gains a factor of 4 to 7 on the vortices and the water shock tube. The cause is PETSc's increment for the
+  difference quotients, not the linear solver's tolerance: with `-mat_mffd_type ds` the counts without scales nearly equal those with
+  them (TODO.md, T1). The full water shock tube still needs the scales.
+- The Picard iteration does not depend on the scales. `sdirk2` saves about a third of its Krylov iterations.
+- With `upwind` Lie–Poisson transport the equations of the implicit step have several solutions, 0.8% of the change apart after ten steps,
+  each with a residual of $10^{-12}$; with `centered` transport all solvers agree to $10^{-12}$.
+- The scaled Galewsky jet uses the energy-conserving implicit step, not the explicit one of `galewsky-curl-form.yaml`, where scales
+  gain nothing.
 
 ## A. Why it is worth doing
 

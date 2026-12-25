@@ -300,10 +300,14 @@ TEST_F(CurlForm, UniformBuoyancyKeepsCirculationAndUnitPotentialVorticityWithWal
 {
     for (const auto& mapping : kWallMappings)
         for (const auto& periodic : kWalled)
-            for (const std::string rule : {"boundary-data", "loop-mean", "plain"}) {
-                if (rule != "boundary-data" && (mapping != "straight-on-primal" || periodic == kWalled[1])) continue;
-                const std::string what = mapping + " " + periodic + " " + rule;
-                Simulation sim(PETSC_COMM_WORLD, walled(mapping, periodic, "{wall_rule: " + rule + "}"));
+            for (const std::string options : {"wall_rule: boundary-data", "wall_rule: loop-mean", "wall_rule: plain",
+                                              "half_cells: compatible", "wall_rule: loop-mean, half_cells: compatible"}) {
+                const bool plain = options == "wall_rule: plain";
+                if (options != "wall_rule: boundary-data" && mapping != "straight-on-primal") continue;
+                if (options.find("loop-mean") != std::string::npos && periodic == kWalled[1]) continue;
+                if (plain && periodic == kWalled[1]) continue;
+                const std::string what = mapping + " " + periodic + " " + options;
+                Simulation sim(PETSC_COMM_WORLD, walled(mapping, periodic, "{" + options + "}"));
                 const auto& sys = metriplectic(sim);
                 const auto& vars = sys.variables();
                 const std::size_t iv = vars.index("v"), ih = vars.index("h"), iS = vars.index("S");
@@ -322,11 +326,12 @@ TEST_F(CurlForm, UniformBuoyancyKeepsCirculationAndUnitPotentialVorticityWithWal
                         if (vars[i].name[0] == 'v') y[i].fill(0).axpy(1, xdot[i]);
                     drift = std::max(drift, std::abs(bracket_statistics(sys, y).get("wall_circulation" + s)));
                 }
-                if (rule == "plain") EXPECT_GT(drift, 1e-3) << what;
+                if (plain) EXPECT_GT(drift, 1e-3) << what;
                 else EXPECT_LT(drift, 1e-12 * l1(xdot[iv])) << what;
 
-                // At rest with depth f = 5 everywhere q = 1, and it stays 1 in every cell for any flux.
-                if (rule == "plain") continue;
+                // At rest with depth f = 5 everywhere q = 1, and it stays 1 for any flux: in every cell, or, with
+                // the correction of the half cells, but for the four cells next to a wall.
+                if (plain) continue;
                 x.fill(0);
                 x[ih] = vars.space("h")->from_function([](auto, auto v) { v[0] = 5.0; });
                 x[iS].axpy(s0, x[ih]);
@@ -341,7 +346,21 @@ TEST_F(CurlForm, UniformBuoyancyKeepsCirculationAndUnitPotentialVorticityWithWal
                 const declib::Form dvt = (*declib::ExteriorDerivative::create(vars.space("v")))(vt);
                 const declib::Form Rht = (*declib::TriskR::create(vars.space("h")))(ja[ih]);
                 EXPECT_GT(vmax(Rht), 0.1) << what;
-                EXPECT_LT(difference(dvt, Rht), 1e-13 * (vmax(Rht) + s0)) << what;
+                if (mapping == "twisted-on-primal" || options.find("compatible") != std::string::npos) {
+                    EXPECT_LT(difference(dvt, Rht), 1e-13 * (vmax(Rht) + s0)) << what;
+                    continue;
+                }
+                EXPECT_GT(difference(dvt, Rht), 1e-3) << what;
+                const bool x_walls = periodic != kWalled[0], y_walls = periodic != kWalled[1];
+                const declib::Form inside = Rht.space().from_function([&](auto y, auto v) {
+                    const bool in_x = !x_walls || (y[0] > 0.25 && y[0] < 0.75), in_y = !y_walls || (y[1] > 0.5 && y[1] < 1.0);
+                    v[0] = in_x && in_y ? 1.0 : 0.0;
+                });
+                EXPECT_GT(vmax(inside), 1e-3) << what;
+                declib::Form gap = dvt.copy();
+                gap.axpy(-1, Rht);
+                VecPointwiseMult(gap.global_vec(), gap.global_vec(), inside.global_vec());
+                EXPECT_LT(vmax(gap), 1e-13 * (vmax(Rht) + s0)) << what;
             }
 }
 
@@ -461,8 +480,8 @@ TEST_F(CurlForm, PassiveDensitiesAndMoistEntropyAreConservedBetweenWalls)
 
 TEST_F(CurlForm, LinearFlowsAlongWallsConverge)
 {
-    // A Kelvin wave and a steady gyre against their linear solutions: second order where the walls cross the
-    // edges of v; next to the half cells of the other mapping the order is about 1.5.
+    // A Kelvin wave and a steady gyre against their linear solutions: second order, but for the wave next to
+    // the half cells of straight-on-primal, where its flow converges and the order is about 1.5.
     for (const auto& mapping : kWallMappings)
         for (const std::string ic : {"kelvin-wave", "geostrophic-gyre"}) {
             const std::string what = mapping + " " + ic;
@@ -490,7 +509,8 @@ timestepping: {method: rk4, dt: 1200.0, final_time: 21600.0}
                 // Uniform buoyancy: the circulation of every wall is kept.
                 EXPECT_NEAR(last.get("total_vorticity") / first.get("total_vorticity"), 1.0, 1e-13) << what;
             }
-            EXPECT_GT(ev[0] / ev[1], mapping == "twisted-on-primal" ? 3.6 : 2.2) << what << " " << ev[0] << " " << ev[1];
+            const bool half_cells = mapping == "straight-on-primal" && ic == "kelvin-wave";
+            EXPECT_GT(ev[0] / ev[1], half_cells ? 2.2 : 3.6) << what << " " << ev[0] << " " << ev[1];
         }
 }
 
@@ -759,6 +779,8 @@ TEST_F(CurlForm, ConfigurationErrorsNameTheKey)
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, vorticity: {wall_circulation: drop}}]")).find("wall_circulation"),
               std::string::npos);
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, vorticity: {wall_rule: mean}}]")).find("wall_rule"),
+              std::string::npos);
+    EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, vorticity: {half_cells: nodal}}]")).find("half_cells"),
               std::string::npos);
     EXPECT_NE(message(with("mesh", "{dim: 1, cells: [16], periodic: true}")).find("mesh.dim 2"), std::string::npos);
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form}, {type: lie-poisson}]")).find("'m'"), std::string::npos);
