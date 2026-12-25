@@ -3,33 +3,108 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <tuple>
+#include <utility>
 
 #include <petscvec.h>
 
 namespace gemina {
 
-std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport,
-                                                                   const std::vector<std::string>& extra_keys,
-                                                                   Real velocity_size)
+namespace {
+
+/// Sets the reconstruction named @p rec; false for an unknown name.
+bool set_reconstruction(const std::string& rec, declib::ExtrusionOptions& o)
 {
-    std::vector<std::string> keys{"reconstruction", "velocity_order", "weno_epsilon", "upwind_switch", "switch_width",
-                                  "bound", "bound_kappa", "ratio_bounds", "ratio_band", "ratio_relaxation"};
+    using declib::Reconstruction;
+    const auto weno_z = [&o](int order) {
+        o.reconstruction = Reconstruction::WENO;
+        o.recon.order = order;
+        o.recon.weights = declib::WenoWeights::Z;
+    };
+    const auto limited = [&o](declib::SlopeLimiter limiter) {
+        o.reconstruction = Reconstruction::Limited;
+        o.recon.limiter = limiter;
+    };
+    if (rec == "centered") o.reconstruction = Reconstruction::Centered;
+    else if (rec == "centered4" || rec == "centered6") {
+        o.reconstruction = Reconstruction::Centered;
+        o.centered_order = rec == "centered4" ? 4 : 6;
+    } else if (rec == "upwind") o.reconstruction = Reconstruction::Upwind;
+    else if (rec == "weno3") o.reconstruction = Reconstruction::WENO3;
+    else if (rec == "weno5") o.reconstruction = Reconstruction::WENO5;
+    else if (rec == "weno5-z") weno_z(5);
+    else if (rec == "weno7-z") weno_z(7);
+    else if (rec == "weno5-z-bvd") {
+        weno_z(5);
+        o.recon.bvd = true;
+    } else if (rec == "teno6") {
+        o.reconstruction = Reconstruction::TENO;
+        o.recon.order = 6;
+    } else if (rec == "mc" || rec == "barth-jespersen") limited(declib::SlopeLimiter::MonotonizedCentral);
+    else if (rec == "koren") limited(declib::SlopeLimiter::Koren);
+    else if (rec == "superbee") limited(declib::SlopeLimiter::Superbee);
+    else if (rec == "mp5") o.reconstruction = Reconstruction::MP5;
+    else if (rec == "ppm") o.reconstruction = Reconstruction::PPM;
+    else return false;
+    return true;
+}
+
+declib::RatioBounds parse_ratio_bounds(const Config& c, const std::string& key)
+{
+    const auto rb = c.get<std::string>(key, "local");
+    if (rb == "local") return declib::RatioBounds::Local;
+    if (rb == "global") return declib::RatioBounds::Global;
+    if (rb == "relaxed") return declib::RatioBounds::Relaxed;
+    if (rb == "smooth-extrema") return declib::RatioBounds::SmoothExtrema;
+    throw ConfigError(c.child(key).path(), "unknown " + key + " '" + rb + "' (known: local, global, relaxed, smooth-extrema)");
+}
+
+declib::RatioNeighbourhood parse_neighbourhood(const Config& c, const std::string& key, const std::string& fallback)
+{
+    const auto nb = c.get<std::string>(key, fallback);
+    if (nb == "axis") return declib::RatioNeighbourhood::Axis;
+    if (nb == "star") return declib::RatioNeighbourhood::Star;
+    if (nb == "block") return declib::RatioNeighbourhood::Block;
+    throw ConfigError(c.child(key).path(), "unknown " + key + " '" + nb + "' (known: axis, star, block)");
+}
+
+} // namespace
+
+declib::ExtrusionOptions transport_scheme_options(const Config& transport, const std::vector<std::string>& extra_keys,
+                                                  Real velocity_size)
+{
+    std::vector<std::string> keys{"reconstruction", "stencil", "geometric_carrier", "velocity_order", "weno_epsilon",
+                                  "upwind_switch", "switch_width", "bound", "bound_kappa", "ratio_bounds",
+                                  "ratio_neighbourhood", "ratio_band", "ratio_relaxation"};
     keys.insert(keys.end(), extra_keys.begin(), extra_keys.end());
     transport.expect_keys(keys);
     declib::ExtrusionOptions opt;
     const auto rec = transport.get<std::string>("reconstruction", "upwind");
-    if (rec == "centered") opt.reconstruction = declib::Reconstruction::Centered;
-    else if (rec == "upwind") opt.reconstruction = declib::Reconstruction::Upwind;
-    else if (rec == "weno3") opt.reconstruction = declib::Reconstruction::WENO3;
-    else if (rec == "weno5") opt.reconstruction = declib::Reconstruction::WENO5;
-    else
+    if (!set_reconstruction(rec, opt))
         throw ConfigError(transport.child("reconstruction").path(),
-                          "unknown reconstruction '" + rec + "' (known: centered, upwind, weno3, weno5)");
+                          "unknown reconstruction '" + rec + "' (known: centered, centered4, centered6, upwind, weno3, "
+                          "weno5, weno5-z, weno7-z, weno5-z-bvd, teno6, mc, koren, superbee, mp5, ppm, barth-jespersen)");
+    const auto stencil = transport.get<std::string>("stencil", "pencil");
+    if (stencil == "block") opt.stencil = declib::ExtrusionStencil::Block;
+    else if (stencil != "pencil")
+        throw ConfigError(transport.child("stencil").path(), "unknown stencil '" + stencil + "' (known: pencil, block)");
+    const bool block = opt.stencil == declib::ExtrusionStencil::Block;
+    // DecLib++ limits the gradient of a block with Barth and Jespersen's limiter, whatever slope limiter is named.
+    if (block && rec == "mc")
+        throw ConfigError(transport.child("reconstruction").path(), "with stencil: block the limited reconstruction is barth-jespersen");
+    if (!block && rec == "barth-jespersen")
+        throw ConfigError(transport.child("reconstruction").path(), "barth-jespersen needs stencil: block");
+    opt.geometric_carrier = transport.get<bool>("geometric_carrier", false);
     opt.velocity_order = transport.get<int>("velocity_order", 2);
     if (opt.velocity_order != 2 && opt.velocity_order != 4 && opt.velocity_order != 6)
         throw ConfigError(transport.child("velocity_order").path(), "must be 2, 4 or 6");
-    if (opt.reconstruction == declib::Reconstruction::WENO3 || opt.reconstruction == declib::Reconstruction::WENO5)
+    if (opt.reconstruction == declib::Reconstruction::WENO3 || opt.reconstruction == declib::Reconstruction::WENO5 ||
+        ((opt.reconstruction == declib::Reconstruction::WENO || opt.reconstruction == declib::Reconstruction::TENO) &&
+         declib::resolved_epsilon_scale(opt.reconstruction, opt.recon, opt.stencil) == declib::EpsilonScale::DomainMean))
         opt.weno_epsilon = transport.get<Real>("weno_epsilon", opt.weno_epsilon);
+    else if (transport.has("weno_epsilon") && opt.reconstruction != declib::Reconstruction::Centered &&
+             opt.reconstruction != declib::Reconstruction::Upwind)
+        throw ConfigError(transport.child("weno_epsilon").path(), "not used by " + rec);
     const auto sw = opt.reconstruction == declib::Reconstruction::Centered ? std::string("sign")
                                                                           : transport.get<std::string>("upwind_switch", "sign");
     if (sw == "sign") opt.upwind_switch = declib::UpwindSwitch::Sign;
@@ -45,18 +120,24 @@ std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Confi
     // Bound-preserving limiters of the upwind-biased reconstructions (DecLib++'s FaceBound, RatioBounds).
     const auto bound = transport.get<std::string>("bound", "none");
     if (bound == "positive") opt.bound = declib::FaceBound::Positive;
+    else if (bound == "monotone") opt.bound = declib::FaceBound::Monotone;
+    else if (bound == "smooth-extrema") opt.bound = declib::FaceBound::SmoothExtrema;
     else if (bound != "none")
-        throw ConfigError(transport.child("bound").path(), "unknown bound '" + bound + "' (known: none, positive)");
+        throw ConfigError(transport.child("bound").path(),
+                          "unknown bound '" + bound + "' (known: none, positive, monotone, smooth-extrema)");
     opt.bound_kappa = transport.get<Real>("bound_kappa", opt.bound_kappa);
-    const auto rb = transport.get<std::string>("ratio_bounds", "local");
-    if (rb == "local") opt.ratio_bounds = declib::RatioBounds::Local;
-    else if (rb == "global") opt.ratio_bounds = declib::RatioBounds::Global;
-    else if (rb == "relaxed") opt.ratio_bounds = declib::RatioBounds::Relaxed;
-    else
-        throw ConfigError(transport.child("ratio_bounds").path(),
-                          "unknown ratio_bounds '" + rb + "' (known: local, global, relaxed)");
+    opt.ratio_bounds = parse_ratio_bounds(transport, "ratio_bounds");
+    opt.ratio_neighbourhood = parse_neighbourhood(transport, "ratio_neighbourhood", "axis");
     opt.ratio_band = transport.get<Real>("ratio_band", opt.ratio_band);
     opt.ratio_relaxation = transport.get<Real>("ratio_relaxation", opt.ratio_relaxation);
+    return opt;
+}
+
+std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport,
+                                                                   const std::vector<std::string>& extra_keys,
+                                                                   Real velocity_size)
+{
+    const auto opt = transport_scheme_options(transport, extra_keys, velocity_size);
     try {
         return declib::ExtrusionScheme::create(opt);
     } catch (const declib::Error& e) {
@@ -84,6 +165,16 @@ declib::Bundle parse_bundle(const Config& t, int n)
                                                                          : declib::Orientation::Straight);
     throw ConfigError(t.child("bundle").path(),
                       "unknown bundle '" + kind + "' (known: scalar, trivial, tangent, cotangent)");
+}
+
+constexpr Real infinity = std::numeric_limits<Real>::infinity();
+
+/// `lower` and `upper` of @p block, both optional.
+std::pair<Real, Real> parse_range(const Config& block)
+{
+    const Real lower = block.get<Real>("lower", -infinity), upper = block.get<Real>("upper", infinity);
+    if (!(lower < upper)) throw ConfigError(block.path(), "needs lower < upper");
+    return {lower, upper};
 }
 
 bool all_periodic(const DecContext& ctx)
@@ -183,7 +274,15 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
 
     // Transport: the scheme and the model's own keys.
     const Config transport = model.child_or_empty("transport");
-    auto scheme = make_transport_scheme(transport, {"lie_form", "fiber_term", "density_order", "inflow"});
+    auto options = transport_scheme_options(
+        transport, {"lie_form", "fiber_term", "density_order", "inflow", "density_bounds", "flux_limiter"});
+    const declib::MixingRatio density_bounds = read_bounds(transport, options);
+    std::shared_ptr<const declib::ExtrusionScheme> scheme;
+    try {
+        scheme = declib::ExtrusionScheme::create(options);
+    } catch (const declib::Error& e) {
+        throw ConfigError(transport.path(), e.what());
+    }
     const auto lie_form = transport.get<std::string>("lie_form", "cartan");
     if (lie_form != "cartan" && lie_form != "skew")
         throw ConfigError(transport.child("lie_form").path(), "unknown lie_form '" + lie_form + "' (known: cartan, skew)");
@@ -208,7 +307,8 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
         const auto path = transport.child("lie_form").path();
         if (transport.get<std::string>("reconstruction", "upwind") != "centered")
             throw ConfigError(path, "the skew form needs reconstruction: centered");
-        if (transport.has("bound")) throw ConfigError(path, "the skew form takes no bound limiter");
+        for (const char* key : {"bound", "density_bounds", "flux_limiter"})
+            if (transport.has(key)) throw ConfigError(path, std::string("the skew form takes no ") + key);
         if (!velocity_->steady() || !velocity_->divergence_free())
             throw ConfigError(path, "the skew form needs a steady, divergence-free velocity ('" + velocity_->name() +
                                         "' is not)");
@@ -255,12 +355,18 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
                 if (rho_) o.density = rho_.get();
                 o.advected_density = density_ == DensityKind::Advected;
                 o.density_order = density_order;
+                o.mixing_ratio = density_bounds;
+                if (euler_step_) {
+                    o.flux_limiter = declib::LimitedFlux::create(ctx_->space(v.type), limiter_options_);
+                    o.time_step = euler_step_.get();
+                }
                 lie_.push_back(declib::LieDerivative::create(*X_, ctx_->space(v.type), scheme, o));
                 L = lie_.back();
             }
         } catch (const declib::Error& e) {
             std::string hint;
             if (use_skew && open_) hint = " (on grids with a boundary the skew form takes primal-hosted 0-forms only)";
+            if (std::string(e.what()).find("stencil width") != std::string::npos) hint = " (set mesh.stencil_width)";
             throw ConfigError(field_paths_[i], declib::to_string(v.type) + ": " + e.what() + hint);
         }
         if (open_) {
@@ -294,6 +400,80 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     }
     min0_.resize(vars_.size());
     max0_.resize(vars_.size());
+}
+
+declib::MixingRatio PrescribedAdvection::read_bounds(const Config& transport, declib::ExtrusionOptions& options)
+{
+    const int n = ctx_->dim();
+    // Every tracer must be of the kind that a key bounds.
+    const auto every = [&](const char* key, const std::string& what, const auto& fits) {
+        for (const auto& v : vars_.all())
+            if (!fits(v.type))
+                throw ConfigError(transport.child(key).path(),
+                                  what + "; '" + v.name + "' is " + declib::to_string(v.type));
+    };
+    const std::string top = std::to_string(n) + "-forms";
+    const auto density = [n](const declib::FormType& t) {
+        return t.degree == n && t.orientation == declib::Orientation::Twisted && t.bundle.kind() == declib::BundleKind::Scalar;
+    };
+    if (options.bound == declib::FaceBound::Positive)
+        every("bound", "positive is a bound of densities (" + top + ")", [n](const auto& t) { return t.degree == n; });
+    else if (options.bound != declib::FaceBound::None)
+        every("bound", transport.get<std::string>("bound") + " is a bound of 0-forms", [](const auto& t) { return t.degree == 0; });
+    if (options.geometric_carrier)
+        every("geometric_carrier", "it is for scalar " + top,
+              [n](const auto& t) { return t.degree == n && t.bundle.kind() == declib::BundleKind::Scalar; });
+
+    declib::MixingRatio ratio;
+    if (transport.has("density_bounds")) {
+        const Config b = transport.child("density_bounds");
+        b.expect_keys({"lower", "upper", "rule", "neighbourhood"});
+        every("density_bounds", "they are for densities (twisted scalar " + top + ")", density);
+        for (const char* key : {"ratio_bounds", "ratio_neighbourhood"})
+            if (transport.has(key))
+                throw ConfigError(transport.child(key).path(), "set density_bounds.rule and density_bounds.neighbourhood instead");
+        if (options.bound != declib::FaceBound::None)
+            throw ConfigError(transport.child("bound").path(), "not with density_bounds: lower: 0 keeps the density nonnegative");
+        const auto [lower, upper] = parse_range(b);
+        options.ratio_bounds = parse_ratio_bounds(b, "rule");
+        options.ratio_neighbourhood = parse_neighbourhood(b, "neighbourhood", "axis");
+        if (options.ratio_bounds == declib::RatioBounds::Global && lower == -infinity && upper == infinity)
+            throw ConfigError(b.path(), "rule: global needs lower or upper");
+        ratio = declib::MixingRatio::volume(lower, upper);
+    }
+    if (transport.has("flux_limiter")) {
+        const Config b = transport.child("flux_limiter");
+        b.expect_keys({"lower", "upper", "rule", "neighbourhood"});
+        every("flux_limiter", "it is for densities (twisted scalar " + top + ")", density);
+        for (const char* key : {"bound", "density_bounds"})
+            if (transport.has(key)) throw ConfigError(b.path(), std::string("not with ") + key + ": both bound the density");
+        std::tie(limiter_options_.lower, limiter_options_.upper) = parse_range(b);
+        limiter_options_.bounds = parse_ratio_bounds(b, "rule");
+        limiter_options_.neighbourhood = parse_neighbourhood(b, "neighbourhood", "star");
+        limiter_options_.relaxation = options.ratio_relaxation;
+        if (velocity_kind_ == declib::FieldKind::Components && n > 1)
+            throw ConfigError(b.path(), "needs velocity.representation: flux");
+        try {
+            const auto steps = declib::LimitedFlux::create(ctx_->space(vars_[0].type), limiter_options_)->steps();
+            euler_step_ = std::make_unique<declib::Form>(steps->zeros());
+        } catch (const declib::Error& e) {
+            throw ConfigError(b.path(), e.what());
+        }
+    }
+    return ratio;
+}
+
+void PrescribedAdvection::set_euler_step(Real dt) const
+{
+    if (euler_step_ && dt != dt_euler_) euler_step_->fill(dt);
+    dt_euler_ = dt;
+}
+
+void PrescribedAdvection::check_run_kind(const std::string& kind, const Config& config) const
+{
+    if (euler_step_ && kind != "timestepping")
+        throw ConfigError(config.child("model").child("transport").child("flux_limiter").path(),
+                          "it bounds time steps: not in a " + kind + " run");
 }
 
 void PrescribedAdvection::check_slip_walls(const Config& model) const
@@ -586,6 +766,7 @@ bool PrescribedAdvection::linear() const
     if (ctx_->has_inflow()) return false;                    // inflow data make it affine, rhs(t, 0) != 0
     if (!skew_.empty()) return true;
     if (density_ == DensityKind::Advected) return false;     // F / rho_bar(q) for every scheme
+    if (euler_step_) return false;                           // the limiter's factors depend on the form
     // A face bound makes even the upwind reconstruction nonlinear; it also makes the Jacobian inexact.
     return std::all_of(lie_.begin(), lie_.end(),
                        [](const auto& l) { return l->scheme().is_linear_in_form() && l->has_exact_jacobian(); });

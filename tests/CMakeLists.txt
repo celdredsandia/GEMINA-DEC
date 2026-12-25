@@ -14,6 +14,7 @@ add_executable(gemina-tests
   test_advection.cpp
   test_advection_fields.cpp
   test_advection_open.cpp
+  test_advection_schemes.cpp
   test_maxwell.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp

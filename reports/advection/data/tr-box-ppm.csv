@@ -1,0 +1,13 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,ppm,loop,32,1.8729e-01,0.8665,1.0086,3.250e-12,1.04e-17,3.80e+00
+transport,box,ppm,loop,64,1.1325e-01,0.9238,1.0076,2.287e-18,6.94e-18,8.07e+00
+transport,box,ppm,loop,128,6.2237e-02,0.9592,1.0089,1.952e-32,4.34e-18,8.16e+00
+transport,box,ppm,patch,32,1.8401e-01,0.8692,1.0146,1.367e-11,1.04e-02,6.55e-04
+transport,box,ppm,patch,64,1.1564e-01,0.9222,1.0242,1.120e-18,4.81e-03,2.27e-03
+transport,box,ppm,patch,128,6.6140e-02,0.9549,1.0296,1.677e-32,2.27e-03,3.86e-05
+transport,box,ppm,disc,32,2.5181e-01,0.8291,1.0046,-6.545e-03,0.00e+00,5.32e-03
+transport,box,ppm,disc,64,1.4615e-01,0.8981,1.0046,-7.613e-03,0.00e+00,6.11e-05
+transport,box,ppm,disc,128,8.3024e-02,0.9415,1.0222,-1.293e-02,0.00e+00,5.87e-04
+transport,box,ppm,density,32,1.4274e-01,0.8977,1.0136,-1.440e-02,0.00e+00,5.10e-15
+transport,box,ppm,density,64,9.1449e-02,0.9368,1.0254,-2.223e-02,0.00e+00,1.16e-14
+transport,box,ppm,density,128,5.3043e-02,0.9637,1.0315,-2.879e-02,0.00e+00,2.67e-14

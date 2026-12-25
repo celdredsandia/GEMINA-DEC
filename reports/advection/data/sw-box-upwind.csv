@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,box,upwind/u4,loop,32,6.8832e-01,0.3145,1.4710,3.131e-23,2.53e-17,1.45e+00
+swirl,box,upwind/u4,loop,64,5.1244e-01,0.4868,1.3647,2.442e-43,8.67e-18,9.55e-01
+swirl,box,upwind/u4,patch,32,5.2882e-01,0.6093,1.0732,4.671e-18,1.67e-02,1.19e-01
+swirl,box,upwind/u4,patch,64,3.9942e-01,0.7232,1.1333,3.672e-31,7.19e-03,6.31e-02
+swirl,box,upwind/u4,disc,32,4.8223e-01,0.5243,1.0000,7.142e-34,0.00e+00,1.63e-01
+swirl,box,upwind/u4,disc,64,3.5002e-01,0.6747,1.0000,8.940e-63,0.00e+00,8.72e-02
+swirl,box,upwind/u4,density,32,4.4309e-01,0.6839,0.9636,-3.501e-04,0.00e+00,7.25e-15
+swirl,box,upwind/u4,density,64,3.3286e-01,0.7642,0.9984,-1.228e-06,0.00e+00,1.28e-14

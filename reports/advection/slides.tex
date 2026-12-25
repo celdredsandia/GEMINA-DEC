@@ -1,0 +1,205 @@
+% Build: latexmk -pdf slides.tex (needs generated/, see README.md)
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\input{preamble-math}
+\definecolor{ink}{HTML}{0B3C5D}
+\definecolor{accent}{HTML}{D55E00}
+\usefonttheme{professionalfonts}
+\setbeamercolor{structure}{fg=ink}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{alerted text}{fg=accent}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\usebeamercolor[fg]{structure}\scriptsize\insertframenumber\,/\,\inserttotalframenumber\hspace{1.2em}\vspace{0.8em}}
+\setbeamertemplate{itemize items}[circle]
+\newcommand{\take}[1]{\vfill{\usebeamercolor[fg]{structure}\textbf{#1}}\par}
+\title{Transport of differential forms}
+\subtitle{Reconstructions, limiters, grids and boundaries in GEMINA-DEC's advection model}
+\author{The GEMINA-DEC developers}
+\date{First edition, 24 December 2026}
+
+\begin{document}
+\begin{frame}[plain]
+\titlepage
+\end{frame}
+
+\begin{frame}{The question}
+\[
+  \partial_t\alpha+\Lie_X\alpha=0,\qquad \Lie_X\alpha=\dd(\iX\alpha)+\iX(\dd\alpha)
+\]
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+$k$ & What moves & Pointwise bound \\
+\midrule
+$0$ & a scalar, $\partial_tf+X\cdot\nabla f=0$ & range of $f_0$ \\
+$0<k<n$ & circulations and fluxes, such as a magnetic field & none \\
+$n$ & a density, $\partial_t\rho+\nabla\cdot(\rho X)=0$ & $\rho\ge0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Reconstructions and limiters are designed and tested for densities.
+  \item What do they do for the other degrees, on mapped grids and at boundaries?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The scheme: cochains and extrusion}
+\begin{itemize}
+  \item One number per $k$-cell, $\alpha_c=\int_c\alpha$. The discrete $\dd$ is exact.
+  \item $\iX\alpha$ on a $(k-1)$-cell $\sigma$: the amount of $\alpha$ that $\sigma$ sweeps up as it moves with the flow,
+\end{itemize}
+\[
+  (\iX\alpha)_\sigma=\sum_{b\notin\sigma}\pm\,\abs\sigma\,\underbrace{u^b_\sigma}_{\text{velocity}}\;\underbrace{\rhoh^b_\sigma}_{\text{reconstruction}}
+\]
+\begin{itemize}
+  \item Along each axis the $k$-cells form a row of finite volumes with $\sigma$ as the face between them.
+  \item So \alert{every finite-volume reconstruction works for every degree}: upwind, WENO, TENO, slope limiters, MP5, PPM, BVD.
+\end{itemize}
+\take{The reconstruction is the only free choice.}
+\end{frame}
+
+\begin{frame}{What holds exactly, for every reconstruction}
+\[
+  \dd\,\Lie_X\alpha=\dd\,\iX(\dd\alpha)=\Lie_X\,\dd\alpha
+\]
+\begin{itemize}
+  \item Closed forms stay closed. Measured: $\max\abs{\dd\alpha}<10^{-15}$.
+  \item Mass is conserved to round-off.
+  \item A closed 1-form $\alpha=\dd\psi$ moves exactly as its potential does: $\partial_t\psi+\iX\dd\psi=0$. The scheme reconstructs the \emph{slopes} of $\psi$.
+\end{itemize}
+\take{Nonlinear weights and limiters do not break the structure.}
+\end{frame}
+
+\begin{frame}{Grids and boundaries}
+\centering
+\includegraphics[width=0.86\linewidth]{generated/grids.pdf}
+\begin{itemize}
+  \item \textbf{Mapped grids:} the sweep runs on the reference grid. A flux velocity is divided by $\det J$ at the face centre.
+  \item \textbf{Geometric carrier} (densities only): reconstruct $\alpha_c/\abs c$ and multiply by the physical flux.
+  \item \textbf{Open boundaries:} inflow data on ghost cells; stencils stay inside at outflow; dual cells are cut in half at walls.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Smooth forms: walls decide, not the reconstruction}
+\centering
+{\small Maximum error of $\Lie_X\alpha$, open box, $128^2$; $a\,(b)=a\cdot10^b$; p, d: primal- and dual-hosted\par\medskip
+\input{generated/slide-walls}\par}
+\begin{itemize}
+  \item In the interior every scheme has its design order for every degree.
+  \item WENO5, TENO6 and MP5 share one error at the wall. Dual-hosted 1-forms are first order there.
+\end{itemize}
+\take{Better closures would gain more than better reconstructions.}
+\end{frame}
+
+\begin{frame}{Curved grids: give the velocity as a vector}
+\centering
+{\small Wavy grid, $128^2$, degrees 0, 1 and 2\par\medskip
+\setlength{\tabcolsep}{4pt}\input{generated/vector}\par}
+\begin{itemize}
+  \item A flux velocity caps every scheme at second order.
+  \item A vector velocity keeps the design order.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{A moving 1-form loop}
+\centering
+\includegraphics[width=0.8\linewidth]{generated/loop.pdf}
+
+{\small $\alpha=\dd\max(R-r,0)$ after one period, $128^2$ cells; the exact magnitude is 1\par}
+\end{frame}
+
+\begin{frame}{One ranking for all degrees, except for limiters}
+\centering
+{\small Translation over one period, $128^2$ cells\par\medskip
+\input{generated/slide-transport}\par}
+\begin{itemize}
+  \item The best schemes for densities are the best for 0- and 1-forms.
+  \item Superbee is excellent for the density, but \alert{overshoots the 1-form by 35\,\%}. In rotation BVD overshoots it by 42\,\%.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Density limiters do not bound 0-forms}
+\begin{columns}[c]
+\begin{column}{0.6\linewidth}
+\includegraphics[width=\linewidth]{generated/line.pdf}
+\end{column}
+\begin{column}{0.38\linewidth}
+The same profile, four periods, 200 cells.
+\begin{itemize}
+  \item As a density: in range with superbee.
+  \item As a 0-form: 17\,\% overshoot.
+\end{itemize}
+The limiter acts on what is reconstructed. For a 0-form that is $\dd f$.
+
+\medskip
+\alert{The positive bound is worse:} the error grows 2.7 times for a 0-form and 4.6 times for the loop.
+
+\medskip
+A bound made for 0-forms works. It costs WENO5 4\,\% for the disc and nothing in time.
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Jittered grids: densities have a remedy, 1-forms have none}
+\centering
+\includegraphics[width=0.78\linewidth]{generated/constant.pdf}
+
+{\small Constant forms under a constant velocity: the exact value is zero\par}
+\begin{itemize}
+  \item 0-forms are exact on every grid.
+  \item With the geometric carrier densities are steady to round-off.
+  \item Moving 1-form jumps barely converge on the jittered grid: 0.39, 0.36, 0.32 with WENO5.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{A defect at inflow walls}
+\centering
+{\small A constant form, inflow data zero: what is left at $t=2$ (exact: 0)\par\medskip
+\input{generated/wall}\par}
+\begin{itemize}
+  \item For primal-hosted 0- and 1-forms some cells lie \emph{in} the wall. They follow the time derivative of the data:
+  \[
+    \dot f_0=-u\,\big(g(0,t)-g(-h,t)\big)/h .
+  \]
+  \item \alert{Data that disagree with the initial state never enter}, and errors at the wall are not damped.
+  \item \textbf{Remedy, tested:} use $f_0$ in place of $g(0,t)$. The form leaves, and WENO5 keeps its order in space. Data adapted to the Runge--Kutta stages keep the order in time.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Error against work}
+\centering
+\includegraphics[width=0.72\linewidth]{generated/work.pdf}
+
+\begin{itemize}
+  \item At equal work MP5, WENO5-Z and WENO7-Z are close together and ahead of WENO5 for every degree.
+  \item TENO6 (2.5 times the cost of WENO5) gains little. BVD (5 times) pays only for densities.
+  \item Vector velocities, open boundaries and jitter on mapped grids: \alert{9 to 14 times slower}.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recommendations so far, and what remains}
+\begin{columns}[t]
+\begin{column}{0.49\linewidth}
+\textbf{Use}
+\begin{itemize}
+  \item WENO7-Z for any degree; MP5 or WENO5-Z with a narrower stencil.
+  \item Density in range: local bounds, or the flux limiter at small steps.
+  \item 0-form in range: the monotone bound. 1-forms: none exists; avoid superbee and BVD.
+  \item Curved grids, smooth data: vector velocity.
+\end{itemize}
+\end{column}
+\begin{column}{0.49\linewidth}
+\textbf{To do}
+\begin{itemize}
+  \item GEMINA-DEC: keys for these schemes, open boundaries on mapped grids.
+  \item DecLib++: inflow wall, closures, speed on mapped grids.
+  \item Study: 3D and magnetic induction, bundles, stretched grids, $256^2$.
+\end{itemize}
+\end{column}
+\end{columns}
+\take{Based on DecLib++'s operators in 2D, up to $128^2$ cells. Details: \texttt{report.pdf}.}
+\end{frame}
+\end{document}
