@@ -116,7 +116,8 @@ public:
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
     bool step_sweep(int sweep, Real dt) const override;
     [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
-    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const override;
+    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget,
+                    const State& end) const override;
     void adjust_initial_state(State& x) const override;
     /// @brief The tendency above, linear in @p dS, with exact derivatives.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,

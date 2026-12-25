@@ -661,17 +661,19 @@ sections:
           formation of rain as a group of a split step. `-none` is the same step without `step_limiter`: vapour and cloud become
           negative at the edge of the patch. With `positive` bounds no cell is negative after any step, with three
           sweeps or converged: the transport is limited, and diffusion and phase changes take no more than it leaves.
+          In `-tau-60` and `-tau-0` the phase changes take 60 s and no time at all, with steps of 420 s: they stop at saturation,
+          and the converged step takes at most one sweep more than with slow ones (`max:solver_iterations`).
           Water and the energy with its latent part are conserved to round-off, and the entropy never falls.
         solutions:
           - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [curl-bounded, lie-poisson-bounded]}}
         analysis:
           type: table
-          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain]
-          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0}
+          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain, "max:solver_iterations", solver_unconverged]
+          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0, solver_unconverged: {curl-bounded-converged: 0, curl-bounded-converged-tau-60: 0, curl-bounded-converged-tau-0: 0}}
           min:
-            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
 
   - title: Lie–Poisson compressible Euler
     studies:

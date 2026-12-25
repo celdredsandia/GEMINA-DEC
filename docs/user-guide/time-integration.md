@@ -216,7 +216,8 @@ not nest. Statistics are those of each group's method, prefixed with
 bracket `phase-change` of moist shallow water
 ([Models](models.md#moist-shallow-water)). It takes one backward Euler step of
 length $\Delta t$ of the phase changes in each cell, the reactions one after the
-other, by `iterations` (4) Newton iterations in its block. Energy and water are
+other, by `iterations` (4) Newton iterations in its block. (With a `step_limiter` the bracket can also stay in the unsplit
+step of `energy-conserving`, for any `tau`.) Energy and water are
 conserved to round-off and the entropy does not fall, for any step. With
 `tau: 0` the step ends at saturation, or in dry air where the condensed water
 does not suffice; one iteration is then the published update of Zerroukat and
@@ -600,14 +601,17 @@ timestepping:
   between two cells at $1/(2n)$ of the way to equal values ($n$ dimensions). So a step may be longer than
   the condensation time: with `tau: 60` and a step of 847 s, `double-vortex-bounded-curl-form.yaml` on $32^2$
   cells ends with
-  3.807e12 of cloud after 12 hours (3.802e12 with small steps) and with a rising entropy; with `equilibrium:
+  3.806e12 of cloud after 12 hours (3.802e12 with small steps) and with a rising entropy; with `equilibrium:
   none` it ends with
   1.166e13 and a falling one. The statistics `max_reaction_number` (the step over the time of the reaction) and
   `max_diffusion_number` ($D\Delta t/\ell^2$) show how stiff the sources are, `capped_cells` and `capped_edges`
   where they stopped. Results there
-  are robust, not accurate in time: the cap takes the place of a rate that the step does not resolve. With a
-  reaction number far above
-  1 the iteration of `sweeps: converged` does not reach its tolerance; take three sweeps.
+  are robust, not accurate in time: the cap takes the place of a rate that the step does not resolve. `tau: 0` ends every sweep at saturation.
+  The converged step takes as many sweeps for fast phase changes as for slow ones
+  ([report](../verification/generated/tswe-bounded-moist.md)). Three things can keep it from its tolerance, and three sweeps are
+  the better choice then: diffusion with a `max_diffusion_number` above 1 (`anderson: 5` settles at 5, the plain
+  iteration does not), `equilibrium: none` with a reaction number above 2, and a `coupling` of the
+  `reactions` in cells where one of the two waters runs out.
   A forcing is not limited: put `rain-formation` into a group of its own of a `split` step.
 - `step_limiter` needs `energy-conserving` with `solver: sweeps`; every other integrator refuses it.
 

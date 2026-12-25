@@ -902,6 +902,13 @@ std::string MetriplecticSystem::tendency_obstacle(const std::vector<bool>& terms
     return {};
 }
 
+std::string MetriplecticSystem::step_obstacle(const std::vector<bool>& terms) const
+{
+    for (const auto* b : metric_brackets(terms))
+        if (const auto why = b->step_obstacle(); !why.empty()) return why;
+    return {};
+}
+
 std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string>& names, const std::string& path,
                                                    const std::vector<std::string>& separate) const
 {
@@ -1003,7 +1010,7 @@ void MetriplecticSystem::rhs_in_turn(const State& Y, const Gradient& g, const Gr
         if (!metric[k]) continue;
         if (metric_[k]->limits_to_budget()) {
             VecWAXPY(left.global_vec(), -1e-14, moved.global_vec(), budget.global_vec());
-            metric_[k]->limit_step(Y, g, sigma, left);
+            metric_[k]->limit_step(Y, g, sigma, left, *step_end_);
         }
         evaluate(metric_graph(k), in, components(part));
         xdot.axpy(1, part);
@@ -1012,12 +1019,13 @@ void MetriplecticSystem::rhs_in_turn(const State& Y, const Gradient& g, const Gr
     }
 }
 
-bool MetriplecticSystem::step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms) const
+bool MetriplecticSystem::step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms, const State* end) const
 {
     bool any = false;
     for (const auto* b : metric_brackets(terms)) any = b->step_sweep(sweep, dt) || any;
     if (!limits_steps()) return any;
     step_start_ = sweep < 0 ? nullptr : &x0;
+    step_end_ = end ? end : &x0;
     step_dt_ = dt;
     for (const auto& b : poisson_)
         if (b->limits_steps()) b->step_sweep(sweep, dt, x0);

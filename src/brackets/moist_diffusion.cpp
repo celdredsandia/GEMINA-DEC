@@ -215,8 +215,10 @@ declib::Expr MoistDiffusionBracket::limiter(std::size_t a) const
     return declib::Expr::parameter(std::shared_ptr<const declib::Form>(theta_[factor_of(a)]), "limiter of the diffusion");
 }
 
-void MoistDiffusionBracket::limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const
+void MoistDiffusionBracket::limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget,
+                                       const State& end) const
 {
+    (void)end;
     if (!flux_graph_) build_flux_graph(Y, dH, dS);
     std::vector<const declib::Form*> in;
     for (std::size_t i = 0; i < Y.size(); ++i) in.push_back(&Y[i]);

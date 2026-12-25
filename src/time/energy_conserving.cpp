@@ -113,6 +113,7 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
         if (sys.has_metric()) S_.push_back(sys.variables().make_gradient());
     }
     u_ = std::make_unique<State>(x.space_ptr()->zeros());
+    end_ = std::make_unique<State>(x.space_ptr()->zeros());
     grad_ = std::make_unique<Gradient>(sys.variables().make_gradient());
     work_ = std::make_unique<State>(x.space_ptr()->zeros());
     weight_ = std::make_shared<State>(x.space_ptr()->zeros());
@@ -270,8 +271,11 @@ void EnergyConserving::sweep(const declib::MultiForm& k, declib::MultiForm& y)
 {
     // x^{k+1} = x + dt F(Y^k; g^k), then the entropy of every cell from its energy balance with g^k, as
     // (x^{k+1} - x) / dt into u_ and y.
-    sys_->step_sweep(evaluations_, dt_, *x_, terms_);
     VecCopy(k.global_vec(), K_[0].global_vec());
+    VecCopy(x_->global_vec(), end_->global_vec());
+    end_->axpy(dt_, K_[0]);
+    if (evaluations_ > 0 && !forcing_terms_.empty()) end_->axpy(-dt_, *grad_force_); // that of the last sweep
+    sys_->step_sweep(evaluations_, dt_, *x_, terms_, end_.get());
     stage_tendencies();
     VecCopy(x_->global_vec(), u_->global_vec());
     u_->axpy(dt_, F_[0]);

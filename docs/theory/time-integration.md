@@ -410,6 +410,23 @@ terms of an edge or a cell share one factor, the one for which the entropy they 
 not change its sign within
 the step to first order; the terms of $C'$ do not count.
 
+**Sources faster than the step.** A sweep takes the rate in the middle of the step, which holds half of what the
+sweep before it moved. Let $F = \Delta t\,J$ be the vapour that a reaction forms by that rate, and
+$r = \Delta t\,(1 + (L/\pi)\,|\partial_s q_{sat}|)/\tau$ its reaction number. $F$ falls by $r/2$ for each unit of vapour that the
+sweep before it formed, so the plain iteration jumps between all and nothing for $r > 2$. Instead a sweep solves in
+each cell for the amounts $G_k$ of the reactions
+
+$$
+G_k = F_k - a_k\sum_l (G_l - F'_l) - c_k\,(G_k - F'_k),
+$$
+
+where $F'$ are the amounts in the state that the sweep starts from, $a_k = r_k/2$ where the reaction goes by the distance to
+saturation, and $c_k = \Delta t/(2\tau_k)$ where it goes by the water that is left. Where one reaction runs out of water, the
+others are solved for with that water. The matrix is a diagonal plus one of rank one. $G = F' = F$ solves it, so
+the converged step is the same as before, with a slope of 0 instead of $-r/2$. Then the limits above apply to $G$. There is no
+memory of earlier sweeps, so Anderson mixing and derivatives see a map of the state alone.
+With $\tau = 0$ the sweep takes $e^*$ itself.
+
 **A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
 is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity
 at fixed densities, so one number closes it:
