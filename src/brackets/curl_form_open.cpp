@@ -100,7 +100,9 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
         circulation_ = closure->circulation_tendency_node();
         wall_d_ = declib::BoundaryExteriorDerivative::create(S0_);
     } else {
-        open_pv_ = declib::TriskOpenBoundary::create(T1_, open)->open_pv_node();
+        const auto closure = declib::TriskOpenBoundary::create(T1_, open);
+        open_pv_ = closure->open_pv_node();
+        slot_flux_ = closure->slot_flux_node();
     }
     const Form unit_flux = (*star_)(uniform(S1_, 1, 1));
     unit_outward_ = {own(unit_flux.copy()), own(unit_flux.copy())};
@@ -283,7 +285,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         q_in = vw::multiply(vw::plus(-m, 1), q_in ? q_in : q) + vw::multiply(m, parameter(e.q, "q_T"));
     }
     const Expr through = vw::multiply(depth, at_faces);
-    const Expr QFo = b_.vorticity_term(x, {}, through), QFc = b_.vorticity_term(x, {}, closed);
+    const Expr QFo = b_.vorticity_term(x, {}, through, {}), QFc = b_.vorticity_term(x, {}, closed, {});
     out[b_.h] = -(*dF_)(through);
     for (std::size_t k = 0; k < b_.densities.size(); ++k) out[b_.densities[k].index] = -(*dF_)(vw::multiply(ratios[k], through));
     Expr data = trace(head);
@@ -376,7 +378,14 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
     out[b_.h] = -(*dF_)(declib::with_boundary_values(none, flux));
     for (std::size_t k = 0; k < b_.densities.size(); ++k)
         out[b_.densities[k].index] = -(*dF_)(declib::with_boundary_values(none, density_flux[k]));
-    out[b_.v] = -b_.vorticity_term(x, q_b, declib::with_boundary_values(none, flux));
+    // At a corner between two faces of the mesh the flux leaves through its own face alone, which only the vorticity term sees.
+    std::vector<Expr> through{none};
+    for (const auto& p : parts) through.push_back(declib::with_boundary_values(none, p.first));
+    const auto with_flux = [&](const Expr& e) {
+        through.front() = e;
+        return (*slot_flux_)(through);
+    };
+    out[b_.v] = -b_.vorticity_term(x, q_b, with_flux(none), with_flux);
     return out;
 }
 

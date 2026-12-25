@@ -1369,6 +1369,7 @@ model:
       vorticity:
         edge: centered                          # centered (default) | apvm | weno3 | weno5
         wall_rule: boundary-data                # straight-on-primal walls: boundary-data (default) | loop-mean | plain
+        half_cells: corrected                   # straight-on-primal walls and open faces: corrected (default) | compatible
         wall_circulation: advance               # twisted-on-primal walls: advance (default) | hold
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
@@ -1444,8 +1445,8 @@ parameter of the scheme:
 
 The mass flux $F$ and $B_h$ are the exact derivatives of the energy for each
 of them, so everything that the bracket conserves stays conserved, and the energy stays a cubic polynomial.
-All converge at second order on periodic grids and along `twisted-on-primal` walls; along
-`straight-on-primal` walls the order of $h$ is 1.5, and 1 with `hollingsworth`, whose average is
+All converge at second order on periodic grids and along walls, but for `hollingsworth` along
+`straight-on-primal` walls: it is less than first order there, because its average is
 not exact for a uniform flow next to such a wall. On the steady thermal jet at $128^2$ cells the
 error of $v$ is $6.7\times10^{-5}$ with `combinatorial`, $6.6\times10^{-5}$
 with `blended` and $5.3\times10^{-4}$ with `hollingsworth`, whose average across the flow
@@ -1470,7 +1471,7 @@ values, relative L2 errors of $h$ (studies `tswe-models` and
 |---|---|---|---|
 | steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $8.3\times10^{-6}$, order 2.0 |
 | geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $1.8\times10^{-5}$, order 2.0 |
-| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $9.8\times10^{-5}$, 1.4) | $1.4\times10^{-3}$, order 1.0 |
+| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $1.4\times10^{-3}$, order 1.0 |
 | double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.1% |
 
 On the double vortex the two forms converge to each other: their difference in
@@ -1576,11 +1577,12 @@ where a wall cuts the staggered grid:
 | Mass cells beside it | whole | halves, quarters in corners |
 | No flux | $v = 0$ on the edges that cross the wall | the wall faces of the half cells carry none |
 | Velocity along the wall | the variable `v_wall`, a 1-form on the boundary | part of $v$ |
-| Measured order | 2 | 1.5 to 1.8 |
+| Measured order | 2 | 2; 1.4 in $v$ for waves along the wall |
 
 On both, energy, mass and every other density are conserved exactly, lakes at
 rest stay at rest, and with uniform buoyancy so does the circulation of each
-wall, and a uniform potential vorticity stays uniform up to the walls. With a varying
+wall. A uniform potential vorticity stays uniform up to the walls on `twisted-on-primal`, and up to the last
+four cells on `straight-on-primal` (`half_cells` below). With a varying
 buoyancy the circulation of a wall changes by the baroclinic source
 $-\oint \sigma\,dB_S$ along it, and by nothing else.
 
@@ -1594,7 +1596,16 @@ $-\oint \sigma\,dB_S$ along it, and by nothing else.
   it (`boundary-data`), the mean of the current $q$ (`loop-mean`), or no rule
   (`plain`), with which the total circulation drifts. In the runs below the three differ by less than
   0.01%, and in a box with 20% variation in buoyancy the first two differed by a hundredth of the
-  discretization error.
+  discretization error. With open faces the default is `plain`, because flow along a wall leaves through its ends.
+- `vorticity.half_cells` chooses the vorticity term next to the half cells of `straight-on-primal`, at walls and
+  open faces. TRiSK's $Q(q)F$ gives the first edges normal to the boundary half of the Coriolis term of a flow
+  along it. `corrected` (default) uses $P^\dagger Q(q) P F$ instead, which extrapolates the value on these edges from the
+  next two and does no work either. In exchange a uniform $q$ changes in the four cells next to the boundary
+  wherever the flow converges there. `compatible` keeps $Q(q)F$ and a uniform $q$, at first order next to the boundary.
+
+The half cells of `straight-on-primal` hold $|c|$ times the values of $h$, $S$ and the other densities on
+the boundary, where the pressure acts, in the initial condition, the exterior states and the `error_*`
+statistics.
 
 With walls the statistics gain `wall_circulation` and
 `baroclinic_wall_source`, its rate of change, for the wall around a box, or
@@ -1607,14 +1618,14 @@ Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 
 | Config | Problem | `twisted-on-primal` | `straight-on-primal` |
 |---|---|---|---|
-| `channel-jet-curl-form.yaml` | M1b without moisture, uniform jet in a channel, one day | 3.0e-4, 7.8e-5, 2.0e-5 | 9.7e-3, 2.9e-3, 9.1e-4 |
-| `kelvin-wave-curl-form.yaml` | coastal Kelvin wave, 12 hours | 3.1e-2, 7.8e-3, 2.0e-3 | 1.2e-1, 3.5e-2, 9.8e-3 |
-| `geostrophic-gyre-curl-form.yaml` | steady gyre in a closed basin, one day | 3.8e-3, 1.0e-3, 2.7e-4 | 2.2e-2, 8.0e-3, 2.8e-3 |
+| `channel-jet-curl-form.yaml` | M1b without moisture, uniform jet in a channel, one day | 3.0e-4, 7.8e-5, 2.0e-5 | 3.2e-4, 8.2e-5, 2.1e-5 |
+| `kelvin-wave-curl-form.yaml` | coastal Kelvin wave, 12 hours | 3.1e-2, 7.8e-3, 2.0e-3 | 1.7e-1, 6.8e-2, 2.5e-2 |
+| `geostrophic-gyre-curl-form.yaml` | steady gyre in a closed basin, one day | 3.8e-3, 1.0e-3, 2.7e-4 | 3.5e-3, 9.5e-4, 2.6e-4 |
 
-The `straight-on-primal` scheme is inconsistent for a depth gradient normal
-to a wall: the mean depth of a half cell belongs to a point a quarter cell
-inside, and the pressure uses it at the wall. The largest errors sit at the
-walls and fall at first order in $h$. Prefer `twisted-on-primal` with walls.
+Steady flows are as accurate on both mappings. Waves along a wall are not: the flow of the Kelvin wave converges
+at the wall, where `straight-on-primal` keeps a first-order error. Prefer `twisted-on-primal` for coastal waves
+and where a uniform potential vorticity matters up to the wall. With `half_cells: compatible` the three
+errors at $64^2$ are 1.8e-3, 1.3e-2 and 5.6e-3.
 
 (curl-form-open-faces)=
 ### Open faces
@@ -1665,14 +1676,13 @@ Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 
 | Config | Problem | `twisted-on-primal` | `straight-on-primal` |
 |---|---|---|---|
-| `open-channel-jet-curl-form.yaml` | sine jet through a channel with open ends, one day | 8.2e-3, 2.1e-3, 5.3e-4 | 1.2e-2, 2.6e-3, 5.9e-4 |
-| the same, `profile: uniform` | uniform flow, not zero at the walls | 3.4e-3, 1.1e-3, 2.9e-4 | 2.6e-1, 1.2e-1, 5.4e-2 |
-| `open-buoyancy-patch-curl-form.yaml` | a disc of 20% higher buoyancy leaves | 1.1e-4, 3.2e-5, 8.4e-6 | 9.5e-4, 4.1e-4, 1.9e-4 |
-| the same, `center: [-0.5e+6, 0.0]` | the disc enters | 8.0e-5, 2.2e-5, 5.6e-6 | 3.3e-5, 9.2e-6, 2.3e-6 |
+| `open-channel-jet-curl-form.yaml` | sine jet through a channel with open ends, one day | 8.2e-3, 2.1e-3, 5.3e-4 | 1.4e-2, 3.0e-3, 7.2e-4 |
+| the same, `profile: uniform` | uniform flow, not zero at the walls | 3.4e-3, 1.1e-3, 2.9e-4 | 8.3e-3, 1.9e-3, 4.1e-4 |
+| the same, `boundaries: {default: inflow}` | uniform flow through two open faces and along the other two | 5.9e-3, 1.5e-3, 3.9e-4 | 8.8e-3, 2.0e-3, 4.2e-4 |
+| `open-buoyancy-patch-curl-form.yaml` | a disc of 20% higher buoyancy leaves | 1.1e-4, 3.2e-5, 8.4e-6 | 6.0e-4, 1.6e-4, 4.1e-5 |
+| the same, `center: [-0.5e+6, 0.0]` | the disc enters | 8.0e-5, 2.2e-5, 5.6e-6 | 2.8e-5, 8.5e-6, 2.2e-6 |
 
-On `twisted-on-primal` every case is second order. On `straight-on-primal` the half cells beside the faces lower the order
-to 1 in $v$ where a front leaves and in the corners where fluid that moves along a wall meets an open face. Prefer
-`twisted-on-primal` here too. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
+Every case is second order on both mappings. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
 
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket
