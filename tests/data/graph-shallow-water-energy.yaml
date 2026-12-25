@@ -323,6 +323,17 @@ galewsky-viscous-curl-form.yaml/entropy gradient/h:
 galewsky-viscous-curl-form.yaml/entropy gradient/v:
   - 0
   - 0
+gaussian-1d.yaml/energy:
+  - 2914090.5507506244
+gaussian-1d.yaml/energy gradient/S:
+  - 2163.5023100259396
+  - 1584.9460613505464
+gaussian-1d.yaml/energy gradient/h:
+  - 21554.264339272057
+  - 12884.108476038415
+gaussian-1d.yaml/energy gradient/m:
+  - 0
+  - 0
 geostrophic-adjustment-curl-form.yaml/energy:
   - 2.7592598995103914e+20
 geostrophic-adjustment-curl-form.yaml/energy gradient/S:
