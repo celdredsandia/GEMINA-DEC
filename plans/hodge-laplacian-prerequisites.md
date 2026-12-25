@@ -152,7 +152,7 @@ hodge_star: {scheme: collocation, order: 4, metric_stencil: averaged}
   iteration counts of the Schur complement stay within a factor of two from 16 to 64 cells. If that last
   one fails, LU becomes the default for these stars in 1D and 2D.
 
-**What was built.** The block and the refusals as planned; `tests/test_hodge_star.cpp` compares 87 spectra with
+**What was built.** The block and the refusals as planned; `tests/test_hodge_star.cpp` compares 93 spectra with
 the report's on four grids and runs source problems. What came out differently:
 
 - Multigrid on the lumped Schur complement misses the last criterion: 1-forms with walls take 20 to 22 iterations per solve
@@ -162,7 +162,6 @@ the report's on four grids and runs source problems. What came out differently:
 - With harmonic forms the lumped complement is singular or nearly so. It is shifted by a small multiple of $M_k$.
 - The correction of the harmonic forms, planned for A10, is in: the source problem needs the true kernel.
 - Natural data other than zero are refused until A10.
-- `split` of order 6 is not in the test: its eigenvalue run needs the symmetry check of DecLib++ PR 232.
 
 ### 4. GEMINA-DEC: wall data and harmonic forms (A10)
 

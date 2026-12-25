@@ -1,0 +1,10 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,weno5/pos/star,density,64,1.0867e-01,0.9225,1.0000,-2.321e-07,0.00e+00,1.18e-14
+transport,box,weno5/pos/wide,density,64,1.0793e-01,0.9231,1.0000,1.598e-17,0.00e+00,1.02e-14
+transport,box,weno5/pos/relaxed,density,64,1.0732e-01,0.9237,1.0000,-1.666e-06,0.00e+00,1.26e-14
+transport,wavy,weno5/pos/star,density,64,1.0753e-01,0.9231,1.0000,6.863e-14,0.00e+00,1.37e-14
+transport,wavy,weno5/pos/wide,density,64,1.0648e-01,0.9239,1.0000,7.648e-13,0.00e+00,1.59e-14
+transport,wavy,weno5/pos/relaxed,density,64,1.0574e-01,0.9246,1.0000,2.127e-14,0.00e+00,1.55e-14
+transport,jitter,weno5/pos/star,density,64,1.4443e-01,0.8960,1.0000,3.863e-12,0.00e+00,1.47e-14
+transport,jitter,weno5/pos/wide,density,64,1.3886e-01,0.8997,1.0000,1.079e-11,0.00e+00,1.61e-14
+transport,jitter,weno5/pos/relaxed,density,64,1.3302e-01,0.9044,1.0000,5.617e-12,0.00e+00,1.77e-14

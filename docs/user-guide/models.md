@@ -21,13 +21,18 @@ model:
     inner_radius: 0.1          # the field's own keys, see below
     # density: {shape: sine, background: 2}   # advect by F / rho_bar, F the flux of rho u; or: advected
   transport:
-    reconstruction: weno5      # centered | upwind | weno3 | weno5 (default upwind)
+    reconstruction: weno5      # default upwind; the names are in the table below
+    stencil: pencil            # pencil | block (multi-dimensional stencils)
     velocity_order: 2          # 2 | 4 | 6
     upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
     switch_width: 0.0
-    bound: none                # none | positive: 0 <= face value <= bound_kappa * upwind density
+    geometric_carrier: false   # mapped meshes: reconstruct the physical density (scalar n-forms)
+    bound: none                # none | positive (densities) | monotone, smooth-extrema (0-forms)
     bound_kappa: 2.0
-    ratio_bounds: local        # local | global | relaxed (mixing ratios, see lie-poisson)
+    # density_bounds: {lower: 0, upper: 1, rule: local, neighbourhood: axis}   # bounds of a density, see below
+    # flux_limiter: {lower: 0, upper: 1, rule: local, neighbourhood: star}     # or inside each Euler step
+    ratio_bounds: local        # local | global | relaxed | smooth-extrema (mixing ratios, see lie-poisson)
+    ratio_neighbourhood: axis  # axis | star | block
     ratio_band: 1.0
     ratio_relaxation: 0.5
     lie_form: cartan           # cartan | skew (energy-conserving split form, centered only)
@@ -59,6 +64,53 @@ brackets):
 
 A time-dependent velocity is discretized again at every stage time, so the
 model is not autonomous for the implicit methods.
+
+**Reconstructions.** Every model with a transport block takes these names:
+
+| `reconstruction` | Scheme |
+|---|---|
+| `centered`, `centered4`, `centered6` | centred, of order 2, 4 and 6 (set `velocity_order` to the same order) |
+| `upwind` | first order |
+| `weno3`, `weno5` | WENO with the weights of Jiang and Shu, $\epsilon$ scaled with the data (`weno_epsilon`) |
+| `weno5-z`, `weno7-z` | WENO of order 5 and 7 with the Z weights |
+| `teno6` | targeted ENO of order 6 |
+| `mc`, `koren`, `superbee` | linear reconstruction with a slope limiter, second order |
+| `mp5` | fifth order, monotonicity preserving (Suresh and Huynh) |
+| `ppm` | piecewise parabolic edge values, fourth order |
+| `weno5-z-bvd` | `weno5-z`, sharpened at jumps by the THINC-BVD choice |
+| `barth-jespersen` | limited linear reconstruction on blocks; needs `stencil: block` |
+
+`stencil: block` reads $3^n$ or $5^n$ cells and takes `centered`, `upwind`,
+`weno3`, `weno5`, `weno5-z` and `barth-jespersen`. `weno7-z` and
+`weno5-z-bvd` need `mesh.stencil_width: 4`; the model says so. Limiters act on the slopes
+or densities of the reconstruction, so they bound no form of degree $0 < k < n$.
+
+**Bounds.** Each key takes one kind of form, and every tracer of the run must be of
+that kind; other combinations are refused.
+
+| Key | Forms | What a step keeps |
+|---|---|---|
+| `bound: positive` | degree $n$ | nonnegative densities stay nonnegative |
+| `bound: monotone` | 0-forms | each value stays in the range of its neighbours; smooth extrema are clipped |
+| `bound: smooth-extrema` | 0-forms | the same at fronts, open at extrema that the grid resolves |
+| `density_bounds` | twisted scalar $n$-forms | the density stays in the range of its neighbours (`rule`), and in `lower`, `upper` |
+| `flux_limiter` | twisted scalar $n$-forms, `representation: flux` | the same, for a whole Euler step |
+
+- The first four limit each face alone and need a step below the CFL limit of the
+  scheme: $\kappa$ (`bound_kappa`) times the upwind Courant number at most 1, and
+  $1 + c$ ($c$ = `ratio_band`) times it for `density_bounds`.
+- `flux_limiter` (DecLib++'s `LimitedFlux`, after Zalesak) knows the step and keeps
+  the bounds up to Courant number 1. It works for methods whose stages are made of
+  Euler steps (`euler` and the `ssprk` methods, whose own step may be larger by their
+  SSP coefficient); other methods are refused.
+- `rule` is `local` (the neighbours' range), `relaxed` (widened by second
+  differences, times `ratio_relaxation`), `smooth-extrema` (widened only at extrema
+  that the grid resolves) or `global` (only `lower` and `upper`). `neighbourhood` is
+  the cells that count as neighbours: `axis` (not for `flux_limiter`), `star` or `block`.
+- In a compressing flow the bounds are those of the density over the volume that the
+  flow carries, so a density may still grow by compression.
+- On open boxes both keys need the densities on the primal cells
+  (`grid_mapping: twisted-on-primal`).
 
 **Transport options.**
 
@@ -126,7 +178,7 @@ and $n$-forms) or `form-fields` (any degree and bundle, see
 The model provides its linearization, so the diagonally implicit methods
 (`sdirk2` and others, see [Time integration](time-integration.md)) step it:
 the tendency is linear with `centered` and `upwind` transport and the skew
-form on periodic grids (one Krylov solve per stage), and with `weno3`, `weno5` or `bound: positive` the
+form on periodic grids (one Krylov solve per stage), and with the other reconstructions or a bound the
 linearization is the derivative of the reconstruction where it is
 differentiable and freezes it at the state otherwise.
 
@@ -160,8 +212,8 @@ exactly $\Delta t$ times it at the midpoint. The run adds the errors (see
 
 On open boxes, the tests (`tests/test_advection_open.cpp`) measure the
 periodic orders for translation (upwind 0.94, centered 2.00, WENO3 2.8 to
-3.0; WENO5 3.6 on 0-forms and 3.25 on 1-forms in 1D, where the last outflow
-face has only WENO5's third-order substencil), second order for the
+3.0; WENO5 4.7 in 1D at CFL 0.1, less at larger steps because `moving` inflow
+data enter SSPRK3 with second order in time), second order for the
 density-weighted velocity, the adjoint fiber term and the skew form with
 either inflow, and 4.8 with `density_order: 4`. See
 [Advection of differential forms](../theory/advection.md) for the table.

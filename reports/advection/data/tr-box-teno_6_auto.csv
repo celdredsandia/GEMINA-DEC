@@ -1,0 +1,13 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,teno:6:auto,loop,32,1.4905e-01,0.9100,1.0173,4.664e-10,1.73e-17,2.01e+00
+transport,box,teno:6:auto,loop,64,9.0649e-02,0.9456,1.0143,4.161e-18,1.21e-17,3.61e-01
+transport,box,teno:6:auto,loop,128,4.8159e-02,0.9717,1.0275,7.646e-27,9.54e-18,1.49e+01
+transport,box,teno:6:auto,patch,32,1.5306e-01,0.8984,1.0266,1.579e-11,1.33e-02,1.21e-03
+transport,box,teno:6:auto,patch,64,9.4551e-02,0.9411,1.0404,2.715e-17,6.58e-03,1.57e-03
+transport,box,teno:6:auto,patch,128,5.3499e-02,0.9673,1.0666,3.722e-26,3.15e-03,4.54e-04
+transport,box,teno:6:auto,disc,32,2.1081e-01,0.8630,1.0155,-2.777e-03,0.00e+00,2.51e-03
+transport,box,teno:6:auto,disc,64,1.2129e-01,0.9220,1.0145,-8.110e-03,0.00e+00,2.13e-03
+transport,box,teno:6:auto,disc,128,6.6941e-02,0.9559,1.0244,-1.442e-02,0.00e+00,1.75e-04
+transport,box,teno:6:auto,density,32,1.1296e-01,0.9187,1.0052,-1.899e-02,0.00e+00,1.57e-15
+transport,box,teno:6:auto,density,64,7.1977e-02,0.9503,1.0183,-2.710e-02,0.00e+00,9.82e-15
+transport,box,teno:6:auto,density,128,4.0521e-02,0.9727,1.0252,-2.952e-02,0.00e+00,2.61e-14

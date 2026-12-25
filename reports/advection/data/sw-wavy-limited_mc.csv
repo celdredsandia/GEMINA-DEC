@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,wavy,limited:mc/u4,loop,32,2.4928e-01,0.8215,1.0281,7.989e-34,2.08e-17,1.56e+00
+swirl,wavy,limited:mc/u4,loop,64,1.3786e-01,0.9131,1.0118,5.683e-50,1.56e-17,1.06e+00
+swirl,wavy,limited:mc/u4,patch,32,2.5369e-01,0.8371,0.9444,4.713e-20,1.36e-02,8.94e-03
+swirl,wavy,limited:mc/u4,patch,64,1.4622e-01,0.8981,0.9716,9.493e-37,5.16e-03,3.04e-03
+swirl,wavy,limited:mc/u4,disc,32,2.6620e-01,0.7960,1.0127,-1.322e-06,0.00e+00,2.26e-02
+swirl,wavy,limited:mc/u4,disc,64,1.6278e-01,0.8804,1.0001,-1.714e-06,0.00e+00,7.30e-03
+swirl,wavy,limited:mc/u4,density,32,1.7091e-01,0.8816,1.0141,-3.115e-03,0.00e+00,1.37e-14
+swirl,wavy,limited:mc/u4,density,64,1.0660e-01,0.9269,1.0136,-2.659e-03,0.00e+00,2.12e-14

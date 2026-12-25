@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,weno5,loop,64,1.2360e-01,0.9186,1.0159,1.117e-11,1.04e-17,7.80e+00
+transport,box,weno5,patch,64,1.3013e-01,0.9190,1.0269,9.826e-13,4.07e-03,1.17e-03
+transport,box,weno5,disc,64,1.5814e-01,0.8997,1.0162,-1.186e-02,0.00e+00,9.10e-05
+transport,box,weno5,density,64,1.0766e-01,0.9314,1.0251,-1.832e-02,0.00e+00,1.43e-14
+transport,box,weno5/pos/star,density,64,1.0744e-01,0.9232,1.0000,2.445e-17,0.00e+00,1.41e-14
+transport,box,weno5/geo/fct,density,64,1.0469e-01,0.9254,1.0000,6.813e-13,0.00e+00,1.55e-14
+transport,box,mp5/geo/fct,density,64,7.7157e-02,0.9452,1.0000,9.221e-17,0.00e+00,1.43e-14
+transport,box,weno:5:z:auto:bvd/geo/fct,density,64,4.1817e-02,0.9695,1.0000,1.261e-21,0.00e+00,1.96e-14

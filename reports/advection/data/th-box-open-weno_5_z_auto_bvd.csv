@@ -1,0 +1,17 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+through,box-open,weno:5:z:auto:bvd,loop-centred,32,3.1381e-01,0.8993,1.0028,2.852e-16,6.09e-05,3.14e+14
+through,box-open,weno:5:z:auto:bvd,loop-gone,32,3.3923e-06,,,,,
+through,box-open,weno:5:z:auto:bvd,loop-centred,64,1.8955e-01,0.9433,1.0033,3.583e-27,4.63e-05,3.41e+13
+through,box-open,weno:5:z:auto:bvd,loop-gone,64,1.0581e-09,,,,,
+through,box-open,weno:5:z:auto:bvd,patch-centred,32,2.4296e-01,0.8991,1.0027,3.213e-19,1.23e-02,6.56e-02
+through,box-open,weno:5:z:auto:bvd,patch-gone,32,6.5461e-06,,,,,
+through,box-open,weno:5:z:auto:bvd,patch-centred,64,2.0129e-01,0.9614,1.0025,2.973e-28,6.35e-03,9.65e-02
+through,box-open,weno:5:z:auto:bvd,patch-gone,64,9.8639e-10,,,,,
+through,box-open,weno:5:z:auto:bvd,disc-centred,32,4.6436e-01,0.6674,0.9173,-1.950e-01,0.00e+00,6.10e-02
+through,box-open,weno:5:z:auto:bvd,disc-gone,32,7.1008e-01,,,,,
+through,box-open,weno:5:z:auto:bvd,disc-centred,64,4.1040e-01,0.7496,0.9173,-3.648e-01,0.00e+00,4.91e-02
+through,box-open,weno:5:z:auto:bvd,disc-gone,64,7.0009e-01,,,,,
+through,box-open,weno:5:z:auto:bvd,density-centred,32,9.0235e-02,0.9097,1.0037,-3.260e-03,0.00e+00,3.17e-02
+through,box-open,weno:5:z:auto:bvd,density-gone,32,4.7903e-08,,,,,
+through,box-open,weno:5:z:auto:bvd,density-centred,64,4.9912e-02,0.9519,1.0046,-3.906e-03,0.00e+00,1.48e-02
+through,box-open,weno:5:z:auto:bvd,density-gone,64,3.7326e-12,,,,,

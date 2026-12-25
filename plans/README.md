@@ -31,6 +31,8 @@ did not export: the two in the v1 plan are marked where they stood.
 | [hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md) | 2026-12-24 | What the Hodge Laplacian study needs first: a choice of Hodge star in the model, wall data, new grids, measures, eigen runs and coefficients, as eight pull requests; with a test of wall data for every star |
 | [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md) | 2026-12-24 | A metriplectic bracket on second-order operators (hyperdiffusion of (ρ, m, E) or (ρ, m, s)) with a limiter inside the bracket: derivation, Galilean invariants, 1D and 2D prototype; design memo |
 | [fourth-order-regularization.md](fourth-order-regularization.md) | 2026-12-25 | Adding that bracket to the Lie–Poisson Euler model as DecLib++ stencil operators with nothing frozen in its derivatives, and exact derivatives of the local viscosities of `viscous-regularization`; decided, five steps, not started |
+| [advection-study.md](advection-study.md) | 2026-12-24 | A detailed study of the advection model: reconstructions and limiters for $k$-forms of every degree, on rectilinear and mapped grids, with and without boundaries; what a limiter means for each degree, first measurements, six stages and eight steps, none started |
+| [advection-prerequisites.md](advection-prerequisites.md) | 2026-12-24 | What the advection study needs first: inflow walls and stage-consistent data, mapped grids at full speed, keys for schemes and bounds, measures; tests of the uncertain parts, nine pull requests and four optional ones, none started |
 
 `docs/theory/unified-scheme.md` is the published description of the unified
 scheme and stays in the docs; `unified-lp-scheme.md` here is the memo that led
