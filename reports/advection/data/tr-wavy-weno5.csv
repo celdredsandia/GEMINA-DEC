@@ -1,0 +1,13 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,wavy,weno5,loop,32,2.1842e-01,0.8491,0.9944,1.206e-07,1.39e-17,1.40e+00
+transport,wavy,weno5,loop,64,1.1652e-01,0.9211,0.9898,3.852e-10,6.94e-18,1.00e+01
+transport,wavy,weno5,loop,128,6.7207e-02,0.9551,0.9953,1.876e-15,6.07e-18,2.33e+00
+transport,wavy,weno5,patch,32,2.3837e-01,0.8672,0.9458,2.450e-08,8.20e-03,1.92e-02
+transport,wavy,weno5,patch,64,1.3981e-01,0.9148,0.9717,5.901e-11,3.71e-03,5.53e-03
+transport,wavy,weno5,patch,128,8.3585e-02,0.9478,0.9849,3.212e-16,1.60e-03,3.04e-03
+transport,wavy,weno5,disc,32,2.6631e-01,0.8348,1.0180,-1.353e-02,0.00e+00,2.92e-03
+transport,wavy,weno5,disc,64,1.5508e-01,0.9021,1.0149,-1.058e-02,0.00e+00,1.39e-03
+transport,wavy,weno5,disc,128,8.9442e-02,0.9424,1.0102,-8.904e-03,0.00e+00,4.51e-04
+transport,wavy,weno5,density,32,1.8086e-01,0.8867,1.0296,-2.177e-02,0.00e+00,8.25e-15
+transport,wavy,weno5,density,64,1.0760e-01,0.9314,1.0207,-1.797e-02,0.00e+00,1.69e-14
+transport,wavy,weno5,density,128,6.2429e-02,0.9589,1.0168,-1.575e-02,0.00e+00,2.43e-14

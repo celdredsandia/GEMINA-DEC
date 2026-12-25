@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+annulus,annulus,weno:5:z:auto:bvd,loop,16,4.9122e-01,0.4958,0.8140,1.160e-44,4.86e-17,1.12e+01
+annulus,annulus,weno:5:z:auto:bvd,loop,32,2.0662e-01,0.9656,1.4161,1.079e-82,8.41e-17,1.99e+00
+annulus,annulus,weno:5:z:auto:bvd,patch,16,3.1699e-01,0.7996,0.9995,4.616e-45,4.09e-02,1.04e-02
+annulus,annulus,weno:5:z:auto:bvd,patch,32,1.8588e-01,0.8694,1.0487,2.425e-82,2.29e-02,8.58e-05
+annulus,annulus,weno:5:z:auto:bvd,disc,16,3.9301e-01,0.7557,1.0446,-9.303e-11,0.00e+00,8.93e-03
+annulus,annulus,weno:5:z:auto:bvd,disc,32,2.4855e-01,0.8428,1.1518,-3.998e-16,0.00e+00,1.70e-03
+annulus,annulus,weno:5:z:auto:bvd,density,16,1.6668e-01,0.9164,1.1894,-3.194e-06,0.00e+00,1.37e-14
+annulus,annulus,weno:5:z:auto:bvd,density,32,6.6347e-02,0.9585,1.2013,-2.751e-06,0.00e+00,2.67e-14

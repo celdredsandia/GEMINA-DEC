@@ -1,0 +1,17 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+through,box-open,limited:superbee,loop-centred,32,2.8920e-01,0.9645,1.1155,0.000e+00,7.85e-05,2.03e+14
+through,box-open,limited:superbee,loop-gone,32,4.6575e-05,,,,,
+through,box-open,limited:superbee,loop-centred,64,2.0041e-01,0.9889,1.1464,0.000e+00,3.89e-05,1.32e+14
+through,box-open,limited:superbee,loop-gone,64,1.6656e-08,,,,,
+through,box-open,limited:superbee,patch-centred,32,2.1443e-01,0.8766,1.0408,0.000e+00,1.12e-02,1.01e-02
+through,box-open,limited:superbee,patch-gone,32,2.8015e-05,,,,,
+through,box-open,limited:superbee,patch-centred,64,1.4747e-01,0.9318,1.0794,0.000e+00,5.24e-03,4.48e-04
+through,box-open,limited:superbee,patch-gone,64,1.5991e-08,,,,,
+through,box-open,limited:superbee,disc-centred,32,4.2765e-01,0.9012,1.0667,-6.920e-02,0.00e+00,1.28e-01
+through,box-open,limited:superbee,disc-gone,32,9.9119e-01,,,,,
+through,box-open,limited:superbee,disc-centred,64,3.3656e-01,1.0091,1.0668,-1.083e-01,0.00e+00,1.68e-01
+through,box-open,limited:superbee,disc-gone,64,9.7716e-01,,,,,
+through,box-open,limited:superbee,density-centred,32,9.7911e-02,0.9092,1.0000,-4.179e-05,0.00e+00,2.76e-02
+through,box-open,limited:superbee,density-gone,32,5.0576e-11,,,,,
+through,box-open,limited:superbee,density-centred,64,5.6564e-02,0.9503,1.0000,-6.047e-05,0.00e+00,1.29e-02
+through,box-open,limited:superbee,density-gone,64,4.1946e-19,,,,,

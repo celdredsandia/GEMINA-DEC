@@ -1,0 +1,13 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,mp5,loop,32,1.6274e-01,0.8965,1.0078,5.944e-13,1.39e-17,8.77e-01
+transport,box,mp5,loop,64,9.9142e-02,0.9378,1.0135,1.422e-19,6.94e-18,1.89e+00
+transport,box,mp5,loop,128,5.2815e-02,0.9665,1.0163,1.379e-31,5.20e-18,7.41e-01
+transport,box,mp5,patch,32,1.5956e-01,0.8937,1.0198,3.421e-14,1.15e-02,2.99e-03
+transport,box,mp5,patch,64,1.0078e-01,0.9345,1.0255,6.497e-18,5.12e-03,1.88e-03
+transport,box,mp5,patch,128,5.7400e-02,0.9627,1.0374,2.438e-29,2.30e-03,3.79e-04
+transport,box,mp5,disc,32,2.1588e-01,0.8541,1.0097,-1.031e-02,0.00e+00,3.11e-03
+transport,box,mp5,disc,64,1.2530e-01,0.9147,1.0128,-9.508e-03,0.00e+00,7.10e-04
+transport,box,mp5,disc,128,7.1168e-02,0.9514,1.0145,-1.393e-02,0.00e+00,1.50e-04
+transport,box,mp5,density,32,1.2292e-01,0.9139,1.0134,-1.434e-02,0.00e+00,4.32e-15
+transport,box,mp5,density,64,7.9342e-02,0.9461,1.0200,-2.164e-02,0.00e+00,1.14e-14
+transport,box,mp5,density,128,4.5356e-02,0.9695,1.0290,-2.968e-02,0.00e+00,1.32e-14

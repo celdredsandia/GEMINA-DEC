@@ -203,10 +203,10 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         if (!expanding_transport_.is_null()) {
             (void)make_transport_scheme(expanding_transport_); // validate now
             const auto rec = expanding_transport_.get<std::string>("reconstruction", "upwind");
-            if (rec == "centered")
+            if (rec.starts_with("centered"))
                 throw ConfigError(expanding_transport_.child("reconstruction").path(),
                                   "the face values of expanding faces need an upwind-biased reconstruction "
-                                  "(upwind, weno3 or weno5)");
+                                  "(any but the centered ones)");
             if (expanding_transport_.get<std::string>("upwind_switch", "sign") != "sign")
                 throw ConfigError(expanding_transport_.child("upwind_switch").path(),
                                   "the bracket applies its own upwind switch here: set expanding_faces.switch_width");

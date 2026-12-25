@@ -1,0 +1,16 @@
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{$L^1$ error} & \multicolumn{2}{c}{largest value} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-7}
+Scheme & disc & loop & patch & density & loop & density \\
+\midrule
+Upwind & 0.465 & 0.605 & 0.456 & 0.452 & 0.74 & 1.00 \\
+WENO5 & 0.091 & 0.069 & 0.076 & 0.063 & 1.01 & 1.03 \\
+WENO5-Z & 0.085 & 0.062 & 0.068 & 0.057 & 1.00 & 1.00 \\
+WENO7-Z & 0.072 & 0.050 & 0.056 & 0.045 & 1.00 & 1.01 \\
+TENO6 & 0.067 & 0.048 & 0.053 & 0.041 & 1.03 & 1.03 \\
+MP5 & 0.071 & 0.053 & 0.057 & 0.045 & 1.02 & 1.03 \\
+Superbee & 0.081 & 0.070 & 0.067 & 0.029 & 1.35 & 1.00 \\
+WENO5-Z + BVD & 0.068 & 0.037 & 0.049 & 0.028 & 1.00 & 1.01 \\
+\bottomrule
+\end{tabular}

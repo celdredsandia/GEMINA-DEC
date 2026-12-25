@@ -1,0 +1,46 @@
+\section{Test problems and measures}
+\label{sec:problems}
+
+All results are in two dimensions, computed with DecLib++'s operators directly. These are the operators that GEMINA-DEC's \texttt{prescribed-advection} model calls. The report covers combinations that the model does not offer yet (Section~\ref{sec:next}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/grids.pdf}
+\caption{The grids, drawn with $16^2$ cells. The wavy map is $x=\xi+0.05\sin2\pi\eta$, $y=\eta+0.05\sin2\pi\xi$. The jittered grid moves every vertex at random by up to a quarter of a cell. The full annulus of Section~\ref{sec:res-grids} covers $1\le r\le2$ with $N\times8N$ cells.}
+\label{fig:grids}
+\end{figure}
+
+\paragraph{Operator tests.} $\Lie_X$ is applied once to the de Rham map of a smooth form, $f=1.5+\sin2\pi x\cos2\pi y$ times $(1,\tfrac12)$ for 1-forms, with the constant velocity $(1,0.6)$. The error is the difference to the cochain of the exact $\Lie_X\alpha$,
+relative to its largest value ($L^\infty$) or its sum ($L^1$). The same is done for the constant form, whose exact tendency is zero; the measure is then $h\max\abs{\Lie_X\alpha}/\max\abs{\alpha}$.
+
+\paragraph{Moving forms.} Four forms with jumps, all of radius $R=0.3$ (Table~\ref{tab:data}), are transported in five ways:
+\begin{itemize}
+  \item \emph{translation} with velocity $(1,1)$ for one period of a periodic grid;
+  \item \emph{swirl}, LeVeque's deformation~\cite{leveque} with stream function $\sin^2(\pi x)\sin^2(\pi y)\cos(\pi t/T)/\pi$ and $T=1.5$, which returns every form to its start;
+  \item \emph{through} an open box: the form starts outside, enters through the corner of two inflow sides, is centred at $t=0.9$ and has left at $t=1.8$;
+  \item \emph{rotation} once around the annulus, between two walls;
+  \item in 1D, four periods of Jiang and Shu's profile~\cite{jiangshu} as a 0-form and as a 1-form.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{The four forms with jumps. $r$ is the distance from the centre.}
+\label{tab:data}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Name & $k$ & Form & Character \\
+\midrule
+disc & 0 & $1$ for $r<R$, else 0 & a jump in the values \\
+loop & 1 & $\dd\max(R-r,0)$ & closed; jumps at the rim and the centre \\
+patch & 1 & $\dd x+\tfrac12\dd y$ for $r<R$, else 0 & not closed \\
+density & 2 & $\dd x\wedge\dd y$ for $r<R$, else 0 & twisted, primal-hosted \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The loop is the field-loop test of magnetohydrodynamics~\cite{fromang} in the plane: there $\alpha$ is the magnetic field and $\max(R-r,0)$ its potential.
+
+\paragraph{Measures.} The relative $L^1$ error of the cochains; the \emph{energy}, the sum of squares over the exact one; \emph{max}, the largest component over the exact one; the smallest density; $\max\abs{\dd\alpha}$; and the change of mass. A \emph{rate} compares the two finest grids named.
+
+\section{Results}
+\label{sec:results}
