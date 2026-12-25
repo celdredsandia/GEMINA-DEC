@@ -79,8 +79,16 @@ struct CellPairs;
  * With a `step_limiter` that keeps the water of the Poisson bracket
  * non-negative (StepLimiter), the bracket is scaled inside a step on every edge by
  * a factor in [0, 1] (declib::FluxLimiter) so that no more water
- * diffuses out of a cell than the transport leaves there: the vapour's term alone without cross
- * effects, else all of them. The bracket stays symmetric and positive.
+ * diffuses out of a cell than the transport leaves there, and no more heat than makes S vanish where the limiter
+ * bounds S.
+ * With `equilibrium: cap` of the limiter an exchange over one of the 2 dim edges of a cell also goes at most
+ * 1 / (2 dim) of the way to equal temperatures or mixing ratios of its two cells after the transport, and rests
+ * where that would drive
+ * them apart. The entropy is then not lowered by a step of any size. Without cross effects heat and vapour have a
+ * factor
+ * each, else all terms of an edge have one; it stops where the entropy they produce would change its sign, to first
+ * order and
+ * without the terms of C'. The bracket stays symmetric and positive.
  *
  * YAML: `conductivity` (kappa) and `vapour_diffusivity` (D), both >= 0 with
  * default 0, at least one positive; `cloud_diffusivity`, `rain_diffusivity`
@@ -89,7 +97,11 @@ struct CellPairs;
  *
  * Statistics: `entropy_production_moist-diffusion`, (S, S) at the state, and
  * the ranges over the cells of what the bracket evens out: `min_temperature`
- * and `max_temperature` of T, `min_vapour` and `max_vapour` of q_v.
+ * and `max_temperature` of T, `min_vapour` and `max_vapour` of q_v. With bounded steps `max_diffusion_number`, the
+ * largest
+ * D dt / l^2 over the edges and over heat (D = kappa alpha T / (g pi)) and vapour, and `capped_edges`, the number
+ * of edges where an exchange stopped
+ * at its equilibrium, both in the last sweep of the last step.
  */
 class MoistDiffusionBracket final : public MetricBracket {
 public:
@@ -123,13 +135,18 @@ private:
     /// K_a X_a on the edges without cross effects, null for what has no force.
     [[nodiscard]] std::array<declib::Expr, kinds> forces(const GradientExprs& dH, const GradientExprs& dS) const;
     [[nodiscard]] std::array<declib::Expr, kinds> coefficients(const StateExprs& x, const GradientExprs& dH) const;
-    /**
-     * The fluxes into the cells with all cross effects. With @p bound: bounds of their sizes, whatever the limiter does.
-     */
+    /// h_e |f| / l.
+    [[nodiscard]] declib::Expr edge_weight(const StateExprs& x) const;
+    /// What fluxes() gives: the fluxes, those without C', or bounds of their sizes whatever the limiter does.
+    enum class Part { All, Even, Bound };
+    /// The fluxes into the cells with the cross effects.
     [[nodiscard]] std::array<declib::Expr, kinds> fluxes(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
-                                                         bool bound) const;
-    /// The factors of the limiter, a parameter on the edges.
-    [[nodiscard]] declib::Expr limiter() const;
+                                                         Part part) const;
+    /// Which of the factors theta_ the kind @p a has.
+    [[nodiscard]] std::size_t factor_of(std::size_t a) const;
+    /// The factors of the limiter for the kind @p a, a parameter on the edges.
+    [[nodiscard]] declib::Expr limiter(std::size_t a) const;
+    void build_flux_graph(const State& Y, const Gradient& dH, const Gradient& dS) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -144,10 +161,13 @@ private:
     std::unique_ptr<Corners> corners_;
     bool bounded_ = false;                                // the Poisson bracket's limiter keeps the moving water >= 0
     std::shared_ptr<const declib::FluxLimiter> limiter_;
-    std::shared_ptr<declib::Form> theta_;                 // the factor of every edge, 1 outside a step
-    mutable declib::ComposedPtr flux_graph_;              // (x, dH, dS) -> minus the fluxes of the moving water without it
+    bool caps_ = false;                                   // an exchange stops at its equilibrium
+    std::vector<std::size_t> limited_;                    // the kinds with a budget: moving_, and heat if S has one
+    std::vector<std::shared_ptr<declib::Form>> theta_;    // factors of heat and of vapour, or of all; 1 outside a step
+    mutable std::vector<declib::Form> share_;             // their part from the budgets, of the sweeps so far
+    std::unique_ptr<declib::Form> dt_, number_, capped_;  // the step; for the statistics: diffusion number, 1 where capped
+    mutable declib::ComposedPtr flux_graph_;              // (x, dH, dS, budgets of h, S, Qv, dt) -> limit_step()
     mutable int sweep_ = -1;
-    mutable Real dt_ = 0;
     ScalarNodes stats_;
 };
 

@@ -62,7 +62,12 @@ namespace gemina {
  * passive tracers) exert no force, keep their sides, and are bounded
  * without exception.
  *
- * YAML: `default` and `per_variable: {<name>: ...}`, each `{bounds, lower, upper}`.
+ * The metric brackets draw on what the transport leaves in every cell. With `equilibrium: cap` they also
+ * stop at the equilibrium of the step (PhaseChangeBracket, MoistDiffusionBracket): without that a step longer than the
+ * time of a phase change or of the diffusion between two cells overshoots it, with bounds and energy intact.
+ *
+ * YAML: `default` and `per_variable: {<name>: ...}`, each `{bounds, lower, upper}`; `equilibrium`: `cap` (default)
+ * or `none`.
  *
  * Outside a step the bracket is unchanged. The factors, the donor values and
  * the held sides are parameters of the bracket's expression graph.
@@ -113,6 +118,9 @@ public:
     /// @brief True if the step keeps variable @p index non-negative.
     [[nodiscard]] bool keeps_positive(std::size_t index) const;
 
+    /// @brief True for `equilibrium: cap`.
+    [[nodiscard]] bool caps_sources() const noexcept { return caps_sources_; }
+
     /// @brief 1 outside a step and 0 inside, a parameter in @p space: the weight of the bracket's own terms.
     [[nodiscard]] declib::Expr free(const declib::SpacePtr& space) const;
     /// @brief The limited face ratio of @p q inside a step and 0 outside, a parameter on the faces.
@@ -154,6 +162,7 @@ private:
 
     std::string path_;
     Bounds default_;
+    bool caps_sources_ = true;
     std::vector<std::pair<std::string, Bounds>> per_variable_;
     std::size_t ih_ = 0;
     declib::SpacePtr cells_, faces_;

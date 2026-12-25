@@ -381,10 +381,34 @@ linear in the water, and does not depend on passive tracers, so for them no forc
 sides follow $M$, and the bounds hold without exception.
 
 **Phase changes and diffusion.** The metric brackets move water too. They come after the transport in a
-sweep and see what it leaves, $a^T = a^0 - \Delta t\,\nabla\cdot(\sigma M) \ge 0$, as a budget. One factor per face
-scales the whole matrix of `moist-diffusion` on that face, one factor per cell the whole matrix of
-`phase-change`. A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
-is conserved and entropy does not decrease, as without the factors.
+sweep and see what it leaves, $a^T = a^0 - \Delta t\,\nabla\cdot(\sigma M) \ge 0$, as a budget, that of $S$ included:
+condensation takes $L/\pi$ per mass of vapour from it. Factors per face scale the terms of `moist-diffusion` on
+that face, one for heat and one for
+vapour, or one for the whole matrix with cross effects; factors per cell scale the reactions of `phase-change`.
+A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
+is conserved and the entropy production is non-negative, as without the factors.
+
+**Sources that stop at their equilibrium.** That is a statement about rates. Over a step longer than its own time a
+source passes its equilibrium, and the entropy of the new state can be lower than before. The same factors prevent it
+(`equilibrium: cap`):
+
+- *Phase change.* Let $e^*$ be the vapour that condenses when the cell that transport and diffusion leave goes
+  to saturation at the $\pi$
+  of the sweep, $q_v - e^* = q_{sat}(\pi, s - (L/\pi)e^*)$. The reaction takes what its rate gives, but at most
+  $e^*$, and nothing if
+  the rate has the other sign. Rain follows with what the cloud leaves. At fixed $h$, $\pi$ and total water the
+  entropy of the cell is concave in the condensed mass with its maximum at $e^*$, so a step towards $e^*$ that
+  does not pass it raises the entropy. (Six Newton iterations find $e^*$.)
+- *Exchange between two cells.* Let $q^*$ be the amount of heat that gives both cells one temperature, or of
+  vapour one mixing ratio. An
+  edge moves at most $q^*/(2n)$ in $n$ dimensions. The new state of a cell is the mean over its $2n$ edges
+  of the cell after $2n$ times the exchange over that edge alone. Each of these raises the entropy of its pair, and by
+  concavity the entropy of a mean is at least the mean of the entropies.
+
+So metric brackets without cross effects do not lower the entropy in a step of any size. With cross effects the
+terms of an edge or a cell share one factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
+not change its sign within
+the step to first order; the terms of $C'$ do not count.
 
 **A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
 is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity

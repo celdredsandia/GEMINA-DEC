@@ -87,6 +87,10 @@ void expect_same_history(const Pair& p, Real tol)
             if (name.rfind("wall_circulation", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::length()));
             if (name.rfind("baroclinic_wall_source", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::velocity()));
             if (name.rfind("boundary_", 0) == 0) size = std::max(size, a[r].get("mass_h") / ctx.size(Unit::time()));
+            // The least water of a cell that is all but dry is round-off of the water around it.
+            if (name.rfind("min_", 0) == 0)
+                for (const auto& [other, most] : a[r].entries())
+                    if (other == "max_" + name.substr(4)) size = std::max(size, std::abs(most));
             EXPECT_NEAR(w, v, tol * std::max(size, 1e-300)) << name << " row " << r;
         }
     }

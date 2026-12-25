@@ -1073,7 +1073,8 @@ error of the transport.
 
 **Statistics.** With the moist Hamiltonian: `latent_energy`, `total_water`,
 `total_cloud`, `total_rain`; with an entropy: `entropy`; with positive times:
-`entropy_production_phase-change`. [Viscosity and diffusion](#shallow-water-viscosity) add their own.
+`entropy_production_phase-change`; in [bounded steps](time-integration.md#shallow-water-bounded-steps) `max_reaction_number` and
+`capped_cells`. [Viscosity and diffusion](#shallow-water-viscosity) add their own.
 
 **No negative water.** The transport of a front, diffusion over a long step and fast phase changes can each
 make vapour or cloud slightly negative. `step_limiter` in the Poisson bracket with
@@ -1196,7 +1197,8 @@ $\Delta x^2/(4\max(D, \kappa\,\alpha T/(g\pi)))$ in 2D.
 
 Statistics: `entropy_production_moist-diffusion`, and the ranges over the cells
 of what the bracket evens out, `min_temperature`, `max_temperature`,
-`min_vapour` and `max_vapour` (of $T$ and $q_v$).
+`min_vapour` and `max_vapour` (of $T$ and $q_v$); in
+[bounded steps](time-integration.md#shallow-water-bounded-steps) `max_diffusion_number` and `capped_edges`.
 
 Three examples: `galewsky-viscous-curl-form.yaml`, the double Galewsky jet with
 $\nu = 10^5$ m²/s, and `moist-equilibration-curl-form.yaml`, a closed box in which two

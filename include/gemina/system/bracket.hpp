@@ -119,6 +119,9 @@ public:
         (void)var;
         return false;
     }
+    /// @brief True when the sources of a bounded step (phase changes, diffusion) stop at their equilibrium.
+    ///        False by default.
+    [[nodiscard]] virtual bool caps_sources() const { return false; }
     /**
      * @brief Announce that the next limit_step() and expression() are sweep
      *        @p sweep (from 0) of an iteration for one step of size @p dt from

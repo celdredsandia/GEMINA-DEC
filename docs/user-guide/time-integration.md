@@ -573,6 +573,7 @@ model:
       step_limiter:
         default: {bounds: positive}                    # positive | local | global | none
         per_variable: {S: {bounds: local}, q: {bounds: global, lower: 0.0, upper: 1.0}}
+        equilibrium: cap                               # cap (default) | none
 timestepping:
   method: energy-conserving
   cfl: 0.6
@@ -592,7 +593,21 @@ timestepping:
   (`close_energy: velocity`; the statistic `energy_closure` is the factor less 1). It changes no density,
   but it scales the vorticity too. To keep the circulation exactly, use `sweeps: converged`.
 - **Water.** With bounds that keep vapour, cloud and rain non-negative, [diffusion](#moist-diffusion) and
-  [phase changes](#moist-shallow-water) take no more water out of a cell than the transport leaves there.
+  [phase changes](#moist-shallow-water) take no more water out of a cell than the transport leaves there, and no more
+  heat than makes `S` vanish. The bounds of `S` other than 0 are those of the transport: latent heat and conduction may
+  take $S/h$ out of its local range.
+- **Equilibrium.** With `equilibrium: cap` a phase change stops at saturation, and an exchange of heat or vapour
+  between two cells at $1/(2n)$ of the way to equal values ($n$ dimensions). So a step may be longer than
+  the condensation time: with `tau: 60` and a step of 847 s, `double-vortex-bounded-curl-form.yaml` on $32^2$
+  cells ends with
+  3.807e12 of cloud after 12 hours (3.802e12 with small steps) and with a rising entropy; with `equilibrium:
+  none` it ends with
+  1.166e13 and a falling one. The statistics `max_reaction_number` (the step over the time of the reaction) and
+  `max_diffusion_number` ($D\Delta t/\ell^2$) show how stiff the sources are, `capped_cells` and `capped_edges`
+  where they stopped. Results there
+  are robust, not accurate in time: the cap takes the place of a rate that the step does not resolve. With a
+  reaction number far above
+  1 the iteration of `sweeps: converged` does not reach its tolerance; take three sweeps.
   A forcing is not limited: put `rain-formation` into a group of its own of a `split` step.
 - `step_limiter` needs `energy-conserving` with `solver: sweeps`; every other integrator refuses it.
 

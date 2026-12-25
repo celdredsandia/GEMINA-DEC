@@ -52,6 +52,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
+| [S20](#s20) | The converged bounded step does not settle when condensation is faster than the step | Fix | Next |  |
 | [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
@@ -294,6 +295,11 @@ the deviations listed in the plan's steps 4, 7 and 8).
   and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The limiter needs the
   boundary flux in its donor-cell step; the metric brackets need a flux of momentum, heat and vapour through the face, or
   none.
+- <a id="s20"></a>**S20. The converged bounded step does not settle when condensation is faster than the step**
+  <br>`double-vortex-bounded-curl-form` on 32 x 32 cells with `condensation: {tau: 60}` and its step of 847 s: with the caps of
+  `step_limiter` (`equilibrium: cap`) cloud, bounds, energy and entropy are right, but `sweeps: converged` does not reach its
+  tolerance
+  in 50 of 51 steps. Use three sweeps. Plan: `plans/bounded-transport-with-sources.md`, step 2.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
