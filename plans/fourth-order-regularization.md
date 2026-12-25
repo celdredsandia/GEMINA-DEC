@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: decided; steps 1 and 2 are implemented (`FourthOrderRegularization`), steps 3 to 5 are not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided; steps 1 to 3 are implemented (`FourthOrderRegularization`), except the weights for stretched grids; steps 4 and 5 are not done. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -123,7 +123,7 @@ metric_brackets:
 |---|---|
 | Lie–Poisson Euler, twisted-on-primal, 1D to 3D, any equation of state | Supported |
 | Stretched rectilinear grids (GEMINA has none yet) | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
-| Walls, inflow, open boundaries | No force in the cells next to the boundary. Conservation and the entropy sign are unaffected; those cells are filtered only through their neighbors |
+| Walls, inflow, open boundaries | No force across the boundary in the cells next to it. Conservation and the entropy sign are unaffected; those cells are filtered only through their neighbors |
 | Mapped grids | Refused with a `ConfigError`: energy and entropy would hold, momentum and angular momentum would not |
 | `scales` block | Supported; `strength` is dimensionless |
 | Shallow water and curl-form models | Out of scope; go to TODO.md |
@@ -153,7 +153,18 @@ metric_brackets:
      prototype with Jameson the errors are slightly lower than with `local`: Shu–Osher 0.69 against 0.73, Sod 6.0e-3
      against 6.3e-3, Lax 2.18e-2 against 2.22e-2. On Lax the entropy undershoots by 1e-3. `local` stays an option for
      explicit runs.
-3. **Boundaries and stretched grids.** The mask at walls and open boundaries, the weights, the refusal on mapped grids.
+   - Changed with step 3: this was not enough at jumps. In 6 of 12 periodic trial runs with a jump (32 cells, `sdirk2`,
+     40 steps, this bracket alone) Newton still stalled, because θ also jumps where a part of a cell at an extreme
+     changes its sign. The relaxed room therefore includes 2 % of the range of the neighborhood. All 12 runs then
+     finish, with about 4 iterations per stage, and the errors on the shock problems above stay the same within 1 %.
+3. **Boundaries (done) and stretched grids (waiting).** Walls and open boundaries work as in the table above. The step also
+   needed two rules for the limiter: a neighbor that does not exist counts as equal, and the cells beside a boundary
+   take the curvature allowance of the next cell, so that θ does not jump there either. Newton takes 3 to 4 iterations
+   per stage on a small jump that runs into a wall. On smooth flow the L1 norm of the bracket's effect falls at second
+   order with walls (third without), because the two cells beside a wall are of first order.
+   The weights for stretched grids wait for the `stretched` grid of pull request 90: main has no grid to test them
+   on. With h₋, h₊ the distances to the neighbors' centers, the difference that removes linear fields is
+   2(h₋v₊ − (h₋ + h₊)v + h₊v₋)/(h₋ + h₊); the tendency takes its transpose with the cell volumes. Mapped grids are refused.
 4. **Differentiable viscosity in `viscous-regularization`.** `derivatives: exact | frozen` and `speed: relative`.
    Independent of 1 to 3.
 5. **Studies and documentation.** Shu–Osher, Titarev–Toro, Sod, Lax and the slow shock with Jameson alone and with both

@@ -2270,8 +2270,10 @@ $$
   below their lowest value, when that cell gives each part an equal
   share of its room. `limiter` chooses the bounds:
   - `relaxed` (default) widens them by the curvature that a cell shares
-    with its neighbours. That is zero beside a jump. At a smooth extreme it
-    is more than the bracket changes, so a smooth flow is not limited.
+    with its neighbours, and by 2 % of the range of its neighbourhood. The first is
+    zero beside a jump. At a smooth extreme it is more than the bracket changes,
+    so a smooth flow is not limited. The second lets Newton's method converge at
+    jumps, where the bracket can then pass the bounds by that much.
   - `local` takes the bounds strictly. The factor then jumps at every smooth
     extreme, where it switches the bracket off, and Newton's method can stall.
     Use it with explicit integrators.
@@ -2290,7 +2292,13 @@ $$
       limiter: relaxed      # relaxed (default) | local | none
 ```
 
-The mesh has to be periodic and rectilinear. The bracket is a filter, not a
+At walls and open boundaries the cells beside the boundary have no second
+difference across it, so they have no force along that axis and are filtered only
+through the parts that their neighbours send. Conservation, the entropy sign and the
+bounds hold there too. On smooth flow the bracket's effect then falls at second
+order in the $L^1$ norm instead of third.
+
+The mesh has to be rectilinear. The bracket is a filter, not a
 shock capturing term: shocks need `viscous-regularization` too. An explicit
 integrator needs a step below about
 $2.5\,h/(n \cdot \text{speed})$ in $n$ dimensions (`ssprk3`, default

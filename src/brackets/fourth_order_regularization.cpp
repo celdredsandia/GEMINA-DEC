@@ -1,6 +1,5 @@
 #include "gemina/brackets/fourth_order_regularization.hpp"
 
-#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -27,9 +26,15 @@ struct FourthOrderRegularization::Ops {
     declib::SpacePtr C, M;           // densities; vectors per cell, in the layout of dH/dm
     std::vector<declib::OpPtr> pick; // component a of a vector per cell
     std::vector<declib::OpPtr> put;  // its transpose
-    std::vector<std::shared_ptr<const declib::StencilOperator>> second;        // per axis: the undivided second difference
+    // Per axis: the undivided second difference of the cells with both neighbours, 0 in the cells beside a boundary.
+    std::vector<std::shared_ptr<const declib::StencilOperator>> second;
+    std::vector<std::shared_ptr<const declib::StencilOperator>> back; // its transpose for values that are 0 in those cells
     std::vector<std::shared_ptr<const declib::StencilOperator>> squared_jumps; // per axis: the mean of the two squared jumps
     std::vector<std::shared_ptr<const declib::StencilOperator>> common; // per axis: the part three neighbours share, as below
+    std::vector<std::shared_ptr<const declib::StencilOperator>> extend; // per axis: into the cells beside a boundary (null: none)
+    std::shared_ptr<const declib::Form> ones;                // 1 in every cell; beyond a boundary a stencil reads 0
+    std::vector<std::shared_ptr<const declib::Form>> inner;  // per axis: 1 in the cells with both neighbours, 0 beside a
+                                                             // boundary (null on a periodic axis)
     std::shared_ptr<const declib::StencilOperator> lowest, highest; // over a cell and its face neighbours
     declib::Expr volume, sign, sign_m; // cell volumes, and the signs of the pairing of densities and vectors
 };
@@ -75,6 +80,15 @@ declib::Expr dot(const std::vector<declib::Expr>& a, const std::vector<declib::E
     });
 }
 
+using Coefficients = std::vector<std::shared_ptr<const declib::Form>>;
+
+/// @p v where coefficient 0 of @p s is 1 at @p at, @p other where it is 0.
+declib::StencilValue where(declib::Stencil& s, unsigned cell, const Offset& at, const declib::StencilValue& v,
+                           const declib::StencilValue& other)
+{
+    return sm::select(s.coefficient(0, cell, at) - 0.5, v, other);
+}
+
 /// The part of @p need that fits into @p room, in [0, 1].
 declib::StencilValue part(const declib::StencilValue& room, const declib::StencilValue& need)
 {
@@ -100,9 +114,6 @@ FourthOrderRegularization::FourthOrderRegularization(std::shared_ptr<const DecCo
         throw ConfigError(path_, "fourth-order-regularization needs a rectilinear mesh: on a mapped one its second "
                                  "differences do not remove linear fields, and momentum is not conserved");
     min_spacing_ = ctx_->min_spacing();
-    const auto& periodic = ctx_->periodic();
-    if (!std::all_of(periodic.begin(), periodic.end(), [](bool p) { return p; }))
-        throw ConfigError(path_, "fourth-order-regularization needs a mesh that is periodic along every axis");
 }
 
 FourthOrderRegularization::~FourthOrderRegularization() = default;
@@ -124,35 +135,70 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
     const auto n = static_cast<std::size_t>(ctx_->dim());
     if (vars.space("m")->local_size() != o.C->local_size() * n)
         throw ConfigError(path_, "m and the densities do not share their cells (use twisted-on-primal)");
-    const auto stencil = [&o](const char* name, std::function<declib::StencilValue(declib::Stencil&, unsigned)> f) {
+    o.ones = std::make_shared<const declib::Form>(vw::constant(o.C, 1));
+    const auto stencil = [&o](const char* name, std::function<declib::StencilValue(declib::Stencil&, unsigned)> f,
+                              const Coefficients& coefficients = {}) {
         return declib::StencilOperator::create(
             {o.C}, o.C,
             [f = std::move(f)](declib::Stencil& s) {
                 for (const unsigned cell : s.range_strata()) s.assign(cell, f(s, cell));
             },
-            name);
+            name, coefficients);
     };
+    constexpr Offset here{0, 0, 0};
     for (std::size_t a = 0; a < n; ++a) {
         std::vector<Scalar> unit(n, 0);
         unit[a] = 1;
         o.pick.push_back(declib::fiber_map(o.M, o.C, unit));
         o.put.push_back(declib::fiber_map(o.C, o.M, unit));
         const Offset up = along(static_cast<int>(a), 1), down = along(static_cast<int>(a), -1);
-        o.second.push_back(stencil("second difference", [up, down](declib::Stencil& s, unsigned cell) {
+        const auto difference = [up, down](declib::Stencil& s, unsigned cell) {
             return s.read(0, cell, up) - 2.0 * s.read(0, cell) + s.read(0, cell, down);
-        }));
-        o.squared_jumps.push_back(stencil("mean squared jump", [up, down](declib::Stencil& s, unsigned cell) {
-            const auto p = s.read(0, cell, up) - s.read(0, cell), q = s.read(0, cell, down) - s.read(0, cell);
-            return 0.5 * (p * p + q * q);
-        }));
-    }
-    for (std::size_t a = 0; a < n; ++a) {
-        const Offset up = along(static_cast<int>(a), 1), down = along(static_cast<int>(a), -1);
-        // |minmod| of a cell and its neighbours along the axis: the smallest size if the signs agree, else 0.
-        o.common.push_back(stencil("smallest common part", [up, down](declib::Stencil& s, unsigned cell) {
-            const auto zero = s.constant(0), v = s.read(0, cell), p = s.read(0, cell, up), q = s.read(0, cell, down);
+        };
+        o.back.push_back(stencil("second difference", difference));
+        // |minmod| of three values: the smallest size if the signs agree, else 0.
+        const auto shared = [](const declib::StencilValue& v, const declib::StencilValue& p, const declib::StencilValue& q) {
+            const auto zero = v.stencil()->constant(0);
             return sm::max(sm::min(v, sm::min(p, q)), zero) + sm::max(sm::min(-v, sm::min(-p, -q)), zero);
-        }));
+        };
+        if (ctx_->periodic()[a]) {
+            o.inner.push_back(nullptr);
+            o.extend.push_back(nullptr);
+            o.second.push_back(o.back.back());
+            o.squared_jumps.push_back(stencil("mean squared jump", [up, down](declib::Stencil& s, unsigned cell) {
+                const auto p = s.read(0, cell, up) - s.read(0, cell), q = s.read(0, cell, down) - s.read(0, cell);
+                return 0.5 * (p * p + q * q);
+            }));
+            o.common.push_back(stencil("smallest common part", [up, down, shared](declib::Stencil& s, unsigned cell) {
+                return shared(s.read(0, cell), s.read(0, cell, up), s.read(0, cell, down));
+            }));
+            continue;
+        }
+        declib::Form inner = o.C->zeros();
+        stencil("cells with both neighbours", [up, down](declib::Stencil& s, unsigned cell) {
+            return s.read(0, cell, up) * s.read(0, cell, down);
+        })->apply({o.ones.get()}, inner);
+        o.inner.push_back(std::make_shared<const declib::Form>(std::move(inner)));
+        o.second.push_back(stencil("second difference inside", [=](declib::Stencil& s, unsigned cell) {
+            return where(s, cell, here, difference(s, cell), s.constant(0));
+        }, {o.inner.back()}));
+        // (A neighbour that does not exist counts as equal.)
+        o.squared_jumps.push_back(stencil("mean squared jump", [up, down](declib::Stencil& s, unsigned cell) {
+            const auto zero = s.constant(0), v = s.read(0, cell);
+            const auto p = where(s, cell, up, s.read(0, cell, up) - v, zero), q = where(s, cell, down, s.read(0, cell, down) - v, zero);
+            return 0.5 * (p * p + q * q);
+        }, {o.ones}));
+        // The cells beside a boundary have no second difference: their neighbours leave it out, and they take the
+        // result of the next cell.
+        o.common.push_back(stencil("smallest common part", [up, down, shared](declib::Stencil& s, unsigned cell) {
+            const auto v = s.read(0, cell);
+            return shared(v, where(s, cell, up, s.read(0, cell, up), v), where(s, cell, down, s.read(0, cell, down), v));
+        }, {o.inner.back()}));
+        o.extend.push_back(stencil("beside a boundary", [up, down, here](declib::Stencil& s, unsigned cell) {
+            const auto zero = s.constant(0);
+            const auto next = where(s, cell, up, s.read(0, cell, up), where(s, cell, down, s.read(0, cell, down), zero));
+            return where(s, cell, here, s.read(0, cell), next);
+        }, {o.inner.back()}));
     }
     o.lowest = declib::NeighbourExtremum::create(o.C, declib::Extremum::Minimum);
     o.highest = declib::NeighbourExtremum::create(o.C, declib::Extremum::Maximum);
@@ -224,26 +270,32 @@ FourthOrderRegularization::Rooms FourthOrderRegularization::rooms(const Fields& 
     r.lowest_sigma = value_of(o.lowest, f.sigma);
     // Round-off counts as room, or it would switch the bracket off where rho or sigma is uniform.
     constexpr Real tolerance = 1e-10;
-    r.below = (1 + tolerance) * f.rho - value_of(o.lowest, f.rho);
-    r.above = value_of(o.highest, f.rho) - (1 - tolerance) * f.rho;
+    const declib::Expr low = value_of(o.lowest, f.rho), high = value_of(o.highest, f.rho);
+    r.below = (1 + tolerance) * f.rho - low;
+    r.above = high - (1 - tolerance) * f.rho;
     r.entropy = vw::multiply(f.rho, f.sigma - r.lowest_sigma) + tolerance * f.heat_capacity;
     if (relaxed_) {
         // The curvature that a cell shares with its neighbours: the whole of it at a smooth extremum, more than the
-        // bracket changes there in a step, and nothing beside a jump or in noise.
+        // bracket changes there in a step, and nothing beside a jump or in noise. And a small part of the range of the
+        // neighbourhood: without it theta jumps from 1 to 0 where a part of a cell at an extreme changes its sign,
+        // and Newton's method stalls there.
         const Real scale = 16 * strength_ * static_cast<Real>(o.pick.size());
-        const auto curvature = [&](const declib::Expr& v) {
+        constexpr Real share = 0.02;
+        const auto allowance = [&](const declib::Expr& v, const declib::Expr& low, const declib::Expr& high) {
             declib::Expr sum;
             for (std::size_t a = 0; a < o.second.size(); ++a) {
-                const declib::Expr c = value_of(o.common[a], value_of(o.second[a], v));
+                declib::Expr c = value_of(o.common[a], value_of(o.second[a], v));
+                if (o.extend[a]) c = value_of(o.extend[a], c);
                 sum = sum ? sum + c : c;
             }
-            return scale * sum;
+            return scale * sum + share * (high - low);
         };
-        const declib::Expr extra = curvature(f.rho);
-        r.below = r.below + extra;
+        const declib::Expr extra = allowance(f.rho, low, high);
+        // (The density keeps at least half of the lowest one around it.)
+        r.below = r.below + vw::min(extra, 0.5 * low);
         r.above = r.above + extra;
-        // (Where sigma is nearly uniform its own curvature is noise: rho c_v times the relative one of rho is the scale.)
-        r.entropy = r.entropy + vw::multiply(f.rho, curvature(f.sigma)) +
+        // (Where sigma is nearly uniform its own part is noise: rho c_v times the relative one of rho is the scale.)
+        r.entropy = r.entropy + vw::multiply(f.rho, allowance(f.sigma, r.lowest_sigma, value_of(o.highest, f.sigma))) +
                     vw::multiply(vw::divide(f.heat_capacity, f.rho), extra);
     }
     return r;
@@ -258,20 +310,21 @@ declib::Expr FourthOrderRegularization::factor(const Fields& f, const Rooms& roo
     // x + 2 t R and x + 2 t R' and the rates R' of the rest of the system are given the other half.
     const auto& o = *ops_;
     const Offset up = along(static_cast<int>(axis), 1), down = along(static_cast<int>(axis), -1);
+    const auto& inner = o.inner[axis]; // (the cells beside a boundary send nothing)
     const Real step = 3.0 * static_cast<Real>(o.pick.size()) * min_spacing_;
     using Part = std::function<declib::StencilValue(declib::Stencil&, unsigned, const Offset&, const declib::StencilValue&)>;
     const auto smallest = [&](const char* name, const std::vector<declib::Expr>& in, Part of_cell) {
         const auto op = declib::StencilOperator::create(
             std::vector<declib::SpacePtr>(in.size(), o.C), o.C,
-            [of_cell = std::move(of_cell), up, down, step](declib::Stencil& s) {
+            [of_cell = std::move(of_cell), up, down, step, bounded = inner != nullptr](declib::Stencil& s) {
                 for (const unsigned cell : s.range_strata()) {
                     // (Input 0 is the speed of the receiving cell.)
                     auto least = of_cell(s, cell, Offset{0, 0, 0}, 2 * step / s.read(0, cell));
                     for (const Offset& to : {up, down}) least = sm::min(least, of_cell(s, cell, to, -step / s.read(0, cell, to)));
-                    s.assign(cell, least);
+                    s.assign(cell, bounded ? where(s, cell, Offset{0, 0, 0}, least, s.constant(1)) : least);
                 }
             },
-            name);
+            name, inner ? Coefficients{inner} : Coefficients{});
         return (*op)(in);
     };
     const declib::Expr below = smallest("limiter: lowest density", {f.speed, room.below, mass},
@@ -352,8 +405,8 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
         });
         const declib::Expr Tp = vw::multiply(T, p);
         for (std::size_t i = 0; i < k; ++i) {
-            // (L is its own transpose on a periodic axis.)
-            const declib::Expr r = -1.0 * value_of(o.second[axis], vw::multiply(Tp, Lq[i]));
+            // (Lq is 0 in the cells beside a boundary, so this is the transpose of `second` there too.)
+            const declib::Expr r = -1.0 * value_of(o.back[axis], vw::multiply(Tp, Lq[i]));
             rate[i] = rate[i] ? rate[i] + r : r;
         }
         rate.back() = rate.back() + vw::multiply(p, work);
