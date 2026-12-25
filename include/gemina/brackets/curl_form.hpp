@@ -189,9 +189,9 @@ public:
     [[nodiscard]] bool limits_steps() const override { return limiter_ != nullptr; }
     [[nodiscard]] bool keeps_positive(std::size_t var) const override { return limiter_ && limiter_->keeps_positive(var); }
     [[nodiscard]] bool caps_sources() const override { return limiter_ && limiter_->caps_sources(); }
-    void step_sweep(int sweep, Real dt, const State& x0) const override;
-    void limit_step(const State& Y, const Gradient& g) const override;
-    void withhold(State& budget) const override;
+    [[nodiscard]] std::vector<declib::Expr> stage_expression(StageGraph& stage, const StateExprs& x,
+                                                             const GradientExprs& g) const override;
+    [[nodiscard]] int stage_substeps() const override { return limiter_ ? limiter_->substeps_needed() : 1; }
     /// @brief The fluxes through the open faces of the mesh and the heads there.
     [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& frozen) const override;
     [[nodiscard]] bool reads_state_inside() const override { return open_ != nullptr; }
@@ -215,8 +215,9 @@ private:
         declib::NaryPtr flux, gradient;       // null: centred
         std::shared_ptr<declib::Form> scale;  // 1 / the mean density, a parameter of the graph
     };
-    /// The mass flux with the depth and the unlimited fluxes of the limited densities: graph of (Y, dH/dv).
-    void build_limiter_graph(const State& Y) const;
+    /// expression(), or in a bounded stage that with the ratios @p limited.
+    [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                                     const LimitedRatios* limited) const;
     void read_vorticity(const Config& block);
     void read_transport(const Config& bracket);
     void bind_reconstructions(const VariableSet& vars);
@@ -284,8 +285,6 @@ private:
     ScalarNodes stats_;
     Upwinding depth_upwinding_, buoyancy_upwinding_;
     declib::NaryPtr tracer_value_;                      // (a / h, F) -> its edge values (tracers_)
-    mutable declib::ComposedPtr limiter_graph_;
-    mutable std::vector<declib::Form> limiter_fluxes_;  // its values: of h and the limited densities, for F and for a unit F
     std::shared_ptr<declib::Form> q_scale_, q_unit_; // 1 / q0 on the vertices and q0 on the edges (edge: weno3 | weno5)
     // Interior products: the frozen copies their operators hold, F -> F / h, and the operator of the vorticity.
     std::unique_ptr<declib::Form> X_frozen_, eta_frozen_;

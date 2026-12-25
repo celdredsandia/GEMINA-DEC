@@ -206,9 +206,9 @@ public:
     [[nodiscard]] bool limits_steps() const override { return limiter_ != nullptr; }
     [[nodiscard]] bool keeps_positive(std::size_t var) const override { return limiter_ && limiter_->keeps_positive(var); }
     [[nodiscard]] bool caps_sources() const override { return limiter_ && limiter_->caps_sources(); }
-    void step_sweep(int sweep, Real dt, const State& x0) const override;
-    void limit_step(const State& Y, const Gradient& g) const override;
-    void withhold(State& budget) const override;
+    [[nodiscard]] std::vector<declib::Expr> stage_expression(StageGraph& stage, const StateExprs& x,
+                                                             const GradientExprs& g) const override;
+    [[nodiscard]] int stage_substeps() const override { return limiter_ ? limiter_->substeps_needed() : 1; }
     /**
      * @brief The bracket as expressions: every frozen operator (the transport
      *        of each quantity, its pairing adjoint, the momentum advection)
@@ -284,10 +284,12 @@ private:
     /// The transports and diamond terms of the densities carried by face ratios (entropy-conserving, or limited
     /// inside a step), added to @p out.
     void face_ratio_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
-                               std::vector<declib::Expr>& out) const;
+                               const LimitedRatios* limited, std::vector<declib::Expr>& out) const;
     /// The entropy-conserving face ratio of @p q.
     [[nodiscard]] declib::Expr two_point_ratio(const Quantity& q, const StateExprs& x) const;
-    void build_limiter_graph(const State& Y) const;
+    /// expression(), or in a bounded stage that with the ratios @p limited.
+    [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                                     const LimitedRatios* limited) const;
     struct FaceFields;
     /// The cell values of the Gibbs-Duhem face values brought to the faces.
     [[nodiscard]] FaceFields face_fields(const StateExprs& x, const GradientExprs& frozen) const;
@@ -341,8 +343,6 @@ private:
     bool entropy_ratios_ = false;
     std::unique_ptr<FaceRatios> ratios_;
     std::unique_ptr<StepLimiter> limiter_; // step_limiter
-    mutable declib::ComposedPtr limiter_graph_;
-    mutable std::vector<declib::Form> limiter_fluxes_; // its values: of h and the limited densities, for u and for a unit u
     std::unique_ptr<GibbsDuhem> gd_;
 };
 

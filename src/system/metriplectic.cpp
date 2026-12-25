@@ -827,6 +827,7 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
         inflows_.push_back(in);
     }
     inflow_time_ = 0;
+    stages_.clear(); // the bounds of a step_limiter may be those of the initial state
     for (const auto& b : poisson_) b->initialized(x);
     for (const auto& f : forcings_) f->initialized(x);
     H0_ = energy(x);
@@ -948,14 +949,12 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
                                     const std::vector<bool>& terms) const
 {
     const std::vector<bool> metric = metric_flags(terms);
-    if (step_start_) {
-        for (const auto& b : poisson_)
-            if (b->limits_steps()) b->limit_step(Y, g);
-        const auto limited = metric_brackets(terms);
-        if (sigma && std::any_of(limited.begin(), limited.end(), [](const auto* b) { return b->limits_to_budget(); })) {
-            rhs_in_turn(Y, g, *sigma, xdot, metric);
-            return;
-        }
+    if (sweep_.start) {
+        const bool any = std::find(metric.begin(), metric.end(), true) != metric.end();
+        if (any && !sigma) throw Error("rhs_frozen: metric brackets need the entropy gradient");
+        if (!sigma && !no_sigma_) no_sigma_ = std::make_unique<Gradient>(vars_.make_gradient());
+        bounded_stage(terms).evaluate(sweep_.number, sweep_.dt, *sweep_.start, *sweep_.end, Y, g, sigma ? *sigma : *no_sigma_, xdot);
+        return;
     }
     std::vector<const declib::Form*> in = components(Y);
     for (const auto* f : components(g)) in.push_back(f);
@@ -966,57 +965,69 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
     evaluate(frozen_graph(metric), in, components(xdot));
 }
 
-const declib::ComposedOperator& MetriplecticSystem::metric_graph(std::size_t k) const
+BoundedStage& MetriplecticSystem::bounded_stage(const std::vector<bool>& terms) const
 {
-    auto& G = metric_graphs_[k];
-    if (G) return *G;
-    StateExprs p;
-    for (std::size_t i = 0; i < vars_.size(); ++i)
-        p.push_back(declib::Expr::argument(vars_.space(vars_[i].name), "poisson_" + vars_[i].name));
-    StateExprs y = metric_exprs(k, g_, sigma_, p);
-    for (std::size_t i = 0; i < vars_.size(); ++i) y[i] = or_zero(y[i], vars_.space(vars_[i].name));
-    std::vector<declib::Expr> args = x_;
-    args.insert(args.end(), g_.begin(), g_.end());
-    args.insert(args.end(), sigma_.begin(), sigma_.end());
-    args.insert(args.end(), p.begin(), p.end());
-    G = declib::ComposedOperator::create(constrained(y, all_), args, "metric bracket at frozen gradients");
-    return *G;
+    const std::vector<bool> metric = metric_flags(terms);
+    auto& stage = stages_[metric];
+    if (stage) return *stage;
+    return *(stage = std::make_unique<BoundedStage>(
+                 vars_,
+                 [this, metric](StageGraph& s, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma) {
+                     return stage_exprs(s, x, g, sigma, metric);
+                 },
+                 [this](const declib::ComposedOperator& G, const auto& in, const auto& out) { evaluate(G, in, out); },
+                 [this] {
+                     int most = 1;
+                     for (const auto& b : poisson_) most = std::max(most, b->stage_substeps());
+                     return most;
+                 }));
 }
 
-void MetriplecticSystem::rhs_in_turn(const State& Y, const Gradient& g, const Gradient& sigma, State& xdot,
-                                     const std::vector<bool>& metric) const
+StateExprs MetriplecticSystem::stage_exprs(StageGraph& stage, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma,
+                                           const std::vector<bool>& metric) const
 {
-    std::vector<const declib::Form*> in = components(Y);
-    for (const auto* f : components(g)) in.push_back(f);
-    evaluate(frozen_graph(std::vector<bool>(metric.size(), false)), in, components(xdot));
-    const State poisson = xdot.copy();
-    State budget = step_start_->copy(), part = xdot.copy();
-    budget.axpy(step_dt_, xdot);
-    // Round-off of the sum that makes the next iterate must not take more than there is, so a bracket is told of a
-    // little less: 1e-14 of everything that came or went, and what the transport left for that.
-    for (const auto& b : poisson_)
-        if (b->limits_steps()) b->withhold(budget);
-    State moved = step_start_->copy(), left = budget.copy();
-    if (VecAbs(moved.global_vec())) throw Error("rhs_frozen: PETSc error");
-    const auto count = [&](const State& term) {
-        VecCopy(term.global_vec(), left.global_vec());
-        VecAbs(left.global_vec());
-        moved.axpy(step_dt_, left);
+    namespace vw = declib::valuewise;
+    const std::size_t m = vars_.size();
+    std::vector<std::vector<declib::Expr>> terms(m);
+    const auto add = [&](const StateExprs& part) {
+        for (std::size_t i = 0; i < m; ++i)
+            if (part.at(i)) terms[i].push_back(part[i]);
     };
-    count(poisson);
-    for (const auto* f : components(sigma)) in.push_back(f);
-    for (const auto* f : components(poisson)) in.push_back(f);
+    for (const auto& b : poisson_) {
+        const StateExprs part = b->limits_steps() ? b->stage_expression(stage, x, g) : b->expression(x, g, g);
+        if (part.empty()) throw Error("a step_limiter needs brackets with an expression graph, unlike '" + b->name() + "'");
+        add(part);
+    }
+    StateExprs poisson(m), budget(m), moved(m);
+    for (std::size_t i = 0; i < m; ++i) {
+        poisson[i] = sum_of_terms(terms[i], vars_.space(vars_[i].name));
+        budget[i] = stage.start()[i] + stage.dt() * poisson[i];
+        if (stage.traces()[i]) budget[i] = budget[i] - stage.traces()[i];
+        moved[i] = vw::abs(stage.start()[i]) + stage.dt() * vw::abs(poisson[i]);
+    }
     for (std::size_t k = 0; k < metric.size(); ++k) {
         if (!metric[k]) continue;
+        StateExprs part;
         if (metric_[k]->limits_to_budget()) {
-            VecWAXPY(left.global_vec(), -1e-14, moved.global_vec(), budget.global_vec());
-            metric_[k]->limit_step(Y, g, sigma, left, *step_end_);
+            // Round-off of the sum that makes the next iterate must not take more than there is, so a bracket is told of
+            // a little less: 1e-14 of everything that came or went, and what the transport left for that.
+            StateExprs left(m);
+            for (std::size_t i = 0; i < m; ++i) left[i] = budget[i] - 1e-14 * moved[i];
+            part = metric_[k]->stage_expression(stage, x, g, sigma, left);
+        } else {
+            part = metric_[k]->expression(x, g, sigma, poisson);
         }
-        evaluate(metric_graph(k), in, components(part));
-        xdot.axpy(1, part);
-        budget.axpy(step_dt_, part);
-        count(part);
+        if (part.empty()) throw Error("a step_limiter needs brackets with an expression graph, unlike '" + metric_[k]->name() + "'");
+        add(part);
+        for (std::size_t i = 0; i < m; ++i) {
+            if (!part[i]) continue;
+            budget[i] = budget[i] + stage.dt() * part[i];
+            moved[i] = moved[i] + stage.dt() * vw::abs(part[i]);
+        }
     }
+    StateExprs out(m);
+    for (std::size_t i = 0; i < m; ++i) out[i] = sum_of_terms(terms[i], vars_.space(vars_[i].name));
+    return constrained(out, all_);
 }
 
 bool MetriplecticSystem::step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms, const State* end) const
@@ -1024,11 +1035,7 @@ bool MetriplecticSystem::step_sweep(int sweep, Real dt, const State& x0, const s
     bool any = false;
     for (const auto* b : metric_brackets(terms)) any = b->step_sweep(sweep, dt) || any;
     if (!limits_steps()) return any;
-    step_start_ = sweep < 0 ? nullptr : &x0;
-    step_end_ = end ? end : &x0;
-    step_dt_ = dt;
-    for (const auto& b : poisson_)
-        if (b->limits_steps()) b->step_sweep(sweep, dt, x0);
+    sweep_ = sweep < 0 ? Sweep{} : Sweep{&x0, end ? end : &x0, dt, sweep};
     return true;
 }
 

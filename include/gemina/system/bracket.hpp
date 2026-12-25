@@ -15,6 +15,7 @@
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/bounded_stage.hpp"
 #include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
@@ -110,8 +111,8 @@ public:
         (void)x, (void)frozen;
         return {};
     }
-    /// @brief True when the bracket bounds the step of an integrator that announces its sweeps
-    ///        (step_sweep()). Only such an integrator can advance it. False by default.
+    /// @brief True when the bracket keeps bounds inside a step (stage_expression()). Only an integrator that announces
+    ///        its sweeps (MetriplecticSystem::step_sweep()) can then advance it. False by default.
     [[nodiscard]] virtual bool limits_steps() const { return false; }
     /// @brief True when the bracket's limiter keeps the variable @p var non-negative inside a step.
     [[nodiscard]] virtual bool keeps_positive(std::size_t var) const
@@ -123,24 +124,20 @@ public:
     ///        False by default.
     [[nodiscard]] virtual bool caps_sources() const { return false; }
     /**
-     * @brief Announce that the next limit_step() and expression() are sweep
-     *        @p sweep (from 0) of an iteration for one step of size @p dt from
-     *        @p x0; a negative @p sweep ends the step. Called for brackets
-     *        with limits_steps().
+     * @brief J(x; @p g) @p g in a bounded stage (BoundedStage), for a bracket with limits_steps(): expression() with
+     *        transported ratios for which the step from StageGraph::start() stays in its bounds.
      */
-    virtual void step_sweep(int sweep, Real dt, const State& x0) const { (void)sweep, (void)dt, (void)x0; }
+    [[nodiscard]] virtual std::vector<declib::Expr> stage_expression(StageGraph& stage, const StateExprs& x,
+                                                                     const GradientExprs& g) const
+    {
+        (void)stage;
+        return expression(x, g, g);
+    }
     /**
-     * @brief Inside a step: set the parameters of expression() for the sweep
-     *        that evaluates the bracket at the state @p Y with the averaged
-     *        energy gradient @p g. The system calls it before its graph.
+     * @brief The donor-cell substeps that the stage evaluated last needs (StageGraph::substeps()); 1 by default.
+     * @throws Error if no number of them keeps the bounds.
      */
-    virtual void limit_step(const State& Y, const Gradient& g) const { (void)Y, (void)g; }
-    /**
-     * @brief Inside a step, after limit_step(): take from @p budget (the state
-     *        after the Poisson brackets) what the limiter leaves in every
-     *        cell against round-off, which no other bracket may use.
-     */
-    virtual void withhold(State& budget) const { (void)budget; }
+    [[nodiscard]] virtual int stage_substeps() const { return 1; }
 
     /// @brief True when J does not depend on the state.
     [[nodiscard]] virtual bool state_independent() const { return false; }
@@ -285,23 +282,23 @@ public:
         return false;
     }
     /**
-     * @brief True when the bracket keeps densities non-negative inside a step
-     *        by what the brackets before it leave (limit_step()). The system
-     *        then evaluates the brackets one after the other in such a step.
-     *        False by default.
+     * @brief True when the bracket keeps densities non-negative inside a bounded step
+     *        by what the brackets before it leave (stage_expression()). False by default.
      */
     [[nodiscard]] virtual bool limits_to_budget() const { return false; }
     /**
-     * @brief Inside a step: set the parameters of expression() so that the
-     *        bracket takes no more than @p budget out of a cell in the step,
-     *        the state after the Poisson brackets and the metric brackets
+     * @brief The bracket in a bounded stage (BoundedStage), for one with limits_to_budget(): expression() scaled so
+     *        that it takes no more than @p budget out of a cell in the step, the
+     *        state after the Poisson brackets and the metric brackets
      *        before this one less a margin for round-off (nothing where it is
-     *        negative). @p Y, @p dH and @p dS are the arguments of the
-     *        sweep, and @p end is the end of the step that they stand for, without what forcings add.
+     *        negative).
      */
-    virtual void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget, const State& end) const
+    [[nodiscard]] virtual std::vector<declib::Expr> stage_expression(StageGraph& stage, const StateExprs& x,
+                                                                     const GradientExprs& dH, const GradientExprs& dS,
+                                                                     const StateExprs& budget) const
     {
-        (void)Y, (void)dH, (void)dS, (void)budget, (void)end;
+        (void)stage, (void)budget;
+        return expression(x, dH, dS, {});
     }
     /**
      * @brief Inside a step announced with step_sweep(): true if @p x is in

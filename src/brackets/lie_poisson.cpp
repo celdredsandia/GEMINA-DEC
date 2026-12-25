@@ -417,7 +417,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         std::vector<std::string> names;
         for (const auto& q : quantities_)
             if (q.density && q.name != "h") names.push_back(q.name);
-        limiter_->bind(vars, names, U_);
+        limiter_->bind(vars, names);
         build_face_ratios(path_ + ".step_limiter");
         // The unlimited fluxes, for the limiter alone.
         for (auto& q : quantities_) {
@@ -541,24 +541,22 @@ declib::Expr LiePoissonBracket::two_point_ratio(const Quantity& q, const StateEx
 }
 
 void LiePoissonBracket::face_ratio_expression(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
-                                              std::vector<declib::Expr>& out) const
+                                              const LimitedRatios* limited, std::vector<declib::Expr>& out) const
 {
     namespace vw = declib::valuewise;
     if (!ratios_) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
     const auto& t = *ratios_;
     const std::vector<std::pair<declib::Form*, declib::Expr>> at{
-        {u_frozen_.get(), limiter_ ? limiter_->side(frozen.at(im_)) : frozen.at(im_)}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
+        {u_frozen_.get(), limited ? limited->side : frozen.at(im_)}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
     const declib::Expr& w = a.at(im_);
     const declib::Expr mass_flux = w ? declib::frozen_apply(t.K, at, w, "mass flux") : declib::Expr{};
     const declib::Expr sc = declib::Expr::constant(t.sc->copy(), "pairing signs of h");
     std::vector<declib::Expr> force; // sigma_a d^T B_a on the faces
     for (const Quantity* q : t.densities) {
-        // The entropy-conserving ratio, and in its place inside a step the limited one.
-        declib::Expr sigma = two_point(*q) ? two_point_ratio(*q, x) : declib::Expr{};
-        if (const auto* l = limiter_ ? limiter_->find(q->index) : nullptr) {
-            const declib::Expr limited = limiter_->ratio(*l);
-            sigma = sigma ? vw::multiply(limiter_->free(t.F), sigma) + limited : limited;
-        }
+        // The limited ratio of a bounded stage, or the entropy-conserving one.
+        const bool bounded = limited && limited->of.count(q->index);
+        if (!bounded && !two_point(*q)) continue;
+        const declib::Expr sigma = bounded ? limited->of.at(q->index) : two_point_ratio(*q, x);
         if (w) {
             const declib::Expr e = -(*t.d)(vw::multiply(sigma, mass_flux));
             out[q->index] = out[q->index] ? out[q->index] + e : e;
@@ -572,49 +570,33 @@ void LiePoissonBracket::face_ratio_expression(const StateExprs& x, const Gradien
     out[im_] = out[im_] ? out[im_] + e : e;
 }
 
-void LiePoissonBracket::step_sweep(int sweep, Real dt, const State& x0) const { limiter_->step_sweep(sweep, dt, x0); }
-
-void LiePoissonBracket::build_limiter_graph(const State& Y) const
+std::vector<declib::Expr> LiePoissonBracket::stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& g) const
 {
     const auto& t = *ratios_;
-    StateExprs x;
-    for (std::size_t i = 0; i < Y.size(); ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
-    const declib::Expr u = declib::Expr::argument(U_, "u"), side = limiter_->side(u);
+    const declib::Expr& u = g.at(im_);
+    LimitedRatios limited;
+    limited.side = stage.held(u, "velocity of the sides");
     declib::Form ones = U_->zeros();
     ones.fill(1);
     const declib::Expr one = declib::Expr::constant(std::move(ones), "1");
-    const std::vector<std::pair<declib::Form*, declib::Expr>> at{{u_frozen_.get(), side}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
-    const declib::Expr mass = declib::frozen_apply(t.K, at, u, "mass flux"), unit = declib::frozen_apply(t.K, at, one, "mass flux");
-    std::vector<declib::Expr> of_flux{mass}, of_unit{unit};
+    const std::vector<std::pair<declib::Form*, declib::Expr>> at{{u_frozen_.get(), limited.side}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
+    StepLimiter::Fluxes f{declib::frozen_apply(t.K, at, u, "mass flux"), declib::frozen_apply(t.K, at, one, "mass flux"), {}, {}};
     for (const auto& l : limiter_->densities()) {
         const Quantity& q = quantity(l.index);
         if (two_point(q)) {
             const declib::Expr sigma = two_point_ratio(q, x);
-            of_flux.push_back(declib::valuewise::multiply(sigma, mass));
-            of_unit.push_back(declib::valuewise::multiply(sigma, unit));
+            f.flux.push_back(declib::valuewise::multiply(sigma, f.mass));
+            f.units.push_back(declib::valuewise::multiply(sigma, f.unit));
             continue;
         }
         auto c = q.coefficients(x);
-        c.insert(c.begin(), {u_frozen_.get(), l.active ? side : u});
-        of_flux.push_back(declib::frozen_apply(q.K, c, u, "flux of " + q.name));
-        of_unit.push_back(declib::frozen_apply(q.K, c, one, "flux of " + q.name));
+        c.insert(c.begin(), {u_frozen_.get(), l.active ? limited.side : u});
+        f.flux.push_back(declib::frozen_apply(q.K, c, u, "flux of " + q.name));
+        f.units.push_back(declib::frozen_apply(q.K, c, one, "flux of " + q.name));
     }
-    std::vector<declib::Expr> leaves = x, out = of_flux;
-    leaves.push_back(u);
-    out.insert(out.end(), of_unit.begin(), of_unit.end());
-    limiter_graph_ = declib::ComposedOperator::create(out, leaves, "fluxes for the step limiter");
-    limiter_fluxes_.clear();
-    for (std::size_t k = 0; k < out.size(); ++k) limiter_fluxes_.push_back(t.F->zeros());
+    limited.of = limiter_->ratios(stage, f);
+    return tendency(x, g, g, &limited);
 }
-
-void LiePoissonBracket::limit_step(const State& Y, const Gradient& g) const
-{
-    if (!limiter_graph_) build_limiter_graph(Y);
-    limiter_->follow(g[im_]);
-    limiter_->limit(*limiter_graph_, Y, g[im_], limiter_fluxes_);
-}
-
-void LiePoissonBracket::withhold(State& budget) const { limiter_->withhold(budget); }
 
 void LiePoissonBracket::transport(std::size_t var, const declib::Form& w, declib::Form& out) const
 {
@@ -631,14 +613,20 @@ void LiePoissonBracket::diamond(std::size_t var, const declib::Form& B, declib::
 std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, const GradientExprs& frozen,
                                                          const GradientExprs& a) const
 {
+    return tendency(x, frozen, a, nullptr);
+}
+
+std::vector<declib::Expr> LiePoissonBracket::tendency(const StateExprs& x, const GradientExprs& frozen, const GradientExprs& a,
+                                                      const LimitedRatios* limited) const
+{
     namespace vw = declib::valuewise;
     std::vector<declib::Expr> out(x.size());
     auto add = [&out](std::size_t i, const declib::Expr& e) { out[i] = out[i] ? out[i] + e : e; };
     const declib::Expr& w = a.at(im_);
     // The operators read the frozen velocity and the frozen state; the nodes copy them in before every use.
-    // Inside a step the limiter holds the sides of the momentum and of the densities with a force.
+    // A bounded stage holds the sides of the momentum and of the densities with a force.
     const std::pair<declib::Form*, declib::Expr> flow{u_frozen_.get(), frozen.at(im_)};
-    const std::pair<declib::Form*, declib::Expr> u{u_frozen_.get(), limiter_ ? limiter_->side(flow.second) : flow.second};
+    const std::pair<declib::Form*, declib::Expr> u{u_frozen_.get(), limited ? limited->side : flow.second};
     const std::pair<declib::Form*, declib::Expr> m{m_frozen_.get(), x.at(im_)};
     if (w) {
         if (velocity_gradient_) {
@@ -649,15 +637,13 @@ std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, con
             add(im_, -declib::frozen_apply(A_, {u, m}, w, "momentum advection"));
         }
     }
-    if (entropy_ratios_ || limiter_) face_ratio_expression(x, frozen, a, out);
+    if (entropy_ratios_ || limited) face_ratio_expression(x, frozen, a, limited, out);
     for (const auto& q : quantities_) {
-        if (two_point(q)) continue;
+        if (two_point(q) || (limited && limited->of.count(q.index))) continue;
         auto c = q.coefficients(x);
-        const auto* limited = limiter_ ? limiter_->find(q.index) : nullptr;
-        c.insert(c.begin(), !limiter_ || q.name == "h" || q.name == "S" ? u : flow);
-        const auto own = [&](const declib::Expr& e) { return limited ? vw::multiply(limiter_->free(e.space()), e) : e; };
-        if (w) add(q.index, -own(declib::frozen_apply(q.T, c, w, "transport of " + q.name)));
-        if (a.at(q.index)) add(im_, own(declib::frozen_apply(q.TT, c, a.at(q.index), "diamond of " + q.name)));
+        c.insert(c.begin(), q.name == "h" || q.name == "S" ? u : flow);
+        if (w) add(q.index, -declib::frozen_apply(q.T, c, w, "transport of " + q.name));
+        if (a.at(q.index)) add(im_, declib::frozen_apply(q.TT, c, a.at(q.index), "diamond of " + q.name));
     }
     if (gd_) gibbs_duhem_expression(x, frozen, a, out);
     if (coriolis_kind_ && w) {
