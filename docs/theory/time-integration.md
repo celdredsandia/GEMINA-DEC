@@ -427,6 +427,21 @@ the converged step is the same as before, with a slope of 0 instead of $-r/2$. T
 memory of earlier sweeps, so Anderson mixing and derivatives see a map of the state alone.
 With $\tau = 0$ the sweep takes $e^*$ itself.
 
+**One map with derivatives.** A sweep, from the transport to the last source, is one expression graph,
+
+$$
+(x^0, x^1, Y, g, \sigma, \Delta t) \mapsto \frac{x - x^0}{\Delta t},
+$$
+
+with the start $x^0$, the end $x^1$ that the sweep starts from, the state $Y$ of the coefficients and the
+gradients $g$ of the energy and $\sigma$ of the entropy (and, from the fourth sweep, what is held). The bounds hold for all
+values of these, and the graph has a tangent and an adjoint in all of them, with the derivative of the active branch where
+a limit switches. They stay of the size of the rates also in cells without water, because no factor stands alone: the rate of
+a reaction that runs out of water, $\min(1, q/d)\,d/\tau$ with the distance $d$ to saturation, is computed as
+$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. Cross effects
+between water variables are the exception. They go with the square root of
+a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
+
 **A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
 is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity
 at fixed densities, so one number closes it:
