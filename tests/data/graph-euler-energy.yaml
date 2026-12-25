@@ -1,4 +1,48 @@
 # Fingerprints recorded with GEMINA_WRITE_FINGERPRINTS=1 (tests/fingerprints.hpp).
+cylinder-bow-shock.yaml/energy:
+  - 51.836772765784559
+cylinder-bow-shock.yaml/energy gradient/m:
+  - 48.000119737902203
+  - 29.783277437317757
+cylinder-bow-shock.yaml/energy gradient/rho:
+  - 18.541747166992849
+  - -16.261936046238745
+cylinder-bow-shock.yaml/energy gradient/s:
+  - 11.428500128621172
+  - 10.488426003814642
+cylinder-bow-shock.yaml/entropy:
+  - -9.7117501054209647
+cylinder-bow-shock.yaml/entropy gradient/m:
+  - 0
+  - 0
+cylinder-bow-shock.yaml/entropy gradient/rho:
+  - 0
+  - 0
+cylinder-bow-shock.yaml/entropy gradient/s:
+  - 16
+  - 14.691059480614008
+double-mach-reflection.yaml/energy:
+  - 254.39117155245597
+double-mach-reflection.yaml/energy gradient/m:
+  - 46.227666843006048
+  - -4.2337519871194766
+double-mach-reflection.yaml/energy gradient/rho:
+  - 265.88564220036108
+  - 137.62811535494549
+double-mach-reflection.yaml/energy gradient/s:
+  - 76.986733434414973
+  - -42.921603254681699
+double-mach-reflection.yaml/entropy:
+  - 10.988468674406112
+double-mach-reflection.yaml/entropy gradient/m:
+  - 0
+  - 0
+double-mach-reflection.yaml/entropy gradient/rho:
+  - 0
+  - 0
+double-mach-reflection.yaml/entropy gradient/s:
+  - 16
+  - -0.90577830085458266
 entropy-wave.yaml/energy:
   - 2.9996783514745848
 entropy-wave.yaml/energy gradient/m:
@@ -109,6 +153,622 @@ eos-entropy-wave-van-der-waals.yaml/entropy gradient/rho:
 eos-entropy-wave-van-der-waals.yaml/entropy gradient/s:
   - 5.6568542494923806
   - 4.578789045689744
+isentropic-vortex-fourth-order.yaml/energy:
+  - 344.60233766108558
+isentropic-vortex-fourth-order.yaml/energy gradient/m:
+  - 22.912597235308553
+  - -0.38053032012393473
+isentropic-vortex-fourth-order.yaml/energy gradient/rho:
+  - 39.4065880393767
+  - 2.1820410987318413
+isentropic-vortex-fourth-order.yaml/energy gradient/s:
+  - 15.883803960330809
+  - 1.0488421199266174
+isentropic-vortex-fourth-order.yaml/entropy:
+  - 0
+isentropic-vortex-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
+isentropic-vortex-fourth-order.yaml/entropy gradient/rho:
+  - 0
+  - 0
+isentropic-vortex-fourth-order.yaml/entropy gradient/s:
+  - 16
+  - 1.0736963006223419
+isentropic-vortex.yaml/energy:
+  - 344.60233766108558
+isentropic-vortex.yaml/energy gradient/m:
+  - 22.912597235308553
+  - -0.38053032012393473
+isentropic-vortex.yaml/energy gradient/rho:
+  - 39.4065880393767
+  - 2.1820410987318413
+isentropic-vortex.yaml/energy gradient/s:
+  - 15.883803960330809
+  - 1.0488421199266174
+isentropic-vortex.yaml/entropy:
+  - 0
+isentropic-vortex.yaml/entropy gradient/m:
+  - 0
+  - 0
+isentropic-vortex.yaml/entropy gradient/rho:
+  - 0
+  - 0
+isentropic-vortex.yaml/entropy gradient/s:
+  - 16
+  - 1.0736963006223419
+lax-liu-1.yaml/energy:
+  - 1.127609716058974
+lax-liu-1.yaml/energy gradient/m:
+  - 17.887028258882037
+  - 0.32985183818352359
+lax-liu-1.yaml/energy gradient/rho:
+  - 35.138914524681752
+  - -4.1283429743135205
+lax-liu-1.yaml/energy gradient/s:
+  - 11.588863712429145
+  - -0.67204318196063673
+lax-liu-1.yaml/entropy:
+  - 5.6256890243568647e-05
+lax-liu-1.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-1.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-1.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-10.yaml/energy:
+  - 1.7339540485542158
+lax-liu-10.yaml/energy gradient/m:
+  - 8.4195658588055338
+  - -7.7524679733481561
+lax-liu-10.yaml/energy gradient/rho:
+  - 38.747701081408522
+  - -1.3016135116455354
+lax-liu-10.yaml/energy gradient/s:
+  - 22.154676275805087
+  - -3.0398582209127802
+lax-liu-10.yaml/entropy:
+  - 0.44161644845076664
+lax-liu-10.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-10.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-10.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-11.yaml/energy:
+  - 1.4586628358560161
+lax-liu-11.yaml/energy gradient/m:
+  - 8.9228469397921586
+  - -20.867502284526843
+lax-liu-11.yaml/energy gradient/rho:
+  - 43.719671063050697
+  - -1.1858976765224178
+lax-liu-11.yaml/energy gradient/s:
+  - 12.351408673903185
+  - -0.95261688848770198
+lax-liu-11.yaml/entropy:
+  - -0.3224463908664128
+lax-liu-11.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-11.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-11.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-12.yaml/energy:
+  - 2.2571363471880646
+lax-liu-12.yaml/energy gradient/m:
+  - 8.2308702579633568
+  - -20.782883759391911
+lax-liu-12.yaml/energy gradient/rho:
+  - 50.431089665197973
+  - -7.3449429857245896
+lax-liu-12.yaml/energy gradient/s:
+  - 16.256205831578953
+  - -3.2053042914032064
+lax-liu-12.yaml/entropy:
+  - 0.1459352863267652
+lax-liu-12.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-12.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-12.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-13.yaml/energy:
+  - 1.8840382351753604
+lax-liu-13.yaml/energy gradient/m:
+  - 8.1046403082105982
+  - -3.9416074814326909
+lax-liu-13.yaml/energy gradient/rho:
+  - 44.498142106579145
+  - -5.4491903151113616
+lax-liu-13.yaml/energy gradient/s:
+  - 11.195935528351102
+  - -0.78206086996528246
+lax-liu-13.yaml/entropy:
+  - -1.8881094667233738
+lax-liu-13.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-13.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-13.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-14.yaml/energy:
+  - 13.845044376715427
+lax-liu-14.yaml/energy gradient/m:
+  - 17.203335316524257
+  - 16.338799280343192
+lax-liu-14.yaml/energy gradient/rho:
+  - 140.32167939245352
+  - 64.900424516395248
+lax-liu-14.yaml/energy gradient/s:
+  - 87.503616536264531
+  - -11.224336038262738
+lax-liu-14.yaml/entropy:
+  - 3.9116039433388941
+lax-liu-14.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-14.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-14.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-15.yaml/energy:
+  - 1.4417290257424609
+lax-liu-15.yaml/energy gradient/m:
+  - 7.4809483355050634
+  - -1.0571362161410585
+lax-liu-15.yaml/energy gradient/rho:
+  - 44.319396383822621
+  - -2.0900604813694597
+lax-liu-15.yaml/energy gradient/s:
+  - 12.417525519231708
+  - -0.93525580293624522
+lax-liu-15.yaml/entropy:
+  - -0.31218372516710452
+lax-liu-15.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-15.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-15.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-16.yaml/energy:
+  - 2.2650402484042749
+lax-liu-16.yaml/energy gradient/m:
+  - 8.4909666925615177
+  - -1.1584768978563156
+lax-liu-16.yaml/energy gradient/rho:
+  - 50.300210308667637
+  - -7.6690591968392035
+lax-liu-16.yaml/energy gradient/s:
+  - 16.171402241098498
+  - -3.2277415082145327
+lax-liu-16.yaml/entropy:
+  - 0.12629562376800532
+lax-liu-16.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-16.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-16.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-17.yaml/energy:
+  - 1.8809533163879333
+lax-liu-17.yaml/energy gradient/m:
+  - 10.003271620678944
+  - 19.083467084670385
+lax-liu-17.yaml/energy gradient/rho:
+  - 43.421144431603231
+  - -4.5071707832013388
+lax-liu-17.yaml/energy gradient/s:
+  - 11.268830512794322
+  - -0.77619525056246541
+lax-liu-17.yaml/entropy:
+  - -1.8778477796801334
+lax-liu-17.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-17.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-17.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-18.yaml/energy:
+  - 1.9085513188566627
+lax-liu-18.yaml/energy gradient/m:
+  - 8.8045948822897664
+  - 22.823192154237049
+lax-liu-18.yaml/energy gradient/rho:
+  - 43.50545106119035
+  - -6.2101866136753392
+lax-liu-18.yaml/energy gradient/s:
+  - 11.268830512794322
+  - -0.77619525056246541
+lax-liu-18.yaml/entropy:
+  - -1.8778477796801334
+lax-liu-18.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-18.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-18.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-19.yaml/energy:
+  - 1.8016601533689085
+lax-liu-19.yaml/energy gradient/m:
+  - 5.1061344422853825
+  - 20.953329619453701
+lax-liu-19.yaml/energy gradient/rho:
+  - 45.41867977869645
+  - -4.9376556985709259
+lax-liu-19.yaml/energy gradient/s:
+  - 11.268830512794322
+  - -0.77619525056246541
+lax-liu-19.yaml/entropy:
+  - -1.8778477796801334
+lax-liu-19.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-19.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-19.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-2.yaml/energy:
+  - 1.9503850992860952
+lax-liu-2.yaml/energy gradient/m:
+  - 11.614404042978043
+  - 1.4337644180675344
+lax-liu-2.yaml/energy gradient/rho:
+  - 45.889394544502046
+  - -0.79349372065956603
+lax-liu-2.yaml/energy gradient/s:
+  - 14.277036225084883
+  - -2.684425680932784
+lax-liu-2.yaml/entropy:
+  - 9.2556318421990401e-06
+lax-liu-2.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-2.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-2.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-3.yaml/energy:
+  - 1.5745080717047277
+lax-liu-3.yaml/energy gradient/m:
+  - 19.296006716946568
+  - -2.3820359390955379
+lax-liu-3.yaml/energy gradient/rho:
+  - 36.766120434290116
+  - -0.62116493950692186
+lax-liu-3.yaml/energy gradient/s:
+  - 10.367743816635162
+  - -0.19327824011924832
+lax-liu-3.yaml/entropy:
+  - -0.43199103386557575
+lax-liu-3.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-3.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-3.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-4.yaml/energy:
+  - 2.1336766178926698
+lax-liu-4.yaml/energy gradient/m:
+  - 14.302404978672088
+  - -1.7655903200310878
+lax-liu-4.yaml/energy gradient/rho:
+  - 44.048456347931136
+  - 0.69578781748603147
+lax-liu-4.yaml/energy gradient/s:
+  - 13.752417990943623
+  - -2.7918208157062918
+lax-liu-4.yaml/entropy:
+  - -0.11414852735418279
+lax-liu-4.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-4.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-4.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-5.yaml/energy:
+  - 3.2105418919192119
+lax-liu-5.yaml/energy gradient/m:
+  - 14.422245070870792
+  - 1.8102377571411765
+lax-liu-5.yaml/energy gradient/rho:
+  - 43.706554820637116
+  - -2.0360613135771901
+lax-liu-5.yaml/energy gradient/s:
+  - 12.29298665479552
+  - -3.1153640565032505
+lax-liu-5.yaml/entropy:
+  - -4.0967198022427098
+lax-liu-5.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-5.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-5.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-6.yaml/energy:
+  - 3.2105418919192119
+lax-liu-6.yaml/energy gradient/m:
+  - 14.422245070870792
+  - -7.1333856522985988
+lax-liu-6.yaml/energy gradient/rho:
+  - 43.706554820637116
+  - -2.0360613135771901
+lax-liu-6.yaml/energy gradient/s:
+  - 12.29298665479552
+  - -3.1153640565032505
+lax-liu-6.yaml/entropy:
+  - -4.0967198022427098
+lax-liu-6.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-6.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-6.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-7.yaml/energy:
+  - 1.4318157300083927
+lax-liu-7.yaml/energy gradient/m:
+  - 7.3465942940956248
+  - 20.651638743625984
+lax-liu-7.yaml/energy gradient/rho:
+  - 44.424175280404484
+  - -2.0277424395013011
+lax-liu-7.yaml/energy gradient/s:
+  - 12.483289181616382
+  - -0.92939018353342995
+lax-liu-7.yaml/entropy:
+  - -0.3019220381238647
+lax-liu-7.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-7.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-7.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-8.yaml/energy:
+  - 2.2285360931030627
+lax-liu-8.yaml/energy gradient/m:
+  - 7.3465942940956239
+  - 20.651638743625977
+lax-liu-8.yaml/energy gradient/rho:
+  - 50.883160748592061
+  - -7.7865140047022479
+lax-liu-8.yaml/energy gradient/s:
+  - 16.306489376328219
+  - -3.2085978177488741
+lax-liu-8.yaml/entropy:
+  - 0.15619808564579843
+lax-liu-8.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-8.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-8.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+lax-liu-9.yaml/energy:
+  - 1.8814761558513502
+lax-liu-9.yaml/energy gradient/m:
+  - 8.0911872139048278
+  - 3.9360944805691855
+lax-liu-9.yaml/energy gradient/rho:
+  - 44.564468386814184
+  - -5.4132109864552289
+lax-liu-9.yaml/energy gradient/s:
+  - 11.287230707818805
+  - -0.80608500134235594
+lax-liu-9.yaml/entropy:
+  - -1.842811334679185
+lax-liu-9.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-9.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-9.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+mach-2000-jet.yaml/energy:
+  - 0.30953965766327568
+mach-2000-jet.yaml/energy gradient/m:
+  - 0
+  - 0
+mach-2000-jet.yaml/energy gradient/rho:
+  - 27.663711866491592
+  - 31.637594454717618
+mach-2000-jet.yaml/energy gradient/s:
+  - 13.206749057595642
+  - 17.269527284896938
+mach-2000-jet.yaml/entropy:
+  - 0.10133591069194887
+mach-2000-jet.yaml/entropy gradient/m:
+  - 0
+  - 0
+mach-2000-jet.yaml/entropy gradient/rho:
+  - 0
+  - 0
+mach-2000-jet.yaml/entropy gradient/s:
+  - 16
+  - 20.890700390685971
+mach-80-jet.yaml/energy:
+  - 1.2381029045261334
+mach-80-jet.yaml/energy gradient/m:
+  - 0
+  - 0
+mach-80-jet.yaml/energy gradient/rho:
+  - 27.663251160593877
+  - 2.8220324405486998
+mach-80-jet.yaml/energy gradient/s:
+  - 13.206419294940709
+  - 1.2285030501630796
+mach-80-jet.yaml/entropy:
+  - 0.40531810676677182
+mach-80-jet.yaml/entropy gradient/m:
+  - 0
+  - 0
+mach-80-jet.yaml/entropy gradient/rho:
+  - 0
+  - 0
+mach-80-jet.yaml/entropy gradient/s:
+  - 16
+  - 1.4607318983277677
+noh-2d.yaml/energy:
+  - 0.49901048963592914
+noh-2d.yaml/energy gradient/m:
+  - 15.984164968978313
+  - -3.8839825138907207
+noh-2d.yaml/energy gradient/rho:
+  - 7.984216955810215
+  - 1.0964199978510032
+noh-2d.yaml/energy gradient/s:
+  - 1.6001916298436e-05
+  - -2.9092441771422834e-06
+noh-2d.yaml/entropy:
+  - -20.723099280008114
+noh-2d.yaml/entropy gradient/m:
+  - 0
+  - 0
+noh-2d.yaml/entropy gradient/rho:
+  - 0
+  - 0
+noh-2d.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
+noh-3d.yaml/energy:
+  - 0.49763838619041301
+noh-3d.yaml/energy gradient/m:
+  - 22.57388308210232
+  - -0.51052544764307184
+noh-3d.yaml/energy gradient/rho:
+  - 11.260358149749081
+  - -0.26941900805161845
+noh-3d.yaml/energy gradient/s:
+  - 2.2629711910751178e-05
+  - -8.1343074582574272e-07
+noh-3d.yaml/entropy:
+  - -20.723264313721184
+noh-3d.yaml/entropy gradient/m:
+  - 0
+  - 0
+noh-3d.yaml/entropy gradient/rho:
+  - 0
+  - 0
+noh-3d.yaml/entropy gradient/s:
+  - 22.627416997969522
+  - 0.50853677475469405
+polar-noh.yaml/energy:
+  - 0.40007773368085603
+polar-noh.yaml/energy gradient/m:
+  - 15.993356646612913
+  - -31.162010828910525
+polar-noh.yaml/energy gradient/rho:
+  - 6.4880885551634124
+  - -7.6289268516991759
+polar-noh.yaml/energy gradient/s:
+  - 0.16000568291250916
+  - 0.05473444807494772
+polar-noh.yaml/entropy:
+  - -5.3710730845302175
+polar-noh.yaml/entropy gradient/m:
+  - 0
+  - 0
+polar-noh.yaml/entropy gradient/rho:
+  - 0
+  - 0
+polar-noh.yaml/entropy gradient/s:
+  - 16
+  - 5.605369545289471
+polar-sedov.yaml/energy:
+  - 0.053686112932956151
+polar-sedov.yaml/energy gradient/m:
+  - 0
+  - 0
+polar-sedov.yaml/energy gradient/rho:
+  - 13.768468811360913
+  - 59.991517809870601
+polar-sedov.yaml/energy gradient/s:
+  - 3.6207278807164895
+  - 14.155563441602327
+polar-sedov.yaml/entropy:
+  - -13.989170478472094
+polar-sedov.yaml/entropy gradient/m:
+  - 0
+  - 0
+polar-sedov.yaml/entropy gradient/rho:
+  - 0
+  - 0
+polar-sedov.yaml/entropy gradient/s:
+  - 16
+  - 8.1614681373655031
+quirk-duct.yaml/energy:
+  - 36437.943894268261
+quirk-duct.yaml/energy gradient/m:
+  - 13.01923379456127
+  - 0.81629459458702625
+quirk-duct.yaml/energy gradient/rho:
+  - 51.803301587904663
+  - -7.4307164485602728
+quirk-duct.yaml/energy gradient/s:
+  - 14.930000412087994
+  - -1.6955268241227794
+quirk-duct.yaml/entropy:
+  - -10563.018676320668
+quirk-duct.yaml/entropy gradient/m:
+  - 0
+  - 0
+quirk-duct.yaml/entropy gradient/rho:
+  - 0
+  - 0
+quirk-duct.yaml/entropy gradient/s:
+  - 16
+  - -0.61579614944957084
 riemann-contact-100.yaml/energy:
   - 15.382856247486149
 riemann-contact-100.yaml/energy gradient/m:
