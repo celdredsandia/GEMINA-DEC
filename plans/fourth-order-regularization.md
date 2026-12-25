@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided, not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -97,7 +97,7 @@ first derivative is continuous.
 ## The second-order bracket next to it
 
 The bracket is a filter and shock runs need `viscous-regularization` as well. Its face viscosity is frozen in all
-linearizations, by your earlier choice (TODO D6). A run with both brackets is only fully differentiable if that changes,
+linearizations, by Chris's earlier choice (TODO D6). A run with both brackets is only fully differentiable if that changes,
 so step 4 unfreezes the local coefficients: `wavespeed`, and the switches `jameson` and `second-difference`. They are
 already formulas on the graph; they lose the `frozen_values` wrapper and become piecewise.
 
@@ -198,9 +198,9 @@ errors.
 
 Not tested yet: shocks in 2D, a boundary, another equation of state in time-dependent runs, and Newton convergence.
 
-## Questions
+## Decisions (Chris, 2026-12-24)
 
-1. Step 4 reverses your earlier choice of a frozen viscosity for `wavespeed` and the two switches. The plan makes
-   `exact` the default. Is that right?
-2. Is Jameson the recommended partner in the new examples? It gives the better waves and leaves the entropy undershoots;
-   the second-difference sensor is the reverse.
+1. Step 4 may unfreeze the local viscosities of `viscous-regularization` (`wavespeed` and the `jameson` and
+   `second-difference` switches), with `derivatives: exact` as the default and `frozen` as an option. This replaces the
+   earlier choice of a frozen viscosity for these coefficients only.
+2. The example configurations pair the new bracket with Jameson's switch.
