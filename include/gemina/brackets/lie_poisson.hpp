@@ -205,6 +205,7 @@ public:
     void prepare(const State& x, const Gradient& frozen) const override;
     [[nodiscard]] bool limits_steps() const override { return limiter_ != nullptr; }
     [[nodiscard]] bool keeps_positive(std::size_t var) const override { return limiter_ && limiter_->keeps_positive(var); }
+    [[nodiscard]] bool caps_sources() const override { return limiter_ && limiter_->caps_sources(); }
     void step_sweep(int sweep, Real dt, const State& x0) const override;
     void limit_step(const State& Y, const Gradient& g) const override;
     void withhold(State& budget) const override;

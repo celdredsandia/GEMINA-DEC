@@ -1,5 +1,6 @@
 // The key step_limiter and energy-conserving with solver: sweeps for thermal shallow water: bounds in every step for any
-// number of sweeps, energy closed by the velocity, water that diffuses and changes phase, in curl form on both mappings and
+// number of sweeps, energy closed by the velocity, water that diffuses and changes phase up to its equilibrium, in
+// curl form on both mappings and
 // in Lie-Poisson form, periodic and with walls. CTest runs this file on 1, 2 and 4 ranks.
 #include <gtest/gtest.h>
 
@@ -11,6 +12,7 @@
 
 #include "curl_form_case.hpp"
 #include "declib/declib.hpp"
+#include "gemina/brackets/phase_change.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/time/integrator.hpp"
@@ -173,6 +175,14 @@ StatsRow statistics(const Integrator& method, const MetriplecticSystem& sys, con
 {
     StatsRow row = bracket_statistics(sys, x);
     method.statistics(row);
+    return row;
+}
+
+/// The statistics of the metric brackets.
+StatsRow metric_statistics(const MetriplecticSystem& sys, const State& x)
+{
+    StatsRow row;
+    for (const auto& b : sys.metric_brackets()) b->statistics(x, row);
     return row;
 }
 
@@ -401,6 +411,211 @@ TEST_F(StepLimiterTest, DiffusionAndPhaseChangesLeaveNoNegativeWater)
         }
 }
 
+TEST_F(StepLimiterTest, SourcesStopAtTheirEquilibriumForAnyStep)
+{
+    // One stage of a fluid at rest: nothing is carried, h, pi and the velocity stay, so what changes water, energy
+    // and entropy
+    // are the sources. Steps from a hundredth of their times to a million of them.
+    const std::string water = "{type: moist-diffusion, conductivity: 0.02, vapour_diffusivity: 0.05",
+                      reactions = "{type: phase-change, condensation: {tau: 1.0}, rain_evaporation: {tau: 3.0}";
+    const std::string separate = water + "}, " + reactions + "}";
+    const std::string coupled = water + ", cloud_diffusivity: 0.05, correlations: {heat_vapour: 0.3, vapour_cloud: 0.6}}, " + reactions +
+                                ", coupling: {reactions: -0.7}}";
+    const std::string odd = water + ", odd_correlations: {heat_vapour: 0.4}}, " + reactions + "}";
+    for (const auto& m : models())
+        for (const std::string& metric : {separate, coupled, odd})
+            for (const std::string family : {"zerroukat-allen", "ideal-gas-like"}) {
+                // The cross effects with walls on two sides, which has cells of both kinds.
+                if (metric != separate && m.periodic != "[true, false]") continue;
+                SCOPED_TRACE(m.name + " " + family + " " + metric);
+                Config c = config(m, "{default: {bounds: positive}}", metric), without = config(m, "{equilibrium: none}", metric);
+                c.set("model.entropy.family", family);
+                without.set("model.entropy.family", family);
+                Simulation capped(PETSC_COMM_WORLD, c);
+                for (const Real dt : {0.01, 1.0, 100.0, 1e6}) {
+                    SCOPED_TRACE(dt);
+                    const auto stage = [&](const MetriplecticSystem& sys) {
+                        const State x = patches(sys, 0.0);
+                        const auto& vars = sys.variables();
+                        Gradient g = vars.make_gradient(), sigma = vars.make_gradient();
+                        sys.energy_gradient(x, g);
+                        sys.entropy_gradient(x, sigma);
+                        const std::vector<bool> terms = sys.all_terms();
+                        sys.step_sweep(0, dt, x, terms);
+                        State r = vars.make_state(), y = x.copy();
+                        sys.rhs_frozen(x, g, &sigma, r, terms);
+                        r[vars.index(vars.contains("v") ? "v" : "m")].fill(0);
+                        y.axpy(dt, r);
+                        const StatsRow row = metric_statistics(sys, y);
+                        sys.step_sweep(-1, 0, x, terms);
+                        const Real S0 = sys.entropy(x), scale = std::abs(S0) + total(x[vars.index("h")]);
+                        EXPECT_NEAR(sys.energy(y), sys.energy(x), 1e-13 * std::abs(sys.energy(x)));
+                        for (const char* name : {"S", "Qv", "Qc", "Qr"}) EXPECT_GE(least(y[vars.index(name)]), 0.0) << name;
+                        return std::pair((sys.entropy(y) - S0) / scale, row);
+                    };
+                    const auto [rise, row] = stage(metriplectic(capped));
+                    EXPECT_GT(rise, 0);
+                    EXPECT_NEAR(row.get("max_reaction_number") / dt, 2, 1.5);
+                    EXPECT_GT(row.get("max_diffusion_number") / dt, 1);
+                    if (dt > 0.5) EXPECT_GT(row.get("capped_cells") + row.get("capped_edges"), 0);
+                    if (metric != separate || m.periodic != "[true, true]" || dt < 10) continue;
+                    // Not so without the caps, with the same bounds.
+                    Simulation plain(PETSC_COMM_WORLD, without);
+                    const auto [other, none] = stage(metriplectic(plain));
+                    EXPECT_LT(other, 0);
+                    EXPECT_EQ(none.get("capped_cells") + none.get("capped_edges"), 0);
+                }
+            }
+}
+
+TEST_F(StepLimiterTest, FastCondensationEndsAtSaturation)
+{
+    for (const auto& m : models())
+        for (const auto& [tau, family] : {std::pair("1.0e-6", "zerroukat-allen"), std::pair("0", "zerroukat-allen"), std::pair("0", "ideal-gas-like")}) {
+            SCOPED_TRACE(m.name + " " + family + " " + tau);
+            Config c = config(m, "{default: {bounds: positive}}", std::string("{type: phase-change, condensation: {tau: ") + tau + "}}");
+            c.set("model.entropy.family", std::string(family));
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x = patches(sys, 0.0);
+            State y = x.copy(), r = vars.make_state(), z = x.copy();
+            Gradient g = vars.make_gradient(), sigma = vars.make_gradient();
+            sys.energy_gradient(x, g);
+            sys.entropy_gradient(x, sigma);
+            sys.step_sweep(0, 0.1, x, sys.all_terms());
+            sys.rhs_frozen(x, g, &sigma, r);
+            sys.step_sweep(-1, 0, x, sys.all_terms());
+            y.axpy(0.1, r);
+            // The step of saturation-adjustment with many iterations.
+            const auto* bracket = dynamic_cast<const PhaseChangeBracket*>(sys.metric_brackets().front().get());
+            ASSERT_NE(bracket, nullptr);
+            bracket->advance(z, 1e6, 12);
+            for (const char* name : {"S", "Qv", "Qc"}) {
+                const std::size_t i = vars.index(name);
+                EXPECT_LT(difference(y[i], z[i]), 1e-9 * vmax(z[i])) << name;
+            }
+        }
+}
+
+TEST_F(StepLimiterTest, CapsThatAreNotReachedLeaveTheConvergedStep)
+{
+    const std::string metric = "{type: moist-diffusion, conductivity: 0.001, vapour_diffusivity: 0.001}, "
+                               "{type: phase-change, condensation: {tau: 0.5}, rain_evaporation: {tau: 0.5}}";
+    for (const auto& m : models())
+        for (const bool rain : {false, true}) {
+            SCOPED_TRACE(m.name + (rain ? " with rain formation" : ""));
+            Config with = config(m, "{default: {bounds: positive}}", metric),
+                   without = config(m, "{default: {bounds: positive}, equilibrium: none}", metric);
+            for (Config* c : {&with, &without})
+                if (rain) {
+                    c->set("model.forcings", "[{type: rain-formation, rate: 2.0, threshold: 0.2}]");
+                    c->set("timestepping.energy-conserving.forcings", "midpoint");
+                }
+            Simulation a(PETSC_COMM_WORLD, with), b(PETSC_COMM_WORLD, without);
+            const State x0 = patches(metriplectic(a), 0.3, true);
+            State x = x0.copy(), y = on(metriplectic(b), x0);
+            const std::string more = std::string(m.curl_form ? ", quadrature_points: 3" : "") + (rain ? ", forcings: midpoint" : "");
+            const auto one = sweeps(metriplectic(a), "converged", more), two = sweeps(metriplectic(b), "converged", more);
+            one->step(metriplectic(a), x, 0, 0.005);
+            two->step(metriplectic(b), y, 0, 0.005);
+            // An exchange that the transport has turned around in the step rests, and is as small as the error of the step.
+            for (std::size_t i = 0; i < x.size(); ++i) EXPECT_LT(difference(x[i], y[i]), 1e-6 * vmax(y[i])) << i;
+            EXPECT_EQ(metric_statistics(metriplectic(a), x).get("capped_cells"), 0);
+        }
+}
+
+TEST_F(StepLimiterTest, TheIterationSettlesForAnyTimeOfTheReactions)
+{
+    const auto reactions = [](const std::string& tau, const std::string& more = "") {
+        return "{type: moist-diffusion, conductivity: 0.001, vapour_diffusivity: 0.001}, {type: phase-change, condensation: {tau: " + tau +
+               "}, rain_evaporation: {tau: " + tau + "}" + more + "}";
+    };
+    const std::vector<std::pair<std::string, std::string>> runs{
+        {"1.0e-2", reactions("1.0e-2")}, {"1.0e-6", reactions("1.0e-6")}, {"0", reactions("0")},
+        {"coupled", reactions("1.0e-4", ", coupling: {reactions: -0.7}")}};
+    for (const auto& m : models()) {
+        const std::string more = m.curl_form ? ", quadrature_points: 3" : "";
+        // The sweeps that slow reactions need are those of the waves.
+        Real slow = 0;
+        for (const auto& [tau, metric] : std::vector<std::pair<std::string, std::string>>{{"slow", reactions("10.0")}}) {
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric));
+            State x = patches(metriplectic(sim), 0.3);
+            const auto method = sweeps(metriplectic(sim), "converged", more);
+            method->step(metriplectic(sim), x, 0, 0.012);
+            slow = statistics(*method, metriplectic(sim), x).get("solver_iterations");
+        }
+        for (const auto& [tau, metric] : runs) {
+            if (tau == "coupled" && m.periodic != "[true, false]") continue;
+            SCOPED_TRACE(m.name + " " + tau);
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            State x = patches(sys, 0.3);
+            // The rate of the cross term goes with the square root of the water, whose slope has no bound where a phase runs
+            // dry: TODO.md S20.
+            if (tau == "coupled")
+                for (const char* name : {"Qc", "Qr"}) VecAXPY(x[vars.index(name)].global_vec(), 0.3, x[vars.index("h")].global_vec());
+            const Real H = sys.energy(x);
+            const auto method = sweeps(sys, "converged", more);
+            for (int n = 0; n < 3; ++n) {
+                method->step(sys, x, n * 0.012, 0.012);
+                const StatsRow row = statistics(*method, sys, x);
+                EXPECT_EQ(row.get("solver_unconverged"), 0);
+                EXPECT_LE(row.get("solver_iterations"), slow + 6);
+                for (const char* name : {"S", "Qv", "Qc", "Qr"}) EXPECT_GE(least(x[vars.index(name)]), 0.0) << name;
+            }
+            EXPECT_LT(relative_energy_change(sys, x, H), 1e-10);
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, ThreeSweepsWithReactionsAreSecondOrder)
+{
+    const std::string metric = "{type: phase-change, condensation: {tau: 0.05}, rain_evaporation: {tau: 0.1}}";
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, true]") continue;
+        SCOPED_TRACE(m.name);
+        Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric));
+        const auto& sys = metriplectic(sim);
+        const auto method = sweeps(sys, "3", m.curl_form ? ", quadrature_points: 3" : "");
+        const State x0 = patches(sys, 0.1, true);
+        const auto run = [&](int steps) {
+            State x = x0.copy();
+            for (int n = 0; n < steps; ++n) method->step(sys, x, n * 0.04 / steps, 0.04 / steps);
+            return x;
+        };
+        const State fine = run(64), a = run(4), b = run(8);
+        for (const char* name : {"S", "Qv", "Qc"}) {
+            const std::size_t i = sys.variables().index(name);
+            EXPECT_GT(std::log2(difference(a[i], fine[i]) / difference(b[i], fine[i])), 1.7) << name;
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, CondensationLeavesBuoyancy)
+{
+    // Far more vapour than the latent energy that S can give: without its budget S would become negative.
+    const std::string metric = "{type: phase-change, condensation: {tau: 1.0e-3}}";
+    for (const auto& m : models())
+        for (const std::string equilibrium : {"cap", "none"}) {
+            SCOPED_TRACE(m.name + " " + equilibrium);
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}, equilibrium: " + equilibrium + "}", metric));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            State x = patches(sys, 0.2);
+            x[vars.index("S")].scale(0.05);
+            x[vars.index("Qv")].scale(20);
+            const Real H = sys.energy(x);
+            const auto method = sweeps(sys, "3", m.curl_form ? ", quadrature_points: 3" : "");
+            for (int n = 0; n < 3; ++n) {
+                method->step(sys, x, n * 0.005, 0.005);
+                for (const char* name : {"S", "Qv", "Qc"}) EXPECT_GE(least(x[vars.index(name)]), 0.0) << name;
+            }
+            EXPECT_LT(relative_energy_change(sys, x, H), 1e-12);
+        }
+}
+
 TEST_F(StepLimiterTest, NearlyEmptyCellsStayNonNegative)
 {
     // Contents near the smallest numbers a double can hold, where a small part of a cell is no longer exact.
@@ -559,6 +774,15 @@ TEST_F(StepLimiterTest, Refusals)
         refused(m, "{default: {bounds: global, lower: 1, upper: 0}}", "step_limiter.default.lower");
         refused(m, "{per_variable: {T: {bounds: local}}}", "step_limiter.per_variable.T");
         refused(m, "{limits: 1}", "step_limiter");
+        refused(m, "{equilibrium: half}", "step_limiter.equilibrium");
+    }
+    // An instantaneous reaction needs the caps, and a step that announces its sweeps.
+    const std::string instant = "{type: phase-change, condensation: {tau: 0}}";
+    for (const std::string limiter : {"{equilibrium: none}", "{per_variable: {Qv: {bounds: none}}}"}) {
+        Simulation sim(PETSC_COMM_WORLD, config(curl, "{default: {bounds: positive}}", instant));
+        EXPECT_FALSE(sim.system().tendency_obstacle().empty());
+        EXPECT_TRUE(sim.system().step_obstacle().empty());
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, config(curl, limiter, instant)), ConfigError) << limiter;
     }
     // Integrators that do not announce their sweeps, and too few of them.
     for (const std::string method : {"{method: rk4, dt: 0.001}", "{method: energy-conserving, dt: 0.001, energy-conserving: {solver: picard}}",

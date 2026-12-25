@@ -16,7 +16,7 @@ void check_integrator(const Integrator& integrator, const System& system, const 
         throw ConfigError(path, "'" + integrator.name() + "' does not apply the model's constraints (strong boundary "
                                 "values) to its stage values; use an explicit Runge-Kutta or diagonally implicit method");
     if (integrator.uses_tendency())
-        if (const std::string why = system.tendency_obstacle(); !why.empty())
+        if (const std::string why = integrator.announces_sweeps() ? system.step_obstacle() : system.tendency_obstacle(); !why.empty())
             throw ConfigError(path, "'" + integrator.name() + "' cannot advance this: " + why);
     if (integrator.uses_tendency() && !integrator.announces_sweeps()) {
         const auto target = metriplectic_target(system);

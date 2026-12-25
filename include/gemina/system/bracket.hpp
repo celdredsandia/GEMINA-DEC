@@ -119,6 +119,9 @@ public:
         (void)var;
         return false;
     }
+    /// @brief True when the sources of a bounded step (phase changes, diffusion) stop at their equilibrium.
+    ///        False by default.
+    [[nodiscard]] virtual bool caps_sources() const { return false; }
     /**
      * @brief Announce that the next limit_step() and expression() are sweep
      *        @p sweep (from 0) of an iteration for one step of size @p dt from
@@ -250,6 +253,8 @@ public:
      *        configuration key. expression() then leaves the process out.
      */
     [[nodiscard]] virtual std::string tendency_obstacle() const { return {}; }
+    /// @brief The same for an integrator that announces its sweeps (step_sweep()).
+    [[nodiscard]] virtual std::string step_obstacle() const { return tendency_obstacle(); }
     /// @brief Adjust the discretized initial state before the run starts (as Forcing::adjust_initial_state(),
     ///        before the forcings). The default does nothing.
     virtual void adjust_initial_state(State& x) const { (void)x; }
@@ -292,11 +297,11 @@ public:
      *        the state after the Poisson brackets and the metric brackets
      *        before this one less a margin for round-off (nothing where it is
      *        negative). @p Y, @p dH and @p dS are the arguments of the
-     *        sweep.
+     *        sweep, and @p end is the end of the step that they stand for, without what forcings add.
      */
-    virtual void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget) const
+    virtual void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget, const State& end) const
     {
-        (void)Y, (void)dH, (void)dS, (void)budget;
+        (void)Y, (void)dH, (void)dS, (void)budget, (void)end;
     }
     /**
      * @brief Inside a step announced with step_sweep(): true if @p x is in

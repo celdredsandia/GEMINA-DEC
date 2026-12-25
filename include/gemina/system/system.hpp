@@ -72,6 +72,8 @@ public:
      *        an integrator that steps rhs().
      */
     [[nodiscard]] virtual std::string tendency_obstacle() const { return {}; }
+    /// @brief The same for an integrator that announces its sweeps (Integrator::announces_sweeps()).
+    [[nodiscard]] virtual std::string step_obstacle() const { return tendency_obstacle(); }
 
     /**
      * @brief True when the system imposes constraints on its state (strong

@@ -2,7 +2,8 @@
 
 Dec 24, 2026 · Chris Eldred · exported from the [Claude Doc](https://claude.ai/artifact/PJsp41wKPAYirYcrk37FRg) on 2026-12-24
 
-Status: design memo with a 1D prototype; nothing is implemented in GEMINA-DEC. The prototype (`bracket4.py`,
+Status: design memo with a 1D prototype; nothing is implemented in GEMINA-DEC. The implementation plan is
+[fourth-order-regularization.md](fourth-order-regularization.md), which changes the switch, the limiter and the speed. The prototype (`bracket4.py`,
 `checks1d.py`, `checks2d.py`, `shocks.py`, `formcheck.py`, `symbolic.py` and their output) is in the project files under `fourth-order-bracket/`.
 
 A metriplectic 4-bracket built on second-order operators exists for all of (ρ, m, E), mass diffusion included. It keeps energy, entropy production and Galilean symmetry exactly in space, and a limiter inside the bracket stops its overshoots. It is a background filter for smooth flow; shocks still need the second-order bracket.
