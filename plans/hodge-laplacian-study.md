@@ -128,8 +128,8 @@ What the probe adds to the design of the study:
 - **One false alarm to fix in DecLib++.** `EigenSolver` refuses the
   collocation star of order 6 with the `Split` metric stencil on some grids
   as "not symmetric", although its $M_1$ is symmetric to 3e-16. The check uses
-  PETSc's `MatIsSymmetric`, which probably also compares the nonzero patterns
-  (not confirmed). `check_symmetry = false` avoids it.
+  PETSc's `MatIsSymmetric`, which rejects round-off entries (up to 4e-16) that
+  have no stored partner (confirmed 2026-12-24). `check_symmetry = false` avoids it.
 
 **Since then (2026-12-24)** the probe has grown into the first edition of the
 study's report and slides, in `reports/hodge-laplacian/`, with its program and
@@ -139,7 +139,7 @@ source solution even with homogeneous data**. On the wavy grid with essential
 walls $du$ falls from 3.9 to 2.7 for collocation 4 and from 5.8 to 3.8 for collocation 6. MGD 4 and 6
 stay at 3.6 and 5.5.
 
-Still not run: nonzero boundary data, layered or tensor coefficients,
+Still not run in the report: nonzero boundary data, layered or tensor coefficients,
 dual-hosted forms, several ranks.
 
 ## 3. Questions the study answers
@@ -372,9 +372,10 @@ in a shared header, so that other models can take it later.
 $\int_F W_i \wedge \star_w du$. With $M_\partial$ the boundary star of the
 same scheme it is $M_\partial R_\partial(\cdot)$ applied to the trace of the
 exact field. DecLib++ has $M_\partial$ for all the core schemes, on mapped
-grids too. This is the least certain part of the plan: DecLib++ documents that
-collocation data on box edges and corners need their own path, and that wall
-data lower the 1-form orders. It gets its own step and gate.
+grids too. A test on the uniform grid (2026-12-24) confirms it: natural data
+then reach the orders of essential data for every star, while DecLib++'s present
+terms leave an error of 20 to 56% at the walls for the high-order stars. $M_\partial$ must be taken one wall at a
+time, which DecLib++ does not offer yet. Mapped grids and 3D are not tested.
 
 **Harmonic forms (M2, M4).** The constant forms are not discretely harmonic
 with a non-diagonal star. The model already corrects them for a variable
@@ -383,6 +384,9 @@ diagonal weight covers every star, and starts from $d\theta$ or $dr/r$ on the
 annulus.
 
 ## 6. Steps
+
+Steps 1 to 5 are planned in detail in
+[hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md).
 
 Each step is one pull request with tests and documentation.
 
