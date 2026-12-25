@@ -1369,7 +1369,8 @@ model:
         buoyancy: ratio-of-means                # ratio-of-means (default) | mean-of-ratios | entropy-conserving
                                                 # | upwind | weno3 | weno5
       vorticity:
-        edge: centered                          # centered (default) | apvm | weno3 | weno5
+        edge: centered                          # of ζ/h: centered (default) | centered4 | centered6 | apvm | weno3 | weno5
+        coriolis_edge: centered                 # of f/h: centered (default) | centered4 | centered6 | combined
         wall_rule: boundary-data                # straight-on-primal walls: boundary-data (default) | loop-mean | plain
         half_cells: corrected                   # straight-on-primal walls and open faces: corrected (default) | compatible
         wall_circulation: advance               # twisted-on-primal walls: advance (default) | hold
@@ -1398,7 +1399,8 @@ between two cells (`transport.buoyancy`) are:
 With every choice the bracket is skew, so the spatial discretization
 conserves energy, mass and every other density exactly; a uniform buoyancy
 stays uniform; a lake at rest with uniform buoyancy over topography stays at
-rest; and with uniform buoyancy a uniform potential vorticity stays uniform.
+rest; and with uniform buoyancy a uniform potential vorticity stays uniform, if $\zeta/h$ and $f/h$ have the
+same [edge values](#curl-form-edge-values).
 Potential enstrophy is not conserved, and nothing in the centred scheme dissipates
 it: a flow with a cascade to the grid scale needs `vorticity.edge: weno5` or
 `apvm`, which dissipate it and leave the energy alone.
@@ -1499,15 +1501,23 @@ are still conserved exactly in space. For a flow with fronts and eddies use
 
 | Key | Values | |
 |---|---|---|
-| `vorticity.edge` | `centered`, `apvm`, `weno3`, `weno5` | the edge value of $q$ |
+| `vorticity.edge` | `centered`, `centered4`, `centered6`, `apvm`, `weno3`, `weno5` | the edge value of $\zeta/h$, the part of $q$ from the relative vorticity $\zeta = dv$ |
+| `vorticity.coriolis_edge` | `centered`, `centered4`, `centered6`, `combined` | the edge value of $f/h$, the part of $q$ from the Coriolis force; `combined`: that of `edge`, for $q$ as a whole |
 | `vorticity.apvm_c` | 0.5 | the constant of the anticipated potential vorticity method |
 | `vorticity.weno_upwind` | `smooth`, `sign` | the weights of the two one-sided WENO values: $\tfrac12(1 \pm c)$ with $c$ the cosine of the angle between the flow and the normal of the edge, or 1 and 0 by its sign |
 | `vorticity.weights` | `metric`, `combinatorial` | the TRiSK weights of $R$ and $Q$ |
 | `transport.depth` | `centered`, `upwind`, `weno3`, `weno5` | the depth in the mass flux; carries every other density with it |
 | `transport.buoyancy` | the centred values above, `upwind`, `weno3`, `weno5` | $S$ on the edges |
 | `transport.tracers` | `centered`, `upwind`, `weno3`, `weno5` | the ratios $a/h$ of the water and the tracers |
-| `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $q$ (root mean square), $h$ and $S$ |
+| `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $\zeta/h$ (root mean square; $q$ with `combined` or without initial vorticity), $h$ and $S$ |
 
+- The Coriolis force is never upwinded. The vorticity term is $Q(\zeta/h)F + Q(f/h)F$, each part does no work,
+  and `edge` acts on the first. Its dissipation is meant for the vorticity that the flow carries to the grid scale; $f/h$ is part of the
+  geostrophic balance. `centered4` and `centered6` are centred with orders 4 and 6 and need `mesh.stencil_width` 2 and 3 (the
+  default is 3). The scheme as a whole stays second order.
+- With edge values of $\zeta/h$ and $f/h$ from two reconstructions a uniform $q$ is kept only up to their errors. Use equal centred
+  orders where it has to stay exactly uniform. `combined` keeps it with every `edge`, and upwinds the
+  Coriolis force; it is there for comparisons.
 - Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With only one of them
   the two reconstructions differ, and a uniform buoyancy does not stay uniform.
 - Tracers and water have centred ratios to $h$ on the edges by default. Where they
@@ -1534,7 +1544,8 @@ With `reconstruction: centered` it is the default scheme. Next to walls it needs
 
 **Vorticity by an interior product.** `vorticity: {scheme: interior-product,
 reconstruction: weno5, upwind_switch: algebraic, switch_width: 1.0}` takes
-the vorticity flux from the interior product of $dv + f$ and its adjoint. A uniform potential
+the vorticity flux from the interior product of $dv$ and its adjoint; the part of $f$ is TRiSK's, with `coriolis_edge`
+(`combined`: the interior product of $dv + f$). A uniform potential
 vorticity does not stay uniform with it, next to `straight-on-primal` walls the circulation of the walls drifts, and on the
 Galewsky jet with the smooth switch it takes ten times as long as `edge: weno5`. It is there for the
 reconstructions that TRiSK lacks (TENO, limiters, wide stencils).
@@ -1553,6 +1564,17 @@ sharp edge at $64^2$, exactly 9.806 to 11.767
 | `weno3` | 5.4e-3, 1.7e-3, 3.3e-4 | |
 | `weno5` | 1.5e-3, 1.9e-4, 1.9e-5 | 9.802 to 11.776 |
 | `lie`, `weno5` | 1.5e-3, 2.1e-4, 1.9e-5 | 9.806 to 11.767 with `mixing_ratios` |
+
+**Coriolis force**: the steady jet in a channel (`channel-jet-curl-form.yaml`, one day), whose error comes from the edge
+values of $f/h$ in the geostrophic balance. Relative L2 errors of $v$ at $16^2$, $32^2$ and $64^2$ cells
+([report](../verification/generated/tswe-coriolis.md)):
+
+| `edge`, `coriolis_edge` | `twisted-on-primal` | `straight-on-primal` |
+|---|---|---|
+| `centered`, `centered` | 3.0e-4, 7.8e-5, 2.0e-5 | 3.2e-4, 8.2e-5, 2.1e-5 |
+| `weno5`, `centered` | 3.0e-4, 7.8e-5, 2.0e-5 | 3.2e-4, 8.2e-5, 2.1e-5 |
+| `weno5`, `centered4` | 1.5e-4, 3.2e-5, 6.9e-6 | 7.3e-5, 2.2e-5, 5.8e-6 |
+| `weno5`, `combined` | 9.9e-5, 2.3e-5, 5.7e-6 | 4.5e-4, 6.7e-5, 1.1e-5 |
 
 **Galewsky jet** (`galewsky-curl-form.yaml`): two opposite jets on the periodic plane for six
 days, one of them perturbed ([report](../verification/generated/tswe-galewsky.md)).

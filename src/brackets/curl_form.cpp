@@ -81,12 +81,19 @@ void CurlFormBracket::read_vorticity(const Config& z)
     const auto w = z.get<std::string>("wall_circulation", "advance");
     if (w == "hold") hold_wall_velocity_ = true;
     else if (w != "advance") throw ConfigError(z.child("wall_circulation").path(), "must be advance or hold");
+    // The order of centred edge values, 0 for another name.
+    const auto centered_order = [](const std::string& name) { return name == "centered" ? 2 : name == "centered4" ? 4 : name == "centered6" ? 6 : 0; };
+    const auto coriolis = z.get<std::string>("coriolis_edge", "centered");
+    if (coriolis == "combined") combined_ = true;
+    else if ((coriolis_order_ = centered_order(coriolis)) == 0)
+        throw ConfigError(z.child("coriolis_edge").path(), "must be centered, centered4, centered6 or combined");
     if (scheme == "interior-product") {
-        vorticity_scheme_ = make_transport_scheme(z, {"scheme", "wall_circulation"}, ctx_->size(Unit::velocity()));
+        vorticity_scheme_ = make_transport_scheme(z, {"scheme", "wall_circulation", "coriolis_edge"}, ctx_->size(Unit::velocity()));
         return;
     }
 
-    z.expect_keys({"scheme", "weights", "edge", "apvm_c", "weno_epsilon", "weno_upwind", "wall_rule", "half_cells", "wall_circulation"});
+    z.expect_keys({"scheme", "weights", "edge", "coriolis_edge", "apvm_c", "weno_epsilon", "weno_upwind", "wall_rule", "half_cells",
+                   "wall_circulation"});
     const auto weights = z.get<std::string>("weights", "metric");
     if (weights == "combinatorial") vorticity_.weights = declib::TriskWeights::Combinatorial;
     else if (weights != "metric") throw ConfigError(z.child("weights").path(), "must be metric or combinatorial");
@@ -95,8 +102,10 @@ void CurlFormBracket::read_vorticity(const Config& z)
     else if (edge == "weno3" || edge == "weno5") {
         vorticity_.edge = declib::QEdgeReconstruction::Weno;
         vorticity_.weno_order = edge == "weno3" ? 3 : 5;
-    } else if (edge != "centered")
-        throw ConfigError(z.child("edge").path(), "must be centered, apvm, weno3 or weno5");
+    } else if (const int order = centered_order(edge); order > 0)
+        vorticity_.centered_order = order;
+    else
+        throw ConfigError(z.child("edge").path(), "must be centered, centered4, centered6, apvm, weno3 or weno5");
     if (z.has("apvm_c")) {
         if (vorticity_.edge != declib::QEdgeReconstruction::Apvm) throw ConfigError(z.child("apvm_c").path(), "needs edge: apvm");
         vorticity_.apvm_c = z.get<Real>("apvm_c");
@@ -269,9 +278,9 @@ void CurlFormBracket::bind(const VariableSet& vars)
     b.wall_values = wall_values_;
     b.no_flux = no_flux_;
     b.potential_vorticity = [this](const StateExprs& x) { return potential_vorticity(x); };
-    b.vorticity_term = [this](const StateExprs& x, const declib::Expr& q, const declib::Expr& F, const auto& through) {
-        return vorticity_term(x, {}, F, q, through);
-    };
+    b.coriolis_part = [this](const StateExprs& x) { return potential_vorticity(x, Vorticity::Coriolis); };
+    b.vorticity_term = [this](const StateExprs& x, const CurlFormVorticityData& q, const declib::Expr& F,
+                              const auto& through) { return vorticity_term(x, {}, F, q, through); };
     try {
         open_ = std::make_unique<CurlFormOpenBoundary>(ctx_, vars, std::move(b), path_);
     } catch (const declib::Error& e) {
@@ -294,6 +303,15 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
         X_frozen_ = std::make_unique<declib::Form>(T1->zeros());
         to_straight_ = declib::layout_identity(T1, S1);
     }
+    // One operator where both parts have the same edge values, else one for each.
+    const bool same = !vorticity_scheme_ && vorticity_.edge == declib::QEdgeReconstruction::Centered && vorticity_.centered_order == coriolis_order_;
+    if ((f_profile_ || f_value_ != 0) && !combined_ && !same) {
+        declib::TriskQOptions o = vorticity_;
+        o.edge = declib::QEdgeReconstruction::Centered;
+        o.centered_order = coriolis_order_;
+        attempt("vorticity.coriolis_edge", [&] { coriolis_.Q = declib::TriskQ::node(T1, o); });
+        advected_.kind = Vorticity::Relative;
+    }
     if (vorticity_scheme_) {
         attempt("vorticity", [&] {
             eta_frozen_ = std::make_unique<declib::Form>(S2->zeros());
@@ -302,12 +320,12 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
             vorticity_flux_adjoint_ = vorticity_flux_->pairing_adjoint();
         });
     } else {
-        attempt("vorticity.edge", [&] { Q_ = declib::TriskQ::node(T1, vorticity_); });
+        attempt("vorticity.edge", [&] { advected_.Q = declib::TriskQ::node(T1, vorticity_); });
         if (vorticity_.edge == declib::QEdgeReconstruction::Weno) {
-            q_scale_ = ones(S2->dual_space());
-            q_unit_ = ones(S1);
+            advected_.scale = ones(S2->dual_space());
+            advected_.unit = ones(S1);
             if (ctx_->has_open_boundaries() && S1->cells().complex == declib::Complex::Primal)
-                q_scale_wall_ = ones(S2->dual_space()->boundary_space());
+                advected_.wall_scale = ones(S2->dual_space()->boundary_space());
         }
     }
     if (lie_) {
@@ -387,7 +405,7 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
         WallLoop loop;
         loop.cells = std::make_unique<declib::Form>(S2->zeros());
         for (const Face& f : faces) {
-            if (no_flux_) break; // the cells are for q_wall_
+            if (no_flux_) break; // the cells are for VorticityPart::wall
             // d of the 1-form that is 1 on the edges of the face and 0 elsewhere: +-1 on the cells beside it.
             const auto region = declib::BoundaryRegion::face(f.axis, f.side == 0 ? declib::Side::Low : declib::Side::High);
             declib::Form edges = one_straight_->copy();
@@ -409,8 +427,9 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
         }
         loops_.push_back(std::move(loop));
     }
-    if (Q_ && vorticity_.wall_rule == declib::QWallRule::BoundaryData && !no_flux_)
-        q_wall_ = std::make_shared<declib::Form>(to_vertices_->range()->boundary_space()->zeros());
+    for (VorticityPart* part : {&advected_, &coriolis_})
+        if (part->Q && vorticity_.wall_rule == declib::QWallRule::BoundaryData && !no_flux_)
+            part->wall = std::make_shared<declib::Form>(to_vertices_->range()->boundary_space()->zeros());
 }
 
 void CurlFormBracket::initialized(const State& x)
@@ -440,20 +459,35 @@ void CurlFormBracket::initialized(const State& x)
         q.unit->fill(size);
     }
     if (limiter_) limiter_->initialized(x);
-    if (q_scale_) {
-        Real rms = std::sqrt(2 * potential_enstrophy(x) / sum(x[ih_]));
+    if (advected_.scale) {
+        const Real mass = sum(x[ih_]), whole = std::sqrt(2 * potential_enstrophy(x) / mass);
+        Real rms = std::sqrt(2 * potential_enstrophy(x, advected_.kind) / mass);
+        // A flow that starts without relative vorticity is measured by f / h.
+        if (rms <= 1e-10 * whole) rms = whole;
         // Without any initial vorticity: values in the configuration's units, with or without scales.
         if (rms == 0) rms = 1 / ctx_->size(Unit::velocity() / Unit::length() / Unit::value("h"));
-        set_scale(q_scale_, 1 / rms);
-        set_scale(q_unit_, rms);
-        set_scale(q_scale_wall_, 1 / rms);
+        set_scale(advected_.scale, 1 / rms);
+        set_scale(advected_.unit, rms);
+        set_scale(advected_.wall_scale, 1 / rms);
     }
+    for (const VorticityPart* part : {&advected_, &coriolis_})
+        if (part->wall) hold_wall_vorticity(x, *part);
+}
 
-    if (!q_wall_) return;
-    const auto fields = diagnostic_fields(x);
-    const declib::Form& q = fields.front().form;
+void CurlFormBracket::hold_wall_vorticity(const State& x, const VorticityPart& part) const
+{
+    StateExprs y;
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        y.push_back(declib::Expr::argument(x[i].space_ptr(), "x" + std::to_string(i)));
+        in.push_back(&x[i]);
+    }
+    declib::Form q = to_vertices_->range()->zeros();
+    declib::ComposedOptions once;
+    once.evaluation = declib::Evaluation::PerNode;
+    declib::ComposedOperator::create({potential_vorticity(y, part.kind)}, y, "q at the walls", once)->apply(in, {&q});
     PetscReal unit = 1; // of q in the graph
-    if (q_scale_) check(VecMax(q_scale_->global_vec(), nullptr, &unit));
+    if (part.scale) check(VecMax(part.scale->global_vec(), nullptr, &unit));
     // One constant per loop: the mean of q over the wall edges, each with the value of the cell beside it.
     std::vector<Real> mean;
     for (const auto& loop : loops_) {
@@ -464,7 +498,7 @@ void CurlFormBracket::initialized(const State& x)
     }
     const int a = ctx_->periodic()[0] ? 1 : 0;
     const Real middle = ctx_->origin()[a] + 0.5 * ctx_->lengths()[a];
-    *q_wall_ = q_wall_->space().from_function([&mean, a, middle](std::span<const Real> p, std::span<Scalar> out) {
+    *part.wall = part.wall->space().from_function([&mean, a, middle](std::span<const Real> p, std::span<Scalar> out) {
         out[0] = p[static_cast<std::size_t>(a)] > middle ? mean.back() : mean.front();
     });
 }
@@ -486,14 +520,17 @@ declib::Expr CurlFormBracket::with_wall_values(const declib::Expr& B, const decl
     return (*wall_values_)({residual ? residual : declib::Expr::constant(zero_->copy(), "0"), B});
 }
 
-declib::Expr CurlFormBracket::absolute_vorticity(const StateExprs& x) const
+declib::Expr CurlFormBracket::vorticity_form(const StateExprs& x, Vorticity kind) const
 {
-    return (*dv_)(with_wall_velocity(x)) + declib::Expr::constant(f_->copy(), "f");
+    const auto relative = [&] { return (*dv_)(with_wall_velocity(x)); };
+    const auto coriolis = [&] { return declib::Expr::constant(f_->copy(), "f"); };
+    if (kind == Vorticity::Absolute) return relative() + coriolis();
+    return kind == Vorticity::Relative ? relative() : coriolis();
 }
 
-declib::Expr CurlFormBracket::potential_vorticity(const StateExprs& x) const
+declib::Expr CurlFormBracket::potential_vorticity(const StateExprs& x, Vorticity kind) const
 {
-    return (*to_vertices_)(vw::divide(absolute_vorticity(x), (*R_)(x.at(ih_))));
+    return (*to_vertices_)(vw::divide(vorticity_form(x, kind), (*R_)(x.at(ih_))));
 }
 
 declib::Expr CurlFormBracket::wall_ratio(const Density& q, const StateExprs& x) const
@@ -549,35 +586,45 @@ std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const Density&
 }
 
 declib::Expr CurlFormBracket::vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
-                                             const declib::Expr& q_data,
+                                             const CurlFormVorticityData& data,
                                              const std::function<declib::Expr(const declib::Expr&)>& through) const
 {
-    if (!half_cells_) return uncorrected_vorticity_term(x, X, F, q_data);
+    if (!half_cells_) return uncorrected_vorticity_term(x, X, F, data);
     const declib::Expr PF = (*half_cells_)(F);
-    return (*half_cells_adjoint_)(uncorrected_vorticity_term(x, X, through ? through(PF) : PF, q_data));
+    return (*half_cells_adjoint_)(uncorrected_vorticity_term(x, X, through ? through(PF) : PF, data));
 }
 
 declib::Expr CurlFormBracket::uncorrected_vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
-                                                         const declib::Expr& q_data) const
+                                                         const CurlFormVorticityData& data) const
 {
+    const bool split = coriolis_.Q != nullptr;
+    declib::Expr advected;
     if (vorticity_scheme_) {
         // The skew part of F -> i_{F / h} eta. The pairing of 1-forms changes sign when its arguments swap.
         const declib::Expr w = inverse_depth(x);
-        const std::vector<std::pair<declib::Form*, declib::Expr>> at{{X_frozen_.get(), X}, {eta_frozen_.get(), absolute_vorticity(x)}};
-        return 0.5 * declib::frozen_apply(vorticity_flux_, at, vw::multiply(w, F), "vorticity flux") +
+        const std::vector<std::pair<declib::Form*, declib::Expr>> at{{X_frozen_.get(), X}, {eta_frozen_.get(), vorticity_form(x, advected_.kind)}};
+        advected = 0.5 * declib::frozen_apply(vorticity_flux_, at, vw::multiply(w, F), "vorticity flux") +
                0.5 * vw::multiply((*to_straight_)(w), declib::frozen_apply(vorticity_flux_adjoint_, at, F, "vorticity flux adjoint"));
+    } else {
+        advected = vorticity_part_term(advected_, x, F, split && data.whole ? data.whole - data.coriolis : data.whole);
     }
+    return split ? advected + vorticity_part_term(coriolis_, x, F, data.coriolis) : advected;
+}
+
+declib::Expr CurlFormBracket::vorticity_part_term(const VorticityPart& part, const StateExprs& x, const declib::Expr& F,
+                                                  const declib::Expr& data) const
+{
     const auto parameter = [](const std::shared_ptr<declib::Form>& f, const char* name) {
         return declib::Expr::parameter(std::shared_ptr<const declib::Form>(f), name);
     };
-    declib::Expr q = potential_vorticity(x);
+    declib::Expr q = potential_vorticity(x, part.kind);
     // Edge values of q with a gradient read the data in the open faces with every flux.
-    const declib::Expr q_wall = open_ && !q_data ? open_->inside(q) : q_data;
-    if (q_scale_) q = vw::multiply(q, parameter(q_scale_, "1/q0"));
-    if (q_wall) q = declib::with_boundary_values(q, q_scale_wall_ ? vw::multiply(q_wall, parameter(q_scale_wall_, "1/q0")) : q_wall);
-    else if (q_wall_) q = declib::with_boundary_values(q, parameter(q_wall_, "q_wall"));
-    const declib::Expr QF = (*Q_)({q, F, x.at(iv_)});
-    return q_unit_ ? vw::multiply(QF, parameter(q_unit_, "q0")) : QF;
+    const declib::Expr q_wall = open_ && !data ? open_->inside(q) : data;
+    if (part.scale) q = vw::multiply(q, parameter(part.scale, "1/q0"));
+    if (q_wall) q = declib::with_boundary_values(q, part.wall_scale ? vw::multiply(q_wall, parameter(part.wall_scale, "1/q0")) : q_wall);
+    else if (part.wall) q = declib::with_boundary_values(q, parameter(part.wall, "q_wall"));
+    const declib::Expr QF = (*part.Q)({q, F, x.at(iv_)});
+    return part.unit ? vw::multiply(QF, parameter(part.unit, "q0")) : QF;
 }
 
 declib::Expr CurlFormBracket::inverse_depth(const StateExprs& x) const
@@ -737,10 +784,10 @@ void CurlFormBracket::limit_step(const State& Y, const Gradient& g) const
 
 void CurlFormBracket::withhold(State& budget) const { limiter_->withhold(budget); }
 
-Real CurlFormBracket::potential_enstrophy(const State& x) const
+Real CurlFormBracket::potential_enstrophy(const State& x, Vorticity kind) const
 {
-    return stats_(x, "potential enstrophy", [this](const StateExprs& y) {
-        const declib::Expr eta = absolute_vorticity(y);
+    return stats_(x, kind == Vorticity::Absolute ? "potential enstrophy" : "potential enstrophy of d v", [this, kind](const StateExprs& y) {
+        const declib::Expr eta = vorticity_form(y, kind);
         return 0.5 * declib::sum_of(vw::divide(vw::multiply(eta, eta), (*R_)(y.at(ih_))));
     });
 }
@@ -755,7 +802,7 @@ void CurlFormBracket::statistics(const State& x, StatsRow& row) const
     for (const Density& q : densities_) row.add("mass_" + q.name, total(q.index), Unit::value(q.name) * Unit::length(2));
     const Unit circulation = Unit::velocity() * Unit::length(), vorticity = Unit::velocity() / Unit::length();
     row.add("total_vorticity",
-            stats_(x, "total vorticity", [this](const StateExprs& y) { return declib::sum_of(absolute_vorticity(y)); }), circulation);
+            stats_(x, "total vorticity", [this](const StateExprs& y) { return declib::sum_of(vorticity_form(y)); }), circulation);
     row.add("potential_enstrophy", potential_enstrophy(x), vorticity * circulation / Unit::value("h"));
     for (const Density& q : densities_)
         if (q.name == "S")

@@ -332,6 +332,22 @@ sections:
           values: [error_v, error_h]
           min_order: {kelvin-straight: 1.3, jet-compatible: 1.3, kelvin-compatible: 1.5, gyre-compatible: 1.3, default: 1.8}
 
+      - name: tswe-coriolis
+        title: edge values of the Coriolis term in curl form
+        sweep: tswe-coriolis.yaml
+        text: |
+          The vorticity term of the curl form is the sum of one for ζ/h, whose edge values are `vorticity.edge`, and one
+          for f/h, whose edge values are centred of the order in `vorticity.coriolis_edge`. The jet in a channel of the
+          wall study, on both grid mappings (`-straight`), where the Coriolis force balances the pressure gradient: with WENO5
+          values of ζ/h the error is that of f/h. Fourth-order values of f/h (`weno5-centered4`) make the error in v
+          3 to 4 times smaller at 64 cells. `weno5-combined` upwinds f/h together with ζ/h.
+          Values are relative L2 errors.
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_v, error_h]
+          min_order: 1.7
+
       - name: tswe-open
         title: the curl form with open faces
         sweep: tswe-open.yaml
@@ -414,7 +430,8 @@ sections:
           The eastward Galewsky jet (80 m/s) and its mirror image on the periodic f-plane, with a depth
           perturbation of 120 m on the eastward jet only, for six days. The perturbed jet rolls up from
           the perturbation outward; the westward jet stays zonal. The variants change the edge values
-          of the potential vorticity. The centred values conserve the potential enstrophy up to the
+          of ζ/h; those of f/h are centred, but for `weno5-combined`, which takes WENO5 values of their sum
+          and gives the same vortices as `weno5`. The centred values conserve the potential enstrophy up to the
           time stepping, so it collects in grid noise. APVM removes the noise and damps the instability on
           coarse grids. WENO5 with the smooth upwinding (`weno5`, the default `weno_upwind`) has the same
           vortices on both grids and keeps the westward jet straight, but for faint waves at 64 cells. With the upwind side taken by
@@ -427,7 +444,7 @@ sections:
           values: [drift:energy, drift:potential_enstrophy]
           max:
             drift:energy: {weno5-sign: 5.0e-6, default: 1.0e-6}
-            drift:potential_enstrophy: {centered: 1.0e-2, apvm: 5.0e-2, weno5-sign: 1.0e-1, weno5: 3.0e-2}
+            drift:potential_enstrophy: {centered: 1.0e-2, apvm: 5.0e-2, weno5-sign: 1.0e-1, weno5: 3.0e-2, weno5-combined: 3.0e-2}
 
       - name: tswe-moist-problems
         title: budgets of the moist problems
