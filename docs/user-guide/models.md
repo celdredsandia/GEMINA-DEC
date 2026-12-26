@@ -1543,9 +1543,26 @@ linear adjustment), the Hamiltonian discretizes every scalar from it at
 later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
+(shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
 `min_buoyancy`, `max_buoyancy` (of $S/h$),
-`mass_<a>` for every advected density, and those of the moist physics above.
+`mass_<a>` for every advected density, and those of the moist physics above. `lie-poisson` and `curl-form` also report,
+under the same names,
+
+| Column | Meaning |
+|---|---|
+| `momentum_x`, `momentum_y` | the total momentum $\int h u$ in Cartesian components; `curl-form` takes the derivative of its kinetic energy along a uniform velocity, which is exact for a uniform flow on a uniform grid |
+| `total_vorticity` (2D) | $\int (\zeta + f)$. `curl-form` conserves it; in `lie-poisson` it is a sum of differences |
+| `potential_enstrophy`, `min_potential_vorticity`, `max_potential_vorticity` (2D) | of $q = (\zeta + f)/h$ at the vorticity points |
+| `buoyancy_variance` | $\sum S^2/h$ |
+| `min_specific_kinetic_energy` (`curl-form`) | the smallest $K_c/\lvert c\rvert$ of a cell. A Hodge star that is not diagonal can make it negative |
+| `noise_h`, `noise_buoyancy`, `noise_vorticity` (2D) | the share of the field's variance that sits at the scale of the grid |
+
+The noise is the share of the variance that Shapiro's filter $\prod_a (1 - \delta_a^4/16)$ removes, with $\delta_a^2$ the
+second difference along axis $a$. Waves of two cells count in full, waves of three cells with 0.32, of four with 0.06, of eight with 5e-4 and of
+sixteen with 2e-6. It works on every mesh and next to walls, where the differences that would need a value beyond the wall
+are left out. A well resolved flow has a small value that falls quickly with the cell size; a value that rises during a run shows a
+cascade to the grid scale or an instability there.
 
 In 2D the run also writes the fields `relative_vorticity`, $\zeta = \nabla\times u$ with $u = m/h$, and
 `potential_vorticity`, $q = (\zeta + f)/h$, to `fields.h5` at every output time, at the vertices of the grid as
@@ -1656,8 +1673,9 @@ it: a flow with a cascade to the grid scale needs `vorticity.edge: weno5` or
 `apvm`, which dissipate it and leave the energy alone.
 
 Statistics: `mass_<density>`, `total_vorticity` ($\sum (dv + f)$),
-`potential_enstrophy` ($\tfrac12\sum q^2\, R h$) and `buoyancy_variance`
-($\sum S^2/h$), besides the Hamiltonian's. The run also writes the fields
+`potential_enstrophy` ($\tfrac12\sum q^2\, R h$), `min_potential_vorticity`, `max_potential_vorticity`, `buoyancy_variance`
+($\sum S^2/h$) and `noise_vorticity`, besides the Hamiltonian's. `lie-poisson` reports the
+[same columns](#shallow-water-statistics). The run also writes the fields
 `potential_vorticity` ($q$) and `relative_vorticity` ($\nabla\times u$) at the
 vorticity points to `fields.h5` at every output time.
 

@@ -163,7 +163,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [H1](#h1) | Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale noise | New | Next | S7 for `lie-poisson` |
 | [H2](#h2) | Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography | New | Next |  |
 | [H3](#h3) | Eigen runs: the fastest growing modes | New | Next |  |
 | [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
@@ -603,10 +602,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 
 ### Thermal shallow water study: details
 
-- <a id="h1"></a>**H1. Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale
-  noise**
-  <br>`curl-form` reports some of them, `lie-poisson` none. Also the smallest kinetic energy of a cell, for stars that are not
-  diagonal, and the share of the variance above two thirds of the largest wavenumber. Plan: sections E.4 and F.4.
 - <a id="h2"></a>**H2. Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography**
   <br>P4, P9 and P10 of the plan's section E.1. The first is an exact nonlinear solution on every mesh, the second is that
   of arXiv:2411.08064, the third tests the Hollingsworth instability at any ratio of wave speed to flow speed.

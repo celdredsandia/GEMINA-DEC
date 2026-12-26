@@ -30,6 +30,7 @@ add_executable(gemina-tests
   test_curl_form_energy.cpp
   test_curl_form_options.cpp
   test_curl_form_mapped.cpp
+  test_shallow_water_statistics.cpp
   test_step_limiter.cpp
   test_moist_shallow_water.cpp
   test_compressible_euler.cpp

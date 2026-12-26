@@ -111,7 +111,7 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 
 | Work | Gap | Step |
 |---|---|---|
-| H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms | 1 | 1 |
+| H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms (done; the circulation of each wall in CF only, of LP the total) | 1 | 1 |
 | H2: Test problems P4, P9 and P10 | | 1 |
 | H3: Growth rates in `eigen` runs | 2 | 2 |
 | H4: CF on orthogonal mapped grids (done: `stretched` and `annulus`; the others need H5) | 5 | 4 |
@@ -367,7 +367,7 @@ without perturbation straight for six days. At $c/U = 0.1$ the rates are reporte
 ### F.4 Other instabilities to look for
 
 - **LP's odd–even modes.** Its pressure gradient does not see a wave of two cells, and in a skew bracket no upwinding removes
-  energy from it. Measure: the share of the variance above two thirds of the largest wavenumber, over time, and the zero eigenvalues of the linearization.
+  energy from it. Measure: the share of the variance at the grid scale over time (`noise_*`: what a filter of fourth order removes, since a cut in the spectrum needs a periodic uniform grid), and the zero eigenvalues of the linearization.
 - **Growth of buoyancy variance** with centred transport on P9.
 - **Fronts and sign switches:** `weno_upwind: sign` on a jet along the grid is the known failure that the noise measure must find.
 - **Energy without dissipation of energy.** All schemes conserve energy, so a cascade ends at the grid scale. The spectra of P7 and P9 show
