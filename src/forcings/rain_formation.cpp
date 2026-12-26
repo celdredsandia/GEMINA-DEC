@@ -2,6 +2,7 @@
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/system/bounded_stage.hpp"
 
 namespace gemina {
 
@@ -30,6 +31,17 @@ std::vector<declib::Expr> RainFormation::expression(const StateExprs& x, const G
     (void)dH;
     std::vector<declib::Expr> out(x.size());
     out[ir_] = rate_ * declib::valuewise::max(x.at(ic_) - threshold_ * x.at(ih_), 0.0);
+    out[ic_] = -out[ir_];
+    return out;
+}
+
+std::vector<declib::Expr> RainFormation::stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& dH,
+                                                          const StateExprs& budget, bool caps) const
+{
+    namespace vw = declib::valuewise;
+    std::vector<declib::Expr> out = expression(x, dH);
+    const declib::Expr above = caps ? budget.at(ic_) - threshold_ * budget.at(ih_) : budget.at(ic_);
+    out[ir_] = (1.0 / stage.dt()) * vw::min(stage.dt() * out[ir_], vw::max(above, 0.0));
     out[ic_] = -out[ir_];
     return out;
 }

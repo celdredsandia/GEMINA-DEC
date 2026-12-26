@@ -401,6 +401,10 @@ vapour, or one for the whole matrix with cross effects; factors per cell scale t
 A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
 is conserved and the entropy production is non-negative, as without the factors.
 
+A forcing that turns cloud into rain comes between the transport and these brackets. With its rate $R$ it moves
+$\min(\Delta t\,R,\ \max(q_c^T - q_0h^T, 0))$ for a threshold $q_0$, or without the caps below at most the cloud
+$q_c^T$ that the transport leaves. It changes neither the energy nor the entropy.
+
 **Sources that stop at their equilibrium.** That is a statement about rates. Over a step longer than its own time a
 source passes its equilibrium, and the entropy of the new state can be lower than before. The same factors prevent it
 (`equilibrium: cap`):

@@ -428,7 +428,7 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
     // Forcing terms advanced with the stages: those of this (sub)system, without the brackets.
     forcing_terms_.clear();
     if (opt_.forcings && sys->has_forcings()) {
-        forcing_terms_ = sys->forcing_terms(terms_);
+        forcing_terms_ = sys->forcings_outside_stage(terms_); // the others are part of the sweep
         if (std::none_of(forcing_terms_.begin(), forcing_terms_.end(), [](bool b) { return b; })) forcing_terms_.clear();
         if (!grad_force_) grad_force_ = std::make_unique<State>(x.space_ptr()->zeros());
     }

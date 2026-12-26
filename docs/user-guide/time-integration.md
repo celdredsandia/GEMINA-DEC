@@ -622,7 +622,9 @@ timestepping:
   the better choice then: diffusion with a `max_diffusion_number` above 1 (`anderson: 5` settles at 5, the plain
   iteration does not), `equilibrium: none` with a reaction number above 2, and a `coupling` of the
   `reactions` in cells where one of the two waters runs out.
-  A forcing is not limited: put `rain-formation` into a group of its own of a `split` step.
+- **Rain.** `rain-formation` is part of the bounded step too (with `forcings: midpoint` in the `energy-conserving` block). It takes no more
+  cloud than the transport leaves, and with `equilibrium: cap` it stops at its threshold. Its converged step settles for rates up to
+  $2/\Delta t$, more slowly near that. It can still be a group of its own of a `split` step. Other forcings are added without a limit.
 - `step_limiter` needs `energy-conserving` with `solver: sweeps` or a strong stability preserving Runge–Kutta method
   ({ref}`below <shallow-water-ssp-steps>`); every other integrator refuses it.
 
