@@ -61,7 +61,6 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     refuse(vorticity_scheme_ != nullptr, "vorticity.scheme");
     refuse(hold_wall_velocity_, "vorticity.wall_circulation");
     refuse(lie_, "transport.scheme");
-    refuse(limiter_ != nullptr, "step_limiter");
     const Config z = block.child_or_empty("vorticity");
     if (vorticity_.wall_rule == declib::QWallRule::BoundaryData) {
         refuse(!z.is_null() && z.has("wall_rule"), "vorticity.wall_rule");
@@ -780,8 +779,23 @@ std::vector<declib::Expr> CurlFormBracket::stage_expression(StageGraph& stage, c
         f.flux.push_back(w.flux(F));
         f.units.push_back(w.flux(one));
     }
-    limited.of = limiter_->ratios(stage, f);
-    return tendency(x, g, g, &limited);
+    if (!open_) {
+        limited.of = limiter_->ratios(stage, f);
+        return tendency(x, g, g, &limited);
+    }
+    // On twisted-on-primal the fluxes through the faces do not read the closed tendency, which the limited ratios change.
+    // straight-on-primal takes the one with the ratios of the bracket for them.
+    const declib::Expr closed = no_flux_ ? declib::Expr{} : tendency(x, g, g, nullptr).at(iv_);
+    std::vector<declib::Expr> through = open_->expression(x, g, closed, &f.open);
+    std::map<std::size_t, declib::Expr> rates;
+    limited.of = limiter_->ratios(stage, f, &rates);
+    through[ih_] = f.open.enters - f.open.leaves;
+    for (const auto& [index, brought] : f.open.carried)
+        through[index] = rates.count(index) ? rates.at(index) : brought - f.open.left.at(index);
+    std::vector<declib::Expr> out = tendency(x, g, g, &limited);
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (through[i]) out[i] = out[i] ? out[i] + through[i] : through[i];
+    return out;
 }
 
 Real CurlFormBracket::potential_enstrophy(const State& x, Vorticity kind) const

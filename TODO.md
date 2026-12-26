@@ -62,7 +62,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S12](#s12) | Thermal lake at rest is not exactly balanced with WENO transport | Fix | Later |  |
 | S13 | Thermal shallow water with the `viscous-regularization` bracket | New | Later |  |
 | [S16](#s16) | `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
-| [S18](#s18) | Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options | New | Later |  |
+| [S18](#s18) | Open faces: viscosity, diffusion and the Lie options in the curl form, `step_limiter` in `lie-poisson` | New | Later |  |
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
 | [S24](#s24) | Curl form: `straight-on-primal` open faces are first order where the velocity across them varies | Fix | Later |  |
 | [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
@@ -314,11 +314,11 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
   has order 0.8 in v and 0.7 in h from 128 to 256 cells; the other kinetic energies are second order (study
   `tswe-kinetic-energy`).
-- <a id="s18"></a>**S18. Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options**
-  <br>`curl-form` refuses `step_limiter`, `transport.scheme: lie` and `vorticity.scheme: interior-product` next to `transmissive`
-  and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The limiter needs the
-  boundary flux in its donor-cell step; the metric brackets need a flux of momentum, heat and vapour through the face, or
-  none.
+- <a id="s18"></a>**S18. Open faces: viscosity, diffusion and the Lie options in the curl form, `step_limiter` in `lie-poisson`**
+  <br>`curl-form` refuses `transport.scheme: lie` and `vorticity.scheme: interior-product` next to `transmissive`
+  and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The metric brackets need a flux of
+  momentum, heat and vapour through the face, or none. `lie-poisson` refuses `step_limiter` with open faces; the limiter takes
+  their fluxes (`OpenFaceFluxes`), which the bracket would have to provide.
 - <a id="s24"></a>**S24. Curl form: `straight-on-primal` open faces are first order where the velocity across them varies**
   <br>A half cell at the face takes the energy of the velocity across the face from the edge half a cell inside. A uniform flow through
   the sector of an annulus has `error_h` 1.3e-4, 6.8e-5 and 3.5e-5 at 16, 32 and 64 cells; `twisted-on-primal` has 5.9e-5, 1.9e-5

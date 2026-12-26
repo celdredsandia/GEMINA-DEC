@@ -1941,8 +1941,12 @@ through a `transmissive` face.
   values of the cells beside it. Use `inflow` where fluid enters for long.
 - The exterior state has to flow through the face more slowly than its gravity waves ($|u| < \sqrt{s h}$), and a whole face
   takes one type and one state.
-- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold`, `wall_rule:
-  boundary-data` and `step_limiter` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
+- With a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) what enters has the ratios of the exterior state, and
+  what leaves takes $\sigma_a F_b$ as far as the bounds of its cell allow. `local` counts the exterior ratio among the neighbours, and `global` holds
+  if the exterior state is within the bounds. The members of `sums` leave with the ratios of their cell. A disc of buoyancy
+  that enters or leaves with `local` bounds has errors at most 7% larger in $S$ than without a limiter ($32^2$ cells, `ssprk3`).
+- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold` and `wall_rule:
+  boundary-data` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
 
 Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 [verification report](../verification/generated/tswe-open.md):

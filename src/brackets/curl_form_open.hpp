@@ -75,7 +75,9 @@ public:
     [[nodiscard]] static std::vector<declib::BoundaryRegion> regions(const DecContext& ctx);
 
     /// The boundary term at the state @p x with energy gradient @p g; @p closed is the tendency of v without it.
-    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed) const;
+    /// With @p fluxes, those take what moves through the faces, and only the entries of v and v_wall are filled.
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed,
+                                                       OpenFaceFluxes* fluxes = nullptr) const;
 
     /// straight-on-primal: the potential vorticity @p q of the cells beside the open faces as data in them. Else empty.
     [[nodiscard]] declib::Expr inside(const declib::Expr& q) const;
@@ -127,8 +129,9 @@ private:
     [[nodiscard]] declib::Form slot_data(const Face& f, const declib::Form& X, const declib::Form& q, const declib::Form& F) const;
     [[nodiscard]] declib::Expr trace(const declib::Expr& e) const;          ///< twisted-on-primal: edges -> natural data
     [[nodiscard]] declib::Expr multiplier(const declib::Expr& r) const;     ///< twisted-on-primal: -r / the coefficient of B_w in d B
-    [[nodiscard]] std::vector<declib::Expr> through_edges(const StateExprs& x, const GradientExprs& g) const;
-    [[nodiscard]] std::vector<declib::Expr> through_slots(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed) const;
+    [[nodiscard]] std::vector<declib::Expr> through_edges(const StateExprs& x, const GradientExprs& g, OpenFaceFluxes* fluxes) const;
+    [[nodiscard]] std::vector<declib::Expr> through_slots(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed,
+                                                          OpenFaceFluxes* fluxes) const;
     void build_exterior(const Face& f) const;
     [[nodiscard]] Param boundary_mask(const declib::SpacePtr& V, const Face& f) const;
 
