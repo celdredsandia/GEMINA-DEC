@@ -665,7 +665,7 @@ Iterations per step over the first ten steps of six examples in SI units, withou
 tolerance `rtol: 1e-9` and `atol: 0`. In parentheses: the Krylov iterations per step, each of which evaluates the
 tendency once.
 
-| Example | Scales | Newton | Newton, `ds` | Picard | `sdirk2` |
+| Example | Scales | Newton, `wp` | Newton, `ds` (default) | Picard | `sdirk2` |
 |---|---|---|---|---|---|
 | `double-vortex-ec` (Lie–Poisson) | no | 11.3 (136) | 3.0 (32) | 56.8 | 4.4 (40) |
 |  | yes | 3.0 (32) | 3.0 (32) | 56.8 | 4.1 (26) |
@@ -680,13 +680,13 @@ tendency once.
 | `damped-cavity-scaled` | no | 2.2 (20) | 2.1 (14) | 6.7 | 4.0 (6) |
 |  | yes | 2.0 (14) | 2.1 (16) | 7.0 | 4.0 (6) |
 
-- **Newton's method** of the `energy-conserving` step takes 4 to 7 times fewer iterations with scales on the double vortices and
+- **Newton's method** of the `energy-conserving` step, with PETSc's default increment `wp`, takes 4 to 7 times fewer iterations with scales on the double vortices and
   the water shock tube, at an equal or smaller error, and the Galewsky jet runs with scales only. The cause is its
   matrix-free Jacobian, a difference quotient $(F(K + h a) - F(K))/h$. PETSc's default increment is proportional to
   $\sqrt{1 + \lVert K\rVert}/\lVert a\rVert$: for the large numbers of SI units it is too small a part of $K$, and the
   quotient is mostly round-off. A tighter or looser linear solver does not change the number of Newton iterations.
-- **Another increment** (`petsc: {options: "-mat_mffd_type ds"}`, the column "Newton, `ds`") removes most of the
-  difference without scales. It does not replace them everywhere: the full water shock tube
+- **The increment `ds`**, relative to each number and the default here, removes most of the
+  difference without scales (`petsc: {options: "-ec_mat_mffd_type wp"}` gives the other one). It does not replace them everywhere: the full water shock tube
   `riemann-water-shock-tube-scaled.yaml` stops after 11 steps in SI units, after 45 with this increment, and runs to
   the end with scales.
 - **`solver: picard`** takes the same iterations with and without scales, as it only evaluates the tendency.

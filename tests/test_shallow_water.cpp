@@ -745,6 +745,19 @@ TEST_F(ShallowWater, DoubleVortexConservesEnergyWithTheEnergyConservingIntegrato
 
 // ---------------------------------------------------------------- moist physics and split integrators
 
+TEST_F(ShallowWater, NewtonConvergesInSiUnits)
+{
+    // The increment of the difference Jacobian is relative to each number: a step takes a few iterations, not more than ten.
+    Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex-curl-form.yaml");
+    c.set("mesh.cells", "[16, 16]");
+    c.set("timestepping", "{method: energy-conserving, dt: 1800.0, num_steps: 3, energy-conserving: {solver: newton, rtol: 1.0e-9, "
+                          "atol: 0.0, quadrature_points: 3}}");
+    c.set("output.stats_every", "1");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    for (std::size_t k = 1; k < sim.history().size(); ++k) EXPECT_LE(sim.history()[k].get("solver_iterations"), 6) << k;
+}
+
 TEST_F(ShallowWater, MoistRunConservesWaterMassAndEnergy)
 {
     Simulation sim(PETSC_COMM_WORLD, Config::load_string(kMoist));
