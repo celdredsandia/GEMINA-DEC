@@ -4,6 +4,9 @@
  */
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include <declib/operators/hodge_star.hpp>
 #include <declib/operators/linear_operator.hpp>
 
@@ -24,9 +27,10 @@ namespace gemina {
  * - `metric_stencil`: `averaged` (the default), `collocated` or `split`, for `collocation`.
  *
  * Every pair's sparse star is the one from primal forms, so that mass_matrix() is sparse on the primal complex.
+ * @param more Further keys of the block, which the caller reads itself.
  * @throws ConfigError for unknown keys and values, and for keys that the scheme does not take.
  */
-[[nodiscard]] declib::HodgeOptions read_hodge_options(const Config& block);
+[[nodiscard]] declib::HodgeOptions read_hodge_options(const Config& block, const std::vector<std::string>& more = {});
 
 /**
  * @brief The symmetric positive definite matrix \f$M\f$ of the inner product \f$\int \alpha\wedge\star\beta\f$ on

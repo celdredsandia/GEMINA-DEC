@@ -480,6 +480,79 @@ TEST_F(ShallowWater, MomentumIsDiscretizedFromDepthAndVelocity)
     EXPECT_LT(u.norm2(), 0.01 * nu); // u = m / h is second order at the cell centers
 }
 
+TEST_F(ShallowWater, VorticityFieldsConvergeAtSecondOrder)
+{
+    // u = (sin(2 x + y), cos(x - 3 y)) and h = 2 + sin(x) sin(y) in a box of length 2 pi, up to the walls; the annulus has its
+    // own coordinates.
+    struct Mesh {
+        std::string name, extra;
+    };
+    const std::vector<Mesh> meshes{
+        {"periodic", "lengths: [6.283185307179586, 6.283185307179586], periodic: true, grid_mapping: twisted-on-primal"},
+        {"straight-on-primal", "lengths: [6.283185307179586, 6.283185307179586], periodic: true, grid_mapping: straight-on-primal"},
+        {"walls", "lengths: [6.283185307179586, 6.283185307179586], periodic: false, grid_mapping: twisted-on-primal"},
+        {"annulus", "periodic: [false, true], geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 360]}, grid_mapping: twisted-on-primal"}};
+    for (const auto& mesh : meshes) {
+        std::vector<Real> ez, eq;
+        for (const int n : {16, 32}) {
+            Config c = Config::load_string(kUnitBox);
+            c.set("mesh", "{dim: 2, cells: [" + std::to_string(n) + ", " + std::to_string(mesh.name == "annulus" ? 4 * n : n) + "], " +
+                              mesh.extra + "}");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            State x = sim.state().copy();
+            const auto depth = [](std::span<const Real> p) { return 2 + std::sin(p[0]) * std::sin(p[1]); };
+            x[vars.index("h")] = vars.space("h")->from_function([&](auto p, auto v) { v[0] = depth(p); });
+            x[vars.index("m")] = vars.space("m")->from_function([&](auto p, auto v) {
+                v[0] = depth(p) * std::sin(2 * p[0] + p[1]);
+                v[1] = depth(p) * std::cos(p[0] - 3 * p[1]);
+            });
+            auto fields = sys.diagnostic_fields(x);
+            ASSERT_EQ(fields.size(), 2u);
+            EXPECT_EQ(fields[0].name, "potential_vorticity");
+            EXPECT_EQ(fields[1].name, "relative_vorticity");
+            const auto curl = [](std::span<const Real> p) { return -std::sin(p[0] - 3 * p[1]) - std::cos(2 * p[0] + p[1]); };
+            const auto& V = fields[0].form.space();
+            const auto error = [](declib::Form& f, const declib::Form& exact) {
+                PetscReal v;
+                f.axpy(-1, exact);
+                VecNorm(f.global_vec(), NORM_INFINITY, &v);
+                return v;
+            };
+            ez.push_back(error(fields[1].form, V.from_function([&](auto p, auto v) { v[0] = curl(p); })));
+            eq.push_back(error(fields[0].form, V.from_function([&](auto p, auto v) { v[0] = (curl(p) + 5) / depth(p); })));
+        }
+        EXPECT_GT(std::log2(ez[0] / ez[1]), 1.7) << mesh.name << " " << ez[0] << " " << ez[1];
+        // The depth on a wall is the one of the half cells beside it: first order there, as in the curl form.
+        EXPECT_GT(std::log2(eq[0] / eq[1]), mesh.name == "walls" || mesh.name == "annulus" ? 0.8 : 1.7)
+            << mesh.name << " " << eq[0] << " " << eq[1];
+    }
+}
+
+TEST_F(ShallowWater, UniformDepthHasTheVorticityOverItAsPotentialVorticity)
+{
+    // At rest q = f / h to round-off, also at walls and corners.
+    for (const char* periodic : {"true", "[true, false]", "[false, false]"}) {
+        Config c = Config::load_string(kUnitBox);
+        c.set("mesh.periodic", periodic);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State x = sim.state().copy();
+        x[0].fill(0);
+        x[sys.variables().index("h")] = sys.variables().space("h")->from_function([](auto, auto v) { v[0] = 2.0; });
+        const auto fields = sys.diagnostic_fields(x);
+        ASSERT_EQ(fields.size(), 2u);
+        PetscReal lo, hi, zeta;
+        VecMin(fields[0].form.global_vec(), nullptr, &lo);
+        VecMax(fields[0].form.global_vec(), nullptr, &hi);
+        VecNorm(fields[1].form.global_vec(), NORM_INFINITY, &zeta);
+        EXPECT_NEAR(lo, 2.5, 1e-13) << periodic;
+        EXPECT_NEAR(hi, 2.5, 1e-13) << periodic;
+        EXPECT_EQ(zeta, 0) << periodic;
+    }
+}
+
 // ---------------------------------------------------------------- runs
 
 TEST_F(ShallowWater, MassIsConservedToRoundOff)
