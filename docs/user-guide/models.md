@@ -1117,7 +1117,7 @@ model:
       # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
-    topography: 0.0                             # a number or a scalar profile
+    topography: 0.0                             # a number or a scalar profile, taken as means over the cells
   variables:
     tracers: [{name: q}]                        # optional passive densities
 ```
@@ -1640,11 +1640,13 @@ adjustment per step):
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
 | `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
-| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 1.7e-5, 2.7e-4 |
+| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 2e-17, 1.7e-5, 1.3e-4 |
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
 | `geostrophic-adjustment-moist.yaml` | M5, nonlinear moist bump | budgets |
 
-None of the lakes at rest balances exactly with WENO3 transport.
+The lake with uniform buoyancy (`a`) stays at rest to round-off, in both forms, with every reconstruction, over any topography
+and between walls: the depth and the topography are both means over the cells, so $h + b$ is uniform on the grid where it is uniform.
+The lakes `b` and `c`, whose buoyancy varies, balance to second order.
 
 The bracket is skew but not partitioned, so the staggered methods do not
 apply. With the energy-conserving integrator, energy is conserved to the

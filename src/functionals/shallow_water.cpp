@@ -1,5 +1,6 @@
 #include "gemina/functionals/shallow_water.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include <petscvec.h>
@@ -123,13 +124,27 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     inv_vol_ = std::make_unique<declib::Form>(centers->zeros());
     declib::HodgeStar::create(hspace)->apply(ones, *inv_vol_);
 
+    const auto periodic = ctx_->periodic();
+    const bool walls = !std::ranges::all_of(periodic, [](bool p) { return p; });
+    if (velocity_form_ && walls && vars.space("v")->cells().complex != declib::Complex::Dual) {
+        // The boundary runs through the centers of the outer cells of h.
+        declib::Form one = centers->zeros();
+        one.fill(1);
+        inner_cells_ = std::make_unique<declib::Form>((*declib::boundary_projection(centers, {declib::BoundaryRegion::all()}))(one));
+        one.axpy(-1, *inner_cells_);
+        wall_cells_ = std::make_unique<declib::Form>(centers->zeros());
+        check(VecPointwiseDivide(wall_cells_->global_vec(), one.global_vec(), inv_vol_->global_vec()));
+    }
+
     if (topography_.is_null()) {
         b_ = std::make_unique<declib::Form>(centers->zeros());
     } else if (topography_.is_map()) {
-        auto prof = make_coefficient_field(topography_, *ctx_, Unit::value("b"));
-        const ScalarField* p = prof.get();
-        b_ = std::make_unique<declib::Form>(
-            centers->from_function([p](std::span<const Real> x, std::span<Scalar> v) { v[0] = (*p)(x); }));
+        // Means over the cells, like the depth, so that h + b is uniform on the grid where it is uniform.
+        const auto prof = make_coefficient_field(topography_, *ctx_, Unit::value("b"));
+        declib::Form volumes = hspace->zeros();
+        discretize_density(*prof, volumes, path_ + ".topography");
+        b_ = std::make_unique<declib::Form>(centers->zeros());
+        check(VecPointwiseMult(b_->global_vec(), volumes.global_vec(), inv_vol_->global_vec()));
     } else {
         b_ = std::make_unique<declib::Form>(centers->zeros());
         b_->fill(ctx_->scaled(topography_.as<Real>(), Unit::value("b")));
@@ -157,8 +172,6 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
         if (energy.scheme == declib::PhiScheme::Hollingsworth)
             modified_energy_ = declib::KineticEnergy::create(vars.space("v"), energy, star_);
         else phi_ = declib::TriskPhi::create(vars.space("v"), energy);
-        const auto periodic = ctx_->periodic();
-        const bool walls = !(periodic[0] && periodic[1]);
         if (walls && vars.space("v")->cells().complex == declib::Complex::Dual) {
             // The flux edges *e that lie in a wall are primal cells, the edges e of v that cross it dual ones.
             const declib::SpacePtr flux = vars.dual_space("v");
@@ -171,14 +184,6 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
             declib::Form one = flux->zeros();
             one.fill(1);
             no_flux_mask_ = std::make_unique<declib::Form>((*no_flux_)(one));
-        } else if (walls) {
-            // The boundary runs through the centers of the outer cells of h.
-            declib::Form one = centers->zeros();
-            one.fill(1);
-            inner_cells_ = std::make_unique<declib::Form>((*declib::boundary_projection(centers, {declib::BoundaryRegion::all()}))(one));
-            one.axpy(-1, *inner_cells_);
-            wall_cells_ = std::make_unique<declib::Form>(centers->zeros());
-            check(VecPointwiseDivide(wall_cells_->global_vec(), one.global_vec(), inv_vol_->global_vec()));
         }
         return;
     }
@@ -371,6 +376,18 @@ std::vector<declib::Expr> ThermalShallowWaterHamiltonian::constraint_expression(
     return out;
 }
 
+void ThermalShallowWaterHamiltonian::discretize_density(const ScalarField& f, declib::Form& out, const std::string& path) const
+{
+    discretize_scalar(f, out, path);
+    if (!wall_cells_) return;
+    // The value of a cell that the boundary cuts acts on the boundary, where the cell's center lies.
+    const declib::Form at = wall_cells_->space().from_function([&f](std::span<const Real> x, std::span<Scalar> v) { v[0] = f(x); });
+    check(VecPointwiseMult(out.global_vec(), out.global_vec(), inner_cells_->global_vec()));
+    declib::Form walls = out.space().zeros();
+    check(VecPointwiseMult(walls.global_vec(), at.global_vec(), wall_cells_->global_vec()));
+    out.axpy(1, walls);
+}
+
 bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,
                                                 declib::Form& out) const
 {
@@ -386,15 +403,7 @@ bool ThermalShallowWaterHamiltonian::discretize(std::size_t var, const InitialCo
             Real operator()(std::span<const Real> x) const override { return (*f)(x); }
         } field;
         field.f = &f;
-        discretize_scalar(field, out, "initial-conditions");
-        if (wall_cells_) {
-            // The value of a cell that the boundary cuts acts on the boundary, where the cell's center lies.
-            const declib::Form at = wall_cells_->space().from_function([&f](std::span<const Real> x, std::span<Scalar> v) { v[0] = f(x); });
-            check(VecPointwiseMult(out.global_vec(), out.global_vec(), inner_cells_->global_vec()));
-            declib::Form walls = out.space().zeros();
-            check(VecPointwiseMult(walls.global_vec(), at.global_vec(), wall_cells_->global_vec()));
-            out.axpy(1, walls);
-        }
+        discretize_density(field, out, "initial-conditions");
         return true;
     }
     InitialCondition::ScalarFunction h;

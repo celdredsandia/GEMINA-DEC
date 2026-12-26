@@ -289,12 +289,13 @@ sections:
           (a) uniform s and a flat free surface h + b = h0 over a Gaussian mountain; (b) a flat bottom with
           h = h0 (1 + 0.1 sin(2πx/L)) and h² s = h0² s0; (c) uniform depth h = h0 over the mountain with
           s = s0 exp(-2b/h0). u = 0 is exact for all time in each.
-          WENO3 transport does not keep any of them exactly, so the error falls with the cells (at
+          The scheme keeps (a) to round-off, because depth and topography are both cell means. WENO3 transport does not
+          keep (b) and (c) exactly: their error falls with the cells (at
           second order in h and S; `error_m` is the absolute L2 norm of the momentum, whose exact value
           is zero, and falls faster).
         solutions:
           - {type: maps, fields: [h, S/h], select: {resolution: max}}
-        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h, error_S], min_order: 1.8}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h, error_S], min_order: {a: null, default: 1.8}}
 
       - name: tswe-geostrophic
         title: geostrophic adjustment
@@ -620,11 +621,15 @@ sections:
         text: |
           The three thermal-moist lakes of the study above, (a) uniform buoyancy over a mountain, (b) uniform pressure on
           a flat bottom and (c) uniform depth over the mountain, in curl form with both centred edge
-          values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. The curl form keeps
-          (a), and (b) with `ratio-of-means`, exactly when the cell values are balanced (unit tests). Here they are cell means
-          of the exact lake, while the mountain enters by its values at the cell centres: that
+          values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. Both forms keep
+          (a) to round-off. The curl form with `ratio-of-means` keeps (b) too when the cell values are balanced (unit tests). Here they are
+          cell means of the exact lake: that
           imbalance is second order and starts gravity waves, whose size is the same in both forms.
-        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_h, error_S], min_order: 1.8}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_h, error_S]
+          min_order: {a-ratio-of-means: null, a-mean-of-ratios: null, a-straight: null, a-lie-poisson: null, default: 1.8}
 
       - name: tswe-bounded-patch
         title: bounded energy-conserving steps on a sharp patch

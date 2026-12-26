@@ -80,6 +80,9 @@ void expect_same_history(const Pair& p, Real tol)
             // Totals that may be zero up to round-off: relative to the size of what is summed.
             const DecContext& ctx = p.scaled->context();
             Real size = std::abs(v);
+            if (name == "kinetic_energy" && a[r].contains("mass_h")) size = std::max(size, a[r].get("mass_h") * ctx.size(Unit::velocity()) * ctx.size(Unit::velocity()));
+            // A lake at rest has a velocity of round-off, whose vorticity has no scale.
+            if (name == "noise_vorticity" && a[r].get("kinetic_energy") < 1e-20 * a[r].get("potential_energy")) continue;
             if (name == "energy_change" || name.find("energy_closure") != name.npos) size = 1;
             // Clouds form from the small excess of the vapour over saturation, and carry its round-off.
             if (name == "total_cloud" || name == "total_rain" || name == "mass_Qc" || name == "mass_Qr")
@@ -113,7 +116,8 @@ void expect_same_steps(const Config& c)
     const auto& vars = p.plain->system().variables();
     const Real vapour = b[vars.index("Qv")].norm2();
     for (std::size_t i = 0; i < b.size(); ++i) {
-        const Real size = vars[i].name == "Qc" || vars[i].name == "Qr" ? vapour : b[i].norm2();
+        Real size = vars[i].name == "Qc" || vars[i].name == "Qr" ? vapour : b[i].norm2();
+        if (vars[i].name == "m") size = std::max(size, b[vars.index("h")].norm2() * p.scaled->context().size(Unit::velocity())); // zero for a lake at rest
         VecAXPY(a[i].global_vec(), -1.0, b[i].global_vec());
         EXPECT_LE(a[i].norm2(), 1e-9 * size) << vars[i].name;
     }
