@@ -54,7 +54,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
 | [S22](#s22) | `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero | Fix | Next |  |
-| [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -118,6 +117,8 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
+| [X10](#x10) | Maxwell: errors of E instead of D, and exact solutions on mapped grids | New | Next |  |
+| [X11](#x11) | `dissipative-em`: a choice of Hodge star, weights and placement of the forces | New | Next | DecLib++ for forces at quadrature points |
 | [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X6](#x6) | Fourier's law for heat conduction (`temperature_power` option) | New | Later |  |
@@ -136,6 +137,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
 | [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
 | [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
+| [A18](#a18) | Prescribed advection: vector- and covector-valued forms are second order | New | Later | DecLib++ (fiber term) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -148,7 +150,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next |  |
 | [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
@@ -287,9 +288,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
   (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
   the f-plane alike, against second order without walls.
-- <a id="s7"></a>**S7. Relative vorticity output for the `lie-poisson` models**
-  <br>A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky jet's main plot);
-  `curl-form` writes one.
 - <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
   <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
   although its fluxes would only need the metric of the faces, and so is the coupling of `phase-change` to the flow.
@@ -517,6 +515,16 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
+- <a id="x10"></a>**X10. Maxwell: errors of E instead of D, and exact solutions on mapped grids**
+  <br>`error_D` compares values whose meaning depends on the star. On the annulus `error_D` and `error_B` are
+  reported but mean nothing: the exact solutions assume a box, and nothing refuses them there. Wanted: errors of
+  the fields E and B in one norm, box modes on maps of the box to itself, and modes of the annulus. Plan:
+  `plans/maxwell-study.md`, gaps 4 and 5 (steps 1 and 4).
+- <a id="x11"></a>**X11. `dissipative-em`: a choice of Hodge star, weights and placement of the forces**
+  <br>The metric bracket uses the diagonal star, whatever the energy uses. A non-diagonal star with the temperature
+  in its weights keeps symmetry and degeneracy but lets the fields feel T; forces at quadrature points
+  (M = R^T Q R) keep every property, and need the factors R and Q from DecLib++ (its `TODO.md`, section 3). Plan:
+  `plans/maxwell-study.md`, section E and gap 9 (steps 6 and 7).
 
 ### Prescribed advection and Hodge Laplacian: details
 
@@ -571,6 +579,11 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   DecLib++'s `EpsilonScale::DomainMean`, as `weno5` has it, `weno5-z` and `teno6` are stable and `weno7-z` grows to 2e-10 by t = 4 (32 x 32
   cells). To do: a key for the scale (`weno_epsilon` works once it is `DomainMean`), what the scale costs in accuracy at flat
   points, and what is left with `weno7-z`. Runs: stage `grids_drift` of `reports/advection/code/model_runs.py`.
+- <a id="a18"></a>**A18. Prescribed advection: vector- and covector-valued forms are second order**
+  <br>The fiber term of tangent- and cotangent-valued forms takes DecLib++'s `VelocityGradient`, a central difference of averaged
+  velocities, so smooth fields converge at second order with every reconstruction (`reports/advection/`, section 9). To do in
+  DecLib++: a gradient of order 4, as `velocity_order` has it for the transport itself. Its derivative in the velocity and the
+  adjoint fiber term must follow.
 
 ### Hodge Laplacian study: details
 
@@ -583,12 +596,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   tensors, which the non-diagonal stars accept. Needed for anisotropy at an angle to the grid, and for the
   check that a mapped grid with unit weights and a uniform grid with the pulled-back tensor have the same
   spectrum. Plan: `plans/hodge-laplacian-prerequisites.md`, pull request 8.
-- <a id="a12"></a>**A12. Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost**
-  <br>`error_weighted_*` uses the inner product of the star in use, so errors of two stars are measured with
-  two rulers. Wanted: a common norm (the order-6 MGD mass matrix), errors near walls and away from them,
-  labels harmonic, exact or coexact for each eigenvalue, angles between eigenspaces, the whole spectrum of a
-  small grid, and the cost (nonzeros, setup and solve time, iterations). Plan:
-  `plans/hodge-laplacian-prerequisites.md`, pull request 6.
 
 ### Thermal shallow water study: details
 

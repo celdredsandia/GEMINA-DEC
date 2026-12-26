@@ -375,6 +375,44 @@ $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
 in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
 options `-steady_fieldsplit_u_pc_type` and so on override it.
 
+**Comparing stars.** The errors `error_weighted_u`, `error_du` and
+`error_delta_u` are measured with the star that solved the problem. The block
+`measures` (off by default) adds output that is measured alike for every star:
+
+```yaml
+model:
+  type: hodge-laplacian
+  measures:
+    common_norm: {scheme: galerkin, order: 6}   # a hodge_star block (the default)
+    wall_layer: 0.1                             # a fraction of the cells, from 0 (default: off) to 0.5
+```
+
+- `error_common_u`, `error_common_du`, `error_common_delta_u`: the relative
+  errors in the norm $\sqrt{e^T M e}$ of the mass matrix $M$ of `common_norm`,
+  without the material coefficients (`star_u` in place of `u` for a form that is
+  solved for its star).
+- With `wall_layer`, `error_wall_*` and `error_interior_*`: the same norm of
+  the error restricted to the cells within that fraction of the axis' cells from
+  a wall, and to the others, both relative to the whole exact solution. Their
+  squares do not add up exactly to that of `error_common_*`, because $M$
+  couples neighbouring cells across the line between them.
+- In an [eigen run](run-kinds.md#eigen-runs), the columns `kind` (0 harmonic,
+  1 exact, 2 coexact) and `coexact_share` of `/spectrum`. A mode with
+  $\lambda > 0$ has $\|\delta u\|^2 + \|du\|^2 = \lambda \|u\|^2$, and the share is that
+  of $\|du\|^2$: 0 for an exact mode, 1 for a coexact one. Many eigenvalues of a
+  square or cube belong to both kinds, and a solver returns any basis of such an
+  eigenspace; the run turns it into modes of one kind each.
+- Where the exact modes are known (a box, and the maps that keep it), the
+  column `angle`: the largest angle, in radians, between the computed eigenspace
+  and the exact one projected on the grid. The two are paired in the order of
+  the eigenvalues, so the angle means something only while the computed
+  eigenvalues are closer to their exact ones than those are to each other. It is
+  NaN for an eigenspace that `count` cuts, and for modes the grid does not
+  resolve.
+
+The block needs a solved form on the primal complex and a grid on which the
+common star exists; otherwise the run is refused.
+
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
 ($\mathrm{tr}\star u$ and $\mathrm{tr}\star du$ prescribed), one type per
@@ -1543,6 +1581,14 @@ and the water densities' errors.
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
 `min_buoyancy`, `max_buoyancy` (of $S/h$),
 `mass_<a>` for every advected density, and those of the moist physics above.
+
+In 2D the run also writes the fields `relative_vorticity`, $\zeta = \nabla\times u$ with $u = m/h$, and
+`potential_vorticity`, $q = (\zeta + f)/h$, to `fields.h5` at every output time, at the vertices of the grid as
+`curl-form` does. With `twisted-on-primal`, $\zeta$ is the circulation of $u$ around the dual cell of a vertex over
+its area; next to walls the differences are one-sided. Both are second order, except $q$ on a wall,
+where the depth is the one of the cells beside it (first order, as in `curl-form`). They are for output only: the scheme does not use them, and it does not
+conserve the total vorticity. On the double vortex at $64^2$ cells the two forms differ after one day by 0.3% (mean) and 12% (largest, in the
+vortex cores) of the largest $\zeta$.
 
 The test problems M1 to M5 (see the
 [plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md)) have configs in

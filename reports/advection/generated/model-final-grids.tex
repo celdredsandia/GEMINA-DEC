@@ -1,0 +1,26 @@
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Grid & WENO5 & WENO5-Z & WENO7-Z & TENO6 & MP5 & WENO5-Z + BVD \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{cylinder, $k=0$}} \\
+box & 0.699 & 0.671 & 0.581 & \textbf{0.476} & 0.533 & 0.616 \\
+box, slip walls & 0.698 & 0.671 & 0.581 & \textbf{0.476} & 0.533 & 0.616 \\
+stretched & 0.668 & 0.647 & 0.578 & \textbf{0.517} & 0.534 & 0.593 \\
+wavy, 0.1 & 0.807 & 0.805 & 0.709 & \textbf{0.602} & 0.668 & 0.748 \\
+rough & 0.768 & 0.770 & 0.686 & 0.626 & \textbf{0.624} & 0.692 \\
+\addlinespace
+\multicolumn{7}{@{}l}{\emph{$\dd$ of the cone}} \\
+box & 0.400 & 0.352 & 0.292 & \textbf{0.242} & 0.270 & 0.293 \\
+box, slip walls & 0.400 & 0.352 & 0.292 & \textbf{0.242} & 0.270 & 0.293 \\
+stretched & 0.408 & 0.375 & 0.316 & \textbf{0.272} & 0.292 & 0.323 \\
+wavy, 0.1 & 0.979 & 0.896 & 0.635 & \textbf{0.457} & 0.582 & 0.758 \\
+rough & 0.639 & 0.610 & 0.468 & \textbf{0.412} & 0.417 & 0.461 \\
+\addlinespace
+\multicolumn{7}{@{}l}{\emph{cylinder, $k=2$}} \\
+box & 0.535 & 0.477 & 0.402 & \textbf{0.314} & 0.378 & 0.385 \\
+box, slip walls & 0.535 & 0.477 & 0.402 & \textbf{0.314} & 0.378 & 0.385 \\
+stretched & 0.542 & 0.492 & 0.429 & \textbf{0.342} & 0.398 & 0.415 \\
+wavy, 0.1 & 0.684 & 0.655 & 0.561 & \textbf{0.433} & 0.537 & 0.563 \\
+rough & 0.579 & 0.582 & \textbf{0.516} & 0.560 & 0.564 & 0.523 \\
+\bottomrule
+\end{tabular}

@@ -265,12 +265,34 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \end{itemize}
 \end{frame}
 
+\begin{frame}{Harder flows and long runs: TENO6 and WENO7-Z}
+\centering
+{\small Relative $L^1$ errors of forms with jumps, and the error of a sine 1-form, $128^2$\par\medskip
+\setlength{\tabcolsep}{5pt}\input{generated/slide-final}\par}
+\begin{itemize}
+  \item TENO6 keeps \alert{filaments} best, on every smooth grid and between slip walls, and overshoots most.
+  \item WENO7-Z is the best for smooth forms in a compressible flow.
+  \item BVD leads in short runs and \alert{loses its lead with time}. After ten crossings its density overshoots by 71\,\%.
+  \item \alert{TENO6 is not safe for smooth 1-forms on mapped grids}: too little dissipation, six times the error of WENO5 after ten crossings.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Finer grids, bounds, vector and covector fields}
+\begin{itemize}
+  \item About 580 runs. At $256^2$ cells the ranking is the same, and WENO7-Z passes MP5.
+  \item Every bound holds in filaments, and positivity in a compressible flow. The flux limiter costs 4 to 7\,\% and makes BVD more accurate.
+  \item Slip walls change nothing. On the wavy grid 1-forms in filaments have about twice the error.
+  \item Smooth \alert{vector and covector fields are second order} with every scheme: the gradient that turns their values is. For discs the reconstruction decides, as for scalar forms.
+  \item Found and fixed on the way: TENO6 could divide zero by zero where data are constant (DecLib++ pull request 239).
+\end{itemize}
+\end{frame}
+
 \begin{frame}{Recommendations so far, and what remains}
 \begin{columns}[t]
 \begin{column}{0.49\linewidth}
 \textbf{Use}
 \begin{itemize}
-  \item WENO7-Z for any degree; MP5 with a narrower stencil.
+  \item WENO7-Z for any degree; TENO6 for filaments; MP5 with a narrower stencil.
   \item Density in range: local bounds or the flux limiter.
   \item 0-form in range: the monotone bound. 1-forms: none exists; avoid superbee and BVD.
   \item Smooth mapped grids: a vector velocity.
@@ -284,10 +306,10 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
   \item GEMINA-DEC: open boundaries on mapped grids.
   \item DecLib++: closures, speed on mapped grids.
   \item GEMINA-DEC: a larger $\varepsilon$ for the Z weights.
-  \item Study: long runs, 3D and magnetic induction, bundles, $256^2$.
+  \item Study: 3D and magnetic induction; cost.
 \end{itemize}
 \end{column}
 \end{columns}
-\take{Based on DecLib++'s operators in 2D and the model on open boxes and periodic grids, up to $128^2$ cells. Details: \texttt{report.pdf}.}
+\take{Based on DecLib++'s operators in 2D and the model on open boxes and periodic grids, up to $256^2$ cells. Details: \texttt{report.pdf}.}
 \end{frame}
 \end{document}

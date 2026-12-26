@@ -11,6 +11,8 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/discrete/dec_context.hpp"
+#include "gemina/discrete/form_measures.hpp"
+#include "gemina/discrete/hodge_measures.hpp"
 #include "gemina/models/hodge_problem.hpp"
 #include "gemina/system/linearizable.hpp"
 #include "gemina/system/steady.hpp"
@@ -52,6 +54,11 @@ namespace gemina {
  * - `hodge_star`: the Hodge star of every inner product (read_hodge_options()); the diagonal star
  *   without it. Other stars are for steady and eigen runs of forms on the primal complex and need
  *   `formulation: mixed` for \f$k \ge 1\f$.
+ * - `measures`: `{common_norm, wall_layer}` (a map, may be empty; off without it), extra output for comparing Hodge
+ *   stars. `common_norm` is a `hodge_star` block (default `{scheme: galerkin, order: 6}`), whose mass matrix without
+ *   coefficients measures the errors against an exact solution, whatever star solved the problem (CommonNorm);
+ *   `wall_layer` (0 to 0.5, default 0: off) splits them. Eigen runs get describe_modes(). It needs a solved form
+ *   hosted on the primal complex.
  *
  * Boundaries: every face of a non-periodic axis is `essential`
  * (\f$\mathrm{tr}\,u\f$ and \f$\mathrm{tr}\,\delta u\f$ prescribed) or
@@ -119,6 +126,15 @@ public:
     /// @brief The lowest eigenvalues of \f$L_w\f$ on \f$k\f$-forms (exact_spectrum(); none
     ///        for coefficients that are not scalar constants, and for constants off the box).
     [[nodiscard]] std::vector<Real> exact_eigenvalues(std::size_t count) const override;
+    /**
+     * @brief With `measures`: `kind` (0 harmonic, 1 exact, 2 coexact), `coexact_share` (\f$\|Du\|^2/\lambda\f$ of a
+     *        normalized mode: 0 or 1 up to the solver's tolerance) and, where the exact modes are known, `angle` (the
+     *        largest angle in radians between a computed eigenspace and the projected exact one; NaN for an eigenspace
+     *        that is not complete). Copies of an eigenvalue that mix the two kinds are separated.
+     */
+    [[nodiscard]] std::vector<std::pair<std::string, std::vector<double>>>
+    describe_modes(const std::vector<Real>& values, bool lowest, std::vector<State>& modes) const override;
+    [[nodiscard]] PetscInt mode_count() const override;
     /// @brief `coefficient_<name>` per coefficient: its value at the centre of every primal n-cell (a
     ///        0-form on the dual complex, rank n for a diagonal tensor), not inverted.
     [[nodiscard]] std::vector<std::pair<std::string, declib::Form>> static_fields() const override;
@@ -138,6 +154,9 @@ public:
 
 private:
     void build(const InitialCondition* ic) const;
+    void add_common_error(StatsRow& row, const std::string& name, int degree, const declib::Form& e,
+                          const declib::Form& exact) const;
+    [[nodiscard]] std::vector<ExactMode> exact_box_modes(std::size_t count) const;
     [[nodiscard]] declib::MultiForm with_data(const State& x) const;
     [[nodiscard]] std::size_t iu() const noexcept { return mixed_ ? 1 : 0; }
 
@@ -151,6 +170,14 @@ private:
     bool mixed_ = false;
     declib::HodgeOptions star_;
     HodgePrimalOperator primal_op_ = HodgePrimalOperator::DecLib;
+    // `measures`: the star of the common norm and the layer of cells at the walls that is measured apart.
+    std::optional<declib::HodgeOptions> common_star_;
+    Real wall_layer_ = 0;
+    struct CommonMeasure {
+        CommonNorm norm;
+        declib::Form interior;
+    };
+    mutable std::array<std::unique_ptr<CommonMeasure>, 3> common_; // of the degrees k-1, k, k+1
     // Built in initialize(), from the initial condition's boundary data and source.
     mutable std::unique_ptr<HodgeProblem> problem_;
     mutable bool manufactured_ = false;
