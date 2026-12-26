@@ -2444,6 +2444,29 @@ centered transport. Its statistics are the entropy production,
 `max_fourth_order_rate`, the largest $\nu$, and `min_fourth_order_factor` and
 `mean_fourth_order_factor`, of the limiter's factor.
 
+**When to use it.** Pair it with Jameson's switch, as in
+`riemann-shu-osher-fourth-order.yaml` and `lax-liu-3-fourth-order.yaml`:
+
+```yaml
+  metric_brackets:
+    - type: viscous-regularization
+      coefficient: {type: wavespeed, limiter: jameson}
+    - type: fourth-order-regularization
+```
+
+That switch adds little viscosity away from shocks, and leaves oscillations
+behind them, which this bracket damps. At 400 cells the density
+error falls by about 15 % on Sod's and Lax's problems and 4 times on the slow
+shock ([shock problems with the fourth-order
+bracket](../verification/generated/euler-fourth-order.md)). On Lax–Liu
+configuration 3 at $64^2$ cells the errors against a $256^2$ run fall by 3 to
+7 %. It does not remove the oscillations entirely, and it damps physical waves of
+a few cells too: on the Titarev–Toro problem at 400 cells the density error
+almost doubles. Next to the `second-difference` sensor it changes little. On a
+smooth flow it only adds an error, of third order in $h$, which shows in long
+runs ([vortex at rest and in
+motion](../verification/generated/euler-fourth-order-vortex.md)).
+
 ### Gibbs–Duhem face means
 
 With centered transport, the diamond terms $T_\rho^\dagger B_\rho + T_s^\dagger T$

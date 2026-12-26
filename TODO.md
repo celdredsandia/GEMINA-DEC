@@ -399,6 +399,8 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 - <a id="e12"></a>**E12. Too much dissipation in smooth regions (Shu–Osher, Titarev–Toro)**
   <br>Shu–Osher's post-shock density wave is damped (L1 density error about 1 at 400 cells) and the Titarev–Toro
   density does not converge at 20 to 400 cells; both need less dissipation in smooth regions.
+  Jameson's switch lowers the Shu–Osher error to 0.73 at 400 cells, and `fourth-order-regularization` next to it
+  lowers the velocity and pressure errors by 15% and 19% (density 2%); it damps the Titarev–Toro wave, which is a few cells long.
 - <a id="e13"></a>**E13. Slow convergence on Lax's tube and the modified Sod problem**
   <br>Slow convergence on Lax's tube and the modified Sod problem (L1 orders 0.1 to 0.4 at 100 to 400 cells,
   against about 0.6 on Sod); the contact and the sonic rarefaction are smeared more than the viscous
@@ -410,8 +412,9 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
     (L1 density error 0.85 against 0.32 at 400 cells, growing with resolution) and fails at 50 to 200 cells
     with WENO5; with centered transport the velocity order of Toro test 1 drops to 0.32 from 200 to 400 cells.
   - With Jameson's switch: the lowest L1 errors of the viscosity comparison, but oscillations behind shocks
-    (Sod at 100 cells: u overshoots by about 15%); a larger `switch_scale` or a fourth-difference term as in
-    JST.
+    (Sod at 100 cells: u overshoots by about 15%). `fourth-order-regularization` next to it halves the excess variation of the
+    density on Sod at 400 cells and makes the slow shock's density error 4 times smaller (as small as with
+    `second-difference`), but some oscillation stays; a larger `switch_scale` is not tried.
 - <a id="e15"></a>**E15. `entropy-viscosity` coefficient is amplified round-off where the initial field is
   uniform**
   <br>`entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which is

@@ -1134,6 +1134,56 @@ sections:
             - {value: 'riemann:u', at: 400}
             - {value: 'riemann:rho', at: 100}
             - {value: 'riemann:rho', at: 50}
+      - name: euler-fourth-order
+        title: shock problems with the fourth-order bracket
+        sweep: euler-fourth-order.yaml
+        text: |
+          The [fourth-order bracket](../../user-guide/models.md) next to the `wavespeed` viscosity limited by
+          Jameson's switch or by the second-difference sensor, against the same viscosity alone. Centered transport with
+          Gibbs–Duhem face means, `ssprk3`, cfl 0.3, 100 to 400 cells. Values are L1 errors.
+
+          Next to Jameson's switch the bracket removes much of the oscillation behind the shocks. At 400 cells
+          the density error falls by 16% on Sod's and 14% on Lax's problem, and the velocity error by 22% and
+          31%. On the slow shock the density error is 4 times smaller, as small as with the second-difference sensor.
+          On Shu–Osher the velocity and pressure errors fall by 15% and 19%, but the density error only by 2%.
+          The Titarev–Toro wave is only a few cells long at 400 cells. There the bracket damps it and the density
+          error rises from 0.13 to 0.23: it is a filter for waves near the grid scale and cannot tell this one from noise.
+          Next to the second-difference sensor, which adds more viscosity in smooth regions, it changes
+          little (the Shu–Osher density error rises by 7% at 400 cells).
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant, select: {resolution: [400]}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:p', at: 400}
+            - {value: 'riemann:rho', at: 200}
+            - {value: 'riemann:rho', at: 100}
+
+      - name: euler-fourth-order-vortex
+        title: the fourth-order bracket on a vortex at rest and in motion
+        sweep: euler-fourth-order-vortex.yaml
+        text: |
+          The isentropic vortex to t = 10 with centered transport, at rest and carried once across the periodic box,
+          without a metric bracket and with the fourth-order one. The exact flow is smooth and keeps its
+          entropy (0 here), so everything the bracket does is an error, and `entropy` is what it produced.
+
+          The bracket produces the same entropy at rest and in motion within 2%, since its rate does not
+          depend on the frame. The errors differ between the frames because of the transport, whose
+          dispersion error dominates in motion. There the bracket changes the errors little; at rest it makes them
+          three times larger at 64 cells. The entropy falls 7 times from 32 to 64 cells, about third order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: maps, fields: [rho], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p, entropy]
+
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

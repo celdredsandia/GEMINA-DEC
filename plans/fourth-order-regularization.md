@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: decided; steps 1 to 3 (`FourthOrderRegularization`) and step 4 are implemented, step 5 is not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided; all five steps are implemented. The results of step 5 are in its entry below. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -171,9 +171,21 @@ metric_brackets:
    with no limiter or Jameson's switch, and 4 % more with `second-difference`. The
    frame independence of `speed: relative` needs a limiter that has it too: not `second-difference`, whose Mach
    numbers depend on the frame.
-5. **Studies and documentation.** Shu–Osher, Titarev–Toro, Sod, Lax and the slow shock with Jameson alone and with both
+5. **Studies and documentation (done).** Shu–Osher, Titarev–Toro, Sod, Lax and the slow shock with Jameson alone and with both
    brackets; a 2D Lax–Liu case; a boosted vortex. New example configurations, a user guide section, a verification page
    on CI, and updates of TODO E12, E14 and D6.
+   - Studies `euler-fourth-order` and `euler-fourth-order-vortex`; examples `riemann-shu-osher-fourth-order` and
+     `lax-liu-3-fourth-order`.
+   - Next to Jameson at 400 cells: density error −16 % (Sod), −14 % (Lax), a quarter (slow shock); velocity error −15 to
+     −62 % on these and Shu–Osher.
+   - The density error of Shu–Osher falls by 2 % only. The prototype had halved it, but from 1.39 without the bracket;
+     GEMINA's own scheme starts at 0.73.
+   - Titarev–Toro gets worse at 400 cells (0.13 to 0.23): its wave is a few cells long. A `strength` of 1/64 does not
+     help there (0.23) and gives up more than half of the gain on Sod.
+   - Next to the second-difference sensor nothing is gained, as in the prototype.
+   - The vortex at rest and in motion produces the same entropy within 2 %.
+   - The runs found that the Gibbs–Duhem face means bisected down to round-off where the specific entropy is 0 and the
+     jump is large (a coarse isentropic vortex did not finish a step in minutes). Fixed.
 
 A possible sixth step is the (ρ, m, E) form as an option `variables: energy`. It leaves the pressure at contacts
 undisturbed, which the (ρ, m, s) form does not. I would add it only if step 5 shows pressure noise at contacts.

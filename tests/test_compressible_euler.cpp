@@ -1344,6 +1344,24 @@ TEST_F(CompressibleEuler, GibbsDuhemTransportKeepsConstantSpecificEntropyAcrossS
     }
 }
 
+TEST_F(CompressibleEuler, GibbsDuhemQuadratureEndsWhereTheEntropyVanishes)
+{
+    // Isentropic states of specific entropy 0 up to round-off with jumps that need the adaptive quadrature: it must not
+    // chase the relative error of s, which is round-off (it bisected 2^20 times per face). s is transported as 0.
+    Config c = Config::load_string(kSod);
+    c.set("mesh.periodic", "true");
+    c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, face_means: gibbs-duhem}]");
+    c.set("model.metric_brackets", "[]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto rho = [](Real x) { return 1 + 0.8 * std::sin(140 * x); };
+    const State x = profile_state(sys, cell_volume(c), rho, [&](Real x) { return std::pow(rho(x), 1.4); }, [](Real) { return 0.3; });
+    State xdot = sys.variables().make_state();
+    sys.rhs(0, x, xdot);
+    EXPECT_GT(xdot[sys.variables().index("rho")].norm2(), 0);
+    EXPECT_LT(xdot[sys.variables().index("s")].norm2(), 1e-12 * xdot[sys.variables().index("rho")].norm2());
+}
+
 TEST_F(CompressibleEuler, GibbsDuhemBracketIsADifferenceOfConservativeFaceFluxes)
 {
     // With face_means: gibbs-duhem the tendency J dH of the mass density, of every momentum component and of the

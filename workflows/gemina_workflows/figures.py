@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import textwrap
 from pathlib import Path
 from typing import Any, Callable
 
@@ -329,7 +330,7 @@ def _profiles(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str
                 if i == len(rows) - 1:
                     ax.set_xlabel("x", fontsize=8)
             if row_label and row_label != "all":
-                axes[i][0].set_ylabel(row_label, fontsize=7)
+                axes[i][0].set_ylabel(textwrap.fill(row_label, 36), fontsize=7)
             axes[i][-1].legend(fontsize=6, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
         fig.tight_layout()
         png = ctx.png()
@@ -640,7 +641,7 @@ def _lines(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
             if i == len(rows) - 1:
                 ax.set_xlabel("x", fontsize=8)
         if row_label and row_label != "all":
-            axes[i][0].set_ylabel(row_label, fontsize=7)
+            axes[i][0].set_ylabel(textwrap.fill(row_label, 36), fontsize=7)
         axes[i][-1].legend(fontsize=6, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
     fig.tight_layout()
     png = ctx.png()
