@@ -74,14 +74,20 @@ struct LimitedRatios {
  * stop at the equilibrium of the step (PhaseChangeBracket, MoistDiffusionBracket): without that a step longer than the
  * time of a phase change or of the diffusion between two cells overshoots it, with bounds and energy intact.
  *
- * YAML: `default` and `per_variable: {<name>: ...}`, each `{bounds, lower, upper}`; `equilibrium`: `cap` (default)
- * or `none`.
+ * `sums` bounds weighted sums Sigma = sum_a w_a a too, such as the total water, whose members have factors that differ. The
+ * factor of the sum's flux is found as that of a density, and what it takes away comes from the members whose flux has the
+ * sign of the sum's, by the size of each. Their fluxes only shrink, so their own bounds and the energy stay. Phase
+ * changes leave a sum with equal weights as it is; the diffusion of vapour comes after the bounds of the transport.
+ *
+ * YAML: `default` and `per_variable: {<name>: ...}`, each `{bounds, lower, upper}`; `sums: {<name>: {of, bounds, lower,
+ * upper}}` with `of` a list of densities or a map to their weights; `equilibrium`: `cap` (default) or `none`.
  *
  * Outside a step the bracket is unchanged. Inside one the factors, the donor values and the sides are
  * expressions of the graph of the stage (BoundedStage), with derivatives in the state, the gradients and the step.
  *
  * Statistics: `max_outflow_number` and `mean_limiter_theta_<a>` (of the limited
- * densities) of the last step, `min_ratio_<a>` and `max_ratio_<a>` of the state.
+ * densities) of the last step, `min_ratio_<a>` and `max_ratio_<a>` of the state;
+ * the last three also with the name of every sum.
  */
 class StepLimiter {
 public:
@@ -97,6 +103,14 @@ public:
         std::string name;
         Bounds bounds;
         bool active = false;                 ///< exerts a force: its sides are held
+        std::shared_ptr<declib::Form> theta; ///< the factors of the last sweep
+    };
+    /// @brief A sum of limited densities with bounds of its own.
+    struct Sum {
+        std::string name;
+        std::vector<std::pair<std::size_t, Real>> members; ///< positions in densities() and weights
+        Bounds bounds;
+        Unit unit;                           ///< of its ratio to h
         std::shared_ptr<declib::Form> theta; ///< the factors of the last sweep
     };
     /// @brief The fluxes of a bracket before they are limited.
@@ -117,6 +131,8 @@ public:
 
     /// @brief The limited densities, in the order of the names (those with bounds `none` left out).
     [[nodiscard]] const std::vector<Density>& densities() const noexcept { return densities_; }
+    /// @brief The sums with bounds of their own.
+    [[nodiscard]] const std::vector<Sum>& sums() const noexcept { return sums_; }
     /// @brief The names and indices of every density that moves with h, limited or not.
     [[nodiscard]] const std::vector<std::pair<std::string, std::size_t>>& carried() const noexcept { return carried_; }
     /// @brief The limited density of the variable @p index, or null.
@@ -145,10 +161,18 @@ public:
     void statistics(const State& x, StatsRow& row) const;
 
 private:
+    struct SumBlock {
+        std::string name;
+        std::vector<std::pair<std::string, Real>> of;
+        Bounds bounds;
+    };
+    void bind_sums(const VariableSet& vars);
+
     std::string path_;
     Bounds default_;
     bool caps_sources_ = true;
     std::vector<std::pair<std::string, Bounds>> per_variable_;
+    std::vector<SumBlock> sum_blocks_;
     std::size_t ih_ = 0;
     declib::SpacePtr cells_, faces_;
     std::shared_ptr<const declib::FluxLimiter> limiter_;
@@ -156,6 +180,7 @@ private:
     declib::OpPtr d_;
     std::vector<std::pair<std::string, std::size_t>> carried_;
     std::vector<Density> densities_;
+    std::vector<Sum> sums_;
     // Of the last evaluation: the mass that moves in the step, and h at its ends.
     std::shared_ptr<declib::Form> moved_, h0_, h1_;
     std::unique_ptr<declib::Form> outflow_, scratch_;

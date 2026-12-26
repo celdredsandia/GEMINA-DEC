@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-steps 1 to 4 are done (sections L.1 to L.4).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+steps 1 to 5 are done (sections L.1 to L.5).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -480,7 +480,7 @@ One pull request per step, each from `main`, on Chris's go.
 | 2. Iteration with caps (done) | GEMINA-DEC | Convergence of `converged` and `anderson` with capped cells, held choices if needed; `tau: 0` inside the step | iteration counts in the report; no unconverged steps in the moist studies |
 | 3. Bounded flux and sink (done) | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
 | 4. One graph per stage (done) | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
-| 5. Sums of tracers | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
+| 5. Sums of tracers (done) | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
 | 6. Explicit SSP | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
 | 7. Forcings in the budget | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
 | 8. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
@@ -572,6 +572,30 @@ long runs; single steps can be tested without it.
 - **Cost**, 128 x 128 cells, compiled kernels, one core: a step of transport alone takes about as long as before (60 to 93 against 63 to 72 ms in two runs), one with
   diffusion and phase changes 112 to 165 against 165 to 210 ms. There are fewer kernels (13 against 20 and 20 against 28), but they are
   larger, and the first compilation takes 1.4 to 1.7 times as long.
+
+### L.5 What step 5 did
+
+- The option `sums` as in E.6, in the graph of the stage, for curl form and Lie–Poisson: factors for the sum's flux from
+  DecLib++'s `FluxLimiter`, the shares value-wise on the faces. `of` is a list or a map to weights. With donor-cell substeps the
+  local range of a sum is the widest over the substeps, as for a density.
+- Statistics are the range of the ratio and the mean factor, under the name of the sum. Refused are sums with
+  `S`, with a member without bounds or with one member, a density in two sums, and members of different units.
+- **Total water that is uniform stays uniform** to 1e-12 with patches of cloud and rain in it, with phase changes and without, on
+  both mappings, periodic and with walls, for 3, 5 and converged sweeps, which settle. Members stay non-negative, energy and water exact.
+  Derivatives agree with differences with the limiter of the sum on, and stay below 1000 in a uniform total.
+- **Accuracy.** Discs of cloud and rain that overlap, carried once through a periodic box in uniform total water, `weno3`, `local` bounds, three
+  sweeps; relative L1 errors on 48 x 36 cells:
+
+| Form | `sums` | Total leaves its range by | Vapour | Cloud | Rain |
+|---|---|---|---|---|---|
+| curl form | no | 8.7e-2 | 0.0243 | 0.344 | 0.336 |
+| curl form | yes | 1e-12 | 0.0229 | 0.382 | 0.371 |
+| Lie–Poisson | no | 6.5e-2 | 0.0223 | 0.312 | 0.304 |
+| Lie–Poisson | yes | 1e-12 | 0.0217 | 0.331 | 0.329 |
+
+  So the cloud pays 6 to 11% here, where the prototype in one dimension had seen no loss: that is where the
+  limiters of cloud and rain clip at different faces, and what they clip has to be taken from the others. The vapour gains.
+- The time of a step stays within the scatter of the measurement.
 
 ## M. Tests and studies
 
