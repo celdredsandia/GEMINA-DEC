@@ -219,12 +219,26 @@ def final_fields(run_dir: Path) -> dict:
 # --------------------------------------------------------------------------- analysis
 
 
+def _value_text(v) -> str:
+    """A map of options reads as its values ("wavespeed mean"), a list as "a+b"."""
+    if isinstance(v, dict):
+        return " ".join(_value_text(x) for x in v.values())
+    return "+".join(_value_text(x) for x in v) if isinstance(v, list) else format_value(v)
+
+
+def _label_value(v) -> str:
+    """The value of a parameter in a label; lists of maps (brackets) and empty lists would be unreadable as in run names."""
+    if v == []:
+        return "none"
+    return _value_text(v) if isinstance(v, list) and any(isinstance(x, dict) for x in v) else format_value(v)
+
+
 def _label(run: dict, keys: list[str]) -> str:
     parts = []
     if run.get("variant"):
         parts.append(str(run["variant"]))
     for k in keys:
-        parts.append(f"{_short(k)}={format_value(run['overrides'].get(k))}")
+        parts.append(f"{_short(k)}={_label_value(run['overrides'].get(k))}")
     return ", ".join(parts) or "all"
 
 
@@ -614,17 +628,12 @@ def _comparison(a: dict, runs: list[dict], res: Result) -> None:
     keys = _group_keys(runs, key)
     variants = list(dict.fromkeys(r.get("variant") for r in runs))
     combos: dict[tuple, dict] = {}
-    def text(v):  # a map of options reads as its values ("wavespeed mean"), a list as "a+b"
-        if isinstance(v, dict):
-            return " ".join(text(x) for x in v.values())
-        return "+".join(format_value(x) for x in v) if isinstance(v, list) else format_value(v)
-
     for r in runs:
-        combo = tuple(text(r["overrides"].get(k)) for k in keys)
+        combo = tuple(_value_text(r["overrides"].get(k)) for k in keys)
         combos.setdefault(combo, {}).setdefault(r.get("variant"), []).append(r)
     values = list(dict.fromkeys(t["value"] for t in tables))
     for r in runs:
-        rec = {k: text(r["overrides"].get(k)) for k in keys}
+        rec = {k: _value_text(r["overrides"].get(k)) for k in keys}
         rec.update({"variant": r.get("variant"), key: _resolution(r, key), "status": r["row"].get("status", "missing")})
         rec.update({c: value(c, r["row"], r["dir"]) if r["ok"] else math.nan for c in values})
         res.csv_rows.append(rec)

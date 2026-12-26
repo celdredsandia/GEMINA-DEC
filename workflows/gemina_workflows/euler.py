@@ -235,6 +235,32 @@ def limited_sweep(expanding_faces: bool, cells: Sequence[int] = (100, 200, 400),
     return spec
 
 
+#: The shock problems with the fourth-order bracket next to a limited second-order one.
+FOURTH_ORDER_STUDY = "euler-fourth-order"
+#: Two problems with fine waves behind a shock, three with jumps only.
+FOURTH_ORDER_PROBLEMS = ("shu-osher", "titarev-toro", "sod", "lax", "slow-shock")
+
+
+#: The generated examples that also exist with these brackets, as ``<stem>-fourth-order``.
+FOURTH_ORDER_EXAMPLES = ("riemann-shu-osher", "lax-liu-3")
+
+
+def fourth_order_brackets(limiter: str = "jameson") -> list[dict]:
+    """The local viscosity with ``limiter`` and the fourth-order bracket."""
+    return [{"type": "viscous-regularization", "coefficient": {"type": "wavespeed", "limiter": limiter}},
+            {"type": "fourth-order-regularization"}]
+
+
+def fourth_order_sweep(cells: Sequence[int] = (100, 200, 400)) -> dict:
+    """A verification sweep spec of :data:`FOURTH_ORDER_PROBLEMS` with the ``wavespeed`` viscosity limited by
+    Jameson's switch or the second-difference sensor, each alone and with the fourth-order bracket."""
+    spec = riemann_sweep(FOURTH_ORDER_PROBLEMS, cells=cells)
+    spec["run_name_template"] = "{variant}__{index}"
+    spec["parameters"] = {"model.metric_brackets": [
+        fourth_order_brackets(limiter)[:n] for limiter in ("jameson", "second-difference") for n in (1, 2)]}
+    return spec
+
+
 def study_problems(study: str) -> list[str]:
     """The problems of :data:`EXTENDED_STUDY` (ideal gas, ``problems-general.toml``) or :data:`EOS_STUDY`
     (other equations of state)."""
@@ -300,6 +326,9 @@ def write_studies(directory: str | os.PathLike) -> list[Path]:
         ENERGY_CONSERVING_STUDY: ("# The problems and the scheme of euler-riemann-conservative with the energy-conserving\n"
                                   "# step (solver: sweeps, three sweeps) in place of SSPRK3.\n",
                                   limited_sweep(False, energy_conserving=True)),
+        FOURTH_ORDER_STUDY: ("# L1 errors on shock problems with a limited wavespeed viscosity, alone and with the\n"
+                             "# fourth-order bracket next to it (centered transport).\n",
+                             fourth_order_sweep()),
     }
     paths = []
     for study, (head, spec) in heads.items():
@@ -463,7 +492,9 @@ def example_configs() -> dict[str, dict]:
     ``riemann-sod-convex-limiter`` and the energy-conserving step (``riemann-toro-3-energy-conserving``),
     the same at a CFL number of 0.8 of the current state with a subcycled low-order update
     (``riemann-toro-3-energy-conserving-large-step``), the water shock tube with the implicit
-    energy-conserving step in scaled variables (``riemann-water-shock-tube-scaled``),
+    energy-conserving step in scaled variables (``riemann-water-shock-tube-scaled``), the Shu-Osher problem and
+    Lax-Liu configuration 3 with Jameson's switch and the fourth-order bracket (``riemann-shu-osher-fourth-order``,
+    ``lax-liu-3-fourth-order``),
     and the 2D/3D problems of :func:`boundary_problem_configs` and :func:`mapped_problem_configs`.
     """
     out = {f"riemann-{n}": riemann_config(n) for n in riemann.available()}
@@ -502,6 +533,11 @@ def example_configs() -> dict[str, dict]:
     sc["output"]["directory"] = "runs/riemann-water-shock-tube-scaled"
     out["riemann-water-shock-tube-scaled"] = sc
     out.update({f"lax-liu-{n}": lax_liu_config(n) for n in sorted(LAX_LIU)})
+    for stem in FOURTH_ORDER_EXAMPLES:
+        fo = copy.deepcopy(out[stem])
+        fo["model"]["metric_brackets"] = fourth_order_brackets()
+        fo["output"]["directory"] = f"runs/{stem}-fourth-order"
+        out[f"{stem}-fourth-order"] = fo
     out.update({f"eos-entropy-wave-{k}": eos_entropy_wave_config(k) for k in EOS_ENTROPY_WAVES})
     out.update({stem: cfg for stem, (_, cfg) in boundary_problem_configs().items()})
     out.update({stem: cfg for stem, (_, cfg) in mapped_problem_configs().items()})
@@ -533,6 +569,10 @@ def write_configs(directory: str | os.PathLike) -> list[Path]:
             what = (riemann.load("water-shock-tube").description + ", an implicit energy-conserving step in scaled "
                     "variables.\n# Newton takes 2 to 9 iterations a step, without scales it does not converge. "
                     "This file and the output keep SI units")
+        elif stem == "riemann-shu-osher-fourth-order":
+            what = riemann.load("shu-osher").description + ", Jameson's switch and the fourth-order bracket"
+        elif stem == "lax-liu-3-fourth-order":
+            what = "Lax-Liu configuration 3 (2D Riemann problem), Jameson's switch and the fourth-order bracket"
         elif stem.startswith("riemann-"):
             what = riemann.load(stem[len("riemann-"):]).description
         elif stem in BOUNDARY_PROBLEMS:

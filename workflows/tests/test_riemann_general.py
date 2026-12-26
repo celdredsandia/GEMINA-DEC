@@ -149,7 +149,8 @@ def test_generated_studies_are_committed():
                         (euler.EOS_SMOOTH_STUDY, euler.eos_smooth_sweep()),
                         (euler.CONSERVATIVE_STUDY, euler.limited_sweep(False)),
                         (euler.EXPANDING_STUDY, euler.limited_sweep(True)),
-                        (euler.ENERGY_CONSERVING_STUDY, euler.limited_sweep(False, energy_conserving=True))):
+                        (euler.ENERGY_CONSERVING_STUDY, euler.limited_sweep(False, energy_conserving=True)),
+                        (euler.FOURTH_ORDER_STUDY, euler.fourth_order_sweep())):
         committed = yaml.safe_load((ROOT / "workflows" / "verification" / f"{study}.yaml").read_text())
         assert committed == yaml.safe_load(yaml.safe_dump(spec)), study
     assert set(euler.study_problems(euler.EXTENDED_STUDY)) | set(euler.study_problems(euler.EOS_STUDY)) == \
