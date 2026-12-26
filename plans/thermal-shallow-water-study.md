@@ -114,7 +114,7 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 | H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms | 1 | 1 |
 | H2: Test problems P4, P9 and P10 | | 1 |
 | H3: Growth rates in `eigen` runs | 2 | 2 |
-| H4: CF on mapped grids | 5 | 4 |
+| H4: CF on orthogonal mapped grids (done: `stretched` and `annulus`; the others need H5) | 5 | 4 |
 | H5: Choice of Hodge star in the shallow water energy; it also lets LP run on non-orthogonal grids | 6 | 5 |
 | H6: Momentum-conserving face values of LP | | 6 |
 

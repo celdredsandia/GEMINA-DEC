@@ -42,7 +42,9 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     block.expect_keys({"type", "coriolis", "vorticity", "transport", "per_variable", "mixing_ratios", "step_limiter"});
     if (ctx_->dim() != 2)
         throw ConfigError(path_, "curl-form needs mesh.dim 2, the mesh has dim " + std::to_string(ctx_->dim()));
-    if (ctx_->mapped()) throw ConfigError(path_, "curl-form needs a rectilinear mesh (mesh.geometry: rectilinear)");
+    using Mesh = MeshGeometry::Type;
+    if (const auto& g = ctx_->geometry(); g.type != Mesh::Rectilinear && g.type != Mesh::Stretched && g.type != Mesh::Annulus)
+        throw ConfigError(path_, "curl-form needs an orthogonal mesh (mesh.geometry: rectilinear, stretched or annulus), not " + g.name);
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "curl-form");
     if (block.has("coriolis") && !block.child("coriolis").is_null()) {
         const Config c = block.child("coriolis");
@@ -415,11 +417,10 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
             loop.cells->axpy(1, cells);
         }
         const int a = faces.front().axis, side = faces.front().side;
-        const Real middle = ctx_->origin()[a] + 0.5 * ctx_->lengths()[a];
         const bool box = faces.size() > 1;
         loop.indicator = std::make_unique<declib::Form>(wall_pairing_->right()->from_function(
-            [box, a, side, middle](std::span<const Real> p, std::span<Scalar> out) {
-                out[0] = box || (p[static_cast<std::size_t>(a)] > middle) == (side == 1) ? 1 : 0;
+            [box, side, high = on_high_wall(a)](std::span<const Real> p, std::span<Scalar> out) {
+                out[0] = box || high(p) == (side == 1) ? 1 : 0;
             }));
         if (!box) {
             loop.suffix = "_" + DecContext::face_name(a, side);
@@ -496,11 +497,21 @@ void CurlFormBracket::hold_wall_vorticity(const State& x, const VorticityPart& p
         check(VecSum(loop.cells->global_vec(), &edges));
         mean.push_back(PetscRealPart(sum) / PetscRealPart(edges) * unit);
     }
-    const int a = ctx_->periodic()[0] ? 1 : 0;
-    const Real middle = ctx_->origin()[a] + 0.5 * ctx_->lengths()[a];
-    *part.wall = part.wall->space().from_function([&mean, a, middle](std::span<const Real> p, std::span<Scalar> out) {
-        out[0] = p[static_cast<std::size_t>(a)] > middle ? mean.back() : mean.front();
-    });
+    *part.wall = part.wall->space().from_function(
+        [&mean, high = on_high_wall(ctx_->periodic()[0] ? 1 : 0)](std::span<const Real> p, std::span<Scalar> out) {
+            out[0] = high(p) ? mean.back() : mean.front();
+        });
+}
+
+std::function<bool(std::span<const Real>)> CurlFormBracket::on_high_wall(int axis) const
+{
+    if (const auto& g = ctx_->geometry(); g.type == MeshGeometry::Type::Annulus && axis == 0) // the outer circle
+        return [c = g.center, middle = 0.5 * (g.radii[0] + g.radii[1])](std::span<const Real> p) {
+            return std::hypot(p[0] - c[0], p[1] - c[1]) > middle;
+        };
+    return [a = static_cast<std::size_t>(axis), middle = ctx_->origin()[axis] + 0.5 * ctx_->lengths()[axis]](std::span<const Real> p) {
+        return p[a] > middle;
+    };
 }
 
 void CurlFormBracket::bind_entropy(const Entropy& S)

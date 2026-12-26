@@ -64,6 +64,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S16](#s16) | `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
 | [S18](#s18) | Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options | New | Later |  |
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
+| [S24](#s24) | Curl form: `straight-on-primal` open faces are first order where the velocity across them varies | Fix | Later |  |
 | [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
 
 ### Compressible Euler
@@ -165,8 +166,7 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 | [H1](#h1) | Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale noise | New | Next | S7 for `lie-poisson` |
 | [H2](#h2) | Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography | New | Next |  |
 | [H3](#h3) | Eigen runs: the fastest growing modes | New | Next |  |
-| [H4](#h4) | Curl form on mapped meshes | New | Next | DecLib++ for WENO in physical space |
-| [H5](#h5) | Choice of Hodge star in the shallow water energy, and `lie-poisson` on non-orthogonal meshes | New | Next |  |
+| [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
 | [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
 
 ### Mapped meshes
@@ -319,6 +319,10 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The limiter needs the
   boundary flux in its donor-cell step; the metric brackets need a flux of momentum, heat and vapour through the face, or
   none.
+- <a id="s24"></a>**S24. Curl form: `straight-on-primal` open faces are first order where the velocity across them varies**
+  <br>A half cell at the face takes the energy of the velocity across the face from the edge half a cell inside. A uniform flow through
+  the sector of an annulus has `error_h` 1.3e-4, 6.8e-5 and 3.5e-5 at 16, 32 and 64 cells; `twisted-on-primal` has 5.9e-5, 1.9e-5
+  and 6.2e-6.
 - <a id="s20"></a>**S20. The converged bounded step does not settle with coupled reactions where a water runs out**
   <br>`phase-change` with `coupling: {reactions: c}` and `sweeps: converged`: the rate of the cross term goes with
   the square root of the cloud or rain, whose slope has no bound in cells where one of them runs out, at any `tau`, with the caps
@@ -610,13 +614,10 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   <br>`eigen` finds the eigenvalues nearest a real target; growth rates need those with the largest real part, about a base state
   that a constant force holds steady. The full spectrum of a small dense matrix is enough ($16^2$ to $24^2$ cells). For schemes
   without an exact linearization: time steps with a rescaled perturbation. Plan: section F.3.
-- <a id="h4"></a>**H4. Curl form on mapped meshes**
-  <br>`curl-form` refuses every `mesh.geometry` but `rectilinear`. DecLib++ tests its TRiSK operators on a perturbed periodic map and an
-  annulus sector; the bracket, `v_wall`, the limiter and the initial circulations are to be checked. Orthogonal meshes first.
-  Walls with `twisted-on-primal` need a diagonal star and so an orthogonal mesh.
-- <a id="h5"></a>**H5. Choice of Hodge star in the shallow water energy, and `lie-poisson` on non-orthogonal meshes**
+- <a id="h5"></a>**H5. Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes**
   <br>The energy uses the diagonal star for the velocity and for the densities. `lie-poisson` therefore stops on `perturbed-line` with a DecLib++
-  error instead of a configuration error, and the same is expected on `wavy`. Three points to settle on paper first: plan, section D.3.
+  error instead of a configuration error, and the same is expected on `wavy`. `curl-form` runs on `stretched` and `annulus` and
+  refuses the others; its walls with `twisted-on-primal` need a diagonal star and so an orthogonal mesh. Three points to settle on paper first: plan, section D.3.
 - <a id="h6"></a>**H6. `lie-poisson`: face values that conserve the total momentum of shallow water**
   <br>Without rotation and topography the total momentum of a perturbed jet ($16^2$ cells, 20 steps of `rk4`) changes by 1.4e-5 of
   $\sum|m|$ with `centered` and 3.9e-4 with `weno5`. The pressure part is exact with arithmetic means; the rest comes from the mean of
