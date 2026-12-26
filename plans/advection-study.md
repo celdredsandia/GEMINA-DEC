@@ -1,7 +1,7 @@
 # Plan: a detailed study of the advection model
 
-2026-12-24. A plan, not documentation. **Status 2026-12-25:** stages 1 to 3 are done on G1, the uniform periodic box
-(section M); G2 and the other grids are next. The plan was read against GEMINA-DEC `da75903` and
+2026-12-24. A plan, not documentation. **Status 2026-12-26:** stages 1 to 4 are done in two dimensions
+(sections M to P); stage 5, three dimensions, is next. The plan was read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`. "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators
 (section K); other numbers are cited.
 
@@ -378,3 +378,26 @@ What was done differently: on the dual complex only WENO5 and WENO7-Z ran the or
 What was done differently: the orders end at t = 0.25; the finest grids ran with fewer schemes where no generated kernels exist (vector velocities on maps, the rough grid); a stage `grids_drift` was added.
 
 **Next:** stage 4, long runs and the finalists in the harder flows, then three dimensions.
+
+## P. What stage 4 found: the finalists in long runs and harder flows
+
+2026-12-26. 577 runs with WENO5 and the five finalists (P5 to P10 and bundles), five to six hours on four cores. Details: section 9 of
+`reports/advection/report.tex`; data: `reports/advection/data/model-finalists_*.csv`; the stages `finalists_...` of the runner.
+
+- **Filaments** (reversing deformation, periods 1 to 4). TENO6 has the smallest errors for every degree, on the box, between slip walls and on every smooth
+  grid, and overshoots most (up to 30 %). MP5 and WENO7-Z follow. On the rough grid the schemes come closer together and MP5 is within 10 % of the best.
+- **Ten crossings.** WENO7-Z is the steadiest: smallest errors for the 0-form and the loop at 128², and nearly the smallest for the density. BVD loses its lead: its loop error
+  triples, and its density overshoots by 71 %. A long run with BVD needs a bound.
+- **TENO6 is not safe for smooth 1-forms on mapped grids.** Centred transport of 1-forms is unstable on the wavy grid (order six grows by 1e28 in ten crossings), and TENO6 has
+  too little dissipation where data are smooth. Its error ends six times above WENO5's. Step, order and form of the velocity do not matter; WENO7-Z is stable (stage `finalists_growth`).
+- **Compressible flow.** WENO7-Z is the most accurate for smooth forms, 15 to 20 times better than WENO5 on the box. `positive` holds and costs little.
+- **256² cells.** The ranking stays, and WENO7-Z passes MP5.
+- **Bounds.** They hold in filaments too. The flux limiter costs 4 to 7 % and makes BVD more accurate.
+- **Vector and covector fields.** Second order when smooth, with every scheme, because DecLib++'s velocity gradient is (TODO A18). Discs rank as scalar forms do.
+- **A bug.** TENO6 could divide zero by zero where data are constant up to round-off, since negative round-off in the smoothness indicators made
+  all of them zero at once. WENO-CU6 had the same weakness. Fixed in DecLib++ (pull request 239).
+
+What was done differently: open boundaries were left to section N; the mapped grids ran at 64² only, and at 256² only WENO5, WENO7-Z and MP5. The mixing
+diagnostics for two correlated tracers were left out, because the model has no initial profile that is a nonlinear function of another tracer.
+
+**Next:** stage 5, three dimensions, with the finalists WENO7-Z, TENO6 and MP5.
