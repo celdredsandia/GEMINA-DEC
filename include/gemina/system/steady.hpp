@@ -73,6 +73,21 @@ public:
         (void)count;
         return {};
     }
+    /**
+     * @brief What the model knows about its computed modes: columns for the table `/spectrum`, one value per mode.
+     * @param values The eigenvalues, with equal ones next to each other.
+     * @param lowest True when they are the lowest of the spectrum, so that they pair with exact_eigenvalues().
+     * @param modes \f$W\f$-orthonormal modes. The model may replace those of a repeated eigenvalue by another
+     *        orthonormal basis of their span.
+     */
+    [[nodiscard]] virtual std::vector<std::pair<std::string, std::vector<double>>>
+    describe_modes(const std::vector<Real>& values, bool lowest, std::vector<State>& modes) const
+    {
+        (void)values, (void)lowest, (void)modes;
+        return {};
+    }
+    /// @brief The number of eigenpairs with a finite eigenvalue: the rank of mass() on the free values (`count: all`).
+    [[nodiscard]] virtual PetscInt mode_count() const = 0;
 };
 
 } // namespace gemina

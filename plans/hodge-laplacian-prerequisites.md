@@ -34,7 +34,7 @@ work plan.
 | [A10](../TODO.md#a10) | Wall data and harmonic forms for every star | done except `pam` and `full` | 4 |
 | G5 | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | done | 5 |
 | [A6](../TODO.md#a6) | Mapped meshes (done), exact layered spectrum, self-convergence check | was there | 5 and 8 |
-| [A12](../TODO.md#a12) | One error norm for all stars, wall layer, eigenvalue labels, cost | added | 6 |
+| A12 | One error norm for all stars, wall layer, eigenvalue labels, cost | done | 6 |
 | [A8](../TODO.md#a8) | Targets inside the spectrum, figures of modes and spectra | was there | 7 |
 | [A11](../TODO.md#a11) | Full tensor coefficients | added | 8 |
 
@@ -269,6 +269,19 @@ A block `measures` in the model, off by default:
 
 - **Done when** each has a test with a known answer: a polynomial whose norm is exact, a box spectrum whose labels are
   known, an eigenspace rotated by a given angle.
+
+**What was built**. As above, tested in `tests/test_hodge_measures.cpp`. What came out differently:
+
+- `common_norm` can be any star, with MGD 6 as the default. A grid too small for it needs another one.
+- The label comes from $\|Du\|^2$ alone, whose share of $\lambda\|u\|^2$ is written as `coexact_share`, and the harmonic modes are found by
+  their overlap with the discrete harmonic forms, not by a threshold on $\lambda$.
+- `count: all` needs no dense solver of its own. SLEPc's Krylov-Schur with a basis as large as the space gives the whole spectrum with
+  $M$-orthonormal modes. Its LAPACK solver returns the same eigenvalues, but in the mixed form its copies of a repeated eigenvalue are
+  not orthogonal, so they cannot be labelled.
+- The costs are a key of the runs, `steady.cost` and `eigen.cost`, not of the model's block, and off by default because times would make
+  two equal runs differ.
+- On a square the Whitney modes are the exact ones at the nodes (to round-off, with essential walls or none), so only their eigenvalues
+  have an error. With walls, MGD 4 and 6 have small angles.
 
 ### 7. GEMINA-DEC: eigen runs (A8)
 

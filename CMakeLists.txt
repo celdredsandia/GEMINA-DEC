@@ -58,6 +58,7 @@ add_library(gemina
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
+  src/discrete/hodge_measures.cpp
   src/discrete/hodge_options.cpp
   src/discrete/form_values.cpp
   src/variables/variable_set.cpp
@@ -88,6 +89,7 @@ add_library(gemina
   src/system/components.cpp
   src/system/run.cpp
   src/system/simulation.cpp
+  src/system/solver_cost.cpp
   src/system/steady_run.cpp
   src/system/eigen_run.cpp
   src/system/functional.cpp
