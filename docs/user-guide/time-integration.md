@@ -596,7 +596,8 @@ timestepping:
   (`positive`, `local` or `global`, as above) as well, and the bounds of its members, the water and the energy stay as exact as before. The bounds are
   those of the transport: phase changes leave the total water of a cell alone, the diffusion of vapour may change it. A density can be
   in one sum only, `S` in none, and every member needs bounds. Sharp overlapping discs of cloud and rain in uniform total water
-  had errors 6 to 11% larger with a sum than without after one turn through the box. The statistics `min_ratio_<name>`, `max_ratio_<name>` and
+  had errors 6 to 11% larger with a sum than without after one turn through the box, overlapping bands up to 2% larger or smaller
+  ([report](../verification/generated/tswe-bounded-total-water.md)). The statistics `min_ratio_<name>`, `max_ratio_<name>` and
   `mean_limiter_theta_<name>` show the sum.
 - **Energy.** The limiter does not change the energy, so the converged step conserves it to the solver
   tolerance. After a fixed number of sweeps, at least three, or if the iteration does not converge, one
@@ -618,7 +619,7 @@ timestepping:
   where they stopped. Results there
   are robust, not accurate in time: the cap takes the place of a rate that the step does not resolve. `tau: 0` ends every sweep at saturation.
   The converged step takes as many sweeps for fast phase changes as for slow ones
-  ([report](../verification/generated/tswe-bounded-moist.md)). Three things can keep it from its tolerance, and three sweeps are
+  ([report](../verification/generated/tswe-bounded-stiff.md), `tau` from an hour to 0 with every kind of step). Three things can keep it from its tolerance, and three sweeps are
   the better choice then: diffusion with a `max_diffusion_number` above 1 (`anderson: 5` settles at 5, the plain
   iteration does not), `equilibrium: none` with a reaction number above 2, and a `coupling` of the
   `reactions` in cells where one of the two waters runs out.
@@ -629,7 +630,8 @@ timestepping:
   ({ref}`below <shallow-water-ssp-steps>`); every other integrator refuses it.
 
 The step is second order in time in both forms, with three, four or converged sweeps
-([report](../verification/generated/tswe-bounded-temporal.md)). A sharp disc of buoyancy and a square of
+([report](../verification/generated/tswe-bounded-temporal.md)), and stays so with diffusion and phase changes that the step resolves. Where phase changes are faster than
+the step the water is first order ([report](../verification/generated/tswe-bounded-sources-temporal.md)). A sharp disc of buoyancy and a square of
 tracer carried once through the box (453 steps, $64^2$ cells, WENO5, `local` bounds; the exact ranges are 0
 to 0.7303 and 9.806 to 11.767; [report](../verification/generated/tswe-bounded-patch.md)):
 
@@ -681,7 +683,21 @@ velocity, as after a fixed number of sweeps, and adds the work of the forcings. 
 
 `double-vortex-bounded-curl-form.yaml` carries a patch of cloudy air through dry surroundings
 ([report](../verification/generated/tswe-bounded-moist.md)): no negative water in any step, water and
-energy with its latent part at round-off, and an entropy that never falls.
+energy with its latent part at round-off, and an entropy that never falls, with explicit steps and with rain formation inside the step too. So do a
+flow over a mountain, Galewsky jets and geostrophic adjustment ([report](../verification/generated/tswe-bounded-problems.md)), except
+that upwind transport may lower the entropy a little where few phase changes happen (4e-10 of its value in one step of the jet in a channel).
+
+**Cost.** The same patch on $64^2$ cells, 8400 s of flow, with diffusion and phase changes, on one core of a cloud machine:
+
+| Step | Steps | Seconds |
+|---|---|---|
+| `ssprk3` without limiter | 20 | 2.6 |
+| three sweeps without bounds | 20 | 3.1 |
+| `ssprk43`, bounded, `cfl: 1.0` | 12 | 4.1 |
+| `ssprk3`, bounded | 20 | 5.1 |
+| three sweeps, bounded | 20 | 5.5 |
+| three sweeps and phase changes in a `split` step (Strang, two subcycles) | 20 | 10.7 |
+| converged, bounded, `anderson: 5`, `rtol: 1e-12` | 20 | 33 |
 
 (derivatives-of-steps)=
 ## Derivatives of steps

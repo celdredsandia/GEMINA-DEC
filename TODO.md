@@ -53,6 +53,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 |---|---|---|---|---|
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
+| [S22](#s22) | `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero | Fix | Next |  |
 | [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
@@ -310,6 +311,14 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
   Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
   entries without a bound in such cells, as do caps with `odd_correlations`.
+- <a id="s22"></a>**S22. `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero**
+  <br>The transport of a density and the pressure force share the face value of the density, as energy conservation asks. Its
+  upwind side follows the sign of the velocity through the face. In the transport the value is multiplied by that velocity, in the force it is
+  not, so the force probably jumps where the velocity is zero, as across a zonal jet. On the double Galewsky jet with `weno3` on 64 x 48 cells
+  `ssprk3` and `rk4` differ by 7% in the momentum after 12800 s, no less with a third of the step, and by 2e-4 with a fifteenth; after a day the cloud differs by a third. With
+  `weno5` the difference is 3e-4, on 128 x 96 cells 1e-4, with `centered` 3e-6; it is there without the limiter, moisture sources and the
+  perturbation of the jet. A smooth switch, as the smooth weights of the curl form's vorticity (`weno_upwind`), is the first thing to try.
+  Until then use `weno5` for jets along the grid.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round

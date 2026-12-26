@@ -1,0 +1,71 @@
+# The patch of supersaturated air (32^2 cells, 12 hours, steps of 847 s) with phase changes that take from an hour to no time at
+# all: in the bounded step with three sweeps, converged and with `ssprk3`, without its caps (`-uncapped`), and split.
+# The references are `ssprk3` with a tenth of the step.
+template: ../../configs/shallow-water/double-vortex-bounded-curl-form.yaml
+run_name_template: "{variant}"
+variants:
+  tau-3600-reference: {model.metric_brackets.1: &tau3600 {type: phase-change, condensation: {tau: 3600.0}, rain_evaporation: {tau: 21600.0}}, timestepping: &fine {method: ssprk3, cfl: 0.06, final_time: 43200.0}}
+  tau-3600-3-sweeps: {model.metric_brackets.1: *tau3600}
+  tau-3600-converged: {model.metric_brackets.1: *tau3600, timestepping.energy-conserving: &converged {solver: sweeps, anderson: 5, quadrature_points: 3, rtol: 1.0e-12, atol: 1.0e-30}}
+  tau-3600-ssprk3: {model.metric_brackets.1: *tau3600, timestepping: &ssprk3 {method: ssprk3, cfl: 0.6, final_time: 43200.0, ssprk3: {close_energy: velocity}}}
+  tau-3600-split:
+    model.metric_brackets.1: *tau3600
+    timestepping:
+      method: split
+      cfl: 0.6
+      final_time: 43200.0
+      split:
+        scheme: strang
+        groups:
+          - {terms: [model], method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+          - {terms: [phase-change], method: ssprk3, subcycles: 2}
+  tau-600-reference: {model.metric_brackets.1: &tau600 {type: phase-change, condensation: {tau: 600.0}, rain_evaporation: {tau: 3600.0}}, timestepping: *fine}
+  tau-600-3-sweeps: {model.metric_brackets.1: *tau600}
+  tau-600-converged: {model.metric_brackets.1: *tau600, timestepping.energy-conserving: *converged}
+  tau-600-ssprk3: {model.metric_brackets.1: *tau600, timestepping: *ssprk3}
+  tau-600-split:
+    model.metric_brackets.1: *tau600
+    timestepping:
+      method: split
+      cfl: 0.6
+      final_time: 43200.0
+      split:
+        scheme: strang
+        groups:
+          - {terms: [model], method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+          - {terms: [phase-change], method: ssprk3, subcycles: 2}
+  tau-60-reference: {model.metric_brackets.1: &tau60 {type: phase-change, condensation: {tau: 60.0}, rain_evaporation: {tau: 360.0}}, timestepping: *fine}
+  tau-60-3-sweeps: {model.metric_brackets.1: *tau60}
+  tau-60-converged: {model.metric_brackets.1: *tau60, timestepping.energy-conserving: *converged}
+  tau-60-ssprk3: {model.metric_brackets.1: *tau60, timestepping: *ssprk3}
+  tau-60-3-sweeps-uncapped: {model.metric_brackets.1: *tau60, model.poisson_brackets.0.step_limiter.equilibrium: none}
+  tau-60-split:
+    model.metric_brackets.1: *tau60
+    timestepping:
+      method: split
+      cfl: 0.6
+      final_time: 43200.0
+      split:
+        scheme: strang
+        groups:
+          - {terms: [model], method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+          - {terms: [phase-change], method: ssprk3, subcycles: 20}
+  tau-0-reference: {model.metric_brackets.1: &tau0 {type: phase-change, condensation: {tau: 0.0}, rain_evaporation: {tau: 0.0}}, timestepping: *fine}
+  tau-0-3-sweeps: {model.metric_brackets.1: *tau0}
+  tau-0-converged: {model.metric_brackets.1: *tau0, timestepping.energy-conserving: *converged}
+  tau-0-ssprk3: {model.metric_brackets.1: *tau0, timestepping: *ssprk3}
+  tau-0-split:
+    model.metric_brackets.1: *tau0
+    timestepping:
+      method: split
+      cfl: 0.6
+      final_time: 43200.0
+      split:
+        scheme: strang
+        groups:
+          - {terms: [model], method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+          - {terms: [phase-change], method: saturation-adjustment}
+fixed:
+  mesh.cells: [32, 32]
+  timestepping.final_time: 43200.0
+  output.stats_every: 1

@@ -1,12 +1,15 @@
 # Shallow water: water that stays non-negative
 
 A sharp patch of supersaturated air in dry surroundings, carried by the double vortex for 12 hours (103 steps),
-with diffusion of heat and vapour, condensation over 20 minutes, evaporation of the cloud in the dry air, and in `-rain` the
-formation of rain as a group of a split step. `-none` is the same step without `step_limiter`: vapour and cloud become
+with diffusion of heat and vapour, condensation over 20 minutes and evaporation of the cloud in the dry air.
+`-none` is the same step without `step_limiter`: vapour and cloud become
 negative at the edge of the patch. With `positive` bounds no cell is negative after any step, with three
-sweeps or converged: the transport is limited, and diffusion and phase changes take no more than it leaves.
+sweeps, converged or with explicit steps (`-ssprk3`, and `-ssprk43` in 62 steps):
+the transport is limited, and diffusion and phase changes take no more than it leaves.
 In `-tau-60` and `-tau-0` the phase changes take 60 s and no time at all, with steps of 420 s: they stop at saturation,
-and the converged step takes at most one sweep more than with slow ones (`max:solver_iterations`).
+and the converged step takes about as many sweeps as with slow ones (`max:solver_iterations`).
+Rain forms inside the bounded step (`-rain-unsplit`, `-rain-ssprk3`) or as a group of a split step (`-rain`), with the
+same cloud and rain to 0.1%.
 Water and the energy with its latent part are conserved to round-off, and the entropy never falls.
 
 ## Solver options
@@ -21,6 +24,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `true` |
 | `mesh.grid_mapping` | swept: `twisted-on-primal`, `straight-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | swept: `curl-form`, `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default, only where it applies) |
@@ -32,12 +36,15 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].transport.tracers` | `weno5` (only where it applies) |
 | `model.poisson_brackets[0].transport.scheme` | `trisk` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno5` (only where it applies) |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
 | `model.poisson_brackets[0].step_limiter.default.bounds` | swept: `none`, `positive` |
@@ -58,8 +65,8 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.metric_brackets[1].condensation.tau` | swept: `1200`, `60`, `0` |
 | `model.metric_brackets[1].rain_evaporation.tau` | swept: `7200`, `360`, `0` |
 | `initial-conditions.name` | `double-vortex` |
-| `timestepping.method` | swept: `energy-conserving`, `split` |
-| `timestepping.cfl` | `0.6` |
+| `timestepping.method` | swept: `energy-conserving`, `ssprk3`, `ssprk43`, `split` |
+| `timestepping.cfl` | swept: `0.6`, `1` |
 | `timestepping.final_time` | `43200` |
 | `timestepping.adaptive` | `false` (default) |
 | `timestepping.energy-conserving.solver` | `sweeps` (only where it applies) |
@@ -71,9 +78,11 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.energy-conserving.rtol` | swept: `1e-10`, `1e-12` |
 | `timestepping.energy-conserving.atol` | swept: `1e-14`, `1e-30` |
 | `timestepping.energy-conserving.max_iterations` | `50` (default, only where it applies) |
-| `timestepping.energy-conserving.forcings` | `none` (default, only where it applies) |
+| `timestepping.energy-conserving.forcings` | swept: `none`, `midpoint` |
 | `model.poisson_brackets[0].step_limiter.equilibrium` | `cap` (default) |
 | `model.poisson_brackets[0].step_limiter.per_variable.S.bounds` | `local` (only where it applies) |
+| `timestepping.ssprk3.close_energy` | `velocity` (only where it applies) |
+| `timestepping.ssprk43.close_energy` | `velocity` (only where it applies) |
 | `model.forcings[0].type` | `rain-formation` (only where it applies) |
 | `model.forcings[0].rate` | `0.0001` (only where it applies) |
 | `model.forcings[0].threshold` | `0.0001` (only where it applies) |
@@ -94,6 +103,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.split.groups[1].terms` | `[rain-formation]` (only where it applies) |
 | `timestepping.split.groups[1].method` | `ssprk3` (only where it applies) |
 | `timestepping.split.groups[1].subcycles` | `1` (default, only where it applies) |
+| `timestepping.split.groups[1].ssprk3.close_energy` | `none` (default, only where it applies) |
 
 ## Solutions
 
@@ -106,15 +116,19 @@ Final Qv/h, Qc/h (t = 43200).
 | Run | `drift:energy` | `drift:total_water` | `min:min_ratio_Qv` | `min:min_ratio_Qc` | `min:min_ratio_Qr` | `decrease:entropy` | `total_cloud` | `total_rain` | `max:solver_iterations` | `solver_unconverged` |
 |---|---|---|---|---|---|---|---|---|---|---|
 | curl-none | 3.561e-16 ✓ | 7.969e-15 ✓ | -2.102e-08 | -2.166e-06 | 0 | 0 ✓ | 3.904e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded | 3.561e-16 ✓ | 8.906e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded-converged | 1.187e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 1.900e+01 | 0 ✓ |
-| curl-bounded-converged-tau-60 | 3.561e-16 ✓ | 8.281e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.899e+12 | 0 | 2.000e+01 | 0 ✓ |
-| curl-bounded-converged-tau-0 | 3.561e-16 ✓ | 8.125e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.898e+12 | 0 | 2.000e+01 | 0 ✓ |
-| curl-bounded-straight | 1.187e-16 ✓ | 1.064e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 | 3.000e+00 | 0 |
-| lie-poisson-none | 4.748e-16 ✓ | 7.656e-15 ✓ | -8.095e-06 | -8.615e-06 | 0 | 0 ✓ | 3.906e+12 | 0 | 3.000e+00 | 0 |
+| curl-bounded | 2.374e-16 ✓ | 8.750e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 3.000e+00 | 0 |
+| curl-bounded-converged | 3.561e-16 ✓ | 8.438e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 1.900e+01 | 0 ✓ |
+| curl-bounded-converged-tau-60 | 3.561e-16 ✓ | 8.438e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.899e+12 | 0 | 2.000e+01 | 0 ✓ |
+| curl-bounded-converged-tau-0 | 2.374e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.898e+12 | 0 | 2.000e+01 | 0 ✓ |
+| curl-bounded-straight | 3.561e-16 ✓ | 1.064e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 | 3.000e+00 | 0 |
+| lie-poisson-none | 2.374e-16 ✓ | 7.188e-15 ✓ | -8.095e-06 | -8.615e-06 | 0 | 0 ✓ | 3.906e+12 | 0 | 3.000e+00 | 0 |
 | lie-poisson-bounded | 3.561e-16 ✓ | 8.906e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.907e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded-rain | 6.528e-15 ✓ | 1.250e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.794e+11 | 3.442e+12 | – | – |
+| curl-bounded-ssprk3 | 2.374e-16 ✓ | 1.375e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
+| curl-bounded-ssprk43 | 2.374e-16 ✓ | 1.156e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
+| curl-bounded-rain-unsplit | 1.187e-16 ✓ | 7.813e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.797e+11 | 3.442e+12 | 3.000e+00 | 0 |
+| curl-bounded-rain-ssprk3 | 2.374e-16 ✓ | 1.406e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.793e+11 | 3.442e+12 | – | – |
+| curl-bounded-rain | 7.240e-15 ✓ | 1.344e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.794e+11 | 3.442e+12 | – | – |
 
-Limits: `drift:energy` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `decrease:entropy` ≤ 0; `solver_unconverged` ≤ 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0); `min:min_ratio_Qv` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qc` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qr` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-rain), 0 (lie-poisson-bounded).
+Limits: `drift:energy` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `decrease:entropy` ≤ 0; `solver_unconverged` ≤ 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0); `min:min_ratio_Qv` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qc` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qr` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded).
 
 Data: [tswe-bounded-moist.csv](tswe-bounded-moist.csv); sweep spec `workflows/verification/tswe-bounded-moist.yaml`.
