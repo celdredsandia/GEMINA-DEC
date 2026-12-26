@@ -86,10 +86,10 @@ derivative.
 Compressible Euler's `lie-poisson` part is exact with `centered` transport
 (also with `face_means: gibbs-duhem`) and piecewise with `upwind`. The
 metric brackets are graphs with exact derivatives in the state and in
-$dH$ except for their viscosity coefficients, which are frozen nodes: the
-face viscosity of `viscous-regularization` (so its linearization is
-approximate, and piecewise with a `constant` coefficient without a
-limiter), the scale, WENO3 weights and wall weights of
+$dH$ except for viscosity coefficients that are frozen nodes: the
+face viscosity of `viscous-regularization` with the entropy viscosity, a
+ratio limiter, `compression` or `derivatives: frozen` (so its linearization is
+approximate; with the other coefficients it is piecewise), the scale, WENO3 weights and wall weights of
 `entropy-dissipation`, and all the coefficients of the `guermond-popov`
 target and the convex limiter. `fourth-order-regularization` freezes nothing
 and is piecewise. A dense linearization is applied
@@ -596,7 +596,8 @@ timestepping:
   (`positive`, `local` or `global`, as above) as well, and the bounds of its members, the water and the energy stay as exact as before. The bounds are
   those of the transport: phase changes leave the total water of a cell alone, the diffusion of vapour may change it. A density can be
   in one sum only, `S` in none, and every member needs bounds. Sharp overlapping discs of cloud and rain in uniform total water
-  had errors 6 to 11% larger with a sum than without after one turn through the box. The statistics `min_ratio_<name>`, `max_ratio_<name>` and
+  had errors 6 to 11% larger with a sum than without after one turn through the box, overlapping bands up to 2% larger or smaller
+  ([report](../verification/generated/tswe-bounded-total-water.md)). The statistics `min_ratio_<name>`, `max_ratio_<name>` and
   `mean_limiter_theta_<name>` show the sum.
 - **Energy.** The limiter does not change the energy, so the converged step conserves it to the solver
   tolerance. After a fixed number of sweeps, at least three, or if the iteration does not converge, one
@@ -618,15 +619,19 @@ timestepping:
   where they stopped. Results there
   are robust, not accurate in time: the cap takes the place of a rate that the step does not resolve. `tau: 0` ends every sweep at saturation.
   The converged step takes as many sweeps for fast phase changes as for slow ones
-  ([report](../verification/generated/tswe-bounded-moist.md)). Three things can keep it from its tolerance, and three sweeps are
+  ([report](../verification/generated/tswe-bounded-stiff.md), `tau` from an hour to 0 with every kind of step). Three things can keep it from its tolerance, and three sweeps are
   the better choice then: diffusion with a `max_diffusion_number` above 1 (`anderson: 5` settles at 5, the plain
   iteration does not), `equilibrium: none` with a reaction number above 2, and a `coupling` of the
   `reactions` in cells where one of the two waters runs out.
-  A forcing is not limited: put `rain-formation` into a group of its own of a `split` step.
-- `step_limiter` needs `energy-conserving` with `solver: sweeps`; every other integrator refuses it.
+- **Rain.** `rain-formation` is part of the bounded step too (with `forcings: midpoint` in the `energy-conserving` block). It takes no more
+  cloud than the transport leaves, and with `equilibrium: cap` it stops at its threshold. Its converged step settles for rates up to
+  $2/\Delta t$, more slowly near that. It can still be a group of its own of a `split` step. Other forcings are added without a limit.
+- `step_limiter` needs `energy-conserving` with `solver: sweeps` or a strong stability preserving Runge–Kutta method
+  ({ref}`below <shallow-water-ssp-steps>`); every other integrator refuses it.
 
 The step is second order in time in both forms, with three, four or converged sweeps
-([report](../verification/generated/tswe-bounded-temporal.md)). A sharp disc of buoyancy and a square of
+([report](../verification/generated/tswe-bounded-temporal.md)), and stays so with diffusion and phase changes that the step resolves. Where phase changes are faster than
+the step the water is first order ([report](../verification/generated/tswe-bounded-sources-temporal.md)). A sharp disc of buoyancy and a square of
 tracer carried once through the box (453 steps, $64^2$ cells, WENO5, `local` bounds; the exact ranges are 0
 to 0.7303 and 9.806 to 11.767; [report](../verification/generated/tswe-bounded-patch.md)):
 
@@ -644,6 +649,75 @@ takes about 20 sweeps, or 15 with `anderson: 5`. The plain iteration contracts b
 $\omega$ the fastest frequency on the grid, so it converges for $\omega\Delta t < 2$; three sweeps are
 stable up to the same limit.
 
+(shallow-water-ssp-steps)=
+**Explicit steps.** The same limiter works in `euler` and the `ssprk` methods, unsplit with diffusion and phase changes:
+
+```yaml
+timestepping:
+  method: ssprk3            # euler, ssprk2, ssprk3, ssprk43, ssprk104, ssprk32 ... ssprk253
+  cfl: 0.6
+  ssprk3: {close_energy: velocity}   # none (default) | velocity
+```
+
+Every stage is a mean of limited Euler steps, so it keeps `positive` and `global` bounds, in one step of any length that the flow
+allows. `local` bounds hold per stage: after a step a ratio is between the extremes of the cells as many faces away as there are stages. The
+caps of the sources work per stage too, `tau: 0` included. `max_outflow_number` is that of the last Euler step, $\Delta t/C$ long for a method with
+SSP coefficient $C$; above 1 the donor-cell part takes substeps, as before. The waves have a stability limit of their own, which is
+usually the shorter one. Where nothing is limited the step is that of the method without a limiter, at its order; where a limit or a cap is
+active the order can fall, to about 2 for `ssprk3` with a few capped cells.
+
+An explicit step changes the energy by its time error. `close_energy: velocity` takes that away with one factor on the
+velocity, as after a fixed number of sweeps, and adds the work of the forcings. It keeps the order and all bounds, and it works without a
+`step_limiter` as well. It needs a shallow water model without open boundaries. The statistic `energy_closure` is the factor less 1.
+
+`double-vortex-bounded-curl-form.yaml` on $32^2$ cells for 12 hours, with `rain_evaporation` six times slower than `tau`, takes 51 steps of 847 s, or 17 with
+`ssprk104` at `cfl: 1.8`. The entropy rises in every step and no water is negative:
+
+| Step | Cloud, `tau: 1200` | `tau: 60` | `tau: 0` | Relative change of the energy |
+|---|---|---|---|---|
+| `energy-conserving`, three sweeps | 3.8125e12 | 3.8056e12 | 3.8051e12 | 2e-16 |
+| `ssprk3` | 3.8120e12 | 3.8057e12 | 3.8044e12 | 2e-6 |
+| `ssprk3`, `close_energy: velocity` | 3.8120e12 | 3.8057e12 | 3.8043e12 | 2e-16 |
+| `ssprk43` | 3.8120e12 | 3.8048e12 | 3.8043e12 | 9e-7 |
+| `ssprk104` | 3.8121e12 | 3.8052e12 | 3.8043e12 | 4e-7 |
+
 `double-vortex-bounded-curl-form.yaml` carries a patch of cloudy air through dry surroundings
 ([report](../verification/generated/tswe-bounded-moist.md)): no negative water in any step, water and
-energy with its latent part at round-off, and an entropy that never falls.
+energy with its latent part at round-off, and an entropy that never falls, with explicit steps and with rain formation inside the step too. So do a
+flow over a mountain, Galewsky jets and geostrophic adjustment ([report](../verification/generated/tswe-bounded-problems.md)), except
+that upwind transport may lower the entropy a little where few phase changes happen (4e-10 of its value in one step of the jet in a channel).
+
+**Cost.** The same patch on $64^2$ cells, 8400 s of flow, with diffusion and phase changes, on one core of a cloud machine:
+
+| Step | Steps | Seconds |
+|---|---|---|
+| `ssprk3` without limiter | 20 | 2.6 |
+| three sweeps without bounds | 20 | 3.1 |
+| `ssprk43`, bounded, `cfl: 1.0` | 12 | 4.1 |
+| `ssprk3`, bounded | 20 | 5.1 |
+| three sweeps, bounded | 20 | 5.5 |
+| three sweeps and phase changes in a `split` step (Strang, two subcycles) | 20 | 10.7 |
+| converged, bounded, `anderson: 5`, `rtol: 1e-12` | 20 | 33 |
+
+(derivatives-of-steps)=
+## Derivatives of steps
+
+From C++, the steps of a metriplectic model have a tangent and an adjoint in the state, with everything that happens in them:
+limiters, sources, forcings and the energy closure.
+
+```cpp
+gemina::StepTape tape;                 // gemina/system/step_tape.hpp
+tape.start(x);
+integrator.record(&tape);
+for (int n = 0; n < steps; ++n) integrator.step(system, x, n * dt, dt);   // the same x as without the tape
+integrator.record(nullptr);
+gemina::State dx = tape.tangent(v);    // d x_n / d x_0 applied to v
+gemina::State g = tape.adjoint(w);     // its transpose applied to the covector w
+```
+
+- The explicit Runge–Kutta methods and `energy-conserving` with `solver: sweeps` (without `anderson`) record their steps; the other
+  integrators refuse. Models with open boundaries, forcings that depend on time and components without an expression graph are refused as well.
+- Limiters and upwind sides give the derivative of the branch that they took. The step size and the coefficients of the model are constants.
+- The tape keeps every step, so it is for short runs. Moist shallow water in curl form with a limiter, diffusion and phase changes on $64^2$ cells:
+  4.6 MB for a step of `ssprk3` and 11 MB for one of three sweeps, 20 and 48 times the state. Recording adds 3 to 13% to a step, a tangent or
+  an adjoint takes 3 to 5 times as long as a step.

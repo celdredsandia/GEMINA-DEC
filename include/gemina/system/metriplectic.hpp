@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <declib/operators/composed.hpp>
@@ -20,6 +21,7 @@
 #include "gemina/system/functional.hpp"
 #include "gemina/system/graph.hpp"
 #include "gemina/system/linearizable.hpp"
+#include "gemina/system/step_tape.hpp"
 #include "gemina/system/system.hpp"
 
 namespace gemina {
@@ -196,6 +198,9 @@ public:
     [[nodiscard]] std::vector<bool> expand_terms(std::vector<bool> terms) const;
     /// @brief @p terms without `model` and the metric brackets.
     [[nodiscard]] std::vector<bool> forcing_terms(const std::vector<bool>& terms) const;
+    /// @brief forcing_terms() without those that a bounded stage of @p terms contains (Forcing::limits_to_budget()); all of
+    ///        them without limits_steps(). An integrator that announces its steps adds these itself.
+    [[nodiscard]] std::vector<bool> forcings_outside_stage(const std::vector<bool>& terms) const;
     /// @brief The name of entry @p i of expand_terms(): `model`, or the type of a forcing or metric bracket.
     [[nodiscard]] std::string term_name(std::size_t i) const;
     /// @brief The metric brackets that @p terms selects.
@@ -230,18 +235,35 @@ public:
      */
     bool step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms, const State* end = nullptr) const;
     /**
-     * @brief The bounded stage of the brackets that @p terms selects, for a system with limits_steps(): its graph has the
+     * @brief The bounded stage of the brackets that @p terms selects and of its forcings with limits_to_budget(), for a system with limits_steps(): its graph has the
      *        derivatives of a step.
      */
     [[nodiscard]] BoundedStage& bounded_stage(const std::vector<bool>& terms) const;
     [[nodiscard]] BoundedStage& bounded_stage() const { return bounded_stage(all_terms()); }
-    /// @brief True when a Poisson bracket needs an integrator that announces its sweeps (PoissonBracket::limits_steps()).
+    /// @brief The same for the stages of explicit methods (BoundedStage::Kind::Euler), which rhs() evaluates after
+    ///        set_euler_step().
+    [[nodiscard]] BoundedStage& euler_stage(const std::vector<bool>& terms) const;
+    [[nodiscard]] BoundedStage& euler_stage() const { return euler_stage(all_terms()); }
+    [[nodiscard]] bool limits_euler_steps() const override { return limits_steps(); }
+    /// @brief With limits_steps() and @p dt > 0 the next rhs() is that of a bounded Euler step of size @p dt, plus the forcings,
+    ///        until it is set to 0 again.
+    void set_euler_step(Real dt) const override { euler_step_ = dt; }
+    /// @brief True when a Poisson bracket needs an integrator that announces its sweeps or its Euler steps (PoissonBracket::limits_steps()).
     [[nodiscard]] bool limits_steps() const;
     /// @brief True when Hamiltonian::close_energy() is available.
     [[nodiscard]] bool can_close_energy() const;
     /// @brief Bring the energy of @p x to @p target by a factor on its velocity (Hamiltonian::close_energy());
     ///        returns the factor less 1.
-    Real close_energy(Real target, State& x) const;
+    ///        @p recorded is @p target on the tape, for a step that is recorded (record_energy()).
+    Real close_energy(Real target, State& x, declib::Form* recorded = nullptr) const;
+    /// @brief Every graph that is evaluated goes on @p tape, until this is called with null. @throws Error with open boundaries.
+    void record(StepTape* tape) const override;
+    /// @brief One number, for record_energy() and record_work().
+    [[nodiscard]] declib::Form make_number() const;
+    /// @brief @p energy = H(@p x) on the tape.
+    void record_energy(const State& x, declib::Form& energy) const;
+    /// @brief @p energy += @p dt <@p force, @p g> on the tape.
+    void record_work(Real dt, const State& force, const Gradient& g, declib::Form& energy) const;
     /// @brief True when the Hamiltonian can restore the cells' energy balance (Hamiltonian::has_local_energy()).
     [[nodiscard]] bool has_local_energy() const;
     /// @brief Hamiltonian::restore_local_energy() of the model's energy.
@@ -392,9 +414,10 @@ private:
     [[nodiscard]] std::vector<bool> metric_flags(const std::vector<bool>& terms) const;
     /// The bracket part at frozen gradients with the metric brackets @p metric (built on first use).
     [[nodiscard]] const declib::ComposedOperator& frozen_graph(const std::vector<bool>& metric) const;
-    /// The tendency of a bounded stage with the metric brackets @p metric.
+    /// The tendency of a bounded stage with the metric brackets @p metric and the forcings @p forced.
     [[nodiscard]] StateExprs stage_exprs(StageGraph& stage, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma,
-                                         const std::vector<bool>& metric) const;
+                                         const std::vector<bool>& metric,
+                                         const std::vector<bool>& forced) const;
     [[nodiscard]] declib::MultiForm& scratch(bool gradient) const;
     void evaluate(const declib::ComposedOperator& G, const std::vector<const declib::Form*>& in,
                   const std::vector<declib::Form*>& out) const;
@@ -410,7 +433,12 @@ private:
     bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     mutable std::map<std::vector<bool>, declib::ComposedPtr> frozen_graphs_;
-    mutable std::map<std::vector<bool>, std::unique_ptr<BoundedStage>> stages_;
+    [[nodiscard]] BoundedStage& stage(const std::vector<bool>& terms, BoundedStage::Kind kind) const;
+    /// The tendency of a bounded Euler step from @p x, without forcings_outside_stage().
+    void bounded_rhs(const State& x, State& xdot, const std::vector<bool>& terms) const;
+    /// Per forcing, whether the bounded stage of @p terms contains it.
+    [[nodiscard]] std::vector<bool> stage_forcings(const std::vector<bool>& terms) const;
+    mutable std::map<std::tuple<BoundedStage::Kind, std::vector<bool>, std::vector<bool>>, std::unique_ptr<BoundedStage>> stages_;
     /// The sweep of the step that a Poisson bracket bounds: from start, with the end that it starts from.
     struct Sweep {
         const State* start = nullptr;
@@ -420,6 +448,16 @@ private:
     };
     mutable Sweep sweep_;
     mutable std::unique_ptr<Gradient> no_sigma_; // of a stage without metric brackets
+    mutable Real euler_step_ = 0;                // set_euler_step()
+    mutable std::unique_ptr<Gradient> euler_g_, euler_sigma_;
+    mutable std::unique_ptr<State> euler_forcing_;
+    /// The gradient of a functional as a graph of the state, on the tape and with the values of @p F.
+    void record_gradient(const declib::ComposedFunctionalPtr& F, const GradientExprs& gradient, declib::ComposedPtr& graph,
+                         const State& x, Gradient& g) const;
+    mutable StepTape* tape_ = nullptr;           // record()
+    mutable declib::ComposedPtr energy_gradient_graph_, entropy_gradient_graph_, energy_graph_, work_graph_, closure_graph_;
+    mutable StateExprs closed_;                  // the outputs of closure_graph_, empty for what does not change
+    mutable std::unique_ptr<declib::Form> power_; // scratch of record_work()
     declib::ComposedPtr boundary_graph_;
     mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
     mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use
@@ -448,6 +486,7 @@ public:
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override { return sys_.exact_state(ic, t, x); }
     [[nodiscard]] bool has_exact_variable(std::size_t var) const override { return sys_.has_exact_variable(var); }
     void rhs(Real t, const State& x, State& xdot) const override { sys_.rhs_terms(t, x, xdot, terms_); }
+    void record(StepTape* tape) const override { sys_.record(tape); }
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override { return sys_.max_wavespeed(t, x); }
     void statistics(Real t, const State& x, StatsRow& row) const override { sys_.statistics(t, x, row); }
 
@@ -459,6 +498,8 @@ public:
     [[nodiscard]] bool brackets_only() const;
     [[nodiscard]] std::string tendency_obstacle() const override { return sys_.tendency_obstacle(terms_); }
     [[nodiscard]] std::string step_obstacle() const override { return sys_.step_obstacle(terms_); }
+    [[nodiscard]] bool limits_euler_steps() const override { return terms_.at(0) && sys_.limits_steps(); }
+    void set_euler_step(Real dt) const override { sys_.set_euler_step(dt); }
 
     [[nodiscard]] bool is_partitioned() const override
     {

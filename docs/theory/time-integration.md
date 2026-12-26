@@ -401,6 +401,10 @@ vapour, or one for the whole matrix with cross effects; factors per cell scale t
 A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
 is conserved and the entropy production is non-negative, as without the factors.
 
+A forcing that turns cloud into rain comes between the transport and these brackets. With its rate $R$ it moves
+$\min(\Delta t\,R,\ \max(q_c^T - q_0h^T, 0))$ for a threshold $q_0$, or without the caps below at most the cloud
+$q_c^T$ that the transport leaves. It changes neither the energy nor the entropy.
+
 **Sources that stop at their equilibrium.** That is a statement about rates. Over a step longer than its own time a
 source passes its equilibrium, and the entropy of the new state can be lower than before. The same factors prevent it
 (`equilibrium: cap`):
@@ -455,6 +459,23 @@ $\min(d, q)/\tau$, and every limited flux as a share of the content of its cell.
 between water variables are the exception. They go with the square root of
 a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
 
+**Explicit methods.** With the coefficients and the gradients at $x^0$ and $x^1 = x^0$ the stage is a forward Euler step, and
+the solve for reactions faster than the step falls away: the rate is that of $x^0$, up to the equilibrium. Let
+$F_k = (x - x^0)/\Delta t_k$ be its tendency from the stage value $x^0 = u^{(k)}$ of a Runge–Kutta method in Shu–Osher form,
+
+$$
+u^{(i)} = \sum_k \alpha_{ik}\Big(u^{(k)} + \frac{\beta_{ik}}{\alpha_{ik}}\Delta t\,F_k\Big),
+\qquad \Delta t_k = \Delta t\,\max_i\frac{\beta_{ik}}{\alpha_{ik}}.
+$$
+
+The bounds are linear in the densities, $c_{\min}h \le a \le c_{\max}h$. They hold at $u^{(k)}$ and at $u^{(k)} + \Delta t_kF_k$, so
+they hold at $u^{(k)} + sF_k$ for $0 \le s \le \Delta t_k$, a mean of the two, and at $u^{(i)}$, a mean of such states. One evaluation
+serves every stage that uses $F_k$. The entropy is concave, so that of $u^{(i)}$ is at least the mean of the entropies of what it combines.
+
+An explicit step changes the energy by its time error, and the factor on the velocity below takes that away. With forcings the
+target is $H(x^n) + \Delta t\sum_j b_j\langle f(u^{(j)}), \partial H(u^{(j)})\rangle$, in which the weights $b_j$ of the method integrate the
+work to its order. The factor is $1 + O(\Delta t^{p+1})$ for order $p$, so the order stays.
+
 **A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
 is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity
 at fixed densities, so one number closes it:
@@ -466,6 +487,14 @@ $$
 
 and the same with $m$ in the Lie–Poisson form. It is a global correction that changes the circulation by the
 factor $\alpha$ as well. A relaxation along the whole step, $x^0 + \gamma(x^1 - x^0)$, would break the bounds for $\gamma > 1$.
+
+**Derivatives of whole steps.** A step is a sequence of linear combinations of forms and of expression graphs: the gradients of the
+energy and the entropy, the stage, the forcings outside it, and the closure $\alpha$ above as a function of the state and its
+target. `StepTape` records that sequence with the values that the graphs read. The tangent goes through it forward,
+the adjoint backward with the transpose of every operation, so $\langle w, \mathrm{d}x^{n}/\mathrm{d}x^0\, v\rangle = \langle
+(\mathrm{d}x^{n}/\mathrm{d}x^0)^T w, v\rangle$ to round-off. It is the derivative of the steps as they ran, for sweeps the one of the
+number that was taken, with the active branch of every limit. Where two branches tie, as between equal neighbours in a symmetric
+flow, a difference of two runs gives the mean of the two and does not converge to it.
 
 For a wave of frequency $\omega$ the plain iteration contracts by $\omega\Delta t/2$, and three sweeps are stable for
 $\omega\Delta t \le 2$ (`ssprk3`: 1.73).

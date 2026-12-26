@@ -303,8 +303,9 @@ std::vector<declib::Expr> PhaseChangeBracket::stage_expression(StageGraph& stage
     const auto positive = [](const declib::Expr& a) { return vw::max(a, 0.0); };
     std::vector<declib::Expr> F; // the vapour that each reaction forms in the step
     for (const auto& r : rate) F.push_back(dt * or_zero(r.J, space_));
-    if (caps_) F = settled(rate, F, left, end, h1, response, dt);
-    else if (coupling_ == 0)
+    // A forward Euler step has the rate of its start.
+    if (caps_ && !stage.euler()) F = settled(rate, F, left, end, h1, response, dt);
+    else if (!caps_ && coupling_ == 0)
         for (std::size_t k = 0; k < n; ++k)
             if (!reactions_[k].condenses) F[k] = positive(F[k]);
 

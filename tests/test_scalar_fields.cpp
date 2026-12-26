@@ -70,6 +70,17 @@ TEST(ScalarFields, JiangShuProfile)
     EXPECT_EQ(g(-0.5), 0.0);
 }
 
+TEST(ScalarFields, CriticalSine)
+{
+    auto ctx = unit_square();
+    auto f = make_scalar_field(Config::load_string("{shape: critical-sine, wavenumbers: [1, 0], background: 0.5}"), *ctx);
+    EXPECT_NEAR(at(*f, 0.0, 0.2), 0.5, 1e-14);
+    EXPECT_NEAR(at(*f, 0.25, 0.2), 0.5 + std::sin(std::numbers::pi / 2 - 1 / std::numbers::pi), 1e-14);
+    EXPECT_NEAR(at(*f, 0.25, 0.2), at(*f, 1.25, 0.7), 1e-14);
+    EXPECT_THROW((void)make_scalar_field(Config::load_string("{shape: critical-sine, wavenumbers: [0.5, 0]}"), *ctx),
+                 ConfigError);
+}
+
 TEST(ScalarFields, AnAnnulusHasPhysicalCoordinates)
 {
     // The angle is periodic, y is not.

@@ -673,6 +673,40 @@ std::vector<Real> DecContext::vertex_planes(int axis) const
     return x;
 }
 
+template <int Dim>
+void DecContext::fill_along(int axis, const std::vector<Real>& of, declib::Form& out) const
+{
+    const auto own = static_cast<const declib::stag::Topology<Dim>&>(manifold_->topology()).owned_box();
+    std::array<PetscInt, 3> lo{0, 0, 0}, count{1, 1, 1};
+    for (int a = 0; a < Dim; ++a) lo[a] = own.start[a], count[a] = own.extent[a];
+    PetscScalar* v = nullptr;
+    VecGetArray(out.global_vec(), &v);
+    std::size_t c = 0;
+    for (PetscInt k = 0; k < count[2]; ++k)
+        for (PetscInt j = 0; j < count[1]; ++j)
+            for (PetscInt i = 0; i < count[0]; ++i, ++c) {
+                const std::array<PetscInt, 3> at{lo[0] + i, lo[1] + j, lo[2] + k};
+                v[c] = of.at(static_cast<std::size_t>(at[static_cast<std::size_t>(axis)]));
+            }
+    VecRestoreArray(out.global_vec(), &v);
+}
+
+declib::Form DecContext::axis_widths(int axis) const
+{
+    if (mapped() && geometry_.type != MeshGeometry::Type::Stretched)
+        throw Error("axis_widths: the cells of a '" + geometry_.name + "' grid are not boxes");
+    const auto x = vertex_planes(axis);
+    std::vector<Real> widths;
+    for (std::size_t i = 0; i + 1 < x.size(); ++i) widths.push_back(x[i + 1] - x[i]);
+    declib::Form out = volumes_->space().zeros();
+    switch (dim_) {
+    case 1: fill_along<1>(axis, widths, out); break;
+    case 2: fill_along<2>(axis, widths, out); break;
+    default: fill_along<3>(axis, widths, out); break;
+    }
+    return out;
+}
+
 std::string to_string(BoundaryType t)
 {
     switch (t) {

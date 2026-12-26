@@ -185,6 +185,37 @@ compressible-euler/lax-liu-1.yaml/model/rho:
 compressible-euler/lax-liu-1.yaml/model/s:
   - 0.097421663161811722
   - -0.053869526066942411
+compressible-euler/lax-liu-3-fourth-order.yaml/energy:
+  - 1.574482577841426
+compressible-euler/lax-liu-3-fourth-order.yaml/energy gradient/m:
+  - 77.184048076433413
+  - -38.826733534667731
+compressible-euler/lax-liu-3-fourth-order.yaml/energy gradient/rho:
+  - 147.05225236689031
+  - -8.0631647880343671
+compressible-euler/lax-liu-3-fourth-order.yaml/energy gradient/s:
+  - 41.47030306798937
+  - -2.7535706994653752
+compressible-euler/lax-liu-3-fourth-order.yaml/entropy:
+  - -0.43199319573600548
+compressible-euler/lax-liu-3-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
+compressible-euler/lax-liu-3-fourth-order.yaml/entropy gradient/rho:
+  - 0
+  - 0
+compressible-euler/lax-liu-3-fourth-order.yaml/entropy gradient/s:
+  - 64
+  - -37.556508093510679
+compressible-euler/lax-liu-3-fourth-order.yaml/model/m:
+  - 0.12500310611910165
+  - -0.11194202568581589
+compressible-euler/lax-liu-3-fourth-order.yaml/model/rho:
+  - 0.12583602908743466
+  - 0.073207387079370523
+compressible-euler/lax-liu-3-fourth-order.yaml/model/s:
+  - 0.35202265206641381
+  - -0.18402050247700796
 compressible-euler/mach-2000-jet.yaml/energy:
   - 0.30954260493340507
 compressible-euler/mach-2000-jet.yaml/energy gradient/m:
@@ -464,6 +495,37 @@ compressible-euler/riemann-jwl-blast.yaml/model/rho:
 compressible-euler/riemann-jwl-blast.yaml/model/s:
   - 0
   - 0
+compressible-euler/riemann-shu-osher-fourth-order.yaml/energy:
+  - 61.663515187957834
+compressible-euler/riemann-shu-osher-fourth-order.yaml/energy gradient/m:
+  - 16.626332234133436
+  - 11.977621271833963
+compressible-euler/riemann-shu-osher-fourth-order.yaml/energy gradient/rho:
+  - 68.279213737767861
+  - -9.771010809067878
+compressible-euler/riemann-shu-osher-fourth-order.yaml/energy gradient/s:
+  - 25.914135038227098
+  - -3.3606644439895819
+compressible-euler/riemann-shu-osher-fourth-order.yaml/entropy:
+  - 4.0614678407908427
+compressible-euler/riemann-shu-osher-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
+compressible-euler/riemann-shu-osher-fourth-order.yaml/entropy gradient/rho:
+  - 0
+  - 0
+compressible-euler/riemann-shu-osher-fourth-order.yaml/entropy gradient/s:
+  - 20
+  - -6.0683924300457441
+compressible-euler/riemann-shu-osher-fourth-order.yaml/model/m:
+  - 26.511322985985547
+  - 16.631023607141337
+compressible-euler/riemann-shu-osher-fourth-order.yaml/model/rho:
+  - 7.807142392893744
+  - 0.6498893495182988
+compressible-euler/riemann-shu-osher-fourth-order.yaml/model/s:
+  - 27.516498372962523
+  - -12.386067027440005
 compressible-euler/riemann-shu-osher.yaml/energy:
   - 61.663515187957834
 compressible-euler/riemann-shu-osher.yaml/energy gradient/m:

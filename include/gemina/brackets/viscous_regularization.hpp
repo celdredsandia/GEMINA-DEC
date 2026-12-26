@@ -97,9 +97,16 @@ class LiePoissonBracket;
  * Boundary faces carry no diffusive flux.
  *
  * **Coefficients.** One base viscosity nu = eps per cell. The coefficients are computed at the state and
- * gradient of every evaluation and held in derivatives (frozen_values()). They do not depend on the
+ * gradient of every evaluation. They do not depend on the
  * entropy gradient dS the bracket acts on, so symmetry, positivity and degeneracy hold however they are
- * computed. `coefficient.type`:
+ * computed. `derivatives`: `exact` differentiates them (that of the active branch), the default where they are formulas of
+ * a few cells: the types `wavespeed` and `constant` with the limiter `none`, `jameson` or
+ * `second-difference`. `frozen` holds them in derivatives (frozen_values()), for a cheaper and sparser linearization; it is
+ * the only choice for the other types and limiters and for `target: guermond-popov`. The tendency is the same.
+ *
+ * `speed`: the wave speed in what follows is |u| + c (`absolute`, the default), or with `relative`
+ * sqrt(c^2 + the squared jumps of u to the neighbours, averaged over the two of an axis), which is the same in every frame
+ * that moves with a constant velocity (not with `target: guermond-popov`). `coefficient.type`:
  *
  * - `wavespeed`: nu = c_max h (|u| + c), first order and robust
  *   (`c_max`, default 0.5);
@@ -128,7 +135,7 @@ class LiePoissonBracket;
  * (default) or the larger value, `max` (Rusanov's local maximum).
  *
  * `limiter` (default `none`) scales the face viscosity by a factor in
- * [0, 1], held in derivatives like nu, so the bracket stays
+ * [0, 1], so the bracket stays
  * symmetric and dissipative:
  *
  * - `minbee`, `van-leer`, `van-albada`: 1 - min(L(j_- / j), L(j_+ / j)),
@@ -243,7 +250,7 @@ class LiePoissonBracket;
  * `on-the-fly`, default cached: the first derivatives of the graph's point
  * nodes).
  *
- * Statistics: `max_viscosity` (the largest nu of the last application),
+ * Statistics: `max_viscosity` (the largest nu, of the last application where it is frozen),
  * with a limiter `mean_limiter_factor` (the mean factor over the interior
  * faces), and with the convex limiter `mean_limiter_theta`,
  * `min_limiter_theta` and `low_order_violations` (the number of cells whose
@@ -263,8 +270,8 @@ public:
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
     /**
      * @brief The bracket as an expression graph with exact first and second derivatives in x and dH
-     *        (piecewise: the branch of each face's secant update), apart from the face viscosity, a frozen
-     *        node (the coefficient block: base, residuals, face value, limiter), or a constant with
+     *        (piecewise: the branch of each face's secant update). With `derivatives: frozen` the face viscosity (the
+     *        coefficient block: base, residuals, face value, limiter) is a frozen node, or a constant with
      *        `coefficient.type: constant` and no limiter. With `target: guermond-popov` it is exact in dS
      *        and every coefficient is frozen.
      */
@@ -279,9 +286,10 @@ public:
     ///        for an ideal gas).
     [[nodiscard]] bool step_admissible(const State& x) const override;
 
-    /// @brief The base viscosity nu per cell of the last evaluation (point values; for tests).
+    /// @brief The base viscosity nu per cell of the last evaluation (point values; for tests). With exact derivatives:
+    ///        of the last statistics().
     [[nodiscard]] const declib::Form& viscosity() const noexcept;
-    /// @brief The limiter's factor of the face viscosity per face at the last evaluation (1 without a limiter and on
+    /// @brief The limiter's factor of the face viscosity per face, as viscosity() (1 without a limiter and on
     ///        boundary faces; for tests).
     [[nodiscard]] const declib::Form& limiter_factor() const noexcept;
     /// @brief The mean and the smallest theta of the convex limiter over the interior faces, and the number of
@@ -305,6 +313,10 @@ private:
     struct Viscosity;
     struct Chain;
 
+    /// The keys `speed` and `derivatives` of the coefficient block @p c.
+    void read_speed_and_derivatives(const Config& c);
+    /// With exact derivatives: nu and the limiter's factor at @p x, for statistics().
+    void evaluate_coefficients(const State& x) const;
     /// @p e on the space of the mass density (the same cells).
     [[nodiscard]] declib::Expr on_cells(const declib::Expr& e) const;
     /// The mean over the faces inside the domain (1 without one).
@@ -316,7 +328,7 @@ private:
     [[nodiscard]] declib::Expr residual(const Fields& q, const StateExprs& x, const StateExprs& poisson) const;
     /// The limiter's factor of the face viscosity.
     [[nodiscard]] declib::Expr limiter_factor(const Fields& q, const declib::Expr& wave_speed) const;
-    /// The face viscosity of `target: diffusion`: a frozen node, or a constant.
+    /// The face viscosity of `target: diffusion`: an expression, a frozen node or a constant.
     [[nodiscard]] declib::Expr face_viscosity(const Fields& q, const StateExprs& x, const StateExprs& poisson) const;
     /// The point values of ViscousCellKernel, and the chain rule's.
     [[nodiscard]] std::vector<declib::Expr> cell_values(const Fields& q, Chain& chain) const;
@@ -367,13 +379,14 @@ private:
     Limiter limiter_ = Limiter::None;
     Indicator indicator_ = Indicator::Energy;
     std::vector<Residual> residuals_;
-    bool face_max_ = false;
+    bool face_max_ = false, relative_speed_ = false, exact_ = true;
     Real switch_scale_ = 4, compression_threshold_ = 0.01;
     Real c_max_ = 0.5, c_E_ = 8, value_ = 0;
     bool gp_target_ = false, convex_limiter_ = false;
     int low_order_substeps_ = 1;
     const LiePoissonBracket* lp_ = nullptr;
-    const FluidHamiltonian* fluid_ = nullptr;
+    const Hamiltonian* H_ = nullptr;
+    const FluidHamiltonian* fluid_ = nullptr; ///< the same object
     const VariableSet* vars_ = nullptr;
     PointJacobians point_jacobians_ = PointJacobians::Cached;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;

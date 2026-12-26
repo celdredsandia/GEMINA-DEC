@@ -37,11 +37,12 @@ namespace gemina {
  *   `relaxed`, `smooth-extrema`), `ratio_neighbourhood` (`axis`, `star`,
  *   `block`), `ratio_band` and `ratio_relaxation`.
  *
- * @p extra_keys are keys of the block that the caller reads.
+ * @p extra_keys are keys of the block that the caller reads, @p velocity_order the
+ * default of the key of that name.
  * @throws ConfigError with the path of a key that is unknown or has a bad value.
  */
 [[nodiscard]] declib::ExtrusionOptions transport_scheme_options(
-    const Config& transport, const std::vector<std::string>& extra_keys = {}, Real velocity_size = 1);
+    const Config& transport, const std::vector<std::string>& extra_keys = {}, Real velocity_size = 1, int velocity_order = 2);
 
 /// @brief The ExtrusionScheme of transport_scheme_options(). @throws ConfigError also for options that DecLib++ refuses.
 [[nodiscard]] std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(
@@ -138,6 +139,8 @@ namespace gemina {
  * velocity: {type: vortex, representation: flux}   # keys of the field inline, see make_velocity()
  * # velocity.density: {shape: sine, background: 2}  # or: advected
  * transport: {reconstruction: weno5, velocity_order: 4}
+ * # velocity_order is 4 by default, 2 with lie_form: skew, density_order with a density, and 2 on open boxes with
+ * # mesh.stencil_width below 4 or fiber_term: adjoint
  * # transport keys of the model: lie_form (cartan | skew), fiber_term (gradient | adjoint),
  * # density_order (2 | 4), inflow (sat | strong, skew form only), density_bounds, flux_limiter,
  * # stage_data (consistent | exact)

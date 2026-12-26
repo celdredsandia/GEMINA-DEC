@@ -110,6 +110,8 @@ public:
     /// @brief The factor alpha on m, or on v and its values along the walls, with (alpha^2 - 1) K = @p change; 1
     ///        where the kinetic energy K is below 1e-12 @p scale.
     Real close_energy(Real change, Real scale, State& x) const override;
+    [[nodiscard]] bool closes_energy(Real scale, const State& x) const override { return kinetic_energy(x) > 1e-12 * scale; }
+    [[nodiscard]] StateExprs closure_expression(const declib::ScalarExpr& change, const StateExprs& x) const override;
     /// @brief True where h and S are positive in every cell.
     [[nodiscard]] bool admissible(const State& x) const override;
     /// @brief 1 / q^2 with one size q per variable: the mean of h, S and the water, and for m and v the wave speed

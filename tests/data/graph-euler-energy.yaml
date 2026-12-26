@@ -461,6 +461,28 @@ lax-liu-2.yaml/entropy gradient/rho:
 lax-liu-2.yaml/entropy gradient/s:
   - 16
   - -2.3891161485917731
+lax-liu-3-fourth-order.yaml/energy:
+  - 1.5745080717047277
+lax-liu-3-fourth-order.yaml/energy gradient/m:
+  - 19.296006716946568
+  - -2.3820359390955379
+lax-liu-3-fourth-order.yaml/energy gradient/rho:
+  - 36.766120434290116
+  - -0.62116493950692453
+lax-liu-3-fourth-order.yaml/energy gradient/s:
+  - 10.367743816635162
+  - -0.1932782401192501
+lax-liu-3-fourth-order.yaml/entropy:
+  - -0.43199103386557575
+lax-liu-3-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
+lax-liu-3-fourth-order.yaml/entropy gradient/rho:
+  - 0
+  - 0
+lax-liu-3-fourth-order.yaml/entropy gradient/s:
+  - 16
+  - -2.3891161485917731
 lax-liu-3.yaml/energy:
   - 1.5745080717047277
 lax-liu-3.yaml/energy gradient/m:
@@ -1099,6 +1121,28 @@ riemann-shock-contact-shock.yaml/entropy gradient/rho:
 riemann-shock-contact-shock.yaml/entropy gradient/s:
   - 5.6568542494923806
   - 4.578789045689744
+riemann-shu-osher-fourth-order.yaml/energy:
+  - 61.574719839261022
+riemann-shu-osher-fourth-order.yaml/energy gradient/m:
+  - 4.8342604417802377
+  - 1.7638479823540478
+riemann-shu-osher-fourth-order.yaml/energy gradient/rho:
+  - 19.329587575894791
+  - -0.70869141400527447
+riemann-shu-osher-fourth-order.yaml/energy gradient/s:
+  - 7.3298452179197442
+  - -0.57605998540281966
+riemann-shu-osher-fourth-order.yaml/entropy:
+  - 4.1517570705913913
+riemann-shu-osher-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
+riemann-shu-osher-fourth-order.yaml/entropy gradient/rho:
+  - 0
+  - 0
+riemann-shu-osher-fourth-order.yaml/entropy gradient/s:
+  - 5.6568542494923806
+  - -0.53743374107633468
 riemann-shu-osher.yaml/energy:
   - 61.574719839261022
 riemann-shu-osher.yaml/energy gradient/m:

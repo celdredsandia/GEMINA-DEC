@@ -7,6 +7,7 @@
 #include <petscvec.h>
 
 #include "bracket_geometry.hpp"
+#include "velocity_jumps.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/system/functional.hpp"
 
@@ -197,7 +198,7 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
     const Config c = block.child_or_empty("coefficient");
     if (!c.is_null())
         c.expect_keys({"type", "c_max", "c_E", "residual", "value", "face", "limiter", "limiter_variable", "switch_scale",
-                       "compression_threshold"});
+                       "compression_threshold", "speed", "derivatives"});
     const auto type = c.get<std::string>("type", "wavespeed");
     if (type == "wavespeed") coefficient_ = Coefficient::Wavespeed;
     else if (type == "entropy-viscosity") coefficient_ = Coefficient::EntropyViscosity;
@@ -316,9 +317,35 @@ ViscousRegularization::ViscousRegularization(std::shared_ptr<const DecContext> c
             throw ConfigError(c.child("limiter_variable").path(),
                               "unknown limiter variable '" + variable + "' (known: energy, density, pressure)");
     }
+    read_speed_and_derivatives(c);
 }
 
 ViscousRegularization::~ViscousRegularization() = default;
+
+void ViscousRegularization::read_speed_and_derivatives(const Config& c)
+{
+    const auto speed = c.get<std::string>("speed", "absolute");
+    if (speed != "absolute" && speed != "relative")
+        throw ConfigError(c.child("speed").path(), "unknown speed '" + speed + "' (known: absolute, relative)");
+    relative_speed_ = speed == "relative";
+    if (relative_speed_ && coefficient_ == Coefficient::Constant)
+        throw ConfigError(c.child("speed").path(), "the constant coefficient reads no speed");
+    if (relative_speed_ && gp_target_)
+        throw ConfigError(c.child("speed").path(), "guermond-popov needs a bound of the wave speeds (speed: absolute)");
+    // Exact derivatives of the coefficients that are formulas of a few cells. The others stay frozen: the entropy
+    // viscosity (its residual reads the Poisson part and a global normalization), the ratio limiters and the compression
+    // switch, and everything of the Guermond-Popov target.
+    const bool local = !gp_target_ && coefficient_ != Coefficient::EntropyViscosity &&
+                       (limiter_ == Limiter::None || limiter_ == Limiter::Jameson || limiter_ == Limiter::SecondDifference);
+    const auto derivatives = c.get<std::string>("derivatives", local ? "exact" : "frozen");
+    if (derivatives != "exact" && derivatives != "frozen")
+        throw ConfigError(c.child("derivatives").path(), "unknown derivatives '" + derivatives + "' (known: exact, frozen)");
+    exact_ = derivatives == "exact";
+    if (exact_ && !local)
+        throw ConfigError(c.child("derivatives").path(),
+                          "exact derivatives need the coefficient wavespeed or constant, the limiter none, jameson or "
+                          "second-difference, and target: diffusion");
+}
 
 declib::Expr ViscousRegularization::Ops::inner_jump(const declib::Expr& v) const { return vw::multiply(inside, (*jump)(v)); }
 
@@ -331,6 +358,7 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
 {
     fluid_ = dynamic_cast<const FluidHamiltonian*>(&H);
     if (!fluid_) throw ConfigError(path_, "needs a fluid Hamiltonian with a mass and an entropy density (compressible-euler)");
+    H_ = &H;
     vars_ = &vars;
     if (!vars.contains("m")) throw ConfigError(path_, "needs the momentum m of the lie-poisson bracket");
     const int n = ctx_->dim();
@@ -385,6 +413,9 @@ void ViscousRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         o.balance.push_back(constant(std::move(counts[nn + b]), "incidences of the interior faces along an axis"));
     }
 
+    if (relative_speed_)
+        for (int b = 0; b < n; ++b)
+            o.squared_jumps.push_back(detail::mean_squared_jump(o.C, b, ctx_->periodic()[static_cast<std::size_t>(b)]));
     o.nu = std::make_unique<declib::Form>(o.C->zeros());
     o.factor = std::make_unique<declib::Form>(vw::constant(o.F, 1));
     if (gp_target_) bind_target();
@@ -427,9 +458,17 @@ ViscousRegularization::Viscosity ViscousRegularization::viscosity_expression(con
 {
     const auto& o = *ops_;
     Viscosity v;
-    v.wave_speed = point_nodes("viscous-regularization wave speed", {q.uM, q.th[2], q.T},
-                               PointLayout{{o.n, 1, 1}, {o.C}, {1}, point_jacobians_},
-                               detail::WaveSpeedKernel{o.n, "viscous-regularization"})[0];
+    if (relative_speed_) {
+        // sqrt(c^2 + the squared jumps of u to the neighbours, averaged over the two of an axis).
+        declib::Expr square = vw::max(q.th[2], 0);
+        for (const auto& u : q.u)
+            for (const auto& J : o.squared_jumps) square = square + (*J)(std::vector<declib::Expr>{u});
+        v.wave_speed = vw::sqrt(square);
+    } else {
+        v.wave_speed = point_nodes("viscous-regularization wave speed", {q.uM, q.th[2], q.T},
+                                   PointLayout{{o.n, 1, 1}, {o.C}, {1}, point_jacobians_},
+                                   detail::WaveSpeedKernel{o.n, "viscous-regularization"})[0];
+    }
     v.nu = coefficient_ == Coefficient::Constant ? declib::Expr::constant(vw::constant(o.C, value_), "viscosity")
                                                  : c_max_ * vw::multiply(o.width, v.wave_speed);
     if (coefficient_ == Coefficient::EntropyViscosity)
@@ -549,8 +588,9 @@ declib::Expr ViscousRegularization::limiter_factor(const Fields& q, const declib
     }
     declib::Expr best;
     for (const auto& indicator : indicators) {
-        // Relative to 1e-12 of the largest value, below which a jump or a mean counts as zero.
-        const declib::Expr v = limiter_ == Limiter::SecondDifference
+        // The ratio limiters count a jump below 1e-12 of the largest value as zero; the other two are formulas of a few
+        // cells and compare with the cell's own value, so that their derivatives read no far cells.
+        const declib::Expr v = limiter_ == Limiter::SecondDifference || limiter_ == Limiter::Jameson
                                    ? indicator
                                    : (1e12 / declib::scalar::max(declib::max_of(vw::abs(indicator)), 1e-200)) * indicator;
         const declib::Expr J = limiter_ == Limiter::Jameson ? vw::multiply(o.inside, (*o.mean)(v)) : o.inner_jump(v);
@@ -572,7 +612,8 @@ declib::Expr ViscousRegularization::limiter_factor(const Fields& q, const declib
                                                         // The mean of the face means along the axis, against the value.
                                                         const auto one = number(a, 1);
                                                         const auto m = sm::select(-a[1], number(a, 0), a[0] / a[1]);
-                                                        return sm::select(1.0 - sm::abs(m), one, sm::min(sm::abs(m - a[2]) / sm::abs(m), one));
+                                                        const auto zero_below = 1e-12 * sm::abs(a[2]) + 1e-100;
+                                                        return sm::select(zero_below - sm::abs(m), one, sm::min(sm::abs(m - a[2]) / sm::abs(m), one));
                                                     })),
                                 1);
             } else {
@@ -696,12 +737,13 @@ declib::Expr ViscousRegularization::face_viscosity(const Fields& q, const StateE
     const auto& o = *ops_;
     const Viscosity v = viscosity_expression(q, x, poisson);
     if (coefficient_ == Coefficient::Constant && limiter_ == Limiter::None) {
-        // A constant of the graph, so the bracket's derivatives are exact.
+        // A constant of the graph.
         o.nu->fill(value_);
         return declib::Expr::constant(detail::evaluated_form({o.nu.get()}, [&](const auto& nu) {
             return face_max_ ? o.face_max(nu[0]) : (*o.mean)(nu[0]);
         }), "face viscosity");
     }
+    if (exact_) return v.face; // (statistics() computes nu and the factor again)
     std::vector<declib::Expr> values{v.face, v.nu};
     if (v.factor) values.push_back(v.factor);
     return frozen_values("viscous-regularization face viscosity", values, [&o](const std::vector<const declib::Form*>& in) {
@@ -801,9 +843,31 @@ void ViscousRegularization::diffusion_channels(const Fields& q, const declib::Ex
     }
 }
 
-void ViscousRegularization::statistics(const State&, StatsRow& row) const
+void ViscousRegularization::evaluate_coefficients(const State& x) const
+{
+    auto& o = *ops_;
+    if (!o.coefficients) {
+        StateExprs xs;
+        for (std::size_t i = 0; i < vars_->size(); ++i) xs.push_back(declib::Expr::argument(vars_->space((*vars_)[i].name)));
+        const auto energy = declib::ComposedFunctional::create(*H_->expression(xs), xs, "energy");
+        GradientExprs dH;
+        for (std::size_t i = 0; i < xs.size(); ++i) dH.push_back(energy->gradient_expression(static_cast<int>(i)));
+        const Viscosity v = viscosity_expression(fields(xs, dH), xs, StateExprs(xs.size()));
+        std::vector<declib::Expr> out{v.nu};
+        if (v.factor) out.push_back(v.factor);
+        o.coefficients = declib::ComposedOperator::create(out, xs, "viscosity statistics");
+    }
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
+    std::vector<declib::Form*> out{o.nu.get()};
+    if (limiter_ != Limiter::None) out.push_back(o.factor.get());
+    o.coefficients->apply(in, out);
+}
+
+void ViscousRegularization::statistics(const State& x, StatsRow& row) const
 {
     const auto& o = *ops_;
+    if (exact_ && !(coefficient_ == Coefficient::Constant && limiter_ == Limiter::None)) evaluate_coefficients(x);
     PetscReal largest = 0;
     VecMax(o.nu->global_vec(), nullptr, &largest);
     row.add("max_viscosity", largest, Unit::velocity() * Unit::length());

@@ -23,7 +23,7 @@ model:
   transport:
     reconstruction: weno5      # default upwind; the names are in the table below
     stencil: pencil            # pencil | block (multi-dimensional stencils)
-    velocity_order: 2          # 2 | 4 | 6
+    velocity_order: 4          # 2 | 4 | 6, see below
     upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
     switch_width: 0.0
     geometric_carrier: false   # mapped meshes: reconstruct the physical density (scalar n-forms)
@@ -85,6 +85,20 @@ model is not autonomous for the implicit methods.
 `weno3`, `weno5`, `weno5-z` and `barth-jespersen`. `weno7-z` and
 `weno5-z-bvd` need `mesh.stencil_width: 4`; the model says so. Limiters act on the slopes
 or densities of the reconstruction, so they bound no form of degree $0 < k < n$.
+
+`velocity_order` is the order at which the velocity is interpolated to the
+faces. In this model the default is 4: in a flow with shear, order 2 makes
+every scheme about second order, however accurate its reconstruction. The default is lower
+
+- with `lie_form: skew`: 2;
+- with `velocity.density`: the value of `density_order`, since $F/\bar\rho$
+  is no more accurate than $\bar\rho$;
+- on open boxes: 2 if `mesh.stencil_width` is below 4, which order 4 needs for the
+  exterior values, or with `fiber_term: adjoint`, which exists there with order 2 only.
+
+For degrees $k \ge 1$ a step takes 1.3 to 2 times as long with order 4 as with 2;
+for 0-forms it takes the same time. In the brackets of the other models the
+default is 2.
 
 **Bounds.** Each key takes one kind of form, and every tracer of the run must be of
 that kind; other combinations are refused.
@@ -1225,7 +1239,7 @@ production hold to round-off for any $c$ in $[-1, 1]$ and any $t_r$. With a coup
 than there is. The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
 one of dimension 2. `saturation-adjustment` refuses a `coupling`.
 
-**Rain.** `rain-formation` is
+**Rain.** (Inside a step with a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) it takes no more cloud than there is.) `rain-formation` is
 $(Q_r)_t = -(Q_c)_t = \texttt{rate}\,\max(Q_c - \texttt{threshold}\,h, 0)$
 (`rate` required, in 1/s; `threshold` 1e-4). Cloud and rain have the same
 energy and entropy, so it changes neither. Rain stays in the layer.
@@ -1252,7 +1266,8 @@ error of the transport.
 
 **No negative water.** The transport of a front, diffusion over a long step and fast phase changes can each
 make vapour or cloud slightly negative. `step_limiter` in the Poisson bracket with
-[`energy-conserving` and `solver: sweeps`](time-integration.md#shallow-water-bounded-steps) prevents all
+[`energy-conserving` and `solver: sweeps`](time-integration.md#shallow-water-bounded-steps) or with an
+[explicit SSP method](time-integration.md#shallow-water-ssp-steps) prevents all
 three; example `double-vortex-bounded-curl-form.yaml`.
 
 Measured on the double vortex ($64^2$ cells, one day, 450 s steps for the
@@ -1698,7 +1713,7 @@ are still conserved exactly in space. For a flow with fronts and eddies use
   have fronts, set `tracers`, or use `lie`.
 - None of these edge values bounds $a/h$ exactly. The key
   [`step_limiter`](time-integration.md#shallow-water-bounded-steps) does, inside the energy-conserving step
-  and with the energy exact.
+  with the energy exact, and inside the steps of the `ssprk` methods.
 - `weno_upwind: sign` jumps on edges along the flow, where the sign of the cross-flow is
   that of round-off. In a jet along the grid these jumps, times the large
   flux of the jet, set off its instability everywhere (below).
@@ -2272,8 +2287,8 @@ cells (default) or the larger value, `max` (Rusanov's local maximum).
 
 `coefficient.limiter` (default `none`) multiplies the face viscosity by a
 factor in $[0, 1]$ to reduce the dissipation where the flow is
-smooth, as the `minbee` flux of DecLib's AdvDen does. The factor is frozen with
-$\nu$, so the bracket stays symmetric and dissipative.
+smooth, as the `minbee` flux of DecLib's AdvDen does. It depends on the state
+only, so the bracket stays symmetric and dissipative.
 
 - `minbee`, `van-leer`, `van-albada`: $1 - \min(L(j_-/j), L(j_+/j))$ with $j$
   the jump of an indicator $q$ across the face, $j_-$, $j_+$ its jumps across
@@ -2307,10 +2322,25 @@ coefficients and limiters on the 1D Riemann problems, with centered transport
 and with WENO5 transport and the tanh upwind switch, and sweeps the switch
 width.
 
+`coefficient.speed` is the wave speed in all of this: `absolute` (default) is
+$|u| + c$, which depends on the frame; `relative` is $\sqrt{c^2 + J}$ with $J$ the
+squared jumps of $u$ to the neighbours, averaged over the two of an axis and
+summed over the axes. With `relative` the bracket is the same in every
+frame that moves with a constant velocity, if the limiter is too: `none`,
+`jameson` or a ratio limiter on `pressure` or `density`, or `compression`.
+The `guermond-popov` target needs `absolute`.
+
+`coefficient.derivatives` says what a linearization sees of the viscosity.
+`exact` differentiates it (piecewise, the active branch). That is the default
+for the types `wavespeed` and `constant` with the limiter `none`, `jameson` or
+`second-difference`, which are formulas of a few cells. `frozen` holds it, for
+a sparser linearization; it is the only choice for everything else. The
+tendency is the same.
+
 ```yaml
 metric_brackets:
   - type: viscous-regularization
-    coefficient: {type: wavespeed, face: mean, limiter: van-leer}
+    coefficient: {type: wavespeed, face: mean, limiter: jameson, speed: absolute, derivatives: exact}
 ```
 
 **Derivatives.** The bracket is a graph of DecLib++ operators and GEMINA
@@ -2320,14 +2350,14 @@ solve) and the secant update on each face are
 point nodes with exact first and second derivatives (`point_jacobians`:
 `cached`, the default, stores each point's first-derivative block, and
 `on-the-fly` recomputes it from the point), and the face gradients, means
-and jumps are DecLib++ operators. The face viscosity, with its limiter, is
-a frozen node: approximate Jacobians and the time integrators' Newton
-solves hold it fixed at the state, and tangents, adjoints and Hessian–vector
-products report the derivative as approximate. With
-`coefficient.type: constant` and no limiter the viscosity is a constant, so
-the whole bracket has exact derivatives except on faces whose jump is too
-small for the secant update (there $L = L_0$), which makes it piecewise
-differentiable. With `target: guermond-popov` the bracket is
+and jumps are DecLib++ operators. With `coefficient.derivatives: exact` the
+face viscosity is part of the graph too, so the bracket has the exact
+derivatives of the active branches: of the viscosity's switches, and of the
+faces whose jump is too small for the secant update (there $L = L_0$). With
+`frozen` the face viscosity, with its limiter, is a frozen node: approximate
+Jacobians and the time integrators' Newton solves hold it fixed at the
+state, and tangents, adjoints and Hessian–vector products report the
+derivative as approximate. With `target: guermond-popov` the bracket is
 exact in $dS$, with every coefficient frozen at the state.
 
 **Guermond–Popov target and convex limiter.** `target: guermond-popov`
@@ -2470,7 +2500,13 @@ through the parts that their neighbours send. Conservation, the entropy sign and
 bounds hold there too. On smooth flow the bracket's effect then falls at second
 order in the $L^1$ norm instead of third.
 
-The mesh has to be rectilinear. The bracket is a filter, not a
+The mesh has to be rectilinear or `stretched`. On a `stretched` one
+$Lv = 2\,(d_-(v_+ - v) + d_+(v_- - v))/(d_- + d_+)$, with $d_\pm$ the distances to the
+centers of the neighbours, removes linear fields too. The tendency takes its
+transpose with the cell volumes, and $\nu$ the cell's own width, so everything
+above holds. The other mapped grids are refused.
+
+The bracket is a filter, not a
 shock capturing term: shocks need `viscous-regularization` too. An explicit
 integrator needs a step below about
 $2.5\,h/(n \cdot \text{speed})$ in $n$ dimensions (`ssprk3`, default
@@ -2478,6 +2514,29 @@ strength). The example `isentropic-vortex-fourth-order.yaml` uses it with
 centered transport. Its statistics are the entropy production,
 `max_fourth_order_rate`, the largest $\nu$, and `min_fourth_order_factor` and
 `mean_fourth_order_factor`, of the limiter's factor.
+
+**When to use it.** Pair it with Jameson's switch, as in
+`riemann-shu-osher-fourth-order.yaml` and `lax-liu-3-fourth-order.yaml`:
+
+```yaml
+  metric_brackets:
+    - type: viscous-regularization
+      coefficient: {type: wavespeed, limiter: jameson}
+    - type: fourth-order-regularization
+```
+
+That switch adds little viscosity away from shocks, and leaves oscillations
+behind them, which this bracket damps. At 400 cells the density
+error falls by about 15 % on Sod's and Lax's problems and 4 times on the slow
+shock ([shock problems with the fourth-order
+bracket](../verification/generated/euler-fourth-order.md)). On Lax–Liu
+configuration 3 at $64^2$ cells the errors against a $256^2$ run fall by 3 to
+7 %. It does not remove the oscillations entirely, and it damps physical waves of
+a few cells too: on the Titarev–Toro problem at 400 cells the density error
+almost doubles. Next to the `second-difference` sensor it changes little. On a
+smooth flow it only adds an error, of third order in $h$, which shows in long
+runs ([vortex at rest and in
+motion](../verification/generated/euler-fourth-order-vortex.md)).
 
 ### Gibbs–Duhem face means
 

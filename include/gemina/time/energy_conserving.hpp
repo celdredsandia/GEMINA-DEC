@@ -53,7 +53,8 @@ namespace gemina {
  *   (the average vector field method) that is the implicit midpoint rule.
  *   The forcing is outside the bracket structure, so the energy then
  *   changes by dt sum_i b_i <g_i, f(Y_i)>, the forcing's work with the
- *   averaged gradient.
+ *   averaged gradient. With a `step_limiter` a forcing that takes no more
+ *   than there is (Forcing::limits_to_budget()) is part of the bounded sweep.
  *
  * `solver: sweeps` (s = 1 with a Gauss node) iterates
  * x^{k+1} = x + dt F(Y^k; g^k) as `picard` does. The brackets are told the
@@ -123,6 +124,8 @@ public:
     [[nodiscard]] std::string name() const override { return "energy-conserving"; }
     [[nodiscard]] bool variable_step() const override { return true; }
     [[nodiscard]] bool announces_sweeps() const override { return opt_.solver == "sweeps"; }
+    /// @brief With `solver: sweeps` without `anderson`: a step has the derivative of the sweeps that it took.
+    [[nodiscard]] bool records() const override { return opt_.solver == "sweeps" && opt_.anderson == 0; }
     void check(const System& system, const std::string& path) const override;
     /// @brief Adds `solver_iterations` (of the last step) and `solver_residual` (its final residual norm).
     void statistics(StatsRow& row) const override;
@@ -169,6 +172,7 @@ private:
     std::unique_ptr<State> u_;
     std::unique_ptr<Gradient> grad_;
     std::unique_ptr<State> grad_force_; // forcing tendency scratch
+    std::unique_ptr<declib::Form> target_; // the energy to close to, on the tape
     // solver: newton: the stage equations K - Phi(K) = 0 on the stacked stages.
     declib::NonlinearProblemPtr problem_;
     std::unique_ptr<declib::NonlinearSolver> solver_;

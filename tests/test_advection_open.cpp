@@ -412,7 +412,7 @@ TEST_F(AdvectionOpen, SkewFormWithMidpointConservesEnergy)
                 const Real drift = std::abs(h.back().get("energy_q") - h.front().get("energy_q")) / h.front().get("energy_q");
                 EXPECT_LT(drift, 1e-12) << c.describe();
                 worst = std::max(worst, drift);
-                c.transport_extra.clear();
+                c.transport_extra = ", velocity_order: 2"; // that of the skew form
                 c.method = "sdirk2";
                 const auto d = simulate(c, 16);
                 EXPECT_LT(d->history().back().get("energy_q"), h.back().get("energy_q") * (1 - 1e-6)) << c.describe();

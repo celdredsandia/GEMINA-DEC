@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-steps 1 to 5 are done (sections L.1 to L.5).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+all nine steps are done (sections L.1 to L.9), and the plan is kept as a record.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -481,10 +481,10 @@ One pull request per step, each from `main`, on Chris's go.
 | 3. Bounded flux and sink (done) | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
 | 4. One graph per stage (done) | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
 | 5. Sums of tracers (done) | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
-| 6. Explicit SSP | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
-| 7. Forcings in the budget | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
-| 8. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
-| 9. Studies and documentation | GEMINA-DEC | Section M; theory page, user guide | report pages |
+| 6. Explicit SSP (done) | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
+| 7. Forcings in the budget (done) | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
+| 8. Derivatives of a step (done) | GEMINA-DEC | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
+| 9. Studies and documentation (done) | GEMINA-DEC | Section M; theory page, user guide | report pages |
 
 Step 1 goes first because it corrects a wrong answer that `main` gives today, and it needs nothing else. Its expressions move
 into the graph of step 4 unchanged. Until step 4 its factors are frozen in derivatives, like those that are there now.
@@ -597,6 +597,90 @@ long runs; single steps can be tested without it.
   limiters of cloud and rain clip at different faces, and what they clip has to be taken from the others. The vapour gains.
 - The time of a step stays within the scatter of the measurement.
 
+### L.6 What step 6 did
+
+- `ssprk*` and `euler` take a bracket with a `step_limiter`. A model has had a way to ask for the size of the Euler steps since the flux
+  limiter of `prescribed-advection` (`set_euler_step()`), so the metriplectic system uses that, and `ButcherRK` steps `rhs()` as
+  before; there is no separate call with frozen gradients. Outside a step `rhs()` is the unlimited tendency.
+- `BoundedStage` has a second kind, a forward Euler step: the map (x_0, g, sigma, dt) without the end of the step and the
+  history. The difference that matters: the reactions take the rate of the start and not the solve of step 2, whose slope of
+  half a step would have made every stage first order.
+- `close_energy: velocity` for all SSP methods, with the work of the forcings from the weights of the method; also without a limiter.
+- **Bounds.** Every method with up to 10 stages, both forms, both mappings, at an outflow number of 0.78 to 0.9 per Euler step, with diffusion
+  and reactions 1.5 `tau` long: no negative water, water exact, energy closed. (Reaching that number takes a wind faster than the waves;
+  otherwise the waves limit the step.)
+- **Order.** `ssprk3` with reactions and diffusion on smooth data and `equilibrium: none`: 2.8 to 3.2, energy closed or not, and equal
+  to the unlimited step to 1e-12. With `equilibrium: cap` a single edge whose difference changes its sign within the step can
+  lower the order of the vapour there (2.5 in curl form, 0.6 in Lie–Poisson form in the largest norm).
+- **Fast condensation.** The runs of K.1 at 32 x 32 cells and 847 s: cloud within 0.05% of three sweeps for `tau` of 1200 s, 60 s and 0,
+  entropy rises in every step (table in the user guide).
+- **Cost**, 128 x 128 cells, compiled kernels, one core: a step of `ssprk3` with diffusion and phase changes takes 120 to 150 ms, three sweeps
+  200 to 220 ms. At this size and `tau` = 60 s (step 211 s) `ssprk3` without the limiter blows up within 20 steps.
+
+### L.7 What step 7 did
+
+- `Forcing` has the two functions that metric brackets have, `limits_to_budget()` and `stage_expression()`, in place of the list
+  `reactions()` of section J: every component gives expressions, as in step 4. `rain-formation` uses them, and TODO.md S17 is closed.
+- **Forcings come right after the transport**, not last as in section E.1. The phase changes then stop at the saturation of what
+  the rain leaves, and the solve of step 2, which reads what the reactions moved in the sweep before, sees no rain in it.
+- With `equilibrium: cap` rain formation stops at its threshold, which is its equilibrium, otherwise at no cloud.
+- A forcing without these functions is still added to the step without a limit, not refused.
+- **Checks.** Three and six sweeps and `ssprk3`, both forms, both mappings, periodic and with walls, rates times step of 0.12 to 1200, with diffusion and
+  reactions: no negative water, water and energy exact. Third order on smooth data; derivatives stay bounded in cells without cloud.
+- **Left over:** the converged step does not settle for a rate times step above 2 (46 sweeps at 1.2). Three sweeps keep all bounds there.
+- **Accuracy.** The moist double vortex of K.1 with `tau` = 1200 s, threshold 1e-4, steps of 847 s; reference `ssprk3` with a tenth of the step:
+
+| Step | Cloud, rate 1e-4 | Rain, rate 1e-4 | Cloud, rate 1e-3 | Rain, rate 1e-3 |
+|---|---|---|---|---|
+| reference | 4.552e11 | 3.3790e12 | 3.353e11 | 3.5076e12 |
+| split (Strang) | 4.550e11 | 3.3795e12 | 3.348e11 | 3.5083e12 |
+| three sweeps, unsplit | 4.559e11 | 3.3786e12 | 3.346e11 | 3.5089e12 |
+| `ssprk3`, unsplit | 4.542e11 | 3.3799e12 | 3.307e11 | 3.5121e12 |
+
+  The report's `tswe-bounded-moist` gets the unsplit runs with the other studies in step 9.
+
+### L.8 What step 8 did
+
+- **A record, not one big graph.** `StepTape` (`system/step_tape.*`) records what a step does: linear combinations of forms and
+  applications of `ComposedOperator`s, with the values these read. `tangent()` runs it forward, `adjoint()` backward. This is
+  the recorded step that the adjoint plan (PR 33, section D and question K.2) recommends, in its smallest form, so nothing in PR 33 is decided by it.
+  DecLib++ needed no change.
+- `MetriplecticSystem` records every graph that it evaluates, the gradients of the energy and the entropy among them, so the
+  integrators only record their combinations: `ButcherRK` in both forms, `energy-conserving` with `solver: sweeps`. For the
+  closure the Hamiltonian gives `closure_expression()`; the target with the work of the forcings is one number on the tape.
+- **A form changed behind the tape's back is an error**, found by its state counter when an operation reads it. A form that was never
+  recorded counts as a constant.
+- **Refused:** Anderson mixing, the entropy restored per cell (compressible Euler), open boundaries, forcings that depend on time, hand-written nodes.
+- **Checks.** Three steps with diffusion, phase changes, rain formation and the closure, `ssprk3`, four sweeps and converged sweeps, both
+  forms and both mappings, walls on two sides, 1, 2 and 4 ranks: central differences agree to 1e-6 with converged sweeps and to 4e-8 or better otherwise, tangent and adjoint to 1e-14,
+  the largest entry of an adjoint times a random covector is 20, with and without empty cells.
+- **Finding: ties.** In a symmetric flow with empty cells the differences do not converge to the tangent (errors up to 1 for the
+  momentum): equal neighbours put limiters and upwind switches exactly on their kink. With 5% noise on the same patches, empty cells still
+  empty, they agree to 1e-8. Gradients from exactly symmetric states are those of one branch.
+- **Cost** for $64^2$ cells: section "Derivatives of steps" of the user guide.
+- **Left over:** derivatives in the coefficients and in the step size (the stages have them, the tape holds them fixed; PR 33
+  recommends that for the step size and plans the coefficients as its step 6), storage for long runs, second derivatives.
+
+### L.9 What step 9 did
+
+- **Studies** in the verification report, all at level `ci` in a few minutes: `tswe-bounded-stiff`, `tswe-bounded-total-water`,
+  `tswe-bounded-sources-temporal` (a study of its own instead of an extended `tswe-bounded-temporal`, since it has other fields and orders),
+  `tswe-bounded-problems`, and `tswe-bounded-moist` with `ssprk3`, `ssprk43` and unsplit rain.
+- **Phase changes from slow to instantaneous**: every unsplit step is within 0.1% of the cloud of a reference with a tenth of the step, the
+  split one within 0.11%. Without caps at `tau` = 60 s: three times the cloud and a falling entropy, as in K.1.
+- **Total water**: exact with `sums`, 1.3% out of its range without. Bands of cloud and rain pay at most 2% in their errors, less than the
+  discs of L.5.
+- **Order with sources**: second (three sweeps) and third (`ssprk3`, flow only) while the step resolves the phase changes, first in the water where
+  it does not. That is the price of a cap, which gives the equilibrium and not the way to it.
+- **Moist problems M2, M3 and M5** of the report, and geostrophic adjustment: no negative water, everything conserved to round-off, `ssprk3` and three sweeps within 5%.
+- **Finding outside the plan:** with `weno3` on the coarse grid of the double jet, explicit SSP steps and the other methods end in different
+  flows, with no limiter involved. TODO.md S22; the study uses `weno5`.
+- **`ssprk43` at cfl 1.2 is unstable** on the moist double vortex, with the limiter and without. 1.0 works.
+- **Cost**: table in the user guide. A bounded `ssprk3` step takes 7% less time than three sweeps, and `ssprk43` at its longer step 25% less. Not
+  measured: the cost before step 4, which L.4 has for its own runs.
+- The report's `self-convergence` takes `values`, the fields to compare.
+- **Left over**: S20 and S22 in TODO.md, and the items of L.7 and L.8.
+
 ## M. Tests and studies
 
 **Unit tests** (both forms, both mappings, periodic and walls, 1, 2 and 4 ranks):
@@ -623,7 +707,7 @@ long runs; single steps can be tested without it.
 | `tswe-bounded-total-water` | a cloud in uniform and in varying total water: range of the total, errors of the members, with and without `sums` |
 | cost | time per simulated day: limited `ssprk3` against three sweeps, before and after step 4 |
 
-The shallow water study (PR 87) lists "`step_limiter` with SSPRK: refused"; step 6 removes that row.
+The shallow water study (PR 87) lists "`step_limiter` with SSPRK: refused"; step 6 made that row wrong.
 
 ## N. Decisions
 
