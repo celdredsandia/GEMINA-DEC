@@ -367,10 +367,9 @@ The higher orders need a wider `mesh.stencil_width` and enough cells per axis;
 DecLib++'s message says how many. $M_{k-1}^{-1}$ is not sparse for these stars,
 so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it, and
 the solved form must be hosted on the primal complex (choose
-`mesh.grid_mapping`). They run `steady` and `eigen`, not `timestepping`, and
-faces with `natural` data other than zero need the diagonal star for now
-(`boundary_data: homogeneous` in the manufactured solution works). The error
-columns use the norm of the chosen star. Steady runs of the mixed form
+`mesh.grid_mapping`). They run `steady` and `eigen`, not `timestepping`. The
+`high-order` variants `pam` and `full` take only zero data on `natural` faces. The
+error columns use the norm of the chosen star. Steady runs of the mixed form
 precondition the Schur complement with
 $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
 in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
@@ -385,10 +384,17 @@ the form:
 
 | Host | `essential` | `natural` |
 |---|---|---|
-| primal | constrained boundary values (`with_essential`) | implicit: the data of $\star u$ and $\star du$ on the dual boundary cells |
+| primal | constrained boundary values (`with_essential`) | implicit: the data of $\star u$ and $\star du$ in the wall terms below |
 | dual | values on the extended dual boundary cells | none directly: solve for $\star u$ |
 
-For the last cell the model solves for $v = \star u$, a form of degree
+The natural data of a primal-hosted form enter the weak equations as the
+integrals $\int_F W_i \wedge \star_w u$ and $\int_F W_i \wedge \star_w du$ over
+each natural face $F$, with the basis $W_i$ that belongs to the Hodge star in
+use (DecLib++'s `natural_load`). So `natural` faces keep the order that a star
+has with `essential` ones; integrals over the dual boundary cells in their
+place would leave a 20 to 56 % error in the wall cells with the wider stars.
+
+For the last cell of the table the model solves for $v = \star u$, a form of degree
 $n-k$ and the opposite orientation on the primal complex, with every face's
 type swapped ($\star$ commutes with $L$ and swaps the conditions); the state
 variable is then `star_u`. Under the default `twisted-on-primal` mapping a
@@ -445,11 +451,11 @@ it starts); rectilinear meshes only. `params.family`:
 
 **Accuracy.** The $W$-norm errors of $u$, $du$ and $\delta u$ converge at
 second order for every degree, orientation, mapping and boundary set, with
-two boundary-cell exceptions with nonzero data: a dual-hosted form with
-essential faces converges at 3/2 in the $W$ norm and first order in the
-largest value (its data sit on half cells), and a primal-hosted $k$-form
-($k \ge 1$) with natural faces on two or more axes has a first-order largest
-error at the corners (quarter cells; the $W$ norm stays second order).
+one exception with nonzero data: a dual-hosted form with essential faces
+converges at 3/2 in the $W$ norm and first order in the largest value (its
+data sit on half cells). With `scheme: discrete-geometric` the largest error of
+a 1-form with natural data is first order on the wall edges that end in a
+corner (the $W$ norm stays second order).
 Eigenvalues converge at second order. The heat flow of a mode converges at
 the same spatial orders, and in time at the order of the method: 2 for
 `implicit-midpoint`, `crank-nicolson` and `sdirk2`, 3 for `sdirk3`, with steps

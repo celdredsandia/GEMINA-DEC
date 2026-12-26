@@ -50,8 +50,8 @@ namespace gemina {
  *   HodgeWeights). A manufactured source needs smooth coefficients (constants and `sine` profiles).
  *
  * - `hodge_star`: the Hodge star of every inner product (read_hodge_options()); the diagonal star
- *   without it. Other stars are for steady and eigen runs of forms on the primal complex, need
- *   `formulation: mixed` for \f$k \ge 1\f$, and take no nonzero natural data yet.
+ *   without it. Other stars are for steady and eigen runs of forms on the primal complex and need
+ *   `formulation: mixed` for \f$k \ge 1\f$.
  *
  * Boundaries: every face of a non-periodic axis is `essential`
  * (\f$\mathrm{tr}\,u\f$ and \f$\mathrm{tr}\,\delta u\f$ prescribed) or

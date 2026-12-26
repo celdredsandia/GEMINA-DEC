@@ -16,15 +16,6 @@ struct HandBuiltParts {
     std::optional<declib::Form> a_sigma, a_delta, g_sigma, a_dsigma;
 };
 
-declib::Form codifferential_of_data(const declib::Form& z, int n, int k)
-{
-    const auto d = declib::ExteriorDerivative::create(z.space_ptr());
-    const auto s = declib::HodgeStar::create(d->range(), declib::HodgeScheme::Diagonal);
-    declib::Form r = (*s)((*d)(z));
-    r.scale(((n * (k + 1) + 1) % 2 == 0) ? 1 : -1);
-    return r;
-}
-
 // On the (k-1)-forms: 0 on the values of essential faces, 1 elsewhere.
 declib::Form low_mask(const HodgeProblem& P)
 {
@@ -50,16 +41,15 @@ HandBuiltParts hand_built_parts(const HodgeProblem& P)
         if (f.mechanism == HodgeMechanism::ImplicitNatural) natural.push_back(f.region);
         if (f.mechanism == HodgeMechanism::DualBoundaryCells) dual.push_back(f.region);
     }
-    if (!natural.empty() && k > 0) {
-        declib::Form z = declib::HodgeStar::create(P.plain_space())->range()->zeros();
-        for (const auto& r : natural) z.set_boundary_values(r, su.function(), su.field_kind());
-        out.a_sigma.emplace(codifferential_of_data(z, n, k));
-    }
-    if (!natural.empty() && k < n) {
-        declib::Form z = declib::HodgeStar::create(P.high_space())->range()->zeros();
-        for (const auto& r : natural) z.set_boundary_values(r, sdu.function(), sdu.field_kind());
-        out.a_delta.emplace(codifferential_of_data(z, n, k + 1));
-    }
+    // Minus the boundary integrals of the basis over the diagonal weights.
+    const auto data = [&](const declib::SpacePtr& space, const ManufacturedForm& omega, const declib::Form& w) {
+        declib::Form r = space->zeros();
+        for (const auto& f : natural) r.axpy(-1, declib::natural_load(space, f, omega.function(), omega.field_kind()));
+        VecPointwiseDivide(r.global_vec(), r.global_vec(), w.global_vec());
+        return r;
+    };
+    if (!natural.empty() && k > 0) out.a_sigma.emplace(data(P.low_space(), su, *P.low_weights()));
+    if (!natural.empty() && k < n) out.a_delta.emplace(data(P.plain_space(), sdu, P.weights()));
     if (k > 0 && P.plan().uses(HodgeMechanism::EssentialDofs)) {
         declib::Form g = P.low_space()->from_function(delta.function(), delta.field_kind());
         declib::Form t = low_mask(P);
@@ -547,23 +537,28 @@ TEST(HodgeKForms, DeclaredTracesMatchTheHandBuiltAffineParts)
 }
 
 // Under the Hodge star the twisted k-form problem is the straight (n-k)-form problem with the dual conditions: the
-// operators, boundary data and harmonic forms correspond exactly. Given the starred source, the starred solution
-// is the conjugate solution to solver tolerance; when both are solved for the same form the problems coincide.
+// operators and harmonic forms correspond exactly. Given the starred source, the starred solution is the conjugate
+// solution to solver tolerance; when both are solved for the same form the problems coincide. Boundary data other than
+// zero agree to the discretization error only where one problem is hosted on the primal complex and has natural data
+// (integrals with the basis of the star) and the other on the dual one (integrals over dual boundary cells); in 1D the
+// two are the same point values.
 TEST(HodgeKForms, TwistedIsStarOfStraight)
 {
     for (int n = 1; n <= 3; ++n)
         for (const auto& axes : boundary_sets(n))
             for (int k = 0; k <= n; ++k)
-                for (const char* m : {"straight-on-primal", "twisted-on-primal"}) {
+                for (const auto& [m, inhomogeneous] :
+                     {std::pair{"straight-on-primal", false}, {"straight-on-primal", true},
+                      {"twisted-on-primal", false}, {"twisted-on-primal", true}}) {
                     const int cells = n == 1 ? 16 : 8;
                     const Case tw{n, k, "twisted", m, axes, "primal", "declib", cells};
                     std::vector<Axis> dual_axes;
                     for (const auto& a : axes)
                         dual_axes.push_back(a.low == Per ? a : Axis{hodge_dual(a.low), hodge_dual(a.high)});
                     const Case st{n, n - k, "straight", m, dual_axes, "primal", "declib", cells};
-                    SCOPED_TRACE(tw.label());
+                    SCOPED_TRACE(tw.label() + (inhomogeneous ? " with data" : ""));
                     const auto ct = context(tw), cs = context(st);
-                    const ManufacturedForm u = ManufacturedForm::exact_solution(BoxDomain::of(*ct), k, true);
+                    const ManufacturedForm u = ManufacturedForm::exact_solution(BoxDomain::of(*ct), k, inhomogeneous);
                     const HodgeProblem Pt(ct, form_type(tw), u);
                     const HodgeProblem Ps(cs, form_type(st), u.star());
                     const bool same = Pt.plan().solve_type == Ps.plan().solve_type;
@@ -585,6 +580,8 @@ TEST(HodgeKForms, TwistedIsStarOfStraight)
                     declib::Form y = same ? xt.copy() : (*declib::HodgeStar::create(Pt.plain_space()))(xt);
                     declib::Form d = xs.copy();
                     VecAXPY(d.global_vec(), -sign, y.global_vec());
-                    EXPECT_LT(d.norm_max(), 1e-8 * xs.norm_max()) << (same ? "same solved form" : "starred");
+                    const bool natural = Pt.load() || Pt.low_load() || Ps.load() || Ps.low_load();
+                    const bool exact = same || !inhomogeneous || n == 1 || !natural;
+                    EXPECT_LT(d.norm_max(), (exact ? 1e-8 : 0.1) * xs.norm_max()) << (same ? "same solved form" : "starred");
                 }
 }

@@ -192,38 +192,44 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
         };
         const auto u = declib::Expr::argument(V, uname_);
         const auto Mf = declib::Expr::constant((*P.mass_operator(k, V))(*f_), "M f");
+        const auto rhs = P.load() ? Mf + declib::Expr::constant(P.load()->copy(), "data of *du") : Mf;
         if (!mixed_) {
             X_ = declib::MultiFormSpace::create({V}, {uname_});
-            tendency_ = declib::ComposedOperator::create(
-                {(*over(P.weights(), V))(Mf - (*P.primal_operator(primal_op_))(u))}, {u}, "hodge-laplacian residual");
+            tendency_ = declib::ComposedOperator::create({(*over(P.weights(), V))(rhs - (*P.primal_operator(primal_op_))(u))}, {u},
+                                                         "hodge-laplacian residual");
         } else {
             X_ = P.mixed_space();
             const auto s = declib::Expr::argument(P.sigma_space(), "sigma");
             const declib::OpPtr M = P.mass_operator(k, V), D = declib::ExteriorDerivative::create(P.sigma_space());
             const declib::OpPtr M0 = P.mass_operator(k - 1, P.sigma_space());
-            declib::Expr r1 = Mf - (*M)((*D)(s));
+            declib::Expr r1 = rhs - (*M)((*D)(s));
             if (P.high_space()) {
                 const declib::OpPtr Du = declib::ExteriorDerivative::create(V);
                 r1 = r1 - (*(declib::transpose(Du) * P.mass_operator(k + 1) * Du))(u);
             }
+            declib::Expr r0 = (*(declib::transpose(D) * M))(u) - (*M0)(s);
+            if (P.low_load()) r0 = r0 - declib::Expr::constant(P.low_load()->copy(), "data of *u");
             tendency_ = declib::ComposedOperator::create(
-                {(*over(*P.low_weights(), P.sigma_space()))((*(declib::transpose(D) * M))(u) - (*M0)(s)), (*over(P.weights(), V))(r1)},
-                {s, u}, "mixed hodge-laplacian residual");
+                {(*over(*P.low_weights(), P.sigma_space()))(r0), (*over(P.weights(), V))(r1)}, {s, u}, "mixed hodge-laplacian residual");
         }
     } else if (!mixed_) {
         X_ = declib::MultiFormSpace::create({V}, {uname_});
         const auto u = declib::Expr::argument(V, uname_);
         tendency_ = declib::ComposedOperator::create(
-            {(*free_values_mask(V))(f - declib::hodge_laplacian(u, P.materials()))}, {u}, "hodge-laplacian tendency");
+            {(*free_values_mask(V))(f - declib::hodge_laplacian(u, P.materials()) -
+                                    declib::Expr::constant(P.laplacian_data(), "natural data"))},
+            {u}, "hodge-laplacian tendency");
     } else {
         X_ = declib::MultiFormSpace::create({P.sigma_space(), V}, {"sigma", uname_});
         const auto s = declib::Expr::argument(P.sigma_space(), "sigma");
         const auto u = declib::Expr::argument(V, uname_);
         const auto t = declib::hodge_laplacian_terms(u, P.materials());
         declib::Expr r1 = f - (*declib::ExteriorDerivative::create(P.sigma_space()))(s);
-        if (t.codifferential_of_derivative) r1 = r1 - t.codifferential_of_derivative;
+        if (t.codifferential_of_derivative)
+            r1 = r1 - t.codifferential_of_derivative - declib::Expr::constant(P.codifferential_of_derivative_data(), "data of *du");
+        const declib::Expr delta = t.codifferential + declib::Expr::constant(P.codifferential_data(), "data of *u");
         tendency_ = declib::ComposedOperator::create(
-            {(*free_values_mask(P.sigma_space()))(t.codifferential - s), (*free_values_mask(V))(r1)}, {s, u},
+            {(*free_values_mask(P.sigma_space()))(delta - s), (*free_values_mask(V))(r1)}, {s, u},
             "mixed hodge-laplacian residual");
     }
 
@@ -445,6 +451,9 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
         // Eliminating sigma (A00 = -W_{k-1} is diagonal) gives K exactly: precondition with it.
         problem->set_schur_preconditioner(declib::schur_complement(problem->op()));
     } else {
+        // The first row is negated.
+        if (P.low_load()) check(VecAXPY(rhs[0].global_vec(), -1, P.low_load()->global_vec()), "VecAXPY");
+        if (P.load()) check(VecAXPY(rhs[1].global_vec(), 1, P.load()->global_vec()), "VecAXPY");
         problem = declib::LinearProblem::create(P.mixed_positive_operator(), rhs);
         problem->set_schur_preconditioner(P.lumped_schur_complement());
     }
