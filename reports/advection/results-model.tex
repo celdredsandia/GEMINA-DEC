@@ -1,0 +1,121 @@
+\section{Runs of GEMINA-DEC on periodic boxes}
+\label{sec:model}
+
+The results so far come from DecLib++'s operators. This section has the first runs of GEMINA-DEC itself, its \texttt{prescribed-advection} model on uniform periodic boxes: stages 1 to 3 of the study's plan, with fourteen reconstructions on rows of cells and two on blocks. There are about 2,500 runs, all with a velocity of divergence zero. \texttt{code/model\_runs.py} lists them all.
+
+\subsection{Exact properties}
+
+\begin{itemize}
+  \item \textbf{Constant forms} with constant velocity do not change. After one step the largest error is $2\cdot10^{-16}$, for every scheme, every degree in one, two and three dimensions, straight and twisted forms, and either complex as host.
+  \item \textbf{Closed forms} stay closed in flows with shear. After five steps the largest component of $\dd\alpha$ is $1.4\cdot10^{-13}$, which is round-off: the components of $\alpha$ reach 8 and $\dd$ divides by $h=1/16$.
+  \item \textbf{Two cases per degree suffice on a uniform box.} A form's orientation and the host of the twisted forms give four cases. Forms on the same complex have identical errors, whatever their orientation. Between the two complexes the errors differ by up to 4\,\%, because the grids are shifted by half a cell.
+  \item \textbf{Processes.} Fifteen runs with 41 forms, with the widest stencils and with bounds, were repeated on four processes. All their errors, energies and maxima agree with those on one, to the six digits stored.
+\end{itemize}
+
+\subsection{Orders}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Largest errors at $128^2$ and rates from $64^2$, for forms of degree 0, 1 and 2 after one period with velocity $(1,\tfrac12)$, SSPRK(10,4). The critical sine is $\sin(\theta-\sin\theta/\pi)$ with $\theta=2\pi(x+y)$~\cite{henrick}.}
+\label{tab:model-order}
+\setlength{\tabcolsep}{2.8pt}
+\input{generated/model-order}
+\end{table}
+
+Two smooth profiles are carried once through the box (Table~\ref{tab:model-order}). On the sine every reconstruction has its order, for every degree, and the degrees have nearly the same errors. The slope limiters fall to about first order for $k\ge1$. The rate of WENO7-Z is limited by the time step here: with half the step it is 7.0.
+
+The second profile has critical points where the third derivative does not vanish. For 1-forms and densities all high-order schemes keep their order. \textbf{For 0-forms the schemes with Z weights, and TENO6, lose one to three orders}: WENO5-Z falls to 3.9, with or without BVD, WENO7-Z to 4.1 and TENO6 to 3.4, while WENO5, MP5 and the linear schemes keep theirs. At $128^2$ TENO6 is still the most accurate nonlinear scheme there and MP5 the next, while WENO7-Z is only twice as accurate as WENO5.
+The reason is what is reconstructed. For a 0-form that is $\dd f$, and at $\theta=0$ the profile has not only $f''=0$ but also $f'''\approx0.0015$, so $\dd f$ is nearly flat to second order there. In a calculation of WENO5-Z in one dimension the largest errors sit next to that point. Weights that are safe at simple critical points are not safe at flatter ones, and differentiating a profile creates such points where the profile has none.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The order of the velocity: a Gaussian in a steady vortex at $t=\tfrac14$, $L^1$ errors at $128^2$ and rates for degrees 0, 1 and 2.}
+\label{tab:model-velocity}
+\setlength{\tabcolsep}{2.4pt}
+\input{generated/model-velocity}
+\end{table}
+
+In a flow with shear the interpolation of the velocity matters as much as the reconstruction (Table~\ref{tab:model-velocity}). \textbf{With velocity order 2, the default, every scheme falls to about second order}, and WENO7-Z is no better than WENO5: with a flux velocity its error at $128^2$ is 14 to 26 times that with order 4. Order 6 gains less than 30\,\% more.
+Only 0-forms with the velocity given as a vector do not depend on the order, because the velocity is then known where it is needed. The rates of 1-forms are lower because these grids are still coarse for them: with the sixth-order centred scheme the rate goes from 4.5 to 5.2 at $256^2$.
+
+\FloatBarrier
+\subsection{Jumps}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Relative $L^1$ errors of forms with jumps or kinks; the smallest of each column in bold. ``1D'': Jiang and Shu's profile after ten periods, 400 cells. Slotted cylinder, cone and cosine bell after one solid rotation, $128^2$; as 1-forms, $\dd$ of the cone and the bell. ``loop'': $\dd$ of a cone in a $2\times1$ box with velocity $(2,1)$, $256\times128$. ``patch'': the disc of $\dd x+\dd y$ with velocity $(1,0)$, $128^2$. SSPRK3, Courant number 0.4.}
+\label{tab:model-jumps}
+\setlength{\tabcolsep}{2.4pt}
+\input{generated/model-jumps}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The largest component of the runs of Table~\ref{tab:model-jumps} at any time, relative to the start.}
+\label{tab:model-range}
+\setlength{\tabcolsep}{3.8pt}
+\input{generated/model-range}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{The same group leads for every degree} (Table~\ref{tab:model-jumps}): WENO7-Z, TENO6, MP5 and WENO5-Z with BVD. No single scheme is best everywhere. BVD wins on the forms that are mostly jumps, by up to a factor of 1.8, and falls behind on the slotted 0-form and the cosine bell. WENO5-Z is ahead of WENO5 on jumps and not on the bell.
+  \item \textbf{0-forms are harder than densities.} The slotted cylinder has 1.4 to 2.2 times the error as a 0-form with every high-order scheme. For the forms without jumps the degrees agree.
+  \item \textbf{Superbee is safe for densities only} (Table~\ref{tab:model-range}). It keeps every density in range, and overshoots the 0-form by 32\,\% and the loop by 42\,\%. BVD overshoots the patch by 26\,\%. The other nonlinear schemes stay within 16\,\% on every form, WENO7-Z within 4\,\% on 1-forms.
+  \item \textbf{The loop keeps its energy.} After one crossing 97\,\% of $\norm\alpha^2$ is left with WENO7-Z, TENO6 and MP5, 98\,\% with BVD, 95\,\% with WENO5 and 88\,\% with WENO3.
+\end{itemize}
+
+\FloatBarrier
+\subsection{Bounds}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Bounds of 0-forms after one solid rotation, $128^2$: relative $L^1$ errors of the slotted cylinder and the cosine bell, and the largest excess of the slotted cylinder over the range $[0,1]$. 0 means below $10^{-12}$.}
+\label{tab:model-zero-bounds}
+\setlength{\tabcolsep}{3.8pt}
+\input{generated/model-zero-bounds}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Bounds of densities, as in Table~\ref{tab:model-zero-bounds}. The Courant number is 0.4, or 0.8 where the name says so.}
+\label{tab:model-density-bounds}
+\setlength{\tabcolsep}{2.9pt}
+\input{generated/model-density-bounds}
+\end{table}
+
+\textbf{Every bound does what it promises}: with an upper and a lower bound the slotted cylinder stays in $[0,1]$ to round-off, in every run and at both Courant numbers, and mass is kept to $10^{-14}$. What it costs differs (Tables~\ref{tab:model-zero-bounds} and~\ref{tab:model-density-bounds}).
+\begin{itemize}
+  \item \textbf{0-forms pay for monotonicity.} The error of the slotted cylinder grows by 27 to 39\,\%, and that of the smooth bell by a factor of 8 to 12, because its top is cut. Keeping smooth extrema restores the bell and leaves an excess of at most 0.4\,\%. The first edition's disc, which is wide and flat, showed a cost of only 4\,\%.
+  \item \textbf{For densities the global bound is nearly free} with WENO5, WENO5-Z and MP5: 3 to 8\,\% on the slotted cylinder, nothing on the bell. The relaxed bound gives the same results. BVD loses 33\,\%, but stays the most accurate.
+  \item \textbf{Local bounds cost more}: 12 to 20\,\% over blocks, 17 to 26\,\% over stars and 29 to 35\,\% along the axes, 77 to 108\,\% with BVD, and up to six times the error on the bell. A wider neighbourhood is always better.
+  \item \textbf{The flux limiter is the best local bound.} It adds 6\,\% to the error of WENO5, 7\,\% to that of WENO5-Z and nothing to that of MP5. With BVD it \emph{lowers} the error, from 0.120 to 0.097, the smallest of all runs with the slotted cylinder on this grid. At the Courant number 0.8 it is as good; the first edition found it poor there. The numbers are not in conflict: the Courant number refers to the fastest point, which is a corner of the box here; at the centre of the cylinder it is a quarter of that.
+\end{itemize}
+
+\FloatBarrier
+\subsection{The size of the step}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/model-courant.pdf}
+\caption{Error against the Courant number with SSPRK3: one rotation at $64^2$, one crossing at $128\times64$, and ten periods in 1D with 200 cells.}
+\label{fig:model-courant}
+\end{figure}
+
+After one rotation or crossing the step hardly matters (Figure~\ref{fig:model-courant}): the errors of the upwind-biased schemes change by less than 1\,\% for the slotted cylinder. For the loop they grow by up to 20\,\%, and by 80\,\% with BVD. After ten periods in 1D it decides. Above a Courant number of about 0.4 the error of SSPRK3 takes over, and at 0.95 WENO5, WENO7-Z, MP5, TENO6 and BVD are all between 0.28 and 0.34.
+WENO7-Z has 0.099 at small steps, so it loses a factor of three. Superbee, whose errors in space sharpen the profile, is the exception up to 0.8, and leaves the range by 57\,\% at 0.95. BVD is best at a Courant number of 0.4 or less.
+
+Long runs with a high-order reconstruction therefore need Courant numbers of 0.4 or less with SSPRK3, or a time integrator of higher order.
+
+\subsection{Cost and finalists}
+
+\begin{table}[htbp]
+\centering
+\caption{Time of a period at $64^2$ cells relative to WENO5, on one core with nothing else running, the best of three.}
+\label{tab:model-cost}
+\input{generated/model-cost}
+\end{table}
+
+The order of Table~\ref{tab:cost} is confirmed inside the model (Table~\ref{tab:model-cost}), where the fixed cost of a step narrows the differences. WENO5-Z is cheaper than WENO5, MP5 costs up to a third more, WENO7-Z 1.2 to 1.6 times, TENO6 1.7 to 2.6 times and BVD 2.9 to 4.9 times as much.
+
+\paragraph{Schemes that go on.} The plan allows five per degree. The same ones lead for every degree, so the list is common: \textbf{WENO7-Z, TENO6, MP5, WENO5-Z and WENO5-Z with BVD}. WENO5 stays as the reference, and upwind and superbee as controls.
+WENO3, MC, PPM and the centred schemes leave: on forms with jumps each of them is less accurate than MP5 in every column of Table~\ref{tab:model-jumps}, apart from the sixth-order centred scheme on the 1D profile. That scheme ties there, and overshoots by 21\,\%.

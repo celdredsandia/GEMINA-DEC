@@ -1,0 +1,216 @@
+"""Tables and figures of the runs of GEMINA-DEC's advection model (model_runs.py).
+
+    python make_model_results.py <directory with model-*.csv> <output directory>
+"""
+import csv
+import math
+import pathlib
+import sys
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+data, out = map(pathlib.Path, sys.argv[1:3])
+NAMES = {"upwind": "Upwind", "centered": "Centred 2", "centered4": "Centred 4", "centered6": "Centred 6", "weno3": "WENO3",
+         "weno5": "WENO5", "weno5-z": "WENO5-Z", "weno7-z": "WENO7-Z", "teno6": "TENO6", "mc": "MC", "superbee": "Superbee",
+         "mp5": "MP5", "ppm": "PPM", "weno5-z-bvd": "WENO5-Z + BVD"}
+STYLE = {"upwind": ("#999999", "o", "-"), "centered6": ("#999999", "s", "--"), "weno5": ("#0072B2", "o", "-"),
+         "weno5-z": ("#56B4E9", "s", "-"), "weno7-z": ("#009E73", "^", "-"), "teno6": ("#000000", "v", "-"),
+         "mc": ("#E69F00", "o", "--"), "superbee": ("#D55E00", "D", "--"), "mp5": ("#CC79A7", "s", "--"),
+         "weno5-z-bvd": ("#D55E00", "*", "-")}
+plt.rcParams.update({"font.size": 9, "font.family": "serif", "mathtext.fontset": "cm", "axes.spines.top": False,
+                     "axes.spines.right": False, "legend.frameon": False, "savefig.bbox": "tight", "lines.markersize": 4})
+
+
+def read(stage):
+    with (data / f"model-{stage}.csv").open() as f:
+        for r in csv.DictReader(f):
+            yield {c: (float(v) if v else math.nan) if c in FLOATS else int(v) if c in ("dim", "degree", "cells", "velocity_order", "steps")
+                   else v for c, v in r.items()}
+
+
+FLOATS = {"cfl", "seconds", "error_l1", "error_l2", "error_linf", "energy_ratio", "linf_ratio", "undershoot", "overshoot",
+          "min_component", "max_component", "linf_d", "mass_change"}
+
+
+def num(x, digits=1):
+    """A number in TeX: 1.2e-3 as 1.2 (-3)."""
+    if not math.isfinite(x):
+        return "--"
+    if x == 0:
+        return "0"
+    e = math.floor(math.log10(abs(x)) + 1e-12)
+    m = x / 10**e
+    if round(abs(m), digits) >= 10:
+        m, e = m / 10, e + 1
+    return f"{m:.{digits}f}\\,({e})"
+
+
+def fix(x, d=3):
+    return f"{x:.{d}f}" if math.isfinite(x) else "--"
+
+
+def excess(x):
+    """A violation of a bound; round-off counts as none."""
+    return "--" if math.isnan(x) else "0" if abs(x) < 1e-12 else fix(x) if abs(x) >= 1e-3 else num(x, 0)
+
+
+def write(name, spec, head, body, group=""):
+    with (out / f"{name}.tex").open("w") as f:
+        f.write(f"\\begin{{tabular}}{{{spec}}}\n\\toprule\n{group}" + " & ".join(head) + " \\\\\n\\midrule\n")
+        for r in body:
+            f.write((r if isinstance(r, str) else " & ".join(r) + " \\\\") + "\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+
+
+# ---- Stage 2: orders -------------------------------------------------------------------------------------------------
+smooth = {(r["problem"], r["scheme"], r["dim"], r["degree"], r["representation"], r["velocity_order"], r["cells"]):
+          r["error_l1" if r["problem"] == "shear" else "error_linf"]
+          for r in read("orders")}
+
+
+def order(problem, scheme, dim, k, rep="flux", u=None, n=128):
+    u = u or {"centered4": 4, "centered6": 6}.get(scheme, 2)
+    e = [smooth.get((problem, scheme, dim, k, rep, u, m), math.nan) for m in (n // 2, n)]
+    return e[1], math.log2(e[0] / e[1])
+
+
+write("model-order", "@{}l" + "r" * 12 + "@{}", ["Scheme"] + ["$0$", "$1$", "$2$"] * 4,
+      [[NAMES[s]] + sum([[num(order(p, s, 2, k)[0]) for k in range(3)] + [fix(order(p, s, 2, k)[1], 1) for k in range(3)]
+                         for p in ("sine", "critical")], []) for s in NAMES],
+      " & \\multicolumn{6}{c}{sine} & \\multicolumn{6}{c}{critical sine} \\\\\n"
+      " & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} \\\\\n"
+      "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\\cmidrule(l){11-13}")
+SHEAR = [s for s in NAMES if ("shear", s, 2, 0, "flux", 2, 128) in smooth]
+write("model-velocity", "@{}ll" + "r" * 12 + "@{}", ["Scheme", "Order of $X$"] + ["$0$", "$1$", "$2$"] * 4,
+      [[NAMES[s] if u == 2 else "", str(u)] + sum([[num(order("shear", s, 2, k, rep, u)[0]) for k in range(3)]
+                                                   + [fix(order("shear", s, 2, k, rep, u)[1], 1) for k in range(3)]
+                                                   for rep in ("flux", "vector")], []) for s in SHEAR for u in (2, 4, 6)],
+      " & & \\multicolumn{6}{c}{velocity as a flux} & \\multicolumn{6}{c}{velocity as a vector} \\\\\n"
+      " & & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} \\\\\n"
+      "\\cmidrule(lr){3-5}\\cmidrule(lr){6-8}\\cmidrule(lr){9-11}\\cmidrule(l){12-14}")
+
+# ---- Stage 3: jumps --------------------------------------------------------------------------------------------------
+# The exact forms' integrals of the sum of the components' magnitudes, by which the errors are divided.
+R = 0.15
+x = (np.arange(4000) + 0.5) / 4000
+X, Y = np.meshgrid(x, x)
+slotted = float(np.mean((np.hypot(X - 0.5, Y - 0.75) < R) & ~((np.abs(X - 0.5) < R / 6) & (Y < 0.75 - R + 5 * R / 3))))
+s = 2 * x - 1
+z, a, delta = -0.7, 0.5, 0.005
+beta = math.log(2) / (36 * delta**2)
+
+
+def gauss(c):
+    return np.exp(-beta * (s - c) ** 2)
+
+
+def ellipse(c):
+    return np.sqrt(np.maximum(1 - 100 * (s - c) ** 2, 0))
+
+
+profile = np.select([(s >= -0.8) & (s <= -0.6), (s >= -0.4) & (s <= -0.2), (s >= 0) & (s <= 0.2), (s >= 0.4) & (s <= 0.6)],
+                    [(gauss(z - delta) + gauss(z + delta) + 4 * gauss(z)) / 6, np.ones_like(s), 1 - np.abs(10 * (s - 0.1)),
+                     (ellipse(a - delta) + ellipse(a + delta) + 4 * ellipse(a)) / 6])
+disc = math.pi * 0.25**2
+NORM = {("line", "q"): float(profile.mean()), ("loop", "loop"): 4 * 0.3**2, ("patch", "along"): disc, ("patch", "across"): disc,
+        ("patch", "both"): 2 * disc, ("rotation", "slotted"): slotted, ("rotation", "cone"): math.pi * R**2 / 3,
+        ("rotation", "bell"): math.pi * R**2 * (0.5 - 2 / math.pi**2), ("rotation", "cone", 1): 4 * R, ("rotation", "bell", 1): 2 * R}
+jump = {}
+for stage in ("jumps", "limiters", "courant"):
+    for r in read(stage):
+        key = r["problem"], r["field"]
+        r["relative"] = r["error_l1"] / NORM.get((*key, r["degree"]), NORM[key])
+        jump[r["problem"], r["field"], r["scheme"], r["degree"], r["cells"], r["bound"], r["cfl"]] = r
+
+
+def get(what, problem, field, scheme, k, n, bound="free", cfl=0.4):
+    return jump.get((problem, field, scheme, k, n, bound, cfl), {}).get(what, math.nan)
+
+
+COLS = [("line", "q", 0, 400), ("rotation", "slotted", 0, 128), ("rotation", "cone", 0, 128), ("rotation", "bell", 0, 128),
+        ("line", "q", 1, 400), ("rotation", "slotted", 2, 128), ("rotation", "cone", 2, 128), ("rotation", "bell", 2, 128),
+        ("loop", "loop", 1, 128), ("patch", "both", 1, 128), ("rotation", "cone", 1, 128), ("rotation", "bell", 1, 128)]
+HEAD = ["1D", "slot", "cone", "bell"] * 2 + ["loop", "patch", "$\\dd$cone", "$\\dd$bell"]
+GROUP = (" & \\multicolumn{4}{c}{0-forms} & \\multicolumn{4}{c}{densities} & \\multicolumn{4}{c}{1-forms in 2D} \\\\\n"
+         "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}\\cmidrule(l){10-13}")
+
+
+def best(column, digits=3):
+    """Cells of a column with the smallest of the column in bold."""
+    low = min(v for v in column if math.isfinite(v))
+    return [f"\\textbf{{{fix(v, digits)}}}" if v == low else fix(v, digits) for v in column]
+
+
+def table(name, what, digits=3, bold=True):
+    cols = [[get(what, p, f, s, k, n) for s in NAMES] for p, f, k, n in COLS]
+    text = [best(c, digits) if bold else [fix(v, digits) for v in c] for c in cols]
+    write(name, "@{}l" + "r" * 12 + "@{}", ["Scheme"] + HEAD, [[NAMES[s]] + [c[i] for c in text] for i, s in enumerate(NAMES)], GROUP)
+
+
+table("model-jumps", "relative")
+table("model-range", "linf_ratio", 2, False)
+
+# ---- Stage 3: bounds -------------------------------------------------------------------------------------------------
+LIMITED = ["weno5", "weno5-z", "mp5", "weno5-z-bvd"]
+
+
+def bounds(name, k, rows, n=128):
+    body = []
+    for bound, cfl, label in rows:
+        row = [label]
+        for s in LIMITED:
+            row += [fix(get("relative", "rotation", "slotted", s, k, n, bound, cfl)), fix(get("relative", "rotation", "bell", s, k, n, bound, cfl)),
+                    excess(max(get(w, "rotation", "slotted", s, k, n, bound, cfl) for w in ("undershoot", "overshoot")))]
+        body.append(row)
+    write(name, "@{}l" + "r" * 12 + "@{}", ["Bound"] + ["slot", "bell", "excess"] * 4, body,
+          "".join(f" & \\multicolumn{{3}}{{c}}{{{NAMES[s]}}}" for s in LIMITED)
+          + " \\\\\n\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\\cmidrule(l){11-13}")
+
+
+bounds("model-zero-bounds", 0, [("free", 0.4, "none"), ("monotone", 0.4, "monotone"), ("smooth-extrema", 0.4, "smooth extrema")])
+bounds("model-density-bounds", 2, [("free", 0.4, "none"), ("positive", 0.4, "positive"), ("global", 0.4, "global"), ("relaxed", 0.4, "relaxed, star"),
+                                   ("local-axis", 0.4, "local, axis"), ("local-star", 0.4, "local, star"), ("local-block", 0.4, "local, block"),
+                                   ("smooth-extrema", 0.4, "smooth extrema, star"), ("flux-limiter", 0.4, "flux limiter"),
+                                   ("free", 0.8, "none, 0.8"), ("local-star", 0.8, "local, star, 0.8"), ("flux-limiter", 0.8, "flux limiter, 0.8")])
+
+# ---- Stage 3: the size of the step -----------------------------------------------------------------------------------
+fig, ax = plt.subplots(1, 3, figsize=(6.6, 2.4))
+CFL = [0.1, 0.2, 0.4, 0.6, 0.8, 0.95]
+for a, (p, f, k, n, title) in zip(ax, [("rotation", "slotted", 0, 64, "slotted cylinder, $k=0$"), ("loop", "loop", 1, 64, "loop, $k=1$"),
+                                       ("line", "q", 1, 200, "1D profile, $k=1$")]):
+    for s, (c, m, ls) in STYLE.items():
+        a.plot(CFL, [get("relative", p, f, s, k, n, cfl=v) for v in CFL], color=c, marker=m, ls=ls, lw=1, label=NAMES[s])
+    a.set_title(title, fontsize=9)
+    a.set_xlabel("Courant number")
+    a.set_yscale("log")
+    a.set_ylim(top=min(a.get_ylim()[1], 2))
+ax[0].set_ylabel("relative $L^1$ error")
+fig.subplots_adjust(wspace=0.4)
+fig.legend(*ax[0].get_legend_handles_labels(), loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.27), fontsize=8)
+fig.savefig(out / "model-courant.pdf")
+
+# ---- Cost ------------------------------------------------------------------------------------------------------------
+seconds = {}
+for r in read("timing"):
+    key = r["scheme"], r["degree"]
+    seconds[key] = min(r["seconds"], seconds.get(key, math.inf))
+write("model-cost", "@{}lrrr@{}", ["Scheme", "$k=0$", "$k=1$", "$k=2$"],
+      [[NAMES[s]] + [fix(seconds[s, k] / seconds["weno5", k], 2) for k in range(3)] for s in NAMES])
+
+# Shorter tables for the slides.
+KEY = ["weno5", "weno5-z", "weno7-z", "teno6", "mp5", "superbee", "weno5-z-bvd"]
+PICK = [1, 5, 8, 9]
+picked = [best([get("relative", *COLS[i][:2], s, *COLS[i][2:]) for s in KEY]) for i in PICK]
+write("slide-model-jumps", "@{}l" + "r" * 7 + "@{}", ["Scheme", "cylinder, $k=0$", "cylinder, $k=2$", "loop", "patch", "cylinder, $k=0$", "loop", "patch"],
+      [[NAMES[s]] + [c[i] for c in picked] + [fix(get("linf_ratio", *COLS[j][:2], s, *COLS[j][2:]), 2) for j in (1, 8, 9)]
+       for i, s in enumerate(KEY)],
+      " & \\multicolumn{4}{c}{relative $L^1$ error} & \\multicolumn{3}{c}{largest component} \\\\\n\\cmidrule(lr){2-5}\\cmidrule(l){6-8}")
+write("slide-model-bounds", "@{}l" + "r" * 4 + "@{}", ["Bound of the density"] + [NAMES[s] for s in LIMITED],
+      [[label] + [fix(get("relative", "rotation", "slotted", s, 2, 128, b)) for s in LIMITED]
+       for b, label in (("free", "none"), ("global", "global"), ("local-star", "local, star"), ("flux-limiter", "flux limiter"))])
+write("slide-model-order", "@{}l" + "r" * 3 + "@{}", ["Scheme", "$k=0$", "$k=1$", "$k=2$"],
+      [[NAMES[s]] + [fix(order("critical", s, 2, k)[1], 1) for k in range(3)] for s in ("weno5", "mp5", "weno5-z", "weno7-z", "teno6")])

@@ -1,0 +1,14 @@
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{relative $L^1$ error} & \multicolumn{3}{c}{largest component} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-8}Scheme & cylinder, $k=0$ & cylinder, $k=2$ & loop & patch & cylinder, $k=0$ & loop & patch \\
+\midrule
+WENO5 & 0.335 & 0.224 & 0.073 & 0.062 & 1.10 & 1.01 & 1.09 \\
+WENO5-Z & 0.297 & 0.198 & 0.065 & 0.056 & 1.10 & 1.00 & 1.03 \\
+WENO7-Z & 0.248 & 0.172 & 0.048 & 0.045 & 1.11 & 1.00 & 1.04 \\
+TENO6 & 0.239 & 0.154 & 0.048 & 0.042 & 1.14 & 1.03 & 1.06 \\
+MP5 & \textbf{0.236} & 0.164 & 0.053 & 0.044 & 1.13 & 1.01 & 1.04 \\
+Superbee & 0.316 & 0.144 & 0.085 & 0.049 & 1.32 & 1.42 & 1.34 \\
+WENO5-Z + BVD & 0.265 & \textbf{0.120} & \textbf{0.027} & \textbf{0.026} & 1.11 & 1.00 & 1.26 \\
+\bottomrule
+\end{tabular}
