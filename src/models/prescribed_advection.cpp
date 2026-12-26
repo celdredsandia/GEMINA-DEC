@@ -71,7 +71,7 @@ declib::RatioNeighbourhood parse_neighbourhood(const Config& c, const std::strin
 } // namespace
 
 declib::ExtrusionOptions transport_scheme_options(const Config& transport, const std::vector<std::string>& extra_keys,
-                                                  Real velocity_size)
+                                                  Real velocity_size, int velocity_order)
 {
     std::vector<std::string> keys{"reconstruction", "stencil", "geometric_carrier", "velocity_order", "weno_epsilon",
                                   "upwind_switch", "switch_width", "bound", "bound_kappa", "ratio_bounds",
@@ -95,7 +95,7 @@ declib::ExtrusionOptions transport_scheme_options(const Config& transport, const
     if (!block && rec == "barth-jespersen")
         throw ConfigError(transport.child("reconstruction").path(), "barth-jespersen needs stencil: block");
     opt.geometric_carrier = transport.get<bool>("geometric_carrier", false);
-    opt.velocity_order = transport.get<int>("velocity_order", 2);
+    opt.velocity_order = transport.get<int>("velocity_order", velocity_order);
     if (opt.velocity_order != 2 && opt.velocity_order != 4 && opt.velocity_order != 6)
         throw ConfigError(transport.child("velocity_order").path(), "must be 2, 4 or 6");
     if (opt.reconstruction == declib::Reconstruction::WENO3 || opt.reconstruction == declib::Reconstruction::WENO5 ||
@@ -274,8 +274,25 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
 
     // Transport: the scheme and the model's own keys.
     const Config transport = model.child_or_empty("transport");
+    const auto lie_form = transport.get<std::string>("lie_form", "cartan");
+    if (lie_form != "cartan" && lie_form != "skew")
+        throw ConfigError(transport.child("lie_form").path(), "unknown lie_form '" + lie_form + "' (known: cartan, skew)");
+    const bool use_skew = lie_form == "skew";
+    const int density_order = transport.get<int>("density_order", 2);
+    if (density_order != 2 && density_order != 4)
+        throw ConfigError(transport.child("density_order").path(), "must be 2 or 4");
+    if (transport.has("density_order") && density_ == DensityKind::None)
+        throw ConfigError(transport.child("density_order").path(), "only with velocity.density");
+    // Order 4, except where it cannot gain or is not available: F / rho_bar is as accurate as rho_bar, the skew
+    // form is centered of second order, and with exterior values order 4 needs a halo of four cells and has no
+    // adjoint fiber term.
+    int velocity_order = 4;
+    if (use_skew) velocity_order = 2;
+    else if (density_ != DensityKind::None) velocity_order = density_order;
+    else if (open_ && (ctx_->stencil_width() < 4 || transport.get<std::string>("fiber_term", "gradient") == "adjoint")) velocity_order = 2;
     auto options = transport_scheme_options(
-        transport, {"lie_form", "fiber_term", "density_order", "inflow", "density_bounds", "flux_limiter", "stage_data"});
+        transport, {"lie_form", "fiber_term", "density_order", "inflow", "density_bounds", "flux_limiter", "stage_data"}, 1,
+        velocity_order);
     const declib::MixingRatio density_bounds = read_bounds(transport, options);
     std::shared_ptr<const declib::ExtrusionScheme> scheme;
     try {
@@ -283,10 +300,6 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     } catch (const declib::Error& e) {
         throw ConfigError(transport.path(), e.what());
     }
-    const auto lie_form = transport.get<std::string>("lie_form", "cartan");
-    if (lie_form != "cartan" && lie_form != "skew")
-        throw ConfigError(transport.child("lie_form").path(), "unknown lie_form '" + lie_form + "' (known: cartan, skew)");
-    const bool use_skew = lie_form == "skew";
     // The data of a stage may leave the range of g(t), which would break a bound, and the skew form balances its
     // energy with the data at the midpoint.
     const bool exact_data = options.bound != declib::FaceBound::None || density_bounds.active() || euler_step_ || use_skew;
@@ -298,11 +311,6 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     if (fiber != "gradient" && fiber != "adjoint")
         throw ConfigError(transport.child("fiber_term").path(),
                           "unknown fiber_term '" + fiber + "' (known: gradient, adjoint)");
-    const int density_order = transport.get<int>("density_order", 2);
-    if (density_order != 2 && density_order != 4)
-        throw ConfigError(transport.child("density_order").path(), "must be 2 or 4");
-    if (transport.has("density_order") && density_ == DensityKind::None)
-        throw ConfigError(transport.child("density_order").path(), "only with velocity.density");
     if (transport.has("inflow")) {
         if (!use_skew) throw ConfigError(transport.child("inflow").path(), "only with lie_form: skew");
         const auto in = transport.get<std::string>("inflow");

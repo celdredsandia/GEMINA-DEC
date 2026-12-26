@@ -146,6 +146,8 @@ public:
     [[nodiscard]] MPI_Comm comm() const noexcept { return comm_; }
     /// @brief Spatial dimension.
     [[nodiscard]] int dim() const noexcept { return dim_; }
+    /// @brief Halo width in cells (`mesh.stencil_width`).
+    [[nodiscard]] int stencil_width() const noexcept { return stencil_width_; }
     /// @brief Cells per axis.
     [[nodiscard]] const std::vector<PetscInt>& cells() const noexcept { return cells_; }
     /// @brief Domain length per axis.

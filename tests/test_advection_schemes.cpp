@@ -57,6 +57,61 @@ void refuses(const Case& c, const std::string& text)
 
 } // namespace
 
+TEST_F(AdvectionSchemes, VelocityOrderIsFourWhereItCanBe)
+{
+    const auto order = [](const Case& c) {
+        Config::clear_defaults_used();
+        Simulation sim(PETSC_COMM_WORLD, c.config(16));
+        for (const auto& [key, value] : Config::defaults_used())
+            if (key == "model.transport.velocity_order") return value.as<int>();
+        return 0;
+    };
+    Case c;
+    c.dim = 2;
+    c.degree = 2;
+    c.orientation = "twisted";
+    c.reconstruction = "centered";
+    EXPECT_EQ(order(c), 4);
+    Case set = c;
+    set.transport_extra = ", velocity_order: 2";
+    EXPECT_EQ(order(set), 0); // not a default
+    Case skew = c;
+    skew.transport_extra = ", lie_form: skew";
+    EXPECT_EQ(order(skew), 2);
+    Case density = c;
+    density.velocity_extra = ", density: {shape: sine, background: 2}";
+    EXPECT_EQ(order(density), 2);
+    density.transport_extra = ", density_order: 4";
+    EXPECT_EQ(order(density), 4);
+    Case open = c;
+    open.boundaries = "{default: {type: inflow, moving: true}}";
+    EXPECT_EQ(order(open), 2);
+    open.mesh_extra = ", stencil_width: 4";
+    EXPECT_EQ(order(open), 4);
+    open.bundle = "bundle: cotangent";
+    open.profile = "{fiber: [{shape: sine}, {shape: sine}]}";
+    open.representation = "vector";
+    open.transport_extra = ", fiber_term: adjoint";
+    EXPECT_EQ(order(open), 2);
+}
+
+TEST_F(AdvectionSchemes, VelocityOrderLimitsTheOrderInAFlowWithShear)
+{
+    // A density in a vortex: the sixth-order reconstruction is second order with a velocity of order 2.
+    Case c;
+    c.dim = 2;
+    c.degree = 2;
+    c.orientation = "twisted";
+    c.velocity = "{type: vortex}";
+    c.profile = "{shape: gaussian, center: [0.5, 0.65], width: 0.12}";
+    c.reconstruction = "centered6";
+    c.method = "ssprk104";
+    c.cfl = 0.8;
+    const Real by_default = l2_error(c, 64);
+    c.transport_extra = ", velocity_order: 2";
+    EXPECT_LT(by_default, l2_error(c, 64) / 2);
+}
+
 TEST_F(AdvectionSchemes, EveryNameBuildsItsScheme)
 {
     const std::map<std::string, std::string> names{
