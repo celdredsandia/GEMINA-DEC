@@ -52,7 +52,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
+| [S23](#s23) | `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum | Fix | Later |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
@@ -156,7 +156,7 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 ### Thermal shallow water study
 
 What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
-names the older items to finish first: S4 here, and one in DecLib++.
+names the older items to finish first: one in DecLib++ is left.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
@@ -286,10 +286,12 @@ names the older items to finish first: S4 here, and one in DecLib++.
 
 ### Shallow water: details
 
-- <a id="s4"></a>**S4. `lie-poisson` next to slip walls converges at first order**
-  <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
-  (`moist-w2-channel.yaml`, M1b) has `error_m` 3.8e-2 and 1.7e-2 after a day at 64x32 and 128x64, on the beta plane and
-  the f-plane alike, against second order without walls.
+- <a id="s23"></a>**S23. `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum**
+  <br>With `wall_cells: corrected` flows along walls and reflections are second order, but the flux through the first face
+  inside is 5/4 of its value where the velocity falls to zero at the wall. A linear geostrophic gyre in a closed basin
+  (`geostrophic-gyre-curl-form.yaml` with `lie-poisson`) has `error_m` 9.9e-2, 5.2e-2 and 2.2e-2 at 16, 32 and 64 cells, and
+  order 1.8 in h. No weights of the first faces give both a consistent force and a consistent flux while every cell counts with its own
+  volume; half cells at the walls (`straight-on-primal`) would. The compressible Euler equations keep `compatible`: not tried with shocks.
 - <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
   <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
   although its fluxes would only need the metric of the faces, and so is the coupling of `phase-change` to the flow.

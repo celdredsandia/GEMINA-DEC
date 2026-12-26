@@ -13,8 +13,8 @@ relative L2 errors of the final m, h, S and Qv against the initial state.
 Truncation errors that raise the vapour above saturation condense, so a little cloud forms
 (it falls with the error); with the jets subsaturated (`initial_relative_humidity: 0.9`) the
 errors in m and h are the same, so the error is the dry dynamics'. The doubly periodic jets
-converge at second order. The channel converges at about first order and its error has
-grid-scale stripes in y, from the slip walls. The double Galewsky jet has about nine cells
+converge at second order. So does the channel, whose cells beside
+the slip walls get the whole pressure force (`wall_cells: corrected`). The double Galewsky jet has about nine cells
 across each jet at 64 cells, so 32 to 64 cells is pre-asymptotic; its error grows in time
 with the gravity waves the truncation error emits.
 
@@ -37,6 +37,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
 | `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default) |
@@ -136,17 +137,17 @@ Final h, S/h, Qv/h (t = 86400); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order | `error_Qv` | order |
 |---|---|---|---|---|---|---|---|---|
-| 32 | 3.774e-02 | – | 3.613e-03 | – | 3.700e-03 | – | 2.090e-03 | – |
-| 64 | 1.721e-02 | 1.13 | 1.996e-03 | 0.86 | 2.070e-03 | 0.84 | 1.092e-03 | 0.94 |
-| 128 | 7.884e-03 | 1.13 | 9.133e-04 | 1.13 | 9.542e-04 | 1.12 | 4.698e-04 | 1.22 |
+| 32 | 8.218e-04 | – | 7.572e-05 | – | 7.571e-05 | – | 1.809e-04 | – |
+| 64 | 2.522e-04 | 1.70 | 2.464e-05 | 1.62 | 2.505e-05 | 1.60 | 4.650e-05 | 1.96 |
+| 128 | 6.701e-05 | 1.91 | 6.670e-06 | 1.89 | 6.828e-06 | 1.88 | 1.177e-05 | 1.98 |
 
-`error_m`: last observed order 1.13 (expected ≥ 0.6) ✓
+`error_m`: last observed order 1.91 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.13 (expected ≥ 0.6) ✓
+`error_h`: last observed order 1.89 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 1.12 (expected ≥ 0.6) ✓
+`error_S`: last observed order 1.88 (expected ≥ 1.8) ✓
 
-`error_Qv`: last observed order 1.22 (expected ≥ 0.6) ✓
+`error_Qv`: last observed order 1.98 (expected ≥ 1.8) ✓
 
 **galewsky-double**
 
