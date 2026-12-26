@@ -23,7 +23,7 @@ model:
   transport:
     reconstruction: weno5      # default upwind; the names are in the table below
     stencil: pencil            # pencil | block (multi-dimensional stencils)
-    velocity_order: 2          # 2 | 4 | 6
+    velocity_order: 4          # 2 | 4 | 6, see below
     upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
     switch_width: 0.0
     geometric_carrier: false   # mapped meshes: reconstruct the physical density (scalar n-forms)
@@ -85,6 +85,20 @@ model is not autonomous for the implicit methods.
 `weno3`, `weno5`, `weno5-z` and `barth-jespersen`. `weno7-z` and
 `weno5-z-bvd` need `mesh.stencil_width: 4`; the model says so. Limiters act on the slopes
 or densities of the reconstruction, so they bound no form of degree $0 < k < n$.
+
+`velocity_order` is the order at which the velocity is interpolated to the
+faces. In this model the default is 4: in a flow with shear, order 2 makes
+every scheme about second order, however accurate its reconstruction. The default is lower
+
+- with `lie_form: skew`: 2;
+- with `velocity.density`: the value of `density_order`, since $F/\bar\rho$
+  is no more accurate than $\bar\rho$;
+- on open boxes: 2 if `mesh.stencil_width` is below 4, which order 4 needs for the
+  exterior values, or with `fiber_term: adjoint`, which exists there with order 2 only.
+
+For degrees $k \ge 1$ a step takes 1.3 to 2 times as long with order 4 as with 2;
+for 0-forms it takes the same time. In the brackets of the other models the
+default is 2.
 
 **Bounds.** Each key takes one kind of form, and every tracer of the run must be of
 that kind; other combinations are refused.

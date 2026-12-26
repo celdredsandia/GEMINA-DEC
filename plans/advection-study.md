@@ -1,6 +1,7 @@
 # Plan: a detailed study of the advection model
 
-2026-12-24. A plan, not documentation: nothing here is implemented. Read against GEMINA-DEC `da75903` and
+2026-12-24. A plan, not documentation. **Status 2026-12-25:** stages 1 to 3 are done on G1, the uniform periodic box
+(section M); G2 and the other grids are next. The plan was read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`. "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators
 (section K); other numbers are cited.
 
@@ -321,3 +322,24 @@ None blocks steps 1 to 3.
 - Order reduction with inflow data: Carpenter, Gottlieb, Abarbanel and Don, 1995.
 
 The search for this plan found no theory of limiters for $0 < k < n$. It was a search, not a survey.
+
+## M. What stages 1 to 3 found on the uniform periodic box
+
+2026-12-25. About 2,500 runs, an hour on four cores in a cloud session instead of CI. Details, tables and figures: section 6 of `reports/advection/report.tex`;
+data: `reports/advection/data/model-*.csv`; runner: `reports/advection/code/model_runs.py`.
+
+- **Stage 1.** Constant forms stay constant and closed forms closed, to round-off, for all schemes and degrees in 1D to 3D. Of the four cases per degree two suffice on
+  a uniform box: forms on the same complex have identical errors. One and four processes agree in all digits stored.
+- **Stage 2.** Every scheme has its order for every degree on a sine. On the critical sine (P3) 0-forms lose one to three orders with WENO5-Z, WENO7-Z and TENO6, because
+  the scheme reconstructs $df$, which is flat there; WENO5 and MP5 do not. In a flow with shear velocity order 2, the default, makes WENO7-Z no better than WENO5;
+  order 4 is enough.
+- **Stage 3.** The answer to question B.1 is yes: the same schemes lead for every degree. **Finalists for all degrees: WENO7-Z, TENO6, MP5, WENO5-Z, WENO5-Z with BVD**, with WENO5
+  as reference and upwind and superbee as controls. WENO3, MC, PPM and the centred schemes leave.
+- **Bounds.** All of them hold to round-off. For densities the global bound and the flux limiter go on; among the local bounds of volume ratios the block neighbourhood is
+  the most accurate. For 0-forms `Monotone` costs 27 to 39 % on the slotted cylinder, and `SmoothExtrema` restores smooth peaks.
+- **Step.** After ten periods the error of SSPRK3 dominates above a Courant number of about 0.4.
+
+What was done differently: the runs were local, not on CI; blocks took part in stage 1 only; P2 and P3 ran with velocity orders 2 (4 and 6 for the centred schemes), which is exact for
+their constant velocity; the comparison of bounds has one more row, `smooth-extrema` for densities. $L^\infty$ rates of 1-forms in the vortex are not yet asymptotic at 128².
+
+Open: G2 (boundaries) for stages 1 to 3, and whether `velocity_order` should default to 4.

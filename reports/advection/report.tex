@@ -10,9 +10,9 @@
 \newtheorem{proposition}{Proposition}
 \input{preamble-math}
 \emergencystretch=1.5em
-\title{Transport of differential forms:\\reconstructions, limiters, grids and boundaries\\[1ex]\large The advection model of GEMINA-DEC. First edition}
+\title{Transport of differential forms:\\reconstructions, limiters, grids and boundaries\\[1ex]\large The advection model of GEMINA-DEC. Second edition}
 \author{The GEMINA-DEC developers}
-\date{24 December 2026}
+\date{25 December 2026}
 
 \begin{document}
 \maketitle
@@ -20,10 +20,10 @@
 \begin{abstract}
 \noindent GEMINA-DEC's advection model transports differential $k$-forms of every degree with the discrete Lie derivative of DecLib++. This report describes the scheme and compares its reconstructions, thirteen on rows of cells and two on blocks, and the available limiters, for $k=0,1,2$ in two dimensions, on uniform, smoothly mapped and jittered grids, with and without boundaries.
 Structure is exact for every scheme: closed forms stay closed and densities keep their mass. Accuracy ranks the same way for every degree, with TENO6, WENO7-Z, MP5 and WENO5-Z with boundary-variation-diminishing sharpening ahead. Limiters do not carry over from densities to other degrees: superbee overshoots a 1-form by 35\,\%, and the positive bound
-damages 0-forms and 1-forms. 0-forms have a bound of their own, which costs WENO5 4\,\% in accuracy; 1-forms have none. Three limits matter more than the choice of reconstruction: the closures at open boundaries, the flux velocity on curved grids, and the loss of constant 1-forms and unguarded densities on jittered grids. The report also documents a defect: at an inflow wall, 0-forms and 1-forms on the primal complex do not take the inflow data if these disagree with the initial state. A tested remedy is given.
+damages 0-forms and 1-forms. 0-forms have a bound of their own, which costs WENO5 4\,\% in accuracy; 1-forms have none. Three limits matter more than the choice of reconstruction: the closures at open boundaries, the flux velocity on curved grids, and the loss of constant 1-forms and unguarded densities on jittered grids. The report also documents a defect: at an inflow wall, 0-forms and 1-forms on the primal complex do not take the inflow data if these disagree with the initial state. A tested remedy is given, and is now part of DecLib++. The second edition adds the first runs of the model itself, on periodic boxes in one to three dimensions. They confirm the ranking and the exact properties, and show that the default second-order velocity hides the reconstruction in flows with shear, that 0-forms lose order at flat points with Z weights, and that every bound of 0-forms and densities holds to round-off.
 \end{abstract}
 
-\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{What this edition covers.} The scheme is complete. The results are the first part of the study planned in \texttt{plans/advection-study.md}: DecLib++'s operators in 2D, on one processor, at up to $128^2$ cells. Three dimensions, bundle-valued forms, stretched grids and runs of GEMINA-DEC itself
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{What this edition covers.} The scheme is complete. Section~\ref{sec:results} has results of DecLib++'s operators in 2D, at up to $128^2$ cells. Section~\ref{sec:model}, new in this edition, has runs of GEMINA-DEC on uniform periodic boxes, stages 1 to 3 of \texttt{plans/advection-study.md}. The model's runs on other grids and with boundaries, bundle-valued forms and accuracy in three dimensions
 are still to come (Section~\ref{sec:next}).}}
 
 \tableofcontents
@@ -38,39 +38,47 @@ are still to come (Section~\ref{sec:next}).}}
   \item \textbf{Flux velocities cap the order at two on curved grids.} Vector velocities do not (Section~\ref{sec:res-grids}).
   \item \textbf{Jittered grids.} Constant 1-forms are not preserved and moving 1-forms barely converge. Densities have a remedy, the geometric carrier. 1-forms have none.
   \item \textbf{Some mapped grids are slow.} With vector velocities, open boundaries or jittered cells an application of $\Lie_X$ with WENO5 takes 9 to 14 times as long as on a box. Periodic smooth grids with a flux velocity cost the same as the box (Table~\ref{tab:paths}).
-  \item \textbf{A defect at inflow walls.} Primal-hosted forms with $k<n$ ignore inflow data that disagree with the initial state: a constant never leaves the domain. Reading the form's own wall value cures it, with stage-consistent data to keep the order in time (Section~\ref{sec:res-open}).
+  \item \textbf{A defect at inflow walls.} Primal-hosted forms with $k<n$ ignore inflow data that disagree with the initial state: a constant never leaves the domain. Reading the form's own wall value cures it, with stage-consistent data to keep the order in time (Section~\ref{sec:res-open}). DecLib++ has this remedy since pull request 233.
+  \item \textbf{The model's runs agree with the operators'.} The same schemes lead for every degree: WENO7-Z, TENO6, MP5 and WENO5-Z with BVD (Section~\ref{sec:model}).
+  \item \textbf{The order of the velocity matters as much as the reconstruction.} In a flow with shear the default, second order, makes WENO7-Z no better than WENO5. With order 4 its error is 14 to 26 times smaller (Table~\ref{tab:model-velocity}).
+  \item \textbf{0-forms can lose order at flat points.} The scheme reconstructs $\dd f$. Where that is flat, WENO5-Z, WENO7-Z and TENO6 fall to orders 3.4 to 4.1. WENO5 and MP5 do not (Table~\ref{tab:model-order}).
+  \item \textbf{Every bound holds to round-off, at different prices.} For densities the global bound and the flux limiter are cheap. For 0-forms the monotone bound raises the error of narrow features by 27 to 39\,\% (Tables~\ref{tab:model-zero-bounds} and~\ref{tab:model-density-bounds}).
+  \item \textbf{Long runs need small steps.} After ten periods SSPRK3 dominates the error above a Courant number of about 0.4 (Figure~\ref{fig:model-courant}).
 \end{enumerate}
 
 \input{scheme}
 \input{problems}
 \input{results}
+\input{results-model}
 
 \section{Discussion}
 
-\paragraph{Recommendations so far.} They rest on the 2D problems of this report.
+\paragraph{Recommendations so far.} They rest on the problems of this report, which are in one and two dimensions.
 \begin{itemize}
-  \item \emph{General use, any degree:} WENO7-Z. It is close to the best at equal work (Table~\ref{tab:equal}), and its overshoot in the translation and rotation runs is at most 2\,\% for 1-forms and densities and 5\,\% for 0-forms. MP5 is the alternative with a narrower stencil, and WENO5-Z the cheaper one.
-  \item \emph{A density that must stay in range:} the same reconstruction with positivity and local bounds, or with the flux limiter at Courant numbers up to about 0.5; on mapped grids with the geometric carrier.
-  \item \emph{0-forms that must stay in range:} the monotone bound.
+  \item \emph{General use, any degree:} WENO7-Z. It is close to the best at equal work (Table~\ref{tab:equal}), and its overshoot in the translation and rotation runs is at most 2\,\% for 1-forms and densities and 5\,\% for 0-forms. MP5 is the alternative with a narrower stencil, and the better one for smooth 0-forms with flat points. WENO5-Z is the cheaper one.
+  \item \emph{A density that must stay in range:} the same reconstruction with positivity and local bounds, or, at Courant numbers up to about 0.5, with the flux limiter, which is the most accurate of the local bounds with every scheme tested; on mapped grids with the geometric carrier.
+  \item \emph{Any smooth flow that varies in space:} velocity order 4 instead of the default 2.
+  \item \emph{Long runs with SSPRK3:} a Courant number of 0.4 or less.
+  \item \emph{0-forms that must stay in range:} the monotone bound, or the one that keeps smooth extrema if an excess of 0.4\,\% is acceptable.
   \item \emph{1-forms:} no bound exists. Avoid the compressive schemes, superbee and BVD, where the range matters, and never use the positive bound on 0-forms or 1-forms.
   \item \emph{Curved grids with smooth data:} give the velocity as a vector.
-  \item \emph{Open boundaries:} dual-hosted scalars, or data that agree with the initial state, until the inflow wall is corrected.
+  \item \emph{Open boundaries:} the results of Section~\ref{sec:res-open} predate the corrected inflow wall and are to be repeated.
 \end{itemize}
 
-\paragraph{Limits of these results.} One radius, two velocities and at most $128^2$ cells. Timings come from one processor of a shared machine and are good to about ten per cent. All the maxima are of cochain densities, not of reconstructed fields. The rates for forms with jumps depend on the data and are not design orders.
+\paragraph{Limits of these results.} Few shapes and velocities, and mostly at most $128^2$ cells. Timings come from one processor of a shared machine and are good to about ten per cent. All the maxima are of cochain densities, not of reconstructed fields. The rates for forms with jumps depend on the data and are not design orders.
 
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{In GEMINA-DEC:} the model offers four reconstructions (upwind, centred, WENO3, WENO5), refuses open boundaries on mapped grids and has no error norms there. All other rows of this report need new keys. \texttt{plans/advection-prerequisites.md} plans this work.
-  \item \textbf{In the study:} three dimensions, where the 2-form is magnetic induction; bundle-valued forms; stretched grids; step-size limits; $256^2$ cells; moving inflow with high-order time stepping.
-  \item \textbf{In DecLib++:} the inflow wall of primal-hosted forms; generated kernels on the remaining mapped grids; more accurate closures; and whether constant forms with $0<k<n$ can be kept on mapped grids.
+  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now. It still refuses open boundaries on mapped grids. \texttt{plans/advection-prerequisites.md} plans this work.
+  \item \textbf{In the study:} the model's runs with boundaries and on stretched, wavy and jittered grids; the finalists on all grids; accuracy in three dimensions, where the 2-form is magnetic induction; bundle-valued forms; compressible flow; $256^2$ cells.
+  \item \textbf{In DecLib++:} generated kernels on the remaining mapped grids; more accurate closures; and whether constant forms with $0<k<n$ can be kept on mapped grids.
 \end{itemize}
 
 \FloatBarrier
 \appendix
 \section{How to reproduce the results}
-The program \texttt{code/kform\_study.cpp} runs all measurements. Bounds, costs and the inflow tests used DecLib++ \texttt{c5ce544}, everything else \texttt{ee7c734}; runs repeated with both agree. \texttt{code/run\_all.sh} lists the runs, and \texttt{code/make\_results.py} turns their output, stored in \texttt{data/}, into every table and figure. \texttt{README.md} gives the commands.
+The program \texttt{code/kform\_study.cpp} runs all measurements. Bounds, costs and the inflow tests used DecLib++ \texttt{c5ce544}, everything else \texttt{ee7c734}; runs repeated with both agree. \texttt{code/run\_all.sh} lists the runs, and \texttt{code/make\_results.py} turns their output, stored in \texttt{data/}, into the tables and figures of Section~\ref{sec:results}. For Section~\ref{sec:model} \texttt{code/model\_runs.py} runs GEMINA-DEC and \texttt{code/make\_model\_results.py} makes the tables and figures. These runs used GEMINA-DEC \texttt{371621f} with the profile \texttt{critical-sine} added, and DecLib++ with pull request 233. \texttt{README.md} gives the commands.
 
 \input{references}
 \end{document}

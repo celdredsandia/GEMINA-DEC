@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "gemina/ic/scalar_field.hpp"
 
@@ -307,6 +308,28 @@ private:
     Real amp_, bg_;
 };
 
+/// sin(theta - sin(theta) / pi) with theta = sum_a 2 pi n_a xi_a: unlike a sine's, its third derivative does
+/// not vanish at its critical points (Henrick, Aslam and Powers, J. Comput. Phys. 207, 2005).
+class CriticalSine final : public ScalarField {
+public:
+    CriticalSine(Frame f, std::vector<Real> waves, Real amp, Real bg)
+        : f_(std::move(f)), waves_(std::move(waves)), amp_(amp), bg_(bg)
+    {
+    }
+    Real operator()(std::span<const Real> x) const override
+    {
+        constexpr Real pi = std::numbers::pi_v<Real>;
+        Real theta = 0;
+        for (int a = 0; a < f_.dim; ++a) theta += 2 * pi * waves_[a] * (x[a] - f_.origin[a]) / f_.lengths[a];
+        return bg_ + amp_ * std::sin(theta - std::sin(theta) / pi);
+    }
+
+private:
+    Frame f_;
+    std::vector<Real> waves_;
+    Real amp_, bg_;
+};
+
 /// The key `axis` of @p spec: 0, 1, 2 or x, y, z.
 int read_axis(const Config& spec, int dim)
 {
@@ -352,7 +375,8 @@ ScalarJet reciprocal(const ScalarJet& a) noexcept
 
 std::vector<std::string> scalar_field_shapes()
 {
-    return {"constant", "cone", "cosine-bell", "disc", "gaussian", "jiang-shu", "layers", "linear", "sine", "slotted-cylinder", "step"};
+    return {"constant", "cone", "cosine-bell", "critical-sine", "disc", "gaussian", "jiang-shu", "layers",
+            "linear", "sine", "slotted-cylinder", "step"};
 }
 
 std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx,
@@ -467,6 +491,14 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
         for (std::size_t i = 1; i < in.size(); ++i)
             if (!(in[i] > in[i - 1])) throw ConfigError(spec.child("interfaces").path(), "must increase");
         return std::make_unique<Layers>(axis, in, values, f.dim);
+    }
+    if (shape == "critical-sine") {
+        expect({"shape", "wavenumbers", "amplitude", "background"});
+        const std::vector<Real> waves = read_point(spec, "wavenumbers", std::vector<Real>(f.dim, 1.0));
+        for (int a = 0; a < f.dim; ++a)
+            if (f.periodic[a] && waves[a] != std::round(waves[a]))
+                throw ConfigError(spec.child("wavenumbers").path(), "must be whole along periodic axes");
+        return std::make_unique<CriticalSine>(f, waves, spec.get<Real>("amplitude", 1.0), spec.get<Real>("background", 0.0));
     }
     if (shape == "disc") {
         expect({"shape", "center", "radius", "inside", "outside"});

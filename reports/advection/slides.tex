@@ -18,7 +18,7 @@
 \title{Transport of differential forms}
 \subtitle{Reconstructions, limiters, grids and boundaries in GEMINA-DEC's advection model}
 \author{The GEMINA-DEC developers}
-\date{First edition, 24 December 2026}
+\date{Second edition, 25 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -165,7 +165,7 @@ A bound made for 0-forms works. It costs WENO5 4\,\% for the disc and nothing in
     \dot f_0=-u\,\big(g(0,t)-g(-h,t)\big)/h .
   \]
   \item \alert{Data that disagree with the initial state never enter}, and errors at the wall are not damped.
-  \item \textbf{Remedy, tested:} use $f_0$ in place of $g(0,t)$. The form leaves, and WENO5 keeps its order in space. Data adapted to the Runge--Kutta stages keep the order in time.
+  \item \textbf{Remedy, tested:} use $f_0$ in place of $g(0,t)$. The form leaves, and WENO5 keeps its order in space. Data adapted to the Runge--Kutta stages keep the order in time. Both are in the codes now.
 \end{itemize}
 \end{frame}
 
@@ -180,6 +180,57 @@ A bound made for 0-forms works. It costs WENO5 4\,\% for the disc and nothing in
 \end{itemize}
 \end{frame}
 
+\begin{frame}{The model's own runs, on periodic boxes}
+About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, every degree, 1D to 3D.
+\begin{itemize}
+  \item Constant forms stay constant and closed forms stay closed, to round-off, for every scheme and degree.
+  \item One and four processes give the same results.
+  \item The time of a run confirms the costs of the operators: MP5 costs up to a third more than WENO5, WENO7-Z 1.2 to 1.6 times, TENO6 up to 2.6 times.
+\end{itemize}
+\medskip
+\begin{columns}[c]
+\begin{column}{0.42\linewidth}
+{\small Rates on a profile with flat points\par\medskip
+\input{generated/slide-model-order}\par}
+\end{column}
+\begin{column}{0.54\linewidth}
+\begin{itemize}
+  \item \alert{0-forms lose order where $\dd f$ is flat} with the Z weights and TENO6. WENO5 and MP5 do not.
+  \item \alert{The default velocity order 2 hides the scheme} in a flow with shear: order 4 makes WENO7-Z 14 to 26 times more accurate.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Slotted cylinder, loop and patch: the same schemes lead}
+\centering
+{\small One solid rotation or one crossing, $128$ cells per unit length\par\medskip
+\setlength{\tabcolsep}{4pt}\input{generated/slide-model-jumps}\par}
+\begin{itemize}
+  \item 0-forms are harder than densities: 1.4 to 2.2 times the error for the same shape.
+  \item Superbee is safe for densities only. BVD overshoots the patch.
+  \item Finalists for every degree: WENO7-Z, TENO6, MP5, WENO5-Z, WENO5-Z with BVD.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Bounds hold to round-off, at different prices}
+\centering
+{\small Relative $L^1$ error of the slotted cylinder as a density, $128^2$\par\medskip
+\input{generated/slide-model-bounds}\par}
+\begin{itemize}
+  \item The flux limiter is the most accurate local bound, and \alert{improves BVD}.
+  \item 0-forms: the monotone bound raises the error of the cylinder by 27 to 39\,\%.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Long runs need small steps}
+\centering
+\includegraphics[width=0.85\linewidth]{generated/model-courant.pdf}
+\begin{itemize}
+  \item After one rotation the step hardly matters. After ten periods SSPRK3 sets the error above a Courant number of about 0.4.
+\end{itemize}
+\end{frame}
+
 \begin{frame}{Recommendations so far, and what remains}
 \begin{columns}[t]
 \begin{column}{0.49\linewidth}
@@ -188,18 +239,19 @@ A bound made for 0-forms works. It costs WENO5 4\,\% for the disc and nothing in
   \item WENO7-Z for any degree; MP5 or WENO5-Z with a narrower stencil.
   \item Density in range: local bounds, or the flux limiter at small steps.
   \item 0-form in range: the monotone bound. 1-forms: none exists; avoid superbee and BVD.
-  \item Curved grids, smooth data: vector velocity.
+  \item Smooth flows: velocity order 4, not the default 2. Curved grids: a vector velocity.
+  \item Long runs: Courant number 0.4 or less with SSPRK3.
 \end{itemize}
 \end{column}
 \begin{column}{0.49\linewidth}
 \textbf{To do}
 \begin{itemize}
-  \item GEMINA-DEC: keys for these schemes, open boundaries on mapped grids.
-  \item DecLib++: inflow wall, closures, speed on mapped grids.
-  \item Study: 3D and magnetic induction, bundles, stretched grids, $256^2$.
+  \item GEMINA-DEC: open boundaries on mapped grids.
+  \item DecLib++: closures, speed on mapped grids.
+  \item Study: boundaries and other grids in the model, 3D and magnetic induction, bundles, $256^2$.
 \end{itemize}
 \end{column}
 \end{columns}
-\take{Based on DecLib++'s operators in 2D, up to $128^2$ cells. Details: \texttt{report.pdf}.}
+\take{Based on DecLib++'s operators in 2D and the model on periodic boxes, up to $128^2$ cells. Details: \texttt{report.pdf}.}
 \end{frame}
 \end{document}
