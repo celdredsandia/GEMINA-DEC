@@ -1,5 +1,6 @@
 #include "gemina/ic/hodge_manufactured.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -21,7 +22,6 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
     : ctx_(std::move(ctx)), path_(params.path())
 {
     params.expect_keys({"family", "modes", "phases", "amplitude", "boundary_data", "mode"});
-    if (ctx_->mapped()) throw ConfigError(params.path(), "hodge-manufactured needs a rectilinear mesh (no mesh.geometry map)");
     const int n = ctx_->dim();
     const auto family = params.get<std::string>("family", "product");
     if (family != "product" && family != "trig" && family != "mode")
@@ -36,6 +36,12 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
     if (family != "trig" && params.has("boundary_data"))
         throw ConfigError(params.child("boundary_data").path(), "belongs to family: trig");
     if (!mode_family_ && params.has("mode")) throw ConfigError(params.child("mode").path(), "belongs to family: mode");
+
+    if (mode_family_ && !ctx_->keeps_box())
+        throw ConfigError(params.child("family").path(), "mode: the modes are known on the box and on the maps that keep it, not on a " +
+                                                             ctx_->geometry().name + " mesh");
+    if (product_ && !ctx_->keeps_box() && ctx_->geometry().type == MeshGeometry::Type::Sheared)
+        throw ConfigError(params.path(), "family: product is not periodic on a mesh sheared by a fraction of the box; use family: trig");
 
     if (product_) {
         auto per_axis = [&](const char* key, Real fallback) {
@@ -71,6 +77,10 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
             if (data != "inhomogeneous" && data != "homogeneous")
                 throw ConfigError(params.child("boundary_data").path(), "must be inhomogeneous or homogeneous");
             inhomogeneous_ = data == "inhomogeneous";
+            const auto& periodic = ctx_->periodic();
+            if (!inhomogeneous_ && !ctx_->keeps_box() && !std::all_of(periodic.begin(), periodic.end(), [](bool p) { return p; }))
+                throw ConfigError(params.child("boundary_data").path(), "homogeneous needs walls that are those of the box, not a " +
+                                                                            ctx_->geometry().name + " mesh");
         } else {
             mode_ = params.get<int>("mode", 0);
             if (mode_ < 0) throw ConfigError(params.child("mode").path(), "must be 0 or more");
@@ -83,7 +93,7 @@ HodgeManufactured::HodgeManufactured(std::shared_ptr<const DecContext> ctx, cons
                     throw ConfigError(params.path(), "family: " + family + " needs essential or natural faces (" +
                                                          DecContext::face_name(a, side) + " is " + to_string(b) + ")");
             }
-        u0_ = mode_family_ ? mode(0).form : ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), 0, inhomogeneous_);
+        u0_ = mode_family_ ? mode(0).form : ManufacturedForm::exact_solution(*ctx_, 0, inhomogeneous_);
     }
     f0_ = u0_.laplacian();
     du0_ = u0_.d();
@@ -116,7 +126,7 @@ std::optional<ManufacturedForm> HodgeManufactured::manufactured_form(int degree)
     if (product_)
         throw ConfigError(path_ + ".family", "family: product gives 0-forms; use family: trig for a " +
                                                  std::to_string(degree) + "-form");
-    return ManufacturedForm::exact_solution(BoxDomain::of(*ctx_), degree, inhomogeneous_);
+    return ManufacturedForm::exact_solution(*ctx_, degree, inhomogeneous_);
 }
 
 Real HodgeManufactured::value(std::span<const Real> x) const { return (*u_)(x); }

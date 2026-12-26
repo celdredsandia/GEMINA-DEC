@@ -147,7 +147,7 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next |  |
-| [A6](#a6) | Hodge Laplacian on mapped meshes; what is left for material coefficients | New | Next |  |
+| [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
@@ -510,13 +510,12 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 - <a id="a5"></a>**A5. `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data**
   <br>`prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior state), and
   `undershoot`/`overshoot` measure against the initial range even where inflow data bring other values.
-- <a id="a6"></a>**A6. Hodge Laplacian on mapped meshes; what is left for material coefficients**
-  <br>`hodge-laplacian`: mapped meshes (the manufactured forms and exact spectra assume a rectilinear box), and
-  the model's statistics as scalar graph nodes. Material coefficients are done (step 8); left there:
-  variable-coefficient spectra in the verification report (an eigenvalue self-convergence analysis; the unit
-  tests check it), a material version of DecLib++'s boundary Hodge stars, and an exact layered 1D spectrum as
-  a reference. The Hodge Laplacian study needs the mapped meshes, the layered spectrum and the
-  self-convergence analysis: `plans/hodge-laplacian-prerequisites.md`, pull requests 5 and 8.
+- <a id="a6"></a>**A6. Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues**
+  <br>What is left of the material coefficients: spectra with variable coefficients in the verification report (an
+  analysis of eigenvalues that takes the finest run as reference; the unit tests check it), and an exact layered 1D
+  spectrum as a reference. The Hodge Laplacian study needs both: `plans/hodge-laplacian-prerequisites.md`, pull
+  request 8. Also open: exact spectra with constant coefficients on annuli and sheared boxes, and the model's
+  statistics as scalar graph nodes.
 - <a id="a7"></a>**A7. Mixed formulation in time, and a matrix-free primal solve**
   <br>`hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a matrix-free primal
   solve option (HodgeLaplacianDEC's `matrix_free`).

@@ -391,7 +391,10 @@ models refuse `essential` and `natural`.
 **Harmonic forms.** The kernel of $L$ is the constant forms $dx^A$ that the
 faces allow: per axis a factor $1 + t$ (periodic), $1$ (natural on both
 faces), $t$ (essential on both) or $0$ (one of each) of the Poincaré
-polynomial, whose $t^k$ coefficient counts them. Steady runs solve on their
+polynomial, whose $t^k$ coefficient counts them. On a mapped mesh the count is the
+same and the forms start from $d\xi^A$ of the logical coordinates, corrected
+to discrete harmonic forms: between two circles they come out as
+$d\theta$ (natural walls) and $dr/r$ (essential walls). Steady runs solve on their
 complement and then set the solution's harmonic part to the manufactured
 solution's (or zero); eigen runs find them as zero eigenvalues.
 
@@ -404,17 +407,40 @@ of their degrees, besides the run's `error_<var>` columns. The heat flow of
 a `family: mode` initial condition without a source reports
 `error_weighted_<u>` and `error_max_<u>` against its exact decay instead
 (see below). Eigen runs of
-rectilinear boxes also give the exact eigenvalues of $L$ on $k$-forms with
+boxes also give the exact eigenvalues of $L$ on $k$-forms with
 the faces' conditions: each component $u_A$ is a product of 1D modes, with
 $\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
 essential faces, $a \in A$ on natural ones) and $\cos$-type factors
 otherwise. With coefficients that are all scalar constants each eigenvalue
 splits into an exact one scaled by $w_k/w_{k-1}$ and a coexact one scaled by
-$w_{k+1}/w_k$; other coefficients have no exact spectrum.
+$w_{k+1}/w_k$; other coefficients have no exact spectrum. Without coefficients
+an `annulus` or a sector of one, and a `sheared` box, have exact spectra as
+well (radial problems for each angular number, and the plane waves of the
+sheared lattice), in 3D times the third axis.
 
-**`hodge-manufactured`.** An exact steady solution in the mesh's box, the
+**Mapped meshes.** Every [map](#lp-mapped-meshes) works, with nonzero data on bent walls
+too. The diagonal star needs an orthogonal one (`stretched`, `annulus`); the
+others need another `hodge_star`, and the run is refused without it. On smooth maps every star keeps its
+order. The largest error with natural data falls more slowly where walls are
+bent (`wavy` with `shape: transverse`: order 1.3 to 1.7 for the second-order stars). `rough` cells do not tend to
+parallelograms under refinement, and there the stars differ in kind:
+
+| Star on `rough`, amplitude 0.2 | 0-forms | 1- and 2-forms |
+|---|---|---|
+| `discrete-geometric` | second order | first order |
+| `galerkin` (order 2) | second order | stops converging, at an error of about 1 % |
+| `metric-averaged` | stops, at about 1 % | stops, at 1 % (2-forms) to 7 % (1-forms) |
+| `galerkin`, order 4 | stops, at 0.2 % | stops, at 2 to 4 % |
+| `collocation` | `averaged` refused; `split` falls slowly (0.8 % at 128 cells) | `averaged` refused; `split` is 20 to 30 % wrong |
+
+The loss of the `galerkin` star is the known one of lowest-order mixed elements on
+general quadrilaterals (Arnold, Boffi and Falk, SIAM J. Numer. Anal. 42, 2005).
+
+**`hodge-manufactured`.** An exact steady solution, the
 same at every time (the solution of the steady problem and of the heat flow
-it starts); rectilinear meshes only. `params.family`:
+it starts), as functions of the physical point. On a mesh whose walls are not those of the box (an annulus, bent walls)
+only nonzero boundary data and `product` or `trig` are possible, and on a mesh sheared by a
+fraction of the box `trig` gives plane waves with its period. `params.family`:
 
 - `product` (the default): the 0-form
   $u = A \prod_a \cos(\pi m_a (x_a - o_a)/L_a + \phi_a)$, with `modes` (one
@@ -452,7 +478,8 @@ The examples are in `configs/hodge-laplacian/`: `poisson-2d.yaml` (steady
 mixed 1-form through the Hodge-dual route), `poisson-coefficients-2d.yaml`
 (variable conductivity), `eigen-2d.yaml` (the six lowest
 eigenvalues, errors below 0.4 % at $32^2$), `eigen-1form-3d.yaml` (1-forms in
-a cube with one harmonic form), `cavity-layers-2d.yaml` (the modes of a cavity
+a cube with one harmonic form), `eigen-1form-annulus-2d.yaml` (1-forms in a coaxial line, relative
+errors below $10^{-4}$), `cavity-layers-2d.yaml` (the modes of a cavity
 half filled with a dielectric), `heat-2d.yaml` (implicit midpoint) and
 `heat-mode-1form-2d.yaml` (the exact decay of a 1-form mode with SDIRK3).
 

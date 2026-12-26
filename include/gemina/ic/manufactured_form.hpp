@@ -85,7 +85,8 @@ struct BoxDomain {
     int dim = 1;
     std::vector<Real> lengths, origin;
     std::vector<AxisBoundary> boundary;
-    /// @brief The box of @p ctx's mesh (rectilinear meshes).
+    /// @brief The box of @p ctx's mesh. On an annulus the box around its circles, whose sides are not its walls: it
+    ///        only sets the lengths of smooth functions.
     [[nodiscard]] static BoxDomain of(const DecContext& ctx);
 };
 
@@ -128,6 +129,17 @@ public:
      *        homogeneous.
      */
     [[nodiscard]] static ManufacturedForm exact_solution(const BoxDomain& box, int degree, bool inhomogeneous);
+
+    /**
+     * @brief The exact solution of the source problem on the mesh of @p ctx, mapped or not.
+     *
+     * exact_solution() of BoxDomain::of(), whose fields are functions of the physical point and whose traces
+     * are taken on the walls as they are. On a mesh sheared by a fraction of the box, whose periodic copies are
+     * shifted, plane waves of the sheared lattice.
+     * @throws Error for @p inhomogeneous false on a domain with walls that is not the box
+     *         (DecContext::keeps_box()): no field with zero traces is known there.
+     */
+    [[nodiscard]] static ManufacturedForm exact_solution(const DecContext& ctx, int degree, bool inhomogeneous);
 
     /// @brief Dimension \f$n\f$.
     [[nodiscard]] int dimension() const noexcept { return n_; }
@@ -194,6 +206,21 @@ struct ExactMode {
  * natural condition does the opposite.
  */
 [[nodiscard]] std::vector<ExactMode> exact_modes(const BoxDomain& box, int degree, int count);
+
+/**
+ * @brief The @p count lowest exact eigenvalues of \f$k\f$-forms on the mesh of @p ctx, zeros included; none where they
+ *        are not known (a `transverse` wavy mesh with walls).
+ *
+ * - On the box and the maps that keep it, those of exact_modes().
+ * - On an annulus or a sector \f$r_0<r<r_1\f$, for functions \f$R(r)\,e^{i\nu\theta}\f$ with
+ *   \f$(rR')' + (\lambda r - \nu^2/r)R = 0\f$. The Prüfer angle of \f$R\f$ grows with \f$\lambda\f$ and counts its zeros,
+ *   so bisection finds every root. 2-forms are the stars of functions with the dual conditions, and the
+ *   nonzero spectrum of 1-forms is the union of the two (\f$d\f$ and \f$\delta\f$ commute with \f$L\f$).
+ * - On a sheared mesh, \f$|q|^2\f$ for the plane waves \f$q\f$ of its lattice, once per component.
+ *
+ * In 3D the third axis adds the spectra of its 0- and 1-forms.
+ */
+[[nodiscard]] std::vector<Real> exact_spectrum(const DecContext& ctx, int degree, int count);
 
 /// @brief Index ranges [first, last) of the eigenspaces of @p lambdas (equal within a relative 1e-10).
 [[nodiscard]] std::vector<std::pair<int, int>> eigenspaces(const std::vector<Real>& lambdas);
