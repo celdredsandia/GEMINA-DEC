@@ -1,13 +1,16 @@
 #include "gemina/brackets/lie_poisson.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
 #include <petscvec.h>
+#include <sstream>
 #include <tuple>
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/core/logging.hpp"
 #include "gemina/discrete/face_mean.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
@@ -28,9 +31,19 @@ constexpr Real gd_adaptive_jump = 0.2;
 constexpr Real gd_quadrature_tol = 1e-8;
 constexpr int gd_max_depth = 20;
 
+/// The width of the smooth upwind switch of shallow water, in units of the largest initial speed of the flow and, for a
+/// flow that starts at rest, of the largest wave speed.
+constexpr Real switch_width_of_flow = 0.05;
+constexpr Real switch_width_of_waves = 0.002;
+
 void check(PetscErrorCode ierr)
 {
     if (ierr) throw Error("lie-poisson: PETSc error");
+}
+
+bool has_smooth_switch(const std::shared_ptr<const declib::ExtrusionScheme>& scheme)
+{
+    return scheme->options().upwind_switch != declib::UpwindSwitch::Sign;
 }
 
 /// The pairing signs of @p V as a form.
@@ -155,6 +168,8 @@ struct LiePoissonBracket::Quantity : AdvectedQuantity {
     std::shared_ptr<const declib::LieDerivative> L;
     declib::OpPtr T, TT; // w -> L_w a (frozen) and its pairing adjoint
     declib::OpPtr K;     // w -> P i_w a (frozen), the flux of T; of the densities of a step_limiter
+    bool measured = false; // its operators read the velocity over the measured width of the upwind switch
+    bool smooth = false;   // a smooth upwind switch
 };
 
 struct LiePoissonBracket::OpenFace {
@@ -334,6 +349,15 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     U_ = vars.dual_space("m");
     u_frozen_ = std::make_unique<declib::Form>(U_->zeros());
     m_frozen_ = std::make_unique<declib::Form>(M_->zeros());
+    // Shallow water: a smooth upwind switch, whose width initialized() takes from the initial state. The operators read the
+    // velocity for the upwind sides alone, so they get it divided by the width and their scheme has width 1: the
+    // generated kernels do not depend on the width.
+    if (vars.contains("h")) transport_.measure_switch_width();
+    u_sides_ = std::make_unique<declib::Form>(U_->zeros());
+    inverse_width_ = std::make_unique<declib::Form>(U_->zeros());
+    inverse_width_->fill(1);
+    measured_m_ = transport_.measured_width("m");
+    smooth_m_ = has_smooth_switch(transport_.scheme("m"));
 
     // On a bounded mesh every boundary face is closed: the transport fluxes
     // are projected onto the faces inside the domain.
@@ -344,9 +368,9 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     // derivative of a smooth upwind switch is left out: the transport and the force then share the face values of the
     // scheme, and the graph is differentiable in the state.
     auto lie = [this](const declib::SpacePtr& space, const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
-                      declib::LieOptions options, const declib::Form& frozen, const std::string& what) {
+                      declib::LieOptions options, const declib::Form& frozen, bool measured, const std::string& what) {
         try {
-            auto L = declib::LieDerivative::create(*u_frozen_, space, scheme, options);
+            auto L = declib::LieDerivative::create(velocity_of_sides(measured), space, scheme, options);
             auto T = L->vector_field_jacobian(frozen, declib::SwitchDerivative::Held);
             return std::make_pair(L, T);
         } catch (const declib::Error& e) {
@@ -356,12 +380,12 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     // The closed transport w -> d P i_w a, frozen at (u, a), for a form a of degree n.
     auto closed = [this, &regions](const declib::SpacePtr& space,
                                    const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
-                                   const declib::Form& frozen, const std::string& what,
+                                   const declib::Form& frozen, bool measured, const std::string& what,
                                    const declib::MixingRatio& mr = {}) {
         try {
             const auto ik = mr.carrier ? declib::InteriorProduct::create(U_, space, scheme, mr)
                                        : declib::InteriorProduct::create(U_, space, scheme);
-            const auto K = ik->held_jacobian_left(*u_frozen_, frozen);
+            const auto K = ik->held_jacobian_left(velocity_of_sides(measured), frozen);
             const auto P = declib::boundary_projection(ik->range(), regions);
             const auto& F = ik->range();
             const declib::OpPtr d = F->type().bundle.is_trivial()
@@ -377,9 +401,9 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     declib::LieOptions mopt;
     mopt.fiber = velocity_gradient_ ? declib::LieFiber::Gradient : declib::LieFiber::Adjoint;
     const std::string mwhat = velocity_gradient_ ? "momentum_advection: velocity-gradient" : "momentum advection";
-    std::tie(Lm_, A_) = lie(M_, transport_.scheme("m"), mopt, *m_frozen_, mwhat);
+    std::tie(Lm_, A_) = lie(M_, transport_.scheme("m"), mopt, *m_frozen_, measured_m_, mwhat);
     if (bounded) {
-        const auto [Kc, K] = closed(M_, transport_.scheme("m"), *m_frozen_, mwhat);
+        const auto [Kc, K] = closed(M_, transport_.scheme("m"), *m_frozen_, measured_m_, mwhat);
         if (velocity_gradient_) A_ = A_ - K + Kc; // DecLib's fiber term, with the closed transport
         else A_ = Kc - Kc->pairing_adjoint();
     }
@@ -410,8 +434,10 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         const std::string what = q.description();
         declib::LieOptions lo;
         lo.mixing_ratio = q.mixing;
-        std::tie(q.L, q.T) = lie(space, transport_.scheme(q.name), lo, *q.frozen, what);
-        if (bounded && q.density) q.T = closed(space, transport_.scheme(q.name), *q.frozen, what, q.mixing).first;
+        q.measured = transport_.measured_width(q.name);
+        q.smooth = has_smooth_switch(transport_.scheme(q.name));
+        std::tie(q.L, q.T) = lie(space, transport_.scheme(q.name), lo, *q.frozen, q.measured, what);
+        if (bounded && q.density) q.T = closed(space, transport_.scheme(q.name), *q.frozen, q.measured, what, q.mixing).first;
         q.TT = q.T->pairing_adjoint();
     }
     if (ctx_->has_open_boundaries()) build_open_boundaries(vars);
@@ -427,7 +453,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
             try {
                 const auto flux = q.mixing.carrier ? declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name), q.mixing)
                                                    : declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name));
-                q.K = flux->held_jacobian_left(*u_frozen_, *q.frozen);
+                q.K = flux->held_jacobian_left(velocity_of_sides(q.measured), *q.frozen);
                 if (bounded) q.K = declib::boundary_projection(ratios_->F, regions) * q.K;
             } catch (const declib::Error& e) {
                 throw ConfigError(path_, q.description() + ": " + e.what());
@@ -474,8 +500,17 @@ void LiePoissonBracket::bind(const VariableSet& vars)
 void LiePoissonBracket::prepare(const State& x, const Gradient& frozen) const
 {
     VecCopy(frozen[im_].global_vec(), u_frozen_->global_vec());
+    VecPointwiseMult(u_sides_->global_vec(), inverse_width_->global_vec(), u_frozen_->global_vec());
     VecCopy(x[im_].global_vec(), m_frozen_->global_vec());
     for (const auto& q : quantities_) VecCopy(x[q.index].global_vec(), q.frozen->global_vec());
+}
+
+const declib::Form& LiePoissonBracket::velocity_of_sides(bool measured) const { return measured ? *u_sides_ : *u_frozen_; }
+
+std::pair<declib::Form*, declib::Expr> LiePoissonBracket::sides(bool measured, const declib::Expr& u) const
+{
+    if (!measured) return {u_frozen_.get(), u};
+    return {u_sides_.get(), declib::valuewise::multiply(declib::Expr::parameter(*inverse_width_, "1/switch width"), u)};
 }
 
 const LiePoissonBracket::Quantity& LiePoissonBracket::quantity(std::size_t var) const
@@ -504,11 +539,11 @@ void LiePoissonBracket::build_face_ratios(const std::string& path)
     for (const auto& q : quantities_)
         if (two_point(q) || (limiter_ && limiter_->find(q.index))) t.densities.push_back(&q);
     t.C = vars_->space("h");
-    const Config block = transport_.block("h");
+    const bool measured = quantity(t.ih).measured;
     try {
-        const auto flux = declib::InteriorProduct::create(U_, t.C, make_transport_scheme(block));
+        const auto flux = declib::InteriorProduct::create(U_, t.C, transport_.scheme("h"));
         t.F = flux->range();
-        t.K = flux->held_jacobian_left(*u_frozen_, *quantity(t.ih).frozen);
+        t.K = flux->held_jacobian_left(velocity_of_sides(measured), *quantity(t.ih).frozen);
         const auto regions = ctx_->boundary_regions();
         if (!regions.empty()) t.K = declib::boundary_projection(t.F, regions) * t.K;
         t.KT = declib::transpose(t.K);
@@ -549,7 +584,7 @@ void LiePoissonBracket::face_ratio_expression(const StateExprs& x, const Gradien
     if (!ratios_) throw ConfigError(path_ + ".mixing_ratios", "entropy-conserving needs the entropy moist-shallow-water (model.entropy.type)");
     const auto& t = *ratios_;
     const std::vector<std::pair<declib::Form*, declib::Expr>> at{
-        {u_frozen_.get(), limited ? limited->side : frozen.at(im_)}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
+        sides(quantity(t.ih).measured, limited && !quantity(t.ih).smooth ? limited->side : frozen.at(im_)), {quantity(t.ih).frozen.get(), x.at(t.ih)}};
     const declib::Expr& w = a.at(im_);
     const declib::Expr mass_flux = w ? declib::frozen_apply(t.K, at, w, "mass flux") : declib::Expr{};
     const declib::Expr sc = declib::Expr::constant(t.sc->copy(), "pairing signs of h");
@@ -581,7 +616,8 @@ std::vector<declib::Expr> LiePoissonBracket::stage_expression(StageGraph& stage,
     declib::Form ones = U_->zeros();
     ones.fill(1);
     const declib::Expr one = declib::Expr::constant(std::move(ones), "1");
-    const std::vector<std::pair<declib::Form*, declib::Expr>> at{{u_frozen_.get(), limited.side}, {quantity(t.ih).frozen.get(), x.at(t.ih)}};
+    const std::vector<std::pair<declib::Form*, declib::Expr>> at{sides(quantity(t.ih).measured, quantity(t.ih).smooth ? u : limited.side),
+                                                                    {quantity(t.ih).frozen.get(), x.at(t.ih)}};
     StepLimiter::Fluxes f{declib::frozen_apply(t.K, at, u, "mass flux"), declib::frozen_apply(t.K, at, one, "mass flux"), {}, {}};
     for (const auto& l : limiter_->densities()) {
         const Quantity& q = quantity(l.index);
@@ -592,7 +628,7 @@ std::vector<declib::Expr> LiePoissonBracket::stage_expression(StageGraph& stage,
             continue;
         }
         auto c = q.coefficients(x);
-        c.insert(c.begin(), {u_frozen_.get(), l.active ? limited.side : u});
+        c.insert(c.begin(), sides(q.measured, l.active && !q.smooth ? limited.side : u));
         f.flux.push_back(declib::frozen_apply(q.K, c, u, "flux of " + q.name));
         f.units.push_back(declib::frozen_apply(q.K, c, one, "flux of " + q.name));
     }
@@ -626,9 +662,10 @@ std::vector<declib::Expr> LiePoissonBracket::tendency(const StateExprs& x, const
     auto add = [&out](std::size_t i, const declib::Expr& e) { out[i] = out[i] ? out[i] + e : e; };
     const declib::Expr& w = a.at(im_);
     // The operators read the frozen velocity and the frozen state; the nodes copy them in before every use.
-    // A bounded stage holds the sides of the momentum and of the densities with a force.
-    const std::pair<declib::Form*, declib::Expr> flow{u_frozen_.get(), frozen.at(im_)};
-    const std::pair<declib::Form*, declib::Expr> u{u_frozen_.get(), limited ? limited->side : flow.second};
+    // A bounded stage holds the sides of the momentum and of the densities with a force, so that its sweeps settle. A smooth
+    // switch does not jump and is not held.
+    const declib::Expr &flow = frozen.at(im_), &held = limited ? limited->side : flow;
+    const auto u = sides(measured_m_, smooth_m_ ? flow : held);
     const std::pair<declib::Form*, declib::Expr> m{m_frozen_.get(), x.at(im_)};
     if (w) {
         if (velocity_gradient_) {
@@ -643,7 +680,7 @@ std::vector<declib::Expr> LiePoissonBracket::tendency(const StateExprs& x, const
     for (const auto& q : quantities_) {
         if (two_point(q) || (limited && limited->of.count(q.index))) continue;
         auto c = q.coefficients(x);
-        c.insert(c.begin(), q.name == "h" || q.name == "S" ? u : flow);
+        c.insert(c.begin(), sides(q.measured, (q.name == "h" || q.name == "S") && !q.smooth ? held : flow));
         if (w) add(q.index, -declib::frozen_apply(q.T, c, w, "transport of " + q.name));
         if (a.at(q.index)) add(im_, declib::frozen_apply(q.TT, c, a.at(q.index), "diamond of " + q.name));
     }
@@ -1229,6 +1266,40 @@ std::vector<DiagnosticField> LiePoissonBracket::diagnostic_fields(const State& x
 void LiePoissonBracket::initialized(const State& x)
 {
     if (limiter_) limiter_->initialized(x);
+    bool measured = measured_m_;
+    for (const auto& q : quantities_) measured = measured || q.measured;
+    if (!measured) return;
+    // The largest |u| and wave speed sqrt(S / |c|) of the cells.
+    const Vec m = x[im_].global_vec(), h = x[vars_->index("h")].global_vec(), S = x[vars_->index("S")].global_vec();
+    const Vec volume = ctx_->cell_volumes().global_vec();
+    const PetscScalar *vm, *vh, *vS, *vv;
+    PetscInt cells = 0;
+    check(VecGetLocalSize(h, &cells));
+    check(VecGetArrayRead(m, &vm));
+    check(VecGetArrayRead(h, &vh));
+    check(VecGetArrayRead(S, &vS));
+    check(VecGetArrayRead(volume, &vv));
+    const int n = ctx_->dim();
+    Real speed[2] = {0, 0};
+    for (PetscInt c = 0; c < cells; ++c) {
+        Real u2 = 0;
+        for (int k = 0; k < n; ++k) u2 += std::norm(vm[c * n + k]);
+        if (PetscRealPart(vh[c]) > 0) speed[0] = std::max(speed[0], std::sqrt(u2) / PetscRealPart(vh[c]));
+        speed[1] = std::max(speed[1], std::sqrt(std::abs(PetscRealPart(vS[c]) / PetscRealPart(vv[c]))));
+    }
+    check(VecRestoreArrayRead(m, &vm));
+    check(VecRestoreArrayRead(h, &vh));
+    check(VecRestoreArrayRead(S, &vS));
+    check(VecRestoreArrayRead(volume, &vv));
+    MPI_Allreduce(MPI_IN_PLACE, speed, 2, MPIU_REAL, MPI_MAX, ctx_->comm());
+    // In scaled variables S / |c| is not the square of a velocity in units of the scaled one.
+    speed[1] *= std::sqrt(ctx_->size(Unit::value("S"))) / ctx_->size(Unit::velocity());
+    const Real width = std::max(switch_width_of_flow * speed[0], switch_width_of_waves * speed[1]);
+    if (!(width > 0) || !std::isfinite(width)) return;
+    inverse_width_->fill(1 / width);
+    std::ostringstream msg;
+    msg << "lie-poisson: width of the upwind switch " << width * ctx_->size(Unit::velocity()) << " (from the initial state)";
+    log(ctx_->comm(), LogLevel::Info, msg.str());
 }
 
 } // namespace gemina

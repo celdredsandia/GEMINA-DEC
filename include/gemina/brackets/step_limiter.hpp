@@ -65,7 +65,7 @@ struct LimitedRatios {
  * To let the iteration settle, theta does not increase from the fourth sweep
  * on, and the sides that the face values of h, of the momentum and of the
  * buoyancy S are upwinded to are held: the force sigma_S d(dH/dS) jumps where a
- * side changes. S is then within its bounds up to the flux through the faces
+ * side changes (with a smooth upwind switch only the donor cells' sides). S is then within its bounds up to the flux through the faces
  * whose flow turns after the third sweep. The other densities (water and
  * passive tracers) exert no force, keep their sides, and are bounded
  * without exception.

@@ -24,7 +24,8 @@ model:
     reconstruction: weno5      # default upwind; the names are in the table below
     stencil: pencil            # pencil | block (multi-dimensional stencils)
     velocity_order: 4          # 2 | 4 | 6, see below
-    upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
+    upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0); lie-poisson shallow
+                               #   water has a smooth one by default, see "Jets along the grid"
     switch_width: 0.0          # a velocity; about 5% of the flow's speed
     geometric_carrier: false   # mapped meshes: reconstruct the physical density (scalar n-forms)
     bound: none                # none | positive (densities) | monotone, smooth-extrema (0-forms)
@@ -1111,7 +1112,7 @@ and limited WENO5 fail on LeBlanc within 20 steps on this branch).
 
 **Jets along the grid: a smooth upwind switch.** The pressure force takes a density at a face from the same
 upwind side as its transport, as energy conservation asks. The transport multiplies that value by the velocity
-through the face, the force does not. With the default `upwind_switch: sign` the force therefore jumps where that velocity
+through the face, the force does not. With `upwind_switch: sign` the force therefore jumps where that velocity
 changes sign, and on a zonal jet, where it is zero, round-off decides the side. A smooth switch blends the values of the two sides,
 
 $$
@@ -1121,23 +1122,36 @@ $$
 with $\delta$ = `switch_width`, a velocity in the units of the model. The bracket holds $s$ at the current velocity
 like the WENO weights, so skew-symmetry, energy, mass and the bounds of `mixing_ratios` are kept.
 
-```yaml
-      transport: {reconstruction: weno3, upwind_switch: tanh, switch_width: 5.0}
-```
+In shallow water the smooth switch `algebraic` is the default, for every reconstruction but the `centered` ones, which have no
+upwind side, and first-order `upwind`, which is chosen for being monotone. Its width is 5% of the largest speed of the initial
+state, and at least 0.2% of its largest wave speed $\sqrt{sh}$, for flows that start at rest. The run logs the width. The keys
+change it:
+
+| Keys of `transport` or `per_variable` | Switch |
+|---|---|
+| neither | `algebraic`, measured width |
+| `upwind_switch: tanh` or `algebraic` | that one, measured width |
+| the same with `switch_width: 5.0` | that one, 5 m/s wide |
+| `upwind_switch: sign` | the sharp switch |
+
+A run measures the width of the state it starts from. To continue a run from its output with the same scheme, or to compare
+runs with different initial states, set `switch_width`. The compressible Euler equations keep the sharp switch by default.
 
 Measured on the steady double Galewsky jet (80 m/s, dry, without its perturbation) on $64 \times 48$ cells after 12800 s:
-the relative L2 difference of the momentum between `ssprk3` and `rk4`, and the error of `rk4`:
+the relative L2 difference of the momentum between `ssprk3` and `rk4`, and the error of `rk4`. The widths in m/s are of `tanh`;
+the default is `algebraic` with 4 m/s:
 
-| `switch_width` | WENO3: difference | WENO3: error | WENO5: difference | WENO5: error |
+| Switch | WENO3: difference | WENO3: error | WENO5: difference | WENO5: error |
 |---|---|---|---|---|
 | sign | 5.5e-2 | 6.4e-2 | 3.4e-4 | 2.0e-2 |
 | 1 m/s | 2.2e-4 | 4.1e-2 | 7.3e-5 | 1.4e-2 |
+| default | 9.4e-5 | 1.6e-2 | 6.2e-5 | 1.2e-2 |
 | 5 m/s | 8.3e-5 | 1.5e-2 | 6.1e-5 | 1.2e-2 |
 | 20 m/s | 6.8e-5 | 1.3e-2 | 5.8e-5 | 1.1e-2 |
 
 `centered` has 5.7e-5 and 1.1e-2. On the double vortex ($64^2$ cells, one day) widths from 1 to 16 m/s change the error of the
-momentum by less than 5%. A width of about 5% of the speed of the flow is a good choice. Without a smooth switch use `weno5` for
-jets along the grid.
+momentum by less than 5%. With the sharp switch use `weno5` for jets along the grid. A step of `rk4` with the default takes about
+twice as long as with the sharp switch, since both sides of a face are reconstructed; `tanh` costs up to a third more still.
 
 Momentum advection:
 
@@ -1554,12 +1568,12 @@ adjustment per step):
 
 | Config | Problem | Measured |
 |---|---|---|
-| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.82e-4 ($128^2$), order 2.0 |
-| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | 4.31e-2 ($64\times32$), 2.23e-2 ($128\times64$), order 1.0 |
+| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.51e-3 ($64^2$), 3.77e-4 ($128^2$), order 2.0 |
+| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | `error_m` at 1 day: 3.82e-2 ($64\times32$), 1.74e-2 ($128\times64$), order 1.1 |
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
 | `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
-| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 2.0e-5, 3.0e-4 |
+| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 1.7e-5, 2.7e-4 |
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
 | `geostrophic-adjustment-moist.yaml` | M5, nonlinear moist bump | budgets |
 

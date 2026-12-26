@@ -54,7 +54,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 |---|---|---|---|---|
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
-| [S22](#s22) | `lie-poisson`: a smooth upwind switch by default | Fix | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -157,11 +156,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 ### Thermal shallow water study
 
 What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
-names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
+names the older items to finish first: S4 here, and one in DecLib++.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [H1](#h1) | Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale noise | New | Next | S7 for `lie-poisson` |
+| [H1](#h1) | Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale noise | New | Next |  |
 | [H2](#h2) | Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography | New | Next |  |
 | [H3](#h3) | Eigen runs: the fastest growing modes | New | Next |  |
 | [H4](#h4) | Curl form on mapped meshes | New | Next | DecLib++ for WENO in physical space |
@@ -289,7 +288,7 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 
 - <a id="s4"></a>**S4. `lie-poisson` next to slip walls converges at first order**
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
-  (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
+  (`moist-w2-channel.yaml`, M1b) has `error_m` 3.8e-2 and 1.7e-2 after a day at 64x32 and 128x64, on the beta plane and
   the f-plane alike, against second order without walls.
 - <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
   <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
@@ -328,12 +327,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
   Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
   entries without a bound in such cells, as do caps with `odd_correlations`.
-- <a id="s22"></a>**S22. `lie-poisson`: a smooth upwind switch by default**
-  <br>With `upwind_switch: sign` the pressure force jumps where the velocity through a face is zero, as across a zonal jet: with `weno3`
-  on 64 x 48 cells `ssprk3` and `rk4` differ by 5.5% in the momentum of a steady jet after 12800 s. `upwind_switch: tanh` with a
-  `switch_width` of about 5% of the flow's speed brings that to 1e-4 and the error from 6.4% to 1.5% (user guide, "Jets along
-  the grid"). It needs a width, so it is not the default yet. Left: a default width from the initial velocity, the jet configurations with it, and a
-  new run of the reports that change.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round

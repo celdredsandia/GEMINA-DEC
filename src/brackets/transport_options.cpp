@@ -11,6 +11,37 @@ namespace {
 
 constexpr Real infinity = std::numeric_limits<Real>::infinity();
 
+/// A smooth switch without a width: only for a bracket that measures one.
+bool lacks_width(const Config& block)
+{
+    if (block.is_null() || block.has("switch_width")) return false;
+    if (!block.has("upwind_switch")) return false;
+    const auto sw = block.get<std::string>("upwind_switch");
+    return sw == "tanh" || sw == "algebraic";
+}
+
+/// @p block with a smooth switch of width 1. The run's metadata lists the switch and "measured" for its width.
+Config with_unit_width(const Config& block)
+{
+    Config b = block.clone();
+    if (!b.has("upwind_switch")) {
+        block.note_default("upwind_switch", std::string("algebraic"));
+        b.set("upwind_switch", "algebraic");
+    }
+    block.note_default("switch_width", std::string("measured"));
+    b.set("switch_width", "1.0");
+    return b;
+}
+
+/// @p block for a check of its keys before the bracket has chosen the default switch, which the check must not record.
+Config without_default_switch(const Config& block)
+{
+    if (block.is_null() || block.has("upwind_switch")) return block;
+    Config b = block.clone();
+    b.set("upwind_switch", "sign");
+    return b;
+}
+
 } // namespace
 
 std::string AdvectedQuantity::description() const
@@ -30,10 +61,14 @@ TransportOptions::TransportOptions(const Config& block, std::shared_ptr<const De
     : ctx_(std::move(ctx)), transport_(block.child_or_empty("transport")), per_variable_(block.child_or_empty("per_variable")),
       mixing_ratios_(mixing_ratios ? block.child_or_empty("mixing_ratios") : Config()), extra_(std::move(extra))
 {
-    (void)make_transport_scheme(transport_, extra_);
+    // A missing width is an error of scheme(), unless the bracket measures one.
+    (void)scheme_of(without_default_switch(transport_), lacks_width(transport_));
     if (!per_variable_.is_null()) {
         if (!per_variable_.is_map()) throw ConfigError(per_variable_.path(), "expected a map from variable names to schemes");
-        for (const auto& k : per_variable_.keys()) (void)make_transport_scheme(per_variable_.child(k));
+        for (const auto& k : per_variable_.keys()) {
+            const Config c = per_variable_.child(k);
+            (void)make_transport_scheme(lacks_width(c) ? with_unit_width(c) : without_default_switch(c));
+        }
     }
     if (mixing_ratios_.is_null()) return;
     if (!mixing_ratios_.is_map())
@@ -53,9 +88,26 @@ Config TransportOptions::block(const std::string& name) const
     return !per_variable_.is_null() && per_variable_.has(name) ? per_variable_.child(name) : transport_;
 }
 
+bool TransportOptions::measured_width(const std::string& name) const
+{
+    if (!measured_) return false;
+    const Config b = block(name);
+    if (lacks_width(b)) return true;
+    if (!b.is_null() && (b.has("upwind_switch") || b.has("switch_width"))) return false;
+    // The centered schemes have no upwind side, and first-order upwinding is chosen for its monotonicity.
+    const auto rec = b.is_null() ? std::string("upwind") : b.get<std::string>("reconstruction", "upwind");
+    return rec != "upwind" && rec.rfind("centered", 0) != 0;
+}
+
+std::shared_ptr<const declib::ExtrusionScheme> TransportOptions::scheme_of(const Config& block, bool measured) const
+{
+    if (!measured) return make_transport_scheme(block, extra_, ctx_->size(Unit::velocity()));
+    return make_transport_scheme(with_unit_width(block), extra_);
+}
+
 std::shared_ptr<const declib::ExtrusionScheme> TransportOptions::scheme(const std::string& name) const
 {
-    return make_transport_scheme(block(name), extra_, ctx_->size(Unit::velocity()));
+    return scheme_of(block(name), measured_width(name));
 }
 
 void TransportOptions::attach_carriers(const std::vector<AdvectedQuantity*>& quantities) const
@@ -84,7 +136,7 @@ void TransportOptions::attach_carriers(const std::vector<AdvectedQuantity*>& qua
             return name;
         };
         const std::string mine = scheme(k)->name(), its = scheme(carrier)->name();
-        if (base(mine) != base(its))
+        if (base(mine) != base(its) || measured_width(k) != measured_width(carrier))
             throw ConfigError(c.path(), "'" + k + "' (" + mine + ") and its carrier '" + carrier + "' (" + its +
                                             ") need the same transport scheme");
         q->mixing.carrier = cq->frozen.get();
