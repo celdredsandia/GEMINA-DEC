@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Runs of GEMINA-DEC's prescribed-advection model for the advection study, stages 1 to 3 on periodic boxes.
+"""Runs of GEMINA-DEC's prescribed-advection model for the advection study, stages 1 to 3 on periodic boxes and on boxes with
+walls, inflow and outflow (the stages `walls_...`).
 
     python model_runs.py <gemina-run> <data directory> [--stage properties orders ...] [--jobs 4] [--only TEXT]
 
@@ -28,16 +29,18 @@ CASES = [(o, m) for m in ("twisted-on-primal", "straight-on-primal") for o in ("
 COLUMNS = ["name", "problem", "scheme", "bound", "dim", "degree", "orientation", "mapping", "representation", "velocity_order",
            "cells", "cfl", "method", "field", "steps", "seconds", "error_l1", "error_l2", "error_linf", "energy_ratio", "linf_ratio",
            "undershoot", "overshoot", "min_component", "max_component", "linf_d", "mass_change"]
+WALL_COLUMNS = [*COLUMNS, "error_l1_interior", "error_linf_interior"]
 
 
 def run(problem, scheme, dim, k, n, *, tracers, velocity, final, bound="", bound_keys="", orientation=None, mapping=None,
-        representation="flux", velocity_order=None, cfl=0.4, method="ssprk3", lengths=None, steps=None):
-    """One run. `tracers`: {name: profile}; `n`: cells of a unit length."""
+        representation="flux", velocity_order=None, cfl=0.4, method="ssprk3", lengths=None, steps=None, boundaries=None,
+        width=4, wall_layer=0):
+    """One run. `tracers`: {name: profile}; `n`: cells of a unit length; `boundaries`: of every face, default periodic."""
     lengths = lengths or [1] * dim
     orientation = orientation or ("twisted" if k == dim else "straight")
     mapping = mapping or "twisted-on-primal"
     base, _, stencil = scheme.partition("+")
-    order = velocity_order or VELOCITY_ORDER.get(base, 2)
+    order = velocity_order or VELOCITY_ORDER.get(base, 4 if boundaries else 2)
     name = "/".join(str(s) for s in (problem, scheme, bound or "free", f"{dim}D", k, orientation, mapping, representation,
                                      f"u{order}", n, f"c{cfl}", method))
     transport = f"reconstruction: {base}, velocity_order: {order}"
@@ -45,6 +48,8 @@ def run(problem, scheme, dim, k, n, *, tracers, velocity, final, bound="", bound
         transport += f", stencil: {stencil}"
     if bound_keys:
         transport += ", " + bound_keys
+    walls = f"\n  boundaries: {{default: {boundaries}}}" if boundaries else ""
+    layer = f", wall_layer: {wall_layer}" if wall_layer else ""
     until = f"num_steps: {steps}" if steps else f"final_time: {final!r}"
     variables = ", ".join(f"{{name: {t}, degree: {k}, orientation: {orientation}}}" for t in tracers)
     profiles = ", ".join(f"{t}: {p}" for t, p in tracers.items())
@@ -52,9 +57,9 @@ def run(problem, scheme, dim, k, n, *, tracers, velocity, final, bound="", bound
   dim: {dim}
   cells: {[int(n * l) for l in lengths]}
   lengths: {[float(l) for l in lengths]}
-  periodic: true
+  periodic: {'false' if boundaries else 'true'}{walls}
   grid_mapping: {mapping}
-  stencil_width: 4
+  stencil_width: {width}
 model:
   type: prescribed-advection
   velocity: {{{velocity}, representation: {representation}}}
@@ -62,7 +67,7 @@ model:
   variables: {{tracers: [{variables}]}}
 initial-conditions: {{name: form-fields, params: {{{profiles}}}}}
 timestepping: {{method: {method}, cfl: {cfl}, {until}}}
-output: {{stats_every: 5}}
+output: {{stats_every: 5{layer}}}
 """
     info = dict(name=name, problem=problem, scheme=scheme, bound=bound or "free", dim=dim, degree=k, orientation=orientation,
                 mapping=mapping, representation=representation, velocity_order=order, cells=n, cfl=cfl, method=method)
@@ -207,6 +212,76 @@ def limiters():
         yield rotation(scheme, 2, n, cfl=0.8)
 
 
+INFLOW = "{type: inflow, moving: true}"
+SLIP = "{type: slip-wall}"
+HOSTS = ("twisted-on-primal", "straight-on-primal")
+# Exterior values need one cell more than the widest stencil.
+OPEN = dict(boundaries=INFLOW, width=5)
+UNIT_FLOW = "type: uniform, value: [1.0, 1.0]"
+
+
+def nothing(tracer):
+    """Open faces through which nothing enters: a state of their own, which a form given by a potential needs."""
+    return "{type: inflow, state: {name: form-fields, params: {%s: {shape: constant, value: 0}}}}" % tracer
+
+
+def walls_properties():
+    """Stage 1 with boundaries: constant forms with their own inflow data, closed forms that leave, and between slip walls."""
+    for dim, scheme in itertools.product((1, 2, 3), SCHEMES):
+        for k, (o, m) in itertools.product(range(dim + 1), CASES):
+            common = dict(orientation=o, mapping=m)
+            yield run("constant-open", scheme, dim, k, 16, tracers={"q": "{shape: constant, value: 1}"}, final=0, steps=1,
+                      velocity=UNIFORM[dim], **common, **OPEN)
+            if 0 < k < dim:
+                yield run("closed-open", scheme, dim, k, 16, final=0, steps=5, velocity=UNIFORM[dim],
+                          tracers={"q": "{potential: {shape: cone, center: %s, radius: 0.3}}" % ([0.75] * dim)}, boundaries=nothing("q"), width=5, **common)
+                yield run("closed-slip", scheme, dim, k, 16, final=0, steps=5, boundaries=SLIP, width=5,
+                          tracers={"q": "{potential: {shape: gaussian, center: %s, width: 0.15}}" % ([0.1] * dim)}, velocity="type: deformation, period: 1.0", **common)
+
+
+def walls_orders():
+    """Stage 2 with boundaries: a sine through an open box, errors everywhere and away from the boundary."""
+    for scheme, m, k, n in itertools.product(SCHEMES, HOSTS, (0, 1, 2), (32, 64, 128)):
+        yield run("sine-open", scheme, 2, k, n, tracers={"q": smooth(2)}, velocity=UNIFORM[2], final=1.0, method="ssprk104",
+                  cfl=round(0.8 * (16 / n) ** 0.5, 4), mapping=m, wall_layer=0.125, **OPEN)
+
+
+def through(scheme, k, n, final, data="exact", bound_keys="", **keys):
+    """Discs that enter through a corner, are centred at t = 0.9 and have left at t = 1.8, with either rule for the data of the stages."""
+    disc = "{shape: disc, center: [-0.4, -0.4], radius: 0.3%s}" % (", components: [1, 1]" if k == 1 else "")
+    problem = f"through-{final}" if data == "exact" else f"through-{final}-{data}"
+    return run(problem, scheme, 2, k, n, tracers={"disc": disc}, velocity=UNIT_FLOW, final=final,
+               bound_keys=", ".join(filter(None, (f"stage_data: {data}", bound_keys))), **OPEN, **keys)
+
+
+def walls_jumps():
+    """Stage 3 with boundaries: forms that enter and leave, and a reversing swirl between slip walls."""
+    for scheme, n in itertools.product(SCHEMES, (64, 128)):
+        for m, k, final in itertools.product(HOSTS, (0, 1, 2), (0.9, 1.8)):
+            # On the dual complex at 128 x 128 cells only the form at the centre: these runs have no generated kernels.
+            if k < 2 and (m == HOSTS[1] or n == 64 or final == 0.9) or k == 2 and m == HOSTS[0]:
+                yield through(scheme, k, n, final, mapping=m)
+        for m in HOSTS:
+            # d of a cone, centred at first, that has left at the end.
+            yield run("loop-leaves", scheme, 2, 1, n, tracers={"loop": "{potential: {shape: cone, radius: 0.3, amplitude: 0.3}}"},
+                      velocity=UNIT_FLOW, final=0.9, boundaries=nothing("loop"), width=5, mapping=m)
+    for scheme, k, final in itertools.product(("upwind", "weno5", "weno7-z", "mp5"), (0, 1, 2), (0.9, 1.8)):
+        yield through(scheme, k, 64, final, data="consistent")
+    for scheme, k in itertools.product(SCHEMES, (0, 1, 2)):
+        tracers = {"cone": "{potential: %s}" % CONE} if k == 1 else {"slotted": SLOTTED, "cone": CONE}
+        yield run("swirl-slip", scheme, 2, k, 64, tracers=tracers, velocity="type: deformation, period: 1.0", final=1.0,
+                  boundaries=SLIP, width=5)
+
+
+def walls_limiters():
+    """Stage 3 with boundaries: the bounds of 0-forms and densities that enter and leave."""
+    for scheme, final in itertools.product(("weno5", "weno5-z", "mp5", "weno5-z-bvd"), (0.9, 1.8)):
+        for (bound, keys), m in itertools.product(ZERO.items(), HOSTS):
+            yield through(scheme, 0, 64, final, bound=bound, bound_keys=keys, mapping=m)
+        for bound in ("positive", "global", "local-star", "flux-limiter"):
+            yield through(scheme, 2, 64, final, bound=bound, bound_keys=DENSITY[bound])
+
+
 def courant():
     """Stage 3: the size of the step alone (0.4 is in `jumps`)."""
     for scheme, cfl in itertools.product(SCHEMES, (0.1, 0.2, 0.6, 0.8, 0.95)):
@@ -215,7 +290,8 @@ def courant():
         yield rotation(scheme, 0, 64, cfl)
 
 
-STAGES = {f.__name__: f for f in (properties, ranks, orders, jumps, limiters, courant, timing)}
+STAGES = {f.__name__: f for f in (properties, ranks, orders, jumps, limiters, courant, timing,
+                                  walls_properties, walls_orders, walls_jumps, walls_limiters)}
 
 
 # Running --------------------------------------------------------------------------------------------------------------
@@ -250,13 +326,15 @@ def execute(program, item, kernels, ranks=1):
         def extreme(column, f):
             return f(s[f"{column}_{t}"]) if f"{column}_{t}" in s else ""
 
-        measure = h ** info["degree"]
+        measure, start = h ** info["degree"], s[f"linf_{t}"][0]
         rows.append(dict(info, field=t, steps=found[1], seconds=found[2], error_l1=last("error_l1"), error_l2=last("error_l2"),
-                         error_linf=last("error_linf"), energy_ratio=ratio("energy"), linf_ratio=extreme("linf", np.max) / s[f"linf_{t}"][0],
+                         error_linf=last("error_linf"), energy_ratio=ratio("energy"),
+                         linf_ratio=extreme("linf", np.max) / start if start else "",
                          undershoot=extreme("undershoot", np.max), overshoot=extreme("overshoot", np.max),
                          min_component=extreme("min", np.min) / measure, max_component=extreme("max", np.max) / measure,
                          linf_d=extreme("linf_d", np.max),
-                         mass_change=np.max(np.abs(s[f"mass_{t}"] - s[f"mass_{t}"][0])) if f"mass_{t}" in s else ""))
+                         mass_change=np.max(np.abs(s[f"mass_{t}"] - s[f"mass_{t}"][0])) if f"mass_{t}" in s else "",
+                         error_l1_interior=last("error_l1_interior"), error_linf_interior=last("error_linf_interior")))
     return rows, None
 
 
@@ -271,6 +349,7 @@ def main():
     p.add_argument("--ranks", type=int, default=1, help="MPI processes of a run; the results go to files of their own")
     p.add_argument("--list", action="store_true")
     a = p.parse_args()
+    a.data.mkdir(parents=True, exist_ok=True)
     for stage in a.stage:
         path = a.data / (f"model-{stage}.csv" if a.ranks == 1 else f"model-{stage}-np{a.ranks}.csv")
         done = set()
@@ -285,7 +364,8 @@ def main():
             continue
         new = not path.exists()
         with path.open("a", newline="") as f, concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
-            w = csv.DictWriter(f, COLUMNS)
+            columns = WALL_COLUMNS if stage.startswith("walls") else COLUMNS
+            w = csv.DictWriter(f, columns, extrasaction="ignore")
             if new:
                 w.writeheader()
             for rows, error in pool.map(lambda i: execute(a.program, i, a.kernels, a.ranks), todo):

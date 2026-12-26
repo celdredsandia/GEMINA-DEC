@@ -33,7 +33,7 @@ def read(stage):
 
 
 FLOATS = {"cfl", "seconds", "error_l1", "error_l2", "error_linf", "energy_ratio", "linf_ratio", "undershoot", "overshoot",
-          "min_component", "max_component", "linf_d", "mass_change"}
+          "min_component", "max_component", "linf_d", "mass_change", "error_l1_interior", "error_linf_interior"}
 
 
 def num(x, digits=1):
@@ -214,3 +214,70 @@ write("slide-model-bounds", "@{}l" + "r" * 4 + "@{}", ["Bound of the density"] +
        for b, label in (("free", "none"), ("global", "global"), ("local-star", "local, star"), ("flux-limiter", "flux limiter"))])
 write("slide-model-order", "@{}l" + "r" * 3 + "@{}", ["Scheme", "$k=0$", "$k=1$", "$k=2$"],
       [[NAMES[s]] + [fix(order("critical", s, 2, k)[1], 1) for k in range(3)] for s in ("weno5", "mp5", "weno5-z", "weno7-z", "teno6")])
+
+# ---- Boxes with walls ------------------------------------------------------------------------------------------------
+PRIMAL, DUAL = "straight-on-primal", "twisted-on-primal"  # the complex of a straight form; twisted densities are on the other one
+HOST = {"primal": lambda k: DUAL if k == 2 else PRIMAL, "dual": lambda k: PRIMAL if k == 2 else DUAL}
+wall = {(r["problem"], r["field"], r["scheme"], r["degree"], r["cells"], r["bound"], r["mapping"]): r
+        for stage in ("walls_orders", "walls_jumps", "walls_limiters") for r in read(stage)}
+
+
+def at(what, problem, field, scheme, k, n, bound="free", host="primal"):
+    return wall.get((problem, field, scheme, k, n, bound, HOST[host](k)), {}).get(what, math.nan)
+
+
+def wall_order(what, scheme, k, host, n=128):
+    e = [at(what, "sine-open", "q", scheme, k, m, host=host) for m in (n // 2, n)]
+    return e[1], math.log2(e[0] / e[1])
+
+
+def order_rows(schemes, what):
+    return [[NAMES[s]] + sum([[num(wall_order(what, s, k, h)[0]) for k in range(3)] + [fix(wall_order(what, s, k, h)[1], 1) for k in range(3)]
+                              for h in HOST], []) for s in schemes]
+
+
+write("model-wall-order", "@{}l" + "r" * 12 + "@{}", ["Scheme"] + ["$0$", "$1$", "$2$"] * 4,
+      [f"\\multicolumn{{13}}{{@{{}}l}}{{\\emph{{{title}}}}} \\\\\n" + "\n".join(" & ".join(r) + " \\\\" for r in order_rows(NAMES, what))
+       + ("\n\\addlinespace" if what == "error_linf" else "")
+       for title, what in (("largest error, all cells", "error_linf"), ("largest error, cells more than $1/8$ from the boundary", "error_linf_interior"))],
+      " & \\multicolumn{6}{c}{forms on the primal complex} & \\multicolumn{6}{c}{forms on the dual complex} \\\\\n"
+      " & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} \\\\\n"
+      "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\\cmidrule(l){11-13}")
+
+# The disc of radius 0.3 (its 1-form has two components), and the cone that swirls between slip walls.
+AREA = {0: math.pi * 0.3**2, 1: 2 * math.pi * 0.3**2, 2: math.pi * 0.3**2}
+through = [[at("error_l1", "through-0.9", "disc", s, k, 128, host=h) / AREA[k] for s in NAMES] for h, k in
+           (("primal", 0), ("primal", 1), ("primal", 2), ("dual", 0), ("dual", 1))]
+left = [[at("error_l1", "through-1.8", "disc", s, k, 64, host=h) / AREA[k] for s in NAMES] for h, k in
+        (("primal", 0), ("primal", 1), ("primal", 2), ("dual", 0), ("dual", 1))]
+swirl = [[at("error_l1", "swirl-slip", f, s, k, 64, host=h) / NORM.get(("rotation", f, k), NORM["rotation", f]) for s in NAMES]
+         for f, k, h in (("slotted", 0, "dual"), ("slotted", 2, "primal"), ("cone", 1, "dual"))]
+write("model-wall-jumps", "@{}l" + "r" * 13 + "@{}", ["Scheme"] + ["$0$", "$1$", "$2$", "$0^*$", "$1^*$"] * 2 + ["$0^*$", "$2$", "$1^*$"],
+      [[NAMES[s]] + [best(c)[i] for c in through] + [num(c[i], 0) for c in left] + [best(c)[i] for c in swirl] for i, s in enumerate(NAMES)],
+      " & \\multicolumn{5}{c}{disc inside, $t=0.9$} & \\multicolumn{5}{c}{disc gone, $t=1.8$} & \\multicolumn{3}{c}{swirl, slip walls} \\\\\n"
+      "\\cmidrule(lr){2-6}\\cmidrule(lr){7-11}\\cmidrule(l){12-14}")
+
+
+def wall_bounds(rows):
+    body = []
+    for label, k, host, bound in rows:
+        row = [label]
+        for s in LIMITED:
+            row += [fix(at("error_l1", "through-0.9", "disc", s, k, 64, bound, host) / AREA[k]),
+                    excess(max(at("undershoot", "through-1.8", "disc", s, k, 64, bound, host),
+                               at("overshoot", "through-1.8", "disc", s, k, 64, bound, host) - 1))]
+        body.append(row)
+    write("model-wall-bounds", "@{}l" + "r" * 8 + "@{}", ["Bound"] + ["error", "excess"] * 4, body,
+          "".join(f" & \\multicolumn{{2}}{{c}}{{{NAMES[s]}}}" for s in LIMITED)
+          + " \\\\\n\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-9}")
+
+
+wall_bounds([(f"$k=0$, {h}: {label}", 0, h, b) for h in HOST for b, label in (("free", "none"), ("monotone", "monotone"),
+                                                                              ("smooth-extrema", "smooth extrema"))]
+            + [(f"$k=2$: {label}", 2, "primal", b) for b, label in (("free", "none"), ("positive", "positive"), ("global", "global"),
+                                                                    ("local-star", "local, star"), ("flux-limiter", "flux limiter"))])
+write("slide-model-walls", "@{}l" + "r" * 7 + "@{}", ["Scheme", "all", "inside", "all", "inside", "$k=0$", "$k=1$", "$k=2$"],
+      [[NAMES[s]] + [num(at(w, "sine-open", "q", s, 1, 128, host=h)) for h in HOST for w in ("error_linf", "error_linf_interior")]
+       + [fix(at("error_l1", "through-0.9", "disc", s, k, 128) / AREA[k]) for k in range(3)] for s in KEY],
+      " & \\multicolumn{2}{c}{sine, primal} & \\multicolumn{2}{c}{sine, dual} & \\multicolumn{3}{c}{disc that entered} \\\\\n"
+      "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(l){6-8}")
