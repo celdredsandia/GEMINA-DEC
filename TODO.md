@@ -118,6 +118,9 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
+| [X9](#x9) | Maxwell: a choice of Hodge star in the energy, with conducting walls as an essential condition | New | Next |  |
+| [X10](#x10) | Maxwell: errors of E instead of D, and exact solutions on mapped grids | New | Next |  |
+| [X11](#x11) | `dissipative-em`: a choice of Hodge star, weights and placement of the forces | New | Next | X9; DecLib++ for forces at quadrature points |
 | [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X6](#x6) | Fourier's law for heat conduction (`temperature_power` option) | New | Later |  |
@@ -501,6 +504,23 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
+- <a id="x9"></a>**X9. Maxwell: a choice of Hodge star in the energy, with conducting walls as an essential
+  condition**
+  <br>The `maxwell` Hamiltonian, its initial conditions and its potential use the diagonal star in every place, so the
+  model runs only on orthogonal grids and at second order. Wanted: the `hodge_star` block that `hodge-laplacian`
+  has. Stars that couple wall edges to interior ones need E from (P M P) E = P D: with E = P star D the energy is
+  conserved but the order falls to one or less on a wavy grid. Constant `epsilon` and `mu` must be plain factors,
+  since `high-order` stars take no `Material`. Plan: `plans/maxwell-study.md`, gaps 1, 1a, 2 and 6 (step 1).
+- <a id="x10"></a>**X10. Maxwell: errors of E instead of D, and exact solutions on mapped grids**
+  <br>`error_D` compares values whose meaning depends on the star. On the annulus `error_D` and `error_B` are
+  reported but mean nothing: the exact solutions assume a box, and nothing refuses them there. Wanted: errors of
+  the fields E and B in one norm, box modes on maps of the box to itself, and modes of the annulus. Plan:
+  `plans/maxwell-study.md`, gaps 4 and 5 (steps 1 and 4).
+- <a id="x11"></a>**X11. `dissipative-em`: a choice of Hodge star, weights and placement of the forces**
+  <br>The metric bracket uses the diagonal star, whatever the energy uses. A non-diagonal star with the temperature
+  in its weights keeps symmetry and degeneracy but lets the fields feel T; forces at quadrature points
+  (M = R^T Q R) keep every property, and need the factors R and Q from DecLib++ (its `TODO.md`, section 3). Plan:
+  `plans/maxwell-study.md`, section E and gap 9 (steps 6 and 7).
 
 ### Prescribed advection and Hodge Laplacian: details
 
