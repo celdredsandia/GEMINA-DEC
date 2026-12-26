@@ -1183,6 +1183,47 @@ void LiePoissonBracket::statistics(const State& x, StatsRow& row) const
     if (limiter_) limiter_->statistics(x, row);
 }
 
+std::vector<DiagnosticField> LiePoissonBracket::diagnostic_fields(const State& x) const
+{
+    namespace vw = declib::valuewise;
+    if (ctx_->dim() != 2 || !vars_->contains("h")) return {};
+    if (!vorticity_graph_) {
+        const std::size_t ih = vars_->index("h");
+        const declib::SpacePtr H = vars_->space("h");
+        const declib::SpacePtr V = ctx_->space({0, declib::Orientation::Twisted, declib::Bundle::scalar()});
+        StateExprs y;
+        for (std::size_t i = 0; i < x.size(); ++i) y.push_back(declib::Expr::argument(x[i].space_ptr(), "x" + std::to_string(i)));
+        // u = m / h at the cells, and its gradient at the vertices, d_b u^a at component 2 a + b.
+        const auto copy = declib::fiber_map(H, M_, {1, 1});
+        const declib::Expr u = (*declib::fiber_map(M_, U_, {1, 0, 0, 1}))(vw::divide(y.at(im_), (*copy)(y.at(ih))));
+        const auto grad = declib::VelocityGradient::create(U_, V);
+        const declib::Expr zeta = (*declib::fiber_map(grad->range(), V, {0, -1, 1, 0}))((*grad)(u));
+        // The depth at a vertex: the mass that R brings to its dual cell over the area that it brings there.
+        const auto R = declib::TriskR::create(H, ctx_->mapped() ? declib::TriskWeights::Combinatorial : declib::TriskWeights::Metric);
+        const auto to_vertices = declib::layout_identity(R->range(), V);
+        const declib::Expr area = declib::Expr::constant((*to_vertices)((*R)(declib::trisk_cell_measures(H))), "R |c|");
+        declib::Expr absolute = zeta;
+        if (coriolis_kind_ == 2) {
+            const ScalarField* prof = f_profile_.get();
+            const Real value = f_value_;
+            absolute = absolute + declib::Expr::constant(V->from_function([prof, value](std::span<const Real> p, std::span<Scalar> out) {
+                                                             out[0] = prof ? (*prof)(p) : value;
+                                                         }), "f");
+        }
+        const declib::Expr q = vw::divide(vw::multiply(absolute, area), (*to_vertices)((*R)(y.at(ih))));
+        vorticity_graph_ = declib::ComposedOperator::create({q, zeta}, y, "lie-poisson vorticity");
+    }
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
+    declib::Form q = ctx_->space({0, declib::Orientation::Twisted, declib::Bundle::scalar()})->zeros(), zeta = q.copy();
+    vorticity_graph_->apply(in, {&q, &zeta});
+    const Unit vorticity = Unit::velocity() / Unit::length();
+    std::vector<DiagnosticField> fields;
+    fields.push_back({"potential_vorticity", std::move(q), vorticity / Unit::value("h")});
+    fields.push_back({"relative_vorticity", std::move(zeta), vorticity});
+    return fields;
+}
+
 void LiePoissonBracket::initialized(const State& x)
 {
     if (limiter_) limiter_->initialized(x);

@@ -54,7 +54,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
 | [S22](#s22) | `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero | Fix | Next |  |
-| [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -287,9 +286,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
   (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
   the f-plane alike, against second order without walls.
-- <a id="s7"></a>**S7. Relative vorticity output for the `lie-poisson` models**
-  <br>A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky jet's main plot);
-  `curl-form` writes one.
 - <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
   <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
   although its fluxes would only need the metric of the faces, and so is the coupling of `phase-change` to the flow.
