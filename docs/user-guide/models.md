@@ -25,7 +25,7 @@ model:
     stencil: pencil            # pencil | block (multi-dimensional stencils)
     velocity_order: 4          # 2 | 4 | 6, see below
     upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
-    switch_width: 0.0
+    switch_width: 0.0          # a velocity; about 5% of the flow's speed
     geometric_carrier: false   # mapped meshes: reconstruct the physical density (scalar n-forms)
     bound: none                # none | positive (densities) | monotone, smooth-extrema (0-forms)
     bound_kappa: 2.0
@@ -1056,6 +1056,36 @@ initial range $[-17.88, -4.06]$ to $[-17.90, -3.79]$, while with
 $[-17.88, -4.06]$ to round-off. The bounds cover the transport only: the
 viscous regularization's own updates are not limited (with it, both plain
 and limited WENO5 fail on LeBlanc within 20 steps on this branch).
+
+**Jets along the grid: a smooth upwind switch.** The pressure force takes a density at a face from the same
+upwind side as its transport, as energy conservation asks. The transport multiplies that value by the velocity
+through the face, the force does not. With the default `upwind_switch: sign` the force therefore jumps where that velocity
+changes sign, and on a zonal jet, where it is zero, round-off decides the side. A smooth switch blends the values of the two sides,
+
+$$
+\bar a = \tfrac12(1 + s)\,a^- + \tfrac12(1 - s)\,a^+,\qquad s = \tanh(u_n/\delta)\ \text{ or }\ u_n/\sqrt{u_n^2 + \delta^2},
+$$
+
+with $\delta$ = `switch_width`, a velocity in the units of the model. The bracket holds $s$ at the current velocity
+like the WENO weights, so skew-symmetry, energy, mass and the bounds of `mixing_ratios` are kept.
+
+```yaml
+      transport: {reconstruction: weno3, upwind_switch: tanh, switch_width: 5.0}
+```
+
+Measured on the steady double Galewsky jet (80 m/s, dry, without its perturbation) on $64 \times 48$ cells after 12800 s:
+the relative L2 difference of the momentum between `ssprk3` and `rk4`, and the error of `rk4`:
+
+| `switch_width` | WENO3: difference | WENO3: error | WENO5: difference | WENO5: error |
+|---|---|---|---|---|
+| sign | 5.5e-2 | 6.4e-2 | 3.4e-4 | 2.0e-2 |
+| 1 m/s | 2.2e-4 | 4.1e-2 | 7.3e-5 | 1.4e-2 |
+| 5 m/s | 8.3e-5 | 1.5e-2 | 6.1e-5 | 1.2e-2 |
+| 20 m/s | 6.8e-5 | 1.3e-2 | 5.8e-5 | 1.1e-2 |
+
+`centered` has 5.7e-5 and 1.1e-2. On the double vortex ($64^2$ cells, one day) widths from 1 to 16 m/s change the error of the
+momentum by less than 5%. A width of about 5% of the speed of the flow is a good choice. Without a smooth switch use `weno5` for
+jets along the grid.
 
 Momentum advection:
 

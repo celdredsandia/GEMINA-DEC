@@ -123,6 +123,10 @@ std::vector<std::string> bracket_variants()
     v.push_back("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: mp5}}]");
     v.push_back("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno5-z, ratio_bounds: smooth-extrema, "
                 "ratio_neighbourhood: star}, mixing_ratios: {S: {carrier: h}}}]");
+    // Smooth upwind switches, without and with a mixing ratio.
+    v.push_back("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno3, upwind_switch: tanh, switch_width: 0.1}}]");
+    v.push_back("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno5, upwind_switch: algebraic, "
+                "switch_width: 0.1, bound: positive}, mixing_ratios: {S: {carrier: h}}}]");
     return v;
 }
 
@@ -200,7 +204,7 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
     // momentum term is built from that closed transport K_c = d P K the same way,
     // K_c - K_c^+.
     for (bool periodic : {true, false})
-        for (const char* rec : {"centered", "upwind", "weno3"}) {
+        for (const char* rec : {"centered", "upwind", "weno3", "weno3, upwind_switch: tanh, switch_width: 0.1"}) {
             Config c = Config::load_string(kUnitBox);
             c.set("mesh.periodic", periodic ? "true" : "false");
             c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec + "}}]");
@@ -226,7 +230,7 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
                 const declib::OpPtr d = F->type().bundle.is_trivial()
                                             ? declib::OpPtr(declib::ExteriorDerivative::create(F))
                                             : declib::OpPtr(declib::CovariantExteriorDerivative::create(F));
-                const auto k = ik->approximate_jacobian_left(g[0], a);
+                const auto k = ik->held_jacobian_left(g[0], a);
                 const auto q = declib::identity(F) - declib::boundary_projection(F, regions);
                 (d * q * k)->apply(g[0], out);
                 if (K) *K = k;
@@ -269,6 +273,112 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
             ref.axpy(-1, xdot[0]);
             EXPECT_LT(ref.norm2(), 1e-12 * nref) << rec << " periodic " << periodic;
         }
+}
+
+TEST_F(ShallowWater, SmoothUpwindSwitchKeepsTheForceContinuousAcrossAFlow)
+{
+    // A flow along x with a velocity across it of either sign, 1e-13 of the speed. The pressure force across the flow
+    // takes the depth at the faces along it from the upwind side: it jumps with the sign and stays with a smooth switch.
+    for (const char* rec : {"weno3", "weno5"})
+        for (const bool smooth : {false, true}) {
+            Config c = Config::load_string(kUnitBox);
+            c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec +
+                                                (smooth ? ", upwind_switch: tanh, switch_width: 0.05" : "") + "}}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto rate = [&](Real across) {
+                State x = random_state(sys, 13);
+                // m = h u with the depth h = 1 per unit area; the buoyancy stays random.
+                x[sys.variables().index("h")] =
+                    sys.variables().space("h")->from_function([](std::span<const Real>, std::span<Scalar> v) { v[0] = 1; });
+                x[0] = sys.variables().space("m")->from_function([across](std::span<const Real> p, std::span<Scalar> v) {
+                    v[0] = 1 + 0.5 * std::sin(17 * p[0]) * std::cos(31 * p[1]);
+                    v[1] = across;
+                });
+                State xdot = sys.variables().make_state();
+                sys.rhs(0, x, xdot);
+                return xdot;
+            };
+            const State up = rate(1e-13), down = rate(-1e-13);
+            declib::Form d = up[0].copy();
+            VecAXPY(d.global_vec(), -1, down[0].global_vec());
+            const Real change = d.norm2() / up[0].norm2();
+            if (smooth) EXPECT_LT(change, 1e-10) << rec;
+            else EXPECT_GT(change, 1e-3) << rec;
+        }
+}
+
+TEST_F(ShallowWater, SmoothUpwindSwitchKeepsMixingRatios)
+{
+    // The transport has the face values of the scheme, so that S = s0 h stays so and S / h keeps its bounds. With the
+    // derivative of the switch in it, neither holds.
+    Config c = Config::load_string(kUnitBox);
+    c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5, upwind_switch: tanh, "
+                                    "switch_width: 0.5}, mixing_ratios: {S: {carrier: h}}}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const std::size_t ih = vars.index("h"), iS = vars.index("S");
+    State x = random_state(sys, 5), xdot = vars.make_state();
+    x[iS].fill(0).axpy(7.0, x[ih]);
+    sys.rhs(0, x, xdot);
+    const Real scale = 7.0 * xdot[ih].norm2();
+    xdot[iS].axpy(-7.0, xdot[ih]);
+    EXPECT_LT(xdot[iS].norm2(), 1e-12 * scale);
+
+    // Buoyancies 1 and 2 in stripes, one Euler step at a small Courant number.
+    x = random_state(sys, 6);
+    PetscScalar *h, *S;
+    PetscInt n;
+    VecGetLocalSize(x[ih].global_vec(), &n);
+    VecGetArray(x[ih].global_vec(), &h);
+    VecGetArray(x[iS].global_vec(), &S);
+    for (PetscInt i = 0; i < n; ++i) S[i] = (i / 3 % 2 ? 2.0 : 1.0) * h[i];
+    VecRestoreArray(x[iS].global_vec(), &S);
+    VecRestoreArray(x[ih].global_vec(), &h);
+    sys.rhs(0, x, xdot);
+    x.axpy(0.005, xdot);
+    Vec ratio;
+    VecDuplicate(x[ih].global_vec(), &ratio);
+    VecPointwiseDivide(ratio, x[iS].global_vec(), x[ih].global_vec());
+    PetscReal lo, hi;
+    VecMin(ratio, nullptr, &lo);
+    VecMax(ratio, nullptr, &hi);
+    VecDestroy(&ratio);
+    EXPECT_GE(lo, 1 - 1e-12);
+    EXPECT_LE(hi, 2 + 1e-12);
+}
+
+TEST_F(ShallowWater, SmoothUpwindSwitchHasDerivatives)
+{
+    // The tendency with a smooth switch passes the Taylor test at a random state, where the sign switch would do as well,
+    // and next to rest, where the velocities change sign within the difference and it would not.
+    Config c = Config::load_string(kUnitBox);
+    c.set("model.poisson_brackets", "[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno3, "
+                                    "upwind_switch: tanh, switch_width: 0.2}}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    EXPECT_NE(sys.linearization_quality(), LinearizationQuality::Approximate);
+    const auto& G = sys.tendency_graph(sys.all_terms());
+    for (const bool still : {false, true}) {
+        State x = random_state(sys, 31), d = vars.make_state(), w = vars.make_state(), jd = vars.make_state();
+        if (still) x[0].scale(1e-9);
+        randomize(d, 32);
+        randomize(w, 33);
+        EXPECT_LT(declib::check_adjoint(G, x, d, w, declib::Linearization::Piecewise), 1e-13) << still;
+        sys.linearization(0, x)->apply(d, jd);
+        const Real e = 1e-5;
+        State xp = x.copy(), xm = x.copy(), fp = vars.make_state(), fm = vars.make_state();
+        xp.axpy(e, d);
+        xm.axpy(-e, d);
+        sys.rhs(0, xp, fp);
+        sys.rhs(0, xm, fm);
+        fp.axpy(-1, fm);
+        fp.scale(0.5 / e);
+        fp.axpy(-1, jd);
+        EXPECT_LT(fp.norm2(), 1e-6 * jd.norm2()) << still;
+    }
 }
 
 TEST_F(ShallowWater, BracketIsSkewOnBoundedMeshes)
