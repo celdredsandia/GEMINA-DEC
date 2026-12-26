@@ -146,7 +146,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next |  |
 | [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
@@ -541,12 +540,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   tensors, which the non-diagonal stars accept. Needed for anisotropy at an angle to the grid, and for the
   check that a mapped grid with unit weights and a uniform grid with the pulled-back tensor have the same
   spectrum. Plan: `plans/hodge-laplacian-prerequisites.md`, pull request 8.
-- <a id="a12"></a>**A12. Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost**
-  <br>`error_weighted_*` uses the inner product of the star in use, so errors of two stars are measured with
-  two rulers. Wanted: a common norm (the order-6 MGD mass matrix), errors near walls and away from them,
-  labels harmonic, exact or coexact for each eigenvalue, angles between eigenspaces, the whole spectrum of a
-  small grid, and the cost (nonzeros, setup and solve time, iterations). Plan:
-  `plans/hodge-laplacian-prerequisites.md`, pull request 6.
 
 ### Mapped meshes: details
 

@@ -17,11 +17,13 @@ namespace gemina {
  *
  * The configuration has an `eigen` block (and no `timestepping` or `steady`
  * block; see ModelRun for the shared sections). Keys: `count` (wanted
- * pairs, default 6), `target` (the shift, default -1: below the spectrum of
+ * pairs, default 6; `all` for the whole spectrum of a SymmetricSystem of at most 5,000 unknowns),
+ * `target` (the shift, default -1: below the spectrum of
  * a positive operator, so the lowest eigenvalues), `time` (default 0),
  * `tol` (default 1e-11), `max_iterations` (eigensolver restarts, default
  * 1000), `complete_eigenspaces` (default true: every copy of the last
- * wanted eigenvalue) and `check_multiplicity` (default true). The PETSc
+ * wanted eigenvalue), `check_multiplicity` (default true), `write_modes`
+ * (default true, but false with `count: all`) and `cost` (default false). The PETSc
  * options prefix is `eigen_` (the shift-and-invert solve: `eigen_st_`).
  *
  * A model that is a SymmetricSystem gives \f$K\f$ and \f$W\f$ with
@@ -35,13 +37,15 @@ namespace gemina {
  * Output: one statistics row (`time`, the model's statistics,
  * `eigenpairs` found, `converged`, `iterations`, `size`,
  * `max_eigenvalue_error` when the model knows its exact eigenvalues and
- * `max_residual`), the group `/spectrum` in `statistics.h5` with the
+ * `max_residual`; with `cost` also `setup_seconds` (assembly), `solve_seconds` and `nonzeros`, those of the
+ * assembled \f$K\f$ and \f$W\f$), the group `/spectrum` in `statistics.h5` with the
  * datasets `index`, `eigenvalue`, `imaginary`, `residual`
  * (\f$\|K v - \lambda W v\| / (\max_j |\lambda_j|\, \|W v\|)\f$ on the
  * free values, relative to the spectrum's scale so that a zero eigenvalue
  * has one too; with \f$A = -f_x\f$ and \f$W = I\f$ for a non-symmetric
  * model) and, when the model knows them, `exact` and `error`
- * (\f$|\lambda - \lambda_{exact}| / \max(1, |\lambda_{exact}|)\f$); the modes as
+ * (\f$|\lambda - \lambda_{exact}| / \max(1, |\lambda_{exact}|)\f$), and the
+ * columns of SymmetricSystem::describe_modes(); the modes as
  * forms `mode_<i>` (and `mode_<i>_imaginary` for complex pairs) of every
  * variable, named `<var>_mode_<i>`, in `fields.h5`.
  */
@@ -62,6 +66,11 @@ public:
     [[nodiscard]] const std::vector<Real>& residuals() const noexcept { return residuals_; }
     /// @brief The model's exact eigenvalues (empty when it knows none).
     [[nodiscard]] const std::vector<Real>& exact_eigenvalues() const noexcept { return exact_values_; }
+    /// @brief What the model says of its modes: the columns of SymmetricSystem::describe_modes() in `/spectrum`.
+    [[nodiscard]] const std::vector<std::pair<std::string, std::vector<double>>>& description() const noexcept
+    {
+        return description_;
+    }
     /// @brief Mode @p i of the last run() (real part), as a state.
     [[nodiscard]] const State& mode(std::size_t i) const { return modes_.at(i); }
 
@@ -69,9 +78,10 @@ private:
     int count_ = 6;
     Real target_ = -1, tol_ = 1e-11;
     int max_iterations_ = 1000;
-    bool complete_ = true, check_multiplicity_ = true;
+    bool complete_ = true, check_multiplicity_ = true, all_ = false, write_modes_ = true, cost_ = false;
     std::vector<Real> values_, imaginary_, residuals_, exact_values_;
     std::vector<State> modes_;
+    std::vector<std::pair<std::string, std::vector<double>>> description_;
 };
 
 } // namespace gemina
