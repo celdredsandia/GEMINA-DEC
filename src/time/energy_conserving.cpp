@@ -168,6 +168,14 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
                                                          .mat_type = {},
                                                          .field_splits = {}});
         solver_->set_problem(problem_);
+        // The increment of the difference quotients relative to each number (Dennis and Schnabel): PETSc's default is
+        // relative to 1 + |K|, which round-off hides for states in SI units.
+        Mat jacobian = nullptr;
+        check_petsc(SNESGetJacobian(solver_->snes(), &jacobian, nullptr, nullptr, nullptr), "SNESGetJacobian");
+        if (!jacobian) throw Error("energy-conserving: the solver has no difference Jacobian");
+        check_petsc(MatMFFDSetOptionsPrefix(jacobian, "ec_"), "MatMFFDSetOptionsPrefix");
+        check_petsc(MatMFFDSetType(jacobian, MATMFFD_DS), "MatMFFDSetType");
+        check_petsc(MatSetFromOptions(jacobian), "MatSetFromOptions");
     } else {
         setup_fixed_point(opt_.solver == "sweeps" ? x.space_ptr() : stacked_);
     }
