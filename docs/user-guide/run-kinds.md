@@ -68,7 +68,9 @@ state, through DecLib++'s `EigenSolver` (SLEPc, shift-and-invert about
   $-f_x v = \lambda v$, whose eigenvalues can come in complex pairs.
 
 The default `target` lies below the spectrum of a positive operator, so the
-run finds the lowest eigenvalues. With `complete_eigenspaces` the run also
+run finds the lowest eigenvalues. A target inside the spectrum finds those on
+both sides of it, nearest first; it should not be an eigenvalue itself, where
+the shifted matrix is singular. With `complete_eigenspaces` the run also
 returns every further copy of the last wanted eigenvalue, and with
 `check_multiplicity` it checks that no copy is missing. Essential boundary
 conditions are homogeneous in the eigenproblem: the solver works on the
@@ -91,7 +93,11 @@ per eigenpair in the datasets `index`, `eigenvalue`, `imaginary`, `residual`
 ($\|K v - \lambda W v\| / (\max_j |\lambda_j|\, \|W v\|)$ on the free values:
 relative to the spectrum's scale, so a zero eigenvalue has a residual too)
 and, when the model knows them, `exact` and `error`
-($|\lambda - \lambda_{exact}| / \max(1, |\lambda_{exact}|)$). A model can add
+($|\lambda - \lambda_{exact}| / \max(1, |\lambda_{exact}|)$). The exact eigenvalues are
+paired with the computed ones by counting outwards from `target`: the first above
+it with the first above it, and so on, likewise below. So a target needs to be
+further from the next eigenvalue than the error of that one. An eigenvalue without
+a partner has NaN in both. A model can add
 columns of its own (`kind`, `coexact_share` and `angle` of `hodge-laplacian` with
 [`measures`](models.md)). `fields.h5`
 holds the modes as `<var>_mode_<i>` (and `<var>_mode_<i>_imaginary` for a
@@ -101,3 +107,6 @@ complex pair).
 from gemina_workflows.statistics import read_statistics
 spectrum = read_statistics("runs/eigen-2d", group="spectrum")
 ```
+
+The solution figures `spectrum` and `modes` of the verification report draw them
+({py:mod}`gemina_workflows.figures`).

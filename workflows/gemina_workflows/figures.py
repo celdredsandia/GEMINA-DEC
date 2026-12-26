@@ -35,6 +35,15 @@ Types:
 ``history``
     The relative change ``|v(t) - v(0)| / |v(0)|`` of statistics ``values`` over the run, one line
     per selected run, on a log scale.
+``spectrum`` (eigen runs)
+    The eigenvalues of each selected run in increasing order, with the exact ones where the model
+    knows them, coloured by ``kind`` (harmonic, exact, coexact) if the run wrote it
+    (``model.measures`` of ``hodge-laplacian``), and below them the relative errors on a log
+    scale. ``columns`` (default 4) runs share a row.
+``modes`` (eigen runs in 2D)
+    ``modes`` (a list of indices, default the first six) of each selected run, one row per run:
+    a 0-form or 2-form as an image of its values, a 1-form as arrows on its magnitude. Each is divided by
+    its largest value. The form must be hosted on the primal complex.
 
 Fields are, for compressible Euler, the density ``rho``, velocity ``u``, ``v``, temperature ``T``,
 pressure ``p``, specific internal energy ``e`` and specific entropy ``s`` (from the run's equation of state), and
@@ -54,7 +63,7 @@ from typing import Any, Callable
 from .common import deep_get, load_yaml
 from .statistics import read_statistics
 
-TYPES = ("profiles", "maps", "lines", "slices", "history", "radial")
+TYPES = ("profiles", "maps", "lines", "slices", "history", "radial", "spectrum", "modes")
 
 #: Density, velocity components, temperature, pressure, specific internal energy and specific
 #: entropy, the fields of a compressible-Euler run.
@@ -269,7 +278,7 @@ def draw(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
         raise FigureError(f"study {ctx.study}: solution type must be one of {TYPES}, not {kind!r}")
     chosen = select(runs, spec.get("select"), ctx)
     return {"profiles": _profiles, "maps": _maps, "lines": _lines, "slices": _slices,
-            "history": _history, "radial": _radial}[kind](spec, chosen, ctx)
+            "history": _history, "radial": _radial, "spectrum": _spectrum, "modes": _modes}[kind](spec, chosen, ctx)
 
 
 def _failed_note(runs: list[dict], keys: list[str], ctx: Context) -> str:
@@ -652,6 +661,191 @@ def _lines(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
            (", every resolution" if ctx.resolution else "") +
            ("; dashed black: the exact solution of the finest run." if any_exact else ".") +
            _failed_note(runs, keys, ctx))
+    return [(png, cap)]
+
+
+#: Name, colour and marker of each `kind` of an eigenvalue.
+KINDS = {0: ("harmonic", "#00b894", "D"), 1: ("exact form", "#257de0", "o"), 2: ("coexact form", "#f47230", "s")}
+
+
+def _ordered_spectrum(run_dir: Path) -> dict[str, Any]:
+    """The columns of a run's `/spectrum`, in increasing order of the eigenvalue."""
+    np = _np()
+    cols = {k: np.asarray(v, dtype=float) for k, v in read_statistics(run_dir, group="spectrum").items()}
+    order = np.argsort(cols["eigenvalue"], kind="stable")
+    return {k: v[order] for k, v in cols.items()}
+
+
+def _spectrum(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    plt = _mpl()
+    np = _np()
+    keys = ctx.group_keys(runs, ctx.resolution)
+    done = [r for r in runs if r["ok"]]
+    if not done:
+        return []
+    columns = int(spec.get("columns", 4))
+    if columns < 1:
+        raise FigureError("spectrum: columns must be a positive number")
+    ncol = min(columns, len(done))
+    bands = -(-len(done) // ncol)
+    fig, axes = plt.subplots(2 * bands, ncol, figsize=(2.5 * ncol + 1.2, 3.3 * bands), dpi=110, squeeze=False,
+                             gridspec_kw={"height_ratios": [3, 2] * bands})
+    handles: dict[str, Any] = {}
+    any_exact = labelled = False
+    for i in range(bands * ncol):
+        top, bottom = axes[2 * (i // ncol)][i % ncol], axes[2 * (i // ncol) + 1][i % ncol]
+        if i >= len(done):
+            top.set_axis_off()
+            bottom.set_axis_off()
+            continue
+        r = done[i]
+        s = _ordered_spectrum(r["dir"])
+        x = np.arange(len(s["eigenvalue"]))
+        if "kind" in s:
+            labelled = True
+            groups = [(s["kind"] == k, *KINDS[k]) for k in KINDS]
+        else:
+            groups = [(np.ones(len(x), dtype=bool), "computed", "#257de0", "o")]
+        if "exact" in s:
+            any_exact = True
+            handles.setdefault("exact eigenvalue", top.plot(x, s["exact"], ls="none", marker="_", ms=13, mew=1.2,
+                                                           color="#191919", zorder=1)[0])
+        for mask, name, colour, marker in groups:
+            if not mask.any():
+                continue
+            style = {"ls": "none", "marker": marker, "ms": 5, "color": colour, "mec": "white", "mew": 0.5, "zorder": 2}
+            handles.setdefault(name, top.plot(x[mask], s["eigenvalue"][mask], **style)[0])
+            if "error" in s:
+                # Errors at round-off are drawn at 1e-16.
+                bottom.semilogy(x[mask], np.maximum(s["error"][mask], 1e-16), **style)
+        label = ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "")
+        top.set_title(textwrap.fill(label, 32), fontsize=7)
+        if "error" in s:
+            bottom.set_xlabel("index", fontsize=7)
+        else:
+            bottom.set_axis_off()
+        if i % ncol == 0:
+            top.set_ylabel("eigenvalue", fontsize=7)
+            bottom.set_ylabel("relative error", fontsize=7)
+        for ax in (top, bottom):
+            ax.set_xlim(-0.6, len(x) - 0.4)
+            ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True, nbins=6))
+            ax.tick_params(labelsize=6)
+            ax.grid(True, lw=0.3, alpha=0.5)
+            ax.spines[["top", "right"]].set_visible(False)
+        if "error" in s:
+            # Whole decades, so that the axis has labels when the errors are close together.
+            lo, hi = np.floor(np.log10(np.array(bottom.get_ylim()))) + (0, 1)
+            bottom.set_ylim(10.0**lo, 10.0**hi)
+            bottom.yaxis.set_minor_formatter(plt.NullFormatter())
+    fig.tight_layout()
+    fig.legend(handles.values(), handles.keys(), fontsize=7, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
+    png = ctx.png()
+    fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+    plt.close(fig)
+    cap = ("Computed eigenvalues in increasing order" + (", by the kind of their modes" if labelled else "") +
+           ("; dashes: the exact ones. Below: the relative error (absolute for exact eigenvalues below 1), at least "
+            "1e-16." if any_exact else ".") + _failed_note(runs, keys, ctx))
+    return [(png, cap)]
+
+
+def _mode(run_dir: Path, index: int):
+    """Mode `index` of a 2D eigen run: (variable, degree, vertices, values), values on the vertices (0-form), per
+    cell as a density (2-form) or as vectors at the cells' centres (1-form), axis 0 first."""
+    import h5py
+
+    np = _np()
+    with h5py.File(Path(run_dir) / "fields.h5", "r") as f:
+        cells, lengths, origin = _mesh(f)
+        if len(cells) != 2:
+            raise FigureError(f"{run_dir}: modes are drawn in 2D, not {len(cells)}D")
+        names = [n for n in f["forms"] if n.endswith(f"_mode_{index}") and not n.startswith("sigma_")]
+        if not names:
+            raise FigureError(f"{run_dir}: no mode {index} in fields.h5")
+        g = f[f"forms/{names[0]}"]
+        if _text(g.attrs["complex"]) != "primal":
+            raise FigureError(f"{run_dir}: '{names[0]}' is hosted on the dual complex")
+        degree = int(g.attrs["degree"])
+        if "coordinates" in f["meshes/mesh"]:
+            v = np.asarray(f["meshes/mesh/coordinates/vertex"], dtype=float)
+            v = np.transpose(v, (1, 0, 2))[: cells[0] + 1, : cells[1] + 1]
+        else:
+            v = np.stack(np.meshgrid(*(o + np.arange(n + 1) * L / n for o, L, n in zip(origin, lengths, cells)),
+                                     indexing="ij"), axis=-1)
+        # A form without a time has one value per element; the last axis of the mesh is stored first.
+        data = {k: np.asarray(g[k], dtype=float).T for k in g if k != "time"}
+    # A periodic mesh may store no copy of its first vertices behind the last ones.
+    data = {k: np.pad(a, [(0, max(0, n + (k in ends) - a.shape[i])) for i, (n, ends) in enumerate(
+                zip(cells, (("vertex", "edge_y"), ("vertex", "edge_x"))))], mode="wrap") for k, a in data.items()}
+    along = [v[1:, :] - v[:-1, :], v[:, 1:] - v[:, :-1]]  # the edges as vectors
+    if degree == 0:
+        values = data["vertex"]
+    elif degree == 2:
+        a, b = v[1:, 1:] - v[:-1, :-1], v[:-1, 1:] - v[1:, :-1]
+        values = data["element"] / (0.5 * (a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]))
+    else:
+        # The vector whose products with the cell's mean edges are the mean edge integrals.
+        ex, ey = data["edge_x"], data["edge_y"]
+        rhs = np.stack([0.5 * (ex[:, 1:] + ex[:, :-1]), 0.5 * (ey[1:, :] + ey[:-1, :])], axis=-1)
+        edges = np.stack([0.5 * (along[0][:, 1:] + along[0][:, :-1]), 0.5 * (along[1][1:, :] + along[1][:-1, :])], axis=-2)
+        values = np.linalg.solve(edges, rhs[..., None])[..., 0]
+    return names[0].rsplit("_mode_", 1)[0], degree, v, values
+
+
+def _modes(spec: dict, runs: list[dict], ctx: Context) -> list[tuple[str, str]]:
+    plt = _mpl()
+    np = _np()
+    keys = ctx.group_keys(runs, ctx.resolution)
+    done = [r for r in runs if r["ok"]]
+    if not done:
+        return []
+    spectra = [read_statistics(r["dir"], group="spectrum") for r in done]
+    wanted = spec.get("modes")
+    lists = [list(wanted) if wanted is not None else list(range(min(6, len(s["eigenvalue"])))) for s in spectra]
+    if not all(lists):
+        raise FigureError("modes: the list of modes is empty")
+    ncol = max(len(m) for m in lists)
+    fig, axes = plt.subplots(len(done), ncol, figsize=(2.0 * ncol, 2.3 * len(done)), dpi=110, squeeze=False)
+    degrees = set()
+    for i, (r, s, indices) in enumerate(zip(done, spectra, lists)):
+        label = ctx.label(r, keys) + (f", {_res_text(ctx, r)}" if ctx.resolution else "")
+        for j in range(ncol):
+            ax = axes[i][j]
+            if j >= len(indices):
+                ax.set_axis_off()
+                continue
+            _, degree, v, a = _mode(r["dir"], indices[j])
+            degrees.add(degree)
+            if degree == 1:
+                size = np.hypot(a[..., 0], a[..., 1])
+                top = float(size.max()) or 1.0
+                ax.pcolormesh(v[..., 0], v[..., 1], size / top, cmap="Blues", vmin=0, vmax=1.4, shading="flat")
+                step = max(1, max(size.shape) // 12)
+                at = tuple(slice(step // 2, None, step) for _ in range(2))
+                centre = 0.25 * (v[1:, 1:] + v[1:, :-1] + v[:-1, 1:] + v[:-1, :-1])
+                ax.quiver(centre[at][..., 0], centre[at][..., 1], a[at][..., 0] / top, a[at][..., 1] / top,
+                          color="#191919", scale=14, width=0.008, pivot="mid")
+            else:
+                # A mode has no sign of its own: its largest value is drawn as +1.
+                top = float(a.flat[np.abs(a).argmax()]) or 1.0
+                ax.pcolormesh(v[..., 0], v[..., 1], a / top, cmap="RdBu_r", vmin=-1, vmax=1,
+                              shading="gouraud" if degree == 0 else "flat")
+            kind = f", {KINDS[int(s['kind'][indices[j]])][0]}" if "kind" in s else ""
+            values = s["eigenvalue"]
+            value = 0.0 if abs(values[indices[j]]) < 1e-9 * max(map(abs, values)) else values[indices[j]]
+            ax.set_title((textwrap.fill(label, 38) + "\n" if j == 0 else "") + f"λ = {value:.4g}{kind}",
+                         fontsize=6.5, loc="left")
+            ax.set_aspect("equal")
+            ax.set_xticks([])
+            ax.set_yticks([])
+    fig.tight_layout()
+    png = ctx.png()
+    fig.savefig(ctx.out_dir / png, bbox_inches="tight")
+    plt.close(fig)
+    cap = ("Modes with their eigenvalues, each divided by its largest value" +
+           ("; 1-forms as vectors on their magnitude (dark: large)" if 1 in degrees else "") +
+           ("; 0- and 2-forms from -1 (blue) to 1 (red)" if degrees - {1} else "") +
+           ". The modes of a repeated eigenvalue are one basis of many." + _failed_note(runs, keys, ctx))
     return [(png, cap)]
 
 

@@ -146,12 +146,11 @@ the deviations listed in the plan's steps 4, 7 and 8).
 ### Hodge Laplacian study
 
 What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
-order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are in the section before.
+order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the section before.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
-| [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
 
@@ -553,10 +552,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 - <a id="a7"></a>**A7. Mixed formulation in time, and a matrix-free primal solve**
   <br>`hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a matrix-free primal
   solve option (HodgeLaplacianDEC's `matrix_free`).
-- <a id="a8"></a>**A8. Eigen runs: targets inside the spectrum, figures of modes and spectra**
-  <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
-  `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
-  the modes and spectra.
 - <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
   <br>The model refuses inflow and transmissive faces on mapped meshes; DecLib++ runs them (`reports/advection/`). Slip walls
   work, but on an annulus the largest error of a 1-form hosted on the dual complex stays the same under refinement, in the

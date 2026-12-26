@@ -405,7 +405,7 @@ model:
 - Where the exact modes are known (a box, and the maps that keep it), the
   column `angle`: the largest angle, in radians, between the computed eigenspace
   and the exact one projected on the grid. The two are paired in the order of
-  the eigenvalues, so the angle means something only while the computed
+  the eigenvalues, counted from `eigen.target`, so the angle means something only while the computed
   eigenvalues are closer to their exact ones than those are to each other. It is
   NaN for an eigenspace that `count` cuts, and for modes the grid does not
   resolve.

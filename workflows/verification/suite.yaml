@@ -1786,6 +1786,9 @@ sections:
         levels:
           full:
             tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: spectrum, select: {variants: [straight-periodic, straight-essential, straight-natural, straight-mixed], resolution: max}, columns: 3}
+          - {type: modes, select: {variants: [straight-mixed], resolution: max}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
@@ -1830,6 +1833,9 @@ sections:
         levels:
           full:
             tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: spectrum, select: {resolution: max}}
+          - {type: modes, select: {variants: [mixed-k1-diffusion, mixed-k1-electromagnetics], resolution: max}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
