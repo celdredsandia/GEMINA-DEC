@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,box,teno:6:auto/u4,loop,32,1.0842e-01,0.9315,1.0474,8.530e-27,3.47e-17,9.35e+00
+swirl,box,teno:6:auto/u4,loop,64,6.0631e-02,0.9617,1.0256,2.074e-36,1.91e-17,1.36e+00
+swirl,box,teno:6:auto/u4,patch,32,1.1721e-01,0.9188,1.0246,3.667e-23,2.93e-02,1.53e-02
+swirl,box,teno:6:auto/u4,patch,64,7.0831e-02,0.9534,1.0186,1.598e-35,1.17e-02,5.73e-03
+swirl,box,teno:6:auto/u4,disc,32,1.6158e-01,0.8605,1.0003,-8.582e-08,0.00e+00,2.80e-02
+swirl,box,teno:6:auto/u4,disc,64,9.3093e-02,0.9220,1.0000,-2.082e-07,0.00e+00,1.40e-02
+swirl,box,teno:6:auto/u4,density,32,8.4816e-02,0.9371,1.0000,-3.341e-03,0.00e+00,6.27e-15
+swirl,box,teno:6:auto/u4,density,64,5.2544e-02,0.9619,1.0000,-3.373e-04,0.00e+00,1.43e-14

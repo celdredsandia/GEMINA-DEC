@@ -4,7 +4,6 @@
 
 #include <gtest/gtest.h>
 
-#include <bit>
 #include <cstdlib>
 #include <cmath>
 #include <numbers>
@@ -142,26 +141,20 @@ inline std::vector<std::vector<Axis>> boundary_sets(int n)
 }
 
 // Boundary cells of the dual complex are half cells (quarter cells at corners), and the diagonal star places each
-// at its primal partner on the boundary. With nonzero data: a dual-hosted form with data on its extended dual
-// boundary cells converges at 3/2 in L2 and 1 in the max norm (half_cells); a primal-hosted k-form (k >= 1) with
-// natural data on two or more axes has a first-order max-norm error at the corners, L2 stays 2 (corners).
+// at its primal partner on the boundary: with nonzero data a dual-hosted form with data on its extended dual
+// boundary cells converges at 3/2 in L2 and 1 in the max norm (half_cells).
 struct RateClass {
-    bool half_cells = false, corners = false;
+    bool half_cells = false;
 };
 
 inline RateClass classify(const HodgePlan& plan)
 {
     RateClass c;
-    unsigned natural_axes = 0;
-    for (const auto& f : plan.faces) {
-        c.half_cells = c.half_cells || f.mechanism == HodgeMechanism::DualBoundaryCells;
-        if (f.mechanism == HodgeMechanism::ImplicitNatural) natural_axes |= 1u << f.axis;
-    }
-    c.corners = plan.solve_type.degree >= 1 && std::popcount(natural_axes) >= 2;
+    for (const auto& f : plan.faces) c.half_cells = c.half_cells || f.mechanism == HodgeMechanism::DualBoundaryCells;
     return c;
 }
 
-// Second order on two grids, with the boundary-cell exceptions of RateClass.
+// Second order on two grids, with the exception of RateClass.
 inline void expect_convergence(Case c)
 {
     SCOPED_TRACE(c.label());
@@ -175,8 +168,8 @@ inline void expect_convergence(Case c)
         PetscPrintf(PETSC_COMM_WORLD, "  %-70s harm %d err %.2e rates max %.2f l2 %.2f d %.2f delta %.2f%s\n",
                     c.label().c_str(), fine.harmonic, (double)fine.u, (double)rate(coarse.max, fine.max),
                     (double)rate(coarse.u, fine.u), (double)rate(coarse.du, fine.du),
-                    (double)rate(coarse.delta, fine.delta), cls.half_cells ? " half-cells" : (cls.corners ? " corners" : ""));
-    const Real l2_min = cls.half_cells ? 1.4 : 1.7, max_min = cls.half_cells || cls.corners ? 0.9 : 1.7;
+                    (double)rate(coarse.delta, fine.delta), cls.half_cells ? " half-cells" : "");
+    const Real l2_min = cls.half_cells ? 1.4 : 1.7, max_min = cls.half_cells ? 0.9 : 1.7;
     EXPECT_GT(rate(coarse.u, fine.u), l2_min) << coarse.u << " " << fine.u;
     EXPECT_GT(rate(coarse.du, fine.du), l2_min) << coarse.du << " " << fine.du;
     EXPECT_GT(rate(coarse.delta, fine.delta), l2_min) << coarse.delta << " " << fine.delta;

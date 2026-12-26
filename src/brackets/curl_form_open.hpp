@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "gemina/brackets/curl_form.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/system/bracket.hpp"
 
@@ -42,7 +43,8 @@ namespace gemina {
  * `straight-on-primal`: F_b is the flux through the outer side of the half cell on the face, whose values act in the face.
  * F_b is the flux of the exterior state and the part of a wave, h (B* - B*_T) / (c + u_T).
  *
- * The potential vorticity of what enters is that of the exterior state, or f / h through a transmissive face.
+ * The potential vorticity of what enters is that of the exterior state, or f / h through a transmissive face. The part f / h
+ * passes through every face like the whole, so that each part has its own edge values there too.
  */
 class CurlFormOpenBoundary {
 public:
@@ -58,9 +60,12 @@ public:
         std::vector<Density> densities; ///< without h
         declib::NaryPtr wall_values;    ///< (residual, B) -> B with the values of closed walls; null: straight-on-primal
         declib::OpPtr no_flux;          ///< zero flux through every face, with wall_values
-        std::function<declib::Expr(const StateExprs&)> potential_vorticity;
-        /// Q(q) F for a potential vorticity with the boundary data (or none) and a flux.
-        std::function<declib::Expr(const StateExprs&, const declib::Expr& q_data, const declib::Expr& F)> vorticity_term;
+        std::function<declib::Expr(const StateExprs&)> potential_vorticity, coriolis_part; ///< (d v + f) / h and f / h
+        /// Q(q) F for a potential vorticity with the boundary data (or none) and a flux; the last puts the flux
+        /// through the open faces on a flux without it (or nothing).
+        std::function<declib::Expr(const StateExprs&, const CurlFormVorticityData& data, const declib::Expr& F,
+                                   const std::function<declib::Expr(const declib::Expr&)>& through)>
+            vorticity_term;
     };
 
     /// @throws ConfigError at @p path or at a segment that is not a whole face; declib::Error.
@@ -83,7 +88,7 @@ private:
     using Param = std::shared_ptr<declib::Form>;
     /// The exterior state on one face: values at the face, on the edges or cells that expression() reads.
     struct Exterior {
-        Param h, s, normal_energy, tangential_energy, b, u, flux, q, column, pressure, pressure_step;
+        Param h, s, normal_energy, tangential_energy, b, u, flux, q, q_coriolis, column, pressure, pressure_step;
         std::vector<Param> ratios;
         mutable declib::ComposedPtr graph; // of a state and its gradient
         std::vector<Param> outputs;        // of the graph
@@ -136,7 +141,7 @@ private:
     declib::BilinearPtr phi_, mean_;
     std::unique_ptr<declib::Form> inv_vol_, one_, inverse_mean_, length_, edge_length_, unit_jump_, zero0_, zero1_, zeroq_;
     std::array<std::unique_ptr<declib::Form>, 2> unit_outward_; // the flux of the unit velocity out of a low and a high face
-    declib::NaryPtr open_values_, circulation_, open_pv_;
+    declib::NaryPtr open_values_, circulation_, open_pv_, slot_flux_; // the last: (F, a flux per face) -> F with these through the faces
     std::unique_ptr<declib::Form> outflow_; // straight-on-primal: a flux out of every open face
 };
 

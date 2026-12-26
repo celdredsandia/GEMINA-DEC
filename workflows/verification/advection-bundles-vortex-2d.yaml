@@ -17,6 +17,7 @@ tied_parameter_sets:
   - {mesh.cells: [256, 256]}
 fixed:
   model.velocity: {type: vortex, representation: flux, inner_radius: 0.1, outer_radius: 0.45}
+  model.transport.velocity_order: 2
   initial-conditions.params.q:
     fiber:
       - {shape: gaussian, center: [0.5, 0.7], width: 0.12}

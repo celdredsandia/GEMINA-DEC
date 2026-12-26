@@ -156,7 +156,7 @@ struct EntropyDissipation::Ops {
     int n = 1, K = 3; // K = n + 2 conservative components
     declib::SpacePtr C, U, F;
     declib::OpPtr d; // F -> C
-    std::unique_ptr<FaceMean> fm;
+    declib::OpPtr mean; // C -> F: the face mean of point values
     std::unique_ptr<declib::Form> area, mask;        // |f|; 1 on the interior faces
     std::vector<std::unique_ptr<declib::Form>> axis; // 1 on the faces normal to axis b
     std::unique_ptr<declib::Form> sign_c, sign_m;    // the signs of the topological pairing
@@ -211,7 +211,7 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
         const auto cen = declib::InteriorProduct::create(o.U, o.C, declib::ExtrusionScheme::centered());
         o.F = cen->range();
         o.d = declib::ExteriorDerivative::create(o.F);
-        o.fm = std::make_unique<FaceMean>(*ctx_, o.U, o.C, o.F, declib::ExtrusionScheme::centered());
+        o.mean = face_mean_operator(o.C, o.F);
         if (!ctx_->mapped()) {
             declib::Form ones = o.U->zeros(), vol = o.C->zeros();
             ones.fill(1);
@@ -350,7 +350,7 @@ std::vector<declib::Expr> EntropyDissipation::expression(const StateExprs& x, co
     auto Gr = [&](const declib::Expr& e) { return vw::multiply((*toC_r)(e), Sc); };
     auto Gs = [&](const declib::Expr& e) { return vw::multiply((*toC_s)(e), Sc); };
     auto Gm = [&](const declib::Expr& e) { return vw::multiply(e, Sm); };
-    const auto mean = face_mean_operator(*o.fm, o.C, o.F);
+    const auto& mean = o.mean;
     const auto meanT = declib::transpose(mean);
     const auto jump = declib::transpose(o.d);
     std::vector<declib::OpPtr> pick, put;

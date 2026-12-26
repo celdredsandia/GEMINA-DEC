@@ -105,6 +105,7 @@ private:
     [[noreturn]] void diverged(Real ti, const char* what, int reason, int ksp_reason, Real residual) const;
 
     ImplicitTableau tableau_;
+    std::vector<std::vector<Real>> powers_; // per stage, for System::begin_stage()
     Options opt_;
     const System* system_ = nullptr;
     const LinearizableSystem* lin_ = nullptr;

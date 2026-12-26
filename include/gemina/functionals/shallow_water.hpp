@@ -110,6 +110,8 @@ public:
     /// @brief The factor alpha on m, or on v and its values along the walls, with (alpha^2 - 1) K = @p change; 1
     ///        where the kinetic energy K is below 1e-12 @p scale.
     Real close_energy(Real change, Real scale, State& x) const override;
+    [[nodiscard]] bool closes_energy(Real scale, const State& x) const override { return kinetic_energy(x) > 1e-12 * scale; }
+    [[nodiscard]] StateExprs closure_expression(const declib::ScalarExpr& change, const StateExprs& x) const override;
     /// @brief True where h and S are positive in every cell.
     [[nodiscard]] bool admissible(const State& x) const override;
     /// @brief 1 / q^2 with one size q per variable: the mean of h, S and the water, and for m and v the wave speed
@@ -163,6 +165,7 @@ private:
     bool velocity_form_ = false;           // the momentum variable is v
     std::vector<std::string> names_; // variable names, for exact scalar fields
     std::unique_ptr<declib::Form> b_, inv_vol_;
+    std::unique_ptr<declib::Form> wall_cells_, inner_cells_; // |c| and 0 on the cells the boundary cuts, 0 and 1 on the others (or null)
     std::unique_ptr<declib::Form> inv_vol_h_, half_inv_vol_h_, b_h_; // 1/|c|, P/(2|c|) and P b in the layout of h
     declib::OpPtr fiber_sum_, fiber_copy_;                // m -> h (sum of components) and h -> m (copy)
     declib::OpPtr star_;                                  // v -> *v

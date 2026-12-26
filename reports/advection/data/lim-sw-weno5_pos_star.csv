@@ -1,0 +1,7 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,box,weno5/pos/star,density,32,1.2771e-01,0.9055,1.0000,-3.119e-21,0.00e+00,5.88e-15
+swirl,box,weno5/pos/star,density,64,8.1363e-02,0.9410,1.0000,-7.825e-23,0.00e+00,1.18e-14
+swirl,wavy,weno5/pos/star,density,32,1.5393e-01,0.8864,1.0000,-3.729e-24,0.00e+00,1.32e-14
+swirl,wavy,weno5/pos/star,density,64,9.4076e-02,0.9319,1.0000,-6.473e-24,0.00e+00,2.40e-14
+swirl,jitter,weno5/pos/star,density,32,1.5423e-01,0.8880,1.0000,1.238e-24,0.00e+00,9.04e-15
+swirl,jitter,weno5/pos/star,density,64,1.0088e-01,0.9269,1.0000,2.062e-46,0.00e+00,2.08e-14

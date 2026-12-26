@@ -1,13 +1,12 @@
 # Shallow water: the curl form with open faces
 
-The curl form with `inflow` faces on both grid mappings, against four exact solutions: a steady sine jet in
+The curl form with `inflow` faces on both grid mappings, against five exact solutions: a steady sine jet in
 thermal geostrophic balance through a channel with open ends (`jet`, one day), the same with a uniform flow, which is
-not zero at the walls (`westerly`), and a disc of 20% higher buoyancy at uniform pressure that leaves the box
-(`leaves`) or enters it (`enters`) with a uniform flow, the exterior state being the moving solution. With
-`twisted-on-primal` every case is second order. With `straight-on-primal` the mass cells beside a face are halves, whose
-values do not sit where the scheme uses them: the velocity is first order where the disc leaves, and in the
-corners where the uniform flow along the walls meets the open ends; its errors there at 64 cells are 20 and 190
-times larger. Values are relative L2 errors.
+not zero at the walls (`westerly`), that flow in a box with four open faces, two of them along it (`along`), and a disc of 20% higher buoyancy at uniform pressure that leaves the box
+(`leaves`) or enters it (`enters`) with a uniform flow, the exterior state being the moving solution. Every case is second
+order on both mappings. The errors at 64 cells differ by less than half, but for the velocity of the disc, a
+thousandth of the flow or less: with `straight-on-primal` it is 5 times larger where the disc leaves and 2.6 times smaller
+where it enters. Values are relative L2 errors.
 
 ## Solver options
 
@@ -21,7 +20,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `false` |
 | `mesh.grid_mapping` | swept: `twisted-on-primal`, `straight-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
-| `mesh.boundaries.default` | `slip-wall` (only where it applies) |
+| `mesh.boundaries.default` | swept: `slip-wall`, `inflow` |
 | `mesh.boundaries.x-low` | `inflow` (only where it applies) |
 | `mesh.boundaries.x-high` | `inflow` (only where it applies) |
 | `model.poisson_brackets[0].type` | `curl-form` |
@@ -54,21 +53,21 @@ Final S/h, h (t = 40000); the exact S/h and the error (run minus exact).
 | 32 | 2.094e-03 | 1.96 | 9.207e-05 | 2.06 |
 | 64 | 5.278e-04 | 1.99 | 2.259e-05 | 2.03 |
 
-`error_v`: last observed order 1.99 (expected ≥ 1.6) ✓
+`error_v`: last observed order 1.99 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 2.03 (expected ≥ 1.6) ✓
+`error_h`: last observed order 2.03 (expected ≥ 1.8) ✓
 
 **jet-straight**
 
 | cells | `error_v` | order | `error_h` | order |
 |---|---|---|---|---|
-| 16 | 1.174e-02 | – | 3.344e-04 | – |
-| 32 | 2.581e-03 | 2.19 | 7.345e-05 | 2.19 |
-| 64 | 5.905e-04 | 2.13 | 1.795e-05 | 2.03 |
+| 16 | 1.399e-02 | – | 7.162e-04 | – |
+| 32 | 2.969e-03 | 2.24 | 8.349e-05 | 3.10 |
+| 64 | 7.229e-04 | 2.04 | 2.272e-05 | 1.88 |
 
-`error_v`: last observed order 2.13 (expected ≥ 1.7) ✓
+`error_v`: last observed order 2.04 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 2.03 (expected ≥ 1.7) ✓
+`error_h`: last observed order 1.88 (expected ≥ 1.8) ✓
 
 **westerly-twisted**
 
@@ -78,21 +77,45 @@ Final S/h, h (t = 40000); the exact S/h and the error (run minus exact).
 | 32 | 1.101e-03 | 1.62 | 3.831e-05 | 2.00 |
 | 64 | 2.856e-04 | 1.95 | 9.166e-06 | 2.06 |
 
-`error_v`: last observed order 1.95 (expected ≥ 1.6) ✓
+`error_v`: last observed order 1.95 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 2.06 (expected ≥ 1.6) ✓
+`error_h`: last observed order 2.06 (expected ≥ 1.8) ✓
 
 **westerly-straight**
 
 | cells | `error_v` | order | `error_h` | order |
 |---|---|---|---|---|
-| 16 | 2.561e-01 | – | 6.550e-03 | – |
-| 32 | 1.237e-01 | 1.05 | 2.167e-03 | 1.60 |
-| 64 | 5.392e-02 | 1.20 | 6.763e-04 | 1.68 |
+| 16 | 8.283e-03 | – | 1.865e-04 | – |
+| 32 | 1.912e-03 | 2.12 | 4.138e-05 | 2.17 |
+| 64 | 4.084e-04 | 2.23 | 9.652e-06 | 2.10 |
 
-`error_v`: last observed order 1.20 (expected ≥ 0.8) ✓
+`error_v`: last observed order 2.23 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.68 (expected ≥ 0.8) ✓
+`error_h`: last observed order 2.10 (expected ≥ 1.8) ✓
+
+**along-twisted**
+
+| cells | `error_v` | order | `error_h` | order |
+|---|---|---|---|---|
+| 16 | 5.860e-03 | – | 2.997e-04 | – |
+| 32 | 1.530e-03 | 1.94 | 6.085e-05 | 2.30 |
+| 64 | 3.915e-04 | 1.97 | 1.267e-05 | 2.26 |
+
+`error_v`: last observed order 1.97 (expected ≥ 1.8) ✓
+
+`error_h`: last observed order 2.26 (expected ≥ 1.8) ✓
+
+**along-straight**
+
+| cells | `error_v` | order | `error_h` | order |
+|---|---|---|---|---|
+| 16 | 8.795e-03 | – | 1.752e-04 | – |
+| 32 | 1.986e-03 | 2.15 | 3.897e-05 | 2.17 |
+| 64 | 4.224e-04 | 2.23 | 9.470e-06 | 2.04 |
+
+`error_v`: last observed order 2.23 (expected ≥ 1.8) ✓
+
+`error_h`: last observed order 2.04 (expected ≥ 1.8) ✓
 
 **leaves-twisted**
 
@@ -102,21 +125,21 @@ Final S/h, h (t = 40000); the exact S/h and the error (run minus exact).
 | 32 | 3.190e-05 | 1.78 | 7.922e-04 | 1.72 |
 | 64 | 8.413e-06 | 1.92 | 2.073e-04 | 1.93 |
 
-`error_v`: last observed order 1.92 (expected ≥ 1.6) ✓
+`error_v`: last observed order 1.92 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.93 (expected ≥ 1.6) ✓
+`error_h`: last observed order 1.93 (expected ≥ 1.8) ✓
 
 **leaves-straight**
 
 | cells | `error_v` | order | `error_h` | order |
 |---|---|---|---|---|
-| 16 | 9.455e-04 | – | 2.888e-03 | – |
-| 32 | 4.090e-04 | 1.21 | 8.762e-04 | 1.72 |
-| 64 | 1.924e-04 | 1.09 | 2.496e-04 | 1.81 |
+| 16 | 6.024e-04 | – | 2.785e-03 | – |
+| 32 | 1.619e-04 | 1.90 | 8.259e-04 | 1.75 |
+| 64 | 4.133e-05 | 1.97 | 2.144e-04 | 1.95 |
 
-`error_v`: last observed order 1.09 (expected ≥ 0.9) ✓
+`error_v`: last observed order 1.97 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.81 (expected ≥ 0.9) ✓
+`error_h`: last observed order 1.95 (expected ≥ 1.8) ✓
 
 **enters-twisted**
 
@@ -126,20 +149,20 @@ Final S/h, h (t = 40000); the exact S/h and the error (run minus exact).
 | 32 | 2.175e-05 | 1.89 | 7.953e-04 | 1.65 |
 | 64 | 5.603e-06 | 1.96 | 2.117e-04 | 1.91 |
 
-`error_v`: last observed order 1.96 (expected ≥ 1.6) ✓
+`error_v`: last observed order 1.96 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.91 (expected ≥ 1.6) ✓
+`error_h`: last observed order 1.91 (expected ≥ 1.8) ✓
 
 **enters-straight**
 
 | cells | `error_v` | order | `error_h` | order |
 |---|---|---|---|---|
-| 16 | 3.272e-05 | – | 2.796e-03 | – |
-| 32 | 9.183e-06 | 1.83 | 9.578e-04 | 1.55 |
-| 64 | 2.336e-06 | 1.97 | 3.181e-04 | 1.59 |
+| 16 | 2.819e-05 | – | 2.600e-03 | – |
+| 32 | 8.472e-06 | 1.73 | 8.076e-04 | 1.69 |
+| 64 | 2.189e-06 | 1.95 | 2.127e-04 | 1.92 |
 
-`error_v`: last observed order 1.97 (expected ≥ 1.3) ✓
+`error_v`: last observed order 1.95 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.59 (expected ≥ 1.3) ✓
+`error_h`: last observed order 1.92 (expected ≥ 1.8) ✓
 
 Data: [tswe-open.csv](tswe-open.csv); sweep spec `workflows/verification/tswe-open.yaml`.

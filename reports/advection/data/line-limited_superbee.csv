@@ -1,0 +1,5 @@
+mode,scheme,k,N,l1,max,min,variation
+line,limited:superbee,0,100,4.6099e-01,1.1341,-1.535e-01,0.8680
+line,limited:superbee,0,200,2.0409e-01,1.1730,-1.275e-05,0.9298
+line,limited:superbee,1,100,2.6043e-01,0.9896,1.101e-14,0.7640
+line,limited:superbee,1,200,1.4232e-01,1.0000,2.636e-32,0.9056

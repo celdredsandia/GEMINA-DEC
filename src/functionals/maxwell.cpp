@@ -7,6 +7,7 @@
 #include <petscvec.h>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/ic/scaled_fields.hpp"
 
 namespace gemina {
 
@@ -16,8 +17,9 @@ MaxwellHamiltonian::MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, co
     block.expect_keys({"type", "epsilon", "mu", "internal_energy"});
     if (ctx_->dim() != 3)
         throw ConfigError(block.path(), "maxwell needs dim 3, the mesh has dim " + std::to_string(ctx_->dim()));
-    eps_ = read_coefficient(block, "epsilon");
-    mu_ = read_coefficient(block, "mu");
+    // In scaled variables mu holds the factor (velocity scale / light speed)^2 of the magnetic energy.
+    eps_ = read_coefficient(block, "epsilon", Unit::value("D") / Unit::value("E"));
+    mu_ = read_coefficient(block, "mu", Unit::value("B") / Unit::value("H"));
     if (block.has("internal_energy")) {
         const Config u = block.child("internal_energy");
         if (!u.is_map() && !u.is_null()) throw ConfigError(u.path(), "expected a block");
@@ -27,6 +29,8 @@ MaxwellHamiltonian::MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, co
         T0_ = u.get<Real>("reference_temperature", 1.0);
         if (!(heat_capacity_ > 0)) throw ConfigError(u.path() + ".heat_capacity", "must be positive");
         if (!(T0_ > 0)) throw ConfigError(u.path() + ".reference_temperature", "must be positive");
+        heat_capacity_ = ctx_->scaled(heat_capacity_, Unit::value("s"));
+        T0_ = ctx_->scaled(T0_, Unit::temperature());
     }
 }
 
@@ -48,16 +52,18 @@ std::vector<StateVariable> MaxwellHamiltonian::variables() const
     return {s};
 }
 
-MaxwellHamiltonian::Coefficient MaxwellHamiltonian::read_coefficient(const Config& block, const std::string& key) const
+MaxwellHamiltonian::Coefficient MaxwellHamiltonian::read_coefficient(const Config& block, const std::string& key, const Unit& unit) const
 {
     Coefficient c;
+    c.value = ctx_->scaled(c.value, unit);
     if (!block.has(key)) return c;
     const Config v = block.child(key);
     if (v.is_map()) {
-        c.profile = make_scalar_field(v, *ctx_);
+        c.profile = make_coefficient_field(v, *ctx_, unit);
     } else {
         c.value = v.as<Real>();
         if (!(c.value > 0)) throw ConfigError(v.path(), "must be positive");
+        c.value = ctx_->scaled(c.value, unit);
     }
     return c;
 }
@@ -183,17 +189,19 @@ void MaxwellHamiltonian::statistics(const State& x, StatsRow& row) const
         declib::Expr E = (*starE_)(v[iD_]);
         if (projection_) E = (*projection_)(E);
         return 0.5 * declib::pair(v[iD_], E);
-    }));
+    }), Unit::energy());
     row.add("magnetic_energy", stats_(x, "magnetic energy", [this](const StateExprs& v) {
         return 0.5 * declib::pair(v[iB_], (*starH_)(v[iB_]));
-    }));
+    }), Unit::energy());
     if (thermal_) {
         row.add("internal_energy", stats_(x, "internal energy", [this](const StateExprs& v) {
             return (heat_capacity_ * T0_) * declib::sum_of(declib::valuewise::multiply(
                                                 declib::Expr::constant(abs_volume_->copy(), "|V|"), exp_s(v)));
-        }));
-        row.add("min_T", stats_(x, "min T", [this](const StateExprs& v) { return T0_ * declib::min_of(exp_s(v)); }));
-        row.add("max_T", stats_(x, "max T", [this](const StateExprs& v) { return T0_ * declib::max_of(exp_s(v)); }));
+        }), Unit::energy());
+        row.add("min_T", stats_(x, "min T", [this](const StateExprs& v) { return T0_ * declib::min_of(exp_s(v)); }),
+                Unit::temperature());
+        row.add("max_T", stats_(x, "max T", [this](const StateExprs& v) { return T0_ * declib::max_of(exp_s(v)); }),
+                Unit::temperature());
     }
 }
 

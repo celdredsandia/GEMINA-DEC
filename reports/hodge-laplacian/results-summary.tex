@@ -1,0 +1,23 @@
+\begin{abstract}
+\noindent
+We compare seven families of discrete Hodge stars, of nominal orders 2, 4 and 6, for the Hodge
+Laplacian on $k$-forms: the source problem and the eigenvalue problem, on uniform,
+stretched, non-orthogonal and annular grids, with and without walls, with
+constant and variable weights. All stars are used in one mixed scheme that needs
+only their sparse mass matrices.
+\begin{itemize}
+\item \textbf{Eigenvalues.} The mimetic Galerkin difference (MGD) stars of order
+  4 and 6 converge at orders of about 6 and 10 in 2D on every smooth problem, with and without walls. At $32^2$
+  cells on the non-orthogonal grid with walls their errors are $9\cdot10^{-7}$ and
+  $3\cdot10^{-9}$, against $4\cdot10^{-3}$ for the second-order stars.
+\item \textbf{Walls cost order in the source problem.} Even with homogeneous
+  data, $u$ and $\dd u$ from the collocation stars fall from orders 4 and 6 to between
+  2.3 and 3.5 and between 2.6 and 4.5. MGD 4 reaches 3.3 to 4.5 and MGD 6 5.0 to 6.4.
+\item \textbf{Cost.} For eight eigenvalues with a direct solver, MGD needs the
+  least time for any error below about $10^{-3}$.
+\item \textbf{Singular solutions.} With a checkerboard weight all stars converge at
+  the same order, about 0.7, as the corner singularity dictates.
+\end{itemize}
+This is the first edition. It covers the scheme and the first set of runs.
+Section~\ref{sec:open} lists what the study still has to do.
+\end{abstract}

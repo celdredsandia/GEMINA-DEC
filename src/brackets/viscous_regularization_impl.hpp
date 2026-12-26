@@ -31,11 +31,13 @@ struct ViscousRegularization::Ops : FaceGeometry {
     declib::OpPtr G;                   // M -> F: w -> |f| (centered normal face velocity of w)
     std::unique_ptr<declib::Form> vol; // the cell volumes (held by G)
 
+    std::vector<std::shared_ptr<const declib::StencilOperator>> squared_jumps; // `speed: relative`, per axis
     declib::Expr sign, sign_m;         // per cell: the signs of the topological pairing (of vectors: sign_m)
     std::vector<declib::Expr> share;   // per axis and cell: half the number of the cell's faces inside
     std::vector<declib::Expr> balance; // per axis and cell: their incidences' sum
 
-    // The values of the last evaluation, for statistics() and tests.
+    // The values of the last evaluation, or of the last statistics() with exact derivatives, for statistics() and tests.
+    std::shared_ptr<const declib::ComposedOperator> coefficients; // x -> (nu[, factor]) with exact derivatives
     std::unique_ptr<declib::Form> nu, factor;
 
     [[nodiscard]] declib::Expr inner_jump(const declib::Expr& v) const;

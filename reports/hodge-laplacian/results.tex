@@ -1,0 +1,308 @@
+\section{How the results were computed}\label{sec:setup}
+
+GEMINA-DEC's \texttt{hodge-laplacian} model has the diagonal star only. The runs
+therefore come from a separate program that builds \eqref{eq:scheme} from
+DecLib++ (commit \texttt{ee7c734}) for every star. It is in \texttt{code/} next to
+this report, with the data.
+
+\paragraph{Grids.} The unit square with $N^2$ cells, on four grids:
+\emph{uniform}; \emph{stretched}, $x = \xi + 0.1\sin 2\pi\xi$ on each axis
+(orthogonal); \emph{wavy},
+$x = \xi + 0.06 \sin(2\pi\xi)\sin(2\pi\eta)\,(1,1)$ (not orthogonal); and the
+quarter \emph{annulus} $1 < r < 2$. The first three cover the same square, so
+they share exact solutions. A \emph{uniform-dual} grid, with walls at the ends of whole
+dual cells, checks the other wall layout. In 3D, the wavy map of the unit cube.
+
+\paragraph{Walls.} All periodic, all essential or all natural, with homogeneous
+data.
+
+\paragraph{Eigenvalue problem.} The eight smallest eigenvalues of 1-forms, zeros
+and multiple eigenvalues included, by shift-and-invert with a direct
+factorization (SLEPc, MUMPS), tolerance $10^{-12}$. The error is the largest of
+the eight relative errors, against the exact spectrum of the square or the
+roots of the Bessel cross products on the annulus.
+
+\paragraph{Source problem.} $u = \dd\varphi + \delta(\gamma\, \dd x\wedge \dd y)$ with
+$\varphi$ and $\gamma$ products of sines or cosines that satisfy the
+conditions, so that $u$ has an exact and a coexact part with different
+eigenvalues; $f = Lu$. With essential walls, $\varphi = \sin\pi x\sin\pi y$ and
+$\gamma = \cos 2\pi x\cos \pi y$; with natural walls the two kinds change places. The system is solved directly. Errors are
+$R u - u_h$ and the like, relative, in one norm for all stars: that of the MGD 6
+mass matrix.
+
+\paragraph{Orders} are measured between the two finest grids whose errors are above
+round-off. If the pair of grids before gives an order that differs by more than
+0.5, the order is reported as irregular (\emph{irr.}).
+
+\section{Results}\label{sec:results}
+
+\subsection{Checks}
+
+\begin{itemize}
+\item On the uniform periodic grid the smallest nonzero eigenvalue agrees with
+  formula \eqref{eq:symbol} to a relative $3\cdot10^{-13}$ on every grid size, for all stars
+  but the split ones, for which we have no formula.
+\item Periodic runs in 2D have exactly two zero eigenvalues for every star and grid,
+  below $3\cdot10^{-11}$, and the next one is above $38$ (exact: $4\pi^2 = 39.5$).
+\item The \texttt{Sbp} star and the collocation star, two separate
+  implementations, agree to $2\cdot10^{-12}$ on orthogonal grids.
+\end{itemize}
+
+\subsection{Orders at a glance}
+
+Figure~\ref{fig:orders} collects the measured orders. Four patterns explain most
+of it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/orders}
+\caption{Measured orders for 1-forms in 2D: without walls, with essential and
+with natural walls. Blank: the star refuses the grid, or the case was not run
+(split 6, periodic source). \emph{irr.}: the order still changes between the
+finest grids.}\label{fig:orders}
+\end{figure}
+
+\begin{enumerate}
+\item The \textbf{second-order stars} are second order with every wall and in both
+  problems on these grids. The uniform-dual layout is an exception for some of them, see below.
+\item \textbf{Without walls} the collocation and \texttt{Full} stars reach their
+  nominal order in both problems. MGD exceeds it for eigenvalues. For source
+  problems it does so on the uniform grid only; on curved grids its orders are
+  about 3.7 and 5.7.
+\item \textbf{Walls hurt the solution more than the eigenvalues.} Collocation 4
+  keeps an order of at least 4 for the eigenvalues on the wavy grid, but $\dd u$
+  drops from 4.0 to 2.7. The data are homogeneous, so the loss is in the operator
+  next to the wall, not in the treatment of data.
+\item \textbf{\texttt{Pam} and \texttt{Full} are not high-order stars with
+  walls.} Their eigenvalues are of order 2 and 3, and with natural walls their
+  source solutions fall to order 1.5, below the diagonal star's 2.
+\end{enumerate}
+
+\subsection{Eigenvalues}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/eigen-essential}
+\caption{Eigenvalues of 1-forms with essential walls on four grids. The
+\texttt{Pam} and \texttt{Full} stars refuse the curved grids.}\label{fig:eigen}
+\end{figure}
+
+Figure~\ref{fig:eigen} and Table~\ref{tab:eigen-essential} show the case with
+essential walls; the others are in the appendix. The ranking is the same on
+all four grids: second-order stars, collocation 4, collocation 6, MGD 4, MGD 6.
+MGD 4 is more accurate than collocation 6 at every resolution up to 32 cells
+on all four grids, although both have interior errors of order 6.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Eigenvalues of 1-forms, essential walls: largest relative error at
+$32^2$ cells, and order.}\label{tab:eigen-essential}
+\input{tables/eigen-essential}
+\end{table}
+
+\paragraph{Second-order stars.} The diagonal star and the Whitney star have
+nearly the same error with the opposite sign, as the $\mp\xi^2/12$ of
+Table~\ref{tab:symbols} predicts. Neither gains from the other's larger stencil.
+
+\paragraph{Uniform-dual layout.} On this grid the order of the diagonal star with
+essential walls rises slowly, from 0.8 to 1.7 between 16 and 64 cells,
+while Whitney is at 2.0. The MGD stars do not notice the layout
+(Table~\ref{tab:eigen-other}).
+
+\subsection{Source problem}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/source-wavy}
+\caption{Source problem for 1-forms on the wavy grid with essential
+walls.}\label{fig:source}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Source problem for 1-forms on the wavy grid: error at $32^2$ cells in the
+common norm, order, and the largest error of a cell value.}\label{tab:source}
+essential walls\\[2pt]
+\input{tables/source-wavy-essential}\\[8pt]
+natural walls\\[2pt]
+\input{tables/source-wavy-natural}
+\end{table}
+
+The gains are smaller than for eigenvalues (Figure~\ref{fig:source},
+Table~\ref{tab:source}). With natural walls, collocation 4 is hardly better than
+a second-order star for $u$ at $32^2$ cells, and its largest error is no smaller. Collocation 6 has larger errors in $\dd u$ than
+collocation 4 at this resolution. MGD 6 is ahead of every star but MGD 4 by a factor of about ten or more; the errors of MGD 4
+are 7 to 35 times those of MGD 6.
+
+\paragraph{Why eigenvalues do better.} The likely reason is that an eigenvalue is
+a ratio of energies, so its error is quadratic in the error of the eigenform.
+Lower-order rows next to a wall touch a layer of width $O(h)$, which
+costs the solution an order or more but contributes little to an energy. MGD is a
+Galerkin method, for which this is a theorem in the finite element setting.
+Collocation is a quadrature, and at order 4 its eigenvalues keep the interior
+order; at order 6 the measured orders have not settled. A study
+of the errors by distance to the wall will test this.
+
+\paragraph{Scalar problems.} 0-forms with essential walls are the easiest case:
+collocation 4 and 6 give orders 3.5 and 5.5 on the uniform grid, and MGD 5.5 and 7.5.
+2-forms with natural walls behave like the 1-forms (Table~\ref{tab:source-scalar}).
+
+\subsection{Variable coefficients}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\linewidth]{figures/coefficients}
+\caption{Eigenvalues with variable weights. Left: smooth weights
+$1 + \frac12\sin 2\pi x\cos 2\pi y$ in all three slots, 1-forms on the wavy grid with
+essential walls. Right: the checkerboard.}\label{fig:coefficients}
+\end{figure}
+
+\paragraph{Smooth weights} change nothing in the ranking or the orders
+(Figure~\ref{fig:coefficients}, left). There is no exact spectrum, so the
+reference is MGD 6 on $40^2$ cells. MGD 4 and collocation 6 on $64^2$ cells agree
+with it to $1.4\cdot10^{-8}$ and $3.8\cdot10^{-8}$.
+
+\paragraph{Checkerboard.} $w_1 = \eps$ is $0.1$ in two opposite quarters of the
+square and $1$ in the others, with essential walls. This is Dauge's
+Maxwell benchmark \cite{Dauge}, computed here through the 2-form problem, whose nonzero
+eigenvalues are exactly the Maxwell ones by Proposition~\ref{prop:properties}.
+The field is singular at the centre with exponent $\nu = 0.390$, for which
+order $2\nu = 0.78$ is expected on a uniform grid. The measured orders are 0.6 to 0.8 for all
+stars. The second eigenvalue carries this error: with MGD 4 at $64^2$
+cells it is off by $3.7\cdot10^{-2}$ and the other four by less than
+$10^{-3}$. High order does not help here; local refinement towards the
+singular point would.
+
+\subsection{Three dimensions}
+
+First runs for 1-forms on the wavy cube with 6 to 12 cells per axis
+(Table~\ref{tab:three-d}) keep the ranking: at $10^3$ cells, periodic,
+$4\cdot10^{-4}$ for MGD 4, $2\cdot10^{-3}$ for collocation 4 and
+$4\cdot10^{-2}$ for the second-order stars. The direct factorization is the
+bottleneck, so these grids are far from the asymptotic range for the
+high-order stars.
+
+\subsection{Cost}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/cost}
+\caption{Error against resolution and against time, for the wavy grid with
+essential walls. The time includes building the matrices, the factorization and
+the eigensolver.}\label{fig:cost}
+\end{figure}
+
+The matrices of the high-order stars are dense by comparison
+(Table~\ref{tab:stars}), but they pay for themselves (Figure~\ref{fig:cost}): MGD 4 on $16^2$ cells
+takes 0.16 seconds for an error of $7\cdot10^{-5}$, while the second-order stars
+take 0.4 to 0.5 seconds on $48^2$ cells for $2\cdot10^{-3}$. MGD 6 on $32^2$ cells takes
+as long as collocation 6, 2.4 seconds, and is over 3000 times more accurate. These
+are single runs on one core with a direct solver. They say little about large
+problems, where an iterative solver and its preconditioner decide.
+
+\section{Conclusions so far}\label{sec:conclusions}
+
+\begin{itemize}
+\item For smooth problems, \textbf{MGD is the star to use}, on every grid and with
+  walls. Order 4 is a good default; order 6 pays off below errors of about
+  $10^{-5}$.
+\item \textbf{Collocation} is a sound choice without walls: it reaches its nominal order in both
+  problems, with fewer entries per row than MGD. With walls it is not of its
+  nominal order for the source problem.
+\item Among second-order stars the differences are small. The diagonal star is
+  the cheapest and as good as any on orthogonal grids; the metric-averaged star
+  is its extension to other grids.
+\item \texttt{Pam} and \texttt{Full} should not be used with walls.
+\item For discontinuous weights with singular solutions, the star does not matter.
+\end{itemize}
+These statements rest on 2D runs with homogeneous data. The next section says
+what could change them.
+
+\section{Open parts of the study}\label{sec:open}
+
+The plan is \texttt{plans/hodge-laplacian-study.md} in the repository. Not covered
+yet:
+\begin{itemize}
+\item the star option in GEMINA-DEC itself, so that the model reproduces these
+  results;
+\item nonzero data on walls, mixed sets of walls, and errors by distance to the
+  wall;
+\item forms hosted on the dual grid, with cross-paired stars;
+\item harmonic forms on a full annulus, sheared and randomly perturbed grids, and
+  the limits of skewness;
+\item tensor weights, high contrast, and layers with a known spectrum;
+\item iterative solvers and preconditioners, larger 3D grids and several
+  processes;
+\item whole spectra on grids with walls.
+\end{itemize}
+
+\appendix
+\section{Further tables}
+
+All tables give the error at $32^2$ cells and the order as defined in
+Section~\ref{sec:setup}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Eigenvalues of 1-forms, periodic.}
+\input{tables/eigen-periodic}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Eigenvalues of 1-forms, natural walls.}
+\input{tables/eigen-natural}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Eigenvalues of 1-forms, uniform-dual layout and quarter annulus.}\label{tab:eigen-other}
+\input{tables/eigen-other}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Source problem for 1-forms on the uniform grid. Top: periodic. Middle:
+essential walls. Bottom: natural walls, where $\sigma$ of the second-order stars is
+exact, a symmetry of this solution: $\gamma$ has the same wavenumber in $x$ and $y$.}
+\input{tables/source-uniform-periodic}\\[8pt]
+\input{tables/source-uniform-essential}\\[8pt]
+\input{tables/source-uniform-natural}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Source problem for 1-forms on the stretched grid, essential walls.}
+\input{tables/source-stretched-essential}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Source problem for 0-forms with essential walls and 2-forms with natural
+walls: error of $u$.}\label{tab:source-scalar}
+\input{tables/source-scalar}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Eigenvalues with smooth weights (wavy grid, essential walls; the reference is MGD 6)
+and with the checkerboard weight.}
+\input{tables/coefficients}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Eigenvalues of 1-forms in 3D on the wavy cube, $10^3$ cells.}\label{tab:three-d}
+\input{tables/three-d}
+\end{table}
+
+\clearpage
+\section{How to reproduce}
+
+\begin{verbatim}
+cmake -S code -B build -G Ninja -DCMAKE_PREFIX_PATH=<DecLib++ install>
+cmake --build build
+code/run.sh build/hodge_study      # data/results.csv, data/timing.csv
+python code/analyze.py             # figures/ and tables/
+latexmk -pdf report.tex slides.tex
+\end{verbatim}

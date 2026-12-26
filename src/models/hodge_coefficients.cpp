@@ -174,8 +174,14 @@ HodgeCoefficients HodgeCoefficients::read(const Config& block, const DecContext&
                     const auto planes = f->interfaces();
                     for (int a = 0; a < n && a < static_cast<int>(planes.size()); ++a)
                         for (Real x : planes[static_cast<std::size_t>(a)]) {
-                            const Real r = (x - ctx.origin()[static_cast<std::size_t>(a)]) / ctx.spacing(a);
-                            if (std::abs(r - std::round(r)) > 1e-9 * std::max<Real>(1, std::abs(r)))
+                            const auto grid = ctx.vertex_planes(a);
+                            const bool on_plane = std::any_of(grid.begin(), grid.end(), [&](Real v) {
+                                return std::abs(x - v) <= 1e-9 * std::max(ctx.lengths()[static_cast<std::size_t>(a)], std::abs(x));
+                            });
+                            const auto type = ctx.geometry().type;
+                            const bool bent = type == MeshGeometry::Type::Wavy || type == MeshGeometry::Type::Sheared ||
+                                              type == MeshGeometry::Type::Rough;
+                            if (bent || !on_plane)
                                 throw ConfigError(v.path(), "the interface " + std::to_string(x) + " along axis " +
                                                                 std::to_string(a) +
                                                                 " is not on a grid plane (set "

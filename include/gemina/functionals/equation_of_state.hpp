@@ -162,6 +162,22 @@ public:
     /// @brief The pressure and the chemical potential at (rho, eta) (from evaluate()).
     void pressure_and_potential(Real rho, Real eta, Real& p, Real& mu) const;
 
+    /// @brief The sizes by which scaled() divides: of densities, energies per mass and entropies per mass. The
+    ///        pressure is then over density x energy and the temperature over energy / entropy.
+    struct Sizes {
+        Real density = 1, energy = 1, entropy = 1;
+    };
+
+    /**
+     * @brief This equation of state in variables over @p size, which is one of the same type with other
+     *        constants: e'(rho', eta') = e(size.density rho', size.entropy eta') / size.energy. The entropy keeps
+     *        its zero, so that a constant factor stays in the temperature.
+     */
+    [[nodiscard]] virtual std::unique_ptr<EquationOfState> scaled(const Sizes& size) const = 0;
+
+    /// @brief The specific heat at constant volume (constant in every equation of state of create()).
+    [[nodiscard]] virtual Real specific_heat() const = 0;
+
     /**
      * @brief Build from an `eos` block: `type` is `ideal-gas`, `stiffened-gas`, `noble-abel`,
      *        `noble-abel-stiffened-gas`, `van-der-waals`, `jwl` or `mie-gruneisen`.
@@ -171,6 +187,10 @@ public:
 
     /// @brief The ideal gas p = rho R T, e = c_v T (the legacy `gamma` and `gas_constant` keys).
     static std::unique_ptr<EquationOfState> make_ideal_gas(Real gamma, Real gas_constant);
+
+    /// @brief The equation of state of a `compressible-euler` block: create() of its `eos`, or the ideal gas of its
+    ///        keys `gamma` and `gas_constant`.
+    static std::unique_ptr<EquationOfState> of_hamiltonian(const Config& block);
 
     /// @brief The names accepted by create().
     static std::vector<std::string> types();
@@ -183,7 +203,8 @@ public:
  *     e(rho, eta) = e_c(rho) + c_v T,   T = exp(L(rho) + eta / c_v),
  *     p = p_c(rho) + Gamma(rho) rho c_v T,   p_c = rho^2 e_c',   Gamma = rho L',
  *
- * so that (dp/dT)_rho = Gamma rho c_v. Subclasses give e_c and L with three derivatives.
+ * so that (dp/dT)_rho = Gamma rho c_v. Subclasses give e_c and L with three derivatives. In variables over other
+ * sizes (scaled()) L changes by a constant, which each of them adds to its own.
  */
 class GruneisenEquationOfState : public EquationOfState {
 public:
@@ -219,6 +240,7 @@ public:
 
     /// @brief The constant specific heat at constant volume.
     [[nodiscard]] Real cv() const noexcept { return cv_; }
+    [[nodiscard]] Real specific_heat() const override { return cv_; }
 
 protected:
     Real cv_;

@@ -1,0 +1,17 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+through,wavy-open,mp5,loop-centred,32,2.5513e-01,0.8994,0.9723,3.321e-18,2.32e-04,2.35e+14
+through,wavy-open,mp5,loop-gone,32,2.2941e-02,,,,,
+through,wavy-open,mp5,loop-centred,64,1.3156e-01,0.9405,1.0238,0.000e+00,4.60e-04,1.01e+14
+through,wavy-open,mp5,loop-gone,64,1.9068e-02,,,,,
+through,wavy-open,mp5,patch-centred,32,2.6599e-01,0.9225,0.9450,0.000e+00,1.64e-02,1.21e-02
+through,wavy-open,mp5,patch-gone,32,1.8287e-02,,,,,
+through,wavy-open,mp5,patch-centred,64,1.7967e-01,0.9644,0.9837,0.000e+00,6.91e-03,1.21e-02
+through,wavy-open,mp5,patch-gone,64,1.0650e-02,,,,,
+through,wavy-open,mp5,disc-centred,32,3.5354e-01,0.7247,0.9410,-1.857e-01,0.00e+00,1.86e-01
+through,wavy-open,mp5,disc-gone,32,4.0817e-01,,,,,
+through,wavy-open,mp5,disc-centred,64,3.2791e-01,0.8242,1.0042,-4.865e-01,0.00e+00,2.31e-01
+through,wavy-open,mp5,disc-gone,64,9.6496e-01,,,,,
+through,wavy-open,mp5,density-centred,32,9.4527e-02,0.9170,1.0081,-4.666e-04,0.00e+00,1.67e-02
+through,wavy-open,mp5,density-gone,32,1.6138e-08,,,,,
+through,wavy-open,mp5,density-centred,64,5.7593e-02,0.9527,1.0067,-5.961e-04,0.00e+00,8.01e-03
+through,wavy-open,mp5,density-gone,64,4.7814e-12,,,,,

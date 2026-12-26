@@ -1,0 +1,17 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+through,wavy-open,teno:6:auto,loop-centred,32,2.9480e-01,0.9199,1.0508,1.147e-14,2.53e-04,1.71e+14
+through,wavy-open,teno:6:auto,loop-gone,32,3.2929e-02,,,,,
+through,wavy-open,teno:6:auto,loop-centred,64,1.6321e-01,0.9400,1.0091,4.189e-25,4.89e-04,6.18e+13
+through,wavy-open,teno:6:auto,loop-gone,64,2.6165e-02,,,,,
+through,wavy-open,teno:6:auto,patch-centred,32,3.4216e-01,0.9587,1.0153,3.335e-15,1.61e-02,7.80e-02
+through,wavy-open,teno:6:auto,patch-gone,32,3.3524e-02,,,,,
+through,wavy-open,teno:6:auto,patch-centred,64,2.4450e-01,0.9847,1.0201,1.840e-26,7.30e-03,7.95e-02
+through,wavy-open,teno:6:auto,patch-gone,64,2.9971e-02,,,,,
+through,wavy-open,teno:6:auto,disc-centred,32,7.2391e-01,0.6021,0.7105,-1.267e+00,0.00e+00,6.49e-01
+through,wavy-open,teno:6:auto,disc-gone,32,3.4868e-01,,,,,
+through,wavy-open,teno:6:auto,disc-centred,64,7.6000e-01,0.9652,0.7191,-2.499e+00,0.00e+00,7.20e-01
+through,wavy-open,teno:6:auto,disc-gone,64,6.9967e-01,,,,,
+through,wavy-open,teno:6:auto,density-centred,32,9.3826e-02,0.9152,1.0071,-2.893e-05,0.00e+00,1.82e-02
+through,wavy-open,teno:6:auto,density-gone,32,2.0843e-09,,,,,
+through,wavy-open,teno:6:auto,density-centred,64,5.5724e-02,0.9529,1.0070,-6.938e-10,0.00e+00,9.07e-03
+through,wavy-open,teno:6:auto,density-gone,64,2.3292e-13,,,,,

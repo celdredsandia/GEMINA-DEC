@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,jitter,teno:6:auto/u4,loop,32,3.4510e-01,0.8189,0.8634,6.164e-26,4.16e-17,5.19e+00
+swirl,jitter,teno:6:auto/u4,loop,64,3.0375e-01,0.8807,1.0304,2.414e-34,5.20e-17,9.58e-01
+swirl,jitter,teno:6:auto/u4,patch,32,3.2740e-01,0.8662,0.8426,3.087e-23,2.55e-02,1.96e-02
+swirl,jitter,teno:6:auto/u4,patch,64,3.1497e-01,0.9236,1.0363,1.354e-33,1.20e-02,6.11e-03
+swirl,jitter,teno:6:auto/u4,disc,32,2.0085e-01,0.8259,1.0097,-1.494e-03,0.00e+00,3.55e-02
+swirl,jitter,teno:6:auto/u4,disc,64,1.2920e-01,0.8946,1.0108,-2.571e-03,0.00e+00,1.53e-02
+swirl,jitter,teno:6:auto/u4,density,32,2.9399e-01,0.9141,2.0515,-1.037e-01,0.00e+00,9.83e-15
+swirl,jitter,teno:6:auto/u4,density,64,2.8049e-01,0.9664,2.2639,-2.388e-01,0.00e+00,2.00e-14

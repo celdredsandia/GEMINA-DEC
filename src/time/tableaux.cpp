@@ -256,6 +256,17 @@ const std::map<std::string, std::function<Tableau()>>& catalogue()
 
 } // namespace
 
+std::vector<std::vector<Real>> stage_powers(const std::vector<std::vector<Real>>& A, int order)
+{
+    std::vector<std::vector<Real>> powers(A.size(), std::vector<Real>(static_cast<std::size_t>(order) + 1, 1.0));
+    for (std::size_t m = 1; m <= static_cast<std::size_t>(order); ++m)
+        for (std::size_t i = 0; i < A.size(); ++i) {
+            powers[i][m] = 0;
+            for (std::size_t j = 0; j < A[i].size(); ++j) powers[i][m] += A[i][j] * powers[j][m - 1];
+        }
+    return powers;
+}
+
 std::vector<std::vector<Real>> shu_osher_to_butcher(const ShuOsher& so, std::vector<Real>& b)
 {
     // Stage values u^(i) = u^n + dt sum_j a_ij F(u^(j)) for i = 0..s; row s gives b.

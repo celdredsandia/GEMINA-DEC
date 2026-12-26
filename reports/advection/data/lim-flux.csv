@@ -1,0 +1,10 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,box,weno5/geo/fct,density,64,1.5963e-01,0.8863,1.0000,1.042e-10,0.00e+00,7.66e-15
+transport,box,mp5/geo/fct,density,64,1.4050e-01,0.9006,1.0000,7.005e-13,0.00e+00,7.85e-15
+transport,box,weno:5:z:auto:bvd/geo/fct,density,64,1.1949e-01,0.9153,1.0000,2.776e-18,0.00e+00,1.10e-14
+transport,wavy,weno5/geo/fct,density,64,1.0615e-01,0.9240,1.0000,1.779e-12,0.00e+00,1.65e-14
+transport,wavy,mp5/geo/fct,density,64,7.7914e-02,0.9446,1.0000,1.526e-16,0.00e+00,1.65e-14
+transport,wavy,weno:5:z:auto:bvd/geo/fct,density,64,4.6012e-02,0.9666,1.0000,4.152e-20,0.00e+00,1.65e-14
+transport,jitter,weno5/geo/fct,density,64,1.3490e-01,0.9024,1.0000,5.031e-11,0.00e+00,1.47e-14
+transport,jitter,mp5/geo/fct,density,64,1.2595e-01,0.9090,1.0000,2.713e-13,0.00e+00,1.47e-14
+transport,jitter,weno:5:z:auto:bvd/geo/fct,density,64,1.0806e-01,0.9224,1.0000,8.889e-17,0.00e+00,1.59e-14

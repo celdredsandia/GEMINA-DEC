@@ -319,37 +319,54 @@ sections:
           steady geostrophic gyre in a closed basin (one day), the last two at an amplitude of 1e-4 of
           the depth, so that the linear solution holds. With `twisted-on-primal` walls the velocity along
           the walls is the variable `v_wall`, and every case converges at second order. With
-          `straight-on-primal` walls the mass cells beside a wall are halves whose mean depth sits a
-          quarter of a cell inside, while the pressure acts at the wall: the scheme is inconsistent for a
-          depth gradient normal to the wall, the errors at 64 cells are 5 to 45 times larger in v (up to
-          140 times in h) and the order is 1.5 to 1.8. Values are relative L2 errors.
+          `straight-on-primal` walls (`-straight`) the mass cells beside a wall are halves. The two steady flows are
+          second order with the errors of the other mapping. The Kelvin wave, whose flow converges at the wall, has
+          order 1.5 in v and at 64 cells 12 times the error. `-compatible` leaves out the correction of the vorticity term
+          next to the half cells (`half_cells: compatible`): the errors in v of the steady flows are 20 to 90 times larger
+          and that of the Kelvin wave is half as large. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [h], select: {resolution: max, variants: [jet-twisted, kelvin-twisted, gyre-twisted]}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
           values: [error_v, error_h]
-          min_order: {jet-straight: 1.3, kelvin-straight: 1.5, gyre-straight: 1.3, default: 1.8}
+          min_order: {kelvin-straight: 1.3, jet-compatible: 1.3, kelvin-compatible: 1.5, gyre-compatible: 1.3, default: 1.8}
+
+      - name: tswe-coriolis
+        title: edge values of the Coriolis term in curl form
+        sweep: tswe-coriolis.yaml
+        text: |
+          The vorticity term of the curl form is the sum of one for ζ/h, whose edge values are `vorticity.edge`, and one
+          for f/h, whose edge values are centred of the order in `vorticity.coriolis_edge`. The jet in a channel of the
+          wall study, on both grid mappings (`-straight`), where the Coriolis force balances the pressure gradient: with WENO5
+          values of ζ/h the error is that of f/h. Fourth-order values of f/h (`weno5-centered4`) make the error in v
+          3 to 4 times smaller at 64 cells. `weno5-combined` upwinds f/h together with ζ/h. In this
+          smooth jet it is more accurate than second-order values of f/h, but for the coarsest grid with `-straight`.
+          Values are relative L2 errors.
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_v, error_h]
+          min_order: 1.7
 
       - name: tswe-open
         title: the curl form with open faces
         sweep: tswe-open.yaml
         text: |
-          The curl form with `inflow` faces on both grid mappings, against four exact solutions: a steady sine jet in
+          The curl form with `inflow` faces on both grid mappings, against five exact solutions: a steady sine jet in
           thermal geostrophic balance through a channel with open ends (`jet`, one day), the same with a uniform flow, which is
-          not zero at the walls (`westerly`), and a disc of 20% higher buoyancy at uniform pressure that leaves the box
-          (`leaves`) or enters it (`enters`) with a uniform flow, the exterior state being the moving solution. With
-          `twisted-on-primal` every case is second order. With `straight-on-primal` the mass cells beside a face are halves, whose
-          values do not sit where the scheme uses them: the velocity is first order where the disc leaves, and in the
-          corners where the uniform flow along the walls meets the open ends; its errors there at 64 cells are 20 and 190
-          times larger. Values are relative L2 errors.
+          not zero at the walls (`westerly`), that flow in a box with four open faces, two of them along it (`along`), and a disc of 20% higher buoyancy at uniform pressure that leaves the box
+          (`leaves`) or enters it (`enters`) with a uniform flow, the exterior state being the moving solution. Every case is second
+          order on both mappings. The errors at 64 cells differ by less than half, but for the velocity of the disc, a
+          thousandth of the flow or less: with `straight-on-primal` it is 5 times larger where the disc leaves and 2.6 times smaller
+          where it enters. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [S/h, h], select: {resolution: max, variants: [jet-twisted, leaves-twisted, enters-twisted]}}
         analysis:
           type: convergence
           resolution: mesh.cells.0
           values: [error_v, error_h]
-          min_order: {jet-straight: 1.7, westerly-straight: 0.8, leaves-straight: 0.9, enters-straight: 1.3, default: 1.6}
+          min_order: 1.8
 
       - name: tswe-open-waves
         title: waves that leave through open faces
@@ -414,7 +431,8 @@ sections:
           The eastward Galewsky jet (80 m/s) and its mirror image on the periodic f-plane, with a depth
           perturbation of 120 m on the eastward jet only, for six days. The perturbed jet rolls up from
           the perturbation outward; the westward jet stays zonal. The variants change the edge values
-          of the potential vorticity. The centred values conserve the potential enstrophy up to the
+          of ζ/h; those of f/h are centred, but for `weno5-combined`, which takes WENO5 values of their sum
+          and gives the same vortices as `weno5`. The centred values conserve the potential enstrophy up to the
           time stepping, so it collects in grid noise. APVM removes the noise and damps the instability on
           coarse grids. WENO5 with the smooth upwinding (`weno5`, the default `weno_upwind`) has the same
           vortices on both grids and keeps the westward jet straight, but for faint waves at 64 cells. With the upwind side taken by
@@ -427,7 +445,7 @@ sections:
           values: [drift:energy, drift:potential_enstrophy]
           max:
             drift:energy: {weno5-sign: 5.0e-6, default: 1.0e-6}
-            drift:potential_enstrophy: {centered: 1.0e-2, apvm: 5.0e-2, weno5-sign: 1.0e-1, weno5: 3.0e-2}
+            drift:potential_enstrophy: {centered: 1.0e-2, apvm: 5.0e-2, weno5-sign: 1.0e-1, weno5: 3.0e-2, weno5-combined: 3.0e-2}
 
       - name: tswe-moist-problems
         title: budgets of the moist problems
@@ -545,15 +563,15 @@ sections:
           mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
           form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
           adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-          two. Along walls the Lie–Poisson form is first order, `straight-on-primal` about 1.5 and
-          `twisted-on-primal` second order. Values are relative L2 errors.
+          two. Along walls the Lie–Poisson form is first order and the curl form second order on
+          both mappings. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [h], select: {resolution: max, variants: [adjustment-curl, adjustment-lie-poisson]}, columns: 2}
         analysis:
           type: convergence
           resolution: mesh.cells.0
           values: [error_h, error_S]
-          min_order: {channel-curl-straight: 1.3, channel-lie-poisson: 0.7, default: 1.8}
+          min_order: {channel-lie-poisson: 0.7, default: 1.8}
 
       - name: tswe-models-vortex
         title: the double vortex in both forms
@@ -582,11 +600,10 @@ sections:
         text: |
           The options of `hamiltonian.kinetic_energy` on the steady thermal jet, geostrophic adjustment and a
           jet along slip walls (`channel`, and `channel-straight` with `straight-on-primal`), 12 hours each. The mass
-          flux is the exact derivative of each energy. All are second order away from `straight-on-primal`
+          flux is the exact derivative of each energy. All are second order but for `hollingsworth` next to `straight-on-primal`
           walls. `blended` is as accurate as the default `combinatorial`; the average across the flow in `hollingsworth`
-          makes the errors on the jet 8 times larger. Next to `straight-on-primal` walls the
-          errors of the first two are those of the wall depth, of order 1.5. `hollingsworth` is first order there (1.23
-          from 128 to 256 cells): its average is scaled by the areas of the edges, which are halved at the wall, so that
+          makes the errors on the jet 8 times larger. Next to `straight-on-primal` walls
+          `hollingsworth` is less than first order (0.8 in v and 0.7 in h from 128 to 256 cells): its average is scaled by the areas of the edges, which are halved at the wall, so that
           a uniform flow does not keep its kinetic energy in the two rows next to it.
           Values are relative L2 errors.
         analysis:
@@ -594,8 +611,7 @@ sections:
           resolution: mesh.cells.0
           values: [error_v, error_h]
           min_order:
-            "channel-straight, kinetic_energy=hollingsworth": 0.9
-            channel-straight: 1.3
+            "channel-straight, kinetic_energy=hollingsworth": 0.6
             default: 1.8
 
       - name: tswe-lake-at-rest-curl-form
@@ -659,21 +675,113 @@ sections:
         sweep: tswe-bounded-moist.yaml
         text: |
           A sharp patch of supersaturated air in dry surroundings, carried by the double vortex for 12 hours (103 steps),
-          with diffusion of heat and vapour, condensation over 20 minutes, evaporation of the cloud in the dry air, and in `-rain` the
-          formation of rain as a group of a split step. `-none` is the same step without `step_limiter`: vapour and cloud become
+          with diffusion of heat and vapour, condensation over 20 minutes and evaporation of the cloud in the dry air.
+          `-none` is the same step without `step_limiter`: vapour and cloud become
           negative at the edge of the patch. With `positive` bounds no cell is negative after any step, with three
-          sweeps or converged: the transport is limited, and diffusion and phase changes take no more than it leaves.
+          sweeps, converged or with explicit steps (`-ssprk3`, and `-ssprk43` in 62 steps):
+          the transport is limited, and diffusion and phase changes take no more than it leaves.
+          In `-tau-60` and `-tau-0` the phase changes take 60 s and no time at all, with steps of 420 s: they stop at saturation,
+          and the converged step takes about as many sweeps as with slow ones (`max:solver_iterations`).
+          Rain forms inside the bounded step (`-rain-unsplit`, `-rain-ssprk3`) or as a group of a split step (`-rain`), with the
+          same cloud and rain to 0.1%.
           Water and the energy with its latent part are conserved to round-off, and the entropy never falls.
         solutions:
           - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [curl-bounded, lie-poisson-bounded]}}
         analysis:
           type: table
-          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain]
-          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0}
+          values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain, "max:solver_iterations", solver_unconverged]
+          max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0, solver_unconverged: {curl-bounded-converged: 0, curl-bounded-converged-tau-60: 0, curl-bounded-converged-tau-0: 0}}
           min:
-            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qv": &bounded-runs {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-ssprk3: 0.0, curl-bounded-ssprk43: 0.0, curl-bounded-rain-unsplit: 0.0, curl-bounded-rain-ssprk3: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qc": *bounded-runs
+            "min:min_ratio_Qr": *bounded-runs
+
+      - name: tswe-bounded-stiff
+        title: phase changes from slow to instantaneous
+        sweep: tswe-bounded-stiff.yaml
+        text: |
+          The patch of supersaturated air on 32^2 cells for 12 hours with steps of 847 s, and phase changes that take from an hour to
+          no time at all (`tau`). Three sweeps, the converged step and `ssprk3` keep them inside the bounded step, `-split` takes them in a group
+          of their own (Strang; saturation adjustment at `tau` = 0). The references are `ssprk3` with a tenth of the step, without the energy closure.
+          Every method ends within 0.1% of the cloud of its reference (split: 0.11%), with an entropy that never falls, also where the reaction number
+          (the step over the time of the reaction) is 20 and the step does not resolve the phase changes: they
+          stop at saturation. Without that cap (`equilibrium: none`, `-uncapped`) the same step gives three times the cloud and a
+          falling entropy, although water and energy look right. The number of sweeps of the converged step hardly depends on `tau`.
+          The split step leaves cloud of -1e-28 in some cells (round-off); the unsplit ones leave none.
+        analysis:
+          type: table
+          values: [total_cloud, "min:min_ratio_Qv", "min:min_ratio_Qc", "decrease:entropy", drift:energy, "max:max_reaction_number", "max:capped_cells", "max:solver_iterations"]
+          max:
+            total_cloud: {tau-3600-reference: 3.83e+12, tau-600-reference: 3.83e+12, tau-60-reference: 3.83e+12, tau-0-reference: 3.83e+12, tau-3600-3-sweeps: 3.83e+12, tau-3600-converged: 3.83e+12, tau-3600-ssprk3: 3.83e+12, tau-3600-split: 3.83e+12, tau-600-3-sweeps: 3.83e+12, tau-600-converged: 3.83e+12, tau-600-ssprk3: 3.83e+12, tau-600-split: 3.83e+12, tau-60-3-sweeps: 3.83e+12, tau-60-converged: 3.83e+12, tau-60-ssprk3: 3.83e+12, tau-60-split: 3.83e+12, tau-0-3-sweeps: 3.83e+12, tau-0-converged: 3.83e+12, tau-0-ssprk3: 3.83e+12, tau-0-split: 3.83e+12}
+            "decrease:entropy": {tau-3600-reference: 0.0, tau-600-reference: 0.0, tau-60-reference: 0.0, tau-0-reference: 0.0, tau-3600-3-sweeps: 0.0, tau-3600-converged: 0.0, tau-3600-ssprk3: 0.0, tau-3600-split: 0.0, tau-600-3-sweeps: 0.0, tau-600-converged: 0.0, tau-600-ssprk3: 0.0, tau-600-split: 0.0, tau-60-3-sweeps: 0.0, tau-60-converged: 0.0, tau-60-ssprk3: 0.0, tau-60-split: 0.0, tau-0-3-sweeps: 0.0, tau-0-converged: 0.0, tau-0-ssprk3: 0.0, tau-0-split: 0.0}
+            drift:energy: {tau-3600-3-sweeps: 1.0e-12, tau-3600-converged: 1.0e-12, tau-3600-ssprk3: 1.0e-12, tau-3600-split: 1.0e-12, tau-600-3-sweeps: 1.0e-12, tau-600-converged: 1.0e-12, tau-600-ssprk3: 1.0e-12, tau-600-split: 1.0e-12, tau-60-3-sweeps: 1.0e-12, tau-60-converged: 1.0e-12, tau-60-ssprk3: 1.0e-12, tau-60-split: 1.0e-12, tau-0-3-sweeps: 1.0e-12, tau-0-converged: 1.0e-12, tau-0-ssprk3: 1.0e-12, tau-0-split: 1.0e-12, tau-60-3-sweeps-uncapped: 1.0e-12}
+          min:
+            total_cloud: {tau-3600-reference: 3.80e+12, tau-600-reference: 3.80e+12, tau-60-reference: 3.80e+12, tau-0-reference: 3.80e+12, tau-3600-3-sweeps: 3.80e+12, tau-3600-converged: 3.80e+12, tau-3600-ssprk3: 3.80e+12, tau-3600-split: 3.80e+12, tau-600-3-sweeps: 3.80e+12, tau-600-converged: 3.80e+12, tau-600-ssprk3: 3.80e+12, tau-600-split: 3.80e+12, tau-60-3-sweeps: 3.80e+12, tau-60-converged: 3.80e+12, tau-60-ssprk3: 3.80e+12, tau-60-split: 3.80e+12, tau-0-3-sweeps: 3.80e+12, tau-0-converged: 3.80e+12, tau-0-ssprk3: 3.80e+12, tau-0-split: 3.80e+12}
+            "min:min_ratio_Qv": 0.0
+            "min:min_ratio_Qc": {tau-3600-reference: 0.0, tau-600-reference: 0.0, tau-60-reference: 0.0, tau-0-reference: 0.0, tau-3600-3-sweeps: 0.0, tau-3600-converged: 0.0, tau-3600-ssprk3: 0.0, tau-600-3-sweeps: 0.0, tau-600-converged: 0.0, tau-600-ssprk3: 0.0, tau-60-3-sweeps: 0.0, tau-60-converged: 0.0, tau-60-ssprk3: 0.0, tau-0-3-sweeps: 0.0, tau-0-converged: 0.0, tau-0-ssprk3: 0.0}
+
+      - name: tswe-bounded-total-water
+        title: bounds for the total water
+        sweep: tswe-bounded-total-water.yaml
+        text: |
+          Overlapping bands of cloud and rain with sharp edges, carried once through a periodic box by a uniform flow, without phase changes. In
+          `-uniform` the vapour makes up for them, so the total water is 2.667e-3 everywhere; in `-varying` they lie on top of uniform vapour, and
+          the total is between 2.667e-3 and 4.533e-3. Every density has `local` bounds of its own. That does not bound their sum:
+          without `sums` the total of the first case leaves its value by 1.3% on both sides. With `sums` (`-sum`) it
+          stays uniform to round-off, in both forms and with explicit steps, and the energy stays exact. The price in the curl form is an
+          error of cloud and rain that is 1 to 2% larger in the uniform and 0.3% in the varying total; the vapour gains 1.5%. In Lie–Poisson form
+          all three errors are smaller with the sum.
+        analysis:
+          type: table
+          values: [error_Qv, error_Qc, error_Qr, "min:min_ratio_Qc", "min:min_ratio_Qr", "min:min_ratio_total_water", "max:max_ratio_total_water", drift:energy]
+          max:
+            "max:max_ratio_total_water": {curl-uniform-sum: 2.66666666693333e-03, curl-varying-sum: 4.53333333378667e-03, curl-uniform-sum-ssprk3: 2.66666666693333e-03, lie-poisson-uniform-sum: 2.66666666693333e-03}
+            drift:energy: 1.0e-12
+          min:
+            "min:min_ratio_Qc": 0.0
+            "min:min_ratio_Qr": 0.0
+            "min:min_ratio_total_water": {curl-uniform-sum: 2.66666666640000e-03, curl-varying-sum: 2.66666666640000e-03, curl-uniform-sum-ssprk3: 2.66666666640000e-03, lie-poisson-uniform-sum: 2.66666666640000e-03}
+
+      - name: tswe-bounded-sources-temporal
+        title: temporal order of the bounded step with sources
+        sweep: tswe-bounded-sources-temporal.yaml
+        text: |
+          A smooth patch of supersaturated air (32^2 cells, 6 hours) with diffusion and phase changes, with 48 to 192 steps compared with
+          the same method at 768 steps. With phase changes over 20 minutes, slower than every step (`slow`), three sweeps are second order in every
+          field. `ssprk3` is third order in the flow and about second in the water, where the limiter and the end of the cloud act.
+          With phase changes over 60 s (`fast`) the steps of 450 to 112.5 s do not resolve them. The caps then
+          decide how much condenses, and the water is first order with three sweeps; the flow stays near second. `ssprk3` is between first and
+          second order in every field, still with the smaller error in the cloud.
+        analysis:
+          type: self-convergence
+          resolution: timestepping.dt
+          values: [Qc, Qv, v, S, h, relative_vorticity, potential_vorticity]
+          min_order:
+            slow-3-sweeps: 1.8
+            slow-ssprk3: {h: 2.8, S: 2.8, v: 2.8, Qc: 1.8, Qv: 1.5}
+            fast-3-sweeps: {h: 1.8, S: 1.8, v: 1.8, Qc: 0.9, Qv: 0.9}
+            fast-ssprk3: 1.0
+
+      - name: tswe-bounded-problems
+        title: the moist problems with the bounded step
+        sweep: tswe-bounded-problems.yaml
+        text: |
+          Four of the moist problems of `tswe-moist-problems` for one day in Lie–Poisson form with WENO5: flow over a mountain and the
+          Galewsky jet in a channel with slip walls, the double Galewsky jet and geostrophic adjustment periodic. The bounded step takes the phase changes to saturation inside
+          the step (`tau: 0`), with three sweeps and with `ssprk3`, both with the energy closure. No water is negative after any step, and mass, water and energy are
+          conserved to round-off. The two methods agree on the cloud to 1 to 5%, most apart in the unstable jets. The entropy falls by 4e-10 of its value in
+          the second step of the channel. That is the transport, whose upwind values keep no entropy: without phase changes it falls by up to 1.1e-9 in a step there.
+          
+          The jets need the higher order here. With WENO3 on these grids `ssprk3` ends the day of the double jet with a third less cloud than three sweeps, with
+          steps at cfl 0.1 to 0.6 alike. Without a limiter and with a split step the two part in the same way (12 hours run): the cross-flow of a zonal jet is close to zero, and its sign decides which upwind value of the
+          depth the pressure force sees (TODO.md, S22).
+        solutions:
+          - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [w5-mountain-3-sweeps, galewsky-double-3-sweeps]}}
+        analysis:
+          type: table
+          values: [drift:mass_h, drift:total_water, drift:energy, "min:min_ratio_Qv", "min:min_ratio_Qc", "decrease:entropy", total_cloud]
+          max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:energy: 1.0e-12, "decrease:entropy": 1.0e-8}
+          min: {"min:min_ratio_Qv": 0.0, "min:min_ratio_Qc": 0.0}
 
   - title: Lie–Poisson compressible Euler
     studies:
@@ -1116,6 +1224,56 @@ sections:
             - {value: 'riemann:u', at: 400}
             - {value: 'riemann:rho', at: 100}
             - {value: 'riemann:rho', at: 50}
+      - name: euler-fourth-order
+        title: shock problems with the fourth-order bracket
+        sweep: euler-fourth-order.yaml
+        text: |
+          The [fourth-order bracket](../../user-guide/models.md) next to the `wavespeed` viscosity limited by
+          Jameson's switch or by the second-difference sensor, against the same viscosity alone. Centered transport with
+          Gibbs–Duhem face means, `ssprk3`, cfl 0.3, 100 to 400 cells. Values are L1 errors.
+
+          Next to Jameson's switch the bracket removes much of the oscillation behind the shocks. At 400 cells
+          the density error falls by 16% on Sod's and 14% on Lax's problem, and the velocity error by 22% and
+          31%. On the slow shock the density error is 4 times smaller, as small as with the second-difference sensor.
+          On Shu–Osher the velocity and pressure errors fall by 15% and 19%, but the density error only by 2%.
+          The Titarev–Toro wave is only a few cells long at 400 cells. There the bracket damps it and the density
+          error rises from 0.13 to 0.23: it is a filter for waves near the grid scale and cannot tell this one from noise.
+          Next to the second-difference sensor, which adds more viscosity in smooth regions, it changes
+          little (the Shu–Osher density error rises by 7% at 400 cells).
+        solutions:
+          - {type: profiles, fields: [rho, u, p, s], figure_by: variant, select: {resolution: [400]}}
+        analysis:
+          type: comparison
+          resolution: mesh.cells.0
+          tables:
+            - {value: 'riemann:rho', at: 400}
+            - {value: 'riemann:u', at: 400}
+            - {value: 'riemann:p', at: 400}
+            - {value: 'riemann:rho', at: 200}
+            - {value: 'riemann:rho', at: 100}
+
+      - name: euler-fourth-order-vortex
+        title: the fourth-order bracket on a vortex at rest and in motion
+        sweep: euler-fourth-order-vortex.yaml
+        text: |
+          The isentropic vortex to t = 10 with centered transport, at rest and carried once across the periodic box,
+          without a metric bracket and with the fourth-order one. The exact flow is smooth and keeps its
+          entropy (0 here), so everything the bracket does is an error, and `entropy` is what it produced.
+
+          The bracket produces the same entropy at rest and in motion within 2%, since its rate does not
+          depend on the frame. The errors differ between the frames because of the transport, whose
+          dispersion error dominates in motion. There the bracket changes the errors little; at rest it makes them
+          three times larger at 64 cells. The entropy falls 7 times from 32 to 64 cells, about third order.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: maps, fields: [rho], select: {resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [exact:rho, exact:u, exact:p, entropy]
+
       - name: euler-lax-liu
         title: 2D Riemann problems (Lax–Liu)
         sweep: euler-lax-liu.yaml

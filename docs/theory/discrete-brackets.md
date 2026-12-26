@@ -150,8 +150,20 @@ values become $\hat\sigma = r\sigma$. In both the density flux and the
 pressure force follow the flow: no choice of $r$, $\hat\sigma$ or $\hat q$ changes the energy, and the
 dissipation of upwinding acts on the variance of $S/h$ and on the potential enstrophy. WENO weights are not
 invariant to a factor, because of their $\epsilon$. The bracket reconstructs $h$, $S$
-and $q$ divided by their means over the initial state, so $\hat S = s_0\hat h$ holds
+and $\zeta/h$ divided by their means over the initial state, so $\hat S = s_0\hat h$ holds
 exactly where $S = s_0h$, and the results do not depend on the units.
+
+The vorticity term is linear in the edge values of $q = (dv + f)/Rh$, so the two parts can have different ones:
+
+$$
+Q(q)F = Q\big(\widehat{\zeta/h}\big)F + Q\big(\overline{f/h}\big)F,\qquad \zeta = dv .
+$$
+
+Each part is skew, thus energy and masses are conserved, and the circulation of each wall changes by the baroclinic source alone,
+for any two reconstructions. Only the relative vorticity is upwinded. $f$ is not carried by the flow;
+$Q(f/h)F$ is the Coriolis force, which balances the pressure gradient, and its edge values are centred, of
+order 2, 4 or 6. The price is the balance $dW = R\tilde d$ for a uniform $q$: $d v_t = q\,R h_t$ needs
+$\widehat{\zeta/h} + \overline{f/h} = q$ on the edges, which holds for equal linear reconstructions and otherwise up to their errors.
 
 The edge value $\hat q_e$ of WENO has a one-sided value for each direction of the
 velocity $v_e^\perp$ across the edge. On an edge along the flow $v^\perp_e$ is
@@ -167,7 +179,7 @@ Lie–Poisson bracket: $K_aF = i_X a$ with $X = F/h_e$ and the face values of $a
 frozen at the energy's own flux, $a_t = -\tilde dK_aF$ for $a = h, S,\dots$ and
 $v_t = -Q(q)F - \sum_a K_a^\dagger dB_a$. With centred face values $K_h$ is the
 identity and $K_S$ multiplies by the ratio of means. The `interior-product`
-vorticity term is the skew part of the same construction for $\eta = dv + f$:
+vorticity term is the skew part of the same construction for $\eta = dv$, next to $Q(\overline{f/h})F$:
 with $K_\eta F = i_X\eta$ in 2D the pairing of 1-forms is antisymmetric, and
 $Q F = \tfrac12(K_\eta F + K_\eta^\dagger F)$ satisfies $\langle QF, F\rangle = 0$. It has no
 analogue of $dW = R\tilde d$, so a uniform potential vorticity is kept only to the order of the scheme.
@@ -183,6 +195,17 @@ boundary term. The vorticity cells are whole. The sum of $d(Q(q)F)$ over
 them is the sum of $Q(q)F$ along the walls, which vanishes if the pairs of
 wall edges share one value of $q$ and the pairs of a wall edge with an interior edge use the
 value of the interior edge. That value is `vorticity.wall_rule`.
+
+The points of $h$ in a cut cell lie on the wall, where $B$ acts, so its value is $h$ there and not the mean of the
+half cell. The other half of the cell is also missing in $Q(q)F$, which gives the first edge $e_1$ normal to the wall half of the
+Coriolis term of a flow along it. With $e_1, e_2, e_3$ the first edges on the line inward from the cell $c$, the map
+$P = 1 + N\tilde d$ adds $\mp(-1, 2, -1)$ times the outflow $(\tilde d F)_c$ to the flux through them, with the sign for which
+$P^\dagger$ replaces the value on $e_1$ by the linear extrapolation from $e_2$ and $e_3$. The vorticity term is
+$P^\dagger Q(q) P F$. It is skew because $Q$ is. $P^\dagger$ adds a gradient of values on the wall, so the
+circulation of the wall is that of $Q$, and $P F = F$ for a steady flow, whose $\tilde d F$ vanishes. But
+$dW\!PF = R\tilde d P F$ equals $R \tilde d F$ only where the cut cells have no outflow: a uniform $q$ is lost in the
+four cells beside a wall where the flow converges. `vorticity.half_cells: compatible` leaves $P$ out. Open faces use the same
+$P$, with the flux through the face in $\tilde d F$.
 
 *Walls through the edges of $F$* (`twisted-on-primal`). The condition is
 essential: with $P$ the projection that zeroes the crossing edges the bracket

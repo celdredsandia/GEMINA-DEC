@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+annulus,annulus,limited:superbee,loop,16,7.6770e-01,0.3460,0.6215,1.147e-112,4.16e-17,1.14e+01
+annulus,annulus,limited:superbee,loop,32,2.8533e-01,0.8524,0.9981,5.496e-199,1.67e-16,2.01e+00
+annulus,annulus,limited:superbee,patch,16,4.0507e-01,0.7707,1.0480,1.728e-99,2.74e-02,3.38e-02
+annulus,annulus,limited:superbee,patch,32,2.6386e-01,0.8961,1.1409,1.404e-202,1.54e-02,1.94e-02
+annulus,annulus,limited:superbee,disc,16,4.9198e-01,0.7308,1.1270,-1.380e-35,0.00e+00,4.90e-02
+annulus,annulus,limited:superbee,disc,32,3.0535e-01,0.8417,1.1445,-5.878e-32,0.00e+00,2.29e-02
+annulus,annulus,limited:superbee,density,16,2.8983e-01,0.8019,0.9825,-4.761e-50,0.00e+00,1.47e-14
+annulus,annulus,limited:superbee,density,32,1.1170e-01,0.9238,1.0000,-1.086e-45,0.00e+00,2.89e-14

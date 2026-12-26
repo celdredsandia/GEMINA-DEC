@@ -1,0 +1,9 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+swirl,box,weno3/u4,loop,32,2.6548e-01,0.7637,1.0365,5.046e-18,1.91e-17,6.83e+00
+swirl,box,weno3/u4,loop,64,1.5571e-01,0.8793,1.0556,1.832e-30,8.67e-18,1.04e+00
+swirl,box,weno3/u4,patch,32,2.3580e-01,0.8426,1.1045,1.285e-16,2.31e-02,1.64e-02
+swirl,box,weno3/u4,patch,64,1.4801e-01,0.9001,1.0326,8.603e-28,9.97e-03,3.98e-03
+swirl,box,weno3/u4,disc,32,2.5245e-01,0.8028,1.0152,-5.330e-03,0.00e+00,2.80e-02
+swirl,box,weno3/u4,disc,64,1.6310e-01,0.8783,1.0079,-5.775e-03,0.00e+00,1.13e-02
+swirl,box,weno3/u4,density,32,1.8298e-01,0.8693,1.0138,-6.347e-03,0.00e+00,7.84e-15
+swirl,box,weno3/u4,density,64,1.2402e-01,0.9126,1.0087,-5.435e-03,0.00e+00,1.39e-14

@@ -1,0 +1,29 @@
+# Overlapping bands of cloud and rain carried once through the box (32^2 cells) by a uniform flow, without phase changes, in uniform
+# total water (the vapour makes up for them) and on top of uniform vapour, with `local` bounds for the total
+# (`-sum`) and with bounds of 0 and 1 kg/kg for it that never act and give its range.
+template: ../../configs/shallow-water/buoyancy-patch-curl-form.yaml
+run_name_template: "{variant}"
+variants:
+  curl-uniform: {}
+  curl-uniform-sum: {model.poisson_brackets.0.step_limiter: &sum {default: {bounds: local}, sums: {total_water: {of: [Qv, Qc, Qr], bounds: local}}}}
+  curl-varying: {initial-conditions.params.tracers.Qv: &flat {shape: constant, value: 2.0}}
+  curl-varying-sum: {initial-conditions.params.tracers.Qv: *flat, model.poisson_brackets.0.step_limiter: *sum}
+  curl-uniform-sum-ssprk3: {model.poisson_brackets.0.step_limiter: *sum, timestepping: &ssp {method: ssprk3, cfl: 0.6, final_time: 1.25e+5, ssprk3: {close_energy: velocity}}}
+  lie-poisson-uniform:
+    model.poisson_brackets.0: {type: lie-poisson, transport: {reconstruction: weno5}, step_limiter: {default: {bounds: local}, sums: {total_water: {of: [Qv, Qc, Qr], bounds: global, lower: 0.0, upper: 1.0}}}}
+  lie-poisson-uniform-sum:
+    model.poisson_brackets.0: {type: lie-poisson, transport: {reconstruction: weno5}, step_limiter: *sum}
+fixed:
+  mesh.cells: [32, 32]
+  model.hamiltonian: {type: moist-thermal-shallow-water}
+  model.poisson_brackets.0:
+    type: curl-form
+    transport: {depth: weno5, buoyancy: weno5, tracers: weno5}
+    step_limiter: {default: {bounds: local}, sums: {total_water: {of: [Qv, Qc, Qr], bounds: global, lower: 0.0, upper: 1.0}}}
+  initial-conditions.params.jump: 0.0
+  initial-conditions.params.tracers:
+    Qv: {shape: layers, axis: 0, interfaces: [1.0e+6, 2.0e+6, 3.0e+6, 4.0e+6], values: [2.0, 1.2, 0.6, 1.4, 2.0]}
+    Qc: {shape: layers, axis: 0, interfaces: [1.0e+6, 3.0e+6], values: [0.0, 0.8, 0.0]}
+    Qr: {shape: layers, axis: 0, interfaces: [2.0e+6, 4.0e+6], values: [0.0, 0.6, 0.0]}
+  timestepping: {method: energy-conserving, cfl: 0.6, final_time: 1.25e+5, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 4}}
+  output.stats_every: 1

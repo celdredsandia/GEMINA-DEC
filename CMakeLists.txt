@@ -52,10 +52,12 @@ add_library(gemina
   src/core/logging.cpp
   src/core/petsc_options.cpp
   src/core/scales.cpp
+  src/discrete/box_maps.cpp
   src/discrete/dec_context.cpp
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
+  src/discrete/hodge_options.cpp
   src/discrete/form_values.cpp
   src/variables/variable_set.cpp
   src/ic/initial_condition.cpp
@@ -88,6 +90,8 @@ add_library(gemina
   src/system/steady_run.cpp
   src/system/eigen_run.cpp
   src/system/functional.cpp
+  src/system/bounded_stage.cpp
+  src/system/step_tape.cpp
   src/system/graph.cpp
   src/system/point_nodes.cpp
   src/system/metriplectic.cpp
@@ -102,6 +106,7 @@ add_library(gemina
   src/brackets/shallow_water_metric.cpp
   src/brackets/shallow_water_viscosity.cpp
   src/brackets/transport_options.cpp
+  src/brackets/fourth_order_regularization.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/viscous_target.cpp
   src/brackets/entropy_dissipation.cpp

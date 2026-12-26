@@ -1,0 +1,11 @@
+*.aux
+*.log
+*.out
+*.toc
+*.nav
+*.snm
+*.fls
+*.fdb_latexmk
+*.vrb
+report.pdf
+slides.pdf

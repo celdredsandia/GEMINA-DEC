@@ -7,6 +7,7 @@
 #include "gemina/brackets/entropy_dissipation.hpp"
 #include "gemina/forcings/current.hpp"
 #include "gemina/brackets/curl_form.hpp"
+#include "gemina/brackets/fourth_order_regularization.hpp"
 #include "gemina/brackets/lie_poisson.hpp"
 #include "gemina/brackets/moist_diffusion.hpp"
 #include "gemina/brackets/phase_change.hpp"
@@ -198,6 +199,12 @@ void register_builtin_components()
             return std::make_unique<ViscousRegularization>(std::move(ctx), b);
         },
         "Abgrall-Busto-Dumbser / Svärd viscous regularization: common diffusion of (rho, m, E) with a symmetric or full stress and optional heat flux (symmetric, positive, degenerate)");
+    MetricBracketRegistry::instance().add(
+        "fourth-order-regularization",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<FourthOrderRegularization>(std::move(ctx), b);
+        },
+        "Hyperdiffusion of (rho, m, s) with the heating that keeps the energy, a rank-one mobility on second differences (symmetric, positive, degenerate; rectilinear meshes)");
     MetricBracketRegistry::instance().add(
         "entropy-dissipation",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {

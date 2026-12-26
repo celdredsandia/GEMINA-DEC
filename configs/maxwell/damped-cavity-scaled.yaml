@@ -1,0 +1,38 @@
+# The damped cavity in SI units: a 10 cm box filled with a lossy dielectric (eps_r = 4, sigma = 0.01 S/m), the
+# fundamental mode at 3 MV/m, one oscillation. The size of D and the heat capacity are ten orders of magnitude apart in
+# these units, and without `scales` Newton's method cannot reach this tolerance. With them it solves for numbers near one,
+# and the output is still in SI units.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [0.1, 0.1, 0.1] # m
+  periodic: false
+  grid_mapping: straight-on-primal
+
+scales: {length: 0.1, electric_field: 3.0e+6} # permittivity, permeability and temperature from the Hamiltonian
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, conductivity: 0.01} # S/m
+  hamiltonian:
+    type: maxwell
+    epsilon: 3.5416751e-11 # F/m
+    mu: 1.25663706e-6      # H/m
+    internal_energy: {heat_capacity: 2.0e+6, reference_temperature: 300.0} # J/(m^3 K), K
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 0], polarization: [0, 0, 1], amplitude: 3.0e+6, epsilon: 3.5416751e-11, mu: 1.25663706e-6,
+           conductivity: 0.01, discrete_wavenumber: true}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 2, quadrature_points: 6, rtol: 1e-13}
+  dt: 2.4e-11 # s
+  num_steps: 40
+
+output:
+  directory: runs/maxwell-damped-cavity-scaled
+  stats_every: 4

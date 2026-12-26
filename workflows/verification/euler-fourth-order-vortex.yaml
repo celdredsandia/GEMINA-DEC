@@ -1,0 +1,18 @@
+# The isentropic vortex to t = 10 with centered transport, at rest and carried once across the periodic box, without a
+# metric bracket and with the fourth-order one.
+template: ../../configs/compressible-euler/isentropic-vortex-fourth-order.yaml
+run_name_template: "{variant}__{index}"
+variants:
+  rest:
+    initial-conditions.params: {gamma: 1.4, beta: 5.0, center: [0.0, 0.0], velocity: [0.0, 0.0]}
+  moving:
+    initial-conditions.params: {gamma: 1.4, beta: 5.0, center: [0.0, 0.0], velocity: [1.0, 1.0]}
+parameters:
+  model.metric_brackets:
+    - []
+    - [{type: fourth-order-regularization}]
+tied_parameter_sets:
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
+fixed:
+  output.stats_every: 1000

@@ -54,7 +54,8 @@ stores gradients with the pairing signs applied, so a physical point value
 The interior product $i_X a$ of a $k$-form with a vector field is computed
 by **extrusion**: the flux of $a$ through the surface swept by each
 $(k-1)$-cell moving with $X$, evaluated with a reconstruction of $a$:
-`centered`, `upwind`, `weno3` or `weno5`. The Lie derivative follows from
+`centered`, `upwind`, `weno5`, `mp5` and others (see the table under
+`prescribed-advection` in [Models](../user-guide/models.md)). The Lie derivative follows from
 Cartan's formula, $\mathcal L_X a = d\,i_X a + i_X da$; for a density (top
 form) $da = 0$, so $\mathcal L_X a = d\,i_X a$, a flux-form update that
 conserves the total exactly.

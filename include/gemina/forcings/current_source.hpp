@@ -41,7 +41,7 @@ struct CurrentSource {
     std::array<Real, 3> direction{0, 0, 1};
     std::shared_ptr<const ScalarField> profile; ///< null means 1 everywhere
 
-    /// @brief Parse a current block. @throws ConfigError on bad keys or values.
+    /// @brief Parse a current block, in the variables of @p ctx (scaled with DecContext::scales()). @throws ConfigError on bad keys or values.
     static CurrentSource parse(const Config& block, const DecContext& ctx);
 
     /// @brief amplitude g(t).

@@ -85,6 +85,16 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
         throw ConfigError(block.path() + ".thermoelectric",
                           "needs thermoelectric^2 <= heat_conduction * conductivity (a positive semidefinite "
                           "coefficient matrix)");
+    // Each coefficient is a flux over its force: J / E, J / grad T, (entropy flux) / grad T, H / curl E, E / curl H.
+    // Ottinger's are over a power of the temperature more.
+    const Unit L = Unit::length(), J = Unit::value("D") / Unit::time(), E = Unit::value("E"), H = Unit::value("H");
+    const Unit entropy_flux = Unit::value("s") * L / Unit::time();
+    const Unit T = Unit::temperature(), T1 = ottinger_ ? T : Unit::one(), T2 = T1 * T1;
+    Cqq_ = ctx_->scaled(Cqq_, entropy_flux * L / T * T1 * T2);
+    Cqj_ = ctx_->scaled(Cqj_, J * L / T * T2);
+    Cjj_ = ctx_->scaled(Cjj_, J / E * T1);
+    CHH_ = ctx_->scaled(CHH_, H * L / E * T1);
+    CEE_ = ctx_->scaled(CEE_, E * L / H * T1);
 }
 
 DissipativeEM::~DissipativeEM() = default;
@@ -291,7 +301,7 @@ void DissipativeEM::statistics(const State& x, StatsRow& row) const
         const StateExprs r = expression(v, dH, dS, StateExprs(v.size()));
         if (r.empty() || !r[is_]) return 0.0 * declib::sum_of(v.at(is_));
         return declib::pair(r[is_], dS[is_]);
-    }));
+    }), Unit::value("s") * Unit::length(3) / Unit::time());
 }
 
 } // namespace gemina

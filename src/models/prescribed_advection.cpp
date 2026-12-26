@@ -3,33 +3,108 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <tuple>
+#include <utility>
 
 #include <petscvec.h>
 
 namespace gemina {
 
-std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport,
-                                                                   const std::vector<std::string>& extra_keys,
-                                                                   Real velocity_size)
+namespace {
+
+/// Sets the reconstruction named @p rec; false for an unknown name.
+bool set_reconstruction(const std::string& rec, declib::ExtrusionOptions& o)
 {
-    std::vector<std::string> keys{"reconstruction", "velocity_order", "weno_epsilon", "upwind_switch", "switch_width",
-                                  "bound", "bound_kappa", "ratio_bounds", "ratio_band", "ratio_relaxation"};
+    using declib::Reconstruction;
+    const auto weno_z = [&o](int order) {
+        o.reconstruction = Reconstruction::WENO;
+        o.recon.order = order;
+        o.recon.weights = declib::WenoWeights::Z;
+    };
+    const auto limited = [&o](declib::SlopeLimiter limiter) {
+        o.reconstruction = Reconstruction::Limited;
+        o.recon.limiter = limiter;
+    };
+    if (rec == "centered") o.reconstruction = Reconstruction::Centered;
+    else if (rec == "centered4" || rec == "centered6") {
+        o.reconstruction = Reconstruction::Centered;
+        o.centered_order = rec == "centered4" ? 4 : 6;
+    } else if (rec == "upwind") o.reconstruction = Reconstruction::Upwind;
+    else if (rec == "weno3") o.reconstruction = Reconstruction::WENO3;
+    else if (rec == "weno5") o.reconstruction = Reconstruction::WENO5;
+    else if (rec == "weno5-z") weno_z(5);
+    else if (rec == "weno7-z") weno_z(7);
+    else if (rec == "weno5-z-bvd") {
+        weno_z(5);
+        o.recon.bvd = true;
+    } else if (rec == "teno6") {
+        o.reconstruction = Reconstruction::TENO;
+        o.recon.order = 6;
+    } else if (rec == "mc" || rec == "barth-jespersen") limited(declib::SlopeLimiter::MonotonizedCentral);
+    else if (rec == "koren") limited(declib::SlopeLimiter::Koren);
+    else if (rec == "superbee") limited(declib::SlopeLimiter::Superbee);
+    else if (rec == "mp5") o.reconstruction = Reconstruction::MP5;
+    else if (rec == "ppm") o.reconstruction = Reconstruction::PPM;
+    else return false;
+    return true;
+}
+
+declib::RatioBounds parse_ratio_bounds(const Config& c, const std::string& key)
+{
+    const auto rb = c.get<std::string>(key, "local");
+    if (rb == "local") return declib::RatioBounds::Local;
+    if (rb == "global") return declib::RatioBounds::Global;
+    if (rb == "relaxed") return declib::RatioBounds::Relaxed;
+    if (rb == "smooth-extrema") return declib::RatioBounds::SmoothExtrema;
+    throw ConfigError(c.child(key).path(), "unknown " + key + " '" + rb + "' (known: local, global, relaxed, smooth-extrema)");
+}
+
+declib::RatioNeighbourhood parse_neighbourhood(const Config& c, const std::string& key, const std::string& fallback)
+{
+    const auto nb = c.get<std::string>(key, fallback);
+    if (nb == "axis") return declib::RatioNeighbourhood::Axis;
+    if (nb == "star") return declib::RatioNeighbourhood::Star;
+    if (nb == "block") return declib::RatioNeighbourhood::Block;
+    throw ConfigError(c.child(key).path(), "unknown " + key + " '" + nb + "' (known: axis, star, block)");
+}
+
+} // namespace
+
+declib::ExtrusionOptions transport_scheme_options(const Config& transport, const std::vector<std::string>& extra_keys,
+                                                  Real velocity_size, int velocity_order)
+{
+    std::vector<std::string> keys{"reconstruction", "stencil", "geometric_carrier", "velocity_order", "weno_epsilon",
+                                  "upwind_switch", "switch_width", "bound", "bound_kappa", "ratio_bounds",
+                                  "ratio_neighbourhood", "ratio_band", "ratio_relaxation"};
     keys.insert(keys.end(), extra_keys.begin(), extra_keys.end());
     transport.expect_keys(keys);
     declib::ExtrusionOptions opt;
     const auto rec = transport.get<std::string>("reconstruction", "upwind");
-    if (rec == "centered") opt.reconstruction = declib::Reconstruction::Centered;
-    else if (rec == "upwind") opt.reconstruction = declib::Reconstruction::Upwind;
-    else if (rec == "weno3") opt.reconstruction = declib::Reconstruction::WENO3;
-    else if (rec == "weno5") opt.reconstruction = declib::Reconstruction::WENO5;
-    else
+    if (!set_reconstruction(rec, opt))
         throw ConfigError(transport.child("reconstruction").path(),
-                          "unknown reconstruction '" + rec + "' (known: centered, upwind, weno3, weno5)");
-    opt.velocity_order = transport.get<int>("velocity_order", 2);
+                          "unknown reconstruction '" + rec + "' (known: centered, centered4, centered6, upwind, weno3, "
+                          "weno5, weno5-z, weno7-z, weno5-z-bvd, teno6, mc, koren, superbee, mp5, ppm, barth-jespersen)");
+    const auto stencil = transport.get<std::string>("stencil", "pencil");
+    if (stencil == "block") opt.stencil = declib::ExtrusionStencil::Block;
+    else if (stencil != "pencil")
+        throw ConfigError(transport.child("stencil").path(), "unknown stencil '" + stencil + "' (known: pencil, block)");
+    const bool block = opt.stencil == declib::ExtrusionStencil::Block;
+    // DecLib++ limits the gradient of a block with Barth and Jespersen's limiter, whatever slope limiter is named.
+    if (block && rec == "mc")
+        throw ConfigError(transport.child("reconstruction").path(), "with stencil: block the limited reconstruction is barth-jespersen");
+    if (!block && rec == "barth-jespersen")
+        throw ConfigError(transport.child("reconstruction").path(), "barth-jespersen needs stencil: block");
+    opt.geometric_carrier = transport.get<bool>("geometric_carrier", false);
+    opt.velocity_order = transport.get<int>("velocity_order", velocity_order);
     if (opt.velocity_order != 2 && opt.velocity_order != 4 && opt.velocity_order != 6)
         throw ConfigError(transport.child("velocity_order").path(), "must be 2, 4 or 6");
-    if (opt.reconstruction == declib::Reconstruction::WENO3 || opt.reconstruction == declib::Reconstruction::WENO5)
+    if (opt.reconstruction == declib::Reconstruction::WENO3 || opt.reconstruction == declib::Reconstruction::WENO5 ||
+        ((opt.reconstruction == declib::Reconstruction::WENO || opt.reconstruction == declib::Reconstruction::TENO) &&
+         declib::resolved_epsilon_scale(opt.reconstruction, opt.recon, opt.stencil) == declib::EpsilonScale::DomainMean))
         opt.weno_epsilon = transport.get<Real>("weno_epsilon", opt.weno_epsilon);
+    else if (transport.has("weno_epsilon") && opt.reconstruction != declib::Reconstruction::Centered &&
+             opt.reconstruction != declib::Reconstruction::Upwind)
+        throw ConfigError(transport.child("weno_epsilon").path(), "not used by " + rec);
     const auto sw = opt.reconstruction == declib::Reconstruction::Centered ? std::string("sign")
                                                                           : transport.get<std::string>("upwind_switch", "sign");
     if (sw == "sign") opt.upwind_switch = declib::UpwindSwitch::Sign;
@@ -45,18 +120,24 @@ std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Confi
     // Bound-preserving limiters of the upwind-biased reconstructions (DecLib++'s FaceBound, RatioBounds).
     const auto bound = transport.get<std::string>("bound", "none");
     if (bound == "positive") opt.bound = declib::FaceBound::Positive;
+    else if (bound == "monotone") opt.bound = declib::FaceBound::Monotone;
+    else if (bound == "smooth-extrema") opt.bound = declib::FaceBound::SmoothExtrema;
     else if (bound != "none")
-        throw ConfigError(transport.child("bound").path(), "unknown bound '" + bound + "' (known: none, positive)");
+        throw ConfigError(transport.child("bound").path(),
+                          "unknown bound '" + bound + "' (known: none, positive, monotone, smooth-extrema)");
     opt.bound_kappa = transport.get<Real>("bound_kappa", opt.bound_kappa);
-    const auto rb = transport.get<std::string>("ratio_bounds", "local");
-    if (rb == "local") opt.ratio_bounds = declib::RatioBounds::Local;
-    else if (rb == "global") opt.ratio_bounds = declib::RatioBounds::Global;
-    else if (rb == "relaxed") opt.ratio_bounds = declib::RatioBounds::Relaxed;
-    else
-        throw ConfigError(transport.child("ratio_bounds").path(),
-                          "unknown ratio_bounds '" + rb + "' (known: local, global, relaxed)");
+    opt.ratio_bounds = parse_ratio_bounds(transport, "ratio_bounds");
+    opt.ratio_neighbourhood = parse_neighbourhood(transport, "ratio_neighbourhood", "axis");
     opt.ratio_band = transport.get<Real>("ratio_band", opt.ratio_band);
     opt.ratio_relaxation = transport.get<Real>("ratio_relaxation", opt.ratio_relaxation);
+    return opt;
+}
+
+std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(const Config& transport,
+                                                                   const std::vector<std::string>& extra_keys,
+                                                                   Real velocity_size)
+{
+    const auto opt = transport_scheme_options(transport, extra_keys, velocity_size);
     try {
         return declib::ExtrusionScheme::create(opt);
     } catch (const declib::Error& e) {
@@ -86,6 +167,16 @@ declib::Bundle parse_bundle(const Config& t, int n)
                       "unknown bundle '" + kind + "' (known: scalar, trivial, tangent, cotangent)");
 }
 
+constexpr Real infinity = std::numeric_limits<Real>::infinity();
+
+/// `lower` and `upper` of @p block, both optional.
+std::pair<Real, Real> parse_range(const Config& block)
+{
+    const Real lower = block.get<Real>("lower", -infinity), upper = block.get<Real>("upper", infinity);
+    if (!(lower < upper)) throw ConfigError(block.path(), "needs lower < upper");
+    return {lower, upper};
+}
+
 bool all_periodic(const DecContext& ctx)
 {
     const auto& per = ctx.periodic();
@@ -101,8 +192,8 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "prescribed-advection");
     const int n = ctx_->dim();
     open_ = !all_periodic(*ctx_);
-    if (open_ && ctx_->mapped())
-        throw ConfigError("mesh.geometry", "prescribed-advection takes open boundaries on rectilinear meshes only");
+    if (ctx_->mapped() && ctx_->has_open_boundaries())
+        throw ConfigError("mesh.geometry", "prescribed-advection takes inflow and transmissive faces on rectilinear meshes only");
 
     // Velocity.
     const Config vel = model.child("velocity");
@@ -183,20 +274,43 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
 
     // Transport: the scheme and the model's own keys.
     const Config transport = model.child_or_empty("transport");
-    auto scheme = make_transport_scheme(transport, {"lie_form", "fiber_term", "density_order", "inflow"});
     const auto lie_form = transport.get<std::string>("lie_form", "cartan");
     if (lie_form != "cartan" && lie_form != "skew")
         throw ConfigError(transport.child("lie_form").path(), "unknown lie_form '" + lie_form + "' (known: cartan, skew)");
     const bool use_skew = lie_form == "skew";
-    const auto fiber = transport.get<std::string>("fiber_term", "gradient");
-    if (fiber != "gradient" && fiber != "adjoint")
-        throw ConfigError(transport.child("fiber_term").path(),
-                          "unknown fiber_term '" + fiber + "' (known: gradient, adjoint)");
     const int density_order = transport.get<int>("density_order", 2);
     if (density_order != 2 && density_order != 4)
         throw ConfigError(transport.child("density_order").path(), "must be 2 or 4");
     if (transport.has("density_order") && density_ == DensityKind::None)
         throw ConfigError(transport.child("density_order").path(), "only with velocity.density");
+    // Order 4, except where it cannot gain or is not available: F / rho_bar is as accurate as rho_bar, the skew
+    // form is centered of second order, and with exterior values order 4 needs a halo of four cells and has no
+    // adjoint fiber term.
+    int velocity_order = 4;
+    if (use_skew) velocity_order = 2;
+    else if (density_ != DensityKind::None) velocity_order = density_order;
+    else if (open_ && (ctx_->stencil_width() < 4 || transport.get<std::string>("fiber_term", "gradient") == "adjoint")) velocity_order = 2;
+    auto options = transport_scheme_options(
+        transport, {"lie_form", "fiber_term", "density_order", "inflow", "density_bounds", "flux_limiter", "stage_data"}, 1,
+        velocity_order);
+    const declib::MixingRatio density_bounds = read_bounds(transport, options);
+    std::shared_ptr<const declib::ExtrusionScheme> scheme;
+    try {
+        scheme = declib::ExtrusionScheme::create(options);
+    } catch (const declib::Error& e) {
+        throw ConfigError(transport.path(), e.what());
+    }
+    // The data of a stage may leave the range of g(t), which would break a bound, and the skew form balances its
+    // energy with the data at the midpoint.
+    const bool exact_data = options.bound != declib::FaceBound::None || density_bounds.active() || euler_step_ || use_skew;
+    const auto stage_data = transport.get<std::string>("stage_data", exact_data ? "exact" : "consistent");
+    if (stage_data != "consistent" && stage_data != "exact")
+        throw ConfigError(transport.child("stage_data").path(), "unknown stage_data '" + stage_data + "' (known: consistent, exact)");
+    stage_data_ = stage_data == "consistent";
+    const auto fiber = transport.get<std::string>("fiber_term", "gradient");
+    if (fiber != "gradient" && fiber != "adjoint")
+        throw ConfigError(transport.child("fiber_term").path(),
+                          "unknown fiber_term '" + fiber + "' (known: gradient, adjoint)");
     if (transport.has("inflow")) {
         if (!use_skew) throw ConfigError(transport.child("inflow").path(), "only with lie_form: skew");
         const auto in = transport.get<std::string>("inflow");
@@ -208,7 +322,8 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
         const auto path = transport.child("lie_form").path();
         if (transport.get<std::string>("reconstruction", "upwind") != "centered")
             throw ConfigError(path, "the skew form needs reconstruction: centered");
-        if (transport.has("bound")) throw ConfigError(path, "the skew form takes no bound limiter");
+        for (const char* key : {"bound", "density_bounds", "flux_limiter"})
+            if (transport.has(key)) throw ConfigError(path, std::string("the skew form takes no ") + key);
         if (!velocity_->steady() || !velocity_->divergence_free())
             throw ConfigError(path, "the skew form needs a steady, divergence-free velocity ('" + velocity_->name() +
                                         "' is not)");
@@ -255,12 +370,18 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
                 if (rho_) o.density = rho_.get();
                 o.advected_density = density_ == DensityKind::Advected;
                 o.density_order = density_order;
+                o.mixing_ratio = density_bounds;
+                if (euler_step_) {
+                    o.flux_limiter = declib::LimitedFlux::create(ctx_->space(v.type), limiter_options_);
+                    o.time_step = euler_step_.get();
+                }
                 lie_.push_back(declib::LieDerivative::create(*X_, ctx_->space(v.type), scheme, o));
                 L = lie_.back();
             }
         } catch (const declib::Error& e) {
             std::string hint;
             if (use_skew && open_) hint = " (on grids with a boundary the skew form takes primal-hosted 0-forms only)";
+            if (std::string(e.what()).find("stencil width") != std::string::npos) hint = " (set mesh.stencil_width)";
             throw ConfigError(field_paths_[i], declib::to_string(v.type) + ": " + e.what() + hint);
         }
         if (open_) {
@@ -286,14 +407,99 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         const auto& t = vars_[i].type;
         const auto kind = t.bundle.kind();
-        measures_.push_back(FormMeasures::available(*ctx_) ? std::make_unique<FormMeasures>(ctx_->space(t)) : nullptr);
+        measures_.push_back(std::make_unique<FormMeasures>(ctx_->space(t)));
+        // d of forms on cut dual cells needs their boundary data.
+        const auto space = ctx_->space(t);
+        const bool cut = open_ && space->cells().complex == declib::Complex::Dual;
+        if (t.degree < n && t.bundle.is_trivial() && !cut) {
+            d_.push_back(declib::ExteriorDerivative::create(space));
+            d_measures_.push_back(std::make_unique<FormMeasures>(d_.back()->range()));
+        } else {
+            d_.push_back(nullptr);
+            d_measures_.push_back(nullptr);
+        }
         // Each component of a trivial bundle is a transported scalar or density; tangent and cotangent fibers mix.
         const bool scalar_fiber = kind == declib::BundleKind::Scalar || kind == declib::BundleKind::Trivial;
-        bounded_.push_back(measures_.back() && scalar_fiber &&
+        bounded_.push_back(scalar_fiber &&
                            (t.degree == 0 || (t.degree == n && velocity_->divergence_free())));
     }
     min0_.resize(vars_.size());
     max0_.resize(vars_.size());
+}
+
+declib::MixingRatio PrescribedAdvection::read_bounds(const Config& transport, declib::ExtrusionOptions& options)
+{
+    const int n = ctx_->dim();
+    // Every tracer must be of the kind that a key bounds.
+    const auto every = [&](const char* key, const std::string& what, const auto& fits) {
+        for (const auto& v : vars_.all())
+            if (!fits(v.type))
+                throw ConfigError(transport.child(key).path(),
+                                  what + "; '" + v.name + "' is " + declib::to_string(v.type));
+    };
+    const std::string top = std::to_string(n) + "-forms";
+    const auto density = [n](const declib::FormType& t) {
+        return t.degree == n && t.orientation == declib::Orientation::Twisted && t.bundle.kind() == declib::BundleKind::Scalar;
+    };
+    if (options.bound == declib::FaceBound::Positive)
+        every("bound", "positive is a bound of densities (" + top + ")", [n](const auto& t) { return t.degree == n; });
+    else if (options.bound != declib::FaceBound::None)
+        every("bound", transport.get<std::string>("bound") + " is a bound of 0-forms", [](const auto& t) { return t.degree == 0; });
+    if (options.geometric_carrier)
+        every("geometric_carrier", "it is for scalar " + top,
+              [n](const auto& t) { return t.degree == n && t.bundle.kind() == declib::BundleKind::Scalar; });
+
+    declib::MixingRatio ratio;
+    if (transport.has("density_bounds")) {
+        const Config b = transport.child("density_bounds");
+        b.expect_keys({"lower", "upper", "rule", "neighbourhood"});
+        every("density_bounds", "they are for densities (twisted scalar " + top + ")", density);
+        for (const char* key : {"ratio_bounds", "ratio_neighbourhood"})
+            if (transport.has(key))
+                throw ConfigError(transport.child(key).path(), "set density_bounds.rule and density_bounds.neighbourhood instead");
+        if (options.bound != declib::FaceBound::None)
+            throw ConfigError(transport.child("bound").path(), "not with density_bounds: lower: 0 keeps the density nonnegative");
+        const auto [lower, upper] = parse_range(b);
+        options.ratio_bounds = parse_ratio_bounds(b, "rule");
+        options.ratio_neighbourhood = parse_neighbourhood(b, "neighbourhood", "axis");
+        if (options.ratio_bounds == declib::RatioBounds::Global && lower == -infinity && upper == infinity)
+            throw ConfigError(b.path(), "rule: global needs lower or upper");
+        ratio = declib::MixingRatio::volume(lower, upper);
+    }
+    if (transport.has("flux_limiter")) {
+        const Config b = transport.child("flux_limiter");
+        b.expect_keys({"lower", "upper", "rule", "neighbourhood"});
+        every("flux_limiter", "it is for densities (twisted scalar " + top + ")", density);
+        for (const char* key : {"bound", "density_bounds"})
+            if (transport.has(key)) throw ConfigError(b.path(), std::string("not with ") + key + ": both bound the density");
+        std::tie(limiter_options_.lower, limiter_options_.upper) = parse_range(b);
+        limiter_options_.bounds = parse_ratio_bounds(b, "rule");
+        limiter_options_.neighbourhood = parse_neighbourhood(b, "neighbourhood", "star");
+        limiter_options_.relaxation = options.ratio_relaxation;
+        if (velocity_kind_ == declib::FieldKind::Components && n > 1)
+            throw ConfigError(b.path(), "needs velocity.representation: flux");
+        try {
+            const auto steps = declib::LimitedFlux::create(ctx_->space(vars_[0].type), limiter_options_)->steps();
+            euler_step_ = std::make_unique<declib::Form>(steps->zeros());
+        } catch (const declib::Error& e) {
+            throw ConfigError(b.path(), e.what());
+        }
+    }
+    return ratio;
+}
+
+void PrescribedAdvection::set_euler_step(Real dt) const
+{
+    if (!euler_step_ || dt <= 0 || dt == dt_euler_) return;
+    euler_step_->fill(dt);
+    dt_euler_ = dt;
+}
+
+void PrescribedAdvection::check_run_kind(const std::string& kind, const Config& config) const
+{
+    if (euler_step_ && kind != "timestepping")
+        throw ConfigError(config.child("model").child("transport").child("flux_limiter").path(),
+                          "it bounds time steps: not in a " + kind + " run");
 }
 
 void PrescribedAdvection::check_slip_walls(const Config& model) const
@@ -301,8 +507,6 @@ void PrescribedAdvection::check_slip_walls(const Config& model) const
     // Sample each face of a non-periodic axis on a grid of points; on the parts that are slip walls (no segment,
     // or a slip-wall segment) the normal velocity must vanish at a few times.
     const int n = ctx_->dim();
-    const auto& lo = ctx_->origin();
-    const auto& len = ctx_->lengths();
     constexpr int samples = 17;
     const Real tol = 1e-10 * std::max(Real(1), velocity_->max_speed(0));
     for (int a = 0; a < n; ++a) {
@@ -311,16 +515,14 @@ void PrescribedAdvection::check_slip_walls(const Config& model) const
             const auto segs = ctx_->segments(a, side);
             const int count = n == 1 ? 1 : (n == 2 ? samples : samples * samples);
             for (int s = 0; s < count; ++s) {
-                std::array<Real, 3> x{};
+                std::array<Real, 3> at{}, x{}, normal{};
                 int r = s;
                 for (int b = 0; b < n; ++b) {
-                    if (b == a) {
-                        x[b] = lo[b] + (side ? len[b] : 0);
-                        continue;
-                    }
-                    x[b] = lo[b] + len[b] * (r % samples + 0.5) / samples;
+                    if (b == a) continue;
+                    at[b] = (r % samples + 0.5) / samples;
                     r /= samples;
                 }
+                ctx_->face_point(a, side, at, x, normal);
                 const std::span<const Real> xs(x.data(), n);
                 const BoundarySegment* seg = nullptr;
                 for (const auto* sg : segs)
@@ -332,7 +534,7 @@ void PrescribedAdvection::check_slip_walls(const Config& model) const
                 for (Real t : {0.0, 0.125, 0.25, 0.5, 1.0}) {
                     std::array<Real, 3> u{};
                     velocity_->velocity(xs, t, std::span<Real>(u.data(), n));
-                    if (std::abs(u[a]) > tol)
+                    if (std::abs(u[0] * normal[0] + u[1] * normal[1] + u[2] * normal[2]) > tol)
                         throw ConfigError(seg ? seg->path : std::string("mesh.boundaries"),
                                           "the " + DecContext::face_name(a, side) +
                                               " face is a slip wall, but the '" + velocity_->name() +
@@ -411,9 +613,12 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
             int quad = 0;
             const auto p = profile(ic, i, quad);
             if (!p) throw ConfigError("initial-conditions", "no profile for tracer '" + v.name + "'");
-            declib::Form g = x[i].space().from_function(p->function(v.type, n, "initial-conditions.params." + v.name),
-                                                       components_kind(v.type, n), declib::Quadrature{quad});
-            x[i].fill(0).axpy(1, g);
+            const std::string path = "initial-conditions.params." + v.name;
+            if (p->potential && (v.type.degree == 0 || !v.type.bundle.is_trivial()))
+                throw ConfigError(path + ".potential", "a potential needs a form of degree 1 or more, scalar or in a trivial "
+                                                       "bundle, not " + declib::to_string(v.type));
+            discretize_function([&](const declib::FormType& type) { return p->function(type, n, path); }, p->potential, x[i],
+                                declib::Quadrature{quad});
         }
         if (bounded_[i]) {
             const declib::Form d = measures_[i]->density(x[i]);
@@ -425,6 +630,9 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
         int quad = 0;
         advected_profile_ = profile(ic, 0, quad);
         if (!advected_profile_) throw ConfigError("initial-conditions", "no profile for the advected density");
+        if (advected_profile_->potential)
+            throw ConfigError("initial-conditions.params." + vars_[0].name + ".potential",
+                              "the advected density needs its values, not a potential");
         t_X_ = 0;
         discretize_velocity(0.0, *X_);
     }
@@ -452,6 +660,10 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
             if (!p)
                 throw ConfigError(seg.state.is_null() ? seg.path : seg.state.path(),
                                   "the inflow state has no profile for tracer '" + vars_[i].name + "'");
+            if (p->potential)
+                throw ConfigError(seg.state.is_null() ? seg.path : seg.state.path(),
+                                  "the inflow data of tracer '" + vars_[i].name +
+                                      "' need its values, not a potential: give the segment a state of its own");
             src.profiles.push_back(std::move(p));
         }
         segment_inflow_[seg.index] = static_cast<int>(inflows_.size());
@@ -463,7 +675,9 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
     set_inflow(0.0, *w_);
     set_inflow(0.0, *wj_);
     set_inflow(0.0, *wa_);
-    t_w_ = t_wj_ = t_wa_ = 0;
+    t_w_ = t_wj_ = t_wa_ = InflowTime{};
+    stage_.reset();
+    nodes_.clear();
     have_inflow_ = true;
 }
 
@@ -518,16 +732,83 @@ void PrescribedAdvection::set_inflow(Real t, State& w) const
     }
 }
 
-const State& PrescribedAdvection::with_inflow(Real t, const State& x, State& w, Real& tw) const
+void PrescribedAdvection::begin_stage(Real t, Real dt, const std::vector<Real>& powers) const
+{
+    stage_.reset();
+    const std::size_t p = powers.size() - 1;
+    if (!moving_ || !stage_data_ || p == 0) return;
+    // The polynomial through the data at the nodes theta_q = q / p has g^(m)(t) dt^m = sum_q D_mq g_q with
+    // sum_q D_mq theta_q^j = j! delta_mj, so the weights W_q = sum_m powers[m] D_mq solve
+    // sum_q W_q theta_q^j = j! powers[j].
+    std::vector<std::vector<Real>> M(p + 1, std::vector<Real>(p + 2));
+    Real factorial = 1;
+    for (std::size_t j = 0; j <= p; ++j) {
+        if (j) factorial *= static_cast<Real>(j);
+        for (std::size_t q = 0; q <= p; ++q) M[j][q] = j ? std::pow(static_cast<Real>(q) / static_cast<Real>(p), j) : 1;
+        M[j][p + 1] = factorial * powers[j];
+    }
+    for (std::size_t c = 0; c <= p; ++c) {
+        std::size_t top = c;
+        for (std::size_t r = c + 1; r <= p; ++r)
+            if (std::abs(M[r][c]) > std::abs(M[top][c])) top = r;
+        std::swap(M[c], M[top]);
+        for (std::size_t r = 0; r <= p; ++r) {
+            if (r == c) continue;
+            const Real f = M[r][c] / M[c][c];
+            for (std::size_t k = c; k <= p + 1; ++k) M[r][k] -= f * M[c][k];
+        }
+    }
+    InflowTime s{t, dt, std::vector<Real>(p + 1)};
+    for (std::size_t q = 0; q <= p; ++q) s.weights[q] = M[q][p + 1] / M[q][q];
+    stage_ = std::move(s);
+}
+
+void PrescribedAdvection::set_nodes() const
+{
+    const std::size_t p = stage_->weights.size() - 1;
+    std::vector<std::pair<Real, State>> held = std::move(nodes_);
+    nodes_.clear();
+    for (std::size_t q = 0; q <= p; ++q) {
+        const Real tq = stage_->t + stage_->dt * static_cast<Real>(q) / static_cast<Real>(p);
+        // The last node of a step is the first of the next one.
+        const auto it = std::find_if(held.begin(), held.end(), [tq](const auto& n) { return n.first == tq; });
+        if (it != held.end()) {
+            nodes_.push_back(std::move(*it));
+            held.erase(it);
+            continue;
+        }
+        nodes_.emplace_back(tq, vars_.make_state());
+        set_inflow(tq, nodes_.back().second);
+    }
+}
+
+void PrescribedAdvection::update_inflow(Real t, State& w, InflowTime& held) const
+{
+    if (!moving_) return;
+    const InflowTime now = stage_ ? *stage_ : InflowTime{t, 0, {}};
+    if (now == held) return;
+    if (!stage_) {
+        set_inflow(t, w);
+    } else {
+        const std::size_t p = stage_->weights.size() - 1;
+        if (nodes_.size() != p + 1 || nodes_.front().first != stage_->t || nodes_.back().first != stage_->t + stage_->dt) set_nodes();
+        for (std::size_t i = 0; i < vars_.size(); ++i) {
+            Vec v = w[i].exterior_vec_mut();
+            PetscCallAbort(PETSC_COMM_WORLD, VecZeroEntries(v));
+            for (std::size_t q = 0; q <= p; ++q)
+                PetscCallAbort(PETSC_COMM_WORLD, VecAXPY(v, stage_->weights[q], nodes_[q].second[i].exterior_vec()));
+        }
+    }
+    held = now;
+}
+
+const State& PrescribedAdvection::with_inflow(Real t, const State& x, State& w, InflowTime& held) const
 {
     if (!open_) return x;
     if (!have_inflow_) throw Error("prescribed-advection: the inflow data are set by initialize()");
     for (std::size_t i = 0; i < vars_.size(); ++i)
         PetscCallAbort(PETSC_COMM_WORLD, VecCopy(x[i].global_vec(), w[i].global_vec()));
-    if (moving_ && t != tw) {
-        set_inflow(t, w);
-        tw = t;
-    }
+    update_inflow(t, w, held);
     return w;
 }
 
@@ -540,10 +821,12 @@ bool PrescribedAdvection::exact_state(const InitialCondition& ic, Real t, State&
         int quad = 0;
         const auto p = profile(ic, i, quad);
         if (!p) return false;
-        const auto f = pullback(*p, vars_[i].type, n, *velocity_, t);
-        if (!f) return false;
-        declib::Form g = x[i].space().from_function(*f, components_kind(vars_[i].type, n), declib::Quadrature{quad});
-        x[i].fill(0).axpy(1, g);
+        declib::FormType given = vars_[i].type;
+        if (p->potential) given.degree -= 1;
+        if (!pullback(*p, given, n, *velocity_, t)) return false;
+        // The pullback commutes with d, so a potential is pulled back as the (k-1)-form it is.
+        discretize_function([&](const declib::FormType& type) { return *pullback(*p, type, n, *velocity_, t); }, p->potential,
+                            x[i], declib::Quadrature{quad});
     }
     return true;
 }
@@ -586,6 +869,7 @@ bool PrescribedAdvection::linear() const
     if (ctx_->has_inflow()) return false;                    // inflow data make it affine, rhs(t, 0) != 0
     if (!skew_.empty()) return true;
     if (density_ == DensityKind::Advected) return false;     // F / rho_bar(q) for every scheme
+    if (euler_step_) return false;                           // the limiter's factors depend on the form
     // A face bound makes even the upwind reconstruction nonlinear; it also makes the Jacobian inexact.
     return std::all_of(lie_.begin(), lie_.end(),
                        [](const auto& l) { return l->scheme().is_linear_in_form() && l->has_exact_jacobian(); });
@@ -602,10 +886,7 @@ void PrescribedAdvection::constrain(Real t, State& x) const
 {
     if (!constrained()) return;
     if (!have_inflow_) throw Error("prescribed-advection: the inflow data are set by initialize()");
-    if (moving_ && t != t_w_) {
-        set_inflow(t, *w_);
-        t_w_ = t;
-    }
+    update_inflow(t, *w_, t_w_);
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         x[i].set_exterior_values((*w_)[i]);
         skew_[i]->impose_inflow(x[i]);
@@ -624,6 +905,12 @@ Real PrescribedAdvection::max_wavespeed(Real t, const State&) const { return vel
 void PrescribedAdvection::statistics(Real t, const State& x, StatsRow& row) const
 {
     const int n = ctx_->dim();
+    // The tendency of a density changes its total through the boundary alone.
+    std::optional<State> xdot;
+    if (open_ && std::any_of(vars_.all().begin(), vars_.all().end(), [n](const auto& v) { return v.type.degree == n; })) {
+        xdot.emplace(vars_.make_state());
+        rhs(t, x, *xdot);
+    }
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         const auto& v = vars_[i];
         const declib::Form& q = x[i];
@@ -634,13 +921,23 @@ void PrescribedAdvection::statistics(Real t, const State& x, StatsRow& row) cons
             PetscScalar total = 0;
             VecSum(q.global_vec(), &total);
             row.add("mass_" + v.name, PetscRealPart(total));
+            if (xdot) {
+                VecSum((*xdot)[i].global_vec(), &total);
+                row.add("mass_rate_" + v.name, PetscRealPart(total));
+            }
         }
         row.add("min_" + v.name, mn);
         row.add("max_" + v.name, mx);
         row.add("norm2_" + v.name, q.norm2());
         if (const auto flux = boundary_flux(i, t, x)) row.add("boundary_flux_" + v.name, *flux);
-        if (!measures_[i]) continue;
         row.add("energy_" + v.name, measures_[i]->energy(q));
+        row.add("l1_" + v.name, measures_[i]->l1(q));
+        row.add("linf_" + v.name, measures_[i]->linf(q));
+        if (d_[i]) {
+            declib::Form dq = d_[i]->range()->zeros();
+            d_[i]->apply(q, dq);
+            row.add("linf_d_" + v.name, d_measures_[i]->linf(dq));
+        }
         if (bounded_[i]) {
             const declib::Form d = measures_[i]->density(q);
             const auto lo = measures_[i]->component_min(d), hi = measures_[i]->component_max(d);

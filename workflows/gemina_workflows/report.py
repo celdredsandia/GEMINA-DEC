@@ -28,7 +28,7 @@ its smallest or largest value over the run (``min:min_ratio_q``, ``max:max_ratio
 L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
 smooth exact solution (``exact:rho``), or entry ``i`` of a column of an eigen run's spectrum
 (``spectrum:error:0``, the relative error of the lowest eigenvalue). ``self-convergence`` compares the final fields of every run with
-the finest run of its group (relative L2 per form), for studies without an exact solution.
+the finest run of its group (relative L2 per form, of the forms in ``values`` if given), for studies without an exact solution.
 
 ``comparison`` sets ``resolution`` and ``tables``, a list of ``{value, at}`` (``at``: a resolution, or
 ``max``): one table per entry, with a row per combination of the swept keys other than the variant and
@@ -219,12 +219,26 @@ def final_fields(run_dir: Path) -> dict:
 # --------------------------------------------------------------------------- analysis
 
 
+def _value_text(v) -> str:
+    """A map of options reads as its values ("wavespeed mean"), a list as "a+b"."""
+    if isinstance(v, dict):
+        return " ".join(_value_text(x) for x in v.values())
+    return "+".join(_value_text(x) for x in v) if isinstance(v, list) else format_value(v)
+
+
+def _label_value(v) -> str:
+    """The value of a parameter in a label; lists of maps (brackets) and empty lists would be unreadable as in run names."""
+    if v == []:
+        return "none"
+    return _value_text(v) if isinstance(v, list) and any(isinstance(x, dict) for x in v) else format_value(v)
+
+
 def _label(run: dict, keys: list[str]) -> str:
     parts = []
     if run.get("variant"):
         parts.append(str(run["variant"]))
     for k in keys:
-        parts.append(f"{_short(k)}={format_value(run['overrides'].get(k))}")
+        parts.append(f"{_short(k)}={_label_value(run['overrides'].get(k))}")
     return ", ".join(parts) or "all"
 
 
@@ -548,7 +562,9 @@ def _convergence(a: dict, runs: list[dict], res: Result, out_dir: Path, self_con
             finest = members[-1]
             members = members[:-1]
             ref = final_fields(finest["dir"]) if finest["ok"] else None
-            cols = sorted(ref) if ref else cols
+            cols = list(a.get("values") or sorted(ref)) if ref else cols
+            if ref and set(cols) - set(ref):
+                raise ReportError(f"{res.study.name}: no output field(s) {sorted(set(cols) - set(ref))}")
             for r in members:
                 r["vals"] = {}
                 if r["ok"] and ref:
@@ -614,17 +630,12 @@ def _comparison(a: dict, runs: list[dict], res: Result) -> None:
     keys = _group_keys(runs, key)
     variants = list(dict.fromkeys(r.get("variant") for r in runs))
     combos: dict[tuple, dict] = {}
-    def text(v):  # a map of options reads as its values ("wavespeed mean"), a list as "a+b"
-        if isinstance(v, dict):
-            return " ".join(text(x) for x in v.values())
-        return "+".join(format_value(x) for x in v) if isinstance(v, list) else format_value(v)
-
     for r in runs:
-        combo = tuple(text(r["overrides"].get(k)) for k in keys)
+        combo = tuple(_value_text(r["overrides"].get(k)) for k in keys)
         combos.setdefault(combo, {}).setdefault(r.get("variant"), []).append(r)
     values = list(dict.fromkeys(t["value"] for t in tables))
     for r in runs:
-        rec = {k: text(r["overrides"].get(k)) for k in keys}
+        rec = {k: _value_text(r["overrides"].get(k)) for k in keys}
         rec.update({"variant": r.get("variant"), key: _resolution(r, key), "status": r["row"].get("status", "missing")})
         rec.update({c: value(c, r["row"], r["dir"]) if r["ok"] else math.nan for c in values})
         res.csv_rows.append(rec)

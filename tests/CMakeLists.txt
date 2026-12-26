@@ -13,13 +13,17 @@ add_executable(gemina-tests
   test_gate.cpp
   test_advection.cpp
   test_advection_fields.cpp
+  test_advection_measures.cpp
   test_advection_open.cpp
+  test_advection_schemes.cpp
   test_maxwell.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp
   test_shallow_water_dissipation.cpp
   test_moist_cross_effects.cpp
   test_scales.cpp
+  test_scales_euler.cpp
+  test_scales_maxwell.cpp
   test_curl_form.cpp
   test_curl_form_open.cpp
   test_curl_form_energy.cpp
@@ -27,17 +31,22 @@ add_executable(gemina-tests
   test_step_limiter.cpp
   test_moist_shallow_water.cpp
   test_compressible_euler.cpp
+  test_fourth_order.cpp
   test_equation_of_state.cpp
   test_problems.cpp
   test_statistics.cpp
   test_implicit.cpp
   test_graph.cpp
   test_point_nodes.cpp
+  test_face_mean.cpp
   test_run_kinds.cpp
   test_hodge_laplacian.cpp
   test_hodge_eigen.cpp
   test_hodge_coefficients.cpp
   test_hodge_heat.cpp
+  test_hodge_maps.cpp
+  test_hodge_star.cpp
+  test_mesh_geometry.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)
 target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -163,6 +172,7 @@ set(_gemina_hodge_examples
 if(GEMINA_DECLIB_HAS_SLEPC)
   list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9"
        "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9"
+       "eigen-1form-annulus-2d|--max max_eigenvalue_error=0.0001 --max max_residual=1e-9"
        "cavity-layers-2d|--max max_residual=1e-9")
 endif()
 gemina_example_runs(hodge-laplacian ${_gemina_hodge_examples})

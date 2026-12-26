@@ -100,7 +100,9 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
         circulation_ = closure->circulation_tendency_node();
         wall_d_ = declib::BoundaryExteriorDerivative::create(S0_);
     } else {
-        open_pv_ = declib::TriskOpenBoundary::create(T1_, open)->open_pv_node();
+        const auto closure = declib::TriskOpenBoundary::create(T1_, open);
+        open_pv_ = closure->open_pv_node();
+        slot_flux_ = closure->slot_flux_node();
     }
     const Form unit_flux = (*star_)(uniform(S1_, 1, 1));
     unit_outward_ = {own(unit_flux.copy()), own(unit_flux.copy())};
@@ -283,7 +285,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         q_in = vw::multiply(vw::plus(-m, 1), q_in ? q_in : q) + vw::multiply(m, parameter(e.q, "q_T"));
     }
     const Expr through = vw::multiply(depth, at_faces);
-    const Expr QFo = b_.vorticity_term(x, {}, through), QFc = b_.vorticity_term(x, {}, closed);
+    const Expr QFo = b_.vorticity_term(x, {}, through, {}), QFc = b_.vorticity_term(x, {}, closed, {});
     out[b_.h] = -(*dF_)(through);
     for (std::size_t k = 0; k < b_.densities.size(); ++k) out[b_.densities[k].index] = -(*dF_)(vw::multiply(ratios[k], through));
     Expr data = trace(head);
@@ -307,10 +309,8 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
     const Expr h_c = vw::multiply(h, constant(*inv_vol_, "1/|c|")), s_c = vw::divide(S, h), V = (*star_)(x.at(b_.v));
     const Expr Bh = cell(g.at(b_.h)), BS = cell(g.at(b_.S)), q = b_.potential_vorticity(x);
     // What enters through a transmissive face has the velocity of the edges in it, thus no relative vorticity.
-    StateExprs at_rest = x;
-    at_rest[b_.v] = constant(S1_->zeros(), "0");
-    const Expr q_f = b_.potential_vorticity(at_rest);
-    Expr flux, q_in = inside(q_f);
+    const Expr q_f = b_.coriolis_part(x);
+    Expr flux, q_in = inside(q_f), q_f_in = q_in;
     std::vector<Expr> density_flux(b_.densities.size());
     struct Column {
         const Face* face;
@@ -348,9 +348,11 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
         parts.emplace_back(Fb, vw::multiply(constant(*f.inverse_slot, "1/|b|"), slots(f, leaves)));
         const Expr m = parameter(boundary_mask(T0_->boundary_space(), f), "edges");
         q_in = vw::multiply(vw::plus(-m, 1), q_in) + vw::multiply(m, parameter(e.q, "q_T"));
+        q_f_in = vw::multiply(vw::plus(-m, 1), q_f_in) + vw::multiply(m, parameter(e.q_coriolis, "f/h_T"));
     }
     // The head includes the work of the flux against the vorticity term of the edges in the face.
     const Expr q_b = declib::boundary_values((*open_pv_)({declib::with_boundary_values(F, flux), declib::with_boundary_values(q, q_in), q}));
+    const Expr q_f_b = declib::boundary_values((*open_pv_)({declib::with_boundary_values(F, flux), declib::with_boundary_values(q_f, q_f_in), q_f}));
     const Expr qb = declib::with_boundary_values(q, q_b);
     for (const Column& c : columns) {
         const Face& f = *c.face;
@@ -376,7 +378,14 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
     out[b_.h] = -(*dF_)(declib::with_boundary_values(none, flux));
     for (std::size_t k = 0; k < b_.densities.size(); ++k)
         out[b_.densities[k].index] = -(*dF_)(declib::with_boundary_values(none, density_flux[k]));
-    out[b_.v] = -b_.vorticity_term(x, q_b, declib::with_boundary_values(none, flux));
+    // At a corner between two faces of the mesh the flux leaves through its own face alone, which only the vorticity term sees.
+    std::vector<Expr> through{none};
+    for (const auto& p : parts) through.push_back(declib::with_boundary_values(none, p.first));
+    const auto with_flux = [&](const Expr& e) {
+        through.front() = e;
+        return (*slot_flux_)(through);
+    };
+    out[b_.v] = -b_.vorticity_term(x, {q_b, q_f_b}, with_flux(none), with_flux);
     return out;
 }
 
@@ -416,7 +425,7 @@ void CurlFormOpenBoundary::build_exterior(const Face& f) const
     give(e.normal_energy, place(K_n), edges);
     give(e.tangential_energy, place(K_t), edges);
     give(e.b, place(b), edges);
-    const Expr q = b_.potential_vorticity(x);
+    const Expr q = b_.potential_vorticity(x), q_f = b_.coriolis_part(x);
     e.ratios.resize(b_.densities.size());
     if (edges) {
         give(e.u, vw::multiply(vw::multiply(constant(*f.normal, "outward"), V), constant(reciprocal(length_->copy()), "1/|f|")), false);
@@ -431,6 +440,7 @@ void CurlFormOpenBoundary::build_exterior(const Face& f) const
         give(e.flux, outward(f, F), true);
         for (std::size_t k = 0; k < b_.densities.size(); ++k) give(e.ratios[k], on_last_edge(f, b_.densities[k].ratio(x)), true);
         give(e.q, declib::boundary_values((*open_pv_)({constant(*outflow_, "outflow"), q, q})), true);
+        give(e.q_coriolis, declib::boundary_values((*open_pv_)({constant(*outflow_, "outflow"), q_f, q_f})), true);
         e.column = std::make_shared<Form>(T1_->boundary_space()->zeros());
     }
     std::vector<Expr> leaves = x;

@@ -1,0 +1,13 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,jitter,weno5/geo,loop,32,3.8946e-01,0.7159,0.8561,8.820e-09,1.39e-17,1.27e+00
+transport,jitter,weno5/geo,loop,64,3.6077e-01,0.7727,0.8982,2.308e-11,1.04e-17,8.33e+00
+transport,jitter,weno5/geo,loop,128,3.2363e-01,0.8485,0.9771,4.647e-17,6.07e-18,1.67e+00
+transport,jitter,weno5/geo,patch,32,3.8112e-01,0.8393,0.8514,2.777e-08,1.49e-02,6.93e-03
+transport,jitter,weno5/geo,patch,64,3.4033e-01,0.8768,0.9578,2.277e-11,6.12e-03,5.88e-04
+transport,jitter,weno5/geo,patch,128,3.1196e-01,0.9162,0.9380,1.235e-16,3.16e-03,6.06e-04
+transport,jitter,weno5/geo,disc,32,2.6253e-01,0.7999,1.0169,-1.196e-02,0.00e+00,2.71e-02
+transport,jitter,weno5/geo,disc,64,1.6583e-01,0.8732,1.0077,-7.664e-03,0.00e+00,1.56e-02
+transport,jitter,weno5/geo,disc,128,1.0853e-01,0.9178,1.0053,-4.667e-03,0.00e+00,1.12e-02
+transport,jitter,weno5/geo,density,32,2.1198e-01,0.8765,1.1308,-1.849e-02,0.00e+00,6.47e-15
+transport,jitter,weno5/geo,density,64,1.4165e-01,0.9205,1.1507,-2.380e-02,0.00e+00,1.55e-14
+transport,jitter,weno5/geo,density,128,1.0726e-01,0.9465,1.2364,-8.577e-03,0.00e+00,2.83e-14

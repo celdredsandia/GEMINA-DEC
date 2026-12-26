@@ -181,6 +181,12 @@ partitioned bracket (`group_tendency`) and one for the boundary term of open
 faces. Their arguments are the state leaves and, for `rhs_frozen`, the
 frozen energy and entropy gradients.
 
+A bracket with a `step_limiter` adds the graph of a bounded step, `BoundedStage` (`system/bounded_stage.hpp`): each
+bracket gives its part in `stage_expression()`, the transport first, and the metric brackets in their order take from
+what is left. What a later sweep must hold goes through `StageGraph::held()` and `decreasing()`, which make it an input and
+an output of the graph, and values for statistics through `watch()`. The number of donor-cell substeps is fixed in
+a graph; a sweep that needs more is evaluated again with a graph that has them.
+
 **Linearizations.** The linearization that implicit integrators need is
 the Jacobian of a tendency graph: a `MetriplecticSystem` (and a
 `TermSubsystem`) is a `LinearizableSystem` whose

@@ -1,0 +1,17 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+through,box-open,teno:6:auto,loop-centred,32,3.2039e-01,0.9304,1.0221,9.984e-17,1.83e-04,3.87e+14
+through,box-open,teno:6:auto,loop-gone,32,8.5133e-06,,,,,
+through,box-open,teno:6:auto,loop-centred,64,2.0390e-01,0.9586,1.0348,4.816e-26,7.85e-05,4.40e+13
+through,box-open,teno:6:auto,loop-gone,64,1.9069e-08,,,,,
+through,box-open,teno:6:auto,patch-centred,32,2.5736e-01,0.9295,1.0131,1.871e-17,1.55e-02,8.89e-02
+through,box-open,teno:6:auto,patch-gone,32,2.5771e-05,,,,,
+through,box-open,teno:6:auto,patch-centred,64,2.0966e-01,0.9887,1.1258,1.670e-25,7.63e-03,9.68e-02
+through,box-open,teno:6:auto,patch-gone,64,3.0027e-09,,,,,
+through,box-open,teno:6:auto,disc-centred,32,7.4046e-01,0.7864,0.8570,-1.141e+00,0.00e+00,3.65e-01
+through,box-open,teno:6:auto,disc-gone,32,1.2317e+00,,,,,
+through,box-open,teno:6:auto,disc-centred,64,5.7540e-01,0.7610,0.8513,-9.629e-01,0.00e+00,2.39e-01
+through,box-open,teno:6:auto,disc-gone,64,1.2145e+00,,,,,
+through,box-open,teno:6:auto,density-centred,32,9.3835e-02,0.9074,1.0147,-5.880e-03,0.00e+00,2.79e-02
+through,box-open,teno:6:auto,density-gone,32,7.0954e-08,,,,,
+through,box-open,teno:6:auto,density-centred,64,5.9555e-02,0.9465,1.0152,-9.257e-03,0.00e+00,1.31e-02
+through,box-open,teno:6:auto,density-gone,64,3.0839e-11,,,,,
