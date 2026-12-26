@@ -235,7 +235,15 @@ public:
      */
     [[nodiscard]] BoundedStage& bounded_stage(const std::vector<bool>& terms) const;
     [[nodiscard]] BoundedStage& bounded_stage() const { return bounded_stage(all_terms()); }
-    /// @brief True when a Poisson bracket needs an integrator that announces its sweeps (PoissonBracket::limits_steps()).
+    /// @brief The same for the stages of explicit methods (BoundedStage::Kind::Euler), which rhs() evaluates after
+    ///        set_euler_step().
+    [[nodiscard]] BoundedStage& euler_stage(const std::vector<bool>& terms) const;
+    [[nodiscard]] BoundedStage& euler_stage() const { return euler_stage(all_terms()); }
+    [[nodiscard]] bool limits_euler_steps() const override { return limits_steps(); }
+    /// @brief With limits_steps() and @p dt > 0 the next rhs() is that of a bounded Euler step of size @p dt, plus the forcings,
+    ///        until it is set to 0 again.
+    void set_euler_step(Real dt) const override { euler_step_ = dt; }
+    /// @brief True when a Poisson bracket needs an integrator that announces its sweeps or its Euler steps (PoissonBracket::limits_steps()).
     [[nodiscard]] bool limits_steps() const;
     /// @brief True when Hamiltonian::close_energy() is available.
     [[nodiscard]] bool can_close_energy() const;
@@ -410,7 +418,10 @@ private:
     bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     mutable std::map<std::vector<bool>, declib::ComposedPtr> frozen_graphs_;
-    mutable std::map<std::vector<bool>, std::unique_ptr<BoundedStage>> stages_;
+    [[nodiscard]] BoundedStage& stage(const std::vector<bool>& terms, BoundedStage::Kind kind) const;
+    /// The tendency of a bounded Euler step from @p x, without the forcings.
+    void bounded_rhs(const State& x, State& xdot, const std::vector<bool>& terms) const;
+    mutable std::map<std::pair<BoundedStage::Kind, std::vector<bool>>, std::unique_ptr<BoundedStage>> stages_;
     /// The sweep of the step that a Poisson bracket bounds: from start, with the end that it starts from.
     struct Sweep {
         const State* start = nullptr;
@@ -420,6 +431,9 @@ private:
     };
     mutable Sweep sweep_;
     mutable std::unique_ptr<Gradient> no_sigma_; // of a stage without metric brackets
+    mutable Real euler_step_ = 0;                // set_euler_step()
+    mutable std::unique_ptr<Gradient> euler_g_, euler_sigma_;
+    mutable std::unique_ptr<State> euler_forcing_;
     declib::ComposedPtr boundary_graph_;
     mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
     mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use
@@ -459,6 +473,8 @@ public:
     [[nodiscard]] bool brackets_only() const;
     [[nodiscard]] std::string tendency_obstacle() const override { return sys_.tendency_obstacle(terms_); }
     [[nodiscard]] std::string step_obstacle() const override { return sys_.step_obstacle(terms_); }
+    [[nodiscard]] bool limits_euler_steps() const override { return terms_.at(0) && sys_.limits_steps(); }
+    void set_euler_step(Real dt) const override { sys_.set_euler_step(dt); }
 
     [[nodiscard]] bool is_partitioned() const override
     {

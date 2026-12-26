@@ -1146,7 +1146,8 @@ error of the transport.
 
 **No negative water.** The transport of a front, diffusion over a long step and fast phase changes can each
 make vapour or cloud slightly negative. `step_limiter` in the Poisson bracket with
-[`energy-conserving` and `solver: sweeps`](time-integration.md#shallow-water-bounded-steps) prevents all
+[`energy-conserving` and `solver: sweeps`](time-integration.md#shallow-water-bounded-steps) or with an
+[explicit SSP method](time-integration.md#shallow-water-ssp-steps) prevents all
 three; example `double-vortex-bounded-curl-form.yaml`.
 
 Measured on the double vortex ($64^2$ cells, one day, 450 s steps for the
@@ -1592,7 +1593,7 @@ are still conserved exactly in space. For a flow with fronts and eddies use
   have fronts, set `tracers`, or use `lie`.
 - None of these edge values bounds $a/h$ exactly. The key
   [`step_limiter`](time-integration.md#shallow-water-bounded-steps) does, inside the energy-conserving step
-  and with the energy exact.
+  with the energy exact, and inside the steps of the `ssprk` methods.
 - `weno_upwind: sign` jumps on edges along the flow, where the sign of the cross-flow is
   that of round-off. In a jet along the grid these jumps, times the large
   flux of the jet, set off its instability everywhere (below).

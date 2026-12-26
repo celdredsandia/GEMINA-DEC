@@ -942,7 +942,25 @@ void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const st
     t_ = t;
     for (std::size_t f = 0; f < forcings_.size(); ++f)
         if (terms.at(f + 1)) forcings_[f]->set_time(t);
+    if (euler_step_ > 0 && terms.at(0) && limits_steps()) {
+        bounded_rhs(x, xdot, terms);
+        const std::vector<bool> forced = forcing_terms(terms);
+        if (std::find(forced.begin(), forced.end(), true) == forced.end()) return;
+        if (!euler_forcing_) euler_forcing_ = std::make_unique<State>(vars_.make_state());
+        evaluate(tendency_graph(forced), components(x), components(*euler_forcing_));
+        xdot.axpy(1, *euler_forcing_);
+        return;
+    }
     evaluate(tendency_graph(terms), components(x), components(xdot));
+}
+
+void MetriplecticSystem::bounded_rhs(const State& x, State& xdot, const std::vector<bool>& terms) const
+{
+    for (auto* g : {&euler_g_, &euler_sigma_})
+        if (!*g) *g = std::make_unique<Gradient>(vars_.make_gradient());
+    energy_gradient(x, *euler_g_);
+    if (!metric_brackets(terms).empty()) entropy_gradient(x, *euler_sigma_);
+    euler_stage(terms).evaluate(euler_step_, x, *euler_g_, *euler_sigma_, xdot);
 }
 
 void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gradient* sigma, State& xdot,
@@ -965,10 +983,14 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
     evaluate(frozen_graph(metric), in, components(xdot));
 }
 
-BoundedStage& MetriplecticSystem::bounded_stage(const std::vector<bool>& terms) const
+BoundedStage& MetriplecticSystem::bounded_stage(const std::vector<bool>& terms) const { return stage(terms, BoundedStage::Kind::Sweep); }
+
+BoundedStage& MetriplecticSystem::euler_stage(const std::vector<bool>& terms) const { return stage(terms, BoundedStage::Kind::Euler); }
+
+BoundedStage& MetriplecticSystem::stage(const std::vector<bool>& terms, BoundedStage::Kind kind) const
 {
     const std::vector<bool> metric = metric_flags(terms);
-    auto& stage = stages_[metric];
+    auto& stage = stages_[{kind, metric}];
     if (stage) return *stage;
     return *(stage = std::make_unique<BoundedStage>(
                  vars_,
@@ -980,7 +1002,8 @@ BoundedStage& MetriplecticSystem::bounded_stage(const std::vector<bool>& terms) 
                      int most = 1;
                      for (const auto& b : poisson_) most = std::max(most, b->stage_substeps());
                      return most;
-                 }));
+                 },
+                 kind));
 }
 
 StateExprs MetriplecticSystem::stage_exprs(StageGraph& stage, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma,

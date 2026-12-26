@@ -116,7 +116,7 @@ public:
      */
     [[nodiscard]] virtual bool limits_euler_steps() const { return false; }
 
-    /// @brief The size of the Euler step that the next calls of rhs() are for. Does nothing by default.
+    /// @brief The size of the Euler step that the next calls of rhs() are for, and 0 after the last one. Does nothing by default.
     virtual void set_euler_step(Real dt) const { (void)dt; }
 
     /// @brief A bound on the fastest signal speed (sum over axes of |u_a|), for CFL-based steps.

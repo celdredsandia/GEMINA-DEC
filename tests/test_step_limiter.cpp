@@ -16,6 +16,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/time/integrator.hpp"
+#include "gemina/time/tableaux.hpp"
 
 using namespace gemina;
 using namespace gemina::test;
@@ -79,6 +80,31 @@ std::unique_ptr<Integrator> sweeps(const MetriplecticSystem& sys, const std::str
     return method;
 }
 
+/// The Runge-Kutta method @p name, with @p block for its own keys.
+std::unique_ptr<Integrator> runge_kutta(const MetriplecticSystem& sys, const std::string& name, const std::string& block = "{}")
+{
+    auto method = IntegratorRegistry::instance().create(name, "timestepping.method", Config::load_string(block));
+    check_integrator(*method, sys, "timestepping.method");
+    return method;
+}
+
+/// Linear drag on the velocity or the momentum, a forcing that does work.
+class Drag final : public Forcing {
+public:
+    [[nodiscard]] std::string name() const override { return "test-drag"; }
+    [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h"}; }
+    void bind(const VariableSet& vars, const Hamiltonian&) override { index_ = vars.index(vars.contains("v") ? "v" : "m"); }
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs&) const override
+    {
+        std::vector<declib::Expr> f(x.size());
+        f[index_] = -3.0 * x[index_];
+        return f;
+    }
+
+private:
+    std::size_t index_ = 0;
+};
+
 using Field = std::function<Real(Real, Real)>;
 
 /// Cell integrals of a density, as its value in the middle of a cell times the area (so that signs and ratios are exact).
@@ -90,18 +116,19 @@ declib::Form density(const declib::SpacePtr& V, const Field& f)
 
 bool inside(Real x, Real y, Real x0, Real y0) { return std::abs(x - x0) < 0.16 && std::abs(y - y0) < 0.16; }
 
-/// A flow with speeds up to about @p speed, and patches of buoyancy, vapour, cloud and rain on nothing.
-State patches(const MetriplecticSystem& sys, Real speed, bool smooth = false)
+/// A flow with speeds up to about @p speed in a uniform @p wind along x (then over a uniform depth), and patches of
+/// buoyancy, vapour, cloud and rain on nothing.
+State patches(const MetriplecticSystem& sys, Real speed, bool smooth = false, Real wind = 0)
 {
     const auto& vars = sys.variables();
     State x = vars.make_state();
-    const Field h = [](Real a, Real b) { return 1 + 0.2 * std::sin(2 * pi * a) * std::cos(2 * pi * b / 0.75); };
+    const Field h = [wave = wind == 0 ? 0.2 : 0.0](Real a, Real b) { return 1 + wave * std::sin(2 * pi * a) * std::cos(2 * pi * b / 0.75); };
     for (std::size_t i = 0; i < vars.size(); ++i) {
         const std::string& name = vars[i].name;
         if (name == "v" || name == "m") {
             const auto u = [&, momentum = name == "m"](std::span<const Real> p, std::span<Scalar> o) {
                 const Real w = speed * (momentum ? h(p[0], p[1]) : 1);
-                o[0] = w * (0.3 + std::sin(2 * pi * p[0]) * std::cos(pi * p[1] / 0.75));
+                o[0] = wind * (momentum ? h(p[0], p[1]) : 1) + w * (0.3 + std::sin(2 * pi * p[0]) * std::cos(pi * p[1] / 0.75));
                 o[1] = w * std::cos(2 * pi * p[0] + 0.7) * std::sin(2 * pi * p[1] / 0.75);
             };
             x[i] = name == "v" ? vars.space(name)->from_function(u, declib::FieldKind::OneForm) : vars.space(name)->from_function(u);
@@ -188,6 +215,16 @@ StatsRow metric_statistics(const MetriplecticSystem& sys, const State& x)
 
 Real relative_energy_change(const MetriplecticSystem& sys, const State& x, Real before) { return std::abs(sys.energy(x) / before - 1); }
 
+/// @p x without the symmetries of its waves, where limiters switch.
+void break_symmetries(State& x)
+{
+    State r = x.copy();
+    randomize(r, 11);
+    r.scale(0.05);
+    VecShift(r.global_vec(), 1);
+    VecPointwiseMult(x.global_vec(), x.global_vec(), r.global_vec());
+}
+
 /// Evaluates the graphs built during its life node by node: the kernels of derivatives take minutes to compile and serve
 /// no other test.
 class EvaluationPerNode {
@@ -234,12 +271,7 @@ StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
     if (water == Water::UniformTotal) x0[vars.index("Qr")].fill(0);
     const bool saturated = water == Water::Saturated;
     if (water == Water::Smooth || water == Water::Steep) {
-        // Without the symmetries of the waves, where limiters switch.
-        State r = x0.copy();
-        randomize(r, 11);
-        r.scale(0.05);
-        VecShift(r.global_vec(), 1);
-        VecPointwiseMult(x0.global_vec(), x0.global_vec(), r.global_vec());
+        break_symmetries(x0);
     }
     State x1 = x0.copy(), Y = x0.copy();
     const auto method = sweeps(sys, "3", vars.contains("v") ? ", quadrature_points: 3" : "");
@@ -954,6 +986,233 @@ TEST_F(StepLimiterTest, ASumOfDensitiesKeepsBoundsOfItsOwn)
         }
 }
 
+TEST_F(StepLimiterTest, EverySspMethodKeepsTheBoundsOfItsStages)
+{
+    // Steps that grow with the SSP coefficient of the method, so that every method has stages with an outflow number near 1.
+    const std::string metric = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.2}, "
+                               "{type: phase-change, condensation: {tau: 0.004}, rain_evaporation: {tau: 0.004}}";
+    for (const auto& m : models())
+        for (const auto& name : tableau_names()) {
+            const Tableau t = tableau(name);
+            if (!t.shu_osher || t.stages > 10) continue;
+            // Every method without walls, and two with them.
+            const bool walls = m.periodic != "[true, true]";
+            if (walls && name != "ssprk3" && name != "ssprk104") continue;
+            SCOPED_TRACE(m.name + " " + name);
+            Simulation sim(PETSC_COMM_WORLD, config(m, kEveryBound, metric)), free(PETSC_COMM_WORLD, config(m, "", metric));
+            const auto& sys = metriplectic(sim);
+            const auto& ref = metriplectic(free);
+            const auto& vars = sys.variables();
+            const std::size_t ih = vars.index("h"), iv = vars.index("Qv"), ic = vars.index("Qc"), ir = vars.index("Qr");
+            const auto water = [&](const State& y) { return total(y[iv]) + total(y[ic]) + total(y[ir]); };
+            const auto method = runge_kutta(sys, name, "{close_energy: velocity}"), other = runge_kutta(ref, name);
+            // A wind that empties most of a cell in a step, faster than the waves; none along walls, which would make a vortex sheet.
+            const Real wind = walls ? 0 : 8;
+            State x = patches(sys, wind > 0 ? 0.05 : 0.5, false, wind), y = on(ref, x);
+            const Real H = sys.energy(x), W = water(x), h = total(x[ih]), dt = 0.006 * t.ssp_coefficient;
+            Real outflow = 0;
+            // The waves are unstable for steps as long as the many-stage methods take here, which one step does not show yet.
+            for (int n = 0; n < (t.ssp_coefficient > 2 ? 1 : 4); ++n) {
+                method->step(sys, x, n * dt, dt);
+                for (const std::size_t i : {iv, ic, ir, vars.index("S")}) EXPECT_GE(least(x[i]), 0.0) << vars[i].name << " step " << n;
+                const StatsRow row = statistics(*method, sys, x);
+                outflow = std::max(outflow, row.get("max_outflow_number"));
+                EXPECT_LT(std::abs(row.get("energy_closure")), 0.05);
+            }
+            if (wind > 0) EXPECT_GT(outflow, 0.7);
+            if (name == "ssprk3") {
+                // Not so without the limiter.
+                other->step(ref, y, 0, dt);
+                EXPECT_LT(std::min({least(y[iv]), least(y[ic]), least(y[ir])}), -1e-6);
+            }
+            EXPECT_LT(relative_energy_change(sys, x, H), 1e-12);
+            EXPECT_NEAR(water(x), W, 1e-13 * W);
+            EXPECT_NEAR(total(x[ih]), h, 1e-13 * h);
+        }
+}
+
+TEST_F(StepLimiterTest, LocalAndGlobalBoundsHoldInEveryStage)
+{
+    // Transport alone: a stage stays between the neighbours of what it starts from, and so a step between those of the first s.
+    for (const auto& m : models()) {
+        SCOPED_TRACE(m.name);
+        Simulation sim(PETSC_COMM_WORLD, config(m, kEveryBound));
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const std::size_t ih = vars.index("h"), iS = vars.index("S"), ic = vars.index("Qc"), ir = vars.index("Qr");
+        State x = patches(sys, 1.0);
+        const auto euler = runge_kutta(sys, "euler"), ssprk3 = runge_kutta(sys, "ssprk3");
+        const declib::Form s0 = ratio(x, iS, ih), c0 = ratio(x, ic, ih);
+        State one = x.copy();
+        euler->step(sys, one, 0, 0.012);
+        EXPECT_LT(outside_neighbours(ratio(one, ic, ih), c0), 1e-12);
+        EXPECT_LT(outside_neighbours(ratio(one, iS, ih), s0), 1e-12);
+        for (int n = 0; n < 6; ++n) ssprk3->step(sys, x, n * 0.012, 0.012);
+        for (const auto& [i, before] : {std::pair(iS, &s0), std::pair(ic, &c0)}) {
+            EXPECT_GT(least(ratio(x, i, ih)), least(*before) - 1e-12);
+            EXPECT_LT(most(ratio(x, i, ih)), most(*before) + 1e-12);
+        }
+        EXPECT_LT(most(ratio(x, ir, ih)), 1 + 1e-12);
+    }
+}
+
+TEST_F(StepLimiterTest, ExplicitStepsWithoutActiveLimitsAreThoseOfTheMethod)
+{
+    // Up to round-off the step without the limiter; third order with reactions, also with the energy closed. (The caps would
+    // stop the exchange over a few edges where the difference changes its sign within the step.)
+    const std::string metric = "{type: moist-diffusion, conductivity: 0.001, vapour_diffusivity: 0.001}, "
+                               "{type: phase-change, condensation: {tau: 0.2}, rain_evaporation: {tau: 0.4}}";
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, true]") continue;
+        SCOPED_TRACE(m.name);
+        Simulation limited(PETSC_COMM_WORLD, config(m, "{equilibrium: none}", metric, "centered")),
+            plain(PETSC_COMM_WORLD, config(m, "", metric, "centered"));
+        const auto& sys = metriplectic(limited);
+        const auto& ref = metriplectic(plain);
+        const State x0 = patches(sys, 0.2, true);
+        for (const std::string name : {"ssprk3", "ssprk104"}) {
+            State x = x0.copy(), y = on(ref, x0);
+            runge_kutta(sys, name)->step(sys, x, 0, 0.01);
+            runge_kutta(ref, name)->step(ref, y, 0, 0.01);
+            for (std::size_t i = 0; i < x.size(); ++i) EXPECT_LT(difference(x[i], y[i]), 1e-12 * vmax(y[i])) << name << " " << sys.variables()[i].name;
+            EXPECT_EQ(metric_statistics(sys, x).get("capped_cells"), 0);
+        }
+        // The tendency outside a step is that without the limiter.
+        State r = x0.copy(), q = on(ref, x0);
+        sys.rhs(0, x0, r);
+        ref.rhs(0, on(ref, x0), q);
+        for (std::size_t i = 0; i < r.size(); ++i) EXPECT_LT(difference(r[i], q[i]), 1e-13 * (vmax(q[i]) + 1));
+
+        const auto run = [&](const std::string& name, const std::string& block, int steps) {
+            const auto method = runge_kutta(sys, name, block);
+            State x = x0.copy();
+            for (int n = 0; n < steps; ++n) method->step(sys, x, n * 0.08 / steps, 0.08 / steps);
+            return x;
+        };
+        const State fine = run("ssprk104", "{}", 32);
+        for (const std::string block : {"{}", "{close_energy: velocity}"}) {
+            const State a = run("ssprk3", block, 8), b = run("ssprk3", block, 16);
+            for (std::size_t i = 0; i < fine.size(); ++i) {
+                if (sys.variables()[i].boundary) continue;
+                EXPECT_GT(std::log2(difference(a[i], fine[i]) / difference(b[i], fine[i])), 2.7) << block << " " << sys.variables()[i].name;
+            }
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, AClosedEnergyHasTheWorkOfTheForcings)
+{
+    ForcingRegistry::instance().add(
+        "test-drag", [](std::shared_ptr<const DecContext>, const Config&) { return std::make_unique<Drag>(); }, "tests only: linear drag");
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        SCOPED_TRACE(m.name);
+        Config c = config(m, "{default: {bounds: positive}}", "", "centered");
+        c.set("model.forcings", "[{type: test-drag}, {type: rain-formation, rate: 2.0, threshold: 0.0}]");
+        c.set("timestepping", "{method: ssprk3, dt: 0.01, num_steps: 1}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const State x0 = patches(sys, 0.5, true);
+        const auto run = [&](const std::string& name, const std::string& block, int steps) {
+            const auto method = runge_kutta(sys, name, block);
+            State x = x0.copy();
+            for (int n = 0; n < steps; ++n) method->step(sys, x, n * 0.08 / steps, 0.08 / steps);
+            return x;
+        };
+        const State fine = run("ssprk104", "{}", 32);
+        const Real lost = sys.energy(x0) - sys.energy(fine);
+        EXPECT_GT(lost, 1e-3);
+        // Third order in the energy and the state.
+        const State a = run("ssprk3", "{close_energy: velocity}", 8), b = run("ssprk3", "{close_energy: velocity}", 16);
+        EXPECT_NEAR(sys.energy(a), sys.energy(fine), 1e-4 * lost);
+        const std::size_t i = sys.variables().index(m.curl_form ? "v" : "m");
+        EXPECT_GT(std::abs(sys.energy(a) - sys.energy(fine)), 6 * std::abs(sys.energy(b) - sys.energy(fine)));
+        EXPECT_GT(std::log2(difference(a[i], fine[i]) / difference(b[i], fine[i])), 2.5);
+    }
+}
+
+TEST_F(StepLimiterTest, SourcesOfExplicitStepsStopAtTheirEquilibrium)
+{
+    // Reactions from slower than the step to instantaneous, in a fluid at rest, where they alone change the entropy.
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        for (const std::string tau : {"0.1", "1.0e-3", "1.0e-6", "0"}) {
+            SCOPED_TRACE(m.name + " tau " + tau);
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}",
+                                                    "{type: phase-change, condensation: {tau: " + tau + "}, rain_evaporation: {tau: " + tau + "}}"));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x0 = patches(sys, 0.0);
+            for (const std::string name : {"euler", "ssprk3", "ssprk43"}) {
+                State x = x0.copy();
+                runge_kutta(sys, name)->step(sys, x, 0, 0.005);
+                EXPECT_GT(sys.entropy(x), sys.entropy(x0)) << name;
+                for (const char* q : {"S", "Qv", "Qc", "Qr"}) EXPECT_GE(least(x[vars.index(q)]), 0.0) << name << " " << q;
+            }
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, AnExplicitStageHasExactAndBoundedDerivatives)
+{
+    const EvaluationPerNode per_node;
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        for (const bool smooth : {true, false}) {
+            SCOPED_TRACE(m.name + (smooth ? " smooth" : " empty cells"));
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}",
+                                                    "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.02}, "
+                                                    "{type: phase-change, condensation: {tau: 0.2}, rain_evaporation: {tau: 0.4}}"));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            State x0 = patches(sys, 0.3, smooth);
+            if (smooth) break_symmetries(x0);
+            Gradient g = vars.make_gradient(), sigma = vars.make_gradient();
+            sys.energy_gradient(x0, g);
+            sys.entropy_gradient(x0, sigma);
+            const auto in = sys.euler_stage().inputs(0.012, x0, g, sigma);
+            const auto& G = sys.euler_stage().graph();
+            EXPECT_NE(G.derivative_quality(1), declib::DerivativeQuality::Approximate);
+            declib::MultiForm x(G.domains()), v(G.domains()), z(G.domains()), y(G.ranges()), above(G.ranges()), below(G.ranges()), w(G.ranges());
+            for (std::size_t i = 0; i < in.size(); ++i) VecCopy(in[i]->global_vec(), x[i].global_vec());
+            // The stage is what a step of the method evaluates.
+            State r = vars.make_state();
+            sys.set_euler_step(0.012);
+            sys.rhs(0, x0, r);
+            sys.set_euler_step(0);
+            G.apply(x, y);
+            for (std::size_t i = 0; i < vars.size(); ++i) EXPECT_EQ(difference(r[i], y[i]), 0) << vars[i].name;
+            randomize(v, 3);
+            VecPointwiseMult(v.global_vec(), v.global_vec(), x.global_vec());
+            G.apply_jacobian(x, v, y, declib::Linearization::Piecewise);
+            randomize(w, 5);
+            for (std::size_t i = vars.size(); i < G.ranges()->size(); ++i) w[i].fill(0);
+            G.apply_jacobian_transpose(x, w, z, declib::Linearization::Piecewise);
+            PetscScalar forward = 0, reverse = 0;
+            VecDot(w.global_vec(), y.global_vec(), &forward);
+            VecDot(z.global_vec(), v.global_vec(), &reverse);
+            EXPECT_LT(std::abs(forward - reverse), 1e-12 * std::abs(forward));
+            for (std::size_t i = 0; i < in.size(); ++i) EXPECT_LT(vmax(z[i]), 1000);
+            if (!smooth) continue;
+            std::vector<Real> error(vars.size(), 1);
+            for (const Real eps : {1e-6, 1e-7}) {
+                declib::MultiForm a = x.copy(), b = x.copy();
+                a.axpy(eps, v);
+                b.axpy(-eps, v);
+                G.apply(a, above);
+                G.apply(b, below);
+                above.axpy(-1, below);
+                above.scale(1 / (2 * eps));
+                for (std::size_t i = 0; i < vars.size(); ++i) {
+                    above[i].axpy(-1, y[i]);
+                    error[i] = std::min(error[i], vars[i].boundary ? 0 : vmax(above[i]) / vmax(y[i]));
+                }
+            }
+            for (const Real e : error) EXPECT_LT(e, 1e-6);
+        }
+    }
+}
+
 TEST_F(StepLimiterTest, ARunRecordsTheBoundsTheEnergyAndTheErrorsOfTheTracers)
 {
     // A square of tracer and a sharp disc of buoyancy carried a quarter of the way through a periodic box.
@@ -1029,9 +1288,17 @@ TEST_F(StepLimiterTest, Refusals)
         EXPECT_TRUE(sim.system().step_obstacle().empty());
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, config(curl, limiter, instant)), ConfigError) << limiter;
     }
-    // Integrators that do not announce their sweeps, and too few of them.
-    for (const std::string method : {"{method: rk4, dt: 0.001}", "{method: energy-conserving, dt: 0.001, energy-conserving: {solver: picard}}",
-                                     "{method: energy-conserving, dt: 0.001, energy-conserving: {solver: sweeps, sweeps: 2}}"}) {
+    // The strong stability preserving methods take it, with an instantaneous reaction too.
+    for (const std::string method : {"ssprk3", "ssprk104"}) {
+        Config c = config(curl, "{default: {bounds: positive}}", instant);
+        c.set("timestepping", "{method: " + method + ", dt: 0.001, num_steps: 1, " + method + ": {close_energy: velocity}}");
+        EXPECT_NO_THROW(Simulation(PETSC_COMM_WORLD, c)) << method;
+        c.set("timestepping", "{method: " + method + ", dt: 0.001, num_steps: 1, " + method + ": {close_energy: entropy}}");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << method;
+    }
+    // Integrators without bounded stages, and too few sweeps.
+    for (const std::string method : {"{method: rk4, dt: 0.001, num_steps: 1}", "{method: rk4, dt: 0.001, num_steps: 1, rk4: {close_energy: velocity}}", "{method: energy-conserving, dt: 0.001, num_steps: 1, energy-conserving: {solver: picard}}",
+                                     "{method: energy-conserving, dt: 0.001, num_steps: 1, energy-conserving: {solver: sweeps, sweeps: 2}}"}) {
         Config c = config(curl, "{default: {bounds: positive}}");
         c.set("timestepping", method);
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError) << method;

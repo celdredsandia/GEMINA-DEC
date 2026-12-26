@@ -482,7 +482,8 @@ declib::MixingRatio PrescribedAdvection::read_bounds(const Config& transport, de
 
 void PrescribedAdvection::set_euler_step(Real dt) const
 {
-    if (euler_step_ && dt != dt_euler_) euler_step_->fill(dt);
+    if (!euler_step_ || dt <= 0 || dt == dt_euler_) return;
+    euler_step_->fill(dt);
     dt_euler_ = dt;
 }
 

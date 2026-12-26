@@ -49,7 +49,8 @@ public:
     /**
      * @brief True when the integrator announces its sweeps to the brackets
      *        (MetriplecticSystem::step_sweep()), so that it can advance one that
-     *        bounds the step (PoissonBracket::limits_steps()).
+     *        bounds the step (PoissonBracket::limits_steps()). The methods with
+     *        steps_by_euler() advance one as well.
      */
     [[nodiscard]] virtual bool announces_sweeps() const { return false; }
 
@@ -93,9 +94,8 @@ using IntegratorRegistry = Registry<Integrator, const Config&>;
  * @brief The checks every integrator needs: Integrator::check(), and a
  *        ConfigError (naming @p path) when @p system is constrained and the
  *        integrator does not apply constraints, or has a tendency_obstacle()
- *        or a bracket that bounds the step and the integrator steps the
- *        tendency (without announcing its sweeps), or limits Euler steps and
- *        the integrator is not made of them.
+ *        that the integrator would leave out, or limits Euler steps and the
+ *        integrator neither is made of them nor announces its sweeps.
  */
 void check_integrator(const Integrator& integrator, const System& system, const std::string& path);
 

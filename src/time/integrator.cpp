@@ -15,18 +15,16 @@ void check_integrator(const Integrator& integrator, const System& system, const 
     if (system.constrained() && !integrator.applies_constraints())
         throw ConfigError(path, "'" + integrator.name() + "' does not apply the model's constraints (strong boundary "
                                 "values) to its stage values; use an explicit Runge-Kutta or diagonally implicit method");
+    // Whether the integrator tells the system the size of the steps that are to stay in their bounds.
+    const bool tells = integrator.announces_sweeps() || (integrator.steps_by_euler() && system.limits_euler_steps());
     if (integrator.uses_tendency())
-        if (const std::string why = integrator.announces_sweeps() ? system.step_obstacle() : system.tendency_obstacle(); !why.empty())
+        if (const std::string why = tells ? system.step_obstacle() : system.tendency_obstacle(); !why.empty())
             throw ConfigError(path, "'" + integrator.name() + "' cannot advance this: " + why);
-    if (system.limits_euler_steps() && !integrator.steps_by_euler())
+    if (integrator.uses_tendency() && system.limits_euler_steps() && !tells) {
+        const bool sweeps = metriplectic_target(system).system != nullptr;
         throw ConfigError(path, "'" + integrator.name() + "' is not made of forward Euler steps, for which the model's flux "
                                 "limiter keeps its bounds; use a strong stability preserving method (euler, ssprk2, ssprk3, "
-                                "ssprk43, ssprk104, ...)");
-    if (integrator.uses_tendency() && !integrator.announces_sweeps()) {
-        const auto target = metriplectic_target(system);
-        if (target.system && target.terms.at(0) && target.system->limits_steps())
-            throw ConfigError(path, "'" + integrator.name() + "' cannot advance a bracket with a step_limiter; use "
-                                    "energy-conserving with solver: sweeps, or remove the step_limiter");
+                                "ssprk43, ssprk104, ...)" + (sweeps ? ", or energy-conserving with solver: sweeps" : ""));
     }
 }
 
@@ -37,11 +35,18 @@ void register_builtin_integrators()
         const Tableau t = tableau(name);
         reg.add(
             name,
-            [name](const Config& block) {
-                block.expect_keys({});
-                return std::make_unique<ButcherRK>(tableau(name));
+            [name, ssp = t.shu_osher.has_value()](const Config& block) {
+                if (!ssp) {
+                    block.expect_keys({});
+                    return std::make_unique<ButcherRK>(tableau(name));
+                }
+                block.expect_keys({"close_energy"});
+                const auto close = block.get<std::string>("close_energy", "none");
+                if (close != "velocity" && close != "none")
+                    throw ConfigError(block.child("close_energy").path(), "must be velocity or none");
+                return std::make_unique<ButcherRK>(tableau(name), close == "velocity");
             },
-            t.description);
+            t.shu_osher ? t.description + "; block key close_energy (none or velocity)" : t.description);
     }
     reg.add(
         "kinnmark-gray",
