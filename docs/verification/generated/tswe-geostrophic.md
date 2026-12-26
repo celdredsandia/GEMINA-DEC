@@ -19,26 +19,33 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `true` |
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `0.0001` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
+| `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | swept: `weno3`, `centered` |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default, only where it applies) |
 | `model.hamiltonian.type` | `thermal-shallow-water` |
 | `initial-conditions.name` | `geostrophic-adjustment` |
 | `timestepping.method` | `ssprk3` |
 | `timestepping.cfl` | `0.4` |
 | `timestepping.final_time` | `43200` |
 | `timestepping.adaptive` | `false` (default) |
+| `timestepping.ssprk3.close_energy` | `none` (default) |
 
 ## Solutions
 
@@ -55,9 +62,9 @@ Final h (t = 43200); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order |
 |---|---|---|---|---|
-| 32 | 4.030e-01 | – | 2.311e-04 | – |
-| 64 | 1.218e-01 | 1.73 | 7.251e-05 | 1.67 |
-| 128 | 3.017e-02 | 2.01 | 1.796e-05 | 2.01 |
+| 32 | 4.032e-01 | – | 2.312e-04 | – |
+| 64 | 1.218e-01 | 1.73 | 7.252e-05 | 1.67 |
+| 128 | 3.014e-02 | 2.01 | 1.796e-05 | 2.01 |
 
 `error_m`: last observed order 2.01 (expected ≥ 1.8) ✓
 
@@ -67,11 +74,11 @@ Final h (t = 43200); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order |
 |---|---|---|---|---|
-| 32 | 4.033e-01 | – | 2.313e-04 | – |
+| 32 | 4.034e-01 | – | 2.313e-04 | – |
 | 64 | 1.218e-01 | 1.73 | 7.255e-05 | 1.67 |
-| 128 | 3.017e-02 | 2.01 | 1.796e-05 | 2.01 |
+| 128 | 3.014e-02 | 2.02 | 1.796e-05 | 2.01 |
 
-`error_m`: last observed order 2.01 (expected ≥ 1.8) ✓
+`error_m`: last observed order 2.02 (expected ≥ 1.8) ✓
 
 `error_h`: last observed order 2.01 (expected ≥ 1.8) ✓
 

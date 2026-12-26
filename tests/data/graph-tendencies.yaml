@@ -1421,8 +1421,8 @@ shallow-water/gaussian-1d.yaml/model/h:
   - 0
   - 0
 shallow-water/gaussian-1d.yaml/model/m:
-  - 149403.33935442139
-  - -847691.45517742331
+  - 149403.33931540817
+  - -847690.85290546471
 shallow-water/geostrophic-gyre-curl-form.yaml/energy:
   - 6.8955153371374395e+19
 shallow-water/geostrophic-gyre-curl-form.yaml/energy gradient/S:
@@ -1563,17 +1563,17 @@ shallow-water/moist-w2-channel.yaml/model/Qr:
   - 0
   - 0
 shallow-water/moist-w2-channel.yaml/model/Qv:
-  - 134432.23038058123
-  - 565613.53382195754
+  - 134428.32389361595
+  - 565660.81551402912
 shallow-water/moist-w2-channel.yaml/model/S:
-  - 350954750.03555411
-  - 188221807.7115497
+  - 350945270.50307345
+  - 188233833.39176643
 shallow-water/moist-w2-channel.yaml/model/h:
-  - 49094795.932654403
-  - 63321160.680878602
+  - 49090600.877913482
+  - 63350113.082538486
 shallow-water/moist-w2-channel.yaml/model/m:
-  - 1315266899672.5706
-  - 72075269944.591736
+  - 286396817479.5705
+  - 55641084197.005386
 shallow-water/open-box-waves-curl-form.yaml/energy:
   - 4.9101381199120138e+18
 shallow-water/open-box-waves-curl-form.yaml/energy gradient/S:
@@ -1708,5 +1708,5 @@ shallow-water/thermal-lake-at-rest-a.yaml/model/h:
   - 0
   - 0
 shallow-water/thermal-lake-at-rest-a.yaml/model/m:
-  - 1557850516.690125
-  - -5888742446.25597
+  - 1557862190.5002184
+  - -5888851225.2311535

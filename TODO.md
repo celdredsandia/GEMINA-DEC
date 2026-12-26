@@ -30,6 +30,7 @@ details further down.
 | [D4](#d4) | Shallow water with mixing ratios: only an approximate linearization | Fix | Next |  |
 | [D5](#d5) | WENO advection of 0- and 1-forms, vector fields and F/rho: only approximate derivatives | Fix | Later | DecLib++ |
 | [D6](#d6) | Exact derivatives of the nodes still frozen (viscosity coefficients, whole-flux limiters, expanding faces) | Fix | Later | frozen by choice |
+| [D7](#d7) | WENO: the reverse sweep of a field that is exactly zero is NaN | Fix | Next | DecLib++ |
 
 ### New models
 
@@ -51,9 +52,8 @@ plan file is kept now that the work is finished; what is left of it is in this l
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
+| [S23](#s23) | `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum | Fix | Later |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
-| [S22](#s22) | `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero | Fix | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -158,11 +158,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 ### Thermal shallow water study
 
 What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
-names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
+names the older items to finish first: one in DecLib++ is left.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [H1](#h1) | Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale noise | New | Next | S7 for `lie-poisson` |
+| [H1](#h1) | Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale noise | New | Next |  |
 | [H2](#h2) | Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography | New | Next |  |
 | [H3](#h3) | Eigen runs: the fastest growing modes | New | Next |  |
 | [H4](#h4) | Curl form on mapped meshes | New | Next | DecLib++ for WENO in physical space |
@@ -261,6 +261,10 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   viscous-regularization example is piecewise (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`).
   With the entropy viscosity the linearization preconditions Jacobian-free Newton–Krylov (5 or 6 iterations
   per `sdirk2` step on `lax-liu-1` at $16^2$, against 13 to 30 for `jacobian: picard`).
+- <a id="d7"></a>**D7. WENO: the reverse sweep of a field that is exactly zero is NaN**
+  <br>The adjoint of the `lie-poisson` tendency with `weno3` at $m = 0$ has NaN in its momentum part; the tangent is right, and so
+  is the adjoint at a momentum of 1e-9 (16 x 16 cells, `declib::check_adjoint`). Probably the smallness parameter: it scales with the
+  mean of the field and is 1e-40 there, and the reverse sweep divides by its powers. States at rest are common initial data, so D1 and D3 meet this.
 
 ### New models: details
 
@@ -284,10 +288,12 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 
 ### Shallow water: details
 
-- <a id="s4"></a>**S4. `lie-poisson` next to slip walls converges at first order**
-  <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
-  (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
-  the f-plane alike, against second order without walls.
+- <a id="s23"></a>**S23. `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum**
+  <br>With `wall_cells: corrected` flows along walls and reflections are second order, but the flux through the first face
+  inside is 5/4 of its value where the velocity falls to zero at the wall. A linear geostrophic gyre in a closed basin
+  (`geostrophic-gyre-curl-form.yaml` with `lie-poisson`) has `error_m` 9.9e-2, 5.2e-2 and 2.2e-2 at 16, 32 and 64 cells, and
+  order 1.8 in h. No weights of the first faces give both a consistent force and a consistent flux while every cell counts with its own
+  volume; half cells at the walls (`straight-on-primal`) would. The compressible Euler equations keep `compatible`: not tried with shocks.
 - <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
   <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
   although its fluxes would only need the metric of the faces, and so is the coupling of `phase-change` to the flow.
@@ -325,14 +331,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
   Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
   entries without a bound in such cells, as do caps with `odd_correlations`.
-- <a id="s22"></a>**S22. `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero**
-  <br>The transport of a density and the pressure force share the face value of the density, as energy conservation asks. Its
-  upwind side follows the sign of the velocity through the face. In the transport the value is multiplied by that velocity, in the force it is
-  not, so the force probably jumps where the velocity is zero, as across a zonal jet. On the double Galewsky jet with `weno3` on 64 x 48 cells
-  `ssprk3` and `rk4` differ by 7% in the momentum after 12800 s, no less with a third of the step, and by 2e-4 with a fifteenth; after a day the cloud differs by a third. With
-  `weno5` the difference is 3e-4, on 128 x 96 cells 1e-4, with `centered` 3e-6; it is there without the limiter, moisture sources and the
-  perturbation of the jet. A smooth switch, as the smooth weights of the curl form's vorticity (`weno_upwind`), is the first thing to try.
-  Until then use `weno5` for jets along the grid.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round

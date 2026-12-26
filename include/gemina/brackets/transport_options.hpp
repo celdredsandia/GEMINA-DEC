@@ -51,6 +51,17 @@ public:
     TransportOptions(const Config& block, std::shared_ptr<const DecContext> ctx, std::vector<std::string> extra = {},
                      bool mixing_ratios = true);
 
+    /**
+     * @brief From here on the variables that measured_width() names have a smooth upwind switch of width 1, for a velocity that
+     *        the bracket divides by a width it measures. The other variables keep their own switch and width.
+     */
+    void measure_switch_width() noexcept { measured_ = true; }
+    /**
+     * @brief Whether variable @p name takes a measured width: after measure_switch_width(), with a smooth `upwind_switch`
+     *        without `switch_width`, or without `upwind_switch` for every reconstruction but the centered ones and `upwind`.
+     */
+    [[nodiscard]] bool measured_width(const std::string& name) const;
+
     /// @brief The scheme block of variable @p name.
     [[nodiscard]] Config block(const std::string& name) const;
     /// @brief The scheme of variable @p name.
@@ -63,6 +74,10 @@ public:
     void attach_carriers(const std::vector<AdvectedQuantity*>& quantities) const;
 
 private:
+    /// make_transport_scheme() of @p block, with a measured width if @p measured.
+    [[nodiscard]] std::shared_ptr<const declib::ExtrusionScheme> scheme_of(const Config& block, bool measured) const;
+
+    bool measured_ = false;
     std::shared_ptr<const DecContext> ctx_;
     Config transport_, per_variable_, mixing_ratios_;
     std::vector<std::string> extra_;
