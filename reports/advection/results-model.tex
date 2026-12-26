@@ -35,7 +35,7 @@ The reason is what is reconstructed. For a 0-form that is $\dd f$, and at $\thet
 \input{generated/model-velocity}
 \end{table}
 
-In a flow with shear the interpolation of the velocity matters as much as the reconstruction (Table~\ref{tab:model-velocity}). \textbf{With velocity order 2, the default, every scheme falls to about second order}, and WENO7-Z is no better than WENO5: with a flux velocity its error at $128^2$ is 14 to 26 times that with order 4. Order 6 gains less than 30\,\% more.
+In a flow with shear the interpolation of the velocity matters as much as the reconstruction (Table~\ref{tab:model-velocity}). \textbf{With velocity order 2, the default at the time of these runs, every scheme falls to about second order}, and WENO7-Z is no better than WENO5: with a flux velocity its error at $128^2$ is 14 to 26 times that with order 4. Order 6 gains less than 30\,\% more. GEMINA-DEC's advection model therefore uses order 4 by default now; for $k\ge1$ a step takes 1.3 to 2 times as long as with order 2.
 Only 0-forms with the velocity given as a vector do not depend on the order, because the velocity is then known where it is needed. The rates of 1-forms are lower because these grids are still coarse for them: with the sixth-order centred scheme the rate goes from 4.5 to 5.2 at $256^2$.
 
 \FloatBarrier
@@ -83,7 +83,7 @@ Only 0-forms with the velocity given as a vector do not depend on the order, bec
 \input{generated/model-density-bounds}
 \end{table}
 
-\textbf{Every bound does what it promises}: with an upper and a lower bound the slotted cylinder stays in $[0,1]$ to round-off, in every run and at both Courant numbers, and mass is kept to $10^{-14}$. What it costs differs (Tables~\ref{tab:model-zero-bounds} and~\ref{tab:model-density-bounds}).
+\textbf{Every bound does what it promises}: with an upper and a lower bound the slotted cylinder stays in $[0,1]$ to round-off, in every run and at both Courant numbers, and mass is kept to $10^{-14}$. This needs a discrete velocity without divergence, which the rotation has. In a vortex the fluxes come from quadrature, a uniform density drifts by $3\cdot10^{-5}$, and the bounds are exceeded by up to $3\cdot10^{-7}$, with velocity order 2 and 4 alike. What a bound costs differs (Tables~\ref{tab:model-zero-bounds} and~\ref{tab:model-density-bounds}).
 \begin{itemize}
   \item \textbf{0-forms pay for monotonicity.} The error of the slotted cylinder grows by 27 to 39\,\%, and that of the smooth bell by a factor of 8 to 12, because its top is cut. Keeping smooth extrema restores the bell and leaves an excess of at most 0.4\,\%. The first edition's disc, which is wide and flat, showed a cost of only 4\,\%.
   \item \textbf{For densities the global bound is nearly free} with WENO5, WENO5-Z and MP5: 3 to 8\,\% on the slotted cylinder, nothing on the bell. The relaxed bound gives the same results. BVD loses 33\,\%, but stays the most accurate.

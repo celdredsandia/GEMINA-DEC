@@ -196,7 +196,7 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \begin{column}{0.54\linewidth}
 \begin{itemize}
   \item \alert{0-forms lose order where $\dd f$ is flat} with the Z weights and TENO6. WENO5 and MP5 do not.
-  \item \alert{The default velocity order 2 hides the scheme} in a flow with shear: order 4 makes WENO7-Z 14 to 26 times more accurate.
+  \item \alert{Velocity order 2 hides the scheme} in a flow with shear. Order 4, the default now, makes WENO7-Z 14 to 26 times more accurate.
 \end{itemize}
 \end{column}
 \end{columns}
@@ -231,6 +231,18 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \end{itemize}
 \end{frame}
 
+\begin{frame}{Walls, inflow and outflow in the model}
+\centering
+{\small Largest errors of a sine 1-form in an open box; relative $L^1$ errors of a disc that has entered, $128^2$\par\medskip
+\setlength{\tabcolsep}{4pt}\input{generated/slide-model-walls}\par}
+\begin{itemize}
+  \item About 1,500 runs. Forms enter and leave cleanly, and \alert{every bound holds at the walls}.
+  \item WENO7-Z has the best closure by far. TENO6 loses its order.
+  \item On the dual complex the walls cut cells: second order for $k\ge1$ with every scheme.
+  \item Centred schemes fail where the flow leaves.
+\end{itemize}
+\end{frame}
+
 \begin{frame}{Recommendations so far, and what remains}
 \begin{columns}[t]
 \begin{column}{0.49\linewidth}
@@ -239,7 +251,8 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
   \item WENO7-Z for any degree; MP5 or WENO5-Z with a narrower stencil.
   \item Density in range: local bounds, or the flux limiter at small steps.
   \item 0-form in range: the monotone bound. 1-forms: none exists; avoid superbee and BVD.
-  \item Smooth flows: velocity order 4, not the default 2. Curved grids: a vector velocity.
+  \item Smooth flows: velocity order 4, now the default. Curved grids: a vector velocity.
+  \item Open walls: WENO7-Z, 1-forms on the primal complex.
   \item Long runs: Courant number 0.4 or less with SSPRK3.
 \end{itemize}
 \end{column}
@@ -248,10 +261,10 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \begin{itemize}
   \item GEMINA-DEC: open boundaries on mapped grids.
   \item DecLib++: closures, speed on mapped grids.
-  \item Study: boundaries and other grids in the model, 3D and magnetic induction, bundles, $256^2$.
+  \item Study: other grids in the model, 3D and magnetic induction, bundles, $256^2$.
 \end{itemize}
 \end{column}
 \end{columns}
-\take{Based on DecLib++'s operators in 2D and the model on periodic boxes, up to $128^2$ cells. Details: \texttt{report.pdf}.}
+\take{Based on DecLib++'s operators in 2D and the model on periodic and open boxes, up to $128^2$ cells. Details: \texttt{report.pdf}.}
 \end{frame}
 \end{document}

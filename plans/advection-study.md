@@ -342,4 +342,22 @@ data: `reports/advection/data/model-*.csv`; runner: `reports/advection/code/mode
 What was done differently: the runs were local, not on CI; blocks took part in stage 1 only; P2 and P3 ran with velocity orders 2 (4 and 6 for the centred schemes), which is exact for
 their constant velocity; the comparison of bounds has one more row, `smooth-extrema` for densities. $L^\infty$ rates of 1-forms in the vortex are not yet asymptotic at 128².
 
-Open: G2 (boundaries) for stages 1 to 3, and whether `velocity_order` should default to 4.
+`velocity_order` defaults to 4 since then (Chris, 2026-12-25). In a vortex, whose fluxes by quadrature are not exactly divergence-free, the density bounds are exceeded by up to
+3e-7 with either order (TODO A15).
+
+## N. What stages 1 to 3 found with walls, inflow and outflow
+
+2026-12-25. About 1,500 runs on open boxes and between slip walls (grid G2), two hours on four cores. Details: section 7 of `reports/advection/report.tex`; data:
+`reports/advection/data/model-walls_*.csv`; the stages `walls_...` of the runner.
+
+- **Stage 1.** Constant forms with their own inflow data stay constant to round-off. Closed forms that leave stay closed, except with the centred schemes, which read exterior values at
+  outflow walls too, and to 6e-6 only with WENO5. Between slip walls an interpolated velocity breaks closedness and mass slightly (TODO A16).
+- **Stage 2.** 0-forms keep their order up to the wall. 1-forms and densities on the primal complex are third order there, fifth with WENO7-Z, whose largest error is 400 times smaller. On the
+  dual complex they are second order with every scheme, because of the cut cells. TENO6 loses its order near walls and carries the error inside.
+- **Stage 3.** Forms enter and leave cleanly with all upwind-biased schemes, and the ranking is that of the periodic box. On the dual complex 1-forms overshoot by 7 to 20 % in the cut cells.
+- **Bounds.** All of them hold at inflow and outflow walls, after a repair in DecLib++ (its pull request 237): bounded 0-forms on dual vertices had read inflow data with the wrong weight.
+- Data that jump need `stage_data: exact`; the stage-consistent default overshoots there.
+
+What was done differently: on the dual complex only WENO5 and WENO7-Z ran the orders at 128², since these runs have no generated kernels; the discs that enter have a constant velocity.
+
+**Next:** the periodic grids G3, G4 and G7 in the model (its `stretched`, `wavy` and `rough` meshes, since pull request 90), then the finalists on all grids.

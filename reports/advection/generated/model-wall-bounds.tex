@@ -1,0 +1,18 @@
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{WENO5} & \multicolumn{2}{c}{WENO5-Z} & \multicolumn{2}{c}{MP5} & \multicolumn{2}{c}{WENO5-Z + BVD} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}Bound & error & excess & error & excess & error & excess & error & excess \\
+\midrule
+$k=0$, primal: none & 0.127 & 0.016 & 0.123 & 1\,(-5) & 0.099 & 0.004 & 0.099 & 1\,(-4) \\
+$k=0$, primal: monotone & 0.130 & 0 & 0.124 & 0 & 0.106 & 0 & 0.103 & 0 \\
+$k=0$, primal: smooth extrema & 0.130 & 0 & 0.124 & 0 & 0.106 & 0 & 0.103 & 0 \\
+$k=0$, dual: none & 0.126 & 0.015 & 0.123 & 1\,(-5) & 0.099 & 0.004 & 0.099 & 2\,(-5) \\
+$k=0$, dual: monotone & 0.129 & 0 & 0.123 & 0 & 0.106 & 0 & 0.103 & 0 \\
+$k=0$, dual: smooth extrema & 0.129 & 0 & 0.123 & 0 & 0.106 & 0 & 0.103 & 2\,(-8) \\
+$k=2$: none & 0.087 & 0.019 & 0.080 & 0 & 0.058 & 0.012 & 0.043 & 0.003 \\
+$k=2$: positive & 0.086 & 0.019 & 0.080 & 0 & 0.063 & 0.007 & 0.049 & 2\,(-5) \\
+$k=2$: global & 0.086 & 0 & 0.080 & 0 & 0.066 & 0 & 0.049 & 0 \\
+$k=2$: local, star & 0.089 & 0 & 0.083 & 0 & 0.073 & 0 & 0.069 & 0 \\
+$k=2$: flux limiter & 0.086 & 0 & 0.080 & 0 & 0.060 & 0 & 0.049 & 0 \\
+\bottomrule
+\end{tabular}

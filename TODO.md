@@ -133,6 +133,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
+| [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -529,6 +530,14 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   cut cells at the circles (0.17 and 0.13 with 16 and 32 cells across; second order inside). The density bounds need
   fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
   `plans/advection-prerequisites.md`, pull requests 7 and 8.
+- <a id="a16"></a>**A16. Prescribed advection: an interpolated velocity leaks through slip walls**
+  <br>On open boxes the normal velocity on a slip wall is exactly zero only where the transported form reads it without
+  interpolation: a flux velocity with forms on the primal complex of the twisted forms (the default for densities), or a
+  vector velocity with those on the other mapping. Otherwise it is interpolated from values on both sides of the wall and
+  is small but not zero. With `deformation` at 32 x 32 cells a density then loses about 1e-5 of its mass per period with velocity
+  order 4 and 2e-3 with order 2, and `d` of a closed 1-form grows to 0.01 in five steps at 16 x 16 cells (order 4). Remedy to
+  try: exterior values of the velocity beyond slip walls that make the interpolated normal component vanish (an odd
+  reflection does, but lowers the order of the velocity in the first row to two; fitting only the outermost value keeps it).
 
 ### Hodge Laplacian study: details
 
