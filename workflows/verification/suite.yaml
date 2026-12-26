@@ -675,12 +675,15 @@ sections:
         sweep: tswe-bounded-moist.yaml
         text: |
           A sharp patch of supersaturated air in dry surroundings, carried by the double vortex for 12 hours (103 steps),
-          with diffusion of heat and vapour, condensation over 20 minutes, evaporation of the cloud in the dry air, and in `-rain` the
-          formation of rain as a group of a split step. `-none` is the same step without `step_limiter`: vapour and cloud become
+          with diffusion of heat and vapour, condensation over 20 minutes and evaporation of the cloud in the dry air.
+          `-none` is the same step without `step_limiter`: vapour and cloud become
           negative at the edge of the patch. With `positive` bounds no cell is negative after any step, with three
-          sweeps or converged: the transport is limited, and diffusion and phase changes take no more than it leaves.
+          sweeps, converged or with explicit steps (`-ssprk3`, and `-ssprk43` in 62 steps):
+          the transport is limited, and diffusion and phase changes take no more than it leaves.
           In `-tau-60` and `-tau-0` the phase changes take 60 s and no time at all, with steps of 420 s: they stop at saturation,
-          and the converged step takes at most one sweep more than with slow ones (`max:solver_iterations`).
+          and the converged step takes about as many sweeps as with slow ones (`max:solver_iterations`).
+          Rain forms inside the bounded step (`-rain-unsplit`, `-rain-ssprk3`) or as a group of a split step (`-rain`), with the
+          same cloud and rain to 0.1%.
           Water and the energy with its latent part are conserved to round-off, and the entropy never falls.
         solutions:
           - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [curl-bounded, lie-poisson-bounded]}}
@@ -689,9 +692,96 @@ sections:
           values: [drift:energy, drift:total_water, "min:min_ratio_Qv", "min:min_ratio_Qc", "min:min_ratio_Qr", "decrease:entropy", total_cloud, total_rain, "max:solver_iterations", solver_unconverged]
           max: {drift:energy: 1.0e-12, drift:total_water: 1.0e-12, "decrease:entropy": 0.0, solver_unconverged: {curl-bounded-converged: 0, curl-bounded-converged-tau-60: 0, curl-bounded-converged-tau-0: 0}}
           min:
-            "min:min_ratio_Qv": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qc": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
-            "min:min_ratio_Qr": {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qv": &bounded-runs {curl-bounded: 0.0, curl-bounded-converged: 0.0, curl-bounded-converged-tau-60: 0.0, curl-bounded-converged-tau-0: 0.0, curl-bounded-straight: 0.0, curl-bounded-ssprk3: 0.0, curl-bounded-ssprk43: 0.0, curl-bounded-rain-unsplit: 0.0, curl-bounded-rain-ssprk3: 0.0, curl-bounded-rain: 0.0, lie-poisson-bounded: 0.0}
+            "min:min_ratio_Qc": *bounded-runs
+            "min:min_ratio_Qr": *bounded-runs
+
+      - name: tswe-bounded-stiff
+        title: phase changes from slow to instantaneous
+        sweep: tswe-bounded-stiff.yaml
+        text: |
+          The patch of supersaturated air on 32^2 cells for 12 hours with steps of 847 s, and phase changes that take from an hour to
+          no time at all (`tau`). Three sweeps, the converged step and `ssprk3` keep them inside the bounded step, `-split` takes them in a group
+          of their own (Strang; saturation adjustment at `tau` = 0). The references are `ssprk3` with a tenth of the step, without the energy closure.
+          Every method ends within 0.1% of the cloud of its reference (split: 0.11%), with an entropy that never falls, also where the reaction number
+          (the step over the time of the reaction) is 20 and the step does not resolve the phase changes: they
+          stop at saturation. Without that cap (`equilibrium: none`, `-uncapped`) the same step gives three times the cloud and a
+          falling entropy, although water and energy look right. The number of sweeps of the converged step hardly depends on `tau`.
+          The split step leaves cloud of -1e-28 in some cells (round-off); the unsplit ones leave none.
+        analysis:
+          type: table
+          values: [total_cloud, "min:min_ratio_Qv", "min:min_ratio_Qc", "decrease:entropy", drift:energy, "max:max_reaction_number", "max:capped_cells", "max:solver_iterations"]
+          max:
+            total_cloud: {tau-3600-reference: 3.83e+12, tau-600-reference: 3.83e+12, tau-60-reference: 3.83e+12, tau-0-reference: 3.83e+12, tau-3600-3-sweeps: 3.83e+12, tau-3600-converged: 3.83e+12, tau-3600-ssprk3: 3.83e+12, tau-3600-split: 3.83e+12, tau-600-3-sweeps: 3.83e+12, tau-600-converged: 3.83e+12, tau-600-ssprk3: 3.83e+12, tau-600-split: 3.83e+12, tau-60-3-sweeps: 3.83e+12, tau-60-converged: 3.83e+12, tau-60-ssprk3: 3.83e+12, tau-60-split: 3.83e+12, tau-0-3-sweeps: 3.83e+12, tau-0-converged: 3.83e+12, tau-0-ssprk3: 3.83e+12, tau-0-split: 3.83e+12}
+            "decrease:entropy": {tau-3600-reference: 0.0, tau-600-reference: 0.0, tau-60-reference: 0.0, tau-0-reference: 0.0, tau-3600-3-sweeps: 0.0, tau-3600-converged: 0.0, tau-3600-ssprk3: 0.0, tau-3600-split: 0.0, tau-600-3-sweeps: 0.0, tau-600-converged: 0.0, tau-600-ssprk3: 0.0, tau-600-split: 0.0, tau-60-3-sweeps: 0.0, tau-60-converged: 0.0, tau-60-ssprk3: 0.0, tau-60-split: 0.0, tau-0-3-sweeps: 0.0, tau-0-converged: 0.0, tau-0-ssprk3: 0.0, tau-0-split: 0.0}
+            drift:energy: {tau-3600-3-sweeps: 1.0e-12, tau-3600-converged: 1.0e-12, tau-3600-ssprk3: 1.0e-12, tau-3600-split: 1.0e-12, tau-600-3-sweeps: 1.0e-12, tau-600-converged: 1.0e-12, tau-600-ssprk3: 1.0e-12, tau-600-split: 1.0e-12, tau-60-3-sweeps: 1.0e-12, tau-60-converged: 1.0e-12, tau-60-ssprk3: 1.0e-12, tau-60-split: 1.0e-12, tau-0-3-sweeps: 1.0e-12, tau-0-converged: 1.0e-12, tau-0-ssprk3: 1.0e-12, tau-0-split: 1.0e-12, tau-60-3-sweeps-uncapped: 1.0e-12}
+          min:
+            total_cloud: {tau-3600-reference: 3.80e+12, tau-600-reference: 3.80e+12, tau-60-reference: 3.80e+12, tau-0-reference: 3.80e+12, tau-3600-3-sweeps: 3.80e+12, tau-3600-converged: 3.80e+12, tau-3600-ssprk3: 3.80e+12, tau-3600-split: 3.80e+12, tau-600-3-sweeps: 3.80e+12, tau-600-converged: 3.80e+12, tau-600-ssprk3: 3.80e+12, tau-600-split: 3.80e+12, tau-60-3-sweeps: 3.80e+12, tau-60-converged: 3.80e+12, tau-60-ssprk3: 3.80e+12, tau-60-split: 3.80e+12, tau-0-3-sweeps: 3.80e+12, tau-0-converged: 3.80e+12, tau-0-ssprk3: 3.80e+12, tau-0-split: 3.80e+12}
+            "min:min_ratio_Qv": 0.0
+            "min:min_ratio_Qc": {tau-3600-reference: 0.0, tau-600-reference: 0.0, tau-60-reference: 0.0, tau-0-reference: 0.0, tau-3600-3-sweeps: 0.0, tau-3600-converged: 0.0, tau-3600-ssprk3: 0.0, tau-600-3-sweeps: 0.0, tau-600-converged: 0.0, tau-600-ssprk3: 0.0, tau-60-3-sweeps: 0.0, tau-60-converged: 0.0, tau-60-ssprk3: 0.0, tau-0-3-sweeps: 0.0, tau-0-converged: 0.0, tau-0-ssprk3: 0.0}
+
+      - name: tswe-bounded-total-water
+        title: bounds for the total water
+        sweep: tswe-bounded-total-water.yaml
+        text: |
+          Overlapping bands of cloud and rain with sharp edges, carried once through a periodic box by a uniform flow, without phase changes. In
+          `-uniform` the vapour makes up for them, so the total water is 2.667e-3 everywhere; in `-varying` they lie on top of uniform vapour, and
+          the total is between 2.667e-3 and 4.533e-3. Every density has `local` bounds of its own. That does not bound their sum:
+          without `sums` the total of the first case leaves its value by 1.3% on both sides. With `sums` (`-sum`) it
+          stays uniform to round-off, in both forms and with explicit steps, and the energy stays exact. The price in the curl form is an
+          error of cloud and rain that is 1 to 2% larger in the uniform and 0.3% in the varying total; the vapour gains 1.5%. In Lie–Poisson form
+          all three errors are smaller with the sum.
+        analysis:
+          type: table
+          values: [error_Qv, error_Qc, error_Qr, "min:min_ratio_Qc", "min:min_ratio_Qr", "min:min_ratio_total_water", "max:max_ratio_total_water", drift:energy]
+          max:
+            "max:max_ratio_total_water": {curl-uniform-sum: 2.66666666693333e-03, curl-varying-sum: 4.53333333378667e-03, curl-uniform-sum-ssprk3: 2.66666666693333e-03, lie-poisson-uniform-sum: 2.66666666693333e-03}
+            drift:energy: 1.0e-12
+          min:
+            "min:min_ratio_Qc": 0.0
+            "min:min_ratio_Qr": 0.0
+            "min:min_ratio_total_water": {curl-uniform-sum: 2.66666666640000e-03, curl-varying-sum: 2.66666666640000e-03, curl-uniform-sum-ssprk3: 2.66666666640000e-03, lie-poisson-uniform-sum: 2.66666666640000e-03}
+
+      - name: tswe-bounded-sources-temporal
+        title: temporal order of the bounded step with sources
+        sweep: tswe-bounded-sources-temporal.yaml
+        text: |
+          A smooth patch of supersaturated air (32^2 cells, 6 hours) with diffusion and phase changes, with 48 to 192 steps compared with
+          the same method at 768 steps. With phase changes over 20 minutes, slower than every step (`slow`), three sweeps are second order in every
+          field. `ssprk3` is third order in the flow and about second in the water, where the limiter and the end of the cloud act.
+          With phase changes over 60 s (`fast`) the steps of 450 to 112.5 s do not resolve them. The caps then
+          decide how much condenses, and the water is first order with three sweeps; the flow stays near second. `ssprk3` is between first and
+          second order in every field, still with the smaller error in the cloud.
+        analysis:
+          type: self-convergence
+          resolution: timestepping.dt
+          values: [Qc, Qv, v, S, h, relative_vorticity, potential_vorticity]
+          min_order:
+            slow-3-sweeps: 1.8
+            slow-ssprk3: {h: 2.8, S: 2.8, v: 2.8, Qc: 1.8, Qv: 1.5}
+            fast-3-sweeps: {h: 1.8, S: 1.8, v: 1.8, Qc: 0.9, Qv: 0.9}
+            fast-ssprk3: 1.0
+
+      - name: tswe-bounded-problems
+        title: the moist problems with the bounded step
+        sweep: tswe-bounded-problems.yaml
+        text: |
+          Four of the moist problems of `tswe-moist-problems` for one day in Lie–Poisson form with WENO5: flow over a mountain and the
+          Galewsky jet in a channel with slip walls, the double Galewsky jet and geostrophic adjustment periodic. The bounded step takes the phase changes to saturation inside
+          the step (`tau: 0`), with three sweeps and with `ssprk3`, both with the energy closure. No water is negative after any step, and mass, water and energy are
+          conserved to round-off. The two methods agree on the cloud to 1 to 5%, most apart in the unstable jets. The entropy falls by 4e-10 of its value in
+          the second step of the channel. That is the transport, whose upwind values keep no entropy: without phase changes it falls by up to 1.1e-9 in a step there.
+          
+          The jets need the higher order here. With WENO3 on these grids `ssprk3` ends the day of the double jet with a third less cloud than three sweeps, with
+          steps at cfl 0.1 to 0.6 alike. Without a limiter and with a split step the two part in the same way (12 hours run): the cross-flow of a zonal jet is close to zero, and its sign decides which upwind value of the
+          depth the pressure force sees (TODO.md, S22).
+        solutions:
+          - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [w5-mountain-3-sweeps, galewsky-double-3-sweeps]}}
+        analysis:
+          type: table
+          values: [drift:mass_h, drift:total_water, drift:energy, "min:min_ratio_Qv", "min:min_ratio_Qc", "decrease:entropy", total_cloud]
+          max: {drift:mass_h: 1.0e-12, drift:total_water: 1.0e-12, drift:energy: 1.0e-12, "decrease:entropy": 1.0e-8}
+          min: {"min:min_ratio_Qv": 0.0, "min:min_ratio_Qc": 0.0}
 
   - title: Lie–Poisson compressible Euler
     studies:

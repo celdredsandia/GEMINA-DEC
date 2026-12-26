@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-steps 1 to 8 are done (sections L.1 to L.8).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+all nine steps are done (sections L.1 to L.9), and the plan is kept as a record.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -484,7 +484,7 @@ One pull request per step, each from `main`, on Chris's go.
 | 6. Explicit SSP (done) | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
 | 7. Forcings in the budget (done) | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
 | 8. Derivatives of a step (done) | GEMINA-DEC | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
-| 9. Studies and documentation | GEMINA-DEC | Section M; theory page, user guide | report pages |
+| 9. Studies and documentation (done) | GEMINA-DEC | Section M; theory page, user guide | report pages |
 
 Step 1 goes first because it corrects a wrong answer that `main` gives today, and it needs nothing else. Its expressions move
 into the graph of step 4 unchanged. Until step 4 its factors are frozen in derivatives, like those that are there now.
@@ -661,6 +661,26 @@ long runs; single steps can be tested without it.
 - **Left over:** derivatives in the coefficients and in the step size (the stages have them, the tape holds them fixed; PR 33
   recommends that for the step size and plans the coefficients as its step 6), storage for long runs, second derivatives.
 
+### L.9 What step 9 did
+
+- **Studies** in the verification report, all at level `ci` in a few minutes: `tswe-bounded-stiff`, `tswe-bounded-total-water`,
+  `tswe-bounded-sources-temporal` (a study of its own instead of an extended `tswe-bounded-temporal`, since it has other fields and orders),
+  `tswe-bounded-problems`, and `tswe-bounded-moist` with `ssprk3`, `ssprk43` and unsplit rain.
+- **Phase changes from slow to instantaneous**: every unsplit step is within 0.1% of the cloud of a reference with a tenth of the step, the
+  split one within 0.11%. Without caps at `tau` = 60 s: three times the cloud and a falling entropy, as in K.1.
+- **Total water**: exact with `sums`, 1.3% out of its range without. Bands of cloud and rain pay at most 2% in their errors, less than the
+  discs of L.5.
+- **Order with sources**: second (three sweeps) and third (`ssprk3`, flow only) while the step resolves the phase changes, first in the water where
+  it does not. That is the price of a cap, which gives the equilibrium and not the way to it.
+- **Moist problems M2, M3 and M5** of the report, and geostrophic adjustment: no negative water, everything conserved to round-off, `ssprk3` and three sweeps within 5%.
+- **Finding outside the plan:** with `weno3` on the coarse grid of the double jet, explicit SSP steps and the other methods end in different
+  flows, with no limiter involved. TODO.md S22; the study uses `weno5`.
+- **`ssprk43` at cfl 1.2 is unstable** on the moist double vortex, with the limiter and without. 1.0 works.
+- **Cost**: table in the user guide. A bounded `ssprk3` step takes 7% less time than three sweeps, and `ssprk43` at its longer step 25% less. Not
+  measured: the cost before step 4, which L.4 has for its own runs.
+- The report's `self-convergence` takes `values`, the fields to compare.
+- **Left over**: S20 and S22 in TODO.md, and the items of L.7 and L.8.
+
 ## M. Tests and studies
 
 **Unit tests** (both forms, both mappings, periodic and walls, 1, 2 and 4 ranks):
@@ -687,7 +707,7 @@ long runs; single steps can be tested without it.
 | `tswe-bounded-total-water` | a cloud in uniform and in varying total water: range of the total, errors of the members, with and without `sums` |
 | cost | time per simulated day: limited `ssprk3` against three sweeps, before and after step 4 |
 
-The shallow water study (PR 87) lists "`step_limiter` with SSPRK: refused"; step 6 removes that row.
+The shallow water study (PR 87) lists "`step_limiter` with SSPRK: refused"; step 6 made that row wrong.
 
 ## N. Decisions
 

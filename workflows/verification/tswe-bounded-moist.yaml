@@ -1,5 +1,5 @@
 # The patch of supersaturated air in dry surroundings of the example (64^2 cells, 12 hours) with and without
-# step_limiter, in both forms, and with rain, whose formation is a group of its own of a split step.
+# step_limiter, in both forms, with explicit steps, and with rain that forms inside the step or in a group of its own of a split step.
 template: ../../configs/shallow-water/double-vortex-bounded-curl-form.yaml
 run_name_template: "{variant}"
 variants:
@@ -22,8 +22,15 @@ variants:
       coriolis: 6.147e-5
       transport: {reconstruction: weno5}
       step_limiter: {default: {bounds: positive}, per_variable: {S: {bounds: local}}}
+  # Explicit steps, and rain formation inside the step.
+  curl-bounded-ssprk3: {timestepping: {method: ssprk3, cfl: 0.6, final_time: 43200.0, ssprk3: {close_energy: velocity}}}
+  curl-bounded-ssprk43: {timestepping: {method: ssprk43, cfl: 1.0, final_time: 43200.0, ssprk43: {close_energy: velocity}}}
+  curl-bounded-rain-unsplit:
+    model.forcings: &rain [{type: rain-formation, rate: 1.0e-4, threshold: 1.0e-4}]
+    timestepping.energy-conserving.forcings: midpoint
+  curl-bounded-rain-ssprk3: {model.forcings: *rain, timestepping: {method: ssprk3, cfl: 0.6, final_time: 43200.0, ssprk3: {close_energy: velocity}}}
   curl-bounded-rain:
-    model.forcings: [{type: rain-formation, rate: 1.0e-4, threshold: 1.0e-4}]
+    model.forcings: *rain
     timestepping:
       method: split
       cfl: 0.6

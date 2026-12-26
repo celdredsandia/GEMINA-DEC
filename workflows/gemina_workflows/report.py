@@ -28,7 +28,7 @@ its smallest or largest value over the run (``min:min_ratio_q``, ``max:max_ratio
 L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
 smooth exact solution (``exact:rho``), or entry ``i`` of a column of an eigen run's spectrum
 (``spectrum:error:0``, the relative error of the lowest eigenvalue). ``self-convergence`` compares the final fields of every run with
-the finest run of its group (relative L2 per form), for studies without an exact solution.
+the finest run of its group (relative L2 per form, of the forms in ``values`` if given), for studies without an exact solution.
 
 ``comparison`` sets ``resolution`` and ``tables``, a list of ``{value, at}`` (``at``: a resolution, or
 ``max``): one table per entry, with a row per combination of the swept keys other than the variant and
@@ -562,7 +562,9 @@ def _convergence(a: dict, runs: list[dict], res: Result, out_dir: Path, self_con
             finest = members[-1]
             members = members[:-1]
             ref = final_fields(finest["dir"]) if finest["ok"] else None
-            cols = sorted(ref) if ref else cols
+            cols = list(a.get("values") or sorted(ref)) if ref else cols
+            if ref and set(cols) - set(ref):
+                raise ReportError(f"{res.study.name}: no output field(s) {sorted(set(cols) - set(ref))}")
             for r in members:
                 r["vals"] = {}
                 if r["ok"] and ref:
