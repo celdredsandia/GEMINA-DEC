@@ -33,7 +33,7 @@ work plan.
 | A9 | Choice of Hodge star in `hodge-laplacian` | done | 3 |
 | [A10](../TODO.md#a10) | Wall data and harmonic forms for every star | done except `pam` and `full` | 4 |
 | G5 | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | done | 5 |
-| [A6](../TODO.md#a6) | Mapped meshes, exact layered spectrum, self-convergence check | was there | 5 and 8 |
+| [A6](../TODO.md#a6) | Mapped meshes (done), exact layered spectrum, self-convergence check | was there | 5 and 8 |
 | [A12](../TODO.md#a12) | One error norm for all stars, wall layer, eigenvalue labels, cost | added | 6 |
 | [A8](../TODO.md#a8) | Targets inside the spectrum, figures of modes and spectra | was there | 7 |
 | [A11](../TODO.md#a11) | Full tensor coefficients | added | 8 |
@@ -187,7 +187,7 @@ longer carry natural data. `NaturalDataKeepTheOrder` in `tests/test_hodge_star.c
 - The diagonal star loses its first-order largest error at corners: it is second order for every degree now.
 - `high-order` stars: `sbp` works (order 3.1, largest error 2.6). `pam` and `full` are refused with natural data other than zero,
   because DecLib++ has no boundary star for them; `TODO.md` keeps that.
-- Natural data on mapped grids are not measured here: the manufactured solution needs a rectilinear mesh until A6.
+- Natural data on mapped grids are not measured here: the manufactured solution needed a rectilinear mesh until section 5.
 - With the diagonal star a dual-hosted form with essential faces was the exact star of a primal-hosted one with natural
   faces. The operators still are; data other than zero now agree to the discretization error, since only the primal-hosted
   side uses the new integrals.
@@ -226,7 +226,7 @@ cells refuse the key. It starts with `hodge-laplacian` and `prescribed-advection
 - The time step on these grids uses the smallest ratio of a cell's volume to its largest face.
 - Not taken yet: `inflow` faces on the new maps, and `sheared` in the viscous regularization.
 
-**Mapped meshes in the model** (not started):
+**Mapped meshes in the model**:
 
 - `hodge-manufactured` drops its refusal of maps: its fields are functions of $x$, and the two traces
   are taken at physical points. The essential data of section B on the wavy grid worked this way.
@@ -237,6 +237,20 @@ cells refuse the key. It starts with `hodge-laplacian` and `prescribed-advection
 - `sheared`: Fourier modes of the lattice.
 - **Done when** the wavy and annulus results of the report are reproduced, on 1 and 4 ranks, for sources with
   nonzero data and for spectra, and `rough` gives the same grid on 1 and 4 ranks bit for bit.
+
+**What was built** (mapped meshes). As above, tested in `tests/test_hodge_maps.cpp`. What came out differently:
+
+- The harmonic forms of every map start from $d\xi^A$ of the logical coordinates, which is closed and has the right zero
+  traces on any walls; the existing correction does the rest. The annulus needs nothing of its own.
+- The radial roots come from the Prüfer angle of the radial equation, which counts the zeros of the solution, not from Bessel
+  functions between interlacing roots. They agree with SciPy's Bessel roots to 1e-8.
+- **Rough grids**: Whitney 1- and 2-forms stop converging, at 1.1 % and 1.3 % from 64 cells on (0.3 % at half the amplitude), as do
+  metric-averaged stars (0-forms 0.9 %, 1-forms 7 %). The discrete geometric star is of first order for 1- and 2-forms (1.6e-3 and 1.1e-3 at 128
+  cells) and second for 0-forms. This is the loss that Arnold, Boffi and Falk (2005) prove for mixed elements on cells that do
+  not tend to parallelograms, and belongs in the study. MGD 4 stops at 0.2, 4 and 2 % for 0-, 1- and 2-forms. Collocation refuses these
+  grids with the averaged metric, and is 20 to 30 % wrong with the split one.
+- With natural data on curved walls the largest error of second-order stars has order 1.3 to 1.7 from 16 to 32 cells; the
+  error in the star's norm keeps order 2.
 
 This is the largest one. If it grows too big, the grids go first, because the advection study waits for them.
 

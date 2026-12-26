@@ -269,16 +269,20 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
     solution_ = std::make_unique<declib::Form>(data ? V0_->from_function(u.function(), u.field_kind()) : V0_->zeros());
 
     // Harmonic forms: the constant forms dx^A, orthogonal in the diagonal inner product; with a variable
-    // mass weight or another star corrected to weighted harmonic forms.
-    const bool correct = k_ > 0 && (!weights_->constant(k_) || !diagonal_star());
+    // mass weight, another star or a map corrected to weighted harmonic forms. On a mapped mesh the start is
+    // d xi^A of the reference coordinates: closed, with zero trace on the essential faces however they bend.
+    const bool correct = k_ > 0 && (!weights_->constant(k_) || !diagonal_star() || ctx_->mapped());
     for (unsigned A : harmonic_masks(solve_boundary_, k_)) {
         const ManufacturedForm c = constant_form(n_, A, ctx_->origin());
-        declib::Form h = V0_->from_function(c.function(), c.field_kind());
+        declib::Form h = V0_->zeros();
+        const declib::SpacePtr reference = ctx_->reference_manifold().space(plan_.solve_type);
+        check(VecCopy(reference->from_function(c.function(), c.field_kind()).global_vec(), h.global_vec()), "VecCopy");
         if (correct && k_ == n_) {
-            // D h = 0 holds for every n-form, and W h = W_1 h0 makes P D^T W h = P D^T W_1 h0 = 0:
-            // h = W^{-1} W_1 h0, pointwise with the diagonal star.
-            const declib::Form w1 = inner_product_weights(V0_);
-            check(VecPointwiseMult(h.global_vec(), h.global_vec(), w1.global_vec()), "VecPointwiseMult");
+            // D h = 0 holds for every n-form, and P D^T W h = 0 when W h is the constant 1 on the oriented cells,
+            // the signs of h0: h = W^{-1} sign(h0), pointwise with the diagonal star.
+            declib::Form size = h.copy();
+            check(VecAbs(size.global_vec()), "VecAbs");
+            check(VecPointwiseDivide(h.global_vec(), h.global_vec(), size.global_vec()), "VecPointwiseDivide");
             if (diagonal_star()) {
                 check(VecPointwiseDivide(h.global_vec(), h.global_vec(), w_->global_vec()), "VecPointwiseDivide");
             } else {

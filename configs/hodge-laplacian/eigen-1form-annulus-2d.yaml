@@ -1,0 +1,25 @@
+# The lowest eigenvalues of the Hodge Laplacian on 1-forms between two circles (radii 1 and 2) with essential walls:
+# the transverse electric field in a coaxial line with perfectly conducting walls. The kernel holds one harmonic form,
+# dr / r, the line's TEM mode. The exact values are roots of radial problems.
+mesh:
+  dim: 2
+  cells: [16, 64]
+  stencil_width: 4
+  periodic: [false, true]
+  grid_mapping: straight-on-primal
+  geometry: {type: annulus, radii: [1, 2], angles: [0, 360]}
+  boundaries: {default: essential}
+
+model:
+  type: hodge-laplacian
+  formulation: mixed
+  hodge_star: {scheme: galerkin, order: 4}
+  variables: {u: {degree: 1}}
+
+initial-conditions:
+  name: hodge-manufactured
+  params: {family: trig}
+
+eigen: {count: 8}
+
+output: {directory: runs/eigen-1form-annulus-2d}

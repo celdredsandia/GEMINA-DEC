@@ -44,6 +44,7 @@ add_executable(gemina-tests
   test_hodge_eigen.cpp
   test_hodge_coefficients.cpp
   test_hodge_heat.cpp
+  test_hodge_maps.cpp
   test_hodge_star.cpp
   test_mesh_geometry.cpp
 )
@@ -171,6 +172,7 @@ set(_gemina_hodge_examples
 if(GEMINA_DECLIB_HAS_SLEPC)
   list(APPEND _gemina_hodge_examples "eigen-2d|--max max_eigenvalue_error=0.005 --max max_residual=1e-9"
        "eigen-1form-3d|--max max_eigenvalue_error=0.015 --max max_residual=1e-9"
+       "eigen-1form-annulus-2d|--max max_eigenvalue_error=0.0001 --max max_residual=1e-9"
        "cavity-layers-2d|--max max_residual=1e-9")
 endif()
 gemina_example_runs(hodge-laplacian ${_gemina_hodge_examples})
