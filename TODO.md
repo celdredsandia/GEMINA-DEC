@@ -136,6 +136,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
 | [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
 | [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
+| [A18](#a18) | Prescribed advection: vector- and covector-valued forms are second order | New | Later | DecLib++ (fiber term) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -556,6 +557,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   DecLib++'s `EpsilonScale::DomainMean`, as `weno5` has it, `weno5-z` and `teno6` are stable and `weno7-z` grows to 2e-10 by t = 4 (32 x 32
   cells). To do: a key for the scale (`weno_epsilon` works once it is `DomainMean`), what the scale costs in accuracy at flat
   points, and what is left with `weno7-z`. Runs: stage `grids_drift` of `reports/advection/code/model_runs.py`.
+- <a id="a18"></a>**A18. Prescribed advection: vector- and covector-valued forms are second order**
+  <br>The fiber term of tangent- and cotangent-valued forms takes DecLib++'s `VelocityGradient`, a central difference of averaged
+  velocities, so smooth fields converge at second order with every reconstruction (`reports/advection/`, section 9). To do in
+  DecLib++: a gradient of order 4, as `velocity_order` has it for the transport itself. Its derivative in the velocity and the
+  adjoint fiber term must follow.
 
 ### Hodge Laplacian study: details
 
