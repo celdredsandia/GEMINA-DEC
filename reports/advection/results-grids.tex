@@ -1,0 +1,104 @@
+\section{Runs of GEMINA-DEC on stretched, wavy and rough grids}
+\label{sec:mapped}
+
+Stages 1 to 3 once more, on five periodic grids that are not uniform: about 3,000 runs. \emph{Stretched} has widths that vary by a factor of two along each axis and stays rectangular. \emph{Wavy, 0.05} and \emph{wavy, 0.1} bend both families of lines, and \emph{wavy, transverse} shears them. \emph{Rough} moves every vertex by up to a quarter of a cell at random, with a fixed seed, so that refinement does not make it smoother. The velocity is $(1,\tfrac12)$, given either as a vector or as a flux, with order 4. ``Carrier'' is the geometric carrier of Section~\ref{sec:res-grids}, which reconstructs a density relative to that of a constant.
+
+\subsection{Exact properties}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Constant forms on the grids: $L^1$ error at $t=0.25$ on $128^2$ cells, and rate from $64^2$. 0 means below $10^{-12}$. Rates are of no meaning where the error is near round-off.}
+\label{tab:grid-constant}
+\setlength{\tabcolsep}{2.2pt}
+\input{generated/model-grid-constant}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Closed forms stay closed on every grid}, to $1.7\cdot10^{-13}$, for all schemes, both complexes, both orientations and both forms of the velocity, in a vortex too. \textbf{Constant 0-forms} are exact everywhere.
+  \item \textbf{Constant 1-forms and densities} are exact only on the box (Table~\ref{tab:grid-constant}). On smooth grids the error converges. For 1-forms a vector velocity gives it the order of the scheme, $6\cdot10^{-8}$ with WENO5 on the wavy grid, and a flux velocity caps it at two, $1.1\cdot10^{-4}$ with every high-order scheme. For densities a flux velocity is second order on the wavy grids and a vector velocity fourth, that of the velocity's interpolation. On the stretched grid the flux of a constant velocity is exact, and densities have the scheme's order.
+  \item \textbf{The carrier makes constant densities exact} on the smooth grids with both velocities.
+  \item \textbf{On the rough grid constants do not converge.} The 1-form is off by 10\,\% with a vector velocity and by 56 to 65\,\% with a flux velocity, and the density by 13 to 16\,\% without the carrier. With the carrier \emph{and a flux velocity} the density is exact to round-off. With a vector velocity 0.2 to 3\,\% remain and grow under refinement, since the fluxes of an interpolated velocity do not add up to zero around a rough cell.
+\end{itemize}
+
+\paragraph{Round-off can grow on the rough grid.} The carrier's exactness is not always stable (Table~\ref{tab:grid-drift}). \textbf{With WENO7-Z a constant density is destroyed}: round-off grows by six to eight orders of magnitude per unit of time, to 0.1 at $t=2$ and 0.4 at $t=4$. WENO5-Z does the same more slowly and TENO6 slower still. WENO5, MP5 and WENO5-Z with BVD do not. A smaller step delays it: at half the Courant number WENO5-Z and TENO6 are stable and WENO7-Z is not; at a quarter all are. The $\varepsilon$ in the weights of these three schemes is $10^{-40}$, so round-off switches the stencil as a jump would. That of WENO5 follows the mean variation of the data and makes the scheme nearly linear there. With WENO5's $\varepsilon$, tried at $32^2$, WENO5-Z and TENO6 stay at round-off until $t=4$, and WENO7-Z grows to $2\cdot10^{-10}$ only instead of 0.4. GEMINA-DEC has no key for this yet (item A17 of \texttt{TODO.md}). Smooth data that are not constant do not blow up, but the same schemes are the least accurate there, 1.5 to 2.4 times worse than MP5 at $t=1$.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Densities on the rough grid with the carrier and a flux velocity, after the times in the header. SSPRK3, Courant number $C$.}
+\label{tab:grid-drift}
+\setlength{\tabcolsep}{3.4pt}
+\input{generated/model-grid-drift}
+\end{table}
+
+\subsection{Orders}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{A sine on the wavy grid (0.1) at $t=0.25$: $L^1$ errors at $64^2$ and rates from $32^2$, for degrees 0, 1 and 2, SSPRK(10,4).}
+\label{tab:grid-order}
+\setlength{\tabcolsep}{2.2pt}
+\input{generated/model-grid-order}
+\end{table}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Three schemes on all grids: errors at $128^2$ and rates from $64^2$.}
+\label{tab:grid-orders}
+\setlength{\tabcolsep}{2.2pt}
+\input{generated/model-grid-orders}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{A flux velocity makes every scheme second order on every grid that is not uniform}, for all degrees. From WENO5 up the schemes then have the same error at $128^2$ (Table~\ref{tab:grid-orders}), and on the wavy grid WENO7-Z loses a factor of 160 to 23{,}000 against the vector.
+  \item \textbf{With a vector velocity fifth-order schemes keep their order} on all smooth grids and for all degrees, and 0-forms keep even the seventh of WENO7-Z.
+  \item \textbf{Beyond fifth order the velocity has to follow.} On the wavy grids, and for densities on the stretched one, WENO7-Z and TENO6 fall to order four for $k\ge1$, which is that of the velocity. On the wavy grid order 6 makes the error of WENO7-Z at $64^2$ 2.7 times smaller for the 1-form and 9 times for the density.
+  \item \textbf{On the rough grid only 0-forms converge}, with rates of 0.4 to 0.8. Smooth 1-forms do not converge at all, and densities only with the carrier: at first order with MP5, whose error is $4\cdot10^{-3}$ at $128^2$, and hardly with WENO7-Z, which is left with $2\cdot10^{-2}$.
+\end{itemize}
+\FloatBarrier
+
+\subsection{Jumps}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Relative $L^1$ errors on $64^2$ cells per unit length: the slotted cylinder for $k=0$ and 2, the loop and the patch for $k=1$, after one crossing, velocity as a vector (on the box both forms agree). The smallest of a column in bold.}
+\label{tab:grid-jumps}
+\setlength{\tabcolsep}{2.4pt}
+\input{generated/model-grid-jumps}
+\end{table}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{The same with the finalists and both forms of the velocity, and for densities with the carrier.}
+\label{tab:grid-velocity}
+\setlength{\tabcolsep}{4pt}
+\input{generated/model-grid-velocity}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{The ranking of the box holds on smooth grids} (Table~\ref{tab:grid-jumps}). TENO6, MP5 and WENO7-Z lead for the cylinder and BVD for the 1-forms. On the wavy grid the errors are 1.2 to 1.8 times larger, and up to 2.4 times with BVD. BVD loses its lead for densities there at $64^2$ and has it back at $128^2$.
+  \item \textbf{Centred schemes fail for densities on the wavy grid.} Without upwinding the error grows, to 28 times the mass of the cylinder with order six. The carrier removes most of it.
+  \item \textbf{For jumps the form of the velocity does not matter on smooth grids} (Table~\ref{tab:grid-velocity}): the errors agree to 2\,\%. Nor does the carrier, within 7\,\% for the finalists.
+  \item \textbf{On the rough grid it decides.} For 0-forms a flux velocity costs a third to three quarters in accuracy, and for 1-forms it makes the error 1.8 to 5 times larger. Densities without the carrier overshoot by 70 to 160\,\% of their height with either velocity. With a flux and the carrier the error of WENO5 falls by 31\,\% and the overshoot from 78 to 34\,\%.
+  \item \textbf{Refinement helps little there.} From $64^2$ to $128^2$ the error of the loop falls by 15 to 17\,\% with a flux velocity, that of the density with the carrier by 23 to 26\,\%, against 38 to 44\,\% on the box.
+\end{itemize}
+
+\subsection{Bounds}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Bounds on the wavy and the rough grid, $64^2$: relative $L^1$ error of the slotted cylinder after one crossing and largest excess over $[0,1]$. 0-forms with a vector velocity, densities with a flux. 0 means below $10^{-12}$.}
+\label{tab:grid-bounds}
+\setlength{\tabcolsep}{3.6pt}
+\input{generated/model-grid-bounds}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Every bound holds on every grid} (Table~\ref{tab:grid-bounds}), the monotone one for 0-forms and the global one, the local one and the flux limiter for densities, to $3\cdot10^{-13}$. The bound that keeps smooth extrema allows up to 4\,\% as intended.
+  \item \textbf{On smooth grids their prices are similar to those on the box.}
+  \item \textbf{On the rough grid the flux limiter needs the carrier.} Alone it has nearly twice the error of the global bound. Its local range comes from neighbours whose densities a constant does not keep. With the carrier it is as good as the global bound and stays local.
+  \item \textbf{Positivity alone is not enough on the rough grid}: densities stay positive but overshoot by 70 to 100\,\%.
+\end{itemize}
+
+\subsection{What follows}
+
+On smooth grids the finalists stay, and WENO7-Z remains the first choice: give the velocity as a vector, with order 6 if the grid is fine enough to use it, and densities the carrier if constants matter. A flux velocity is right only where jumps dominate the error or a density must keep constants exactly. On rough grids the choice changes to \textbf{MP5}: 0-forms and 1-forms with a vector velocity, densities with a flux and the carrier. It is the most accurate or close to it there and does not amplify round-off. Smooth 1-forms have no convergent scheme on such grids.

@@ -360,4 +360,21 @@ their constant velocity; the comparison of bounds has one more row, `smooth-extr
 
 What was done differently: on the dual complex only WENO5 and WENO7-Z ran the orders at 128², since these runs have no generated kernels; the discs that enter have a constant velocity.
 
-**Next:** the periodic grids G3, G4 and G7 in the model (its `stretched`, `wavy` and `rough` meshes, since pull request 90), then the finalists on all grids.
+**Next:** the periodic grids G3, G4 and G7 in the model (section O).
+
+## O. What stages 1 to 3 found on stretched, wavy and rough grids
+
+2026-12-26. About 3,000 runs on five periodic grids (G3, G4 in three forms, G7), four hours on four cores. Details: section 8 of `reports/advection/report.tex`; data:
+`reports/advection/data/model-grids_*.csv`; the stages `grids_...` of the runner.
+
+- **Stage 1.** Closed forms stay closed on every grid, and constant 0-forms are exact. Constant 1-forms and densities converge on smooth grids and do not on the rough one. The geometric
+  carrier makes constant densities exact, on the rough grid only with a flux velocity.
+- **Stage 2.** A flux velocity makes every scheme second order. With a vector velocity fifth-order schemes keep their order; WENO7-Z and TENO6 fall to that of the velocity, four, for
+  1-forms and densities. On the rough grid only 0-forms converge.
+- **Stage 3.** The ranking of the box holds on smooth grids, and both forms of the velocity give the same errors for jumps. On the rough grid a flux velocity makes 1-forms 1.8 to 5 times worse.
+- **Bounds.** All of them hold on every grid. On the rough grid the flux limiter needs the carrier to be as good as the global bound.
+- **Round-off.** On the rough grid WENO7-Z, WENO5-Z and, weakly, TENO6 amplify round-off on a constant density with the carrier (TODO A17). MP5 and WENO5 do not: MP5 is the choice there.
+
+What was done differently: the orders end at t = 0.25; the finest grids ran with fewer schemes where no generated kernels exist (vector velocities on maps, the rough grid); a stage `grids_drift` was added.
+
+**Next:** stage 4, long runs and the finalists in the harder flows, then three dimensions.

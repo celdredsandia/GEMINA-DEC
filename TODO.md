@@ -134,6 +134,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
 | [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
+| [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -538,6 +539,14 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   order 4 and 2e-3 with order 2, and `d` of a closed 1-form grows to 0.01 in five steps at 16 x 16 cells (order 4). Remedy to
   try: exterior values of the velocity beyond slip walls that make the interpolated normal component vanish (an odd
   reflection does, but lowers the order of the velocity in the first row to two; fitting only the outermost value keeps it).
+
+- <a id="a17"></a>**A17. Prescribed advection: Z weights amplify round-off on rough grids**
+  <br>A constant density on the `rough` grid with `geometric_carrier: true` and a flux velocity is an exact solution of the scheme,
+  but with `weno7-z` round-off grows to 0.1 by t = 2, with `weno5-z` more slowly and with `teno6` slower still (Courant number
+  0.4; `weno5`, `mp5` and `weno5-z-bvd` stay at 1e-14). The epsilon of these weights is 1e-40, so round-off counts as a jump. With
+  DecLib++'s `EpsilonScale::DomainMean`, as `weno5` has it, `weno5-z` and `teno6` are stable and `weno7-z` grows to 2e-10 by t = 4 (32 x 32
+  cells). To do: a key for the scale (`weno_epsilon` works once it is `DomainMean`), what the scale costs in accuracy at flat
+  points, and what is left with `weno7-z`. Runs: stage `grids_drift` of `reports/advection/code/model_runs.py`.
 
 ### Hodge Laplacian study: details
 
