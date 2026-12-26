@@ -89,6 +89,8 @@ public:
      */
     void statistics(Real t, const State& x, StatsRow& row) const override;
     /// @brief The mixed formulation has no time stepping.
+    /// @brief True: the measures and stars come from the grid.
+    [[nodiscard]] bool supports_layouts() const override { return true; }
     void check_run_kind(const std::string& kind, const Config& config) const override;
 
     [[nodiscard]] declib::MultiOpPtr linearization(Real t, const State& x) const override;

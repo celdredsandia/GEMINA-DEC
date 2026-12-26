@@ -5,11 +5,14 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <span>
 #include <string>
 #include <vector>
+
+#include <declib/stag/axis_grid.hpp>
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/scales.hpp"
@@ -66,7 +69,16 @@ struct MeshGeometry {
     enum class Type {
         Rectilinear,  ///< The reference box itself.
         Annulus,      ///< Polar coordinates: axis 0 to the radius, axis 1 to the angle (axis 2 unchanged).
-        PerturbedLine ///< The box with the vertices of one grid plane moved alternately along its normal.
+        PerturbedLine, ///< The box with the vertices of one grid plane moved alternately along its normal.
+        Stretched,    ///< Every axis stretched on its own (orthogonal, flat walls).
+        Wavy,         ///< A smooth map that is not orthogonal (see Shape).
+        Sheared,      ///< Axis 0 shifted in proportion to axis 1.
+        Rough         ///< Every vertex moved at random, with straight edges and flat walls.
+    };
+    /// @brief The two maps of Type::Wavy.
+    enum class Shape {
+        Product,   ///< Every coordinate moved by the product of the sines: flat walls.
+        Transverse ///< Every coordinate moved by the sine of the next one: curved walls.
     };
     Type type = Type::Rectilinear;
     std::string name = "rectilinear"; ///< YAML name of the type.
@@ -77,7 +89,13 @@ struct MeshGeometry {
     std::array<Real, 2> center{0, 0}; ///< Annulus: the centre of the circles.
     int axis = 1;                     ///< PerturbedLine: normal axis of the moved plane.
     Real position = 0;                ///< PerturbedLine: its coordinate (a vertex plane).
-    Real amplitude = 0;               ///< PerturbedLine: the shift, in cell widths along `axis`.
+    /// PerturbedLine: the shift, in cell widths along `axis`. Wavy: relative to the length of each axis.
+    /// Rough: the largest shift of each coordinate, in cell widths.
+    Real amplitude = 0;
+    std::array<Real, 3> amplitudes{0, 0, 0}; ///< Stretched: per axis, relative to its length.
+    Shape shape = Shape::Product;     ///< Wavy: which map.
+    Real shear = 0;                   ///< Sheared: the shift of axis 0 across the box, relative to its length.
+    std::uint64_t seed = 0;           ///< Rough: picks the shifts.
 };
 
 /**
@@ -113,10 +131,24 @@ struct MeshGeometry {
  *   `perturbed-line` with `axis` (default 1), `position` (a vertex plane,
  *   default the middle one) and `amplitude` (in cell widths), which moves
  *   the vertices of that plane alternately by +-amplitude (a degree-1
- *   PolynomialGeometry). On a mapped grid `lengths` and `origin` describe
+ *   PolynomialGeometry). Four more maps of the box, with s_a = (xi_a - o_a) / L_a:
+ *   `stretched` (`amplitude`, a number or one per axis, below 1 / 2 pi):
+ *   s_a + amplitude_a sin(2 pi s_a), orthogonal; `wavy` (`amplitude`, `shape`):
+ *   s_a + amplitude prod_b sin(2 pi s_b) for `product` (the default), and
+ *   s_a + amplitude sin(2 pi s_{a+1}) for `transverse`, whose walls are curved;
+ *   `sheared` (`shear`): s_0 + shear s_1, for periodic axes 0 and 1; and `rough`
+ *   (`amplitude`, at most 1 / (2 dim), and `seed`, default 0): every vertex
+ *   moved at random by up to `amplitude` cell widths per coordinate, the
+ *   same on any number of ranks, with walls that stay flat. These four take
+ *   no `inflow` faces. On a mapped grid `lengths` and `origin` describe
  *   the reference box, boundary faces keep their reference names (`x-low`
  *   is the inner circle of an annulus) and segment ranges are physical
  *   coordinates of the face centres.
+ * - `layout`: where the cells of each axis lie (one name, or one per axis):
+ *   `uniform-primal` (the default), `uniform-dual`, `shifted-dual` or
+ *   `shifted-both`, DecLib++'s AxisLayout, which the high-order Hodge stars
+ *   use at walls. Periodic axes are always uniform. A layout that is not
+ *   uniform_cells() needs a model that takes it (System::supports_layouts()).
  *
  * Which boundary types a model supports is up to its components: the
  * Lie-Poisson bracket takes `slip-wall`, `transmissive` and `inflow`,
@@ -193,14 +225,33 @@ public:
     [[nodiscard]] std::vector<declib::BoundaryRegion> boundary_regions() const;
     /// @brief Name of a face in `mesh.boundaries` (`x-low`, ...).
     [[nodiscard]] static std::string face_name(int axis, int side);
-    /// @brief Cell width along @p axis (of the reference grid on a mapped mesh).
+    /// @brief Mean cell width along @p axis (of the reference grid on a mapped mesh).
     [[nodiscard]] Real spacing(int axis) const { return lengths_[axis] / static_cast<Real>(cells_[axis]); }
-    /// @brief Smallest cell width over all axes; on a mapped mesh the shortest primal edge.
+    /// @brief Smallest cell width over all axes; the shortest primal edge on an annulus or a perturbed line, and
+    ///        the smallest of cell_widths() on the other mapped meshes and layouts.
     [[nodiscard]] Real min_spacing() const;
     /// @brief The map of the grid.
     [[nodiscard]] const MeshGeometry& geometry() const noexcept { return geometry_; }
     /// @brief True unless the grid is the rectilinear reference box.
     [[nodiscard]] bool mapped() const noexcept { return geometry_.type != MeshGeometry::Type::Rectilinear; }
+    /// @brief True when every axis has the layout `uniform-primal`: equal cells, and dual vertices at their centres.
+    [[nodiscard]] bool uniform_cells() const noexcept;
+    /// @brief The layout of the cells along @p axis (AxisLayout::UniformPrimal on a periodic axis).
+    [[nodiscard]] declib::stag::AxisLayout layout(int axis) const { return layouts_.at(static_cast<std::size_t>(axis)); }
+    /**
+     * @brief True when the domain is the box of lengths() and origin(), so that exact
+     *        solutions on the box hold on this mesh: its walls are flat and its periodic copies
+     *        are those of the box. False for an annulus, a `transverse` wavy grid with walls and
+     *        a shear by a fraction of the box.
+     */
+    [[nodiscard]] bool keeps_box() const noexcept;
+    /// @brief The point @p x of the grid at the point @p xi of the reference box (dim() entries each).
+    void image(std::span<const Real> xi, std::span<Real> x) const;
+    /**
+     * @brief The coordinates of the vertex planes along @p axis where they are planes of the
+     *        physical grid (rectilinear and stretched), and of the reference grid otherwise.
+     */
+    [[nodiscard]] std::vector<Real> vertex_planes(int axis) const;
     /**
      * @brief The measures of the primal n-cells, as the twisted scalar n-form
      *        whose value on each cell is its volume (the discrete density of 1).
@@ -213,7 +264,9 @@ public:
      * @brief The smallest width of every primal n-cell, as point values on the space of
      *        cell_volumes(): min_spacing() on a
      *        rectilinear grid; on an annulus min(dr, r_c dtheta[, dz]) with r_c the
-     *        centroid radius; on a perturbed-line grid the smallest reference width.
+     *        centroid radius; on a perturbed-line grid the smallest reference width;
+     *        otherwise the volume over the area of the largest face, with edges
+     *        and faces measured between the vertices.
      */
     [[nodiscard]] const declib::Form& cell_widths() const { return *widths_; }
     /**
@@ -247,6 +300,9 @@ private:
     DecContext() = default;
     /// Everything that follows from the parsed mesh: the manifolds, the cell measures and the widths.
     void build_grid(const Config& mesh);
+    /// The widths of the cells from their volumes and vertices, and the smallest of them.
+    template <int Dim>
+    void measure_widths(declib::Form& widths);
 
     MPI_Comm comm_ = MPI_COMM_NULL;
     int dim_ = 0;
@@ -257,6 +313,7 @@ private:
     std::vector<BoundarySegment> segments_;
     std::string mapping_name_;
     MeshGeometry geometry_;
+    std::vector<declib::stag::AxisLayout> layouts_; // one per axis
     int stencil_width_ = 3;
     std::shared_ptr<const Scales> scales_;
     std::shared_ptr<const DecContext> configured_; // with scales: the mesh in the configuration's units

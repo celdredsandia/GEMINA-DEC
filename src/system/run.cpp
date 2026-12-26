@@ -80,6 +80,8 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
                                                 model);
     if (scales && !system_->supports_scales())
         throw ConfigError(sc.path(), "model.type '" + type + "' does not support scaled variables yet");
+    if (!ctx_->uniform_cells() && !system_->supports_layouts())
+        throw ConfigError(mesh.child("layout").path(), "model.type '" + type + "' needs equal cells (uniform-primal)");
     system_->check_run_kind(kind, config_);
     frame_ = std::make_unique<OutputFrame>(system_->variables(), scaled_output_);
 

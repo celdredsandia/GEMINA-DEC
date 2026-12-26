@@ -34,6 +34,10 @@ public:
     /// @brief True when the model can run in scaled variables (the `scales` block). False by default.
     [[nodiscard]] virtual bool supports_scales() const { return false; }
 
+    /// @brief True when the model takes cells of different sizes (`mesh.layout`, DecContext::uniform_cells()).
+    ///        False by default.
+    [[nodiscard]] virtual bool supports_layouts() const { return false; }
+
     /// @brief The prognostic variables.
     [[nodiscard]] virtual const VariableSet& variables() const = 0;
 
