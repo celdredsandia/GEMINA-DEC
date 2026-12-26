@@ -31,11 +31,11 @@ def annulus(polarization, mode):
 
 
 # name: (grid, periodic axes or None for the grid's own, initial condition, cells for n and for m cells along an axis that the
-# solution does not depend on).
+# solution does not depend on, if the spacing along it is uniform: a few stretched cells would add an error that stays).
 PROBLEMS = {
     "plane wave, box": ("box periodic", None, PLANE, lambda n, m: (n, n, m)),
     "cavity, box": ("box walls", None, CAVITY, lambda n, m: (n, n, n)),
-    "plane wave, stretched": ("stretched periodic", None, PLANE, lambda n, m: (n, n, m)),
+    "plane wave, stretched": ("stretched periodic", None, PLANE, lambda n, m: (n, n, n)),
     "cavity, stretched": ("stretched walls", None, CAVITY, lambda n, m: (n, n, n)),
     "plane wave, wavy": ("wavy periodic", None, PLANE, lambda n, m: (n, n, n)),
     "plane wave, strongly wavy": ("strongly wavy periodic", None, PLANE, lambda n, m: (n, n, n)),

@@ -7,7 +7,7 @@ matplotlib.use("pdf")
 import matplotlib.pyplot as plt
 
 from cases import STARS
-from make_figures import DATA, TAB, save, tex
+from make_figures import DATA, TAB, save
 from run_orders import FINALISTS, PROBLEMS
 
 LABELS = {"whitney": "Whitney", "whitney dual": "Whitney, dual", "geometric": "discrete geometric", "geometric dual": "discrete geometric, dual",
@@ -19,6 +19,11 @@ LABELS = {"whitney": "Whitney", "whitney dual": "Whitney, dual", "geometric": "d
           "diagonal + collocation4": "diagonal + collocation 4"}
 STYLE = {"diagonal": ("#444444", "o", "-"), "whitney": ("#a6761d", "v", "-"), "averaged": ("#66a61e", "<", "--"), "full4": ("#1f78b4", "s", "-"),
          "collocation4": ("#d95f02", "D", "-"), "collocation6": ("#7570b3", "d", "--"), "mgd4": ("#e7298a", "P", "-")}
+
+
+def tex(x):
+    """2.3e-4: shorter than a power of ten, for the wide tables."""
+    return f"{x:.1e}".replace("e-0", "e-").replace("-", "$-$")
 
 
 def read(name):
@@ -54,13 +59,13 @@ def spectrum():
         lines.append(LABELS.get(star, star) + " & " + " & ".join(cells) + "\\\\")
     head = " & ".join("\\shortstack{" + t + "}" for _, t in shown + limits) + " & \\shortstack{ms, wavy\\\\walls}"
     (TAB / "spectrum.tex").write_text(
-        "\\begin{table}[p]\\centering\\footnotesize\n\\caption{(G) Largest relative error of the two lowest distinct eigenvalues of the curl-curl operator on "
+        "\\begin{table}[p]\\centering\\scriptsize\n\\caption{(G) Largest relative error of the two lowest distinct eigenvalues of the curl-curl operator on "
         "$14^3$ cells ($18^3$ for the stars of order 6, $12^3$ for MGD 6 on uniform and $10^3$ on mapped grids), with the order from the next coarser grid; the largest stable $c\\,\\Delta t N$ of "
-        "St\\\"ormer--Verlet on periodic grids; and the time of one application of the operator on $14^3$ cells. ``Dual'': the electric star is "
+        "St\\\"ormer--Verlet on periodic grids; and the time of one application of the operator on $14^3$ cells. Here 4.2e$-$3 is $4.2\\cdot10^{-3}$. ``Dual'': the electric star is "
         "sparse from the dual side. ``$a$ + $b$'': star $a$ for $\\sE$ and $b$ for $\\sH$.}\\label{tab:spectrum}\n"
-        "\\setlength{\\tabcolsep}{3.5pt}\\begin{tabular}{@{}l" + "c" * (len(shown) + len(limits) + 1) + "@{}}\\toprule\n & "
+        "\\setlength{\\tabcolsep}{2.2pt}\\makebox[\\linewidth]{\\begin{tabular}{@{}l" + "c" * (len(shown) + len(limits) + 1) + "@{}}\\toprule\n & "
         + "\\multicolumn{5}{c}{eigenvalue error (order)} & \\multicolumn{3}{c}{largest step} & time\\\\\n & " + head
-        + "\\\\\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\\end{tabular}\\end{table}\n")
+        + "\\\\\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\\end{tabular}}\\end{table}\n")
 
 
 def orders():
@@ -82,7 +87,7 @@ def orders():
             top = high / 1.5
             ax.loglog([16, 32], [top, top * 2.0 ** -slope], color="0.8", lw=1, zorder=0)
         ax.set_ylim(low, high)
-        ax.set_title(problem.replace("strongly wavy", "strongly wavy"), fontsize=8)
+        ax.set_title(problem, fontsize=8)
         ax.set_xticks([10, 16, 24, 32], ["10", "16", "24", "32"], fontsize=7), ax.set_xticks([], minor=True)
         ax.tick_params(axis="y", labelsize=7)
     for ax in axes[:, 0]:
@@ -117,10 +122,10 @@ def orders():
             cells.append(f"\\shortstack{{{tex(p[-1][1])}\\\\{{\\scriptsize {small}}}}}" if p else "--")
         lines.append(problem + " & " + " & ".join(cells) + "\\\\[3pt]")
     (TAB / "orders.tex").write_text(
-        "\\begin{table}[p]\\centering\\footnotesize\n\\caption{(G) Relative error of $\\sE$ and $B$ at $t=1$ in the norm of the field energy, on the finest grid run, with its $N$ and the "
-        "order between the two finest grids. A dash: the star does not exist on that grid.}\\label{tab:orders}\n"
-        "\\setlength{\\tabcolsep}{4pt}\\begin{tabular}{@{}l" + "c" * len(FINALISTS) + "@{}}\\toprule\n & "
-        + " & ".join(LABELS.get(s, s) for s in FINALISTS) + "\\\\\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\\end{tabular}\\end{table}\n")
+        "\\begin{table}[p]\\centering\\scriptsize\n\\caption{(G) Relative error of $\\sE$ and $B$ at $t=1$ in the norm of the field energy, on the finest grid run, with its $N$ and the "
+        "order between the two finest grids. 4.2e$-$3 is $4.2\\cdot10^{-3}$. A dash: the star does not exist on that grid.}\\label{tab:orders}\n"
+        "\\setlength{\\tabcolsep}{4pt}\\makebox[\\linewidth]{\\begin{tabular}{@{}l" + "c" * len(FINALISTS) + "@{}}\\toprule\n & "
+        + " & ".join(LABELS.get(s, s) for s in FINALISTS) + "\\\\\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\\end{tabular}}\\end{table}\n")
 
     # What the text quotes.
     half = {(r["star"], r["problem"], r["cells"]): float(r["error_fields"]) for r in rows if float(r["cfl"]) == 0.2}

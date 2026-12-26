@@ -1,0 +1,31 @@
+\begin{table}[p]\centering\scriptsize
+\caption{(G) Largest relative error of the two lowest distinct eigenvalues of the curl-curl operator on $14^3$ cells ($18^3$ for the stars of order 6, $12^3$ for MGD 6 on uniform and $10^3$ on mapped grids), with the order from the next coarser grid; the largest stable $c\,\Delta t N$ of St\"ormer--Verlet on periodic grids; and the time of one application of the operator on $14^3$ cells. Here 4.2e$-$3 is $4.2\cdot10^{-3}$. ``Dual'': the electric star is sparse from the dual side. ``$a$ + $b$'': star $a$ for $\sE$ and $b$ for $\sH$.}\label{tab:spectrum}
+\setlength{\tabcolsep}{2.2pt}\makebox[\linewidth]{\begin{tabular}{@{}lccccccccc@{}}\toprule
+ & \multicolumn{5}{c}{eigenvalue error (order)} & \multicolumn{3}{c}{largest step} & time\\
+ & \shortstack{uniform\\walls} & \shortstack{stretched\\walls} & \shortstack{wavy\\periodic} & \shortstack{wavy\\walls} & \shortstack{annulus\\sector} & \shortstack{uniform} & \shortstack{wavy} & \shortstack{strongly\\wavy} & \shortstack{ms, wavy\\walls}\\\midrule
+diagonal & 4.2e$-$3 (2.0) & 6.7e$-$3 (2.0) & -- & -- & 1.6e$-$2 (1.8) & 0.58 & -- & -- & --\\
+Whitney & 4.2e$-$3 (2.0) & 1.1e$-$2 (2.0) & 1.8e$-$2 (2.0) & 5.4e$-$3 (2.0) & 1.6e$-$2 (1.5) & 0.33 & 0.32 & 0.30 & 3\\
+Whitney, dual & 2.1e$-$2 (2.0) & 1.9e$-$2 (2.0) & 1.5e$-$2 (2.0) & 1.9e$-$2 (2.0) & 2.9e$-$2 (2.0) & 1.00 & 0.86 & 0.69 & 2\\
+discrete geometric & 4.2e$-$3 (2.0) & 2.7e$-$2 (2.0) & 1.7e$-$2 (2.0) & 4.6e$-$3 (1.9) & 1.6e$-$2 (1.4) & 0.41 & 0.39 & 0.37 & 2\\
+discrete geometric, dual & 2.1e$-$2 (2.0) & 3.3e$-$2 (2.0) & 1.7e$-$2 (2.0) & 2.1e$-$2 (2.0) & 2.9e$-$2 (2.0) & 1.00 & 0.86 & 0.70 & 2\\
+metric-averaged, primal & 4.2e$-$3 (2.0) & 6.7e$-$3 (2.0) & 1.8e$-$2 (2.0) & 4.5e$-$3 (2.0) & 1.6e$-$2 (1.8) & 0.58 & 0.54 & 0.49 & 1\\
+metric-averaged & 4.2e$-$3 (2.0) & 6.7e$-$3 (2.0) & 1.5e$-$2 (2.0) & 2.2e$-$3 (2.1) & 1.6e$-$2 (1.8) & 0.58 & 0.52 & 0.39 & 2\\
+averaged + Whitney & 1.3e$-$2 (2.0) & 1.9e$-$2 (2.0) & 1.5e$-$2 (2.0) & 1.1e$-$2 (2.0) & 2.9e$-$2 (2.0) & 0.71 & 0.64 & 0.49 & 2\\
+Pam 4 & 2.9e$-$3 (1.4) & -- & -- & -- & -- & 0.42 & -- & -- & --\\
+Full 4 & 6.7e$-$4 (3.0) & -- & -- & -- & -- & 0.51 & -- & -- & --\\
+Full 4, primal & 6.1e$-$4 (3.0) & -- & -- & -- & -- & 0.49 & -- & -- & --\\
+Full 6 & 2.3e$-$4 (3.0) & -- & -- & -- & -- & 0.48 & -- & -- & --\\
+Sbp 4 & 1.2e$-$4 (4.7) & 2.6e$-$3 (4.1) & -- & -- & 8.7e$-$4 (5.4) & 0.49 & -- & -- & --\\
+Sbp 6 & 6.7e$-$7 (2.2) & 5.4e$-$4 (5.3) & -- & -- & 2.8e$-$5 (8.8) & 0.46 & -- & -- & --\\
+collocation 4 & 1.2e$-$4 (4.7) & 2.6e$-$3 (4.1) & 5.1e$-$4 (3.9) & 4.5e$-$4 (4.0) & 8.7e$-$4 (5.4) & 0.49 & 0.46 & 0.40 & 6\\
+collocation 4, dual & 1.8e$-$3 (3.8) & 2.4e$-$3 (5.9) & 1.7e$-$2 (1.9) & 2.3e$-$3 (4.3) & 1.1e$-$2 (3.1) & 0.31 & 0.28 & 0.22 & 21\\
+collocation 4, split & 1.8e$-$4 (4.5) & 2.5e$-$3 (4.1) & 4.5e$-$4 (3.9) & 2.7e$-$4 (4.2) & 1.0e$-$3 (4.4) & 0.49 & 0.46 & 0.39 & 66\\
+collocation 4, collocated & 2.1e$-$4 (4.5) & 2.5e$-$3 (4.0) & 4.2e$-$4 (4.0) & 2.2e$-$4 (4.3) & 1.1e$-$3 (4.0) & 0.49 & 0.45 & 0.37 & 69\\
+collocation 6 & 6.7e$-$7 (2.2) & 5.4e$-$4 (5.3) & 6.3e$-$6 (5.9) & 2.9e$-$5 (6.0) & 2.8e$-$5 (8.8) & 0.46 & 0.43 & 0.36 & 17\\
+MGD 4 & 3.7e$-$7 (6.2) & 8.8e$-$5 (6.3) & 4.5e$-$5 (5.6) & 1.0e$-$5 (5.6) & 2.8e$-$5 (4.9) & 0.35 & 0.34 & 0.31 & 68\\
+MGD 4, dual & 1.0e$-$2 (1.7) & 1.0e$-$2 (1.9) & 1.5e$-$2 (1.5) & 1.1e$-$2 (1.7) & 1.9e$-$2 (1.7) & 0.79 & 0.66 & 0.49 & 40\\
+MGD 6 & 3.2e$-$10 (11.3) & 8.6e$-$6 & 1.6e$-$5 & 5.1e$-$6 & 1.9e$-$6 & 0.36 & 0.35 & 0.31 & --\\
+averaged + collocation 4 & 4.2e$-$3 (2.1) & 3.3e$-$3 (1.5) & 2.3e$-$3 (1.4) & 5.9e$-$3 (2.2) & 1.9e$-$4 (2.1) & 0.42 & 0.38 & 0.29 & 5\\
+collocation 4 + MGD 4 & 4.4e$-$4 (4.5) & 5.0e$-$3 (3.9) & 1.5e$-$3 (3.8) & 8.7e$-$4 (4.3) & 2.3e$-$3 (4.3) & 0.80 & 0.70 & 0.57 & 30\\
+diagonal + collocation 4 & 4.2e$-$3 (2.1) & 3.3e$-$3 (1.5) & -- & -- & 1.9e$-$4 (2.1) & 0.42 & -- & -- & --\\
+\bottomrule\end{tabular}}\end{table}
