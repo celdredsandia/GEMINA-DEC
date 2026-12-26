@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.24)
+project(MaxwellTimeDomain LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(DecLib 0.1 REQUIRED)
+add_executable(maxwell_time_domain maxwell_time_domain.cpp)
+target_link_libraries(maxwell_time_domain PRIVATE DecLib::declib)

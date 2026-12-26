@@ -1,0 +1,16 @@
+T amp  0.1  T^-1/2 M T^-1/2           sym 9e-17  M dH 3e-16  min eig  -5.1e-16  |D_t + M E|/|M E| 5.5e-04
+T amp  0.1  sym(T^-1 M)               sym 9e-17  M dH 2e-16  min eig  -3.5e-16  |D_t + M E|/|M E| 5.5e-04
+T amp  0.1  quadrature                sym 9e-17  M dH 3e-16  min eig  -3.1e-16  |D_t + M E|/|M E| 2.6e-16
+T amp  0.1  material star R^T W/T R   sym 2e-16  M dH 2e-16  min eig  -4.1e-16  |D_t + M E|/|M E| 5.2e-04
+T amp  0.5  T^-1/2 M T^-1/2           sym 5e-17  M dH 1e-16  min eig  -2.9e-16  |D_t + M E|/|M E| 2.0e-03
+T amp  0.5  sym(T^-1 M)               sym 9e-17  M dH 9e-17  min eig  -7.4e-16  |D_t + M E|/|M E| 2.0e-03
+T amp  0.5  quadrature                sym 5e-17  M dH 2e-16  min eig  -1.7e-16  |D_t + M E|/|M E| 1.6e-16
+T amp  0.5  material star R^T W/T R   sym 9e-17  M dH 9e-17  min eig  -2.9e-16  |D_t + M E|/|M E| 1.9e-03
+T amp  0.9  T^-1/2 M T^-1/2           sym 2e-16  M dH 2e-16  min eig  -3.6e-16  |D_t + M E|/|M E| 4.7e-03
+T amp  0.9  sym(T^-1 M)               sym 9e-17  M dH 2e-16  min eig  -2.9e-16  |D_t + M E|/|M E| 4.7e-03
+T amp  0.9  quadrature                sym 5e-17  M dH 2e-16  min eig  -3.4e-16  |D_t + M E|/|M E| 1.9e-16
+T amp  0.9  material star R^T W/T R   sym 5e-17  M dH 2e-16  min eig  -1.9e-16  |D_t + M E|/|M E| 4.5e-03
+T amp 0.99  T^-1/2 M T^-1/2           sym 2e-16  M dH 2e-16  min eig  -3.2e-16  |D_t + M E|/|M E| 5.5e-03
+T amp 0.99  sym(T^-1 M)               sym 9e-17  M dH 9e-17  min eig  -3.7e-16  |D_t + M E|/|M E| 5.5e-03
+T amp 0.99  quadrature                sym 5e-17  M dH 2e-16  min eig  -3.1e-16  |D_t + M E|/|M E| 1.8e-16
+T amp 0.99  material star R^T W/T R   sym 9e-17  M dH 2e-16  min eig  -4.1e-16  |D_t + M E|/|M E| 5.4e-03
