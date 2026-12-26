@@ -54,6 +54,7 @@ add_library(gemina
   src/core/scales.cpp
   src/discrete/box_maps.cpp
   src/discrete/dec_context.cpp
+  src/discrete/constrained_star.cpp
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp

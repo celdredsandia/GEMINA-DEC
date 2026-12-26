@@ -37,14 +37,13 @@ void CurrentForcing::bind(const VariableSet& vars, const Hamiltonian& H)
     if (!(t.degree == 2 && t.orientation == declib::Orientation::Twisted))
         throw ConfigError(path_, "current needs D to be a twisted 2-form");
     const CurrentSource* src = &src_;
-    declib::Form j = space->from_vector_field(
-        [src](std::span<const Real> x, std::span<Scalar> v) {
-            const Real p = src->profile_at(x);
-            for (int a = 0; a < 3; ++a) v[a] = p * src->direction[a];
-        },
-        declib::FieldKind::NMinusOneForm);
+    const auto density = [src](std::span<const Real> x, std::span<Scalar> v) {
+        const Real p = src->profile_at(x);
+        for (int a = 0; a < 3; ++a) v[a] = p * src->direction[a];
+    };
     pattern_ = std::make_unique<declib::Form>(space->zeros());
-    pattern_->axpy(1, j);
+    if (!H.discretize_source(iD_, density, *pattern_))
+        pattern_->axpy(1, space->from_vector_field(density, declib::FieldKind::NMinusOneForm));
     pair_ = declib::TopologicalPairing::create(space);
     iQ_ = vars.index("Q_J");
     iW_ = vars.index("W_J");
