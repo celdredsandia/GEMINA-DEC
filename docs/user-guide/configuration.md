@@ -97,7 +97,7 @@ An entry without `components` or `fiber` is also a scalar profile, so the
 models that read `tracer-fields` read it too.
 
 `plane-wave`, `cavity-mode`, `electrostatic`, `current-driven`,
-`matched-pulse`, `layered-pulse` and `layered-cavity` give the
+`matched-pulse`, `layered-pulse`, `layered-cavity` and `annulus-mode` give the
 electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,
 `shallow-water-gaussian`, `buoyancy-patch`, `zonal-flow`, `lake-at-rest`,
 `geostrophic-adjustment`, `kelvin-wave` and `geostrophic-gyre` give the shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,
