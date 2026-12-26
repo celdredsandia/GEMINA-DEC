@@ -18,7 +18,7 @@
 \title{Transport of differential forms}
 \subtitle{Reconstructions, limiters, grids and boundaries in GEMINA-DEC's advection model}
 \author{The GEMINA-DEC developers}
-\date{Second edition, 25 December 2026}
+\date{Fourth edition, 26 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -243,17 +243,39 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \end{itemize}
 \end{frame}
 
+\begin{frame}{Smooth mapped grids: the velocity sets the order}
+\centering
+{\small A sine on the wavy grid in the model, $L^1$ error at $128^2$ and rate\par\medskip
+\setlength{\tabcolsep}{5pt}\input{generated/slide-grid-order}\par}
+\begin{itemize}
+  \item About 3,000 runs on stretched, wavy and rough grids. Closed forms stay closed and \alert{every bound holds}.
+  \item A flux velocity makes every scheme second order. A vector velocity of order 4 is enough up to fifth order; WENO7-Z and TENO6 need order 6 for $k\ge1$.
+  \item For forms with jumps both velocities agree to 2\,\%, and the ranking is that of the box.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Rough grids need other choices}
+\centering
+{\small Relative $L^1$ errors, $64^2$, and the largest error of a constant density with the carrier\par\medskip
+\setlength{\tabcolsep}{5pt}\input{generated/slide-grid-rough}\par}
+\begin{itemize}
+  \item 0-forms and 1-forms: a vector velocity. Densities: a flux and the geometric carrier.
+  \item Only 0-forms converge for smooth data without the carrier.
+  \item \alert{WENO7-Z and WENO5-Z amplify round-off.} MP5 does not, and is the choice here.
+\end{itemize}
+\end{frame}
+
 \begin{frame}{Recommendations so far, and what remains}
 \begin{columns}[t]
 \begin{column}{0.49\linewidth}
 \textbf{Use}
 \begin{itemize}
-  \item WENO7-Z for any degree; MP5 or WENO5-Z with a narrower stencil.
-  \item Density in range: local bounds, or the flux limiter at small steps.
+  \item WENO7-Z for any degree; MP5 with a narrower stencil.
+  \item Density in range: local bounds or the flux limiter.
   \item 0-form in range: the monotone bound. 1-forms: none exists; avoid superbee and BVD.
-  \item Smooth flows: velocity order 4, now the default. Curved grids: a vector velocity.
+  \item Smooth mapped grids: a vector velocity.
+  \item Rough grids: MP5, densities with the geometric carrier.
   \item Open walls: WENO7-Z, 1-forms on the primal complex.
-  \item Long runs: Courant number 0.4 or less with SSPRK3.
 \end{itemize}
 \end{column}
 \begin{column}{0.49\linewidth}
@@ -261,10 +283,11 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \begin{itemize}
   \item GEMINA-DEC: open boundaries on mapped grids.
   \item DecLib++: closures, speed on mapped grids.
-  \item Study: other grids in the model, 3D and magnetic induction, bundles, $256^2$.
+  \item GEMINA-DEC: a larger $\varepsilon$ for the Z weights.
+  \item Study: long runs, 3D and magnetic induction, bundles, $256^2$.
 \end{itemize}
 \end{column}
 \end{columns}
-\take{Based on DecLib++'s operators in 2D and the model on periodic and open boxes, up to $128^2$ cells. Details: \texttt{report.pdf}.}
+\take{Based on DecLib++'s operators in 2D and the model on open boxes and periodic grids, up to $128^2$ cells. Details: \texttt{report.pdf}.}
 \end{frame}
 \end{document}
