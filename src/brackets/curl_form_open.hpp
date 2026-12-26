@@ -75,7 +75,9 @@ public:
     [[nodiscard]] static std::vector<declib::BoundaryRegion> regions(const DecContext& ctx);
 
     /// The boundary term at the state @p x with energy gradient @p g; @p closed is the tendency of v without it.
-    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed) const;
+    /// With @p fluxes, those take what moves through the faces, and only the entries of v and v_wall are filled.
+    [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed,
+                                                       OpenFaceFluxes* fluxes = nullptr) const;
 
     /// straight-on-primal: the potential vorticity @p q of the cells beside the open faces as data in them. Else empty.
     [[nodiscard]] declib::Expr inside(const declib::Expr& q) const;
@@ -88,7 +90,7 @@ private:
     using Param = std::shared_ptr<declib::Form>;
     /// The exterior state on one face: values at the face, on the edges or cells that expression() reads.
     struct Exterior {
-        Param h, s, normal_energy, tangential_energy, b, u, flux, q, q_coriolis, column, pressure, pressure_step;
+        Param h, s, normal_energy, tangential_energy, tangential_step, b, u, flux, q, q_coriolis, column, pressure, pressure_step;
         std::vector<Param> ratios;
         mutable declib::ComposedPtr graph; // of a state and its gradient
         std::vector<Param> outputs;        // of the graph
@@ -101,6 +103,7 @@ private:
         std::unique_ptr<declib::Form> normal;     // +-1 on the edges of the flux in the face, + if outward
         std::unique_ptr<declib::Form> mask;       // 1 on them
         std::unique_ptr<declib::Form> last_edges; // twisted-on-primal: the inward flux of a unit velocity on the other flux_mask edges
+        std::unique_ptr<declib::Form> inverse_last; // on the edges in the face: 1 over the length of last_edges at the cell beside them
         std::unique_ptr<declib::Form> flux_mask;  // 1 on the flux edges normal to the axis
         std::unique_ptr<declib::Form> tangential; // 1 on the edges of v along the face's directions
         // straight-on-primal
@@ -126,8 +129,9 @@ private:
     [[nodiscard]] declib::Form slot_data(const Face& f, const declib::Form& X, const declib::Form& q, const declib::Form& F) const;
     [[nodiscard]] declib::Expr trace(const declib::Expr& e) const;          ///< twisted-on-primal: edges -> natural data
     [[nodiscard]] declib::Expr multiplier(const declib::Expr& r) const;     ///< twisted-on-primal: -r / the coefficient of B_w in d B
-    [[nodiscard]] std::vector<declib::Expr> through_edges(const StateExprs& x, const GradientExprs& g) const;
-    [[nodiscard]] std::vector<declib::Expr> through_slots(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed) const;
+    [[nodiscard]] std::vector<declib::Expr> through_edges(const StateExprs& x, const GradientExprs& g, OpenFaceFluxes* fluxes) const;
+    [[nodiscard]] std::vector<declib::Expr> through_slots(const StateExprs& x, const GradientExprs& g, const declib::Expr& closed,
+                                                          OpenFaceFluxes* fluxes) const;
     void build_exterior(const Face& f) const;
     [[nodiscard]] Param boundary_mask(const declib::SpacePtr& V, const Face& f) const;
 

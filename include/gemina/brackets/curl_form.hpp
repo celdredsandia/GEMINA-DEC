@@ -13,6 +13,7 @@
 
 #include "gemina/brackets/step_limiter.hpp"
 #include "gemina/brackets/transport_options.hpp"
+#include "gemina/discrete/grid_noise.hpp"
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
@@ -123,8 +124,8 @@ class MoistShallowWaterEntropy;
  * -sum F_b B* exactly. sigma_a is the value inside where the flow leaves and that of the exterior state T where it enters. The
  * condition B* - B*_T = (c + u_T) (u - u_T), c = sqrt(s h_T), u outward, lets waves normal to the face leave. For `transmissive` faces T is
  * the state beside the face; for `inflow` faces it has to flow through the face more slowly than its waves.
- * The options `lie`, `interior-product`, `wall_circulation: hold`, `wall_rule: boundary-data` and
- * `step_limiter` are not for open faces.
+ * The options `lie`, `interior-product`, `wall_circulation: hold` and `wall_rule: boundary-data`
+ * are not for open faces. With `step_limiter` what leaves takes no more than the bounds of its cell allow.
  *
  * Walls (`slip-wall` boundaries) with `mesh.grid_mapping: straight-on-primal`. The
  * walls run through the points where h lives: the mass cells beside them are
@@ -173,12 +174,13 @@ class MoistShallowWaterEntropy;
  * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme;
  * `per_variable` and `mixing_ratios` (`lie` only); `step_limiter`.
  *
- * Rectilinear meshes. The whole bracket is one expression graph. With centred edge values its first and second
+ * Rectilinear, `stretched` and `annulus` meshes, the orthogonal ones. The whole bracket is one expression graph. With centred edge values its first and second
  * derivatives are exact; upwinded ones have the derivative of the active branch, and
  * interior products that of their frozen weights.
  *
  * Statistics: `mass_<a>` for every density, `total_vorticity` (sum of
- * d v + f), `potential_enstrophy` (sum of q^2 R h / 2) and, with a variable
+ * d v + f), `potential_enstrophy` (sum of q^2 R h / 2), `min_potential_vorticity`, `max_potential_vorticity`,
+ * `noise_vorticity` (GridNoise of the relative vorticity) and, with a variable
  * S, `buoyancy_variance` (sum of S^2 / h); those of `step_limiter`. With walls, for every loop of
  * wall `wall_circulation` (the circulation of v around it, with the
  * orientation in which the loops add up to the sum of d v) and
@@ -284,6 +286,8 @@ private:
                                                    const declib::Expr& data) const;
     /// Sets the values @p part holds at the walls: on each loop the mean over the cells beside it at the state @p x.
     void hold_wall_vorticity(const State& x, const VorticityPart& part) const;
+    /// Whether a point of the walls across @p axis lies on the one on its high side.
+    std::function<bool(std::span<const Real>)> on_high_wall(int axis) const;
     [[nodiscard]] declib::Expr vorticity_form(const StateExprs& x, Vorticity kind = Vorticity::Absolute) const; ///< a straight 2-form
     /// vorticity_form() / h, a twisted 0-form.
     [[nodiscard]] declib::Expr potential_vorticity(const StateExprs& x, Vorticity kind = Vorticity::Absolute) const;
@@ -320,6 +324,7 @@ private:
     declib::BilinearPtr mean_twisted_, mean_straight_; // (1, w) -> the signed mean of w over the cells of an edge
     std::unique_ptr<declib::Form> f_, inv_vol_, one_straight_, one_twisted_, sign_twisted_, sign_straight_;
     ScalarNodes stats_;
+    mutable std::optional<GridNoise> noise_;     // of the vorticity, built on first use
     Upwinding depth_upwinding_, buoyancy_upwinding_;
     declib::NaryPtr tracer_value_;                      // (a / h, F) -> its edge values (tracers_)
     // Interior products: the frozen copies their operators hold, F -> F / h, and the operator of the vorticity.

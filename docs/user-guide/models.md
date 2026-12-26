@@ -1540,7 +1540,9 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   `perturbation` (`amplitude` 120, `center`, `widths` along and across the
   flow, default $[a\cos45°/3, a/15]$: Galewsky's bump, added to $h$ with $s$
   and the relative humidity kept) and `moisture`. Without topography and
-  perturbation it is an exact steady state. The bracket's `coriolis` must be
+  perturbation it is an exact steady state, and also over topography that does not change along the flow if `delta` is 0. With
+  $b = -(\Phi - \bar\Phi)/g$ the topography follows the free surface and the depth is $H_0$ everywhere, for any ratio of
+  $c = \sqrt{gH_0}$ to $U_0$ (`thin-jet-curl-form.yaml`, a test of the Hollingsworth instability). The bracket's `coriolis` must be
   $f$ (the beta plane through a `linear` profile).
 - `lake-at-rest` (1D or 2D): three thermal states at rest, exact for all
   time: `variant: a` ($s = s_0$, $h + b = h_0$), `b` (no topography,
@@ -1560,6 +1562,15 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   $\sqrt{s_0H_0}/f$, at most an eighth of the box), `center`,
   `buoyancy_amplitude` (0; a thermal anomaly, no exact solution) and
   `moisture`.
+
+- `thermal-vortex` (2D): a round vortex at uniform depth $H_0$, held by its buoyancy:
+  $s'(r) = \frac{2}{H_0}\left(\frac{u^2}{r} + fu\right)$ balances the swirl $u(r)$ exactly. With `profile: compact` (default),
+  $u \propto \rho(1 - \rho^2)^p$ for $\rho = r/R < 1$ and 0 outside: a steady solution of the nonlinear equations on every
+  mesh, with or without walls, and with $f = 0$ also one that a uniform `velocity` carries along. On an
+  annulus the vortex surrounds the hole. `profile: gaussian`, $u = U_0\,\rho\,e^{(1 - \rho^2)/2}$, is the vortex of
+  [arXiv:2411.08064](https://arxiv.org/abs/2411.08064) (section 5.2), whose `perturbation` (`amplitude` 0.01, `waves` 4) grows into
+  fine filaments of buoyancy. Keys: `profile`, `U0` (10, the largest speed), `f` (0; the bracket's `coriolis`), `s0` (9.80616, far
+  from the vortex), `H0` (750), `radius` $R$ (a quarter of the shortest side), `center`, `power` $p$ (6), `velocity`.
 
 - `kelvin-wave` (2D, periodic in x with walls in y): a Kelvin wave trapped at
   one wall. With $c = \sqrt{s_0H_0}$ and $d$ the distance from the wall,
@@ -1588,9 +1599,26 @@ linear adjustment), the Hamiltonian discretizes every scalar from it at
 later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
+(shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
 `min_buoyancy`, `max_buoyancy` (of $S/h$),
-`mass_<a>` for every advected density, and those of the moist physics above.
+`mass_<a>` for every advected density, and those of the moist physics above. `lie-poisson` and `curl-form` also report,
+under the same names,
+
+| Column | Meaning |
+|---|---|
+| `momentum_x`, `momentum_y` | the total momentum $\int h u$ in Cartesian components; `curl-form` takes the derivative of its kinetic energy along a uniform velocity, which is exact for a uniform flow on a uniform grid |
+| `total_vorticity` (2D) | $\int (\zeta + f)$. `curl-form` conserves it; in `lie-poisson` it is a sum of differences |
+| `potential_enstrophy`, `min_potential_vorticity`, `max_potential_vorticity` (2D) | of $q = (\zeta + f)/h$ at the vorticity points |
+| `buoyancy_variance` | $\sum S^2/h$ |
+| `min_specific_kinetic_energy` (`curl-form`) | the smallest $K_c/\lvert c\rvert$ of a cell. A Hodge star that is not diagonal can make it negative |
+| `noise_h`, `noise_buoyancy`, `noise_vorticity` (2D) | the share of the field's variance that sits at the scale of the grid |
+
+The noise is the share of the variance that Shapiro's filter $\prod_a (1 - \delta_a^4/16)$ removes, with $\delta_a^2$ the
+second difference along axis $a$. Waves of two cells count in full, waves of three cells with 0.32, of four with 0.06, of eight with 5e-4 and of
+sixteen with 2e-6. It works on every mesh and next to walls, where the differences that would need a value beyond the wall
+are left out. A well resolved flow has a small value that falls quickly with the cell size; a value that rises during a run shows a
+cascade to the grid scale or an instability there.
 
 In 2D the run also writes the fields `relative_vorticity`, $\zeta = \nabla\times u$ with $u = m/h$, and
 `potential_vorticity`, $q = (\zeta + f)/h$, to `fields.h5` at every output time, at the vertices of the grid as
@@ -1673,7 +1701,8 @@ model:
     kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
 ```
 
-The mesh is 2D and rectilinear, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces). Both grid mappings work:
+The mesh is 2D, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces), and orthogonal: `rectilinear`, or [mapped](#lp-mapped-meshes) as `stretched` or `annulus`. The other maps are
+refused, because the energy uses the diagonal Hodge star. Both grid mappings work:
 `twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
 the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
@@ -1699,8 +1728,9 @@ it: a flow with a cascade to the grid scale needs `vorticity.edge: weno5` or
 `apvm`, which dissipate it and leave the energy alone.
 
 Statistics: `mass_<density>`, `total_vorticity` ($\sum (dv + f)$),
-`potential_enstrophy` ($\tfrac12\sum q^2\, R h$) and `buoyancy_variance`
-($\sum S^2/h$), besides the Hamiltonian's. The run also writes the fields
+`potential_enstrophy` ($\tfrac12\sum q^2\, R h$), `min_potential_vorticity`, `max_potential_vorticity`, `buoyancy_variance`
+($\sum S^2/h$) and `noise_vorticity`, besides the Hamiltonian's. `lie-poisson` reports the
+[same columns](#shallow-water-statistics). The run also writes the fields
 `potential_vorticity` ($q$) and `relative_vorticity` ($\nabla\times u$) at the
 vorticity points to `fields.h5` at every output time.
 
@@ -1716,6 +1746,9 @@ Measured on periodic grids, the same on both mappings:
 | Config | Problem | Measured |
 |---|---|---|
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
+| `thermal-vortex-curl-form.yaml` | steady thermal vortex | `error_h` after a day: 1.2e-3 ($32^2$), 2.7e-4 ($64^2$), 6.7e-5 ($128^2$), order 2.0; `error_v` 1.1e-2, 2.5e-3, 6.1e-4 |
+| `thin-jet-curl-form.yaml` | uniform depth over topography, $c/U = 0.1$ | `error_h` at 12 h: 4.1e-3 ($32^2$), 1.0e-3 ($64^2$), 2.6e-4 ($128^2$), order 2.0; `error_v` 5.3e-3, 1.3e-3, 3.2e-4 |
+| `thermal-instability-curl-form.yaml` | unstable thermal vortex, WENO5 | no exact solution; at $48^2$ the share of buoyancy variance at the grid scale grows from 1e-6 to 1.4e-4 by $t = 100$ |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
 | `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
 | `double-vortex-curl-form-scaled.yaml` | the same in {ref}`scaled variables <scaled-variables>` | the same fields and statistics to round-off, 4 Newton iterations per step instead of 14 |
@@ -1773,9 +1806,7 @@ values, relative L2 errors of $h$ (studies `tswe-models` and
 
 On the double vortex the two forms converge to each other: their difference in
 $h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
-buoyancy in the same way with every integrator. The curl form exists in 2D on uniform meshes with
-periodic and slip-wall boundaries; `lie-poisson` also runs in 1D, on mapped meshes and with open
-boundaries. An implicit step of the curl form
+buoyancy in the same way with every integrator. The curl form exists in 2D; `lie-poisson` also runs in 1D. An implicit step of the curl form
 is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
 seven times the Lie–Poisson form's.
 
@@ -1986,8 +2017,12 @@ through a `transmissive` face.
   values of the cells beside it. Use `inflow` where fluid enters for long.
 - The exterior state has to flow through the face more slowly than its gravity waves ($|u| < \sqrt{s h}$), and a whole face
   takes one type and one state.
-- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold`, `wall_rule:
-  boundary-data` and `step_limiter` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
+- With a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) what enters has the ratios of the exterior state, and
+  what leaves takes $\sigma_a F_b$ as far as the bounds of its cell allow. `local` counts the exterior ratio among the neighbours, and `global` holds
+  if the exterior state is within the bounds. The members of `sums` leave with the ratios of their cell. A disc of buoyancy
+  that enters or leaves with `local` bounds has errors at most 7% larger in $S$ than without a limiter ($32^2$ cells, `ssprk3`).
+- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold` and `wall_rule:
+  boundary-data` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
 
 Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 [verification report](../verification/generated/tswe-open.md):
@@ -2000,7 +2035,9 @@ Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 | `open-buoyancy-patch-curl-form.yaml` | a disc of 20% higher buoyancy leaves | 1.1e-4, 3.2e-5, 8.4e-6 | 6.0e-4, 1.6e-4, 4.1e-5 |
 | the same, `center: [-0.5e+6, 0.0]` | the disc enters | 8.0e-5, 2.2e-5, 5.6e-6 | 2.8e-5, 8.5e-6, 2.2e-6 |
 
-Every case is second order on both mappings. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
+Every case is second order on both mappings. Where the velocity across a face changes along the flow, as for a uniform flow
+through the sector of an annulus, the order falls to about 1.5 on `twisted-on-primal` and 1 on `straight-on-primal`: `error_h` at 64 cells
+is $6.2\times10^{-6}$ and $3.5\times10^{-5}$. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
 
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket
@@ -2149,8 +2186,8 @@ position along axis $a$ relative to its length:
   and a `sheared` grid with a whole number for `shear`. With other shears the
   periodic copies are shifted along axis 0, and initial conditions must
   have that period.
-- These grids take no `inflow` faces, and the `viscous-regularization` does
-  not take `sheared`.
+- Only `stretched` takes `inflow` faces, with the exterior state one width of the cells beside the face away. The
+  `viscous-regularization` does not take `sheared`.
 
 `mesh.layout` places the cells along each axis with walls (one name, or one per
 axis): `uniform-primal` (the default), `uniform-dual` (equal dual cells; the
@@ -2173,6 +2210,9 @@ the distance between the two cell centroids (the symmetric stress uses the
 face-normal difference of the velocity plus the tangential part of the mean
 of the cells' velocity gradients), and the entropy-variable dissipation with
 the physical face areas. Momentum stays in Cartesian components.
+
+The curl form uses the edges, cells and unit normals of the map in the same way on `stretched` and `annulus`, with $v$ along the edges, and conserves energy and mass there as on a uniform
+grid. A vortex in a ring between two circular walls stays steady to second order (`twisted-on-primal`: relative errors of about $2\times10^{-6}$ at $16\times64$ cells).
 
 A uniform flow is not exactly steady on a curved grid (DecLib++ evaluates the
 Jacobian at face centres): on the annulus its error falls at second order; on
