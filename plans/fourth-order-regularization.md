@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: decided; steps 1 to 3 are implemented (`FourthOrderRegularization`), except the weights for stretched grids; step 4 is implemented, step 5 is not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided; steps 1 to 3 (`FourthOrderRegularization`) and step 4 are implemented, step 5 is not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -122,9 +122,9 @@ metric_brackets:
 | Case | Behavior |
 |---|---|
 | Lie–Poisson Euler, twisted-on-primal, 1D to 3D, any equation of state | Supported |
-| Stretched rectilinear grids (GEMINA has none yet) | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
+| Stretched rectilinear grids (`mesh.geometry: stretched`) | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
 | Walls, inflow, open boundaries | No force across the boundary in the cells next to it. Conservation and the entropy sign are unaffected; those cells are filtered only through their neighbors |
-| Mapped grids | Refused with a `ConfigError`: energy and entropy would hold, momentum and angular momentum would not |
+| Other mapped grids | Refused with a `ConfigError`: energy and entropy would hold, momentum and angular momentum would not |
 | `scales` block | Supported; `strength` is dimensionless |
 | Shallow water and curl-form models | Out of scope; go to TODO.md |
 
@@ -157,14 +157,14 @@ metric_brackets:
      40 steps, this bracket alone) Newton still stalled, because θ also jumps where a part of a cell at an extreme
      changes its sign. The relaxed room therefore includes 2 % of the range of the neighborhood. All 12 runs then
      finish, with about 4 iterations per stage, and the errors on the shock problems above stay the same within 1 %.
-3. **Boundaries (done) and stretched grids (waiting).** Walls and open boundaries work as in the table above. The step also
+3. **Boundaries and stretched grids (done).** Walls and open boundaries work as in the table above. The step also
    needed two rules for the limiter: a neighbor that does not exist counts as equal, and the cells beside a boundary
    take the curvature allowance of the next cell, so that θ does not jump there either. Newton takes 3 to 4 iterations
    per stage on a small jump that runs into a wall. On smooth flow the L1 norm of the bracket's effect falls at second
    order with walls (third without), because the two cells beside a wall are of first order.
-   The weights for stretched grids wait for the `stretched` grid of pull request 90: main has no grid to test them
-   on. With h₋, h₊ the distances to the neighbors' centers, the difference that removes linear fields is
-   2(h₋v₊ − (h₋ + h₊)v + h₊v₋)/(h₋ + h₊); the tendency takes its transpose with the cell volumes. Mapped grids are refused.
+   Stretched grids: with h₋, h₊ the distances to the neighbors' centers, the difference that removes linear fields is
+   2(h₋v₊ − (h₋ + h₊)v + h₊v₋)/(h₋ + h₊); the tendency takes its transpose with the cell volumes. The width in ε
+   is the cell's own along the axis, and the limiter's step uses its smallest width. The other mapped grids are refused.
 4. **Differentiable viscosity in `viscous-regularization` (done).** `derivatives: exact | frozen` and `speed: relative`.
    With `sdirk2` on Sod's problem (64 cells) and Lax–Liu 1 (16², Jameson), 20 steps each, Newton takes as many iterations
    as with the frozen viscosity (5 to 6 per step of two stages). The linear solver needs 16 to 27 % fewer iterations

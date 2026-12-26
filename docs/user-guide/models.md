@@ -2429,7 +2429,13 @@ through the parts that their neighbours send. Conservation, the entropy sign and
 bounds hold there too. On smooth flow the bracket's effect then falls at second
 order in the $L^1$ norm instead of third.
 
-The mesh has to be rectilinear. The bracket is a filter, not a
+The mesh has to be rectilinear or `stretched`. On a `stretched` one
+$Lv = 2\,(d_-(v_+ - v) + d_+(v_- - v))/(d_- + d_+)$, with $d_\pm$ the distances to the
+centers of the neighbours, removes linear fields too. The tendency takes its
+transpose with the cell volumes, and $\nu$ the cell's own width, so everything
+above holds. The other mapped grids are refused.
+
+The bracket is a filter, not a
 shock capturing term: shocks need `viscous-regularization` too. An explicit
 integrator needs a step below about
 $2.5\,h/(n \cdot \text{speed})$ in $n$ dimensions (`ssprk3`, default

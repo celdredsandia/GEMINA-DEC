@@ -38,10 +38,18 @@ const std::vector<std::string> kBounded = {
     "{dim: 2, cells: [16, 12], lengths: [1.0, 1.5], periodic: [false, true], boundaries: {x-low: slip-wall, x-high: transmissive}}",
     "{dim: 2, cells: [16, 12], lengths: [1.0, 1.5], periodic: false}",
     "{dim: 3, cells: [8, 8, 6], lengths: [1.0, 1.0, 1.0], periodic: [false, true, false]}"};
+const char* kStretching = ", geometry: {type: stretched, amplitude: [0.1, -0.08]}";
+/// The same boxes with cells of different widths (up to 1 : 4 in the grid, 1 : 1.4 between neighbours).
+const std::vector<std::string> kStretched = {
+    "{dim: 1, cells: [48], lengths: [1.0], periodic: true, geometry: {type: stretched, amplitude: 0.1}}",
+    "{dim: 1, cells: [48], lengths: [1.0], periodic: false, geometry: {type: stretched, amplitude: 0.1}}",
+    "{dim: 2, cells: [16, 12], lengths: [1.0, 1.5], periodic: [false, true], geometry: {type: stretched, amplitude: [0.1, -0.08]}}",
+    "{dim: 3, cells: [8, 8, 6], lengths: [1.0, 1.0, 1.0], periodic: [false, true, true], geometry: {type: stretched, amplitude: 0.05}}"};
 std::vector<std::string> all_meshes()
 {
     std::vector<std::string> out = kMeshes;
     out.insert(out.end(), kBounded.begin(), kBounded.end());
+    out.insert(out.end(), kStretched.begin(), kStretched.end());
     return out;
 }
 const char* kIdealGas = "{type: ideal-gas, gamma: 1.4}";
@@ -235,10 +243,10 @@ TEST_F(FourthOrder, KeepsAngularMomentumAndTheCenterOfMass)
     // A rough patch in a uniform fluid at rest, away from the ends of the periodic box: x-moments of the mass rate and
     // the moment x m_y - y m_x vanish, because second differences remove linear fields.
     // In a box with walls a rough state everywhere will do.
-    for (const bool periodic : {true, false}) {
-        SCOPED_TRACE(periodic);
-        const Case c(config(std::string("{dim: 2, cells: [20, 20], lengths: [1.0, 1.0], periodic: ") + (periodic ? "true}" : "false}")));
-        const State x = c.state([periodic](const auto& at, PetscInt i) {
+    for (const auto& [periodic, geometry] : {std::pair{true, ""}, std::pair{false, ""}, std::pair{true, kStretching}, std::pair{false, kStretching}}) {
+        SCOPED_TRACE(std::string(periodic ? "periodic" : "walls") + geometry);
+        const Case c(config(std::string("{dim: 2, cells: [20, 20], lengths: [1.0, 1.0], periodic: ") + (periodic ? "true" : "false") + geometry + "}"));
+        const State x = c.state([periodic = periodic](const auto& at, PetscInt i) {
             return !periodic || std::hypot(at[0] - 0.5, at[1] - 0.5) < 0.3 ? rough(i) : Point{};
         });
         const State y = c.bracket(x);
@@ -311,22 +319,26 @@ TEST_F(FourthOrder, DampsGridScaleWavesAndLeavesSmoothFlowAlone)
     y[ir].axpy(speed / h, d[ir]);
     EXPECT_LT(y[ir].norm2(), 1e-5 * speed / h * d[ir].norm2());
 
-    std::vector<Real> size, change;
-    for (const char* cells : {"32", "64", "128"}) {
-        const Case f(config(std::string("{dim: 1, cells: [") + cells + "], lengths: [1.0], periodic: true}", kIdealGas, "none"));
-        const Case l(config(std::string("{dim: 1, cells: [") + cells + "], lengths: [1.0], periodic: true}"));
-        const auto wave = [](const auto& at, PetscInt) {
-            const Real w = 2 * std::numbers::pi * at[0];
-            return Point{1.5 + 0.4 * std::sin(w), 0.2 * std::cos(w), {0.3 * std::sin(w + 1), 0, 0}};
-        };
-        const State rate = f.bracket(f.state(wave));
-        size.push_back(f.moment(rate, -1, -1)[1]); // the L1 norm of the rate of rho
-        State d = l.bracket(l.state(wave));
-        for (std::size_t i = 0; i < d.size(); ++i) VecAXPY(d[i].global_vec(), -1, rate[i].global_vec()); // (two meshes)
-        change.push_back(d.norm2() / rate.norm2());
+    for (const char* geometry : {"", ", geometry: {type: stretched, amplitude: 0.08}"}) {
+        SCOPED_TRACE(geometry);
+        std::vector<Real> size, change;
+        for (const char* cells : {"32", "64", "128"}) {
+            const std::string mesh = std::string("{dim: 1, cells: [") + cells + "], lengths: [1.0], periodic: true" + geometry + "}";
+            const Case f(config(mesh, kIdealGas, "none")), l(config(mesh));
+            EXPECT_LT(l.bracket(l.state(uniform)).norm2(), 1e-20); // (rho V / V has round-off)
+            const auto wave = [](const auto& at, PetscInt) {
+                const Real w = 2 * std::numbers::pi * at[0];
+                return Point{1.5 + 0.4 * std::sin(w), 0.2 * std::cos(w), {0.3 * std::sin(w + 1), 0, 0}};
+            };
+            const State rate = f.bracket(f.state(wave));
+            size.push_back(f.moment(rate, -1, -1)[1]); // the L1 norm of the rate of rho
+            State d = l.bracket(l.state(wave));
+            for (std::size_t i = 0; i < d.size(); ++i) VecAXPY(d[i].global_vec(), -1, rate[i].global_vec()); // (two meshes)
+            change.push_back(d.norm2() / rate.norm2());
+        }
+        EXPECT_NEAR(std::log2(size[1] / size[2]), 3.0, 0.15) << size[0] << " " << size[1] << " " << size[2];
+        EXPECT_LT(change[2], 1e-12) << change[0] << " " << change[1];
     }
-    EXPECT_NEAR(std::log2(size[1] / size[2]), 3.0, 0.15) << size[0] << " " << size[1] << " " << size[2];
-    EXPECT_LT(change[2], 1e-12) << change[0] << " " << change[1];
 }
 
 TEST_F(FourthOrder, LimiterCreatesNoExtremes)
@@ -343,9 +355,9 @@ TEST_F(FourthOrder, LimiterCreatesNoExtremes)
         y.axpy(1.0 / (16 * row.get("max_fourth_order_rate")), c.bracket(x)); // h / the largest speed
         const auto C = c.vars.space("rho");
         const auto low = declib::NeighbourExtremum::create(C, declib::Extremum::Minimum), high = declib::NeighbourExtremum::create(C, declib::Extremum::Maximum);
-        const auto on_cells = [&C](const declib::Form& f) {
+        const auto on_cells = [&](const declib::Form& f) { // the density on the cells
             declib::Form g = C->zeros();
-            VecCopy(f.global_vec(), g.global_vec());
+            VecPointwiseDivide(g.global_vec(), f.global_vec(), c.sim.context().cell_volumes().global_vec());
             return g;
         };
         const declib::Form r0 = on_cells(x[c.vars.index("rho")]), s0 = on_cells(x[c.vars.index("s")]);
@@ -400,15 +412,15 @@ TEST_F(FourthOrder, GraphHasExactDerivatives)
     // the tangent in 1D) has the same numbers.
     struct Setting {
         int dim;
-        const char *periodic, *mode, *limiter;
+        const char *periodic, *mode, *limiter, *geometry = "";
     };
-    for (const auto& [dim, periodic, mode, limiter] :
+    for (const auto& [dim, periodic, mode, limiter, geometry] :
          {Setting{1, "true", "cached", "none"}, Setting{1, "true", "cached", "relaxed"}, Setting{1, "true", "on-the-fly", "local"},
           Setting{1, "false", "cached", "relaxed"}, Setting{2, "true", "cached", "none"}, Setting{2, "true", "cached", "relaxed"},
-          Setting{2, "[false, true]", "cached", "relaxed"}}) {
-        SCOPED_TRACE(std::to_string(dim) + "D periodic " + periodic + " " + mode + " limiter " + limiter);
+          Setting{2, "[false, true]", "cached", "relaxed"}, Setting{2, "[false, true]", "cached", "relaxed", kStretching}}) {
+        SCOPED_TRACE(std::to_string(dim) + "D periodic " + periodic + " " + mode + " limiter " + limiter + geometry);
         Config cfg = config((dim == 1 ? std::string("{dim: 1, cells: [48], lengths: [1.0], periodic: ")
-                                      : std::string("{dim: 2, cells: [8, 8], lengths: [1.0, 1.0], periodic: ")) + periodic + "}", kVanDerWaals);
+                                      : std::string("{dim: 2, cells: [8, 8], lengths: [1.0, 1.0], periodic: ")) + periodic + geometry + "}", kVanDerWaals);
         cfg.set("model.metric_brackets", std::string("[{type: fourth-order-regularization, point_jacobians: ") + mode + ", limiter: " + limiter + "}]");
         const Case c(cfg);
         const std::size_t m = c.vars.size();
@@ -537,7 +549,8 @@ TEST_F(FourthOrder, RunsBetweenWallsAndOpenBoundaries)
     }
     // Implicit steps of a small jump that runs into a wall, or out of the domain: Newton converges, and with walls the
     // mass is kept.
-    for (const char* boundaries : {"{x-low: slip-wall, x-high: slip-wall}", "{x-low: inflow, x-high: transmissive}"}) {
+    for (const char* boundaries : {"{x-low: slip-wall, x-high: slip-wall}", "{x-low: inflow, x-high: transmissive}",
+                                   "{x-low: slip-wall, x-high: slip-wall}, geometry: {type: stretched, amplitude: 0.05}"}) {
         SCOPED_TRACE(boundaries);
         Config c = config(std::string("{dim: 1, cells: [32], lengths: [1.0], periodic: false, boundaries: ") + boundaries + "}");
         c.set("initial-conditions.params", "{x0: 0.85, left: {rho: 1.0, u: 0.0, p: 1.0}, right: {rho: 0.8, u: 0.0, p: 0.8}}");
@@ -572,4 +585,5 @@ TEST_F(FourthOrder, RefusesWhatItDoesNotSupport)
     refused("model.metric_brackets", "[{type: fourth-order-regularization, strength: -1}]");
     refused("model.metric_brackets", "[{type: fourth-order-regularization, limiter: minmod}]");
     refused("mesh.geometry", "{type: perturbed-line, axis: 1, position: 0.5, amplitude: 0.2}");
+    refused("mesh.geometry", "{type: wavy, amplitude: 0.05}");
 }
