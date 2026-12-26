@@ -86,10 +86,10 @@ derivative.
 Compressible Euler's `lie-poisson` part is exact with `centered` transport
 (also with `face_means: gibbs-duhem`) and piecewise with `upwind`. The
 metric brackets are graphs with exact derivatives in the state and in
-$dH$ except for their viscosity coefficients, which are frozen nodes: the
-face viscosity of `viscous-regularization` (so its linearization is
-approximate, and piecewise with a `constant` coefficient without a
-limiter), the scale, WENO3 weights and wall weights of
+$dH$ except for viscosity coefficients that are frozen nodes: the
+face viscosity of `viscous-regularization` with the entropy viscosity, a
+ratio limiter, `compression` or `derivatives: frozen` (so its linearization is
+approximate; with the other coefficients it is piecewise), the scale, WENO3 weights and wall weights of
 `entropy-dissipation`, and all the coefficients of the `guermond-popov`
 target and the convex limiter. `fourth-order-regularization` freezes nothing
 and is piecewise. A dense linearization is applied

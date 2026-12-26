@@ -608,7 +608,8 @@ TEST_F(Graph, EulerEnergyIsAGraphForEveryEquationOfState)
 TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
 {
     // Every compressible Euler example: without a metric bracket the linearization is exact (piecewise with
-    // the upwind or WENO sides of the transport). A metric bracket freezes its viscosity coefficients, so the
+    // the upwind or WENO sides of the transport). viscous-regularization differentiates the viscosities that are formulas of
+    // a few cells (wavespeed without a limiter or with jameson or second-difference) and freezes the others, so the
     // linearization is approximate; with the viscosity made constant (no limiter) it is piecewise again. The
     // whole-flux limiters (Guermond-Popov target, convex limiter), the entropy-dissipation coefficients and
     // the expanding Gibbs-Duhem faces stay frozen and are left out of the second check.
@@ -639,11 +640,14 @@ TEST_F(Graph, EulerLinearizationsAreExactUpToTheFrozenViscosity)
             EXPECT_EQ(q, LinearizationQuality::Piecewise); // fourth-order-regularization alone freezes nothing
             continue;
         }
-        EXPECT_EQ(q, LinearizationQuality::Approximate);
         const bool frozen_by_design = text.find("target:") != std::string::npos ||
                                       text.find("convex_limiter:") != std::string::npos ||
                                       text.find("entropy-dissipation") != std::string::npos ||
                                       text.find("expanding_faces:") != std::string::npos;
+        const auto has = [&text](const char* pattern) { return std::regex_search(text, std::regex(pattern)); };
+        const bool frozen = frozen_by_design || has(R"(coefficient: \{type: entropy-viscosity)") ||
+                            has(R"(limiter: (minbee|van-leer|van-albada|compression))");
+        EXPECT_EQ(q, frozen ? LinearizationQuality::Approximate : LinearizationQuality::Piecewise);
         if (frozen_by_design) continue;
         const std::regex coefficient(R"(coefficient: \{type: (entropy-viscosity|wavespeed)[^}]*\})");
         ASSERT_TRUE(std::regex_search(text, coefficient));

@@ -28,7 +28,8 @@ struct WaveSpeedKernel {
         if (!(T > 0)) throw Error(std::string(bracket) + ": nonpositive temperature " + std::to_string(T));
         S u2 = 0;
         for (int a = 0; a < n; ++a) u2 += in[a] * in[a];
-        out[0] = sqrt(u2) + (value(in[n]) > 0 ? sqrt(in[n]) : S(0));
+        // (At rest |u| has no derivative: 0 is the mean of its one-sided ones.)
+        out[0] = (value(u2) > 0 ? sqrt(u2) : S(0)) + (value(in[n]) > 0 ? sqrt(in[n]) : S(0));
     }
 };
 
