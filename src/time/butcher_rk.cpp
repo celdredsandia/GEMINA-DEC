@@ -16,7 +16,7 @@ void axpy(State& y, Real a, const State& x) { VecAXPY(y.global_vec(), a, x.globa
 
 } // namespace
 
-ButcherRK::ButcherRK(Tableau tableau) : tableau_(std::move(tableau))
+ButcherRK::ButcherRK(Tableau tableau) : tableau_(std::move(tableau)), powers_(stage_powers(tableau_.A, tableau_.order))
 {
     if (!tableau_.shu_osher) return;
     // u^(i) = sum_k alpha_ik (u^(k) + dt beta_ik / alpha_ik F(u^(k)))
@@ -58,9 +58,11 @@ void ButcherRK::step_butcher(const System& system, State& x, Real t, Real dt)
         for (int j = 0; j < i; ++j)
             if (tableau_.A[i][j] != 0) axpy(*y_, dt * tableau_.A[i][j], k_[j]);
         const Real ti = t + tableau_.c[i] * dt;
+        system.begin_stage(t, dt, powers_[i]);
         system.constrain(ti, *y_);
         system.rhs(ti, *y_, k_[i]);
     }
+    system.end_stage();
     for (int i = 0; i < s; ++i)
         if (tableau_.b[i] != 0) axpy(x, dt * tableau_.b[i], k_[i]);
     system.constrain(t + dt, x);
@@ -74,6 +76,7 @@ void ButcherRK::step_shu_osher(const System& system, State& x, Real t, Real dt)
     for (int i = 1; i <= s; ++i) {
         // F(u^(i-1)) is needed from here on; earlier ones are stored.
         const Real ti = t + tableau_.c[i - 1] * dt;
+        system.begin_stage(t, dt, powers_[i - 1]);
         system.constrain(ti, u_[i - 1]);
         if (steps_by_euler()) system.set_euler_step(euler_[i - 1] * dt);
         system.rhs(ti, u_[i - 1], k_[i - 1]);
@@ -83,6 +86,7 @@ void ButcherRK::step_shu_osher(const System& system, State& x, Real t, Real dt)
             if (so.beta[i - 1][k] != 0) axpy(u_[i], dt * so.beta[i - 1][k], k_[k]);
         }
     }
+    system.end_stage();
     assign(x, u_[s]);
     system.constrain(t + dt, x);
 }

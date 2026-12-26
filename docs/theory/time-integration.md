@@ -373,6 +373,19 @@ the low-order and the high-order flux are then both that ratio times $M$. For a 
 split into $K$ substeps with the same $M$. Since $h$ moves linearly in them, each has a smaller outflow number,
 and $c^{\rm up}$ is the mean over the substeps.
 
+**Sums of densities.** Let $W^a_f = \theta^a_f(\sigma^{a,H}_f - c^{a,\rm up}_f)$ be what the limiters add to the donor ratios.
+A sum $\Sigma = \sum_a w_a a$ has the donor ratio $\sum_a w_a c^{a,\rm up}$ and the addition $A = \sum_a w_a W^a$, so
+Zalesak's limiter gives it a factor $\theta^\Sigma$ for bounds of its own (`sums`). The excess $(1 - \theta^\Sigma)|A|$
+is taken from the members whose $w_a W^a$ has the sign of $A$, with $P$ the sum of their $|w_a W^a|$:
+
+$$
+W^a \leftarrow W^a\,\Big(1 - (1 - \theta^\Sigma)\,\frac{|A|}{P}\Big).
+$$
+
+As $P \ge |A|$ this only shrinks the members' additions, so their bounds stay, and the result is another face ratio, so the energy
+does too. One common factor $\theta^\Sigma$ would bound the sum as well, but in air with uniform total water, where
+the members' additions cancel and the sum has no room, it would take away all of the high-order flux of a cloud.
+
 **Settling.** From the fourth sweep on $\theta$ may only decrease, and the upwind sides of $h$, of the
 momentum and of $S$ are held. The flux $\sigma M$ is continuous where $M_f$ changes sign, but the force
 $\sigma^S_f\,\delta(\partial H/\partial S)$ jumps with the side, and the iteration would
@@ -426,6 +439,21 @@ others are solved for with that water. The matrix is a diagonal plus one of rank
 the converged step is the same as before, with a slope of 0 instead of $-r/2$. Then the limits above apply to $G$. There is no
 memory of earlier sweeps, so Anderson mixing and derivatives see a map of the state alone.
 With $\tau = 0$ the sweep takes $e^*$ itself.
+
+**One map with derivatives.** A sweep, from the transport to the last source, is one expression graph,
+
+$$
+(x^0, x^1, Y, g, \sigma, \Delta t) \mapsto \frac{x - x^0}{\Delta t},
+$$
+
+with the start $x^0$, the end $x^1$ that the sweep starts from, the state $Y$ of the coefficients and the
+gradients $g$ of the energy and $\sigma$ of the entropy (and, from the fourth sweep, what is held). The bounds hold for all
+values of these, and the graph has a tangent and an adjoint in all of them, with the derivative of the active branch where
+a limit switches. They stay of the size of the rates also in cells without water, because no factor stands alone: the rate of
+a reaction that runs out of water, $\min(1, q/d)\,d/\tau$ with the distance $d$ to saturation, is computed as
+$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. Cross effects
+between water variables are the exception. They go with the square root of
+a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
 
 **A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
 is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity

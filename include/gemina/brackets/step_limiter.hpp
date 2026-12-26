@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <map>
 #include <memory>
 #include <span>
 #include <string>
@@ -12,6 +13,7 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/io/statistics.hpp"
+#include "gemina/system/bounded_stage.hpp"
 #include "gemina/system/graph.hpp"
 #include "gemina/variables/variable_set.hpp"
 
@@ -21,6 +23,12 @@ class StencilOperator;
 }
 
 namespace gemina {
+
+/// @brief What a bounded stage puts in place of a bracket's own face values.
+struct LimitedRatios {
+    declib::Expr side;                    ///< the flux variable whose signs pick the sides of the momentum and of densities with a force
+    std::map<std::size_t, declib::Expr> of; ///< the face ratio to h of the limited densities, by their index
+};
 
 /**
  * @brief The key `step_limiter` of `curl-form` and `lie-poisson`: keeps the
@@ -66,19 +74,23 @@ namespace gemina {
  * stop at the equilibrium of the step (PhaseChangeBracket, MoistDiffusionBracket): without that a step longer than the
  * time of a phase change or of the diffusion between two cells overshoots it, with bounds and energy intact.
  *
- * YAML: `default` and `per_variable: {<name>: ...}`, each `{bounds, lower, upper}`; `equilibrium`: `cap` (default)
- * or `none`.
+ * `sums` bounds weighted sums Sigma = sum_a w_a a too, such as the total water, whose members have factors that differ. The
+ * factor of the sum's flux is found as that of a density, and what it takes away comes from the members whose flux has the
+ * sign of the sum's, by the size of each. Their fluxes only shrink, so their own bounds and the energy stay. Phase
+ * changes leave a sum with equal weights as it is; the diffusion of vapour comes after the bounds of the transport.
  *
- * Outside a step the bracket is unchanged. The factors, the donor values and
- * the held sides are parameters of the bracket's expression graph.
+ * YAML: `default` and `per_variable: {<name>: ...}`, each `{bounds, lower, upper}`; `sums: {<name>: {of, bounds, lower,
+ * upper}}` with `of` a list of densities or a map to their weights; `equilibrium`: `cap` (default) or `none`.
+ *
+ * Outside a step the bracket is unchanged. Inside one the factors, the donor values and the sides are
+ * expressions of the graph of the stage (BoundedStage), with derivatives in the state, the gradients and the step.
  *
  * Statistics: `max_outflow_number` and `mean_limiter_theta_<a>` (of the limited
- * densities) of the last step, `min_ratio_<a>` and `max_ratio_<a>` of the state.
+ * densities) of the last step, `min_ratio_<a>` and `max_ratio_<a>` of the state;
+ * the last three also with the name of every sum.
  */
 class StepLimiter {
 public:
-    /// @brief The first sweep, counted from 0, from which factors only decrease and sides are held.
-    static constexpr int settle_sweep = 3;
     /// @brief The bounds of one variable.
     struct Bounds {
         enum class Kind { None, Positive, Local, Global } kind = Kind::Positive;
@@ -90,12 +102,21 @@ public:
         std::size_t index = 0; ///< in the state
         std::string name;
         Bounds bounds;
-        bool active = false;                  ///< exerts a force: its sides are held
-        std::shared_ptr<declib::Form> sigma;  ///< its limited face ratio inside a step, 0 outside
-        std::unique_ptr<declib::Form> a0, c0; ///< the density and its ratio to h at the start of the step
-        std::unique_ptr<declib::Form> theta;  ///< the factors of the last sweep
-        std::unique_ptr<declib::Form> trace;  ///< what the last sweep leaves in a cell at least, against round-off
-        Real mean_theta = 1;
+        bool active = false;                 ///< exerts a force: its sides are held
+        std::shared_ptr<declib::Form> theta; ///< the factors of the last sweep
+    };
+    /// @brief A sum of limited densities with bounds of its own.
+    struct Sum {
+        std::string name;
+        std::vector<std::pair<std::size_t, Real>> members; ///< positions in densities() and weights
+        Bounds bounds;
+        Unit unit;                           ///< of its ratio to h
+        std::shared_ptr<declib::Form> theta; ///< the factors of the last sweep
+    };
+    /// @brief The fluxes of a bracket before they are limited.
+    struct Fluxes {
+        declib::Expr mass, unit;                ///< of h, and of h for the unit flux variable with the same face values
+        std::vector<declib::Expr> flux, units;  ///< the same two of every limited density, in their order
     };
 
     /// @brief Read the block. @throws ConfigError for unknown keys and bounds.
@@ -104,13 +125,14 @@ public:
 
     /**
      * @brief Set up for the densities @p names of @p vars, carried with `h`.
-     * @param side The space of the flux variable whose sign picks the upwind sides (dH/dv or dH/dm).
      * @throws ConfigError if there is no `h`, a name of `per_variable` is not among them or the mesh is not supported.
      */
-    void bind(const VariableSet& vars, const std::vector<std::string>& names, const declib::SpacePtr& side);
+    void bind(const VariableSet& vars, const std::vector<std::string>& names);
 
     /// @brief The limited densities, in the order of the names (those with bounds `none` left out).
     [[nodiscard]] const std::vector<Density>& densities() const noexcept { return densities_; }
+    /// @brief The sums with bounds of their own.
+    [[nodiscard]] const std::vector<Sum>& sums() const noexcept { return sums_; }
     /// @brief The names and indices of every density that moves with h, limited or not.
     [[nodiscard]] const std::vector<std::pair<std::string, std::size_t>>& carried() const noexcept { return carried_; }
     /// @brief The limited density of the variable @p index, or null.
@@ -121,64 +143,48 @@ public:
     /// @brief True for `equilibrium: cap`.
     [[nodiscard]] bool caps_sources() const noexcept { return caps_sources_; }
 
-    /// @brief 1 outside a step and 0 inside, a parameter in @p space: the weight of the bracket's own terms.
-    [[nodiscard]] declib::Expr free(const declib::SpacePtr& space) const;
-    /// @brief The limited face ratio of @p q inside a step and 0 outside, a parameter on the faces.
-    [[nodiscard]] declib::Expr ratio(const Density& q) const;
-    /// @brief The flux variable whose signs pick the sides of densities with a force: @p u outside a step,
-    ///        and inside one the @p u of the third sweep from the fourth sweep on.
-    [[nodiscard]] declib::Expr side(const declib::Expr& u) const;
+    /**
+     * @brief The limited face ratios of every limited density in a bounded stage, by their index.
+     * The bounds `global` without numbers are those that initialized() recorded.
+     */
+    [[nodiscard]] std::map<std::size_t, declib::Expr> ratios(StageGraph& stage, const Fluxes& f) const;
+    /**
+     * @brief The donor-cell substeps that the last evaluation of the stage needs so that none takes more than it holds out of a cell.
+     * @throws Error if the stage takes the last mass out of a cell, or needs more substeps than there are.
+     */
+    [[nodiscard]] int substeps_needed() const;
 
     /// @brief Records the bounds `global` without numbers.
     void initialized(const State& x);
-    /// @brief The next sweep of a step of size @p dt from @p x0, or its end (@p sweep < 0).
-    void step_sweep(int sweep, Real dt, const State& x0) const;
-    [[nodiscard]] bool in_step() const noexcept { return sweep_ >= 0; }
-    /// @brief Hold or follow the sides of the flux variable @p u (before the fluxes of the sweep are computed).
-    void follow(const declib::Form& u) const;
-    /// @brief limit() with the fluxes of the graph @p G of (@p Y, the flux variable @p u), evaluated into @p fluxes:
-    ///        M, the unlimited flux of every limited density, and all of them again for the unit flux variable.
-    void limit(const declib::ComposedOperator& G, const State& Y, const declib::Form& u, std::vector<declib::Form>& fluxes) const;
-    /**
-     * @brief The limited ratios of this sweep.
-     * @param M The mass flux.
-     * @param unit The mass flux of the unit flux variable with the same face values of h.
-     * @param fluxes Of every limited density its unlimited flux.
-     * @param units Of every limited density its unlimited flux of the unit flux variable.
-     * @throws Error if the sweep takes the last mass out of a cell.
-     */
-    void limit(const declib::Form& M, const declib::Form& unit, std::span<const declib::Form> fluxes,
-               std::span<const declib::Form> units) const;
 
     /// @brief See the class.
     void statistics(const State& x, StatsRow& row) const;
 
-    /// @brief Subtract from the densities of @p budget the trace that the limiter left in every cell.
-    void withhold(State& budget) const;
-
 private:
-    /// The bounds of @p q from the ratio @p c, taken into @p lower and @p upper (the wider of the two if @p widen).
-    void bounds_of(const Density& q, const declib::Form& c, bool widen) const;
+    struct SumBlock {
+        std::string name;
+        std::vector<std::pair<std::string, Real>> of;
+        Bounds bounds;
+    };
+    void bind_sums(const VariableSet& vars);
 
     std::string path_;
     Bounds default_;
     bool caps_sources_ = true;
     std::vector<std::pair<std::string, Bounds>> per_variable_;
+    std::vector<SumBlock> sum_blocks_;
     std::size_t ih_ = 0;
     declib::SpacePtr cells_, faces_;
     std::shared_ptr<const declib::FluxLimiter> limiter_;
     std::shared_ptr<const declib::StencilOperator> upwind_, minimum_, maximum_;
     declib::OpPtr d_;
-    mutable std::vector<std::pair<declib::SpacePtr, std::shared_ptr<declib::Form>>> free_;
-    std::shared_ptr<declib::Form> side_;            // the held flux variable, 0 outside a step
-    std::unique_ptr<declib::Form> mass_side_;       // the mass flux whose signs c_up of a density with a force follows
     std::vector<std::pair<std::string, std::size_t>> carried_;
-    mutable std::vector<Density> densities_;
-    mutable int sweep_ = -1;
-    mutable int substeps_ = 1;
-    mutable Real dt_ = 0, outflow_number_ = 0;
-    struct Work;
-    std::unique_ptr<Work> w_;
+    std::vector<Density> densities_;
+    std::vector<Sum> sums_;
+    // Of the last evaluation: the mass that moves in the step, and h at its ends.
+    std::shared_ptr<declib::Form> moved_, h0_, h1_;
+    std::unique_ptr<declib::Form> outflow_, scratch_;
+    mutable Real outflow_number_ = 0;
     ScalarNodes stats_;
 };
 

@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: decided, not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided; steps 1 to 3 are implemented (`FourthOrderRegularization`), except the weights for stretched grids; steps 4 and 5 are not done. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -41,8 +41,8 @@ w = \frac{\varepsilon\,\psi(z)}{T\,b},\quad z=\frac{Lx\cdot L\,dH}{b},\quad b = 
 ```
 
 - Where ψ = 1/z the bracket is plain hyperdiffusion −L(εLx) of (ρ, m, s) plus the heating that returns the energy.
-- ε = `strength` · h · speed for undivided differences, `strength` = 1/16 by default. A two-cell wave then decays at
-  the rate speed/h per axis.
+- ε = `strength` · speed / h per axis for undivided differences, `strength` = 1/16 by default. A two-cell wave then
+  decays at the rate speed/h per axis.
 - b needs no ideal gas. With C = ρc_v, p_T and c² from `FluidHamiltonian::thermodynamics_nodes`:
   b = c²δρ²/ρ + 2(T p_T/C) δρ δσ + (ρ²T/C) δσ² + ρ|δu|², where δu = (Lm − u Lρ)/ρ, δσ = (Ls − σLρ)/ρ, σ = s/ρ.
 - A round-off floor (1e-24 ρT) in z and w makes uniform states safe.
@@ -115,15 +115,15 @@ metric_brackets:
 - type: viscous-regularization
   coefficient: {type: wavespeed, limiter: jameson, derivatives: exact}
 - type: fourth-order-regularization
-  strength: 0.0625        # c4 in epsilon = c4 h speed (undivided differences)
-  limiter: local          # local | none
+  strength: 0.0625        # c4 in epsilon = c4 speed / h (undivided differences)
+  limiter: relaxed        # relaxed | local | none
 ```
 
 | Case | Behavior |
 |---|---|
 | Lie–Poisson Euler, twisted-on-primal, 1D to 3D, any equation of state | Supported |
-| Stretched rectilinear grids | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
-| Walls, inflow, open boundaries | No force in the cells next to the boundary. Conservation and the entropy sign are unaffected; those cells are filtered only through their neighbors |
+| Stretched rectilinear grids (GEMINA has none yet) | L with weights that remove linear fields; the tendency uses its transpose, so mass, momentum, angular momentum and energy stay exact |
+| Walls, inflow, open boundaries | No force across the boundary in the cells next to it. Conservation and the entropy sign are unaffected; those cells are filtered only through their neighbors |
 | Mapped grids | Refused with a `ConfigError`: energy and entropy would hold, momentum and angular momentum would not |
 | `scales` block | Supported; `strength` is dimensionless |
 | Shallow water and curl-form models | Out of scope; go to TODO.md |
@@ -141,12 +141,30 @@ metric_brackets:
 
 ## Steps
 
-1. **The bracket on periodic grids, `limiter: none`.** Class `FourthOrderRegularization` in
+1. **The bracket on periodic grids, without a limiter (done).** The `limiter` key comes with step 2. Class `FourthOrderRegularization` in
    `src/brackets/fourth_order_regularization.cpp`, registered in `src/system/components.cpp`. Statistics: entropy
    production and the largest ε.
-2. **The limiter.** Nodes for the room and θ, `limiter: local` becomes the default. Statistic: the smallest θ and the
-   share of cells with θ < 1.
-3. **Boundaries and stretched grids.** The mask at walls and open boundaries, the weights, the refusal on mapped grids.
+2. **The limiter (done).** Statistics: the smallest and the mean θ. Two changes from the plan above:
+   - θ bounds the parts taken for the total entropy, not for the given dS. Otherwise the bracket would not be linear in
+     dS, nor symmetric.
+   - The strict bounds make θ jump at every smooth extreme, and Newton stalled on a smooth wave (residual 2e-7). The
+     default is therefore `limiter: relaxed`, which adds the curvature shared by three neighboring cells to the room:
+     zero beside a jump, enough at a smooth extreme. Newton then takes 2 to 5 iterations per stage on that wave. In the
+     prototype with Jameson the errors are slightly lower than with `local`: Shu–Osher 0.69 against 0.73, Sod 6.0e-3
+     against 6.3e-3, Lax 2.18e-2 against 2.22e-2. On Lax the entropy undershoots by 1e-3. `local` stays an option for
+     explicit runs.
+   - Changed with step 3: this was not enough at jumps. In 6 of 12 periodic trial runs with a jump (32 cells, `sdirk2`,
+     40 steps, this bracket alone) Newton still stalled, because θ also jumps where a part of a cell at an extreme
+     changes its sign. The relaxed room therefore includes 2 % of the range of the neighborhood. All 12 runs then
+     finish, with about 4 iterations per stage, and the errors on the shock problems above stay the same within 1 %.
+3. **Boundaries (done) and stretched grids (waiting).** Walls and open boundaries work as in the table above. The step also
+   needed two rules for the limiter: a neighbor that does not exist counts as equal, and the cells beside a boundary
+   take the curvature allowance of the next cell, so that θ does not jump there either. Newton takes 3 to 4 iterations
+   per stage on a small jump that runs into a wall. On smooth flow the L1 norm of the bracket's effect falls at second
+   order with walls (third without), because the two cells beside a wall are of first order.
+   The weights for stretched grids wait for the `stretched` grid of pull request 90: main has no grid to test them
+   on. With h₋, h₊ the distances to the neighbors' centers, the difference that removes linear fields is
+   2(h₋v₊ − (h₋ + h₊)v + h₊v₋)/(h₋ + h₊); the tendency takes its transpose with the cell volumes. Mapped grids are refused.
 4. **Differentiable viscosity in `viscous-regularization`.** `derivatives: exact | frozen` and `speed: relative`.
    Independent of 1 to 3.
 5. **Studies and documentation.** Shu–Osher, Titarev–Toro, Sod, Lax and the slow shock with Jameson alone and with both

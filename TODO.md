@@ -133,18 +133,24 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
-| [A2](#a2) | Time-dependent inflow data drop WENO5 to second order | Fix | Next |  |
+| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
+| [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
+| [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
+| [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
+| [A7](#a7) | Mixed formulation in time, and a matrix-free primal solve | New | Later |  |
+
+### Hodge Laplacian study
+
+What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
+order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are in the section before.
+
+| | Item | Kind | Urgency | Waits on |
+|---|---|---|---|---|
 | [A10](#a10) | Hodge Laplacian: natural wall data for every Hodge star | New | Next |  |
 | [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next |  |
 | [A6](#a6) | Hodge Laplacian on mapped meshes; what is left for material coefficients | New | Next |  |
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
-| [A14](#a14) | Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from potentials | New | Next |  |
-| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | A2, DecLib++ (inflow walls) |
-| [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
-| [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
-| [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
-| [A7](#a7) | Mixed formulation in time, and a matrix-free primal solve | New | Later |  |
 
 ### Mapped meshes
 
@@ -304,7 +310,8 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>`phase-change` with `coupling: {reactions: c}` and `sweeps: converged`: the rate of the cross term goes with
   the square root of the cloud or rain, whose slope has no bound in cells where one of them runs out, at any `tau`, with the caps
   and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
-  Use three sweeps. A fix needs a cross term that ends linearly.
+  Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
+  entries without a bound in such cells, as do caps with `odd_correlations`.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
@@ -490,22 +497,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="a1"></a>**A1. Archive the two old repositories**
   <br>Archiving the two repositories, once their last commits (a README that points here and the BSD 3-Clause
   license that Chris chose, plan L.17) are merged; archiving is a repository setting, so it is Chris's step.
-- <a id="a2"></a>**A2. Time-dependent inflow data drop WENO5 to second order**
-  <br>`prescribed-advection`: WENO5 with `moving` inflow data onto the dual complex (`advection-inflow-dual-2d` in
-  the verification report) is second order for 0- and 1-forms at AdvectionModelDEC's step size (64 to 128
-  cells). The spatial error alone is fifth order (0-form: 4.0e-5, 1.3e-6 at 32 and 64 cells with a step 16
-  times smaller); the rest is the order reduction of Runge-Kutta methods with time-dependent boundary data
-  (Carpenter, Gottlieb, Abarbanel and Don 1995): the stages take the exact data g(t + c_i dt), SSPRK(10,4) has
-  stage order 1, and the error falls like dt^2. AdvectionModelDEC does the same: with the plane wave sin(2 pi
-  x) it measures 1.56e-5, 3.83e-6 (order 2.02) against GEMINA-DEC's 1.5e-5, 3.8e-6. Its own study measured 3.8
-  and 2.2 only because its `sine` is sin(2 pi (x + y)), which changes in time at 0.4 of the rate under the
-  velocity (1, -0.6), so its time error is about 50 times smaller. Fix: stage-consistent boundary data, g_i =
-  sum_k alpha_ik g_k + dt sum_k beta_ik dg/dt(t_k) (the exterior values stepped with the state, dg/dt = -L_X
-  of the exact solution for `moving` data), through a System hook for dg/dt in the explicit RK and DIRK
-  integrators.
-  Tested in a separate program: with WENO5 and SSPRK3 at Courant number 0.8 the order of a dual-hosted 0-form goes from
-  2.2 to 3.0 (`reports/advection/`, table "stage data"). Primal-hosted forms will need it too once DecLib++ lets their wall
-  cells follow the data (its `TODO.md`, section 5). Plan: `plans/advection-prerequisites.md`, pull request 5.
 - <a id="a3"></a>**A3. DecLib++ operators the two models wait for**
   <br>DecLib++ items the two models wait for, in DecLib++'s `TODO.md`: a WENO5 outflow closure of full order (and
   one for the cut cells of dual-hosted forms), the skew form for k >= 1 and for dual-hosted forms on open
@@ -532,8 +523,16 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="a8"></a>**A8. Eigen runs: targets inside the spectrum, figures of modes and spectra**
   <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
   `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
-  the modes and spectra. Needed by the Hodge Laplacian study (`plans/hodge-laplacian-prerequisites.md`, pull
-  request 7).
+  the modes and spectra.
+- <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
+  <br>The model refuses inflow and transmissive faces on mapped meshes; DecLib++ runs them (`reports/advection/`). Slip walls
+  work, but on an annulus the largest error of a 1-form hosted on the dual complex stays the same under refinement, in the
+  cut cells at the circles (0.17 and 0.13 with 16 and 32 cells across; second order inside). The density bounds need
+  fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
+  `plans/advection-prerequisites.md`, pull requests 7 and 8.
+
+### Hodge Laplacian study: details
+
 - <a id="a10"></a>**A10. Hodge Laplacian: natural wall data for every Hodge star**
   <br>With a `hodge_star` other than `diagonal` the model refuses natural data that are not zero. Natural data
   through DecLib++'s `hodge_laplacian_terms`, as the model takes them, are right for the diagonal star only:
@@ -552,16 +551,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
   labels harmonic, exact or coexact for each eigenvalue, angles between eigenspaces, the whole spectrum of a
   small grid, and the cost (nonzeros, setup and solve time, iterations). Plan:
   `plans/hodge-laplacian-prerequisites.md`, pull request 6.
-- <a id="a14"></a>**A14. Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from
-  potentials**
-  <br>There are no error norms on mapped meshes, so no convergence study is possible there. Wanted: errors of cochains over cell
-  measure, which need no Hodge star, for all cells and for the interior alone; ranges, closedness, energy and the mass
-  balance with boundary fluxes; initial forms `d psi` exact to round-off, a slotted cylinder and the Jiang–Shu profile.
-  Plan: `plans/advection-prerequisites.md`, pull request 4.
-- <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
-  <br>The model refuses open boundaries on mapped meshes; DecLib++ runs them (`reports/advection/`). The density bounds need
-  fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
-  `plans/advection-prerequisites.md`, pull requests 7 and 8.
 
 ### Mapped meshes: details
 

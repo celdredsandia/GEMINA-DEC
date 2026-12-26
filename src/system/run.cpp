@@ -43,7 +43,7 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
         throw ConfigError(config_.path(), "expected a '" + kind + "' block, got '" + run_kind(config_) + "'");
 
     const Config output = config_.child_or_empty("output");
-    output.expect_keys({"directory", "stats_every", "fields_every", "exact_fields", "log_level", "units"});
+    output.expect_keys({"directory", "stats_every", "fields_every", "exact_fields", "log_level", "units", "wall_layer"});
     if (output.has("log_level")) set_log_level(parse_log_level(output.get<std::string>("log_level")));
     directory_ = output.get<std::string>("directory", "");
     stats_every_ = output.get<int>("stats_every", 1);
@@ -51,6 +51,8 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
     if (stats_every_ < 1) throw ConfigError(output.child("stats_every").path(), "must be at least 1");
     if (fields_every_ < 0) throw ConfigError(output.child("fields_every").path(), "must be 0 or more");
     exact_fields_ = output.get<bool>("exact_fields", false);
+    const Real wall_layer = output.get<Real>("wall_layer", 0.0);
+    if (!(wall_layer >= 0 && wall_layer < 0.5)) throw ConfigError(output.child("wall_layer").path(), "must be at least 0 and below 0.5");
 
     insert_petsc_options(config_.child_or_empty("petsc"));
 
@@ -96,7 +98,7 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
     has_exact_ = (system_->exact_state(*ic_, 1.0, *exact_) || system_->exact_at_some_times_only()) &&
                  system_->exact_state(*ic_, 0.0, *exact_);
     exact_now_ = has_exact_;
-    if (has_exact_ && FormMeasures::available(*ctx_)) {
+    if (has_exact_) {
         try {
             for (const auto& v : system_->variables().all())
                 measures_.push_back(v.boundary ? nullptr : std::make_unique<FormMeasures>(ctx_->space(v.type)));
@@ -104,6 +106,15 @@ ModelRun::ModelRun(MPI_Comm comm, const Config& config, std::string config_path,
             // A space whose dual cells are laid out differently has no measures: only error_<var> then.
             measures_.clear();
         }
+    }
+    if (wall_layer > 0) {
+        const auto& per = ctx_->periodic();
+        if (std::all_of(per.begin(), per.end(), [](bool p) { return p; }))
+            throw ConfigError(output.child("wall_layer").path(), "the mesh has no walls");
+        for (const auto& v : system_->variables().all())
+            interior_.push_back(v.boundary || measures_.empty() ? nullptr
+                                                                : std::make_unique<declib::Form>(interior_mask(
+                                                                      ctx_->space(v.type), *ctx_, wall_layer)));
     }
     if (exact_fields_ && !has_exact_)
         throw ConfigError(output.child("exact_fields").path(), "the initial condition has no exact solution to write");
@@ -146,6 +157,12 @@ void ModelRun::add_errors(StatsRow& row) const
             row.add("error_l1_" + name, m->l1(diff), l1);
             row.add("error_l2_" + name, m->l2(diff), l2);
             row.add("error_linf_" + name, m->linf(diff), linf);
+            if (!interior_.empty()) {
+                const declib::Form inside = entrywise_product(diff, *interior_[i]);
+                row.add("error_l1_interior_" + name, m->l1(inside), l1);
+                row.add("error_l2_interior_" + name, m->l2(inside), l2);
+                row.add("error_linf_interior_" + name, m->linf(inside), linf);
+            }
             for (const auto& [norm, values] : fibers)
                 for (std::size_t c = 0; c < values.size(); ++c)
                     row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), values[c], units.at(norm));

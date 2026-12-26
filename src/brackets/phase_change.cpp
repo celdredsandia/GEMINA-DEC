@@ -114,7 +114,7 @@ std::string PhaseChangeBracket::advance_obstacle() const
 }
 
 std::vector<PhaseChangeBracket::Rate> PhaseChangeBracket::rates(const StateExprs& x, const GradientExprs& dH,
-                                                                const GradientExprs& dS) const
+                                                                const GradientExprs& dS, bool in_stage) const
 {
     const SaturationCurve& curve = S_->saturation();
     const Real L = H_->latent_energy();
@@ -152,7 +152,18 @@ std::vector<PhaseChangeBracket::Rate> PhaseChangeBracket::rates(const StateExprs
         }
         if (r.bulk != 0 && strain) rate.N = rate.N ? rate.N - (L * r.bulk) * strain : -((L * r.bulk) * strain);
         Lambda.emplace_back();
-        if (r.tau > 0) {
+        if (r.tau > 0 && in_stage && coupling_ == 0 && r.bulk == 0) {
+            // The force is the distance to saturation, m times it the smaller of that and the water: the same rate at the state's
+            // own gradient, without a quotient whose derivatives grow without bound towards saturation. A phase that only
+            // evaporates has its sign cut off by the caller, after settled(): a fast reaction ends so close to a distance of 0
+            // that the iteration would jump over a kink there.
+            const declib::Expr distance = uniform ? (curve.q0 * curve.H0 / (2 * L)) * rate.N : vw::multiply(mobility, rate.N);
+            const declib::Expr water = vw::max(vw::divide(x.at(r.index), h), 0.0);
+            const declib::Expr open = vw::step(water - distance);
+            rate.J = vw::multiply(h, vw::min(distance, water)) * (1 / r.tau);
+            rate.slope = vw::multiply(h, open) * (1 / r.tau);
+            rate.depletion = vw::multiply(h, vw::plus(-open, 1.0)) * (1 / r.tau);
+        } else if (r.tau > 0) {
             // m = min(1, q / deficit), and where the deficit is 0: 1 for a phase that condenses, else 0.
             // How far the cell is below saturation, 0 above it. At a tie a minimum takes the derivative of its first
             // argument: here and in `available` that keeps the derivatives of m zero in a saturated cell without
@@ -201,21 +212,20 @@ std::vector<declib::Expr> PhaseChangeBracket::expression(const StateExprs& x, co
                                                          const GradientExprs& dS, const StateExprs& poisson) const
 {
     (void)poisson;
+    std::vector<declib::Expr> J;
+    for (const auto& r : rates(x, dH, dS, false)) J.push_back(r.J);
+    return tendency(x, dH, J);
+}
+
+std::vector<declib::Expr> PhaseChangeBracket::tendency(const StateExprs& x, const GradientExprs& dH,
+                                                       const std::vector<declib::Expr>& rate) const
+{
     const declib::Expr pi = cells_->point_values(dH.at(iS_));
     const Real L = H_->latent_energy();
-    const auto rate = rates(x, dH, dS);
     std::vector<declib::Expr> out(x.size());
     declib::Expr vapour, pressure;
     for (std::size_t k = 0; k < reactions_.size(); ++k) {
-        declib::Expr J = rate[k].J;
-        if (bounded_) {
-            // Inside a step the rate that limit_step() found takes the place of J.
-            const auto parameter = [](const std::shared_ptr<declib::Form>& f, const std::string& name) {
-                return declib::Expr::parameter(std::shared_ptr<const declib::Form>(f), name);
-            };
-            const declib::Expr inside = parameter(limited_[k], "rate of " + reactions_[k].key);
-            J = J ? vw::multiply(parameter(free_, "outside a step"), J) + inside : inside;
-        }
+        const declib::Expr& J = rate[k];
         if (!J) continue;
         vapour = vapour ? vapour + J : J;
         out[reactions_[k].index] = -J;
@@ -243,45 +253,8 @@ void PhaseChangeBracket::bind_poisson(const std::vector<const PoissonBracket*>& 
     if (!bounded_) return;
     keeps_buoyancy_ = keeps(iS_);
     caps_ = std::any_of(brackets.begin(), brackets.end(), [](const auto* b) { return b->limits_steps() && b->caps_sources(); });
-    dt_ = std::make_unique<declib::Form>(space_->zeros());
-    number_ = std::make_unique<declib::Form>(space_->zeros());
-    capped_ = std::make_unique<declib::Form>(space_->zeros());
-    free_ = std::make_shared<declib::Form>(space_->zeros());
-    free_->fill(1);
-    limited_.clear();
-    for (std::size_t k = 0; k < reactions_.size(); ++k) limited_.push_back(std::make_shared<declib::Form>(space_->zeros()));
-}
-
-bool PhaseChangeBracket::step_sweep(int sweep, Real dt) const
-{
-    if (!bounded_) return false;
-    dt_->fill(dt);
-    free_->fill(sweep < 0 ? 1 : 0);
-    if (sweep < 0)
-        for (const auto& f : limited_) f->fill(0);
-    return true;
-}
-
-void PhaseChangeBracket::limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget,
-                                    const State& end) const
-{
-    std::vector<std::size_t> water{iv_};
-    for (const auto& r : reactions_) water.push_back(r.index);
-    if (!limiter_graph_) build_limiter_graph(Y, dH, dS, water);
-    std::vector<const declib::Form*> in;
-    for (std::size_t i = 0; i < size_; ++i) in.push_back(&Y[i]);
-    for (std::size_t i = 0; i < size_; ++i) in.push_back(&dS[i]);
-    for (std::size_t i = 0; i < size_; ++i) in.push_back(&dH[i]);
-    for (const std::size_t i : water) in.push_back(&budget[i]);
-    for (const std::size_t i : water) in.push_back(&end[i]);
-    in.push_back(&budget[ih_]);
-    in.push_back(&budget[iS_]);
-    in.push_back(dt_.get());
-    std::vector<declib::Form*> out;
-    for (const auto& f : limited_) out.push_back(f.get());
-    out.push_back(number_.get());
-    out.push_back(capped_.get());
-    limiter_graph_->apply(in, out);
+    number_ = std::make_shared<declib::Form>(space_->zeros());
+    capped_ = std::make_shared<declib::Form>(space_->zeros());
 }
 
 declib::Expr PhaseChangeBracket::condensate(const declib::Expr& pi, const declib::Expr& s, const declib::Expr& qv,
@@ -307,28 +280,21 @@ declib::Expr PhaseChangeBracket::condensate(const declib::Expr& pi, const declib
     return e;
 }
 
-void PhaseChangeBracket::build_limiter_graph(const State& Y, const Gradient& dH, const Gradient& dS,
-                                             const std::vector<std::size_t>& water) const
+std::vector<declib::Expr> PhaseChangeBracket::stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& b,
+                                                               const GradientExprs& s, const StateExprs& budget) const
 {
-    StateExprs x;
-    GradientExprs b, s;
-    for (std::size_t i = 0; i < size_; ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
-    for (std::size_t i = 0; i < size_; ++i) s.push_back(declib::Expr::argument(dS[i].space_ptr(), "dS" + std::to_string(i)));
-    for (std::size_t i = 0; i < size_; ++i) b.push_back(declib::Expr::argument(dH[i].space_ptr(), "dH" + std::to_string(i)));
-    const declib::Expr dt = declib::Expr::argument(dt_->space_ptr(), "dt");
+    const declib::ScalarExpr& dt = stage.dt();
     // left: what transport and diffusion leave; end: the state after the step that the sweep starts from.
-    std::vector<declib::Expr> left, end;
-    for (const std::size_t i : water) left.push_back(declib::Expr::argument(Y[i].space_ptr(), "budget" + std::to_string(i)));
-    for (const std::size_t i : water) end.push_back(declib::Expr::argument(Y[i].space_ptr(), "end" + std::to_string(i)));
-    const declib::Expr h1 = declib::Expr::argument(Y[ih_].space_ptr(), "budget of h"),
-                       S1 = declib::Expr::argument(Y[iS_].space_ptr(), "budget of S");
-    std::vector<declib::Expr> leaves = x;
-    for (const auto* more : {&s, &b, &left, &end}) leaves.insert(leaves.end(), more->begin(), more->end());
-    leaves.insert(leaves.end(), {h1, S1, dt});
+    std::vector<declib::Expr> left{budget.at(iv_)}, end{stage.end().at(iv_)};
+    for (const auto& r : reactions_) {
+        left.push_back(budget.at(r.index));
+        end.push_back(stage.end().at(r.index));
+    }
+    const declib::Expr &h1 = budget.at(ih_), &S1 = budget.at(iS_);
 
     const std::size_t n = reactions_.size();
     const declib::Expr pi = cells_->point_values(b[iS_]), heating = vw::divide(H_->latent_energy(), pi);
-    const auto rate = rates(x, b, s);
+    const auto rate = rates(x, b, s, true);
     // The cell that transport and diffusion leave, and how fast its distance to saturation falls with the vapour formed.
     declib::Expr qv = vw::divide(left[0], h1), buoyancy = vw::divide(S1, h1);
     const SaturationCurve& q_sat = S_->saturation();
@@ -336,8 +302,11 @@ void PhaseChangeBracket::build_limiter_graph(const State& Y, const Gradient& dH,
     const declib::Expr response = vw::plus(vw::multiply(vw::multiply(heating, q_sat.log_slope(pi, buoyancy)), qs), 1.0);
     const auto positive = [](const declib::Expr& a) { return vw::max(a, 0.0); };
     std::vector<declib::Expr> F; // the vapour that each reaction forms in the step
-    for (const auto& r : rate) F.push_back(vw::multiply(dt, or_zero(r.J, space_)));
+    for (const auto& r : rate) F.push_back(dt * or_zero(r.J, space_));
     if (caps_) F = settled(rate, F, left, end, h1, response, dt);
+    else if (coupling_ == 0)
+        for (std::size_t k = 0; k < n; ++k)
+            if (!reactions_[k].condenses) F[k] = positive(F[k]);
 
     declib::Expr stopped;
     const auto stop = [&stopped](const declib::Expr& c) { stopped = stopped ? vw::max(stopped, c) : c; };
@@ -403,25 +372,24 @@ void PhaseChangeBracket::build_limiter_graph(const State& Y, const Gradient& dH,
     declib::Expr number;
     for (const auto& r : reactions_) {
         if (r.tau == 0) continue;
-        const declib::Expr c = vw::multiply(dt, response) * (1 / r.tau);
+        const declib::Expr c = (1 / r.tau) * dt * response;
         number = number ? vw::max(number, c) : c;
     }
-    std::vector<declib::Expr> out;
-    for (const auto& f : F) out.push_back(vw::divide(f, dt));
-    out.push_back(or_zero(number, space_));
-    out.push_back(or_zero(stopped, space_));
-    limiter_graph_ = declib::ComposedOperator::create(out, leaves, "limits of the phase changes");
+    stage.watch(or_zero(number, space_), number_);
+    stage.watch(or_zero(stopped, space_), capped_);
+    for (auto& f : F) f = (1.0 / dt) * f;
+    return tendency(x, b, F);
 }
 
 std::vector<declib::Expr> PhaseChangeBracket::settled(const std::vector<Rate>& rate, const std::vector<declib::Expr>& F,
                                                       const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
-                                                      const declib::Expr& h1, const declib::Expr& response, const declib::Expr& dt) const
+                                                      const declib::Expr& h1, const declib::Expr& response, const declib::ScalarExpr& dt) const
 {
     // F_r = dt J_r is that of the middle of the step, which holds half of the F'_r that the sweep starts from. With
     // a_r = (dt / 2) dJ_r / d(q_sat - q_v) and c_r = (dt / 2) dJ_r / dq_r the sweep takes the solution G of
     //   G_r = F_r - a_r sum_s (G_s - F'_s) - c_r (G_r - F'_r),
     // the same as F where it settles. The matrix is a diagonal plus one of rank 1.
-    const declib::Expr half = vw::divide(0.5 * dt, h1), formed = end[0] - left[0];
+    const declib::Expr half = (0.5 * dt) * vw::divide(1.0, h1), formed = end[0] - left[0];
     std::vector<declib::Expr> y = F, z(F.size());
     declib::Expr top, bottom;
     for (std::size_t k = 0; k < F.size(); ++k) {
@@ -544,7 +512,7 @@ void PhaseChangeBracket::statistics(const State& x, StatsRow& row) const
                 const auto energy = declib::ComposedFunctional::create(*H_->expression(v), v, "energy");
                 GradientExprs dH;
                 for (std::size_t j = 0; j < v.size(); ++j) dH.push_back(energy->gradient_expression(static_cast<int>(j)));
-                for (const auto& r : rates(v, dH, dS))
+                for (const auto& r : rates(v, dH, dS, false))
                     total = total + declib::sum_of(vw::multiply(r.N, r.J));
                 return total;
             }), S_->unit() / Unit::time());

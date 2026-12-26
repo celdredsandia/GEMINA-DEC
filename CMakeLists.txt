@@ -90,6 +90,7 @@ add_library(gemina
   src/system/steady_run.cpp
   src/system/eigen_run.cpp
   src/system/functional.cpp
+  src/system/bounded_stage.cpp
   src/system/graph.cpp
   src/system/point_nodes.cpp
   src/system/metriplectic.cpp
@@ -104,6 +105,7 @@ add_library(gemina
   src/brackets/shallow_water_metric.cpp
   src/brackets/shallow_water_viscosity.cpp
   src/brackets/transport_options.cpp
+  src/brackets/fourth_order_regularization.cpp
   src/brackets/viscous_regularization.cpp
   src/brackets/viscous_target.cpp
   src/brackets/entropy_dissipation.cpp

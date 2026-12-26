@@ -109,7 +109,11 @@ namespace gemina {
  * (the pullback by the flow) at each stage time when `moving`. The data are
  * written into DecLib++'s exterior values of a copy of the state, read only
  * where the velocity enters, so the tendency is affine in the state and its
- * linearization is the linear part. linear() is then false (rhs(t, 0) is
+ * linearization is the linear part. In a stage of a Runge-Kutta step (begin_stage())
+ * `moving` data are those that the method itself would give a cell that follows them, which
+ * keeps the order of the method in time; `transport.stage_data: exact` takes the data at the
+ * time of the stage instead, which is the default for the skew form (its energy balance) and where a bound is
+ * set (the others may leave the range of the data by O(dt^2)). linear() is then false (rhs(t, 0) is
  * not zero), and implicit methods run Newton's method, which converges in
  * one iteration when the linearization is exact. A `transmissive` face takes no data: it
  * is an outflow face, where nothing enters. A `slip-wall` face (the default)
@@ -135,7 +139,8 @@ namespace gemina {
  * # velocity.density: {shape: sine, background: 2}  # or: advected
  * transport: {reconstruction: weno5, velocity_order: 4}
  * # transport keys of the model: lie_form (cartan | skew), fiber_term (gradient | adjoint),
- * # density_order (2 | 4), inflow (sat | strong, skew form only), density_bounds, flux_limiter
+ * # density_order (2 | 4), inflow (sat | strong, skew form only), density_bounds, flux_limiter,
+ * # stage_data (consistent | exact)
  * variables:
  *   tracers:
  *     - {name: q, degree: 2, orientation: twisted}  # a density
@@ -146,8 +151,10 @@ namespace gemina {
  * bundles, default 1), `fiber_orientation` (cotangent bundles, default straight).
  *
  * Statistics per variable: `mass_<var>` (degree n), `min_<var>`, `max_<var>`
- * and `norm2_<var>` of the coefficients; on rectilinear meshes also
- * `energy_<var>` (\f$\tfrac12 \|\alpha\|_2^2\f$, see FormMeasures) and, for
+ * and `norm2_<var>` of the coefficients; `mass_rate_<var>` (degree n, open grids:
+ * what flows through the boundary), `l1_<var>`, `linf_<var>` and
+ * `energy_<var>` (\f$\tfrac12 \|\alpha\|_2^2\f$, see FormMeasures), `linf_d_<var>`
+ * (the largest density of \f$d\alpha\f$, zero for closed forms) and, for
  * scalar and trivial bundles of degree 0, and of degree n in divergence-free
  * flows, `undershoot_<var>` and `overshoot_<var>`: how far the densities of
  * any fiber component fall below or rise above that component's initial
@@ -182,6 +189,8 @@ public:
     /// @brief True with `transport.flux_limiter`.
     [[nodiscard]] bool limits_euler_steps() const override { return euler_step_ != nullptr; }
     void set_euler_step(Real dt) const override;
+    void begin_stage(Real t, Real dt, const std::vector<Real>& powers) const override;
+    void end_stage() const override { stage_.reset(); }
     void check_run_kind(const std::string& kind, const Config& config) const override;
     /// @brief The Cartan form \f$L_X\f$ of variable @p i, or null for the skew form.
     [[nodiscard]] const declib::LieDerivative* lie(std::size_t i) const { return lie_.empty() ? nullptr : lie_.at(i).get(); }
@@ -221,14 +230,25 @@ private:
 
     /// Read the bounds of @p transport into @p options and limiter_options_; the carrier of `density_bounds`.
     [[nodiscard]] declib::MixingRatio read_bounds(const Config& transport, declib::ExtrusionOptions& options);
+    /// What inflow data a state holds: those at the time t, or a combination of the data at the nodes of a step.
+    struct InflowTime {
+        Real t = 0;
+        Real dt = 0;
+        std::vector<Real> weights; // of the nodes t + dt q / p, q = 0..p; empty for the data at t
+        bool operator==(const InflowTime&) const = default;
+    };
     /// Discretize X at @p t (a time-dependent velocity or an advected density only).
     void set_time(Real t) const;
     /// The velocity (or mass flux) X at @p t into @p X, with its exterior values on open grids.
     void discretize_velocity(Real t, declib::Form& X) const;
     /// @p x with the inflow data at @p t in the exterior values, in @p w (or @p x itself on periodic grids).
-    [[nodiscard]] const State& with_inflow(Real t, const State& x, State& w, Real& tw) const;
+    [[nodiscard]] const State& with_inflow(Real t, const State& x, State& w, InflowTime& held) const;
     /// Write the inflow data at @p t into the exterior values of @p w.
     void set_inflow(Real t, State& w) const;
+    /// Write the data of the calls at @p t (of the stage, if there is one) into @p w, unless it @p held them already.
+    void update_inflow(Real t, State& w, InflowTime& held) const;
+    /// The data at the nodes t + dt q / p, q = 0..p, of the step that stage_ belongs to, into nodes_.
+    void set_nodes() const;
     /// Check that the velocity has no normal component on the slip-wall faces.
     void check_slip_walls(const Config& model) const;
     /// The inflow segment (index into inflows_) whose data hold at the exterior point @p x, or -1.
@@ -265,11 +285,16 @@ private:
     mutable std::vector<int> segment_inflow_; // per segment: index into inflows_, or -1
     mutable std::unique_ptr<State> w_, wj_, wa_; // the state with inflow data, for rhs(), linearization() and
                                                  // approximate_linearization()
-    mutable Real t_w_ = -1, t_wj_ = -1, t_wa_ = -1;
+    mutable InflowTime t_w_, t_wj_, t_wa_;
+    // Data of Runge-Kutta stages: the stage at hand, if any, and the data at the nodes of its step.
+    bool stage_data_ = false;
+    mutable std::optional<InflowTime> stage_;
+    mutable std::vector<std::pair<Real, State>> nodes_;
     mutable bool have_inflow_ = false;
     std::vector<std::string> field_paths_;
-    // Statistics: measures per variable (rectilinear meshes), reference bounds of the densities.
-    std::vector<std::unique_ptr<FormMeasures>> measures_;
+    // Statistics: measures per variable and of its exterior derivative, reference bounds of the densities.
+    std::vector<std::unique_ptr<FormMeasures>> measures_, d_measures_;
+    std::vector<declib::OpPtr> d_;
     std::vector<bool> bounded_;
     mutable std::vector<std::vector<Real>> min0_, max0_;
 };

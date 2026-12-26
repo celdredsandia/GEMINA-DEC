@@ -219,16 +219,22 @@ public:
                     const std::vector<bool>& terms) const;
 
     /**
-     * @brief Announce to the brackets that the next rhs_frozen() is sweep
+     * @brief Announce that the next rhs_frozen() is sweep
      *        @p sweep (from 0) of an iteration for one step of size @p dt from
-     *        @p x0 (MetricBracket::step_sweep(), PoissonBracket::step_sweep());
-     *        a negative @p sweep ends the step. Returns true if a bracket
+     *        @p x0 (MetricBracket::step_sweep()); with limits_steps() it evaluates the bounded_stage().
+     *        A negative @p sweep ends the step. Returns true if a bracket
      *        limits inside the step. Of the metric brackets only those of
      *        @p terms are told. @p end is the end of the step that the
      *        sweep starts from, without what forcings add to it (null: @p x0).
      *        Both must stay until the next call.
      */
     bool step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms, const State* end = nullptr) const;
+    /**
+     * @brief The bounded stage of the brackets that @p terms selects, for a system with limits_steps(): its graph has the
+     *        derivatives of a step.
+     */
+    [[nodiscard]] BoundedStage& bounded_stage(const std::vector<bool>& terms) const;
+    [[nodiscard]] BoundedStage& bounded_stage() const { return bounded_stage(all_terms()); }
     /// @brief True when a Poisson bracket needs an integrator that announces its sweeps (PoissonBracket::limits_steps()).
     [[nodiscard]] bool limits_steps() const;
     /// @brief True when Hamiltonian::close_energy() is available.
@@ -386,10 +392,9 @@ private:
     [[nodiscard]] std::vector<bool> metric_flags(const std::vector<bool>& terms) const;
     /// The bracket part at frozen gradients with the metric brackets @p metric (built on first use).
     [[nodiscard]] const declib::ComposedOperator& frozen_graph(const std::vector<bool>& metric) const;
-    /// Metric bracket @p k alone, of the state, the frozen gradients and the Poisson part (built on first use).
-    [[nodiscard]] const declib::ComposedOperator& metric_graph(std::size_t k) const;
-    /// rhs_frozen() inside a step whose metric brackets limit themselves to what the ones before them leave.
-    void rhs_in_turn(const State& Y, const Gradient& g, const Gradient& sigma, State& xdot, const std::vector<bool>& metric) const;
+    /// The tendency of a bounded stage with the metric brackets @p metric.
+    [[nodiscard]] StateExprs stage_exprs(StageGraph& stage, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma,
+                                         const std::vector<bool>& metric) const;
     [[nodiscard]] declib::MultiForm& scratch(bool gradient) const;
     void evaluate(const declib::ComposedOperator& G, const std::vector<const declib::Form*>& in,
                   const std::vector<declib::Form*>& out) const;
@@ -405,10 +410,16 @@ private:
     bool hand_written_constraint_ = false; // the Hamiltonian's constraint has no expression graph
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     mutable std::map<std::vector<bool>, declib::ComposedPtr> frozen_graphs_;
-    mutable std::map<std::size_t, declib::ComposedPtr> metric_graphs_;
-    mutable const State* step_start_ = nullptr; // inside a step that a Poisson bracket bounds
-    mutable const State* step_end_ = nullptr;   // the input of the sweep
-    mutable Real step_dt_ = 0;
+    mutable std::map<std::vector<bool>, std::unique_ptr<BoundedStage>> stages_;
+    /// The sweep of the step that a Poisson bracket bounds: from start, with the end that it starts from.
+    struct Sweep {
+        const State* start = nullptr;
+        const State* end = nullptr;
+        Real dt = 0;
+        int number = 0;
+    };
+    mutable Sweep sweep_;
+    mutable std::unique_ptr<Gradient> no_sigma_; // of a stage without metric brackets
     declib::ComposedPtr boundary_graph_;
     mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
     mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use

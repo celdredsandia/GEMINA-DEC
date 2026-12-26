@@ -17,7 +17,11 @@ struct Box {
     std::vector<Real> L, o;
     std::vector<bool> periodic;
 
-    explicit Box(const DecContext& ctx) : n(ctx.dim()), L(ctx.lengths()), o(ctx.origin()), periodic(ctx.periodic()) {}
+    explicit Box(const DecContext& ctx) : n(ctx.dim())
+    {
+        const auto e = ctx.extent();
+        L = e.lengths, o = e.origin, periodic = e.periodic;
+    }
 
     /// Normalized coordinate along axis a.
     [[nodiscard]] Real xi(std::span<const Real> x, int a) const { return (x[a] - o[a]) / L[a]; }

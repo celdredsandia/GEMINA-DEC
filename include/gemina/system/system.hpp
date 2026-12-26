@@ -98,6 +98,22 @@ public:
     virtual void constrain(Real t, State& x) const { (void)t, (void)x; }
 
     /**
+     * @brief The next calls of constrain(), rhs() and linearizations are for one stage of a
+     *        Runge-Kutta step of size @p dt from time @p t, until end_stage().
+     *
+     * Time-dependent boundary data taken at the times of the stages lower the order of a method.
+     * What keeps it (Carpenter, Gottlieb, Abarbanel and Don, 1995) is the value that the method
+     * itself gives a cell that follows the data \f$g(t)\f$ as a linear autonomous system does,
+     * \f[ g_i = \sum_{m=0}^{p} (A^m \mathbf 1)_i\, \Delta t^m\, g^{(m)}(t) . \f]
+     * Does nothing by default: the data are then those at the time of each call.
+     *
+     * @param powers The numbers \f$(A^m \mathbf 1)_i\f$ of the stage for m = 0 to the order p.
+     */
+    virtual void begin_stage(Real t, Real dt, const std::vector<Real>& powers) const { (void)t, (void)dt, (void)powers; }
+    /// @brief The calls after this one are for the times they name.
+    virtual void end_stage() const {}
+
+    /**
      * @brief True when rhs() depends on the size of the forward Euler step that uses it, as a flux
      *        limiter does. Only integrators made of such steps can advance the system
      *        (Integrator::steps_by_euler()), and they call set_euler_step() first.

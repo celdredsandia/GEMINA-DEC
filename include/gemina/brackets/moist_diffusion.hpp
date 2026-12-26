@@ -114,10 +114,9 @@ public:
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
     void bind_poisson(const std::vector<const PoissonBracket*>& brackets) override;
-    bool step_sweep(int sweep, Real dt) const override;
     [[nodiscard]] bool limits_to_budget() const override { return bounded_; }
-    void limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget,
-                    const State& end) const override;
+    [[nodiscard]] std::vector<declib::Expr> stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& dH,
+                                                             const GradientExprs& dS, const StateExprs& budget) const override;
     void adjust_initial_state(State& x) const override;
     /// @brief The tendency above, linear in @p dS, with exact derivatives.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
@@ -138,16 +137,17 @@ private:
     [[nodiscard]] std::array<declib::Expr, kinds> coefficients(const StateExprs& x, const GradientExprs& dH) const;
     /// h_e |f| / l.
     [[nodiscard]] declib::Expr edge_weight(const StateExprs& x) const;
-    /// What fluxes() gives: the fluxes, those without C', or bounds of their sizes whatever the limiter does.
+    /// What fluxes() gives: the fluxes, those without C', or bounds of their sizes whatever the factors are.
     enum class Part { All, Even, Bound };
-    /// The fluxes into the cells with the cross effects.
+    /// The fluxes into the cells with the cross effects, where C' couples edges with the factors @p theta (empty: 1)
+    /// on the forces and once more to come on the fluxes.
     [[nodiscard]] std::array<declib::Expr, kinds> fluxes(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
-                                                         Part part) const;
-    /// Which of the factors theta_ the kind @p a has.
+                                                         Part part, const std::vector<declib::Expr>& theta = {}) const;
+    /// The tendency with the factors @p theta on the edges (factor_of()), or 1 without any.
+    [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
+                                                     const std::vector<declib::Expr>& theta) const;
+    /// Which of the factors the kind @p a has.
     [[nodiscard]] std::size_t factor_of(std::size_t a) const;
-    /// The factors of the limiter for the kind @p a, a parameter on the edges.
-    [[nodiscard]] declib::Expr limiter(std::size_t a) const;
-    void build_flux_graph(const State& Y, const Gradient& dH, const Gradient& dS) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -164,11 +164,8 @@ private:
     std::shared_ptr<const declib::FluxLimiter> limiter_;
     bool caps_ = false;                                   // an exchange stops at its equilibrium
     std::vector<std::size_t> limited_;                    // the kinds with a budget: moving_, and heat if S has one
-    std::vector<std::shared_ptr<declib::Form>> theta_;    // factors of heat and of vapour, or of all; 1 outside a step
-    mutable std::vector<declib::Form> share_;             // their part from the budgets, of the sweeps so far
-    std::unique_ptr<declib::Form> dt_, number_, capped_;  // the step; for the statistics: diffusion number, 1 where capped
-    mutable declib::ComposedPtr flux_graph_;              // (x, dH, dS, budgets of h, S, Qv, dt) -> limit_step()
-    mutable int sweep_ = -1;
+    std::size_t factors_ = 1;                             // 2: one for heat and one for vapour; 1: one for all
+    std::shared_ptr<declib::Form> number_, capped_;       // for the statistics: diffusion number, 1 where capped
     ScalarNodes stats_;
 };
 

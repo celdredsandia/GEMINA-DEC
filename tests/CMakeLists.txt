@@ -13,6 +13,7 @@ add_executable(gemina-tests
   test_gate.cpp
   test_advection.cpp
   test_advection_fields.cpp
+  test_advection_measures.cpp
   test_advection_open.cpp
   test_advection_schemes.cpp
   test_maxwell.cpp
@@ -30,6 +31,7 @@ add_executable(gemina-tests
   test_step_limiter.cpp
   test_moist_shallow_water.cpp
   test_compressible_euler.cpp
+  test_fourth_order.cpp
   test_equation_of_state.cpp
   test_problems.cpp
   test_statistics.cpp

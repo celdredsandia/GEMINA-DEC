@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-steps 1 and 2 are done (sections L.1 and L.2).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+steps 1 to 5 are done (sections L.1 to L.5).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -102,7 +102,7 @@ a1  = aD + dt sum_r nu_ar psi_r R_r                              sources,    a1 
 v1  = v0 - dt (Q M + d B_h + sum_a sigma_a d B_a) + viscosity    with sigma_a = c_up + theta_a (c^H - c_up)
 ```
 
-`theta`, `phi`, `psi` are in [0, 1]. This is the order `rhs_in_turn` uses today, with `S` treated like the water and the
+`theta`, `phi`, `psi` are in [0, 1]. This is the order `rhs_in_turn` used before step 4, with `S` treated like the water and the
 forcings among the sources. It is **unsplit**: every rate is evaluated at `Y`, and only the factors are decided in turn.
 Where no factor is below 1 the stage is the plain Euler step and the order of the method is untouched.
 
@@ -289,6 +289,9 @@ way over the sweeps it took; the adjoint plan (PR 33, section D) decides how tha
 
 ## I. DecLib++
 
+*Step 3 built this differently (section L.3): `FluxLimiter` got the derivatives and the shared sinks, and there are no
+`BoundedFlux` and `BoundedSink`.*
+
 Step 4 of the local bounds plan (decided on 2026-12-23) already asks for the limited flux as a node with a derivative in
 every input and the time step as a number in a `GlobalSpace`. This plan needs that step, with one addition: **sinks**.
 
@@ -315,6 +318,8 @@ empty cells.
 On acceptance of this plan the first DecLib++ pull request also amends step 4 of the plan there.
 
 ## J. GEMINA-DEC
+
+*Section L.4 says what step 4 did differently.*
 
 **`BoundedStage`** (`system/bounded_stage.*`) replaces `rhs_in_turn` and the PETSc operations of `StepLimiter`: it builds
 one graph
@@ -473,9 +478,9 @@ One pull request per step, each from `main`, on Chris's go.
 |---|---|---|---|
 | 1. Sources stop at equilibrium (done) | GEMINA-DEC | Cap of the phase change, pair cap of diffusion, budget for `S`, in today's `limit_step` graphs; `equilibrium` key; the numbers and counters | the runs of K.1 at `tau` = 60 s are within a few percent of the reference, entropy rises; results at `tau` = 1200 s unchanged where nothing is capped |
 | 2. Iteration with caps (done) | GEMINA-DEC | Convergence of `converged` and `anderson` with capped cells, held choices if needed; `tau: 0` inside the step | iteration counts in the report; no unconverged steps in the moist studies |
-| 3. Bounded flux and sink | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
-| 4. One graph per stage | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
-| 5. Sums of tracers | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
+| 3. Bounded flux and sink (done) | DecLib++ | Section I, items 1 to 4 and 6; amend step 4 of the local bounds plan | operator contract tests, both mappings, walls, 1D to 3D; derivatives bounded with empty cells |
+| 4. One graph per stage (done) | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
+| 5. Sums of tracers (done) | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
 | 6. Explicit SSP | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
 | 7. Forcings in the budget | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
 | 8. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
@@ -534,6 +539,63 @@ long runs; single steps can be tested without it.
   39 of 51 steps, Anderson mixing settles in 19 sweeps, and three sweeps are fine.
 - **Left over:** coupled reactions (`coupling.reactions`) do not settle in cells where one of the two waters runs out, because the
   cross term goes with its square root. For a positive coupling that is so without caps too. TODO.md S20.
+
+### L.3 What step 3 did
+
+- DecLib++ had most of section I by then (its pull requests 227 to 229): `FluxLimiter::factors()` as a node with
+  derivatives in all inputs, `LimitedFlux`, the largest factors as an input, and the time step as a scalar of a graph.
+- Its pull request 231 adds what was missing: `FluxLimiter::limit()`, in which losses and gains of a cell share the budget of
+  the fluxes, and `DonorCellFlux`, the low-order flux with a fixed number of substeps. `BoundedFlux` and `BoundedSink` are dropped.
+- Step 4 does not need pull request 231. `limit()` is for sources in one budget with the transport (step 7).
+
+### L.4 What step 4 did
+
+- `BoundedStage` (`system/bounded_stage.*`): one graph from the start, the end that the sweep starts from, the state and
+  the gradients of the coefficients, `dt` and what is held, to the tendency and what the next sweep holds. A bracket gives
+  its part in `stage_expression()`. `rhs_in_turn`, the four limiter graphs and the PETSc operations between them are gone.
+- **Differences to section J.** Brackets give their fluxes and rates as expressions, not as lists of species and
+  reactions; that waits for the forcings (step 7). The end of the step is an input as well, because the reactions of step 2
+  read it. The number of substeps is fixed per graph, and a sweep that finds that it needs more is evaluated again. Values
+  for the statistics are extra outputs.
+- **Same numbers.** One step of three sweeps, 10 sets of processes in 3 forms, agrees with `main` to 1e-15 with the rates as
+  they were. After three steps 23 of the 30 still do; the others (coupled and odd cross effects, one `ideal-gas-like`) differ by up to
+  9e-2, as `main` does from itself when its start changes by 1e-15.
+- **Rates without quotients** change results on purpose, by 1e-6 to 2e-4 after one step on 16 x 12 cells with
+  water in patches. The distance to saturation in the switch of a reaction is now that of the averaged gradient, the same as in its
+  rate. A cut at a distance of 0 inside the rate of `rain_evaporation` made the iteration alternate for `tau` = 1e-6 s,
+  because a fast reaction ends next to it. So the cut comes after the solve for the amounts.
+- **Derivatives** in all inputs, `dt` included: tangent and differences agree to better than 1e-6 with factors below 1,
+  and the adjoint to 1e-12, in both forms. In cells without water the largest entry falls from 1e17 to
+  the size of the fastest rate, `1 / tau`.
+- **Limits.** `coupling.reactions` and cross effects between waters keep entries without a bound where a water runs
+  out (1e16 and more): one root of a content, one shared factor (rule 3 of section H). TODO.md S20.
+- **Cost**, 128 x 128 cells, compiled kernels, one core: a step of transport alone takes about as long as before (60 to 93 against 63 to 72 ms in two runs), one with
+  diffusion and phase changes 112 to 165 against 165 to 210 ms. There are fewer kernels (13 against 20 and 20 against 28), but they are
+  larger, and the first compilation takes 1.4 to 1.7 times as long.
+
+### L.5 What step 5 did
+
+- The option `sums` as in E.6, in the graph of the stage, for curl form and Lie–Poisson: factors for the sum's flux from
+  DecLib++'s `FluxLimiter`, the shares value-wise on the faces. `of` is a list or a map to weights. With donor-cell substeps the
+  local range of a sum is the widest over the substeps, as for a density.
+- Statistics are the range of the ratio and the mean factor, under the name of the sum. Refused are sums with
+  `S`, with a member without bounds or with one member, a density in two sums, and members of different units.
+- **Total water that is uniform stays uniform** to 1e-12 with patches of cloud and rain in it, with phase changes and without, on
+  both mappings, periodic and with walls, for 3, 5 and converged sweeps, which settle. Members stay non-negative, energy and water exact.
+  Derivatives agree with differences with the limiter of the sum on, and stay below 1000 in a uniform total.
+- **Accuracy.** Discs of cloud and rain that overlap, carried once through a periodic box in uniform total water, `weno3`, `local` bounds, three
+  sweeps; relative L1 errors on 48 x 36 cells:
+
+| Form | `sums` | Total leaves its range by | Vapour | Cloud | Rain |
+|---|---|---|---|---|---|
+| curl form | no | 8.7e-2 | 0.0243 | 0.344 | 0.336 |
+| curl form | yes | 1e-12 | 0.0229 | 0.382 | 0.371 |
+| Lie–Poisson | no | 6.5e-2 | 0.0223 | 0.312 | 0.304 |
+| Lie–Poisson | yes | 1e-12 | 0.0217 | 0.331 | 0.329 |
+
+  So the cloud pays 6 to 11% here, where the prototype in one dimension had seen no loss: that is where the
+  limiters of cloud and rain clip at different faces, and what they clip has to be taken from the others. The vapour gains.
+- The time of a step stays within the scatter of the measurement.
 
 ## M. Tests and studies
 

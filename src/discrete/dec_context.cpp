@@ -754,6 +754,35 @@ std::vector<declib::BoundaryRegion> DecContext::boundary_regions() const
 
 Real DecContext::min_spacing() const { return min_spacing_; }
 
+DecContext::Extent DecContext::extent() const
+{
+    Extent e{origin_, lengths_, periodic_};
+    if (geometry_.type == MeshGeometry::Type::Annulus)
+        for (int a = 0; a < 2; ++a) {
+            e.origin[a] = geometry_.center[a] - geometry_.radii[1];
+            e.lengths[a] = 2 * geometry_.radii[1];
+            e.periodic[a] = false;
+        }
+    return e;
+}
+
+void DecContext::face_point(int axis, int side, std::span<const Real> s, std::span<Real> x, std::span<Real> normal) const
+{
+    const auto at = [&](int a) { return a == axis ? static_cast<Real>(side) : s[a]; };
+    for (int a = 0; a < dim_; ++a) {
+        x[a] = origin_[a] + at(a) * lengths_[a];
+        normal[a] = a == axis ? 1 : 0;
+    }
+    if (geometry_.type != MeshGeometry::Type::Annulus) return;
+    const auto& g = geometry_;
+    const Real r = g.radii[0] + at(0) * (g.radii[1] - g.radii[0]), th = g.angles[0] + at(1) * (g.angles[1] - g.angles[0]);
+    x[0] = g.center[0] + r * std::cos(th);
+    x[1] = g.center[1] + r * std::sin(th);
+    if (axis > 1) return;
+    normal[0] = axis == 0 ? std::cos(th) : -std::sin(th);
+    normal[1] = axis == 0 ? std::sin(th) : std::cos(th);
+}
+
 void DecContext::beyond_face(int axis, int side, std::span<const Real> x, std::span<Real> y) const
 {
     const Real sign = side == 0 ? -1 : 1;

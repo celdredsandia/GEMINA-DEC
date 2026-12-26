@@ -186,96 +186,21 @@ void MoistDiffusionBracket::bind_poisson(const std::vector<const PoissonBracket*
     if (!bounded_) return;
     limiter_ = declib::FluxLimiter::create(edges_->divergence->range());
     caps_ = std::any_of(brackets.begin(), brackets.end(), [](const auto* b) { return b->limits_steps() && b->caps_sources(); });
-    theta_.clear();
-    share_.clear();
-    for (int k = 0; k < (coupled_ || rotates_ ? 1 : 2); ++k) {
-        theta_.push_back(std::make_shared<declib::Form>(limiter_->fluxes()->zeros()));
-        theta_.back()->fill(1);
-        share_.push_back(limiter_->fluxes()->zeros());
-    }
-    dt_ = std::make_unique<declib::Form>(limiter_->fluxes()->zeros());
-    number_ = std::make_unique<declib::Form>(limiter_->fluxes()->zeros());
-    capped_ = std::make_unique<declib::Form>(limiter_->fluxes()->zeros());
+    factors_ = coupled_ || rotates_ ? 1 : 2;
+    number_ = std::make_shared<declib::Form>(limiter_->fluxes()->zeros());
+    capped_ = std::make_shared<declib::Form>(limiter_->fluxes()->zeros());
 }
 
-bool MoistDiffusionBracket::step_sweep(int sweep, Real dt) const
-{
-    if (!bounded_) return false;
-    sweep_ = sweep;
-    if (sweep >= 0) dt_->fill(dt);
-    else
-        for (const auto& f : theta_) f->fill(1);
-    return true;
-}
+std::size_t MoistDiffusionBracket::factor_of(std::size_t a) const { return factors_ == 1 || a == 0 ? 0 : 1; }
 
-std::size_t MoistDiffusionBracket::factor_of(std::size_t a) const { return theta_.size() == 1 || a == 0 ? 0 : 1; }
-
-declib::Expr MoistDiffusionBracket::limiter(std::size_t a) const
+std::vector<declib::Expr> MoistDiffusionBracket::stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& b,
+                                                                  const GradientExprs& s, const StateExprs& budget) const
 {
-    return declib::Expr::parameter(std::shared_ptr<const declib::Form>(theta_[factor_of(a)]), "limiter of the diffusion");
-}
-
-void MoistDiffusionBracket::limit_step(const State& Y, const Gradient& dH, const Gradient& dS, const State& budget,
-                                       const State& end) const
-{
-    (void)end;
-    if (!flux_graph_) build_flux_graph(Y, dH, dS);
-    std::vector<const declib::Form*> in;
-    for (std::size_t i = 0; i < Y.size(); ++i) in.push_back(&Y[i]);
-    for (std::size_t i = 0; i < Y.size(); ++i) in.push_back(&dH[i]);
-    for (std::size_t i = 0; i < Y.size(); ++i) in.push_back(&dS[i]);
-    for (const std::size_t i : {cells_->h, index_[0], index_[1]}) in.push_back(&budget[i]);
-    in.push_back(dt_.get());
-    // The fluxes of the step that stop at the equilibrium, and the factors for that of heat and of the water.
-    std::vector<declib::Form> A, caps;
-    for (std::size_t k = 0; k < limited_.size(); ++k) A.push_back(limiter_->fluxes()->zeros());
-    for (std::size_t k = 0; k < theta_.size(); ++k) caps.push_back(limiter_->fluxes()->zeros());
-    declib::Form heat = limiter_->densities()->zeros();
-    std::vector<declib::Form*> out;
-    for (auto& a : A) out.push_back(&a);
-    for (auto& c : caps) out.push_back(&c);
-    out.push_back(&heat);
-    out.push_back(number_.get());
-    out.push_back(capped_.get());
-    flux_graph_->apply(in, out);
-    const declib::Form lower = limiter_->densities()->zeros();
-    if (sweep_ < StepLimiter::settle_sweep)
-        for (auto& f : share_) f.fill(1);
-    for (std::size_t k = 0; k < limited_.size(); ++k) {
-        const std::size_t a = limited_[k];
-        const declib::Form& left = a == 0 ? heat : budget[index_[a]];
-        declib::Form& share = share_[factor_of(a)];
-        if (!rotates_) {
-            limiter_->factors(left, &lower, nullptr, A[k], share);
-            continue;
-        }
-        // The fluxes of neighbouring edges depend on each other's factors, so these limit a bound of the flux, taken
-        // to leave both cells: half of what is there for each of the two orientations.
-        declib::Form half = left.copy();
-        half.scale(0.5);
-        for (int side = 0; side < 2; ++side) {
-            limiter_->factors(half, &lower, nullptr, A[k], share);
-            A[k].scale(-1);
-        }
-    }
-    for (std::size_t k = 0; k < theta_.size(); ++k)
-        check(VecPointwiseMult(theta_[k]->global_vec(), share_[k].global_vec(), caps[k].global_vec()));
-}
-
-void MoistDiffusionBracket::build_flux_graph(const State& Y, const Gradient& dH, const Gradient& dS) const
-{
-    StateExprs x;
-    GradientExprs b, s;
-    for (std::size_t i = 0; i < Y.size(); ++i) x.push_back(declib::Expr::argument(Y[i].space_ptr(), "x" + std::to_string(i)));
-    for (std::size_t i = 0; i < Y.size(); ++i) b.push_back(declib::Expr::argument(dH[i].space_ptr(), "dH" + std::to_string(i)));
-    for (std::size_t i = 0; i < Y.size(); ++i) s.push_back(declib::Expr::argument(dS[i].space_ptr(), "dS" + std::to_string(i)));
-    const declib::SpacePtr cell = Y[cells_->h].space_ptr();
-    const declib::Expr h1 = declib::Expr::argument(cell, "budget of h"),
-                       S1 = declib::Expr::argument(Y[index_[0]].space_ptr(), "budget of S"),
-                       Q1 = declib::Expr::argument(Y[index_[1]].space_ptr(), "budget of Qv");
-    const declib::Expr dt = declib::Expr::argument(dt_->space_ptr(), "dt");
+    const declib::SpacePtr edge = limiter_->fluxes();
+    const declib::Expr &h1 = budget.at(cells_->h), &S1 = budget.at(index_[0]), &Q1 = budget.at(index_[1]);
+    const declib::ScalarExpr& dt = stage.dt();
     const CellPairs& e = *edges_;
-    const declib::Expr pi = cells_->point_values(b[index_[0]]), one = declib::Expr::constant(ones(dt_->space_ptr()), "1");
+    const declib::Expr pi = cells_->point_values(b[index_[0]]), one = declib::Expr::constant(ones(edge), "1");
     const auto J = fluxes(x, b, s, Part::All), bound = rotates_ ? fluxes(x, b, s, Part::Bound) : J;
     const auto along = rotates_ ? fluxes(x, b, s, Part::Even) : J;
 
@@ -307,7 +232,7 @@ void MoistDiffusionBracket::build_flux_graph(const State& Y, const Gradient& dH,
     // Every cell has two edges per dimension, and each may take it that part of the way to where the entropy of its
     // pair is largest.
     const Real part = 1.0 / (2 * ctx_->dim());
-    std::vector<declib::Expr> caps(theta_.size(), one);
+    std::vector<declib::Expr> caps(factors_, one);
     declib::Expr work, change, stopped;
     // 1 where a factor below 1 stops an exchange on its way to equal values, for the statistics.
     const auto count = [&stopped](const declib::Expr& factor, const declib::Expr& w) {
@@ -316,9 +241,9 @@ void MoistDiffusionBracket::build_flux_graph(const State& Y, const Gradient& dH,
     };
     for (std::size_t a = 0; a < 2 && caps_; ++a) {
         if (!level[a].difference || !along[a]) continue;
-        const declib::Expr F = vw::multiply(dt, along[a]), both = 2 * e.mean(level[a].response);
+        const declib::Expr F = dt * along[a], both = 2 * e.mean(level[a].response);
         const declib::Expr w = vw::multiply(-F, level[a].difference), c = vw::multiply(vw::multiply(F, F), both);
-        if (theta_.size() == 2) {
+        if (factors_ == 2) {
             caps[a] = up_to(part * vw::divide(w, both), vw::multiply(F, F));
             count(caps[a], w);
         } else {
@@ -337,23 +262,35 @@ void MoistDiffusionBracket::build_flux_graph(const State& Y, const Gradient& dH,
         if (D_[a] == 0) continue;
         // K X = -(K force) [u] for heat; the coefficient of Fick's law for vapour.
         const declib::Expr K = a == 0 ? vw::multiply(coefficients(x, b)[0], level[0].force) : D_[1] * weight;
-        const declib::Expr c = vw::multiply(vw::multiply(dt, K), e.mean(level[a].response));
+        const declib::Expr c = dt * vw::multiply(K, e.mean(level[a].response));
         number = number ? vw::max(number, c) : c;
     }
-    std::vector<declib::Expr> out, leaves = x;
-    for (const std::size_t a : limited_) {
-        declib::Expr A;
-        if (bound[a]) A = -vw::multiply(vw::multiply(dt, caps[factor_of(a)]), bound[a]);
-        out.push_back(or_zero(A, dt_->space_ptr()));
+    stage.watch(number, number_);
+    stage.watch(or_zero(stopped, edge), capped_);
+
+    // The factors from what is there, of all the kinds that share one, times those from the equilibrium.
+    const declib::Expr nothing = or_zero({}, limiter_->densities());
+    std::vector<declib::Expr> theta(factors_);
+    for (std::size_t k = 0; k < factors_; ++k) {
+        const declib::Expr share = stage.decreasing(edge, "limiter " + std::to_string(k) + " of the diffusion", [&](declib::Expr most) {
+            for (const std::size_t a : limited_) {
+                if (factor_of(a) != k) continue;
+                const declib::Expr left = a == 0 ? vw::multiply(pi, S1) : budget.at(index_[a]); // heat takes 1 / pi from S
+                if (!bound[a]) continue;
+                const declib::Expr A = -(dt * vw::multiply(caps[k], bound[a]));
+                if (!rotates_) {
+                    most = limiter_->factors(left, nothing, {}, A, most).frozen();
+                    continue;
+                }
+                // The fluxes of neighbouring edges depend on each other's factors, so these limit a bound of the flux, taken
+                // to leave both cells: half of what is there for each of the two orientations.
+                for (const Real side : {1.0, -1.0}) most = limiter_->factors(0.5 * left, nothing, {}, side * A, most).frozen();
+            }
+            return most;
+        });
+        theta[k] = vw::multiply(share, caps[k]);
     }
-    out.insert(out.end(), caps.begin(), caps.end());
-    out.push_back(vw::multiply(pi, S1)); // what a flux of heat takes from S, times pi
-    out.push_back(number);
-    out.push_back(or_zero(stopped, dt_->space_ptr()));
-    leaves.insert(leaves.end(), b.begin(), b.end());
-    leaves.insert(leaves.end(), s.begin(), s.end());
-    leaves.insert(leaves.end(), {h1, S1, Q1, dt});
-    flux_graph_ = declib::ComposedOperator::create(out, leaves, "limits of the diffusion");
+    return tendency(x, b, s, theta);
 }
 
 std::array<declib::Expr, MoistDiffusionBracket::kinds> MoistDiffusionBracket::forces(const GradientExprs& dH,
@@ -408,7 +345,8 @@ std::array<declib::Expr, MoistDiffusionBracket::kinds> MoistDiffusionBracket::co
 }
 
 std::array<declib::Expr, MoistDiffusionBracket::kinds>
-MoistDiffusionBracket::fluxes(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, Part part) const
+MoistDiffusionBracket::fluxes(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, Part part,
+                              const std::vector<declib::Expr>& theta) const
 {
     const bool bound = part == Part::Bound, rotates = rotates_ && part != Part::Even;
     const auto K = coefficients(x, dH);
@@ -420,15 +358,15 @@ MoistDiffusionBracket::fluxes(const StateExprs& x, const GradientExprs& dH, cons
         if (X[a]) J[a] = vw::multiply(K[a], size(X[a]));
     if (!coupled_ && !rotates) return J;
     // sqrt(K), at most, with a derivative that stays finite at K = 0, and the scaled forces y = sqrt(K) X.
-    const bool scaled = bounded_ && rotates && !bound; // the limiter scales y, else the fluxes (expression())
+    const bool scaled = !theta.empty() && rotates; // the limiter scales y, else the fluxes (tendency())
     for (std::size_t a = 0; a < kinds; ++a) {
         if (!K[a]) continue;
         root[a] = vw::divide(K[a], vw::sqrt(vw::plus(K[a], tiny)));
         if (!X[a]) continue;
         y[a] = vw::multiply(root[a], size(X[a]));
         if (scaled) {
-            y[a] = vw::multiply(limiter(a), y[a]);
-            J[a] = vw::multiply(limiter(a), J[a]);
+            y[a] = vw::multiply(theta[factor_of(a)], y[a]);
+            J[a] = vw::multiply(theta[factor_of(a)], J[a]);
         }
     }
     for (std::size_t a = 0; a < kinds; ++a) {
@@ -462,11 +400,17 @@ std::vector<declib::Expr> MoistDiffusionBracket::expression(const StateExprs& x,
                                                             const GradientExprs& dS, const StateExprs& poisson) const
 {
     (void)poisson;
+    return tendency(x, dH, dS, {});
+}
+
+std::vector<declib::Expr> MoistDiffusionBracket::tendency(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
+                                                          const std::vector<declib::Expr>& theta) const
+{
     std::vector<declib::Expr> out(x.size());
-    const auto J = fluxes(x, dH, dS, Part::All);
+    const auto J = fluxes(x, dH, dS, Part::All, theta);
     for (std::size_t a = 0; a < kinds; ++a) {
         if (!J[a]) continue;
-        const declib::Expr flux = bounded_ ? vw::multiply(limiter(a), J[a]) : J[a];
+        const declib::Expr flux = theta.empty() ? J[a] : vw::multiply(theta[factor_of(a)], J[a]);
         out[index_[a]] = (*edges_->divergence)(flux);
         if (a == 0) out[index_[0]] = vw::divide(out[index_[0]], cells_->point_values(dH.at(cells_->S)));
     }

@@ -45,7 +45,10 @@ const Case kLieRatio{"{}", "{scheme: lie, reconstruction: weno5}", ", mixing_rat
 const Case kLieVorticity{"{scheme: interior-product, reconstruction: weno3}", "{scheme: lie, reconstruction: upwind}",
                          ", per_variable: {S: {reconstruction: weno5}}"};
 const Case kVorticity{"{scheme: interior-product, reconstruction: centered}", "{}", ""};
-const std::vector<Case> kCases{kUpwind, kWeno5, kVariance, kLieRatio, kLieVorticity, kVorticity};
+const Case kFourth{"{edge: weno5, coriolis_edge: centered4}", "{}", ""};
+const Case kCombined{"{edge: weno3, coriolis_edge: combined}", "{}", ""};
+const Case kCombinedLie{"{scheme: interior-product, reconstruction: weno3, coriolis_edge: combined}", "{}", ""};
+const std::vector<Case> kCases{kUpwind, kWeno5, kVariance, kLieRatio, kLieVorticity, kVorticity, kFourth, kCombined, kCombinedLie};
 const std::vector<std::string> kPeriodic{"true", "[true, false]", "[false, false]"};
 
 std::string brackets(const Case& o)
@@ -265,6 +268,118 @@ TEST_F(CurlFormOptions, ReconstructionsDoNotDependOnTheUnits)
     }
 }
 
+TEST_F(CurlFormOptions, CoriolisIsNotUpwinded)
+{
+    // An irrotational flow, v = d phi: only f / h, which varies with h, enters the vorticity term, so every edge value of the
+    // relative vorticity gives the same tendency. The combined form upwinds f / h.
+    struct Run {
+        std::string options;
+        bool same;
+    };
+    for (const auto& mapping : kMappings)
+        for (const std::string order : {"centered", "centered4", "centered6"}) {
+            const auto rate = [&](const std::string& options, const std::string& periodic) {
+                Simulation sim(PETSC_COMM_WORLD, configured(mapping, periodic, {"{" + options + "}", "{}", ""}));
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                State x = random_state(sys, 41);
+                const declib::OpPtr d = declib::ExteriorDerivative::create(vars.dual_space("h"));
+                Gradient phi = vars.make_gradient();
+                randomize(phi, 42);
+                x[vars.index("v")] = (*d)(phi[vars.index("h")]);
+                start_from(sys, x);
+                return tendency(sys, x)[vars.index("v")].copy();
+            };
+            for (const auto& periodic : kPeriodic) {
+                // With twisted-on-primal walls d phi has a velocity along the walls, which v does not hold.
+                if (mapping == "twisted-on-primal" && periodic != "true") continue;
+                const declib::Form centred = rate("coriolis_edge: " + order, periodic);
+                for (const Run& r : {Run{"edge: centered6", true}, {"edge: apvm", true}, {"edge: weno3", true}, {"edge: weno5", true},
+                                     {"edge: weno5, weno_upwind: sign", true}, {"scheme: interior-product, reconstruction: weno3", true},
+                                     {"edge: apvm, coriolis_edge: combined", false}, {"edge: weno5, coriolis_edge: combined", false},
+                                     {"scheme: interior-product, reconstruction: weno3, coriolis_edge: combined", false}}) {
+                    // The interior product has neither the correction nor the values at straight-on-primal walls.
+                    const bool lie = r.options.find("interior") != std::string::npos;
+                    if (lie && periodic != "true") continue;
+                    const std::string what = mapping + " " + periodic + " " + order + " " + r.options;
+                    const Real change = difference(rate(r.options + (r.same ? ", coriolis_edge: " + order : ""), periodic), centred) / vmax(centred);
+                    if (r.same) EXPECT_LT(change, 1e-11) << what;
+                    else EXPECT_GT(change, 1e-4) << what;
+                }
+            }
+        }
+}
+
+TEST_F(CurlFormOptions, TheVorticityTermIsTheSumOfItsParts)
+{
+    // The term is linear in the edge values of zeta / h and of f / h: a(4, 2) + a(2, 4) = a(4, 4) + a(2, 2), where the
+    // right-hand side has one operator for both.
+    for (const auto& mapping : kMappings)
+        for (const auto& periodic : kPeriodic)
+            for (const std::string rule : {"boundary-data", "loop-mean"}) {
+                if (rule == "loop-mean" && (mapping != "straight-on-primal" || periodic != "[true, false]")) continue;
+                const std::string what = mapping + " " + periodic + " " + rule;
+                const auto rate = [&](const std::string& zeta, const std::string& f) {
+                    const std::string options = "{edge: " + zeta + ", coriolis_edge: " + f + ", wall_rule: " + rule + "}";
+                    Simulation sim(PETSC_COMM_WORLD, configured(mapping, periodic, {options, "{}", ""}));
+                    const auto& sys = metriplectic(sim);
+                    const State x = random_state(sys, 43);
+                    start_from(sys, x);
+                    return tendency(sys, x)[sys.variables().index("v")].copy();
+                };
+                const declib::Form a22 = rate("centered", "centered"), a44 = rate("centered4", "centered4");
+                declib::Form mixed = rate("centered4", "centered"), one = a22.copy();
+                EXPECT_GT(difference(mixed, a22), 1e-4 * vmax(a22)) << what;
+                EXPECT_GT(difference(mixed, a44), 1e-4 * vmax(a22)) << what;
+                VecAXPY(mixed.global_vec(), 1, rate("centered", "centered4").global_vec()); // the forms of two simulations
+                VecAXPY(one.global_vec(), 1, a44.global_vec());
+                EXPECT_LT(difference(mixed, one), 1e-12 * vmax(one)) << what;
+            }
+}
+
+TEST_F(CurlFormOptions, UniformPotentialVorticityIsKeptWithOneEdgeValue)
+{
+    // h(x) and v_y(x) with q = 1. Where zeta / h and f / h have the same edge values these are 1 and d v_t = R h_t for every
+    // flux. The edge values of two reconstructions add up to 1 only up to their errors.
+    for (const auto& mapping : kMappings) {
+        const auto defect = [&](const std::string& options) {
+            Simulation sim(PETSC_COMM_WORLD, configured(mapping, "true", {"{" + options + "}", "{}", ""}));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const std::size_t iv = vars.index("v"), ih = vars.index("h"), iS = vars.index("S");
+            State x = vars.make_state();
+            x[ih] = vars.space("h")->from_function([](auto p, auto v) { v[0] = 5 + std::sin(2 * M_PI * p[0]); });
+            x[iS].fill(0).axpy(7, x[ih]);
+            x[iv] = vars.space("v")->from_vector_field(
+                [](auto p, auto v) {
+                    v[0] = 0;
+                    v[1] = -std::cos(2 * M_PI * p[0]);
+                },
+                declib::FieldKind::OneForm);
+            const declib::OpPtr d = declib::ExteriorDerivative::create(vars.space("v")), R = declib::TriskR::create(vars.space("h"));
+            // d v and R h - f are multiples of the same sine.
+            declib::Form gap = (*R)(x[ih]), zeta = (*d)(x[iv]);
+            gap.axpy(-1, d->range()->from_function([](auto, auto v) { v[0] = 5; }));
+            PetscScalar both, own;
+            VecDot(gap.global_vec(), zeta.global_vec(), &both);
+            VecDot(zeta.global_vec(), zeta.global_vec(), &own);
+            x[iv].scale(PetscRealPart(both) / PetscRealPart(own));
+            EXPECT_LT(difference((*d)(x[iv]), gap), 1e-13 * vmax(gap));
+            start_from(sys, x);
+            Gradient a = vars.make_gradient();
+            randomize(a, 45);
+            const State xdot = apply(sys, x, a, a);
+            const declib::Form Rht = (*R)(xdot[ih]);
+            return difference((*d)(xdot[iv]), Rht) / vmax(Rht);
+        };
+        for (const std::string options : {"edge: centered", "edge: centered4, coriolis_edge: centered4", "edge: weno5, coriolis_edge: combined",
+                                          "edge: apvm, coriolis_edge: combined"})
+            EXPECT_LT(defect(options), 1e-11) << mapping << " " << options;
+        for (const std::string options : {"edge: weno5", "edge: weno5, coriolis_edge: centered6"})
+            EXPECT_GT(defect(options), 1e-6) << mapping << " " << options;
+    }
+}
+
 TEST_F(CurlFormOptions, RoundOffAcrossAFlowDoesNotChangeTheVorticityFlux)
 {
     // A flow along x with a velocity across it of either sign, 1e-13 of the speed: the WENO edge values on the
@@ -326,6 +441,17 @@ TEST_F(CurlFormOptions, ConfigurationErrorsNameTheKey)
     };
     expect({"{scheme: lie}", "{}", ""}, "vorticity.scheme");
     expect({"{edge: weno7}", "{}", ""}, "vorticity.edge");
+    expect({"{edge: weno5, coriolis_edge: weno5}", "{}", ""}, "vorticity.coriolis_edge");
+    expect({"{scheme: interior-product, coriolis_edge: upwind}", "{}", ""}, "vorticity.coriolis_edge");
+    // Order 6 reads three cells on each side.
+    Config narrow = configured("twisted-on-primal", "true", {"{coriolis_edge: centered6}", "{}", ""});
+    narrow.set("mesh.stencil_width", "2");
+    try {
+        Simulation sim(PETSC_COMM_WORLD, narrow);
+        ADD_FAILURE() << "a stencil width of 2 with centered6";
+    } catch (const ConfigError& e) {
+        EXPECT_NE(std::string(e.what()).find("vorticity.coriolis_edge"), std::string::npos) << e.what();
+    }
     expect({"{weights: area}", "{}", ""}, "vorticity.weights");
     expect({"{apvm_c: 0.5}", "{}", ""}, "vorticity.apvm_c");
     expect({"{edge: apvm, weno_epsilon: 1e-6}", "{}", ""}, "vorticity.weno_epsilon");

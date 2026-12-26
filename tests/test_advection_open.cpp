@@ -65,8 +65,7 @@ TEST_F(AdvectionOpen, TranslationConvergesOnAnOpenBox)
             for (const auto& [recon, want] : schemes) {
                 Case c = open_box(1, 32, k, o);
                 c.reconstruction = recon;
-                // Small steps for the rate in space: the data at the stage times enter SSPRK3 with second order in
-                // time (TODO.md, A2).
+                // Small steps for the rate in space: SSPRK3 has third order in time.
                 if (c.reconstruction == "weno5") c.cfl = 0.1;
                 EXPECT_GT(rate(c), want) << c.describe();
             }
@@ -168,6 +167,45 @@ TEST_F(AdvectionOpen, DualHostedFormsTranslateAcrossAnOpenBox)
                 const Real want = recon == std::string("centered") ? 1.8 : k == 0 ? 4.0 : 2.1;
                 EXPECT_GT(rate(c), want) << c.describe();
             }
+}
+
+TEST_F(AdvectionOpen, StageDataKeepTheOrderInTime)
+{
+    // Steps in proportion to the cells: the data that a stage of the method itself would reach keep its order,
+    // those at the time of the stage lower it to 2.
+    struct Method {
+        const char* name;
+        Real cfl, order;
+    };
+    for (const auto& m : {Method{"ssprk3", 0.8, 2.8}, Method{"rk4", 1.0, 3.9}, Method{"ssprk104", 1.7, 4.4}, Method{"sdirk3", 0.8, 2.85}}) {
+        Case c = open_box(1, 32, 0, "straight", true);
+        c.reconstruction = "weno5";
+        c.method = m.name;
+        c.cfl = m.cfl;
+        c.final_time = 1;
+        PetscPrintf(PETSC_COMM_WORLD, "  %s\n", m.name);
+        EXPECT_GT(rate(c), m.order) << m.name;
+        const Real consistent = l2_error(c, 64);
+        c.transport_extra = ", stage_data: exact";
+        EXPECT_GT(l2_error(c, 64), (std::string(m.name) == "sdirk3" ? 1.2 : 5.0) * consistent) << m.name;
+    }
+    Case c = open_box(1, 32, 0, "straight", true);
+    c.transport_extra = ", stage_data: none";
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c.config(32)), ConfigError);
+}
+
+TEST_F(AdvectionOpen, BoundsHoldWithMovingData)
+{
+    // A bound takes the data at the times of the stages, which stay in the range of the solution.
+    Case c = open_box(1, 32, 1, "twisted");
+    c.reconstruction = "weno5";
+    c.transport_extra = ", density_bounds: {rule: local}";
+    c.profile = "{shape: step, low: [0.25], high: [0.75], inside: 2, outside: 1}";
+    c.final_time = 1;
+    std::unique_ptr<Simulation> sim;
+    const StatsRow& last = run(c, 32, sim);
+    EXPECT_LT(last.get("undershoot_q"), 1e-12);
+    EXPECT_LT(last.get("overshoot_q"), 1e-12);
 }
 
 TEST_F(AdvectionOpen, SegmentsTakeTheirOwnState)

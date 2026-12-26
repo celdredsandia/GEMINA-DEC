@@ -69,7 +69,7 @@ protected:
 
     /**
      * @brief Add the error columns against the exact solution at the current time:
-     *        `error_<var>` (relative coefficient 2-norm) and, on rectilinear meshes,
+     *        `error_<var>` (relative coefficient 2-norm) and
      *        `error_l1_<var>`, `error_l2_<var>`, `error_linf_<var>` (per fiber component
      *        too for bundles), NaN where the exact solution is not known now.
      */
@@ -96,7 +96,8 @@ protected:
     std::unique_ptr<State> exact_;
     bool has_exact_ = false;
     bool exact_now_ = false; ///< the exact solution is known at t_ (exact_ holds it)
-    std::vector<std::unique_ptr<FormMeasures>> measures_; ///< per variable, for the error norms (rectilinear meshes)
+    std::vector<std::unique_ptr<FormMeasures>> measures_; ///< per variable, for the error norms
+    std::vector<std::unique_ptr<declib::Form>> interior_;  ///< per variable, interior_mask() with `output.wall_layer`; else empty
     bool exact_fields_ = false; ///< output.exact_fields: also write the exact solution to exact.h5
     Real t_ = 0;
     int stats_every_ = 1, fields_every_ = 0;

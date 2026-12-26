@@ -150,8 +150,20 @@ values become $\hat\sigma = r\sigma$. In both the density flux and the
 pressure force follow the flow: no choice of $r$, $\hat\sigma$ or $\hat q$ changes the energy, and the
 dissipation of upwinding acts on the variance of $S/h$ and on the potential enstrophy. WENO weights are not
 invariant to a factor, because of their $\epsilon$. The bracket reconstructs $h$, $S$
-and $q$ divided by their means over the initial state, so $\hat S = s_0\hat h$ holds
+and $\zeta/h$ divided by their means over the initial state, so $\hat S = s_0\hat h$ holds
 exactly where $S = s_0h$, and the results do not depend on the units.
+
+The vorticity term is linear in the edge values of $q = (dv + f)/Rh$, so the two parts can have different ones:
+
+$$
+Q(q)F = Q\big(\widehat{\zeta/h}\big)F + Q\big(\overline{f/h}\big)F,\qquad \zeta = dv .
+$$
+
+Each part is skew, thus energy and masses are conserved, and the circulation of each wall changes by the baroclinic source alone,
+for any two reconstructions. Only the relative vorticity is upwinded. $f$ is not carried by the flow;
+$Q(f/h)F$ is the Coriolis force, which balances the pressure gradient, and its edge values are centred, of
+order 2, 4 or 6. The price is the balance $dW = R\tilde d$ for a uniform $q$: $d v_t = q\,R h_t$ needs
+$\widehat{\zeta/h} + \overline{f/h} = q$ on the edges, which holds for equal linear reconstructions and otherwise up to their errors.
 
 The edge value $\hat q_e$ of WENO has a one-sided value for each direction of the
 velocity $v_e^\perp$ across the edge. On an edge along the flow $v^\perp_e$ is
@@ -167,7 +179,7 @@ Lie–Poisson bracket: $K_aF = i_X a$ with $X = F/h_e$ and the face values of $a
 frozen at the energy's own flux, $a_t = -\tilde dK_aF$ for $a = h, S,\dots$ and
 $v_t = -Q(q)F - \sum_a K_a^\dagger dB_a$. With centred face values $K_h$ is the
 identity and $K_S$ multiplies by the ratio of means. The `interior-product`
-vorticity term is the skew part of the same construction for $\eta = dv + f$:
+vorticity term is the skew part of the same construction for $\eta = dv$, next to $Q(\overline{f/h})F$:
 with $K_\eta F = i_X\eta$ in 2D the pairing of 1-forms is antisymmetric, and
 $Q F = \tfrac12(K_\eta F + K_\eta^\dagger F)$ satisfies $\langle QF, F\rangle = 0$. It has no
 analogue of $dW = R\tilde d$, so a uniform potential vorticity is kept only to the order of the scheme.
