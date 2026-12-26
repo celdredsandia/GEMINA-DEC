@@ -12,6 +12,19 @@
 "1D [{type: viscous-regularization, coefficient: {limiter: compression}}]/s":
   - 0
   - 0
+"1D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/m":
+  - 0.12207541701977549
+  - 0.016683929487786658
+"1D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/max_viscosity":
+  - 0.0093230312162823365
+"1D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/mean_limiter_factor":
+  - 0.048338004853310433
+"1D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/rho":
+  - 0.44207541549032581
+  - -0.020081699679157301
+"1D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/s":
+  - 0.46883756337465704
+  - -0.43062462737823892
 "1D [{type: viscous-regularization, coefficient: {limiter: minbee}}]/m":
   - 0.093561844666460475
   - 0.0048935946656133295
@@ -136,6 +149,19 @@
 "1D [{type: viscous-regularization, heat_flux: {type: constant, value: 0.01}, coefficient: {limiter: minbee}}]/s":
   - 0.83932631595868334
   - -1.1872298452396466
+"1D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/m":
+  - 0.12202660959496066
+  - 0.017213795075154314
+"1D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/max_viscosity":
+  - 0.0093230312162823365
+"1D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/mean_limiter_factor":
+  - 0.048338004853310433
+"1D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/rho":
+  - 0.44207541549032581
+  - -0.020081699679157301
+"1D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/s":
+  - 0.46883756337465704
+  - -0.43062462737823892
 "1D [{type: viscous-regularization, stress: full, coefficient: {type: entropy-viscosity, face: max}}]/m":
   - 0
   - 0
@@ -323,6 +349,19 @@
 "1D walls [{type: viscous-regularization, coefficient: {limiter: compression}}]/s":
   - 0
   - 0
+"1D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/m":
+  - 0.12207541701977549
+  - 0.016683929487786658
+"1D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/max_viscosity":
+  - 0.0093230312162823365
+"1D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/mean_limiter_factor":
+  - 0.048338004853310433
+"1D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/rho":
+  - 0.44207541549032581
+  - -0.020081699679157301
+"1D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/s":
+  - 0.46883756337465704
+  - -0.43062462737823892
 "1D walls [{type: viscous-regularization, coefficient: {limiter: minbee}}]/m":
   - 0.093561844666460475
   - 0.0048935946656133295
@@ -447,6 +486,19 @@
 "1D walls [{type: viscous-regularization, heat_flux: {type: constant, value: 0.01}, coefficient: {limiter: minbee}}]/s":
   - 0.83932631595868334
   - -1.1872298452396466
+"1D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/m":
+  - 0.12202660959496066
+  - 0.017213795075154314
+"1D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/max_viscosity":
+  - 0.0093230312162823365
+"1D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/mean_limiter_factor":
+  - 0.048338004853310433
+"1D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/rho":
+  - 0.44207541549032581
+  - -0.020081699679157301
+"1D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/s":
+  - 0.46883756337465704
+  - -0.43062462737823892
 "1D walls [{type: viscous-regularization, stress: full, coefficient: {type: entropy-viscosity, face: max}}]/m":
   - 0
   - 0
@@ -634,6 +686,19 @@
 "2D [{type: viscous-regularization, coefficient: {limiter: compression}}]/s":
   - 3.2853787518953435
   - 3.1311938252792295
+"2D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/m":
+  - 0.97710059553204487
+  - -0.33398314634041398
+"2D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/max_viscosity":
+  - 0.10710730585140774
+"2D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/mean_limiter_factor":
+  - 0.75917435207491391
+"2D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/rho":
+  - 1.2238923377191078
+  - -0.59131000365021047
+"2D [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/s":
+  - 3.6891146820245639
+  - 3.4847891284686536
 "2D [{type: viscous-regularization, coefficient: {limiter: minbee}}]/m":
   - 1.4022243955589373
   - -0.6982692317681487
@@ -758,6 +823,19 @@
 "2D [{type: viscous-regularization, heat_flux: {type: constant, value: 0.01}, coefficient: {limiter: minbee}}]/s":
   - 4.0466700122433616
   - 5.9883545699884015
+"2D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/m":
+  - 1.4541257940663008
+  - -0.26527509079225614
+"2D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/max_viscosity":
+  - 0.14328564762909524
+"2D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/mean_limiter_factor":
+  - 0.75917435207491391
+"2D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/rho":
+  - 1.2510392318690526
+  - -0.74263071809584458
+"2D [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/s":
+  - 4.2036067801488688
+  - 4.9296049569726721
 "2D [{type: viscous-regularization, stress: full, coefficient: {type: entropy-viscosity, face: max}}]/m":
   - 1.7790738200671596
   - -0.38067682473796566
@@ -945,6 +1023,19 @@
 "2D walls [{type: viscous-regularization, coefficient: {limiter: compression}}]/s":
   - 3.544306761292066
   - 3.2594747611387245
+"2D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/m":
+  - 0.57347160626048344
+  - -0.11690371149477212
+"2D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/max_viscosity":
+  - 0.10710730585140774
+"2D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/mean_limiter_factor":
+  - 0.46303061110218957
+"2D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/rho":
+  - 0.70885629817615781
+  - -0.30185921570885654
+"2D walls [{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]/s":
+  - 1.9640138550525739
+  - 1.7639207099823087
 "2D walls [{type: viscous-regularization, coefficient: {limiter: minbee}}]/m":
   - 1.2729861941865788
   - -0.73401228982392852
@@ -1069,6 +1160,19 @@
 "2D walls [{type: viscous-regularization, heat_flux: {type: constant, value: 0.01}, coefficient: {limiter: minbee}}]/s":
   - 3.948908254616839
   - 3.8072582718593946
+"2D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/m":
+  - 0.93073796693833133
+  - -0.085537779623971438
+"2D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/max_viscosity":
+  - 0.14328564762909524
+"2D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/mean_limiter_factor":
+  - 0.46303061110218957
+"2D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/rho":
+  - 0.79891558866198153
+  - -0.46163194798129054
+"2D walls [{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]/s":
+  - 2.6612483560596578
+  - 3.030633785938087
 "2D walls [{type: viscous-regularization, stress: full, coefficient: {type: entropy-viscosity, face: max}}]/m":
   - 1.2421668464628228
   - -0.089917510138505352

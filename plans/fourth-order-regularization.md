@@ -3,7 +3,7 @@
 Dec 25, 2026 · plan for adding the bracket of [fourth-order-dissipative-bracket.md](fourth-order-dissipative-bracket.md)
 to GEMINA-DEC
 
-Status: decided; steps 1 to 3 are implemented (`FourthOrderRegularization`), except the weights for stretched grids; steps 4 and 5 are not done. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
+Status: decided; steps 1 to 3 are implemented (`FourthOrderRegularization`), except the weights for stretched grids; step 4 is implemented, step 5 is not started. The numerics are tested in the 1D/2D prototype and the graph in a DecLib program
 (all derivative checks pass); both are in the project files under `fourth-order-bracket/`.
 
 A new metric bracket for the Lie–Poisson compressible Euler model, written entirely as DecLib stencil operators in the
@@ -165,8 +165,12 @@ metric_brackets:
    The weights for stretched grids wait for the `stretched` grid of pull request 90: main has no grid to test them
    on. With h₋, h₊ the distances to the neighbors' centers, the difference that removes linear fields is
    2(h₋v₊ − (h₋ + h₊)v + h₊v₋)/(h₋ + h₊); the tendency takes its transpose with the cell volumes. Mapped grids are refused.
-4. **Differentiable viscosity in `viscous-regularization`.** `derivatives: exact | frozen` and `speed: relative`.
-   Independent of 1 to 3.
+4. **Differentiable viscosity in `viscous-regularization` (done).** `derivatives: exact | frozen` and `speed: relative`.
+   With `sdirk2` on Sod's problem (64 cells) and Lax–Liu 1 (16², Jameson), 20 steps each, Newton takes as many iterations
+   as with the frozen viscosity (5 to 6 per step of two stages). The linear solver needs 16 to 27 % fewer iterations
+   with no limiter or Jameson's switch, and 4 % more with `second-difference`. The
+   frame independence of `speed: relative` needs a limiter that has it too: not `second-difference`, whose Mach
+   numbers depend on the frame.
 5. **Studies and documentation.** Shu–Osher, Titarev–Toro, Sod, Lax and the slow shock with Jameson alone and with both
    brackets; a 2D Lax–Liu case; a boosted vortex. New example configurations, a user guide section, a verification page
    on CI, and updates of TODO E12, E14 and D6.

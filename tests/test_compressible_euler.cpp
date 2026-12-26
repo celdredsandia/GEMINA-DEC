@@ -121,6 +121,8 @@ std::vector<std::string> metric_variants()
             "[{type: viscous-regularization, coefficient: {type: entropy-viscosity, residual: entropy-function, "
             "limiter: jameson}}]",
             "[{type: viscous-regularization, coefficient: {limiter: second-difference}}]",
+            "[{type: viscous-regularization, coefficient: {limiter: jameson, speed: relative}}]",
+            "[{type: viscous-regularization, stress: full, coefficient: {limiter: jameson, derivatives: frozen}}]",
             "[{type: viscous-regularization, stress: full, target: guermond-popov}]",
             "[{type: viscous-regularization, stress: full, target: guermond-popov, convex_limiter: true, "
             "coefficient: {limiter: second-difference}}]",
@@ -337,9 +339,11 @@ std::vector<Real> local_values(const declib::Form& f)
     return out;
 }
 
-/// phi = 1 - factor of the viscosity limiter per face.
-std::vector<Real> limiter_values(const MetriplecticSystem& sys)
+/// phi = 1 - factor of the viscosity limiter per face, at @p x (the state of the last application).
+std::vector<Real> limiter_values(const MetriplecticSystem& sys, const State& x)
 {
+    StatsRow row;
+    regularization(sys).statistics(x, row); // evaluates a factor with exact derivatives
     std::vector<Real> phi = local_values(regularization(sys).limiter_factor());
     for (Real& p : phi) p = 1 - p;
     return phi;
@@ -545,7 +549,7 @@ TEST_F(CompressibleEuler, LimitersSpareSmoothDataAndKeepSteps)
                 Gradient gs = sys.variables().make_gradient();
                 sys.entropy_gradient(x, gs);
                 production[limited] = sys.metric_bilinear(x, gs, gs);
-                if (limited) phi = limiter_values(sys);
+                if (limited) phi = limiter_values(sys, x);
             }
             ASSERT_GT(production[0], 0) << limiter;
             if (smooth) {
@@ -583,7 +587,7 @@ TEST_F(CompressibleEuler, CompressionSwitchActsOnlyWhereTheFlowCompresses)
     sys.entropy_gradient(x, gs);
     EXPECT_GT(sys.metric_bilinear(x, gs, gs), 0);
     Real counts[3] = {0, 0, 0}; // faces, faces switched off, largest factor
-    for (Real p : limiter_values(sys)) {
+    for (Real p : limiter_values(sys, x)) {
         counts[0] += 1;
         if (p == 1) counts[1] += 1;
         counts[2] = std::max(counts[2], 1 - p);
@@ -945,9 +949,9 @@ TEST_F(CompressibleEuler, ThermodynamicsNodesHaveExactDerivatives)
             }
 }
 
-/// The metric bracket of @p c through its expression graph at a random state: its face viscosity (or its flux limiter)
-/// a frozen node, a constant viscosity a constant (the derivatives of the active branch of the secant update); the
-/// assembled Jacobian against the matrix-free one.
+/// The metric bracket of @p c through its expression graph at a random state: the derivatives of the active branch of the
+/// secant update, and of the face viscosity where that is a formula of a few cells, else with that (or a flux limiter) a frozen
+/// node; the assembled Jacobian against the matrix-free one.
 namespace {
 State random_mapped_state(const MetriplecticSystem& sys, const DecContext& ctx, unsigned seed);
 } // namespace
@@ -955,6 +959,9 @@ State random_mapped_state(const MetriplecticSystem& sys, const DecContext& ctx, 
 static void expect_metric_graph_assembles(const Config& c, const std::string& what)
 {
     const test::NodeByNode node_by_node; // the kernels of a Jacobian per configuration take minutes to compile
+    bool exact = what.find("[{type: viscous-regularization") != std::string::npos;
+    for (const char* frozen : {"guermond-popov", "entropy-viscosity", "minbee", "van-leer", "van-albada", "compression", "derivatives: frozen"})
+        exact = exact && what.find(frozen) == std::string::npos;
     Simulation sim(PETSC_COMM_WORLD, c);
     const auto& sys = metriplectic(sim);
     const auto& vars = sys.variables();
@@ -980,9 +987,8 @@ static void expect_metric_graph_assembles(const Config& c, const std::string& wh
     for (std::size_t i = 0; i < m; ++i) y.push_back(or_zero(e[i], vars.space(vars[i].name)));
     for (const auto* v : {&hs, &ss, &ps}) args.insert(args.end(), v->begin(), v->end());
     const auto G = declib::ComposedOperator::create(y, args, "metric bracket");
-    const bool constant = what.find("coefficient: {type: constant") != std::string::npos;
     EXPECT_EQ(G->derivative_quality(1),
-              constant ? declib::DerivativeQuality::Piecewise : declib::DerivativeQuality::Approximate) << what;
+              exact ? declib::DerivativeQuality::Piecewise : declib::DerivativeQuality::Approximate) << what;
     declib::MultiForm X(G->domains());
     for (std::size_t i = 0; i < m; ++i) {
         VecCopy(x[i].global_vec(), X[i].global_vec());
@@ -994,7 +1000,7 @@ static void expect_metric_graph_assembles(const Config& c, const std::string& wh
     declib::MultiForm V(G->domains()), J1(G->ranges());
     for (std::size_t i = 0; i < X.size(); ++i) VecCopy(X[i].global_vec(), V[i].global_vec());
     V.scale(0.5);
-    const auto kind = constant ? declib::Linearization::Piecewise : declib::Linearization::Approximate;
+    const auto kind = exact ? declib::Linearization::Piecewise : declib::Linearization::Approximate;
     G->apply_jacobian(X, V, J1, kind);
     const auto A = G->jacobian(X, kind);
     Mat M = A->assemble();
@@ -1126,6 +1132,73 @@ TEST_F(CompressibleEuler, ViscousRegularizationGraphHasExactDerivatives)
                 expect_metric_graph_derivatives(c, what, declib::DerivativeQuality::Piecewise, // secant branch
                                                 declib::Linearization::Piecewise);
             }
+}
+
+TEST_F(CompressibleEuler, LocalViscositiesHaveExactDerivatives)
+{
+    // The same for the viscosities that are formulas of a few cells, with both speeds; `derivatives: frozen` gives the same
+    // tendency. (Node by node: the point is the derivative, not the kernels.)
+    const test::NodeByNode node_by_node;
+    for (const char* cfg : {kSod, kBox2D})
+        for (const char* limiter : {"none", "jameson", "second-difference"})
+            for (const char* rest : {"speed: absolute", "speed: relative, face: max"}) {
+                Config c = Config::load_string(cfg);
+                if (cfg == kBox2D) c.set("mesh.cells", "[8, 8]");
+                const auto metric = [&](const char* derivatives) {
+                    return std::string("[{type: viscous-regularization, coefficient: {limiter: ") + limiter + ", " + rest +
+                           ", derivatives: " + derivatives + "}}]";
+                };
+                c.set("model.metric_brackets", metric("exact"));
+                const std::string what = std::string(cfg == kSod ? "1D " : "2D ") + metric("exact");
+                expect_metric_graph_derivatives(c, what, declib::DerivativeQuality::Piecewise, declib::Linearization::Piecewise);
+                Config f = c;
+                f.set("model.metric_brackets", metric("frozen"));
+                Simulation exact(PETSC_COMM_WORLD, c), frozen(PETSC_COMM_WORLD, f);
+                const State x = random_state(metriplectic(exact), 71, cell_volume(c)), z = random_state(metriplectic(frozen), 71, cell_volume(c));
+                State y = metric_tendency(metriplectic(exact), x);
+                const State w = metric_tendency(metriplectic(frozen), z);
+                const Real size = w.norm2();
+                for (std::size_t i = 0; i < y.size(); ++i) VecAXPY(y[i].global_vec(), -1, w[i].global_vec()); // (two meshes)
+                EXPECT_LT(y.norm2(), 1e-13 * size) << what;
+                EXPECT_EQ(metriplectic(frozen).linearization_quality(), LinearizationQuality::Approximate) << what;
+                StatsRow a, b;
+                metriplectic(exact).metric_brackets().at(0)->statistics(x, a);
+                metriplectic(frozen).metric_brackets().at(0)->statistics(z, b);
+                EXPECT_NEAR(a.get("max_viscosity"), b.get("max_viscosity"), 1e-13 * b.get("max_viscosity")) << what;
+            }
+    // A fluid at rest, where |u| has a kink: the derivative is finite.
+    Config c = Config::load_string(kSod);
+    c.set("model.metric_brackets", "[{type: viscous-regularization}]");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const State& x = sim.state();
+    State v = x.space_ptr()->zeros(), Jv = x.space_ptr()->zeros();
+    VecSetRandom(v.global_vec(), nullptr);
+    as_linearizable(sim.system())->linearization(0, x)->apply(v, Jv);
+    EXPECT_TRUE(std::isfinite(Jv.norm2()));
+}
+
+TEST_F(CompressibleEuler, RelativeSpeedIsTheSameInMovingFrames)
+{
+    // With `speed: relative` the bracket's rate of a boosted state is the boosted rate, m_t + V rho_t and the same rho_t and
+    // s_t; the default |u| + c depends on the frame. (Also Jameson's switch, which reads the pressure.)
+    const auto change = [](const char* speed) {
+        Config c = Config::load_string(kSod);
+        c.set("model.metric_brackets", std::string("[{type: viscous-regularization, coefficient: {limiter: jameson, speed: ") + speed + "}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto ir = sys.variables().index("rho"), im = sys.variables().index("m"), is = sys.variables().index("s");
+        const Real V = 7.3;
+        const State x = random_state(sys, 33, cell_volume(c));
+        State b = x.copy();
+        VecAXPY(b[im].global_vec(), V, x[ir].global_vec());
+        const State y = metric_tendency(sys, x);
+        State z = metric_tendency(sys, b);
+        VecAXPY(z[im].global_vec(), -V, y[ir].global_vec());
+        z.axpy(-1, y);
+        return std::max({z[ir].norm2() / y[ir].norm2(), z[im].norm2() / (V * y[ir].norm2()), z[is].norm2() / y[is].norm2()});
+    };
+    EXPECT_LT(change("relative"), 1e-10);
+    EXPECT_GT(change("absolute"), 1);
 }
 
 TEST_F(CompressibleEuler, GeneralEquationsOfStateKeepTheDiscreteStructure)
@@ -2788,6 +2861,9 @@ TEST_F(CompressibleEuler, ConfigurationErrors)
     fails("model.metric_brackets",
           "[{type: viscous-regularization, coefficient: {limiter: compression, compression_threshold: -1}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, coefficient: {limiter: second-difference, limiter_variable: density}}]");
+    for (const char* c : {"speed: bogus", "derivatives: bogus", "type: constant, value: 0.1, speed: relative",
+                          "type: entropy-viscosity, derivatives: exact", "limiter: minbee, derivatives: exact"})
+        fails("model.metric_brackets", std::string("[{type: viscous-regularization, coefficient: {") + c + "}}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, target: bogus}]");
     fails("model.metric_brackets", "[{type: viscous-regularization, convex_limiter: true}]");
     // target: guermond-popov needs the Gibbs-Duhem fluxes, stress: full and a wave-speed viscosity.
