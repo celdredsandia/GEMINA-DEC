@@ -683,7 +683,7 @@ $$
 with $H = \tfrac12\langle D, P\star_{1/\varepsilon} D\rangle + \tfrac12\langle B, \star_{1/\mu} B\rangle$.
 $D$ is a twisted 2-form and $B$ a straight 2-form (3D only); $\mathsf E$ is a
 straight 1-form and $\mathsf H$ a twisted 1-form. The stars are DecLib++'s
-diagonal material Hodge stars.
+diagonal material Hodge stars unless `hodge_star` picks others (below).
 
 ```yaml
 mesh: {dim: 3, cells: [16, 16, 16], lengths: [1, 1, 1], periodic: false, grid_mapping: straight-on-primal}
@@ -706,6 +706,58 @@ model:
 - The bracket is skew and the system is linear and partitioned ($B$ is
   kicked, $D$ drifts), so all the staggered and energy-conserving methods
   apply.
+
+**Hodge star.** `hodge_star` replaces the diagonal star, which needs an
+orthogonal mesh, in the energy, the initial fields and the `current` forcing:
+
+```yaml
+mesh: {dim: 3, cells: [20, 20, 20], periodic: false, grid_mapping: straight-on-primal, stencil_width: 4,
+       geometry: {type: wavy, amplitude: 0.04}}
+model:
+  hamiltonian:
+    type: maxwell
+    hodge_star: {scheme: collocation, order: 4}
+    # or one block for each field (a missing one is the diagonal star):
+    # hodge_star: {electric: {scheme: metric-averaged}, magnetic: {scheme: galerkin}}
+```
+
+The schemes and their keys are those of [`hodge-laplacian`](#hodge-laplacian). Two more keys belong to the electric star:
+
+- `sparse_side`: with `primal`, the mass matrix $M$ of $\varepsilon\star$ is sparse and every
+  evaluation of $\mathsf E$ is a solve; with `dual`, its inverse is sparse and $\mathsf E$ is explicit
+  but for a solve on the wall edges, where the star couples them to others. The default is `dual`
+  for `metric-averaged` and for `high-order` with `pam` or `full`, `primal` for the rest, whose dual
+  versions are no better than second order. $\mathsf H$ never needs a solve.
+- `tolerance`: the relative tolerance of those solves (1e-12). Energy is conserved to it.
+
+What changes with another star than the diagonal one:
+
+- **Walls** are an essential condition: $\mathsf E$ solves $(PMP)\mathsf E = P D$. With
+  $\mathsf E = P M^{-1} D$ the energy would be conserved too, but the order would fall to
+  one or less on meshes that are not orthogonal.
+- **$D$ holds what $M$ gives for the edge integrals of $\mathsf E$**: for the stars that are mass matrices these are
+  weighted integrals, not fluxes through dual faces. Compare runs with different stars through
+  $\mathsf E$. The initial $D$ and a `current` are discretized in the same way.
+- **`cfl`** is scaled by the largest frequency of the discrete equations (a power iteration at the start),
+  so Störmer–Verlet is stable up to $1/\sqrt 3$ with every such star, as on cubes with the diagonal one.
+- `high-order` stars need constant `epsilon` and `mu`; `collocation` takes profiles.
+- `mesh.grid_mapping` must be `straight-on-primal`.
+- The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
+  solve. The staggered and energy-conserving methods take every star.
+- `dissipative-em` keeps the diagonal star in its own terms. It is then second order,
+  whatever the star of the energy, and still needs an orthogonal mesh.
+
+Errors at $t = 0.2$ (`blanes-moan-prk4`, CFL 0.5): the $(1,1,1)$ mode of a box with walls on the `wavy` mesh above,
+and a plane wave in a periodic box with equal cells:
+
+| Mesh | Star | `error_D`, coarse and fine | `error_B` | Order of $D$, $B$ |
+|---|---|---|---|---|
+| `wavy`, walls, $10^3$ and $20^3$ | `galerkin` | 1.53e-2, 4.21e-3 | 7.43e-3, 1.87e-3 | 1.9, 2.0 |
+| | `metric-averaged` | 1.36e-2, 3.63e-3 | 8.01e-3, 2.34e-3 | 1.9, 1.8 |
+| | `collocation`, order 4 | 1.68e-2, 2.15e-3 | 1.21e-2, 1.61e-3 | 3.0, 2.9 |
+| periodic box, $8^3$ and $16^3$ | `high-order`, `full` | 3.73e-3, 2.41e-4 | 4.44e-3, 2.87e-4 | 4.0, 3.9 |
+| | `collocation`, order 4 | 3.18e-3, 2.04e-4 | 3.78e-3, 2.43e-4 | 4.0, 4.0 |
+| | `galerkin`, order 4 | 5.21e-4, 9.09e-6 | 6.21e-4, 1.08e-5 | 5.8, 5.8 |
 
 Initial conditions. Most are exact solutions in a uniform medium, so the
 statistics include `error_D` and `error_B`; in an inhomogeneous medium they
@@ -913,7 +965,7 @@ charge behind ($z = (t - \text{center})/\text{width}$). Each provides
 $g'$ and $g''$ for the fourth-order staggered methods.
 
 $J(x, t) = \text{amplitude}\; g(t)\, \text{profile}(x)\, \text{direction}$ is
-discretized as fluxes through the dual faces, like $D$, and is zero on the
+discretized like $D$ (with the diagonal star, as fluxes through the dual faces), and is zero on the
 edges of conducting walls. It changes the energy at the rate
 $-\langle J, \mathsf E\rangle$ and the free charge at the rate $-dJ$. To
 keep the budgets, the forcing adds two accumulators to the state (twisted

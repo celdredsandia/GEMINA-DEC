@@ -193,6 +193,7 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 | [T7](#t7) | Shadow energies at the method's order, and for nonlinear partitioned systems | New | Later |  |
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
+| [T10](#t10) | Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve | Fix | Later |  |
 
 ### Speed and code structure
 
@@ -687,6 +688,10 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   staggered methods on nonlinear partitioned systems (modified Hamiltonians truncated at some order).
 - <a id="t9"></a>**T9. Compositions report only their last sub-step's solver statistics**
   <br>They should be summed over the step.
+- <a id="t10"></a>**T10. Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve**
+  <br>They assemble the linearization, which is dense there (`hodge_star` with a mass matrix M, or walls). Written in E
+  the step (M_eps + h^2 d^T M_mu d) E = ... is sparse and has no inner solve
+  (`plans/maxwell-study.md`, gap 8). `energy-conserving` works meanwhile.
 
 ### Speed and code structure: details
 

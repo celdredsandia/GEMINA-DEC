@@ -7,6 +7,8 @@
 
 #include <memory>
 
+#include <declib/operators/hodge_star.hpp>
+
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/system/functional.hpp"
 
@@ -26,6 +28,19 @@ namespace gemina {
  *
  * YAML: `epsilon` and `mu` (default 1), each a number or a scalar profile
  * block (see make_scalar_field()) for a spatially varying medium.
+ *
+ * **Hodge stars.** `hodge_star` picks the stars: a block as `hodge-laplacian`
+ * takes it (read_hodge_options()) for both, or `{electric: ..., magnetic: ...}`
+ * with one block each. The default is the diagonal star, for orthogonal
+ * grids. With another star E solves (P M P) E = P D, with M the mass
+ * matrix of the star times epsilon (see constrained_star()), and D holds what
+ * M gives for the edge integrals of E: weighted integrals of the
+ * flux, not dual-face fluxes, for the stars that are mass matrices. The electric
+ * block also takes `sparse_side` (`primal`: M is sparse and each E is a
+ * solve; `dual`: its inverse is sparse and E is explicit but for the wall dofs)
+ * and `tolerance` (1e-12), of those solves. Non-diagonal stars need
+ * `mesh.grid_mapping: straight-on-primal`, and `high-order` ones constant
+ * epsilon and mu.
  *
  * Initial conditions supply the physical fields `E` and `H`; the
  * Hamiltonian discretizes D = eps E and B = mu H as face fluxes. An exact
@@ -62,9 +77,15 @@ public:
     [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] int polynomial_degree() const override { return thermal_ ? -1 : 2; }
     void statistics(const State& x, StatsRow& row) const override;
+    /**
+     * @brief The largest light speed. With another star than the diagonal one, the speed c for which the largest
+     *        frequency of the grid is 2 sqrt(3) c / h with h = DecContext::min_spacing(), as it is for the diagonal
+     *        star on cubes: `cfl` then means the same fraction of the largest stable step for every star.
+     */
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
     [[nodiscard]] bool separable(const std::vector<std::size_t>& group) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
+    bool discretize_source(std::size_t var, const InitialCondition::VectorFunction& f, declib::Form& out) const override;
     [[nodiscard]] bool exact_variable(std::size_t var) const override { return !(thermal_ && var == is_); }
 
     /// @brief True when the energy has an internal energy (and the state an entropy density s).
@@ -99,6 +120,15 @@ private:
     /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
     [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;
 
+    /// The stars from the `hodge_star` block.
+    void read_stars(const Config& block);
+    /// c.value or its profile as a weight: null, with the number in @p factor, when it is constant.
+    declib::MaterialPtr weight(const Coefficient& c, Real& factor) const;
+    /// D = P star_w E of the edge integrals of the field @p f (any electric star but the diagonal one).
+    void weighted_flux(const declib::OpPtr& star, const declib::Form& E, declib::Form& out) const;
+    /// The largest frequency of the discrete equations, by power iteration.
+    [[nodiscard]] Real largest_frequency() const;
+
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Coefficient eps_, mu_;
@@ -110,7 +140,11 @@ private:
     std::unique_ptr<declib::Form> wall_mask_; // 0 on wall edges, 1 elsewhere (layout shared by D and E)
     declib::OpPtr wall_mask_D_;               // the mask as a diagonal operator on the space of D
     std::unique_ptr<declib::Form> abs_volume_, inv_cV_; // |V_i| and 1 / (c V_i) in the layout of s
+    declib::HodgeOptions electric_, magnetic_;
+    declib::OpPtr star_D_, star_J_; // D = eps star E and its version without eps (electric stars but the diagonal)
+    declib::OpPtr curl_, dual_curl_; // d on E and on H, for largest_frequency()
     Real speed_ = 1;
+    mutable Real grid_speed_ = 0; // max_wavespeed() of stars that are not diagonal, computed when first asked
     ScalarNodes stats_;
 };
 

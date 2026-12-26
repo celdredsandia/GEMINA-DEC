@@ -130,6 +130,19 @@ public:
     }
 
     /**
+     * @brief Discretize the vector field @p f as a tendency of state variable @p var.
+     *
+     * For a source such as a current density in D_t. The components of D may hold other numbers than fluxes
+     * (weighted integrals, for some Hodge stars), and a source has to hold the same ones. Returns false when the
+     * variable holds fluxes, which the caller computes.
+     */
+    virtual bool discretize_source(std::size_t var, const InitialCondition::VectorFunction& f, declib::Form& out) const
+    {
+        (void)var, (void)f, (void)out;
+        return false;
+    }
+
+    /**
      * @brief False for a variable whose exact solution the Hamiltonian
      *        cannot give even when the initial condition has one (such as an
      *        entropy density that the fields heat): exact states and errors

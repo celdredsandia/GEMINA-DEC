@@ -34,12 +34,14 @@ T named(const Config& block, const std::string& key, const std::vector<std::pair
 
 } // namespace
 
-declib::HodgeOptions read_hodge_options(const Config& block)
+declib::HodgeOptions read_hodge_options(const Config& block, const std::vector<std::string>& more)
 {
     using declib::HodgeScheme;
     if (block.is_null()) return {};
     if (!block.is_map()) throw ConfigError(block.path(), "expected a map {scheme, order, variant, metric_stencil}");
-    block.expect_keys({"scheme", "order", "variant", "metric_stencil"});
+    std::vector<std::string> keys{"scheme", "order", "variant", "metric_stencil"};
+    keys.insert(keys.end(), more.begin(), more.end());
+    block.expect_keys(keys);
     (void)block.child("scheme"); // required
     declib::HodgeOptions o(named<HodgeScheme>(block, "scheme",
                                               {{"diagonal", HodgeScheme::Diagonal},
