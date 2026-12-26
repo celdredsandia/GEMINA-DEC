@@ -74,12 +74,18 @@ namespace gemina {
  * force there: they are filtered only through the parts that their neighbours
  * send. All of the above holds unchanged, the bounds too; the curvature of such a cell is that of the next one.
  *
- * Only rectilinear meshes. YAML: `strength` (1/16, >= 0; at 1/16 a
+ * **Stretched grids** (`mesh.geometry: stretched`). With the distances d-, d+ to the
+ * centers of the neighbours, L v = 2 (d- (v+ - v) + d+ (v- - v)) / (d- + d+) also
+ * removes affine fields, and the tendency takes its transpose, weighted by the cell volumes. h is the
+ * width of the cell along the axis in nu and its smallest width in the limiter's step. All of the above
+ * holds, with h the smallest over the cells in the bounds on the step.
+ *
+ * Only rectilinear and stretched meshes. YAML: `strength` (1/16, >= 0; at 1/16 a
  * wave of two cells decays at the rate speed / h per axis), `limiter`
  * (`relaxed`, `local` or `none`) and `point_jacobians`.
  *
  * Statistics: `entropy_production_fourth-order-regularization`, (S, S),
- * `max_fourth_order_rate`, the largest nu, and with the limiter
+ * `max_fourth_order_rate`, the largest nu (with the smallest width of each cell), and with the limiter
  * `min_fourth_order_factor` and `mean_fourth_order_factor`, of theta.
  */
 class FourthOrderRegularization final : public MetricBracket {
@@ -102,6 +108,8 @@ private:
     struct Fields;
     struct Rooms;
 
+    /// The second differences of @p axis and their transpose on a stretched grid with the cell volumes @p volume.
+    void weigh_differences(std::size_t axis, const declib::Form& volume);
     /// @p e on the space of the mass density (the same cells).
     [[nodiscard]] declib::Expr on_cells(const declib::Expr& e) const;
     /// The values per cell of a gradient (a_rho, a_m by component, a_s).
@@ -118,7 +126,7 @@ private:
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    Real strength_ = 1.0 / 16, min_spacing_ = 0;
+    Real strength_ = 1.0 / 16;
     bool limited_ = true, relaxed_ = true;
     PointJacobians point_jacobians_ = PointJacobians::Cached;
     const Hamiltonian* H_ = nullptr;

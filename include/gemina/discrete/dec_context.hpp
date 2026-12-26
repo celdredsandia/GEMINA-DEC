@@ -270,6 +270,11 @@ public:
      */
     [[nodiscard]] const declib::Form& cell_widths() const { return *widths_; }
     /**
+     * @brief The widths of the primal n-cells along @p axis, as point values on the space of cell_volumes(), on
+     *        grids whose cells are boxes (rectilinear and `stretched`). @throws Error on the other grids.
+     */
+    [[nodiscard]] declib::Form axis_widths(int axis) const;
+    /**
      * @brief The point one cell beyond the @p side face of @p axis from @p x:
      *        x +- h e_axis on a rectilinear grid, the next reference cell's image
      *        on a mapped one (the radius or angle moved by one cell on an annulus).
@@ -303,6 +308,9 @@ private:
     /// The widths of the cells from their volumes and vertices, and the smallest of them.
     template <int Dim>
     void measure_widths(declib::Form& widths);
+    /// Set every entry of @p out, a scalar per primal n-cell, to @p of of the cell's index along @p axis.
+    template <int Dim>
+    void fill_along(int axis, const std::vector<Real>& of, declib::Form& out) const;
 
     MPI_Comm comm_ = MPI_COMM_NULL;
     int dim_ = 0;
