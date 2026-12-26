@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <string>
 
@@ -62,7 +63,7 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
     : ctx_(std::move(ctx)), vars_(ctx_), path_(model.path())
 {
     model.expect_keys({"type", "variables", "source", "formulation", "primal_operator", "coefficients",
-                       "hodge_star"});
+                       "hodge_star", "measures"});
     ctx_->check_boundary_types({BoundaryType::Essential, BoundaryType::Natural}, "hodge-laplacian");
     const int n = ctx_->dim();
 
@@ -117,6 +118,24 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
                               "a star that is not diagonal needs formulation: mixed for k >= 1");
         if (model.has("primal_operator"))
             throw ConfigError(model.child("primal_operator").path(), "belongs to the diagonal star");
+    }
+
+    if (model.has("measures")) {
+        const Config m = model.child("measures");
+        if (!m.is_map()) throw ConfigError(m.path(), "expected a map {common_norm, wall_layer} (or {} for the defaults)");
+        m.expect_keys({"common_norm", "wall_layer"});
+        if (!plan_.primal)
+            throw ConfigError(m.path(), "needs a solved form on the primal complex (" + declib::to_string(plan_.solve_type) +
+                                            " is on the dual one with this grid_mapping)");
+        if (m.has("common_norm")) {
+            common_star_ = read_hodge_options(m.child("common_norm"));
+        } else {
+            common_star_.emplace(declib::HodgeScheme::Galerkin);
+            common_star_->order = 6;
+            common_star_->sparse_from.fill(declib::Complex::Primal);
+        }
+        wall_layer_ = m.get<Real>("wall_layer", 0.0);
+        if (!(wall_layer_ >= 0 && wall_layer_ < 0.5)) throw ConfigError(m.child("wall_layer").path(), "must be at least 0 and less than 0.5");
     }
 
     if (mixed_)
@@ -264,6 +283,20 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
         decay_ = std::move(d);
     }
 
+    common_ = {};
+    if (common_star_ && (manufactured_ || decay_)) {
+        const std::array<declib::SpacePtr, 3> spaces{P.low_space(), P.plain_space(), P.high_space()};
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (!spaces[i] || (i != 1 && !manufactured_)) continue;
+            try {
+                common_[i] = std::make_unique<CommonMeasure>(
+                    CommonMeasure{CommonNorm(spaces[i], *common_star_), interior_mask(spaces[i], *ctx_, wall_layer_)});
+            } catch (const std::exception& e) {
+                throw ConfigError(path_ + ".measures.common_norm", e.what());
+            }
+        }
+    }
+
     harmonic_states_.clear();
     for (const auto& h : P.harmonic()) {
         declib::MultiForm v = vars_.make_state();
@@ -350,6 +383,24 @@ Real HodgeLaplacian::max_wavespeed(Real t, const State& x) const
     return 0;
 }
 
+void HodgeLaplacian::add_common_error(StatsRow& row, const std::string& name, int degree, const declib::Form& e,
+                                      const declib::Form& exact) const
+{
+    const auto& common = common_[static_cast<std::size_t>(degree - problem().degree() + 1)];
+    if (!common) return;
+    const Real size = common->norm(exact);
+    const auto add = [&](const char* where, const declib::Form& part) {
+        const Real n = common->norm(part);
+        row.add(std::string("error_") + where + "_" + name, relative(n * n, size * size));
+    };
+    add("common", e);
+    if (wall_layer_ == 0) return;
+    declib::Form inside = entrywise_product(e, common->interior), wall = e.copy();
+    wall.axpy(-1, inside);
+    add("wall", wall);
+    add("interior", inside);
+}
+
 void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
 {
     const HodgeProblem& P = problem();
@@ -369,6 +420,7 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         row.add("error_weighted_" + uname_,
                 relative(P.norm2(k, e), P.norm2(k, exact)));
         row.add("error_max_" + uname_, e.norm_max() / std::max<Real>(exact.norm_max(), 1e-300));
+        add_common_error(row, uname_, k, e, exact);
         return;
     }
     if (!manufactured_) return;
@@ -381,6 +433,7 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         row.add("error_weighted_" + uname_,
                 relative(P.norm2(k, e), P.norm2(k, P.solution())));
         row.add("error_max_" + uname_, e.norm_max() / std::max<Real>(P.solution().norm_max(), 1e-300));
+        add_common_error(row, uname_, k, e, P.solution());
     }
     if (P.high_space()) {
         const ManufacturedForm dw = w.d();
@@ -388,6 +441,7 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         declib::Form e = P.derivative_of(v);
         e.axpy(-1, exact);
         row.add("error_du", relative(P.norm2(k + 1, e), P.norm2(k + 1, exact)));
+        add_common_error(row, "du", k + 1, e, exact);
     }
     if (P.low_space()) {
         const declib::Form exact = P.low_space()->from_function(P.weighted_exact().codifferential(),
@@ -398,6 +452,7 @@ void HodgeLaplacian::statistics(Real t, const State& x, StatsRow& row) const
         e.axpy(-1, exact);
         row.add("error_delta_u",
                 relative(P.norm2(k - 1, e), P.norm2(k - 1, exact)));
+        add_common_error(row, "delta_u", k - 1, e, exact);
     }
 }
 
@@ -544,20 +599,123 @@ std::vector<Real> HodgeLaplacian::exact_eigenvalues(std::size_t count) const
 {
     if (count == 0) return {};
     if (!weights_.active()) return exact_spectrum(*ctx_, plan_.requested_type.degree, static_cast<int>(count));
-    std::vector<ExactMode> modes;
-    if (ctx_->keeps_box() && weights_.scalar_constant()) {
-        // Each eigenspace of the solved form splits into exact and coexact forms, scaled by the weights.
-        BoxDomain box = BoxDomain::of(*ctx_);
-        if (plan_.hodge_dual) box.boundary = hodge_dual(box.boundary);
-        const int k = plan_.solve_type.degree;
-        modes = weighted_exact_modes(box, k, static_cast<int>(count), weights_.constant_value(k - 1),
-                                     weights_.constant_value(k), weights_.constant_value(k + 1));
-    } else {
-        return {};
-    }
     std::vector<Real> out;
-    for (const auto& m : modes) out.push_back(m.lambda);
+    for (const auto& m : exact_box_modes(count)) out.push_back(m.lambda);
     out.resize(std::min(out.size(), count));
+    return out;
+}
+
+std::vector<ExactMode> HodgeLaplacian::exact_box_modes(std::size_t count) const
+{
+    if (!ctx_->keeps_box() || (weights_.active() && !weights_.scalar_constant())) return {};
+    BoxDomain box = BoxDomain::of(*ctx_);
+    if (plan_.hodge_dual) box.boundary = hodge_dual(box.boundary);
+    const int k = plan_.solve_type.degree;
+    if (!weights_.active()) return exact_modes(box, k, static_cast<int>(count));
+    // Each eigenspace of the solved form splits into exact and coexact forms, scaled by the weights.
+    return weighted_exact_modes(box, k, static_cast<int>(count), weights_.constant_value(k - 1), weights_.constant_value(k),
+                                weights_.constant_value(k + 1));
+}
+
+PetscInt HodgeLaplacian::mode_count() const
+{
+    const declib::SpacePtr& V = problem().homogeneous_space();
+    declib::Form ones = V->zeros();
+    ones.fill(1);
+    PetscScalar sum = 0;
+    check(VecSum((*free_values_mask(V))(ones).global_vec(), &sum), "VecSum");
+    return static_cast<PetscInt>(std::lround(PetscRealPart(sum)));
+}
+
+std::vector<std::pair<std::string, std::vector<double>>>
+HodgeLaplacian::describe_modes(const std::vector<Real>& values, bool lowest, std::vector<State>& modes) const
+{
+    if (!common_star_ || values.empty()) return {};
+    const HodgeProblem& P = problem();
+    const int k = P.degree();
+    const std::size_t n = values.size();
+    const auto form = [&](std::size_t i) -> const declib::Form& { return modes[i][iu()]; };
+    // The harmonic modes are those in the span of the discrete harmonic forms.
+    std::vector<double> kind(n, 0), share(n, 0);
+    std::vector<bool> harmonic(n, false);
+    for (std::size_t i = 0; i < n; ++i) {
+        Real inside = 0;
+        for (const auto& h : P.harmonic()) inside += std::pow(P.inner(k, h, form(i)), 2);
+        harmonic[i] = inside > 0.5;
+    }
+    Real scale = 0;
+    for (const Real l : values) scale = std::max(scale, std::abs(l));
+    const auto derivative = [&](const declib::Form& u) {
+        declib::Form v = P.homogeneous_space()->zeros();
+        check(VecCopy(u.global_vec(), v.global_vec()), "VecCopy");
+        return (*declib::ExteriorDerivative::create(P.homogeneous_space()))(v);
+    };
+    for (std::size_t a = 0, b = 0; a < n; a = b) {
+        b = a + 1;
+        if (harmonic[a]) continue;
+        while (b < n && !harmonic[b] && std::abs(values[b] - values[b - 1]) <= 1e-8 * std::abs(values[b]) + 1e-13 * scale) ++b;
+        const int m = static_cast<int>(b - a);
+        // The matrix of ||Du||^2 / lambda on the eigenspace: 1 for coexact and 0 for exact forms.
+        std::vector<Real> c(static_cast<std::size_t>(m * m), 0);
+        if (P.high_space()) {
+            std::vector<declib::Form> du;
+            for (std::size_t i = a; i < b; ++i) du.push_back(derivative(form(i)));
+            for (int i = 0; i < m; ++i)
+                for (int j = 0; j <= i; ++j)
+                    c[static_cast<std::size_t>(i * m + j)] = c[static_cast<std::size_t>(j * m + i)] =
+                        P.inner(k + 1, du[static_cast<std::size_t>(i)], du[static_cast<std::size_t>(j)]) / values[a];
+        }
+        Real off = 0;
+        for (int i = 0; i < m; ++i)
+            for (int j = 0; j < i; ++j) off = std::max(off, std::abs(c[static_cast<std::size_t>(i * m + j)]));
+        std::vector<Real> shares;
+        if (off < 1e-9) {
+            for (int i = 0; i < m; ++i) shares.push_back(c[static_cast<std::size_t>(i * m + i)]);
+        } else {
+            // Copies that mix the two kinds: rotate them apart.
+            auto [mu, v] = symmetric_eigen(m, c);
+            std::vector<State> rotated;
+            for (int j = 0; j < m; ++j) {
+                State r = vars_.make_state();
+                r.fill(0);
+                for (int i = 0; i < m; ++i)
+                    r.axpy(v[static_cast<std::size_t>(j)][static_cast<std::size_t>(i)], modes[a + static_cast<std::size_t>(i)]);
+                rotated.push_back(std::move(r));
+            }
+            for (int j = 0; j < m; ++j)
+                check(VecCopy(rotated[static_cast<std::size_t>(j)].global_vec(), modes[a + static_cast<std::size_t>(j)].global_vec()),
+                      "VecCopy");
+            shares = std::move(mu);
+        }
+        for (std::size_t i = a; i < b; ++i) {
+            share[i] = shares[i - a];
+            kind[i] = share[i] > 0.5 ? 2 : 1;
+        }
+    }
+    std::vector<std::pair<std::string, std::vector<double>>> out;
+    out.emplace_back("kind", std::move(kind));
+    out.emplace_back("coexact_share", std::move(share));
+
+    // The angles, pairing the eigenspaces in the order of their eigenvalues.
+    const std::vector<ExactMode> exact = lowest ? exact_box_modes(n) : std::vector<ExactMode>{};
+    if (exact.empty()) return out;
+    std::vector<Real> lambdas;
+    for (const auto& e : exact) lambdas.push_back(e.lambda);
+    std::vector<double> angle(n, std::numeric_limits<double>::quiet_NaN());
+    const declib::OpPtr M = P.mass_operator(k);
+    for (const auto& [first, last] : eigenspaces(lambdas)) {
+        if (static_cast<std::size_t>(last) > n) break;
+        std::vector<declib::Form> e, u;
+        for (int i = first; i < last; ++i) {
+            const ManufacturedForm& g = exact[static_cast<std::size_t>(i)].form;
+            e.push_back(P.plain_space()->from_function(g.function(), g.field_kind()));
+            u.push_back(P.plain_space()->zeros());
+            check(VecCopy(form(static_cast<std::size_t>(i)).global_vec(), u.back().global_vec()), "VecCopy");
+        }
+        const Real theta = largest_angle(e, u, M);
+        for (int i = first; i < last; ++i) angle[static_cast<std::size_t>(i)] = theta;
+    }
+    out.emplace_back("angle", std::move(angle));
     return out;
 }
 

@@ -6,14 +6,23 @@
 #include <sstream>
 
 #include <declib/solvers/eigen_solver.hpp>
+#include <petscmat.h>
 
 #include "gemina/core/logging.hpp"
 #include "gemina/io/field_writer.hpp"
 #include "gemina/io/metadata.hpp"
 #include "gemina/system/linearizable.hpp"
 #include "gemina/system/steady.hpp"
+#include "solver_cost.hpp"
 
 namespace gemina {
+
+namespace {
+
+// `count: all` stores a Krylov basis as large as the space, and its work grows with the cube of the size.
+constexpr PetscInt max_whole = 5000;
+
+} // namespace
 
 EigenRun::EigenRun(MPI_Comm comm, const Config& config, std::string config_path)
     : ModelRun(comm, config, std::move(config_path), "eigen")
@@ -24,14 +33,30 @@ EigenRun::EigenRun(MPI_Comm comm, const Config& config, std::string config_path)
         return e.is_null() ? fallback : e.get<decltype(fallback)>(key, fallback);
     };
     if (!e.is_null())
-        e.expect_keys({"count", "target", "time", "tol", "max_iterations", "complete_eigenspaces", "check_multiplicity"});
-    count_ = get("count", count_);
+        e.expect_keys({"count", "target", "time", "tol", "max_iterations", "complete_eigenspaces", "check_multiplicity",
+                       "write_modes", "cost"});
+    all_ = !e.is_null() && e.has("count") && e.get<std::string>("count", "") == "all";
+    if (!all_) count_ = get("count", count_);
+    write_modes_ = get("write_modes", !all_);
+    cost_ = get("cost", cost_);
     target_ = get("target", target_);
     t_ = get("time", Real(0));
     tol_ = get("tol", tol_);
     max_iterations_ = get("max_iterations", max_iterations_);
     complete_ = get("complete_eigenspaces", complete_);
     check_multiplicity_ = get("check_multiplicity", check_multiplicity_);
+    if (all_) {
+        for (const char* key : {"complete_eigenspaces", "check_multiplicity"})
+            if (e.has(key)) throw ConfigError(e.child(key).path(), "does not apply to count: all");
+        complete_ = check_multiplicity_ = false;
+        if (!dynamic_cast<const SymmetricSystem*>(system_.get()))
+            throw ConfigError(e.child("count").path(), "all: needs a model with a symmetric eigenproblem (hodge-laplacian)");
+        PetscInt unknowns = 0;
+        VecGetSize(state_->global_vec(), &unknowns);
+        if (unknowns > max_whole)
+            throw ConfigError(e.child("count").path(), "all: the whole spectrum takes at most " + std::to_string(max_whole) +
+                                                           " unknowns, not " + std::to_string(unknowns));
+    }
     if (count_ < 1) throw ConfigError(e.child("count").path(), "must be at least 1");
     if (!(tol_ > 0)) throw ConfigError(e.child("tol").path(), "must be positive");
     if (max_iterations_ < 1) throw ConfigError(e.child("max_iterations").path(), "must be at least 1");
@@ -67,6 +92,7 @@ void EigenRun::run()
             A = -1.0 * as_linearizable(*system_)->linearization(t_, *state_);
             problem = declib::EigenProblem::create(A, nullptr, declib::EigenProblemType::NonHermitian);
         }
+        if (all_) count_ = static_cast<int>(sym->mode_count());
         declib::EigenSolver solver(comm_, declib::EigenSolverOptions{
                                               .count = count_,
                                               .target = target_,
@@ -76,8 +102,18 @@ void EigenRun::run()
                                               .complete_eigenspaces = complete_,
                                               .check_multiplicity = check_multiplicity_,
                                           });
+        using Clock = std::chrono::steady_clock;
+        const auto seconds = [this](Clock::time_point from) {
+            double s = std::chrono::duration<double>(Clock::now() - from).count();
+            MPI_Allreduce(MPI_IN_PLACE, &s, 1, MPI_DOUBLE, MPI_MAX, comm_);
+            return s;
+        };
+        auto clock = Clock::now();
         solver.set_problem(problem);
+        const double setup_seconds = seconds(clock);
+        clock = Clock::now();
         const declib::EigenResult& r = solver.solve();
+        const double solve_seconds = seconds(clock);
         values_ = r.eigenvalues;
         imaginary_ = r.imaginary;
 
@@ -106,10 +142,30 @@ void EigenRun::run()
                     ISDestroy(&is);
                 }
         };
+        // The exact eigenvalues are the lowest ones: they pair with the computed ones only when those are the
+        // lowest too (a target below the spectrum).
+        exact_values_.clear();
+        if (sym) exact_values_ = sym->exact_eigenvalues(values_.size());
+        const bool paired = !exact_values_.empty() && exact_values_.size() >= values_.size() && target_ < exact_values_.front();
+        std::vector<State> imaginary_modes;
         for (std::size_t i = 0; i < values_.size(); ++i) {
             const bool complex_pair = imaginary_[i] != 0;
             solver.eigenvector(i, re, complex_pair ? &im : nullptr);
             if (!complex_pair) im.fill(0);
+            modes_.push_back(system_->variables().make_state());
+            VecCopy(re.global_vec(), modes_.back().global_vec());
+            if (sym) continue;
+            imaginary_modes.push_back(system_->variables().make_state());
+            VecCopy(im.global_vec(), imaginary_modes.back().global_vec());
+        }
+        // The model may choose the basis of a repeated eigenvalue, so the residuals come after it.
+        description_.clear();
+        if (sym) description_ = sym->describe_modes(values_, paired, modes_);
+        im.fill(0);
+        for (std::size_t i = 0; i < values_.size(); ++i) {
+            const bool complex_pair = imaginary_[i] != 0;
+            VecCopy(modes_[i].global_vec(), re.global_vec());
+            if (!sym) VecCopy(imaginary_modes[i].global_vec(), im.global_vec());
             A->apply(re, Are);
             A->apply(im, Aim);
             free_values(Are);
@@ -131,24 +187,13 @@ void EigenRun::run()
             Aim.axpy(-l, Bim).axpy(-m, Bre);
             const Real res = std::sqrt(std::pow(Are.norm2(), 2) + std::pow(Aim.norm2(), 2));
             residuals_.push_back(scale > 0 ? res / scale : res);
-            State mode = system_->variables().make_state();
-            VecCopy(re.global_vec(), mode.global_vec());
+            if (!write_modes_) continue;
             for (std::size_t v = 0; v < system_->variables().size(); ++v) {
                 const std::string name = system_->variables()[v].name + "_mode_" + std::to_string(i);
-                fields.write_form(mode[v], name);
-                if (complex_pair) {
-                    State mi = system_->variables().make_state();
-                    VecCopy(im.global_vec(), mi.global_vec());
-                    fields.write_form(mi[v], name + "_imaginary");
-                }
+                fields.write_form(modes_[i][v], name);
+                if (complex_pair) fields.write_form(imaginary_modes[i][v], name + "_imaginary");
             }
-            modes_.push_back(std::move(mode));
         }
-        exact_values_.clear();
-        if (sym) exact_values_ = sym->exact_eigenvalues(values_.size());
-        // The exact eigenvalues are the lowest ones: they pair with the computed ones only when those are the
-        // lowest too (a target below the spectrum).
-        const bool paired = !exact_values_.empty() && exact_values_.size() >= values_.size() && target_ < exact_values_.front();
 
         StatsRow row;
         row.add("time", t_);
@@ -164,6 +209,11 @@ void EigenRun::run()
             row.add("max_eigenvalue_error", worst);
         }
         row.add("max_residual", residuals_.empty() ? 0.0 : *std::max_element(residuals_.begin(), residuals_.end()));
+        if (cost_) {
+            row.add("setup_seconds", setup_seconds);
+            row.add("solve_seconds", solve_seconds);
+            row.add("nonzeros", assembled_nonzeros(A) + (B ? assembled_nonzeros(B) : 0));
+        }
         exact_now_ = true; // no error columns in this row: every statistic must be finite
         check_finite(row, "of the eigen run");
         stats.write(row);
@@ -185,6 +235,7 @@ void EigenRun::run()
             spectrum.emplace_back("exact", exact);
             spectrum.emplace_back("error", error);
         }
+        spectrum.insert(spectrum.end(), description_.begin(), description_.end());
         stats.write_table("spectrum", spectrum);
         meta.status = "completed";
     } catch (const std::exception& e) {

@@ -45,6 +45,7 @@ add_executable(gemina-tests
   test_hodge_coefficients.cpp
   test_hodge_heat.cpp
   test_hodge_maps.cpp
+  test_hodge_measures.cpp
   test_hodge_star.cpp
   test_mesh_geometry.cpp
 )
