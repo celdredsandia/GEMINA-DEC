@@ -190,6 +190,11 @@ namespace gemina {
  * Statistics: `mass_<a>` (the total of every advected density) and, with
  * `expanding_faces`, `expanding_faces` (the mean of 1 - chi_f over the
  * interior faces).
+ *
+ * Output fields, for 2D models with a depth h: `relative_vorticity`, the curl of u = m / h at the primal vertices
+ * (DecLib++'s VelocityGradient: with `twisted-on-primal` the differences over one cell, which are the circulation
+ * of u around the dual cell over its area; one-sided at walls), and `potential_vorticity`, (curl u + f) / h with
+ * TRiSK's mean of the depth at the vertices. Both are twisted 0-forms, as those of `curl-form`.
  */
 class LiePoissonBracket final : public PoissonBracket {
 public:
@@ -230,6 +235,7 @@ public:
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
     void initialized(const State& x) override;
     void statistics(const State& x, StatsRow& row) const override;
+    [[nodiscard]] std::vector<DiagnosticField> diagnostic_fields(const State& x) const override;
 
     /// @brief The transport T_a w of variable @p var in direction @p w, with the prepared weights (for tests).
     void transport(std::size_t var, const declib::Form& w, declib::Form& out) const;
@@ -344,6 +350,7 @@ private:
     std::unique_ptr<FaceRatios> ratios_;
     std::unique_ptr<StepLimiter> limiter_; // step_limiter
     std::unique_ptr<GibbsDuhem> gd_;
+    mutable declib::ComposedPtr vorticity_graph_; // diagnostic_fields(), built on first use
 };
 
 } // namespace gemina

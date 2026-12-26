@@ -1457,6 +1457,14 @@ Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
 `min_buoyancy`, `max_buoyancy` (of $S/h$),
 `mass_<a>` for every advected density, and those of the moist physics above.
 
+In 2D the run also writes the fields `relative_vorticity`, $\zeta = \nabla\times u$ with $u = m/h$, and
+`potential_vorticity`, $q = (\zeta + f)/h$, to `fields.h5` at every output time, at the vertices of the grid as
+`curl-form` does. With `twisted-on-primal`, $\zeta$ is the circulation of $u$ around the dual cell of a vertex over
+its area; next to walls the differences are one-sided. Both are second order, except $q$ on a wall,
+where the depth is the one of the cells beside it (first order, as in `curl-form`). They are for output only: the scheme does not use them, and it does not
+conserve the total vorticity. On the double vortex at $64^2$ cells the two forms differ after one day by 0.3% (mean) and 12% (largest, in the
+vortex cores) of the largest $\zeta$.
+
 The test problems M1 to M5 (see the
 [plan](https://github.com/celdredsandia/GEMINA-DEC/blob/main/plans/mtswe-maxwell-test-problems.md)) have configs in
 `configs/shallow-water/`. Measured (WENO3, two RK4 substeps and a saturation
