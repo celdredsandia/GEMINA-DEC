@@ -49,6 +49,7 @@ public:
     /// @brief True for the methods with a Shu-Osher form. The step given for a stage derivative is the largest of
     ///        those that use it: what keeps convex bounds over it keeps them over the smaller ones.
     [[nodiscard]] bool steps_by_euler() const override { return !euler_.empty(); }
+    [[nodiscard]] bool records() const override { return true; }
     /// @brief The tableau.
     [[nodiscard]] const Tableau& tableau() const noexcept { return tableau_; }
 
@@ -57,8 +58,8 @@ private:
     void step_butcher(const System& system, State& x, Real t, Real dt);
     void step_shu_osher(const System& system, State& x, Real t, Real dt);
 
-    /// The power of the forcings at @p u.
-    [[nodiscard]] Real power(const State& u, Real t);
+    /// Adds @p dt times the power of the forcings at @p u to their work in the step.
+    void add_work(Real dt, const State& u, Real t);
 
     Tableau tableau_;
     std::vector<std::vector<Real>> powers_; // per stage, for System::begin_stage()
@@ -69,6 +70,7 @@ private:
     std::vector<bool> forcing_terms_;         // of the step, empty if there are none
     std::unique_ptr<State> force_;
     std::unique_ptr<Gradient> grad_;
+    std::unique_ptr<declib::Form> target_; // the energy to close to, on the tape
     std::vector<Real> euler_; // per stage derivative, its Euler step over dt; empty if the method has none
     std::vector<State> k_;  // stage derivatives F(u^(j))
     std::vector<State> u_;  // Shu-Osher stage values

@@ -113,6 +113,8 @@ public:
     }
     /// @brief Bring the time-dependent parameters of expression() to time @p t. The default does nothing.
     virtual void set_time(Real t) const { (void)t; }
+    /// @brief True for a forcing that set_time() changes. False by default.
+    [[nodiscard]] virtual bool depends_on_time() const { return false; }
 
     /**
      * @brief True when staggered integrators can advance the forcing with

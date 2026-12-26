@@ -252,6 +252,15 @@ Real ThermalShallowWaterHamiltonian::close_energy(Real change, Real scale, State
     return alpha - 1;
 }
 
+StateExprs ThermalShallowWaterHamiltonian::closure_expression(const declib::ScalarExpr& change, const StateExprs& x) const
+{
+    const declib::ScalarExpr alpha = declib::scalar::sqrt(1.0 + change / (0.5 * declib::sum_of(kinetic_density(x))));
+    StateExprs out(x.size());
+    for (std::size_t i = 0; i < names_.size(); ++i)
+        if (i == im_ || (velocity_form_ && names_[i] == "v_wall")) out[i] = alpha * x[i];
+    return out;
+}
+
 bool ThermalShallowWaterHamiltonian::admissible(const State& x) const
 {
     for (const std::size_t i : {ih_, iS_}) {

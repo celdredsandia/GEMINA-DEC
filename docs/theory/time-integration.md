@@ -488,6 +488,14 @@ $$
 and the same with $m$ in the Lie–Poisson form. It is a global correction that changes the circulation by the
 factor $\alpha$ as well. A relaxation along the whole step, $x^0 + \gamma(x^1 - x^0)$, would break the bounds for $\gamma > 1$.
 
+**Derivatives of whole steps.** A step is a sequence of linear combinations of forms and of expression graphs: the gradients of the
+energy and the entropy, the stage, the forcings outside it, and the closure $\alpha$ above as a function of the state and its
+target. `StepTape` records that sequence with the values that the graphs read. The tangent goes through it forward,
+the adjoint backward with the transpose of every operation, so $\langle w, \mathrm{d}x^{n}/\mathrm{d}x^0\, v\rangle = \langle
+(\mathrm{d}x^{n}/\mathrm{d}x^0)^T w, v\rangle$ to round-off. It is the derivative of the steps as they ran, for sweeps the one of the
+number that was taken, with the active branch of every limit. Where two branches tie, as between equal neighbours in a symmetric
+flow, a difference of two runs gives the mean of the two and does not converge to it.
+
 For a wave of frequency $\omega$ the plain iteration contracts by $\omega\Delta t/2$, and three sweeps are stable for
 $\omega\Delta t \le 2$ (`ssprk3`: 1.73).
 

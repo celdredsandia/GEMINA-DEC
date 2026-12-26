@@ -91,6 +91,7 @@ public:
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH) const override;
     /// @brief Refill g J and g sigma J for time @p t.
     void set_time(Real t) const override;
+    [[nodiscard]] bool depends_on_time() const override { return true; }
     [[nodiscard]] bool staggered() const override { return true; }
     void substep(const std::vector<std::size_t>& group, Real t, Real h, const State& before, State& x) const override;
     void derivative(Real t, int k, State& out) const override;

@@ -188,6 +188,20 @@ public:
         throw Error("this Hamiltonian has no kinetic energy to close an energy balance with");
     }
 
+    /// @brief Whether close_energy() moves @p x: its kinetic energy is not below round-off of @p scale.
+    [[nodiscard]] virtual bool closes_energy(Real scale, const State& x) const
+    {
+        (void)scale, (void)x;
+        return can_close_energy();
+    }
+    /// @brief The state after close_energy() where closes_energy() holds, as expressions of the change of H and the
+    ///        state @p x, with an empty entry for a variable that does not change.
+    [[nodiscard]] virtual StateExprs closure_expression(const declib::ScalarExpr& change, const StateExprs& x) const
+    {
+        (void)change;
+        return StateExprs(x.size());
+    }
+
     /**
      * @brief True if H and its gradient can be evaluated at @p x (for
      *        instance, every density is positive), decided for all ranks

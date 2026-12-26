@@ -205,7 +205,8 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 - <a id="d1"></a>**D1. Adjoints, tangent linear models and Hessian-vector products of a whole run**
   <br>Discrete, following PETSc TSAdjoint, on DecLib++'s differentiable operators. The plan is
   `plans/TODO-adjoints.md` in [PR 33](https://github.com/celdredsandia/GEMINA-DEC/pull/33); its section K
-  holds the open questions. D2 (training through the model) and D3 (gradients) build on it.
+  holds the open questions. Steps of the Runge-Kutta methods and of `energy-conserving` with sweeps have a tangent and an adjoint
+  in the state (`StepTape`, step 8 of `plans/bounded-transport-with-sources.md`), which can be the plan's recorded step. D2 (training through the model) and D3 (gradients) build on it.
 - <a id="d2"></a>**D2. Data-driven components: learned Hamiltonians, forcings, materials and dissipation
   coefficients, and their training**
   <br>On DecLib++'s learned expressions ([DecLib++ PR 109](https://github.com/celdredsandia/DecLib/pull/109)). The

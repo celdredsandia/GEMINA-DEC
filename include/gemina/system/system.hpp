@@ -11,6 +11,7 @@
 
 #include <declib/forms/form.hpp>
 
+#include "gemina/core/errors.hpp"
 #include "gemina/core/registry.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
@@ -19,6 +20,8 @@
 #include "gemina/variables/variable_set.hpp"
 
 namespace gemina {
+
+class StepTape;
 
 /**
  * @brief A semi-discrete system x_t = f(t, x) on a VariableSet.
@@ -122,6 +125,16 @@ public:
 
     /// @brief The size of the Euler step that the next calls of rhs() are for, and 0 after the last one. Does nothing by default.
     virtual void set_euler_step(Real dt) const { (void)dt; }
+
+    /**
+     * @brief Record what rhs() and the other evaluations do on @p tape, until this is called with null.
+     *        Integrator::record() has the integrator call it around its steps.
+     * @throws Error if the system cannot be recorded, which is the default.
+     */
+    virtual void record(StepTape* tape) const
+    {
+        if (tape) throw Error("this model does not record its steps, so they have no derivatives");
+    }
 
     /// @brief A bound on the fastest signal speed (sum over axes of |u_a|), for CFL-based steps.
     [[nodiscard]] virtual Real max_wavespeed(Real t, const State& x) const = 0;

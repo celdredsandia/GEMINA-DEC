@@ -271,10 +271,13 @@ void EnergyConserving::sweep(const declib::MultiForm& k, declib::MultiForm& y)
 {
     // x^{k+1} = x + dt F(Y^k; g^k), then the entropy of every cell from its energy balance with g^k, as
     // (x^{k+1} - x) / dt into u_ and y.
-    VecCopy(k.global_vec(), K_[0].global_vec());
-    VecCopy(x_->global_vec(), end_->global_vec());
-    end_->axpy(dt_, K_[0]);
-    if (evaluations_ > 0 && !forcing_terms_.empty()) end_->axpy(-dt_, *grad_force_); // that of the last sweep
+    if (!tape_) assign(nullptr, K_[0], k);
+    else if (evaluations_ == 0) clear(tape_, K_[0]);
+    else // the solver gives a plain sweep the last output, up to round-off
+        for (std::size_t i = 0; i < k.size(); ++i) tape_->copy(K_[0][i], F_[0][i], k[i]);
+    assign(tape_, *end_, *x_);
+    axpy(tape_, *end_, dt_, K_[0]);
+    if (evaluations_ > 0 && !forcing_terms_.empty()) axpy(tape_, *end_, -dt_, *grad_force_); // that of the last sweep
     sys_->step_sweep(evaluations_, dt_, *x_, terms_, end_.get());
     stage_tendencies();
     VecCopy(x_->global_vec(), u_->global_vec());
@@ -309,7 +312,8 @@ void EnergyConserving::close_energy(State& x, Real start)
 {
     // The work of the forcings in the last sweep is not part of the brackets' balance.
     const Real work = forcing_terms_.empty() ? 0 : dt_ * sys_->pair(*grad_force_, G_[0]);
-    closure_ = sys_->close_energy(start + work, x);
+    if (tape_ && !forcing_terms_.empty()) sys_->record_work(dt_, *grad_force_, G_[0], *target_);
+    closure_ = sys_->close_energy(start + work, x, target_.get());
 }
 
 void EnergyConserving::pack(const std::vector<State>& stages, declib::MultiForm& k) const
@@ -333,28 +337,28 @@ void EnergyConserving::stage_tendencies()
     const std::size_t s = basis_.size();
     const bool metric = !sys_->metric_brackets(terms_).empty();
     for (std::size_t i = 0; i < s; ++i) {
-        G_[i].fill(0);
-        if (metric) S_[i].fill(0);
+        clear(tape_, G_[i]);
+        if (metric) clear(tape_, S_[i]);
     }
     // Averaged gradients g_i = sum_q W_qi grad H(u(tau_q)).
     for (std::size_t q = 0; q < quad_.nodes.size(); ++q) {
-        VecCopy(x_->global_vec(), u_->global_vec());
-        for (std::size_t j = 0; j < s; ++j) u_->axpy(dt_ * U_[q][j], K_[j]);
+        assign(tape_, *u_, *x_);
+        for (std::size_t j = 0; j < s; ++j) axpy(tape_, *u_, dt_ * U_[q][j], K_[j]);
         sys_->energy_gradient(*u_, *grad_);
-        for (std::size_t i = 0; i < s; ++i) G_[i].axpy(W_[q][i], *grad_);
+        for (std::size_t i = 0; i < s; ++i) axpy(tape_, G_[i], W_[q][i], *grad_);
         if (metric) {
             sys_->entropy_gradient(*u_, *grad_);
-            for (std::size_t i = 0; i < s; ++i) S_[i].axpy(W_[q][i], *grad_);
+            for (std::size_t i = 0; i < s; ++i) axpy(tape_, S_[i], W_[q][i], *grad_);
         }
     }
     // F_i = J(Y_i) g_i + M(Y_i; g_i) sigma_i, Y_i = u(c_i).
     for (std::size_t i = 0; i < s; ++i) {
-        VecCopy(x_->global_vec(), u_->global_vec());
-        for (std::size_t j = 0; j < s; ++j) u_->axpy(dt_ * A_[i][j], K_[j]);
+        assign(tape_, *u_, *x_);
+        for (std::size_t j = 0; j < s; ++j) axpy(tape_, *u_, dt_ * A_[i][j], K_[j]);
         sys_->rhs_frozen(*u_, G_[i], metric ? &S_[i] : nullptr, F_[i], terms_);
         if (!forcing_terms_.empty()) {
             sys_->rhs_terms(t_ + basis_.nodes()[i] * dt_, *u_, *grad_force_, forcing_terms_);
-            F_[i].axpy(1, *grad_force_);
+            axpy(tape_, F_[i], 1, *grad_force_);
         }
     }
 }
@@ -387,7 +391,7 @@ void EnergyConserving::solve_sweeps()
     if (opt_.anderson > 0 || !local_energy_) sys_->state_weights(*x_, *weight_);
     fp_x_->fill(0);
     const auto r = solve_fixed_point();
-    VecCopy(u_->global_vec(), K_[0].global_vec());
+    assign(tape_, K_[0], tape_ ? F_[0] : *u_);
     if (opt_.sweeps == 0 && r.reason != SNES_CONVERGED_FNORM_ABS) unconverged_ += 1;
 }
 
@@ -435,10 +439,16 @@ void EnergyConserving::step(const System& system, State& x, Real t, Real dt)
     const std::size_t s = basis_.size();
     if (opt_.solver == "sweeps") {
         const bool close = !local_energy_ && opt_.close_energy;
+        if (tape_ && local_energy_) throw Error("energy-conserving cannot record steps that restore the energy of every cell");
+        const Recording recording(system, tape_);
         const Real start = close ? sys->energy(x) : 0;
+        if (tape_ && close) {
+            if (!target_) target_ = std::make_unique<declib::Form>(sys->make_number());
+            sys->record_energy(x, *target_);
+        }
         const Real unconverged = unconverged_;
         solve_sweeps();
-        x.axpy(dt, K_[0]);
+        axpy(tape_, x, dt, K_[0]);
         closure_ = 0;
         if (close && (opt_.sweeps > 0 || !exact_quadrature_ || unconverged_ > unconverged)) close_energy(x, start);
         x_ = nullptr;

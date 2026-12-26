@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <span>
+#include <utility>
 
 #include "gemina/core/errors.hpp"
 #include "gemina/ic/scaled_fields.hpp"
@@ -12,6 +13,14 @@
 namespace gemina {
 
 namespace {
+
+/// @p s as a form of one number.
+declib::Expr as_form(const declib::ScalarExpr& s, const declib::SpacePtr& number)
+{
+    declib::Form one = number->zeros();
+    one.fill(1);
+    return s * declib::Expr::constant(std::move(one), "1");
+}
 
 /// A scalar profile read at x + offset.
 /// y = where(x): the point at which a shifted field is read.
@@ -707,7 +716,8 @@ void MetriplecticSystem::evaluate(const declib::ComposedOperator& G, const std::
 {
     epoch_->next();
     try {
-        G.apply(in, out);
+        if (tape_) tape_->apply(G, in, out);
+        else G.apply(in, out);
     } catch (const declib::Error& e) {
         throw Error(e.what()); // a point kernel without a value (a state outside the equation of state), on every rank
     }
@@ -959,13 +969,17 @@ void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const st
     t_ = t;
     for (std::size_t f = 0; f < forcings_.size(); ++f)
         if (terms.at(f + 1)) forcings_[f]->set_time(t);
+    if (tape_)
+        for (std::size_t f = 0; f < forcings_.size(); ++f)
+            if (terms.at(f + 1) && forcings_[f]->depends_on_time())
+                throw Error("a step with the forcing '" + forcings_[f]->name() + "', which depends on time, cannot be recorded");
     if (euler_step_ > 0 && terms.at(0) && limits_steps()) {
         bounded_rhs(x, xdot, terms);
         const std::vector<bool> forced = forcings_outside_stage(terms);
         if (std::find(forced.begin(), forced.end(), true) == forced.end()) return;
         if (!euler_forcing_) euler_forcing_ = std::make_unique<State>(vars_.make_state());
         evaluate(tendency_graph(forced), components(x), components(*euler_forcing_));
-        xdot.axpy(1, *euler_forcing_);
+        axpy(tape_, xdot, 1, *euler_forcing_);
         return;
     }
     evaluate(tendency_graph(terms), components(x), components(xdot));
@@ -1098,10 +1112,76 @@ bool MetriplecticSystem::limits_steps() const
 
 bool MetriplecticSystem::can_close_energy() const { return H_->can_close_energy(); }
 
-Real MetriplecticSystem::close_energy(Real target, State& x) const
+Real MetriplecticSystem::close_energy(Real target, State& x, declib::Form* recorded) const
 {
-    const Real H = energy(x);
-    return H_->close_energy(target - H, std::max(std::abs(H), std::abs(target)), x);
+    const Real H = energy(x), scale = std::max(std::abs(H), std::abs(target));
+    if (!tape_ || !H_->closes_energy(scale, x)) return H_->close_energy(target - H, scale, x);
+    if (!recorded) throw Error("a recorded step needs the energy that it closes to on the tape");
+    if (!closure_graph_) {
+        std::vector<declib::Expr> leaves = x_, moved;
+        leaves.push_back(declib::Expr::argument(recorded->space_ptr(), "target"));
+        closed_ = H_->closure_expression(declib::component(leaves.back(), 0) - *H_->expression(x_), x_);
+        for (const auto& e : closed_)
+            if (e) moved.push_back(e);
+        closure_graph_ = declib::ComposedOperator::create(moved, leaves, "energy closure");
+    }
+    std::vector<declib::Form*> out;
+    for (std::size_t i = 0; i < x.size(); ++i)
+        if (closed_[i]) out.push_back(&x[i]);
+    std::vector<const declib::Form*> in = components(std::as_const(x));
+    in.push_back(recorded);
+    Real factor = 0;
+    tape_->apply(*closure_graph_, in, out, [&] { factor = H_->close_energy(target - H, scale, x); });
+    return factor;
+}
+
+void MetriplecticSystem::record(StepTape* tape) const
+{
+    if (tape && ctx_->has_open_boundaries()) throw Error("steps with open boundaries cannot be recorded");
+    if (tape && !Hf_) throw Error("steps cannot be recorded: " + hand_written_energy_ + " has no expression graph");
+    tape_ = tape;
+}
+
+declib::Form MetriplecticSystem::make_number() const
+{
+    return declib::GlobalSpace::create(vars_.space(vars_[0].name)->manifold_ptr(), 1)->zeros();
+}
+
+void MetriplecticSystem::record_energy(const State& x, declib::Form& energy) const
+{
+    if (!energy_graph_)
+        energy_graph_ = declib::ComposedOperator::create(as_form(*H_->expression(x_), energy.space_ptr()), x_, "energy");
+    tape_->apply(*energy_graph_, components(x), {&energy});
+}
+
+void MetriplecticSystem::record_work(Real dt, const State& force, const Gradient& g, declib::Form& energy) const
+{
+    if (!power_) power_ = std::make_unique<declib::Form>(make_number());
+    if (!work_graph_) {
+        declib::ScalarExpr power;
+        for (std::size_t i = 0; i < vars_.size(); ++i) {
+            const declib::ScalarExpr p = vars_[i].boundary ? declib::boundary_pair(x_[i], g_[i]) : declib::pair(x_[i], g_[i]);
+            power = i == 0 ? p : power + p;
+        }
+        std::vector<declib::Expr> leaves = x_;
+        leaves.insert(leaves.end(), g_.begin(), g_.end());
+        work_graph_ = declib::ComposedOperator::create(as_form(power, energy.space_ptr()), leaves, "power of the forcings");
+    }
+    std::vector<const declib::Form*> in = components(force);
+    for (const auto* f : components(g)) in.push_back(f);
+    tape_->apply(*work_graph_, in, {power_.get()});
+    tape_->combine(1, energy, dt, *power_);
+}
+
+void MetriplecticSystem::record_gradient(const declib::ComposedFunctionalPtr& F, const GradientExprs& gradient,
+                                         declib::ComposedPtr& graph, const State& x, Gradient& g) const
+{
+    if (!graph) {
+        std::vector<declib::Expr> out;
+        for (std::size_t i = 0; i < gradient.size(); ++i) out.push_back(or_zero(gradient[i], vars_.dual_space(vars_[i].name)));
+        graph = declib::ComposedOperator::create(out, x_, F->name());
+    }
+    tape_->apply(*graph, components(x), components(g), [&] { F->gradient(x, g); });
 }
 
 bool MetriplecticSystem::has_local_energy() const { return H_->has_local_energy(); }
@@ -1143,13 +1223,16 @@ Real MetriplecticSystem::entropy(const State& x) const
 
 void MetriplecticSystem::energy_gradient(const State& x, Gradient& g) const
 {
-    if (Hf_) Hf_->gradient(x, g);
+    if (Hf_ && tape_) record_gradient(Hf_, dH_, energy_gradient_graph_, x, g);
+    else if (Hf_) Hf_->gradient(x, g);
     else H_->gradient(x, g);
 }
 
 void MetriplecticSystem::entropy_gradient(const State& x, Gradient& g) const
 {
-    if (!S_) g.fill(0);
+    if (!S_) clear(tape_, g);
+    else if (tape_ && !Sf_) throw Error("steps cannot be recorded: the entropy has no expression graph");
+    else if (tape_) record_gradient(Sf_, dS_, entropy_gradient_graph_, x, g);
     else if (Sf_) Sf_->gradient(x, g);
     else S_->gradient(x, g);
 }
