@@ -165,6 +165,10 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
         throw ConfigError(source_.path(), "manufactured: the initial condition has no manufactured form "
                                           "(use hodge-manufactured)");
     if (star_.is_diagonal()) {
+        const auto map = ctx_->geometry().type;
+        if (ctx_->mapped() && map != MeshGeometry::Type::Stretched && map != MeshGeometry::Type::Annulus)
+            throw ConfigError(path_ + ".hodge_star", "the diagonal star needs an orthogonal mesh, not " + ctx_->geometry().name +
+                                                         "; choose metric-averaged, discrete-geometric, galerkin or collocation");
         problem_ = std::make_unique<HodgeProblem>(ctx_, plan_.requested_type, exact, coefficients_);
     } else {
         // DecLib++ refuses grids that are too small, stencils that are too wide and geometries a star does not take.
@@ -538,11 +542,10 @@ declib::MultiOpPtr HodgeLaplacian::mass(Real t) const
 
 std::vector<Real> HodgeLaplacian::exact_eigenvalues(std::size_t count) const
 {
-    if (ctx_->mapped() || count == 0) return {};
+    if (count == 0) return {};
+    if (!weights_.active()) return exact_spectrum(*ctx_, plan_.requested_type.degree, static_cast<int>(count));
     std::vector<ExactMode> modes;
-    if (!weights_.active()) {
-        modes = exact_modes(BoxDomain::of(*ctx_), plan_.requested_type.degree, static_cast<int>(count));
-    } else if (weights_.scalar_constant()) {
+    if (ctx_->keeps_box() && weights_.scalar_constant()) {
         // Each eigenspace of the solved form splits into exact and coexact forms, scaled by the weights.
         BoxDomain box = BoxDomain::of(*ctx_);
         if (plan_.hodge_dual) box.boundary = hodge_dual(box.boundary);

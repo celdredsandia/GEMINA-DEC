@@ -116,8 +116,8 @@ public:
     [[nodiscard]] declib::MultiOpPtr stiffness(Real t) const override;
     /// @brief \f$W\f$, or \f$\mathrm{diag}(0, W)\f$ for the mixed formulation.
     [[nodiscard]] declib::MultiOpPtr mass(Real t) const override;
-    /// @brief The lowest eigenvalues of \f$L_w\f$ on \f$k\f$-forms in the box (rectilinear meshes; none
-    ///        for coefficients that are not scalar constants).
+    /// @brief The lowest eigenvalues of \f$L_w\f$ on \f$k\f$-forms (exact_spectrum(); none
+    ///        for coefficients that are not scalar constants, and for constants off the box).
     [[nodiscard]] std::vector<Real> exact_eigenvalues(std::size_t count) const override;
     /// @brief `coefficient_<name>` per coefficient: its value at the centre of every primal n-cell (a
     ///        0-form on the dual complex, rank n for a diagonal tensor), not inverted.
