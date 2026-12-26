@@ -1,0 +1,34 @@
+# A jet in a layer so thin that its waves are ten times slower than the flow (c = 2 m/s, U = 20 m/s). The free surface
+# is balanced as without topography, and the topography follows it, so the depth is uniform: b = f U0 L / (2 pi g) cos(2 pi y / L).
+# An exact steady state. At small c / U it shows the Hollingsworth instability of vector-invariant schemes.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [2.0e6, 2.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0e-4
+  hamiltonian:
+    type: thermal-shallow-water
+    topography: &topography
+      shape: sine
+      wavenumbers: [0, 1]
+      phase: [1.5707963267948966, 1.5707963267948966]
+      amplitude: 64.9203941571 # f U0 L / (2 pi g)
+
+initial-conditions:
+  name: zonal-flow
+  params: {profile: sine, U0: 20.0, f0: 1.0e-4, H0: 0.4079069, topography: *topography}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.4
+  final_time: 43200.0  # 12 hours
+
+output:
+  directory: runs/thin-jet-curl-form
+  stats_every: 20

@@ -163,7 +163,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [H2](#h2) | Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography | New | Next |  |
 | [H3](#h3) | Eigen runs: the fastest growing modes | New | Next |  |
 | [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
 | [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
@@ -602,12 +601,9 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 
 ### Thermal shallow water study: details
 
-- <a id="h2"></a>**H2. Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography**
-  <br>P4, P9 and P10 of the plan's section E.1. The first is an exact nonlinear solution on every mesh, the second is that
-  of arXiv:2411.08064, the third tests the Hollingsworth instability at any ratio of wave speed to flow speed.
 - <a id="h3"></a>**H3. Eigen runs: the fastest growing modes**
   <br>`eigen` finds the eigenvalues nearest a real target; growth rates need those with the largest real part, about a base state
-  that a constant force holds steady. The full spectrum of a small dense matrix is enough ($16^2$ to $24^2$ cells). For schemes
+  that a constant force holds steady. DecLib++'s `EigenWhich::LargestReal` finds them, the whole spectrum up to 1500 values. The full spectrum of a small dense matrix is enough ($16^2$ to $24^2$ cells). For schemes
   without an exact linearization: time steps with a rescaled perturbation. Plan: section F.3.
 - <a id="h5"></a>**H5. Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes**
   <br>The energy uses the diagonal star for the velocity and for the densities. `lie-poisson` therefore stops on `perturbed-line` with a DecLib++

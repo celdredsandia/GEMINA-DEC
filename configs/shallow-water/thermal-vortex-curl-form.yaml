@@ -1,0 +1,27 @@
+# A round vortex at uniform depth, held by its buoyancy alone: an exact steady solution of the nonlinear equations.
+# The errors are against the initial state. In lie-poisson form replace the bracket's type.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 6.147e-5
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: thermal-vortex
+  params: {U0: 20.0, f: 6.147e-5, H0: 750.0, radius: 2.0e6}
+
+timestepping:
+  method: rk4
+  cfl: 0.6
+  final_time: 86400.0  # 1 day
+
+output:
+  directory: runs/thermal-vortex-curl-form
+  stats_every: 20

@@ -1495,7 +1495,9 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   `perturbation` (`amplitude` 120, `center`, `widths` along and across the
   flow, default $[a\cos45°/3, a/15]$: Galewsky's bump, added to $h$ with $s$
   and the relative humidity kept) and `moisture`. Without topography and
-  perturbation it is an exact steady state. The bracket's `coriolis` must be
+  perturbation it is an exact steady state, and also over topography that does not change along the flow if `delta` is 0. With
+  $b = -(\Phi - \bar\Phi)/g$ the topography follows the free surface and the depth is $H_0$ everywhere, for any ratio of
+  $c = \sqrt{gH_0}$ to $U_0$ (`thin-jet-curl-form.yaml`, a test of the Hollingsworth instability). The bracket's `coriolis` must be
   $f$ (the beta plane through a `linear` profile).
 - `lake-at-rest` (1D or 2D): three thermal states at rest, exact for all
   time: `variant: a` ($s = s_0$, $h + b = h_0$), `b` (no topography,
@@ -1515,6 +1517,15 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   $\sqrt{s_0H_0}/f$, at most an eighth of the box), `center`,
   `buoyancy_amplitude` (0; a thermal anomaly, no exact solution) and
   `moisture`.
+
+- `thermal-vortex` (2D): a round vortex at uniform depth $H_0$, held by its buoyancy:
+  $s'(r) = \frac{2}{H_0}\left(\frac{u^2}{r} + fu\right)$ balances the swirl $u(r)$ exactly. With `profile: compact` (default),
+  $u \propto \rho(1 - \rho^2)^p$ for $\rho = r/R < 1$ and 0 outside: a steady solution of the nonlinear equations on every
+  mesh, with or without walls, and with $f = 0$ also one that a uniform `velocity` carries along. On an
+  annulus the vortex surrounds the hole. `profile: gaussian`, $u = U_0\,\rho\,e^{(1 - \rho^2)/2}$, is the vortex of
+  [arXiv:2411.08064](https://arxiv.org/abs/2411.08064) (section 5.2), whose `perturbation` (`amplitude` 0.01, `waves` 4) grows into
+  fine filaments of buoyancy. Keys: `profile`, `U0` (10, the largest speed), `f` (0; the bracket's `coriolis`), `s0` (9.80616, far
+  from the vortex), `H0` (750), `radius` $R$ (a quarter of the shortest side), `center`, `power` $p$ (6), `velocity`.
 
 - `kelvin-wave` (2D, periodic in x with walls in y): a Kelvin wave trapped at
   one wall. With $c = \sqrt{s_0H_0}$ and $d$ the distance from the wall,
@@ -1691,6 +1702,9 @@ Measured on periodic grids, the same on both mappings:
 | Config | Problem | Measured |
 |---|---|---|
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
+| `thermal-vortex-curl-form.yaml` | steady thermal vortex | `error_h` after a day: 1.2e-3 ($32^2$), 2.7e-4 ($64^2$), 6.7e-5 ($128^2$), order 2.0; `error_v` 1.1e-2, 2.5e-3, 6.1e-4 |
+| `thin-jet-curl-form.yaml` | uniform depth over topography, $c/U = 0.1$ | `error_h` at 12 h: 4.1e-3 ($32^2$), 1.0e-3 ($64^2$), 2.6e-4 ($128^2$), order 2.0; `error_v` 5.3e-3, 1.3e-3, 3.2e-4 |
+| `thermal-instability-curl-form.yaml` | unstable thermal vortex, WENO5 | no exact solution; at $48^2$ the share of buoyancy variance at the grid scale grows from 1e-6 to 1.4e-4 by $t = 100$ |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
 | `double-vortex-curl-form.yaml` | double vortex, energy-conserving integrator, one day at $64^2$ | energy changes by $2\times10^{-15}$ (SSPRK3 at the same step: $7\times10^{-7}$), potential enstrophy by $2\times10^{-4}$, buoyancy variance by $6\times10^{-8}$ |
 | `double-vortex-curl-form-scaled.yaml` | the same in {ref}`scaled variables <scaled-variables>` | the same fields and statistics to round-off, 4 Newton iterations per step instead of 14 |

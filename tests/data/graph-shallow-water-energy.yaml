@@ -838,6 +838,17 @@ open-channel-jet-curl-form.yaml/energy gradient/v:
 open-channel-jet-curl-form.yaml/energy gradient/v_wall:
   - 0
   - 0
+thermal-instability-curl-form.yaml/energy:
+  - 30.963754709152159
+thermal-instability-curl-form.yaml/energy gradient/S:
+  - 8.0000223516483135
+  - -1.1493653275820437
+thermal-instability-curl-form.yaml/energy gradient/h:
+  - 7.7590385850569366
+  - -2.4640285990860962
+thermal-instability-curl-form.yaml/energy gradient/v:
+  - 0.29070489313117215
+  - -0.043606070062628351
 thermal-jet-curl-form.yaml/energy:
   - 2.8087325052763137e+22
 thermal-jet-curl-form.yaml/energy gradient/S:
@@ -969,3 +980,25 @@ thermal-lake-at-rest-c.yaml/entropy gradient/h:
 thermal-lake-at-rest-c.yaml/entropy gradient/m:
   - 0
   - 0
+thermal-vortex-curl-form.yaml/energy:
+  - 6.773826581455931e+19
+thermal-vortex-curl-form.yaml/energy gradient/S:
+  - 5999.9999999999818
+  - 1173.1798851485137
+thermal-vortex-curl-form.yaml/energy gradient/h:
+  - 57894.511628098982
+  - 8648.7248413743328
+thermal-vortex-curl-form.yaml/energy gradient/v:
+  - 22796298402.329762
+  - -1305806507.2744036
+thin-jet-curl-form.yaml/energy:
+  - 166426015465593.41
+thin-jet-curl-form.yaml/energy gradient/S:
+  - 734.49766422786354
+  - -87.519754205411431
+thin-jet-curl-form.yaml/energy gradient/h:
+  - 1985.805632111473
+  - -19.89257834852679
+thin-jet-curl-form.yaml/energy gradient/v:
+  - 11537349.403312104
+  - -165989.1206053521
