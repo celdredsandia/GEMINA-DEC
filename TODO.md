@@ -138,6 +138,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
 | [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
+| [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -155,6 +156,20 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
+
+### Thermal shallow water study
+
+What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
+names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
+
+| | Item | Kind | Urgency | Waits on |
+|---|---|---|---|---|
+| [H1](#h1) | Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale noise | New | Next | S7 for `lie-poisson` |
+| [H2](#h2) | Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography | New | Next |  |
+| [H3](#h3) | Eigen runs: the fastest growing modes | New | Next |  |
+| [H4](#h4) | Curl form on mapped meshes | New | Next | DecLib++ for WENO in physical space |
+| [H5](#h5) | Choice of Hodge star in the shallow water energy, and `lie-poisson` on non-orthogonal meshes | New | Next |  |
+| [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
 
 ### Mapped meshes
 
@@ -568,6 +583,14 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   try: exterior values of the velocity beyond slip walls that make the interpolated normal component vanish (an odd
   reflection does, but lowers the order of the velocity in the first row to two; fitting only the outermost value keeps it).
 
+- <a id="a17"></a>**A17. Prescribed advection: Z weights amplify round-off on rough grids**
+  <br>A constant density on the `rough` grid with `geometric_carrier: true` and a flux velocity is an exact solution of the scheme,
+  but with `weno7-z` round-off grows to 0.1 by t = 2, with `weno5-z` more slowly and with `teno6` slower still (Courant number
+  0.4; `weno5`, `mp5` and `weno5-z-bvd` stay at 1e-14). The epsilon of these weights is 1e-40, so round-off counts as a jump. With
+  DecLib++'s `EpsilonScale::DomainMean`, as `weno5` has it, `weno5-z` and `teno6` are stable and `weno7-z` grows to 2e-10 by t = 4 (32 x 32
+  cells). To do: a key for the scale (`weno_epsilon` works once it is `DomainMean`), what the scale costs in accuracy at flat
+  points, and what is left with `weno7-z`. Runs: stage `grids_drift` of `reports/advection/code/model_runs.py`.
+
 ### Hodge Laplacian study: details
 
 - <a id="a10"></a>**A10. Hodge Laplacian: natural wall data for the `pam` and `full` stars**
@@ -585,6 +608,32 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   labels harmonic, exact or coexact for each eigenvalue, angles between eigenspaces, the whole spectrum of a
   small grid, and the cost (nonzeros, setup and solve time, iterations). Plan:
   `plans/hodge-laplacian-prerequisites.md`, pull request 6.
+
+### Thermal shallow water study: details
+
+- <a id="h1"></a>**H1. Statistics of both forms: momentum, circulation, potential vorticity, buoyancy variance, grid-scale
+  noise**
+  <br>`curl-form` reports some of them, `lie-poisson` none. Also the smallest kinetic energy of a cell, for stars that are not
+  diagonal, and the share of the variance above two thirds of the largest wavenumber. Plan: sections E.4 and F.4.
+- <a id="h2"></a>**H2. Test problems: steady thermal vortex, unstable thermal vortex, thin jet held by topography**
+  <br>P4, P9 and P10 of the plan's section E.1. The first is an exact nonlinear solution on every mesh, the second is that
+  of arXiv:2411.08064, the third tests the Hollingsworth instability at any ratio of wave speed to flow speed.
+- <a id="h3"></a>**H3. Eigen runs: the fastest growing modes**
+  <br>`eigen` finds the eigenvalues nearest a real target; growth rates need those with the largest real part, about a base state
+  that a constant force holds steady. The full spectrum of a small dense matrix is enough ($16^2$ to $24^2$ cells). For schemes
+  without an exact linearization: time steps with a rescaled perturbation. Plan: section F.3.
+- <a id="h4"></a>**H4. Curl form on mapped meshes**
+  <br>`curl-form` refuses every `mesh.geometry` but `rectilinear`. DecLib++ tests its TRiSK operators on a perturbed periodic map and an
+  annulus sector; the bracket, `v_wall`, the limiter and the initial circulations are to be checked. Orthogonal meshes first.
+  Walls with `twisted-on-primal` need a diagonal star and so an orthogonal mesh.
+- <a id="h5"></a>**H5. Choice of Hodge star in the shallow water energy, and `lie-poisson` on non-orthogonal meshes**
+  <br>The energy uses the diagonal star for the velocity and for the densities. `lie-poisson` therefore stops on `perturbed-line` with a DecLib++
+  error instead of a configuration error, and the same is expected on `wavy`. Three points to settle on paper first: plan, section D.3.
+- <a id="h6"></a>**H6. `lie-poisson`: face values that conserve the total momentum of shallow water**
+  <br>Without rotation and topography the total momentum of a perturbed jet ($16^2$ cells, 20 steps of `rk4`) changes by 1.4e-5 of
+  $\sum|m|$ with `centered` and 3.9e-4 with `weno5`. The pressure part is exact with arithmetic means; the rest comes from the mean of
+  $hu$ against the product of the means, which the face value $\bar h\bar u$ of the momentum would remove.
+  `face_means: gibbs-duhem` does this for `compressible-euler` only.
 
 ### Mapped meshes: details
 
