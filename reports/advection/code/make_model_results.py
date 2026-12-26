@@ -287,3 +287,105 @@ write("slide-model-walls", "@{}l" + "r" * 7 + "@{}", ["Scheme", "all", "inside",
        + [fix(at("error_l1", "through-0.9", "disc", s, k, 128) / AREA[k]) for k in range(3)] for s in KEY],
       " & \\multicolumn{2}{c}{sine, primal, $128^2$} & \\multicolumn{2}{c}{sine, dual, $64^2$} & \\multicolumn{3}{c}{disc that entered} \\\\\n"
       "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(l){6-8}")
+
+# ---- Mapped grids ----------------------------------------------------------------------------------------------------
+GRID = {"stretched": "stretched", "wavy-0.05": "wavy, 0.05", "wavy-0.1": "wavy, 0.1", "wavy-transverse": "wavy, transverse", "rough": "rough"}
+FINALISTS = ["weno5", "weno5-z", "weno7-z", "teno6", "mp5", "weno5-z-bvd"]
+AREA_SLOTTED, AREA_BELL = NORM["rotation", "slotted"], NORM["rotation", "bell"]
+NORM.update({("cross", "slotted"): AREA_SLOTTED, ("cross", "bell"): AREA_BELL})
+moved = {}
+for stage in ("grids_properties", "grids_orders", "grids_jumps", "grids_limiters"):
+    for r in read(stage):
+        if r["mapping"] != "twisted-on-primal" or r["orientation"] != ("twisted" if r["degree"] == 2 else "straight"):
+            continue  # stage 1 only
+        r["relative"] = r["error_l1"] / NORM.get((r["problem"], r["field"]), math.nan)
+        r["excess"] = max(r["undershoot"], r["overshoot"])
+        moved[r["grid"], r["problem"], r["field"], r["scheme"], r["degree"], r["cells"], r["representation"], r["bound"], r["cfl"]] = r
+
+
+def on(what, grid, problem, field, scheme, k, n, rep, bound="free", cfl=0.4):
+    return moved.get((grid, problem, field, scheme, k, n, rep, bound, cfl), {}).get(what, math.nan)
+
+
+def grid_order(grid, scheme, k, rep, n=128):
+    e = [on("error_l1", grid, "sine", "q", scheme, k, m, rep, cfl=round(1.6 * (16 / m) ** 0.5, 4)) for m in (n // 2, n)]
+    return e[1], math.log2(e[0] / e[1])
+
+
+def order_cells(grid, scheme, n=128):
+    return sum([[num(grid_order(grid, scheme, k, rep, n)[0]) for k in range(3)] + [fix(grid_order(grid, scheme, k, rep, n)[1], 1) for k in range(3)]
+                for rep in ("vector", "flux")], [])
+
+
+ORDER_HEAD = (" & \\multicolumn{6}{c}{velocity as a vector} & \\multicolumn{6}{c}{velocity as a flux} \\\\\n"
+              " & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} \\\\\n"
+              "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\\cmidrule(l){11-13}")
+
+
+def titled(title, columns, rows, last=False):
+    return (f"\\multicolumn{{{columns}}}{{@{{}}l}}{{\\emph{{{title}}}}} \\\\\n" + "\n".join(" & ".join(r) + " \\\\" for r in rows)
+            + ("" if last else "\n\\addlinespace"))
+
+
+write("model-grid-order", "@{}l" + "r" * 12 + "@{}", ["Scheme"] + ["$0$", "$1$", "$2$"] * 4,
+      [[NAMES[s]] + order_cells("wavy-0.1", s, 64) for s in NAMES], ORDER_HEAD)
+write("model-grid-orders", "@{}l" + "r" * 12 + "@{}", ["Grid"] + ["$0$", "$1$", "$2$"] * 4,
+      [titled(NAMES[s], 13, [[GRID[g]] + order_cells(g, s) for g in GRID], s == "teno6") for s in ("weno5", "weno7-z", "teno6")], ORDER_HEAD)
+
+
+def constant(grid, scheme, k, rep, bound="free", n=128):
+    e = [on("error_l1", grid, "constant-moving", "q", scheme, k, m, rep, bound) for m in (n // 2, n)]
+    return ["0", "--"] if e[1] < 1e-12 else [num(e[1]), fix(math.log2(e[0] / e[1]), 1)]
+
+
+write("model-grid-constant", "@{}l" + "r" * 12 + "@{}", ["Grid"] + ["error", "rate"] * 6,
+      [titled(NAMES[s], 13, [[GRID[g]] + sum([constant(g, s, k, rep, b) for rep in ("vector", "flux") for k, b in ((1, "free"), (2, "free"), (2, "carrier"))],
+                                             []) for g in GRID], s == "weno7-z") for s in ("upwind", "weno7-z")],
+      " & \\multicolumn{6}{c}{velocity as a vector} & \\multicolumn{6}{c}{velocity as a flux} \\\\\n"
+      + " & \\multicolumn{2}{c}{$k=1$} & \\multicolumn{2}{c}{$k=2$} & \\multicolumn{2}{c}{$k=2$, carrier}" * 2
+      + " \\\\\n\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}\\cmidrule(lr){10-11}\\cmidrule(l){12-13}")
+
+CASES = [("cross", "slotted", 0), ("cross", "slotted", 2), ("loop", "loop", 1), ("patch", "both", 1)]
+cols = [best([on("relative", g, p, f, s, k, 64, "flux" if g == "box" else "vector") for s in NAMES]) for g in ("box", "wavy-0.1", "rough") for p, f, k in CASES]
+write("model-grid-jumps", "@{}l" + "r" * 12 + "@{}", ["Scheme"] + ["$0$", "$2$", "loop", "patch"] * 3,
+      [[NAMES[s]] + [c[i] for c in cols] for i, s in enumerate(NAMES)],
+      " & \\multicolumn{4}{c}{box} & \\multicolumn{4}{c}{wavy, 0.1} & \\multicolumn{4}{c}{rough} \\\\\n"
+      "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}\\cmidrule(l){10-13}")
+VARIANTS = [(0, "cross", "slotted", "vector", "free"), (0, "cross", "slotted", "flux", "free"), (1, "loop", "loop", "vector", "free"),
+            (1, "loop", "loop", "flux", "free"), (2, "cross", "slotted", "vector", "free"), (2, "cross", "slotted", "flux", "free"),
+            (2, "cross", "slotted", "flux", "carrier")]
+write("model-grid-velocity", "@{}ll" + "r" * 7 + "@{}", ["Grid", "Scheme"] + ["vector", "flux"] * 3 + ["carrier"],
+      [[GRID[g] if i == 0 else "", NAMES[s]] + [fix(on("relative", g, p, f, s, k, 64, rep, b)) for k, p, f, rep, b in VARIANTS]
+       for g in ("stretched", "wavy-0.1", "rough") for i, s in enumerate(FINALISTS)],
+      " & & \\multicolumn{2}{c}{cylinder, $k=0$} & \\multicolumn{2}{c}{loop, $k=1$} & \\multicolumn{3}{c}{cylinder, $k=2$} \\\\\n"
+      "\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}\\cmidrule(l){7-9}")
+BOUNDS = [(0, "vector", "free", "$k=0$: none"), (0, "vector", "monotone", "$k=0$: monotone"), (0, "vector", "smooth-extrema", "$k=0$: smooth extrema"),
+          (2, "flux", "free", "$k=2$: none"), (2, "flux", "carrier", "$k=2$: none, carrier"), (2, "flux", "positive", "$k=2$: positive"),
+          (2, "flux", "global", "$k=2$: global"), (2, "flux", "local-star", "$k=2$: local, star"), (2, "flux", "flux-limiter", "$k=2$: flux limiter"),
+          (2, "flux", "flux-limiter+carrier", "$k=2$: flux limiter, carrier")]
+write("model-grid-bounds", "@{}l" + "r" * 8 + "@{}", ["Bound"] + ["error", "excess"] * 4,
+      [titled(GRID[g], 9, [[label] + sum([[fix(on("relative", g, "cross", "slotted", s, k, 64, rep, b)),
+                                           excess(on("excess", g, "cross", "slotted", s, k, 64, rep, b))] for s in LIMITED], [])
+                           for k, rep, b, label in BOUNDS], g == "rough") for g in ("wavy-0.1", "rough")],
+      "".join(f" & \\multicolumn{{2}}{{c}}{{{NAMES[s]}}}" for s in LIMITED)
+      + " \\\\\n\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-9}")
+
+drift = {(r["problem"], r["scheme"], r["cells"], r["cfl"]): r for r in read("grids_drift")}
+CONSTANT_RUNS = [(32, 0.4, 1), (32, 0.4, 2), (32, 0.4, 4), (64, 0.4, 1), (64, 0.4, 2), (32, 0.2, 4), (32, 0.1, 4)]
+write("model-grid-drift", "@{}l" + "r" * 10 + "@{}", ["Scheme"] + [f"${t}$" for _, _, t in CONSTANT_RUNS] + ["$1$", "$2$", "$4$"],
+      [[NAMES[s]] + [num(drift[f"constant-t{t}", s, n, c]["error_linf"], 0) for n, c, t in CONSTANT_RUNS]
+       + [fix(drift[f"sine-t{t}", s, 64, 0.4]["error_l1"]) for t in (1, 2, 4)] for s in FINALISTS],
+      " & \\multicolumn{7}{c}{constant, largest error} & \\multicolumn{3}{c}{sine, $L^1$ error} \\\\\n"
+      " & \\multicolumn{3}{c}{$32^2$, $C=0.4$} & \\multicolumn{2}{c}{$64^2$, $0.4$} & $32^2$, $0.2$ & $32^2$, $0.1$ & \\multicolumn{3}{c}{$64^2$, $0.4$} \\\\\n"
+      "\\cmidrule(lr){2-4}\\cmidrule(lr){5-6}\\cmidrule(lr){7-7}\\cmidrule(lr){8-8}\\cmidrule(l){9-11}")
+write("slide-grid-order", "@{}l" + "r" * 8 + "@{}", ["Scheme"] + ["error", "rate"] * 4,
+      [[NAMES[s]] + sum([[num(e), fix(p, 1)] for e, p in (grid_order("wavy-0.1", s, k, rep) for k in (0, 1) for rep in ("vector", "flux"))], [])
+       for s in ("weno5", "weno7-z", "teno6")],
+      " & \\multicolumn{4}{c}{0-form} & \\multicolumn{4}{c}{1-form} \\\\\n"
+      + " & \\multicolumn{2}{c}{vector} & \\multicolumn{2}{c}{flux}" * 2
+      + " \\\\\n\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-9}")
+write("slide-grid-rough", "@{}l" + "r" * 7 + "@{}", ["Scheme", "vector", "flux", "vector", "flux", "flux", "+ carrier", "constant"],
+      [[NAMES[s]] + [fix(on("relative", "rough", p, f, s, k, 64, rep, b)) for k, p, f, rep, b in VARIANTS if (k, rep) != (2, "vector")]
+       + [num(drift["constant-t4", s, 32, 0.4]["error_linf"], 0)] for s in FINALISTS],
+      " & \\multicolumn{2}{c}{cylinder, $k=0$} & \\multicolumn{2}{c}{loop, $k=1$} & \\multicolumn{2}{c}{cylinder, $k=2$} & drift, $t=4$ \\\\\n"
+      "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-8}")

@@ -1,0 +1,13 @@
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{cylinder, $k=0$} & \multicolumn{2}{c}{loop, $k=1$} & \multicolumn{2}{c}{cylinder, $k=2$} & drift, $t=4$ \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-8}Scheme & vector & flux & vector & flux & flux & + carrier & constant \\
+\midrule
+WENO5 & 0.704 & 0.940 & 0.353 & 0.632 & 0.654 & 0.451 & 9\,(-15) \\
+WENO5-Z & 0.687 & 0.984 & 0.333 & 0.662 & 0.657 & 0.462 & 4\,(-3) \\
+WENO7-Z & 0.584 & 0.878 & 0.228 & 0.565 & 0.539 & 0.435 & 4\,(-1) \\
+TENO6 & 0.577 & 1.006 & 0.219 & 0.807 & 0.660 & 0.468 & 5\,(-13) \\
+MP5 & 0.501 & 0.832 & 0.247 & 0.605 & 0.747 & 0.429 & 7\,(-15) \\
+WENO5-Z + BVD & 0.574 & 0.892 & 0.232 & 0.606 & 0.597 & 0.373 & 8\,(-15) \\
+\bottomrule
+\end{tabular}

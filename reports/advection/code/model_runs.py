@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Runs of GEMINA-DEC's prescribed-advection model for the advection study, stages 1 to 3 on periodic boxes and on boxes with
-walls, inflow and outflow (the stages `walls_...`).
+"""Runs of GEMINA-DEC's prescribed-advection model for the advection study, stages 1 to 3 on periodic boxes, on boxes with
+walls, inflow and outflow (the stages `walls_...`), and on mapped periodic grids (`grids_...`).
 
     python model_runs.py <gemina-run> <data directory> [--stage properties orders ...] [--jobs 4] [--only TEXT]
 
@@ -30,18 +30,28 @@ COLUMNS = ["name", "problem", "scheme", "bound", "dim", "degree", "orientation",
            "cells", "cfl", "method", "field", "steps", "seconds", "error_l1", "error_l2", "error_linf", "energy_ratio", "linf_ratio",
            "undershoot", "overshoot", "min_component", "max_component", "linf_d", "mass_change"]
 WALL_COLUMNS = [*COLUMNS, "error_l1_interior", "error_linf_interior"]
+GRID_COLUMNS = [COLUMNS[0], "grid", *COLUMNS[1:]]
+
+
+# The periodic grids of the plan: cells whose widths differ by a factor of 2 (G3), smooth maps that are not orthogonal
+# (G4), and vertices moved at random by up to a quarter of a cell (G7).
+GRIDS = {"stretched": "{type: stretched, amplitude: 0.053}", "wavy-0.05": "{type: wavy, amplitude: 0.05}",
+         "wavy-0.1": "{type: wavy, amplitude: 0.1}", "wavy-transverse": "{type: wavy, shape: transverse, amplitude: 0.05}",
+         "rough": "{type: rough, amplitude: 0.25}"}
 
 
 def run(problem, scheme, dim, k, n, *, tracers, velocity, final, bound="", bound_keys="", orientation=None, mapping=None,
         representation="flux", velocity_order=None, cfl=0.4, method="ssprk3", lengths=None, steps=None, boundaries=None,
-        width=4, wall_layer=0):
-    """One run. `tracers`: {name: profile}; `n`: cells of a unit length; `boundaries`: of every face, default periodic."""
+        width=4, wall_layer=0, grid="box"):
+    """One run. `tracers`: {name: profile}; `n`: cells of a unit length; `boundaries`: of every face, default periodic;
+    `grid`: a name in GRIDS."""
     lengths = lengths or [1] * dim
     orientation = orientation or ("twisted" if k == dim else "straight")
     mapping = mapping or "twisted-on-primal"
     base, _, stencil = scheme.partition("+")
     order = velocity_order or VELOCITY_ORDER.get(base, 4 if boundaries else 2)
-    name = "/".join(str(s) for s in (problem, scheme, bound or "free", f"{dim}D", k, orientation, mapping, representation,
+    name = "/".join(str(s) for s in (*(() if grid == "box" else (grid,)), problem, scheme, bound or "free", f"{dim}D", k,
+                                     orientation, mapping, representation,
                                      f"u{order}", n, f"c{cfl}", method))
     transport = f"reconstruction: {base}, velocity_order: {order}"
     if stencil:
@@ -49,6 +59,7 @@ def run(problem, scheme, dim, k, n, *, tracers, velocity, final, bound="", bound
     if bound_keys:
         transport += ", " + bound_keys
     walls = f"\n  boundaries: {{default: {boundaries}}}" if boundaries else ""
+    geometry = f"\n  geometry: {GRIDS[grid]}" if grid != "box" else ""
     layer = f", wall_layer: {wall_layer}" if wall_layer else ""
     until = f"num_steps: {steps}" if steps else f"final_time: {final!r}"
     variables = ", ".join(f"{{name: {t}, degree: {k}, orientation: {orientation}}}" for t in tracers)
@@ -57,7 +68,7 @@ def run(problem, scheme, dim, k, n, *, tracers, velocity, final, bound="", bound
   dim: {dim}
   cells: {[int(n * l) for l in lengths]}
   lengths: {[float(l) for l in lengths]}
-  periodic: {'false' if boundaries else 'true'}{walls}
+  periodic: {'false' if boundaries else 'true'}{walls}{geometry}
   grid_mapping: {mapping}
   stencil_width: {width}
 model:
@@ -69,7 +80,7 @@ initial-conditions: {{name: form-fields, params: {{{profiles}}}}}
 timestepping: {{method: {method}, cfl: {cfl}, {until}}}
 output: {{stats_every: 5{layer}}}
 """
-    info = dict(name=name, problem=problem, scheme=scheme, bound=bound or "free", dim=dim, degree=k, orientation=orientation,
+    info = dict(name=name, grid=grid, problem=problem, scheme=scheme, bound=bound or "free", dim=dim, degree=k, orientation=orientation,
                 mapping=mapping, representation=representation, velocity_order=order, cells=n, cfl=cfl, method=method)
     return name, text, info, list(tracers)
 
@@ -171,17 +182,17 @@ def rotation(scheme, k, n, cfl=0.4, **keys):
     return run("rotation", scheme, 2, k, n, tracers=tracers, velocity="type: solid-body", final=1.0, cfl=cfl, **keys)
 
 
-def loop(scheme, n, cfl=0.4):
+def loop(scheme, n, cfl=0.4, **keys):
     """The field loop of magnetohydrodynamics: d of a cone, once across the box."""
     return run("loop", scheme, 2, 1, n, lengths=[2, 1], final=1.0, cfl=cfl, velocity="type: uniform, value: [2.0, 1.0]",
-               tracers={"loop": "{potential: {shape: cone, radius: 0.3, amplitude: 0.3}}"})
+               tracers={"loop": "{potential: {shape: cone, radius: 0.3, amplitude: 0.3}}"}, **keys)
 
 
-def patch(scheme, n, cfl=0.4):
+def patch(scheme, n, cfl=0.4, **keys):
     """Discs of a constant 1-form, along the flow, across it and in between: jumps that are not closed."""
     disc = "{shape: disc, radius: 0.25, components: %s}"
     return run("patch", scheme, 2, 1, n, final=1.0, cfl=cfl, velocity="type: uniform, value: [1.0, 0.0]",
-               tracers={"along": disc % [1, 0], "across": disc % [0, 1], "both": disc % [1, 1]})
+               tracers={"along": disc % [1, 0], "across": disc % [0, 1], "both": disc % [1, 1]}, **keys)
 
 
 def line(scheme, k, n, cfl=0.4, periods=10):
@@ -234,9 +245,11 @@ def walls_properties():
                       velocity=UNIFORM[dim], **common, **OPEN)
             if 0 < k < dim:
                 yield run("closed-open", scheme, dim, k, 16, final=0, steps=5, velocity=UNIFORM[dim],
-                          tracers={"q": "{potential: {shape: cone, center: %s, radius: 0.3}}" % ([0.75] * dim)}, boundaries=nothing("q"), width=5, **common)
+                          tracers={"q": "{potential: {shape: cone, center: %s, radius: 0.3}}" % ([0.75] * dim)},
+                          boundaries=nothing("q"), width=5, **common)
                 yield run("closed-slip", scheme, dim, k, 16, final=0, steps=5, boundaries=SLIP, width=5,
-                          tracers={"q": "{potential: {shape: gaussian, center: %s, width: 0.15}}" % ([0.1] * dim)}, velocity="type: deformation, period: 1.0", **common)
+                          tracers={"q": "{potential: {shape: gaussian, center: %s, width: 0.15}}" % ([0.1] * dim)},
+                          velocity="type: deformation, period: 1.0", **common)
 
 
 def walls_orders():
@@ -285,6 +298,89 @@ def walls_limiters():
             yield through(scheme, 2, 64, final, bound=bound, bound_keys=DENSITY[bound])
 
 
+FINALISTS = ["weno5", "weno5-z", "weno7-z", "teno6", "mp5", "weno5-z-bvd"]  # WENO5 as the reference
+ROUGH_OR_MAPPED = ("stretched", "wavy-0.1", "rough")
+VELOCITIES = ("vector", "flux")
+CARRIER = "geometric_carrier: true"
+
+
+def grids_properties():
+    """Stage 1 on mapped grids: constant and closed forms, all four cases of every degree, both forms of the velocity."""
+    one = {"q": "{shape: constant, value: 1}"}
+    for scheme, grid, rep in itertools.product(SCHEMES, ROUGH_OR_MAPPED, VELOCITIES):
+        for k, (o, m) in itertools.product((0, 1, 2), CASES):
+            common = dict(orientation=o, mapping=m, representation=rep, velocity_order=VELOCITY_ORDER.get(scheme, 4), grid=grid)
+            yield run("constant", scheme, 2, k, 16, tracers=one, final=0, steps=1, velocity=UNIFORM[2], **common)
+            if k == 1:
+                yield run("closed", scheme, 2, k, 16, tracers={"q": "{potential: {shape: gaussian, width: 0.15}}"}, final=0, steps=5,
+                          velocity="type: vortex", **common)
+    for scheme, grid, rep, k, n in itertools.product(("upwind", "weno5", "weno7-z"), GRIDS, VELOCITIES, (1, 2), (32, 64, 128)):
+        common = dict(tracers=one, final=0.25, velocity=UNIFORM[2], representation=rep, velocity_order=4, grid=grid)
+        yield run("constant-moving", scheme, 2, k, n, **common)
+        if k == 2:
+            yield run("constant-moving", scheme, 2, k, n, bound="carrier", bound_keys=CARRIER, **common)
+
+
+def grids_orders():
+    """Stage 2 on mapped grids: a sine after a quarter of a period, both forms of the velocity.
+
+    Vector velocities have no generated kernels on maps, so the finest grid is for three schemes only.
+    """
+    for grid, scheme, rep, k, n in itertools.product(GRIDS, SCHEMES, VELOCITIES, (0, 1, 2), (32, 64, 128)):
+        if scheme not in FINALISTS and grid not in ("stretched", "wavy-0.1") or n == 128 and scheme not in ("weno5", "weno7-z", "teno6"):
+            continue
+        yield run("sine", scheme, 2, k, n, tracers={"q": smooth(2)}, velocity=UNIFORM[2], final=0.25, method="ssprk104", representation=rep,
+                  cfl=round(1.6 * (16 / n) ** 0.5, 4), velocity_order=VELOCITY_ORDER.get(scheme, 4), grid=grid)
+
+
+def cross(scheme, k, n, **keys):
+    """Slotted cylinder and cosine bell, once through the box along its diagonal."""
+    return run("cross", scheme, 2, k, n, tracers={"slotted": SLOTTED, "bell": BELL}, velocity=UNIT_FLOW, final=1.0, **keys)
+
+
+def grids_jumps():
+    """Stage 3 on mapped grids: forms with jumps, both forms of the velocity; the finer grid for the finalists with a flux.
+
+    The rough grid has no generated kernels: there the finer grid is for two schemes.
+    """
+    for grid, scheme, rep, n in itertools.product(("box", *ROUGH_OR_MAPPED), SCHEMES, VELOCITIES, (64, 128)):
+        if n == 128 and (scheme not in FINALISTS or rep == "vector") or grid == "box" and rep == "vector":
+            continue  # on the box both forms of a constant velocity are exact
+        if n == 128 and grid == "rough" and scheme not in ("weno5", "mp5"):
+            continue
+        common = dict(representation=rep, velocity_order=VELOCITY_ORDER.get(scheme, 4), grid=grid)
+        yield loop(scheme, n, **common)
+        yield patch(scheme, n, **common)
+        yield cross(scheme, 0, n, **common)
+        yield cross(scheme, 2, n, **common)
+        if rep == "flux" and grid != "box":
+            yield cross(scheme, 2, n, bound="carrier", bound_keys=CARRIER, **common)
+
+
+def grids_limiters():
+    """Stage 3 on mapped grids: the bounds of 0-forms and densities, with the velocities that suit them."""
+    for grid, scheme in itertools.product(("box", *ROUGH_OR_MAPPED), ("weno5", "weno5-z", "mp5", "weno5-z-bvd")):
+        for bound, keys in ZERO.items():
+            yield cross(scheme, 0, 64, bound=bound, bound_keys=keys, representation="vector", velocity_order=4, grid=grid)
+        for bound in ("positive", "global", "local-star", "flux-limiter"):
+            for cfl in (0.4, 0.8) if bound == "flux-limiter" else (0.4,):
+                yield cross(scheme, 2, 64, bound=bound, bound_keys=DENSITY[bound], velocity_order=4, cfl=cfl, grid=grid)
+        if grid != "box":
+            yield cross(scheme, 2, 64, bound="flux-limiter+carrier", bound_keys=f"{DENSITY['flux-limiter']}, {CARRIER}", velocity_order=4,
+                        grid=grid)
+
+
+def grids_drift():
+    """Constant and smooth densities for long times on the rough grid, with the geometric carrier: does round-off grow?"""
+    common = dict(bound="carrier", bound_keys=CARRIER, velocity=UNIFORM[2], velocity_order=4, grid="rough")
+    for scheme, final in itertools.product(FINALISTS, (0.5, 1, 2, 4)):
+        for n, cfl in ((32, 0.4), (64, 0.4), (32, 0.2), (32, 0.1)):
+            yield run(f"constant-t{final}", scheme, 2, 2, n, tracers={"q": "{shape: constant, value: 1}"}, final=final, cfl=cfl, **common)
+        yield run(f"sine-t{final}", scheme, 2, 2, 64, tracers={"q": smooth(2)}, final=final, **common)
+    for scheme, n in itertools.product(FINALISTS, (32, 64, 128)):
+        yield run("sine-t0.25", scheme, 2, 2, n, tracers={"q": smooth(2)}, final=0.25, **common)
+
+
 def courant():
     """Stage 3: the size of the step alone (0.4 is in `jumps`)."""
     for scheme, cfl in itertools.product(SCHEMES, (0.1, 0.2, 0.6, 0.8, 0.95)):
@@ -294,7 +390,8 @@ def courant():
 
 
 STAGES = {f.__name__: f for f in (properties, ranks, orders, jumps, limiters, courant, timing,
-                                  walls_properties, walls_orders, walls_jumps, walls_limiters)}
+                                  walls_properties, walls_orders, walls_jumps, walls_limiters,
+                                  grids_properties, grids_orders, grids_jumps, grids_limiters, grids_drift)}
 
 
 # Running --------------------------------------------------------------------------------------------------------------
@@ -367,7 +464,7 @@ def main():
             continue
         new = not path.exists()
         with path.open("a", newline="") as f, concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
-            columns = WALL_COLUMNS if stage.startswith("walls") else COLUMNS
+            columns = WALL_COLUMNS if stage.startswith("walls") else GRID_COLUMNS if stage.startswith("grids") else COLUMNS
             w = csv.DictWriter(f, columns, extrasaction="ignore")
             if new:
                 w.writeheader()
