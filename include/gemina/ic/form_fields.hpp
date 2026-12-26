@@ -31,6 +31,7 @@ struct FormProfile {
         std::vector<Real> components;             ///< The coefficients \f$a_{c,I}\f$; empty means all 1.
     };
     std::vector<Part> parts; ///< One per fiber component.
+    bool potential = false;  ///< The parts are those of a (k-1)-form \f$\psi\f$, and the k-form is \f$d\psi\f$.
 
     /**
      * @brief The coefficients of part @p c, resolved for k-forms in dimension @p dim.
@@ -44,6 +45,17 @@ struct FormProfile {
 
 /// @brief How the components of a FormFunction for forms of @p type are read: as 1-form proxies for 1-forms in 2D, otherwise as coefficients.
 [[nodiscard]] declib::FieldKind components_kind(const declib::FormType& type, int dim);
+
+/// @brief The components of a form as a function, for forms of the type given (the form itself, or its potential).
+using FormFunctionOfType = std::function<declib::FormFunction(const declib::FormType&)>;
+/**
+ * @brief Fill @p form with the de Rham map of @p f, or with d of the de Rham map of the potential @p f.
+ *
+ * The second is the de Rham map of \f$d\psi\f$ too, with a discrete exterior derivative that is zero to
+ * round-off whatever the quadrature. A form with cut cells at a boundary takes the potential there as natural data.
+ * @throws declib::TypeError for the potential of a 0-form or of a form in a tangent or cotangent bundle.
+ */
+void discretize_function(const FormFunctionOfType& f, bool potential, declib::Form& form, declib::Quadrature quad);
 
 /**
  * @brief Fill @p form with the de Rham map of @p profile (sixth-order quadrature).
@@ -59,7 +71,8 @@ void discretize_form(const FormProfile& profile, declib::Form& form, const std::
  * k-forms, default all 1), or to a block `{fiber: [...]}` with one such
  * profile per fiber component of a bundle-valued form. A scalar entry
  * without `components` is also a ScalarField, so models that ask for
- * scalar() fields read it like `tracer-fields`.
+ * scalar() fields read it like `tracer-fields`. A block `{potential: {...}}` with either
+ * kind of profile inside gives the exterior derivative of that (k-1)-form.
  *
  * ```yaml
  * initial-conditions:

@@ -186,6 +186,20 @@ public:
     [[nodiscard]] const std::vector<Real>& origin() const noexcept { return origin_; }
     /// @brief Periodicity per axis.
     [[nodiscard]] const std::vector<bool>& periodic() const noexcept { return periodic_; }
+    /// @brief A box in physical coordinates, and the axes along which the fields repeat with its length.
+    struct Extent {
+        std::vector<Real> origin, lengths;
+        std::vector<bool> periodic;
+    };
+    /// @brief The domain in physical coordinates: origin(), lengths() and periodic(), but on an annulus the
+    ///        square around the outer circle, which is not periodic.
+    [[nodiscard]] Extent extent() const;
+    /**
+     * @brief A point of the @p side face of @p axis in physical coordinates, and the unit vector normal to the
+     *        face there, towards higher indices.
+     * @param s Fractions (0 to 1) of the domain along each axis; the entry of @p axis is not read.
+     */
+    void face_point(int axis, int side, std::span<const Real> s, std::span<Real> x, std::span<Real> normal) const;
     /**
      * @brief The type of the @p side (0 low, 1 high) face of @p axis:
      *        the type of its segments when they share one and cover the face,

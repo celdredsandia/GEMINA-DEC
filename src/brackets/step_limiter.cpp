@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <sstream>
 
 #include <petscvec.h>
@@ -57,7 +58,6 @@ void divide(const declib::Form& a, const declib::Form& b, declib::Form& out)
 StepLimiter::Bounds read_bounds(const Config& block)
 {
     StepLimiter::Bounds b;
-    block.expect_keys({"bounds", "lower", "upper"});
     const auto kind = block.get<std::string>("bounds", "positive");
     using Kind = StepLimiter::Bounds::Kind;
     if (kind == "local") b.kind = Kind::Local;
@@ -79,14 +79,36 @@ StepLimiter::Bounds read_bounds(const Config& block)
 
 StepLimiter::StepLimiter(const Config& block) : path_(block.path())
 {
-    block.expect_keys({"default", "per_variable", "equilibrium"});
+    block.expect_keys({"default", "per_variable", "sums", "equilibrium"});
     const auto equilibrium = block.get<std::string>("equilibrium", "cap");
     if (equilibrium != "cap" && equilibrium != "none") throw ConfigError(block.path() + ".equilibrium", "must be cap or none");
     caps_sources_ = equilibrium == "cap";
-    if (block.has("default")) default_ = read_bounds(block.child("default"));
+    const auto variable = [](const Config& c) {
+        c.expect_keys({"bounds", "lower", "upper"});
+        return read_bounds(c);
+    };
+    if (block.has("default")) default_ = variable(block.child("default"));
     const Config each = block.child_or_empty("per_variable");
-    if (each.is_null()) return;
-    for (const auto& name : each.keys()) per_variable_.emplace_back(name, read_bounds(each.child(name)));
+    if (!each.is_null())
+        for (const auto& name : each.keys()) per_variable_.emplace_back(name, variable(each.child(name)));
+    const Config sums = block.child_or_empty("sums");
+    if (sums.is_null()) return;
+    for (const auto& name : sums.keys()) {
+        const Config sum = sums.child(name);
+        sum.expect_keys({"of", "bounds", "lower", "upper"});
+        for (const char* key : {"of", "bounds"})
+            if (!sum.has(key)) throw ConfigError(sum.child(key).path(), "is required");
+        SumBlock s{name, {}, read_bounds(sum)};
+        if (s.bounds.kind == Bounds::Kind::None) throw ConfigError(sum.child("bounds").path(), "must be positive, local or global");
+        const Config of = sum.child("of");
+        if (of.is_map()) {
+            for (const auto& member : of.keys()) s.of.emplace_back(member, of.get<Real>(member));
+        } else {
+            for (const auto& member : sum.get<std::vector<std::string>>("of")) s.of.emplace_back(member, 1.0);
+        }
+        if (s.of.size() < 2) throw ConfigError(of.path(), "needs at least two densities");
+        sum_blocks_.push_back(std::move(s));
+    }
 }
 
 StepLimiter::~StepLimiter() = default;
@@ -133,6 +155,42 @@ void StepLimiter::bind(const VariableSet& vars, const std::vector<std::string>& 
         q.theta->fill(1);
         densities_.push_back(std::move(q));
     }
+    bind_sums(vars);
+}
+
+void StepLimiter::bind_sums(const VariableSet& vars)
+{
+    sums_.clear();
+    std::vector<bool> taken(densities_.size(), false);
+    for (const auto& block : sum_blocks_) {
+        const std::string path = path_ + ".sums." + block.name;
+        if (vars.contains(block.name)) throw ConfigError(path, "has the name of a variable");
+        Sum s;
+        s.name = block.name;
+        s.bounds = block.bounds;
+        const Unit unit = Unit::value(block.of.front().first) / Unit::value("h");
+        for (const auto& [name, weight] : block.of) {
+            const auto q = std::find_if(densities_.begin(), densities_.end(), [&n = name](const Density& d) { return d.name == n; });
+            if (q == densities_.end()) throw ConfigError(path + ".of", "'" + name + "' is not a density that the limiter bounds");
+            // The held sides of a density with a force can differ from those of the others, and then the donor-celled sum has no bounds.
+            if (q->active) throw ConfigError(path + ".of", "'" + name + "' cannot be part of a sum");
+            const auto k = static_cast<std::size_t>(q - densities_.begin());
+            if (taken[k]) throw ConfigError(path + ".of", "'" + name + "' is in a sum already");
+            if (weight == 0) throw ConfigError(path + ".of." + name, "must not be 0");
+            if (vars.context().scaled(1, Unit::value(name) / Unit::value("h")) != vars.context().scaled(1, unit))
+                throw ConfigError(path + ".of", "'" + name + "' has another unit than '" + block.of.front().first + "'");
+            taken[k] = true;
+            s.members.emplace_back(k, weight);
+        }
+        if (s.bounds.given) {
+            s.bounds.lower = vars.context().scaled(s.bounds.lower, unit);
+            s.bounds.upper = vars.context().scaled(s.bounds.upper, unit);
+        }
+        s.unit = unit;
+        s.theta = std::make_shared<declib::Form>(faces_->zeros());
+        s.theta->fill(1);
+        sums_.push_back(std::move(s));
+    }
 }
 
 const StepLimiter::Density* StepLimiter::find(std::size_t index) const
@@ -156,6 +214,14 @@ void StepLimiter::initialized(const State& x)
         divide(x[q.index], x[ih_], *scratch_);
         q.bounds.lower = least(*scratch_);
         q.bounds.upper = largest(*scratch_);
+    }
+    for (auto& s : sums_) {
+        if (s.bounds.kind != Bounds::Kind::Global || s.bounds.given) continue;
+        declib::Form total = cells_->zeros();
+        for (const auto& [k, weight] : s.members) total.axpy(weight, x[densities_[k].index]);
+        divide(total, x[ih_], *scratch_);
+        s.bounds.lower = least(*scratch_);
+        s.bounds.upper = largest(*scratch_);
     }
 }
 
@@ -182,7 +248,43 @@ std::map<std::size_t, declib::Expr> StepLimiter::ratios(StageGraph& stage, const
     const declib::ScalarExpr e2 = (small_flux * small_flux) * declib::max_of(MM) + no_flux;
     const auto extended = [](const declib::Expr& c, Real sign) { return c + (sign * slack) * vw::abs(c); };
 
-    std::map<std::size_t, declib::Expr> out;
+    // What a density with the smallest and largest ratios cmin and cmax (of `local`) has to stay between, and a trace of one
+    // that is not negative: c_min h_1 and c_max h_1.
+    struct Range {
+        declib::Expr lower, upper, trace;
+    };
+    const auto range = [&](const Bounds& bounds, const declib::Expr& a0, const declib::Expr& low, const declib::Expr& cmin,
+                           const declib::Expr& cmax) {
+        Range r;
+        r.trace = vw::plus(reserve * (vw::abs(a0) + vw::abs(low)), floor_content);
+        if (bounds.kind == Kind::Positive) {
+            r.lower = r.trace;
+            return r;
+        }
+        if (bounds.kind == Kind::Global) {
+            r.lower = (bounds.lower - slack * std::abs(bounds.lower)) * h1;
+            r.upper = (bounds.upper + slack * std::abs(bounds.upper)) * h1;
+        } else {
+            r.lower = vw::multiply(extended(cmin, -1), h1);
+            r.upper = vw::multiply(extended(cmax, 1), h1);
+        }
+        const declib::Expr positive = vw::step(declib::min_of(a0) * one); // 1 if no cell is negative, else 0
+        r.trace = vw::multiply(positive, r.trace);
+        r.lower = vw::multiply(positive, vw::max(r.lower, r.trace)) + vw::multiply(vw::plus(-positive, 1.0), r.lower);
+        return r;
+    };
+    // The smallest and largest of the ratios among the neighbours over the substeps.
+    const auto widen = [&](const declib::Expr& c, declib::Expr& cmin, declib::Expr& cmax) {
+        const declib::Expr low = (*minimum_)({c}), up = (*maximum_)({c});
+        cmin = cmin ? vw::min(cmin, low) : low;
+        cmax = cmax ? vw::max(cmax, up) : up;
+    };
+
+    struct Carried {
+        std::vector<declib::Expr> c; // the ratios at the start of each substep
+        declib::Expr low, up, W;     // after the donor-cell step, the donor's ratio, and what the limiter lets the bracket add to it
+    };
+    std::vector<Carried> carried;
     for (std::size_t k = 0; k < densities_.size(); ++k) {
         const Density& q = densities_[k];
         const declib::Expr& a0 = stage.start().at(q.index);
@@ -193,47 +295,67 @@ std::map<std::size_t, declib::Expr> StepLimiter::ratios(StageGraph& stage, const
 
         // The ratio of the donor cell, or its mean over the substeps, and the ratios that bound the result.
         const declib::Expr& sides = q.active ? mass_side : M;
-        declib::Expr cup, cmin, cmax, a = a0, h = h0;
+        declib::Expr cmin, cmax, a = a0, h = h0;
+        Carried m;
         for (int l = 0; l < stage.substeps(); ++l) {
-            const declib::Expr c = vw::divide(a, h);
-            if (q.bounds.kind == Kind::Local) {
-                const declib::Expr low = (*minimum_)({c}), up = (*maximum_)({c});
-                cmin = cmin ? vw::min(cmin, low) : low;
-                cmax = cmax ? vw::max(cmax, up) : up;
-            }
-            const declib::Expr side = (*upwind_)({c, sides});
-            cup = cup ? cup + part * side : part * side;
+            m.c.push_back(vw::divide(a, h));
+            if (q.bounds.kind == Kind::Local) widen(m.c.back(), cmin, cmax);
+            const declib::Expr side = (*upwind_)({m.c.back(), sides});
+            m.up = m.up ? m.up + part * side : part * side;
             if (l + 1 == stage.substeps()) break;
             a = a - part * (*d_)(vw::multiply(side, Mdt));
             h = h - part * dM;
         }
-        const declib::Expr low = a0 - (*d_)(vw::multiply(cup, Mdt));
+        m.low = a0 - (*d_)(vw::multiply(m.up, Mdt));
+        const Range r = range(q.bounds, a0, m.low, cmin, cmax);
+        stage.withhold(q.index, r.trace);
 
-        // c_min h_1 and c_max h_1, and a trace of a density that is not negative.
-        declib::Expr trace = vw::plus(reserve * (vw::abs(a0) + vw::abs(low)), floor_content), lower, upper;
-        if (q.bounds.kind == Kind::Positive) {
-            lower = trace;
-        } else {
-            if (q.bounds.kind == Kind::Global) {
-                lower = (q.bounds.lower - slack * std::abs(q.bounds.lower)) * h1;
-                upper = (q.bounds.upper + slack * std::abs(q.bounds.upper)) * h1;
-            } else {
-                lower = vw::multiply(extended(cmin, -1), h1);
-                upper = vw::multiply(extended(cmax, 1), h1);
-            }
-            const declib::Expr positive = vw::step(declib::min_of(a0) * one); // 1 if no cell is negative, else 0
-            trace = vw::multiply(positive, trace);
-            lower = vw::multiply(positive, vw::max(lower, trace)) + vw::multiply(vw::plus(-positive, 1.0), lower);
-        }
-        stage.withhold(q.index, trace);
-
-        const declib::Expr A = high - cup, flux = vw::multiply(A, Mdt);
+        const declib::Expr A = high - m.up, flux = vw::multiply(A, Mdt);
         const declib::Expr theta = stage.decreasing(faces_, "limiter of " + q.name, [&](const declib::Expr& most) {
-            return limiter_->factors(low, lower, upper, flux, most).frozen();
+            return limiter_->factors(m.low, r.lower, r.upper, flux, most).frozen();
         });
         stage.watch(theta, q.theta);
-        out[q.index] = cup + vw::multiply(theta, A);
+        m.W = vw::multiply(theta, A);
+        carried.push_back(std::move(m));
     }
+
+    for (const auto& s : sums_) {
+        const auto total = [&s](const auto& of) {
+            declib::Expr sum;
+            for (const auto& [k, weight] : s.members) {
+                const declib::Expr part_k = weight * of(k);
+                sum = sum ? sum + part_k : part_k;
+            }
+            return sum;
+        };
+        declib::Expr cmin, cmax;
+        for (std::size_t l = 0; l < static_cast<std::size_t>(stage.substeps()) && s.bounds.kind == Kind::Local; ++l)
+            widen(total([&](std::size_t k) { return carried[k].c[l]; }), cmin, cmax);
+        const declib::Expr start = total([&](std::size_t k) { return stage.start().at(densities_[k].index); }),
+                           low = total([&](std::size_t k) { return carried[k].low; }), A = total([&](std::size_t k) { return carried[k].W; });
+        const Range r = range(s.bounds, start, low, cmin, cmax);
+        const declib::Expr theta = stage.decreasing(faces_, "limiter of " + s.name, [&](const declib::Expr& most) {
+            return limiter_->factors(low, r.lower, r.upper, vw::multiply(A, Mdt), most).frozen();
+        });
+        stage.watch(theta, s.theta);
+        // What the sum has too much comes from the members that move with it, by what each moves. A common factor for all
+        // would take the whole flux of members that cancel in the sum.
+        const declib::Expr excess = vw::multiply(vw::plus(-theta, 1.0), vw::abs(A));
+        std::vector<declib::Expr> with;
+        declib::Expr P;
+        for (const auto& [k, weight] : s.members) {
+            const declib::Expr W = weight * carried[k].W, same = vw::plus(-vw::step(-vw::multiply(vw::sign(A), W)), 1.0);
+            with.push_back(vw::multiply(same, carried[k].W));
+            P = P ? P + vw::abs(weight * with.back()) : vw::abs(weight * with.back());
+        }
+        for (std::size_t j = 0; j < s.members.size(); ++j) {
+            declib::Expr& W = carried[s.members[j].first].W;
+            W = W - vw::multiply(quotient(with[j], P), excess);
+        }
+    }
+
+    std::map<std::size_t, declib::Expr> out;
+    for (std::size_t k = 0; k < densities_.size(); ++k) out[densities_[k].index] = carried[k].up + carried[k].W;
     return out;
 }
 
@@ -265,19 +387,30 @@ int StepLimiter::substeps_needed() const
 void StepLimiter::statistics(const State& x, StatsRow& row) const
 {
     row.add("max_outflow_number", outflow_number_, Unit::one());
-    for (const auto& q : densities_) {
+    const auto mean = [&row](const std::string& name, const declib::Form& theta) {
         PetscScalar sum = 0;
-        check(VecSum(q.theta->global_vec(), &sum));
-        row.add("mean_limiter_theta_" + q.name, PetscRealPart(sum) / static_cast<Real>(q.theta->space().global_size()), Unit::one());
-    }
+        check(VecSum(theta.global_vec(), &sum));
+        row.add("mean_limiter_theta_" + name, PetscRealPart(sum) / static_cast<Real>(theta.space().global_size()), Unit::one());
+    };
+    for (const auto& q : densities_) mean(q.name, *q.theta);
+    for (const auto& s : sums_) mean(s.name, *s.theta);
+    const auto extremes = [&](const std::string& name, const Unit& unit, const std::function<declib::Expr(const StateExprs&)>& ratio) {
+        row.add("min_ratio_" + name, stats_(x, "min ratio " + name, [&](const StateExprs& v) { return declib::min_of(ratio(v)); }), unit);
+        row.add("max_ratio_" + name, stats_(x, "max ratio " + name, [&](const StateExprs& v) { return declib::max_of(ratio(v)); }), unit);
+    };
     for (const auto& [name, index] : carried_) {
-        const Unit unit = Unit::value(name) / Unit::value("h");
-        const auto ratio = [this, i = index](const StateExprs& v) { return vw::divide(v.at(i), v.at(ih_)); };
-        row.add("min_ratio_" + name, stats_(x, "min ratio " + name, [&](const StateExprs& v) { return declib::min_of(ratio(v)); }),
-                unit);
-        row.add("max_ratio_" + name, stats_(x, "max ratio " + name, [&](const StateExprs& v) { return declib::max_of(ratio(v)); }),
-                unit);
+        extremes(name, Unit::value(name) / Unit::value("h"),
+                 [this, i = index](const StateExprs& v) { return vw::divide(v.at(i), v.at(ih_)); });
     }
+    for (const auto& s : sums_)
+        extremes(s.name, s.unit, [&](const StateExprs& v) {
+            declib::Expr sum;
+            for (const auto& [k, weight] : s.members) {
+                const declib::Expr a = weight * v.at(densities_[k].index);
+                sum = sum ? sum + a : a;
+            }
+            return vw::divide(sum, v.at(ih_));
+        });
 }
 
 } // namespace gemina

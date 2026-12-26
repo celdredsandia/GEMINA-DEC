@@ -133,18 +133,25 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
+| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
+| [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
+| [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
+| [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
+| [A7](#a7) | Mixed formulation in time, and a matrix-free primal solve | New | Later |  |
+
+### Hodge Laplacian study
+
+What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
+order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are in the section before.
+
+| | Item | Kind | Urgency | Waits on |
+|---|---|---|---|---|
 | [A9](#a9) | Choice of the Hodge star in `hodge-laplacian` | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: wall data and harmonic forms for every Hodge star | New | Next | A9; DecLib++ (wall term of natural data) |
 | [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next | A9 |
 | [A6](#a6) | Hodge Laplacian on mapped meshes; what is left for material coefficients | New | Next |  |
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next | A9 |
-| [A14](#a14) | Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from potentials | New | Next |  |
-| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
-| [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
-| [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
-| [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
-| [A7](#a7) | Mixed formulation in time, and a matrix-free primal solve | New | Later |  |
 
 ### Mapped meshes
 
@@ -517,8 +524,16 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="a8"></a>**A8. Eigen runs: targets inside the spectrum, figures of modes and spectra**
   <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
   `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
-  the modes and spectra. Needed by the Hodge Laplacian study (`plans/hodge-laplacian-prerequisites.md`, pull
-  request 7).
+  the modes and spectra.
+- <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
+  <br>The model refuses inflow and transmissive faces on mapped meshes; DecLib++ runs them (`reports/advection/`). Slip walls
+  work, but on an annulus the largest error of a 1-form hosted on the dual complex stays the same under refinement, in the
+  cut cells at the circles (0.17 and 0.13 with 16 and 32 cells across; second order inside). The density bounds need
+  fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
+  `plans/advection-prerequisites.md`, pull requests 7 and 8.
+
+### Hodge Laplacian study: details
+
 - <a id="a9"></a>**A9. Choice of the Hodge star in `hodge-laplacian`**
   <br>The model always uses the diagonal star (`inner_product_weights` in `src/models/hodge_problem.cpp` keeps
   the mass matrix as a vector). DecLib++ has metric-averaged, discrete-geometric, Galerkin, high-order and
@@ -546,16 +561,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
   labels harmonic, exact or coexact for each eigenvalue, angles between eigenspaces, the whole spectrum of a
   small grid, and the cost (nonzeros, setup and solve time, iterations). Plan:
   `plans/hodge-laplacian-prerequisites.md`, pull request 6.
-- <a id="a14"></a>**A14. Prescribed advection: errors and diagnostics for every degree, also on mapped meshes; forms from
-  potentials**
-  <br>There are no error norms on mapped meshes, so no convergence study is possible there. Wanted: errors of cochains over cell
-  measure, which need no Hodge star, for all cells and for the interior alone; ranges, closedness, energy and the mass
-  balance with boundary fluxes; initial forms `d psi` exact to round-off, a slotted cylinder and the Jiang–Shu profile.
-  Plan: `plans/advection-prerequisites.md`, pull request 4.
-- <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
-  <br>The model refuses open boundaries on mapped meshes; DecLib++ runs them (`reports/advection/`). The density bounds need
-  fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
-  `plans/advection-prerequisites.md`, pull requests 7 and 8.
 
 ### Mapped meshes: details
 

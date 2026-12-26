@@ -151,8 +151,10 @@ namespace gemina {
  * bundles, default 1), `fiber_orientation` (cotangent bundles, default straight).
  *
  * Statistics per variable: `mass_<var>` (degree n), `min_<var>`, `max_<var>`
- * and `norm2_<var>` of the coefficients; on rectilinear meshes also
- * `energy_<var>` (\f$\tfrac12 \|\alpha\|_2^2\f$, see FormMeasures) and, for
+ * and `norm2_<var>` of the coefficients; `mass_rate_<var>` (degree n, open grids:
+ * what flows through the boundary), `l1_<var>`, `linf_<var>` and
+ * `energy_<var>` (\f$\tfrac12 \|\alpha\|_2^2\f$, see FormMeasures), `linf_d_<var>`
+ * (the largest density of \f$d\alpha\f$, zero for closed forms) and, for
  * scalar and trivial bundles of degree 0, and of degree n in divergence-free
  * flows, `undershoot_<var>` and `overshoot_<var>`: how far the densities of
  * any fiber component fall below or rise above that component's initial
@@ -290,8 +292,9 @@ private:
     mutable std::vector<std::pair<Real, State>> nodes_;
     mutable bool have_inflow_ = false;
     std::vector<std::string> field_paths_;
-    // Statistics: measures per variable (rectilinear meshes), reference bounds of the densities.
-    std::vector<std::unique_ptr<FormMeasures>> measures_;
+    // Statistics: measures per variable and of its exterior derivative, reference bounds of the densities.
+    std::vector<std::unique_ptr<FormMeasures>> measures_, d_measures_;
+    std::vector<declib::OpPtr> d_;
     std::vector<bool> bounded_;
     mutable std::vector<std::vector<Real>> min0_, max0_;
 };

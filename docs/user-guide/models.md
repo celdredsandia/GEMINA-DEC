@@ -139,7 +139,7 @@ that kind; other combinations are refused.
 |---|---|
 | `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution (see `stage_data` below) |
 | `transmissive` | an outflow face: nothing enters |
-| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
+| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built); the only type on mapped meshes |
 
 ```yaml
 mesh:
@@ -210,10 +210,15 @@ to $t = 0.25$: order 2.0 for `centered` on every degree and orientation in
 about 1.9 for tangent and cotangent forms in the smooth part of a vortex
 (the fiber term is second order).
 
-Statistics, per variable: `mass_<q>` (degree $n$), `min_<q>`, `max_<q>` and
-`norm2_<q>` of the coefficients; on rectilinear meshes `energy_<q>`
-($\tfrac12\|\alpha\|_2^2$ with the measures of the diagonal Hodge star) and,
-for scalar and trivial bundles of degree 0 (and of degree $n$ in
+Statistics, per variable: `mass_<q>` (degree $n$) and, on open grids,
+`mass_rate_<q>`, the rate at which it changes, which is the flow through the
+boundary; `min_<q>`, `max_<q>` and `norm2_<q>` of the coefficients; with the
+cell measures, on every mesh and for every degree, `energy_<q>`
+($\tfrac12\|\alpha\|_2^2$), `l1_<q>` and `linf_<q>` (the norms of the errors in
+[Output](output.md)); `linf_d_<q>`, the largest component of $d\alpha$, zero to
+round-off for a closed form (degree below $n$, scalar and trivial bundles; not
+for forms hosted on the dual complex of an open grid, whose $d$ needs boundary
+data); and, for scalar and trivial bundles of degree 0 (and of degree $n$ in
 divergence-free flows), `undershoot_<q>` and `overshoot_<q>`: how far the
 densities of any fiber component leave that component's initial range (on
 open grids inflow data may bring other values). With the skew form on an open
@@ -2331,8 +2336,10 @@ $$
   below their lowest value, when that cell gives each part an equal
   share of its room. `limiter` chooses the bounds:
   - `relaxed` (default) widens them by the curvature that a cell shares
-    with its neighbours. That is zero beside a jump. At a smooth extreme it
-    is more than the bracket changes, so a smooth flow is not limited.
+    with its neighbours, and by 2 % of the range of its neighbourhood. The first is
+    zero beside a jump. At a smooth extreme it is more than the bracket changes,
+    so a smooth flow is not limited. The second lets Newton's method converge at
+    jumps, where the bracket can then pass the bounds by that much.
   - `local` takes the bounds strictly. The factor then jumps at every smooth
     extreme, where it switches the bracket off, and Newton's method can stall.
     Use it with explicit integrators.
@@ -2351,7 +2358,13 @@ $$
       limiter: relaxed      # relaxed (default) | local | none
 ```
 
-The mesh has to be periodic and rectilinear. The bracket is a filter, not a
+At walls and open boundaries the cells beside the boundary have no second
+difference across it, so they have no force along that axis and are filtered only
+through the parts that their neighbours send. Conservation, the entropy sign and the
+bounds hold there too. On smooth flow the bracket's effect then falls at second
+order in the $L^1$ norm instead of third.
+
+The mesh has to be rectilinear. The bracket is a filter, not a
 shock capturing term: shocks need `viscous-regularization` too. An explicit
 integrator needs a step below about
 $2.5\,h/(n \cdot \text{speed})$ in $n$ dimensions (`ssprk3`, default

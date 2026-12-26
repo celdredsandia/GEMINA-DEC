@@ -57,17 +57,24 @@ namespace gemina {
  * rho c_v) counts as room.
  *
  * With the strict bounds (`local`) theta jumps at an extremum, which has no
- * room, and Newton's method stalls there. `relaxed` adds the curvature that
- * a cell shares with its neighbours (|minmod| of three second differences) to
- * the room: zero beside a jump, and at a smooth extremum more than
- * the bracket changes, so smooth flow is not limited. With `limiter: none` the
- * bracket can overshoot at jumps.
+ * room, and Newton's method stalls there. `relaxed` adds two things to the room.
+ * The first is the curvature that a cell shares with its neighbours (|minmod| of three second
+ * differences): zero beside a jump, and at a smooth extremum more than
+ * the bracket changes, so smooth flow is not limited. The second is 2 % of the range
+ * of the neighbourhood, so that theta is continuous wherever the state is not uniform; the
+ * bracket can pass the bounds beside a jump by that much. The density keeps at least half of the lowest
+ * one around it. With `limiter: none` the bracket can overshoot at jumps.
  *
  * The limiter stops the overshoots of this bracket, not those of the
  * transport: shocks need `viscous-regularization` as well. An explicit
  * integrator needs a step below about 2.5 h / (dim * speed) at the default strength.
  *
- * Only periodic rectilinear meshes. YAML: `strength` (1/16, >= 0; at 1/16 a
+ * **Boundaries.** At a wall or an open boundary (`transmissive`, `inflow`) the
+ * cells beside it have no second difference along that axis, so they have no
+ * force there: they are filtered only through the parts that their neighbours
+ * send. All of the above holds unchanged, the bounds too; the curvature of such a cell is that of the next one.
+ *
+ * Only rectilinear meshes. YAML: `strength` (1/16, >= 0; at 1/16 a
  * wave of two cells decays at the rate speed / h per axis), `limiter`
  * (`relaxed`, `local` or `none`) and `point_jacobians`.
  *

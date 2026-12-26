@@ -373,6 +373,19 @@ the low-order and the high-order flux are then both that ratio times $M$. For a 
 split into $K$ substeps with the same $M$. Since $h$ moves linearly in them, each has a smaller outflow number,
 and $c^{\rm up}$ is the mean over the substeps.
 
+**Sums of densities.** Let $W^a_f = \theta^a_f(\sigma^{a,H}_f - c^{a,\rm up}_f)$ be what the limiters add to the donor ratios.
+A sum $\Sigma = \sum_a w_a a$ has the donor ratio $\sum_a w_a c^{a,\rm up}$ and the addition $A = \sum_a w_a W^a$, so
+Zalesak's limiter gives it a factor $\theta^\Sigma$ for bounds of its own (`sums`). The excess $(1 - \theta^\Sigma)|A|$
+is taken from the members whose $w_a W^a$ has the sign of $A$, with $P$ the sum of their $|w_a W^a|$:
+
+$$
+W^a \leftarrow W^a\,\Big(1 - (1 - \theta^\Sigma)\,\frac{|A|}{P}\Big).
+$$
+
+As $P \ge |A|$ this only shrinks the members' additions, so their bounds stay, and the result is another face ratio, so the energy
+does too. One common factor $\theta^\Sigma$ would bound the sum as well, but in air with uniform total water, where
+the members' additions cancel and the sum has no room, it would take away all of the high-order flux of a cloud.
+
 **Settling.** From the fourth sweep on $\theta$ may only decrease, and the upwind sides of $h$, of the
 momentum and of $S$ are held. The flux $\sigma M$ is continuous where $M_f$ changes sign, but the force
 $\sigma^S_f\,\delta(\partial H/\partial S)$ jumps with the side, and the iteration would

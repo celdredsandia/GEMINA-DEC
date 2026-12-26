@@ -20,7 +20,7 @@ missing and the needed ones. The study's plan says what to compare; this one rep
 | DecLib++, section 5 | Inflow data never reach the cells in an inflow wall | written, off the list | 1 |
 | DecLib++, section 2 | Transport on mapped grids without a generated kernel | added | 2 |
 | A13 | Keys for DecLib++'s reconstructions and bounds | written, off the list | 3 |
-| [A14](../TODO.md#a14) | Error norms and diagnostics for every degree, also on mapped meshes; initial forms from potentials | added | 4 |
+| A14 | Error norms and diagnostics for every degree, also on mapped meshes; initial forms from potentials | written, off the list | 4 |
 | A2 | Time-dependent inflow data drop WENO5 to second order | written, off the list | 5 |
 | [A5](../TODO.md#a5) | `transmissive` faces let nothing in; ranges ignore inflow data | was there | 6 |
 | [P3](../TODO.md#p3) | Moving inflow re-discretizes the whole grid at every stage | was there | 6 |
@@ -119,6 +119,9 @@ all instructions of a profiled run. An experiment with room for 5 samples ran 2.
 - Initial data $d\psi$ from a potential, exact to round-off; slotted cylinder; Jiang–Shu profile.
 - Tests: the errors agree with today's on boxes; quadrature doubled does not change them.
 - The report's program (`reports/advection/code/kform_study.cpp`) computes these, so its numbers are the check.
+- **As written:** all of the above, with the cells near the walls set apart by `output.wall_layer`. The mass balance is one number, `mass_rate`, the total of the tendency. A potential goes into the initial data only; inflow data need values. Two repairs came
+  with it: on an annulus the profiles and the rotation wrapped $y$ as if it were the periodic angle, and slip walls on a mapped mesh were refused, so the annulus with walls (part of number 7) runs already. The first run there shows second order for every form, except
+  in the cut cells at the circles for 1-forms hosted on the dual complex, whose largest error does not fall (0.17, 0.13 at 16 and 32 cells across). The interior norm separates the two.
 
 **After 3 and 4 the study's stages 1 to 3 can run on periodic boxes.**
 

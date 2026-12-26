@@ -12,8 +12,14 @@
  * \f$\|e\|_2^2 = \sum e_\sigma^2\, |\sigma^*| / |\sigma|\f$ and
  * \f$\|e\|_\infty = \max |e_\sigma| / |\sigma|\f$.
  *
- * The measures are the de Rham maps of \f$\sum_I dx^I\f$ (every cell spans
- * one index set), which are the cell measures on rectilinear grids only.
+ * On rectilinear grids the measures are the de Rham maps of
+ * \f$\sum_I dx^I\f$ (every cell spans one index set). On mapped grids they are
+ * the lengths, areas and volumes of DecLib++'s geometry. There the components
+ * are those along the grid lines, and where these are not orthogonal
+ * \f$|\sigma|\,|\sigma^*|\f$ is more than the volume that belongs to the cell, so
+ * for \f$0 < k < n\f$ the L1 and L2 norms are equivalent to the continuous ones,
+ * not equal in the limit. No Hodge star enters, so the numbers of two stars
+ * or schemes are always measured alike.
  */
 #pragma once
 
@@ -32,9 +38,6 @@ public:
      * @throws Error if the dual space's layout differs from the space's.
      */
     explicit FormMeasures(declib::SpacePtr space);
-
-    /// @brief True if the measures are cell measures: on rectilinear meshes.
-    [[nodiscard]] static bool available(const DecContext& ctx) { return !ctx.mapped(); }
 
     /// @brief The fiber rank of the space.
     [[nodiscard]] int rank() const noexcept { return rank_; }
@@ -55,7 +58,8 @@ public:
     /// @brief \f$\|e\|_\infty\f$ of each fiber component (the largest is linf()).
     [[nodiscard]] std::vector<Real> fiber_linf(const declib::Form& e) const;
 
-    /// @brief The densities \f$u_\sigma / |\sigma|\f$ (signed measures).
+    /// @brief The densities \f$u_\sigma / |\sigma|\f$, with signed measures (on mapped grids for 0-forms and
+    ///        n-forms only: a cell in between has the sign of its own orientation there).
     [[nodiscard]] declib::Form density(const declib::Form& u) const;
     /// @brief The minimum of each fiber component of @p f.
     [[nodiscard]] std::vector<Real> component_min(const declib::Form& f) const;
@@ -70,5 +74,16 @@ private:
     declib::Form dual_measure_; // |sigma*|, in the layout of the space
     declib::Form weight_;       // |sigma*| / |sigma|
 };
+
+/**
+ * @brief The form of @p space that is 1 on the cells away from the walls and 0 on the others.
+ *
+ * Away from the walls is every cell whose grid cell lies, along each non-periodic axis, more than the
+ * fraction @p layer of the axis' cells from both ends. Multiply an error with it entrywise to see the
+ * error of the scheme inside, apart from that of its closure at the walls.
+ */
+[[nodiscard]] declib::Form interior_mask(const declib::SpacePtr& space, const DecContext& ctx, Real layer);
+/// @brief @p a times @p b, entry by entry.
+[[nodiscard]] declib::Form entrywise_product(const declib::Form& a, const declib::Form& b);
 
 } // namespace gemina

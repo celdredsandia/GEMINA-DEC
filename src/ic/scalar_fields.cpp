@@ -14,8 +14,10 @@ struct Frame {
     std::vector<bool> periodic;
 
     explicit Frame(const DecContext& ctx)
-        : dim(ctx.dim()), lengths(ctx.lengths()), origin(ctx.origin()), periodic(ctx.periodic())
+        : dim(ctx.dim())
     {
+        const auto e = ctx.extent();
+        lengths = e.lengths, origin = e.origin, periodic = e.periodic;
     }
 
     [[nodiscard]] Real offset(std::span<const Real> x, const std::vector<Real>& c, int a) const
@@ -253,6 +255,74 @@ private:
     Real in_, out_;
 };
 
+class Disc final : public ScalarField {
+public:
+    /// With @p slot_width > 0 a slot along axis 1 (Zalesak's cylinder), open at the low side, @p slot_length deep.
+    Disc(Frame f, std::vector<Real> c, Real r, Real slot_width, Real slot_length, Real in, Real out)
+        : f_(std::move(f)), c_(std::move(c)), r_(r), width_(slot_width), length_(slot_length), in_(in), out_(out)
+    {
+    }
+    Real operator()(std::span<const Real> x) const override
+    {
+        // The slotted cylinder does not depend on the third axis; the disc is a ball there.
+        Real r2 = 0;
+        for (int a = 0; a < (width_ > 0 ? 2 : f_.dim); ++a) r2 += f_.offset(x, c_, a) * f_.offset(x, c_, a);
+        if (r2 > r_ * r_) return out_;
+        if (width_ > 0 && std::abs(f_.offset(x, c_, 0)) < 0.5 * width_ && f_.offset(x, c_, 1) < length_ - r_) return out_;
+        return in_;
+    }
+
+private:
+    Frame f_;
+    std::vector<Real> c_;
+    Real r_, width_, length_, in_, out_;
+};
+
+/// The Gaussian, square, triangle and half ellipse of Jiang and Shu (J. Comput. Phys. 126, 1996) along one axis.
+class JiangShu final : public ScalarField {
+public:
+    JiangShu(Frame f, int axis, Real amp, Real bg) : f_(std::move(f)), axis_(axis), amp_(amp), bg_(bg) {}
+    Real operator()(std::span<const Real> x) const override
+    {
+        const Real s = (x[axis_] - f_.origin[axis_]) / f_.lengths[axis_];
+        const Real z = 2 * (f_.periodic[axis_] ? s - std::floor(s) : s) - 1;
+        return bg_ + amp_ * profile(z);
+    }
+
+private:
+    static Real profile(Real x)
+    {
+        constexpr Real a = 0.5, c = -0.7, delta = 0.005, alpha = 10;
+        const Real beta = std::log(2.0) / (36 * delta * delta);
+        const auto G = [&](Real z) { return std::exp(-beta * (x - z) * (x - z)); };
+        const auto F = [&](Real z) { return std::sqrt(std::max<Real>(1 - alpha * alpha * (x - z) * (x - z), 0)); };
+        if (x >= -0.8 && x <= -0.6) return (G(c - delta) + G(c + delta) + 4 * G(c)) / 6;
+        if (x >= -0.4 && x <= -0.2) return 1;
+        if (x >= 0 && x <= 0.2) return 1 - std::abs(10 * (x - 0.1));
+        if (x >= 0.4 && x <= 0.6) return (F(a - delta) + F(a + delta) + 4 * F(a)) / 6;
+        return 0;
+    }
+    Frame f_;
+    int axis_;
+    Real amp_, bg_;
+};
+
+/// The key `axis` of @p spec: 0, 1, 2 or x, y, z.
+int read_axis(const Config& spec, int dim)
+{
+    int axis = 0;
+    const Config ac = spec.child("axis");
+    const std::string names = "xyz";
+    try {
+        axis = ac.as<int>();
+    } catch (const std::exception&) {
+        const auto a = ac.as<std::string>();
+        axis = a.size() == 1 && names.find(a[0]) != std::string::npos ? static_cast<int>(names.find(a[0])) : -1;
+    }
+    if (axis < 0 || axis >= dim) throw ConfigError(ac.path(), "must be an axis below the dimension (0, 1, 2 or x, y, z)");
+    return axis;
+}
+
 } // namespace
 
 ScalarJet operator*(const ScalarJet& a, const ScalarJet& b) noexcept
@@ -282,7 +352,7 @@ ScalarJet reciprocal(const ScalarJet& a) noexcept
 
 std::vector<std::string> scalar_field_shapes()
 {
-    return {"constant", "cone", "cosine-bell", "gaussian", "layers", "linear", "sine", "step"};
+    return {"constant", "cone", "cosine-bell", "disc", "gaussian", "jiang-shu", "layers", "linear", "sine", "slotted-cylinder", "step"};
 }
 
 std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecContext& ctx,
@@ -383,17 +453,7 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
     }
     if (shape == "layers") {
         expect({"shape", "axis", "interfaces", "values"});
-        int axis = 0;
-        const Config ac = spec.child("axis");
-        const std::string names = "xyz";
-        try {
-            axis = ac.as<int>();
-        } catch (const std::exception&) {
-            const auto a = ac.as<std::string>();
-            axis = a.size() == 1 && names.find(a[0]) != std::string::npos ? static_cast<int>(names.find(a[0])) : -1;
-        }
-        if (axis < 0 || axis >= f.dim)
-            throw ConfigError(ac.path(), "must be an axis below the dimension (0, 1, 2 or x, y, z)");
+        const int axis = read_axis(spec, f.dim);
         auto numbers = [&](const std::string& key) {
             const Config c = spec.child(key);
             if (!c.is_sequence()) throw ConfigError(c.path(), "expected a list of numbers");
@@ -407,6 +467,29 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
         for (std::size_t i = 1; i < in.size(); ++i)
             if (!(in[i] > in[i - 1])) throw ConfigError(spec.child("interfaces").path(), "must increase");
         return std::make_unique<Layers>(axis, in, values, f.dim);
+    }
+    if (shape == "disc") {
+        expect({"shape", "center", "radius", "inside", "outside"});
+        const Real r = spec.get<Real>("radius", 2 * tenth);
+        if (!(r > 0)) throw ConfigError(spec.child("radius").path(), "must be positive");
+        return std::make_unique<Disc>(f, read_point(spec, "center", f.centre()), r, 0, 0, spec.get<Real>("inside", 1.0),
+                                      spec.get<Real>("outside", 0.0));
+    }
+    if (shape == "slotted-cylinder") {
+        expect({"shape", "center", "radius", "slot_width", "slot_length", "inside", "outside"});
+        if (f.dim < 2) throw ConfigError(spec.child("shape").path(), "slotted-cylinder needs two or three dimensions");
+        const Real r = spec.get<Real>("radius", 1.5 * tenth), w = spec.get<Real>("slot_width", r / 3),
+                   l = spec.get<Real>("slot_length", 5 * r / 3);
+        if (!(r > 0)) throw ConfigError(spec.child("radius").path(), "must be positive");
+        if (!(w > 0 && w < 2 * r)) throw ConfigError(spec.child("slot_width").path(), "must be positive and below the diameter");
+        if (!(l > 0 && l < 2 * r)) throw ConfigError(spec.child("slot_length").path(), "must be positive and below the diameter");
+        return std::make_unique<Disc>(f, read_point(spec, "center", f.centre()), r, w, l, spec.get<Real>("inside", 1.0),
+                                      spec.get<Real>("outside", 0.0));
+    }
+    if (shape == "jiang-shu") {
+        expect({"shape", "axis", "amplitude", "background"});
+        return std::make_unique<JiangShu>(f, spec.has("axis") ? read_axis(spec, f.dim) : 0, spec.get<Real>("amplitude", 1.0),
+                                          spec.get<Real>("background", 0.0));
     }
     std::string known;
     for (const auto& s : scalar_field_shapes()) known += (known.empty() ? "" : ", ") + s;

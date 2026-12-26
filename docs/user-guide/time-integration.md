@@ -575,6 +575,8 @@ model:
       step_limiter:
         default: {bounds: positive}                    # positive | local | global | none
         per_variable: {S: {bounds: local}, q: {bounds: global, lower: 0.0, upper: 1.0}}
+        sums:                                          # none by default
+          total_water: {of: [Qv, Qc, Qr], bounds: local}   # or with weights, of: {Qv: 1.0, Qc: 1.0, Qr: 1.0}
         equilibrium: cap                               # cap (default) | none
 timestepping:
   method: energy-conserving
@@ -589,6 +591,13 @@ timestepping:
   sweeps. Where the flow takes more than the mass of a cell out of it in a step (`max_outflow_number`
   above 1), the low-order part is split into as many substeps as the bounds need. With four or more
   sweeps those of `S` hold up to the flux through the faces whose flow turns after the third sweep.
+- **Sums.** Each density has a limiter of its own, so vapour, cloud and rain can stay in their ranges while their sum
+  leaves its own, most of all at the edge of a cloud. An entry of `sums` gives a weighted sum of densities `bounds`
+  (`positive`, `local` or `global`, as above) as well, and the bounds of its members, the water and the energy stay as exact as before. The bounds are
+  those of the transport: phase changes leave the total water of a cell alone, the diffusion of vapour may change it. A density can be
+  in one sum only, `S` in none, and every member needs bounds. Sharp overlapping discs of cloud and rain in uniform total water
+  had errors 6 to 11% larger with a sum than without after one turn through the box. The statistics `min_ratio_<name>`, `max_ratio_<name>` and
+  `mean_limiter_theta_<name>` show the sum.
 - **Energy.** The limiter does not change the energy, so the converged step conserves it to the solver
   tolerance. After a fixed number of sweeps, at least three, or if the iteration does not converge, one
   factor on the velocity (on the momentum in Lie–Poisson form) makes the energy exact
