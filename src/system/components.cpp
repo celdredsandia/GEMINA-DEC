@@ -204,7 +204,7 @@ void register_builtin_components()
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<FourthOrderRegularization>(std::move(ctx), b);
         },
-        "Hyperdiffusion of (rho, m, s) with the heating that keeps the energy, a rank-one mobility on second differences (symmetric, positive, degenerate; periodic meshes)");
+        "Hyperdiffusion of (rho, m, s) with the heating that keeps the energy, a rank-one mobility on second differences (symmetric, positive, degenerate; rectilinear meshes)");
     MetricBracketRegistry::instance().add(
         "entropy-dissipation",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
