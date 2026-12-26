@@ -25,8 +25,9 @@ std::vector<std::pair<declib::Form*, declib::Expr>> AdvectedQuantity::coefficien
     return c;
 }
 
-TransportOptions::TransportOptions(const Config& block, std::vector<std::string> extra, bool mixing_ratios)
-    : transport_(block.child_or_empty("transport")), per_variable_(block.child_or_empty("per_variable")),
+TransportOptions::TransportOptions(const Config& block, std::shared_ptr<const DecContext> ctx,
+                                   std::vector<std::string> extra, bool mixing_ratios)
+    : ctx_(std::move(ctx)), transport_(block.child_or_empty("transport")), per_variable_(block.child_or_empty("per_variable")),
       mixing_ratios_(mixing_ratios ? block.child_or_empty("mixing_ratios") : Config()), extra_(std::move(extra))
 {
     (void)make_transport_scheme(transport_, extra_);
@@ -54,7 +55,7 @@ Config TransportOptions::block(const std::string& name) const
 
 std::shared_ptr<const declib::ExtrusionScheme> TransportOptions::scheme(const std::string& name) const
 {
-    return make_transport_scheme(block(name), extra_);
+    return make_transport_scheme(block(name), extra_, ctx_->size(Unit::velocity()));
 }
 
 void TransportOptions::attach_carriers(const std::vector<AdvectedQuantity*>& quantities) const
@@ -78,16 +79,18 @@ void TransportOptions::attach_carriers(const std::vector<AdvectedQuantity*>& qua
         // The ratio is transported by the carrier's mass flux, which the kernel recomputes: both need the
         // same reconstruction and bound (the ratio keys may differ).
         const auto base = [](std::string name) {
-            const auto p = name.find("-ratio-");
-            return p == std::string::npos ? name : name.substr(0, p);
+            for (const char* key : {"-ratio-global", "-ratio-relaxed", "-ratio-smooth", "-ratio-star", "-ratio-block"})
+                if (const auto p = name.find(key); p != std::string::npos) name.erase(p, std::string(key).size());
+            return name;
         };
         const std::string mine = scheme(k)->name(), its = scheme(carrier)->name();
         if (base(mine) != base(its))
             throw ConfigError(c.path(), "'" + k + "' (" + mine + ") and its carrier '" + carrier + "' (" + its +
                                             ") need the same transport scheme");
         q->mixing.carrier = cq->frozen.get();
-        q->mixing.lower = c.get<Real>("lower", -infinity);
-        q->mixing.upper = c.get<Real>("upper", infinity);
+        const Unit ratio = Unit::value(k) / Unit::value(carrier);
+        q->mixing.lower = ctx_->scaled(c.get<Real>("lower", -infinity), ratio);
+        q->mixing.upper = ctx_->scaled(c.get<Real>("upper", infinity), ratio);
         q->carrier_name = carrier;
         q->carrier_index = cq->index;
     }

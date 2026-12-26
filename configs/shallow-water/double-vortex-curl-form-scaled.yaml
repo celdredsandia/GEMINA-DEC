@@ -1,0 +1,33 @@
+# The double vortex in curl form, as in double-vortex-curl-form.yaml, solved in scaled variables: this file and
+# the output keep SI units. The velocity scale is the wave speed sqrt(buoyancy * depth). Newton's
+# method takes about a third of the iterations.
+scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}
+
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal   # h and S on the primal cells; straight-on-primal: on the dual cells
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 6.147e-5
+      transport: {buoyancy: ratio-of-means}
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: double-vortex
+  params: {f: 6.147e-5}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 1, rtol: 1e-13, atol: 1e-14}   # of the scaled variables, of order 1
+  dt: 450.0
+  final_time: 86400.0   # one day
+
+output:
+  directory: runs/double-vortex-curl-form-scaled
+  stats_every: 16
+  fields_every: 48      # with the potential and relative vorticity

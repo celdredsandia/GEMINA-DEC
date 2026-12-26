@@ -59,6 +59,7 @@ public:
     [[nodiscard]] std::vector<std::string> required_variables() const override;
     [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars) override;
+    [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] int polynomial_degree() const override { return thermal_ ? -1 : 2; }
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
@@ -92,7 +93,8 @@ private:
         std::unique_ptr<ScalarField> profile;
         [[nodiscard]] Real operator()(std::span<const Real> x) const { return profile ? (*profile)(x) : value; }
     };
-    Coefficient read_coefficient(const Config& block, const std::string& key) const;
+    /// The number or profile of @p key (default 1) in the solver's variables; its values have the unit @p unit.
+    Coefficient read_coefficient(const Config& block, const std::string& key, const Unit& unit) const;
     std::shared_ptr<const declib::Material> material(const Coefficient& c) const;
     /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
     [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;

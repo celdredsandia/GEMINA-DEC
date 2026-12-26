@@ -1,0 +1,5 @@
+mode,scheme,k,N,l1,max,min,variation
+line,weno:5:z:auto:bvd,0,100,3.1653e-01,1.3109,-8.345e-02,0.8504
+line,weno:5:z:auto:bvd,0,200,1.0733e-01,1.0004,-8.955e-05,0.8954
+line,weno:5:z:auto:bvd,1,100,1.9878e-01,1.1031,-7.608e-03,0.9083
+line,weno:5:z:auto:bvd,1,200,8.1377e-02,1.0000,-1.960e-04,0.9381

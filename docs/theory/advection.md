@@ -101,7 +101,7 @@ On a non-periodic axis the form leaves through the outflow faces and enters
 through the inflow faces with inflow data: DecLib++'s exterior values, the
 de Rham map of a continuous form onto the ghost-layer cells beyond the
 boundary (and onto the outer halves of dual cells cut by it). The model
-writes them, at each stage time for `moving` data, into a copy of the state
+writes them, for every stage with `moving` data, into a copy of the state
 before applying the tendency. The interior product reads exterior densities
 only on the upwind side of a face. At outflow faces it reconstructs from
 inside the box: WENO5 with its inner substencils (third order at the last
@@ -181,7 +181,7 @@ measure, between two grids:
 
 | Case | Reconstruction | Order |
 |---|---|---|
-| translation across an open box, 1D, 0- and 1-forms (32 to 64 cells) | upwind, centered, WENO3, WENO5 | 0.94, 2.00, 2.8 to 3.0, 3.25 to 3.62 |
+| translation across an open box, 1D, 0- and 1-forms (32 to 64 cells) | upwind, centered, WENO3; WENO5 at CFL 0.1 | 0.94, 2.00, 2.8 to 3.0; 4.67 to 4.71 |
 | the same in 2D, every degree, orientation and representation (16 to 32) | centered | 2.00 |
 | dual-hosted forms across an open box, 2D | centered; WENO5 for 0-forms; WENO5 for 1- and 2-forms (32 to 64) | 2.01; 4.18; about 2.15 |
 | solid-body rotation through an open box, a twisted 2-form | centered (48 to 96); WENO5 (24 to 48) | 1.28; 2.40 |
@@ -191,6 +191,8 @@ measure, between two grids:
 | advected density, periodic and open (`density_order: 4`) | WENO5 | 4.36; 3.14 |
 | skew form with implicit midpoint, periodic; open box with SAT and strong inflow | centered | 1.98; 1.96 to 1.99 |
 
-The open-box orders of WENO5 for forms of degree $n$ and the advected
-density are about 3: at the last outflow face only the third-order
-substencil fits inside the box.
+The small step shows the order in space. In larger steps the order in time
+depends on the inflow data that the stages take, see `stage_data` in
+[Models](../user-guide/models.md).
+At the last outflow face only WENO5's third-order substencil fits
+inside the box.

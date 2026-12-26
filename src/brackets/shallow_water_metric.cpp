@@ -100,20 +100,23 @@ GradientExprs ShallowWaterCells::entropy_gradient(const Entropy& entropy, const 
     return g;
 }
 
-void ShallowWaterCells::check_temperature(const State& x, const std::string& path, const std::string& name) const
+void ShallowWaterCells::check_temperature(const DecContext& ctx, const State& x, const std::string& path,
+                                          const std::string& name) const
 {
     const Real least = stats_(x, "min pi", [this](const StateExprs& v) { return declib::min_of(H->buoyancy_gradient(v)); });
     if (!(least > 0))
         throw ConfigError(path, name + " needs h / 2 + b > 0 (the temperature must be positive); the initial state has " +
-                                    std::to_string(least) + " somewhere: raise the zero level of the topography");
+                                    std::to_string(least * ctx.size(ThermalShallowWaterHamiltonian::buoyancy_gradient_unit())) +
+                                    " somewhere: raise the zero level of the topography");
 }
 
-void ShallowWaterCells::check_buoyancy(const State& x, const std::string& path, const std::string& name) const
+void ShallowWaterCells::check_buoyancy(const DecContext& ctx, const State& x, const std::string& path,
+                                       const std::string& name) const
 {
     const Real least = stats_(x, "min s", [this](const StateExprs& v) { return declib::min_of(vw::divide(v[S], v[h])); });
     if (!(least > 0))
         throw ConfigError(path, name + " with the entropy family ideal-gas-like needs a positive buoyancy S / h; the initial state has " +
-                                    std::to_string(least) + " somewhere");
+                                    std::to_string(least * ctx.size(Unit::value("S") / Unit::value("h"))) + " somewhere");
 }
 
 Real ShallowWaterCells::entropy_production(const MetricBracket& M, const Entropy& entropy, const State& x) const

@@ -33,7 +33,7 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
         const Real cfl = ts.get<Real>("cfl");
         const Real speed = system_->max_wavespeed(0.0, *state_);
         if (!(speed > 0)) throw ConfigError(ts.child("cfl").path(), "the model has no wave speed; give dt instead");
-        dt_ = cfl * ctx_->min_spacing() / speed;
+        dt_ = cfl * ctx_->min_spacing() / speed * time_size();
     }
     if (!(dt_ > 0)) throw ConfigError(ts.path(), "the time step must be positive");
     if (given("num_steps") == given("final_time"))
@@ -58,6 +58,7 @@ Simulation::Simulation(MPI_Comm comm, const Config& config, std::string config_p
             throw ConfigError(where, "'" + method + "' needs steps of equal length");
         cfl_ = ts.get<Real>("cfl");
     }
+    if (frame_->converts()) (void)collect(0); // a statistic without a unit stops the run now
 }
 
 Simulation::~Simulation() = default;
@@ -65,37 +66,47 @@ Simulation::~Simulation() = default;
 StatsRow Simulation::collect(long step) const
 {
     StatsRow row;
-    row.add("step", static_cast<double>(step));
-    row.add("time", t_);
-    row.add("dt", dt_);
-    system_->statistics(t_, *state_, row);
+    // Times are in the configuration's units here; the model and the integrator see them over the time scale.
+    const Real T = time_size(), shown = scaled_output_ ? T : 1;
+    row.add("step", static_cast<double>(step), Unit::one());
+    row.add("time", t_ / shown, Unit::one());
+    row.add("dt", dt_ / shown, Unit::one());
+    system_->statistics(t_ / T, *state_, row);
     integrator_->statistics(row);
-    integrator_->state_statistics(*system_, *state_, t_, dt_, row);
+    integrator_->state_statistics(*system_, *state_, t_ / T, dt_ / T, row);
     if (row.contains("shadow_energy")) {
         // Relative to the first row (the initial state); 0 on that row.
         const Real s = row.get("shadow_energy");
-        const Real s0 = history_.empty() ? s : history_.front().get("shadow_energy");
-        row.add("shadow_energy_change", s0 != 0 ? (s - s0) / std::abs(s0) : s - s0);
+        const Real unit = scaled_output_ ? 1 : ctx_->size(Unit::energy()); // the history is in the units of the output
+        const Real s0 = history_.empty() ? s : history_.front().get("shadow_energy") / unit;
+        row.add("shadow_energy_change", s0 != 0 ? (s - s0) / std::abs(s0) : s - s0, s0 != 0 ? Unit::one() : Unit::energy());
     }
     add_errors(row);
-    return row;
+    return frame_->row(row);
 }
 
 void Simulation::run()
 {
     RunMetadata meta;
     meta.config_path = config_path_;
+    if (const Scales* s = ctx_->scales()) {
+        meta.scales = s->summary();
+        meta.output_units = scaled_output_ ? "scaled" : "physical";
+    }
     meta.started_at = utc_now();
     make_directory();
     StatisticsWriter stats(comm_, directory_.empty() ? "" : directory_ + "/statistics.h5");
-    FieldWriter fields(system_->variables(), directory_);
-    FieldWriter exact_fields(system_->variables(), exact_fields_ ? directory_ : std::string(), "exact");
+    const Real T = time_size(), shown = scaled_output_ ? T : 1;
+    FieldWriter fields(frame_->variables(), directory_);
+    FieldWriter exact_fields(frame_->variables(), exact_fields_ ? directory_ : std::string(), "exact");
     // The exact solution at the current time, next to the state in fields.h5.
     auto write_fields = [&]() {
-        fields.write(*state_, t_);
-        if (fields.enabled())
-            for (const auto& [name, f] : system_->diagnostic_fields(*state_)) fields.write_form(f, name, t_);
-        if (exact_fields_ && system_->exact_state(*ic_, t_, *exact_)) exact_fields.write(*exact_, t_);
+        if (!fields.enabled()) return;
+        fields.write(frame_->state(*state_), t_ / shown);
+        for (const auto& f : system_->diagnostic_fields(*state_))
+            fields.write_form(frame_->field(f.form, f.unit), f.name, t_ / shown);
+        if (exact_fields_ && system_->exact_state(*ic_, t_ / T, *exact_))
+            exact_fields.write(frame_->state(*exact_), t_ / shown);
     };
     {
         std::ostringstream msg;
@@ -121,15 +132,15 @@ void Simulation::run()
         for (long n = 1; adaptive_ ? t_ < final_time_ : n <= num_steps_; ++n) {
             if (adaptive_) {
                 // The rest of the run in equal steps within the budget of the current state.
-                const Real speed = system_->max_wavespeed(t_, *state_);
+                const Real speed = system_->max_wavespeed(t_ / T, *state_);
                 if (!(speed > 0)) throw Error("adaptive time step: the state has no wave speed");
                 const Real left = final_time_ - t_;
-                const Real k = std::max<Real>(1, std::ceil(left * speed / (cfl_ * ctx_->min_spacing()) - 1e-12));
+                const Real k = std::max<Real>(1, std::ceil(left * speed / (cfl_ * ctx_->min_spacing() * T) - 1e-12));
                 dt_ = left / k;
                 num_steps_ = n + static_cast<long>(k) - 1;
             }
             try {
-                integrator_->step(*system_, *state_, t_, dt_);
+                integrator_->step(*system_, *state_, t_ / T, dt_ / T);
             } catch (const std::exception& e) {
                 // A failure inside a step (a state leaving the equation of state's domain) is usually
                 // seen by some ranks only, while the others wait in a collective call: record it from

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "gemina/core/scales.hpp"
 #include "gemina/core/types.hpp"
 #include "gemina/discrete/dec_context.hpp"
 
@@ -35,6 +36,16 @@ struct StateVariable {
     /// one value per boundary cell. Functionals do not depend on it, and it has no error norms.
     bool boundary = false;
 };
+
+/// @brief A field computed from the state for output, with the unit of its values (Unit).
+struct DiagnosticField {
+    std::string name;
+    declib::Form form;
+    Unit unit;
+};
+
+/// @brief The unit of the coefficients of @p v: the integrals over k-cells of a field with the values Unit::value().
+[[nodiscard]] Unit coefficient_unit(const StateVariable& v);
 
 /**
  * @brief The ordered variables of a model, and the product spaces they live in.

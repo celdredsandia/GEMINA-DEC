@@ -1,0 +1,156 @@
+\begin{frame}{The problem}
+On $k$-forms, with positive weights $w_{k-1}, w_k, w_{k+1}$:
+\[
+  L u = \dd\,\delta_w u + w_k^{-1}\delta(w_{k+1}\,\dd u), \qquad
+  L u = f \quad\text{or}\quad L u = \lambda u
+\]
+\begin{itemize}
+\item Every face is \textbf{essential} ($\tr u$, $\tr\delta_w u$ given) or
+  \textbf{natural} ($\tr\star u$, $\tr\star\dd u$ given).
+\item The nonzero spectrum of $k$-forms is the union of two families,
+  $C_{k-1} \cup C_k$, each shared with the next degree.
+\end{itemize}
+\medskip
+\textbf{Question of the study:} which discrete Hodge star is best for which grid,
+boundary and coefficient? GEMINA-DEC's model has only the diagonal star today.
+\end{frame}
+
+\begin{frame}{One scheme for every star}
+Unknowns are integrals over cells; $D$ is the exact incidence matrix; a star is a
+set of symmetric positive definite mass matrices $M_j$.
+\[
+  \begin{pmatrix}
+    -\Mass{k-1} & \Dk{k-1}^T \Mass{k} \\
+    \Mass{k} \Dk{k-1} & \Dk{k}^T \Mass{k+1} \Dk{k}
+  \end{pmatrix}
+  \begin{pmatrix} \sigma \\ u \end{pmatrix}
+  =
+  \begin{pmatrix} 0 \\ \Mass{k} R f \end{pmatrix}
+  \quad\text{or}\quad
+  \lambda \begin{pmatrix} 0 \\ \Mass{k} u \end{pmatrix}
+\]
+\begin{itemize}
+\item Only sparse matrices appear. No inverse of a star is needed.
+\item For every star, grid and weight: symmetric, no negative eigenvalues, the
+  right number of harmonic forms, and the split $C^h_{k-1} \cup C^h_k$ is exact.
+\item Changing the star changes three matrices and nothing else.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The stars compared}
+\centering\small
+\begin{tabular}{llll}
+\toprule
+Star & Orders & How $M$ is built & Accepts \\
+\midrule
+diagonal & 2 & ratio of dual and primal cell sizes & orthogonal grids \\
+metric-averaged & 2 & diagonal plus averaged cross terms & everything \\
+discrete geometric & 2 & piecewise uniform basis on cell pieces & everything \\
+Whitney & 2 & Galerkin, lowest-order forms & everything \\
+\texttt{Pam}, \texttt{Full} & 4, 6 & finite difference stencils & rectilinear, no weights \\
+collocation & 4, 6 & quadrature, summation by parts at walls & smooth grids \\
+MGD & 4, 6 & Galerkin, basis of degree $p = 3, 5$ & everything \\
+\bottomrule
+\end{tabular}
+
+\medskip
+All have one unknown per cell. MGD is the mimetic Galerkin difference basis.
+\end{frame}
+
+\begin{frame}{Uniform periodic grid: the spectrum has a formula}
+\centering
+\includegraphics[width=0.78\linewidth]{figures/dispersion}
+
+\small Dashed: order 6. MGD 4 and 6 converge at orders 6 and 10, twice the degree
+of the basis. The computed eigenvalues agree with these formulas to round-off.
+\end{frame}
+
+\begin{frame}{What was run}
+\begin{columns}[T]
+\begin{column}{0.5\linewidth}
+\textbf{Runs} (1-forms in 2D hold the whole spectrum)
+\begin{itemize}
+\item Grids: uniform, stretched, wavy (not orthogonal), quarter annulus
+\item Walls: none, essential, natural
+\item Eigenvalues: the eight smallest
+\item Source problem: exact and coexact parts, homogeneous data
+\item Weights: constant, smooth, checkerboard
+\item First 3D runs, 6 to 12 cells per axis
+\end{itemize}
+\end{column}
+\begin{column}{0.46\linewidth}
+\textbf{Not yet}
+\begin{itemize}
+\item Inside GEMINA-DEC's model: these runs use a separate DecLib++ program
+\item Nonzero wall data
+\item Dual-hosted forms
+\item Tensor and layered weights
+\item Iterative solvers
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Walls hurt the solution more than the eigenvalues}
+\centering
+\includegraphics[height=0.70\textheight]{figures/orders}
+
+\small Measured orders. Blank: refused or not run. \emph{irr.}: not settled on
+these grids.
+\end{frame}
+
+\begin{frame}{Eigenvalues: MGD leads on every grid}
+\centering
+\includegraphics[width=\linewidth]{figures/eigen-essential}
+
+\small 1-forms with essential walls. MGD 4 beats collocation 6 at every size up
+to $32^2$ cells.
+\end{frame}
+
+\begin{frame}{Source problem: smaller gains}
+\centering
+\includegraphics[width=0.86\linewidth]{figures/source-wavy}
+
+\small Wavy grid, essential walls, homogeneous data. $\dd u$ from collocation 4 and
+6 falls from orders 4 and 6 to 2.7 and 3.8. MGD 4 and 6 keep 3.6 and 5.5.
+\end{frame}
+
+\begin{frame}{Variable weights}
+\begin{columns}
+\begin{column}{0.62\linewidth}
+\includegraphics[width=\linewidth]{figures/coefficients}
+\end{column}
+\begin{column}{0.36\linewidth}
+\small
+\begin{itemize}
+\item \textbf{Smooth weights:} same orders, same ranking.
+\item \textbf{Checkerboard:} the field is singular at the centre. Every star
+  converges at 0.6 to 0.8, near the limit $2\nu = 0.78$.
+\item There, local refinement would help. A higher order does not.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Cost: the wider matrices pay for themselves}
+\centering
+\includegraphics[width=0.74\linewidth]{figures/cost}
+
+\small MGD 4 on $16^2$ cells: 0.16\,s, error $7\cdot10^{-5}$. Second-order stars on
+$48^2$ cells: 0.4 to 0.5\,s, error $2\cdot10^{-3}$. One core, direct solver.
+\end{frame}
+
+\begin{frame}{Conclusions so far}
+\begin{itemize}
+\item \textbf{MGD is the star to use for smooth problems}, with and without walls.
+  Order 4 is a good default; order 6 pays off below errors of about $10^{-5}$.
+\item \textbf{Collocation} reaches its nominal order without walls, with
+  fewer matrix entries than MGD. With walls the source problem loses order.
+\item \textbf{Second-order stars} differ little. The diagonal star is enough on
+  orthogonal grids, the metric-averaged one extends it to others.
+\item \texttt{Pam} and \texttt{Full} are not high-order stars with walls.
+\end{itemize}
+\medskip
+\textbf{Next:} the star option in GEMINA-DEC, then nonzero wall data and errors by
+distance to the wall.
+\end{frame}

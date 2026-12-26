@@ -15,17 +15,13 @@ CompressibleEulerHamiltonian::CompressibleEulerHamiltonian(std::shared_ptr<const
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "gamma", "gas_constant", "eos"});
-    if (block.has("eos")) {
-        if (block.has("gamma") || block.has("gas_constant"))
-            throw ConfigError(block.path() + ".eos", "give either 'eos' or the ideal-gas keys 'gamma' and 'gas_constant'");
-        eos_ = EquationOfState::create(block.child("eos"));
-        return;
-    }
-    const Real gamma = block.get<Real>("gamma", 1.4);
-    if (!(gamma > 1)) throw ConfigError(block.path() + ".gamma", "must be greater than 1");
-    const Real R = block.get<Real>("gas_constant", 1.0);
-    if (!(R > 0)) throw ConfigError(block.path() + ".gas_constant", "must be positive");
-    eos_ = EquationOfState::make_ideal_gas(gamma, R);
+    eos_ = EquationOfState::of_hamiltonian(block);
+    // In scaled variables the energy per mass is over the square of the velocity scale: the equation of state holds
+    // the Euler number in its constants, and whatever reads p, T, mu or c from it sees those of the scaled energy.
+    if (ctx_->scales())
+        eos_ = eos_->scaled({.density = ctx_->size(Unit::value("rho")),
+                             .energy = ctx_->size(Unit::velocity() * Unit::velocity()),
+                             .entropy = ctx_->size(Unit::value("s") / Unit::value("rho"))});
 }
 
 std::vector<StateVariable> CompressibleEulerHamiltonian::variables() const
@@ -75,7 +71,8 @@ Real CompressibleEulerHamiltonian::entropy_density(Real rho, Real p, std::string
     Real eta;
     if (!eos_->entropy(rho, p, eta)) {
         const std::string msg = "the " + eos_->type() + " equation of state has no state with rho = " +
-                                std::to_string(rho) + " and p = " + std::to_string(p);
+                                std::to_string(rho * ctx_->size(Unit::value("rho"))) + " and p = " +
+                                std::to_string(p * ctx_->size(Unit::value("p")));
         if (!bad) throw ConfigError("initial-conditions", msg);
         if (bad->empty()) *bad = msg;
         return std::numeric_limits<Real>::quiet_NaN();
@@ -104,26 +101,27 @@ void CompressibleEulerHamiltonian::statistics(const State& x, StatsRow& row) con
     namespace vw = declib::valuewise;
     row.add("kinetic_energy", stats_(x, "kinetic energy", [this](const StateExprs& v) {
         return 0.5 * declib::sum_of((*fiber_sum_)(vw::divide(vw::multiply(v.at(im_), v.at(im_)), (*fiber_copy_)(v.at(irho_)))));
-    }));
+    }), Unit::energy());
     row.add("internal_energy", stats_(x, "internal energy", [this](const StateExprs& v) {
         return declib::sum_of(vw::multiply(v.at(irho_), specific_energy(v)));
-    }));
-    row.add("min_rho", stats_(x, "min rho", [this](const StateExprs& v) { return declib::min_of(density(v)); }));
+    }), Unit::energy());
+    row.add("min_rho", stats_(x, "min rho", [this](const StateExprs& v) { return declib::min_of(density(v)); }),
+            Unit::value("rho"));
     row.add("min_T", stats_(x, "min T", [this](const StateExprs& v) {
         return declib::min_of(thermodynamics_nodes(v, PointJacobians::OnTheFly).at(1));
-    }));
+    }), Unit::temperature());
     row.add("min_p", stats_(x, "min p", [this](const StateExprs& v) {
         return declib::min_of(thermodynamics_nodes(v, PointJacobians::OnTheFly).at(4));
-    }));
+    }), Unit::value("p"));
     row.add("max_mach", stats_(x, "max mach", [this](const StateExprs& v) {
         const declib::Expr m = vw::sqrt((*fiber_sum_)(vw::multiply(v.at(im_), v.at(im_))));
         return declib::max_of(vw::divide(m, vw::multiply(v.at(irho_), sound_speed(v))));
-    }));
+    }), Unit::one());
     static const char* axes[] = {"momentum_x", "momentum_y", "momentum_z"};
     for (int a = 0; a < ctx_->dim(); ++a)
         row.add(axes[a], stats_(x, axes[a], [this, a](const StateExprs& v) {
             return declib::sum_of((*component_[static_cast<std::size_t>(a)])(v.at(im_)));
-        }));
+        }), Unit::value("m") * Unit::length(ctx_->dim()));
 }
 
 bool CompressibleEulerHamiltonian::admissible(const State& x) const
@@ -243,7 +241,8 @@ Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const G
             const Real w = in[0];
             const Real *a = in + 1, *h = a + 2 + n, *b = h + 2 + n;
             const Real ra = a[0], rb = b[0], sa = a[1], sb = b[1];
-            if (!(rb > 0)) throw Error("nonpositive density " + std::to_string(rb * w));
+            const Real density_size = ctx_->size(Unit::value("rho"));
+            if (!(rb > 0)) throw Error("nonpositive density " + std::to_string(rb * w * density_size));
             // The cell's energy before, and the energy the tendency x - x0 paired with g gives it.
             Scalar es, Ts, ps;
             eos_->evaluate(ra * w, sa / ra, es, Ts, ps);
@@ -258,8 +257,9 @@ Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const G
             const Real target = (E0 + work - 0.5 * kb / rb) / rb;
             Real eta = sb / rb, Tnew = 0;
             if (!solve_entropy(rb * w, target, sa / ra, eta, Tnew))
-                throw Error("no state with density " + std::to_string(rb * w) + " and specific internal energy " +
-                            std::to_string(target));
+                throw Error("no state with density " + std::to_string(rb * w * density_size) +
+                            " and specific internal energy " +
+                            std::to_string(target * ctx_->size(Unit::velocity() * Unit::velocity())));
             out[0] = rb * eta;
             // The internal energy is a difference of the cell's energy and its kinetic energy: an error of these
             // terms, as an entropy, is divided by the temperature.

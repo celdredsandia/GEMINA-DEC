@@ -1,0 +1,39 @@
+# The moist double vortex in curl form, as in double-vortex-moist-curl-form.yaml, solved in scaled variables:
+# this file and the output keep SI units. The waters are measured in depth * q0 of the entropy, so they
+# are of order one like the other variables, and Newton's method takes fewer iterations.
+scales: {length: 5.0e6, depth: 750.0, buoyancy: 9.80616}
+
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: true
+  grid_mapping: twisted-on-primal   # or straight-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 6.147e-5
+      transport: {buoyancy: entropy-conserving}
+  hamiltonian: {type: moist-thermal-shallow-water, latent_energy: 3.677e4}
+  entropy: {type: moist-shallow-water, q0: 0.002, H0: 750.0}
+  metric_brackets:
+    - {type: phase-change, condensation: {tau: 0.0}}   # tau 0: to saturation in every step
+
+initial-conditions:
+  name: double-vortex
+  params: {f: 6.147e-5, zeta: -0.02}   # slightly supersaturated, so clouds form at once
+
+timestepping:
+  method: split
+  split:
+    scheme: lie
+    groups:
+      - {terms: [model], method: energy-conserving, energy-conserving: {stages: 1, rtol: 1e-13, atol: 1e-14}}
+      - {terms: [phase-change], method: saturation-adjustment}
+  dt: 450.0
+  final_time: 86400.0   # one day
+
+output:
+  directory: runs/double-vortex-moist-curl-form-scaled
+  stats_every: 16

@@ -1,0 +1,36 @@
+# The double Galewsky jet of galewsky-curl-form.yaml, solved in scaled variables with the energy-conserving implicit
+# step: this file and the output keep SI units. The energy is constant to 1e-13. Newton's method takes
+# 5 to 8 iterations a step; without scales it fails in the first one.
+scales: {length: 1.0e6, depth: 10000.0, buoyancy: 9.80616}
+
+mesh:
+  dim: 2
+  cells: [128, 96]
+  lengths: [2.8306e7, 2.0016e7]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0313e-4
+      vorticity: {edge: weno5}
+  hamiltonian: {type: thermal-shallow-water}
+
+initial-conditions:
+  name: zonal-flow
+  params:
+    profile: double-galewsky
+    f0: 1.0313e-4
+    H0: 10000.0
+    perturbation: {amplitude: 120.0}
+
+timestepping:
+  method: energy-conserving
+  energy-conserving: {stages: 1}
+  dt: 300.0
+  final_time: 518400.0  # 6 days
+
+output:
+  directory: runs/galewsky-curl-form-scaled
+  stats_every: 50

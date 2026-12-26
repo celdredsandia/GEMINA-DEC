@@ -1,0 +1,5 @@
+mode,grid,scheme,data,N,l1,energy,max,min,closed,mass
+transport,wavy,weno5/block,loop,64,1.6050e-01,0.9524,1.0540,4.026e-09,1.21e-17,3.86e+00
+transport,wavy,weno5/block,patch,64,1.6339e-01,0.9431,1.0611,9.770e-09,3.79e-03,2.68e-04
+transport,wavy,weno5/block,disc,64,1.6332e-01,0.9313,1.0700,-6.739e-02,0.00e+00,1.02e-03
+transport,wavy,weno5/block,density,64,1.4406e-01,0.9616,1.1081,-7.635e-02,0.00e+00,1.81e-14

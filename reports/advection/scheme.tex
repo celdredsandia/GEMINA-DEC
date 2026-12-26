@@ -1,0 +1,224 @@
+\section{The continuous problem}
+\label{sec:continuous}
+
+The model transports a differential $k$-form $\alpha$ on a domain of dimension $n\in\{1,2,3\}$ by a prescribed velocity $X(x,t)$:
+\begin{equation}
+  \partial_t\alpha+\Lie_X\alpha=0,\qquad \Lie_X\alpha=\dd(\iX\alpha)+\iX(\dd\alpha).
+  \label{eq:lie}
+\end{equation}
+The degree says what is transported (Table~\ref{tab:degrees}). The exact solution is the initial form carried along by the flow map $\phi_t$ of $X$: $\alpha(t)=(\phi_t^{-1})^{*}\alpha_0$.
+In components, with $y=\phi_t^{-1}(x)$,
+\begin{equation}
+  \alpha(t)_I(x)=\sum_J\alpha_{0,J}(y)\,\det\!\Big(\frac{\partial y_J}{\partial x_I}\Big),
+  \label{eq:pullback}
+\end{equation}
+where $I$ and $J$ are increasing index sets of size $k$.
+
+\begin{table}[htbp]
+\centering
+\caption{What equation~\eqref{eq:lie} means for each degree, in vector notation with $\alpha$ a function $f$, a covector field $a$, the flux of a vector field $b$, or a density $\rho$.}
+\label{tab:degrees}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+$k$ & Equation & Transported integral & Pointwise bound \\
+\midrule
+$0$ & $\partial_tf+X\cdot\nabla f=0$ & values at points & $\min f_0\le f\le\max f_0$ \\
+$1$ & $\partial_ta+\nabla(X\cdot a)+(\nabla\times a)\times X=0$ & circulation along curves & none \\
+$n-1=2$ & $\partial_tb+\nabla\times(b\times X)+X\,\nabla\cdot b=0$ & flux through surfaces & none \\
+$n$ & $\partial_t\rho+\nabla\cdot(\rho X)=0$ & mass of volumes & $\rho\ge0$; range of $\rho_0$ if $\nabla\cdot X=0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three facts matter for what follows.
+\begin{itemize}
+  \item \textbf{$\Lie_X$ commutes with $\dd$.} So $\dd\alpha$ is transported by the same velocity, and a closed form stays closed. For $k=2$ in 3D this is the magnetic induction equation with $\nabla\cdot b=0$.
+  \item \textbf{Integrals over moving cells are conserved.} The integral of $\alpha$ over a $k$-dimensional surface that moves with the flow is constant.
+  \item \textbf{Only $k=0$ and $k=n$ have pointwise bounds.} For $0<k<n$ the determinants in~\eqref{eq:pullback} stretch and rotate the components.
+  A translation keeps every component's range, but a shear or a rotation does not.
+\end{itemize}
+
+\section{The numerical scheme}
+\label{sec:scheme}
+
+\subsection{Discrete forms}
+
+The grid is a structured complex of $k$-cells $c$ (vertices, edges, faces, volumes) with its dual complex. A discrete $k$-form is a \emph{cochain}: one number per $k$-cell,
+the integral $\alpha_c=\int_c\alpha$. The exterior derivative is the incidence matrix between cells, $(\dd\alpha)_c=\sum_{e\subset\partial c}\pm\alpha_e$. By Stokes' theorem it is exact on cochains of continuous forms, and $\dd\dd=0$ holds exactly.
+
+Forms come in two orientations, straight and twisted, and one of them lives on the primal cells and the other on the dual cells. The \emph{grid mapping} chooses which. A form is \emph{primal-hosted} or \emph{dual-hosted}
+accordingly. On a bounded grid the walls lie on primal cells, so dual cells next to them are cut in half.
+
+The velocity enters as a flux, the twisted $(n-1)$-form with values $\int_fX\cdot n$ on faces, or as a vector at points. All results here use the flux.
+
+\subsection{Cartan's formula and extrusion}
+\label{sec:extrusion}
+
+The discrete Lie derivative is Cartan's formula with the discrete $\dd$ and an interior product built by \emph{extrusion}~\cite{mullen}: $\iX\alpha$ on a $(k-1)$-cell $\sigma$ is the rate at which $\sigma$ sweeps up $\alpha$ when it moves
+with the flow. On a structured grid the sweep splits by axis. For each axis $b$ that $\sigma$ does not span, the $k$-cells $\sigma+b$ along $b$ form a row of finite volumes with $\sigma$ as the face between two of them, and
+\begin{equation}
+  (\iX\alpha)_\sigma=\sum_{b\notin\sigma}(-1)^{m_b}\,\abs{\sigma}\,u^b_\sigma\,\rhoh^b_\sigma .
+  \label{eq:extrusion}
+\end{equation}
+Here $u^b_\sigma$ is the velocity component along $b$ interpolated to $\sigma$, $m_b$ is the position of $b$ among the axes of $\sigma+b$, and $\rhoh^b_\sigma$ is the \emph{reconstruction}: the density $a_c=\alpha_c/\abs c$ of the cells in the row,
+evaluated at their common face $\sigma$. The reconstruction is the only free choice. For $k=n$, \eqref{eq:extrusion} is a finite-volume flux, and every reconstruction of that literature can be used for every degree.
+
+\subsection{What holds exactly}
+\label{sec:exact}
+
+The following hold for \emph{every} reconstruction, also the nonlinear ones, and on every grid.
+
+\begin{proposition}[Commutation]
+\label{prop:commute}
+$\dd\,\Lie_X\alpha=\Lie_X\,\dd\alpha$ for discrete forms on a periodic grid.
+\end{proposition}
+\begin{proof}
+Let $I_k(\alpha)$ be the interior product~\eqref{eq:extrusion} on $k$-forms, which need not be linear, with $I_k(0)=0$. Then $\Lie\alpha=\dd I_k(\alpha)+I_{k+1}(\dd\alpha)$, so
+$\dd\Lie\alpha=\dd I_{k+1}(\dd\alpha)$, while $\Lie(\dd\alpha)=\dd I_{k+1}(\dd\alpha)+I_{k+2}(\dd\dd\alpha)=\dd I_{k+1}(\dd\alpha)$.
+\end{proof}
+
+A Runge--Kutta step combines such evaluations linearly, so the statement holds for the fully discrete solution. Three consequences:
+\begin{itemize}
+  \item A closed form stays closed to round-off.
+  \item For $k=n$ the update is $\dd$ of a flux, so mass is conserved to round-off. The integral of a closed form over a periodic cycle of the grid is conserved for the same reason.
+  \item \textbf{A closed 1-form is transported exactly as its potential.} If $\alpha=\dd\psi$ with a 0-form $\psi$, then $\partial_t\psi+I_1(\dd\psi)=0$ implies $\partial_t\alpha+\dd I_1(\alpha)=0$. The scheme for $\alpha$ is
+  the derivative of the scheme for $\psi$, which is a Hamilton--Jacobi scheme: it reconstructs the \emph{slopes} of $\psi$.
+\end{itemize}
+
+\subsection{Reconstructions}
+\label{sec:recon}
+
+Let the flow go from left to right, $a_0$ be the density of the cell upwind of the face, $a_{-1},a_{-2},\dots$ those further upwind and $a_1,a_2,\dots$ those downwind. Table~\ref{tab:schemes} lists the reconstructions compared.
+
+\begin{table}[htbp]
+\centering
+\caption{Reconstructions in this report. Width is the number of cells read on each side of the face.}
+\label{tab:schemes}
+\small
+\begin{tabular}{@{}llccl@{}}
+\toprule
+Name & Kind & Order & Width & Source \\
+\midrule
+Upwind & linear & 1 & 1 & \cite{mullen} \\
+Centred 2, 4 & linear, no dissipation & 2, 4 & 1, 2 & \\
+WENO3, WENO5 & weighted, Jiang--Shu weights & 3, 5 & 2, 3 & \cite{jiangshu} \\
+WENO5-Z, WENO7-Z & weighted, Z weights & 5, 7 & 3, 4 & \cite{borges,balsarashu} \\
+TENO6 & weighted, candidates cut off & 6 & 3 & \cite{teno} \\
+MC, superbee & slope limiter (TVD) & 2 & 2 & \cite{vanleer,roe} \\
+MP5 & fifth order, clipped & 5 & 3 & \cite{sureshhuynh} \\
+PPM & parabolic, limited & 4 & 3 & \cite{colellasekora} \\
+WENO5-Z + BVD & WENO5-Z or a hyperbolic tangent & 5 & 4 & \cite{bvd} \\
+Block WENO5, Barth--Jespersen & read multidimensional blocks & 5, 2 & 3, 2 & \cite{barthjespersen} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Linear.} Upwind takes $\rhoh=a_0$. Centred takes $\tfrac12(a_0+a_1)$, or $\tfrac1{12}(-a_{-1}+7a_0+7a_1-a_2)$ at order 4.
+
+\paragraph{WENO.} At order $2r-1$, $r$ candidate polynomials $p_j$ match the means of $r$ consecutive cells that include the upwind one. With $d_j$ the linear weights that combine them to the full order and $\beta_j$ Jiang and Shu's smoothness indicators,
+\begin{equation}
+  \rhoh=\sum_j\omega_jp_j,\qquad \omega_j=\frac{\gamma_j}{\sum_i\gamma_i},\qquad
+  \gamma_j=\frac{d_j}{(\epsilon+\beta_j)^2}\ \text{(JS)},\qquad \gamma_j=d_j\Big(1+\Big(\frac{\tau}{\beta_j+\epsilon}\Big)^{2}\Big)\ \text{(Z)},
+\end{equation}
+with $\tau=\abs{\beta_0-\beta_2}$ at order 5. The JS presets use $\epsilon$ proportional to the mean squared difference of neighbouring densities, which is $O(h^2)$ for smooth data and keeps the order at critical points. The Z weights use $\epsilon=10^{-40}$.
+
+\paragraph{TENO.} A candidate whose smoothness measure falls below a cut-off gets weight zero. The others keep their linear weights, so the scheme is the linear one on smooth data.
+
+\paragraph{Slope limiters.} $\rhoh=a_0+\tfrac12s$ with $s_-=a_0-a_{-1}$, $s_+=a_1-a_0$ and
+\begin{equation}
+\begin{aligned}
+  s_{\mathrm{MC}}&=\minmod\big(2s_-,\tfrac12(s_-+s_+),2s_+\big),\\
+  s_{\mathrm{superbee}}&=\operatorname{maxmod}\big(\minmod(2s_-,s_+),\minmod(s_-,2s_+)\big).
+\end{aligned}
+\end{equation}
+
+\paragraph{MP5.} The linear fifth-order value $\tfrac1{60}(2a_{-2}-13a_{-1}+47a_0+27a_1-3a_2)$, clipped into an interval that contains the monotone values and is widened near smooth extrema.
+
+\paragraph{PPM.} The fourth-order parabola of piecewise parabolic methods, with the limiter that keeps smooth extrema.
+
+\paragraph{BVD.} Each cell chooses between the WENO5-Z values and a hyperbolic-tangent profile, whichever makes the smaller total jump at its two faces. This sharpens discontinuities.
+
+\subsection{Velocity and products}
+
+The velocity is interpolated to $\sigma$ with centred stencils of order 2, 4 or 6 (the \emph{velocity order}). Above order 2 the mean of the product over $\sigma$ is corrected,
+\begin{equation}
+  \mean{u\rhoh}_\sigma=\mean u\mean{\rhoh}+\sum_{c\in\sigma}\tfrac{h_c^2}{12}\,\partial_c\mean u\,\partial_c\mean{\rhoh}+O(h^4),
+\end{equation}
+with further terms at order 6. Without the correction every scheme is second order in more than one dimension when $u$ varies along $\sigma$.
+
+\subsection{Mapped grids}
+\label{sec:mapped}
+
+On a mapped grid $x=\Phi(\xi)$ cochains do not change under the pull-back, and $\Phi^*(\iX\alpha)=i_{\hat X}\Phi^*\alpha$. The extrusion therefore runs on the uniform reference grid, with the \emph{reference density}
+$a_c=\alpha_c/\abs{\hat c}$ and the reference velocity $\hat X=J^{-1}X$. A flux $F$ through a face gives
+\begin{equation}
+  \hat u=\frac{F}{\abs{\hat f}\,\det J},
+\end{equation}
+with $\det J$ at the centre of the face. That makes flux velocities second order on curved maps, whatever the velocity order.
+
+\paragraph{The uniform state.} For the constant density $\rho=1$ the cochain is $\alpha_c=\abs c$, and its reference density $\abs c/\abs{\hat c}$ varies with $\det J$. The face value then differs from $\det J$ by the reconstruction error of $\det J$: $O(h^p)$ on a
+smooth map, and $O(1)$ on a grid whose cell sizes jump. Only $k=0$ is safe, because $\dd$ of a constant function vanishes exactly. For $k\ge1$ the same argument applies to the components of the metric in $\Phi^*\alpha$.
+
+\paragraph{The geometric carrier.} For $k=n$ there is a remedy: reconstruct the physical density $\alpha_c/\abs c$ and multiply it by the physical flux. A uniform density then gives $\iX\alpha=F$, and $\dd F=0$ for a divergence-free discrete flux. For $0<k<n$
+there is no scalar volume to divide by, and no such option exists.
+
+\subsection{Limiters and bounds}
+\label{sec:limiters}
+
+``Limiter'' means two different things.
+
+\paragraph{Limited reconstructions} (MC, superbee, MP5, PPM) bound the face value by neighbouring densities. In one dimension the TVD limiters keep the range of a density. In several dimensions they do not, because the rows are reconstructed separately.
+
+\paragraph{Bounds of a density.} These hold in any dimension and act after the reconstruction, by blending it with the upwind value, $\rhoh\leftarrow a_0+\theta(\rhoh-a_0)$ with the largest admissible $\theta\in[0,1]$.
+\begin{itemize}
+  \item \emph{Positive}: $0\le\rhoh\le\kappa a_0$ with $\kappa=2$. A forward Euler step keeps $\alpha\ge0$ if $\kappa\,\dt\sum_{f\,\mathrm{out}}u_f^+\abs f\le\abs c$~\cite{zhangshu}.
+  \item \emph{Ratio}: with $\sigma=\alpha/\rho$ the ratio to a carrier density $\rho$, upwind cell $i$ and downwind cell $j$,
+  \begin{equation}
+    \hat\sigma\in[m_j,M_j]\cap\big[\sigma_i-(M_i-\sigma_i),\,\sigma_i+(\sigma_i-m_i)\big].
+    \label{eq:ratio}
+  \end{equation}
+  Then $m_i\le\sigma_i\le M_i$ after a step with $2\kappa\,\dt\sum_{f\,\mathrm{out}}u_f^+\abs f\le\abs c$. With the volume form as the carrier this bounds the density itself, for a divergence-free discrete flux. The bounds $m,M$ are \emph{global}, or \emph{local}: the
+  extrema over the neighbours along the axis, over all face neighbours (\emph{star}) or over all vertex neighbours (\emph{block}). \emph{Relaxed} widens the local bounds by a second difference, so that smooth extrema are not clipped.
+  \item \emph{Flux limiter}: Zalesak's limiter blends the scheme's flux with the upwind flux face by face, so that one Euler step of the given size $\dt$ stays in the range of the cell and its face neighbours before the step. It holds up to the full Courant number, but it depends on $\dt$.
+\end{itemize}
+
+\paragraph{Bounds of a 0-form.} For $k=0$ the reconstructed form is $\dd f$, with values of both signs. The \emph{monotone} bound takes the face value between $0$ and $\kappa a_0$, whatever the sign of $a_0$. A forward Euler step is then a convex combination of $f$ at the vertex and at its upwind neighbours if
+$\kappa\,\dt\sum_b\abs{u^b}/h_b\le1$, so $f$ stays in its range. A variant widens the interval at extrema that the grid resolves (\emph{smooth extrema}).
+
+\paragraph{Why other limiters do not bound the other degrees.} The limiter acts on the form that is reconstructed. For $k=0$ that is $\dd f$, not $f$, so a limited reconstruction controls slopes and not values. For a closed 1-form $\alpha=\dd\psi$ it limits
+the slopes of the \emph{slopes} of $\psi$, in each direction separately, and nothing in the update bounds $\alpha$ itself. For the positive bound this is worse than useless: the components of $\dd f$ have both signs even if $f\ge0$, and wherever $a_0<0$ the bound
+cannot be met by any sensible value. Section~\ref{sec:res-limiters} measures the damage.
+
+\subsection{Open boundaries}
+\label{sec:open}
+
+Outside the domain the form has \emph{exterior values}: the cochain of the prescribed inflow data on the ghost cells.
+\begin{itemize}
+  \item \textbf{Inflow.} Upwind-biased stencils read exterior densities on the upwind side only.
+  \item \textbf{Outflow.} Stencils stay inside. WENO5 drops to its inner candidates, which is third order at the last face; MP5 and PPM fall back to WENO5, and the wider WENO and TENO schemes to lower orders, near a wall.
+  \item \textbf{Cut cells.} Dual-hosted forms have half cells at the walls. Their boundary pieces take the flux from the data at inflow and extrapolate it at outflow. The error there is first order for $k\ge1$.
+\end{itemize}
+
+\paragraph{Primal cells in the wall.} \label{par:wall}
+For a primal-hosted form of degree $k<n$ some cells lie in the inflow boundary itself: the wall's vertices for $k=0$, its edges for $k=1$. The library computes $\dd\alpha$ on the first exterior cells from the data alone, including the \emph{data's} value on the wall. In 1D, for a function $f$
+with data $g$ and $u>0$, the vertex on the inflow wall then obeys
+\begin{equation}
+  \dot f_0=-u\,\frac{g(0,t)-g(-h,t)}{h}\quad\text{(upwind)},
+  \label{eq:wall}
+\end{equation}
+which does not contain $f_0$. The wall value integrates the time derivative of the data. That is consistent when the initial value agrees with the data, but an error made at the wall is never damped, and data that disagree with the initial value never enter.
+
+The remedy is to take the form's own value on the wall, $\dot f_0=-u\,(f_0-g(-h,t))/h$, which relaxes to the data. The wall then follows the data at the times of the Runge--Kutta stages, which costs an order in time~\cite{carpenter}. \emph{Stage-consistent data} avoid that: the data at each stage are what the method itself would
+produce from $g$, for SSPRK3 $g$, $g+\dt\,g'$ and $g+\tfrac12\dt\,g'+\tfrac14\dt^2g''$. Section~\ref{sec:res-open} tests both.
+
+\subsection{Time stepping}
+
+Unless stated otherwise, runs use the third-order strong-stability-preserving Runge--Kutta method~\cite{shuosher},
+\begin{align}
+  \alpha^{(1)}&=\alpha^n-\dt\,\Lie_X\alpha^n,\qquad
+  \alpha^{(2)}=\tfrac34\alpha^n+\tfrac14\big(\alpha^{(1)}-\dt\,\Lie_X\alpha^{(1)}\big),\\
+  \alpha^{n+1}&=\tfrac13\alpha^n+\tfrac23\big(\alpha^{(2)}-\dt\,\Lie_X\alpha^{(2)}\big),
+\end{align}
+which is a convex combination of forward Euler steps and so inherits their bounds. The step satisfies $\dt\max(\abs{u^1}+\abs{u^2})/h\le0.8$ on uniform grids and $0.5$ on mapped ones, with $h$ the reference cell width.

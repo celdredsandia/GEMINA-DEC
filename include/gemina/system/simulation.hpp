@@ -33,7 +33,7 @@ namespace gemina {
  *
  * When the model has an exact solution, each statistics row holds, per
  * variable, `error_<var>` (the relative coefficient 2-norm of the error) and,
- * on rectilinear meshes, `error_l1_<var>`, `error_l2_<var>` and
+ * `error_l1_<var>`, `error_l2_<var>` and
  * `error_linf_<var>` (FormMeasures), with `error_l1_<var>_<c>` and so on per
  * fiber component c of bundles of rank above 1. Where the exact solution is
  * known at some times only (System::exact_at_some_times_only()) the errors

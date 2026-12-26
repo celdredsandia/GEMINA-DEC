@@ -11,17 +11,25 @@
 
 #include <mpi.h>
 
+#include "gemina/core/scales.hpp"
 #include "gemina/core/types.hpp"
 
 namespace gemina {
 
-/// @brief One row of statistics: ordered (name, value) pairs.
+/// @brief One row of statistics: ordered (name, value) pairs, each with its unit.
 class StatsRow {
 public:
-    /// @brief Append @p value under @p name.
-    void add(const std::string& name, double value) { entries_.emplace_back(name, value); }
+    /// @brief Append @p value under @p name. A run with scales needs the @p unit to write the value in
+    ///        physical units (OutputFrame), and refuses a value without one.
+    void add(const std::string& name, double value, Unit unit = {})
+    {
+        entries_.emplace_back(name, value);
+        units_.push_back(std::move(unit));
+    }
     /// @brief The entries in order.
     [[nodiscard]] const std::vector<std::pair<std::string, double>>& entries() const noexcept { return entries_; }
+    /// @brief The unit of entry @p i.
+    [[nodiscard]] const Unit& unit(std::size_t i) const { return units_.at(i); }
     /// @brief The value named @p name. @throws Error if absent.
     [[nodiscard]] double get(const std::string& name) const;
     /// @brief True if an entry is named @p name.
@@ -29,6 +37,7 @@ public:
 
 private:
     std::vector<std::pair<std::string, double>> entries_;
+    std::vector<Unit> units_;
 };
 
 /**

@@ -1,0 +1,12 @@
+\begin{tabular}{@{}lrrrrrrrrrrrr@{}}
+\toprule
+ & \multicolumn{6}{c}{velocity as a flux} & \multicolumn{6}{c}{velocity as a vector} \\
+ & \multicolumn{3}{c}{error} & \multicolumn{3}{c}{rate} & \multicolumn{3}{c}{error} & \multicolumn{3}{c}{rate} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(l){11-13}
+Scheme & $0$ & $1$ & $2$ & $0$ & $1$ & $2$ & $0$ & $1$ & $2$ & $0$ & $1$ & $2$ \\
+\midrule
+WENO5 & 1.1\,(-5) & 3.2\,(-5) & 3.2\,(-5) & 2.1 & 2.0 & 2.0 & 4.1\,(-7) & 3.0\,(-7) & 2.8\,(-7) & 5.0 & 5.0 & 5.0 \\
+WENO7-Z & 1.1\,(-5) & 3.2\,(-5) & 3.2\,(-5) & 2.0 & 2.0 & 2.0 & 5.6\,(-10) & 2.2\,(-9) & 2.3\,(-9) & 7.2 & 8.5 & 12.2 \\
+TENO6 & 1.1\,(-5) & 3.2\,(-5) & 3.2\,(-5) & 2.0 & 2.0 & 2.0 & 4.8\,(-9) & 7.0\,(-9) & 6.8\,(-9) & 6.0 & 11.0 & 6.0 \\
+\bottomrule
+\end{tabular}

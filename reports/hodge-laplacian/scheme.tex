@@ -1,0 +1,310 @@
+\section{The continuous problem}\label{sec:continuous}
+
+Let $\Omega$ be a domain in $\R^n$, $n \le 3$, that is the image of a box
+under a smooth map (periodic axes are allowed), and let $u$ be a $k$-form,
+$0 \le k \le n$. Three positive weights $w_{k-1}, w_k, w_{k+1}$ enter through
+the inner products
+\begin{equation}
+  (\alpha, \beta)_{w_j} = \int_\Omega w_j\, \alpha \wedge \star \beta
+  \qquad \text{on $j$-forms.}
+\end{equation}
+All weights are $1$ in the constant-coefficient problem. On 1-forms and
+$(n-1)$-forms a weight may be a symmetric positive definite tensor. The
+adjoint of $\dd$ in these products is the weighted codifferential
+$\delta_w = w_{k-1}^{-1}\, \delta\, w_k$, and the weighted Hodge Laplacian is
+\begin{equation}\label{eq:laplacian}
+  L u = \dd\, \delta_w u + w_k^{-1} \delta (w_{k+1}\, \dd u) .
+\end{equation}
+For unit weights it is $-\nabla^2$ on every Cartesian component. The study
+treats two problems:
+\begin{equation}
+  L u = f \quad\text{(source)}, \qquad L u = \lambda u \quad\text{(eigenvalues)}.
+\end{equation}
+
+\paragraph{Boundary conditions.} Each face takes one of two kinds,
+\begin{equation}
+  \text{essential: } \tr u,\ \tr \delta_w u \text{ prescribed}, \qquad
+  \text{natural: } \tr \star u,\ \tr \star \dd u \text{ prescribed},
+\end{equation}
+and the Hodge star swaps them. For a 0-form these are the Dirichlet and the
+Neumann condition. For a 1-form in 3D, essential means $n \times u$ and
+$\nabla\cdot u$, natural means $n \cdot u$ and $n \times \nabla \times u$.
+Prescribing all of $u$ on a wall instead is a different problem, whose mixed
+finite element approximation loses up to $3/2$ orders in $\sigma$
+\cite{AFG2012}; the model does not offer it.
+
+\paragraph{Mixed form.} With $\sigma = \delta_w u$ and homogeneous conditions:
+find $\sigma$ and $u$ such that
+\begin{equation}\label{eq:mixed}
+\begin{aligned}
+  (\sigma, \tau)_{w_{k-1}} - (u, \dd\tau)_{w_k} &= 0
+    && \text{for all $(k-1)$-forms } \tau, \\
+  (\dd\sigma, v)_{w_k} + (\dd u, \dd v)_{w_{k+1}} &= (f, v)_{w_k}
+    && \text{for all $k$-forms } v .
+\end{aligned}
+\end{equation}
+The eigenproblem has $\lambda (u, v)_{w_k}$ on the right. The forms vanish in
+trace on the essential part of the boundary; the natural conditions are then
+implied.
+
+\paragraph{Harmonic forms and the split of the spectrum.} The kernel of $L$ is
+the space $\Harm^k$ of forms with $\dd u = 0$ and $\delta_w u = 0$ that
+satisfy the conditions. Its dimension is a Betti number of $\Omega$ relative to
+the essential part of the boundary, whatever the weights. The eigenforms with
+$\lambda > 0$ are of two kinds: exact ones, $u = \dd\varphi$, and coexact ones,
+with $\delta_w u = 0$. If $u$ is a coexact $k$-form, then $\dd u$ is an exact
+$(k+1)$-form with the same eigenvalue. Hence, with $C_k$ the coexact
+eigenvalues of $k$-forms,
+\begin{equation}\label{eq:split}
+  \text{nonzero spectrum of $k$-forms} = C_{k-1} \cup C_k .
+\end{equation}
+For constant weights, $C_k$ is $w_{k+1}/w_k$ times the unweighted one.
+
+\section{The discrete problem}\label{sec:discrete}
+
+\subsection{Cochains and the exterior derivative}
+
+The grid has $N$ cells per axis. A discrete $k$-form is a cochain: one number
+per $k$-cell, the integral of the form over the cell. The space of
+$k$-cochains is $C^k$, and $R_k$ maps a form to its cell integrals. The
+exterior derivative on cochains is the incidence matrix
+$D_k : C^k \to C^{k+1}$. By Stokes' theorem it is exact,
+\begin{equation}
+  D_k R_k = R_{k+1} \dd, \qquad D_{k+1} D_k = 0 ,
+\end{equation}
+on every grid and map. Topology and metric are separated: all of the
+approximation is in the Hodge star. The report uses straight forms on the
+primal grid. Twisted forms there lead to the same matrices.
+
+\subsection{The scheme}
+
+A discrete Hodge star enters only through its symmetric positive definite
+\emph{mass matrices}
+\begin{equation}
+  a^T \Mass{j}\, b \approx (\alpha, \beta)_{w_j},
+  \qquad a = R_j \alpha,\ b = R_j \beta .
+\end{equation}
+Replacing the inner products in \eqref{eq:mixed} gives the scheme
+\begin{equation}\label{eq:scheme}
+  \begin{pmatrix}
+    -\Mass{k-1} & \Dk{k-1}^T \Mass{k} \\
+    \Mass{k} \Dk{k-1} & \Dk{k}^T \Mass{k+1} \Dk{k}
+  \end{pmatrix}
+  \begin{pmatrix} \sigma \\ u \end{pmatrix}
+  =
+  \begin{pmatrix} 0 \\ \Mass{k} R_k f \end{pmatrix}
+  \quad\text{or}\quad
+  \lambda
+  \begin{pmatrix} 0 & 0 \\ 0 & \Mass{k} \end{pmatrix}
+  \begin{pmatrix} \sigma \\ u \end{pmatrix} .
+\end{equation}
+For $k = 0$ the first row and column are absent. Values on essential walls are
+constrained: their rows and columns are eliminated. Homogeneous natural
+conditions need nothing. Eliminating $\sigma$ gives the primal form
+\begin{equation}\label{eq:primal}
+  K = \Mass{k} \Dk{k-1} \Mass{k-1}^{-1} \Dk{k-1}^T \Mass{k}
+      + \Dk{k}^T \Mass{k+1} \Dk{k}, \qquad K u = \Mass{k} R_k f .
+\end{equation}
+
+\paragraph{Why the mixed form.} GEMINA-DEC solves \eqref{eq:primal} or
+\eqref{eq:scheme} with diagonal mass matrices only. For most other stars
+$\Mass{k-1}$ is sparse but its inverse is dense, so \eqref{eq:primal} cannot be
+assembled. The mixed form \eqref{eq:scheme} needs only the sparse matrices, for
+every star. It therefore compares stars on equal terms: three matrices change
+and nothing else.
+
+\subsection{Properties that hold for every star}
+
+They use only $D_{k+1} D_k = 0$ and that every $\Mass{j}$ is symmetric positive
+definite, so they hold on every grid, with walls and with weights.
+
+\begin{proposition}\label{prop:properties}
+Let $D_{k+1}D_k = 0$ and let the mass matrices be symmetric positive definite.
+Then
+\begin{enumerate}
+\item $K$ is symmetric and positive semidefinite, and its eigenvalues are real
+  and nonnegative.
+\item The kernel of $K$ is
+  $\{u : D_k u = 0,\ D_{k-1}^T M_k u = 0\}$. Its dimension is that of the
+  cohomology of the cochain complex, independent of the star.
+\item The nonzero eigenvalues of $k$-forms are the union, with multiplicity, of
+  the discrete families $C_{k-1}^h$ and $C_k^h$, where $C_j^h$ holds the nonzero
+  eigenvalues of $D_j^T M_{j+1} D_j v = \lambda M_j v$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) With $\sigma = M_{k-1}^{-1} D_{k-1}^T M_k u$,
+$u^T K u = \sigma^T M_{k-1} \sigma + (D_k u)^T M_{k+1} D_k u \ge 0$.
+(2) This energy vanishes only if $\sigma = 0$ and $D_k u = 0$. The kernel of
+$D_k$ is the $M_k$-orthogonal sum of the range of $D_{k-1}$ and the vectors with
+$D_{k-1}^T M_k u = 0$, so the latter represent the cohomology.
+(3) Let $K u = \lambda M_k u$ with $\lambda \neq 0$ and split $u$ into its
+$M_k$-orthogonal parts in the range of $D_{k-1}$ and in the kernel of
+$D_{k-1}^T M_k$. The two terms of $M_k^{-1} K$ map each part to itself and
+annihilate the other. On the second part the problem is that of $C_k^h$. For
+the first part take $v$ with $D_{k-1}^T M_k D_{k-1} v = \lambda M_{k-1} v$. Then
+$u = D_{k-1} v \neq 0$ satisfies
+$D_{k-1} M_{k-1}^{-1} D_{k-1}^T M_k u = \lambda u$, and the converse follows by
+applying $M_{k-1}^{-1} D_{k-1}^T M_k$.
+\end{proof}
+
+Two consequences shape the study. There are no spurious zero eigenvalues for
+any star. And the star's quality for eigenvalues is a property of the $n$ pairs
+$(M_k, M_{k+1})$, not of $n + 1$ degrees: in 2D the 1-forms contain every
+eigenvalue, so the 2D eigenvalue results below are for 1-forms.
+
+\subsection{What to expect}
+
+If the mass matrices come from a finite element basis that commutes with
+$\dd$ and holds the trimmed polynomial forms of degree $r$ ($r = 1$ for Whitney
+forms, $r = p$ for the MGD basis below), finite element exterior calculus
+\cite{AFW2010} gives errors of $O(h^{r})$ for $u$, $k \ge 1$, and of $O(h^{2r})$
+for the eigenvalues: \emph{eigenvalues converge at twice the rate}. That theory
+is for simplicial finite elements, so here it is a guide and not a proof. For the diagonal star on well-centered simplicial grids,
+$O(h)$ in discrete norms is proven for all $k$, and $O(h^2)$ under a symmetry
+condition \cite{GP2025}. We know of no complete theory for the other stars
+of this report on the grids used here.
+
+\section{The Hodge stars}\label{sec:stars}
+
+DecLib++ provides the stars. In reference coordinates $\xi$ on a mapped grid,
+with metric $g = J^T J$, the inner product of $k$-forms with components
+$\alpha_A$ is
+\begin{equation}
+  (\alpha,\beta)_w = \int \sum_{A,B} \alpha_A\, \kappa_{AB}\, \beta_B \,\dd\xi,
+  \qquad \kappa = w \sqrt{g}\; (g^{-1})^{(k)} ,
+\end{equation}
+with $(\cdot)^{(k)}$ the matrix of $k \times k$ minors. In 2D,
+$\kappa = w\sqrt g$ for 0-forms, $w \sqrt g\, g^{-1}$ for 1-forms and
+$w/\sqrt g$ for 2-forms. On an orthogonal grid $\kappa$ is diagonal. The stars
+differ in how they turn cell integrals into a value of this integral.
+
+\paragraph{Diagonal.} $M_{ii} = w_i\, |{\star\sigma_i}| / |\sigma_i|$, the
+ratio of the measures of the dual and the primal cell, with an averaged weight.
+It is what GEMINA-DEC uses. It is consistent on orthogonal grids only.
+
+\paragraph{Metric-averaged.} The diagonal star, scaled for the angle between the
+grid lines, plus cross terms $\kappa_{AB}$ averaged from the four nearest cells
+of the other direction, after Toy and Nair \cite{ToyNair2017}. It equals the diagonal star on orthogonal grids.
+
+\paragraph{Discrete geometric.} The star of Codecasa, Specogna and Trevisan \cite{Codecasa2016}:
+piecewise uniform basis functions on the pieces of a cell, built from edge
+vectors and face areas alone. It is exact for uniform fields on any
+quadrilateral grid.
+
+\paragraph{Whitney.} The Galerkin mass matrix
+$M_{ij} = \int W_i \wedge \star_w W_j$ of the lowest-order Whitney forms.
+
+\paragraph{Mimetic Galerkin difference (MGD), orders 4 and 6.} The same formula
+with a smoother basis of degree $p = 3$ or $5$ \cite{BanksHagstrom2016,EldredLeRoux2018}.
+In one dimension the nodal functions $\phi_j$ interpolate, on every cell, the
+$p + 1$ nearest nodes, and the edge functions are
+$e_j = -\sum_{l \le j} \phi_l'$, so the basis commutes with $\dd$. In more
+dimensions $k$-forms use products of edge functions along the axes a cell spans
+and nodal functions along the others. Next to a wall the interpolant uses the
+$p+1$ nodes nearest the wall. There is one degree of freedom per cell, as in
+every other star here, and $M$ is a Gram matrix, so it is positive definite on
+every map.
+
+\paragraph{Collocation, orders 4 and 6.} A quadrature instead of an integral:
+\begin{equation}
+  M = G^T H\, T\, G, \qquad G = \prod_{a \in Q} D^{(q)}_a / h_a ,
+\end{equation}
+for cells that span the axes $Q$. $G$ turns cell integrals into point values,
+$T$ multiplies them by $\kappa$ (cross terms are interpolated between the points of
+different components), and $H$ holds quadrature weights. In the interior
+\begin{equation}\label{eq:deconvolution}
+  D^{(4)} = \tfrac{1}{24}\,[-1,\ 26,\ -1], \qquad
+  D^{(6)} = \tfrac{1}{1920}\,[9,\ -116,\ 2134,\ -116,\ 9] .
+\end{equation}
+At walls, summation-by-parts tables replace $D^{(q)}$ and $H$. The
+\emph{split} variant treats the cross terms so that $M$ is positive definite on
+every valid map, with about three times as many entries. On orthogonal grids the
+collocation star equals DecLib++'s \texttt{Sbp} star, which we do not list
+separately.
+
+\paragraph{Pam and Full, orders 4 and 6.} The high-order stars of DecLib++ for
+rectilinear grids: $D^{(q)}$ along the axes the cell spans and, for
+\texttt{Full}, the averaging $C^{(4)} = \tfrac{1}{24}[1, 22, 1]$ or
+$C^{(6)} = \tfrac{1}{5760}[-17, 308, 5178, 308, -17]$ along the others. They are
+symmetric at walls, but reduce the order in the rows next to a wall. They take
+no weights and no curved grid.
+
+\medskip
+\begin{table}[htbp]
+\centering\small
+\caption{What each star accepts. ``Entries'' is the measured average number of
+nonzeros per row of $M_1$ on the wavy 2D grid with essential walls and $32^2$
+cells (uniform grid for the first, \texttt{Pam} and \texttt{Full}).}\label{tab:stars}
+\begin{tabular}{llllr}
+\toprule
+Star & Orders & Grids & Weights & Entries \\
+\midrule
+diagonal & 2 & orthogonal & scalar, diagonal tensor & \val{diagonal} \\
+metric-averaged & 2 & all & all & \val{metric-averaged} \\
+discrete geometric & 2 & all & all & \val{discrete-geometric} \\
+Whitney & 2 & all & all & \val{whitney} \\
+\texttt{Pam}, \texttt{Full} & 4, 6 & rectilinear & none & \val{full-4}, \val{full-6} \\
+collocation & 4, 6 & smooth & all & \val{collocation-4}, \val{collocation-6} \\
+collocation, split & 4, 6 & smooth & all & \val{split-4}, \val{split-6} \\
+MGD & 4, 6 & all & all & \val{mgd-4}, \val{mgd-6} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Mass and cross-paired stars.} The collocation and MGD stars also come
+in a cross-paired form $S = P^{-T} M$, with $P$ the metric-free pairing of
+primal and dual basis functions. $S$ returns integrals over dual cells, where $M$
+returns weighted values. For the primal-hosted problem \eqref{eq:scheme} both
+give the same system. For a form hosted on the dual grid, $\tilde u = S_k u$,
+where $u$ solves \eqref{eq:scheme} with the right-hand side $P_k^T \tilde f$. So
+the results below carry over to dual-hosted forms if the data are converted this
+way. This has not been run yet.
+
+\subsection{Fourier analysis on uniform grids}\label{sec:fourier}
+
+On a uniform periodic grid every mass matrix is a tensor product of circulant
+matrices. For a wave along one axis with $\xi = kh$ let $a(\xi)$ and $b(\xi)$ be
+the symbols of the one-dimensional mass matrices of 1-forms and 0-forms, divided
+by $1/h$ and $h$. Then both families of eigenvalues in 2D satisfy
+\begin{equation}\label{eq:symbol}
+  \lambda_h h^2 = 4 \sin^2(\xi/2)\, \frac{a(\xi)}{b(\xi)} .
+\end{equation}
+Table~\ref{tab:symbols} lists the symbols and the leading errors, and
+Figure~\ref{fig:dispersion} shows the full range. Three facts stand out.
+\begin{itemize}
+\item \texttt{Pam} corrects one of the two factors only. Its error is half that
+  of the diagonal star with the same order, 2, whatever its nominal order.
+\item The error of MGD 4 is $O(\xi^6)$ and that of MGD 6 is $O(\xi^{10})$:
+  twice the degree $p$, as the finite element theory says.
+\item The largest eigenvalue, which limits an explicit step of the heat flow, is
+  $4/h^2$ per axis for the diagonal star, \val{maxcol4} and \val{maxcol6} for
+  collocation, \val{maxmgd4} and \val{maxmgd6} for MGD, and $12$ for Whitney.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Symbols on a uniform grid and leading relative error of $\lambda_h$.
+$D$ and $C$ are the symbols of the stencils above.}\label{tab:symbols}
+\begin{tabular}{lccl}
+\toprule
+Star & $a$ & $b$ & $\lambda_h/\lambda - 1$ \\
+\midrule
+diagonal & $1$ & $1$ & $-\xi^2/12$ \\
+Whitney & $1$ & $(2 + \cos\xi)/3$ & $+\xi^2/12$ \\
+\texttt{Pam} & $D$ & $1$ & $-\xi^2/24$ \\
+\texttt{Full} 4, 6 & $D$ & $C$ & \val{cfull4}$\,\xi^4$, \val{cfull6}$\,\xi^6$ \\
+collocation 4, 6 & $D^2$ & $1$ & \val{ccol4}$\,\xi^4$, \val{ccol6}$\,\xi^6$ \\
+MGD 4, 6 & \multicolumn{2}{c}{Gram matrices} & \val{cmgd4}$\,\xi^6$, \val{cmgd6}$\,\xi^{10}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/dispersion}
+\caption{Fourier analysis of the stars on a uniform periodic grid. Left:
+relative error of the eigenvalue of a wave with $\xi = kh$; $\xi = \pi$ is the
+shortest wave of the grid. Right: the whole spectrum. Dashed lines are the
+versions of order 6.}\label{fig:dispersion}
+\end{figure}

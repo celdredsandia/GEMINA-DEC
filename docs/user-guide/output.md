@@ -9,13 +9,19 @@ Each run writes into `output.directory` (or `--output-dir`):
   `step`, `time`, `dt`, the model's statistics, the integrator's statistics
   (such as `shadow_energy` and `shadow_energy_change` of the staggered
   methods), and the errors when an exact solution exists: `error_<var>`
-  (the relative coefficient 2-norm) and, on rectilinear meshes,
+  (the relative coefficient 2-norm) and
   `error_l1_<var>`, `error_l2_<var>` and `error_linf_<var>`, the continuous
   $L^1$, $L^2$ and maximum norms of the components approximated with the
   cell measures of the diagonal Hodge star ($\sum |e_\sigma|\,|\sigma^*|$,
   $(\sum e_\sigma^2\, |\sigma^*|/|\sigma|)^{1/2}$, $\max |e_\sigma|/|\sigma|$),
   with `error_l1_<var>_<c>` and so on per fiber component $c$ of a bundle of
-  rank above 1. Where the exact solution is known at some times only (a flow
+  rank above 1. On a mapped mesh these are the lengths, areas and volumes of
+  the mapped cells and no Hodge star enters; where the grid lines are not
+  orthogonal, the $L^1$ and $L^2$ norms of forms of degree $0 < k < n$ are
+  equivalent to the continuous ones, not equal to them in the limit. With
+  `output.wall_layer`, `error_l1_interior_<var>` and so on leave out the cells
+  near the walls, so they show the error of the scheme without that of its
+  closure at the boundary. Where the exact solution is known at some times only (a flow
   that returns every point after a period) the errors are NaN at the other
   rows. Any other non-finite statistic stops the run. The file is flushed after every row and is not
   locked, so it can be read while the run goes on, and a run that fails or is
@@ -59,7 +65,14 @@ Each run writes into `output.directory` (or `--output-dir`):
   (`completed` or `failed: <reason>`). It is written on failure too. Under
   `defaults` it lists every option the configuration left out, by dotted path
   (list entries as `[i]`), with the value the run used, for example
-  `model.poisson_brackets[0].transport.velocity_order: 2`.
+  `model.poisson_brackets[0].transport.velocity_order: 2`. A run with `scales` lists its
+  scales, the time scale and the Froude, Euler, Mach and Rossby numbers or `beta` (those of the model) under `scales`, and
+  `output_units`.
+
+All files are in the units of the configuration, also when the run has
+`scales` (see {ref}`scaled-variables`). With `output.units: scaled` the fields, their mesh, the
+statistics and the times are those of the scaled variables; the sizes to
+multiply them by are in `run-metadata.yaml`.
 
 `tools/check_stats.py runs/quickstart --conserved mass_q --rtol 1e-13 --max error_q=0.1`
 checks the statistics of a run (its directory or its `statistics.h5`) from the

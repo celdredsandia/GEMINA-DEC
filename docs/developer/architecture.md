@@ -3,7 +3,7 @@
 | Layer | Path | Role |
 |---|---|---|
 | core | `include/gemina/core/` | `Config` (YAML with dotted paths and strict keys), `Registry`, errors, logging, PETSc options |
-| discrete | `include/gemina/discrete/` | `DecContext`: the DecLib++ topology, geometry and manifold built from `mesh` |
+| discrete | `include/gemina/discrete/` | `DecContext`: the DecLib++ topology, geometry and manifold built from `mesh`; with `scales`, in scaled coordinates, next to the grid in the configuration's units |
 | variables | `include/gemina/variables/` | `StateVariable` (name, form type, role, on the domain or on its boundary) and `VariableSet`, which owns the `MultiFormSpace` of the state |
 | ic | `include/gemina/ic/` | pointwise `ScalarField` profiles, `InitialCondition`, and their discretization through `from_function` |
 | system | `include/gemina/system/` | the `System` interface ($x_t = f(t, x)$, with optional constraints `constrain(t, x)`), the optional `LinearizableSystem` interface (the linearization of $f$ as a DecLib++ `MultiOperator`, its quality, linearity and null space), the optional `SteadySystem` (a model's own steady problem) and `SymmetricSystem` (a symmetric form $-f_x = W^{-1}K$) interfaces, the component registrations, and the runs: `ModelRun` (the construction they share), `Simulation` (the time loop), `SteadyRun` and `EigenRun`, chosen by `make_run()` from the configuration's run block |
@@ -180,6 +180,12 @@ terms (`rhs`, `rhs_terms`), one for the bracket part at frozen gradients
 partitioned bracket (`group_tendency`) and one for the boundary term of open
 faces. Their arguments are the state leaves and, for `rhs_frozen`, the
 frozen energy and entropy gradients.
+
+A bracket with a `step_limiter` adds the graph of a bounded step, `BoundedStage` (`system/bounded_stage.hpp`): each
+bracket gives its part in `stage_expression()`, the transport first, and the metric brackets in their order take from
+what is left. What a later sweep must hold goes through `StageGraph::held()` and `decreasing()`, which make it an input and
+an output of the graph, and values for statistics through `watch()`. The number of donor-cell substeps is fixed in
+a graph; a sweep that needs more is evaluated again with a graph that has them.
 
 **Linearizations.** The linearization that implicit integrators need is
 the Jacobian of a tendency graph: a `MetriplecticSystem` (and a

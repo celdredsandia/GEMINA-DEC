@@ -43,8 +43,9 @@ struct SaturationCurve {
     Real alpha = 20;     ///< sensitivity to the buoyancy
     Family family = Family::ZerroukatAllen; ///< the entropy it belongs to
 
-    /// @brief Read the keys from @p block (other keys are not looked at). @throws ConfigError unless all are positive.
-    [[nodiscard]] static SaturationCurve from(const Config& block);
+    /// @brief Read the keys from @p block (other keys are not looked at), with their values in the variables
+    ///        of @p ctx (DecContext::scaled()). @throws ConfigError unless all are positive.
+    [[nodiscard]] static SaturationCurve from(const Config& block, const DecContext& ctx);
     /// @brief q_sat(@p pi, @p s).
     [[nodiscard]] Real operator()(Real pi, Real s) const;
     /// @brief q_sat as a value-wise node.
@@ -100,6 +101,8 @@ public:
 
     [[nodiscard]] std::vector<std::string> required_variables() const override { return {"h", "S", "Qv", "Qc", "Qr"}; }
     void bind_energy(const Hamiltonian& H) override;
+    [[nodiscard]] bool supports_scales() const override { return true; }
+    [[nodiscard]] Unit unit() const override { return Unit::value("S") * Unit::length(ctx_->dim()); }
     void bind(const VariableSet& vars) override;
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
@@ -142,6 +145,7 @@ private:
     std::string path_;
     SaturationCurve curve_;
     Real L_ = 0;
+    Real dry_ = 1e-30; // mixing ratios below this one have its logarithm
     std::size_t ih_ = 0, iS_ = 0, iv_ = 0;
 };
 

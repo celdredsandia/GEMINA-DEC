@@ -1,0 +1,13 @@
+mode,grid,scheme,k,case,N,max,l1
+wave,box-open,weno5/u4/ownwall,0,straight-primal,32,8.086e-04,3.916e-04
+wave,box-open,weno5/u4/ownwall,0,straight-primal,64,1.551e-04,6.917e-05
+wave,box-open,weno5/u4/ownwall,0,straight-primal,128,3.337e-05,1.430e-05
+wave,box-open,weno5/u4/ownwall,0,straight-dual,32,8.194e-04,3.912e-04
+wave,box-open,weno5/u4/ownwall,0,straight-dual,64,1.554e-04,6.941e-05
+wave,box-open,weno5/u4/ownwall,0,straight-dual,128,3.347e-05,1.435e-05
+wave,box-open,weno5/u4/ownwall,1,straight-primal,32,5.482e-04,2.395e-04
+wave,box-open,weno5/u4/ownwall,1,straight-primal,64,9.676e-05,3.229e-05
+wave,box-open,weno5/u4/ownwall,1,straight-primal,128,2.136e-05,5.470e-06
+wave,box-open,weno5/u4/ownwall,1,straight-dual,32,6.746e-03,1.177e-03
+wave,box-open,weno5/u4/ownwall,1,straight-dual,64,1.581e-03,2.598e-04
+wave,box-open,weno5/u4/ownwall,1,straight-dual,128,3.784e-04,6.152e-05

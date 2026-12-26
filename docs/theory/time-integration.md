@@ -373,6 +373,19 @@ the low-order and the high-order flux are then both that ratio times $M$. For a 
 split into $K$ substeps with the same $M$. Since $h$ moves linearly in them, each has a smaller outflow number,
 and $c^{\rm up}$ is the mean over the substeps.
 
+**Sums of densities.** Let $W^a_f = \theta^a_f(\sigma^{a,H}_f - c^{a,\rm up}_f)$ be what the limiters add to the donor ratios.
+A sum $\Sigma = \sum_a w_a a$ has the donor ratio $\sum_a w_a c^{a,\rm up}$ and the addition $A = \sum_a w_a W^a$, so
+Zalesak's limiter gives it a factor $\theta^\Sigma$ for bounds of its own (`sums`). The excess $(1 - \theta^\Sigma)|A|$
+is taken from the members whose $w_a W^a$ has the sign of $A$, with $P$ the sum of their $|w_a W^a|$:
+
+$$
+W^a \leftarrow W^a\,\Big(1 - (1 - \theta^\Sigma)\,\frac{|A|}{P}\Big).
+$$
+
+As $P \ge |A|$ this only shrinks the members' additions, so their bounds stay, and the result is another face ratio, so the energy
+does too. One common factor $\theta^\Sigma$ would bound the sum as well, but in air with uniform total water, where
+the members' additions cancel and the sum has no room, it would take away all of the high-order flux of a cloud.
+
 **Settling.** From the fourth sweep on $\theta$ may only decrease, and the upwind sides of $h$, of the
 momentum and of $S$ are held. The flux $\sigma M$ is continuous where $M_f$ changes sign, but the force
 $\sigma^S_f\,\delta(\partial H/\partial S)$ jumps with the side, and the iteration would
@@ -381,10 +394,87 @@ linear in the water, and does not depend on passive tracers, so for them no forc
 sides follow $M$, and the bounds hold without exception.
 
 **Phase changes and diffusion.** The metric brackets move water too. They come after the transport in a
-sweep and see what it leaves, $a^T = a^0 - \Delta t\,\nabla\cdot(\sigma M) \ge 0$, as a budget. One factor per face
-scales the whole matrix of `moist-diffusion` on that face, one factor per cell the whole matrix of
-`phase-change`. A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
-is conserved and entropy does not decrease, as without the factors.
+sweep and see what it leaves, $a^T = a^0 - \Delta t\,\nabla\cdot(\sigma M) \ge 0$, as a budget, that of $S$ included:
+condensation takes $L/\pi$ per mass of vapour from it. Factors per face scale the terms of `moist-diffusion` on
+that face, one for heat and one for
+vapour, or one for the whole matrix with cross effects; factors per cell scale the reactions of `phase-change`.
+A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
+is conserved and the entropy production is non-negative, as without the factors.
+
+A forcing that turns cloud into rain comes between the transport and these brackets. With its rate $R$ it moves
+$\min(\Delta t\,R,\ \max(q_c^T - q_0h^T, 0))$ for a threshold $q_0$, or without the caps below at most the cloud
+$q_c^T$ that the transport leaves. It changes neither the energy nor the entropy.
+
+**Sources that stop at their equilibrium.** That is a statement about rates. Over a step longer than its own time a
+source passes its equilibrium, and the entropy of the new state can be lower than before. The same factors prevent it
+(`equilibrium: cap`):
+
+- *Phase change.* Let $e^*$ be the vapour that condenses when the cell that transport and diffusion leave goes
+  to saturation at the $\pi$
+  of the sweep, $q_v - e^* = q_{sat}(\pi, s - (L/\pi)e^*)$. The reaction takes what its rate gives, but at most
+  $e^*$, and nothing if
+  the rate has the other sign. Rain follows with what the cloud leaves. At fixed $h$, $\pi$ and total water the
+  entropy of the cell is concave in the condensed mass with its maximum at $e^*$, so a step towards $e^*$ that
+  does not pass it raises the entropy. (Six Newton iterations find $e^*$.)
+- *Exchange between two cells.* Let $q^*$ be the amount of heat that gives both cells one temperature, or of
+  vapour one mixing ratio. An
+  edge moves at most $q^*/(2n)$ in $n$ dimensions. The new state of a cell is the mean over its $2n$ edges
+  of the cell after $2n$ times the exchange over that edge alone. Each of these raises the entropy of its pair, and by
+  concavity the entropy of a mean is at least the mean of the entropies.
+
+So metric brackets without cross effects do not lower the entropy in a step of any size. With cross effects the
+terms of an edge or a cell share one factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
+not change its sign within
+the step to first order; the terms of $C'$ do not count.
+
+**Sources faster than the step.** A sweep takes the rate in the middle of the step, which holds half of what the
+sweep before it moved. Let $F = \Delta t\,J$ be the vapour that a reaction forms by that rate, and
+$r = \Delta t\,(1 + (L/\pi)\,|\partial_s q_{sat}|)/\tau$ its reaction number. $F$ falls by $r/2$ for each unit of vapour that the
+sweep before it formed, so the plain iteration jumps between all and nothing for $r > 2$. Instead a sweep solves in
+each cell for the amounts $G_k$ of the reactions
+
+$$
+G_k = F_k - a_k\sum_l (G_l - F'_l) - c_k\,(G_k - F'_k),
+$$
+
+where $F'$ are the amounts in the state that the sweep starts from, $a_k = r_k/2$ where the reaction goes by the distance to
+saturation, and $c_k = \Delta t/(2\tau_k)$ where it goes by the water that is left. Where one reaction runs out of water, the
+others are solved for with that water. The matrix is a diagonal plus one of rank one. $G = F' = F$ solves it, so
+the converged step is the same as before, with a slope of 0 instead of $-r/2$. Then the limits above apply to $G$. There is no
+memory of earlier sweeps, so Anderson mixing and derivatives see a map of the state alone.
+With $\tau = 0$ the sweep takes $e^*$ itself.
+
+**One map with derivatives.** A sweep, from the transport to the last source, is one expression graph,
+
+$$
+(x^0, x^1, Y, g, \sigma, \Delta t) \mapsto \frac{x - x^0}{\Delta t},
+$$
+
+with the start $x^0$, the end $x^1$ that the sweep starts from, the state $Y$ of the coefficients and the
+gradients $g$ of the energy and $\sigma$ of the entropy (and, from the fourth sweep, what is held). The bounds hold for all
+values of these, and the graph has a tangent and an adjoint in all of them, with the derivative of the active branch where
+a limit switches. They stay of the size of the rates also in cells without water, because no factor stands alone: the rate of
+a reaction that runs out of water, $\min(1, q/d)\,d/\tau$ with the distance $d$ to saturation, is computed as
+$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. Cross effects
+between water variables are the exception. They go with the square root of
+a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
+
+**Explicit methods.** With the coefficients and the gradients at $x^0$ and $x^1 = x^0$ the stage is a forward Euler step, and
+the solve for reactions faster than the step falls away: the rate is that of $x^0$, up to the equilibrium. Let
+$F_k = (x - x^0)/\Delta t_k$ be its tendency from the stage value $x^0 = u^{(k)}$ of a Runge–Kutta method in Shu–Osher form,
+
+$$
+u^{(i)} = \sum_k \alpha_{ik}\Big(u^{(k)} + \frac{\beta_{ik}}{\alpha_{ik}}\Delta t\,F_k\Big),
+\qquad \Delta t_k = \Delta t\,\max_i\frac{\beta_{ik}}{\alpha_{ik}}.
+$$
+
+The bounds are linear in the densities, $c_{\min}h \le a \le c_{\max}h$. They hold at $u^{(k)}$ and at $u^{(k)} + \Delta t_kF_k$, so
+they hold at $u^{(k)} + sF_k$ for $0 \le s \le \Delta t_k$, a mean of the two, and at $u^{(i)}$, a mean of such states. One evaluation
+serves every stage that uses $F_k$. The entropy is concave, so that of $u^{(i)}$ is at least the mean of the entropies of what it combines.
+
+An explicit step changes the energy by its time error, and the factor on the velocity below takes that away. With forcings the
+target is $H(x^n) + \Delta t\sum_j b_j\langle f(u^{(j)}), \partial H(u^{(j)})\rangle$, in which the weights $b_j$ of the method integrate the
+work to its order. The factor is $1 + O(\Delta t^{p+1})$ for order $p$, so the order stays.
 
 **A fixed number of sweeps.** Every sweep conserves the densities and keeps their bounds. Only the energy
 is left over, by $O(\Delta t^4)$ in a step of three sweeps. The kinetic energy is quadratic in the velocity
@@ -397,6 +487,14 @@ $$
 
 and the same with $m$ in the Lie–Poisson form. It is a global correction that changes the circulation by the
 factor $\alpha$ as well. A relaxation along the whole step, $x^0 + \gamma(x^1 - x^0)$, would break the bounds for $\gamma > 1$.
+
+**Derivatives of whole steps.** A step is a sequence of linear combinations of forms and of expression graphs: the gradients of the
+energy and the entropy, the stage, the forcings outside it, and the closure $\alpha$ above as a function of the state and its
+target. `StepTape` records that sequence with the values that the graphs read. The tangent goes through it forward,
+the adjoint backward with the transpose of every operation, so $\langle w, \mathrm{d}x^{n}/\mathrm{d}x^0\, v\rangle = \langle
+(\mathrm{d}x^{n}/\mathrm{d}x^0)^T w, v\rangle$ to round-off. It is the derivative of the steps as they ran, for sweeps the one of the
+number that was taken, with the active branch of every limit. Where two branches tie, as between equal neighbours in a symmetric
+flow, a difference of two runs gives the mean of the two and does not converge to it.
 
 For a wave of frequency $\omega$ the plain iteration contracts by $\omega\Delta t/2$, and three sweeps are stable for
 $\omega\Delta t \le 2$ (`ssprk3`: 1.73).

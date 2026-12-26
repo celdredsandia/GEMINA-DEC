@@ -289,6 +289,26 @@ def test_convergence_checks_only_the_values_an_order_names(tmp_path):
     assert "`error_B`: last observed order" not in res.markdown
 
 
+def test_self_convergence_compares_the_fields_in_values(tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    errors = {8: 4e-2, 16: 1e-2, 32: 0.0}
+    runs = []
+    for n in errors:
+        r = _run(tmp_path, f"a{n}", {"mesh": {"cells": [n]}})
+        r["variant"] = "a"
+        runs.append(r)
+    fields = {r["dir"]: {"h": np.array([1.0 + e]), "Qr": np.zeros(1)} for r, e in zip(runs, errors.values())}
+    monkeypatch.setattr(report, "final_fields", lambda d: fields[d])
+    study = report.Study("s", "S", tmp_path / "s.yaml", {"type": "self-convergence"})
+    res = report.Result(study, "")
+    a = {"resolution": "mesh.cells.0", "values": ["h"], "min_order": 1.9}
+    report._convergence(a, runs, res, tmp_path, self_conv=True)
+    assert (res.checks, res.failures) == (1, 0)
+    assert "Qr" not in res.markdown
+    with pytest.raises(report.ReportError, match="no output field"):
+        report._convergence({**a, "values": ["h", "Qx"]}, runs, res, tmp_path, self_conv=True)
+
+
 def test_lines_of_a_quasi_one_dimensional_run(tmp_path):
     h5py = pytest.importorskip("h5py")
     np = pytest.importorskip("numpy")

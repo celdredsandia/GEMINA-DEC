@@ -5,10 +5,11 @@ in thermal geostrophic balance in a channel (one day), a coastal Kelvin wave (12
 steady geostrophic gyre in a closed basin (one day), the last two at an amplitude of 1e-4 of
 the depth, so that the linear solution holds. With `twisted-on-primal` walls the velocity along
 the walls is the variable `v_wall`, and every case converges at second order. With
-`straight-on-primal` walls the mass cells beside a wall are halves whose mean depth sits a
-quarter of a cell inside, while the pressure acts at the wall: the scheme is inconsistent for a
-depth gradient normal to the wall, the errors at 64 cells are 5 to 45 times larger in v (up to
-140 times in h) and the order is 1.5 to 1.8. Values are relative L2 errors.
+`straight-on-primal` walls (`-straight`) the mass cells beside a wall are halves. The two steady flows are
+second order with the errors of the other mapping. The Kelvin wave, whose flow converges at the wall, has
+order 1.5 in v and at 64 cells 12 times the error. `-compatible` leaves out the correction of the vorticity term
+next to the half cells (`half_cells: compatible`): the errors in v of the steady flows are 20 to 90 times larger
+and that of the Kelvin wave is half as large. Values are relative L2 errors.
 
 ## Solver options
 
@@ -31,6 +32,13 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.final_time` | swept: `86400`, `43200` |
 | `timestepping.adaptive` | `false` (default) |
 | `mesh.boundaries.default` | `slip-wall` (default) |
+| `model.poisson_brackets[0].vorticity.half_cells` | `compatible` (only where it applies) |
+| `model.poisson_brackets[0].vorticity.scheme` | `trisk` (default, only where it applies) |
+| `model.poisson_brackets[0].vorticity.wall_circulation` | `advance` (default, only where it applies) |
+| `model.poisson_brackets[0].vorticity.weights` | `metric` (default, only where it applies) |
+| `model.poisson_brackets[0].vorticity.edge` | `centered` (default, only where it applies) |
+| `model.poisson_brackets[0].vorticity.weno_upwind` | `smooth` (default, only where it applies) |
+| `model.poisson_brackets[0].vorticity.wall_rule` | `boundary-data` (default, only where it applies) |
 
 ## Solutions
 
@@ -59,13 +67,13 @@ Final h (t = 86400); the exact h and the error (run minus exact).
 
 | cells | `error_v` | order | `error_h` | order |
 |---|---|---|---|---|
-| 16 | 9.686e-03 | – | 2.077e-03 | – |
-| 32 | 2.894e-03 | 1.74 | 8.644e-04 | 1.26 |
-| 64 | 9.055e-04 | 1.68 | 2.662e-04 | 1.70 |
+| 16 | 3.236e-04 | – | 1.937e-05 | – |
+| 32 | 8.183e-05 | 1.98 | 4.887e-06 | 1.99 |
+| 64 | 2.061e-05 | 1.99 | 1.235e-06 | 1.98 |
 
-`error_v`: last observed order 1.68 (expected ≥ 1.3) ✓
+`error_v`: last observed order 1.99 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.70 (expected ≥ 1.3) ✓
+`error_h`: last observed order 1.98 (expected ≥ 1.8) ✓
 
 **kelvin-twisted**
 
@@ -83,13 +91,13 @@ Final h (t = 86400); the exact h and the error (run minus exact).
 
 | cells | `error_v` | order | `error_h` | order |
 |---|---|---|---|---|
-| 16 | 1.201e-01 | – | 2.295e-06 | – |
-| 32 | 3.522e-02 | 1.77 | 7.353e-07 | 1.64 |
-| 64 | 9.768e-03 | 1.85 | 2.162e-07 | 1.77 |
+| 16 | 1.720e-01 | – | 2.532e-06 | – |
+| 32 | 6.824e-02 | 1.33 | 8.837e-07 | 1.52 |
+| 64 | 2.453e-02 | 1.48 | 2.541e-07 | 1.80 |
 
-`error_v`: last observed order 1.85 (expected ≥ 1.5) ✓
+`error_v`: last observed order 1.48 (expected ≥ 1.3) ✓
 
-`error_h`: last observed order 1.77 (expected ≥ 1.5) ✓
+`error_h`: last observed order 1.80 (expected ≥ 1.3) ✓
 
 **gyre-twisted**
 
@@ -107,11 +115,47 @@ Final h (t = 86400); the exact h and the error (run minus exact).
 
 | cells | `error_v` | order | `error_h` | order |
 |---|---|---|---|---|
-| 16 | 2.185e-02 | – | 1.389e-06 | – |
-| 32 | 8.020e-03 | 1.45 | 4.437e-07 | 1.65 |
-| 64 | 2.846e-03 | 1.49 | 1.441e-07 | 1.62 |
+| 16 | 3.544e-03 | – | 2.172e-07 | – |
+| 32 | 9.535e-04 | 1.89 | 3.955e-08 | 2.46 |
+| 64 | 2.615e-04 | 1.87 | 1.018e-08 | 1.96 |
 
-`error_v`: last observed order 1.49 (expected ≥ 1.3) ✓
+`error_v`: last observed order 1.87 (expected ≥ 1.8) ✓
+
+`error_h`: last observed order 1.96 (expected ≥ 1.8) ✓
+
+**jet-compatible**
+
+| cells | `error_v` | order | `error_h` | order |
+|---|---|---|---|---|
+| 16 | 1.956e-02 | – | 4.144e-03 | – |
+| 32 | 5.832e-03 | 1.75 | 1.727e-03 | 1.26 |
+| 64 | 1.820e-03 | 1.68 | 5.324e-04 | 1.70 |
+
+`error_v`: last observed order 1.68 (expected ≥ 1.3) ✓
+
+`error_h`: last observed order 1.70 (expected ≥ 1.3) ✓
+
+**kelvin-compatible**
+
+| cells | `error_v` | order | `error_h` | order |
+|---|---|---|---|---|
+| 16 | 1.312e-01 | – | 3.021e-06 | – |
+| 32 | 4.096e-02 | 1.68 | 1.029e-06 | 1.55 |
+| 64 | 1.252e-02 | 1.71 | 3.286e-07 | 1.65 |
+
+`error_v`: last observed order 1.71 (expected ≥ 1.5) ✓
+
+`error_h`: last observed order 1.65 (expected ≥ 1.5) ✓
+
+**gyre-compatible**
+
+| cells | `error_v` | order | `error_h` | order |
+|---|---|---|---|---|
+| 16 | 4.149e-02 | – | 2.737e-06 | – |
+| 32 | 1.562e-02 | 1.41 | 8.789e-07 | 1.64 |
+| 64 | 5.611e-03 | 1.48 | 2.864e-07 | 1.62 |
+
+`error_v`: last observed order 1.48 (expected ≥ 1.3) ✓
 
 `error_h`: last observed order 1.62 (expected ≥ 1.3) ✓
 

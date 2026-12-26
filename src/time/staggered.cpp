@@ -524,7 +524,7 @@ void SplittingIntegrator::state_statistics(const System& system, const State& x,
 {
     (void)t;
     if (!shadow_target(system) || active(system).shadow_kick.empty()) return;
-    row.add("shadow_energy", shadow_energy(system, x, dt));
+    row.add("shadow_energy", shadow_energy(system, x, dt), Unit::energy());
 }
 
 // ---------------------------------------------------------------- YeeIntegrator
@@ -596,7 +596,7 @@ void YeeIntegrator::state_statistics(const System& system, const State& x, Real 
         me_tendency(ps, h, dt, x, k);
         State hm = hp.copy();
         group_axpy(hm, ps.group(h), -dt, k);
-        row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm));
+        row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm), Unit::energy());
         return;
     }
     ps.group_tendency(h, x, k); // f_h(x_f^n)
@@ -608,7 +608,7 @@ void YeeIntegrator::state_statistics(const System& system, const State& x, Real 
         group_axpy(hp, ps.group(h), dt / 2, k);
         group_axpy(hm, ps.group(h), -dt / 2, k);
     }
-    row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm));
+    row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm), Unit::energy());
 }
 
 // ---------------------------------------------------------------- StormerVerlet4
@@ -635,7 +635,7 @@ std::size_t StormerVerlet4::half_group(const System& system) const
     return group_of_variable(system, partitioned(system), half_steps_) == 1 ? 1 : 0;
 }
 
-void StormerVerlet4::statistics(StatsRow& row) const { row.add("solver_iterations", iterations_); }
+void StormerVerlet4::statistics(StatsRow& row) const { row.add("solver_iterations", iterations_, Unit::one()); }
 
 void StormerVerlet4::step(const System& system, State& x, Real t, Real dt)
 {
@@ -707,7 +707,7 @@ void StormerVerlet4::state_statistics(const System& system, const State& x, Real
     State hp = avg.copy(), hm = avg.copy();
     group_axpy(hp, ps.group(h), dt / 2, k);
     group_axpy(hm, ps.group(h), -dt / 2, k);
-    row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm));
+    row.add("shadow_energy", 0.5 * group_form(*ms, ps, f, x, x) + 0.5 * group_form(*ms, ps, h, hp, hm), Unit::energy());
 }
 
 // ---------------------------------------------------------------- SymmetricComposition
@@ -777,7 +777,7 @@ void ModifiedEquationLeapfrog::state_statistics(const System& system, const Stat
     ps.group_tendency(0, r, q3);
     group_axpy(ym, ps.group(0), -dt, q1);
     group_axpy(ym, ps.group(0), -dt * dt * dt / 24, q3);
-    row.add("shadow_energy", 0.5 * group_form(*ms, ps, 1, x, x) + 0.5 * group_form(*ms, ps, 0, yp, ym));
+    row.add("shadow_energy", 0.5 * group_form(*ms, ps, 1, x, x) + 0.5 * group_form(*ms, ps, 0, yp, ym), Unit::energy());
 }
 
 void ModifiedEquationLeapfrog::step(const System& system, State& x, Real t, Real dt)

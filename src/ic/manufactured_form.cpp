@@ -1,8 +1,10 @@
 #include "gemina/ic/manufactured_form.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <stdexcept>
 
@@ -114,6 +116,8 @@ BoxDomain BoxDomain::of(const DecContext& ctx)
     box.lengths = ctx.lengths();
     box.origin = ctx.origin();
     box.boundary = axis_boundaries(ctx);
+    if (const MeshGeometry& g = ctx.geometry(); g.type == MeshGeometry::Type::Annulus)
+        for (std::size_t a = 0; a < 2; ++a) box.origin[a] = g.center[a] - g.radii[1], box.lengths[a] = 2 * g.radii[1];
     return box;
 }
 
@@ -236,6 +240,37 @@ ManufacturedForm ManufacturedForm::exact_solution(const BoxDomain& box, int degr
     if (essential && k >= 1) u = u.combine(1, separable(box, k - 1, {}, 1, 4).d(), 1);
     if (natural && k >= 1) u = u.combine(1, separable(box, k - 1, {BoundaryType::Natural}, 1, 2).d(), 1);
     if (natural && k < n) u = u.combine(1, separable(box, k + 1, {}, 1, 3).codifferential(), 1);
+    return u;
+}
+
+ManufacturedForm ManufacturedForm::exact_solution(const DecContext& ctx, int degree, bool inhomogeneous)
+{
+    const BoxDomain box = BoxDomain::of(ctx);
+    if (ctx.keeps_box()) return exact_solution(box, degree, inhomogeneous);
+    if (!inhomogeneous && !std::all_of(box.boundary.begin(), box.boundary.end(), [](const auto& b) { return b.periodic(); }))
+        throw Error("no exact solution with zero boundary data is known on a " + ctx.geometry().name + " mesh with walls");
+    if (ctx.geometry().type != MeshGeometry::Type::Sheared) return exact_solution(box, degree, true);
+    // sin(q . x + p) = sin(q0 x + p) cos(q1 y) + cos(q0 x + p) sin(q1 y), with q . (s Lx, Ly) a multiple of 2 pi.
+    const int n = box.dim;
+    ManufacturedForm u(n, degree, box.origin);
+    const auto masks = basis_masks(n, degree);
+    for (std::size_t i = 0; i < masks.size(); ++i)
+        for (int mode = 0; mode < 2; ++mode) {
+            const Real phase = 0.3 + 0.7 * static_cast<Real>(i) + 0.4 * mode;
+            TrigTerm t;
+            t.amplitude = mode == 0 ? 1.0 : 0.5;
+            t.omega[0] = 2 * pi * (1 - mode) / box.lengths[0];
+            t.omega[1] = 2 * pi * (1 - (1 - mode) * ctx.geometry().shear) / box.lengths[1];
+            if (n == 3) {
+                t.omega[2] = (box.boundary[2].periodic() ? 2 : 1.35) * pi / box.lengths[2];
+                t.phase[2] = 1.1 + phase;
+            }
+            for (const Real quarter : {pi / 2, 0.0}) {
+                t.phase[0] = phase + pi / 2 - quarter;
+                t.phase[1] = quarter;
+                u.add(static_cast<int>(i), t);
+            }
+        }
     return u;
 }
 
@@ -451,6 +486,140 @@ std::vector<ExactMode> exact_modes(const BoxDomain& box, int degree, int count)
     while (end < all.size() && same(all[end].lambda, all[c - 1].lambda)) ++end;
     all.resize(end);
     return all;
+}
+
+namespace {
+
+// The eigenvalues <= cutoff of -(r R')'/r + nu^2/r^2 R on r0 < r < r1, with R (zero) or R' vanishing at the ends.
+std::vector<Real> radial_eigenvalues(Real nu, bool zero_lo, bool zero_hi, Real r0, Real r1, Real cutoff)
+{
+    // R = rho sin(a), r R' = rho cos(a) in s = ln r: a' = cos^2 a + (lambda r^2 - nu^2) sin^2 a.
+    const Real S = std::log(r1 / r0);
+    const int steps = 200 + static_cast<int>(100 * S * std::max(nu, r1 * std::sqrt(cutoff)));
+    const Real h = S / steps;
+    auto end_angle = [&](Real lambda) {
+        auto rate = [&](Real s, Real a) {
+            const Real r = r0 * std::exp(s), c = std::cos(a), z = std::sin(a);
+            return c * c + (lambda * r * r - nu * nu) * z * z;
+        };
+        Real a = zero_lo ? 0 : pi / 2;
+        for (int i = 0; i < steps; ++i) {
+            const Real s = i * h;
+            const Real k1 = rate(s, a), k2 = rate(s + h / 2, a + h / 2 * k1), k3 = rate(s + h / 2, a + h / 2 * k2),
+                       k4 = rate(s + h, a + h * k3);
+            a += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+        }
+        return a;
+    };
+    std::vector<Real> out;
+    const Real top = end_angle(cutoff);
+    for (int j = zero_hi ? 1 : 0;; ++j) {
+        const Real target = (zero_hi ? 0 : pi / 2) + j * pi;
+        if (target > top) break;
+        if (j == 0 && !zero_lo && nu == 0) { // the constant
+            out.push_back(0);
+            continue;
+        }
+        Real lo = 0, hi = cutoff;
+        while (hi - lo > 1e-14 * hi) {
+            const Real mid = (lo + hi) / 2;
+            if (mid <= lo || mid >= hi) break;
+            (end_angle(mid) < target ? lo : hi) = mid;
+        }
+        out.push_back((lo + hi) / 2);
+    }
+    return out;
+}
+
+// The eigenvalues <= cutoff of functions on the annulus or sector of g, for the conditions of a function.
+std::vector<Real> annulus_functions(const MeshGeometry& g, const AxisBoundary& radial, const AxisBoundary& angular, Real cutoff)
+{
+    auto zero = [](BoundaryType b) { return b == BoundaryType::Essential; };
+    const Real angle = std::abs(g.angles[1] - g.angles[0]);
+    std::vector<Real> out;
+    for (const Mode1D& m : modes_1d(angular.periodic(), zero(angular.low), zero(angular.high), angle, g.radii[1] * std::sqrt(cutoff)))
+        for (Real l : radial_eigenvalues(m.omega, zero(radial.low), zero(radial.high), g.radii[0], g.radii[1], cutoff)) out.push_back(l);
+    return out;
+}
+
+// |q|^2 <= cutoff for the wave vectors q of the lattice (Lx, 0), (s Lx, Ly).
+std::vector<Real> sheared_functions(Real shear, Real Lx, Real Ly, Real cutoff)
+{
+    std::vector<Real> out;
+    const Real q = std::sqrt(cutoff);
+    const int M = static_cast<int>(q * Lx / (2 * pi)) + 1;
+    for (int m = -M; m <= M; ++m) {
+        const int N = static_cast<int>(q * Ly / (2 * pi) + std::abs(shear * m)) + 1;
+        for (int j = -N; j <= N; ++j) {
+            const Real a = 2 * pi * m / Lx, b = 2 * pi * (j - shear * m) / Ly;
+            if (a * a + b * b <= cutoff) out.push_back(a * a + b * b);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<Real> exact_spectrum(const DecContext& ctx, int degree, int count)
+{
+    if (count <= 0) return {};
+    const auto c = static_cast<std::size_t>(count);
+    const BoxDomain box = BoxDomain::of(ctx);
+    if (ctx.keeps_box()) {
+        std::vector<Real> out;
+        for (const auto& m : exact_modes(box, degree, count)) out.push_back(m.lambda);
+        out.resize(c);
+        return out;
+    }
+    const MeshGeometry& g = ctx.geometry();
+    const bool annulus = g.type == MeshGeometry::Type::Annulus;
+    if (!annulus && g.type != MeshGeometry::Type::Sheared) return {};
+    const std::vector<AxisBoundary> plane{box.boundary[0], box.boundary[1]};
+    const std::vector<AxisBoundary> dual = hodge_dual(plane);
+
+    // The spectra of 0-, 1- and 2-forms of the plane.
+    auto plane_spectra = [&](Real cutoff) {
+        std::array<std::vector<Real>, 3> s;
+        if (annulus) {
+            s[0] = annulus_functions(g, plane[0], plane[1], cutoff);
+            s[2] = annulus_functions(g, dual[0], dual[1], cutoff);
+            s[1].assign(harmonic_masks(plane, 1).size(), 0);
+            for (const auto& f : {s[0], s[2]}) std::copy_if(f.begin(), f.end(), std::back_inserter(s[1]), [](Real l) { return l > 0; });
+        } else {
+            s[0] = s[2] = sheared_functions(g.shear, box.lengths[0], box.lengths[1], cutoff);
+            s[1] = s[0];
+            s[1].insert(s[1].end(), s[0].begin(), s[0].end());
+        }
+        return s;
+    };
+    // The third axis: its forms of degree j vanish on essential (j = 0) or natural (j = 1) faces.
+    auto third_axis = [&](int j, Real cutoff) {
+        const AxisBoundary& b = box.boundary[2];
+        const BoundaryType zero = j == 0 ? BoundaryType::Essential : BoundaryType::Natural;
+        std::vector<Real> out;
+        for (const Mode1D& m : modes_1d(b.periodic(), b.low == zero, b.high == zero, box.lengths[2], std::sqrt(cutoff)))
+            out.push_back(m.omega * m.omega);
+        return out;
+    };
+
+    for (Real cutoff = std::pow(pi / *std::max_element(box.lengths.begin(), box.lengths.end()), 2);; cutoff *= 2) {
+        const auto s = plane_spectra(cutoff);
+        std::vector<Real> all;
+        if (box.dim == 2) {
+            all = s[static_cast<std::size_t>(degree)];
+        } else {
+            for (int j = 0; j <= 1; ++j) {
+                if (degree - j < 0 || degree - j > 2) continue;
+                for (Real a : s[static_cast<std::size_t>(degree - j)])
+                    for (Real b : third_axis(j, cutoff))
+                        if (a + b <= cutoff) all.push_back(a + b);
+            }
+        }
+        if (all.size() < c) continue;
+        std::sort(all.begin(), all.end());
+        all.resize(c);
+        return all;
+    }
 }
 
 std::vector<std::pair<int, int>> eigenspaces(const std::vector<Real>& lambdas)

@@ -17,7 +17,6 @@ details further down.
 | [D1](#d1) | Adjoints, tangent linear models and Hessian-vector products of a whole run | New | answers to the plan's questions, [PR 33](https://github.com/celdredsandia/GEMINA-DEC/pull/33) |
 | [N1](#n1) | Magnetohydrodynamics (MHD) | New |  |
 | [E6](#e6) | `toro-5` shocks sit ahead of the exact positions at every resolution | Fix |  |
-| [T1](#t1) | Models in scaled (non-dimensional) variables | New |  |
 
 ## All items by category
 
@@ -53,7 +52,8 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
-| [S5](#s5) | `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall | Fix | Next | DecLib++ |
+| [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
+| [S22](#s22) | `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero | Fix | Next |  |
 | [S7](#s7) | Relative vorticity output for the `lie-poisson` models | New | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
@@ -62,10 +62,10 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S11](#s11) | Curl form: `v_wall` takes B_S from one cell only | Fix | Later |  |
 | [S12](#s12) | Thermal lake at rest is not exactly balanced with WENO transport | Fix | Later |  |
 | S13 | Thermal shallow water with the `viscous-regularization` bracket | New | Later |  |
-| [S16](#s16) | `kinetic_energy: hollingsworth` is first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
+| [S16](#s16) | `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
 | [S18](#s18) | Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options | New | Later |  |
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
-| [S17](#s17) | `step_limiter` does not limit forcings (`rain-formation`) | New | Later |  |
+| [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
 
 ### Compressible Euler
 
@@ -97,6 +97,8 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
 | [E16](#e16) | `velocity-gradient` momentum advection: heuristic weight at open boundaries | Fix | Later |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
+| [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
+| [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
 
 **New capabilities**
 
@@ -131,13 +133,25 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
-| [A2](#a2) | Time-dependent inflow data drop WENO5 to second order | Fix | Next |  |
+| [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
+| [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
-| [A6](#a6) | Hodge Laplacian on mapped meshes; what is left for material coefficients | New | Later |  |
 | [A7](#a7) | Mixed formulation in time, and a matrix-free primal solve | New | Later |  |
-| [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Later |  |
+
+### Hodge Laplacian study
+
+What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
+order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are in the section before.
+
+| | Item | Kind | Urgency | Waits on |
+|---|---|---|---|---|
+| [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next |  |
+| [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
+| [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
+| [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
+| [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
 
 ### Mapped meshes
 
@@ -152,7 +166,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [T1](#t1) | Models in scaled (non-dimensional) variables | New | **Now** |  |
+| [T1](#t1) | Newton's difference increment in the energy-conserving step suits numbers near one only | Fix | Next |  |
 | [T2](#t2) | Preconditioner for `energy-conserving` with Newton | Fix | Next |  |
 | [T3](#t3) | Implicit methods with WENO reassemble their preconditioner at every Newton iteration | Fix | Next |  |
 | [T4](#t4) | Energy-conserving methods read inflow data of the step start, not of each collocation point | Fix | Next |  |
@@ -193,7 +207,8 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="d1"></a>**D1. Adjoints, tangent linear models and Hessian-vector products of a whole run**
   <br>Discrete, following PETSc TSAdjoint, on DecLib++'s differentiable operators. The plan is
   `plans/TODO-adjoints.md` in [PR 33](https://github.com/celdredsandia/GEMINA-DEC/pull/33); its section K
-  holds the open questions. D2 (training through the model) and D3 (gradients) build on it.
+  holds the open questions. Steps of the Runge-Kutta methods and of `energy-conserving` with sweeps have a tangent and an adjoint
+  in the state (`StepTape`, step 8 of `plans/bounded-transport-with-sources.md`), which can be the plan's recorded step. D2 (training through the model) and D3 (gradients) build on it.
 - <a id="d2"></a>**D2. Data-driven components: learned Hamiltonians, forcings, materials and dissipation
   coefficients, and their training**
   <br>On DecLib++'s learned expressions ([DecLib++ PR 109](https://github.com/celdredsandia/DecLib/pull/109)). The
@@ -221,11 +236,11 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="d6"></a>**D6. Exact derivatives of the nodes still frozen (viscosity coefficients, whole-flux
   limiters, expanding faces)**
   <br>Exact derivatives of the frozen nodes left: the metric brackets' viscosity coefficients (the face viscosity
-  of `viscous-regularization`; the scale, WENO3 weights and wall weights of `entropy-dissipation`), kept
+  of `viscous-regularization` with the entropy viscosity, a ratio limiter or `compression`; the scale, WENO3 weights and wall weights of `entropy-dissipation`), kept
   frozen by Chris's choice (plan `plans/differentiable-metric-brackets.md`, finished); the whole-flux limiters
   (`target: guermond-popov`, the convex limiter), kept frozen by the same choice; and the Gibbs–Duhem
   face values with `expanding_faces` (the blend with the upwind-biased reconstructions and its compression
-  switch). Every other part of Euler is exact or piecewise: with a `constant` viscosity and no limiter every
+  switch). Every other part of Euler is exact or piecewise: with a `constant` or `wavespeed` viscosity (also with `jameson` or `second-difference`) every
   viscous-regularization example is piecewise (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`).
   With the entropy viscosity the linearization preconditions Jacobian-free Newton–Krylov (5 or 6 iterations
   per `sdirk2` step on `lax-liu-1` at $16^2$, against 13 to 30 for `jacobian: picard`).
@@ -256,13 +271,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
   (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
   the f-plane alike, against second order without walls.
-- <a id="s5"></a>**S5. `curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient
-  normal to the wall**
-  <br>`curl-form` next to `straight-on-primal` walls is inconsistent for a depth gradient normal to the wall
-  (order 1.5 to 1.8 in L2, first order at the wall in h; `tswe-walls` in the report): the depth of a half cell
-  belongs a quarter cell inside. The fix belongs to DecLib++'s operators (its `TODO.md`). `twisted-on-primal`
-  walls do not have the problem. Open faces of this mapping suffer too: first order in v where a buoyancy front leaves, and
-  in the corners where flow along a wall meets an open face (`tswe-open`).
 - <a id="s7"></a>**S7. Relative vorticity output for the `lie-poisson` models**
   <br>A relative vorticity output field for the `lie-poisson` shallow water models (the Galewsky jet's main plot);
   `curl-form` writes one.
@@ -287,22 +295,40 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>`assemble()` of DecLib++'s `TriskPhi` and `TriskQ` with one argument fixed falls back to one product per
   column, so an implicit step of the curl form takes 2 s at 32^2 cells (2 Newton and 15 linear iterations; the
   Lie–Poisson form takes 0.3 s) and grows with the square of the cells.
-- <a id="s16"></a>**S16. `kinetic_energy: hollingsworth` is first order along `straight-on-primal` walls**
+- <a id="s16"></a>**S16. `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls**
   <br>The cross average of DecLib++'s `PhiScheme::Hollingsworth` scales with the square root of the star weights,
-  halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows (study
+  halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
+  has order 0.8 in v and 0.7 in h from 128 to 256 cells; the other kinetic energies are second order (study
   `tswe-kinetic-energy`).
-- <a id="s17"></a>**S17. `step_limiter` does not limit forcings (`rain-formation`)**
-  <br>A forcing inside the energy-conserving step can take more cloud than a cell has. `rain-formation` runs in a
-  group of its own of a `split` step (`tswe-bounded-moist.yaml`), which keeps the water non-negative at second order in time.
 - <a id="s18"></a>**S18. Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options**
   <br>`curl-form` refuses `step_limiter`, `transport.scheme: lie` and `vorticity.scheme: interior-product` next to `transmissive`
   and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The limiter needs the
   boundary flux in its donor-cell step; the metric brackets need a flux of momentum, heat and vapour through the face, or
   none.
+- <a id="s20"></a>**S20. The converged bounded step does not settle with coupled reactions where a water runs out**
+  <br>`phase-change` with `coupling: {reactions: c}` and `sweeps: converged`: the rate of the cross term goes with
+  the square root of the cloud or rain, whose slope has no bound in cells where one of them runs out, at any `tau`, with the caps
+  and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
+  Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
+  entries without a bound in such cells, as do caps with `odd_correlations`.
+- <a id="s22"></a>**S22. `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero**
+  <br>The transport of a density and the pressure force share the face value of the density, as energy conservation asks. Its
+  upwind side follows the sign of the velocity through the face. In the transport the value is multiplied by that velocity, in the force it is
+  not, so the force probably jumps where the velocity is zero, as across a zonal jet. On the double Galewsky jet with `weno3` on 64 x 48 cells
+  `ssprk3` and `rk4` differ by 7% in the momentum after 12800 s, no less with a third of the step, and by 2e-4 with a fifteenth; after a day the cloud differs by a third. With
+  `weno5` the difference is 3e-4, on 128 x 96 cells 1e-4, with `centered` 3e-6; it is there without the limiter, moisture sources and the
+  perturbation of the jet. A smooth switch, as the smooth weights of the curl form's vorticity (`weno_upwind`), is the first thing to try.
+  Until then use `weno5` for jets along the grid.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
   hump of 10 m leaves 0.1 m in the box, `tswe-open-waves`), which a sponge or a higher-order condition would lower.
+
+- <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
+  <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
+  along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the
+  error of `twisted-on-primal` at 64 cells and twice that of `half_cells: compatible` (`tswe-walls`), and a uniform potential vorticity
+  changes in the four cells beside the wall. No local antisymmetric operator without these errors is known (DecLib++'s `TODO.md`).
 
 ### Compressible Euler: details
 
@@ -384,6 +410,8 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="e12"></a>**E12. Too much dissipation in smooth regions (Shu–Osher, Titarev–Toro)**
   <br>Shu–Osher's post-shock density wave is damped (L1 density error about 1 at 400 cells) and the Titarev–Toro
   density does not converge at 20 to 400 cells; both need less dissipation in smooth regions.
+  Jameson's switch lowers the Shu–Osher error to 0.73 at 400 cells, and `fourth-order-regularization` next to it
+  lowers the velocity and pressure errors by 15% and 19% (density 2%); it damps the Titarev–Toro wave, which is a few cells long.
 - <a id="e13"></a>**E13. Slow convergence on Lax's tube and the modified Sod problem**
   <br>Slow convergence on Lax's tube and the modified Sod problem (L1 orders 0.1 to 0.4 at 100 to 400 cells,
   against about 0.6 on Sod); the contact and the sonic rarefaction are smeared more than the viscous
@@ -395,8 +423,9 @@ the deviations listed in the plan's steps 4, 7 and 8).
     (L1 density error 0.85 against 0.32 at 400 cells, growing with resolution) and fails at 50 to 200 cells
     with WENO5; with centered transport the velocity order of Toro test 1 drops to 0.32 from 200 to 400 cells.
   - With Jameson's switch: the lowest L1 errors of the viscosity comparison, but oscillations behind shocks
-    (Sod at 100 cells: u overshoots by about 15%); a larger `switch_scale` or a fourth-difference term as in
-    JST.
+    (Sod at 100 cells: u overshoots by about 15%). `fourth-order-regularization` next to it halves the excess variation of the
+    density on Sod at 400 cells and makes the slow shock's density error 4 times smaller (as small as with
+    `second-difference`), but some oscillation stays; a larger `switch_scale` is not tried.
 - <a id="e15"></a>**E15. `entropy-viscosity` coefficient is amplified round-off where the initial field is
   uniform**
   <br>`entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which is
@@ -439,6 +468,15 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Mapped grids: the expansion rate and the one-sided values divide by the flux of the field (1, ..., 1)
   through a face, which is its area only on rectilinear grids and vanishes on faces along that direction (there
   the one-sided values count as zero). The face's area and a unit field along its normal would be right.
+- <a id="e24"></a>**E24. `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock**
+  <br>`riemann-toro-3-energy-conserving-large-step` on 32 cells with a fixed step: the kinetic energy after the first
+  step is 2.481 on a domain of length 1 and, over the length, 2.529 on lengths 0.3 and 0.7. The flow is the same, only the round-off
+  of the cell volumes differs. A relative change of $10^{-14}$ in the left pressure changes nothing. Not looked into further.
+- <a id="e25"></a>**E25. `viscous-regularization`: second derivatives are noise between cells of almost equal states**
+  <br>The secant (BFGS) update of the face mobility divides by the product of two jumps. Where the jumps are
+  round-off, its second derivatives are round-off over round-off (`detail::secant_update` only leaves out faces whose
+  jumps are zero or almost orthogonal). Seen with a wave that is uniform along a diagonal; values and first derivatives are
+  fine. A smooth switch to the mean mobility for small jumps would cure it.
 
 ### Maxwell and dissipative electrodynamics: details
 
@@ -469,19 +507,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="a1"></a>**A1. Archive the two old repositories**
   <br>Archiving the two repositories, once their last commits (a README that points here and the BSD 3-Clause
   license that Chris chose, plan L.17) are merged; archiving is a repository setting, so it is Chris's step.
-- <a id="a2"></a>**A2. Time-dependent inflow data drop WENO5 to second order**
-  <br>`prescribed-advection`: WENO5 with `moving` inflow data onto the dual complex (`advection-inflow-dual-2d` in
-  the verification report) is second order for 0- and 1-forms at AdvectionModelDEC's step size (64 to 128
-  cells). The spatial error alone is fifth order (0-form: 4.0e-5, 1.3e-6 at 32 and 64 cells with a step 16
-  times smaller); the rest is the order reduction of Runge-Kutta methods with time-dependent boundary data
-  (Carpenter, Gottlieb, Abarbanel and Don 1995): the stages take the exact data g(t + c_i dt), SSPRK(10,4) has
-  stage order 1, and the error falls like dt^2. AdvectionModelDEC does the same: with the plane wave sin(2 pi
-  x) it measures 1.56e-5, 3.83e-6 (order 2.02) against GEMINA-DEC's 1.5e-5, 3.8e-6. Its own study measured 3.8
-  and 2.2 only because its `sine` is sin(2 pi (x + y)), which changes in time at 0.4 of the rate under the
-  velocity (1, -0.6), so its time error is about 50 times smaller. Fix: stage-consistent boundary data, g_i =
-  sum_k alpha_ik g_k + dt sum_k beta_ik dg/dt(t_k) (the exterior values stepped with the state, dg/dt = -L_X
-  of the exact solution for `moving` data), through a System hook for dg/dt in the explicit RK and DIRK
-  integrators.
 - <a id="a3"></a>**A3. DecLib++ operators the two models wait for**
   <br>DecLib++ items the two models wait for, in DecLib++'s `TODO.md`: a WENO5 outflow closure of full order (and
   one for the cut cells of dual-hosted forms), the skew form for k >= 1 and for dual-hosted forms on open
@@ -495,12 +520,12 @@ the deviations listed in the plan's steps 4, 7 and 8).
 - <a id="a5"></a>**A5. `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data**
   <br>`prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior state), and
   `undershoot`/`overshoot` measure against the initial range even where inflow data bring other values.
-- <a id="a6"></a>**A6. Hodge Laplacian on mapped meshes; what is left for material coefficients**
-  <br>`hodge-laplacian`: mapped meshes (the manufactured forms and exact spectra assume a rectilinear box), and
-  the model's statistics as scalar graph nodes. Material coefficients are done (step 8); left there:
-  variable-coefficient spectra in the verification report (an eigenvalue self-convergence analysis; the unit
-  tests check it), a material version of DecLib++'s boundary Hodge stars, and an exact layered 1D spectrum as
-  a reference.
+- <a id="a6"></a>**A6. Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues**
+  <br>What is left of the material coefficients: spectra with variable coefficients in the verification report (an
+  analysis of eigenvalues that takes the finest run as reference; the unit tests check it), and an exact layered 1D
+  spectrum as a reference. The Hodge Laplacian study needs both: `plans/hodge-laplacian-prerequisites.md`, pull
+  request 8. Also open: exact spectra with constant coefficients on annuli and sheared boxes, and the model's
+  statistics as scalar graph nodes.
 - <a id="a7"></a>**A7. Mixed formulation in time, and a matrix-free primal solve**
   <br>`hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a matrix-free primal
   solve option (HodgeLaplacianDEC's `matrix_free`).
@@ -508,6 +533,38 @@ the deviations listed in the plan's steps 4, 7 and 8).
   <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
   `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
   the modes and spectra.
+- <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
+  <br>The model refuses inflow and transmissive faces on mapped meshes; DecLib++ runs them (`reports/advection/`). Slip walls
+  work, but on an annulus the largest error of a 1-form hosted on the dual complex stays the same under refinement, in the
+  cut cells at the circles (0.17 and 0.13 with 16 and 32 cells across; second order inside). The density bounds need
+  fluxes that are divergence-free to round-off, as `d` of a stream function or vector potential. Plan:
+  `plans/advection-prerequisites.md`, pull requests 7 and 8.
+- <a id="a16"></a>**A16. Prescribed advection: an interpolated velocity leaks through slip walls**
+  <br>On open boxes the normal velocity on a slip wall is exactly zero only where the transported form reads it without
+  interpolation: a flux velocity with forms on the primal complex of the twisted forms (the default for densities), or a
+  vector velocity with those on the other mapping. Otherwise it is interpolated from values on both sides of the wall and
+  is small but not zero. With `deformation` at 32 x 32 cells a density then loses about 1e-5 of its mass per period with velocity
+  order 4 and 2e-3 with order 2, and `d` of a closed 1-form grows to 0.01 in five steps at 16 x 16 cells (order 4). Remedy to
+  try: exterior values of the velocity beyond slip walls that make the interpolated normal component vanish (an odd
+  reflection does, but lowers the order of the velocity in the first row to two; fitting only the outermost value keeps it).
+
+### Hodge Laplacian study: details
+
+- <a id="a10"></a>**A10. Hodge Laplacian: natural wall data for the `pam` and `full` stars**
+  <br>`hodge_star: {scheme: high-order}` with `variant: pam` or `full` is refused with natural data that are not zero:
+  DecLib++ has no boundary star for them, which `natural_load` needs. Every other star takes them. The orders of the
+  two fall to 2 and 3 next to walls anyway (`plans/hodge-laplacian-prerequisites.md`, section C.4).
+- <a id="a11"></a>**A11. Hodge Laplacian: full tensor coefficients**
+  <br>`coefficients` takes scalars and diagonal tensors; DecLib++'s `Material` also takes full symmetric
+  tensors, which the non-diagonal stars accept. Needed for anisotropy at an angle to the grid, and for the
+  check that a mapped grid with unit weights and a uniform grid with the pulled-back tensor have the same
+  spectrum. Plan: `plans/hodge-laplacian-prerequisites.md`, pull request 8.
+- <a id="a12"></a>**A12. Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost**
+  <br>`error_weighted_*` uses the inner product of the star in use, so errors of two stars are measured with
+  two rulers. Wanted: a common norm (the order-6 MGD mass matrix), errors near walls and away from them,
+  labels harmonic, exact or coexact for each eigenvalue, angles between eigenspaces, the whole spectrum of a
+  small grid, and the cost (nonzeros, setup and solve time, iterations). Plan:
+  `plans/hodge-laplacian-prerequisites.md`, pull request 6.
 
 ### Mapped meshes: details
 
@@ -532,9 +589,12 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 ### Time integration and solvers: details
 
-- <a id="t1"></a>**T1. Models in scaled (non-dimensional) variables**
-  <br>A `scales` block for Maxwell, thermal shallow water and compressible Euler. The plan is
-  `plans/non-dimensional-models.md`; its questions are decided (section F) and none of its steps has started.
+- <a id="t1"></a>**T1. Newton's difference increment in the energy-conserving step suits numbers near one only**
+  <br>`energy-conserving` with `solver: newton` takes PETSc's default increment, which is lost in round-off for states in SI
+  units: 4 to 7 times more iterations, and none of the Galewsky jet's steps converge
+  (`docs/user-guide/models.md`, "Solver iterations with scales"). `-mat_mffd_type ds` cures most of it. Make it the default
+  in the solver, and give the matrix the options prefix `ec_`, which DecLib++ does not pass on (only
+  the unprefixed option works).
 - <a id="t2"></a>**T2. Preconditioner for `energy-conserving` with Newton**
   - `energy-conserving` with `solver: newton`: precondition the stacked stage system (it runs unpreconditioned
     GMRES), for example with the stage-diagonal blocks of a linearization.

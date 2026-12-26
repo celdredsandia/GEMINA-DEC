@@ -84,6 +84,14 @@ public:
  *   periodic axes need whole k_a, bounded axes take any, so
  *   k_a = 1/2 gives the half wave sin(pi x / L) of a cavity mode;
  * - `step`: `inside` within the box `[low, high]`, `outside` elsewhere;
+ * - `critical-sine`: `background + amplitude sin(theta - sin(theta) / pi)`, `theta` the sum of 2 pi `wavenumbers`
+ *   times the coordinates over the box (Henrick, Aslam and Powers, 2005): unlike a sine's, its third derivative
+ *   does not vanish at its critical points;
+ * - `disc`: `inside` for `r <= radius`, `outside` elsewhere (a ball in 3D);
+ * - `slotted-cylinder`: Zalesak's disc in the first two axes, with a slot of `slot_width` along axis 1 that is
+ *   `slot_length` deep from the rim at the low side (defaults: a third and five thirds of `radius`);
+ * - `jiang-shu`: `background + amplitude` times the Gaussian, square, triangle and half ellipse of Jiang and
+ *   Shu (1996) along `axis`, whose interval [-1, 1] is the side of the domain;
  * - `layers`: piecewise constant along `axis` (0, 1, 2 or x, y, z): `values[i]` between
  *   `interfaces[i-1]` and `interfaces[i]` (increasing coordinates; one more value than interfaces).
  *

@@ -53,11 +53,12 @@ namespace gemina {
  *   (the average vector field method) that is the implicit midpoint rule.
  *   The forcing is outside the bracket structure, so the energy then
  *   changes by dt sum_i b_i <g_i, f(Y_i)>, the forcing's work with the
- *   averaged gradient.
+ *   averaged gradient. With a `step_limiter` a forcing that takes no more
+ *   than there is (Forcing::limits_to_budget()) is part of the bounded sweep.
  *
  * `solver: sweeps` (s = 1 with a Gauss node) iterates
  * x^{k+1} = x + dt F(Y^k; g^k) as `picard` does. The brackets are told the
- * sweep and the step (MetricBracket::step_sweep(), PoissonBracket::step_sweep())
+ * sweep and the step (MetriplecticSystem::step_sweep())
  * so that they can limit inside it. A step that does not converge in
  * `max_iterations` sweeps is accepted and counted. How the energy is kept after a finite
  * number of sweeps depends on the model:
@@ -123,6 +124,8 @@ public:
     [[nodiscard]] std::string name() const override { return "energy-conserving"; }
     [[nodiscard]] bool variable_step() const override { return true; }
     [[nodiscard]] bool announces_sweeps() const override { return opt_.solver == "sweeps"; }
+    /// @brief With `solver: sweeps` without `anderson`: a step has the derivative of the sweeps that it took.
+    [[nodiscard]] bool records() const override { return opt_.solver == "sweeps" && opt_.anderson == 0; }
     void check(const System& system, const std::string& path) const override;
     /// @brief Adds `solver_iterations` (of the last step) and `solver_residual` (its final residual norm).
     void statistics(StatsRow& row) const override;
@@ -169,6 +172,7 @@ private:
     std::unique_ptr<State> u_;
     std::unique_ptr<Gradient> grad_;
     std::unique_ptr<State> grad_force_; // forcing tendency scratch
+    std::unique_ptr<declib::Form> target_; // the energy to close to, on the tape
     // solver: newton: the stage equations K - Phi(K) = 0 on the stacked stages.
     declib::NonlinearProblemPtr problem_;
     std::unique_ptr<declib::NonlinearSolver> solver_;
@@ -181,6 +185,7 @@ private:
     int evaluations_ = 0;            // evaluations of g in the current solve
     Real out_norm_ = 0, out_scale_ = 0; // of the last output: its norm, and the sweep's entropy scale
     mutable bool local_energy_ = true; // solver: sweeps: the model restores the energy of every cell; set by check()
+    std::unique_ptr<State> end_;     // solver: sweeps: the end of the step that a sweep starts from, without forcings
     std::unique_ptr<State> change_;  // solver: sweeps without it: change of the iterate and scratch
     Real change_norm_ = 0;
     bool exact_quadrature_ = true;   // of the averaged gradients

@@ -108,7 +108,7 @@ them blocks step 1.
 - Measured (study `tswe-walls`, 16, 32 and 64 cells): `twisted-on-primal` is second order in the
   jet, the Kelvin wave and the gyre (1.9 to 2.0). `straight-on-primal` has order 1.7, 1.85 and 1.5,
   with errors of `v` 5 to 45 times larger at 64 cells; the O(1) defect of G.2 costs half
-  an order in L2 and stays at the wall.
+  an order in L2 and stays at the wall. (Fixed later, see G.2.)
 - With `s` varying by 20% along the walls of a box the
   `twisted-on-primal` scheme converges to itself at order 1.8 in L2, 1.45 in the maximum.
 - `hold` makes the error of the jet 31 times larger at 32 cells and leaves
@@ -139,6 +139,12 @@ them blocks step 1.
 - `interior-product` has the same problem and only a partial cure in its smooth switch
   (`TODO.md`). Next to `straight-on-primal` walls the circulation of the
   walls drifts with it, because it has no rule for the flux along them.
+- The edge values of `q` are split since 2026-12-25 (Chris: the Coriolis force must not be upwinded or reconstructed with WENO, but may be
+  centred of higher order; the relative vorticity takes the upwinding). `vorticity.edge` is that of `zeta / h`, and
+  `vorticity.coriolis_edge` that of `f / h`: `centered`, `centered4`, `centered6`, or `combined` for the form of
+  section C with one edge value of `q`. The term is linear in the edge values, so energy, mass and wall circulations
+  do not change. A uniform `q` stays exactly uniform only with one edge value for both parts. Study `tswe-coriolis`; on the
+  Galewsky jet both forms give the same vortices.
 - The front study moves a buoyancy patch at uniform pressure, an exact solution
   (`buoyancy-patch`), instead of a steepening front. Measured (`tswe-patch`, 32, 64 and
   128 cells, error of `h`): centred 8.6e-3, 4.0e-3, 1.3e-3; WENO5 1.5e-3, 1.9e-4, 1.9e-5, the same with
@@ -302,7 +308,9 @@ open.
 - A test in physical units found an area missing in the tangential kinetic energy that a unit box did not show.
 - Initial conditions with an exact solution can be exterior states that move.
 - Measured (studies `tswe-open` and `tswe-open-waves`): second order on `twisted-on-primal`; on `straight-on-primal` the half
-  cells give first order in `v` where a front leaves and at corners with flow along the wall.
+  cells give first order in `v` where a front leaves and at corners with flow along the wall. (Fixed later, see G.2. At the
+  corners the flux of a boundary form also leaked through the wall, which `TriskOpenBoundary::slot_flux_node` cures, and the wall
+  rule has to be `plain`.)
 - DecLib++ pull request 217: a box on ranks that own no corner of it hung, for closed boxes too.
 
 Contents
@@ -920,6 +928,11 @@ H_0j,t      = -F^x_{1/2,j} / (dx / 2) - (F^y_{0,j+1/2} - F^y_{0,j-1/2}) / dy
   while `B_h` is used at the wall vertex. The thermal term
   `B_S = h / (2|c|) + b` inherits it. This plan measures it (L.2) and does not fix it; a fix
   belongs in DecLib++.
+  **Fixed on 2026-12-24** (DecLib++ pull request 222). There were two errors: the half cells now hold the values at
+  the wall instead of means, and `P^+ Q P` (`TriskHalfCellFlux`) replaces `Q`, which gave the first edges normal to the
+  wall half of the Coriolis term. Steady flows along walls are second order, and energy, mass and wall
+  circulation stay exact. The price is a uniform `q` in the four cells beside a wall where the flow
+  converges, and a Kelvin wave keeps order 1.4 to 1.5 in `v` (`TODO.md`, S21).
 
 ### G.3 `twisted-on-primal`: walls through the normal velocity points
 

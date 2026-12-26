@@ -21,6 +21,7 @@
 namespace gemina {
 
 class Hamiltonian;
+class StageGraph;
 
 /**
  * @brief One update of a fourth-order staggered method, as a staggered
@@ -53,6 +54,9 @@ public:
     virtual ~Forcing() = default;
     /// @brief YAML type name, also the term's name in split integrators.
     [[nodiscard]] virtual std::string name() const = 0;
+    /// @brief True when every dimensional key and statistic is scaled (DecContext::scaled(), Unit), so that a
+    ///        run may have a `scales` block. False by default: such a run then refuses the component.
+    [[nodiscard]] virtual bool supports_scales() const { return false; }
     /// @brief Names of the state variables the forcing reads or changes.
     [[nodiscard]] virtual std::vector<std::string> required_variables() const = 0;
     /**
@@ -87,8 +91,30 @@ public:
         (void)x, (void)dH;
         return {};
     }
+    /**
+     * @brief True for a forcing that takes part in a bounded stage (BoundedStage) by stage_expression(). It must not do
+     *        work, because the energy of the stage is counted as that of the brackets, nor depend on t. The system adds the other
+     *        forcings to the stage without any limit.
+     */
+    [[nodiscard]] virtual bool limits_to_budget() const { return false; }
+    /**
+     * @brief f(t, x) in a bounded stage, which takes no more than there is.
+     * @param stage  The graph of the stage, with its start and its step dt.
+     * @param x      The state of the coefficients.
+     * @param dH     The energy gradient of the stage.
+     * @param budget What the transport leaves of every variable; dt times the result may take that away and no more.
+     * @param caps   True to stop at the equilibrium of the forcing, if it has one (`step_limiter: {equilibrium: cap}`).
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& dH,
+                                                                     const StateExprs& budget, bool caps) const
+    {
+        (void)stage, (void)x, (void)dH, (void)budget, (void)caps;
+        return {};
+    }
     /// @brief Bring the time-dependent parameters of expression() to time @p t. The default does nothing.
     virtual void set_time(Real t) const { (void)t; }
+    /// @brief True for a forcing that set_time() changes. False by default.
+    [[nodiscard]] virtual bool depends_on_time() const { return false; }
 
     /**
      * @brief True when staggered integrators can advance the forcing with

@@ -128,7 +128,9 @@ void gibbs_duhem_integrals(const FluidHamiltonian& fluid, const GibbsDuhemQuadra
     std::vector<Panel> stack;
     stack.push_back({0, 1, 0, 0, 0});
     gauss(0, 1, stack.back().r, stack.back().s);
-    const Real ratio = std::abs(value(f.A.s) / value(f.A.r));
+    // The scale of s / rho; where s vanishes, a small part of the gas constant (q / (rho T) for an ideal gas), or
+    // the bisection would chase the round-off of s down to the largest depth.
+    const Real ratio = std::max(std::abs(value(f.A.s) / value(f.A.r)), 1e-5 * std::abs(f.A.q / (value(f.A.r) * value(f.TA))));
     while (!stack.empty()) {
         const Panel P = stack.back();
         stack.pop_back();

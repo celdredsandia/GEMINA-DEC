@@ -47,6 +47,13 @@ void write_run_files(MPI_Comm comm, const std::string& directory, const Config& 
     e << YAML::Key << "steps" << YAML::Value << meta.steps;
     e << YAML::Key << "final_time" << YAML::Value << meta.final_time;
     e << YAML::Key << "status" << YAML::Value << meta.status;
+    if (!meta.scales.empty()) {
+        // In the configuration's units; froude and rossby have none.
+        e << YAML::Key << "scales" << YAML::Value << YAML::BeginMap;
+        for (const auto& [name, value] : meta.scales) e << YAML::Key << name << YAML::Value << value;
+        e << YAML::EndMap;
+        e << YAML::Key << "output_units" << YAML::Value << meta.output_units;
+    }
     // Every option the configuration left out, with the value the run used.
     e << YAML::Key << "defaults" << YAML::Value << YAML::BeginMap;
     for (const auto& [path, value] : Config::defaults_used()) e << YAML::Key << path << YAML::Value << YAML::Flow << value;

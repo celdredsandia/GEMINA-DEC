@@ -10,6 +10,7 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/discrete/form_measures.hpp"
+#include "gemina/io/output_frame.hpp"
 #include "gemina/io/statistics.hpp"
 #include "gemina/system/system.hpp"
 
@@ -25,7 +26,10 @@ namespace gemina {
  * condition, fills the initial state and, when the model knows it, the
  * exact solution at the start; the derived class reads its own block.
  *
- * `output` keys: `directory` (empty or absent: nothing written),
+ * With a `scales` block (Scales, time runs only) the mesh, the model and the state are in scaled variables,
+ * while times, the time step and, unless `output.units` is `scaled`, all output are in the configuration's units.
+ *
+ * `output` keys: `units` (`physical`, the default, or `scaled`), `directory` (empty or absent: nothing written),
  * `stats_every` and `fields_every` (time runs), `exact_fields`, `log_level`.
  */
 class ModelRun {
@@ -47,11 +51,11 @@ public:
     [[nodiscard]] const System& system() const noexcept { return *system_; }
     /// @brief The mesh and its boundaries.
     [[nodiscard]] const DecContext& context() const noexcept { return *ctx_; }
-    /// @brief The current state (the initial state before run()).
+    /// @brief The current state (the initial state before run()), in scaled variables with a `scales` block.
     [[nodiscard]] State& state() noexcept { return *state_; }
     /// @brief The initial condition of the run (also the source of its exact solution).
     [[nodiscard]] const InitialCondition& initial_condition() const noexcept { return *ic_; }
-    /// @brief Model time.
+    /// @brief Model time, in the configuration's units.
     [[nodiscard]] Real time() const noexcept { return t_; }
     /// @brief Statistics rows written so far (kept in memory as well).
     [[nodiscard]] const std::vector<StatsRow>& history() const noexcept { return history_; }
@@ -65,12 +69,14 @@ protected:
 
     /**
      * @brief Add the error columns against the exact solution at the current time:
-     *        `error_<var>` (relative coefficient 2-norm) and, on rectilinear meshes,
+     *        `error_<var>` (relative coefficient 2-norm) and
      *        `error_l1_<var>`, `error_l2_<var>`, `error_linf_<var>` (per fiber component
      *        too for bundles), NaN where the exact solution is not known now.
      */
     void add_errors(StatsRow& row) const;
-    /// @brief Update the exact solution to time @p t; true when it is known there.
+    /// @brief The size of the solver's unit of time: 1 without scales.
+    [[nodiscard]] Real time_size() const { return ctx_->size(Unit::time()); }
+    /// @brief Update the exact solution to time @p t (in the configuration's units); true when it is known there.
     bool refresh_exact(Real t);
     /// @brief Create the output directory (collective).
     void make_directory() const;
@@ -83,12 +89,15 @@ protected:
     std::string config_path_;
     std::shared_ptr<const DecContext> ctx_;
     std::unique_ptr<System> system_;
+    std::unique_ptr<OutputFrame> frame_; ///< the units of the output
+    bool scaled_output_ = false;         ///< output.units: scaled
     std::unique_ptr<InitialCondition> ic_;
     std::unique_ptr<State> state_;
     std::unique_ptr<State> exact_;
     bool has_exact_ = false;
     bool exact_now_ = false; ///< the exact solution is known at t_ (exact_ holds it)
-    std::vector<std::unique_ptr<FormMeasures>> measures_; ///< per variable, for the error norms (rectilinear meshes)
+    std::vector<std::unique_ptr<FormMeasures>> measures_; ///< per variable, for the error norms
+    std::vector<std::unique_ptr<declib::Form>> interior_;  ///< per variable, interior_mask() with `output.wall_layer`; else empty
     bool exact_fields_ = false; ///< output.exact_fields: also write the exact solution to exact.h5
     Real t_ = 0;
     int stats_every_ = 1, fields_every_ = 0;

@@ -28,6 +28,9 @@ class Functional {
 public:
     virtual ~Functional() = default;
 
+    /// @brief True when every dimensional key and statistic is scaled (DecContext::scaled(), Unit), so that a
+    ///        run may have a `scales` block. False by default: such a run then refuses the component.
+    [[nodiscard]] virtual bool supports_scales() const { return false; }
     /// @brief Names of the state variables the functional reads.
     [[nodiscard]] virtual std::vector<std::string> required_variables() const = 0;
 
@@ -185,6 +188,20 @@ public:
         throw Error("this Hamiltonian has no kinetic energy to close an energy balance with");
     }
 
+    /// @brief Whether close_energy() moves @p x: its kinetic energy is not below round-off of @p scale.
+    [[nodiscard]] virtual bool closes_energy(Real scale, const State& x) const
+    {
+        (void)scale, (void)x;
+        return can_close_energy();
+    }
+    /// @brief The state after close_energy() where closes_energy() holds, as expressions of the change of H and the
+    ///        state @p x, with an empty entry for a variable that does not change.
+    [[nodiscard]] virtual StateExprs closure_expression(const declib::ScalarExpr& change, const StateExprs& x) const
+    {
+        (void)change;
+        return StateExprs(x.size());
+    }
+
     /**
      * @brief True if H and its gradient can be evaluated at @p x (for
      *        instance, every density is positive), decided for all ranks
@@ -243,6 +260,8 @@ public:
 /// @brief The entropy of a model with metric brackets.
 class Entropy : public Functional {
 public:
+    /// @brief The unit of S, for the statistics of a run with scales. Unknown by default.
+    [[nodiscard]] virtual Unit unit() const { return {}; }
     /**
      * @brief Called before bind() with the model's energy (bound), for an
      *        entropy that shares constants with it. The default ignores it.

@@ -1,0 +1,21 @@
+# Self-convergence in time of the bounded step with diffusion and phase changes (32^2 cells, 6 hours) for a smooth patch of
+# supersaturated air: phase changes slower than every step (20 minutes) and faster than most of them (60 s).
+template: ../../configs/shallow-water/double-vortex-bounded-curl-form.yaml
+run_name_template: "{variant}__steps{timestepping.num_steps}"
+variants:
+  slow-3-sweeps: {}
+  slow-ssprk3: {timestepping: &ssprk3 {method: ssprk3, ssprk3: {close_energy: velocity}}}
+  fast-3-sweeps: {model.metric_brackets.1: &fast {type: phase-change, condensation: {tau: 60.0}, rain_evaporation: {tau: 360.0}}}
+  fast-ssprk3: {model.metric_brackets.1: *fast, timestepping: *ssprk3}
+tied_parameter_sets:
+  - {timestepping.num_steps: 48, timestepping.dt: 450.0}
+  - {timestepping.num_steps: 96, timestepping.dt: 225.0}
+  - {timestepping.num_steps: 192, timestepping.dt: 112.5}
+  - {timestepping.num_steps: 768, timestepping.dt: 28.125}
+fixed:
+  mesh.cells: [32, 32]
+  model.poisson_brackets.0.step_limiter: {default: {bounds: positive}}
+  initial-conditions.params.tracers: {Qv: {shape: gaussian, center: [2.5e+6, 2.5e+6], width: 8.0e+5, amplitude: 1.5, background: 0.5}}
+  timestepping: {method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 3, quadrature_points: 3}}
+  output.stats_every: 1000
+  output.fields_every: 0
