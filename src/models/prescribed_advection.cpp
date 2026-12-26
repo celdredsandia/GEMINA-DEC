@@ -192,8 +192,8 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "prescribed-advection");
     const int n = ctx_->dim();
     open_ = !all_periodic(*ctx_);
-    if (open_ && ctx_->mapped())
-        throw ConfigError("mesh.geometry", "prescribed-advection takes open boundaries on rectilinear meshes only");
+    if (ctx_->mapped() && ctx_->has_open_boundaries())
+        throw ConfigError("mesh.geometry", "prescribed-advection takes inflow and transmissive faces on rectilinear meshes only");
 
     // Velocity.
     const Config vel = model.child("velocity");
@@ -399,10 +399,20 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         const auto& t = vars_[i].type;
         const auto kind = t.bundle.kind();
-        measures_.push_back(FormMeasures::available(*ctx_) ? std::make_unique<FormMeasures>(ctx_->space(t)) : nullptr);
+        measures_.push_back(std::make_unique<FormMeasures>(ctx_->space(t)));
+        // d of forms on cut dual cells needs their boundary data.
+        const auto space = ctx_->space(t);
+        const bool cut = open_ && space->cells().complex == declib::Complex::Dual;
+        if (t.degree < n && t.bundle.is_trivial() && !cut) {
+            d_.push_back(declib::ExteriorDerivative::create(space));
+            d_measures_.push_back(std::make_unique<FormMeasures>(d_.back()->range()));
+        } else {
+            d_.push_back(nullptr);
+            d_measures_.push_back(nullptr);
+        }
         // Each component of a trivial bundle is a transported scalar or density; tangent and cotangent fibers mix.
         const bool scalar_fiber = kind == declib::BundleKind::Scalar || kind == declib::BundleKind::Trivial;
-        bounded_.push_back(measures_.back() && scalar_fiber &&
+        bounded_.push_back(scalar_fiber &&
                            (t.degree == 0 || (t.degree == n && velocity_->divergence_free())));
     }
     min0_.resize(vars_.size());
@@ -488,8 +498,6 @@ void PrescribedAdvection::check_slip_walls(const Config& model) const
     // Sample each face of a non-periodic axis on a grid of points; on the parts that are slip walls (no segment,
     // or a slip-wall segment) the normal velocity must vanish at a few times.
     const int n = ctx_->dim();
-    const auto& lo = ctx_->origin();
-    const auto& len = ctx_->lengths();
     constexpr int samples = 17;
     const Real tol = 1e-10 * std::max(Real(1), velocity_->max_speed(0));
     for (int a = 0; a < n; ++a) {
@@ -498,16 +506,14 @@ void PrescribedAdvection::check_slip_walls(const Config& model) const
             const auto segs = ctx_->segments(a, side);
             const int count = n == 1 ? 1 : (n == 2 ? samples : samples * samples);
             for (int s = 0; s < count; ++s) {
-                std::array<Real, 3> x{};
+                std::array<Real, 3> at{}, x{}, normal{};
                 int r = s;
                 for (int b = 0; b < n; ++b) {
-                    if (b == a) {
-                        x[b] = lo[b] + (side ? len[b] : 0);
-                        continue;
-                    }
-                    x[b] = lo[b] + len[b] * (r % samples + 0.5) / samples;
+                    if (b == a) continue;
+                    at[b] = (r % samples + 0.5) / samples;
                     r /= samples;
                 }
+                ctx_->face_point(a, side, at, x, normal);
                 const std::span<const Real> xs(x.data(), n);
                 const BoundarySegment* seg = nullptr;
                 for (const auto* sg : segs)
@@ -519,7 +525,7 @@ void PrescribedAdvection::check_slip_walls(const Config& model) const
                 for (Real t : {0.0, 0.125, 0.25, 0.5, 1.0}) {
                     std::array<Real, 3> u{};
                     velocity_->velocity(xs, t, std::span<Real>(u.data(), n));
-                    if (std::abs(u[a]) > tol)
+                    if (std::abs(u[0] * normal[0] + u[1] * normal[1] + u[2] * normal[2]) > tol)
                         throw ConfigError(seg ? seg->path : std::string("mesh.boundaries"),
                                           "the " + DecContext::face_name(a, side) +
                                               " face is a slip wall, but the '" + velocity_->name() +
@@ -598,9 +604,12 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
             int quad = 0;
             const auto p = profile(ic, i, quad);
             if (!p) throw ConfigError("initial-conditions", "no profile for tracer '" + v.name + "'");
-            declib::Form g = x[i].space().from_function(p->function(v.type, n, "initial-conditions.params." + v.name),
-                                                       components_kind(v.type, n), declib::Quadrature{quad});
-            x[i].fill(0).axpy(1, g);
+            const std::string path = "initial-conditions.params." + v.name;
+            if (p->potential && (v.type.degree == 0 || !v.type.bundle.is_trivial()))
+                throw ConfigError(path + ".potential", "a potential needs a form of degree 1 or more, scalar or in a trivial "
+                                                       "bundle, not " + declib::to_string(v.type));
+            discretize_function([&](const declib::FormType& type) { return p->function(type, n, path); }, p->potential, x[i],
+                                declib::Quadrature{quad});
         }
         if (bounded_[i]) {
             const declib::Form d = measures_[i]->density(x[i]);
@@ -612,6 +621,9 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
         int quad = 0;
         advected_profile_ = profile(ic, 0, quad);
         if (!advected_profile_) throw ConfigError("initial-conditions", "no profile for the advected density");
+        if (advected_profile_->potential)
+            throw ConfigError("initial-conditions.params." + vars_[0].name + ".potential",
+                              "the advected density needs its values, not a potential");
         t_X_ = 0;
         discretize_velocity(0.0, *X_);
     }
@@ -639,6 +651,10 @@ void PrescribedAdvection::initialize(const InitialCondition& ic, State& x) const
             if (!p)
                 throw ConfigError(seg.state.is_null() ? seg.path : seg.state.path(),
                                   "the inflow state has no profile for tracer '" + vars_[i].name + "'");
+            if (p->potential)
+                throw ConfigError(seg.state.is_null() ? seg.path : seg.state.path(),
+                                  "the inflow data of tracer '" + vars_[i].name +
+                                      "' need its values, not a potential: give the segment a state of its own");
             src.profiles.push_back(std::move(p));
         }
         segment_inflow_[seg.index] = static_cast<int>(inflows_.size());
@@ -796,10 +812,12 @@ bool PrescribedAdvection::exact_state(const InitialCondition& ic, Real t, State&
         int quad = 0;
         const auto p = profile(ic, i, quad);
         if (!p) return false;
-        const auto f = pullback(*p, vars_[i].type, n, *velocity_, t);
-        if (!f) return false;
-        declib::Form g = x[i].space().from_function(*f, components_kind(vars_[i].type, n), declib::Quadrature{quad});
-        x[i].fill(0).axpy(1, g);
+        declib::FormType given = vars_[i].type;
+        if (p->potential) given.degree -= 1;
+        if (!pullback(*p, given, n, *velocity_, t)) return false;
+        // The pullback commutes with d, so a potential is pulled back as the (k-1)-form it is.
+        discretize_function([&](const declib::FormType& type) { return *pullback(*p, type, n, *velocity_, t); }, p->potential,
+                            x[i], declib::Quadrature{quad});
     }
     return true;
 }
@@ -878,6 +896,12 @@ Real PrescribedAdvection::max_wavespeed(Real t, const State&) const { return vel
 void PrescribedAdvection::statistics(Real t, const State& x, StatsRow& row) const
 {
     const int n = ctx_->dim();
+    // The tendency of a density changes its total through the boundary alone.
+    std::optional<State> xdot;
+    if (open_ && std::any_of(vars_.all().begin(), vars_.all().end(), [n](const auto& v) { return v.type.degree == n; })) {
+        xdot.emplace(vars_.make_state());
+        rhs(t, x, *xdot);
+    }
     for (std::size_t i = 0; i < vars_.size(); ++i) {
         const auto& v = vars_[i];
         const declib::Form& q = x[i];
@@ -888,13 +912,23 @@ void PrescribedAdvection::statistics(Real t, const State& x, StatsRow& row) cons
             PetscScalar total = 0;
             VecSum(q.global_vec(), &total);
             row.add("mass_" + v.name, PetscRealPart(total));
+            if (xdot) {
+                VecSum((*xdot)[i].global_vec(), &total);
+                row.add("mass_rate_" + v.name, PetscRealPart(total));
+            }
         }
         row.add("min_" + v.name, mn);
         row.add("max_" + v.name, mx);
         row.add("norm2_" + v.name, q.norm2());
         if (const auto flux = boundary_flux(i, t, x)) row.add("boundary_flux_" + v.name, *flux);
-        if (!measures_[i]) continue;
         row.add("energy_" + v.name, measures_[i]->energy(q));
+        row.add("l1_" + v.name, measures_[i]->l1(q));
+        row.add("linf_" + v.name, measures_[i]->linf(q));
+        if (d_[i]) {
+            declib::Form dq = d_[i]->range()->zeros();
+            d_[i]->apply(q, dq);
+            row.add("linf_d_" + v.name, d_measures_[i]->linf(dq));
+        }
         if (bounded_[i]) {
             const declib::Form d = measures_[i]->density(q);
             const auto lo = measures_[i]->component_min(d), hi = measures_[i]->component_max(d);

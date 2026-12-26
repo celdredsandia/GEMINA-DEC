@@ -55,11 +55,37 @@ declib::FieldKind components_kind(const declib::FormType& type, int dim)
 
 void discretize_form(const FormProfile& profile, declib::Form& form, const std::string& path)
 {
-    const auto& type = form.type();
     const int n = form.space().manifold().dimension();
-    declib::Form g = form.space().from_function(profile.function(type, n, path), components_kind(type, n),
-                                                declib::Quadrature{6});
-    form.fill(0).axpy(1, g);
+    discretize_function([&](const declib::FormType& type) { return profile.function(type, n, path); }, profile.potential, form,
+                        declib::Quadrature{6});
+}
+
+void discretize_function(const FormFunctionOfType& f, bool potential, declib::Form& form, declib::Quadrature quad)
+{
+    const declib::FormType& type = form.type();
+    const int n = form.space().manifold().dimension();
+    if (!potential) {
+        const declib::Form g = form.space().from_function(f(type), components_kind(type, n), quad);
+        form.fill(0).axpy(1, g);
+        return;
+    }
+    if (type.degree == 0 || !type.bundle.is_trivial())
+        throw declib::TypeError("a potential gives scalar forms or forms in a trivial bundle of degree 1 or more, not " +
+                                declib::to_string(type));
+    declib::FormType below = type;
+    below.degree -= 1;
+    const auto space = form.space().manifold().space(below);
+    const auto psi = f(below);
+    declib::Form g = space->from_function(psi, components_kind(below, n), quad);
+    // A structured grid has more vertices than cells unless every axis is periodic.
+    const auto& topology = space->manifold().topology();
+    const bool walls = topology.num_global({declib::Complex::Primal, 0}) > topology.num_global({declib::Complex::Primal, n});
+    if (walls && space->cells().complex == declib::Complex::Dual)
+        g.set_boundary_values(declib::BoundaryRegion::all(), psi, components_kind(below, n), quad);
+    const auto d = declib::ExteriorDerivative::create(space);
+    declib::Form dg = d->range()->zeros();
+    d->apply(g, dg);
+    form.fill(0).axpy(1, dg);
 }
 
 namespace {
@@ -83,8 +109,13 @@ FormFields::FormFields(std::shared_ptr<const DecContext> ctx, const Config& para
     if (params.is_null() || !params.is_map())
         throw ConfigError(params.path(), "form-fields needs one profile per field (or 'default')");
     for (const auto& name : params.keys()) {
-        const Config spec = params.child(name);
+        Config spec = params.child(name);
         FormProfile profile;
+        if (spec.has("potential")) {
+            spec.expect_keys({"potential"});
+            spec = spec.child("potential");
+            profile.potential = true;
+        }
         if (spec.has("fiber")) {
             spec.expect_keys({"fiber"});
             const Config fiber = spec.child("fiber");
@@ -94,7 +125,7 @@ FormFields::FormFields(std::shared_ptr<const DecContext> ctx, const Config& para
             plain_[name] = false;
         } else {
             profile.parts.push_back(read_part(spec, *ctx));
-            plain_[name] = profile.parts[0].components.empty();
+            plain_[name] = !profile.potential && profile.parts[0].components.empty();
         }
         forms_[name] = std::move(profile);
     }

@@ -41,6 +41,47 @@ TEST(ScalarFields, CosineBellHasCompactSupport)
     EXPECT_EQ(at(*f, 0.5, 0.75), 0.0);
 }
 
+TEST(ScalarFields, SlottedCylinderAndDisc)
+{
+    auto ctx = unit_square();
+    auto f = make_scalar_field(
+        Config::load_string("{shape: slotted-cylinder, center: [0.5, 0.75], outside: 0.1}"), *ctx);
+    EXPECT_EQ(at(*f, 0.5, 0.63), 0.1);  // in the slot, 0.05 wide and up to y = 0.85
+    EXPECT_EQ(at(*f, 0.52, 0.84), 0.1);
+    EXPECT_EQ(at(*f, 0.53, 0.63), 1.0); // beside it
+    EXPECT_EQ(at(*f, 0.5, 0.86), 1.0);  // above it
+    EXPECT_EQ(at(*f, 0.5, 0.91), 0.1);
+    auto d = make_scalar_field(Config::load_string("{shape: disc, center: [0.95, 0.5], radius: 0.1, inside: 2}"), *ctx);
+    EXPECT_EQ(at(*d, 0.03, 0.5), 2.0); // across the seam
+    EXPECT_EQ(at(*d, 0.07, 0.5), 0.0);
+    EXPECT_THROW((void)make_scalar_field(Config::load_string("{shape: slotted-cylinder, slot_width: 0.4}"), *ctx), ConfigError);
+}
+
+TEST(ScalarFields, JiangShuProfile)
+{
+    auto ctx = unit_square();
+    auto f = make_scalar_field(Config::load_string("{shape: jiang-shu, axis: y}"), *ctx);
+    const auto g = [&](Real z) { return at(*f, 0.3, 0.5 * (z + 1)); }; // z in [-1, 1]
+    EXPECT_NEAR(g(-0.7), (4 + 2 * std::exp2(-1.0 / 36)) / 6, 1e-12);
+    EXPECT_EQ(g(-0.3), 1.0);
+    EXPECT_NEAR(g(0.05), 0.5, 1e-12);
+    EXPECT_NEAR(g(0.5), (4 + 2 * std::sqrt(1 - 0.0025)) / 6, 1e-12);
+    EXPECT_EQ(g(0.8), 0.0);
+    EXPECT_EQ(g(-0.5), 0.0);
+}
+
+TEST(ScalarFields, AnAnnulusHasPhysicalCoordinates)
+{
+    // The angle is periodic, y is not.
+    auto ctx = DecContext::create(
+        PETSC_COMM_WORLD,
+        Config::load_string("{dim: 2, cells: [8, 32], lengths: [1.0, 1.0], periodic: [false, true], "
+                            "geometry: {type: annulus, radii: [0.5, 1.5], angles: [0, 360]}}"));
+    auto f = make_scalar_field(Config::load_string("{shape: gaussian, center: [0.0, 1.0], width: 0.25}"), *ctx);
+    EXPECT_NEAR(at(*f, 0.0, 1.0), 1.0, 1e-15);
+    EXPECT_LT(at(*f, 0.0, -1.0), 1e-20);
+}
+
 TEST(ScalarFields, UnknownShapeAndKeysAreRejected)
 {
     auto ctx = unit_square();

@@ -139,7 +139,7 @@ that kind; other combinations are refused.
 |---|---|
 | `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution (see `stage_data` below) |
 | `transmissive` | an outflow face: nothing enters |
-| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
+| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built); the only type on mapped meshes |
 
 ```yaml
 mesh:
@@ -210,10 +210,15 @@ to $t = 0.25$: order 2.0 for `centered` on every degree and orientation in
 about 1.9 for tangent and cotangent forms in the smooth part of a vortex
 (the fiber term is second order).
 
-Statistics, per variable: `mass_<q>` (degree $n$), `min_<q>`, `max_<q>` and
-`norm2_<q>` of the coefficients; on rectilinear meshes `energy_<q>`
-($\tfrac12\|\alpha\|_2^2$ with the measures of the diagonal Hodge star) and,
-for scalar and trivial bundles of degree 0 (and of degree $n$ in
+Statistics, per variable: `mass_<q>` (degree $n$) and, on open grids,
+`mass_rate_<q>`, the rate at which it changes, which is the flow through the
+boundary; `min_<q>`, `max_<q>` and `norm2_<q>` of the coefficients; with the
+cell measures, on every mesh and for every degree, `energy_<q>`
+($\tfrac12\|\alpha\|_2^2$), `l1_<q>` and `linf_<q>` (the norms of the errors in
+[Output](output.md)); `linf_d_<q>`, the largest component of $d\alpha$, zero to
+round-off for a closed form (degree below $n$, scalar and trivial bundles; not
+for forms hosted on the dual complex of an open grid, whose $d$ needs boundary
+data); and, for scalar and trivial bundles of degree 0 (and of degree $n$ in
 divergence-free flows), `undershoot_<q>` and `overshoot_<q>`: how far the
 densities of any fiber component leave that component's initial range (on
 open grids inflow data may bring other values). With the skew form on an open

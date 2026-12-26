@@ -13,6 +13,7 @@ add_executable(gemina-tests
   test_gate.cpp
   test_advection.cpp
   test_advection_fields.cpp
+  test_advection_measures.cpp
   test_advection_open.cpp
   test_advection_schemes.cpp
   test_maxwell.cpp
