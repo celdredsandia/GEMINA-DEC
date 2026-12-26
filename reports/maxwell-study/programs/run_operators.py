@@ -23,6 +23,8 @@ from cases import GRIDS, RING, STARS, config, exists
 
 COLUMNS = ["star", "grid", "cells", "ranks", "frequency", "spacing", "limit", "energy_rate", "symmetry", "error", "error_first",
            "residual", "apply_seconds", "eigenvalues", "message"]
+# The grids with a second size, for the order; one size gives the step limit and the symmetry on the others.
+TWO_SIZES = ("box periodic", "box walls", "stretched walls", "wavy periodic", "wavy walls", "sector")
 HEIGHT = 0.5  # of the annulus: the lowest modes do not depend on z
 
 
@@ -90,8 +92,23 @@ def cases():
                 continue
             # 14 cells for every star; collocation needs 10 cells between walls at order 4 and 14 at order 6.
             sizes = (14, 18) if STARS[star][1] == 12 else (10, 12) if star == "mgd6" else (10, 14)
-            for n in sizes:
+            if star == "mgd6" and GRIDS[grid][2] != "uniform":
+                continue  # stopped after 7 minutes at 10^3 to 12^3 cells: its matrices have thousands of entries per row
+            if grid == "ring" and star.startswith(("mgd", "collocation4 ", "averaged +", "diagonal +")):
+                continue  # the sector has them
+            for n in sizes if grid in TWO_SIZES else sizes[:1]:
                 yield star, grid, n
+
+
+def compare(grid, low):
+    """The largest relative error of the two lowest distinct eigenvalues, and of the first."""
+    periodic = GRIDS[grid][0]
+    exact = (annulus_eigenvalues(GRIDS[grid][1] == RING, 30) if "annulus" in (GRIDS[grid][1] or "")
+             else box_eigenvalues(periodic, 30))
+    # The iteration may miss copies of a multiple eigenvalue, so compare with the two lowest values without counting.
+    distinct = sorted({round(e, 9) for e in exact})[:3]
+    errors = [[abs(x / e - 1) for x in low if min(distinct, key=lambda d: abs(x - d)) == e] for e in distinct]
+    return max(errors[0] + errors[1]), max(errors[0])
 
 
 def run(program, star, grid, n, ranks):
@@ -116,14 +133,23 @@ def run(program, star, grid, n, ranks):
     if "error" in r:
         return {**row, "message": r["error"].replace(str(path), "").strip()[:300]}
     low = r["eigenvalues"]
-    exact = (annulus_eigenvalues(GRIDS[grid][1] == RING, len(low)) if "annulus" in (GRIDS[grid][1] or "")
-             else box_eigenvalues(periodic, len(low)))
-    # The largest error of the lowest eigenvalues: all the copies of the first one, or five.
-    first = sum(abs(e / exact[0] - 1) < 1e-9 for e in exact)
-    errors = [abs(a / e - 1) for a, e in zip(low, exact)]
+    both, first = compare(grid, low)
     return {**row, "frequency": r["frequency"], "limit": 2 / r["frequency"] * n, "energy_rate": r["energy_rate"],
-            "symmetry": r["symmetry"], "error": max(errors[:max(first, 5)]), "error_first": max(errors[:first]),
+            "symmetry": r["symmetry"], "error": both, "error_first": first,
             "residual": r["residual"], "apply_seconds": r["apply_seconds"], "eigenvalues": " ".join(f"{x:.10g}" for x in low)}
+
+
+def redo(file):
+    """Compute the errors of all rows again from their eigenvalues."""
+    with file.open() as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        if r["eigenvalues"]:
+            r["error"], r["error_first"] = compare(r["grid"], [float(x) for x in r["eigenvalues"].split()])
+    with file.open("w", newline="") as f:
+        w = csv.DictWriter(f, COLUMNS)
+        w.writeheader()
+        w.writerows(rows)
 
 
 def main():

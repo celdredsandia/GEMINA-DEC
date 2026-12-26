@@ -4,7 +4,8 @@
     python run_orders.py <gemina-run> <data directory> [--jobs 4] [--only TEXT]
 
 Each run is one line of `<data directory>/orders.csv`; runs that are in the file are skipped. The time integrator is the
-fourth-order Blanes-Moan composition at a CFL number of 0.4; the runs with half of it show that the error is that of space.
+fourth-order Blanes-Moan composition at a CFL number of 0.4; the runs with half of it, left out for the costly stars on
+grids that are not orthogonal, show that the error is that of space.
 """
 import argparse
 import concurrent.futures
@@ -57,10 +58,19 @@ def cases():
         for star in FINALISTS:
             if not exists(star, grid):
                 continue
-            sizes = (10, 14, 18) if star == "mgd4" and GRIDS[grid][2] != "uniform" else (16, 24, 32)
+            static = problem.startswith("static")
+            mapped = GRIDS[grid][2] == "any"  # not orthogonal: runs of ten minutes and more
+            if star == "mgd4" and mapped:
+                sizes = (10, 14)
+            elif star == "mgd4" and GRIDS[grid][2] != "uniform":
+                sizes = (10, 14, 18)
+            elif static or (star == "mgd4" and grid == "box walls"):  # with walls 24^3 cells take a quarter of an hour
+                sizes = (16, 24)
+            else:
+                sizes = (16, 24, 32)
             for n in sizes:
                 yield star, problem, n, 0.4
-            if not problem.startswith("static"):
+            if not static and (star == "averaged" or not mapped):
                 yield star, problem, sizes[1], 0.2
 
 
@@ -76,10 +86,13 @@ def run(program, star, problem, n, cfl):
         path.write_text(config(star, grid, shape(n, thin), (1, 1, 1), initial,
                                f"{{method: composition, composition: {{table: blanes-moan-prk4}}, cfl: {cfl}, final_time: 1.0}}", periodic)
                         + f"output: {{directory: {tmp}/out, stats_every: 1000000}}\n")
+        environment = {**os.environ, "OMP_NUM_THREADS": "1", "OMP_PROC_BIND": "false"}
+        if star != "diagonal":  # these stars multiply assembled matrices: compiled kernels take minutes and gain little
+            environment["PETSC_OPTIONS"] = "-declib_kernels pernode"
         start = time.time()
         try:
             p = subprocess.run([program, str(path)], capture_output=True, text=True, timeout=3000,
-                               env={**os.environ, "OMP_NUM_THREADS": "1", "OMP_PROC_BIND": "false"})
+                               env=environment)
         except subprocess.TimeoutExpired:
             return {**row, "message": "more than 50 minutes"}
         if p.returncode:

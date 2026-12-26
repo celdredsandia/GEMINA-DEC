@@ -8,7 +8,7 @@
 //   for A = curl curl of the model on B in the inner product of its magnetic energy;
 // - frequency: the largest frequency, so that the largest stable step of leapfrog is 2 / frequency;
 // - eigenvalues: the lowest eigenvalues w^2 of A on the fields B = dE, which leave out its kernel, from a block
-//   Lanczos iteration with full orthogonalization; residual: how much they still moved in the last ten blocks;
+//   Lanczos iteration with full orthogonalization; residual: how much they still moved in the last five blocks;
 // - seconds per application of A.
 #include <algorithm>
 #include <chrono>
@@ -121,8 +121,8 @@ Spectrum lanczos(CurlCurl& A, const MetriplecticSystem& sys, PetscRandom random)
             check(VecMDot(v, static_cast<PetscInt>(W.size()), W.data(), c.data()));
             for (auto& x : c) x = -x;
             check(VecMAXPY(v, static_cast<PetscInt>(Q.size()), c.data(), Q.data()));
+            check(VecMAXPY(w, static_cast<PetscInt>(W.size()), c.data(), W.data()));
         }
-        A.covector(v, w);
         check(VecDot(v, w, &n1));
         if (!(n1 > 1e-14 * n0)) { // the basis spans the whole space: only round-off is left
             check(VecDestroy(&w));
@@ -171,7 +171,7 @@ Spectrum lanczos(CurlCurl& A, const MetriplecticSystem& sys, PetscRandom random)
         const bool full = static_cast<int>(Q.size()) >= block * max_blocks;
         if (!full) append();
         const std::size_t n = j + 1;
-        if (n % (10 * block) == 0 || n == Q.size()) {
+        if (n % (5 * block) == 0 || n == Q.size()) {
             T.assign(n * n, 0);
             for (std::size_t c = 0; c < n; ++c)
                 for (std::size_t r = 0; r <= c; ++r) T[c * n + r] = columns[c][r];
@@ -187,7 +187,7 @@ Spectrum lanczos(CurlCurl& A, const MetriplecticSystem& sys, PetscRandom random)
             }
             last = s.low;
             s.blocks = static_cast<int>(n) / block;
-            if (s.moved < 1e-8 || full) break;
+            if (s.moved < 1e-7 || full) break;
         }
     }
     for (auto* set : {&Q, &W})

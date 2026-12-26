@@ -1,6 +1,6 @@
 # Plan: a detailed study of the Maxwell model
 
-2026-12-24. A plan, not documentation: nothing here is implemented. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
+2026-12-24. A plan, not documentation. Steps 1, 2 and 4 are done (section D has the state, `reports/maxwell-study/` the results). Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators or a small GEMINA run (section M); other
 numbers are cited, and "expected" marks what the study has to check.
 
@@ -19,8 +19,8 @@ grids, with and without boundaries, and that also covers the dissipative Maxwell
 - **The metric bracket does not carry over to a non-diagonal star by itself.** Today the electric field does not feel the temperature when
   the conductivity is constant, as in the continuum. With a non-diagonal star the obvious weights lose that. Placing the force at quadrature points
   keeps it, together with symmetry, degeneracy and positivity (section E, checked on a 1D prototype).
-- **GEMINA needs code first.** Both the energy and the bracket have the diagonal star hard-coded, there are no exact solutions on mapped grids, and
-  splitting cannot combine a staggered method with the metric bracket. Section D lists the gaps.
+- **GEMINA needs code first.** When this was written the energy and the bracket had the diagonal star hard-coded, and there were no exact solutions on mapped grids
+  (both closed since, except the bracket's star); splitting cannot combine a staggered method with the metric bracket. Section D lists the gaps.
 - **Size.** Seven stages, about 1,100 runs, a rough 60 core hours; eight pull requests (section I). The first three answer the questions without dissipation on
   rectilinear grids.
 
@@ -136,6 +136,9 @@ One-core times without compilation: Störmer–Verlet 0.47 s ($16^3$) and 3.6 s 
 **State on 2026-12-26.** Gaps 1, 1a, 2 (the part in GEMINA) and 3 to 6 are closed: the grids, the `hodge_star` block of `maxwell`
 ([PR 124](https://github.com/celdredsandia/GEMINA-DEC/pull/124)), and the errors of $E$ and $B$ with the annulus modes
 ([PR 128](https://github.com/celdredsandia/GEMINA-DEC/pull/128)). Together these are the code of step 1 and of step 4.
+Stages 1 and 2 have been run on all grids together, so steps 2 and 4 are done, with these departures from the plan: Galerkin differences of order 6 are left out on
+mapped grids and those of order 4 stop at $14^3$ cells there (run time); the finalists are diagonal, Whitney, metric-averaged from the dual side, `Full` 4, collocation 4 and 6,
+and Galerkin 4. Next are the integrators (step 3).
 
 | | Gap | Where |
 |---|---|---|
