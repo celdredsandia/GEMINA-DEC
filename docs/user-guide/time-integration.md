@@ -682,3 +682,26 @@ velocity, as after a fixed number of sweeps, and adds the work of the forcings. 
 `double-vortex-bounded-curl-form.yaml` carries a patch of cloudy air through dry surroundings
 ([report](../verification/generated/tswe-bounded-moist.md)): no negative water in any step, water and
 energy with its latent part at round-off, and an entropy that never falls.
+
+(derivatives-of-steps)=
+## Derivatives of steps
+
+From C++, the steps of a metriplectic model have a tangent and an adjoint in the state, with everything that happens in them:
+limiters, sources, forcings and the energy closure.
+
+```cpp
+gemina::StepTape tape;                 // gemina/system/step_tape.hpp
+tape.start(x);
+integrator.record(&tape);
+for (int n = 0; n < steps; ++n) integrator.step(system, x, n * dt, dt);   // the same x as without the tape
+integrator.record(nullptr);
+gemina::State dx = tape.tangent(v);    // d x_n / d x_0 applied to v
+gemina::State g = tape.adjoint(w);     // its transpose applied to the covector w
+```
+
+- The explicit Runge–Kutta methods and `energy-conserving` with `solver: sweeps` (without `anderson`) record their steps; the other
+  integrators refuse. Models with open boundaries, forcings that depend on time and components without an expression graph are refused as well.
+- Limiters and upwind sides give the derivative of the branch that they took. The step size and the coefficients of the model are constants.
+- The tape keeps every step, so it is for short runs. Moist shallow water in curl form with a limiter, diffusion and phase changes on $64^2$ cells:
+  4.6 MB for a step of `ssprk3` and 11 MB for one of three sweeps, 20 and 48 times the state. Recording adds 3 to 13% to a step, a tangent or
+  an adjoint takes 3 to 5 times as long as a step.

@@ -21,6 +21,7 @@
 #include "gemina/system/functional.hpp"
 #include "gemina/system/graph.hpp"
 #include "gemina/system/linearizable.hpp"
+#include "gemina/system/step_tape.hpp"
 #include "gemina/system/system.hpp"
 
 namespace gemina {
@@ -253,7 +254,16 @@ public:
     [[nodiscard]] bool can_close_energy() const;
     /// @brief Bring the energy of @p x to @p target by a factor on its velocity (Hamiltonian::close_energy());
     ///        returns the factor less 1.
-    Real close_energy(Real target, State& x) const;
+    ///        @p recorded is @p target on the tape, for a step that is recorded (record_energy()).
+    Real close_energy(Real target, State& x, declib::Form* recorded = nullptr) const;
+    /// @brief Every graph that is evaluated goes on @p tape, until this is called with null. @throws Error with open boundaries.
+    void record(StepTape* tape) const override;
+    /// @brief One number, for record_energy() and record_work().
+    [[nodiscard]] declib::Form make_number() const;
+    /// @brief @p energy = H(@p x) on the tape.
+    void record_energy(const State& x, declib::Form& energy) const;
+    /// @brief @p energy += @p dt <@p force, @p g> on the tape.
+    void record_work(Real dt, const State& force, const Gradient& g, declib::Form& energy) const;
     /// @brief True when the Hamiltonian can restore the cells' energy balance (Hamiltonian::has_local_energy()).
     [[nodiscard]] bool has_local_energy() const;
     /// @brief Hamiltonian::restore_local_energy() of the model's energy.
@@ -441,6 +451,13 @@ private:
     mutable Real euler_step_ = 0;                // set_euler_step()
     mutable std::unique_ptr<Gradient> euler_g_, euler_sigma_;
     mutable std::unique_ptr<State> euler_forcing_;
+    /// The gradient of a functional as a graph of the state, on the tape and with the values of @p F.
+    void record_gradient(const declib::ComposedFunctionalPtr& F, const GradientExprs& gradient, declib::ComposedPtr& graph,
+                         const State& x, Gradient& g) const;
+    mutable StepTape* tape_ = nullptr;           // record()
+    mutable declib::ComposedPtr energy_gradient_graph_, entropy_gradient_graph_, energy_graph_, work_graph_, closure_graph_;
+    mutable StateExprs closed_;                  // the outputs of closure_graph_, empty for what does not change
+    mutable std::unique_ptr<declib::Form> power_; // scratch of record_work()
     declib::ComposedPtr boundary_graph_;
     mutable declib::ComposedPtr bilinear_graph_;        // poisson_bilinear(), built on first use
     mutable declib::ComposedPtr metric_bilinear_graph_; // metric_bilinear(), built on first use
@@ -469,6 +486,7 @@ public:
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override { return sys_.exact_state(ic, t, x); }
     [[nodiscard]] bool has_exact_variable(std::size_t var) const override { return sys_.has_exact_variable(var); }
     void rhs(Real t, const State& x, State& xdot) const override { sys_.rhs_terms(t, x, xdot, terms_); }
+    void record(StepTape* tape) const override { sys_.record(tape); }
     [[nodiscard]] Real max_wavespeed(Real t, const State& x) const override { return sys_.max_wavespeed(t, x); }
     void statistics(Real t, const State& x, StatsRow& row) const override { sys_.statistics(t, x, row); }
 

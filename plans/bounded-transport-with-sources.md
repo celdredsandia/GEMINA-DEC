@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-steps 1 to 7 are done (sections L.1 to L.7).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+steps 1 to 8 are done (sections L.1 to L.8).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -483,7 +483,7 @@ One pull request per step, each from `main`, on Chris's go.
 | 5. Sums of tracers (done) | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
 | 6. Explicit SSP (done) | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
 | 7. Forcings in the budget (done) | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
-| 8. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
+| 8. Derivatives of a step (done) | GEMINA-DEC | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
 | 9. Studies and documentation | GEMINA-DEC | Section M; theory page, user guide | report pages |
 
 Step 1 goes first because it corrects a wrong answer that `main` gives today, and it needs nothing else. Its expressions move
@@ -638,6 +638,28 @@ long runs; single steps can be tested without it.
 | `ssprk3`, unsplit | 4.542e11 | 3.3799e12 | 3.307e11 | 3.5121e12 |
 
   The report's `tswe-bounded-moist` gets the unsplit runs with the other studies in step 9.
+
+### L.8 What step 8 did
+
+- **A record, not one big graph.** `StepTape` (`system/step_tape.*`) records what a step does: linear combinations of forms and
+  applications of `ComposedOperator`s, with the values these read. `tangent()` runs it forward, `adjoint()` backward. This is
+  the recorded step that the adjoint plan (PR 33, section D and question K.2) recommends, in its smallest form, so nothing in PR 33 is decided by it.
+  DecLib++ needed no change.
+- `MetriplecticSystem` records every graph that it evaluates, the gradients of the energy and the entropy among them, so the
+  integrators only record their combinations: `ButcherRK` in both forms, `energy-conserving` with `solver: sweeps`. For the
+  closure the Hamiltonian gives `closure_expression()`; the target with the work of the forcings is one number on the tape.
+- **A form changed behind the tape's back is an error**, found by its state counter when an operation reads it. A form that was never
+  recorded counts as a constant.
+- **Refused:** Anderson mixing, the entropy restored per cell (compressible Euler), open boundaries, forcings that depend on time, hand-written nodes.
+- **Checks.** Three steps with diffusion, phase changes, rain formation and the closure, `ssprk3`, four sweeps and converged sweeps, both
+  forms and both mappings, walls on two sides, 1, 2 and 4 ranks: central differences agree to 1e-6 with converged sweeps and to 4e-8 or better otherwise, tangent and adjoint to 1e-14,
+  the largest entry of an adjoint times a random covector is 20, with and without empty cells.
+- **Finding: ties.** In a symmetric flow with empty cells the differences do not converge to the tangent (errors up to 1 for the
+  momentum): equal neighbours put limiters and upwind switches exactly on their kink. With 5% noise on the same patches, empty cells still
+  empty, they agree to 1e-8. Gradients from exactly symmetric states are those of one branch.
+- **Cost** for $64^2$ cells: section "Derivatives of steps" of the user guide.
+- **Left over:** derivatives in the coefficients and in the step size (the stages have them, the tape holds them fixed; PR 33
+  recommends that for the step size and plans the coefficients as its step 6), storage for long runs, second derivatives.
 
 ## M. Tests and studies
 

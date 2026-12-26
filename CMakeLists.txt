@@ -91,6 +91,7 @@ add_library(gemina
   src/system/eigen_run.cpp
   src/system/functional.cpp
   src/system/bounded_stage.cpp
+  src/system/step_tape.cpp
   src/system/graph.cpp
   src/system/point_nodes.cpp
   src/system/metriplectic.cpp

@@ -62,6 +62,19 @@ public:
      */
     [[nodiscard]] virtual bool steps_by_euler() const { return false; }
 
+    /// @brief True when the integrator can record() its steps.
+    [[nodiscard]] virtual bool records() const { return false; }
+    /**
+     * @brief Record the next steps on @p tape, for their derivatives, until this is called with null. The values of the
+     *        steps do not change. The steps throw if the system cannot be recorded (System::record()).
+     * @throws Error unless records().
+     */
+    void record(StepTape* tape)
+    {
+        if (tape && !records()) throw Error(name() + " cannot record its steps, so they have no derivatives");
+        tape_ = tape;
+    }
+
     /**
      * @brief Check that the integrator can step @p system.
      * @throws ConfigError (naming @p path) for an unsupported system, so a bad
@@ -85,6 +98,26 @@ public:
     {
         (void)system, (void)x, (void)t, (void)dt, (void)row;
     }
+
+protected:
+    /// @brief Has a system record on the tape during a step.
+    class Recording {
+    public:
+        Recording(const System& system, StepTape* tape) : system_(tape ? &system : nullptr)
+        {
+            if (system_) system_->record(tape);
+        }
+        ~Recording()
+        {
+            if (system_) system_->record(nullptr);
+        }
+        Recording(const Recording&) = delete;
+        Recording& operator=(const Recording&) = delete;
+
+    private:
+        const System* system_;
+    };
+    StepTape* tape_ = nullptr; ///< record()
 };
 
 /// @brief Registry of integrators, keyed by `timestepping.method`; factories get the method's own block.

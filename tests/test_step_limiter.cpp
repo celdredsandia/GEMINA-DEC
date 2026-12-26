@@ -15,6 +15,7 @@
 #include "gemina/brackets/phase_change.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/system/components.hpp"
+#include "gemina/system/step_tape.hpp"
 #include "gemina/time/integrator.hpp"
 #include "gemina/time/tableaux.hpp"
 
@@ -335,7 +336,12 @@ StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
 
 class StepLimiterTest : public ::testing::Test {
 protected:
-    static void SetUpTestSuite() { register_builtin_components(); }
+    static void SetUpTestSuite()
+    {
+        register_builtin_components();
+        ForcingRegistry::instance().add(
+            "test-drag", [](std::shared_ptr<const DecContext>, const Config&) { return std::make_unique<Drag>(); }, "tests only: linear drag");
+    }
 };
 
 } // namespace
@@ -1110,8 +1116,6 @@ TEST_F(StepLimiterTest, ExplicitStepsWithoutActiveLimitsAreThoseOfTheMethod)
 
 TEST_F(StepLimiterTest, AClosedEnergyHasTheWorkOfTheForcings)
 {
-    ForcingRegistry::instance().add(
-        "test-drag", [](std::shared_ptr<const DecContext>, const Config&) { return std::make_unique<Drag>(); }, "tests only: linear drag");
     for (const auto& m : models()) {
         if (m.periodic != "[true, false]") continue;
         SCOPED_TRACE(m.name);
@@ -1277,6 +1281,141 @@ TEST_F(StepLimiterTest, AnExplicitStageHasExactAndBoundedDerivatives)
                 }
             }
             for (const Real e : error) EXPECT_LT(e, 1e-6);
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, StepsHaveExactAndBoundedDerivatives)
+{
+    // Of three steps with transport, diffusion, phase changes, rain formation and the closed energy, as they ran.
+    const EvaluationPerNode per_node;
+    const Real dt = 0.012;
+    const std::string metric = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.02}, "
+                               "{type: phase-change, condensation: {tau: 0.2}, rain_evaporation: {tau: 0.4}}";
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        for (const bool smooth : {true, false}) {
+            Simulation sim(PETSC_COMM_WORLD, with_rain(config(m, "{default: {bounds: positive}}", metric), smooth ? "5.0" : "200.0", "0.05"));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            State x0 = patches(sys, 0.3, smooth);
+            break_symmetries(x0); // where two branches of a limiter tie, differences give the mean of both
+            std::vector<std::unique_ptr<Integrator>> methods;
+            methods.push_back(runge_kutta(sys, "ssprk3"));
+            methods.push_back(runge_kutta(sys, "ssprk3", "{close_energy: velocity}"));
+            methods.push_back(sweeps(sys, "4", std::string(m.curl_form ? ", quadrature_points: 3" : "") + ", forcings: midpoint"));
+            if (smooth) methods.push_back(sweeps(sys, "converged", std::string(m.curl_form ? ", quadrature_points: 3" : "") + ", forcings: midpoint"));
+            for (std::size_t k = 0; k < methods.size(); ++k) {
+                SCOPED_TRACE(m.name + (smooth ? " smooth " : " empty cells ") + std::to_string(k));
+                const auto run = [&](const State& from, StepTape* tape) {
+                    State x = from.copy();
+                    if (tape) tape->start(x);
+                    methods[k]->record(tape);
+                    for (int n = 0; n < 3; ++n) methods[k]->step(sys, x, n * dt, dt);
+                    methods[k]->record(nullptr);
+                    return x;
+                };
+                StepTape tape;
+                const State x1 = run(x0, &tape), same = run(x0, nullptr);
+                EXPECT_GT(tape.size(), 0u);
+                for (std::size_t i = 0; i < vars.size(); ++i) EXPECT_LE(difference(x1[i], same[i]), 1e-15) << vars[i].name;
+                State v = vars.make_state(), w = vars.make_state();
+                randomize(v, 3);
+                VecPointwiseMult(v.global_vec(), v.global_vec(), x0.global_vec());
+                randomize(w, 5);
+                const State dx = tape.tangent(v), g = tape.adjoint(w);
+                PetscScalar forward = 0, reverse = 0;
+                VecDot(w.global_vec(), dx.global_vec(), &forward);
+                VecDot(g.global_vec(), v.global_vec(), &reverse);
+                EXPECT_LT(std::abs(forward - reverse), 1e-11 * std::abs(forward));
+                for (std::size_t i = 0; i < vars.size(); ++i) EXPECT_LT(vmax(g[i]), 1000) << vars[i].name;
+                std::vector<Real> error(vars.size(), 1);
+                for (const Real eps : {1e-5, 1e-6, 1e-7}) {
+                    State a = x0.copy(), b = x0.copy();
+                    a.axpy(eps, v);
+                    b.axpy(-eps, v);
+                    State d = run(a, nullptr);
+                    d.axpy(-1, run(b, nullptr));
+                    d.scale(1 / (2 * eps));
+                    for (std::size_t i = 0; i < vars.size(); ++i) {
+                        d[i].axpy(-1, dx[i]);
+                        error[i] = std::min(error[i], vars[i].boundary ? 0 : vmax(d[i]) / vmax(dx[i]));
+                    }
+                }
+                for (std::size_t i = 0; i < vars.size(); ++i) EXPECT_LT(error[i], 1e-6) << vars[i].name;
+            }
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, ARecordOfStepsNeedsAllOfThem)
+{
+    const EvaluationPerNode per_node;
+    Simulation sim(PETSC_COMM_WORLD, config(models().back(), "{default: {bounds: positive}}"));
+    const auto& sys = metriplectic(sim);
+    State x = patches(sys, 0.3, true);
+    StepTape tape;
+    EXPECT_THROW((void)tape.tangent(x), Error);
+    const auto method = runge_kutta(sys, "ssprk3"), other = sweeps(sys, "converged", ", anderson: 3");
+    EXPECT_THROW(other->record(&tape), Error);
+    tape.start(x);
+    method->record(&tape);
+    method->step(sys, x, 0, 0.01);
+    const std::size_t one = tape.size();
+    x.scale(1.5); // not on the tape
+    EXPECT_THROW(method->step(sys, x, 0, 0.01), Error);
+    tape.start(x);
+    EXPECT_EQ(tape.size(), 0u);
+    method->step(sys, x, 0, 0.01);
+    EXPECT_EQ(tape.size(), one);
+    method->record(nullptr);
+    method->step(sys, x, 0, 0.01);
+    EXPECT_EQ(tape.size(), one);
+}
+
+TEST_F(StepLimiterTest, StepsWithTheWorkOfForcingsHaveDerivatives)
+{
+    // The drag is outside the bounded stage and its work is part of the closed energy; rk4 is not made of Euler steps.
+    const EvaluationPerNode per_node;
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        for (const std::string name : {"ssprk3", "sweeps", "rk4"}) {
+            SCOPED_TRACE(m.name + " " + name);
+            Config c = config(m, name == "rk4" ? "" : "{default: {bounds: positive}}");
+            c.set("model.forcings", "[{type: test-drag}, {type: rain-formation, rate: 2.0, threshold: 0.0}]");
+            c.set("timestepping", "{method: ssprk3, dt: 0.01, num_steps: 1}");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto method = name == "sweeps" ? sweeps(sys, "3", std::string(m.curl_form ? ", quadrature_points: 3" : "") + ", forcings: midpoint")
+                                                 : runge_kutta(sys, name, name == "rk4" ? "{}" : "{close_energy: velocity}");
+            State x0 = patches(sys, 0.3, true);
+            break_symmetries(x0);
+            State v = x0.copy();
+            randomize(v, 3);
+            VecPointwiseMult(v.global_vec(), v.global_vec(), x0.global_vec());
+            const auto run = [&](Real eps, StepTape* tape) {
+                State x = x0.copy();
+                x.axpy(eps, v);
+                if (tape) tape->start(x);
+                method->record(tape);
+                for (int n = 0; n < 2; ++n) method->step(sys, x, n * 0.01, 0.01);
+                method->record(nullptr);
+                return x;
+            };
+            StepTape tape;
+            (void)run(0, &tape);
+            const State dx = tape.tangent(v), g = tape.adjoint(dx);
+            PetscScalar forward = 0, reverse = 0;
+            VecDot(dx.global_vec(), dx.global_vec(), &forward);
+            VecDot(g.global_vec(), v.global_vec(), &reverse);
+            EXPECT_LT(std::abs(forward - reverse), 1e-12 * std::abs(forward));
+            State d = run(1e-6, nullptr);
+            d.axpy(-1, run(-1e-6, nullptr));
+            d.scale(0.5e6);
+            for (std::size_t i = 0; i < d.size(); ++i) {
+                d[i].axpy(-1, dx[i]);
+                if (!sys.variables()[i].boundary) EXPECT_LT(vmax(d[i]), 1e-6 * vmax(dx[i])) << sys.variables()[i].name;
+            }
         }
     }
 }
