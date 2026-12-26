@@ -146,12 +146,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [A9](#a9) | Choice of the Hodge star in `hodge-laplacian` | New | Next |  |
-| [A10](#a10) | Hodge Laplacian: wall data and harmonic forms for every Hodge star | New | Next | A9; DecLib++ (wall term of natural data) |
-| [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next | A9 |
+| [A10](#a10) | Hodge Laplacian: natural wall data for every Hodge star | New | Next |  |
+| [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next |  |
 | [A6](#a6) | Hodge Laplacian on mapped meshes; what is left for material coefficients | New | Next |  |
 | [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
-| [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next | A9 |
+| [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
 
 ### Mapped meshes
 
@@ -534,22 +533,13 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
 
 ### Hodge Laplacian study: details
 
-- <a id="a9"></a>**A9. Choice of the Hodge star in `hodge-laplacian`**
-  <br>The model always uses the diagonal star (`inner_product_weights` in `src/models/hodge_problem.cpp` keeps
-  the mass matrix as a vector). DecLib++ has metric-averaged, discrete-geometric, Galerkin, high-order and
-  collocation stars, of orders 2 to 6 and on non-orthogonal maps. A stand-alone program ran all of them in the
-  mixed form (`reports/hodge-laplacian/`): lowest eigenvalues of 2D 1-forms at 40 cells with walls to 2.1e-3
-  with the diagonal star, 1.4e-5 with collocation 4, 4.2e-8 with MGD 4. Wanted: a `hodge_star` block (scheme,
-  order, metric stencil) for steady and eigen runs, with unchanged results without it. The whole Hodge
-  Laplacian study waits for it. Plan: `plans/hodge-laplacian-prerequisites.md`, pull request 3.
-- <a id="a10"></a>**A10. Hodge Laplacian: wall data and harmonic forms for every Hodge star**
-  <br>Natural data through DecLib++'s `hodge_laplacian_terms`, as the model takes them, are right for the
-  diagonal star only: with the order-4 and order-6 stars the largest error of a 1-form stays at 20 to 56% at
-  the walls and does not fall with the grid. With the wall term built from the star's own mass matrix on each
-  wall the orders are those of essential data (3.6 for MGD 4, 5.7 for MGD 6, 16 to 32 cells); the diagonal
-  star's largest error falls from 1.3e-2 to 1.3e-3 at 32 cells. The constant harmonic forms are also discretely
-  harmonic for the diagonal star only; the solve that corrects them for variable weights covers the others.
-  Plan: `plans/hodge-laplacian-prerequisites.md`, sections B and C.4.
+- <a id="a10"></a>**A10. Hodge Laplacian: natural wall data for every Hodge star**
+  <br>With a `hodge_star` other than `diagonal` the model refuses natural data that are not zero. Natural data
+  through DecLib++'s `hodge_laplacian_terms`, as the model takes them, are right for the diagonal star only:
+  with the order-4 and order-6 stars the largest error of a 1-form stays at 20 to 56% at the walls and does not
+  fall with the grid. With the wall term built from the star's own mass matrix on each wall the orders are those
+  of essential data (3.6 for MGD 4, 5.7 for MGD 6, 16 to 32 cells); the diagonal star's largest error falls from
+  1.3e-2 to 1.3e-3 at 32 cells. Plan: `plans/hodge-laplacian-prerequisites.md`, sections B and C.4.
 - <a id="a11"></a>**A11. Hodge Laplacian: full tensor coefficients**
   <br>`coefficients` takes scalars and diagonal tensors; DecLib++'s `Material` also takes full symmetric
   tensors, which the non-diagonal stars accept. Needed for anisotropy at an angle to the grid, and for the
