@@ -139,9 +139,9 @@ GROUP = (" & \\multicolumn{4}{c}{0-forms} & \\multicolumn{4}{c}{densities} & \\m
          "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}\\cmidrule(l){10-13}")
 
 
-def best(column, digits=3):
-    """Cells of a column with the smallest of the column in bold."""
-    low = min(v for v in column if math.isfinite(v))
+def best(column, digits=3, among=None):
+    """Cells of a column with the smallest of the column (of the rows `among`) in bold."""
+    low = min(v for i, v in enumerate(column) if math.isfinite(v) and (among is None or i in among))
     return [f"\\textbf{{{fix(v, digits)}}}" if v == low else fix(v, digits) for v in column]
 
 
@@ -226,7 +226,11 @@ def at(what, problem, field, scheme, k, n, bound="free", host="primal"):
     return wall.get((problem, field, scheme, k, n, bound, HOST[host](k)), {}).get(what, math.nan)
 
 
-def wall_order(what, scheme, k, host, n=128):
+FINEST = {"primal": 128, "dual": 64}  # the grids that every scheme has run on
+
+
+def wall_order(what, scheme, k, host):
+    n = FINEST[host]
     e = [at(what, "sine-open", "q", scheme, k, m, host=host) for m in (n // 2, n)]
     return e[1], math.log2(e[0] / e[1])
 
@@ -239,8 +243,9 @@ def order_rows(schemes, what):
 write("model-wall-order", "@{}l" + "r" * 12 + "@{}", ["Scheme"] + ["$0$", "$1$", "$2$"] * 4,
       [f"\\multicolumn{{13}}{{@{{}}l}}{{\\emph{{{title}}}}} \\\\\n" + "\n".join(" & ".join(r) + " \\\\" for r in order_rows(NAMES, what))
        + ("\n\\addlinespace" if what == "error_linf" else "")
-       for title, what in (("largest error, all cells", "error_linf"), ("largest error, cells more than $1/8$ from the boundary", "error_linf_interior"))],
-      " & \\multicolumn{6}{c}{forms on the primal complex} & \\multicolumn{6}{c}{forms on the dual complex} \\\\\n"
+       for title, what in (("largest error, all cells", "error_linf"),
+                           ("largest error, cells more than $1/8$ from the boundary", "error_linf_interior"))],
+      " & \\multicolumn{6}{c}{forms on the primal complex, $128^2$} & \\multicolumn{6}{c}{forms on the dual complex, $64^2$} \\\\\n"
       " & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} & \\multicolumn{3}{c}{error} & \\multicolumn{3}{c}{rate} \\\\\n"
       "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(lr){8-10}\\cmidrule(l){11-13}")
 
@@ -252,8 +257,9 @@ left = [[at("error_l1", "through-1.8", "disc", s, k, 64, host=h) / AREA[k] for s
         (("primal", 0), ("primal", 1), ("primal", 2), ("dual", 0), ("dual", 1))]
 swirl = [[at("error_l1", "swirl-slip", f, s, k, 64, host=h) / NORM.get(("rotation", f, k), NORM["rotation", f]) for s in NAMES]
          for f, k, h in (("slotted", 0, "dual"), ("slotted", 2, "primal"), ("cone", 1, "dual"))]
+upwinded = [i for i, s in enumerate(NAMES) if not s.startswith("centered")]  # the swirl returns, and centred errors with it
 write("model-wall-jumps", "@{}l" + "r" * 13 + "@{}", ["Scheme"] + ["$0$", "$1$", "$2$", "$0^*$", "$1^*$"] * 2 + ["$0^*$", "$2$", "$1^*$"],
-      [[NAMES[s]] + [best(c)[i] for c in through] + [num(c[i], 0) for c in left] + [best(c)[i] for c in swirl] for i, s in enumerate(NAMES)],
+      [[NAMES[s]] + [best(c)[i] for c in through] + [num(c[i], 0) for c in left] + [best(c, among=upwinded)[i] for c in swirl] for i, s in enumerate(NAMES)],
       " & \\multicolumn{5}{c}{disc inside, $t=0.9$} & \\multicolumn{5}{c}{disc gone, $t=1.8$} & \\multicolumn{3}{c}{swirl, slip walls} \\\\\n"
       "\\cmidrule(lr){2-6}\\cmidrule(lr){7-11}\\cmidrule(l){12-14}")
 
@@ -277,7 +283,7 @@ wall_bounds([(f"$k=0$, {h}: {label}", 0, h, b) for h in HOST for b, label in (("
             + [(f"$k=2$: {label}", 2, "primal", b) for b, label in (("free", "none"), ("positive", "positive"), ("global", "global"),
                                                                     ("local-star", "local, star"), ("flux-limiter", "flux limiter"))])
 write("slide-model-walls", "@{}l" + "r" * 7 + "@{}", ["Scheme", "all", "inside", "all", "inside", "$k=0$", "$k=1$", "$k=2$"],
-      [[NAMES[s]] + [num(at(w, "sine-open", "q", s, 1, 128, host=h)) for h in HOST for w in ("error_linf", "error_linf_interior")]
+      [[NAMES[s]] + [num(at(w, "sine-open", "q", s, 1, FINEST[h], host=h)) for h in HOST for w in ("error_linf", "error_linf_interior")]
        + [fix(at("error_l1", "through-0.9", "disc", s, k, 128) / AREA[k]) for k in range(3)] for s in KEY],
-      " & \\multicolumn{2}{c}{sine, primal} & \\multicolumn{2}{c}{sine, dual} & \\multicolumn{3}{c}{disc that entered} \\\\\n"
+      " & \\multicolumn{2}{c}{sine, primal, $128^2$} & \\multicolumn{2}{c}{sine, dual, $64^2$} & \\multicolumn{3}{c}{disc that entered} \\\\\n"
       "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(l){6-8}")

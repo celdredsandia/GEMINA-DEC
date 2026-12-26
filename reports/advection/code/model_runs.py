@@ -242,6 +242,9 @@ def walls_properties():
 def walls_orders():
     """Stage 2 with boundaries: a sine through an open box, errors everywhere and away from the boundary."""
     for scheme, m, k, n in itertools.product(SCHEMES, HOSTS, (0, 1, 2), (32, 64, 128)):
+        dual = m == HOSTS[1 if k == 2 else 0]
+        if dual and n == 128 and scheme not in ("weno5", "weno7-z"):
+            continue  # these runs have no generated kernels and take many minutes
         yield run("sine-open", scheme, 2, k, n, tracers={"q": smooth(2)}, velocity=UNIFORM[2], final=1.0, method="ssprk104",
                   cfl=round(0.8 * (16 / n) ** 0.5, 4), mapping=m, wall_layer=0.125, **OPEN)
 

@@ -6,7 +6,8 @@
 
 The study is planned in `plans/advection-study.md`. This is the second edition. The first one
 had DecLib++'s operators in 2D, driven directly (bounds, costs and the inflow tests with DecLib++ `c5ce544`, everything else with
-`ee7c734`). The second one adds runs of GEMINA-DEC's own model on periodic boxes (`model-*`), stages 1 to 3 of the plan.
+`ee7c734`). The second one adds runs of GEMINA-DEC's own model on periodic boxes (`model-*`), stages 1 to 3 of the plan. The third one adds
+the same stages with walls, inflow and outflow (`model-walls_*`).
 
 Build the documents:
 
@@ -37,4 +38,5 @@ and those of GEMINA-DEC, with a built `gemina-run` (needs h5py; about an hour on
 python code/model_runs.py <build>/gemina-run runs --stage properties orders jumps limiters courant ranks
 python code/model_runs.py <build>/gemina-run runs --stage ranks --ranks 4 --jobs 1
 python code/model_runs.py <build>/gemina-run runs --stage timing --jobs 1
+python code/model_runs.py <build>/gemina-run runs --stage walls_properties walls_limiters walls_jumps walls_orders   # another two hours
 ```

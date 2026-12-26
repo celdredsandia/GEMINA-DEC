@@ -1,0 +1,70 @@
+\section{Runs of GEMINA-DEC with walls, inflow and outflow}
+\label{sec:walls}
+
+Stages 1 to 3 again, now on boxes that are not periodic: about 1,500 runs with the fourteen reconstructions on rows of cells. The velocity has order 4, and order 6 for the sixth-order centred scheme. The inflow data are the exact solution, or zero for forms that only leave, and the inflow wall is the corrected one of Section~\ref{sec:open}. ``Primal'' and ``dual'' name the complex that carries the form. On the dual complex the walls cut cells in half.
+
+\subsection{Exact properties}
+
+\begin{itemize}
+  \item \textbf{Constant forms} with their own value as inflow data do not change: at most $1.6\cdot10^{-15}$ after one step, for every scheme, degree and dimension, on both complexes.
+  \item \textbf{Closed forms that leave} through open faces stay closed to $6\cdot10^{-14}$ with nine of the eleven upwind-biased schemes. With the classical WENO weights $\dd\alpha$ reaches $6\cdot10^{-6}$ (WENO5) and $5\cdot10^{-9}$ (WENO3), against components of size 3 divided by $h=1/16$. The \textbf{centred schemes break closedness}, with $\dd\alpha$ of the size of $\alpha/h$. They read exterior values where the flow leaves too, and a zero there is wrong.
+  \item \textbf{Between slip walls closed forms stay closed only if the velocity fits the form.} With a flux velocity a twisted form on the primal complex reads the wall's normal velocity as it is, which is zero, and $\dd\alpha$ stays below $1.4\cdot10^{-13}$. For a straight form on that complex the velocity is interpolated from both sides of the wall, where it is small but not zero, and $\dd\alpha$ grows to 0.015 in five steps. The same mismatch lets mass through: with a vector velocity instead of a flux a density loses about $10^{-5}$ of its mass per period at $32^2$, and $2\cdot10^{-3}$ with velocity order 2. The default, a density with a flux velocity, keeps its mass to round-off. This is item A16 of \texttt{TODO.md}.
+\end{itemize}
+
+\subsection{Orders}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{A sine through an open box, velocity $(1,\tfrac12)$, exact data around it, $t=1$, SSPRK(10,4): largest errors, and rates from the grid before, for degrees 0, 1 and 2.}
+\label{tab:wall-order}
+\setlength{\tabcolsep}{2.2pt}
+\input{generated/model-wall-order}
+\end{table}
+
+Table~\ref{tab:wall-order} separates the walls from the interior.
+\begin{itemize}
+  \item \textbf{0-forms keep their order up to the wall}, on both complexes: fifth with WENO5, WENO5-Z and MP5.
+  \item \textbf{1-forms and densities on the primal complex are third order at the wall}, with the same error of $1.1\cdot10^{-5}$ for WENO5, WENO5-Z, TENO6, MP5 and BVD. \textbf{WENO7-Z is the exception}: its closure is fifth order and its largest error 400 times smaller. In the interior all of these but TENO6 have the errors of the periodic box.
+  \item \textbf{TENO6 loses its advantage.} Its interior error for the 0-form is $3\cdot10^{-7}$, against $7\cdot10^{-10}$ on the periodic box, and $8\cdot10^{-6}$ for the 1-form. Near a wall the scheme falls back to a lower order, and the flow carries that error inside. The sixth-order centred scheme suffers in the same way.
+  \item \textbf{On the dual complex the cut cells decide for $k\ge1$.} The error is second order and the same for every high-order scheme: $1.5\cdot10^{-3}$ at $128^2$ with WENO5 and WENO7-Z alike. For 1-forms it reaches the interior, where $8\cdot10^{-4}$ is left at $128^2$, more than a thousand times the error on the primal complex.
+\end{itemize}
+\FloatBarrier
+
+\subsection{Jumps that enter and leave}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Relative $L^1$ errors with walls; degrees with a star live on the dual complex. A disc enters through the corner of an open box with velocity $(1,1)$: when it is inside ($128^2$ cells), and what is left when it has gone ($64^2$ cells). ``Swirl'': the slotted cylinder for $k=0,2$ and $\dd$ of the cone for $k=1$ in the reversing deformation between slip walls, $64^2$. The smallest of a column in bold, for the swirl without the centred schemes. SSPRK3, Courant number 0.4.}
+\label{tab:wall-jumps}
+\setlength{\tabcolsep}{1.7pt}
+\input{generated/model-wall-jumps}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Forms enter and leave cleanly} with every upwind-biased scheme (Table~\ref{tab:wall-jumps}). What is left of the disc is at most $4\cdot10^{-7}$ of it, $2\cdot10^{-4}$ with upwind, on both complexes. The defect that the first edition reported, where a constant never left, is gone.
+  \item \textbf{The ranking stays.} The disc that has come through a wall has the smallest error with BVD, then TENO6, MP5 and WENO7-Z, for every degree; superbee joins them for the density only. The two complexes agree to 1\,\% there, and to 7\,\% with BVD.
+  \item \textbf{Cut cells overshoot for $k=1$.} On the dual complex the components of the 1-form leave their range by 7 to 20\,\% with every nonlinear scheme, and by 22\,\% with upwind. On the primal complex upwind stays in range and most schemes stay within 3\,\%. No bound exists for 1-forms.
+  \item \textbf{Centred schemes fail at outflow.} They leave 2 to 30\,\% of the disc behind and overshoot by up to 160\,\%. The swirl flatters them: the flow runs back in time, and so does their error.
+  \item \textbf{Slip walls} change nothing in the ranking.
+\end{itemize}
+
+\paragraph{Data at the stages.} For smooth data the default, \texttt{stage\_data: consistent}, keeps the order in time. For data that jump it leaves the range of the data, because it extrapolates in time: with WENO7-Z the disc overshoots by 3\,\% as a 0-form and by 59\,\% of its height as a 1-form on the dual complex, against 0.04 and 11\,\% with the exact data at the stage times. The errors agree to 6\,\%. The runs here use the exact data, which is also the model's default when a bound is set.
+
+\FloatBarrier
+\subsection{Bounds}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Bounds of a disc that enters and leaves, $64^2$: relative $L^1$ error when it is inside, and the largest excess over $[0,1]$ at any time. 0 means below $10^{-12}$.}
+\label{tab:wall-bounds}
+\setlength{\tabcolsep}{3.6pt}
+\input{generated/model-wall-bounds}
+\end{table}
+
+\textbf{Every bound does what it promises next to inflow and outflow walls} (Table~\ref{tab:wall-bounds}), for densities and for 0-forms on both complexes. The disc is wide, so the bounds cost less than on the slotted cylinder: the monotone one 1 to 7\,\%, the flux limiter nothing with WENO5 and WENO5-Z. Local bounds over stars still cost MP5 26\,\% and BVD 60\,\%.
+
+These runs found a defect in DecLib++. For 0-forms on dual vertices the bounded scheme read the data beyond an inflow wall with the wrong weight: the disc overshot by 70\,\% with the bound and by 1.5\,\% without. A sum in the graph of the operator dropped the exterior values. Pull request 237 of DecLib++ repairs it, and the runs of this section have the repair.
+
+\subsection{What follows}
+
+The finalists stay: WENO7-Z, TENO6, MP5, WENO5-Z and WENO5-Z with BVD. With open walls WENO7-Z is the best choice for smooth forms, and TENO6 is worth its cost only where the form has jumps. A straight 1-form with an open wall belongs on the primal complex (\texttt{straight-on-primal}). Centred schemes are ruled out where the flow leaves, unless the exact exterior is known. Of the classical weights WENO5 stays as the reference only: with open walls it does not keep closed forms closed to round-off, and WENO5-Z does.
