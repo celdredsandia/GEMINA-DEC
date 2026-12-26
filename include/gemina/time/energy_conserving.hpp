@@ -53,7 +53,8 @@ namespace gemina {
  *   (the average vector field method) that is the implicit midpoint rule.
  *   The forcing is outside the bracket structure, so the energy then
  *   changes by dt sum_i b_i <g_i, f(Y_i)>, the forcing's work with the
- *   averaged gradient.
+ *   averaged gradient. With a `step_limiter` a forcing that takes no more
+ *   than there is (Forcing::limits_to_budget()) is part of the bounded sweep.
  *
  * `solver: sweeps` (s = 1 with a Gauss node) iterates
  * x^{k+1} = x + dt F(Y^k; g^k) as `picard` does. The brackets are told the

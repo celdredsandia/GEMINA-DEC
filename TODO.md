@@ -65,7 +65,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S18](#s18) | Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options | New | Later |  |
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
 | [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
-| [S17](#s17) | `step_limiter` does not limit forcings (`rain-formation`) | New | Later |  |
 
 ### Compressible Euler
 
@@ -298,9 +297,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are 
   halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
   has order 0.8 in v and 0.7 in h from 128 to 256 cells; the other kinetic energies are second order (study
   `tswe-kinetic-energy`).
-- <a id="s17"></a>**S17. `step_limiter` does not limit forcings (`rain-formation`)**
-  <br>A forcing inside the energy-conserving step can take more cloud than a cell has. `rain-formation` runs in a
-  group of its own of a `split` step (`tswe-bounded-moist.yaml`), which keeps the water non-negative at second order in time.
 - <a id="s18"></a>**S18. Curl form: open faces with `step_limiter`, viscosity, diffusion and the Lie options**
   <br>`curl-form` refuses `step_limiter`, `transport.scheme: lie` and `vorticity.scheme: interior-product` next to `transmissive`
   and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The limiter needs the

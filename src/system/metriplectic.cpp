@@ -936,6 +936,23 @@ std::vector<bool> MetriplecticSystem::select_terms(const std::vector<std::string
     return on;
 }
 
+std::vector<bool> MetriplecticSystem::stage_forcings(const std::vector<bool>& terms) const
+{
+    std::vector<bool> out(forcings_.size(), false);
+    for (std::size_t f = 0; f < forcings_.size(); ++f) out[f] = terms.at(f + 1) && forcings_[f]->limits_to_budget();
+    return out;
+}
+
+std::vector<bool> MetriplecticSystem::forcings_outside_stage(const std::vector<bool>& terms) const
+{
+    std::vector<bool> out = forcing_terms(terms);
+    if (!limits_steps()) return out;
+    const std::vector<bool> inside = stage_forcings(terms);
+    for (std::size_t f = 0; f < inside.size(); ++f)
+        if (inside[f]) out[f + 1] = false;
+    return out;
+}
+
 void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const std::vector<bool>& terms) const
 {
     update_inflow(t);
@@ -944,7 +961,7 @@ void MetriplecticSystem::rhs_terms(Real t, const State& x, State& xdot, const st
         if (terms.at(f + 1)) forcings_[f]->set_time(t);
     if (euler_step_ > 0 && terms.at(0) && limits_steps()) {
         bounded_rhs(x, xdot, terms);
-        const std::vector<bool> forced = forcing_terms(terms);
+        const std::vector<bool> forced = forcings_outside_stage(terms);
         if (std::find(forced.begin(), forced.end(), true) == forced.end()) return;
         if (!euler_forcing_) euler_forcing_ = std::make_unique<State>(vars_.make_state());
         evaluate(tendency_graph(forced), components(x), components(*euler_forcing_));
@@ -990,12 +1007,13 @@ BoundedStage& MetriplecticSystem::euler_stage(const std::vector<bool>& terms) co
 BoundedStage& MetriplecticSystem::stage(const std::vector<bool>& terms, BoundedStage::Kind kind) const
 {
     const std::vector<bool> metric = metric_flags(terms);
-    auto& stage = stages_[{kind, metric}];
+    const std::vector<bool> forced = stage_forcings(terms);
+    auto& stage = stages_[{kind, metric, forced}];
     if (stage) return *stage;
     return *(stage = std::make_unique<BoundedStage>(
                  vars_,
-                 [this, metric](StageGraph& s, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma) {
-                     return stage_exprs(s, x, g, sigma, metric);
+                 [this, metric, forced](StageGraph& s, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma) {
+                     return stage_exprs(s, x, g, sigma, metric, forced);
                  },
                  [this](const declib::ComposedOperator& G, const auto& in, const auto& out) { evaluate(G, in, out); },
                  [this] {
@@ -1007,7 +1025,7 @@ BoundedStage& MetriplecticSystem::stage(const std::vector<bool>& terms, BoundedS
 }
 
 StateExprs MetriplecticSystem::stage_exprs(StageGraph& stage, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma,
-                                           const std::vector<bool>& metric) const
+                                           const std::vector<bool>& metric, const std::vector<bool>& forced) const
 {
     namespace vw = declib::valuewise;
     const std::size_t m = vars_.size();
@@ -1028,25 +1046,36 @@ StateExprs MetriplecticSystem::stage_exprs(StageGraph& stage, const StateExprs& 
         if (stage.traces()[i]) budget[i] = budget[i] - stage.traces()[i];
         moved[i] = vw::abs(stage.start()[i]) + stage.dt() * vw::abs(poisson[i]);
     }
-    for (std::size_t k = 0; k < metric.size(); ++k) {
-        if (!metric[k]) continue;
-        StateExprs part;
-        if (metric_[k]->limits_to_budget()) {
-            // Round-off of the sum that makes the next iterate must not take more than there is, so a bracket is told of
-            // a little less: 1e-14 of everything that came or went, and what the transport left for that.
-            StateExprs left(m);
-            for (std::size_t i = 0; i < m; ++i) left[i] = budget[i] - 1e-14 * moved[i];
-            part = metric_[k]->stage_expression(stage, x, g, sigma, left);
-        } else {
-            part = metric_[k]->expression(x, g, sigma, poisson);
-        }
-        if (part.empty()) throw Error("a step_limiter needs brackets with an expression graph, unlike '" + metric_[k]->name() + "'");
+    // Round-off of the sum that makes the next iterate must not take more than there is, so a source is told of
+    // a little less: 1e-14 of everything that came or went, and what the transport left for that.
+    const auto left = [&] {
+        StateExprs out(m);
+        for (std::size_t i = 0; i < m; ++i) out[i] = budget[i] - 1e-14 * moved[i];
+        return out;
+    };
+    const auto take = [&](const StateExprs& part) {
         add(part);
         for (std::size_t i = 0; i < m; ++i) {
             if (!part[i]) continue;
             budget[i] = budget[i] + stage.dt() * part[i];
             moved[i] = moved[i] + stage.dt() * vw::abs(part[i]);
         }
+    };
+    // The forcings come before the metric brackets: phase changes then stop at the saturation of what these leave, and what
+    // they read as moved by themselves in the sweep before holds no part of a forcing.
+    const bool caps = std::any_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->limits_steps() && b->caps_sources(); });
+    for (std::size_t f = 0; f < forced.size(); ++f)
+        if (forced[f]) take(forcings_[f]->stage_expression(stage, x, g, left(), caps));
+    for (std::size_t k = 0; k < metric.size(); ++k) {
+        if (!metric[k]) continue;
+        StateExprs part;
+        if (metric_[k]->limits_to_budget()) {
+            part = metric_[k]->stage_expression(stage, x, g, sigma, left());
+        } else {
+            part = metric_[k]->expression(x, g, sigma, poisson);
+        }
+        if (part.empty()) throw Error("a step_limiter needs brackets with an expression graph, unlike '" + metric_[k]->name() + "'");
+        take(part);
     }
     StateExprs out(m);
     for (std::size_t i = 0; i < m; ++i) out[i] = sum_of_terms(terms[i], vars_.space(vars_[i].name));

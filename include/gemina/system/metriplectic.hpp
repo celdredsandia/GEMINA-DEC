@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <declib/operators/composed.hpp>
@@ -196,6 +197,9 @@ public:
     [[nodiscard]] std::vector<bool> expand_terms(std::vector<bool> terms) const;
     /// @brief @p terms without `model` and the metric brackets.
     [[nodiscard]] std::vector<bool> forcing_terms(const std::vector<bool>& terms) const;
+    /// @brief forcing_terms() without those that a bounded stage of @p terms contains (Forcing::limits_to_budget()); all of
+    ///        them without limits_steps(). An integrator that announces its steps adds these itself.
+    [[nodiscard]] std::vector<bool> forcings_outside_stage(const std::vector<bool>& terms) const;
     /// @brief The name of entry @p i of expand_terms(): `model`, or the type of a forcing or metric bracket.
     [[nodiscard]] std::string term_name(std::size_t i) const;
     /// @brief The metric brackets that @p terms selects.
@@ -230,7 +234,7 @@ public:
      */
     bool step_sweep(int sweep, Real dt, const State& x0, const std::vector<bool>& terms, const State* end = nullptr) const;
     /**
-     * @brief The bounded stage of the brackets that @p terms selects, for a system with limits_steps(): its graph has the
+     * @brief The bounded stage of the brackets that @p terms selects and of its forcings with limits_to_budget(), for a system with limits_steps(): its graph has the
      *        derivatives of a step.
      */
     [[nodiscard]] BoundedStage& bounded_stage(const std::vector<bool>& terms) const;
@@ -400,9 +404,10 @@ private:
     [[nodiscard]] std::vector<bool> metric_flags(const std::vector<bool>& terms) const;
     /// The bracket part at frozen gradients with the metric brackets @p metric (built on first use).
     [[nodiscard]] const declib::ComposedOperator& frozen_graph(const std::vector<bool>& metric) const;
-    /// The tendency of a bounded stage with the metric brackets @p metric.
+    /// The tendency of a bounded stage with the metric brackets @p metric and the forcings @p forced.
     [[nodiscard]] StateExprs stage_exprs(StageGraph& stage, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma,
-                                         const std::vector<bool>& metric) const;
+                                         const std::vector<bool>& metric,
+                                         const std::vector<bool>& forced) const;
     [[nodiscard]] declib::MultiForm& scratch(bool gradient) const;
     void evaluate(const declib::ComposedOperator& G, const std::vector<const declib::Form*>& in,
                   const std::vector<declib::Form*>& out) const;
@@ -419,9 +424,11 @@ private:
     mutable std::map<std::vector<bool>, declib::ComposedPtr> term_graphs_;
     mutable std::map<std::vector<bool>, declib::ComposedPtr> frozen_graphs_;
     [[nodiscard]] BoundedStage& stage(const std::vector<bool>& terms, BoundedStage::Kind kind) const;
-    /// The tendency of a bounded Euler step from @p x, without the forcings.
+    /// The tendency of a bounded Euler step from @p x, without forcings_outside_stage().
     void bounded_rhs(const State& x, State& xdot, const std::vector<bool>& terms) const;
-    mutable std::map<std::pair<BoundedStage::Kind, std::vector<bool>>, std::unique_ptr<BoundedStage>> stages_;
+    /// Per forcing, whether the bounded stage of @p terms contains it.
+    [[nodiscard]] std::vector<bool> stage_forcings(const std::vector<bool>& terms) const;
+    mutable std::map<std::tuple<BoundedStage::Kind, std::vector<bool>, std::vector<bool>>, std::unique_ptr<BoundedStage>> stages_;
     /// The sweep of the step that a Poisson bracket bounds: from start, with the end that it starts from.
     struct Sweep {
         const State* start = nullptr;

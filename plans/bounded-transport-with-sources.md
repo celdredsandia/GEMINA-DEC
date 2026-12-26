@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-steps 1 to 6 are done (sections L.1 to L.6).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+steps 1 to 7 are done (sections L.1 to L.7).** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -482,7 +482,7 @@ One pull request per step, each from `main`, on Chris's go.
 | 4. One graph per stage (done) | GEMINA-DEC | `BoundedStage`, rates without quotients, separate factors; substeps (item 5) | the same numbers as before to 1e-12, exact derivatives of the stage, cost against today |
 | 5. Sums of tracers (done) | GEMINA-DEC | The option `sums` of E.6 in the graph of the stage, its statistics and refusals | total water uniform to round-off with a cloud in it, in 2D and both forms; members, energy and accuracy as without; derivative ceiling |
 | 6. Explicit SSP (done) | GEMINA-DEC | Stages of `ButcherRK`, `close_energy` | bounds for every SSP method at its limit; order 3 on smooth data |
-| 7. Forcings in the budget | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
+| 7. Forcings in the budget (done) | GEMINA-DEC | `reactions()`, `rain-formation` (closes S17) | `tswe-bounded-moist` with rain unsplit |
 | 8. Derivatives of a step | both | Tangent and adjoint of an SSP step and of a step with a fixed number of sweeps, the energy closure included | Taylor and adjoint tests over several steps, with dry cells |
 | 9. Studies and documentation | GEMINA-DEC | Section M; theory page, user guide | report pages |
 
@@ -616,6 +616,28 @@ long runs; single steps can be tested without it.
   entropy rises in every step (table in the user guide).
 - **Cost**, 128 x 128 cells, compiled kernels, one core: a step of `ssprk3` with diffusion and phase changes takes 120 to 150 ms, three sweeps
   200 to 220 ms. At this size and `tau` = 60 s (step 211 s) `ssprk3` without the limiter blows up within 20 steps.
+
+### L.7 What step 7 did
+
+- `Forcing` has the two functions that metric brackets have, `limits_to_budget()` and `stage_expression()`, in place of the list
+  `reactions()` of section J: every component gives expressions, as in step 4. `rain-formation` uses them, and TODO.md S17 is closed.
+- **Forcings come right after the transport**, not last as in section E.1. The phase changes then stop at the saturation of what
+  the rain leaves, and the solve of step 2, which reads what the reactions moved in the sweep before, sees no rain in it.
+- With `equilibrium: cap` rain formation stops at its threshold, which is its equilibrium, otherwise at no cloud.
+- A forcing without these functions is still added to the step without a limit, not refused.
+- **Checks.** Three and six sweeps and `ssprk3`, both forms, both mappings, periodic and with walls, rates times step of 0.12 to 1200, with diffusion and
+  reactions: no negative water, water and energy exact. Third order on smooth data; derivatives stay bounded in cells without cloud.
+- **Left over:** the converged step does not settle for a rate times step above 2 (46 sweeps at 1.2). Three sweeps keep all bounds there.
+- **Accuracy.** The moist double vortex of K.1 with `tau` = 1200 s, threshold 1e-4, steps of 847 s; reference `ssprk3` with a tenth of the step:
+
+| Step | Cloud, rate 1e-4 | Rain, rate 1e-4 | Cloud, rate 1e-3 | Rain, rate 1e-3 |
+|---|---|---|---|---|
+| reference | 4.552e11 | 3.3790e12 | 3.353e11 | 3.5076e12 |
+| split (Strang) | 4.550e11 | 3.3795e12 | 3.348e11 | 3.5083e12 |
+| three sweeps, unsplit | 4.559e11 | 3.3786e12 | 3.346e11 | 3.5089e12 |
+| `ssprk3`, unsplit | 4.542e11 | 3.3799e12 | 3.307e11 | 3.5121e12 |
+
+  The report's `tswe-bounded-moist` gets the unsplit runs with the other studies in step 9.
 
 ## M. Tests and studies
 

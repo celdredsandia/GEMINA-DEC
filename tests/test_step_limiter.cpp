@@ -67,6 +67,14 @@ Config config(const Model& m, const std::string& limiter, const std::string& met
     return c;
 }
 
+/// @p c with rain formation, inside the step.
+Config with_rain(Config c, const std::string& rate, const std::string& threshold)
+{
+    c.set("model.forcings", "[{type: rain-formation, rate: " + rate + ", threshold: " + threshold + "}]");
+    c.set("timestepping.energy-conserving.forcings", "midpoint");
+    return c;
+}
+
 const char* const kEveryBound =
     "{default: {bounds: local}, per_variable: {Qv: {bounds: positive}, Qr: {bounds: global, lower: 0.0, upper: 1.0}}}";
 
@@ -1065,8 +1073,8 @@ TEST_F(StepLimiterTest, ExplicitStepsWithoutActiveLimitsAreThoseOfTheMethod)
     for (const auto& m : models()) {
         if (m.periodic != "[true, true]") continue;
         SCOPED_TRACE(m.name);
-        Simulation limited(PETSC_COMM_WORLD, config(m, "{equilibrium: none}", metric, "centered")),
-            plain(PETSC_COMM_WORLD, config(m, "", metric, "centered"));
+        Simulation limited(PETSC_COMM_WORLD, with_rain(config(m, "{equilibrium: none}", metric, "centered"), "2.0", "0.0")),
+            plain(PETSC_COMM_WORLD, with_rain(config(m, "", metric, "centered"), "2.0", "0.0"));
         const auto& sys = metriplectic(limited);
         const auto& ref = metriplectic(plain);
         const State x0 = patches(sys, 0.2, true);
@@ -1131,6 +1139,65 @@ TEST_F(StepLimiterTest, AClosedEnergyHasTheWorkOfTheForcings)
     }
 }
 
+TEST_F(StepLimiterTest, RainFormationTakesNoMoreCloudThanThereIs)
+{
+    // With diffusion and phase changes in one step, for rates from slower than the step to much faster.
+    const std::string metric = "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.02}, "
+                               "{type: phase-change, condensation: {tau: 0.05}, rain_evaporation: {tau: 0.1}}";
+    const Real dt = 0.012;
+    for (const auto& m : models())
+        for (const std::string rate : {"10.0", "100.0", "1.0e+5"}) {
+            SCOPED_TRACE(m.name + " rate " + rate);
+            Simulation sim(PETSC_COMM_WORLD, with_rain(config(m, "{default: {bounds: positive}}", metric), rate, "0.05"));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const std::size_t iv = vars.index("Qv"), ic = vars.index("Qc"), ir = vars.index("Qr");
+            const State x0 = patches(sys, 0.5);
+            const auto water = [&](const State& y) { return total(y[iv]) + total(y[ic]) + total(y[ir]); };
+            const std::string more = std::string(m.curl_form ? ", quadrature_points: 3" : "") + ", forcings: midpoint";
+            std::vector<std::unique_ptr<Integrator>> methods;
+            methods.push_back(sweeps(sys, "3", more));
+            methods.push_back(sweeps(sys, "6", more));
+            methods.push_back(runge_kutta(sys, "ssprk3", "{close_energy: velocity}"));
+            for (const auto& method : methods) {
+                SCOPED_TRACE(method->name());
+                State x = x0.copy();
+                for (int n = 0; n < 4; ++n) {
+                    method->step(sys, x, n * dt, dt);
+                    for (const std::size_t i : {iv, ic, ir, vars.index("S")}) EXPECT_GE(least(x[i]), 0.0) << vars[i].name << " step " << n;
+                }
+                EXPECT_NEAR(water(x), water(x0), 1e-13 * water(x0));
+                EXPECT_LT(relative_energy_change(sys, x, sys.energy(x0)), 1e-12);
+            }
+        }
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        SCOPED_TRACE(m.name);
+        // Alone in a fluid at rest it ends at its threshold, or without the caps in a cell without cloud. Without the limiter it
+        // goes past nothing.
+        for (const std::string equilibrium : {"cap", "none", ""}) {
+            SCOPED_TRACE(equilibrium);
+            Simulation sim(PETSC_COMM_WORLD, with_rain(config(m, equilibrium.empty() ? "" : "{equilibrium: " + equilibrium + "}"), "1.0e+3", "0.05"));
+            const auto& sys = metriplectic(sim);
+            State x = patches(sys, 0.0);
+            runge_kutta(sys, "euler")->step(sys, x, 0, dt);
+            const Real left = least(ratio(x, sys.variables().index("Qc"), sys.variables().index("h")));
+            if (equilibrium == "cap") EXPECT_NEAR(left, 0.05, 1e-3);
+            else if (equilibrium == "none") EXPECT_LT(std::abs(left), 1e-12);
+            else EXPECT_LT(left, -0.1);
+        }
+        // The converged step settles for rates up to 2 / dt.
+        Simulation sim(PETSC_COMM_WORLD, with_rain(config(m, "{default: {bounds: positive}}", metric), "100.0", "0.05"));
+        const auto& sys = metriplectic(sim);
+        State x = patches(sys, 0.3);
+        const auto method = sweeps(sys, "converged", std::string(m.curl_form ? ", quadrature_points: 3" : "") + ", forcings: midpoint");
+        method->step(sys, x, 0, dt);
+        const StatsRow row = statistics(*method, sys, x);
+        EXPECT_EQ(row.get("solver_unconverged"), 0);
+        EXPECT_LT(relative_energy_change(sys, x, sys.energy(patches(sys, 0.3))), 1e-10);
+    }
+}
+
 TEST_F(StepLimiterTest, SourcesOfExplicitStepsStopAtTheirEquilibrium)
 {
     // Reactions from slower than the step to instantaneous, in a fluid at rest, where they alone change the entropy.
@@ -1160,9 +1227,10 @@ TEST_F(StepLimiterTest, AnExplicitStageHasExactAndBoundedDerivatives)
         if (m.periodic != "[true, false]") continue;
         for (const bool smooth : {true, false}) {
             SCOPED_TRACE(m.name + (smooth ? " smooth" : " empty cells"));
-            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}",
+            Simulation sim(PETSC_COMM_WORLD, with_rain(config(m, "{default: {bounds: positive}}",
                                                     "{type: moist-diffusion, conductivity: 0.01, vapour_diffusivity: 0.02}, "
-                                                    "{type: phase-change, condensation: {tau: 0.2}, rain_evaporation: {tau: 0.4}}"));
+                                                    "{type: phase-change, condensation: {tau: 0.2}, rain_evaporation: {tau: 0.4}}"),
+                                             smooth ? "5.0" : "200.0", "0.05"));
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
             State x0 = patches(sys, 0.3, smooth);

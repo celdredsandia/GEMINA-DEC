@@ -1168,7 +1168,7 @@ production hold to round-off for any $c$ in $[-1, 1]$ and any $t_r$. With a coup
 than there is. The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
 one of dimension 2. `saturation-adjustment` refuses a `coupling`.
 
-**Rain.** `rain-formation` is
+**Rain.** (Inside a step with a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) it takes no more cloud than there is.) `rain-formation` is
 $(Q_r)_t = -(Q_c)_t = \texttt{rate}\,\max(Q_c - \texttt{threshold}\,h, 0)$
 (`rate` required, in 1/s; `threshold` 1e-4). Cloud and rain have the same
 energy and entropy, so it changes neither. Rain stays in the layer.
