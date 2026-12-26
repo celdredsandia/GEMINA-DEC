@@ -43,7 +43,9 @@ std::string mesh(int dim, int n, const std::string& grid, const std::string& bou
     std::string cells = "[";
     for (int a = 0; a < dim; ++a) cells += (a ? ", " : "") + std::to_string(n);
     std::string m = "mesh: {dim: " + std::to_string(dim) + ", cells: " + cells + "], stencil_width: " + (dim == 3 ? "4" : "7") + ", grid_mapping: straight-on-primal, periodic: " +
-                    (boundary == "periodic" ? "true" : "false, boundaries: {default: " + boundary + "}");
+                    (boundary == "periodic" ? "true"
+                     : boundary == "mixed"  ? "false, boundaries: {default: natural, x-low: essential}"
+                                            : "false, boundaries: {default: " + boundary + "}");
     if (grid == "stretched") m += ", geometry: {type: stretched, amplitude: 0.1}";
     if (grid == "wavy") m += ", geometry: {type: wavy, amplitude: 0.06}";
     if (grid == "uniform-dual") m += ", layout: uniform-dual";
@@ -94,14 +96,15 @@ struct Solved {
 
 Solved solve(int dim, int k, int n, const std::string& star, const std::string& boundary, const std::string& extra = "")
 {
-    const std::string data = boundary == "natural" ? "homogeneous" : "inhomogeneous";
     SteadyRun run(PETSC_COMM_WORLD,
                   Config::load_string(mesh(dim, n, "uniform", boundary) + model(k, star, ", source: manufactured" + extra) +
-                                      "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: " +
-                                      data + "}}\nsteady: {rtol: 1e-11}\n"));
+                                      "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: inhomogeneous}}\nsteady: {rtol: 1e-11}\n"));
     run.run();
     const StatsRow& r = run.history().back();
     EXPECT_EQ(r.get("converged"), 1.0);
+    // The tendency holds the same wall data as the solved system. (With constants in the kernel, periodic or natural on
+    // all faces, the residual is what the source and the data have there, a discretization error.)
+    if (boundary == "essential" || boundary == "mixed" || (boundary == "natural" && k > 0)) EXPECT_LT(r.get("residual"), 1e-4);
     Solved s;
     s.u = r.get("error_weighted_u");
     s.max = r.get("error_max_u");
@@ -145,18 +148,50 @@ TEST_F(HodgeStarChoice, SourceProblemsConvergeWithCoefficients)
             const std::string c = k == 0 ? ", coefficients: {physics: diffusion, density: " + sine("0.3, 0.7") + ", conductivity: " + sine("0.7, 0.9") + "}"
                                          : ", coefficients: {physics: electromagnetics, permittivity: " + sine("0.3, 0.7") + ", permeability: " +
                                                sine("0.7, 0.9") + "}";
-            const Solved a = solve(2, k, 16, block(star), "periodic", c), b = solve(2, k, 32, block(star), "periodic", c);
-            EXPECT_GT(std::log2(a.u / b.u), star == "whitney" ? 1.8 : 3.5);
+            for (const std::string boundary : {"periodic", "mixed"}) {
+                const Solved a = solve(2, k, 16, block(star), boundary, c), b = solve(2, k, 32, block(star), boundary, c);
+                EXPECT_GT(std::log2(a.u / b.u), star == "whitney" ? 1.8 : boundary == "periodic" ? 3.5 : 2.9) << boundary;
+            }
         }
+}
+
+TEST_F(HodgeStarChoice, NaturalDataKeepTheOrder)
+{
+    // The largest error too: data that do not fit the star leave it at 20 to 56 % in the cells at the walls.
+    struct Star {
+        std::string name;
+        int coarse;
+        Real order, largest;
+    };
+    const std::vector<Star> stars{{"diagonal", 16, 1.8, 1.7},           {"metric-averaged", 16, 1.8, 1.7},
+                                  {"discrete-geometric", 16, 1.8, 1.6}, {"whitney", 16, 1.8, 1.7},
+                                  {"collocation-4", 16, 2.4, 1.7},      {"mgd-4", 16, 2.9, 2.4},
+                                  {"collocation-6", 24, 3.0, 2.4},      {"mgd-6", 24, 4.5, 3.6},
+                                  {"sbp-4", 16, 1.8, 1.7}};
+    for (int dim = 1; dim <= 2; ++dim)
+        for (int k = 0; k <= dim; ++k)
+            for (const std::string boundary : {"natural", "mixed"})
+                for (const Star& s : stars) {
+                    SCOPED_TRACE(s.name + " " + boundary + " " + std::to_string(dim) + "D k=" + std::to_string(k));
+                    // Four processes split the 1D grid into four parts and the 2D grid into two per axis.
+                    const int coarse = dim == 1 ? 2 * s.coarse : s.coarse;
+                    const Solved c = solve(dim, k, coarse, block(s.name), boundary);
+                    const Solved f = solve(dim, k, 3 * coarse / 2, block(s.name), boundary);
+                    EXPECT_GT(std::log(c.u / f.u) / std::log(1.5), s.order);
+                    // The discrete geometric star is first order on the wall edges of 1-forms that end in a corner.
+                    const bool corner = s.name == "discrete-geometric" && dim == 2 && k == 1;
+                    EXPECT_GT(std::log(c.max / f.max) / std::log(1.5), corner ? 0.8 : s.largest);
+                }
 }
 
 TEST_F(HodgeStarChoice, SourceProblemsConverge3D)
 {
-    for (int k = 0; k <= 3; ++k) {
-        SCOPED_TRACE(k);
-        const Solved c = solve(3, k, 8, block("whitney"), "essential"), f = solve(3, k, 16, block("whitney"), "essential");
-        EXPECT_GT(std::log2(c.u / f.u), 1.7);
-    }
+    for (int k = 0; k <= 3; ++k)
+        for (const std::string boundary : {"essential", "mixed"}) {
+            SCOPED_TRACE(boundary + " k=" + std::to_string(k));
+            const Solved c = solve(3, k, 8, block("whitney"), boundary), f = solve(3, k, 12, block("whitney"), boundary);
+            EXPECT_GT(std::log(c.u / f.u) / std::log(1.5), 1.7);
+        }
 }
 
 TEST_F(HodgeStarChoice, DiagonalSchemeIsTheDefault)
@@ -226,13 +261,18 @@ TEST_F(HodgeStarChoice, ConfigurationErrors)
     if (ranks == 1) // more ranks leave fewer cells per rank than the ghost layer
         fails(mesh(2, 8, "uniform", "essential") + model(1, block("collocation-6")) + nothing, "model.hodge_star");
     fails(mesh(2, 16, "wavy", "essential") + model(1, block("pam-4")) + nothing, "model.hodge_star");
-    // The formulation, the host, natural data and time stepping.
+    // `pam` and `full` have no boundary star: natural data only if they are zero.
+    const std::string natural = mesh(2, 16, "uniform", "natural"), trig = ", source: manufactured",
+                      data = "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: ";
+    for (const char* star : {"pam-4", "full-4"}) {
+        fails(natural + model(1, block(star), trig) + data + "inhomogeneous}}\n", "take no natural data");
+        const std::string zero = natural + model(1, block(star), trig) + data + "homogeneous}}\nsteady: {}\n";
+        EXPECT_NO_THROW(SteadyRun(PETSC_COMM_WORLD, Config::load_string(zero)).run()) << star;
+    }
+    // The formulation, the host and time stepping.
     fails(box + "model: {type: hodge-laplacian, hodge_star: {scheme: galerkin}, variables: {u: {degree: 1}}}\n" + nothing, "mixed");
     fails(box + "model: {type: hodge-laplacian, formulation: mixed, hodge_star: {scheme: galerkin}, "
                 "variables: {u: {degree: 1, orientation: twisted}}}\n" + nothing, "primal complex");
-    fails(mesh(2, 16, "uniform", "natural") + model(1, block("mgd-4"), ", source: manufactured") +
-              "initial-conditions: {name: hodge-manufactured, params: {family: trig}}\n",
-          "natural faces");
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, Config::load_string(box + model(0, block("mgd-4")) + nothing +
                                                                   "timestepping: {method: implicit-midpoint, dt: 0.1, num_steps: 1}\n")),
                  ConfigError);

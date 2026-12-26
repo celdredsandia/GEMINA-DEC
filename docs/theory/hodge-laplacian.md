@@ -56,7 +56,7 @@ $K v = \lambda W_k v$. How the conditions enter depends on the host:
 
 | Host | `essential` | `natural` |
 |---|---|---|
-| primal | constrained boundary values, $\mathrm{tr}\,\delta u$ through the zeroed rows of $\delta u$ | implicit: the data of $\star u$ and $\star du$ on the dual boundary cells |
+| primal | constrained boundary values, $\mathrm{tr}\,\delta u$ through the zeroed rows of $\delta u$ | implicit: the integrals of $W_i \wedge \star u$ and $W_i \wedge \star du$ over the face, with the basis $W_i$ of the Hodge star |
 | dual | values on the extended dual boundary cells | none directly: solve for $\star u$ on the primal complex |
 
 The last cell is the Hodge-dual route: the model solves for `star_u`. The
@@ -204,8 +204,8 @@ member. The model chooses the side from the table above; with the wrong side a
 1D two-layer eigenproblem converges erratically. All averages are second order
 for smooth coefficients, first order on the half diamonds at a physical
 boundary, which does not lower the observed rates. Natural data reach the
-operators through $\star(w_k u)$ and $\star(w_{k+1} du)$ on the dual boundary
-cells, and essential data carry $\mathrm{tr}\, \delta_w u$.
+operators through $\star(w_k u)$ and $\star(w_{k+1} du)$ in the integrals over
+the walls, and essential data carry $\mathrm{tr}\, \delta_w u$.
 
 ### Manufactured solutions and verification
 

@@ -28,8 +28,12 @@
  * matrices \f$M_j\f$ of the star (mass_matrix()) take the place of \f$W_j\f$ in
  * the inner products and in the mixed operator, whose blocks need no inverse of
  * them. 0-forms keep the primal operator \f$D_0^T M_1 D_0\f$; for \f$k \ge 1\f$ only
- * the mixed one exists. The solved form must be hosted on the primal complex, and
- * natural data must be zero (see TODO.md, A10).
+ * the mixed one exists. The solved form must be hosted on the primal complex.
+ *
+ * **Natural data.** Integration by parts leaves \f$\int_F W_i \wedge \star_w u\f$ and
+ * \f$\int_F W_i \wedge \star_w du\f$ over each natural face \f$F\f$, with \f$W_i\f$ the basis
+ * of the star in use, the diagonal one included: low_load() and load(). The operators,
+ * the heat flow and the residuals all take them from there.
  *
  * **Operators.** The primal operator is \f$K = W_k L\f$, either as
  * \f$W_k\f$ times declib::hodge_laplacian() (HodgePrimalOperator::DecLib) or
@@ -66,7 +70,7 @@ namespace gemina {
 /// @brief How one face's condition is imposed on the solved form.
 enum class HodgeMechanism {
     EssentialDofs,    ///< Constrained boundary values of a primal-hosted form (FormSpace::with_essential).
-    ImplicitNatural,  ///< A free primal-hosted form; data of \f$\star u\f$ and \f$\star du\f$ on the dual boundary cells.
+    ImplicitNatural,  ///< A free primal-hosted form; data of \f$\star u\f$ and \f$\star du\f$ in boundary integrals.
     DualBoundaryCells ///< Values of a dual-hosted form on the extended dual boundary cells (its tangential trace).
 };
 
@@ -126,7 +130,8 @@ public:
      *        smooth (layers, steps, checkpoints) only \f$\mathrm{tr}\,u\f$ is taken from @p exact_u; the
      *        other traces and the source are zero.
      * @param star The Hodge star of the inner products.
-     * @throws Error for a star that is not diagonal with a dual-hosted form or with nonzero natural data.
+     * @throws Error for a star that is not diagonal with a dual-hosted form, and for the `pam` and `full` stars
+     *         with nonzero natural data.
      */
     HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::FormType& type,
                  const std::optional<ManufacturedForm>& exact_u, const HodgeCoefficients& coefficients = {},
@@ -197,6 +202,19 @@ public:
     /// @brief The discrete \f$du\f$ of a solution @p x, with the declared trace of a dual-hosted form (needs \f$k < n\f$).
     [[nodiscard]] declib::Form derivative_of(const declib::Form& x) const;
 
+    /// @brief The natural data of \f$\star u\f$: \f$\int W_i \wedge \star_w u\f$ over the natural faces with the
+    ///        \f$(k-1)\f$-basis of the star (declib::natural_load), so that \f$M_{k-1}\,\delta u = D^T M_k u\f$ minus
+    ///        it. Null without natural data of a primal-hosted form.
+    [[nodiscard]] const declib::Form* low_load() const { return low_load_.get(); }
+    /// @brief The natural data of \f$\star du\f$, likewise: \f$M_k\,\delta du = D^T M_{k+1} D u\f$ minus it.
+    [[nodiscard]] const declib::Form* load() const { return load_.get(); }
+    /// @brief What the natural data add to \f$\delta u\f$ with the diagonal star (zero without them).
+    [[nodiscard]] declib::Form codifferential_data() const;
+    /// @brief What the natural data add to \f$\delta du\f$ with the diagonal star (zero without them).
+    [[nodiscard]] declib::Form codifferential_of_derivative_data() const;
+    /// @brief What the natural data add to \f$L u\f$ with the diagonal star (zero without them).
+    [[nodiscard]] declib::Form laplacian_data() const;
+
     /// @brief The diagonal operator of @p w on @p space, times @p scale.
     [[nodiscard]] static declib::OpPtr weight_operator(const declib::SpacePtr& space, const declib::Form& w, Real scale = 1);
 
@@ -226,7 +244,6 @@ public:
 
 private:
     [[nodiscard]] const declib::Form& level_weights(int j) const;
-    void refuse_natural_data() const;
     void make_weighted_harmonic(declib::Form& h) const;
 
     std::shared_ptr<const DecContext> ctx_;
@@ -241,6 +258,7 @@ private:
     std::vector<AxisBoundary> solve_boundary_;
     declib::SpacePtr V_, V0_, Vh_, V_low_, V_sigma_, V_high_;
     std::unique_ptr<declib::Form> w_, w_low_, w_high_, p_low_, source_, solution_;
+    std::unique_ptr<declib::Form> low_load_, load_; // the natural data of *u and *du (null without them)
     std::vector<declib::Form> harmonic_;
 };
 

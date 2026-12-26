@@ -170,9 +170,7 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
             essential.push_back(std::move(c));
         } else if (f.mechanism == HodgeMechanism::ImplicitNatural) {
             declib::NaturalCondition c;
-            c.region = f.region;
-            if (data_ && k_ > 0) c.star_value = we.star(), c.star_kind = kind(n_ - k_);
-            if (data_ && k_ < n_) c.star_derivative_value = we.star_d(), c.star_derivative_kind = kind(n_ - k_ - 1);
+            c.region = f.region; // its data are in low_load() and load()
             natural.push_back(std::move(c));
         } else {
             declib::NaturalCondition c;
@@ -242,7 +240,29 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
                         " are not positive (min " + std::to_string(lo) + ")");
     }
 
-    if (!diagonal_star() && data_) refuse_natural_data();
+    // The data of *u and *du: boundary integrals with the basis of the star, wall by wall.
+    // DecLib++ has no boundary star for the high-order stars other than Sbp: only data that are zero, seen with the
+    // diagonal star.
+    const bool no_boundary_star =
+        star_.scheme == declib::HodgeScheme::HighOrder && star_.variant != declib::HighOrderVariant::Sbp;
+    const declib::HodgeOptions wall_star = no_boundary_star ? declib::HodgeOptions(declib::HodgeScheme::Diagonal) : star_;
+    const auto add_load = [&](std::unique_ptr<declib::Form>& sum, const declib::SpacePtr& space, const declib::BoundaryRegion& wall,
+                              const declib::FormFunction& omega, declib::FieldKind omega_kind) {
+        declib::Form l = declib::natural_load(space, wall, omega, omega_kind, wall_star);
+        if (no_boundary_star) {
+            if (l.norm_max() > 1e-9)
+                throw Error("the high-order variants pam and full take no natural data other than zero (the exact solution "
+                            "has nonzero traces of *u or *du on a natural face); choose variant sbp or another star");
+            return;
+        }
+        if (sum) sum->axpy(1, l);
+        else sum = std::make_unique<declib::Form>(std::move(l));
+    };
+    for (const auto& f : plan_.faces) {
+        if (!data_ || f.mechanism != HodgeMechanism::ImplicitNatural) continue;
+        if (k_ > 0) add_load(low_load_, V_low_, f.region, we.star(), kind(n_ - k_));
+        if (k_ < n_) add_load(load_, V0_, f.region, we.star_d(), kind(n_ - k_ - 1));
+    }
 
     source_ = std::make_unique<declib::Form>(data_ ? V0_->from_function(we.laplacian(), u.field_kind())
                                                    : V0_->zeros());
@@ -313,31 +333,36 @@ Real HodgeProblem::inner(int j, const declib::Form& a, const declib::Form& b) co
     return PetscRealPart(r);
 }
 
-void HodgeProblem::refuse_natural_data() const
+declib::Form HodgeProblem::codifferential_data() const
 {
-    // The terms of the diagonal star at u = 0 hold the data of *u and *du.
-    if (!plan_.uses(HodgeMechanism::ImplicitNatural)) return;
-    const declib::Form zero = V_->zeros();
-    const auto u = declib::Expr::argument(V_, "u");
-    const auto t = declib::hodge_laplacian_terms(u, materials_);
-    Real largest = 0;
-    if (t.codifferential) {
-        declib::Form c = (*declib::ComposedOperator::create(t.codifferential, {u}, "data of *u"))(zero);
-        check(VecPointwiseMult(c.global_vec(), c.global_vec(), p_low_->global_vec()), "VecPointwiseMult");
-        largest = c.norm_max();
+    declib::Form c = V_low_->zeros();
+    if (low_load_) {
+        check(VecPointwiseDivide(c.global_vec(), low_load_->global_vec(), w_low_->global_vec()), "VecPointwiseDivide");
+        c.scale(-1);
     }
-    if (t.codifferential_of_derivative) {
-        declib::Form c = (*declib::ComposedOperator::create(t.codifferential_of_derivative, {u}, "data of *du"))(zero);
-        for (const auto& e : V_->essential_conditions()) {
-            IS is = V_->boundary_indices(e.region);
-            check(VecISSet(c.global_vec(), is, 0), "VecISSet");
-            check(ISDestroy(&is), "ISDestroy");
-        }
-        largest = std::max(largest, c.norm_max());
+    return c;
+}
+
+declib::Form HodgeProblem::codifferential_of_derivative_data() const
+{
+    declib::Form c = V0_->zeros();
+    if (load_) {
+        check(VecPointwiseDivide(c.global_vec(), load_->global_vec(), w_->global_vec()), "VecPointwiseDivide");
+        c.scale(-1);
     }
-    if (largest > 1e-9)
-        throw Error("natural faces with nonzero data need the diagonal star for now (the exact solution has nonzero "
-                    "traces of *u or *du there)");
+    return c;
+}
+
+declib::Form HodgeProblem::laplacian_data() const
+{
+    // L u = delta du + D P delta u, with P the mask of the values of the essential faces.
+    declib::Form c = codifferential_of_derivative_data();
+    if (low_load_) {
+        declib::Form s = codifferential_data();
+        check(VecPointwiseMult(s.global_vec(), s.global_vec(), p_low_->global_vec()), "VecPointwiseMult");
+        c.axpy(1, (*declib::ExteriorDerivative::create(V_low_))(s));
+    }
+    return c;
 }
 
 WeightedForm HodgeProblem::weighted_exact() const
@@ -405,6 +430,7 @@ declib::Form HodgeProblem::codifferential_of(const declib::Form& x) const
     const auto u = declib::Expr::argument(V_, "u");
     const auto t = declib::hodge_laplacian_terms(u, materials_);
     declib::Form s = (*declib::ComposedOperator::create(t.codifferential, {u}, "delta u"))(x);
+    if (low_load_) s.axpy(1, codifferential_data());
     check(VecPointwiseMult(s.global_vec(), s.global_vec(), p_low_->global_vec()), "VecPointwiseMult");
     declib::set_essential_values(*V_sigma_, s);
     return s;
@@ -456,9 +482,14 @@ declib::OpPtr HodgeProblem::primal_operator(HodgePrimalOperator op, declib::Spac
 declib::ComposedPtr HodgeProblem::primal_affine_operator(HodgePrimalOperator op) const
 {
     const auto u = declib::Expr::argument(V_, "u");
-    if (!diagonal_star()) return declib::ComposedOperator::create((*primal_operator(op))(u), {u}, "K u");
+    if (!diagonal_star()) {
+        declib::Expr K = (*primal_operator(op))(u);
+        if (load_) K = K - declib::Expr::constant(load_->copy(), "natural data");
+        return declib::ComposedOperator::create(K, {u}, "K u");
+    }
     const declib::OpPtr W = weight_operator(V_, *w_);
-    const auto G = declib::ComposedOperator::create((*W)(declib::hodge_laplacian(u, materials_)), {u}, "W L u");
+    const declib::Expr data = declib::Expr::constant(laplacian_data(), "natural data");
+    const auto G = declib::ComposedOperator::create((*W)(declib::hodge_laplacian(u, materials_) + data), {u}, "W L u");
     if (op == HodgePrimalOperator::DecLib) return G;
     // The hand-built linear part with the constant part of the DecLib++ operator: G(0) holds only the data
     // that the conditions declare on intermediate forms.
@@ -513,6 +544,8 @@ declib::ComposedPtr HodgeProblem::mixed_affine_operator() const
     declib::Expr row0 = (*weight_operator(V_low_, *w_low_, -1))(s) + (*W0)(t.codifferential);
     declib::Expr row1 = (*W)((*D)(s));
     if (t.codifferential_of_derivative) row1 = row1 + (*W)(t.codifferential_of_derivative);
+    if (low_load_) row0 = row0 - declib::Expr::constant(low_load_->copy(), "data of *u");
+    if (load_) row1 = row1 - declib::Expr::constant(load_->copy(), "data of *du");
     return declib::ComposedOperator::create({row0, row1}, {s, u}, "mixed W L");
 }
 

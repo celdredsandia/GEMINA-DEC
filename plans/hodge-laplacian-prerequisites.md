@@ -31,7 +31,7 @@ work plan.
 | DecLib++, section 9 | `EigenSolver` refuses symmetric matrices with one-sided round-off entries | done, DecLib++ PR 232 | 1 |
 | DecLib++, section 4 | Wall term of natural data for every Hodge star | done, DecLib++ PR 232 | 2 |
 | A9 | Choice of Hodge star in `hodge-laplacian` | done | 3 |
-| [A10](../TODO.md#a10) | Wall data and harmonic forms for every star | added | 4 |
+| [A10](../TODO.md#a10) | Wall data and harmonic forms for every star | done except `pam` and `full` | 4 |
 | G5 | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | done | 5 |
 | [A6](../TODO.md#a6) | Mapped meshes, exact layered spectrum, self-convergence check | was there | 5 and 8 |
 | [A12](../TODO.md#a12) | One error norm for all stars, wall layer, eigenvalue labels, cost | added | 6 |
@@ -161,7 +161,7 @@ the report's on four grids and runs source problems. What came out differently:
   for some stars; plain aggregation works.
 - With harmonic forms the lumped complement is singular or nearly so. It is shifted by a small multiple of $M_k$.
 - The correction of the harmonic forms, planned for A10, is in: the source problem needs the true kernel.
-- Natural data other than zero are refused until A10.
+- Natural data other than zero are refused until A10 (now done, below).
 
 ### 4. GEMINA-DEC: wall data and harmonic forms (A10)
 
@@ -177,6 +177,25 @@ the report's on four grids and runs source problems. What came out differently:
 
 The diagonal star gains as well: with natural data on all walls its largest error falls from 1.3e-2 to 1.3e-3 at 32
 cells. That changes existing results, so it is choice 1 below.
+
+**What was built.** The loads are forms of `HodgeProblem` (`low_load()`, `load()`), added to every operator, to the
+heat flow and to the residuals, for all stars including the diagonal one (choice 1, its default). DecLib++'s own terms no
+longer carry natural data. `NaturalDataKeepTheOrder` in `tests/test_hodge_star.cpp` measures the largest error too. Findings:
+
+- 1-forms in 2D, natural data on all walls, error in the star's norm (largest error): MGD 4 falls from 2.6e-3 (3.6e-3) at 16
+  cells to 2.2e-4 (5.2e-4) at 32, MGD 6 from 5.8e-5 (5.4e-5) at 24 to 6.1e-6 (7.3e-6) at 36.
+- The diagonal star loses its first-order largest error at corners: it is second order for every degree now.
+- `high-order` stars: `sbp` works (order 3.1, largest error 2.6). `pam` and `full` are refused with natural data other than zero,
+  because DecLib++ has no boundary star for them; `TODO.md` keeps that.
+- Natural data on mapped grids are not measured here: the manufactured solution needs a rectilinear mesh until A6.
+- With the diagonal star a dual-hosted form with essential faces was the exact star of a primal-hosted one with natural
+  faces. The operators still are; data other than zero now agree to the discretization error, since only the primal-hosted
+  side uses the new integrals.
+- The discrete geometric star has a first-order one: for 1-forms with natural data on all walls, the largest error is 4.6e-2, 2.5e-2
+  and 1.3e-2 at 16, 32 and 64 cells, on the wall edges at the corner. In its norm it is second order, and so it is with
+  essential or zero natural data.
+- With constants in the kernel (0-forms, natural or periodic on all faces) the discrete source and data have a small
+  part in the kernel. The solver removes it, and `residual` shows it; it falls with the order of the star.
 
 ### 5. GEMINA-DEC: grids (G5) and mapped meshes (A6)
 
