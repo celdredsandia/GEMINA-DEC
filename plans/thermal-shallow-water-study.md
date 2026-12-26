@@ -107,16 +107,16 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 | DecLib++ section 9, "more eigenproblems" (add: eigenvalues with the largest real part) | the full spectrum of a small dense matrix |
 | S18: open faces with `step_limiter` and `lie` (CF) | G7 without limiters |
 
-**On neither list, and needed**
+**Added to `TODO.md` for the study, as H1 to H6**
 
 | Work | Gap | Step |
 |---|---|---|
-| Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms | 1 | 1 |
-| Test problems P4, P9 and P10 | | 1 |
-| Growth rates in `eigen` runs | 2 | 2 |
-| CF on mapped grids | 5 | 4 |
-| Choice of Hodge star in the shallow water energy; it also lets LP run on non-orthogonal grids | 6 | 5 |
-| Momentum-conserving face values of LP | | 6 |
+| H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms | 1 | 1 |
+| H2: Test problems P4, P9 and P10 | | 1 |
+| H3: Growth rates in `eigen` runs | 2 | 2 |
+| H4: CF on mapped grids | 5 | 4 |
+| H5: Choice of Hodge star in the shallow water energy; it also lets LP run on non-orthogonal grids | 6 | 5 |
+| H6: Momentum-conserving face values of LP | | 6 |
 
 **Answered by the study itself, so not to be done first:** DecLib++'s "stability of the cross weight 1/4 off uniform periodic grids" and G1 (how far a uniform
 flow is from steady on mapped grids).
