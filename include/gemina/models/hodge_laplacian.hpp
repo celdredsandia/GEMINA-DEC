@@ -123,9 +123,9 @@ public:
     [[nodiscard]] declib::MultiOpPtr stiffness(Real t) const override;
     /// @brief \f$W\f$, or \f$\mathrm{diag}(0, W)\f$ for the mixed formulation.
     [[nodiscard]] declib::MultiOpPtr mass(Real t) const override;
-    /// @brief The lowest eigenvalues of \f$L_w\f$ on \f$k\f$-forms (exact_spectrum(); none
+    /// @brief The exact eigenvalues of \f$L_w\f$ on \f$k\f$-forms (exact_spectrum(); none
     ///        for coefficients that are not scalar constants, and for constants off the box).
-    [[nodiscard]] std::vector<Real> exact_eigenvalues(std::size_t count) const override;
+    [[nodiscard]] std::vector<Real> exact_eigenvalues(std::size_t count, Real target) const override;
     /**
      * @brief With `measures`: `kind` (0 harmonic, 1 exact, 2 coexact), `coexact_share` (\f$\|Du\|^2/\lambda\f$ of a
      *        normalized mode: 0 or 1 up to the solver's tolerance) and, where the exact modes are known, `angle` (the
@@ -133,7 +133,7 @@ public:
      *        that is not complete). Copies of an eigenvalue that mix the two kinds are separated.
      */
     [[nodiscard]] std::vector<std::pair<std::string, std::vector<double>>>
-    describe_modes(const std::vector<Real>& values, bool lowest, std::vector<State>& modes) const override;
+    describe_modes(const std::vector<Real>& values, Real target, std::vector<State>& modes) const override;
     [[nodiscard]] PetscInt mode_count() const override;
     /// @brief `coefficient_<name>` per coefficient: its value at the centre of every primal n-cell (a
     ///        0-form on the dual complex, rank n for a diagonal tensor), not inverted.

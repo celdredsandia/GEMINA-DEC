@@ -209,6 +209,52 @@ def test_solver_options_list_given_swept_and_default_values(tmp_path):
     assert "transport.velocity_order" in lines[rec + 1]
 
 
+def test_figures_of_spectra_and_modes(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("matplotlib")
+    from gemina_workflows import figures
+
+    r = _run(tmp_path, "a", {"mesh": {"dim": 2, "cells": [4, 6]}})
+    # A sheared mesh with the constant fields 3, (2, -1) and density 5, which every mode reproduces exactly.
+    x, y = np.meshgrid(np.arange(5) / 4, np.arange(7) / 3, indexing="ij")
+    v = np.stack([x + 0.3 * y, y], axis=-1)
+    with h5py.File(r["dir"] / "fields.h5", "w") as f:
+        m = f.create_group("meshes/mesh")
+        m.attrs["cells"], m.attrs["lengths"], m.attrs["origin"] = [4, 6], [1.0, 2.0], [0.0, 0.0]
+        f["meshes/mesh/coordinates/vertex"] = np.transpose(v, (1, 0, 2))
+        f["forms/u_mode_0/vertex"] = np.full((7, 5), 3.0)
+        f["forms/u_mode_1/edge_x"] = ((v[1:] - v[:-1]) @ [2.0, -1.0]).T
+        f["forms/u_mode_1/edge_y"] = ((v[:, 1:] - v[:, :-1]) @ [2.0, -1.0]).T
+        f["forms/sigma_mode_1/vertex"] = np.zeros((7, 5))
+        f["forms/u_mode_2/element"] = np.full((6, 4), 5.0 / 12)
+        for k in range(3):
+            f[f"forms/u_mode_{k}"].attrs["degree"], f[f"forms/u_mode_{k}"].attrs["complex"] = k, "primal"
+    for k, value in enumerate((3.0, [2.0, -1.0], 5.0)):
+        name, degree, vertices, values = figures._mode(r["dir"], k)
+        assert (name, degree) == ("u", k) and np.allclose(vertices, v) and np.allclose(values, value)
+    with pytest.raises(figures.FigureError, match="no mode 7"):
+        figures._mode(r["dir"], 7)
+    with h5py.File(r["dir"] / "fields.h5", "a") as f:
+        f["forms/u_mode_2"].attrs["complex"] = "dual"
+    with pytest.raises(figures.FigureError, match="dual"):
+        figures._mode(r["dir"], 2)
+
+    # Nearest a target first in the file, in increasing order in the figure; with and without labels.
+    spectrum = {"eigenvalue": [20.0, 10.0, 0.0], "exact": [21.0, 10.5, 0.0], "error": [0.05, 0.05, 0.0], "kind": [2, 1, 0]}
+    ctx = figures.Context("s", tmp_path, None, report._label, report._group_keys, report._resolution)
+    for columns in (spectrum, {"eigenvalue": spectrum["eigenvalue"]}):
+        with h5py.File(r["dir"] / "statistics.h5", "w") as f:
+            for k, col in columns.items():
+                f[f"spectrum/{k}"] = np.array(col, dtype=float)
+        assert list(figures._ordered_spectrum(r["dir"])["eigenvalue"]) == [0, 10, 20]
+        for spec in ({"type": "spectrum"}, {"type": "modes", "modes": [0, 1]}):
+            ((png, caption),) = figures.draw(spec, [r], ctx)
+            assert (tmp_path / png).stat().st_size > 1000
+            if spec["type"] == "spectrum":
+                assert ("the exact ones" in caption) == ("exact" in columns)
+
+
 def test_solution_maps_and_histories(tmp_path):
     h5py = pytest.importorskip("h5py")
     np = pytest.importorskip("numpy")
