@@ -53,7 +53,7 @@ Stage~3 compares \factAccuracySchemes{} schemes in \factAccuracyRuns{} runs on t
 \begin{itemize}
   \item \textbf{The buoyancy needs an upwinded reconstruction.} With a centred one, of any order and in both forms, 19 to 34\,\% of the variance of $s$ sits at the scale of the grid after 20 days, and the buoyancy leaves its range by more than half of the range. With WENO5 the noise is 0.1 to 0.3\,\%, and the range is left by 2 to 3\,\%. Mixing ratios keep it exactly.
   \item \textbf{The same holds for the vorticity.} Centred $q$ in CF puts 5 to 10\,\% of the variance of the vorticity at the scale of the grid, WENO5 0.04 to 0.1\,\%, and centred LP 2 to 12\,\%.
-  \item \textbf{So linear growth is not the whole story.} Centred $h$ and $S$ were the best choice for small disturbances of a jet (Section~\ref{sec:stability}), and they are the worst in a developed flow. The WENO schemes, which grow in the linear analysis when the waves are slow, stay smooth in all of these runs. Here $c/U$ is 3 to 10. Thinner layers are not tested yet.
+  \item \textbf{So linear growth is not the whole story.} Centred $h$ and $S$ were the best choice for small disturbances of a jet (Section~\ref{sec:stability}), and they are the worst in a developed flow. The WENO schemes, which grow in the linear analysis when the waves are slow, stay smooth in all of these runs. Here $c/U$ is 3 to 10. Section~\ref{sec:grids} tests thinner layers.
   \item TENO6 leaves about five times more noise in the buoyancy than WENO5.
 \end{itemize}
 

@@ -19,7 +19,7 @@
 \title{Thermal shallow water in two forms}
 \subtitle{Curl form and Lie--Poisson form in GEMINA-DEC: the schemes, what they conserve, stability and accuracy}
 \author{The GEMINA-DEC developers}
-\date{Third edition, 26 December 2026}
+\date{Fourth edition, 27 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -280,12 +280,63 @@ Noise: the share of the variance at the scale of the grid.
 \take{The best schemes for small disturbances of a jet are the worst in a developed flow.}
 \end{frame}
 
-\begin{frame}{Next}
-\begin{enumerate}
-  \item \textbf{Stability}, what is left: how much dissipation stops the rest, mapped grids and walls
-  \item \textbf{Finalists} on all grids and boundaries
-  \item \textbf{Cost}: error against time
-\end{enumerate}
-\take{So far: CF with WENO transport and $q$, or LP with WENO and a face velocity of order 4.}
+\begin{frame}{Stage 4: every finalist keeps order two on every grid}
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Error of $S$ in \%, double vortex, 2 days, $64^2$ & periodic, stretched & box & stretched box \\
+\midrule
+CF, WENO5 & 8.3 & \textbf{8.8} & \textbf{9.7} \\
+CF, \key{lie} WENO7-Z & 8.2 & \textbf{8.6} & \textbf{9.5} \\
+LP, WENO7-Z, $u$ of order 4 & 10.4 & not available & not available \\
+LP, WENO7-Z, $u$ of order 2, balanced & 20 & 24 & 25 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item LP has no face velocity of order~4 next to a wall: that costs it a factor of 2.5.
+  \item Between walls LP needs the balanced Coriolis force: 10 to 750 times more accurate for jets.
+  \item \key{ssprk3} is enough. Energy-conserving steps are exact in energy and less accurate.
+\end{itemize}
+\take{Between walls, CF.}
+\end{frame}
+
+\begin{frame}{Thin layers: CF fails with an upwinded depth, LP does not}
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Steady jet, $c/U=0.1$, error of $h$ after 2 days & $32^2$ & $64^2$ \\
+\midrule
+CF, WENO5, \key{combinatorial} & breaks up & breaks up \\
+CF, WENO5, \key{hollingsworth} & breaks up & breaks up \\
+CF, centred $h$ and $S$, WENO5 for $q$ & 0.50\,\% & 0.11\,\% \\
+LP, WENO5, pointwise & 3.9\,\% & 0.41\,\% \\
+LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item It is not the Hollingsworth instability: the kinetic energy makes no difference.
+  \item It is the upwinded density in a bracket that conserves energy, as the linear analysis said.
+\end{itemize}
+\take{A centred depth with an upwinded ratio $S/h$ should cure CF. It does not exist yet.}
+\end{frame}
+
+\begin{frame}{Which scheme to use}
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Flow & Scheme \\
+\midrule
+Waves faster than the flow & \textbf{CF}: WENO5 for $h$, $S$ and $q$ \\
+\quad periodic, momentum matters most & LP: WENO7-Z, $u$ of order 4, pointwise \\
+\quad LP between walls & $u$ of order 2, balanced \\
+Waves much slower than the flow & \textbf{LP}: WENO5, $u$ of order 2, balanced \\
+Buoyancy within bounds & mixing ratios \\
+Time step & \key{ssprk3}, Courant number up to 0.8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Next:} the cost on a quiet machine, open boundaries, bent grids.
 \end{frame}
 \end{document}

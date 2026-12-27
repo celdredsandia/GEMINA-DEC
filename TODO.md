@@ -165,6 +165,8 @@ names the older items to finish first: one in DecLib++ is left.
 |---|---|---|---|---|
 | [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
 | [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
+| [H8](#h8) | `curl-form`: thin layers fail with an upwinded depth; a centred depth with an upwinded buoyancy ratio | Fix | Next |  |
+| [H9](#h9) | `lie-poisson`: a face velocity of order 4 next to walls | New | Next | DecLib++ |
 | [H7](#h7) | `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves | Fix | Next |  |
 
 ### Mapped meshes
@@ -611,6 +613,16 @@ names the older items to finish first: one in DecLib++ is left.
   <br>`coriolis_force: balanced` removes most of the growth about a jet with centred $h$ and $S$ (0.012 $U/L$ or less where the waves are five times faster than the flow). Left: WENO5 for $h$ and $S$
   (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. `pointwise` stays the default, since `balanced` doubles the error
   of a diagonal jet. Plan: `plans/thermal-shallow-water-study.md`, section N.
+- <a id="h8"></a>**H8. `curl-form`: thin layers fail with an upwinded depth; a centred depth with an upwinded buoyancy ratio**
+  <br>`thin-jet-curl-form.yaml` ($c/U = 0.1$) with WENO for $h$ and $S$ stops between steps 150 and 390 on $32^2$ and $64^2$ cells, with TRiSK's and the `lie`
+  transport and with `combinatorial`, `blended` and `hollingsworth` kinetic energies; centred $h$ and $S$ keep the jet (error 0.1 % after two days) but leave noise in a varying buoyancy (19 to 34 % of its variance after 20 days).
+  $S$ as the ratio $S/h$, upwinded and carried by the centred flux of $h$, should cure both and keeps a uniform buoyancy uniform. `mixing_ratios` refuses it in both
+  forms ("need the same transport scheme"): DecLib++'s `MixingRatio` reconstructs carrier and ratio with one scheme. Study: section P of the plan.
+- <a id="h9"></a>**H9. `lie-poisson`: a face velocity of order 4 next to walls**
+  <br>`velocity_order: 4` halves the error of the double vortex on periodic grids and is refused with walls: DecLib++'s adjoint fiber term takes order 2 there, as the
+  transpose of a one-sided interpolation is not consistent (it needs values mirrored at the wall, or a summation-by-parts closure). Order 4 for $h$ and $S$ alone
+  makes vortices 10 to 80 times less accurate. `momentum_advection: velocity-gradient` takes order 4 with walls and halves the error of the double vortex in a box (24 to 10 %),
+  but has no compiled kernel there and takes ten times as long; a kernel would be the quicker remedy. Study: section P of the plan.
 
 ### Mapped meshes: details
 

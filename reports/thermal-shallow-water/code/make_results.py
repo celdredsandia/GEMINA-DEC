@@ -12,8 +12,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
 import accuracy
+import grids
 import growth
 
 DATA, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -345,3 +347,79 @@ stage3 = [r for k in ("exact", "nonlinear", "long", "finalists") for r in read(f
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factAccuracyRuns}}{{{len(stage3)}}}" + "\n" + rf"\newcommand{{\factAccuracySchemes}}{{{len({r['scheme'] for r in stage3})}}}" + "\n")
 print(len(stage3), "accuracy runs, failed:", [r["name"] for r in stage3 if r["status"] != "ok"])
+
+
+# Other grids and thin layers (stage 4) -------------------------------------------------------------------------------------
+
+grid_runs = {k: read(f"grids-{k}") for k in ("exact", "nonlinear", "steps", "thin")}
+
+
+def keyed(rows, *more):
+    return {(r["problem"], r["grid"], r["scheme"], int(r["cells"]), *(r[c] for c in more)): r for r in rows}
+
+
+def named(s):
+    return s[:3] + label(s).replace("velocity gradient", "grad.").replace("mixing ratios", "ratios")
+
+
+def grid_table(name, columns, head, rows, cells=64):
+    """One line per scheme; a column is (problem, grid, quantity, unit)."""
+    lines = []
+    for i, s in enumerate(rows):
+        if i and s[:2] != rows[i - 1][:2]:
+            lines.append(r"\midrule")
+        lines.append(" & ".join([named(s), *(short(num(found.get((q, g, s, cells)), k), u) for q, g, k, u in columns)]))
+    table(name, "l" + "r" * len(columns), head, lines)
+
+
+found = keyed(grid_runs["exact"] + grid_runs["nonlinear"])
+flat = [s for s in grids.SCHEMES if s in grids.schemes("stretched") and "gradient" not in s]
+walled = grids.schemes("channel")
+S5, U4 = ("error_S", 1e5), ("error_u", 1e4)
+pairs = " & ".join([r"$S$ & $u$"] * 4)
+grid_table("grids-stretched.tex", [(q, "stretched", *k) for q in ("jet", "diagonal jet", "vortex", "carried vortex") for k in (S5, U4)] + [("smooth patch", "stretched", "error_S", 1e4), ("double vortex", "stretched", "end_S", 1e2)],
+           r"& \multicolumn{2}{c}{jet} & \multicolumn{2}{c}{diagonal jet} & \multicolumn{2}{c}{vortex} & \multicolumn{2}{c}{carried vortex} & patch & 2 days \\ Scheme & " + pairs + " & $S$ & $S$", flat)
+grid_table("grids-walls.tex", [(q, g, k, u * scale) for q, g, scale in (("jet", "channel", 1), ("wall jet", "channel", 100), ("wall jet", "stretched channel", 1), ("vortex", "box", 1), ("round vortex", "annulus", 10)) for k, u in (S5, U4)],
+           r"& \multicolumn{4}{c}{channel} & \multicolumn{2}{c}{stretched ch.} & \multicolumn{2}{c}{box} & \multicolumn{2}{c}{annulus} \\ "
+           r"& \multicolumn{2}{c}{sine jet} & \multicolumn{2}{c}{uniform jet} & \multicolumn{2}{c}{uniform jet} & \multicolumn{2}{c}{vortex} & \multicolumn{2}{c}{vortex} \\ Scheme & " + pairs + " & $S$ & $u$", walled)
+places = (("double vortex", "box"), ("double vortex", "stretched box"), ("disturbed vortex", "annulus"))
+rows = []
+for i, s in enumerate(s for s in walled if "dual" not in s):
+    if s.startswith("LP") and not any(r"\midrule" in r for r in rows):
+        rows.append(r"\midrule")
+    rows.append(" & ".join([named(s), *(short(num(found.get((q, g, s, n)), k), 1e2, 2) for q, g in places for k in ("end_S", "inner_S") for n in (32, 64))]))
+table("grids-nonlinear.tex", "l" + "r" * 12, " & ".join(["", *(rf"\multicolumn{{4}}{{c}}{{{n}}}" for n in ("box", "stretched box", "annulus"))]) + r" \\ " + " & ".join(["", *[r"\multicolumn{2}{c}{all} & \multicolumn{2}{c}{inner}"] * 3])
+      + r" \\ Scheme & " + " & ".join(["32 & 64"] * 6), rows)
+
+stepped = keyed(grid_runs["steps"], "integrator", "cfl")
+rows = []
+for q, g in (("double vortex", "stretched"), ("double vortex", "box"), ("disturbed vortex", "annulus")):
+    for s in dict.fromkeys(r["scheme"] for r in grid_runs["steps"] if (r["problem"], r["grid"]) == (q, g)):
+        rows.append(r"\midrule") if rows and "CF lie" in s else None
+        for i, step in enumerate(s for s in grids.STEPS if g != "annulus" or s != "converged sweeps"):
+            two = [stepped.get((q, g, s, 64, step, c)) for c in ("0.4", "0.8")]
+            rows.append(" & ".join([g if not i and "CF lie" in s else "", named(s) if not i else "", step, *(short(num(r, "end_S"), 1e2, 2) if r and r["status"] == "ok" else "--" for r in two), *(tex(num(r, "energy")) if r and r["status"] == "ok" else "--" for r in two)]))
+table("grids-steps.tex", "lll" + "rr" * 2, r"& & & \multicolumn{2}{c}{error of $S$, \%} & \multicolumn{2}{c}{energy} \\ Grid & Scheme & Step & 0.4 & 0.8 & 0.4 & 0.8", rows)
+
+slow = keyed(grid_runs["thin"])
+thin = [s for s in grids.SCHEMES if s in {r["scheme"] for r in grid_runs["thin"]}]
+
+
+def thin_entries(s):
+    for n in (32, 64):
+        r = slow.get(("thin jet", "periodic", s, n))
+        yield "failed" if r and r["status"] != "ok" else short(num(r, "error_h"), 1e2, 2)
+    for q in ("thin vortex, c/U = 1", "thin vortex, c/U = 0.5"):
+        r = slow.get((q, "periodic", s, 64))
+        yield from (("failed", "", "") if r and r["status"] != "ok" else (share(r, "noise_h"), share(r, "noise_buoyancy"), share(r, "noise_vorticity")))
+    r = slow.get(("thin vortex, c/U = 0.5", "box", s, 64))
+    yield "failed" if r and r["status"] != "ok" else share(r, "noise_vorticity")
+
+
+table("grids-thin.tex", "l" + "r" * 9, r"& \multicolumn{2}{c}{jet, 0.1} & \multicolumn{3}{c}{vortex, 1} & \multicolumn{3}{c}{vortex, 0.5} & box, 0.5 \\ Scheme & 32 & 64 & $h$ & $s$ & $\zeta$ & $h$ & $s$ & $\zeta$ & $\zeta$",
+      [x for i, s in enumerate(thin) for x in ([r"\midrule"] if i and s[:2] != thin[i - 1][:2] else []) + [" & ".join([named(s), *thin_entries(s)])]])
+apart = np.load(DATA / "grids-reference.npz")
+stage4 = [r for k in grid_runs.values() for r in k]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factGridRuns}}{{{len(stage4)}}}" + "\n" + rf"\newcommand{{\factGridFailed}}{{{sum(r['status'] != 'ok' for r in stage4)}}}" + "\n")
+print(len(stage4), "runs on other grids, failed:", [r["name"] for r in stage4 if r["status"] != "ok"], {k: round(float(apart[k]), 4) for k in apart if k.startswith("apart")})

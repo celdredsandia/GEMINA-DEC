@@ -538,3 +538,16 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
 - **Finalists.** CF: `lie` WENO5-Z and WENO7-Z, TRiSK WENO5, `lie` WENO5 with mixing ratios, all with WENO5 for $q$. LP: WENO5, WENO5-Z, WENO7-Z, and WENO5 with mixing ratios, with `velocity_order: 4`.
 - **Not done:** integrators and limiters beyond stage 1, the Hodge stars (H5), thin layers ($c/U \le 1$) with a developed flow. The reference of the double vortex is uncertain by 1.6 %.
 - `growth.py` has no WENO-Z schemes: their weights have no usable derivative at a uniform depth.
+
+## P. Stage 4: other grids, walls, time steps and thin layers
+
+2026-12-27. The finalists on a stretched grid, a channel, a box, both stretched, and the annulus; four time steps; layers with $c/U$ of 1, 0.5 and 0.1. Details: section 12 of the
+report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports/thermal-shallow-water/code/grids.py`.
+
+- **Every finalist has order two on every grid, walls included.**
+- **LP has no face velocity of order 4 between walls** (H9 in `TODO.md`). With order 2 its error of the double vortex in a box is 2.5 times that of CF. It needs `coriolis_force: balanced` there: 10 times
+  (sine jet) and 750 times (uniform jet) more accurate than `pointwise`.
+- **CF fails in thin layers with an upwinded depth** (H8), at $c/U = 0.1$ with each of three kinetic energies. LP with the balanced force is stable and the most accurate there.
+- **`ssprk3` is enough** up to a Courant number of 0.8. Energy-conserving steps keep the energy to round-off but have order two in time, which shows in the error.
+- **Recommendation:** CF with WENO5 for $h$, $S$ and $q$ where the waves are faster than the flow; LP with WENO5, a velocity of order 2 and the balanced force for thin layers. Table: section 12.5 of the report.
+- **Not done:** `wavy` grids (gap 7, H5), open boundaries (G7), Hodge stars (H5).
