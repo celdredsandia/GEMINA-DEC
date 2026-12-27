@@ -3,10 +3,10 @@
 Both forms with centred edge values on three exact solutions: the steady thermal jet (12 hours),
 geostrophic adjustment (12 hours) and a jet along slip walls (one day), the curl form on both grid
 mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
-form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
+form give the same errors. The curl form's errors are 2.3 times smaller on the jet and 3.4 times smaller in the
 adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-two. Along walls both are second order, the curl form on both mappings, and the error of the Lie–Poisson form
-is 8 times that of the curl form at 128 cells. Its order from 64 to 128 cells is 1.8, and 2.0 from 256 to 512. Values are relative L2 errors.
+two. Along walls both are second order, the curl form on both mappings, and the Lie–Poisson form,
+whose Coriolis and pressure forces cancel there, has an error 30 times smaller at 128 cells. Values are relative L2 errors.
 
 ## Solver options
 
@@ -28,6 +28,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
 | `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default, only where it applies) |
 | `model.hamiltonian.type` | `thermal-shallow-water` |
 | `initial-conditions.name` | swept: `zonal-flow`, `geostrophic-adjustment` |
 | `timestepping.method` | `rk4` |
@@ -84,13 +85,13 @@ Solution figure `maps` could not be drawn: maps: columns must be a positive numb
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 1.329e-04 | – | 1.332e-04 | – |
-| 64 | 3.318e-05 | 2.00 | 3.325e-05 | 2.00 |
-| 128 | 8.292e-06 | 2.00 | 8.309e-06 | 2.00 |
+| 32 | 7.076e-05 | – | 7.098e-05 | – |
+| 64 | 1.691e-05 | 2.07 | 1.695e-05 | 2.07 |
+| 128 | 4.179e-06 | 2.02 | 4.188e-06 | 2.02 |
 
-`error_h`: last observed order 2.00 (expected ≥ 1.8) ✓
+`error_h`: last observed order 2.02 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 2.00 (expected ≥ 1.8) ✓
+`error_S`: last observed order 2.02 (expected ≥ 1.8) ✓
 
 **adjustment-curl**
 
@@ -120,13 +121,13 @@ Solution figure `maps` could not be drawn: maps: columns must be a positive numb
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 2.345e-04 | – | 2.345e-04 | – |
-| 64 | 7.285e-05 | 1.69 | 7.285e-05 | 1.69 |
-| 128 | 1.796e-05 | 2.02 | 1.796e-05 | 2.02 |
+| 32 | 3.122e-04 | – | 3.122e-04 | – |
+| 64 | 9.538e-05 | 1.71 | 9.538e-05 | 1.71 |
+| 128 | 2.368e-05 | 2.01 | 2.368e-05 | 2.01 |
 
-`error_h`: last observed order 2.02 (expected ≥ 1.8) ✓
+`error_h`: last observed order 2.01 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 2.02 (expected ≥ 1.8) ✓
+`error_S`: last observed order 2.01 (expected ≥ 1.8) ✓
 
 **channel-curl**
 
@@ -156,12 +157,12 @@ Solution figure `maps` could not be drawn: maps: columns must be a positive numb
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 5.797e-05 | – | 5.869e-05 | – |
-| 64 | 1.142e-05 | 2.34 | 1.168e-05 | 2.33 |
-| 128 | 3.379e-06 | 1.76 | 3.495e-06 | 1.74 |
+| 32 | 2.095e-07 | – | 2.129e-07 | – |
+| 64 | 5.194e-08 | 2.01 | 5.285e-08 | 2.01 |
+| 128 | 1.296e-08 | 2.00 | 1.319e-08 | 2.00 |
 
-`error_h`: last observed order 1.76 (expected ≥ 1.7) ✓
+`error_h`: last observed order 2.00 (expected ≥ 1.7) ✓
 
-`error_S`: last observed order 1.74 (expected ≥ 1.7) ✓
+`error_S`: last observed order 2.00 (expected ≥ 1.7) ✓
 
 Data: [tswe-models.csv](tswe-models.csv); sweep spec `workflows/verification/tswe-models.yaml`.

@@ -42,7 +42,8 @@ def cf_lie(reconstruction, extra=None, **transport):
 
 
 def lp(reconstruction="weno5", extra=None, **transport):
-    return dict(form="lie-poisson", mapping="twisted-on-primal", bracket=dict(transport=dict(reconstruction=reconstruction, **transport), **(extra or {})),
+    """The Lie-Poisson form with the pointwise Coriolis force, unless @p extra has another one."""
+    return dict(form="lie-poisson", mapping="twisted-on-primal", bracket=dict(coriolis_force="pointwise", transport=dict(reconstruction=reconstruction, **transport)) | (extra or {}),
                 hamiltonian={})
 
 

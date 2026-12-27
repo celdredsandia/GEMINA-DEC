@@ -278,10 +278,11 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
             for (int a = 0; a < 3; ++a) two_omega_[a] = ctx_->scaled(c.at(a).as<Real>(), Unit::one() / Unit::time());
         }
     }
-    if (block.has("coriolis_force")) {
+    if (block.has("coriolis_force") && !block.child("coriolis_force").is_null()) {
         const std::string force = block.get<std::string>("coriolis_force"), where = block.child("coriolis_force").path();
         if (force != "pointwise" && force != "balanced") throw ConfigError(where, "must be pointwise or balanced");
         if (coriolis_kind_ == 0) throw ConfigError(where, "needs coriolis");
+        coriolis_force_ = force;
         balanced_coriolis_ = force == "balanced";
         if (balanced_coriolis_ && coriolis_kind_ != 2) throw ConfigError(where, "balanced needs dim 2");
         if (balanced_coriolis_ && ctx_->has_open_boundaries()) throw ConfigError(where, "balanced needs a mesh without open boundaries");
@@ -439,6 +440,11 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     if (wall_cells_.empty()) {
         wall_cells_ = vars.contains("h") ? "corrected" : "compatible";
         config_.note_default("wall_cells", wall_cells_);
+    }
+    if (coriolis_kind_ && coriolis_force_.empty()) {
+        balanced_coriolis_ = vars.contains("h") && coriolis_kind_ == 2 && !ctx_->has_open_boundaries();
+        coriolis_force_ = balanced_coriolis_ ? "balanced" : "pointwise";
+        config_.note_default("coriolis_force", coriolis_force_);
     }
     if (bounded && wall_cells_ == "corrected") build_wall_cells(vars);
 

@@ -523,7 +523,7 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
   counts as stable without dissipation. The face values of H6 do not change this.
 - **The cause for LP** is the Coriolis force: pointwise in the cell, while the pressure force is a mean over the faces, so they leave $fU(1-\cos^2(\theta/2))h'$ of a disturbance. The new option
   `coriolis_force: balanced` gives both the same means and does no work. Centred LP then grows at 0.012 at most for $c/U = 5$ and 0.1 to 0.24 at $c/U = 1$; energy and mass stay exact on every grid, and
-  steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error, so `pointwise` stays the default; stage 3 compares both.
+  steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error; stage 3 compares both. `balanced` is the default since 2026-12-27; the runs of the study set the force explicitly.
 - **Left for later:** the amount of dissipation that stops the growth, stretched grids, walls and the annulus, jets with a varying buoyancy, other rotation rates, 30-day runs.
 
 ## O. Stage 3: accuracy and screening, on the uniform periodic box

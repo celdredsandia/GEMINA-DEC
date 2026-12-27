@@ -186,8 +186,10 @@ TEST_F(ShallowWaterStudyCases, VorticesThatDoNotFitAreRefused)
 TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceDoesNoWork)
 {
     const std::string balanced = "type: lie-poisson, transport: {reconstruction: weno5}, coriolis_force: balanced";
-    for (const std::string mesh : {"periodic: true", "periodic: false", "periodic: true, geometry: {type: stretched, amplitude: 0.1}"}) {
-        Config c = study_case(balanced, 5, mesh, 16, 16, vortex(5, 0.45, ", profile: gaussian, perturbation: {amplitude: 0.1, waves: 3}"));
+    for (const std::string mesh : {"periodic: true", "periodic: false", "periodic: true, geometry: {type: stretched, amplitude: 0.1}", "dual cells"}) {
+        const bool dual = mesh == "dual cells";
+        Config c = study_case(balanced, 5, dual ? "periodic: true" : mesh, 16, 16, vortex(5, 0.45, ", profile: gaussian, perturbation: {amplitude: 0.1, waves: 3}"));
+        if (dual) c.set("mesh.grid_mapping", "straight-on-primal");
         // No factor closes the energy: it is constant because the force does no work.
         c.set("timestepping", "{method: energy-conserving, cfl: 0.4, num_steps: 4, energy-conserving: {solver: sweeps, sweeps: converged, "
                               "rtol: 1e-13, max_iterations: 200, quadrature_points: 6, close_energy: none}}");
@@ -240,6 +242,36 @@ TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceStopsTheGrowthOnAJet)
     };
     EXPECT_GT(rate("pointwise"), 0.25);
     EXPECT_LT(rate("balanced"), 0.02);
+}
+
+TEST_F(ShallowWaterStudyCases, TheCoriolisForceIsBalancedByDefault)
+{
+    // The state after a few steps, with the default and with each of the options.
+    const auto end = [](const std::string& option, const std::string& mesh) {
+        Config c = study_case(kLie + option, 5, mesh, 16, 16, vortex(5, 0.45));
+        c.set("timestepping", "{method: ssprk3, cfl: 0.4, num_steps: 3}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        return sim.state()[sim.system().variables().index("m")].copy();
+    };
+    for (const std::string mesh : {"periodic: true", "periodic: false"}) {
+        const declib::Form m = end("", mesh);
+        EXPECT_EQ(difference(m, end(", coriolis_force: balanced", mesh)), 0) << mesh;
+        EXPECT_GT(difference(m, end(", coriolis_force: pointwise", mesh)), 1e-6 * vmax(m)) << mesh;
+    }
+    // The dual cells of a uniform periodic grid are its cells moved by half a cell: the force is the same.
+    const auto jet_error = [](const std::string& mapping, const std::string& force) {
+        Config c = study_case(kLie + ", coriolis_force: " + force, 5, "periodic: true", 24, 24,
+                              "{name: zonal-flow, params: {profile: sine, U0: 0.5, f0: 5.0, g: 10.0, H0: 1.0}}");
+        c.set("mesh.grid_mapping", mapping);
+        return last_row(c).get("error_m");
+    };
+    const Real primal = jet_error("twisted-on-primal", "balanced");
+    EXPECT_NEAR(jet_error("straight-on-primal", "balanced") / primal, 1, 0.02);
+    EXPECT_LT(primal, 0.7 * jet_error("twisted-on-primal", "pointwise"));
+    // Open boundaries have no balanced force: the default is pointwise there.
+    const std::string open = "periodic: false, boundaries: {default: transmissive}";
+    EXPECT_EQ(difference(end("", open), end(", coriolis_force: pointwise", open)), 0);
 }
 
 TEST_F(ShallowWaterStudyCases, TheCoriolisForceOptionIsChecked)
