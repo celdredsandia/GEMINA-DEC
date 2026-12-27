@@ -5,6 +5,9 @@
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/constrained_star.hpp"
+#include "gemina/discrete/hodge_options.hpp"
+#include "gemina/functionals/maxwell.hpp"
 #include "gemina/system/functional.hpp"
 
 namespace gemina {
@@ -50,7 +53,12 @@ struct DissipativeEM::Ops {
     // and the pairing signs as diagonal operators on the state spaces.
     declib::BilinearPtr w01T, w02T;
     declib::OpPtr T2_to_S1, S1_to_T2, T1_to_S2, S0_to_s, sigma_s, sigma_D, sigma_B;
-    std::unique_ptr<declib::Form> star1, star2, starE, wall; // starE: |star| of the dual faces, in the edge layout // |star| on edges and faces; 0 on wall edges, 1 elsewhere
+    // Diagonal stars: |star| on the edges, on the faces and, in the edge layout, on the dual faces.
+    std::unique_ptr<declib::Form> star1, star2, starE;
+    // Other stars: their mass matrices on the edges and faces, and on the dual faces, in the edge layout, the
+    // inverse of the edges' matrix with the wall edges left out, between the signs of the pairing.
+    declib::OpPtr mass1, mass2, massE;
+    std::unique_ptr<declib::Form> wall; // 0 on wall edges, 1 elsewhere
     std::unique_ptr<declib::Form> ones1, ones2;
     std::unique_ptr<declib::Form> dS; // the gradient of the total entropy (the pairing signs of s), for statistics
     bool heat = false, ohmic = false, magnetic = false, polarization = false;
@@ -68,7 +76,7 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
 {
     block.expect_keys(
         {"type", "coefficients", "heat_conduction", "thermoelectric", "conductivity", "magnetization_relaxation",
-         "polarization_relaxation"});
+         "polarization_relaxation", "hodge_star"});
     if (ctx_->dim() != 3)
         throw ConfigError(block.path(), "dissipative-em needs dim 3, the mesh has dim " + std::to_string(ctx_->dim()));
     const auto form = block.get<std::string>("coefficients", "hat");
@@ -85,6 +93,7 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
         throw ConfigError(block.path() + ".thermoelectric",
                           "needs thermoelectric^2 <= heat_conduction * conductivity (a positive semidefinite "
                           "coefficient matrix)");
+    if (block.has("hodge_star")) stars_ = read_maxwell_stars(block.child("hodge_star"), *ctx_);
     // Each coefficient is a flux over its force: J / E, J / grad T, (entropy flux) / grad T, H / curl E, E / curl H.
     // Ottinger's are over a power of the temperature more.
     const Unit L = Unit::length(), J = Unit::value("D") / Unit::time(), E = Unit::value("E"), H = Unit::value("H");
@@ -136,18 +145,10 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     o.sign_s = declib::TopologicalPairing::signs(*vars.space("s"));
     o.sign_D = declib::TopologicalPairing::signs(*vars.space("D"));
     o.sign_B = declib::TopologicalPairing::signs(*vars.space("B"));
-    o.star1 = star_weights(o.S1);
-    o.star2 = star_weights(o.S2);
     // Polarization relaxation identifies each dual face with its primal edge (the Yee layout).
     if (o.T2->global_size() != o.S1->global_size() || o.T2->local_size() != o.S1->local_size())
         throw ConfigError(path_, "dissipative-em needs the dual faces and primal edges to share their layout "
                                  "(mesh.grid_mapping: straight-on-primal)");
-    {
-        auto wE = star_weights(o.T2);
-        o.starE = std::make_unique<declib::Form>(o.S1->zeros());
-        check(VecCopy(wE->global_vec(), o.starE->global_vec()));
-    }
-
     auto make = [](const declib::SpacePtr& s) { return std::make_unique<declib::Form>(s->zeros()); };
     o.ones1 = make(o.S1);
     o.ones1->fill(1);
@@ -162,6 +163,33 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
             walls.push_back(declib::BoundaryRegion::face(a, declib::Side::High));
         }
     if (!walls.empty()) declib::boundary_projection(o.S1, walls)->apply(*o.ones1, *o.wall);
+
+    // The stars: the block's, else the energy's.
+    const auto* maxwell = dynamic_cast<const MaxwellHamiltonian*>(&H);
+    const MaxwellStars stars = stars_ ? *stars_ : maxwell ? maxwell->stars() : MaxwellStars();
+    try {
+        if (stars.electric.is_diagonal()) {
+            o.star1 = star_weights(o.S1);
+            auto wE = star_weights(o.T2);
+            o.starE = make(o.S1);
+            check(VecCopy(wE->global_vec(), o.starE->global_vec()));
+        } else {
+            declib::HodgeOptions primal = stars.electric;
+            primal.sparse_from.fill(declib::Complex::Primal);
+            o.mass1 = mass_matrix(o.S1, primal);
+            if (CEE_ > 0) {
+                // f^T W f = <f, star f> for the dual faces' form f: constrained_star() after the signs of the pairing.
+                declib::Form signs = o.S1->zeros();
+                check(VecCopy(o.sign_D, signs.global_vec()));
+                o.massE = declib::diagonal(std::move(signs)) * constrained_star(o.T2, o.S1, stars.electric, nullptr, walls) *
+                          declib::layout_identity(o.S1, o.T2);
+            }
+        }
+        if (stars.magnetic.is_diagonal()) o.star2 = star_weights(o.S2);
+        else o.mass2 = mass_matrix(o.S2, stars.magnetic);
+    } catch (const declib::Error& e) {
+        throw ConfigError(path_ + (stars_ ? ".hodge_star" : ""), e.what());
+    }
 
     o.dS = make(o.S0);
     check(VecCopy(o.sign_s, o.dS->global_vec()));
@@ -203,7 +231,6 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
     const Expr Tbar1 = (*o.w01)(T, cst(*o.ones1, "1"));
     const Expr Tbar2 = (*o.w02)(T, cst(*o.ones2, "1"));
     const Expr A1 = vw::abs(Tbar1);
-    const Expr s1 = vw::divide(cst(*o.star1, "|star1|"), A1); // |star| / T on the edges
     const Expr wall = cst(*o.wall, "wall");
 
     // The forces of the gradient a = dS.
@@ -226,53 +253,80 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
         fE = (*o.w01)(as, dHc) - vw::multiply((*o.T2_to_S1)((*o.dt1)(aB)), Tbar1);
     }
 
+    // The weight C / T of a process: with a diagonal star, a factor per dof; with a mass matrix M,
+    // C p M p with p^2 = 1 / T (p^2 = 1 / T^2 for Ottinger's C / T), which is symmetric and positive.
+    const auto root = [this](const Expr& Tbar) { return ottinger_ ? vw::divide(1, Tbar) : vw::divide(1, vw::sqrt(Tbar)); };
+    const auto weigh = [&](Real C, const declib::Form* star, const char* name, const declib::OpPtr& M, const Expr& Tbar,
+                           const Expr& f) {
+        if (M) {
+            const Expr p = root(Tbar);
+            return C * vw::multiply(p, (*M)(vw::multiply(p, f)));
+        }
+        const Expr s = vw::divide(cst(*star, name), Tbar);
+        return vw::multiply(ottinger_ ? vw::multiply(s, vw::divide(C, Tbar)) : C * s, f);
+    };
+
     // r_s (S0 layout), r_D (S1 layout) and the B tendency: L^T W f.
     std::vector<Expr> rs, rD;
     if (edges) {
-        // Edge block [C_qq C_qj; C_qj C_jj] / T times |star|, Ohmic and cross terms off on wall edges.
-        Expr kqq, kqj, kjj;
-        if (ottinger_) {
-            const Expr T2e = vw::multiply(A1, A1);
-            kqq = vw::multiply(s1, vw::divide(Cqq_, vw::multiply(T2e, A1)));
-            kqj = vw::multiply(vw::multiply(s1, vw::divide(-Cqj_, T2e)), wall);
-            kjj = vw::multiply(vw::multiply(s1, vw::divide(Cjj_, A1)), wall);
+        // Edge block [C_qq C_qj; C_qj C_jj] / T times the star, Ohmic and cross terms off on wall edges.
+        Expr yq, yj;
+        if (o.mass1) {
+            // y_k = p_k M sum_l C_kl p_l f_l, with p_q^2 = 1 / T^4 for Ottinger's C_qq / T^3.
+            const Expr pq = ottinger_ ? vw::divide(1, vw::multiply(A1, A1)) : root(A1), pj = vw::multiply(root(A1), wall);
+            const Real cross = ottinger_ ? -Cqj_ : Cqj_;
+            const auto row = [&](Real Cq, Real Cj) {
+                const Expr q = Cq != 0 ? Cq * vw::multiply(pq, fq) : Expr(), j = Cj != 0 ? Cj * vw::multiply(pj, fj) : Expr();
+                return (*o.mass1)(q && j ? q + j : q ? q : j);
+            };
+            if (o.heat) yq = vw::multiply(pq, row(Cqq_, cross));
+            if (o.ohmic) yj = vw::multiply(pj, row(cross, Cjj_));
         } else {
-            kqq = Cqq_ * s1;
-            kqj = vw::multiply(Cqj_ * s1, wall);
-            kjj = vw::multiply(Cjj_ * s1, wall);
+            const Expr s1 = vw::divide(cst(*o.star1, "|star1|"), A1); // |star| / T on the edges
+            Expr kqq, kqj, kjj;
+            if (ottinger_) {
+                const Expr T2e = vw::multiply(A1, A1);
+                kqq = vw::multiply(s1, vw::divide(Cqq_, vw::multiply(T2e, A1)));
+                kqj = vw::multiply(vw::multiply(s1, vw::divide(-Cqj_, T2e)), wall);
+                kjj = vw::multiply(vw::multiply(s1, vw::divide(Cjj_, A1)), wall);
+            } else {
+                kqq = Cqq_ * s1;
+                kqj = vw::multiply(Cqj_ * s1, wall);
+                kjj = vw::multiply(Cjj_ * s1, wall);
+            }
+            std::vector<Expr> yq_terms, yj_terms;
+            if (fq) {
+                yq_terms.push_back(vw::multiply(kqq, fq));
+                yj_terms.push_back(vw::multiply(kqj, fq));
+            }
+            if (fj) {
+                yq_terms.push_back(vw::multiply(kqj, fj));
+                yj_terms.push_back(vw::multiply(kjj, fj));
+            }
+            yq = yq_terms.size() == 2 ? yq_terms[0] + yq_terms[1] : yq_terms[0];
+            yj = yj_terms.size() == 2 ? yj_terms[0] + yj_terms[1] : yj_terms[0];
         }
-        std::vector<Expr> yq_terms, yj_terms;
-        if (fq) {
-            yq_terms.push_back(vw::multiply(kqq, fq));
-            yj_terms.push_back(vw::multiply(kqj, fq));
-        }
-        if (fj) {
-            yq_terms.push_back(vw::multiply(kqj, fj));
-            yj_terms.push_back(vw::multiply(kjj, fj));
-        }
-        const Expr yq = yq_terms.size() == 2 ? yq_terms[0] + yq_terms[1] : yq_terms[0];
-        const Expr yj = yj_terms.size() == 2 ? yj_terms[0] + yj_terms[1] : yj_terms[0];
         // heat: R_dT^T y_q - d0^T (Tbar1 y_q); Ohmic: R_E^T y_j into s, -Tbar1 y_j into D
-        if (!dT) dT = (*o.d0)(T);
-        rs.push_back((*o.w01T)(dT, yq));
-        rs.push_back(-(*declib::transpose(o.d0))(vw::multiply(yq, Tbar1)));
-        rs.push_back((*o.w01T)(E, yj));
-        rD.push_back(-vw::multiply(yj, Tbar1));
+        if (yq) {
+            if (!dT) dT = (*o.d0)(T);
+            rs.push_back((*o.w01T)(dT, yq));
+            rs.push_back(-(*declib::transpose(o.d0))(vw::multiply(yq, Tbar1)));
+        }
+        if (yj) {
+            rs.push_back((*o.w01T)(E, yj));
+            rD.push_back(-vw::multiply(yj, Tbar1));
+        }
     }
     if (o.magnetic) {
         // y_H = kH f_H: R_dE^T y_H into s, -d1^T (Tbar2 y_H) into D
-        const Expr s2 = vw::divide(cst(*o.star2, "|star2|"), vw::abs(Tbar2));
-        const Expr kH = ottinger_ ? vw::multiply(s2, vw::divide(CHH_, vw::abs(Tbar2))) : CHH_ * s2;
-        const Expr yH = vw::multiply(kH, fH);
+        const Expr yH = weigh(CHH_, o.star2.get(), "|star2|", o.mass2, vw::abs(Tbar2), fH);
         rs.push_back((*o.w02T)(dE, yH));
         rD.push_back(-(*declib::transpose(o.d1))(vw::multiply(yH, Tbar2)));
     }
     Expr rB;
     if (o.polarization) {
         // y_E = kE f_E: R_dH^T y_E into s, -dt1^T c^T (Tbar1 y_E) into B
-        const Expr sE = vw::divide(cst(*o.starE, "|starE|"), A1);
-        const Expr kE = vw::multiply(ottinger_ ? vw::multiply(sE, vw::divide(CEE_, A1)) : CEE_ * sE, wall);
-        const Expr yE = vw::multiply(kE, fE);
+        const Expr yE = vw::multiply(weigh(CEE_, o.starE.get(), "|starE|", o.massE, A1, fE), wall);
         rs.push_back((*o.w01T)(dHc, yE));
         rB = -(*o.sigma_B)((*o.T1_to_S2)((*declib::transpose(o.dt1))((*o.S1_to_T2)(vw::multiply(yE, Tbar1)))));
     }

@@ -5,9 +5,11 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "gemina/functionals/maxwell.hpp"
 #include "gemina/system/bracket.hpp"
 
 namespace gemina {
@@ -119,6 +121,7 @@ private:
     std::string path_;
     bool ottinger_ = false;
     Real Cqq_ = 0, Cqj_ = 0, Cjj_ = 0, CHH_ = 0, CEE_ = 0;
+    std::optional<MaxwellStars> stars_; // the `hodge_star` block, else the energy's stars
     const Hamiltonian* H_ = nullptr;
     std::size_t iD_ = 0, iB_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
