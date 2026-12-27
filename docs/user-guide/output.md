@@ -21,7 +21,8 @@ Each run writes into `output.directory` (or `--output-dir`):
   equivalent to the continuous ones, not equal to them in the limit. With
   `output.wall_layer`, `error_l1_interior_<var>` and so on leave out the cells
   near the walls, so they show the error of the scheme without that of its
-  closure at the boundary. Where the exact solution is known at some times only (a flow
+  closure at the boundary. `maxwell` adds the errors of $E$ and $B$ in one norm for
+  every Hodge star (`error_fields` and others, see [Models](models.md#maxwells-equations)). Where the exact solution is known at some times only (a flow
   that returns every point after a period) the errors are NaN at the other
   rows. Any other non-finite statistic stops the run. The file is flushed after every row and is not
   locked, so it can be read while the run goes on, and a run that fails or is

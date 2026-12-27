@@ -225,4 +225,15 @@ struct ExactMode {
 /// @brief Index ranges [first, last) of the eigenspaces of @p lambdas (equal within a relative 1e-10).
 [[nodiscard]] std::vector<std::pair<int, int>> eigenspaces(const std::vector<Real>& lambdas);
 
+/**
+ * @brief For each computed eigenvalue the index of the exact one it approximates, or -1.
+ *
+ * Both are counted outwards from @p target: the j-th computed eigenvalue above it (or equal) goes with the j-th exact one
+ * above it, and likewise below. So the pairs are right as long as no eigenvalue has crossed the target or
+ * another one.
+ * @param values The computed eigenvalues nearest @p target, in any order.
+ * @param exact Exact eigenvalues in increasing order, from the lowest one on.
+ */
+[[nodiscard]] std::vector<int> pair_eigenvalues(const std::vector<Real>& values, const std::vector<Real>& exact, Real target);
+
 } // namespace gemina
