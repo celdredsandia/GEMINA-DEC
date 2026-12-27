@@ -266,6 +266,16 @@ struct StageDerivatives {
 
 enum class Water { Smooth, Steep, Empty, Saturated, UniformTotal };
 
+/// The sum of |a_i b_i|, whose rounding error a product of @p a and @p b has.
+Real size_of_terms(const declib::MultiForm& a, const declib::MultiForm& b)
+{
+    declib::MultiForm terms = a.copy();
+    VecPointwiseMult(terms.global_vec(), a.global_vec(), b.global_vec());
+    Real sum = 0;
+    VecNorm(terms.global_vec(), NORM_1, &sum);
+    return sum;
+}
+
 StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
 {
     const EvaluationPerNode per_node;
@@ -329,7 +339,8 @@ StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
     PetscScalar forward = 0, reverse = 0;
     VecDot(w.global_vec(), y.global_vec(), &forward);
     VecDot(z.global_vec(), v.global_vec(), &reverse);
-    out.adjoint = std::abs(forward - reverse) / std::abs(forward);
+    // Relative to the sizes of the terms: the products themselves can cancel to 1e-4 of them.
+    out.adjoint = std::abs(forward - reverse) / std::max(size_of_terms(w, y), size_of_terms(z, v));
     for (std::size_t i = 0; i + 1 < in.size(); ++i) out.largest = std::max(out.largest, vmax(z[i]));
     return out;
 }
@@ -648,7 +659,7 @@ TEST_F(StepLimiterTest, AStageHasExactAndBoundedDerivatives)
                 const auto d = stage_derivatives(config(m, water == Water::Steep ? bounds : positive, metric(tau, "")), water, 0.012);
                 for (const Real e : d.tangent) EXPECT_LT(e, 1e-6);
                 if (water == Water::Steep) EXPECT_LT(d.theta, 0.95);
-                EXPECT_LT(d.adjoint, 1e-12);
+                EXPECT_LT(d.adjoint, 1e-14);
                 // No faster than the fastest process, the reactions.
                 EXPECT_LT(d.largest, 4 / 0.004);
             }
@@ -656,7 +667,7 @@ TEST_F(StepLimiterTest, AStageHasExactAndBoundedDerivatives)
             SCOPED_TRACE(water == Water::Saturated ? "saturated" : water == Water::Empty ? "empty cells" : "uniform total");
             const auto d = stage_derivatives(config(m, water == Water::UniformTotal ? bounds : positive, metric("0.2", water == Water::Saturated ? ", initial_relative_humidity: 1.0" : "")),
                                              water, 0.012);
-            EXPECT_LT(d.adjoint, 1e-12);
+            EXPECT_LT(d.adjoint, 1e-14);
             EXPECT_LT(d.largest, 1000);
         }
     }
