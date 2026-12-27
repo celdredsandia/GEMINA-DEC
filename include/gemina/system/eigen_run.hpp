@@ -64,7 +64,7 @@ public:
     [[nodiscard]] const std::vector<Real>& imaginary() const noexcept { return imaginary_; }
     /// @brief Relative residuals of the pairs.
     [[nodiscard]] const std::vector<Real>& residuals() const noexcept { return residuals_; }
-    /// @brief The model's exact eigenvalues (empty when it knows none).
+    /// @brief The exact eigenvalue of each computed one (NaN without one; empty when the model knows none).
     [[nodiscard]] const std::vector<Real>& exact_eigenvalues() const noexcept { return exact_values_; }
     /// @brief What the model says of its modes: the columns of SymmetricSystem::describe_modes() in `/spectrum`.
     [[nodiscard]] const std::vector<std::pair<std::string, std::vector<double>>>& description() const noexcept

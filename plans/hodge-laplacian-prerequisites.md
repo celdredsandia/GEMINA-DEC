@@ -35,7 +35,7 @@ work plan.
 | G5 | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | done | 5 |
 | [A6](../TODO.md#a6) | Mapped meshes (done), exact layered spectrum, self-convergence check | was there | 5 and 8 |
 | A12 | One error norm for all stars, wall layer, eigenvalue labels, cost | done | 6 |
-| [A8](../TODO.md#a8) | Targets inside the spectrum, figures of modes and spectra | was there | 7 |
+| A8 | Targets inside the spectrum, figures of modes and spectra | done | 7 |
 | [A11](../TODO.md#a11) | Full tensor coefficients | added | 8 |
 
 **Not needed for the study**, and left where they are: A7 (matrix-free solves only help the largest 3D
@@ -292,6 +292,14 @@ A block `measures` in the model, off by default:
   or arrows), both for the verification report and for the study's LaTeX report.
 - **Done when** a target between the 5th and 6th box eigenvalue gives an error at the size of the discretization error, and the
   existing `hodge-eigen-*` pages show both figures.
+
+**What was built**. As above, tested in `tests/test_hodge_measures.cpp` and `workflows/tests/test_report.py`. What came out differently:
+
+- `exact_eigenvalues(count, target)` returns the spectrum from the lowest eigenvalue on until `count` of them lie above the target, not
+  the nearest ones. The nearest exact and the nearest computed ones can be different sets, because an error can change which side
+  of the target is nearer. So the run pairs them by counting outwards from the target on each side (`pair_eigenvalues`).
+- The spectrum figure has the relative errors below the eigenvalues, which on a fine grid cannot be told from the exact ones.
+- Modes are drawn in 2D only, on any mesh, for forms hosted on the primal complex.
 
 ### 8. GEMINA-DEC: coefficients (A11 and the rest of A6)
 

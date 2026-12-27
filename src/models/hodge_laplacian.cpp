@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <string>
 
 #include <declib/operators/derived.hpp>
@@ -595,14 +596,17 @@ declib::MultiOpPtr HodgeLaplacian::mass(Real t) const
     return declib::MultiOperator::from(P.mass_operator(P.degree(), P.homogeneous_space()));
 }
 
-std::vector<Real> HodgeLaplacian::exact_eigenvalues(std::size_t count) const
+std::vector<Real> HodgeLaplacian::exact_eigenvalues(std::size_t count, Real target) const
 {
     if (count == 0) return {};
-    if (!weights_.active()) return exact_spectrum(*ctx_, plan_.requested_type.degree, static_cast<int>(count));
-    std::vector<Real> out;
-    for (const auto& m : exact_box_modes(count)) out.push_back(m.lambda);
-    out.resize(std::min(out.size(), count));
-    return out;
+    for (std::size_t lowest = count;; lowest *= 2) {
+        std::vector<Real> out;
+        if (!weights_.active()) out = exact_spectrum(*ctx_, plan_.requested_type.degree, static_cast<int>(lowest));
+        else
+            for (const auto& m : exact_box_modes(lowest)) out.push_back(m.lambda);
+        const auto above = out.end() - std::lower_bound(out.begin(), out.end(), target);
+        if (out.empty() || above >= static_cast<std::ptrdiff_t>(count)) return out;
+    }
 }
 
 std::vector<ExactMode> HodgeLaplacian::exact_box_modes(std::size_t count) const
@@ -628,7 +632,7 @@ PetscInt HodgeLaplacian::mode_count() const
 }
 
 std::vector<std::pair<std::string, std::vector<double>>>
-HodgeLaplacian::describe_modes(const std::vector<Real>& values, bool lowest, std::vector<State>& modes) const
+HodgeLaplacian::describe_modes(const std::vector<Real>& values, Real target, std::vector<State>& modes) const
 {
     if (!common_star_ || values.empty()) return {};
     const HodgeProblem& P = problem();
@@ -650,20 +654,25 @@ HodgeLaplacian::describe_modes(const std::vector<Real>& values, bool lowest, std
         check(VecCopy(u.global_vec(), v.global_vec()), "VecCopy");
         return (*declib::ExteriorDerivative::create(P.homogeneous_space()))(v);
     };
+    // By value, since eigenvalues at the same distance on both sides of the target may alternate.
+    std::vector<std::size_t> order(n);
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t i, std::size_t j) { return values[i] < values[j]; });
+    const auto value = [&](std::size_t i) { return values[order[i]]; };
     for (std::size_t a = 0, b = 0; a < n; a = b) {
         b = a + 1;
-        if (harmonic[a]) continue;
-        while (b < n && !harmonic[b] && std::abs(values[b] - values[b - 1]) <= 1e-8 * std::abs(values[b]) + 1e-13 * scale) ++b;
+        if (harmonic[order[a]]) continue;
+        while (b < n && !harmonic[order[b]] && value(b) - value(b - 1) <= 1e-8 * std::abs(value(b)) + 1e-13 * scale) ++b;
         const int m = static_cast<int>(b - a);
         // The matrix of ||Du||^2 / lambda on the eigenspace: 1 for coexact and 0 for exact forms.
         std::vector<Real> c(static_cast<std::size_t>(m * m), 0);
         if (P.high_space()) {
             std::vector<declib::Form> du;
-            for (std::size_t i = a; i < b; ++i) du.push_back(derivative(form(i)));
+            for (std::size_t i = a; i < b; ++i) du.push_back(derivative(form(order[i])));
             for (int i = 0; i < m; ++i)
                 for (int j = 0; j <= i; ++j)
                     c[static_cast<std::size_t>(i * m + j)] = c[static_cast<std::size_t>(j * m + i)] =
-                        P.inner(k + 1, du[static_cast<std::size_t>(i)], du[static_cast<std::size_t>(j)]) / values[a];
+                        P.inner(k + 1, du[static_cast<std::size_t>(i)], du[static_cast<std::size_t>(j)]) / value(a);
         }
         Real off = 0;
         for (int i = 0; i < m; ++i)
@@ -679,41 +688,45 @@ HodgeLaplacian::describe_modes(const std::vector<Real>& values, bool lowest, std
                 State r = vars_.make_state();
                 r.fill(0);
                 for (int i = 0; i < m; ++i)
-                    r.axpy(v[static_cast<std::size_t>(j)][static_cast<std::size_t>(i)], modes[a + static_cast<std::size_t>(i)]);
+                    r.axpy(v[static_cast<std::size_t>(j)][static_cast<std::size_t>(i)], modes[order[a + static_cast<std::size_t>(i)]]);
                 rotated.push_back(std::move(r));
             }
             for (int j = 0; j < m; ++j)
-                check(VecCopy(rotated[static_cast<std::size_t>(j)].global_vec(), modes[a + static_cast<std::size_t>(j)].global_vec()),
+                check(VecCopy(rotated[static_cast<std::size_t>(j)].global_vec(), modes[order[a + static_cast<std::size_t>(j)]].global_vec()),
                       "VecCopy");
             shares = std::move(mu);
         }
         for (std::size_t i = a; i < b; ++i) {
-            share[i] = shares[i - a];
-            kind[i] = share[i] > 0.5 ? 2 : 1;
+            share[order[i]] = shares[i - a];
+            kind[order[i]] = shares[i - a] > 0.5 ? 2 : 1;
         }
     }
     std::vector<std::pair<std::string, std::vector<double>>> out;
     out.emplace_back("kind", std::move(kind));
     out.emplace_back("coexact_share", std::move(share));
 
-    // The angles, pairing the eigenspaces in the order of their eigenvalues.
-    const std::vector<ExactMode> exact = lowest ? exact_box_modes(n) : std::vector<ExactMode>{};
+    // The angles between each exact eigenspace and the modes paired with it.
+    const std::vector<ExactMode> exact = exact_box_modes(exact_eigenvalues(n, target).size());
     if (exact.empty()) return out;
     std::vector<Real> lambdas;
     for (const auto& e : exact) lambdas.push_back(e.lambda);
     std::vector<double> angle(n, std::numeric_limits<double>::quiet_NaN());
     const declib::OpPtr M = P.mass_operator(k);
+    std::vector<std::ptrdiff_t> computed(exact.size(), -1); // the mode paired with each exact one
+    const std::vector<int> pairs = pair_eigenvalues(values, lambdas, target);
+    for (std::size_t i = 0; i < n; ++i)
+        if (pairs[i] >= 0) computed[static_cast<std::size_t>(pairs[i])] = static_cast<std::ptrdiff_t>(i);
     for (const auto& [first, last] : eigenspaces(lambdas)) {
-        if (static_cast<std::size_t>(last) > n) break;
+        if (std::any_of(computed.begin() + first, computed.begin() + last, [](std::ptrdiff_t i) { return i < 0; })) continue;
         std::vector<declib::Form> e, u;
         for (int i = first; i < last; ++i) {
             const ManufacturedForm& g = exact[static_cast<std::size_t>(i)].form;
             e.push_back(P.plain_space()->from_function(g.function(), g.field_kind()));
             u.push_back(P.plain_space()->zeros());
-            check(VecCopy(form(static_cast<std::size_t>(i)).global_vec(), u.back().global_vec()), "VecCopy");
+            check(VecCopy(form(static_cast<std::size_t>(computed[static_cast<std::size_t>(i)])).global_vec(), u.back().global_vec()), "VecCopy");
         }
         const Real theta = largest_angle(e, u, M);
-        for (int i = first; i < last; ++i) angle[static_cast<std::size_t>(i)] = theta;
+        for (int i = first; i < last; ++i) angle[static_cast<std::size_t>(computed[static_cast<std::size_t>(i)])] = theta;
     }
     out.emplace_back("angle", std::move(angle));
     return out;
