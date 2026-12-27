@@ -77,7 +77,7 @@ Stage~3 compares \factAccuracySchemes{} schemes in \factAccuracyRuns{} runs on t
 \paragraph{Which schemes go on.}
 \begin{itemize}
   \item \textbf{CF:} \key{combinatorial} kinetic energy, $q$ with WENO5, and $h$, $S$ with \key{lie} WENO5-Z or WENO7-Z, or TRiSK's WENO5. Mixing ratios where the buoyancy must keep its bounds.
-  \item \textbf{LP:} WENO5-Z or WENO7-Z for all fields, the face velocity of order~4 and the pointwise Coriolis force. Mixing ratios for bounds. The balanced force stays in the comparison between walls, where it was ten times better with the velocity of order two.
+  \item \textbf{LP:} WENO5-Z or WENO7-Z for all fields, the face velocity of order~4 and the pointwise Coriolis force. Mixing ratios for bounds. The balanced force, the default, stays in the comparison between walls, where it was ten times better with the velocity of order two.
   \item \textbf{Out:} centred buoyancy, \key{apvm}, the \key{hollingsworth} energies, first order and WENO3, TENO6 (cost and noise), MP5 and PPM (no gain over WENO7-Z).
 \end{itemize}
 CF and LP then have similar errors: CF is a little better for the double vortex, LP for vortices that are steady or carried. LP takes 2 to 3 times as long per run. Walls, stretched grids and the annulus, and the cost on a quiet machine, decide between them.

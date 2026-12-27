@@ -2,9 +2,9 @@
 
 The three thermal-moist lakes of the study above, (a) uniform buoyancy over a mountain, (b) uniform pressure on
 a flat bottom and (c) uniform depth over the mountain, in curl form with both centred edge
-values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. The curl form keeps
-(a), and (b) with `ratio-of-means`, exactly when the cell values are balanced (unit tests). Here they are cell means
-of the exact lake, while the mountain enters by its values at the cell centres: that
+values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. Both forms keep
+(a) to round-off. The curl form with `ratio-of-means` keeps (b) too when the cell values are balanced (unit tests). Here they are
+cell means of the exact lake: that
 imbalance is second order and starts gravity waves, whose size is the same in both forms.
 
 ## Solver options
@@ -19,20 +19,27 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `true` |
 | `mesh.grid_mapping` | swept: `twisted-on-primal`, `straight-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | swept: `curl-form`, `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default, only where it applies) |
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default, only where it applies) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.buoyancy` | swept: `ratio-of-means`, `mean-of-ratios` |
 | `model.poisson_brackets[0].transport.scheme` | `trisk` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.depth` | `centered` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.tracers` | `centered` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.reconstruction` | `centered` (only where it applies) |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
@@ -44,9 +51,9 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.entropy.type` | `moist-shallow-water` |
 | `model.entropy.q0` | `0.002` |
 | `model.entropy.H0` | `750` |
-| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.entropy.g` | `9.80616` (default) |
 | `model.entropy.alpha` | `20` (default) |
+| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.metric_brackets[0].type` | `phase-change` |
 | `model.metric_brackets[0].initial_relative_humidity` | `1` |
 | `model.metric_brackets[0].condensation.tau` | `0` |
@@ -73,45 +80,29 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.396e-04 | – | 3.381e-04 | – |
-| 64 | 8.525e-05 | 1.99 | 8.489e-05 | 1.99 |
-
-`error_h`: last observed order 1.99 (expected ≥ 1.8) ✓
-
-`error_S`: last observed order 1.99 (expected ≥ 1.8) ✓
+| 32 | 2.865e-17 | – | 3.461e-17 | – |
+| 64 | 3.078e-17 | -0.10 | 5.000e-17 | -0.53 |
 
 **a-mean-of-ratios**
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.396e-04 | – | 3.381e-04 | – |
-| 64 | 8.525e-05 | 1.99 | 8.489e-05 | 1.99 |
-
-`error_h`: last observed order 1.99 (expected ≥ 1.8) ✓
-
-`error_S`: last observed order 1.99 (expected ≥ 1.8) ✓
+| 32 | 2.826e-17 | – | 3.461e-17 | – |
+| 64 | 3.212e-17 | -0.18 | 5.007e-17 | -0.53 |
 
 **a-straight**
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.396e-04 | – | 3.381e-04 | – |
-| 64 | 8.525e-05 | 1.99 | 8.489e-05 | 1.99 |
-
-`error_h`: last observed order 1.99 (expected ≥ 1.8) ✓
-
-`error_S`: last observed order 1.99 (expected ≥ 1.8) ✓
+| 32 | 3.658e-17 | – | 3.588e-17 | – |
+| 64 | 3.685e-17 | -0.01 | 4.738e-17 | -0.40 |
 
 **a-lie-poisson**
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.375e-04 | – | 3.363e-04 | – |
-| 64 | 8.533e-05 | 1.98 | 8.497e-05 | 1.98 |
-
-`error_h`: last observed order 1.98 (expected ≥ 1.8) ✓
-
-`error_S`: last observed order 1.98 (expected ≥ 1.8) ✓
+| 32 | 4.121e-17 | – | 2.790e-17 | – |
+| 64 | 3.013e-17 | 0.45 | 4.291e-17 | -0.62 |
 
 **b-ratio-of-means**
 
@@ -150,43 +141,43 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 5.465e-06 | – | 5.065e-06 | – |
-| 64 | 1.262e-06 | 2.11 | 1.173e-06 | 2.11 |
+| 32 | 5.570e-06 | – | 5.164e-06 | – |
+| 64 | 1.269e-06 | 2.13 | 1.179e-06 | 2.13 |
 
-`error_h`: last observed order 2.11 (expected ≥ 1.8) ✓
+`error_h`: last observed order 2.13 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 2.11 (expected ≥ 1.8) ✓
+`error_S`: last observed order 2.13 (expected ≥ 1.8) ✓
 
 **c-ratio-of-means**
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.398e-04 | – | 2.911e-04 | – |
-| 64 | 8.603e-05 | 1.98 | 7.398e-05 | 1.98 |
+| 32 | 5.075e-05 | – | 4.876e-05 | – |
+| 64 | 1.309e-05 | 1.95 | 1.247e-05 | 1.97 |
 
-`error_h`: last observed order 1.98 (expected ≥ 1.8) ✓
+`error_h`: last observed order 1.95 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 1.98 (expected ≥ 1.8) ✓
+`error_S`: last observed order 1.97 (expected ≥ 1.8) ✓
 
 **c-mean-of-ratios**
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.397e-04 | – | 2.909e-04 | – |
-| 64 | 8.602e-05 | 1.98 | 7.397e-05 | 1.98 |
+| 32 | 5.073e-05 | – | 4.873e-05 | – |
+| 64 | 1.309e-05 | 1.95 | 1.247e-05 | 1.97 |
 
-`error_h`: last observed order 1.98 (expected ≥ 1.8) ✓
+`error_h`: last observed order 1.95 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 1.98 (expected ≥ 1.8) ✓
+`error_S`: last observed order 1.97 (expected ≥ 1.8) ✓
 
 **c-straight**
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.398e-04 | – | 2.908e-04 | – |
-| 64 | 8.603e-05 | 1.98 | 7.398e-05 | 1.97 |
+| 32 | 5.071e-05 | – | 4.882e-05 | – |
+| 64 | 1.309e-05 | 1.95 | 1.247e-05 | 1.97 |
 
-`error_h`: last observed order 1.98 (expected ≥ 1.8) ✓
+`error_h`: last observed order 1.95 (expected ≥ 1.8) ✓
 
 `error_S`: last observed order 1.97 (expected ≥ 1.8) ✓
 
@@ -194,11 +185,11 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 3.162e-04 | – | 2.647e-04 | – |
-| 64 | 8.573e-05 | 1.88 | 7.342e-05 | 1.85 |
+| 32 | 5.206e-05 | – | 5.002e-05 | – |
+| 64 | 1.302e-05 | 2.00 | 1.241e-05 | 2.01 |
 
-`error_h`: last observed order 1.88 (expected ≥ 1.8) ✓
+`error_h`: last observed order 2.00 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 1.85 (expected ≥ 1.8) ✓
+`error_S`: last observed order 2.01 (expected ≥ 1.8) ✓
 
 Data: [tswe-lake-at-rest-curl-form.csv](tswe-lake-at-rest-curl-form.csv); sweep spec `workflows/verification/tswe-lake-at-rest-curl-form.yaml`.

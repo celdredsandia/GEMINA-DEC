@@ -1112,7 +1112,7 @@ model:
       per_variable: {S: {reconstruction: weno5}}  # optional: a scheme per variable (m included)
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
-      coriolis_force: pointwise                 # 2D: pointwise (default) | balanced, see below
+      coriolis_force: balanced                  # 2D: balanced (default without open boundaries) | pointwise, see below
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
@@ -1603,16 +1603,17 @@ later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
 (balanced-coriolis)=
-**The Coriolis force of `lie-poisson`.** In a cell the pressure force is the mean of the forces on its two faces across each axis. The
-default Coriolis force, `coriolis_force: pointwise`, takes the values of the cell alone. In a flow in geostrophic balance the two cancel for smooth fields only.
+**The Coriolis force of `lie-poisson`.** In a cell the pressure force is the mean of the forces on its two faces across each axis. A
+Coriolis force with the values of the cell alone, `coriolis_force: pointwise`, has other means. In a flow in geostrophic balance the two cancel for smooth fields only.
 A disturbance of the depth on the scale of the cells leaves a force $f U h'$, and small disturbances of a jet grow, although the shallow water equations
-have no growing ones. `balanced` gives both the same means: with $P_k$ the mean over the two faces across axis $k$ of the mean over their two cells, on a uniform grid
+have no growing ones. `balanced`, the default in shallow water, gives both the same means: with $P_k$ the mean over the two faces across axis $k$ of the mean over their two cells, on a uniform grid
 
 $$m^1_t = f P_1(h\,P_2 u^2),\qquad m^2_t = -f P_2(h\,P_1 u^1).$$
 
-Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids and between walls, in 2D and without open boundaries. The growth
+Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids, on both grid mappings and between walls, in 2D and without open boundaries, where the default is `pointwise`. The growth
 on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/L$ ($16^2$ cells, `centered`), and the errors in the momentum of a steady jet halve in a periodic
-box and fall by a factor of 10 along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double. It helps most with centred $h$ and $S$, whose face values are the means above.
+box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above. With `velocity_order: 4` in a periodic box
+`pointwise` is the more accurate one for steady flows, by a factor of 4 to 6, because the means above are second order.
 
 (shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
@@ -1816,13 +1817,13 @@ values, relative L2 errors of $h$ (studies `tswe-models` and
 
 | Problem | Cells | `curl-form` | `lie-poisson` |
 |---|---|---|---|
-| steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $8.3\times10^{-6}$, order 2.0 |
-| geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $1.8\times10^{-5}$, order 2.0 |
-| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $3.4\times10^{-6}$, order 1.8 (2.0 at $512^2$) |
-| double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.1% |
+| steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $4.2\times10^{-6}$, order 2.0 |
+| geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $2.4\times10^{-5}$, order 2.0 |
+| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $1.3\times10^{-8}$, order 2.0 |
+| double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.4% |
 
 On the double vortex the two forms converge to each other: their difference in
-$h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
+$h$ is 20%, 8.8% and 2.4% at 32, 64 and 128 cells. Both conserve energy, mass and
 buoyancy in the same way with every integrator. The curl form exists in 2D; `lie-poisson` also runs in 1D. An implicit step of the curl form
 is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
 seven times the Lie–Poisson form's.
@@ -2085,7 +2086,7 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   conservation, and waves reflect at second order. `compatible`, the default
   for the compressible Euler equations, leaves these cells with half of the pressure
   force, which makes flows along walls first order.
-  With rotation set `coriolis_force: balanced` too, see [there](#balanced-coriolis).
+  With rotation the default `coriolis_force: balanced` has the same means at walls, see [there](#balanced-coriolis).
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
   beyond the face (fixed in time, unless the segment is `moving`).

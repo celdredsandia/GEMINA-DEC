@@ -611,7 +611,7 @@ names the older items to finish first: one in DecLib++ is left.
   `face_means: gibbs-duhem` does this for `compressible-euler` only.
 - <a id="h7"></a>**H7. `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves**
   <br>`coriolis_force: balanced` removes most of the growth about a jet with centred $h$ and $S$ (0.012 $U/L$ or less where the waves are five times faster than the flow). Left: WENO5 for $h$ and $S$
-  (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. `pointwise` stays the default, since `balanced` doubles the error
+  (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. `balanced` is the default, although it doubles the error
   of a diagonal jet. Plan: `plans/thermal-shallow-water-study.md`, section N.
 - <a id="h8"></a>**H8. `curl-form`: thin layers fail with an upwinded depth; a centred depth with an upwinded buoyancy ratio**
   <br>`thin-jet-curl-form.yaml` ($c/U = 0.1$) with WENO for $h$ and $S$ stops between steps 150 and 390 on $32^2$ and $64^2$ cells, with TRiSK's and the `lie`

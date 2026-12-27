@@ -523,7 +523,7 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
   counts as stable without dissipation. The face values of H6 do not change this.
 - **The cause for LP** is the Coriolis force: pointwise in the cell, while the pressure force is a mean over the faces, so they leave $fU(1-\cos^2(\theta/2))h'$ of a disturbance. The new option
   `coriolis_force: balanced` gives both the same means and does no work. Centred LP then grows at 0.012 at most for $c/U = 5$ and 0.1 to 0.24 at $c/U = 1$; energy and mass stay exact on every grid, and
-  steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error, so `pointwise` stays the default; stage 3 compares both.
+  steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error; stage 3 compares both. `balanced` is the default since 2026-12-27; the runs of the study set the force explicitly.
 - **Left for later:** the amount of dissipation that stops the growth, stretched grids, walls and the annulus, jets with a varying buoyancy, other rotation rates, 30-day runs.
 
 ## O. Stage 3: accuracy and screening, on the uniform periodic box
@@ -533,7 +533,7 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
 
 - **The buoyancy and the vorticity need upwinded reconstructions.** Centred ones leave 19 to 34 % of the variance of the buoyancy at the scale of the grid after 20 days, WENO5 at most 0.3 %. This outweighs the growth rates of
   stage 2: no WENO run became noisy.
-- **LP needs `velocity_order: 4`.** It halves the error of the double vortex. With it `coriolis_force: pointwise` is 4 to 6 times more accurate than `balanced` for steady flows, so `balanced` is a candidate between walls only.
+- **LP needs `velocity_order: 4`.** It halves the error of the double vortex. With it `coriolis_force: pointwise` is 4 to 6 times more accurate than `balanced` for steady flows on a periodic grid, so set it there: `balanced` is the default since 2026-12-27.
 - **Out:** centred buoyancy, `apvm` (order 0.5 with a mean flow), the `hollingsworth` energies (errors 1.4 to 9 times larger), first order, WENO3, TENO6, MP5, PPM.
 - **Finalists.** CF: `lie` WENO5-Z and WENO7-Z, TRiSK WENO5, `lie` WENO5 with mixing ratios, all with WENO5 for $q$. LP: WENO5, WENO5-Z, WENO7-Z, and WENO5 with mixing ratios, with `velocity_order: 4`.
 - **Not done:** integrators and limiters beyond stage 1, the Hodge stars (H5), thin layers ($c/U \le 1$) with a developed flow. The reference of the double vortex is uncertain by 1.6 %.

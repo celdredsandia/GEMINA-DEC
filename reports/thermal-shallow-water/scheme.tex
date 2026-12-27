@@ -140,7 +140,7 @@ The term $K_m'^\dagger u$ stands for $-(\nabla u)^Tm$, whose transpose it is in 
 \end{equation}
 Centred, all face values are means.
 
-\paragraph{Coriolis force.} The term $f\hat z\times m$ takes the momentum of the cell alone, while the pressure force is a mean over faces. The option \key{coriolis\_force: balanced} gives both the same means. With $P_k=\mu_k\mean\cdot$ the mean over the two faces normal to $k$ of the mean of the two cells of each,
+\paragraph{Coriolis force.} The term $f\hat z\times m$ takes the momentum of the cell alone, while the pressure force is a mean over faces. This is \key{coriolis\_force: pointwise}. The default, \key{coriolis\_force: balanced}, gives both the same means. With $P_k=\mu_k\mean\cdot$ the mean over the two faces normal to $k$ of the mean of the two cells of each,
 \begin{equation}
   (m_1)_t=\dots+f\,P_1(h\,P_2u_2),\qquad (m_2)_t=\dots-f\,P_2(h\,P_1u_1).
   \label{eq:lp-balanced}
