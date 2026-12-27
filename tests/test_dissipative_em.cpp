@@ -11,6 +11,7 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/hodge_options.hpp"
 #include "gemina/ic/maxwell_fields.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
@@ -229,6 +230,41 @@ TEST_F(DissipativeEMTest, DampedModesConvergeAtTheOrderOfTheStar)
     }
 }
 
+TEST_F(DissipativeEMTest, FouriersLawIsTheDiscreteHeatEquation)
+{
+    // U_i = c V_i T_i, so U' = T s' = -kappa d^T star d T for any contrast.
+    for (const char* form : {"hat", "ottinger"})
+        for (const char* star : {"", ", hodge_star: {scheme: galerkin}"}) {
+            const std::string bracket = std::string("[{type: dissipative-em, heat_law: fourier, heat_conduction: 0.3, coefficients: ") + form + star + "}]";
+            Config c = Config::load_string(kPeriodic);
+            c.set("model.metric_brackets", bracket);
+            c.set("initial-conditions.params.temperature", "{shape: sine, wavenumbers: [1, 0, 0], amplitude: 0.9, background: 1.0}");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const std::size_t is = sys.variables().index("s");
+            State xdot = sys.variables().make_state();
+            Gradient dH = sys.variables().make_gradient();
+            sys.rhs(0, sim.state(), xdot);
+            sys.energy_gradient(sim.state(), dH);
+            const declib::Form& T = dH[is];
+            PetscReal top = 0, low = 0;
+            VecMax(T.global_vec(), nullptr, &top);
+            VecMin(T.global_vec(), nullptr, &low);
+            EXPECT_GT(top / low, 5);
+            declib::Form rate = T.copy();
+            VecPointwiseMult(rate.global_vec(), T.global_vec(), xdot[is].global_vec());
+            const auto d = declib::ExteriorDerivative::create(T.space_ptr());
+            const auto M = mass_matrix(d->range(), *star ? declib::HodgeOptions(declib::HodgeScheme::Galerkin) : declib::HodgeOptions());
+            declib::Form heat = T.copy();
+            d->apply_transpose((*M)((*d)(T)), heat);
+            const Real scale = 0.3 * heat.norm_max();
+            rate.axpy(0.3, heat);
+            // Only approximately with a mass matrix, which couples edges with different temperatures.
+            EXPECT_LT(rate.norm_max(), (*star ? 0.1 : 1e-12) * scale) << form << star;
+            EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13) << form << star;
+        }
+}
+
 TEST_F(DissipativeEMTest, InternalEnergyGradientMatchesFiniteDifferences)
 {
     Simulation sim(PETSC_COMM_WORLD, Config::load_string(kPeriodic));
@@ -356,6 +392,13 @@ TEST_F(DissipativeEMTest, ConfigurationErrorsNameTheKey)
         } catch (const ConfigError& e) {
             EXPECT_NE(std::string(e.what()).find("thermoelectric"), std::string::npos) << e.what();
         }
+    }
+    {
+        Config c = Config::load_string(kPeriodic);
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_law: fourier, heat_conduction: 1, conductivity: 1, thermoelectric: 0.5}]");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_law: newton}]");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
     }
     {
         Config c = Config::load_string(kPeriodic);

@@ -76,19 +76,25 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
 {
     block.expect_keys(
         {"type", "coefficients", "heat_conduction", "thermoelectric", "conductivity", "magnetization_relaxation",
-         "polarization_relaxation", "hodge_star"});
+         "polarization_relaxation", "hodge_star", "heat_law"});
     if (ctx_->dim() != 3)
         throw ConfigError(block.path(), "dissipative-em needs dim 3, the mesh has dim " + std::to_string(ctx_->dim()));
     const auto form = block.get<std::string>("coefficients", "hat");
     if (form == "hat") ottinger_ = false;
     else if (form == "ottinger") ottinger_ = true;
     else throw ConfigError(block.child("coefficients").path(), "unknown coefficients '" + form + "' (known: hat, ottinger)");
+    const auto law = block.get<std::string>("heat_law", "coefficients");
+    if (law != "coefficients" && law != "fourier")
+        throw ConfigError(block.child("heat_law").path(), "unknown heat_law '" + law + "' (known: coefficients, fourier)");
+    fourier_ = law == "fourier";
     Cqq_ = nonnegative(block, "heat_conduction");
     Cjj_ = nonnegative(block, "conductivity");
     CHH_ = nonnegative(block, "magnetization_relaxation");
     CEE_ = nonnegative(block, "polarization_relaxation");
     Cqj_ = block.get<Real>("thermoelectric", 0.0);
     if (!std::isfinite(Cqj_)) throw ConfigError(block.path() + ".thermoelectric", "must be finite");
+    if (fourier_ && Cqj_ != 0)
+        throw ConfigError(block.path() + ".thermoelectric", "does not apply with heat_law: fourier");
     if (Cqj_ * Cqj_ > Cqq_ * Cjj_)
         throw ConfigError(block.path() + ".thermoelectric",
                           "needs thermoelectric^2 <= heat_conduction * conductivity (a positive semidefinite "
@@ -99,7 +105,7 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
     const Unit L = Unit::length(), J = Unit::value("D") / Unit::time(), E = Unit::value("E"), H = Unit::value("H");
     const Unit entropy_flux = Unit::value("s") * L / Unit::time();
     const Unit T = Unit::temperature(), T1 = ottinger_ ? T : Unit::one(), T2 = T1 * T1;
-    Cqq_ = ctx_->scaled(Cqq_, entropy_flux * L / T * T1 * T2);
+    Cqq_ = ctx_->scaled(Cqq_, entropy_flux * L / T * (fourier_ ? T : T1 * T2));
     Cqj_ = ctx_->scaled(Cqj_, J * L / T * T2);
     Cjj_ = ctx_->scaled(Cjj_, J / E * T1);
     CHH_ = ctx_->scaled(CHH_, H * L / E * T1);
@@ -266,6 +272,9 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
         return vw::multiply(ottinger_ ? vw::multiply(s, vw::divide(C, Tbar)) : C * s, f);
     };
 
+    // The product of the two end temperatures of an edge, in Fourier's weight kappa / (T_1 T_2).
+    const Expr ends = fourier_ && o.heat ? vw::multiply(A1, A1) - 0.25 * vw::multiply(dT, dT) : Expr();
+
     // r_s (S0 layout), r_D (S1 layout) and the B tendency: L^T W f.
     std::vector<Expr> rs, rD;
     if (edges) {
@@ -273,7 +282,8 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
         Expr yq, yj;
         if (o.mass1) {
             // y_k = p_k M sum_l C_kl p_l f_l, with p_q^2 = 1 / T^4 for Ottinger's C_qq / T^3.
-            const Expr pq = ottinger_ ? vw::divide(1, vw::multiply(A1, A1)) : root(A1), pj = vw::multiply(root(A1), wall);
+            const Expr pq = ends ? vw::divide(1, vw::sqrt(ends)) : ottinger_ ? vw::divide(1, vw::multiply(A1, A1)) : root(A1),
+                       pj = vw::multiply(root(A1), wall);
             const Real cross = ottinger_ ? -Cqj_ : Cqj_;
             const auto row = [&](Real Cq, Real Cj) {
                 const Expr q = Cq != 0 ? Cq * vw::multiply(pq, fq) : Expr(), j = Cj != 0 ? Cj * vw::multiply(pj, fj) : Expr();
@@ -294,6 +304,7 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
                 kqj = vw::multiply(Cqj_ * s1, wall);
                 kjj = vw::multiply(Cjj_ * s1, wall);
             }
+            if (ends) kqq = Cqq_ * vw::divide(cst(*o.star1, "|star1|"), ends);
             std::vector<Expr> yq_terms, yj_terms;
             if (fq) {
                 yq_terms.push_back(vw::multiply(kqq, fq));
