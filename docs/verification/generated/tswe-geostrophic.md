@@ -26,6 +26,8 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | swept: `weno3`, `centered` |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
 | `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default) |
@@ -62,11 +64,11 @@ Final h (t = 43200); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order |
 |---|---|---|---|---|
-| 32 | 4.032e-01 | – | 2.312e-04 | – |
-| 64 | 1.218e-01 | 1.73 | 7.252e-05 | 1.67 |
-| 128 | 3.014e-02 | 2.01 | 1.796e-05 | 2.01 |
+| 32 | 5.301e-01 | – | 3.085e-04 | – |
+| 64 | 1.597e-01 | 1.73 | 9.498e-05 | 1.70 |
+| 128 | 3.991e-02 | 2.00 | 2.366e-05 | 2.01 |
 
-`error_m`: last observed order 2.01 (expected ≥ 1.8) ✓
+`error_m`: last observed order 2.00 (expected ≥ 1.8) ✓
 
 `error_h`: last observed order 2.01 (expected ≥ 1.8) ✓
 
@@ -74,11 +76,11 @@ Final h (t = 43200); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order |
 |---|---|---|---|---|
-| 32 | 4.034e-01 | – | 2.313e-04 | – |
-| 64 | 1.218e-01 | 1.73 | 7.255e-05 | 1.67 |
-| 128 | 3.014e-02 | 2.02 | 1.796e-05 | 2.01 |
+| 32 | 5.302e-01 | – | 3.086e-04 | – |
+| 64 | 1.597e-01 | 1.73 | 9.501e-05 | 1.70 |
+| 128 | 3.991e-02 | 2.00 | 2.366e-05 | 2.01 |
 
-`error_m`: last observed order 2.02 (expected ≥ 1.8) ✓
+`error_m`: last observed order 2.00 (expected ≥ 1.8) ✓
 
 `error_h`: last observed order 2.01 (expected ≥ 1.8) ✓
 

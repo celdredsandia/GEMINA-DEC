@@ -520,13 +520,14 @@ TEST_F(ShallowWater, WallCellsFeelTheWholePressureForce)
 
 TEST_F(ShallowWater, FlowsAlongWallsConvergeAtSecondOrder)
 {
-    // A steady jet in a channel on an f-plane, for six hours.
+    // A steady jet in a channel on an f-plane, for six hours. The pointwise Coriolis force does not make up for the missing half of
+    // the pressure force, as the balanced one does for a jet along the wall.
     std::map<std::string, std::vector<Real>> error;
     for (const std::string cells : {"corrected", "compatible"})
         for (const int n : {16, 32}) {
             Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/channel-jet-curl-form.yaml");
             c.set("mesh.cells", "[4, " + std::to_string(n) + "]");
-            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 1.0313e-4, wall_cells: " + cells + "}]");
+            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 1.0313e-4, coriolis_force: pointwise, wall_cells: " + cells + "}]");
             c.set("timestepping.dt", std::to_string(19200 / n));
             c.set("timestepping.final_time", "21600.0");
             Simulation sim(PETSC_COMM_WORLD, c);

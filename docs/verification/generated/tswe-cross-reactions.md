@@ -18,6 +18,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `true` |
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | swept: `lie-poisson`, `curl-form` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
 | `model.poisson_brackets[0].mixing_ratios` | `entropy-conserving` (only where it applies) |
@@ -25,11 +26,16 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default, only where it applies) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.reconstruction` | `centered` (only where it applies) |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.buoyancy` | `entropy-conserving` (only where it applies) |
@@ -70,12 +76,12 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 | Run | `drift:total_water` | `drift:energy` | `decrease:entropy` | `total_cloud` | `total_rain` |
 |---|---|---|---|---|---|
-| lie-poisson, family=zerroukat-allen | 2.415e-15 ✓ | 3.391e-11 ✓ | 0 ✓ | 5.306e+11 | 1.102e+08 |
-| lie-poisson, family=ideal-gas-like | 1.976e-15 ✓ | 3.868e-11 ✓ | 0 ✓ | 1.315e+12 | 2.652e+12 |
-| curl-form, family=zerroukat-allen | 2.415e-15 ✓ | 3.458e-11 ✓ | 0 ✓ | 5.281e+11 | 1.039e+07 |
+| lie-poisson, family=zerroukat-allen | 1.756e-15 ✓ | 2.439e-11 ✓ | 0 ✓ | 5.281e+11 | 2.639e+07 |
+| lie-poisson, family=ideal-gas-like | 2.415e-15 ✓ | 2.699e-11 ✓ | 0 ✓ | 1.188e+12 | 2.712e+12 |
+| curl-form, family=zerroukat-allen | 1.976e-15 ✓ | 3.458e-11 ✓ | 0 ✓ | 5.281e+11 | 1.039e+07 |
 | curl-form, family=ideal-gas-like | 2.195e-15 ✓ | 3.973e-11 ✓ | 0 ✓ | 1.168e+12 | 2.740e+12 |
-| curl-form-uncoupled, family=zerroukat-allen | 1.976e-15 ✓ | 3.500e-11 ✓ | 0 ✓ | 5.289e+11 | 5.704e+08 |
-| curl-form-uncoupled, family=ideal-gas-like | 1.537e-15 ✓ | 2.659e-11 ✓ | 0 ✓ | 1.079e+12 | 2.974e+12 |
+| curl-form-uncoupled, family=zerroukat-allen | 2.415e-15 ✓ | 3.500e-11 ✓ | 0 ✓ | 5.289e+11 | 5.704e+08 |
+| curl-form-uncoupled, family=ideal-gas-like | 2.195e-15 ✓ | 2.659e-11 ✓ | 0 ✓ | 1.079e+12 | 2.974e+12 |
 
 Limits: `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-09; `decrease:entropy` ≤ 0.
 

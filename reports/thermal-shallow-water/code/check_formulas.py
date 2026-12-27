@@ -45,7 +45,7 @@ def curl_form(u, v, h, S, b):
 
 
 def lie_poisson(mx, my, h, S, b):
-    """Everything in the cells."""
+    """Everything in the cells, the Coriolis force too."""
     u, m = (mx / h, my / h), (mx, my)
     shift, back = (east, north), (west, south)
     mean = lambda a, k: (a + shift[k](a)) / 2       # on the face between a cell and its neighbour along axis k
@@ -90,7 +90,7 @@ def main(program, out=None):
     flow = dict(name="double-vortex", params=dict(f=F, dh=200.0, c=0.2))
     rows = []
     for bracket, formulas, names in ((dict(type="curl-form"), curl_form, "u v h S".split()),
-                                     (dict(type="lie-poisson", transport=dict(reconstruction="centered")), lie_poisson, "mx my h S".split())):
+                                     (dict(type="lie-poisson", coriolis_force="pointwise", transport=dict(reconstruction="centered")), lie_poisson, "mx my h S".split())):
         x = gemina(program, bracket, flow)
         for name, mine in zip(names, formulas(*(x[k][0] for k in names), b)):
             theirs = (x[name][1] - x[name][0]) / DT

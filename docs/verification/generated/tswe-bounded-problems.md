@@ -30,6 +30,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default) |
 | `model.poisson_brackets[0].coriolis` | swept: `0.00010313`, `0.0001` |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno5` |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
@@ -94,14 +95,14 @@ Final Qv/h, Qc/h (t = 86400).
 
 | Run | `drift:mass_h` | `drift:total_water` | `drift:energy` | `min:min_ratio_Qv` | `min:min_ratio_Qc` | `decrease:entropy` | `total_cloud` |
 |---|---|---|---|---|---|---|---|
-| w5-mountain-3-sweeps | 1.953e-14 ✓ | 1.527e-14 ✓ | 6.531e-16 ✓ | 1.765e-03 ✓ | 0 ✓ | 0 ✓ | 1.241e+13 |
-| w5-mountain-ssprk3 | 2.655e-14 ✓ | 1.645e-14 ✓ | 3.265e-16 ✓ | 1.765e-03 ✓ | 0 ✓ | 0 ✓ | 1.242e+13 |
-| galewsky-channel-3-sweeps | 2.765e-14 ✓ | 4.150e-14 ✓ | 8.067e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.114e-10 ✓ | 6.678e+11 |
-| galewsky-channel-ssprk3 | 3.036e-14 ✓ | 3.384e-14 ✓ | 3.457e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.118e-10 ✓ | 7.291e+11 |
-| galewsky-double-3-sweeps | 2.928e-14 ✓ | 8.174e-14 ✓ | 2.305e-16 ✓ | 9.361e-04 ✓ | 0 ✓ | 2.926e-09 ✓ | 2.611e+12 |
-| galewsky-double-ssprk3 | 2.584e-14 ✓ | 6.892e-14 ✓ | 6.916e-16 ✓ | 9.362e-04 ✓ | 0 ✓ | 1.302e-09 ✓ | 3.081e+12 |
-| geostrophic-moist-3-sweeps | 1.805e-14 ✓ | 5.625e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.100e+11 |
-| geostrophic-moist-ssprk3 | 1.656e-14 ✓ | 8.125e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.176e+11 |
+| w5-mountain-3-sweeps | 1.587e-14 ✓ | 1.751e-14 ✓ | 3.265e-16 ✓ | 1.763e-03 ✓ | 0 ✓ | 0 ✓ | 1.229e+13 |
+| w5-mountain-ssprk3 | 1.510e-14 ✓ | 1.997e-14 ✓ | 6.531e-16 ✓ | 1.763e-03 ✓ | 0 ✓ | 0 ✓ | 1.230e+13 |
+| galewsky-channel-3-sweeps | 2.367e-14 ✓ | 3.562e-14 ✓ | 8.067e-16 ✓ | 9.358e-04 ✓ | 0 ✓ | 5.467e-10 ✓ | 5.076e+11 |
+| galewsky-channel-ssprk3 | 2.783e-14 ✓ | 3.081e-14 ✓ | 5.762e-16 ✓ | 9.358e-04 ✓ | 0 ✓ | 5.507e-10 ✓ | 5.461e+11 |
+| galewsky-double-3-sweeps | 2.602e-14 ✓ | 8.228e-14 ✓ | 6.916e-16 ✓ | 9.368e-04 ✓ | 0 ✓ | 3.248e-09 ✓ | 1.626e+12 |
+| galewsky-double-ssprk3 | 2.331e-14 ✓ | 8.085e-14 ✓ | 4.611e-16 ✓ | 9.368e-04 ✓ | 0 ✓ | 2.568e-09 ✓ | 1.789e+12 |
+| geostrophic-moist-3-sweeps | 1.699e-14 ✓ | 6.667e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.226e+11 |
+| geostrophic-moist-ssprk3 | 1.486e-14 ✓ | 8.333e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.289e+11 |
 
 Limits: `drift:mass_h` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-12; `decrease:entropy` ≤ 1e-08; `min:min_ratio_Qv` ≥ 0; `min:min_ratio_Qc` ≥ 0.
 

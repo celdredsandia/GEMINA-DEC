@@ -27,6 +27,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default) |
 | `model.poisson_brackets[0].coriolis` | swept: `0.00010313`, `0.0001` |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
@@ -99,11 +100,11 @@ Final h, S/h, Qv/h, Qc/h (t = 86400).
 
 | Run | `drift:mass_h` | `drift:total_water` | `drift:energy` | `total_cloud` |
 |---|---|---|---|---|
-| w5-mountain | 8.086e-15 ✓ | 7.401e-15 ✓ | 4.879e-11 ✓ | 1.210e+13 |
-| galewsky-channel | 1.898e-14 ✓ | 2.903e-14 ✓ | 7.188e-11 ✓ | 1.232e+12 |
-| galewsky-double | 1.699e-14 ✓ | 7.284e-14 ✓ | 1.608e-10 ✓ | 7.352e+12 |
-| galewsky-diagonal | 2.364e-14 ✓ | 3.224e-14 ✓ | 4.209e-12 ✓ | 1.797e+13 |
-| geostrophic-moist | 1.635e-14 ✓ | 5.000e-15 ✓ | 6.021e-11 ✓ | 5.046e+11 |
+| w5-mountain | 8.391e-15 ✓ | 9.869e-15 ✓ | 9.593e-12 ✓ | 1.200e+13 |
+| galewsky-channel | 1.988e-14 ✓ | 2.832e-14 ✓ | 6.148e-11 ✓ | 9.875e+11 |
+| galewsky-double | 3.109e-14 ✓ | 6.536e-14 ✓ | 9.725e-11 ✓ | 4.690e+12 |
+| galewsky-diagonal | 3.412e-14 ✓ | 2.443e-14 ✓ | 1.003e-11 ✓ | 1.653e+13 |
+| geostrophic-moist | 1.571e-14 ✓ | 3.958e-15 ✓ | 5.887e-11 ✓ | 5.179e+11 |
 
 Limits: `drift:mass_h` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-06.
 

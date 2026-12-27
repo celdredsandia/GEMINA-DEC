@@ -1160,8 +1160,8 @@ shallow-water/double-vortex-ec.yaml/model/h:
   - 200876292.71510252
   - -21346714.744231004
 shallow-water/double-vortex-ec.yaml/model/m:
-  - 135270472871.88179
-  - -11974326453.822149
+  - 118408749514.10666
+  - -10075280498.327206
 shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy:
   - 0.49434304230424003
 shallow-water/double-vortex-moist-curl-form-scaled.yaml/energy gradient/Qc:
@@ -1334,8 +1334,8 @@ shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/h:
   - 24874780.997401986
   - -7077.3684452213811
 shallow-water/double-vortex-moist-relaxation.yaml/model+rain-formation/m:
-  - 67399850679.75663
-  - -5922526149.2616291
+  - 65038311586.125542
+  - -5922537507.5118189
 shallow-water/double-vortex-moist-relaxation.yaml/model/Qc:
   - 6229776.1210482018
   - -868052.76130228641
@@ -1352,8 +1352,8 @@ shallow-water/double-vortex-moist-relaxation.yaml/model/h:
   - 24874780.997401986
   - -7077.3684452213811
 shallow-water/double-vortex-moist-relaxation.yaml/model/m:
-  - 67399850679.75663
-  - -5922526149.2616291
+  - 65038311586.125542
+  - -5922537507.5118189
 shallow-water/double-vortex-moist-relaxation.yaml/rain-formation/Qc:
   - 0
   - 0
@@ -1572,8 +1572,8 @@ shallow-water/moist-w2-channel.yaml/model/h:
   - 49090600.877913482
   - 63350113.082538486
 shallow-water/moist-w2-channel.yaml/model/m:
-  - 286396817479.5705
-  - 55641084197.005386
+  - 281255879799.30664
+  - 65305559507.47364
 shallow-water/open-box-waves-curl-form.yaml/energy:
   - 4.9101381199120138e+18
 shallow-water/open-box-waves-curl-form.yaml/energy gradient/S:
