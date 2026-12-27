@@ -168,13 +168,11 @@ void EnergyConserving::setup(const MetriplecticSystem& sys, const State& x)
                                                          .mat_type = {},
                                                          .field_splits = {}});
         solver_->set_problem(problem_);
-        // The increment of the difference quotients relative to each number (Dennis and Schnabel): PETSc's default is
-        // relative to 1 + |K|, which round-off hides for states in SI units.
+        // The options -ec_mat_mffd_* of the difference Jacobian; solve_newton() sets the size of its increment.
         Mat jacobian = nullptr;
         check_petsc(SNESGetJacobian(solver_->snes(), &jacobian, nullptr, nullptr, nullptr), "SNESGetJacobian");
         if (!jacobian) throw Error("energy-conserving: the solver has no difference Jacobian");
         check_petsc(MatMFFDSetOptionsPrefix(jacobian, "ec_"), "MatMFFDSetOptionsPrefix");
-        check_petsc(MatMFFDSetType(jacobian, MATMFFD_DS), "MatMFFDSetType");
         check_petsc(MatSetFromOptions(jacobian), "MatSetFromOptions");
     } else {
         setup_fixed_point(opt_.solver == "sweeps" ? x.space_ptr() : stacked_);
@@ -403,9 +401,25 @@ void EnergyConserving::solve_sweeps()
     if (opt_.sweeps == 0 && r.reason != SNES_CONVERGED_FNORM_ABS) unconverged_ += 1;
 }
 
+void EnergyConserving::scale_increment()
+{
+    // PETSc's increment along a is e sqrt(1 + |K|) / |a|, which round-off hides where K is large, as in SI units. This e makes
+    // it a part 1e-8 of |K|, or of a hundredth of the state per step if K is smaller, near a state at rest. (PETSc's type ds,
+    // relative to K . a, breaks down where that product is small and negative.)
+    PetscBool given = PETSC_FALSE;
+    check_petsc(PetscOptionsHasName(nullptr, "ec_", "-mat_mffd_err", &given), "PetscOptionsHasName");
+    if (given) return;
+    const Real k = kstack_->norm2(), size = std::max(k, 0.01 * x_->norm2() / std::abs(dt_));
+    if (!(size > 0)) return;
+    Mat jacobian = nullptr;
+    check_petsc(SNESGetJacobian(solver_->snes(), &jacobian, nullptr, nullptr, nullptr), "SNESGetJacobian");
+    check_petsc(MatMFFDSetFunctionError(jacobian, PETSC_SQRT_MACHINE_EPSILON * size / std::sqrt(1 + k)), "MatMFFDSetFunctionError");
+}
+
 void EnergyConserving::solve_newton()
 {
     pack(K_, *kstack_);
+    scale_increment();
     callback_error_.clear();
     declib::NonlinearSolveResult r;
     PetscPushErrorHandler(PetscReturnErrorHandler, nullptr);

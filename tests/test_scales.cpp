@@ -373,7 +373,7 @@ TEST_F(ScaledRun, ConservesEnergyInFewIterations)
     p.scaled->run();
     EXPECT_LT(distance(p.result(), p.plain->state()), 1e-11);
     EXPECT_LT(std::abs(p.scaled->history().back().get("energy_change")), 1e-13);
-    // The increment of the difference Jacobian is relative to each number, so the units make little difference.
+    // The increment of the difference Jacobian is relative to the size of the unknown, so the units make little difference.
     for (const auto* sim : {p.plain.get(), p.scaled.get()}) EXPECT_LE(sim->history().back().get("solver_iterations"), 5);
 }
 

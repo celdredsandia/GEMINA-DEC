@@ -417,8 +417,8 @@ $H + \sum W_J$ closes to the solver tolerance. `newton` solves the stacked stage
 `NonlinearProblem` (the stage tendencies $\Phi$ as a
 `declib::NonlinearOperator` with no linearization): Jacobian-free
 Newton–Krylov with unpreconditioned GMRES; any `-ec_snes_*` or `-ec_ksp_*`
-option changes it. The increment of its difference quotients is relative to each number (PETSc's `ds`), so states in SI units
-converge as [scaled ones](models.md#solver-iterations-with-scales) do in most cases; `-ec_mat_mffd_type wp` gives PETSc's default. `picard` iterates the stage equations; it
+option changes it. The increment of its difference quotients is relative to the size of the unknown, so states in SI units
+converge as [scaled ones](models.md#solver-iterations-with-scales) do in most cases; `-ec_mat_mffd_err 1.49e-8` gives PETSc's default. `picard` iterates the stage equations; it
 contracts by about $\omega\Delta t/2$, so it needs smaller steps. The next
 step's initial guess extrapolates the previous stage polynomial. Statistics
 add `solver_iterations` and `solver_residual` of the last step.

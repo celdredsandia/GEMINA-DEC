@@ -664,30 +664,32 @@ Iterations per step over the first ten steps of six examples in SI units, withou
 tolerance `rtol: 1e-9` and `atol: 0`. In parentheses: the Krylov iterations per step, each of which evaluates the
 tendency once.
 
-| Example | Scales | Newton, `wp` | Newton, `ds` (default) | Picard | `sdirk2` |
+| Example | Scales | Newton, PETSc's increment | Newton | Picard | `sdirk2` |
 |---|---|---|---|---|---|
-| `double-vortex-ec` (Lie–Poisson) | no | 11.3 (136) | 3.0 (32) | 56.8 | 4.4 (40) |
-|  | yes | 3.0 (32) | 3.0 (32) | 56.8 | 4.1 (26) |
-| `double-vortex-curl-form-scaled` | no | 10.4 (146) | 2.5 (22) | 15.2 | – |
-|  | yes | 2.0 (15) | 2.7 (23) | 15.2 | – |
-| `double-vortex-moist-curl-form-scaled` | no | 10.2 (144) | 2.3 (21) | 22.1 | – |
-|  | yes | 2.0 (16) | 2.7 (23) | 22.1 | – |
-| `galewsky-curl-form-scaled` | no | fails | 3.3 (31) | 20.4 | – |
-|  | yes | 2.0 (16) | 4.0 (35) | 20.2 | – |
-| `riemann-water-shock-tube-scaled` | no | 20.4 (187) | 3.0 (18) | 16.3 | 5.1 (29) |
-|  | yes | 2.9 (17) | 3.0 (18) | 16.2 | 4.5 (18) |
-| `damped-cavity-scaled` | no | 2.2 (20) | 2.1 (14) | 6.7 | 4.0 (6) |
-|  | yes | 2.0 (14) | 2.1 (16) | 7.0 | 4.0 (6) |
+| `double-vortex-ec` (Lie–Poisson) | no | 11.4 (138) | 3.1 (34) | 56.8 | 4.4 (40) |
+|  | yes | 3.1 (34) | 3.1 (34) | 56.8 | 4.1 (26) |
+| `double-vortex-curl-form-scaled` | no | 10.3 (145) | 2.0 (14) | 15.2 | – |
+|  | yes | 2.0 (15) | 2.0 (16) | 15.2 | – |
+| `double-vortex-moist-curl-form-scaled` | no | 10.3 (145) | 2.0 (16) | 22.1 | – |
+|  | yes | 2.0 (16) | 2.0 (17) | 22.1 | – |
+| `galewsky-curl-form-scaled` | no | fails | 2.0 (15) | 20.4 | – |
+|  | yes | 2.0 (16) | 2.0 (16) | 20.2 | – |
+| `riemann-water-shock-tube-scaled` | no | 20.4 (185) | 2.7 (16) | 16.3 | 5.1 (29) |
+|  | yes | 2.8 (17) | 2.7 (16) | 16.2 | 4.5 (18) |
+| `damped-cavity-scaled` | no | 2.3 (21) | 2.0 (13) | 6.7 | 4.0 (6) |
+|  | yes | 2.0 (14) | 2.0 (14) | 7.0 | 4.0 (6) |
 
-- **Newton's method** of the `energy-conserving` step, with PETSc's default increment `wp`, takes 4 to 7 times fewer iterations with scales on the double vortices and
+- **Newton's method** of the `energy-conserving` step, with PETSc's default increment, takes 4 to 7 times fewer iterations with scales on the double vortices and
   the water shock tube, at an equal or smaller error, and the Galewsky jet runs with scales only. The cause is its
   matrix-free Jacobian, a difference quotient $(F(K + h a) - F(K))/h$. PETSc's default increment is proportional to
   $\sqrt{1 + \lVert K\rVert}/\lVert a\rVert$: for the large numbers of SI units it is too small a part of $K$, and the
   quotient is mostly round-off. A tighter or looser linear solver does not change the number of Newton iterations.
-- **The increment `ds`**, relative to each number and the default here, removes most of the
-  difference without scales (`petsc: {options: "-ec_mat_mffd_type wp"}` gives the other one). It does not replace them everywhere: the full water shock tube
-  `riemann-water-shock-tube-scaled.yaml` stops after 11 steps in SI units, after 45 with this increment, and runs to
-  the end with scales.
+- **The increment of GEMINA-DEC** (the column "Newton") is $10^{-8}\,\lVert K\rVert/\lVert a\rVert$, so that it does not depend on the units, and
+  removes the difference. Near a state at rest, where $K$ is small, a hundredth of the state per step takes the place of $K$.
+  `petsc: {options: "-ec_mat_mffd_err 1.49e-8"}` gives PETSc's. It does not replace the scales everywhere: the full water shock tube
+  `riemann-water-shock-tube-scaled.yaml` stops after 11 steps in SI units with PETSc's increment, after 85 with this one, and runs to
+  the end with scales. PETSc's type `ds`, relative to $K\cdot a$, is not used: it breaks down where that product is
+  small and negative, as for linear waves.
 - **`solver: picard`** takes the same iterations with and without scales, as it only evaluates the tendency.
 - **`sdirk2`** has an exact or assembled Jacobian. Scales save about a third of its Krylov iterations on the
   vortex and the shock tube, and few Newton iterations. It was not run in curl form, whose exact linearization is dense: a step takes about half a minute.
