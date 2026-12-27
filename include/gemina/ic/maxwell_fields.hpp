@@ -355,10 +355,14 @@ private:
  *   E = A u cos(w t) z and H = -A curl(u z) sin(w t) / (mu w);
  * - `polarization: te`: R = J_nu(k r) Y_nu'(k r0) - Y_nu(k r) J_nu'(k r0), with R' = 0 on both circles, g = cos;
  *   H = A u cos(w t) z and E = A curl(u z) sin(w t) / (eps w). E has components along r and theta, and is
- *   zero at the start. The z axis must be periodic.
+ *   zero at the start. The z axis must be periodic;
+ * - `polarization: tem`, the wave of a coaxial cable, in a full ring with a periodic z axis of length L:
+ *   E = A cos(k z) cos(w t) e_r / r and H = A sqrt(eps / mu) sin(k z) sin(w t) e_theta / r with k = 2 pi m / L. `mode`
+ *   0 is the static field of a charged cable, which is harmonic: d E = 0 and d D = 0, but E is no gradient of a
+ *   potential that vanishes on both walls.
  *
  * `mode` m (1) gives nu = pi m / (angles[1] - angles[0]) between radial walls and nu = 2 pi m / (angles[1] - angles[0])
- * (the integer m on a full circle) where the angle is periodic; `te` also takes m = 0. R is scaled to max |R| = 1,
+ * (the integer m on a full circle) where the angle is periodic; `te` and `tem` also take m = 0. R is scaled to max |R| = 1,
  * `amplitude` is A (1), and `epsilon` and `mu` (1) must match the medium. The fields do not depend on z.
  */
 class AnnulusMode final : public InitialCondition {
@@ -373,7 +377,7 @@ public:
 
 private:
     [[nodiscard]] std::array<Real, 2> radial(Real r) const; // R and R'
-    bool te_ = false;
+    bool te_ = false, tem_ = false;
     Real r0_ = 1, r1_ = 2, angle_ = 0, nu_ = 1, k_ = 0, omega_ = 0, amp_ = 1, eps_ = 1, mu_ = 1, scale_ = 1;
     std::array<Real, 2> center_{}, at_r0_{}; // the coefficients of J and Y in R
 };

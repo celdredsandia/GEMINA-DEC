@@ -858,8 +858,10 @@ without error columns.
   $J_\nu(kr)$ and $Y_\nu(kr)$ and $\omega = k/\sqrt{\varepsilon\mu}$. `polarization: tm` (default) is
   $E = u\cos(\omega t)\,\hat z$ with $u = 0$ on the walls; `te` is $H = u\cos(\omega t)\,\hat z$ with
   $\partial_n u = 0$ there, whose $E$ lies in the plane, and needs a periodic $z$ axis. The angle
-  may be periodic (a full ring) or end at conducting radial walls. Keys: `mode` (1; half waves
-  between radial walls, whole waves around a ring; 0 is allowed for `te`), `root` (1: which $k$, in increasing
+  may be periodic (a full ring) or end at conducting radial walls. `tem` is the wave of a coaxial cable,
+  $E = \cos(kz)\cos(\omega t)\,\hat r/r$ with $k = 2\pi m/L_z$, in a full ring with a periodic $z$ axis; with `mode: 0` it is the static
+  harmonic field between the walls. Keys: `mode` (1; half waves
+  between radial walls, whole waves around a ring; 0 is allowed for `te` and `tem`), `root` (1: which $k$, in increasing
   order), `amplitude` (1), `epsilon` (1), `mu` (1).
 
 With `discrete_wavenumber: true` (polarization along a coordinate axis) a
