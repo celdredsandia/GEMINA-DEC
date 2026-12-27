@@ -86,6 +86,19 @@ model is not autonomous for the implicit methods.
 `weno5-z-bvd` need `mesh.stencil_width: 4`; the model says so. Limiters act on the slopes
 or densities of the reconstruction, so they bound no form of degree $0 < k < n$.
 
+Which one to take, from the study in `reports/advection/` (the default, `upwind`, is there for comparisons):
+
+| Case | Take |
+|---|---|
+| any degree, smooth forms, open boundaries | `weno7-z` |
+| the same with little time or a narrow stencil | `weno5-z`, faster and more accurate than `weno5` on smooth grids |
+| filaments, thin sheets, strong deformation | `teno6`, with a bound for densities; not for long runs of smooth 1-forms on mapped grids |
+| smooth 0-forms with flat points of $\mathrm{d}f$ | `mp5` |
+| rough grids | `mp5`, with `geometric_carrier: true` for densities |
+
+A run with `weno7-z` takes 1 to 1.6 times as long as one with `weno5`, and one with `teno6` 1.1 to 2.6 times. For the same error both
+take 2 to 57 % of the time of `weno5`.
+
 `velocity_order` is the order at which the velocity is interpolated to the
 faces. In this model the default is 4: in a flow with shear, order 2 makes
 every scheme about second order, however accurate its reconstruction. The default is lower

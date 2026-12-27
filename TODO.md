@@ -137,6 +137,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
 | [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
 | [A18](#a18) | Prescribed advection: vector- and covector-valued forms are second order | New | Later | DecLib++ (fiber term) |
+| [A19](#a19) | Prescribed advection: slow with walls, and MP5's limiter | New | Later | DecLib++ (kernels) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -573,6 +574,11 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   velocities, so smooth fields converge at second order with every reconstruction (`reports/advection/`, section 9). To do in
   DecLib++: a gradient of order 4, as `velocity_order` has it for the transport itself. Its derivative in the velocity and the
   adjoint fiber term must follow.
+- <a id="a19"></a>**A19. Prescribed advection: slow with walls, and MP5's limiter**
+  <br>Measured in stage 6 of the advection study (`reports/advection/`, section 11). A step between slip walls takes 4 to 14 times as
+  long as on the periodic box, since most of its work has no generated kernel. `mp5` takes 1.5 to 2.2 times as long as
+  `weno5` where the form is not smooth: the kernel of its limiter has thousands of nested branches. Turning them into selections made it
+  three times slower, since the compiler does not vectorize the loop. To try in DecLib++: the limiter written with minima and maxima.
 
 ### Hodge Laplacian study: details
 

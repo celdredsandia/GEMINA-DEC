@@ -1,7 +1,7 @@
 # Plan: a detailed study of the advection model
 
-2026-12-24. A plan, not documentation. **Status 2026-12-26:** stages 1 to 5 are done (sections M to Q);
-stage 6, cost on a quiet machine, is next. The plan was read against GEMINA-DEC `da75903` and
+2026-12-24. A plan, not documentation. **Status 2026-12-27:** all six stages are done (sections M to R).
+Section R lists what is left. The plan was read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`. "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators
 (section K); other numbers are cited.
 
@@ -418,6 +418,26 @@ diagnostics for two correlated tracers were left out, because the model has no i
 What was done differently: transport on wavy grids and with walls has no generated kernels and is about ten times slower, so the runs with walls took WENO5 and WENO7-Z only, the thin sheets on
 the wavy grid WENO7-Z and TENO6, and at 64³ TENO6 has degrees 0 and 1 and MP5 degree 0. A deformation of period 3 winds the ball into a sheet too thin for 32³ cells and says nothing.
 The time-dependent velocity was integrated over the cells anew in every stage and took most of the time of these runs; the model now integrates it once and scales it.
-MP5 took three to five times as long as WENO5 in the thin sheets though it costs the same for smooth data. Stage 6 should measure it there too.
+MP5 took three to five times as long as WENO5 in the thin sheets though it costs the same for smooth data. Section R measures it there too.
 
 **Next:** stage 6, error against cost on a quiet machine.
+
+## R. What stage 6 found: error against time
+
+2026-12-27. 684 runs of error against time with WENO5, WENO5-Z, WENO7-Z, TENO6 and MP5 (and BVD in 2D), for every degree in 2D and 3D, and 132 of the time of a step with bounds, on mapped
+grids and between walls; three repeats of each. Details: section 11 of `reports/advection/report.tex`; data: `reports/advection/data/model-cost_*.csv`; the stages `cost_...` of the runner.
+
+- **Smooth forms.** WENO7-Z needs 2 to 16 % of the time of WENO5 for the same error.
+- **Filaments and sheets.** TENO6 needs 13 to 43 % of it, although its runs take 1.1 to 2.2 times as long on the same grid. WENO7-Z and WENO5-Z need 27 to 57 %.
+- **WENO5-Z is faster and more accurate than WENO5** for every degree on smooth grids. It stays behind for smooth 0-forms with flat points, and is unsafe on rough grids (A17).
+- **MP5** costs what WENO5 costs for smooth forms and 1.5 to 2.2 times as much in filaments and sheets, because its long limiter runs only where the form is not smooth. Without branches the
+  kernel is three times slower still (TODO A19).
+- **BVD** costs four times as much as WENO5 in filaments and does not pay for it.
+- **Periodic mapped grids** now cost what the box costs: DecLib++ generates kernels for them since its pull requests 236 and 241. Walls still cost 4 to 14 times as much.
+
+What was done differently: no quiet machine was at hand. Three runs went side by side on a shared one; repeats differ by 27 % in the median, and a check one run at a time gave times 4 % shorter
+and the same errors. In 3D the grids end at 48³ for 0-forms and densities and at 32³ for the others.
+
+**Left.** The default reconstruction is still `upwind`, first order, the least accurate of all. Changing it is Chris's choice, because it changes the results of every input that does not name one;
+`weno5-z` is the candidate, since `weno7-z` needs a wider stencil. The user guide now says which scheme to take for what. The items the study leaves to the codes
+are A15 to A19 of `TODO.md`.

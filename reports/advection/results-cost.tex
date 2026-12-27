@@ -1,0 +1,63 @@
+\section{Error against time}
+\label{sec:cost}
+
+Stage 6 of the plan, the last one, asks what the accuracy of the finalists costs. A smooth form and a form wound into filaments or a sheet and back run on three grids each, for every degree in two and three dimensions, with one field in a run. The time is that of the whole time integration on one core, the smallest of three repeats. All programs are today's: GEMINA-DEC with \texttt{main} of 27 December, and DecLib++ \texttt{2b33cc9}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{generated/model-cost.pdf}
+\caption{$L^1$ error against the time of a run on one core. Smooth: a sine carried once around with SSPRK(10,4) at a Courant number of 0.8. Filaments and sheets: the reversing deformation, $T=2$ in 2D and $1.5$ in 3D, with SSPRK3 at 0.4; errors relative to the form. The markers are $32^2$, $64^2$ and $128^2$ cells in 2D, and $16^3$, $32^3$, $48^3$ ($k=0,3$) or $16^3$, $24^3$, $32^3$ ($k=1,2$) in 3D.}
+\label{fig:model-cost}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Time of a run on the finest grid relative to WENO5, for each degree $k$.}
+\label{tab:cost-run}
+\setlength{\tabcolsep}{4pt}
+\input{generated/model-cost-run}
+\end{table}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Time to reach the error that WENO5 has on the finest grid, relative to WENO5, read off the lines of Figure~\ref{fig:model-cost}. With $<$ the coarsest grid is accurate enough already.}
+\label{tab:cost-equal}
+\setlength{\tabcolsep}{4pt}
+\input{generated/model-cost-equal}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{WENO7-Z is the cheapest way to a smooth form.} It needs 2 to 16\,\% of the time of WENO5 for the same error (Table~\ref{tab:cost-equal}). In these runs it converges at order four, that of the time integrator, so smaller steps would show more.
+  \item \textbf{TENO6 is the cheapest way through filaments and sheets, although a step costs 1.1 to 2.2 times that of WENO5.} It needs 13 to 43\,\% of the time of WENO5 for the same error. The gain is largest for densities and for 2-forms in 3D. The operator study, whose forms are only carried along, found that its cost used up its gain (Table~\ref{tab:equal}); where the form is wound up it does not.
+  \item \textbf{WENO5-Z replaces WENO5 on smooth grids.} It takes 0.6 to 1.0 times as long on the same grid and is more accurate for every case at the finest grid. In filaments and sheets it is as good a buy as WENO7-Z, except for 2-forms in 3D, and its stencil is narrower. The exceptions stand: 0-forms with flat points, and rough grids (Section~\ref{sec:mapped}).
+  \item \textbf{BVD does not pay in filaments of 0-forms and gains little for the others.} It costs about four times as much as WENO5.
+\end{itemize}
+
+\subsection{Why MP5 is slow where the form is not smooth}
+\label{sec:mp5}
+
+MP5 costs about as much as WENO5 for smooth forms, 0.85 to 1.12 times in all cases but one, and 1.5 to 2.2 times as much in filaments and sheets. Its limiter first asks whether the fifth-order value lies in a simple interval, and works out the full bounds only where it does not. Smooth forms seldom get there, sheets often. The bounds are long: the generated kernel of the 0-form in 3D has 5{,}100 nested choices. Two remedies were tried on the 0-form in 3D at $32^3$:
+\begin{itemize}
+  \item \emph{No branches.} With every choice turned into a selection between two computed values, the results are the same to the last digit, and a run takes 118 instead of 35 to 41 seconds. The compiler does not vectorize the loop, so all of the limiter is computed everywhere for nothing.
+  \item \emph{Compiling for the processor} (\texttt{-march=native}) saves about a seventh for MP5 and nothing clear for the other schemes.
+\end{itemize}
+Denormal numbers play no part: flushing them to zero changes nothing. A shorter form of the limiter, written with minima and maxima, is the remedy left to try (\texttt{TODO.md}, A19).
+
+\subsection{Bounds, grids and walls}
+
+\begin{table}[htbp]
+\centering
+\caption{Time of a step at $64^2$ cells relative to one on the box without a bound, 500 steps in the reversing deformation.}
+\label{tab:cost-options}
+\input{generated/model-cost-options}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{A bound adds up to half the time of a step for 0-forms, and 0.3 to 3.7 times that of a step for densities} (Table~\ref{tab:cost-options}). The flux limiter, the most accurate of the local bounds, is also the cheapest of them. Positivity alone is the cheapest for WENO7-Z.
+  \item \textbf{Mapped grids no longer cost more.} Vector velocities and rough cells were 9 to 14 times slower than the box in the first edition (Table~\ref{tab:paths}) and in the runs of Sections~\ref{sec:mapped} to~\ref{sec:solids}. With DecLib++'s \texttt{main} of 26 December, which generates kernels for them, a step takes 0.8 to 1.4 times as long as on the box. In 3D, at $32^3$, a step of WENO7-Z on the wavy grid takes as long as on the box for 1-forms and 2-forms, and for 1-forms a sixteenth of what it took before.
+  \item \textbf{Walls still do}: a step between slip walls takes 4 to 14 times as long. For 0-forms DecLib++'s generated and general kernels take the same time there, so nearly all the work is still done by the general one.
+\end{itemize}
+
+\subsection{How good the times are}
+
+The machine is a virtual one with four cores that shares its processor, so it is not as quiet as the plan wanted. Three runs went on side by side. The slowest of three repeats took 1.27 times as long as the fastest in the median, and three times at worst. All runs of the sheets in 3D with WENO5, WENO7-Z, TENO6 and MP5 were repeated strictly one at a time. The errors were the same in every digit, and the times 4\,\% shorter in the median than the best of three. Ratios of times in this section are good to about 15\,\%, and differences smaller than that mean nothing. Runs of less than a second also contain the loading of the kernels.

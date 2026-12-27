@@ -18,7 +18,7 @@
 \title{Transport of differential forms}
 \subtitle{Reconstructions, limiters, grids and boundaries in GEMINA-DEC's advection model}
 \author{The GEMINA-DEC developers}
-\date{Sixth edition, 26 December 2026}
+\date{Seventh edition, 27 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -176,7 +176,7 @@ A bound made for 0-forms works. It costs WENO5 4\,\% for the disc and nothing in
 \begin{itemize}
   \item At equal work MP5, WENO5-Z and WENO7-Z are close together and ahead of WENO5 for every degree.
   \item TENO6 (2.5 times the cost of WENO5) gains little. BVD (5 times) pays only for densities.
-  \item Vector velocities, open boundaries and jitter on mapped grids: \alert{9 to 14 times slower}.
+  \item Forms that are only carried along. For forms that are wound up see the \alert{error against time} near the end.
 \end{itemize}
 \end{frame}
 
@@ -299,12 +299,33 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \end{itemize}
 \end{frame}
 
-\begin{frame}{Recommendations so far, and what remains}
+\begin{frame}{Error against time: accuracy is worth its price}
+\centering
+\includegraphics[width=0.74\linewidth]{generated/model-cost.pdf}
+\begin{itemize}
+  \item Smooth forms: WENO7-Z needs 2 to 16\,\% of WENO5's time for the same error.
+  \item Filaments and sheets: \alert{TENO6 needs 13 to 43\,\%}, though a step costs up to 2.2 times as much.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{What a scheme costs, and what it saves}
+\centering
+{\small Filaments and sheets: time of a run on the finest grid / time for the error of WENO5, both relative to WENO5\par\medskip
+\setlength{\tabcolsep}{5pt}\input{generated/slide-cost}\par}
+\begin{itemize}
+  \item WENO5-Z is \alert{faster and more accurate} than WENO5. BVD costs four times as much and does not pay.
+  \item MP5 is cheap only for smooth forms: its long limiter runs where the form is not smooth.
+  \item Periodic mapped grids now run at the speed of the box; they were ten times slower. Slip walls still cost 4 to 14 times as much.
+  \item A bound adds up to half a step for 0-forms and 0.3 to 3.7 steps for densities.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Recommendations, and what remains}
 \begin{columns}[t]
 \begin{column}{0.49\linewidth}
 \textbf{Use}
 \begin{itemize}
-  \item WENO7-Z for any degree; TENO6 for filaments; MP5 with a narrower stencil.
+  \item WENO7-Z for any degree; TENO6 for filaments; WENO5-Z where time or stencil is short.
   \item Density in range: local bounds or the flux limiter.
   \item 0-form in range: the monotone bound. 1-forms: none exists; avoid superbee and BVD.
   \item Smooth mapped grids: a vector velocity.
@@ -316,9 +337,8 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \textbf{To do}
 \begin{itemize}
   \item GEMINA-DEC: open boundaries on mapped grids.
-  \item DecLib++: closures, speed on mapped grids.
+  \item DecLib++: closures, speed with walls, MP5's limiter.
   \item GEMINA-DEC: a larger $\varepsilon$ for the Z weights.
-  \item Study: error against cost.
 \end{itemize}
 \end{column}
 \end{columns}
