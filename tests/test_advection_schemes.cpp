@@ -162,6 +162,24 @@ TEST_F(AdvectionSchemes, HighOrderReconstructionsReachTheirOrder)
     }
 }
 
+TEST_F(AdvectionSchemes, Weno5ZIsTheDefaultOfThisModelOnly)
+{
+    for (int k : {0, 2}) {
+        Case c = square(k, "weno5-z", "");
+        c.final_time = 0.5;
+        const Real named = l2_error(c, c.cells);
+        c.reconstruction = "";
+        EXPECT_EQ(l2_error(c, c.cells), named) << k;
+        c.reconstruction = "upwind";
+        EXPECT_GT(l2_error(c, c.cells), 1.1 * named) << k;
+    }
+    refuses(square(2, "", ", lie_form: skew"), "centered");
+    Case thin = square(2, "", "");
+    thin.mesh_extra = ", stencil_width: 2";
+    refuses(thin, "mesh.stencil_width");
+    EXPECT_EQ(scheme_name("stencil: pencil"), "extrusion-upwind"); // the block of a bracket
+}
+
 TEST_F(AdvectionSchemes, HalosTooThinNameTheKey)
 {
     Case c = square(2, "weno7-z", "");

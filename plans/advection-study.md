@@ -438,6 +438,6 @@ grids and between walls; three repeats of each. Details: section 11 of `reports/
 What was done differently: no quiet machine was at hand. Three runs went side by side on a shared one; repeats differ by 27 % in the median, and a check one run at a time gave times 4 % shorter
 and the same errors. In 3D the grids end at 48³ for 0-forms and densities and at 32³ for the others.
 
-**Left.** The default reconstruction is still `upwind`, first order, the least accurate of all. Changing it is Chris's choice, because it changes the results of every input that does not name one;
-`weno5-z` is the candidate, since `weno7-z` needs a wider stencil. The user guide now says which scheme to take for what. The items the study leaves to the codes
+**Left.** Chris made `weno5-z` the default reconstruction of `prescribed-advection` (2026-12-27), in place of the first-order `upwind`; `weno7-z` would need a wider stencil than the default mesh has.
+The brackets of the other models keep `upwind`, since the study did not cover them. On rough grids name `mp5` (A17). The user guide says which scheme to take for what. The items the study leaves to the codes
 are A15 to A19 of `TODO.md`.
