@@ -268,7 +268,7 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
     : ShallowWaterFields(std::move(ctx), params)
 {
     params.expect_keys({"profile", "U0", "f0", "beta", "y_ref", "g", "H0", "delta", "diagonal", "radius", "lower",
-                        "upper", "topography", "perturbation", "moisture", "tracers"});
+                        "upper", "shift", "topography", "perturbation", "moisture", "tracers"});
     need_dim(*ctx_, params, 2, "zonal-flow");
     const Real Lx = ctx_->lengths()[0], Ly = ctx_->lengths()[1];
     const Real x0 = ctx_->origin()[0], y0 = ctx_->origin()[1];
@@ -277,6 +277,8 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
     const bool jet = profile == "galewsky" || profile == "double-galewsky";
     if (!jet && profile != "uniform" && profile != "sine")
         throw ConfigError(params.path() + ".profile", "must be uniform, sine, galewsky or double-galewsky");
+    if (params.has("shift") && profile != "sine") throw ConfigError(params.path() + ".shift", "applies to profile: sine only");
+    const Real shift = params.get<Real>("shift", 0.0);
     const Real U0 = params.get<Real>("U0", jet ? 80.0 : 20.0);
     const Real f0 = params.get<Real>("f0", 1.0313e-4), beta = params.get<Real>("beta", 0.0);
     const Real y_ref = params.get<Real>("y_ref", y0 + 0.5 * Ly);
@@ -313,7 +315,7 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
     };
     std::function<Real(Real)> u;
     if (profile == "uniform") u = [U0](Real) { return U0; };
-    else if (profile == "sine") u = [U0, P](Real z) { return U0 * std::sin(2 * pi * z / P); };
+    else if (profile == "sine") u = [U0, P, shift](Real z) { return U0 * std::sin(2 * pi * (z - shift) / P); };
     else if (profile == "galewsky") u = galewsky;
     else u = [galewsky, P](Real z) { return galewsky(z) - galewsky(P - z); };
     // f along zeta: the beta plane only without diagonal, where zeta = y - y0.

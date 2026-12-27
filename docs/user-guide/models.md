@@ -1527,13 +1527,13 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   $\eta = H_0 - (\Phi - \bar\Phi)/g$ and the buoyancy
   $s = g(1 + \delta H_0^2/\eta^2)$ give $(\eta^2 s)' = -2\eta\Phi'$, a steady
   state for any $\delta$; $h = \eta - b$. `profile`: `uniform` ($U_0$),
-  `sine` ($U_0\sin(2\pi\zeta/P)$, $P$ the cross-stream period), `galewsky`
+  `sine` ($U_0\sin(2\pi(\zeta - \text{shift})/P)$, $P$ the cross-stream period), `galewsky`
   ($U_0\exp[(4 + 1/(e(e - 1)))/D^2]$ for $0 < e < 1$,
   $e = (\zeta - \text{lower})/(\text{upper} - \text{lower})$,
   $D = (\text{upper} - \text{lower})/\text{radius}$) or `double-galewsky`
   (the jet minus its mirror image, so that $\Phi$ is periodic on an
-  f-plane). Keys: `profile`, `U0` (20, or 80 for the jets), `f0`
-  (1.0313e-4), `beta` (0; needs walls in $y$), `y_ref` (the middle in $y$),
+  f-plane). Keys: `profile`, `U0` (20, or 80 for the jets), `shift` (0, of `sine`),
+  `f0` (1.0313e-4), `beta` (0; needs walls in $y$), `y_ref` (the middle in $y$),
   `g` (9.80616), `H0` (the mean free surface, $3\times10^4/g$), `delta` (0),
   `diagonal`, `radius` (6.37122e6), `lower` ($\pi a/7$), `upper`
   ($5\pi a/14$), `topography` (the Hamiltonian's, through a YAML alias),

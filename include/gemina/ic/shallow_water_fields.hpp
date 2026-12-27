@@ -127,7 +127,7 @@ public:
  * or `double-galewsky` (that jet minus its mirror image u(P - zeta), so that
  * int u = 0 and Phi is periodic on an f-plane).
  *
- * `params`: `profile` (uniform), `U0` (20, or 80 for the jets), `f0`
+ * `params`: `profile` (uniform), `U0` (20, or 80 for the jets), `shift` (0, of the sine across the flow), `f0`
  * (1.0313e-4, 2 Omega sin 45 deg), `beta` (0; with `diagonal` it must be 0),
  * `y_ref` (the box's middle in y), `g` (9.80616), `H0` (the mean free
  * surface, 3e4/g), `delta` (0), `diagonal` (false), `radius` (6.37122e6),
