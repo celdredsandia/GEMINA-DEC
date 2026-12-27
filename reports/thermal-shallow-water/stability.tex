@@ -1,0 +1,63 @@
+\section{Results: growth of small disturbances}
+\label{sec:stability}
+
+Stage~2 asks which schemes let small disturbances of a steady flow grow where the equations do not. An eigenvalue run of GEMINA-DEC (\key{which: fastest-growing}) finds the largest real part among the eigenvalues of the linearized tendency. Here the runs write the matrix (\key{write\_matrix}), and a Fourier transform along the flow splits it into blocks of size $4N$, one for each wave number, whose eigenvalues are all computed.
+There are \factGrowthRuns{} matrices, of \factGrowthSchemes{} schemes.
+
+\paragraph{Flows.} The jet is $u=U\sin(2\pi y/L)$ in a periodic square with $f=10\,U/L$ and uniform buoyancy. The bottom follows the balanced surface, so the depth is the same everywhere and the ratio $c/U$ of the wave speed $c=\sqrt{sh}$ to the flow speed can take any value. A small ratio is a thin layer, where the Hollingsworth instability is strongest. The jet's zeros lie on a face or in the middle between two faces, and the tables give the larger rate of the two.
+The uniform flow runs along $x$ or along the diagonal, with $f=0$. Rates are in units of $U/L$, so a rate of 1 is a growth by the factor $e$ while the flow crosses the box.
+
+\paragraph{What the equations do.} Their growth rates come from a Fourier collocation method in $y$. The critical layers of the jet have a continuous spectrum, which a finite resolution turns into spurious growing modes, so only eigenvalues that two resolutions share are counted. For every wave that fits into the box there is none above $10^{-3}$, at any of the four values of $c/U$. As a control, waves 1.1 to 4 times longer than the box grow, at up to 1.4 for $c/U=5$. So \emph{all growth in the tables is numerical}.
+
+\subsection{Uniform flow}
+
+Every scheme of both forms is neutral, down to $c/U=0.1$, except two of LP (Table~\ref{tab:growth-uniform}). In CF this holds for all five kinetic energies: with the depth inside the vorticity flux the cancellation that Hollingsworth et al.\ miss is there, as in earlier tests of GEMINA-DEC. The two exceptions reconstruct the momentum differently from $h$ and $S$, so $\hatv m/\hatv h$ is not the velocity on the face. With one reconstruction for all three, upwinded or not, LP is neutral too.
+
+\begin{table}[htbp]
+\centering
+\caption{Growth rates on a uniform flow, $16^2$ cells: the schemes with a rate above $10^{-9}$. All others are neutral.}
+\label{tab:growth-uniform}
+\small
+\input{generated/growth-uniform}
+\end{table}
+
+\subsection{Jet}
+
+\begin{table}[htbp]
+\centering
+\caption{Curl form: growth rates on the jet in $U/L$ on $N^2$ cells. Without another entry $h$ is centred and $S$ a ratio of means. 0 is below $10^{-5}$, -- was not run.}
+\label{tab:growth-cf}
+\scriptsize\setlength{\tabcolsep}{2pt}
+\input{generated/growth-cf}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Lie--Poisson form: growth rates on the jet, as in Table~\ref{tab:growth-cf}.}
+\label{tab:growth-lp}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\input{generated/growth-lp}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics{generated/growth}
+\caption{Growth rates on the jet with $32^2$ cells over the ratio of wave speed to flow speed. The equations have none.}
+\label{fig:growth}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{CF with centred depth, buoyancy and vorticity is nearly neutral} for $c/U\ge0.3$, with every kinetic energy: at most 0.13, on the coarsest grid, and less than 0.03 on the finest. At $c/U=0.1$ it grows at rates of 2 to 8 on coarse grids, which fall quickly once the grid resolves the jet. The \key{blended} and \key{hollingsworth} energies help there.
+  \item \textbf{Other edge values of $q$ cost some of that.} WENO5 and \key{centered4} give rates of 0.05 to 0.1 at $c/U=1$ and up to 1.4 at 0.3, where the \key{blended} and \key{hollingsworth} energies are \emph{worse} than \key{combinatorial}. These rates do not fall on finer grids. \key{apvm} grows at 0.5 on the coarsest grid for $c/U\ge1$, falling in proportion to the cell width.
+  \item \textbf{Upwinding $h$ and $S$ destabilizes CF in thin layers,} with WENO5 at a rate of 0.3 to 0.9 at $c/U=1$ and of 4 to 9 at 0.3, first order twice that. The kinetic energy matters little. In a bracket that conserves the energy, an upwinded density does not dissipate energy. What it takes from one variable it gives to another.
+  \item \textbf{LP grows with every reconstruction,} by 0.1 to 0.6 at $c/U=5$, 1.2 to 2.3 at 1 and 4 to 10 at 0.3, and faster still if only $h$ and $S$ are upwinded. For the centred schemes the rates rise with the resolution and approach a limit. Centred of order 6 is a little better than order 2, and WENO5 falls from 2.0 to 1.5 at $c/U=1$ between $16^2$ and $32^2$ cells.
+\end{itemize}
+
+\paragraph{Checks.}
+\begin{itemize}
+  \item The rates of centred CF agree to four digits with those of a separate program of the same scheme, which linearizes it by complex steps. The same program for centred LP, from the formulas~\eqref{eq:lp-uniform}, gives the rates of GEMINA-DEC within 1\,\%. The difference is that it takes point values for cell means.
+  \item In nonlinear runs over a time of $6\,L/U$ at $c/U=1$ the difference between a disturbed and an undisturbed run grows at 1.9 for centred LP on $32^2$ cells (linear: 2.1), at 1.5 on $16^2$ cells (1.6), and at 1.0 and still rising for WENO5 (1.5). With centred CF it stays as it was.
+  \item Face values $\hatv m=\hatv h\,\mean u$ in LP, planned for the momentum (Section~\ref{sec:momentum}), do not help: in the separate program the rates change by about 1\,\%.
+\end{itemize}
+
+\paragraph{What this means.} For flows with waves much faster than the flow, $c/U\ge5$, even the rates of LP are slow: at $U=27$\,m/s and $L=5000$\,km a disturbance takes 4 days or more to grow by the factor $e$. In thin layers, or near a front where the depth goes to zero, they matter. Both forms conserve the energy, so the growth can only move energy, most likely to small scales. It probably needs dissipation of its own: a metric bracket such as \key{shallow-water-viscosity}, not an upwinded face value. Whether a small amount of it suffices is a question for stage~3.

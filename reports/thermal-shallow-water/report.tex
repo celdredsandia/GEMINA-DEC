@@ -11,7 +11,7 @@
 \input{macros}
 \input{generated/facts}
 \emergencystretch=1.5em
-\title{Thermal shallow water in curl form and Lie--Poisson form\\[1ex]\large A study of GEMINA-DEC's two schemes. First edition: the schemes and what they conserve}
+\title{Thermal shallow water in curl form and Lie--Poisson form\\[1ex]\large A study of GEMINA-DEC's two schemes. Second edition: the schemes, what they conserve and how stable they are}
 \author{The GEMINA-DEC developers}
 \date{26 December 2026}
 
@@ -23,22 +23,24 @@
 in the cells with Lie derivatives. Both have a skew bracket and the same energy. This report describes the schemes and checks, for \factSchemes{} combinations of reconstructions, edge values, kinetic energies and limiters on six kinds of grid, which properties hold to round-off.
 Mass, buoyancy and, in space, energy are exact for every combination on every grid. CF also keeps the total vorticity and the circulation of every wall up to its baroclinic source. Both keep a uniform buoyancy uniform and a lake of uniform buoyancy over a mountain at rest,
 if depth and buoyancy have the same reconstruction. No tested scheme conserves the total momentum exactly.
-Accuracy, stability and cost follow in later editions.
+Eigenvalues of the linearized schemes show that both forms are neutral on a uniform flow, if all fields of LP have the same reconstruction. On a sheared jet, where the equations have no growing disturbance, only CF with centred edge values stays nearly neutral down to $c/U=0.3$. LP grows with every reconstruction, and upwinding the densities destabilizes CF when the waves are as slow as the flow.
+Accuracy and cost follow in later editions.
 \end{abstract}
 
-\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{What this edition covers.} The schemes (Sections~\ref{sec:model} to~\ref{sec:time}) and stage~1 of the plan, \texttt{plans/thermal-shallow-water-study.md}: \factRuns{} short runs of the properties (Section~\ref{sec:results}).
-Not yet here: linear stability and the Hollingsworth instability (stage~2), accuracy and screening (3), the finalists on all grids (4), and cost (5). No recommendation is made yet.}}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{What this edition covers.} The schemes (Sections~\ref{sec:model} to~\ref{sec:time}) and stages~1 and~2 of the plan, \texttt{plans/thermal-shallow-water-study.md}: \factRuns{} short runs of the properties (Section~\ref{sec:results}) and \factGrowthRuns{} linearizations for the stability (Section~\ref{sec:stability}).
+Not yet here: accuracy and screening (3), the finalists on all grids (4), and cost (5). No recommendation is made yet.}}
 
 \tableofcontents
 
 \input{findings}
 \input{scheme}
 \input{results}
+\input{stability}
 
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{Stability.} Growth rates of disturbances of a uniform flow and of a sheared jet for every kinetic energy and edge value, down to a ratio $c/U=0.1$ of wave speed to flow speed.
+  \item \textbf{Stability.} The cause of the growth in LP, and how much dissipation stops it. Stretched grids, the annulus and walls, jets with a varying buoyancy, and flows at other rotation rates.
   \item \textbf{Accuracy and cost.} Errors on steady jets and vortices, fronts, and long nonlinear runs, against the time they take.
   \item \textbf{Hodge stars.} Both forms use the diagonal star, which needs an orthogonal grid. A choice of star (\texttt{TODO.md}, H5) opens the grids that are not orthogonal and stars of higher order.
   \item \textbf{Momentum.} Face values $\mean h\,\mean u$ for the momentum in LP should make the total momentum exact (H6, Section~\ref{sec:momentum}).

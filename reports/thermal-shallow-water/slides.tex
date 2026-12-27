@@ -17,9 +17,9 @@
 \setbeamertemplate{itemize items}[circle]
 \newcommand{\take}[1]{\vfill{\usebeamercolor[fg]{structure}\textbf{#1}}\par}
 \title{Thermal shallow water in two forms}
-\subtitle{Curl form and Lie--Poisson form in GEMINA-DEC: the schemes and what they conserve}
+\subtitle{Curl form and Lie--Poisson form in GEMINA-DEC: the schemes, what they conserve, and stability}
 \author{The GEMINA-DEC developers}
-\date{First edition, 26 December 2026}
+\date{Second edition, 26 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -43,7 +43,7 @@ transport & TRiSK, potential vorticity flux & Lie derivatives and their adjoints
 \end{center}
 \begin{itemize}
   \item Which form, reconstruction, limiter, kinetic energy and time step, on which grid?
-  \item Five stages: \alert{properties}, stability, accuracy, finalists on all grids, cost. This edition has the first.
+  \item Five stages: \alert{properties}, \alert{stability}, accuracy, finalists on all grids, cost. This edition has the first two.
 \end{itemize}
 \end{frame}
 
@@ -187,9 +187,46 @@ mixing ratios & \alert{0} \\
 \end{itemize}
 \end{frame}
 
+\begin{frame}{Stage 2: does a small disturbance grow?}
+\begin{itemize}
+  \item Eigenvalues of GEMINA-DEC's linearized tendency for \factGrowthSchemes{} schemes: \factGrowthRuns{} matrices
+  \item A uniform flow, and a jet $u=U\sin(2\pi y/L)$ over a bottom that keeps the depth uniform. The ratio $c/U$ of wave speed to flow speed runs from 5 to 0.1.
+  \item The \alert{equations have no growing disturbance} of the jet in this box, so any growth is numerical.
+\end{itemize}
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Uniform flow & \\
+\midrule
+CF, all kinetic energies and edge values & neutral down to $c/U=0.1$ \\
+LP, one reconstruction for $m$, $h$ and $S$ & neutral down to $c/U=0.1$ \\
+LP, $m$ unlike $h$ and $S$, $c/U=0.1$ & grows \\
+\bottomrule
+\end{tabular}
+\end{center}
+\take{With the depth in the vorticity flux there is no Hollingsworth instability on a uniform flow.}
+\end{frame}
+
+\begin{frame}{On a sheared jet only centred CF stays nearly neutral}
+\begin{columns}
+\begin{column}{0.56\textwidth}
+\includegraphics[width=\linewidth]{generated/growth}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{itemize}
+  \item CF, all centred: below $0.03\,U/L$ for $c/U\ge0.3$ on fine grids
+  \item LP: grows with every reconstruction, and finer grids do not help
+  \item WENO for $h$ and $S$ makes CF worse
+  \item Nonlinear runs grow at the same rates.
+\end{itemize}
+\end{column}
+\end{columns}
+\take{Where the energy is exact, upwinding is not dissipation: it moves the energy elsewhere.}
+\end{frame}
+
 \begin{frame}{Next}
 \begin{enumerate}
-  \item \textbf{Stability}, above all the Hollingsworth instability: growth rates on uniform flows and sheared jets, down to $c/U=0.1$, for each kinetic energy and edge value
+  \item \textbf{Stability}, what is left: why LP grows, how much dissipation stops it, mapped grids and walls
   \item \textbf{Accuracy}: jets, vortices, fronts, long nonlinear runs
   \item \textbf{Finalists} on all grids and boundaries
   \item \textbf{Cost}: error against time
