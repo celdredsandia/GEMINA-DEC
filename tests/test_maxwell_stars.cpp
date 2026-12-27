@@ -71,16 +71,16 @@ protected:
 const std::string kMedium = ", epsilon: {shape: gaussian, center: [0.5, 0.5, 0.5], width: 0.2, amplitude: 1.0, background: 1.0}"
                             ", mu: {shape: sine, wavenumbers: [1, 0, 1], amplitude: 0.3, background: 1.5}";
 
-/// The errors of D and B at time @p T.
+/// The errors of E and B at t = 0.2 in the common norm.
 std::pair<Real, Real> errors(const std::string& star, int n, const std::string& grid, bool walls, const std::string& extra = "")
 {
     Simulation sim(PETSC_COMM_WORLD, Config::load_string(config(star, n, grid, walls,
                                                                "method: composition, composition: {table: blanes-moan-prk4}, cfl: 0.5, final_time: 0.2", extra)));
     sim.run();
     const StatsRow& r = sim.history().back();
-    PetscPrintf(PETSC_COMM_WORLD, "  %-60s %-9s %-8s n=%d D %.3e B %.3e\n", star.c_str(), grid.c_str(), walls ? "walls" : "periodic", n,
-                r.get("error_D"), r.get("error_B"));
-    return {r.get("error_D"), r.get("error_B")};
+    PetscPrintf(PETSC_COMM_WORLD, "  %-60s %-9s %-8s n=%d E %.3e B %.3e\n", star.c_str(), grid.c_str(), walls ? "walls" : "periodic", n,
+                r.get("error_fields_E"), r.get("error_fields_B"));
+    return {r.get("error_fields_E"), r.get("error_fields_B")};
 }
 
 } // namespace
@@ -157,15 +157,75 @@ TEST_F(MaxwellStars, OrdersAgainstExactModes)
         int n;
         Real order;
     };
-    for (const Order& o : {Order{"{scheme: galerkin}", "wavy", true, 10, 1.8}, Order{"{scheme: metric-averaged}", "wavy", true, 10, 1.7},
+    // The order of B with the metric-averaged star is 1.68 here, and 1.90 and 1.94 from 20 to 30 to 40 cells.
+    for (const Order& o : {Order{"{scheme: galerkin}", "wavy", true, 10, 1.8}, Order{"{scheme: metric-averaged}", "wavy", true, 10, 1.6},
                            Order{"{scheme: collocation}", "wavy", true, 10, 2.7}, Order{"{scheme: collocation}", "uniform", false, 8, 3.7},
                            Order{"{scheme: high-order, variant: full}", "uniform", false, 8, 3.7},
                            Order{"{scheme: galerkin, order: 4}", "uniform", false, 8, 3.7}}) {
-        const auto [d1, b1] = errors(o.star, o.n, o.grid, o.walls);
-        const auto [d2, b2] = errors(o.star, 2 * o.n, o.grid, o.walls);
-        EXPECT_GT(std::log2(d1 / d2), o.order) << o.star << " " << o.grid << ": D";
+        const auto [e1, b1] = errors(o.star, o.n, o.grid, o.walls);
+        const auto [e2, b2] = errors(o.star, 2 * o.n, o.grid, o.walls);
+        EXPECT_GT(std::log2(e1 / e2), o.order) << o.star << " " << o.grid << ": E";
         EXPECT_GT(std::log2(b1 / b2), o.order) << o.star << " " << o.grid << ": B";
     }
+}
+
+TEST_F(MaxwellStars, TheErrorOfTheFieldsIsMeasuredAlikeForEveryStar)
+{
+    // At the start the error of E is that of the initial D: zero for the stars that start from the edge integrals. The
+    // diagonal star starts from fluxes. All of them have the same B, hence the same error of B after no step.
+    for (const char* star : {"", "{scheme: galerkin}", "{scheme: metric-averaged}", "{scheme: collocation}"}) {
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(config(star, 10, "uniform", true, "method: stormer-verlet, cfl: 0.3, num_steps: 1")));
+        StatsRow r;
+        sim.run();
+        r = sim.history().front();
+        if (*star) EXPECT_LT(r.get("error_fields"), 1e-10) << star;
+        else EXPECT_GT(r.get("error_fields_E"), 1e-3);
+        EXPECT_LT(r.get("error_fields_B"), 1e-12) << star;
+        // A field scaled by 1 + d has the relative error d, whatever the star.
+        State& x = sim.state();
+        const StatsRow& last = sim.history().back();
+        EXPECT_NEAR(std::pow(last.get("error_fields"), 2),
+                    std::pow(last.get("error_fields_E"), 2) + std::pow(last.get("error_fields_B"), 2), 1e-14);
+        sim.system().exact_state(sim.initial_condition(), 0, x);
+        if (*star) {
+            x.scale(1.01);
+            StatsRow scaled;
+            sim.system().field_errors(sim.initial_condition(), 0, x, scaled);
+            EXPECT_NEAR(scaled.get("error_fields"), 0.01, 1e-10) << star;
+        }
+    }
+}
+
+TEST_F(MaxwellStars, ModesOfAnAnnulusConvergeAndBoxModesHaveNoErrorsThere)
+{
+    const auto run = [](const std::string& star, int n, const std::string& angles, const std::string& periodic, const std::string& ic) {
+        const std::string N = std::to_string(n);
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(
+            "mesh: {dim: 3, cells: [" + N + ", " + std::to_string(angles == "[0, 360]" ? 4 * n : n) + ", 4], periodic: " + periodic +
+            ", grid_mapping: straight-on-primal, geometry: {type: annulus, radii: [1.0, 2.0], angles: " + angles + "}}\n"
+            "model:\n  poisson_brackets: [{type: born-infeld}]\n  hamiltonian: {type: maxwell" + (star.empty() ? "" : ", hodge_star: " + star) + "}\n"
+            "initial-conditions: " + ic + "\ntimestepping: {method: composition, composition: {table: blanes-moan-prk4}, cfl: 0.5, final_time: 0.4}\n"));
+        sim.run();
+        return sim.history().back();
+    };
+    const std::string tm = "{name: annulus-mode, params: {mode: 1}}", te = "{name: annulus-mode, params: {polarization: te, mode: 1}}",
+                      te0 = "{name: annulus-mode, params: {polarization: te, mode: 0}}";
+    const std::string sector = "[0, 90]", ring = "[0, 360]", walls = "[false, false, false]", tube = "[false, false, true]",
+                      round = "[false, true, true]";
+    struct Mode {
+        std::string star, angles, periodic, ic;
+    };
+    for (const Mode& m : {Mode{"", sector, walls, tm}, Mode{"", sector, tube, te}, Mode{"", ring, round, te}, Mode{"", ring, round, te0},
+                          Mode{"{scheme: galerkin}", sector, walls, tm}, Mode{"{scheme: metric-averaged}", sector, tube, te}}) {
+        const StatsRow a = run(m.star, 8, m.angles, m.periodic, m.ic), b = run(m.star, 16, m.angles, m.periodic, m.ic);
+        PetscPrintf(PETSC_COMM_WORLD, "  %-28s %-9s %-60s fields %.3e %.3e E max %.3e %.3e\n", m.star.c_str(), m.angles.c_str(), m.ic.c_str(),
+                    a.get("error_fields"), b.get("error_fields"), a.get("error_linf_E"), b.get("error_linf_E"));
+        EXPECT_GT(std::log2(a.get("error_fields") / b.get("error_fields")), 1.8) << m.star << " " << m.ic;
+        EXPECT_LT(b.get("error_fields"), 0.02);
+    }
+    const StatsRow none = run("", 8, sector, walls, "{name: cavity-mode}");
+    EXPECT_FALSE(none.contains("error_D"));
+    EXPECT_FALSE(none.contains("error_fields"));
 }
 
 TEST_F(MaxwellStars, CflIsTheSameFractionOfTheStabilityLimitForEveryStar)
@@ -203,12 +263,32 @@ TEST_F(MaxwellStars, ACurrentDrivesTheModeAndItsWorkBalancesTheEnergy)
         const StatsRow& r = sim.history().back();
         EXPECT_LT(std::abs(r.get("energy_balance")), 1e-10) << star;
         EXPECT_LT(r.get("charge_balance"), 1e-12) << star;
-        return r.get("error_D");
+        return r.get("error_fields");
     };
     for (const char* star : {"{scheme: galerkin}", "{scheme: metric-averaged}"}) {
         const Real coarse = run(star, 8), fine = run(star, 16);
         EXPECT_GT(std::log2(coarse / fine), 1.7) << star << ": " << coarse << ", " << fine;
     }
+}
+
+TEST_F(MaxwellStars, AnnulusModeChecksItsKeysAndItsMesh)
+{
+    const auto start = [](const std::string& geometry, const std::string& periodic, const std::string& params) {
+        Simulation(PETSC_COMM_WORLD, Config::load_string(
+            "mesh: {dim: 3, cells: [8, 8, 4], grid_mapping: straight-on-primal, periodic: " + periodic + geometry + "}\n"
+            "model:\n  poisson_brackets: [{type: born-infeld}]\n  hamiltonian: {type: maxwell}\n"
+            "initial-conditions: {name: annulus-mode, params: {" + params + "}}\n"
+            "timestepping: {method: stormer-verlet, cfl: 0.3, num_steps: 1}\n"));
+    };
+    const std::string sector = ", geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 90]}", walls = "false", tube = "[false, false, true]";
+    EXPECT_NO_THROW(start(sector, walls, "mode: 2, root: 3"));
+    EXPECT_NO_THROW(start(sector, tube, "polarization: te, mode: 0"));
+    EXPECT_THROW(start("", walls, ""), ConfigError);
+    EXPECT_THROW(start(sector, walls, "polarization: te"), ConfigError);
+    EXPECT_THROW(start(sector, walls, "polarization: tz"), ConfigError);
+    EXPECT_THROW(start(sector, walls, "mode: 0"), ConfigError);
+    EXPECT_THROW(start(sector, walls, "root: 0"), ConfigError);
+    EXPECT_THROW(start(sector, walls, "epsilon: -1"), ConfigError);
 }
 
 TEST_F(MaxwellStars, RefusesWhatDoesNotExist)

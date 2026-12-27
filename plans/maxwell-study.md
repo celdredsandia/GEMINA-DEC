@@ -133,9 +133,9 @@ One-core times without compilation: Störmer–Verlet 0.47 s ($16^3$) and 3.6 s 
 
 ## D. What is missing
 
-**State on 2026-12-26.** Gaps 1, 1a, 2 (the part in GEMINA), 3 and 6 are closed: the grids are in the main branch, and so is the
-`hodge_star` block of `maxwell` ([PR 124](https://github.com/celdredsandia/GEMINA-DEC/pull/124)). Gaps 4 and 5 are in
-[PR 128](https://github.com/celdredsandia/GEMINA-DEC/pull/128). Together these are the code of step 1 and of step 4.
+**State on 2026-12-26.** Gaps 1, 1a, 2 (the part in GEMINA) and 3 to 6 are closed: the grids, the `hodge_star` block of `maxwell`
+([PR 124](https://github.com/celdredsandia/GEMINA-DEC/pull/124)), and the errors of $E$ and $B$ with the annulus modes
+([PR 128](https://github.com/celdredsandia/GEMINA-DEC/pull/128)). Together these are the code of step 1 and of step 4.
 
 | | Gap | Where |
 |---|---|---|
