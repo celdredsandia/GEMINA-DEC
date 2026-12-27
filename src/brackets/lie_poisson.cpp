@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <map>
 #include <petscvec.h>
 #include <sstream>
@@ -1383,29 +1384,30 @@ void LiePoissonBracket::initialized(const State& x)
     bool measured = measured_m_;
     for (const auto& q : quantities_) measured = measured || q.measured;
     if (!measured) return;
-    // The largest |u| and wave speed sqrt(S / |c|) of the cells.
-    const Vec m = x[im_].global_vec(), h = x[vars_->index("h")].global_vec(), S = x[vars_->index("S")].global_vec();
-    const Vec volume = ctx_->cell_volumes().global_vec();
-    const PetscScalar *vm, *vh, *vS, *vv;
-    PetscInt cells = 0;
-    check(VecGetLocalSize(h, &cells));
-    check(VecGetArrayRead(m, &vm));
-    check(VecGetArrayRead(h, &vh));
-    check(VecGetArrayRead(S, &vS));
-    check(VecGetArrayRead(volume, &vv));
-    const int n = ctx_->dim();
-    Real speed[2] = {0, 0};
-    for (PetscInt c = 0; c < cells; ++c) {
-        Real u2 = 0;
-        for (int k = 0; k < n; ++k) u2 += std::norm(vm[c * n + k]);
-        if (PetscRealPart(vh[c]) > 0) speed[0] = std::max(speed[0], std::sqrt(u2) / PetscRealPart(vh[c]));
-        speed[1] = std::max(speed[1], std::sqrt(std::abs(PetscRealPart(vS[c]) / PetscRealPart(vv[c]))));
+    // The largest |u| and wave speed sqrt(S / |c|) of the cells. A cell without water has no velocity.
+    namespace vw = declib::valuewise;
+    const std::size_t ih = vars_->index("h"), is = vars_->index("S");
+    const declib::SpacePtr H = vars_->space("h");
+    const auto n = static_cast<std::size_t>(ctx_->dim());
+    const declib::Expr m = declib::Expr::argument(M_, "m"), h = declib::Expr::argument(x[ih].space_ptr(), "h"),
+                       S = declib::Expr::argument(x[is].space_ptr(), "S"), depth = vw::max(h, 0.0),
+                       inverse = vw::divide(depth, vw::plus(vw::multiply(depth, depth), std::numeric_limits<Real>::min())),
+                       wave = vw::divide(S, declib::Expr::constant(ctx_->cell_volumes().copy(), "|c|"));
+    declib::Expr flow;
+    for (std::size_t k = 0; k < n; ++k) {
+        std::vector<Real> component(n, 0);
+        component[k] = 1;
+        const declib::Expr u = vw::multiply((*declib::fiber_map(M_, H, component))(m), inverse), square = vw::multiply(u, u);
+        flow = flow ? flow + square : square;
     }
-    check(VecRestoreArrayRead(m, &vm));
-    check(VecRestoreArrayRead(h, &vh));
-    check(VecRestoreArrayRead(S, &vS));
-    check(VecRestoreArrayRead(volume, &vv));
-    MPI_Allreduce(MPI_IN_PLACE, speed, 2, MPIU_REAL, MPI_MAX, ctx_->comm());
+    const auto squares = declib::ComposedOperator::create({flow, wave}, {m, h, S}, "speeds of the initial state");
+    declib::Form flow2 = H->zeros(), wave2 = H->zeros();
+    const std::vector<const declib::Form*> state{&x[im_], &x[ih], &x[is]};
+    squares->apply(state, {&flow2, &wave2});
+    Real speed[2] = {0, 0};
+    check(VecNorm(flow2.global_vec(), NORM_INFINITY, &speed[0]));
+    check(VecNorm(wave2.global_vec(), NORM_INFINITY, &speed[1]));
+    for (Real& v : speed) v = std::sqrt(v);
     // In scaled variables S / |c| is not the square of a velocity in units of the scaled one.
     speed[1] *= std::sqrt(ctx_->size(Unit::value("S"))) / ctx_->size(Unit::velocity());
     const Real width = std::max(switch_width_of_flow * speed[0], switch_width_of_waves * speed[1]);
