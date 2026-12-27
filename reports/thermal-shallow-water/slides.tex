@@ -322,6 +322,21 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \take{A centred depth with an upwinded ratio $S/h$ should cure CF. It does not exist yet.}
 \end{frame}
 
+\begin{frame}{Stage 5: CF gives more accuracy for its cost}
+\begin{columns}
+\column{0.6\textwidth}
+\includegraphics[width=\linewidth]{generated/cost.pdf}
+\column{0.4\textwidth}\small
+\begin{itemize}
+  \item LP takes steps 1.5 times larger, but each costs 3 to 4 times as much.
+  \item Time to an error of 5\,\%: LP 2.3 times that of CF, between walls more than 10 times.
+  \item Exact energy costs 4 to 9 times as much at equal error.
+  \item Four cores are 3.5 to 3.7 times as fast as one.
+\end{itemize}
+\end{columns}
+\take{WENO5 in CF, \key{ssprk3} or \key{ssprk43}.}
+\end{frame}
+
 \begin{frame}{Which scheme to use}
 \begin{center}\small
 \begin{tabular}{@{}ll@{}}
@@ -329,14 +344,14 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 Flow & Scheme \\
 \midrule
 Waves faster than the flow & \textbf{CF}: WENO5 for $h$, $S$ and $q$ \\
-\quad periodic, momentum matters most & LP: WENO7-Z, $u$ of order 4, pointwise \\
+\quad periodic, momentum matters most & LP: WENO5-Z or WENO7-Z, $u$ of order 4, pointwise \\
 \quad LP between walls & $u$ of order 2, balanced \\
 Waves much slower than the flow & \textbf{LP}: WENO5, $u$ of order 2, balanced \\
 Buoyancy within bounds & mixing ratios \\
-Time step & \key{ssprk3}, Courant number up to 0.8 \\
+Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP) \\
 \bottomrule
 \end{tabular}
 \end{center}
-\textbf{Next:} the cost on a quiet machine, open boundaries, bent grids.
+\textbf{Next:} a centred depth with an upwinded $S/h$ for CF, order~4 next to walls for LP, open boundaries, bent grids.
 \end{frame}
 \end{document}

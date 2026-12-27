@@ -77,22 +77,3 @@ Stage~4 takes the finalists of Section~\ref{sec:accuracy} to a stretched grid (c
   \item \textbf{LP does not fail, and is best with the balanced Coriolis force,} which gives the smallest error of all schemes on $64^2$ cells and the least noise. With a pointwise force and a velocity of order~4 WENO5 leaves a third of the (small) variance of $h$ at the scale of the grid.
   \item \textbf{For $c/U$ of 1 and 0.5 every upwinded scheme runs to the end,} 40 time units, with little noise in $s$ and $\zeta$. CF with everything centred is full of noise at 1 and fails at 0.5.
 \end{itemize}
-
-\subsection{Recommendation}
-\label{sec:recommendation}
-
-\begin{center}\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
-\toprule
-Flow & Scheme \\
-\midrule
-Waves faster than the flow, any grid & \textbf{CF}, \key{combinatorial} kinetic energy, WENO5 for $q$, WENO5 for $h$ and $S$ (TRiSK's, or \key{lie} WENO7-Z on uniform grids) \\
-The same, periodic, if the momentum matters most & LP, WENO7-Z, \key{velocity\_order: 4}, pointwise Coriolis force \\
-LP between walls & \key{velocity\_order: 2}, \key{coriolis\_force: balanced} \\
-Waves much slower than the flow & \textbf{LP}, WENO5, \key{velocity\_order: 2}, \key{coriolis\_force: balanced}; or CF with centred $h$ and $S$ if the buoyancy is uniform \\
-Buoyancy within its bounds & mixing ratios in either form \\
-Time step & \key{ssprk3} at a Courant number up to 0.8; three energy-conserving sweeps if the energy must be exact \\
-\bottomrule
-\end{tabular}
-\end{center}
-The costs behind this choice are rough: several runs shared one machine. Stage~5 measures them. Two changes would simplify the table: a face velocity of order~4 next to walls for LP, and a centred depth together with an upwinded ratio $S/h$, which should make CF safe in thin layers and still damp the noise of the buoyancy. Neither exists yet.

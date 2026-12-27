@@ -549,5 +549,16 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
   (sine jet) and 750 times (uniform jet) more accurate than `pointwise`.
 - **CF fails in thin layers with an upwinded depth** (H8), at $c/U = 0.1$ with each of three kinetic energies. LP with the balanced force is stable and the most accurate there.
 - **`ssprk3` is enough** up to a Courant number of 0.8. Energy-conserving steps keep the energy to round-off but have order two in time, which shows in the error.
-- **Recommendation:** CF with WENO5 for $h$, $S$ and $q$ where the waves are faster than the flow; LP with WENO5, a velocity of order 2 and the balanced force for thin layers. Table: section 12.5 of the report.
+- **Recommendation:** CF with WENO5 for $h$, $S$ and $q$ where the waves are faster than the flow; LP with WENO5, a velocity of order 2 and the balanced force for thin layers. Table: section 13.4 of the report.
 - **Not done:** `wavy` grids (gap 7, H5), open boundaries (G7), Hodge stars (H5).
+
+## Q. Stage 5: cost
+
+2026-12-27. The double vortex over two days, in the periodic and the closed box, each scheme at 0.9 of its largest stable step, one core of a quiet machine. Details: section 13 of the report; data:
+`reports/thermal-shallow-water/data/cost-*.csv`; runner: `reports/thermal-shallow-water/code/cost.py`. The largest step was found by bisection in the Courant number and not checked against the spectral radius.
+
+- **CF gives more accuracy for its cost.** LP takes steps 1.5 times larger (Courant number 1.2 to 1.5 against 0.8), but each costs three to four times as much. An error of 5 % takes LP 2.3 times as long in the periodic box and more than ten
+  times as long between walls, where it has no velocity of order 4 (H9).
+- **Cheapest finalists:** TRiSK's WENO5 in CF, WENO5-Z with `velocity_order: 4` in LP.
+- **Time steps:** `ssprk3` and `ssprk43` are equal, `ssprk104` costs 1.2 to 1.8 times as much at equal error, three energy-conserving sweeps 4 to 9 times. The step limiter costs more than mixing ratios.
+- **Not done:** the cost on mapped grids and in thin layers.

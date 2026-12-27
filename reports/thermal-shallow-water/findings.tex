@@ -19,5 +19,7 @@
   \item \textbf{All finalists keep order two on stretched grids, between walls and on the annulus.}
   \item \textbf{Between walls CF is the better form.} LP has no face velocity of order~4 there, and its error in a developed flow is 2.5 times that of CF. It needs the balanced Coriolis force, which makes the momentum of a jet along a wall 10 to 750 times more accurate.
   \item \textbf{In thin layers LP is the better form.} At $c/U=0.1$ CF breaks up a steady jet if the depth is upwinded, with each of three kinetic energies. LP with WENO5 and the balanced Coriolis force keeps it, with the smallest error of all schemes on $64^2$ cells.
-  \item \textbf{\key{ssprk3} is enough for the time step} up to a Courant number of 0.8. Steps that conserve the energy to round-off have larger errors, because their order in time is two.
+  \item \textbf{\key{ssprk3} is enough for the time step} up to its stability limit. Steps that conserve the energy to round-off have larger errors, because their order in time is two.
+  \item \textbf{CF gives more accuracy for its cost.} LP takes steps 1.5 times larger, but each costs three to four times as much. An error of 5\,\% takes LP 2.3 times as long in a periodic box, and more than ten times as long between walls.
+  \item \textbf{Exact energy costs a factor of 4 to 9 at equal error.} \key{ssprk3} and \key{ssprk43} are the cheapest time steps.
 \end{enumerate}

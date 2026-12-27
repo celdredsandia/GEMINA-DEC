@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import accuracy
+import cost
 import grids
 import growth
 
@@ -423,3 +424,79 @@ stage4 = [r for k in grid_runs.values() for r in k]
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factGridRuns}}{{{len(stage4)}}}" + "\n" + rf"\newcommand{{\factGridFailed}}{{{sum(r['status'] != 'ok' for r in stage4)}}}" + "\n")
 print(len(stage4), "runs on other grids, failed:", [r["name"] for r in stage4 if r["status"] != "ok"], {k: round(float(apart[k]), 4) for k in apart if k.startswith("apart")})
+
+
+# Cost (stage 5) --------------------------------------------------------------------------------------------------------------
+
+limits = cost.largest(DATA)
+cost_error = {(r["grid"], r["scheme"], r["integrator"], int(r["cells"])): r for r in read("cost-errors")}
+times = {}
+for r in read("cost-times"):
+    times.setdefault((r["grid"], r["scheme"], r["integrator"], int(r["cells"])), []).append(num(r, "seconds") / num(r, "steps"))
+
+
+def curve(*key):
+    """Seconds of a run of two days at 0.9 of the largest stable step, and its error, on 32, 64 and 128 cells along an axis."""
+    rows = [cost_error[(*key, n)] for n in (32, 64, 128)]
+    return np.array([[num(r, "steps") * min(times[(*key, n)]) for r, n in zip(rows, (32, 64, 128))], [num(r, "end_S") for r in rows]])
+
+
+def time_to(key, error):
+    """Seconds to reach an error, between the runs on a line in the logarithms, or a bound if the finest run does not reach it."""
+    t, e = np.log(curve(*key))
+    return f"$>${np.exp(t[-1]):.0f}" if e[-1] > np.log(error) else f"{np.exp(np.interp(-np.log(error), -e, t)):.1f}"
+
+
+COST_ERROR = 0.05
+
+
+def cost_lines(jobs, first):
+    for k in jobs:
+        (t, e) = curve(*k)
+        yield " & ".join([*first(k), f"{limits[k]:.2f}", f"{1e3 * min(times[(*k, 128)]):.0f}", f"{t[2]:.1f}", *(f"{100 * x:.1f}" for x in e[1:]), time_to(k, COST_ERROR)])
+
+
+cost_head = r"largest & ms per & seconds & \multicolumn{2}{c}{error of $S$, \%} & seconds \\ "
+for grid in ("periodic", "box"):
+    jobs = [(g, s, m) for g, s, m in cost.combinations() if g == grid and m == "ssprk3"]
+    lines = list(cost_lines(jobs, lambda k: [named(k[1])]))
+    lines.insert(next(i for i, k in enumerate(jobs) if k[1].startswith("LP")), r"\midrule")
+    table(f"cost-{grid}.tex", "l" + "r" * 6, "& " + cost_head + r"Scheme & step & step, 128 & 128 & 64 & 128 & for 5\,\%", lines)
+lines = []
+for g, schemes in cost.COMPARED.items():
+    for s in schemes:
+        jobs = [k for k in cost.combinations() if k[:2] == (g, s)]
+        lines += ([r"\midrule"] if lines else []) + list(cost_lines(jobs, lambda k: [g if k == jobs[0] else "", named(s) if k == jobs[0] else "", k[2].replace(", closed", "")]))
+table("cost-steps.tex", "lll" + "r" * 6, "& & & " + cost_head + r"Grid & Scheme & Step & step & step, 128 & 128 & 64 & 128 & for 5\,\%", lines)
+
+fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.1), sharey=True)
+for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "CF, lie WENO7-Z", "#009E73", "^-"),
+                                                ("LP weno5, balanced", "LP, WENO5, balanced", "#E69F00", "s--"), ("LP weno5, order 4 velocity, pointwise", "LP, WENO5, $u$ order 4", "#D55E00", "o--"),
+                                                ("LP weno7-z, order 4 velocity, pointwise", "LP, WENO7-Z, $u$ order 4", "#CC79A7", "^--"))),
+                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "", "#009E73", "^-"), ("LP weno5, balanced", "", "#E69F00", "s--")))):
+    for s, name, color, line in chosen:
+        t, e = curve(grid, s, "ssprk3")
+        ax.loglog(t, 100 * e, line, color=color, label=name, markersize=4, linewidth=1.3)
+    ax.set_xlabel("seconds for two days, one core")
+    ax.set_title("Periodic" if grid == "periodic" else "Box", fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color="0.9")
+    ax.set_yticks([2, 5, 10, 20], ["2", "5", "10", "20"])
+    ax.minorticks_off()
+axes[0].set_ylabel(r"error of $S$, %")
+fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=7, ncol=3, loc="upper center")
+fig.tight_layout(rect=(0, 0, 1, 0.86))
+fig.savefig(OUT / "cost.pdf")
+
+stage5 = [r for k in ("limits", "errors", "times", "ranks", "compile") for r in read(f"cost-{k}")]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factCostRuns}}{{{len(stage5)}}}" + "\n")
+lines, best = [], {}
+for r in read("cost-ranks"):
+    best.setdefault((r["scheme"], int(r["ranks"])), []).append(1e3 * num(r, "seconds") / num(r, "steps"))
+for s in cost.COMPARED["periodic"][:3]:
+    lines.append(" & ".join([named(s), *(f"{min(best[s, k]):.0f}" for k in (1, 2, 4)), f"{min(best[s, 1]) / min(best[s, 4]):.1f}"]))
+table("cost-ranks.tex", "lrrrr", r"& \multicolumn{3}{c}{ms per step} & \\ Scheme & 1 & 2 & 4 & speed-up", lines)
+spread = [max(v) / min(v) - 1 for v in times.values()]
+print("cost: spread of the repeats, median and largest:", round(float(np.median(spread)), 3), round(max(spread), 3), "| first step with and without compiling:",
+      [(r["scheme"], r["grid"], r["repeat"], r["seconds"]) for r in read("cost-compile")])

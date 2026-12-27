@@ -4,8 +4,8 @@
 - `data/`: one line per run. `generated/`: the tables, figures and numbers made from it.
 - `code/`: the programs that run GEMINA-DEC, check the report's formulas against it, and make the results.
 
-The study is planned in `plans/thermal-shallow-water-study.md`. This is the fourth edition, with stages 1 to 4: the
-properties that hold exactly, the growth of small disturbances, the accuracy, and the finalists on other grids and in thin layers.
+The study is planned in `plans/thermal-shallow-water-study.md`. This is the fifth edition, with stages 1 to 5: the
+properties that hold exactly, the growth of small disturbances, the accuracy, the finalists on other grids and in thin layers, and their cost.
 
 Build the documents:
 
@@ -45,6 +45,13 @@ The runs of stage 4 take about three hours on four cores, most of it the fine re
 
 ```bash
 python code/grids.py <build>/gemina-run data --stage reference exact nonlinear steps thin --jobs 4
+```
+
+The cost runs of stage 5 take about 40 minutes. The last three stages time one run at a time, so nothing else may run meanwhile:
+
+```bash
+python code/cost.py <build>/gemina-run data --stage limits errors --jobs 4
+python code/cost.py <build>/gemina-run data --stage times ranks compile
 ```
 
 Compare the formulas of the report with GEMINA-DEC's tendency:
