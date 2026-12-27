@@ -252,7 +252,7 @@ step or the state changes between steps.
 | | `table: kahan-li6` | 6 | 18 | 2.533 |
 | | `table: blanes-moan-prk6` | 6 | 20 | 3.135 |
 | | `table: kahan-li8` | 8 | 30 | 3.394 |
-| `leapfrog-me4` | none | 4 | 6 | 5.69 (accuracy is lost well before) |
+| `leapfrog-me4` | none | 4 | 6 | 5.69 (60 % of it for accuracy) |
 
 $\omega$ is the largest frequency of the semi-discrete system; on the Yee
 grid with spacing $h$ and light speed $c$ in 3D it is $2c\sqrt 3/h$, so with
@@ -262,6 +262,12 @@ $1/\sqrt 3$. The limits are those of the harmonic oscillator
 limit by the evaluations per step: Störmer–Verlet is the most efficient
 per evaluation, and among the fourth-order methods `yoshida4`,
 `blanes-moan-prk4` and `suzuki4` all give about 0.26 per evaluation.
+
+Which one to take for Maxwell (measured in the Maxwell study, `reports/maxwell-study/`): `stormer-verlet` with the second-order stars,
+whose error in space its own error partly cancels. With the stars of order 4 and 6 take `leapfrog-me4`: at 60 % of
+its stability limit its error is about a tenth of that of the star, for less than half of the work of `blanes-moan-prk4`. Take
+`blanes-moan-prk4` when the error in time must be much smaller than that, or when `energy` may not oscillate
+(over 10,000 steps near the limit by 2 % with `leapfrog-me4` and by 6e-8 with `blanes-moan-prk4`; neither drifts).
 
 - **Störmer–Verlet**: half kick, drift, half kick. The last kick of a step and
   the first of the next use the same $x_1$, so the tendency is reused and a

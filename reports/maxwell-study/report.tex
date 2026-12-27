@@ -11,24 +11,24 @@
 \title{Structure-preserving discretizations of Maxwell's equations in GEMINA-DEC\\[4pt]
 \large Numerical scheme and results of the Maxwell study}
 \author{GEMINA-DEC developers}
-\date{Second edition, 26 December 2026}
+\date{Third edition, 27 December 2026}
 \begin{document}
 \maketitle
 \begin{abstract}
 \noindent
 GEMINA-DEC solves Maxwell's equations, with or without dissipation, as a metriplectic system discretized with discrete exterior calculus on
 staggered grids. This report describes the scheme: the bracket, the choices of discrete Hodge star, the treatment of conducting walls,
-the metric bracket for the dissipative terms, and the time integrators. It then gives the results of the Maxwell study so far: 25 pairs of stars on 11 grids without time stepping, and seven of them in time against exact solutions, on boxes and annuli.
+the metric bracket for the dissipative terms, and the time integrators. It then gives the results of the Maxwell study so far: 25 pairs of stars on 11 grids without time stepping, seven of them in time against exact solutions, on boxes and annuli, and eighteen time integrators with four of them.
 Fourth-order collocation stars reach fourth order on periodic grids, uniform, stretched and non-orthogonal, and about third order with walls.
 Together with a fourth-order integrator they are cheaper than the second-order schemes on uniform grids and, for errors below about $3\cdot10^{-3}$, on the annulus. On a non-orthogonal grid with walls they are not yet:
 at the accuracies tested, the second-order metric-averaged star reaches the same error in less time, because it needs far less solver work. Where a star couples wall edges to interior edges, the wall condition must
 be imposed before the star is inverted. Projecting afterwards still conserves
-energy but loses the order of accuracy. For the dissipative system the energy-conserving integrators keep the energy to round-off
+energy but loses the order of accuracy. The cheapest partner of a high-order star is the fourth-order modified-equation leapfrog, which needs about half the work of a fourth-order splitting; the second-order stars are best left with St\"ormer--Verlet. For the dissipative system the energy-conserving integrators keep the energy to round-off
 at any stiffness but damp stiff modes poorly, while the L-stable method damps them well and does not conserve energy.
 \end{abstract}
 
-\noindent\fbox{\parbox{0.97\linewidth}{\textbf{Status.} The study is planned in seven stages (\code{plans/maxwell-study.md}). Stages 1 and 2, the choice of the Hodge star, have been run in GEMINA-DEC on all grids (Sections~\ref{sec:spectrum} and~\ref{sec:stage2}).
-The other stages have not been run in full. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
+\noindent\fbox{\parbox{0.97\linewidth}{\textbf{Status.} The study is planned in seven stages (\code{plans/maxwell-study.md}). Stages 1 and 2, the choice of the Hodge star, have been run in GEMINA-DEC on all grids (Sections~\ref{sec:spectrum} and~\ref{sec:stage2}), and stage 3, the time integrators, on boxes and one ring (Section~\ref{sec:res-integrators}).
+The other four stages have not been run in full. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
 written before GEMINA-DEC offered a choice of star. Grids are small, at most $32^3$ cells on a box in (G) and $28^3$ in (P). Section~\ref{sec:open} lists what is missing.}}
 
 \tableofcontents
@@ -263,7 +263,7 @@ kick, a drift and a half kick, which is Yee's leapfrog with synchronized output.
 Method & Order & $n$ & Limit & Limit$/n$\\
 \midrule
 St\"ormer--Verlet, Yee & 2 & 1 & 2 & 2.00\\
-modified-equation leapfrog (ME4) & 4 & 3 & 5.69 & 1.90\\
+modified-equation leapfrog (ME4)~\cite{shubin} & 4 & 3 & 5.69 & 1.90\\
 Yoshida 4~\cite{yoshida} & 4 & 3 & 1.574 & 0.52\\
 Suzuki 4 & 4 & 5 & 2.721 & 0.54\\
 Blanes--Moan 4~\cite{blanes} & 4 & 6 & 3.133 & 0.52\\
@@ -386,6 +386,40 @@ These results confirm those of the separate program in Section~\ref{sec:res-star
 The run times in \code{data/orders.csv} were taken with four and more runs at a time and include the assembly, so they only support coarse statements. For the plane wave on the wavy grid collocation 4 on $16^3$ cells is three times more accurate than the metric-averaged star on $32^3$ and took a third of the time.
 For the cavity on the wavy grid the two are level near an error of $10^{-3}$. MGD 4 is the most accurate star for a given grid, but with walls or on mapped grids a run took about ten times as long as with collocation 4 at the same $N$ or more: its solves need a better preconditioner before it can compete.
 
+\subsection{Stage 3: the time integrators, in GEMINA-DEC}
+\label{sec:res-integrators}
+Eighteen methods run with four stars on uniform periodic boxes (plane wave with wavenumbers $(1,2,0)$) and on the wavy grid with walls (cavity mode), up to $t=1$. Each method takes four steps, fixed fractions of its own stability limit. The error \emph{in time}
+is the distance of $(B,D)$ from the solution on the same grid with Kahan--Li 8 at a very small step. The \emph{total} error is the one of stage 2.
+The cost is counted in pairs of stars, because the solves of the stars dominate the time of a step.
+
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{integrators}
+\caption{(G) Error in time (top) and total error (bottom) against the number of pairs of stars up to $t=1$. The leftmost point of each line is at 90\,\% of the stability limit.}\label{fig:integrators}\end{figure}
+\input{tables/partners}
+
+\begin{itemize}[nosep]
+\item \textbf{Orders and limits.} Every method shows its order with every star, unless the error is near round-off. All limits of Table~\ref{tab:time} are confirmed by 2000 steps 3\,\% below and 5\,\% above them, with the diagonal star and collocation 4, except those of the two Blanes--Moan methods, which survive the larger step. There
+the limit is the edge of a narrow window: for $3.133<\omega\dt<3.160$ (order 4) a mode grows by at most 1.4\,\% per step, and above it the method is stable again up to $\omega\dt=6.31$. A grid with a mode in the window is still unstable, so the limit stands.
+\item \textbf{Partners of the high-order stars.} The modified-equation leapfrog is the cheapest method that keeps the error in time a factor of ten below that of space for collocation 4 on all three grids, and for collocation 6 at $N=16$ (Table~\ref{tab:partners}). For collocation 4 it needs between a third and a half of the work of Blanes--Moan 4,
+which cannot use a step long enough to be cheap: at its longest step the error is already 60 to 200 times below the target. Blanes--Moan 4 is the better partner for small errors: for collocation 6 at $N=32$, where the target is $3\cdot10^{-6}$, the two cost the same.
+No method of order 6 or 8 pays here.
+\item \textbf{St\"ormer--Verlet} needs four to eight times the work of the modified-equation leapfrog for collocation 4, and more for collocation 6. By the total error alone the gap is smaller on the wavy grid, about two. On the box with collocation 4 and $N=32$ the errors of St\"ormer--Verlet and of the star cancel at one step size, which is a property of this wave and not of the method. With the diagonal and metric-averaged stars it stays the best choice: its error partly cancels that of space, so that its \emph{total} error at the longest step is smaller than with an exact integrator.
+\item \textbf{Explicit Runge--Kutta} methods are no cheaper than the staggered ones of the same order. With the high-order stars RK4 costs 2 to 2.5 times as much as the modified-equation leapfrog.
+\item \textbf{Implicit methods.} The energy-conserving methods with $s=1$ and $s=2$ have the orders 2 and 4. For linear Maxwell the first agrees with the implicit midpoint rule. With collocation 4, $s=2$ at $\omega_{\max}\dt=4$ takes about thirty times as long as the modified-equation leapfrog at its longest step, for a similar error, because
+each Krylov iteration contains the solves of the star.
+\end{itemize}
+
+\paragraph{Long times.} \input{tables/long}
+Table~\ref{tab:long} shows runs of $10^4$ steps. Every staggered method keeps its shadow energy to $3\cdot10^{-14}$, so the energy only oscillates. The modified-equation leapfrog pays for its long step with the largest oscillation, 2.4\,\%. The Runge--Kutta methods lose nearly all of the energy at these steps.
+A looser tolerance for the solves of the star does not change the range of the energy. The shadow energy then drifts by $4\cdot10^{-10}$ at $10^{-6}$ and $10^{-7}$ at $10^{-4}$, while $dB$ and the charges stay at round-off, and the runs took about a third and a half less time than at $10^{-12}$.
+(On the box, $dB$ starts at $2.5\cdot10^{-10}$, the tolerance of the initial fields.)
+
+\paragraph{A few small cells.}
+\begin{figure}[ht]\centering\includegraphics[width=.85\linewidth]{small_cells}
+\caption{(G) Error in time against run time where a few small cells set the step of the explicit methods, with the diagonal star. Left: a ring with radii 0.05 and 1, TE mode. Right: a periodic box with the map $x+0.15\sin2\pi x$ on each axis, whose smallest cell is 17 times smaller than the mean. The errors in space are $5\cdot10^{-3}$ and 0.18. Unstable runs are left out. The times leave out the first set-up.}\label{fig:small}\end{figure}
+Implicit methods are expected to pay here (Figure~\ref{fig:small}). They do not yet. On the stretched box St\"ormer--Verlet needs 400 to 800 steps to be stable and Blanes--Moan 4 needs 100 to 200, and either then has an error in time below $2\cdot10^{-4}$, a thousandth of the error in space. The implicit midpoint rule reaches an error in time of
+$2\cdot10^{-2}$ with 100 steps, but its Krylov iterations grow with the step: 20 per step with 200 steps, 104 with 50 and 729 with 12. It takes several times as long as the explicit methods. The energy-conserving methods solve without a preconditioner and take longer still. A preconditioner for the curl-curl operator with small cells is what is missing.
+On the ring the smallest cells are not small enough to matter.
+
 \subsection{Imposing the wall condition}
 \label{sec:res-walls}
 Table~\ref{tab:walls} compares \eqref{eq:proj} and \eqref{eq:ess}. 
@@ -458,19 +492,21 @@ With a rough temperature that alternates from vertex to vertex the errors are si
 
 \textbf{What the results support so far}
 \begin{enumerate}[nosep]
-\item Orthogonal grids: \code{Sbp}, which is collocation, of order 4 with a fourth-order splitting. On the annulus the Yee scheme remains the choice for errors above about $3\cdot10^{-3}$.
+\item Orthogonal grids: \code{Sbp}, which is collocation, of order 4 with a fourth-order integrator. On the annulus the Yee scheme remains the choice for errors above about $3\cdot10^{-3}$.
 \item Non-orthogonal grids without walls: collocation 4, or 6 for small errors. Both keep their order on the strongly wavy grid.
 \item Non-orthogonal grids with walls: the metric-averaged star from the dual side for errors above about $10^{-3}$, collocation 4 below. The high-order stars drop to orders between 2.4 and 3.4 there.
 \item The metric-averaged star from the dual side can replace the diagonal star as the second-order default: it is as accurate on orthogonal grids, works on the others, keeps harmonic fields exactly, and needs no Krylov solve except for a few wall values.
 \item On periodic uniform grids MGD 4 has the best ratio of error to time, thanks to its tensor-product solve. Elsewhere it needs a better preconditioner.
 \item Walls must be imposed as in \eqref{eq:ess} for every star that couples wall and interior edges. Energy conservation is not a test for this.
 \item Stars must be symmetric. The explicit cross-paired pairs drift when there are walls. Mixing a second-order and a high-order star gives second order.
+\item Integrators without dissipation: St\"ormer--Verlet for the second-order stars, the modified-equation leapfrog for the high-order ones, and Blanes--Moan 4 when the error in time must be below about $10^{-5}$ or the energy may not oscillate. All of them keep a shadow energy exactly.
 \item With dissipation: the energy-conserving methods, unless $\sigma\dt/\varepsilon\gg1$, where they hardly damp.
 \end{enumerate}
 
 \medskip\noindent\textbf{What is missing}
 \begin{itemize}[nosep]
-\item Integrators (stage 3) with the chosen stars in GEMINA-DEC, and error against cost on a quiet machine; the present cost figures come from the separate program.
+\item Error against cost on a quiet machine (stage 5). Stage 3 counts pairs of stars; its times, like those of the separate program, are single measurements on a busy machine.
+\item An implicit step written in $\sE$, whose matrix is sparse for every star and can be preconditioned. Without it the implicit methods cannot be judged fairly.
 \item A preconditioner in DecLib++ for the mass matrices on mapped grids, which decides whether collocation and MGD pay there.
 \item Why walls cut the order to about 3 for fields with normal $\sE$, and whether better closures can avoid it.
 \item Larger grids; broadband pulses; material jumps with high-order stars; long and parallel runs.
@@ -485,6 +521,8 @@ This report will be extended after each stage of the plan, and its preliminary (
 \item (V): the pages \code{maxwell-*} in \code{docs/verification/generated/} and the sweep files in \code{workflows/verification/}.
 \item (G): \code{programs/dissipative\_runs.py} writes the input files for \code{gemina-run}. The values used here are in \code{data/dissipative.json}.
 \item (G), stages 1 and 2: \code{programs/star\_spectrum.cpp}, linked against the GEMINA-DEC library, with \code{programs/run\_operators.py}, and \code{programs/run\_orders.py}. Both runners continue where they stopped. \code{programs/cases.py} has the stars and grids. The Whitney norm and the annulus modes need GEMINA-DEC with \code{error\_fields}.
+\item (G), stage 3: in \code{programs/}, \code{run\_integrators.py} makes the runs, in four parts. The tables and figures come from
+\code{make\_integrator\_results.py}.
 \item (P): \code{programs/maxwell\_time\_domain.cpp} and \code{programs/metric\_weights*.py}. The usage is at the top of each file. The raw output is in \code{data/}.
 \item \code{python3 programs/make\_figures.py} and \code{python3 programs/make\_stage\_results.py} rebuild all figures and the generated tables; \code{latexmk -pdf report.tex slides.tex} builds the documents.
 \end{itemize}

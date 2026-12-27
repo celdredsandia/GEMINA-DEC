@@ -667,7 +667,10 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 - <a id="t10"></a>**T10. Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve**
   <br>They assemble the linearization, which is dense there (`hodge_star` with a mass matrix M, or walls). Written in E
   the step (M_eps + h^2 d^T M_mu d) E = ... is sparse and has no inner solve
-  (`plans/maxwell-study.md`, gap 8). `energy-conserving` works meanwhile.
+  (`plans/maxwell-study.md`, gap 8). `energy-conserving` works meanwhile, but takes about 30 times as long as `leapfrog-me4`
+  for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
+  stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
+  geometric multigrid method for the curl-curl operator.
 
 ### Speed and code structure: details
 
