@@ -1010,6 +1010,21 @@ void LiePoissonBracket::build_wall_cells(const VariableSet& vars)
     const std::vector<declib::Form> flux = detail::unit_fluxes(*F, n); // |f| nu_b
     // Per axis with walls the unit normal of the wall in the cells beside it, 0 in the others. A cell between two walls
     // of an axis has no face inside the domain across it, and gets 0 too.
+    namespace vw = declib::valuewise;
+    std::vector<declib::Expr> v;
+    declib::Expr square, unit;
+    for (std::size_t b = 0; b < un; ++b) {
+        v.push_back(declib::Expr::argument(C, "v" + std::to_string(b)));
+        square = square ? square + vw::multiply(v[b], v[b]) : vw::multiply(v[b], v[b]);
+    }
+    const declib::Expr inverse = vw::divide(vw::sqrt(square), vw::plus(square, std::numeric_limits<Real>::min())); // 0 where v is 0
+    for (std::size_t b = 0; b < un; ++b) {
+        std::vector<Real> component(un, 0);
+        component[b] = 1;
+        const declib::Expr along = (*declib::fiber_map(C, U_, component))(vw::multiply(v[b], inverse));
+        unit = unit ? unit + along : along;
+    }
+    const auto normalize = declib::ComposedOperator::create({unit}, v, "wall normals");
     std::vector<std::shared_ptr<const declib::Form>> normals;
     std::vector<declib::Form> cells;
     for (int b = 0; b < n; ++b) cells.push_back(C->zeros());
@@ -1023,26 +1038,15 @@ void LiePoissonBracket::build_wall_cells(const VariableSet& vars)
         VecAYPX(walls.global_vec(), -1.0, ones.global_vec());
         for (const auto& f : open_)
             if (f.axis == a) VecAXPY(walls.global_vec(), -1.0, f.mask->global_vec());
-        std::vector<const PetscScalar*> v(un);
         for (std::size_t b = 0; b < un; ++b) {
             declib::Form out = F->zeros();
             VecPointwiseMult(out.global_vec(), walls.global_vec(), flux[b].global_vec());
             d->apply(out, cells[b]);
-            VecGetArrayRead(cells[b].global_vec(), &v[b]);
         }
         auto normal = std::make_shared<declib::Form>(U_->zeros());
-        PetscScalar* w = nullptr;
-        PetscInt size = 0;
-        VecGetLocalSize(normal->global_vec(), &size);
-        VecGetArray(normal->global_vec(), &w);
-        for (PetscInt c = 0; c < size / n; ++c) {
-            Real area2 = 0;
-            for (std::size_t b = 0; b < un; ++b) area2 += std::norm(v[b][c]);
-            for (std::size_t b = 0; b < un; ++b)
-                w[static_cast<std::size_t>(c) * un + b] = area2 > 0 ? PetscScalar(v[b][c] / std::sqrt(area2)) : PetscScalar(0);
-        }
-        VecRestoreArray(normal->global_vec(), &w);
-        for (std::size_t b = 0; b < un; ++b) VecRestoreArrayRead(cells[b].global_vec(), &v[b]);
+        std::vector<const declib::Form*> in;
+        for (const auto& c : cells) in.push_back(&c);
+        normalize->apply(in, {normal.get()});
         normals.push_back(std::move(normal));
     }
     const auto map = [&](const declib::SpacePtr& space) {
