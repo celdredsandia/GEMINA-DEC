@@ -135,6 +135,12 @@ void register_builtin_components()
             return std::make_unique<LayeredCavity>(std::move(ctx), params);
         },
         "standing wave in a conducting box half filled with a dielectric (exact solution)");
+    InitialConditionRegistry::instance().add(
+        "annulus-mode",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<AnnulusMode>(std::move(ctx), params);
+        },
+        "standing wave between conducting cylinders, on an annulus (exact solution)");
     PoissonBracketRegistry::instance().add(
         "lie-poisson",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {

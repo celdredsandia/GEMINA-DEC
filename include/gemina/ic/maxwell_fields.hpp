@@ -1,7 +1,10 @@
 /**
  * @file maxwell_fields.hpp
  * @brief Exact electromagnetic fields: plane waves, cavity modes, electrostatic states, fields driven by a
- *        prescribed current, and pulses in layered or impedance-matched media.
+ *        prescribed current, pulses in layered or impedance-matched media, and modes of an annulus.
+ *
+ * All but the last are solutions on the box of `mesh.lengths`. They hold on every map of that box to itself
+ * (DecContext::keeps_box()); on other meshes they start a run and has_exact_solution() is false.
  */
 #pragma once
 
@@ -73,7 +76,7 @@ public:
     ~PlaneWave() override;
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    [[nodiscard]] bool has_exact_solution() const override { return true; }
+    [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
     /// @brief Angular frequency w of the undamped wave.
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
     /// @brief The complex rate lambda (-i w without damping).
@@ -84,6 +87,7 @@ private:
     Real amplitude_ = 1, phase_ = 0, mu_ = 1, omega_ = 0;
     std::complex<Real> lambda_{0, 0}, h_factor_{0, 0};
     std::unique_ptr<ScalarField> temperature_;
+    bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
 /**
@@ -114,7 +118,7 @@ public:
     ~CavityMode() override;
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    [[nodiscard]] bool has_exact_solution() const override { return true; }
+    [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
     /// @brief Angular frequency w of the undamped mode (with K_h under `discrete_wavenumber`).
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
     /// @brief The projection c of the driving current on the mode (0 without a current).
@@ -128,6 +132,7 @@ private:
     FieldDamping damping_;
     std::unique_ptr<CurrentSource> current_;
     std::unique_ptr<ScalarField> temperature_;
+    bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
 /**
@@ -160,7 +165,7 @@ public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    [[nodiscard]] bool has_exact_solution() const override { return coef_ != 0; }
+    [[nodiscard]] bool has_exact_solution() const override { return coef_ != 0 && on_box_; }
 
 private:
     std::array<Real, 3> k_{}, origin_{};
@@ -168,6 +173,7 @@ private:
     Real coef_ = 0, rate_ = 0;
     bool potential_ = true;
     std::unique_ptr<ScalarField> temperature_;
+    bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
 /**
@@ -195,7 +201,7 @@ public:
     ~CurrentDriven() override;
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    [[nodiscard]] bool has_exact_solution() const override { return true; }
+    [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
 
 private:
     struct Term {
@@ -214,6 +220,7 @@ private:
     mutable std::mutex mutex_;
     mutable Real cached_t_ = -1;
     mutable std::vector<std::array<Real, 2>> cached_;
+    bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
 /**
@@ -242,7 +249,7 @@ public:
     MatchedPulse(std::shared_ptr<const DecContext> ctx, const Config& params);
     ~MatchedPulse() override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    [[nodiscard]] bool has_exact_solution() const override { return true; }
+    [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
     [[nodiscard]] bool exact_in_medium() const override { return true; }
     /// @brief The travel time tau(x_axis) from the origin of the axis.
     [[nodiscard]] Real travel_time(Real x) const;
@@ -254,6 +261,7 @@ private:
     std::unique_ptr<ScalarField> index_;
     Real constant_ = 1;
     std::array<Real, 3> centre_{};
+    bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
 /**
@@ -280,7 +288,7 @@ class LayeredPulse final : public InitialCondition {
 public:
     LayeredPulse(std::shared_ptr<const DecContext> ctx, const Config& params);
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    [[nodiscard]] bool has_exact_solution() const override { return true; }
+    [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
     [[nodiscard]] bool exact_in_medium() const override { return true; }
 
     /// @brief A wave packet in travel-time coordinates: A f(theta - p0 - dir t) on [lo, hi].
@@ -299,6 +307,7 @@ private:
     Real theta_low_ = 0, theta_high_ = 0, period_ = 0;
     [[nodiscard]] Real theta(Real x) const; // travel time from the axis origin, x relative to the origin
     [[nodiscard]] int layer_of(Real x) const;
+    bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
 /**
@@ -321,7 +330,7 @@ class LayeredCavity final : public InitialCondition {
 public:
     LayeredCavity(std::shared_ptr<const DecContext> ctx, const Config& params);
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
-    [[nodiscard]] bool has_exact_solution() const override { return true; }
+    [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
     [[nodiscard]] bool exact_in_medium() const override { return true; }
     /// @brief The angular frequency w.
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
@@ -332,6 +341,41 @@ private:
     static Real cs(Real q2, Real x);
     Real d_ = 0.5, lx_ = 1, ky_ = 0, omega_ = 0, alpha_ = 0, beta_ = 0, c_ = 1, amp_ = 1, el_ = 1, er_ = 1;
     std::array<Real, 3> origin_{};
+    bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
+};
+
+/**
+ * @brief `annulus-mode`: a standing wave between two conducting cylinders, on a mesh with `geometry: annulus`.
+ *
+ * With r, theta the polar coordinates about the centre, k the `root`-th (1) positive root of the condition at the
+ * outer circle and nu the angular wavenumber, the function u = R(r) g(nu (theta - angles[0])) solves
+ * -Laplace u = k^2 u and w = k / sqrt(eps mu):
+ *
+ * - `polarization: tm` (the default): R = J_nu(k r) Y_nu(k r0) - Y_nu(k r) J_nu(k r0), zero on both circles, g = sin;
+ *   E = A u cos(w t) z and H = -A curl(u z) sin(w t) / (mu w);
+ * - `polarization: te`: R = J_nu(k r) Y_nu'(k r0) - Y_nu(k r) J_nu'(k r0), with R' = 0 on both circles, g = cos;
+ *   H = A u cos(w t) z and E = A curl(u z) sin(w t) / (eps w). E has components along r and theta, and is
+ *   zero at the start. The z axis must be periodic.
+ *
+ * `mode` m (1) gives nu = pi m / (angles[1] - angles[0]) between radial walls and nu = 2 pi m / (angles[1] - angles[0])
+ * (the integer m on a full circle) where the angle is periodic; `te` also takes m = 0. R is scaled to max |R| = 1,
+ * `amplitude` is A (1), and `epsilon` and `mu` (1) must match the medium. The fields do not depend on z.
+ */
+class AnnulusMode final : public InitialCondition {
+public:
+    AnnulusMode(std::shared_ptr<const DecContext> ctx, const Config& params);
+    bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
+    [[nodiscard]] bool has_exact_solution() const override { return true; }
+    /// @brief The angular frequency w.
+    [[nodiscard]] Real frequency() const noexcept { return omega_; }
+    /// @brief The radial wavenumber k.
+    [[nodiscard]] Real wavenumber() const noexcept { return k_; }
+
+private:
+    [[nodiscard]] std::array<Real, 2> radial(Real r) const; // R and R'
+    bool te_ = false;
+    Real r0_ = 1, r1_ = 2, angle_ = 0, nu_ = 1, k_ = 0, omega_ = 0, amp_ = 1, eps_ = 1, mu_ = 1, scale_ = 1;
+    std::array<Real, 2> center_{}, at_r0_{}; // the coefficients of J and Y in R
 };
 
 } // namespace gemina
