@@ -136,8 +136,12 @@ private:
 
     /// The stars from the `hodge_star` block.
     void read_stars(const Config& block);
-    /// c.value or its profile as a weight: null, with the number in @p factor, when it is constant.
-    declib::MaterialPtr weight(const Coefficient& c, Real& factor) const;
+    /// How a coefficient is averaged where it jumps: the arithmetic mean for eps on edges in the interface, whose tangential
+    /// E is continuous, and the harmonic one for mu on faces in it, whose normal B is.
+    enum class Mean { Arithmetic, Harmonic };
+    /// c.value or its profile as a weight for the stars that sample it at points: null, with the number in @p factor, when it
+    /// is constant.
+    declib::MaterialPtr weight(const Coefficient& c, Mean mean, Real& factor) const;
     /// D = P star_w E of the edge integrals of the field @p f (any electric star but the diagonal one).
     void weighted_flux(const declib::OpPtr& star, const declib::Form& E, declib::Form& out) const;
     /// The largest frequency of the discrete equations, by power iteration.

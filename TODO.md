@@ -509,6 +509,9 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 - <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
   <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
   (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.
+  On the vertex planes every star is second order: the edges and faces in the interface take the mean of the two sides.
+  Order 4 across an interface needs one-sided stencils there. Neither the mean nor this holds on an `annulus` yet, where
+  the stars other than the diagonal one sample the profile on one side.
 - <a id="x8"></a>**X8. The damped cavity's `error_B` stops falling at 2e-9**
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
