@@ -17,7 +17,7 @@ matter there.
 ## Steady runs
 
 ```yaml
-steady: {rtol: 1e-10, atol: 1e-12, max_iterations: 50, time: 0}
+steady: {rtol: 1e-10, atol: 1e-12, max_iterations: 50, time: 0, cost: false}
 ```
 
 All keys are optional (the values above are the defaults). The run starts
@@ -41,11 +41,18 @@ the exact solution when there is one (as in a time run), and
 `nonlinear_iterations`, `linear_iterations`, `residual` ($\|f(t_0, x)\|_2$
 at the solution) and `converged` (1 or 0). `fields.h5` holds the solution.
 
+With `cost: true` (for a model with its own steady problem) the row also has
+`setup_seconds` (assembly and factorizations), `solve_seconds`, `nonzeros` (of
+the assembled matrix over all ranks) and, for a block solver, the total
+iterations of each block's inner solver, `block_0_iterations` and
+`block_1_iterations`. The times differ from run to run.
+
 ## Eigen runs
 
 ```yaml
 eigen: {count: 6, target: -1, tol: 1e-11, max_iterations: 1000,
-        complete_eigenspaces: true, check_multiplicity: true, time: 0}
+        complete_eigenspaces: true, check_multiplicity: true, time: 0,
+        write_modes: true, cost: false}
 ```
 
 All keys are optional (the values above are the defaults). The run finds
@@ -61,7 +68,9 @@ state, through DecLib++'s `EigenSolver` (SLEPc, shift-and-invert about
   $-f_x v = \lambda v$, whose eigenvalues can come in complex pairs.
 
 The default `target` lies below the spectrum of a positive operator, so the
-run finds the lowest eigenvalues. With `complete_eigenspaces` the run also
+run finds the lowest eigenvalues. A target inside the spectrum finds those on
+both sides of it, nearest first; it should not be an eigenvalue itself, where
+the shifted matrix is singular. With `complete_eigenspaces` the run also
 returns every further copy of the last wanted eigenvalue, and with
 `check_multiplicity` it checks that no copy is missing. Essential boundary
 conditions are homogeneous in the eigenproblem: the solver works on the
@@ -69,15 +78,28 @@ values they leave free. Its PETSc options prefix is `eigen_` (the
 shift-and-invert solve: `eigen_st_`). Without SLEPc an `eigen` block is a
 configuration error.
 
+`count: all` finds the whole spectrum of a model with a symmetric form, one
+eigenvalue for each free value of the form (with a Krylov basis as large as the
+space). Its work grows with the cube of the size: 1,200 eigenvalues of a 24 × 24
+grid took 8 seconds, and more than 5,000 unknowns are refused. It writes no
+modes unless `write_modes: true` asks for them.
+
 The statistics row has `time`, the model's statistics, `eigenpairs` (the
 number found), `converged`, `iterations`, `size` (of the eigenproblem),
 `max_eigenvalue_error` (when the model knows the exact eigenvalues) and
-`max_residual`. The group `/spectrum` of `statistics.h5` holds one entry
+`max_residual`, and with `cost: true` also `setup_seconds` (assembly),
+`solve_seconds` and `nonzeros` (of the assembled $K$ and $W$). The group `/spectrum` of `statistics.h5` holds one entry
 per eigenpair in the datasets `index`, `eigenvalue`, `imaginary`, `residual`
 ($\|K v - \lambda W v\| / (\max_j |\lambda_j|\, \|W v\|)$ on the free values:
 relative to the spectrum's scale, so a zero eigenvalue has a residual too)
 and, when the model knows them, `exact` and `error`
-($|\lambda - \lambda_{exact}| / \max(1, |\lambda_{exact}|)$). `fields.h5`
+($|\lambda - \lambda_{exact}| / \max(1, |\lambda_{exact}|)$). The exact eigenvalues are
+paired with the computed ones by counting outwards from `target`: the first above
+it with the first above it, and so on, likewise below. So a target needs to be
+further from the next eigenvalue than the error of that one. An eigenvalue without
+a partner has NaN in both. A model can add
+columns of its own (`kind`, `coexact_share` and `angle` of `hodge-laplacian` with
+[`measures`](models.md)). `fields.h5`
 holds the modes as `<var>_mode_<i>` (and `<var>_mode_<i>_imaginary` for a
 complex pair).
 
@@ -85,3 +107,6 @@ complex pair).
 from gemina_workflows.statistics import read_statistics
 spectrum = read_statistics("runs/eigen-2d", group="spectrum")
 ```
+
+The solution figures `spectrum` and `modes` of the verification report draw them
+({py:mod}`gemina_workflows.figures`).

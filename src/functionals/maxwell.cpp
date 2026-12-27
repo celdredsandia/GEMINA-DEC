@@ -336,6 +336,50 @@ declib::Expr MaxwellHamiltonian::exp_s(const StateExprs& x) const
         declib::valuewise::multiply(declib::Expr::constant(inv_cV_->copy(), "1/(cV)"), x.at(is_)));
 }
 
+void MaxwellHamiltonian::field_errors(const InitialCondition& ic, Real t, const State& x, StatsRow& row) const
+{
+    if (ctx_->grid_mapping_name() != "straight-on-primal") return;
+    InitialCondition::VectorFunction e, h;
+    if (!ic.vector_field("E", t, e) || !ic.vector_field("H", t, h)) return;
+    const auto& edges = starE_->range();
+    const auto& faces = starH_->domain();
+    if (!norm_E_) {
+        const declib::HodgeOptions whitney(declib::HodgeScheme::Galerkin);
+        norm_E_ = mass_matrix(edges, whitney, material(eps_));
+        norm_B_ = mass_matrix(faces, whitney, material(mu_)->reciprocal());
+        edges_ = std::make_unique<FormMeasures>(edges);
+    }
+    const auto square = [](const declib::OpPtr& M, const declib::Form& f) {
+        const declib::Form Mf = (*M)(f);
+        Scalar d = 0;
+        PetscCallAbort(PETSC_COMM_WORLD, VecDot(Mf.global_vec(), f.global_vec(), &d));
+        return PetscRealPart(d);
+    };
+    declib::Form E = edges->from_vector_field(e, declib::FieldKind::OneForm);
+    const Coefficient& mu = mu_;
+    declib::Form B = faces->from_vector_field(
+        [&h, &mu](std::span<const Real> p, std::span<Scalar> v) {
+            h(p, v);
+            const Real w = mu(p);
+            for (auto& vi : v) vi *= w;
+        },
+        declib::FieldKind::NMinusOneForm);
+    const Real E2 = square(norm_E_, E), B2 = square(norm_B_, B);
+    declib::Form Eh = (*starE_)(x[iD_]);
+    if (projection_) Eh = (*projection_)(Eh);
+    E.scale(-1).axpy(1, Eh);
+    B.scale(-1).axpy(1, x[iB_]);
+    const Real dE2 = square(norm_E_, E), dB2 = square(norm_B_, B), exact2 = E2 + B2;
+    const auto add = [&row, exact2](const char* name, Real d2) {
+        // No error yet in a run from rest.
+        row.add(name, d2 > 0 ? std::sqrt(d2 / exact2) : 0, Unit::one());
+    };
+    add("error_fields", dE2 + dB2);
+    add("error_fields_E", dE2);
+    add("error_fields_B", dB2);
+    row.add("error_linf_E", edges_->linf(E), Unit::value("E"));
+}
+
 bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const
 {
     if (thermal_ && var == is_) {

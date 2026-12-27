@@ -10,8 +10,8 @@ example `timestepping.cfl: must be positive`).
 | `model` | `type` and that model's own keys (see [Models](models.md)); metriplectic models also take `variables` (passive tracers) and `forcings` |
 | `initial-conditions` | `name` and `params` |
 | `timestepping` | `method`, a block named after the method, exactly one of `dt` and `cfl`, exactly one of `num_steps` and `final_time`, and `adaptive` (default false) |
-| `steady` | instead of `timestepping`: a steady run, `rtol`, `atol`, `max_iterations`, `time` (see [Run kinds](run-kinds.md)) |
-| `eigen` | instead of `timestepping`: an eigen run, `count`, `target`, `tol`, `max_iterations`, `complete_eigenspaces`, `check_multiplicity`, `time` (see [Run kinds](run-kinds.md)) |
+| `steady` | instead of `timestepping`: a steady run, `rtol`, `atol`, `max_iterations`, `time`, `cost` (see [Run kinds](run-kinds.md)) |
+| `eigen` | instead of `timestepping`: an eigen run, `count` (a number or `all`), `target`, `tol`, `max_iterations`, `complete_eigenspaces`, `check_multiplicity`, `time`, `write_modes`, `cost` (see [Run kinds](run-kinds.md)) |
 | `scales` | optional: `length`, `depth`, `buoyancy`, at most one of `velocity` and `froude`, and `mixing_ratio` for the moist model; for compressible Euler `length`, `density`, `pressure`, at most one of `velocity` and `mach`, and `temperature`; for Maxwell `length`, `electric_field`, `permittivity`, `permeability`, `velocity` and `temperature`; the solver then works in scaled variables, while the configuration and the output keep their units (thermal shallow water, compressible Euler and Maxwell; see {ref}`scaled-variables`) |
 | `output` | `directory`, `stats_every` (default 1), `fields_every` (0 writes the first and last steps only), `exact_fields` (default false: also write the exact solution to `exact.h5`), `units` (`physical` (default) or `scaled`, with `scales`), `log_level`, `wall_layer` (default 0, off: with walls, also give the errors of the cells farther from them than this fraction of each axis; below 0.5) |
 | `petsc` | `options`: a string or a map of PETSc options; the command line wins |
@@ -97,7 +97,7 @@ An entry without `components` or `fiber` is also a scalar profile, so the
 models that read `tracer-fields` read it too.
 
 `plane-wave`, `cavity-mode`, `electrostatic`, `current-driven`,
-`matched-pulse`, `layered-pulse` and `layered-cavity` give the
+`matched-pulse`, `layered-pulse`, `layered-cavity` and `annulus-mode` give the
 electromagnetic fields $E$ and $H$; `double-vortex`, `density-wave`,
 `shallow-water-gaussian`, `buoyancy-patch`, `zonal-flow`, `lake-at-rest`,
 `geostrophic-adjustment`, `kelvin-wave` and `geostrophic-gyre` give the shallow water fields; `riemann`, `riemann-2d`, `piecewise`, `entropy-wave`,

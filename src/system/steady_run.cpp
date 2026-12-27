@@ -11,6 +11,7 @@
 #include "gemina/io/metadata.hpp"
 #include "gemina/system/linearizable.hpp"
 #include "gemina/system/steady.hpp"
+#include "solver_cost.hpp"
 
 namespace gemina {
 
@@ -19,11 +20,14 @@ SteadyRun::SteadyRun(MPI_Comm comm, const Config& config, std::string config_pat
 {
     const Config s = config_.child("steady");
     if (!s.is_null() && !s.is_map()) throw ConfigError(s.path(), "expected a map (or {} for the defaults)");
-    if (!s.is_null()) s.expect_keys({"time", "rtol", "atol", "max_iterations"});
+    if (!s.is_null()) s.expect_keys({"time", "rtol", "atol", "max_iterations", "cost"});
     t_ = s.is_null() ? 0 : s.get<Real>("time", 0.0);
     rtol_ = s.is_null() ? rtol_ : s.get<Real>("rtol", rtol_);
     atol_ = s.is_null() ? atol_ : s.get<Real>("atol", atol_);
     max_iterations_ = s.is_null() ? max_iterations_ : s.get<int>("max_iterations", max_iterations_);
+    cost_ = !s.is_null() && s.get<bool>("cost", false);
+    if (cost_ && !dynamic_cast<const SteadySystem*>(system_.get()))
+        throw ConfigError(s.child("cost").path(), "needs a model with a linear steady problem of its own (hodge-laplacian)");
     if (!(rtol_ > 0)) throw ConfigError(s.child("rtol").path(), "must be positive");
     if (!(atol_ >= 0)) throw ConfigError(s.child("atol").path(), "must not be negative");
     if (max_iterations_ < 1) throw ConfigError(s.child("max_iterations").path(), "must be at least 1");
@@ -52,7 +56,22 @@ void SteadyRun::solve()
         };
         own->steady_solver_options(options);
         declib::LinearSolver solver(comm, options);
+        cost_row_.clear();
+        using Clock = std::chrono::steady_clock;
+        const auto seconds = [comm](Clock::time_point from) {
+            double s = std::chrono::duration<double>(Clock::now() - from).count();
+            MPI_Allreduce(MPI_IN_PLACE, &s, 1, MPI_DOUBLE, MPI_MAX, comm);
+            return s;
+        };
+        auto start = Clock::now();
         solver.set_problem(problem);
+        const KSP ksp = reinterpret_cast<KSP>(solver.ksp());
+        if (cost_) {
+            // The factorizations, which would otherwise be part of the first solve.
+            if (ksp && (KSPSetUp(ksp) || KSPSetUpOnBlocks(ksp))) throw Error("steady run: PETSc error in KSPSetUp");
+            cost_row_.emplace_back("setup_seconds", seconds(start));
+            start = Clock::now();
+        }
         declib::MultiForm u = problem->domain()->zeros();
         declib::SolveResult r;
         if (problem->is_single()) {
@@ -61,6 +80,17 @@ void SteadyRun::solve()
             VecCopy(v.global_vec(), u.global_vec());
         } else {
             r = solver.solve(u);
+        }
+        if (cost_) {
+            cost_row_.emplace_back("solve_seconds", seconds(start));
+            Mat A = nullptr;
+            if (ksp && KSPGetOperators(ksp, &A, nullptr)) throw Error("steady run: PETSc error in KSPGetOperators");
+            cost_row_.emplace_back("nonzeros", stored_nonzeros(A));
+            if (ksp) {
+                const auto blocks = block_iterations(ksp);
+                for (std::size_t i = 0; i < blocks.size(); ++i)
+                    cost_row_.emplace_back("block_" + std::to_string(i) + "_iterations", blocks[i]);
+            }
         }
         PetscInt nu, nx;
         VecGetSize(u.global_vec(), &nu);
@@ -132,6 +162,7 @@ void SteadyRun::run()
         row.add("nonlinear_iterations", static_cast<double>(nonlinear_iterations_));
         row.add("linear_iterations", static_cast<double>(linear_iterations_));
         row.add("residual", f.norm2());
+        for (const auto& [name, value] : cost_row_) row.add(name, value);
         row.add("converged", converged_ ? 1.0 : 0.0);
         check_finite(row, "at the steady state");
         stats.write(row);

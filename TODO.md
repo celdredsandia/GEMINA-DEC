@@ -118,6 +118,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
+| [X11](#x11) | `dissipative-em`: a choice of Hodge star, weights and placement of the forces | New | Next | DecLib++ for forces at quadrature points |
 | [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X6](#x6) | Fourier's law for heat conduction (`temperature_power` option) | New | Later |  |
@@ -136,6 +137,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
 | [A16](#a16) | Prescribed advection: an interpolated velocity leaks through slip walls | Fix | Next |  |
 | [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
+| [A18](#a18) | Prescribed advection: vector- and covector-valued forms are second order | New | Later | DecLib++ (fiber term) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -144,13 +146,11 @@ the deviations listed in the plan's steps 4, 7 and 8).
 ### Hodge Laplacian study
 
 What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
-order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are in the section before.
+order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the section before.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [A12](#a12) | Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost | New | Next |  |
 | [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
-| [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
 
@@ -516,6 +516,11 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
+- <a id="x11"></a>**X11. `dissipative-em`: a choice of Hodge star, weights and placement of the forces**
+  <br>The metric bracket uses the diagonal star, whatever the energy uses. A non-diagonal star with the temperature
+  in its weights keeps symmetry and degeneracy but lets the fields feel T; forces at quadrature points
+  (M = R^T Q R) keep every property, and need the factors R and Q from DecLib++ (its `TODO.md`, section 3). Plan:
+  `plans/maxwell-study.md`, section E and gap 9 (steps 6 and 7).
 
 ### Prescribed advection and Hodge Laplacian: details
 
@@ -544,10 +549,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 - <a id="a7"></a>**A7. Mixed formulation in time, and a matrix-free primal solve**
   <br>`hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a matrix-free primal
   solve option (HodgeLaplacianDEC's `matrix_free`).
-- <a id="a8"></a>**A8. Eigen runs: targets inside the spectrum, figures of modes and spectra**
-  <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
-  `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
-  the modes and spectra.
 - <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
   <br>The model refuses inflow and transmissive faces on mapped meshes; DecLib++ runs them (`reports/advection/`). Slip walls
   work, but on an annulus the largest error of a 1-form hosted on the dual complex stays the same under refinement, in the
@@ -570,6 +571,11 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   DecLib++'s `EpsilonScale::DomainMean`, as `weno5` has it, `weno5-z` and `teno6` are stable and `weno7-z` grows to 2e-10 by t = 4 (32 x 32
   cells). To do: a key for the scale (`weno_epsilon` works once it is `DomainMean`), what the scale costs in accuracy at flat
   points, and what is left with `weno7-z`. Runs: stage `grids_drift` of `reports/advection/code/model_runs.py`.
+- <a id="a18"></a>**A18. Prescribed advection: vector- and covector-valued forms are second order**
+  <br>The fiber term of tangent- and cotangent-valued forms takes DecLib++'s `VelocityGradient`, a central difference of averaged
+  velocities, so smooth fields converge at second order with every reconstruction (`reports/advection/`, section 9). To do in
+  DecLib++: a gradient of order 4, as `velocity_order` has it for the transport itself. Its derivative in the velocity and the
+  adjoint fiber term must follow.
 
 ### Hodge Laplacian study: details
 
@@ -582,12 +588,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   tensors, which the non-diagonal stars accept. Needed for anisotropy at an angle to the grid, and for the
   check that a mapped grid with unit weights and a uniform grid with the pulled-back tensor have the same
   spectrum. Plan: `plans/hodge-laplacian-prerequisites.md`, pull request 8.
-- <a id="a12"></a>**A12. Hodge Laplacian: one error norm for all stars, eigenvalue labels, cost**
-  <br>`error_weighted_*` uses the inner product of the star in use, so errors of two stars are measured with
-  two rulers. Wanted: a common norm (the order-6 MGD mass matrix), errors near walls and away from them,
-  labels harmonic, exact or coexact for each eigenvalue, angles between eigenspaces, the whole spectrum of a
-  small grid, and the cost (nonzeros, setup and solve time, iterations). Plan:
-  `plans/hodge-laplacian-prerequisites.md`, pull request 6.
 
 ### Thermal shallow water study: details
 

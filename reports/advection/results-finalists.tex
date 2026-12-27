@@ -1,0 +1,124 @@
+\section{The finalists in long runs and harder flows}
+\label{sec:finalists}
+
+Stage 4 of the plan, about 580 runs, takes the five finalists, and WENO5 as the reference, to four harder settings: a flow that winds a form up into filaments, ten crossings of the domain, a flow that compresses, and $256^2$ cells. It also has the first runs with vector and covector fields and with 1-forms that have such values. The velocity has order 4. It is a flux on the box, and on the other grids a vector for $k=0$ and 1 and a flux with the geometric carrier for $k=2$, as Section~\ref{sec:mapped} recommends.
+
+\subsection{Filaments}
+
+LeVeque's reversing flow~\cite{leveque} winds a form up until $t=T/2$ and unwinds it until $T$, when the exact solution is the initial form. The longer the period, the thinner the filaments between: with $T=4$ they are narrower than the cells of the coarser grids.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Reversing deformation of period $T$ on the box: relative $L^1$ errors at $t=T$ on $128^2$ cells, and on $256^2$ in the last column of each group.}
+\label{tab:final-swirl}
+\setlength{\tabcolsep}{3.4pt}
+\input{generated/model-final-swirl}
+\end{table}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{The same flow with $T=2$ on $64^2$ cells of each grid. ``Slip walls'' is the box with walls instead of periodic sides. The smallest of a row in bold.}
+\label{tab:final-grids}
+\setlength{\tabcolsep}{5pt}
+\input{generated/model-final-grids}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{TENO6 is the best scheme for filaments}, for every degree and period on the box (Table~\ref{tab:final-swirl}), 29 to 47\,\% below WENO5. MP5 and WENO7-Z follow close together. The exception is BVD, which has the smallest errors for the 1-form and the density with $T=1$ and 2 on $128^2$ cells, but not on $64^2$; with $T=4$ it falls behind the other three. The price of TENO6 is a larger overshoot, up to 30\,\% for the density against 4 to 13\,\% with WENO7-Z and MP5.
+  \item \textbf{The difference between schemes is whether a filament survives.} On $64^2$ cells with $T=4$ a cone keeps 95\,\% of its energy as a 0-form with TENO6, 65\,\% with MP5, 61\,\% with WENO7-Z and 28\,\% with WENO5. The derivative of the cone keeps 73, 44, 41 and 16\,\%.
+  \item \textbf{The ranking stays on every smooth grid} (Table~\ref{tab:final-grids}). The stretched grid costs nearly nothing. The wavy one costs 1-forms most: their error is 1.9 to 2.6 times that on the box, larger even than on the rough grid.
+  \item \textbf{On the rough grid the schemes come closer together}, and TENO6 loses its lead for densities. MP5 is within 10\,\% of the best scheme for every degree there.
+  \item \textbf{Slip walls change nothing.} The flow is tangential at the sides and vanishes there. The errors agree with those of the periodic box to 1\,\%.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Bounds in the flow with $T=2$, $128^2$ cells: relative $L^1$ error of the slotted cylinder and largest excess over $[0,1]$. 0 means below $10^{-12}$.}
+\label{tab:final-bounds}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/model-final-bounds}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Every bound holds} (Table~\ref{tab:final-bounds}). For the 0-form the monotone bound raises the error by 24 to 38\,\%, as in Section~\ref{sec:model}, and the one that keeps smooth extrema by 19 to 30\,\%.
+  \item \textbf{For densities the flux limiter is still the best local bound.} It costs 4 to 7\,\%, and makes BVD 8\,\% more accurate: with it BVD has the smallest error of all bounded and unbounded runs in the table. The global bound costs WENO5-Z 2\,\%, but MP5 11\,\% and BVD 26\,\%.
+\end{itemize}
+
+\subsection{Ten crossings}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Relative $L^1$ errors after one and after ten crossings with a constant velocity, energy of the loop after ten, and $L^1$ errors of a sine after ten (SSPRK(10,4)).}
+\label{tab:final-long}
+\setlength{\tabcolsep}{3.4pt}
+\input{generated/model-final-long}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{WENO7-Z is the steadiest scheme in long runs.} At $128^2$ it has the smallest error of the 0-form and of the loop after ten crossings, and is within 4\,\% of TENO6 for the density (Table~\ref{tab:final-long}). Its errors grow by 25 to 46\,\% from the first crossing to the tenth there, those of TENO6 by 44 to 96\,\%.
+  \item \textbf{BVD loses what it gained.} On $128^2$ cells the error of its loop triples, that of its 0-form doubles, and it falls from the first place to the second for the loop and to the level of WENO5-Z for the 0-form. Its loop is no better at $128^2$ than at $64^2$. For the density it still has the smallest error, but with an overshoot of 71\,\% and values down to $-0.57$: small oscillations at the jumps are steepened crossing after crossing. A long run with BVD needs a bound.
+  \item \textbf{Loops keep 95\,\% of their energy} at $128^2$ with TENO6, WENO7-Z and MP5 after ten crossings, and 92\,\% with WENO5. They stay closed to $3\cdot10^{-12}$ and densities keep their mass to $3\cdot10^{-14}$.
+  \item \textbf{For smooth forms the seventh order pays most}: WENO7-Z is 47 to 56 times more accurate than WENO5 at $64^2$ on the box, TENO6 35 to 42 times. On the wavy grid WENO7-Z keeps its lead and TENO6 does not, for the reason below.
+  \item \textbf{The wavy grid costs WENO7-Z least.} It has the smallest errors there for the 0-form and the loop, and shares the first place with TENO6 for the density. BVD ends within 6\,\% of WENO5-Z for every degree.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{A smooth 1-form on the wavy grid with $32^2$ cells: $L^1$ error over time. Vector velocity of order 4, SSPRK(10,4).}
+\label{tab:final-growth}
+\input{generated/model-final-growth}
+\end{table}
+
+\paragraph{TENO6 has too little dissipation for 1-forms on a mapped grid.} After ten crossings of the wavy grid its error of a smooth 1-form is $2\cdot10^{-2}$ on $64^2$ cells, six times that of WENO5 and 170 times that of WENO7-Z, while for $k=0$ and 2 it is accurate. Table~\ref{tab:final-growth} shows why. Without upwinding the transport of 1-forms on this grid is unstable: the centred scheme of order six grows by a factor of $10^{28}$. TENO6 is nearly that scheme where data are smooth. Its error grows ninefold from $t=2$ to 5, until the weights react and limit it, but the accuracy is lost by then. A smaller step, a velocity of order six and a flux velocity give the same picture. The dissipation of WENO7-Z is enough, and its error grows linearly. In short runs and for forms with jumps the effect does not show.
+
+\subsection{Finer grids}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{The jumps of Section~\ref{sec:model} up to $256$ cells per unit length: relative $L^1$ errors, and rates from 128 to 256. The cylinder after one solid rotation, the loop and the patch after one crossing.}
+\label{tab:final-fine}
+\setlength{\tabcolsep}{2.4pt}
+\input{generated/model-final-fine}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{The ranking does not change at $256^2$ cells} (Table~\ref{tab:final-fine}). WENO7-Z and MP5 have 27 to 36\,\% less error than WENO5 for every degree, which amounts to a grid 1.5 to 1.7 times as fine.
+  \item \textbf{WENO7-Z passes MP5.} At $64^2$ MP5 is ahead for the cylinder and the patch; at $256^2$ WENO7-Z is, by a few per cent. Rates for the jumps are 0.7 to 1.1, highest for WENO7-Z.
+\end{itemize}
+
+\subsection{A flow that compresses}
+
+The velocity $(1+\tfrac12\sin2\pi x,\,0)$ is three times as fast in one half of the box as in the other, so a density changes by a factor of three in each crossing. Every form is back at its start after $1/\sqrt{0.75}\approx1.15$, and is measured after one and after five such periods.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Compressible flow, $128^2$ cells: relative $L^1$ errors of forms with jumps after one and five periods, and $L^1$ errors of a sine after one.}
+\label{tab:final-compressible}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/model-final-compressible}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{WENO7-Z has the smallest errors of smooth forms}, for every degree and after one and five periods: on the box 15 to 20 times below WENO5 (Table~\ref{tab:final-compressible}). MP5 is no better than WENO5-Z on the box. TENO6 is 1.1 to 1.4 times worse than WENO7-Z there, and up to 2.8 times on the wavy grid.
+  \item \textbf{For jumps the order is that of the other flows.} From one period to five the error grows by 17 to 32\,\% for the 0-form and by 23 to 42\,\% for the 1-form and the density. BVD is the exception.
+  \item \textbf{BVD does not keep its lead.} After one period it is the most accurate for the density and the disc. After five the density's error has doubled, and the density has reached 4.0 where the exact one has at most 3, and $-0.40$. Its steepened jumps are squeezed and steepened again.
+  \item \textbf{Positivity holds}, to $10^{-18}$, and mass to $10^{-14}$. For the cylinder the bound changes the error by less than 6\,\% on $128^2$ cells and makes that of BVD after five periods 18\,\% smaller. For the smooth bell it costs MP5 8 to 46\,\% and WENO7-Z nothing.
+\end{itemize}
+
+\subsection{Vector and covector fields}
+
+A 0-form or 1-form can take its values in the tangent or cotangent spaces. The Lie derivative then also turns and stretches the values, with the gradient of the velocity. The smooth field is carried by a vortex with shear to $t=\tfrac14$, the disc by a vortex whose core turns rigidly, once around.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Fields with vector and covector values: $L^1$ errors of a smooth field at $128^2$ and rates from $64^2$, and relative $L^1$ errors of a disc after one rotation, $128^2$.}
+\label{tab:final-bundles}
+\setlength{\tabcolsep}{3pt}
+\input{generated/model-final-bundles}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Smooth vector and covector fields are second order} with every scheme (Table~\ref{tab:final-bundles}). At $128^2$ the errors of the six agree to 14\,\% for $k=0$ and 24\,\% for $k=1$. The limit is the term that turns the values: its velocity gradient is a central difference of averaged velocities. The transport itself is as accurate as for scalar forms, which shows at $32^2$, where TENO6 is about twice as accurate as WENO5.
+  \item \textbf{For discs the reconstruction decides}, as for scalar forms: TENO6, MP5 and WENO7-Z lead, 24 to 35\,\% below WENO5, with BVD close behind. In a rigid rotation vectors and covectors have the same errors.
+  \item \textbf{The velocity must be smooth across the periodic seam.} The model's solid rotation is not. Its jump does not harm scalar forms, whose support stays inside, but its gradient enters the values and the runs grow without bound. That is why the disc turns in a vortex with a rigid core.
+\end{itemize}

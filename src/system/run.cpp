@@ -167,12 +167,14 @@ void ModelRun::add_errors(StatsRow& row) const
                 for (std::size_t c = 0; c < values.size(); ++c)
                     row.add(std::string("error_") + norm + "_" + name + "_" + std::to_string(c), values[c], units.at(norm));
         }
+        if (exact_now_) system_->field_errors(*ic_, exact_time_, *state_, row);
     }
 }
 
 bool ModelRun::refresh_exact(Real t)
 {
-    exact_now_ = has_exact_ && system_->exact_state(*ic_, t / time_size(), *exact_);
+    exact_time_ = t / time_size();
+    exact_now_ = has_exact_ && system_->exact_state(*ic_, exact_time_, *exact_);
     return exact_now_;
 }
 

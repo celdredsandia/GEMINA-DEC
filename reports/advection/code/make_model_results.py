@@ -389,3 +389,105 @@ write("slide-grid-rough", "@{}l" + "r" * 7 + "@{}", ["Scheme", "vector", "flux",
        + [num(drift["constant-t4", s, 32, 0.4]["error_linf"], 0)] for s in FINALISTS],
       " & \\multicolumn{2}{c}{cylinder, $k=0$} & \\multicolumn{2}{c}{loop, $k=1$} & \\multicolumn{2}{c}{cylinder, $k=2$} & drift, $t=4$ \\\\\n"
       "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-8}")
+
+# ---- Stage 4: the finalists ------------------------------------------------------------------------------------------
+final = {}
+for stage in ("swirl", "long", "fine", "compressible", "walls", "bundles"):
+    for r in read("finalists_" + stage):
+        k = r["degree"]
+        norm = {("loop-long", "loop"): 4 * 0.3**2, ("loop", "loop"): 4 * 0.3**2, ("patch", "both"): 2 * disc, ("patch", "along"): disc,
+                ("compressible-1", "disc"): 2 * disc, ("compressible-5", "disc"): 2 * disc, ("rotation", "disc"): math.pi * 0.15**2,
+                ("any", "cone"): NORM["rotation", "cone", 1] if k == 1 else NORM["rotation", "cone"],
+                ("any", "bell"): NORM["rotation", "bell", 1] if k == 1 else NORM["rotation", "bell"], ("any", "slotted"): AREA_SLOTTED}
+        r["relative"] = r["error_l1"] / norm.get((r["problem"], r["field"]), norm.get(("any", r["field"]), math.nan))
+        r["excess"] = max(r["undershoot"], r["overshoot"])
+        carried = r["grid"] != "box" and k == 2
+        final[stage, r["grid"], r["problem"], r["field"], r["scheme"], k, r["cells"], "free" if carried else r["bound"], r["bundle"]] = r
+
+
+def fin(what, stage, problem, field, scheme, k, n, grid="box", bound="free", bundle="scalar"):
+    return final.get((stage, grid, problem, field, scheme, k, n, bound, bundle), {}).get(what, math.nan)
+
+
+def bold_rows(rows, digits=3):
+    """Each row's smallest number in bold."""
+    return [[fix(x, digits) if not x == min(v for v in [*r, math.inf] if not math.isnan(v)) else f"\\textbf{{{fix(x, digits)}}}" for x in r] for r in rows]
+
+
+SWIRLED = [("slotted", 0, "cylinder, $k=0$"), ("cone", 1, "$\\dd$ of the cone"), ("slotted", 2, "cylinder, $k=2$")]
+write("model-final-swirl", "@{}l" + "r" * 12 + "@{}", ["Scheme"] + ["$T=1$", "$2$", "$4$", "$2$, $256^2$"] * 3,
+      [[NAMES[s]] + [fix(fin("relative", "swirl", f"swirl-{t}", f, s, k, n)) for f, k, _ in SWIRLED for t, n in ((1, 128), (2, 128), (4, 128), (2, 256))]
+       for s in FINALISTS],
+      "".join(f" & \\multicolumn{{4}}{{c}}{{{label}}}" for _, _, label in SWIRLED)
+      + " \\\\\n\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}\\cmidrule(l){10-13}")
+PLACES = [("box", "box"), ("walls", "box, slip walls"), ("stretched", "stretched"), ("wavy-0.1", "wavy, 0.1"), ("rough", "rough")]
+write("model-final-grids", "@{}l" + "r" * 6 + "@{}", ["Grid"] + [NAMES[s] for s in FINALISTS],
+      [titled(label, 7, [[name] + row for (_, name), row in zip(PLACES, bold_rows(
+          [[fin("relative", "walls" if g == "walls" else "swirl", "swirl-2", f, s, k, 64, "box" if g == "walls" else g) for s in FINALISTS]
+           for g, _ in PLACES]))], k == 2) for f, k, label in SWIRLED])
+FLOW_BOUNDS = [(0, "free", "$k=0$: none"), (0, "monotone", "$k=0$: monotone"), (0, "smooth-extrema", "$k=0$: smooth extrema"),
+               (2, "free", "$k=2$: none"), (2, "global", "$k=2$: global"), (2, "flux-limiter", "$k=2$: flux limiter")]
+write("model-final-bounds", "@{}l" + "r" * 8 + "@{}", ["Bound"] + ["error", "excess"] * 4,
+      [[label] + sum([[fix(fin("relative", "swirl", "swirl-2", "slotted", s, k, 128, bound=b)),
+                       num(fin("excess", "swirl", "swirl-2", "slotted", s, k, 128, bound=b), 0)] for s in LIMITED], []) for k, b, label in FLOW_BOUNDS],
+      "".join(f" & \\multicolumn{{2}}{{c}}{{{NAMES[s]}}}" for s in LIMITED)
+      + " \\\\\n\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-9}")
+
+
+def once(field, k, s, n, grid):
+    """The error of the same problem after one crossing (stage 3)."""
+    return on("relative", grid, "loop" if field == "loop" else "cross", field, s, k, n, "flux" if grid == "box" or k == 2 else "vector",
+              "carrier" if grid != "box" and k == 2 else "free")
+
+
+LASTING = [("cross-long", "slotted", 0), ("cross-long", "slotted", 2), ("loop-long", "loop", 1)]
+write("model-final-long", "@{}ll" + "r" * 10 + "@{}", ["Grid", "Scheme"] + ["$1$", "$10$"] * 3 + ["energy", "$0$", "$1$", "$2$"],
+      [[name if i == 0 else "", NAMES[s]]
+       + sum([[fix(once(f, k, s, n, g)), fix(fin("relative", "long", p, f, s, k, n, g))] for p, f, k in LASTING], [])
+       + [fix(fin("energy_ratio", "long", "loop-long", "loop", s, 1, n, g))] + [num(fin("error_l1", "long", "sine-long", "q", s, k, n, g)) for k in range(3)]
+       for g, n, name in (("box", 64, "box, $64^2$"), ("box", 128, "box, $128^2$"), ("wavy-0.1", 64, "wavy, $64^2$")) for i, s in enumerate(FINALISTS)],
+      " & & \\multicolumn{2}{c}{cylinder, $k=0$} & \\multicolumn{2}{c}{cylinder, $k=2$} & \\multicolumn{3}{c}{loop} & \\multicolumn{3}{c}{sine, $k$} \\\\\n"
+      "\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}\\cmidrule(lr){7-9}\\cmidrule(l){10-12}")
+FINE = [("rotation", "slotted", 0), ("rotation", "slotted", 2), ("loop", "loop", 1), ("patch", "both", 1)]
+
+
+def refined(s, p, f, k):
+    e = [get("relative", p, f, s, k, 64), get("relative", p, f, s, k, 128), fin("relative", "fine", p, f, s, k, 256)]
+    return [fix(x) for x in e] + [fix(math.log2(e[1] / e[2]), 2)]
+
+
+write("model-final-fine", "@{}l" + "r" * 16 + "@{}", ["Scheme"] + ["$64$", "$128$", "$256$", "rate"] * 4,
+      [[NAMES[s]] + sum([refined(s, *q) for q in FINE], []) for s in ("weno5", "weno7-z", "mp5")],
+      " & \\multicolumn{4}{c}{cylinder, $k=0$} & \\multicolumn{4}{c}{cylinder, $k=2$} & \\multicolumn{4}{c}{loop} & \\multicolumn{4}{c}{patch} \\\\\n"
+      "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}\\cmidrule(lr){10-13}\\cmidrule(l){14-17}")
+SQUEEZED = [("slotted", 0), ("slotted", 2), ("disc", 1)]
+write("model-final-compressible", "@{}l" + "r" * 9 + "@{}", ["Scheme"] + ["$1$", "$5$"] * 3 + ["$0$", "$1$", "$2$"],
+      [[NAMES[s]] + [fix(fin("relative", "compressible", f"compressible-{t}", f, s, k, 128)) for f, k in SQUEEZED for t in (1, 5)]
+       + [num(fin("error_l1", "compressible", "compressible-1", "sine", s, k, 128)) for k in range(3)] for s in FINALISTS],
+      " & \\multicolumn{2}{c}{cylinder, $k=0$} & \\multicolumn{2}{c}{cylinder, $k=2$} & \\multicolumn{2}{c}{disc, $k=1$}"
+      " & \\multicolumn{3}{c}{sine, $k$} \\\\\n"
+      "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-10}")
+
+
+def fibered(s, bundle, k):
+    e = [fin("error_l1", "bundles", "shear", "q", s, k, n, bundle=bundle) for n in (64, 128)]
+    return [num(e[1]), fix(math.log2(e[0] / e[1]), 1)]
+
+
+write("model-final-bundles", "@{}l" + "r" * 12 + "@{}", ["Scheme"] + ["error", "rate"] * 4 + ["$k=0$", "$1$"] * 2,
+      [[NAMES[s]] + sum([fibered(s, b, k) for b in ("tangent", "cotangent") for k in (0, 1)], [])
+       + [fix(fin("relative", "bundles", "rotation", "disc", s, k, 128, bundle=b) / (2 if k == 0 else 4)) for b in ("tangent", "cotangent") for k in (0, 1)]
+       for s in FINALISTS],
+      " & \\multicolumn{4}{c}{vectors, smooth} & \\multicolumn{4}{c}{covectors, smooth} & \\multicolumn{2}{c}{vectors} & \\multicolumn{2}{c}{covectors} \\\\\n"
+      + " & \\multicolumn{2}{c}{$k=0$} & \\multicolumn{2}{c}{$k=1$}" * 2 + " & \\multicolumn{2}{c}{disc} & \\multicolumn{2}{c}{disc} \\\\\n"
+      "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(lr){8-9}\\cmidrule(lr){10-11}\\cmidrule(l){12-13}")
+write("slide-final", "@{}l" + "r" * 7 + "@{}", ["Scheme", "$k=0$", "$k=1$", "$k=2$", "$k=0$", "loop", "$k=2$", "$k=1$"],
+      [[NAMES[s]] + [fix(fin("relative", "swirl", "swirl-4", f, s, k, 128)) for f, k, _ in SWIRLED]
+       + [fix(fin("relative", "long", p, f, s, k, 128)) for p, f, k in (LASTING[0], LASTING[2], LASTING[1])]
+       + [num(fin("error_l1", "compressible", "compressible-5", "sine", s, 1, 128))] for s in FINALISTS],
+      " & \\multicolumn{3}{c}{filaments, $T=4$} & \\multicolumn{3}{c}{ten crossings} & compressed \\\\\n"
+      "\\cmidrule(lr){2-4}\\cmidrule(lr){5-7}\\cmidrule(l){8-8}")
+growth = {(r["scheme"], r["problem"]): r["error_l1"] for r in read("finalists_growth")
+          if (r["cfl"], r["velocity_order"], r["representation"]) == (0.8, 4, "vector")}
+write("model-final-growth", "@{}lrrr@{}", ["Scheme", "$t=2$", "$5$", "$10$"],
+      [[NAMES[s]] + [num(growth[s, f"sine-{t}"]) for t in (2, 5, 10)] for s in ("centered6", "teno6", "weno7-z", "weno5")])

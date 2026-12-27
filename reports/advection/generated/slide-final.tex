@@ -1,0 +1,13 @@
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{filaments, $T=4$} & \multicolumn{3}{c}{ten crossings} & compressed \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-8}Scheme & $k=0$ & $k=1$ & $k=2$ & $k=0$ & loop & $k=2$ & $k=1$ \\
+\midrule
+WENO5 & 0.722 & 0.482 & 0.652 & 0.495 & 0.115 & 0.373 & 4.8\,(-4) \\
+WENO5-Z & 0.688 & 0.418 & 0.588 & 0.469 & 0.102 & 0.314 & 1.8\,(-4) \\
+WENO7-Z & 0.590 & 0.326 & 0.492 & 0.308 & 0.070 & 0.232 & 2.5\,(-5) \\
+TENO6 & 0.512 & 0.256 & 0.386 & 0.341 & 0.096 & 0.224 & 3.3\,(-5) \\
+MP5 & 0.569 & 0.307 & 0.485 & 0.367 & 0.092 & 0.268 & 1.7\,(-4) \\
+WENO5-Z + BVD & 0.628 & 0.371 & 0.507 & 0.460 & 0.079 & 0.182 & 1.8\,(-4) \\
+\bottomrule
+\end{tabular}
