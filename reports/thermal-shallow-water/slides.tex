@@ -215,7 +215,7 @@ LP, $m$ unlike $h$ and $S$, $c/U=0.1$ & grows \\
 \begin{column}{0.42\textwidth}
 \begin{itemize}
   \item CF, all centred: below $0.03\,U/L$ for $c/U\ge0.3$ on fine grids
-  \item LP: grows with every reconstruction, and finer grids do not help
+  \item LP: grows with every reconstruction, and finer grids do not help, unless its Coriolis force is \alert{balanced} (next slide)
   \item WENO for $h$ and $S$ makes CF worse
   \item Nonlinear runs grow at the same rates.
 \end{itemize}
@@ -224,9 +224,30 @@ LP, $m$ unlike $h$ and $S$, $c/U=0.1$ & grows \\
 \take{Where the energy is exact, upwinding is not dissipation: it moves the energy elsewhere.}
 \end{frame}
 
+\begin{frame}{LP grows because its forces do not cancel}
+\begin{itemize}
+  \item The pressure force is a mean $P$ over faces, the Coriolis force was taken in the cell. A disturbance $h'$ of a balanced jet leaves $f\,u\,(1-\cos^2\frac\theta2)\,h'$.
+  \item The remedy: $(m_1)_t=\dots+f\,P_1(h\,P_2u_2)$, $(m_2)_t=\dots-f\,P_2(h\,P_1u_1)$. It does \alert{no work}.
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Centred LP & pointwise & balanced \\
+\midrule
+Growth at $c/U=5$, $16^2$ and $48^2$ cells & 0.30, 0.41 & \textbf{0.012, 0.002} \\
+Growth at $c/U=1$ & 1.6, 2.2 & \textbf{0.24, 0.14} \\
+Error of $m$, periodic jet, $32^2$ & $1.8\cdot10^{-3}$ & $\mathbf{0.9\cdot10^{-3}}$ \\
+Error of $m$, jet between walls, $32^2$ & $9.7\cdot10^{-3}$ & $\mathbf{0.9\cdot10^{-3}}$ \\
+Change of the energy, six grids & round-off & round-off \\
+\bottomrule
+\end{tabular}
+\end{center}
+\take{It needs centred $h$ and $S$. The momentum may have WENO5.}
+\end{frame}
+
 \begin{frame}{Next}
 \begin{enumerate}
-  \item \textbf{Stability}, what is left: why LP grows, how much dissipation stops it, mapped grids and walls
+  \item \textbf{Stability}, what is left: how much dissipation stops the rest, mapped grids and walls
   \item \textbf{Accuracy}: jets, vortices, fronts, long nonlinear runs
   \item \textbf{Finalists} on all grids and boundaries
   \item \textbf{Cost}: error against time

@@ -165,7 +165,7 @@ names the older items to finish first: one in DecLib++ is left.
 |---|---|---|---|---|
 | [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
 | [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
-| [H7](#h7) | `lie-poisson`: small disturbances of a sheared flow grow where the shallow water equations have none | Fix | Next |  |
+| [H7](#h7) | `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves | Fix | Next |  |
 
 ### Mapped meshes
 
@@ -607,10 +607,10 @@ names the older items to finish first: one in DecLib++ is left.
   $\sum|m|$ with `centered` and 3.9e-4 with `weno5`. The pressure part is exact with arithmetic means; the rest comes from the mean of
   $hu$ against the product of the means, which the face value $\bar h\bar u$ of the momentum would remove.
   `face_means: gibbs-duhem` does this for `compressible-euler` only.
-- <a id="h7"></a>**H7. `lie-poisson`: small disturbances of a sheared flow grow where the shallow water equations have none**
-  <br>About a jet $u = U\sin(2\pi y/L)$ at uniform depth every reconstruction has growing modes: 0.1 to 0.6 $U/L$ where the waves are five times faster than
-  the flow, 1 to 2 where they are as fast. Finer grids do not cure it for centred schemes, and neither do the face values of H6. Centred `curl-form` stays below 0.03. To do: the cause, and
-  the least dissipation (`shallow-water-viscosity`) that stops it. Plan: `plans/thermal-shallow-water-study.md`, section N.
+- <a id="h7"></a>**H7. `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves**
+  <br>`coriolis_force: balanced` removes most of the growth about a jet with centred $h$ and $S$ (0.012 $U/L$ or less where the waves are five times faster than the flow). Left: WENO5 for $h$ and $S$
+  (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. Open: whether `balanced` becomes the
+  default for shallow water. Plan: `plans/thermal-shallow-water-study.md`, section N.
 
 ### Mapped meshes: details
 

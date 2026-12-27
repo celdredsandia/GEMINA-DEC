@@ -41,6 +41,10 @@ SCHEMES = {
     "LP h S centered, m weno5": lp("centered", dict(per_variable=dict(m=dict(reconstruction="weno5")))),
     "LP h S weno5, m centered": lp(extra=dict(per_variable=dict(m=dict(reconstruction="centered")))),
 }
+# The Coriolis force with the means of the pressure force.
+for _name in ("LP centered", "LP centered6", "LP upwind", "LP weno5", "LP h S centered, m weno5"):
+    _scheme = SCHEMES[_name]
+    SCHEMES[f"{_name}, balanced"] = dict(_scheme, bracket=dict(_scheme["bracket"], coriolis_force="balanced"))
 
 
 # The matrix ------------------------------------------------------------------------------------------------------------
@@ -109,7 +113,8 @@ def uniform():
     for scheme in SCHEMES:
         for flow in ("uniform", "uniform, diagonal"):
             for c in (1.0, 0.1):
-                yield case(scheme, flow, 16, c)
+                if "balanced" not in scheme:   # f = 0 here
+                    yield case(scheme, flow, 16, c)
 
 
 # Reference -------------------------------------------------------------------------------------------------------------

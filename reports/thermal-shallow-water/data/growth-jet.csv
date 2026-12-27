@@ -879,3 +879,107 @@ LP weno3 | jet | 32 | 0.1 | 10.0 | 0.5,LP weno3,jet,32,0.1,10.0,0.5,ok,7.9228503
 "LP h S centered, m weno5 | jet | 16 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5",jet,16,0.1,10.0,0.5,ok,5.359098531691371,2,3.713140970951358
 "LP h S weno5, m centered | jet | 32 | 0.1 | 10.0 | 0.5","LP h S weno5, m centered",jet,32,0.1,10.0,0.5,ok,19.69502293666375,9,5.753853694734097
 "LP h S centered, m weno5 | jet | 32 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5",jet,32,0.1,10.0,0.5,ok,8.8332942659413,3,7.283484288208211
+"LP centered6, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP centered6, balanced",jet,16,5.0,10.0,0.0,ok,0.1406454123585375,7,7.105427357601002e-14
+"LP upwind, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP upwind, balanced",jet,16,5.0,10.0,0.0,ok,0.15152702429495085,0,0.15152702429495085
+"LP centered, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP centered, balanced",jet,16,5.0,10.0,0.0,ok,0.011820277808094581,7,5.684341886080802e-14
+"LP centered, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP centered, balanced",jet,32,5.0,10.0,0.0,ok,0.004025845095064859,15,1.4210854715202004e-13
+"LP upwind, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP upwind, balanced",jet,32,5.0,10.0,0.0,ok,0.08617555033178552,0,0.08617555033178552
+"LP centered6, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP centered6, balanced",jet,32,5.0,10.0,0.0,ok,0.1818864954849781,15,1.1723955140041653e-13
+"LP centered6, balanced | jet | 48 | 5.0 | 10.0 | 0.0","LP centered6, balanced",jet,48,5.0,10.0,0.0,ok,0.19798486368278997,22,3.548433248623528e-13
+"LP upwind, balanced | jet | 48 | 5.0 | 10.0 | 0.0","LP upwind, balanced",jet,48,5.0,10.0,0.0,ok,0.05935481115224919,0,0.05935481115224919
+"LP centered, balanced | jet | 48 | 5.0 | 10.0 | 0.0","LP centered, balanced",jet,48,5.0,10.0,0.0,ok,0.0019814473119210575,22,3.8355560047498294e-13
+"LP upwind, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP upwind, balanced",jet,16,5.0,10.0,0.5,ok,0.15152702429495749,0,0.15152702429495749
+"LP centered, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP centered, balanced",jet,16,5.0,10.0,0.5,ok,0.011820277832126663,7,6.541540433894482e-14
+"LP centered6, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP centered6, balanced",jet,16,5.0,10.0,0.5,ok,0.1406454071159691,7,5.759261182807272e-14
+"LP upwind, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP upwind, balanced",jet,32,5.0,10.0,0.5,ok,0.08617555033180638,0,0.08617555033180638
+"LP centered, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP centered, balanced",jet,32,5.0,10.0,0.5,ok,0.004025845095079602,15,2.55660926950738e-13
+"LP centered6, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP centered6, balanced",jet,32,5.0,10.0,0.5,ok,0.18188649548495375,15,1.5276668818842154e-13
+"LP centered, balanced | jet | 48 | 5.0 | 10.0 | 0.5","LP centered, balanced",jet,48,5.0,10.0,0.5,ok,0.001981447311927093,22,5.586315418916938e-13
+"LP upwind, balanced | jet | 48 | 5.0 | 10.0 | 0.5","LP upwind, balanced",jet,48,5.0,10.0,0.5,ok,0.059354811152257284,0,0.059354811152257284
+"LP centered6, balanced | jet | 48 | 5.0 | 10.0 | 0.5","LP centered6, balanced",jet,48,5.0,10.0,0.5,ok,0.19798486368288296,22,5.421221716125325e-13
+"LP centered, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP centered, balanced",jet,16,1.0,10.0,0.0,ok,0.23804930278193243,5,8.437695064636964e-15
+"LP upwind, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP upwind, balanced",jet,16,1.0,10.0,0.0,ok,0.6212881915099443,0,0.6212881915099443
+"LP centered6, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP centered6, balanced",jet,16,1.0,10.0,0.0,ok,0.7657520436400622,7,0.5124267165387639
+"LP centered, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP centered, balanced",jet,32,1.0,10.0,0.0,ok,0.10166134867958422,14,3.8706918010493244e-14
+"LP centered6, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP centered6, balanced",jet,32,1.0,10.0,0.0,ok,0.9745267318343546,15,0.7412834919953065
+"LP upwind, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP upwind, balanced",jet,32,1.0,10.0,0.0,ok,0.35899922124313643,0,0.35899922124313643
+"LP upwind, balanced | jet | 48 | 1.0 | 10.0 | 0.0","LP upwind, balanced",jet,48,1.0,10.0,0.0,ok,0.263125670298584,0,0.263125670298584
+"LP centered6, balanced | jet | 48 | 1.0 | 10.0 | 0.0","LP centered6, balanced",jet,48,1.0,10.0,0.0,ok,1.0403531489452988,23,0.8168625547766752
+"LP centered, balanced | jet | 48 | 1.0 | 10.0 | 0.0","LP centered, balanced",jet,48,1.0,10.0,0.0,ok,0.10918459585318965,23,8.757008059414841e-14
+"LP upwind, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP upwind, balanced",jet,16,1.0,10.0,0.5,ok,0.6212881925977639,0,0.6212881925977639
+"LP centered, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP centered, balanced",jet,16,1.0,10.0,0.5,ok,0.24448801013740146,6,1.9005392730474756e-14
+"LP centered6, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP centered6, balanced",jet,16,1.0,10.0,0.5,ok,0.7605029091213438,1,0.5124265351996293
+"LP upwind, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP upwind, balanced",jet,32,1.0,10.0,0.5,ok,0.35899922124312256,0,0.35899922124312256
+"LP centered, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP centered, balanced",jet,32,1.0,10.0,0.5,ok,0.06441516328957882,15,6.69982900780725e-14
+"LP centered6, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP centered6, balanced",jet,32,1.0,10.0,0.5,ok,0.9745267318343511,15,0.7412834919953291
+"LP upwind, balanced | jet | 48 | 1.0 | 10.0 | 0.5","LP upwind, balanced",jet,48,1.0,10.0,0.5,ok,0.2631256702985801,0,0.2631256702985801
+"LP centered, balanced | jet | 48 | 1.0 | 10.0 | 0.5","LP centered, balanced",jet,48,1.0,10.0,0.5,ok,0.1373689800598462,23,9.842127113302013e-14
+"LP upwind, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP upwind, balanced",jet,16,0.3,10.0,0.0,ok,4.318520446479352,1,4.1327859037889905
+"LP centered6, balanced | jet | 48 | 1.0 | 10.0 | 0.5","LP centered6, balanced",jet,48,1.0,10.0,0.5,ok,1.0403531489452933,23,0.8168625547767104
+"LP centered, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP centered, balanced",jet,16,0.3,10.0,0.0,ok,0.8238745722443664,4,5.377153371240288e-15
+"LP centered6, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP centered6, balanced",jet,16,0.3,10.0,0.0,ok,2.3393014134015178,8,1.1434297056172333
+"LP upwind, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP upwind, balanced",jet,32,0.3,10.0,0.0,ok,6.140880661513455,1,5.718511595967198
+"LP centered, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP centered, balanced",jet,32,0.3,10.0,0.0,ok,0.7669535289218075,13,2.5082779985523803e-14
+"LP centered6, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP centered6, balanced",jet,32,0.3,10.0,0.0,ok,3.0991554437828523,16,2.5707831565384454
+"LP upwind, balanced | jet | 48 | 0.3 | 10.0 | 0.0","LP upwind, balanced",jet,48,0.3,10.0,0.0,ok,4.555116111498881,1,3.1205155770994772
+"LP centered, balanced | jet | 48 | 0.3 | 10.0 | 0.0","LP centered, balanced",jet,48,0.3,10.0,0.0,ok,0.7965895067259051,19,2.4473462500862402e-14
+"LP upwind, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP upwind, balanced",jet,16,0.3,10.0,0.5,ok,4.318839831205539,1,4.132783831370615
+"LP centered6, balanced | jet | 48 | 0.3 | 10.0 | 0.0","LP centered6, balanced",jet,48,0.3,10.0,0.0,ok,3.3901004263323236,23,3.0957423246697138
+"LP centered, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP centered, balanced",jet,16,0.3,10.0,0.5,ok,0.7817198376971852,4,1.1670235144612409e-14
+"LP upwind, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP upwind, balanced",jet,32,0.3,10.0,0.5,ok,6.140880523274662,1,5.718511595965781
+"LP centered6, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP centered6, balanced",jet,16,0.3,10.0,0.5,ok,2.339301654861983,8,1.1433970149059243
+"LP centered, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP centered, balanced",jet,32,0.3,10.0,0.5,ok,0.7658420195440071,13,1.9066020015890768e-14
+"LP centered6, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP centered6, balanced",jet,32,0.3,10.0,0.5,ok,3.099155443782825,16,2.5707831565443136
+"LP upwind, balanced | jet | 48 | 0.3 | 10.0 | 0.5","LP upwind, balanced",jet,48,0.3,10.0,0.5,ok,4.555116104773405,1,3.120515577096975
+"LP centered, balanced | jet | 48 | 0.3 | 10.0 | 0.5","LP centered, balanced",jet,48,0.3,10.0,0.5,ok,0.7945296869634705,19,3.7478014192920465e-14
+"LP upwind, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP upwind, balanced",jet,16,0.1,10.0,0.0,ok,5.636556757178329,0,5.636556757178329
+"LP centered6, balanced | jet | 48 | 0.3 | 10.0 | 0.5","LP centered6, balanced",jet,48,0.3,10.0,0.5,ok,3.3901004263322223,23,3.095742324669615
+"LP centered, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP centered, balanced",jet,16,0.1,10.0,0.0,ok,1.7055932099390516,8,1.4353289730303386e-14
+"LP centered6, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP centered6, balanced",jet,16,0.1,10.0,0.0,ok,3.34659500613215,8,1.690496361602646
+"LP upwind, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP upwind, balanced",jet,32,0.1,10.0,0.0,ok,10.157469082564724,0,10.157469082564724
+"LP centered, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP centered, balanced",jet,32,0.1,10.0,0.0,ok,0.6292664224299814,9,7.144343038402242e-15
+"LP centered6, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP centered6, balanced",jet,32,0.1,10.0,0.0,ok,5.198664430595365,5,4.171839601669115
+"LP upwind, balanced | jet | 48 | 0.1 | 10.0 | 0.0","LP upwind, balanced",jet,48,0.1,10.0,0.0,ok,13.064902595496957,0,13.064902595496957
+"LP centered, balanced | jet | 48 | 0.1 | 10.0 | 0.0","LP centered, balanced",jet,48,0.1,10.0,0.0,ok,1.0341325265843857,13,3.318214851040259e-14
+"LP upwind, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP upwind, balanced",jet,16,0.1,10.0,0.5,ok,5.636556208442344,0,5.636556208442344
+"LP centered6, balanced | jet | 48 | 0.1 | 10.0 | 0.0","LP centered6, balanced",jet,48,0.1,10.0,0.0,ok,6.387595482225409,6,5.604443370429607
+"LP centered, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP centered, balanced",jet,16,0.1,10.0,0.5,ok,1.7053395467635497,8,1.9124743219967997e-14
+"LP centered6, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP centered6, balanced",jet,16,0.1,10.0,0.5,ok,3.346603991604498,8,1.6921999164290185
+"LP centered, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP centered, balanced",jet,32,0.1,10.0,0.5,ok,0.6261264117408204,9,1.3575537815392954e-14
+"LP upwind, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP upwind, balanced",jet,32,0.1,10.0,0.5,ok,10.157469082564598,0,10.157469082564598
+"LP centered6, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP centered6, balanced",jet,32,0.1,10.0,0.5,ok,5.198663344569741,5,4.1718396006537315
+"LP centered, balanced | jet | 48 | 0.1 | 10.0 | 0.5","LP centered, balanced",jet,48,0.1,10.0,0.5,ok,1.0304694566679453,13,4.7923562293416424e-14
+"LP upwind, balanced | jet | 48 | 0.1 | 10.0 | 0.5","LP upwind, balanced",jet,48,0.1,10.0,0.5,ok,13.06490259549622,0,13.06490259549622
+"LP centered6, balanced | jet | 48 | 0.1 | 10.0 | 0.5","LP centered6, balanced",jet,48,0.1,10.0,0.5,ok,6.387595474831269,6,5.604443370429368
+"LP weno5, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP weno5, balanced",jet,16,5.0,10.0,0.0,ok,0.7534974397258151,1,0.4452337127924423
+"LP h S centered, m weno5, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,16,5.0,10.0,0.0,ok,0.03303832813267928,1,0.030808492309659846
+"LP h S centered, m weno5, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,32,5.0,10.0,0.0,ok,0.02627109315250209,0,0.02627109315250209
+"LP h S centered, m weno5, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,16,5.0,10.0,0.5,ok,0.0497084665712462,1,0.030215866831049248
+"LP weno5, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP weno5, balanced",jet,32,5.0,10.0,0.0,ok,0.20993263495532558,2,0.1272906425888861
+"LP weno5, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP weno5, balanced",jet,16,5.0,10.0,0.5,ok,0.06435312579859818,0,0.06435312579859818
+"LP h S centered, m weno5, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,32,5.0,10.0,0.5,ok,0.02626952432255612,0,0.02626952432255612
+"LP h S centered, m weno5, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,16,1.0,10.0,0.0,ok,0.09697228631899517,2,0.025963423089043758
+"LP weno5, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP weno5, balanced",jet,32,5.0,10.0,0.5,ok,0.2595558944336308,2,0.12433576673079953
+"LP h S centered, m weno5, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,32,1.0,10.0,0.0,ok,0.12649960433325091,0,0.12649960433325091
+"LP weno5, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP weno5, balanced",jet,16,1.0,10.0,0.0,ok,0.17658569513064057,1,0.07504226501518241
+"LP h S centered, m weno5, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,16,1.0,10.0,0.5,ok,0.06477075751522487,1,0.025464587192956883
+"LP h S centered, m weno5, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,32,1.0,10.0,0.5,ok,0.12649827976823258,0,0.12649827976823258
+"LP h S centered, m weno5, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,16,0.3,10.0,0.0,ok,1.773361893567161,5,0.1945829453686261
+"LP weno5, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP weno5, balanced",jet,32,1.0,10.0,0.0,ok,0.8831881372305717,1,0.6112547551269567
+"LP weno5, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP weno5, balanced",jet,16,1.0,10.0,0.5,ok,0.45296435194481993,1,0.027855256765821325
+"LP h S centered, m weno5, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,32,0.3,10.0,0.0,ok,3.5825488279006503,10,0.5782798977649694
+"LP h S centered, m weno5, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,16,0.3,10.0,0.5,ok,1.6944454909410667,5,0.1945658887413686
+"LP weno5, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP weno5, balanced",jet,32,1.0,10.0,0.5,ok,0.8358514469998494,1,0.6011424400568789
+"LP h S centered, m weno5, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,32,0.3,10.0,0.5,ok,3.4145500549155883,10,0.5782791244329347
+"LP weno5, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP weno5, balanced",jet,16,0.3,10.0,0.0,ok,1.808850268581038,4,0.06685556750722008
+"LP h S centered, m weno5, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,16,0.1,10.0,0.0,ok,1.990231595186241,5,0.03699980694060492
+"LP h S centered, m weno5, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP h S centered, m weno5, balanced",jet,32,0.1,10.0,0.0,ok,4.295715998901357,10,0.8032296180312396
+"LP h S centered, m weno5, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,16,0.1,10.0,0.5,ok,2.092011232890823,5,0.03631242336250689
+"LP weno5, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP weno5, balanced",jet,32,0.3,10.0,0.0,ok,2.627084429953019,7,2.288063992712079
+"LP weno5, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP weno5, balanced",jet,16,0.3,10.0,0.5,ok,1.559430049734614,2,0.9262416219818653
+"LP h S centered, m weno5, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5, balanced",jet,32,0.1,10.0,0.5,ok,4.207391482550185,10,0.803230843814615
+"LP weno5, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP weno5, balanced",jet,32,0.3,10.0,0.5,ok,2.416456864094742,1,2.0979239198221733
+"LP weno5, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP weno5, balanced",jet,16,0.1,10.0,0.0,ok,3.091020632578713,2,0.9830873500947012
+"LP weno5, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, balanced",jet,32,0.1,10.0,0.0,ok,6.252601337599467,7,3.830712872892986
+"LP weno5, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, balanced",jet,16,0.1,10.0,0.5,ok,2.700518188005991,2,1.129508666775696
+"LP weno5, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, balanced",jet,32,0.1,10.0,0.5,ok,4.533193335412927,4,3.3584661525974138

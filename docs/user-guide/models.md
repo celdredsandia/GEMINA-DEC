@@ -1110,6 +1110,7 @@ model:
       per_variable: {S: {reconstruction: weno5}}  # optional: a scheme per variable (m included)
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
+      coriolis_force: pointwise                 # 2D: pointwise (default) | balanced, see below
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
@@ -1599,6 +1600,18 @@ linear adjustment), the Hamiltonian discretizes every scalar from it at
 later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
+(balanced-coriolis)=
+**The Coriolis force of `lie-poisson`.** In a cell the pressure force is the mean of the forces on its two faces across each axis. The
+default Coriolis force, `coriolis_force: pointwise`, takes the values of the cell alone. In a flow in geostrophic balance the two cancel for smooth fields only.
+A disturbance of the depth on the scale of the cells leaves a force $f U h'$, and small disturbances of a jet grow, although the shallow water equations
+have no growing ones. `balanced` gives both the same means: with $P_k$ the mean over the two faces across axis $k$ of the mean over their two cells, on a uniform grid
+
+$$m^1_t = f P_1(h\,P_2 u^2),\qquad m^2_t = -f P_2(h\,P_1 u^1).$$
+
+Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids and between walls, in 2D and without open boundaries. The growth
+on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/L$ ($16^2$ cells, `centered`), and the errors in the momentum of a steady jet halve in a periodic
+box and fall by a factor of 10 along the walls of a channel. It helps most with centred $h$ and $S$, whose face values are the means above.
+
 (shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
 `min_buoyancy`, `max_buoyancy` (of $S/h$),
@@ -2070,6 +2083,7 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   conservation, and waves reflect at second order. `compatible`, the default
   for the compressible Euler equations, leaves these cells with half of the pressure
   force, which makes flows along walls first order.
+  With rotation set `coriolis_force: balanced` too, see {ref}`balanced-coriolis`.
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
   beyond the face (fixed in time, unless the segment is `moving`).

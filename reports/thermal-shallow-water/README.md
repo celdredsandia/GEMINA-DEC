@@ -31,6 +31,7 @@ The growth rates take about ten minutes more:
 
 ```bash
 python code/growth.py <build>/gemina-run data
+python code/coriolis.py <build>/gemina-run data
 ```
 
 Compare the formulas of the report with GEMINA-DEC's tendency:

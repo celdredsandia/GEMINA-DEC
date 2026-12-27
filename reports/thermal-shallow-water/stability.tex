@@ -50,7 +50,7 @@ Every scheme of both forms is neutral, down to $c/U=0.1$, except two of LP (Tabl
   \item \textbf{CF with centred depth, buoyancy and vorticity is nearly neutral} for $c/U\ge0.3$, with every kinetic energy: at most 0.13, on the coarsest grid, and less than 0.03 on the finest. At $c/U=0.1$ it grows at rates of 2 to 8 on coarse grids, which fall quickly once the grid resolves the jet. The \key{blended} and \key{hollingsworth} energies help there.
   \item \textbf{Other edge values of $q$ cost some of that.} WENO5 and \key{centered4} give rates of 0.05 to 0.1 at $c/U=1$ and up to 1.4 at 0.3, where the \key{blended} and \key{hollingsworth} energies are \emph{worse} than \key{combinatorial}. These rates do not fall on finer grids. \key{apvm} grows at 0.5 on the coarsest grid for $c/U\ge1$, falling in proportion to the cell width.
   \item \textbf{Upwinding $h$ and $S$ destabilizes CF in thin layers,} with WENO5 at a rate of 0.3 to 0.9 at $c/U=1$ and of 4 to 9 at 0.3, first order twice that. The kinetic energy matters little. In a bracket that conserves the energy, an upwinded density does not dissipate energy. What it takes from one variable it gives to another.
-  \item \textbf{LP grows with every reconstruction,} by 0.1 to 0.6 at $c/U=5$, 1.2 to 2.3 at 1 and 4 to 10 at 0.3, and faster still if only $h$ and $S$ are upwinded. For the centred schemes the rates rise with the resolution and approach a limit. Centred of order 6 is a little better than order 2, and WENO5 falls from 2.0 to 1.5 at $c/U=1$ between $16^2$ and $32^2$ cells.
+  \item \textbf{LP with the pointwise Coriolis force grows with every reconstruction,} by 0.1 to 0.6 at $c/U=5$, 1.2 to 2.3 at 1 and 4 to 10 at 0.3, and faster still if only $h$ and $S$ are upwinded. For the centred schemes the rates rise with the resolution and approach a limit. Centred of order 6 is a little better than order 2, and WENO5 falls from 2.0 to 1.5 at $c/U=1$ between $16^2$ and $32^2$ cells.
 \end{itemize}
 
 \paragraph{Checks.}
@@ -60,4 +60,30 @@ Every scheme of both forms is neutral, down to $c/U=0.1$, except two of LP (Tabl
   \item Face values $\hatv m=\hatv h\,\mean u$ in LP, planned for the momentum (Section~\ref{sec:momentum}), do not help: in the separate program the rates change by about 1\,\%.
 \end{itemize}
 
-\paragraph{What this means.} For flows with waves much faster than the flow, $c/U\ge5$, even the rates of LP are slow: at $U=27$\,m/s and $L=5000$\,km a disturbance takes 4 days or more to grow by the factor $e$. In thin layers, or near a front where the depth goes to zero, they matter. Both forms conserve the energy, so the growth can only move energy, most likely to small scales. It probably needs dissipation of its own: a metric bracket such as \key{shallow-water-viscosity}, not an upwinded face value. Whether a small amount of it suffices is a question for stage~3.
+\subsection{Why LP grows, and a Coriolis force that stops it}
+\label{sec:lp-cause}
+
+In a balanced flow along $x$ the pressure force on the jet's fluid cancels the Coriolis force. Disturb the depth by $h'$. In~\eqref{eq:lp-uniform} the pressure force of the disturbance is $f$ times the mean $P_2(h'u_1)$ over the faces and their cells, while the Coriolis force is $fh'u_1$ in the cell itself. For a wave with the phase angle $\theta$ from cell to cell across the flow this leaves a force
+\begin{equation}
+  f\,u_1\big(1-\cos^2\tfrac\theta2\big)h',
+\end{equation}
+which the equations do not have. It is largest for waves on the scale of the cells, which every grid has, so finer grids do not remove it. In the separate program the growth is in proportion to $f$. CF has no such remainder, because its Coriolis force acts on the same mass flux as the rest of the scheme.
+
+The balanced force~\eqref{eq:lp-balanced} cancels the pressure force for every $h'$ if $h$ and $S$ are centred. The lower part of Table~\ref{tab:growth-lp} shows the effect.
+\begin{itemize}
+  \item \textbf{Centred LP becomes nearly neutral for fast waves:} its rate at $c/U=5$ falls from 0.30 to 0.012 on $16^2$ cells and from 0.41 to 0.002 on $48^2$. At $c/U=1$ it falls from about 2 to between 0.10 and 0.24, and below that by a factor of 4 to 17. Centred CF is still better there.
+  \item \textbf{WENO5 for the momentum alone keeps most of this:} 0.03 to 0.05 at $c/U=5$ and about 0.1 at 1, but 2 to 4 below.
+  \item \textbf{With $h$ and $S$ reconstructed otherwise the gain is smaller,} since the force uses means of order two and they do not. Centred of order 6 improves by a factor of 1.2 to 2. WENO5 improves by 1.4 to 4.4 for $c/U\le1$, but not at $c/U=5$, where it has 0.75 instead of 0.56 on $16^2$ cells and 0.26 instead of 0.23 on $32^2$.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{The steady jet of 20\,m/s in 3000\,m of water ($c/U\approx9$) over one day with the two Coriolis forces: the largest relative error in time, which oscillates with the waves that the start sends out.}
+\label{tab:coriolis}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\input{generated/coriolis}
+\end{table}
+
+The force costs none of the conservation: on all six grids, with centred face values and WENO5, energy changes by at most \factBalancedEnergy{} and mass by \factBalancedMass{} in converged energy-conserving steps. It is also more accurate (Table~\ref{tab:coriolis}). The errors of the momentum halve in the periodic box and fall by a factor of 10 between walls; on the stretched grid the gain is 20 to 30\,\% for the momentum and half or more for the depth. Every entry converges with order two or nearly so.
+
+\paragraph{What this means.} LP should run with the balanced Coriolis force and centred $h$ and $S$ where a flow is near geostrophic balance. For waves much faster than the flow, $c/U\ge5$, it is then as good as neutral: at $U=27$\,m/s and $L=5000$\,km a disturbance takes 180 days or more to grow by the factor $e$, and 4 to 7 days with the pointwise force. In thin layers, or near a front where the depth goes to zero, both forms still have growing disturbances for some or all face values. Both conserve the energy, so the growth can only move energy, most likely to small scales. What is left probably needs dissipation of its own: a metric bracket such as \key{shallow-water-viscosity}, not an upwinded face value. Whether a small amount of it suffices is a question for stage~3.

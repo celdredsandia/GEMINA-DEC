@@ -513,12 +513,15 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
 
 ## N. Stage 2: growth of small disturbances, on uniform grids
 
-2026-12-26. 1,040 linearizations of 40 schemes on uniform flows and a jet, $c/U$ = 5 to 0.1, up to $48^2$ cells. Details: section 10 of the report; data:
+2026-12-26. 1,144 linearizations of 45 schemes on uniform flows and a jet, $c/U$ = 5 to 0.1, up to $48^2$ cells. Details: section 10 of the report; data:
 `reports/thermal-shallow-water/data/growth-*.csv`; runner: `reports/thermal-shallow-water/code/growth.py`. New keys `eigen.which: fastest-growing` and `eigen.write_matrix`.
 
 - **The equations have no growing disturbance of the jet of section F.2** for waves that fit into the box, so all growth is numerical. The rates of centred CF confirm the table there.
 - **Uniform flow:** every scheme is neutral, except LP with a momentum reconstructed differently from $h$ and $S$.
 - **Jet, CF:** nearly neutral for $c/U \ge 0.3$ if everything is centred, with every kinetic energy. WENO5 for $h$ and $S$ grows at 0.8 $U/L$ at $c/U = 1$ (`hollingsworth` 1/3: 0.3 to 0.5).
 - **Jet, LP:** grows with every reconstruction, 0.1 to 0.6 $U/L$ at $c/U = 5$ and 1 to 2 at $c/U = 1$, not less on finer grids for centred schemes. So by the criterion of F.3 no LP scheme
-  counts as stable without dissipation. The face values of H6 do not change this. The cause is open.
+  counts as stable without dissipation. The face values of H6 do not change this.
+- **The cause for LP** is the Coriolis force: pointwise in the cell, while the pressure force is a mean over the faces, so they leave $fU(1-\cos^2(\theta/2))h'$ of a disturbance. The new option
+  `coriolis_force: balanced` gives both the same means and does no work. Centred LP then grows at 0.012 at most for $c/U = 5$ and 0.1 to 0.24 at $c/U = 1$; energy and mass stay exact on every grid, and
+  steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). Stage 3 uses it for LP. Whether it becomes the default is open.
 - **Left for later:** the amount of dissipation that stops the growth, stretched grids, walls and the annulus, jets with a varying buoyancy, other rotation rates, 30-day runs.

@@ -25,6 +25,10 @@ class LieDerivative;
 
 namespace gemina {
 
+namespace detail {
+class BalancedCoriolis;
+}
+
 /**
  * @brief `lie-poisson`: the Lie-Poisson bracket of a momentum density m and
  *        every advected quantity of the model, with optional Coriolis force.
@@ -63,7 +67,8 @@ namespace gemina {
  * YAML: `transport` (scheme block, see make_transport_scheme(); default
  * upwind), `per_variable` (map from a variable name to its own scheme block),
  * `momentum_advection`, `coriolis` (2D: f, a number or a scalar profile; 3D:
- * the vector 2 Omega), `density` (the variable whose density multiplies the
+ * the vector 2 Omega), `coriolis_force` (2D: `pointwise`, the default, in the cell, or `balanced`, with the means over the faces
+ * that the pressure force has, so that disturbances of a balanced flow do not grow; both do no work), `density` (the variable whose density multiplies the
  * Coriolis force; default h, else rho), `mixing_ratios` (map from a density
  * a to {carrier, lower, upper}: a is transported as a mixing ratio
  * sigma = a / rho of the carrier density rho, DecLib++'s MixingRatio, so
@@ -337,6 +342,8 @@ private:
     TransportOptions transport_;
     bool velocity_gradient_ = false;
     int coriolis_kind_ = 0; // 0 none, 2 = f in 2D, 3 = 2 Omega in 3D
+    bool balanced_coriolis_ = false;
+    std::unique_ptr<detail::BalancedCoriolis> coriolis_faces_;
     std::unique_ptr<ScalarField> f_profile_;
     Real f_value_ = 0;
     std::array<Real, 3> two_omega_{0, 0, 0};

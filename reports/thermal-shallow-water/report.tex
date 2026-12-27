@@ -23,7 +23,7 @@
 in the cells with Lie derivatives. Both have a skew bracket and the same energy. This report describes the schemes and checks, for \factSchemes{} combinations of reconstructions, edge values, kinetic energies and limiters on six kinds of grid, which properties hold to round-off.
 Mass, buoyancy and, in space, energy are exact for every combination on every grid. CF also keeps the total vorticity and the circulation of every wall up to its baroclinic source. Both keep a uniform buoyancy uniform and a lake of uniform buoyancy over a mountain at rest,
 if depth and buoyancy have the same reconstruction. No tested scheme conserves the total momentum exactly.
-Eigenvalues of the linearized schemes show that both forms are neutral on a uniform flow, if all fields of LP have the same reconstruction. On a sheared jet, where the equations have no growing disturbance, only CF with centred edge values stays nearly neutral down to $c/U=0.3$. LP grows with every reconstruction, and upwinding the densities destabilizes CF when the waves are as slow as the flow.
+Eigenvalues of the linearized schemes show that both forms are neutral on a uniform flow, if all fields of LP have the same reconstruction. On a sheared jet, where the equations have no growing disturbance, only CF with centred edge values stays nearly neutral down to $c/U=0.3$. LP grows with every reconstruction, because its Coriolis and pressure forces have different means. A balanced Coriolis force, which keeps the energy exact, removes most of the growth with centred densities and makes steady jets more accurate. Upwinding the densities destabilizes CF when the waves are as slow as the flow.
 Accuracy and cost follow in later editions.
 \end{abstract}
 
@@ -40,7 +40,7 @@ Not yet here: accuracy and screening (3), the finalists on all grids (4), and co
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{Stability.} The cause of the growth in LP, and how much dissipation stops it. Stretched grids, the annulus and walls, jets with a varying buoyancy, and flows at other rotation rates.
+  \item \textbf{Stability.} How much dissipation stops the growth that is left, below $c/U=1$ and with upwinded densities. Stretched grids, the annulus and walls, jets with a varying buoyancy, and flows at other rotation rates.
   \item \textbf{Accuracy and cost.} Errors on steady jets and vortices, fronts, and long nonlinear runs, against the time they take.
   \item \textbf{Hodge stars.} Both forms use the diagonal star, which needs an orthogonal grid. A choice of star (\texttt{TODO.md}, H5) opens the grids that are not orthogonal and stars of higher order.
   \item \textbf{Momentum.} Face values $\mean h\,\mean u$ for the momentum in LP should make the total momentum exact (H6, Section~\ref{sec:momentum}).
