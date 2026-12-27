@@ -404,9 +404,9 @@ TEST_F(Implicit, ShallowWaterStagesConvergeWithThePicardIteration)
         return c;
     };
     Simulation sim(PETSC_COMM_WORLD, config("{method: sdirk2, sdirk2: {jacobian: picard}, cfl: 1.0, final_time: 7500.0}"));
-    // Piecewise (the WENO3 preset's epsilon has its chain rule) but dense once assembled: the Picard iteration
-    // assembles the sparse approximate linearization.
-    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Piecewise);
+    // Exact (the upwind switch is smooth, and the WENO3 preset's epsilon has its chain rule) but dense once assembled:
+    // the Picard iteration assembles the sparse approximate linearization.
+    EXPECT_EQ(as_linearizable(sim.system())->linearization_quality(), LinearizationQuality::Exact);
     EXPECT_TRUE(as_linearizable(sim.system())->dense_linearization());
     ASSERT_NO_THROW(sim.run());
     const auto& h = sim.history();
