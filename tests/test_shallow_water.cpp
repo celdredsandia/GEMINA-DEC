@@ -747,7 +747,7 @@ TEST_F(ShallowWater, DoubleVortexConservesEnergyWithTheEnergyConservingIntegrato
 
 TEST_F(ShallowWater, NewtonConvergesInSiUnits)
 {
-    // The increment of the difference Jacobian is relative to each number: a step takes a few iterations, not more than ten.
+    // The increment of the difference Jacobian is relative to the size of the unknown: a step takes a few iterations, not more than ten.
     Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex-curl-form.yaml");
     c.set("mesh.cells", "[16, 16]");
     c.set("timestepping", "{method: energy-conserving, dt: 1800.0, num_steps: 3, energy-conserving: {solver: newton, rtol: 1.0e-9, "
@@ -756,6 +756,26 @@ TEST_F(ShallowWater, NewtonConvergesInSiUnits)
     Simulation sim(PETSC_COMM_WORLD, c);
     sim.run();
     for (std::size_t k = 1; k < sim.history().size(); ++k) EXPECT_LE(sim.history()[k].get("solver_iterations"), 6) << k;
+}
+
+TEST_F(ShallowWater, NewtonKeepsALakeAtRestInSiUnits)
+{
+    // The tendencies are small here, and cannot give the size of the increment. (atol is above their round-off, about 30. No
+    // first-order upwind: |u| has no derivative at rest.)
+    for (const std::string bracket : {"type: curl-form", "type: lie-poisson, transport: {reconstruction: weno5}"}) {
+        Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex-curl-form.yaml");
+        c.set("mesh.cells", "[16, 16]");
+        c.set("model.poisson_brackets", "[{" + bracket + ", coriolis: 6.147e-5}]");
+        c.set("initial-conditions", "{name: lake-at-rest, params: {variant: b}}");
+        c.set("timestepping", "{method: energy-conserving, dt: 1800.0, num_steps: 3, energy-conserving: {solver: newton, rtol: 1.0e-9, "
+                              "atol: 1.0e+2, quadrature_points: 3}}");
+        c.set("output.stats_every", "1");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        const auto& last = sim.history().back();
+        EXPECT_LE(last.get("solver_iterations"), 2) << bracket;
+        EXPECT_NEAR(last.get("error_h"), 0, 1e-2) << bracket;
+    }
 }
 
 TEST_F(ShallowWater, MoistRunConservesWaterMassAndEnergy)
