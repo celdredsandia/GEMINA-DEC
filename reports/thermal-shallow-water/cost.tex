@@ -79,8 +79,8 @@ Four ranks on the four cores of the machine are 3.5 to 3.7 times as fast as one,
 Flow & Scheme \\
 \midrule
 Waves faster than the flow, any grid & \textbf{CF}, \key{combinatorial} kinetic energy, WENO5 for $q$, TRiSK's WENO5 for $h$ and $S$ \\
-The same, periodic, if the momentum matters most & LP, WENO5-Z (the cheapest) or WENO7-Z, \key{velocity\_order: 4}, pointwise Coriolis force \\
-LP between walls & \key{velocity\_order: 2}, \key{coriolis\_force: balanced} \\
+The same, periodic, if the momentum matters most & LP, WENO5-Z (the cheapest) or WENO7-Z, \key{velocity\_order: 4}, \key{coriolis\_force: pointwise} \\
+LP between walls & \key{velocity\_order: 2}, \key{coriolis\_force: balanced}, both defaults \\
 Waves much slower than the flow & \textbf{LP}, WENO5, \key{velocity\_order: 2}, \key{coriolis\_force: balanced}; or CF with centred $h$ and $S$ if the buoyancy is uniform \\
 Buoyancy within its bounds & mixing ratios in either form \\
 Time step & \key{ssprk3} at a Courant number of 0.7 for CF, 1.1 for LP in a periodic box and 0.9 between walls; three energy-conserving sweeps if the energy must be exact \\

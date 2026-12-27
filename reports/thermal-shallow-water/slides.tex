@@ -242,7 +242,7 @@ Change of the energy, six grids & round-off & round-off \\
 \bottomrule
 \end{tabular}
 \end{center}
-\take{It needs centred $h$ and $S$. The momentum may have WENO5.}
+\take{It needs centred $h$ and $S$. The momentum may have WENO5. It is now the default.}
 \end{frame}
 
 \begin{frame}{Stage 3: CF and LP are about equally accurate with the right options}
@@ -254,7 +254,7 @@ Change of the energy, six grids & round-off & round-off \\
 \begin{itemize}
   \item \factAccuracyRuns{} runs of \factAccuracySchemes{} schemes
   \item LP: a \alert{face velocity of order 4} halves the error of the double vortex
-  \item With it the pointwise Coriolis force is the more accurate one
+  \item With it \key{coriolis\_force: pointwise} is the more accurate choice
   \item \key{apvm} and the \key{hollingsworth} energies cost accuracy
 \end{itemize}
 \end{column}
