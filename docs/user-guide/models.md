@@ -2085,7 +2085,7 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   conservation, and waves reflect at second order. `compatible`, the default
   for the compressible Euler equations, leaves these cells with half of the pressure
   force, which makes flows along walls first order.
-  With rotation set `coriolis_force: balanced` too, see {ref}`balanced-coriolis`.
+  With rotation set `coriolis_force: balanced` too, see [there](#balanced-coriolis).
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
   beyond the face (fixed in time, unless the segment is `moving`).
