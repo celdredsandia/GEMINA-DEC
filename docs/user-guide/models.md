@@ -1610,7 +1610,7 @@ $$m^1_t = f P_1(h\,P_2 u^2),\qquad m^2_t = -f P_2(h\,P_1 u^1).$$
 
 Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids and between walls, in 2D and without open boundaries. The growth
 on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/L$ ($16^2$ cells, `centered`), and the errors in the momentum of a steady jet halve in a periodic
-box and fall by a factor of 10 along the walls of a channel. It helps most with centred $h$ and $S$, whose face values are the means above.
+box and fall by a factor of 10 along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double. It helps most with centred $h$ and $S$, whose face values are the means above.
 
 (shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
