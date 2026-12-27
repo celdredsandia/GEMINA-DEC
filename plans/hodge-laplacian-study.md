@@ -1,6 +1,7 @@
 # Plan: a detailed study of the Hodge Laplacian model
 
-2026-12-24. A plan, not documentation: nothing here is implemented in the model.
+2026-12-24. A plan, not documentation. Status on 2026-12-27: steps 1 to 5 are done
+([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), study B of step 6 too (see below it); steps 7 to 10 are open.
 The probe of section 2 has become the first edition of a report. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 
 **What Chris asked for.** A detailed study of the `hodge-laplacian` model that
@@ -402,6 +403,14 @@ Each step is one pull request with tests and documentation.
 | 8 | **Studies D and E** | same |
 | 9 | **Studies F and G**, with the dual-hosted route they recommend | default route for dual-hosted forms chosen from data |
 | 10 | **Write-up**: final edition of the LaTeX report and the Beamer slides, a documentation page with the recommendations, a decision table (grid, walls, coefficient → star), `TODO.md` updated | report and slides built from the committed data; page published with the docs |
+
+**Step 6, what was done (2026-12-27).** Study B ran with the model, and the second edition of
+`reports/hodge-laplacian/` has its results. The lowest eigenvalues equal those of the first edition's
+program, and whole periodic spectra in 1D equal the formulas of A, both to about 3e-10; the formulas in 2D and 3D,
+and their expansions, are still to be compared. Answer to Q2: walls cost the
+order, not the data on them. Solutions that are odd or even across a wall, such as fitting sines and cosines, hide it,
+so studies C and D should use solutions without that symmetry. B1 stops at 64 cells per axis in 2D. B4 has 8 and 12 cells only
+(MGD 6: 8), because of the memory of the direct solver.
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.

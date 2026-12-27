@@ -1,4 +1,4 @@
-// Runs of the Hodge Laplacian study with every Hodge star of DecLib++ (GEMINA-DEC's model has the diagonal one only).
+// Runs of the Hodge Laplacian study with every Hodge star of DecLib++, separate from GEMINA-DEC's model (model_runs.py).
 //
 // The discrete problem on straight k-forms of the primal complex is the mixed form
 //   [-M_{k-1}, D^T M_k; M_k D, D^T M_{k+1} D] (sigma, u) = (0, M_k R f)      (source)
@@ -6,11 +6,12 @@
 // with M_j the mass matrix of the star on j-forms. Prints one CSV row per result:
 //   problem,dim,grid,boundary,degree,star,cells,quantity,value
 //
-// Usage: hodge_study <eigen|source|smooth|checkerboard> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
+// Usage: hodge_study <eigen|source|asymmetric|smooth|checkerboard> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
 //   grid:      uniform | uniform-dual | stretched | wavy | annulus
 //   boundary:  periodic | essential | natural
 //   eigen        first 8 eigenvalues with unit weights
 //   source       2D, manufactured solution with homogeneous conditions: errors of u, du and delta u
+//   asymmetric   source with essential walls and a solution that does not continue as an odd or even function across them
 //   smooth       eigen with the weight 1 + sin(2 pi x) cos(2 pi y) / 2 in every slot
 //   checkerboard eigen with w_1 = eps in two opposite quarters of the unit square (EPS1 in the environment), 1 elsewhere
 #include <algorithm>
@@ -18,6 +19,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -237,16 +240,36 @@ void eigen(const Case& c, const Output& out)
     out("nonzeros_per_row", info.nz_used / Real(rows));
 }
 
-// A scalar g = trig(a pi x) trig(b pi y), its gradient and rotated gradient.
+// One factor of a product function and its derivatives: f(t, d) is the d-th one.
+using Factor = std::function<Real(Real, int)>;
+
+Factor sine(int n) { return [n](Real t, int d) { return std::pow(n * pi, d) * std::sin(n * pi * t + d * pi / 2); }; }
+Factor cosine(int n) { return [n](Real t, int d) { return std::pow(n * pi, d) * std::cos(n * pi * t + d * pi / 2); }; }
+Factor polynomial(std::vector<Real> c) // c[i] t^i
+{
+    return [c = std::move(c)](Real t, int d) {
+        Real r = 0;
+        for (int i = int(c.size()) - 1; i >= d; --i) {
+            Real a = c[std::size_t(i)];
+            for (int j = 0; j < d; ++j) a *= i - j;
+            r = r * t + a;
+        }
+        return r;
+    };
+}
+
+// g = f(x) h(y), or minus its Laplacian.
 struct Scalar2 {
-    bool sine;
-    int a, b;
-    Real lambda() const { return pi * pi * (a * a + b * b); }
-    Real f(Real t, int n) const { return sine ? std::sin(n * pi * t) : std::cos(n * pi * t); }
-    Real df(Real t, int n) const { return n * pi * (sine ? std::cos(n * pi * t) : -std::sin(n * pi * t)); }
-    Real value(Real x, Real y) const { return f(x, a) * f(y, b); }
-    Real dx(Real x, Real y) const { return df(x, a) * f(y, b); }
-    Real dy(Real x, Real y) const { return f(x, a) * df(y, b); }
+    Factor f, h;
+    bool laplacian = false;
+    Real d(Real x, Real y, int a, int b) const
+    {
+        return laplacian ? -f(x, a + 2) * h(y, b) - f(x, a) * h(y, b + 2) : f(x, a) * h(y, b);
+    }
+    Real value(Real x, Real y) const { return d(x, y, 0, 0); }
+    Real dx(Real x, Real y) const { return d(x, y, 1, 0); }
+    Real dy(Real x, Real y) const { return d(x, y, 0, 1); }
+    Scalar2 minus_laplacian() const { return {f, h, true}; }
 };
 
 void source(const Case& c, const Output& out)
@@ -260,25 +283,32 @@ void source(const Case& c, const Output& out)
     if (k == 0 && !essential) throw std::runtime_error("source: natural 0-forms have a kernel");
     if (k == 2 && essential) throw std::runtime_error("source: essential 2-forms have a kernel");
     // u = d phi + delta(g dx dy). phi and g satisfy the conditions that make u homogeneous at the walls.
-    const Scalar2 phi = periodic ? Scalar2{true, 2, 2} : essential ? Scalar2{true, 1, 1} : Scalar2{false, 2, 1};
-    const Scalar2 g = periodic ? Scalar2{false, 4, 2} : essential ? Scalar2{false, 2, 1} : Scalar2{true, 1, 1};
+    Scalar2 phi = periodic ? Scalar2{sine(2), sine(2)} : essential ? Scalar2{sine(1), sine(1)} : Scalar2{cosine(2), cosine(1)};
+    Scalar2 g = periodic ? Scalar2{cosine(4), cosine(2)} : essential ? Scalar2{cosine(2), cosine(1)} : Scalar2{sine(1), sine(1)};
+    if (c.problem == "asymmetric") {
+        if (!essential) throw std::runtime_error("asymmetric: for essential walls");
+        // p = p'' = 0 and r' = 0 at t = 0 and 1, but not the fourth derivative of p and the third one of r
+        const Factor p = polynomial({0, 31. / 30, 0, -2, 1, 0, 0, 0, 0, -1. / 6, 2. / 15});
+        const Factor r = polynomial({0.3, 0, 1. / 2, -1. / 3, 0, 0, 0, 0, 1. / 8, -1. / 9});
+        phi = {p, p}, g = {r, r};
+    }
+    const Scalar2 lphi = phi.minus_laplacian(), lg = g.minus_laplacian();
     const Quadrature q{12};
-    const auto scalar = [&](const SpacePtr& V, const Scalar2& s, Real scale) {
-        return V->from_function([=](std::span<const Real> x, std::span<Scalar> v) { v[0] = scale * s.value(x[0], x[1]); },
+    const auto scalar = [&](const SpacePtr& V, const Scalar2& s) {
+        return V->from_function([=](std::span<const Real> x, std::span<Scalar> v) { v[0] = s.value(x[0], x[1]); },
                                 FieldKind::Components, q);
     };
-    const auto one_form = [&](const SpacePtr& V, Real cp, Real cg) {
+    // ca da + cb delta(b dx dy)
+    const auto one_form = [&](const SpacePtr& V, const Scalar2& a, const Scalar2& b, Real ca = 1, Real cb = 1) {
         return V->from_function(
             [=](std::span<const Real> x, std::span<Scalar> v) {
-                v[0] = cp * phi.dx(x[0], x[1]) + cg * g.dy(x[0], x[1]);
-                v[1] = cp * phi.dy(x[0], x[1]) - cg * g.dx(x[0], x[1]);
+                v[0] = ca * a.dx(x[0], x[1]) + cb * b.dy(x[0], x[1]);
+                v[1] = ca * a.dy(x[0], x[1]) - cb * b.dx(x[0], x[1]);
             },
             FieldKind::OneForm, q);
     };
-    const Form ue = k == 0 ? scalar(o.V, phi, 1) : k == 1 ? one_form(o.V, 1, 1) : scalar(o.V, g, 1);
-    const Form f = k == 0   ? scalar(o.V, phi, phi.lambda())
-                   : k == 1 ? one_form(o.V, phi.lambda(), g.lambda())
-                            : scalar(o.V, g, g.lambda());
+    const Form ue = k == 0 ? scalar(o.V, phi) : k == 1 ? one_form(o.V, phi, g) : scalar(o.V, g);
+    const Form f = k == 0 ? scalar(o.V, lphi) : k == 1 ? one_form(o.V, lphi, lg) : scalar(o.V, lg);
 
     LinearSolverOptions so;
     so.prefix = "study_";
@@ -318,10 +348,10 @@ void source(const Case& c, const Output& out)
     if (!periodic || c.grid == "uniform") report("u", u, ue);
     if (o.W) {
         const OpPtr D = ExteriorDerivative::create(o.V);
-        const Form due = k == 0 ? one_form(o.W, 1, 0) : scalar(o.W, g, g.lambda());
+        const Form due = k == 0 ? one_form(o.W, phi, g, 1, 0) : scalar(o.W, lg);
         report("du", product(D, u), due);
     }
-    if (sigma) report("sigma", *sigma, k == 1 ? scalar(o.U, phi, phi.lambda()) : one_form(o.U, 0, 1));
+    if (sigma) report("sigma", *sigma, k == 1 ? scalar(o.U, lphi) : one_form(o.U, phi, g, 0, 1));
 }
 
 } // namespace
@@ -348,7 +378,7 @@ int main(int argc, char** argv)
             const Output out{c, dim, star, std::atoi(n.c_str())};
             PetscPushErrorHandler(PetscReturnErrorHandler, nullptr);
             try {
-                if (c.problem == "source") source(c, out);
+                if (c.problem == "source" || c.problem == "asymmetric") source(c, out);
                 else if (dim == 2) eigen<2>(c, out);
                 else eigen<3>(c, out);
             } catch (const std::exception& e) {

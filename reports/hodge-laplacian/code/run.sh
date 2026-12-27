@@ -25,6 +25,8 @@ export OMP_NUM_THREADS=1 OMP_PROC_BIND=false
             echo "source 2 $grid natural 1 $star $cells"
             echo "source 2 $grid natural 2 $star $cells"
         done
+        echo "asymmetric 2 uniform essential 0 $star $cells"
+        echo "asymmetric 2 uniform essential 1 $star $cells"
         for boundary in essential natural; do
             echo "eigen 2 uniform-dual $boundary 1 $star $cells"
             echo "eigen 2 annulus $boundary 1 $star $cells"
