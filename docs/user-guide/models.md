@@ -405,7 +405,7 @@ model:
 - Where the exact modes are known (a box, and the maps that keep it), the
   column `angle`: the largest angle, in radians, between the computed eigenspace
   and the exact one projected on the grid. The two are paired in the order of
-  the eigenvalues, so the angle means something only while the computed
+  the eigenvalues, counted from `eigen.target`, so the angle means something only while the computed
   eigenvalues are closer to their exact ones than those are to each other. It is
   NaN for an eigenspace that `count` cuts, and for modes the grid does not
   resolve.
@@ -776,8 +776,8 @@ What changes with another star than the diagonal one:
   $\mathsf E = P M^{-1} D$ the energy would be conserved too, but the order would fall to
   one or less on meshes that are not orthogonal.
 - **$D$ holds what $M$ gives for the edge integrals of $\mathsf E$**: for the stars that are mass matrices these are
-  weighted integrals, not fluxes through dual faces. Compare runs with different stars through
-  $\mathsf E$. The initial $D$ and a `current` are discretized in the same way.
+  weighted integrals, not fluxes through dual faces. So `error_D` means something else for each star;
+  compare stars with `error_fields` (below). The initial $D$ and a `current` are discretized in the same way.
 - **`cfl`** is scaled by the largest frequency of the discrete equations (a power iteration at the start),
   so Störmer–Verlet is stable up to $1/\sqrt 3$ with every such star, as on cubes with the diagonal one.
 - `high-order` stars need constant `epsilon` and `mu`; `collocation` takes profiles.
@@ -790,19 +790,21 @@ What changes with another star than the diagonal one:
 Errors at $t = 0.2$ (`blanes-moan-prk4`, CFL 0.5): the $(1,1,1)$ mode of a box with walls on the `wavy` mesh above,
 and a plane wave in a periodic box with equal cells:
 
-| Mesh | Star | `error_D`, coarse and fine | `error_B` | Order of $D$, $B$ |
+| Mesh | Star | `error_fields_E`, coarse and fine | `error_fields_B` | Order of $E$, $B$ |
 |---|---|---|---|---|
-| `wavy`, walls, $10^3$ and $20^3$ | `galerkin` | 1.53e-2, 4.21e-3 | 7.43e-3, 1.87e-3 | 1.9, 2.0 |
-| | `metric-averaged` | 1.36e-2, 3.63e-3 | 8.01e-3, 2.34e-3 | 1.9, 1.8 |
-| | `collocation`, order 4 | 1.68e-2, 2.15e-3 | 1.21e-2, 1.61e-3 | 3.0, 2.9 |
-| periodic box, $8^3$ and $16^3$ | `high-order`, `full` | 3.73e-3, 2.41e-4 | 4.44e-3, 2.87e-4 | 4.0, 3.9 |
-| | `collocation`, order 4 | 3.18e-3, 2.04e-4 | 3.78e-3, 2.43e-4 | 4.0, 4.0 |
-| | `galerkin`, order 4 | 5.21e-4, 9.09e-6 | 6.21e-4, 1.08e-5 | 5.8, 5.8 |
+| `wavy`, walls, $10^3$ and $20^3$ | `galerkin` | 7.86e-3, 2.07e-3 | 6.47e-3, 1.71e-3 | 1.9, 1.9 |
+| | `metric-averaged` | 5.82e-3, 1.65e-3 | 6.33e-3, 1.97e-3 | 1.8, 1.7 (1.9 from $30^3$ to $40^3$) |
+| | `collocation`, order 4 | 5.38e-3, 7.42e-4 | 9.97e-3, 1.34e-3 | 2.9, 2.9 |
+| periodic box, $8^3$ and $16^3$ | `high-order`, `full` | 2.60e-3, 1.70e-4 | 3.18e-3, 2.04e-4 | 3.9, 4.0 |
+| | `collocation`, order 4 | 2.22e-3, 1.44e-4 | 2.71e-3, 1.72e-4 | 3.9, 4.0 |
+| | `galerkin`, order 4 | 3.64e-4, 6.41e-6 | 4.44e-4, 7.67e-6 | 5.8, 5.9 |
 
 Initial conditions. Most are exact solutions in a uniform medium, so the
 statistics include `error_D` and `error_B`; in an inhomogeneous medium they
 only start the run. `matched-pulse`, `layered-pulse` and `layered-cavity`
-are exact in their varying medium.
+are exact in their varying medium. All but `annulus-mode` are solutions on the box, so on a
+mesh that is not a map of the box to itself (an annulus, for example) they only start the run too,
+without error columns.
 
 - `plane-wave` (periodic box): `wavenumbers` (integers, default `[1, 0, 0]`),
   `polarization` (projected perpendicular to $k$), `amplitude` (1), `phase`
@@ -853,6 +855,14 @@ are exact in their varying medium.
   continuous. `root` (1) picks the frequency in increasing order (root 1 is
   the fundamental, evanescent in the low-$\varepsilon$ layer when the contrast
   is large), `mode_y` (1), `amplitude`.
+- `annulus-mode` (`geometry: annulus`): a standing wave between two conducting cylinders,
+  built from $u = R(r)\,g(\nu(\theta - \theta_0))$ with $R$ a combination of the Bessel functions
+  $J_\nu(kr)$ and $Y_\nu(kr)$ and $\omega = k/\sqrt{\varepsilon\mu}$. `polarization: tm` (default) is
+  $E = u\cos(\omega t)\,\hat z$ with $u = 0$ on the walls; `te` is $H = u\cos(\omega t)\,\hat z$ with
+  $\partial_n u = 0$ there, whose $E$ lies in the plane, and needs a periodic $z$ axis. The angle
+  may be periodic (a full ring) or end at conducting radial walls. Keys: `mode` (1; half waves
+  between radial walls, whole waves around a ring; 0 is allowed for `te`), `root` (1: which $k$, in increasing
+  order), `amplitude` (1), `epsilon` (1), `mu` (1).
 
 With `discrete_wavenumber: true` (polarization along a coordinate axis) a
 single mode's $k^2$ becomes the Yee grid's
@@ -871,6 +881,31 @@ cavity; this converges at order 2 (`error_D` 1.9e-3, 4.8e-4, 1.2e-4 on
 $n^2\times4$ cells, $n$ = 16, 32, 64).
 Statistics: `electric_energy`, `magnetic_energy`, `max_divB` (largest
 $|dB|$), `charge_drift` (largest change of $dD$).
+
+With an exact solution on the Yee layout, four more columns measure the errors
+$\delta\mathsf E$ from the edge integrals of the exact $E$ and $\delta B$ from the face fluxes of the exact $B$. They use the
+norm $\|(\mathsf E, B)\|^2 = \int \varepsilon |E|^2 + |B|^2/\mu$ of the Whitney interpolants (second-order Galerkin
+mass matrices) whatever `hodge_star` is, so they compare stars:
+
+- `error_fields`: $\|(\delta\mathsf E, \delta B)\|/\|(\mathsf E, B)\|$;
+- `error_fields_E` and `error_fields_B`: the parts $\|(\delta\mathsf E, 0)\|$ and $\|(0, \delta B)\|$ over the same
+  $\|(\mathsf E, B)\|$. `error_D` and `error_B` divide by the size of one field, which passes through zero twice per
+  period in a standing wave;
+- `error_linf_E`: the largest $|\delta\mathsf E|$ over the length of its edge.
+
+Errors at $t = 0.4$ of `annulus-mode` (`mode: 1` unless given) for radii 1 and 2 (`blanes-moan-prk4`, CFL 0.5),
+with $n$ cells across the gap, $n$ in a quarter circle and 4 along $z$:
+
+| Domain and mode | Star | `error_fields`, $n = 8$ and 16 |
+|---|---|---|
+| quarter, `tm` | diagonal | 1.01e-2, 2.55e-3 |
+| quarter, `te`, $z$ periodic | diagonal | 6.58e-3, 1.66e-3 |
+| quarter, `te`, $z$ periodic | `metric-averaged` | 6.58e-3, 1.66e-3 |
+| quarter, `tm` | `galerkin` | 9.85e-3, 2.46e-3 |
+| ring, `te` | diagonal | 1.06e-3, 2.65e-4 |
+| ring, `te`, `mode: 0` | diagonal | 1.20e-2, 3.00e-3 |
+
+All converge at second order. Example: `configs/maxwell/quarter-annulus.yaml`.
 
 Measured spatial convergence (`kahan-li8`, CFL 0.2, $t = 0.2$; the temporal
 error is negligible):

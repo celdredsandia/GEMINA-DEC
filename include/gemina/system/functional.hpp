@@ -129,6 +129,12 @@ public:
         return false;
     }
 
+    /// @brief The errors of the physical fields the energy defines (System::field_errors()). None by default.
+    virtual void field_errors(const InitialCondition& ic, Real t, const State& x, StatsRow& row) const
+    {
+        (void)ic, (void)t, (void)x, (void)row;
+    }
+
     /**
      * @brief Discretize the vector field @p f as a tendency of state variable @p var.
      *

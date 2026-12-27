@@ -62,6 +62,15 @@ public:
      */
     [[nodiscard]] virtual bool exact_at_some_times_only() const { return false; }
 
+    /**
+     * @brief Add the errors at time @p t of fields that are not variables, against the exact solution of @p ic
+     *        (called only where exact_state() has one), as columns `error_*`. None by default.
+     */
+    virtual void field_errors(const InitialCondition& ic, Real t, const State& x, StatsRow& row) const
+    {
+        (void)ic, (void)t, (void)x, (void)row;
+    }
+
     /// @brief False for a variable that exact_state() leaves unset (no error is reported for it).
     [[nodiscard]] virtual bool has_exact_variable(std::size_t var) const
     {

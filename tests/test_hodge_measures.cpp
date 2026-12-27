@@ -256,7 +256,56 @@ TEST(HodgeMeasures, LabelsAndAngles)
     EXPECT_TRUE(std::isnan(cut.columns.at("angle")[2]));
 }
 
-// Forms solved for their star, the heat flow, and mapped meshes.
+TEST(HodgeMeasures, PairsCountOutwardsFromTheTarget)
+{
+    const std::vector<Real> exact{0, 0, 10, 20, 20, 50};
+    EXPECT_EQ(pair_eigenvalues({1e-13, -1e-13, 9.8}, exact, -1), (std::vector<int>{1, 0, 2}));
+    EXPECT_EQ(pair_eigenvalues({1e-13, -1e-13, 9.8}, exact, 0), (std::vector<int>{1, 0, 2}));
+    // Nearest first, from both sides of 15; the error moves the eigenvalue 20 past the distance of 10.
+    EXPECT_EQ(pair_eigenvalues({10.2, 19.9, 19.8}, exact, 15), (std::vector<int>{2, 4, 3}));
+    EXPECT_EQ(pair_eigenvalues({49, 19.8, 19.9, 10}, exact, 35), (std::vector<int>{5, 3, 4, 2}));
+    // More below the target than there are: no partner.
+    EXPECT_EQ(pair_eigenvalues({4, 3, 2, 1}, {1, 3, 9}, 5), (std::vector<int>{1, 0, -1, -1}));
+}
+
+// A target between the eigenvalues of the box: the same errors, labels and angles as from below the spectrum.
+TEST(HodgeMeasures, TargetsInsideTheSpectrum)
+{
+    if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
+    const std::string constant = ", coefficients: {physics: electromagnetics, permittivity: 1, permeability: 0.25}";
+    struct Case {
+        std::string boundary, star, extra;
+        Real target; ///< Over pi^2.
+    };
+    // Eigenvalues over pi^2: 1, 1, 2, 2, 4, 4, 5 x 4, 8, 8, 9, 9 (essential), 0, 0, 4 x 8, 8 x 8 (periodic); with the
+    // coefficients the coexact ones are four times larger.
+    for (const Case& c : {Case{"essential", mgd4, "", 3}, Case{"essential", whitney, "", 4.5}, Case{"periodic", whitney, "", 6},
+                          Case{"periodic", whitney, "", 0}, Case{"natural", "", "", 6.4}, Case{"essential", mgd4, constant, 6}}) {
+        SCOPED_TRACE(c.boundary + " " + c.star + c.extra + " " + std::to_string(c.target));
+        const std::string config = box(2, 16, c.boundary) + hodge(1, c.star, ", measures: {}" + c.extra);
+        const Spectrum low = spectrum(config, "{count: 24}");
+        const Spectrum in = spectrum(config, "{count: 6, target: " + std::to_string(c.target * M_PI * M_PI) + "}");
+        EXPECT_TRUE(in.row.contains("max_eigenvalue_error"));
+        EXPECT_LE(in.row.get("max_eigenvalue_error"), low.row.get("max_eigenvalue_error") + 1e-9);
+        ASSERT_GE(in.values.size(), 6u);
+        for (std::size_t i = 0; i < in.values.size(); ++i) {
+            // The same eigenvalue in the run from below, with the same exact partner; the angle of its space.
+            std::size_t j = 0;
+            while (j < low.values.size() && std::abs(low.values[j] - in.values[i]) > 1e-7 * (1 + in.values[i])) ++j;
+            ASSERT_LT(j, low.values.size()) << in.values[i];
+            EXPECT_NEAR(in.exact[i], low.exact[j], 1e-7 * (1 + low.exact[j]));
+            const double angle = in.columns.at("angle")[i];
+            if (!std::isnan(angle)) EXPECT_NEAR(angle, low.columns.at("angle")[j], 1e-6);
+        }
+        // Every eigenspace that the run found whole has its labels and an angle.
+        for (const auto& [first, last] : eigenspaces(in.exact)) {
+            if (first > 0 || last == static_cast<int>(in.exact.size())) continue;
+            EXPECT_FALSE(std::isnan(in.columns.at("angle")[0]));
+        }
+    }
+}
+
+// Forms solved for their star, and mapped meshes.
 TEST(HodgeMeasures, OtherProblems)
 {
     const StatsRow star = solve(box(2, 16, "natural", "twisted-on-primal") + hodge(1, "", ", source: manufactured, measures: {wall_layer: 0.1}"));

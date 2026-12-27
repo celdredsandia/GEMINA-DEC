@@ -4,6 +4,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <numeric>
 #include <iterator>
 #include <numbers>
 #include <stdexcept>
@@ -632,6 +633,26 @@ std::vector<std::pair<int, int>> eigenspaces(const std::vector<Real>& lambdas)
         while (j < n && same(lambdas[static_cast<std::size_t>(j)], lambdas[static_cast<std::size_t>(i)])) ++j;
         out.emplace_back(i, j);
         i = j;
+    }
+    return out;
+}
+
+std::vector<int> pair_eigenvalues(const std::vector<Real>& values, const std::vector<Real>& exact, Real target)
+{
+    // An eigenvalue equal to the target (0 of a harmonic form) counts as above it, whatever its round-off.
+    Real scale = std::abs(target);
+    for (const Real v : values) scale = std::max(scale, std::abs(v));
+    const Real edge = target - 1e-9 * scale;
+    std::vector<int> order(values.size()), out(values.size(), -1);
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int i, int j) {
+        return values[static_cast<std::size_t>(i)] < values[static_cast<std::size_t>(j)];
+    });
+    const auto above = std::partition_point(order.begin(), order.end(), [&](int i) { return values[static_cast<std::size_t>(i)] < edge; });
+    const int first = static_cast<int>(std::lower_bound(exact.begin(), exact.end(), edge) - exact.begin());
+    for (auto it = order.begin(); it != order.end(); ++it) {
+        const int j = first + static_cast<int>(it - above);
+        if (j >= 0 && j < static_cast<int>(exact.size())) out[static_cast<std::size_t>(*it)] = j;
     }
     return out;
 }
