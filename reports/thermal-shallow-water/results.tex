@@ -1,0 +1,113 @@
+\section{Results: what the schemes conserve}
+\label{sec:results}
+
+Stage~1 of the study is \factRuns{} short runs of \factSchemes{} schemes, \factSchemesCf{} of CF and \factSchemesLp{} of LP, on six grids. \factFailed{} of them failed. Appendix~\ref{sec:problems} has the test problems and the measures. The \emph{baseline} of CF has WENO5 for $h$, $S$ and the vorticity and the combinatorial kinetic energy, that of LP has WENO5 for all fields. The other schemes change one or two choices. Bold numbers are round-off, below $10^{-12}$.
+
+\subsection{On all grids}
+
+Tables~\ref{tab:grids-cf} and~\ref{tab:grids-lp} show the \emph{worst} scheme for each property and grid. The two schemes that reconstruct $h$ and $S$ differently are left out and discussed below.
+
+\begin{table}[htbp]
+\centering
+\caption{Curl form: the largest change of each property over all schemes.}
+\label{tab:grids-cf}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\input{generated/grids-cf}
+\end{table}
+\begin{table}[htbp]
+\centering
+\caption{Lie--Poisson form: the largest change of each property over all schemes.}
+\label{tab:grids-lp}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\input{generated/grids-lp}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Mass, buoyancy, energy.} Exact everywhere, as Section~\ref{sec:exact} says. Nothing is lost at walls or on the annulus.
+  \item \textbf{Vorticity in CF.} Exact with periodic sides, and everywhere if $s$ is uniform. With walls and a varying $s$ it changes by up to $7\cdot10^{-9}$. That is the baroclinic source: the circulation of each wall less the integral of its source is round-off. On the annulus the source itself is at round-off in this test.
+  \item \textbf{Vorticity in LP.} The zero on the uniform periodic grid holds for any momentum and is no property of the scheme. The other columns, $6\cdot10^{-5}$ to $10^{-2}$, show what LP does.
+  \item \textbf{Uniform buoyancy.} Exact in both forms, on all grids.
+  \item \textbf{Lakes.} Lake~a rests to round-off on uniform grids and on the annulus. The $5\cdot10^{-8}$\,m/s on stretched grids come from the numerical integration of the initial state and not from the scheme. Lakes b and c balance a product of $h$ and $S$, whose cell means are only balanced to second order. They move at about the same speed in both forms.
+  \item \textbf{Uniform flow.} It is steady on uniform grids and in the channel. On a stretched grid it is not: $h$ changes by $3\cdot10^{-4}$ in CF and $10^{-3}$ in LP, because the mean of two cells of different width is not the value on their face. This is a known gap (\texttt{TODO.md}, G1).
+\end{itemize}
+
+One and four processes agree to \factRankGap{} in the \factRankRuns{} cases that were run with both.
+
+\subsection{Scheme by scheme}
+
+Tables~\ref{tab:schemes-cf} and~\ref{tab:schemes-lp} have every scheme on the uniform periodic box.
+
+\begin{table}[htbp]
+\centering
+\caption{Curl form, every scheme on the periodic box. Energy with converged steps; ``uniform $s$'' is the spread of an initially uniform buoyancy; lakes in m/s; $\sum S^2/h$ and $\sum q^2h$ are relative changes with their sign; ``over'' is the overshoot of a sharp patch in per cent of the jump.}
+\label{tab:schemes-cf}
+\scriptsize\setlength{\tabcolsep}{1.9pt}
+\input{generated/schemes-cf}
+\end{table}
+\begin{table}[htbp]
+\centering
+\caption{Lie--Poisson form, every scheme on the periodic box. Columns as in Table~\ref{tab:schemes-cf}.}
+\label{tab:schemes-lp}
+\scriptsize\setlength{\tabcolsep}{2pt}
+\input{generated/schemes-lp}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Different schemes for $h$ and $S$.} \emph{Depth centred, buoyancy weno5} (CF) and \emph{$S$ weno3} (LP, with WENO5 for $h$) break Proposition~\ref{prop:uniform}: a uniform buoyancy spreads by $5\cdot10^{-3}$ and $2\cdot10^{-2}$, and lake~a moves at 6 to $8\cdot10^{-3}$\,m/s. \emph{Depth weno5, buoyancy centred} (CF) keeps both to round-off,
+  as the proposition says, but overshoots like a centred scheme.
+  \item \textbf{Momentum.} In LP the centred schemes change it least, by $8\cdot10^{-9}$ to $10^{-7}$, which fits the defect~\eqref{eq:defect} of third order in the jumps. In CF the edge value of $q$ decides: $10^{-6}$ to $6\cdot10^{-6}$ centred, 2 to $5\cdot10^{-4}$ with WENO, $5\cdot10^{-3}$ with \key{apvm}. The interior product lowers that of WENO5 from $3\cdot10^{-4}$ to $10^{-4}$.
+  \item \textbf{Buoyancy variance.} The mean of ratios keeps it up to the time error, $-10^{-11}$ (Proposition~\ref{prop:variance}). The other centred schemes of second order let it grow slightly. Upwinded ones make it decay, first order ten times as fast as WENO5.
+  \item \textbf{Potential enstrophy.} In CF it grows by $2\cdot10^{-4}$ to $5\cdot10^{-4}$ in these 20 steps for every edge value but \key{apvm}. The flow is baroclinic, so $\int q^2h$ need not be constant. With uniform buoyancy it is an invariant of the equations, and there it still grows, by $3\cdot10^{-4}$ centred and $10^{-4}$ with WENO5. So upwinding $q$ weakens the growth
+  of the centred scheme, which conserves the energy and not the enstrophy, but does not turn it into a decay as the plan expected. With the \key{hollingsworth} kinetic energies the growth stops ($-10^{-6}$ and $-4\cdot10^{-5}$).
+  \item \textbf{Kinetic energies.} All of them conserve the energy, and only the potential enstrophy depends noticeably on them. They matter for stability, which is stage~2.
+\end{itemize}
+
+\subsection{Limiters}
+
+\begin{table}[htbp]
+\centering
+\caption{A sharp patch of buoyancy under the \key{step\_limiter}: overshoot in per cent of the jump for the three bounds, and the largest change of the energy.}
+\label{tab:limiters}
+\small
+\input{generated/limiters}
+\end{table}
+
+With \key{local} or \key{global} bounds $S/h$ stays in its range to round-off with all time steps, explicit or energy conserving, and the energy-conserving steps still conserve the energy (Table~\ref{tab:limiters}). \key{positive} only guards against negative values and leaves the 2\,\% overshoot of WENO5. The mixing ratios do the same as \key{local}, as part of the equations in space (last column of Table~\ref{tab:schemes-cf}).
+The factor $\theta$ acts on the flux of $S$ alone, so a lake or a uniform buoyancy is not disturbed.
+
+\subsection{Time steps}
+
+\begin{table}[htbp]
+\centering
+\caption{Time steps with the baseline schemes on the periodic box, 20 steps at a Courant number of 0.4. ``Closure'' is the largest distance from 1 of the factor on the velocity that restores the energy, ``it.'' the mean number of sweeps or Newton iterations per step.}
+\label{tab:integrators}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\input{generated/integrators}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics{generated/energy-steps}
+\caption{Change of the energy over the Courant number for three explicit methods.}
+\label{fig:energy}
+\end{figure}
+
+\begin{itemize}
+  \item Explicit methods change the energy by their time error only (Table~\ref{tab:integrators}). From a Courant number of 0.2 to 0.1 it falls with the orders (CF and LP) \input{generated/energy-orders} (Figure~\ref{fig:energy}). The changes with \key{ssprk104} are near round-off there, so its order is not reliable.
+  \item Three sweeps without closing the energy change it more than \key{ssprk3} does. The factor that closes it is $10^{-5}$ or less away from 1.
+  \item Converged sweeps need 23 (CF) and 17 (LP) iterations for a tolerance of $10^{-13}$, a quarter less with Anderson acceleration, and Newton's method 4, each with a linear solve.
+\end{itemize}
+
+\subsection{Against the plan's expectations}
+
+\begin{itemize}
+  \item LP was expected to keep lake~a only to the order of the scheme. It keeps it exactly.
+  \item An upwinded depth with a centred buoyancy was thought to disturb a uniform buoyancy in CF. It does not. The user guide is corrected.
+  \item Lake~b, with a uniform product $hS$, was expected to rest in CF with a ratio of means. It does so only if the product of the \emph{discrete} values is uniform. The initial cell means are not, so it moves, at second order in the cell width.
+  \item Potential enstrophy was expected not to grow with an upwinded $q$. It does, slowly, except with the \key{hollingsworth} kinetic energies.
+  \item The other properties that were expected to be exact and are measured here are exact, on all grids and not only on the uniform periodic one. The uniform potential vorticity of Proposition~\ref{prop:pv} is checked by unit tests only.
+\end{itemize}
+
+\subsection{Errors found on the way}
+
+Two errors of GEMINA-DEC came to light and are fixed with this edition. The topography was sampled at the cell centres while $h$ was a mean over the cell, which set lake~a in motion in both forms. And \key{gemina-run} could crash at the start, depending on the length of its path, because the list of arguments that it handed to MPI had no end mark.

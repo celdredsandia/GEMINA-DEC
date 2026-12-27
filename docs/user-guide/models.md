@@ -1844,8 +1844,9 @@ are still conserved exactly in space. For a flow with fronts and eddies use
 - With edge values of $\zeta/h$ and $f/h$ from two reconstructions a uniform $q$ is kept only up to their errors. Use equal centred
   orders where it has to stay exactly uniform. `combined` keeps it with every `edge`, and upwinds the
   Coriolis force; it is there for comparisons.
-- Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With only one of them
-  the two reconstructions differ, and a uniform buoyancy does not stay uniform.
+- Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With an upwinded `buoyancy` and a centred or different `depth`
+  a uniform buoyancy does not stay uniform and a lake at rest starts to move. An upwinded `depth` with a centred `buoyancy` keeps both,
+  but a jump of the buoyancy overshoots as in a centred scheme.
 - Tracers and water have centred ratios to $h$ on the edges by default. Where they
   have fronts, set `tracers`, or use `lie`.
 - None of these edge values bounds $a/h$ exactly. The key
