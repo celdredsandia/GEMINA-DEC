@@ -1,0 +1,83 @@
+\section{Results: accuracy and screening}
+\label{sec:accuracy}
+
+Stage~3 compares \factAccuracySchemes{} schemes in \factAccuracyRuns{} runs on the uniform periodic box, with \key{ssprk3} at a Courant number of 0.4. All of them finished. The schemes of LP have the balanced Coriolis force unless a name says \emph{pointwise}. \emph{$u$ order~4} is the option \key{velocity\_order: 4}, which takes the velocity on the faces from four cells and not from two.
+
+\paragraph{Problems.} Over one day: a thermal jet along the grid and one at $45^\circ$ to it, both steady; a steady thermal vortex, and one without rotation that a uniform flow carries along; a patch of buoyancy with a smooth edge and one with a sharp edge, carried by a uniform flow. All have an exact solution, and the error is the largest over the run, relative to the $L^2$ norm of the field. The double vortex runs for 2 days. Its reference is the mean of a CF and an LP solution on $256^2$ cells, which differ by 1.6\,\% of the variation of $S$, so errors below about 2\,\% there are not resolved. It also runs for 20 days on $48^2$ cells, and the thermal instability of a vortex (arXiv:2411.08064) for 100 time units on $64^2$.
+
+\subsection{Errors}
+
+\begin{table}[htbp]
+\centering
+\caption{Curl form: errors on $64^2$ cells. $S$ in $10^{-5}$ and $u$ in $10^{-4}$, except the patch ($10^{-4}$) and the double vortex after 2 days (per cent of the variation).}
+\label{tab:accuracy-cf}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{generated/accuracy-cf}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Lie--Poisson form: errors on $64^2$ cells, in the units of Table~\ref{tab:accuracy-cf}. $u$ stands for the momentum.}
+\label{tab:accuracy-lp}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{generated/accuracy-lp}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Balance sets the errors of the steady flows, not the reconstruction.} From order three on, all schemes of a form have nearly the same error for the jets and the steady vortex, and all converge at order two. What matters is the kinetic energy in CF and the velocity and Coriolis force in LP.
+  \item \textbf{The \key{hollingsworth} energies cost accuracy.} They raise the error of the jet by a factor of 7 to 9, that of the vortex by about 3 and that of the double vortex by 1.4 to 1.8. \key{blended} costs nothing.
+  \item \textbf{\key{apvm} is not usable with a mean flow.} The carried vortex converges at order 0.5, with an error 15 times that of WENO5.
+  \item \textbf{In LP a face velocity of order~4 halves the error of the double vortex,} from 19 to 9\,\% of the variation, close to the 7\,\% of CF. No reconstruction does this.
+  \item \textbf{With that velocity the pointwise Coriolis force is the better one.} The errors of the jets and the steady vortex are then 4 to 6 times smaller than with the balanced force, and the momentum of the vortex is about 5 times more accurate than the velocity in CF. The balanced force averages over neighbours, an error of second order that is of no help once the velocity has order four.
+  \item \textbf{Transport shows in the patch.} WENO7-Z has the smallest error, 2.5 to 3.5 times less than WENO5 and 15 to 20 times less than centred schemes.
+\end{itemize}
+
+\subsection{Long runs}
+
+\begin{table}[htbp]
+\centering
+\caption{Curl form: long runs. Noise is the share of the variance at the scale of the grid, \emph{beyond} how far the buoyancy leaves its first range, relative to the range, and \emph{enstrophy} the change of the potential enstrophy, all in per cent.}
+\label{tab:long-cf}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{generated/long-cf}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Lie--Poisson form: long runs, as in Table~\ref{tab:long-cf}.}
+\label{tab:long-lp}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{generated/long-lp}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{The buoyancy needs an upwinded reconstruction.} With a centred one, of any order and in both forms, 19 to 34\,\% of the variance of $s$ sits at the scale of the grid after 20 days, and the buoyancy leaves its range by more than half of the range. With WENO5 the noise is 0.1 to 0.3\,\%, and the range is left by 2 to 3\,\%. Mixing ratios keep it exactly.
+  \item \textbf{The same holds for the vorticity.} Centred $q$ in CF puts 5 to 10\,\% of the variance of the vorticity at the scale of the grid, WENO5 0.04 to 0.1\,\%, and centred LP 2 to 12\,\%.
+  \item \textbf{So linear growth is not the whole story.} Centred $h$ and $S$ were the best choice for small disturbances of a jet (Section~\ref{sec:stability}), and they are the worst in a developed flow. The WENO schemes, which grow in the linear analysis when the waves are slow, stay smooth in all of these runs. Here $c/U$ is 3 to 10. Thinner layers are not tested yet.
+  \item TENO6 leaves about five times more noise in the buoyancy than WENO5.
+\end{itemize}
+
+\subsection{Finalists}
+
+\begin{table}[htbp]
+\centering
+\caption{The finalists and two schemes to compare (CF centred, LP with $u$ of order two), on $N^2$ cells: errors of $S$ in per cent of the variation (double vortex), $10^{-5}$ (carried vortex) and $10^{-4}$ (patch), and the time of the double vortex on $128^2$ cells with four runs side by side, which is rough.}
+\label{tab:finalists}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{generated/finalists}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics{generated/accuracy}
+\caption{Errors of the finalists. The curves of the double vortex flatten towards the uncertainty of the reference, about 0.016.}
+\label{fig:accuracy}
+\end{figure}
+
+\paragraph{Which schemes go on.}
+\begin{itemize}
+  \item \textbf{CF:} \key{combinatorial} kinetic energy, $q$ with WENO5, and $h$, $S$ with \key{lie} WENO5-Z or WENO7-Z, or TRiSK's WENO5. Mixing ratios where the buoyancy must keep its bounds.
+  \item \textbf{LP:} WENO5-Z or WENO7-Z for all fields, the face velocity of order~4 and the pointwise Coriolis force. Mixing ratios for bounds. The balanced force stays in the comparison between walls, where it was ten times better with the velocity of order two.
+  \item \textbf{Out:} centred buoyancy, \key{apvm}, the \key{hollingsworth} energies, first order and WENO3, TENO6 (cost and noise), MP5 and PPM (no gain over WENO7-Z).
+\end{itemize}
+CF and LP then have similar errors: CF is a little better for the double vortex, LP for vortices that are steady or carried. LP takes 2 to 3 times as long per run. Walls, stretched grids and the annulus, and the cost on a quiet machine, decide between them.

@@ -13,6 +13,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+import accuracy
 import growth
 
 DATA, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -279,3 +280,68 @@ kept = [r for r in coriolis if r["kind"] == "conservation"]
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factBalancedEnergy}}{{{tex(max(num(r, 'energy') for r in kept))}}}" + "\n" + rf"\newcommand{{\factBalancedMass}}{{{tex(max(num(r, 'mass') for r in kept))}}}" + "\n")
 print(len(kept), "runs with the balanced force, failed:", sum(r["status"] != "ok" for r in coriolis))
+
+
+# Accuracy (stage 3) ------------------------------------------------------------------------------------------------------
+
+exact = {(r["problem"], r["scheme"], int(r["cells"])): r for r in read("accuracy-exact") + read("accuracy-finalists") if r["status"] == "ok"}
+double = {k[1:]: r for k, r in exact.items() if k[0] == "double vortex"} | {(r["scheme"], int(r["cells"])): r for r in read("accuracy-nonlinear") if r["status"] == "ok"}
+long = {(r["problem"], r["scheme"]): r for r in read("accuracy-long") if r["status"] == "ok"}
+
+
+def label(s):
+    s = s[3:].replace("h S ", "$h,S$ ").replace(", m ", ", $m$ ").replace(" q ", " $q$ ").replace(" K ", " $K$ ").replace(" S ", " $S$ ").replace(" f ", " $f$ ")
+    return s.replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.")
+
+
+def short(x, unit, digits=1):
+    return "--" if math.isnan(x) else f"{x * unit:.{digits}f}" if x * unit < 99.5 else f"{x * unit:.0f}"
+
+
+for form in ("CF", "LP"):
+    mine = [s for s in accuracy.SCHEMES if s.startswith(form)]
+    table(f"accuracy-{form.lower()}.tex", "l" + "r" * 10, r"& \multicolumn{2}{c}{jet} & \multicolumn{2}{c}{diagonal jet} & \multicolumn{2}{c}{vortex} & \multicolumn{2}{c}{carried vortex} & patch & 2 days \\ "
+          r"Scheme & $S$ & $u$ & $S$ & $u$ & $S$ & $u$ & $S$ & $u$ & $S$ & $S$",
+          [" & ".join([label(s), *(short(num(exact.get((p, s, 64)), k), 1e5 if k == "error_S" else 1e4) for p in ("jet", "diagonal jet", "vortex", "carried vortex") for k in ("error_S", "error_u")),
+                       short(num(exact.get(("smooth patch", s, 64)), "error_S"), 1e4), short(num(double.get((s, 64)), "end_S"), 1e2)]) for s in mine])
+
+    def share(r, k):
+        x = num(r, k)
+        return "--" if math.isnan(x) else f"{100 * x:.1f}" if x >= 0.00095 else f"{100 * x:.2f}" if x >= 5e-5 else "0"
+
+    def beyond(r):   # how far the buoyancy leaves its first range, relative to the size of the range
+        if not r:
+            return "--"
+        a, b = num(r, "min_buoyancy_0"), num(r, "max_buoyancy_0")
+        x = max(a - num(r, "min_buoyancy"), num(r, "max_buoyancy") - b, 0) / (b - a)
+        return f"{100 * x:.1f}" if x >= 5e-4 else "0"
+    table(f"long-{form.lower()}.tex", "l" + "r" * 7, r"& \multicolumn{4}{c}{double vortex, 20 days, $48^2$} & \multicolumn{3}{c}{thermal instability, $64^2$} \\ "
+          r"Scheme & noise $s$ & noise $\zeta$ & beyond & enstrophy & noise $s$ & noise $\zeta$ & beyond",
+          [" & ".join([label(s), *(x for p in ("double vortex, 20 days", "thermal instability") for r in [long.get((p, s))] for x in
+                                   [share(r, "noise_buoyancy"), share(r, "noise_vorticity"), beyond(r), *([short(num(r, "enstrophy"), 1e2)] if "days" in p else [])])]) for s in mine])
+
+table("finalists.tex", "l" + "rrr" * 3 + "r", r"& \multicolumn{3}{c}{double vortex, 2 days} & \multicolumn{3}{c}{carried vortex, $S$} & \multicolumn{3}{c}{smooth patch, $S$} & seconds \\ "
+      "Scheme & " + " & ".join(["32 & 64 & 128"] * 3) + " & 128",
+      [" & ".join([s[:3] + label(s), *(short(num(double.get((s, n)), "end_S"), 1e2) for n in (32, 64, 128)), *(short(num(exact.get(("carried vortex", s, n)), "error_S"), 1e5) for n in (32, 64, 128)),
+                   *(short(num(exact.get(("smooth patch", s, n)), "error_S"), 1e4) for n in (32, 64, 128)), short(num(double.get((s, 128)), "seconds"), 1, 0)]) for s in accuracy.FINALISTS])
+
+fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.0))
+for s, name, color, line in (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "CF, lie WENO7-Z", "#009E73", "^-"),
+                             ("LP weno5", "LP, WENO5, balanced", "#E69F00", "s--"), ("LP weno5, order 4 velocity, pointwise", "LP, WENO5, $u$ order 4", "#D55E00", "o--"), ("LP weno7-z, order 4 velocity, pointwise", "LP, WENO7-Z, $u$ order 4", "#CC79A7", "^--")):
+    for ax, source, key in ((axes[0], double, "end_S"), (axes[1], {k[1:]: r for k, r in exact.items() if k[0] == "smooth patch"}, "error_S")):
+        ax.loglog([32, 64, 128], [num(source.get((s, n)), key) for n in (32, 64, 128)], line, color=color, label=name, markersize=4, linewidth=1.3)
+for ax, title in zip(axes, ("Double vortex, 2 days", "Smooth buoyancy patch")):
+    ax.set_xticks([32, 64, 128], ["32", "64", "128"])
+    ax.minorticks_off()
+    ax.set_xlabel("cells along an axis")
+    ax.set_title(title, fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color="0.9")
+axes[0].set_ylabel("error of $S$")
+fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=7, ncol=3, loc="upper center")
+fig.tight_layout(rect=(0, 0, 1, 0.86))
+fig.savefig(OUT / "accuracy.pdf")
+stage3 = [r for k in ("exact", "nonlinear", "long", "finalists") for r in read(f"accuracy-{k}")]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factAccuracyRuns}}{{{len(stage3)}}}" + "\n" + rf"\newcommand{{\factAccuracySchemes}}{{{len({r['scheme'] for r in stage3})}}}" + "\n")
+print(len(stage3), "accuracy runs, failed:", [r["name"] for r in stage3 if r["status"] != "ok"])

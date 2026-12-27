@@ -34,6 +34,12 @@ python code/growth.py <build>/gemina-run data
 python code/coriolis.py <build>/gemina-run data
 ```
 
+The accuracy runs of stage 3 take about an hour on four cores:
+
+```bash
+python code/accuracy.py <build>/gemina-run data --jobs 4
+```
+
 Compare the formulas of the report with GEMINA-DEC's tendency:
 
 ```bash

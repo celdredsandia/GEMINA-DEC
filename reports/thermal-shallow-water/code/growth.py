@@ -41,10 +41,14 @@ SCHEMES = {
     "LP h S centered, m weno5": lp("centered", dict(per_variable=dict(m=dict(reconstruction="weno5")))),
     "LP h S weno5, m centered": lp(extra=dict(per_variable=dict(m=dict(reconstruction="centered")))),
 }
+SCHEMES |= {"LP weno5, order 4 velocity": lp(velocity_order=4)}   # WENO-Z weights have no usable derivative at the uniform depth of the jet
 # The Coriolis force with the means of the pressure force.
 for _name in ("LP centered", "LP centered6", "LP upwind", "LP weno5", "LP h S centered, m weno5"):
     _scheme = SCHEMES[_name]
     SCHEMES[f"{_name}, balanced"] = dict(_scheme, bracket=dict(_scheme["bracket"], coriolis_force="balanced"))
+    if _name in ("LP centered", "LP weno5", "LP h S centered, m weno5"):
+        SCHEMES[f"{_name}, order 4 velocity, balanced"] = dict(_scheme, bracket=dict(_scheme["bracket"], coriolis_force="balanced",
+                                                                                     transport=dict(_scheme["bracket"]["transport"], velocity_order=4)))
 
 
 # The matrix ------------------------------------------------------------------------------------------------------------
