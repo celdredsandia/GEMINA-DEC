@@ -1,0 +1,70 @@
+# Spectra of three layers along y, whose interfaces lie on grid lines, against the exact spectrum of the layered medium.
+# Straight 0-, 1- and 2-forms, diffusion and electromagnetics, on the periodic box and with essential and natural
+# faces mixed.
+template: templates/hodge-eigen-2d.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  periodic-k0-diffusion:
+    model.variables.u: {degree: 0, orientation: straight}
+    mesh.periodic: true
+    model.coefficients:
+      physics: diffusion
+      density: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+      conductivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+  periodic-k1-diffusion:
+    model.variables.u: {degree: 1, orientation: straight}
+    mesh.periodic: true
+    model.coefficients:
+      physics: diffusion
+      gauge: 7
+      density: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+      conductivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+  periodic-k1-electromagnetics:
+    model.variables.u: {degree: 1, orientation: straight}
+    mesh.periodic: true
+    model.coefficients:
+      physics: electromagnetics
+      gauge: 7
+      permittivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+      permeability: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+  periodic-k2-diffusion:
+    model.variables.u: {degree: 2, orientation: straight}
+    mesh.periodic: true
+    model.coefficients:
+      physics: diffusion
+      density: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+      conductivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+  mixed-k0-diffusion:
+    model.variables.u: {degree: 0, orientation: straight}
+    mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+    model.coefficients:
+      physics: diffusion
+      density: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+      conductivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+  mixed-k1-diffusion:
+    model.variables.u: {degree: 1, orientation: straight}
+    mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+    model.coefficients:
+      physics: diffusion
+      gauge: 7
+      density: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+      conductivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+  mixed-k1-electromagnetics:
+    model.variables.u: {degree: 1, orientation: straight}
+    mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+    model.coefficients:
+      physics: electromagnetics
+      gauge: 7
+      permittivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+      permeability: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+  mixed-k2-diffusion:
+    model.variables.u: {degree: 2, orientation: straight}
+    mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+    model.coefficients:
+      physics: diffusion
+      density: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 2, 1]}
+      conductivity: {shape: layers, axis: y, interfaces: [0.25, 0.625], values: [1, 10, 3]}
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}

@@ -76,7 +76,7 @@ struct HodgeSlotTable {
  * | electromagnetics | 0 (potential) | | | `permittivity` |
  * | electromagnetics | \f$n\f$ | 1/`permittivity` | | |
  *
- * `conductivity`, `permittivity` and `permeability` may be diagonal tensors where their slot has a
+ * `conductivity`, `permittivity` and `permeability` may be tensors where their slot has a
  * reading (HodgeSlot::reading).
  *
  * @throws Error for a combination with no proxy (diffusion of straight 1-forms in 3D).
@@ -87,22 +87,25 @@ struct HodgeSlotTable {
 [[nodiscard]] std::vector<std::string> hodge_allowed_names(HodgePhysics physics, int n, int k,
                                                            declib::Orientation o);
 
-/// @brief One physical coefficient: one profile, or \f$n\f$ for a diagonal tensor, or a checkpoint.
+/// @brief One physical coefficient: one profile, \f$n\f$ for a diagonal tensor, \f$n(n+1)/2\f$ for a full symmetric one
+///        (the upper triangle by rows), or a checkpoint.
 struct HodgeCoefficient {
     std::string name;                                       ///< Physical name.
     std::string path;                                       ///< Config path, for errors.
-    std::vector<std::shared_ptr<const ScalarField>> fields; ///< Components (1 or n); empty for a checkpoint.
+    std::vector<std::shared_ptr<const ScalarField>> fields; ///< Components; empty for a checkpoint.
     std::string file;                                       ///< Checkpoint: the CheckpointFile.
     std::string dataset;                                    ///< Checkpoint: the 0-form's name in it.
 
     /// @brief True if read from a checkpoint.
     [[nodiscard]] bool checkpoint() const noexcept { return !file.empty(); }
-    /// @brief Number of components (1, or \f$n\f$ for a diagonal tensor; 0 for a checkpoint).
+    /// @brief Number of components (1, \f$n\f$ or \f$n(n+1)/2\f$; 0 for a checkpoint).
     [[nodiscard]] int components() const noexcept { return static_cast<int>(fields.size()); }
     /// @brief True if every component knows its derivatives (constant, sine).
     [[nodiscard]] bool smooth() const;
     /// @brief True if every component is a constant.
     [[nodiscard]] bool constant() const;
+    /// @brief True for a full tensor in dimension @p n with an off-diagonal entry that is not the constant 0.
+    [[nodiscard]] bool couples_axes(int n) const;
 };
 
 /**
@@ -113,7 +116,8 @@ struct HodgeCoefficient {
  *   physics: diffusion             # diffusion | electromagnetics
  *   average: layered               # point | arithmetic | harmonic | layered (DecLib++ CoefficientAverage)
  *   allow_misaligned: false        # accept layer and step interfaces off the grid planes
- *   conductivity: 2                # a number, a profile block, a list of n (diagonal tensor) or
+ *   conductivity: 2                # a number, a profile block, a list of n (diagonal tensor) or of n(n+1)/2
+ *                                  # (symmetric tensor, upper triangle by rows: [K11, K12, K22] in 2D), or
  *   density: {shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [0.3, 0.7]}
  *   gauge: {checkpoint: coefficient.h5, dataset: gauge}
  * ```
@@ -173,9 +177,28 @@ public:
     /// @brief Physical name of \f$w_j\f$ (empty if unset).
     [[nodiscard]] const std::string& name(int j) const noexcept;
     /// @brief Factor of \f$w_j\f$ on the basis component @p mask at @p x, with derivatives (1 if unset).
+    ///        @throws Error for a full tensor, whose components are coupled (matrix()).
     [[nodiscard]] ScalarJet factor(int j, unsigned mask, const Real* x) const;
+    /// @brief True if \f$w_j\f$ is a full symmetric tensor.
+    [[nodiscard]] bool full_tensor(int j) const;
+    /**
+     * @brief The matrix of \f$w_j\f$ on the basis components of the solved form at @p x (row-major), with derivatives.
+     *
+     * A tensor \f$K\f$ acts on the vector proxy of the straight form, tangent (OneForm) or normal (NMinusOneForm)
+     * to it, so the matrix on components is \f$K\f$, or its inverse for a weight that enters through its reciprocal,
+     * with the signs of the basis forms under the Hodge star.
+     */
+    [[nodiscard]] std::vector<ScalarJet> matrix(int j, const Real* x) const;
     /// @brief DecLib++ materials of the weights (empty when inactive). Collective for checkpoint coefficients.
     [[nodiscard]] declib::MaterialSet materials(const DecContext& ctx) const;
+    /**
+     * @brief The @p count lowest eigenvalues of \f$L_w\f$ on the solved \f$k\f$-forms of @p box, for weights that are
+     *        not scalar constants.
+     *
+     * Known for diagonal weights that are constant or piecewise constant along one axis (layered_spectrum()), and for
+     * constant full tensors on a periodic box (plane_wave_spectrum()). Empty otherwise.
+     */
+    [[nodiscard]] std::vector<Real> exact_spectrum(const BoxDomain& box, int degree, int count) const;
 
 private:
     struct Entry {
@@ -185,6 +208,11 @@ private:
         bool complement = false; // twisted solved form: component mask A <-> straight A^c
         declib::FieldKind reading = declib::FieldKind::OneForm;
     };
+    // The entries of w_j on the basis components, from the values of the coefficient's fields.
+    [[nodiscard]] std::vector<ScalarJet> matrix_of(const Entry& e, int j, const std::vector<ScalarJet>& fields) const;
+    // matrix() without derivatives, for every kind of profile.
+    [[nodiscard]] std::vector<Real> values(int j, const Real* x) const;
+
     int n_ = 0;
     bool active_ = false;
     declib::CoefficientAverage average_ = declib::CoefficientAverage::Layered;

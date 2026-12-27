@@ -1,0 +1,34 @@
+# Spectra with a full symmetric tensor that varies, for two stars that couple the axes: no exact spectrum, so each
+# star's finest run is its reference and the two references are compared.
+template: templates/hodge-eigen-2d.yaml
+run_name_template: "{variant}__{model.hodge_star.scheme}__n{mesh.cells.0}"
+variants:
+  k0-diffusion:
+    model.variables.u: {degree: 0, orientation: straight}
+    mesh.periodic: true
+    mesh.stencil_width: 4
+    model.coefficients:
+      physics: diffusion
+      density: 2
+      conductivity: [{shape: sine, background: 2, amplitude: 0.4, wavenumbers: [1, 1], phase: [0.3, 0.7]},
+                     {shape: sine, background: 0.3, amplitude: 0.3, wavenumbers: [1, 1], phase: [0.3, 0.7]},
+                     {shape: sine, background: 1.5, amplitude: -0.3, wavenumbers: [1, 1], phase: [0.3, 0.7]}]
+  k1-electromagnetics:
+    model.variables.u: {degree: 1, orientation: straight}
+    model.formulation: mixed
+    mesh.periodic: true
+    mesh.stencil_width: 4
+    model.coefficients:
+      physics: electromagnetics
+      permeability: 2
+      permittivity: [{shape: sine, background: 2, amplitude: 0.4, wavenumbers: [1, 1], phase: [0.3, 0.7]},
+                     {shape: sine, background: 0.3, amplitude: 0.3, wavenumbers: [1, 1], phase: [0.3, 0.7]},
+                     {shape: sine, background: 1.5, amplitude: -0.3, wavenumbers: [1, 1], phase: [0.3, 0.7]}]
+parameters:
+  model.hodge_star:
+    - {scheme: galerkin, order: 4}
+    - {scheme: collocation, order: 4}
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}

@@ -319,7 +319,7 @@ model:
     physics: electromagnetics          # diffusion | electromagnetics | none (default)
     average: layered                   # point | arithmetic | harmonic | layered (default)
     permittivity: {shape: layers, axis: x, interfaces: [0.5], values: [1, 4]}
-    permeability: 2                    # a number, a profile, a list (diagonal tensor) or a checkpoint
+    permeability: 2                    # a number, a profile, a list (tensor) or a checkpoint
 ```
 
 The names are physical: `diffusion` takes `density`, `conductivity` and
@@ -330,9 +330,7 @@ each name sets and whether it enters inverted (the
 the names of its star conjugate. A name the problem has no weight for is a
 configuration error, and a weight without a name is 1. A value is a positive
 number, a [profile](configuration.md#initial-conditions) block (`sine`,
-`layers`, `step`, ...; it must stay positive), a list of $n$ of those
-(`conductivity`, `permittivity` and `permeability` only, a diagonal tensor,
-where their weight acts on 1-forms or $(n-1)$-forms), or
+`layers`, `step`, ...; it must stay positive), a tensor, or
 `{checkpoint: FILE, dataset: NAME}`, a 0-form saved in a DecLib++ checkpoint
 such as the `coefficient_<name>` fields of an earlier run. The interfaces of
 `layers` and `step` profiles must lie on primal grid planes, where the
@@ -340,6 +338,20 @@ such as the `coefficient_<name>` fields of an earlier run. The interfaces of
 source needs smooth coefficients (numbers, `constant` and `sine` profiles);
 the others are for eigen runs and `source: none`. Every run writes the
 coefficients to `fields.h5` as `coefficient_<name>`.
+
+`conductivity`, `permittivity` and `permeability` may be tensors where their
+weight acts on 1-forms or $(n-1)$-forms: a list of $n$ numbers or profiles is
+diagonal, and a list of $n(n+1)/2$ is symmetric, the upper triangle by rows, for
+materials at an angle to the grid:
+
+```yaml
+    permittivity: [2, 0.7, 1]          # 2D: K11, K12, K22 (3D: K11, K12, K13, K22, K23, K33)
+```
+
+It has to be positive definite, and off-diagonal entries may have any sign.
+They couple the axes, which the diagonal star and `high-order` cannot do: choose
+`hodge_star` `galerkin`, `discrete-geometric`, `metric-averaged` or
+`collocation` for them. Entries are Cartesian components, on mapped meshes too.
 
 **Hodge star.** Without `hodge_star` the inner products are the diagonal
 weights $W_j$ above. With it they are the mass matrices $M_j$ of another
@@ -465,7 +477,11 @@ $\sin$-type factors where the face condition makes it vanish ($a \notin A$ on
 essential faces, $a \in A$ on natural ones) and $\cos$-type factors
 otherwise. With coefficients that are all scalar constants each eigenvalue
 splits into an exact one scaled by $w_k/w_{k-1}$ and a coexact one scaled by
-$w_{k+1}/w_k$; other coefficients have no exact spectrum. Without coefficients
+$w_{k+1}/w_k$. Two more kinds of coefficients have exact spectra on the box
+([theory](../theory/hodge-laplacian.md#exact-spectra-of-layers-and-tensors)):
+diagonal ones that are constant or jump along one axis only (`layers`), in 3D
+for 1- and 2-forms with equal entries along the two other axes, and constant
+full tensors with all axes periodic. Other coefficients have none. Without coefficients
 an `annulus` or a sector of one, and a `sheared` box, have exact spectra as
 well (radial problems for each angular number, and the plane waves of the
 sheared lattice), in 3D times the third axis.

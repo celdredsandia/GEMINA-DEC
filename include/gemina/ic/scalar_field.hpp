@@ -31,6 +31,8 @@ struct ScalarJet {
     }
 };
 
+/// @brief \f$a + b\f$.
+[[nodiscard]] ScalarJet operator+(const ScalarJet& a, const ScalarJet& b) noexcept;
 /// @brief \f$ab\f$ with the product rule.
 [[nodiscard]] ScalarJet operator*(const ScalarJet& a, const ScalarJet& b) noexcept;
 /// @brief \f$1/a\f$ with the chain rule.

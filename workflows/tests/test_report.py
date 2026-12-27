@@ -355,6 +355,36 @@ def test_self_convergence_compares_the_fields_in_values(tmp_path, monkeypatch):
         report._convergence({**a, "values": ["h", "Qx"]}, runs, res, tmp_path, self_conv=True)
 
 
+def test_self_convergence_of_a_spectrum(tmp_path, monkeypatch):
+    # Two stars whose finest runs differ by 1e-5, with a harmonic mode that is zero up to round-off.
+    exact, runs, spectra = [0.0, 2.0, 5.0], [], {}
+    for star, shift in (("galerkin", 0.0), ("collocation", 1e-5)):
+        for n, error in ((8, 4e-2), (16, 1e-2), (32, shift)):
+            r = _run(tmp_path, f"{star}{n}", {"mesh": {"cells": [n]}})
+            r["variant"] = None
+            r["overrides"] = {"model.hodge_star": {"scheme": star}, "mesh.cells": [n]}
+            spectra[r["dir"]] = {"eigenvalue": [str(1e-15 * n + v * (1 + error)) for v in exact]}
+            runs.append(r)
+    monkeypatch.setattr(report, "read_statistics", lambda d, table: spectra[d])
+    study = report.Study("s", "S", tmp_path / "s.yaml", {"type": "self-convergence"})
+    a = {"resolution": "mesh.cells.0", "values": ["spectrum:eigenvalue", "spectrum:eigenvalue:0"],
+         "min_order": {"default": {"spectrum:eigenvalue": 1.9}},
+         "agree": {"across": "model.hodge_star", "tolerance": 1e-4}}
+
+    def checks(**changes):
+        res = report.Result(study, "")
+        report._convergence({**a, **changes}, runs, res, tmp_path, self_conv=True)
+        return res
+
+    res = checks()
+    assert (res.checks, res.failures) == (4, 0)
+    assert "Agreement of the references" in res.markdown and "| all | 1.000e-05 ✓ | 0 ✓ |" in res.markdown
+    assert [round(row["spectrum:eigenvalue"], 6) for row in res.csv_rows[:2]] == [0.04, 0.01]
+    assert checks(agree={"across": "model.hodge_star", "tolerance": 1e-6}).failures == 1
+    with pytest.raises(report.ReportError, match="agree needs"):
+        checks(agree={"across": "mesh.cells", "tolerance": 1e-6})
+
+
 def test_lines_of_a_quasi_one_dimensional_run(tmp_path):
     h5py = pytest.importorskip("h5py")
     np = pytest.importorskip("numpy")

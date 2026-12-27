@@ -1841,3 +1841,39 @@ sections:
           resolution: mesh.cells.0
           values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
           min_order: {default: {max_eigenvalue_error: 1.8}}
+
+      - name: hodge-eigen-layers-2d
+        title: spectra of layered materials
+        sweep: hodge-eigen-layers-2d.yaml
+        text: |
+          Coefficients that jump by factors of 2 to 10 between three layers along y. The problem separates into 1D
+          problems across the layers, one per wave number along them, whose eigenvalues follow from the exact solution in
+          each layer and are counted by the zeros of the eigenfunctions, so the reference has them all. The interfaces lie
+          on grid lines, and the layered average of the diagonal star is exact there: eigenvalues converge at second
+          order, as with constant coefficients.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: spectrum, select: {resolution: max}}
+          - {type: modes, select: {variants: [mixed-k1-diffusion, mixed-k1-electromagnetics], resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
+          min_order: {default: {max_eigenvalue_error: 1.8}}
+
+      - name: hodge-eigen-tensor-2d
+        title: spectra with a tensor that varies
+        sweep: hodge-eigen-tensor-2d.yaml
+        text: |
+          A symmetric tensor with off-diagonal entries, all of them sine profiles, as the conductivity of 0-forms and
+          the permittivity of 1-forms. No exact spectrum is known, so the reference of each star is its own run on the
+          finest grid. Convergence to its own limit does not show that the limit is right: the finest runs of
+          the two stars, whose mass matrices are built in different ways, have to agree as well.
+        analysis:
+          type: self-convergence
+          resolution: mesh.cells.0
+          values: [spectrum:eigenvalue, spectrum:eigenvalue:1, spectrum:eigenvalue:5]
+          min_order: {default: {spectrum:eigenvalue: 3.5}}
+          agree: {across: model.hodge_star, tolerance: 1.0e-5}

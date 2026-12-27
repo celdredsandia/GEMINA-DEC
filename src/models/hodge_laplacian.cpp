@@ -120,6 +120,13 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
         if (model.has("primal_operator"))
             throw ConfigError(model.child("primal_operator").path(), "belongs to the diagonal star");
     }
+    using Scheme = declib::HodgeScheme;
+    const bool couples = star_.scheme == Scheme::Galerkin || star_.scheme == Scheme::DiscreteGeometric ||
+                         star_.scheme == Scheme::MetricAveraged || star_.scheme == Scheme::Collocation;
+    for (const auto& [name, c] : coefficients_.by_name)
+        if (!couples && c.couples_axes(n))
+            throw ConfigError(c.path, "a tensor with off-diagonal entries needs a hodge_star that couples the axes (galerkin, "
+                                      "discrete-geometric, metric-averaged or collocation)");
 
     if (model.has("measures")) {
         const Config m = model.child("measures");
@@ -604,6 +611,11 @@ std::vector<Real> HodgeLaplacian::exact_eigenvalues(std::size_t count, Real targ
         if (!weights_.active()) out = exact_spectrum(*ctx_, plan_.requested_type.degree, static_cast<int>(lowest));
         else
             for (const auto& m : exact_box_modes(lowest)) out.push_back(m.lambda);
+        if (out.empty() && weights_.active() && !weights_.scalar_constant() && ctx_->keeps_box()) {
+            BoxDomain box = BoxDomain::of(*ctx_);
+            if (plan_.hodge_dual) box.boundary = hodge_dual(box.boundary);
+            out = weights_.exact_spectrum(box, plan_.solve_type.degree, static_cast<int>(lowest));
+        }
         const auto above = out.end() - std::lower_bound(out.begin(), out.end(), target);
         if (out.empty() || above >= static_cast<std::ptrdiff_t>(count)) return out;
     }
