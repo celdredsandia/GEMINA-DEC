@@ -341,11 +341,12 @@ gives its design order to within 0.03.
 substeps: an update that moves a group over an interval of length $h$
 completes itself with the forcing's tendency at the interval's midpoint
 times $h$ (Yee's $J^{n+1/2}$), and the forcing advances its accumulators in
-the same substep. Each group keeps its own clock, so this holds for
+the same substep. The Blanes–Moan splittings are not compositions and take the forcing at the other
+group's time instead, which keeps their order. Each group keeps its own clock, so this holds for
 Störmer–Verlet with half steps on either group, for Yee's offset group and
 for every substep of a composition. Yee and Störmer–Verlet stay second
-order and the compositions keep their order (checked with `yoshida4` on a
-driven plane wave).
+order and the compositions and splittings keep their order (checked with `yoshida4`,
+`blanes-moan-prk4` and `blanes-moan-prk6` on a driven plane wave).
 
 The fourth-order modified-equation methods (`yee: {order: 4}`,
 `stormer-verlet: {order: 4}`, `leapfrog-me4`) need more than the midpoint

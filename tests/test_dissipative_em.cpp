@@ -423,7 +423,8 @@ TEST_F(DissipativeEMTest, StaggeredMethodsAdvanceTheCurrent)
 {
     // J enters each update at the midpoint of the interval the update covers, so Yee and Stormer-Verlet
     // stay second order and their compositions fourth order with the current; the fourth-order
-    // modified-equation methods stay fourth order with the J' and J'' terms.
+    // modified-equation methods stay fourth order with the J' and J'' terms. The Blanes-Moan splittings, which are not
+    // compositions, take J at the time of B.
     const State ref = driven_run("rk4", "{}", 800).first;
     struct Case {
         const char* method;
@@ -437,6 +438,8 @@ TEST_F(DissipativeEMTest, StaggeredMethodsAdvanceTheCurrent)
     for (const Case& k : {Case{"yee", "{}", 20, 2, iD, false}, Case{"stormer-verlet", "{}", 20, 2, iD, true},
                           Case{"stormer-verlet", "{half_steps: D}", 20, 2, iD, true},
                           Case{"composition", "{table: yoshida4}", 10, 4, iD, true},
+                          Case{"composition", "{table: blanes-moan-prk4}", 5, 4, iD, true},
+                          Case{"composition", "{table: blanes-moan-prk6}", 4, 6, iD, true},
                           Case{"yee", "{order: 4}", 10, 4, iD, false},
                           Case{"yee", "{order: 4, half_steps: D}", 10, 4, iB, false},
                           Case{"stormer-verlet", "{order: 4}", 10, 4, iD, true},

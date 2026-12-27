@@ -780,7 +780,7 @@ What changes with another star than the diagonal one:
   so Störmer–Verlet is stable up to $1/\sqrt 3$ with every such star, as on cubes with the diagonal one.
 - `high-order` stars need constant `epsilon` and `mu`; `collocation` takes profiles.
 - **Jumps of the material** belong on grid planes. The edges and faces that lie in the interface then take the mean of the two sides
-  (of `epsilon` for $\mathsf E$, of `1/mu` for $B$), except on an `annulus`. That gives second order, also with the high-order stars.
+  (of `epsilon` for $\mathsf E$, of `1/mu` for $B$), except on an `annulus`. That gives about second order, also with the high-order stars.
 - `mesh.grid_mapping` must be `straight-on-primal`.
 - The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
   solve. The staggered and energy-conserving methods take every star.
