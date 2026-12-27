@@ -1,0 +1,13 @@
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{WENO5} & \multicolumn{2}{c}{WENO7-Z} & \multicolumn{2}{c}{TENO6} & \multicolumn{2}{c}{MP5} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}Bound & error & excess & error & excess & error & excess & error & excess \\
+\midrule
+$k=0$: none & 0.735 & 2\,(-2) & 0.657 & 9\,(-2) & 0.575 & 2\,(-1) & 0.573 & 1\,(-1) \\
+$k=0$: monotone & 0.801 & 3\,(-20) & 0.736 & 3\,(-38) & 0.680 & 1\,(-40) & 0.694 & 3\,(-19) \\
+$k=0$: smooth extrema & 0.777 & 5\,(-6) & 0.716 & 1\,(-6) & 0.663 & 6\,(-4) & 0.669 & 4\,(-3) \\
+$k=3$: none & 0.505 & 2\,(-2) & 0.405 & 2\,(-2) & 0.302 & 1\,(-1) & 0.338 & 6\,(-2) \\
+$k=3$: global & 0.512 & 2\,(-20) & 0.429 & 4\,(-21) & 0.381 & 5\,(-21) & 0.412 & 2\,(-20) \\
+$k=3$: flux limiter & 0.505 & 7\,(-25) & 0.413 & 4\,(-40) & 0.320 & 1\,(-38) & 0.338 & 6\,(-42) \\
+\bottomrule
+\end{tabular}

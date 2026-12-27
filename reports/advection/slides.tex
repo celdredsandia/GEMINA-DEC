@@ -18,7 +18,7 @@
 \title{Transport of differential forms}
 \subtitle{Reconstructions, limiters, grids and boundaries in GEMINA-DEC's advection model}
 \author{The GEMINA-DEC developers}
-\date{Fourth edition, 26 December 2026}
+\date{Sixth edition, 26 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -287,6 +287,18 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \end{itemize}
 \end{frame}
 
+\begin{frame}{Three dimensions: the conclusions carry over}
+\centering
+{\small Relative $L^1$ errors at $64^3$: a ball with jumps and a closed 2-form after one crossing, a ball wound into a thin sheet and back; $L^1$ error of a smooth 1-form on the wavy grid\par\medskip
+\setlength{\tabcolsep}{5pt}\input{generated/slide-solid}\par}
+\begin{itemize}
+  \item About 280 runs, all four degrees. The 2-form is magnetic induction: \alert{closed 2-forms stay closed} on every grid.
+  \item TENO6 keeps thin sheets best and overshoots most. WENO7-Z leads for closed and for smooth forms.
+  \item Bounds hold in thin sheets too.
+  \item TENO6 is unsafe for smooth 1-forms on mapped grids here too: after five crossings its error is eight times that of WENO7-Z.
+\end{itemize}
+\end{frame}
+
 \begin{frame}{Recommendations so far, and what remains}
 \begin{columns}[t]
 \begin{column}{0.49\linewidth}
@@ -306,10 +318,10 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
   \item GEMINA-DEC: open boundaries on mapped grids.
   \item DecLib++: closures, speed on mapped grids.
   \item GEMINA-DEC: a larger $\varepsilon$ for the Z weights.
-  \item Study: 3D and magnetic induction; cost.
+  \item Study: error against cost.
 \end{itemize}
 \end{column}
 \end{columns}
-\take{Based on DecLib++'s operators in 2D and the model on open boxes and periodic grids, up to $256^2$ cells. Details: \texttt{report.pdf}.}
+\take{Based on DecLib++'s operators in 2D and the model on open boxes and periodic grids, up to $256^2$ and $64^3$ cells. Details: \texttt{report.pdf}.}
 \end{frame}
 \end{document}

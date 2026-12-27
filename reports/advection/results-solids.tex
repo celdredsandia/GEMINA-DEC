@@ -1,0 +1,85 @@
+\section{Three dimensions}
+\label{sec:solids}
+
+Stage 5 of the plan asks whether what holds in two dimensions holds in three, for WENO7-Z, TENO6 and MP5 with WENO5 as the reference. There are now four degrees. The 2-form is new: it is neither a function nor a density, and a closed 2-form carried by a flow is the magnetic induction of a perfect conductor. Grids go up to $64^3$ cells on the box and to $32^3$ on the wavy grid, where transport with a vector velocity has no generated kernels. The velocity has order 4: a flux on the box, and elsewhere a vector for $k\le2$ and a flux with the geometric carrier for densities.
+
+\subsection{Exact properties and orders}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{A sine in three dimensions at $t=0.25$: $L^1$ errors and rates from the grid of half the resolution. SSPRK(10,4).}
+\label{tab:solid-order}
+\setlength{\tabcolsep}{4pt}
+\input{generated/model-solid-order}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Closed 1-forms and 2-forms stay closed} on the wavy and the rough grid, to $2\cdot10^{-13}$, as they do on the box (Section~\ref{sec:model}). A magnetic field stays free of divergence with every scheme and grid.
+  \item \textbf{Constant forms behave as in two dimensions.} 0-forms are exact. On the rough grid, whose vertices move by up to 0.16 of a cell here, a constant 1-form is off by about 1\,\% after one step and a constant 2-form by about 2\,\%, and constant densities are exact with the carrier. On the wavy grid the fluxes of a constant velocity through bent faces are integrated numerically, and constant densities are exact to $2\cdot10^{-9}$ only.
+  \item \textbf{On the box every scheme has its order for all four degrees} (Table~\ref{tab:solid-order}). WENO7-Z is 900 to 1{,}100 times more accurate than WENO5 at $64^3$.
+  \item \textbf{On the wavy grid a vector velocity keeps the schemes apart for $k\le2$}: at $32^3$ WENO7-Z is 11 to 20 times more accurate than WENO5, with rates near its order. Densities, with a flux, are second order with every scheme and have the same error, as in two dimensions.
+\end{itemize}
+
+\subsection{Jumps carried along the diagonal}
+
+A ball of radius 0.25 is carried once along the diagonal of the box: as a 0-form, as a density, and as each component of a 1-form and of a 2-form. The closed forms are the gradient of a cone and the 2-form $\dd(\text{cone}\,\dd z)$. The latter is the field of a flux tube, a loop of magnetic induction in three dimensions.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Forms with jumps after one crossing along the diagonal: relative $L^1$ errors. SSPRK3 at a Courant number of 0.4.}
+\label{tab:solid-jumps}
+\input{generated/model-solid-jumps}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{TENO6 has the smallest errors for the ball, for every degree}: 29 to 41\,\% below WENO5 at $64^3$ (Table~\ref{tab:solid-jumps}). MP5 is next with 27 to 34\,\%, and WENO7-Z gains 22 to 31\,\%. On the wavy grid at $32^3$ MP5 is level with TENO6.
+  \item \textbf{WENO7-Z leads for closed forms at $64^3$}, 31 to 33\,\% below WENO5. The kinks of the cone suit it better than the jumps of the ball.
+  \item \textbf{The degree matters as in two dimensions.} The 0-form is the hardest and the density the easiest; 1-forms and 2-forms lie between. All errors fall at rates of 0.7 to 1.0.
+  \item \textbf{The wavy grid costs closed forms most}: their errors grow by about a half to two thirds at $32^3$, those of the ball by 12 to 27\,\%. They stay closed to $3\cdot10^{-13}$.
+\end{itemize}
+
+\subsection{Thin sheets}
+
+The reversing deformation of LeVeque in three dimensions pulls a ball of radius 0.15 out into a curved sheet and brings it back at $t=T$. These grids barely resolve the sheet, which makes this the hardest test of the study.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Forms wound into a thin sheet and back, $T=1.5$: relative $L^1$ errors. Runs between slip walls and on the wavy grid have fewer schemes, as do 1-forms, 2-forms and densities at $64^3$, because of their cost.}
+\label{tab:solid-swirl}
+\input{generated/model-solid-swirl}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{TENO6 keeps thin sheets best}, as it does filaments: 22 to 40\,\% below WENO5 at $32^3$, with the largest gain for densities (Table~\ref{tab:solid-swirl}). MP5 is close behind and equal for the 0-form. WENO7-Z gains 11 to 20\,\%. At $64^3$ the lead grows: TENO6 is 25 and 30\,\% below WENO5 for the ball as a 0-form and a 1-form and 43\,\% for the closed 1-form, WENO7-Z 14 to 28\,\%.
+  \item \textbf{The errors are large for every scheme}, 30 to 87\,\% of the form at $32^3$. With $T=3$ the ball does not come back at all at this resolution: the errors of 0-forms and densities are 98 to 121\,\%.
+  \item \textbf{Slip walls change nothing}: for each degree the errors agree with those of the periodic box to 0.002. The flow does not cross the sides of the box in either case.
+  \item \textbf{The wavy grid makes it harder}, with errors 37 to 110\,\% larger than on the box, most for the closed forms, which do not come back at $32^3$. TENO6 stays ahead of WENO7-Z.
+  \item \textbf{Forms enter and leave through open walls cleanly.} A ball of radius 0.3 carried in along the diagonal has left again at $t=1.8$ with WENO7-Z: at most $10^{-12}$ of it remains for 0-forms, 1-forms and densities, and $10^{-7}$ for 2-forms.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Bounds for thin sheets, $T=1.5$, $32^3$ cells: relative $L^1$ errors of the ball and largest excess over $[0,1]$; $a\,(b)$ is $a\cdot10^b$.}
+\label{tab:solid-bounds}
+\setlength{\tabcolsep}{4.5pt}
+\input{generated/model-solid-bounds}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Every bound holds to round-off} (Table~\ref{tab:solid-bounds}). For the 0-form the monotone bound costs 9 to 21\,\%, and the one that keeps smooth extrema 6 to 17\,\% with an excess of up to 0.4\,\%.
+  \item \textbf{For densities the flux limiter is the best again.} It costs nothing for WENO5 and MP5, 2\,\% for WENO7-Z and 6\,\% for TENO6. The global bound costs TENO6 26\,\% and MP5 22\,\%, twice as much as in two dimensions for MP5.
+\end{itemize}
+
+\subsection{Smooth forms on the wavy grid for a long time}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{A sine on the wavy grid with $16^3$ cells, carried along the diagonal: $L^1$ error over time; $a\,(b)$ is $a\cdot10^b$. Vector velocity of order 4, SSPRK(10,4).}
+\label{tab:solid-growth}
+\input{generated/model-solid-growth}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Centred transport is unstable for 1-forms and 2-forms} (Table~\ref{tab:solid-growth}). The sixth-order scheme grows by $10^{28}$ and more in ten crossings, as it does for 1-forms in two dimensions (Table~\ref{tab:final-growth}). The upwind-biased schemes are all stable for both.
+  \item \textbf{TENO6 loses its accuracy here too, once the wave is resolved.} At $16^3$ cells its weights are active and it does as well as WENO7-Z. At $32^3$ its 1-form has an error of $2.9\cdot10^{-2}$ after five crossings and that of WENO7-Z $3.7\cdot10^{-3}$, eight times less.
+\end{itemize}

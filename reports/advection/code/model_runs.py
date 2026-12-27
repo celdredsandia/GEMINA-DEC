@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs of GEMINA-DEC's prescribed-advection model for the advection study, stages 1 to 3 on periodic boxes, on boxes with
-walls, inflow and outflow (the stages `walls_...`), and on mapped periodic grids (`grids_...`), and of stage 4, the finalists in
-long runs and harder flows (`finalists_...`).
+walls, inflow and outflow (the stages `walls_...`), and on mapped periodic grids (`grids_...`), of stage 4, the finalists in
+long runs and harder flows (`finalists_...`), and of stage 5, three dimensions (`solids_...`).
 
     python model_runs.py <gemina-run> <data directory> [--stage properties orders ...] [--jobs 4] [--only TEXT]
 
@@ -61,7 +61,9 @@ def run(problem, scheme, dim, k, n, *, tracers, velocity, final, bound="", bound
     if bound_keys:
         transport += ", " + bound_keys
     walls = f"\n  boundaries: {{default: {boundaries}}}" if boundaries else ""
-    geometry = f"\n  geometry: {GRIDS[grid]}" if grid != "box" else ""
+    # In three dimensions cells could fold beyond a sixth of a cell.
+    shape = GRIDS.get(grid, "").replace("0.25", "0.16") if dim == 3 else GRIDS.get(grid)
+    geometry = f"\n  geometry: {shape}" if grid != "box" else ""
     layer = f", wall_layer: {wall_layer}" if wall_layer else ""
     until = f"num_steps: {steps}" if steps else f"final_time: {final!r}"
     variables = ", ".join(f"{{name: {t}, degree: {k}, orientation: {orientation}{f', bundle: {bundle}' if bundle else ''}}}" for t in tracers)
@@ -489,6 +491,93 @@ def finalists_growth():
     yield sine("teno6", 10, representation="flux")
 
 
+# Stage 5: three dimensions ----------------------------------------------------------------------------------------------
+
+SOLID = ["weno5", "weno7-z", "teno6", "mp5"]  # WENO5 as the reference
+DIAGONAL = "type: uniform, value: [1.0, 1.0, 1.0]"
+
+
+def solids(k, center, radius):
+    """Forms of degree k with jumps: balls of a constant form, and d of a cone, whose 2-form is a ring of magnetic flux."""
+    at = f"center: {center}, radius: {radius}"
+    if k in (0, 3):
+        return {"ball": "{shape: disc, %s}" % at, "bell": "{shape: cosine-bell, %s}" % at}
+    potential = "{potential: {shape: cone, %s}}" if k == 1 else "{potential: {shape: cone, %s, components: [0, 0, 1]}}"
+    return {"ball": "{shape: disc, %s, components: [1, 1, 1]}" % at, "closed": potential % at}
+
+
+def solid_suited(grid, k):
+    """As `suited`, in three dimensions: the density is the 3-form, and 0-, 1- and 2-forms have vectors on maps."""
+    return suited(grid, 2 if k == 3 else min(k, 1))
+
+
+def solid_swirl(scheme, k, n, period=1.5, **keys):
+    """LeVeque's three-dimensional deformation, which winds a ball up into a thin sheet and back."""
+    walls = "-slip" if "boundaries" in keys else ""
+    return run(f"swirl-{period:g}{walls}", scheme, 3, k, n, tracers=solids(k, [0.35] * 3, 0.15), velocity=f"type: deformation, period: {period}",
+               final=period, **keys)
+
+
+def solids_properties():
+    """Stage 1 in 3D on the wavy and rough grids (the box is in `properties`): constant and closed forms."""
+    for scheme, grid, k in itertools.product(SOLID, ("wavy-0.1", "rough"), (0, 1, 2, 3)):
+        yield run("constant", scheme, 3, k, 16, tracers={"q": "{shape: constant, value: 1}"}, final=0, steps=1, velocity=UNIFORM[3],
+                  **solid_suited(grid, k))
+        if 0 < k < 3:
+            yield run("closed", scheme, 3, k, 16, tracers={"q": "{potential: {shape: gaussian, width: 0.15}}"}, final=0, steps=5,
+                      velocity="type: deformation, period: 1.0", **solid_suited(grid, k))
+
+
+def solids_orders():
+    """Stage 2 in 3D: a sine in translation."""
+    for scheme, grid, k, n in itertools.product(SOLID, ("box", "wavy-0.1"), (0, 1, 2, 3), (16, 32, 64)):
+        if grid == "box" or n < 64:
+            yield run("sine", scheme, 3, k, n, tracers={"q": smooth(3)}, velocity=UNIFORM[3], final=0.25, method="ssprk104",
+                      cfl=round(0.8 * (16 / n) ** 0.5, 4), **solid_suited(grid, k))
+
+
+def solids_jumps():
+    """Stage 3 in 3D: forms with jumps, once along the diagonal."""
+    for scheme, grid, k, n in itertools.product(SOLID, ("box", "wavy-0.1"), (0, 1, 2, 3), (32, 64)):
+        if grid == "box" or n < 64:
+            yield run("cross", scheme, 3, k, n, tracers=solids(k, [0.5] * 3, 0.25), velocity=DIAGONAL, final=1.0, **solid_suited(grid, k))
+
+
+def solids_swirl():
+    """Stage 4 in 3D: thin sheets, on the box, on the wavy grid and between slip walls; bounds; balls that enter and leave.
+
+    Transport on the wavy grid and with walls has no generated kernels and is ten times slower, so two schemes do for these.
+    """
+    finest = {"weno5": 3, "weno7-z": 3, "teno6": 1, "mp5": 0}  # the highest degree at 64^3, where a run takes up to three hours
+    for scheme, k in itertools.product(SOLID, (0, 1, 2, 3)):
+        for period, n in ((1.5, 32), (1.5, 64), (3.0, 32)):
+            if k <= finest[scheme] if n == 64 else period < 2 or k in (0, 3):
+                yield solid_swirl(scheme, k, n, period, **solid_suited("box", k))
+        if scheme == "weno7-z" or scheme == "teno6" and k != 2:
+            yield solid_swirl(scheme, k, 32, **solid_suited("wavy-0.1", k))
+        if scheme == "weno5" or scheme == "weno7-z" and k != 2:
+            yield solid_swirl(scheme, k, 32, boundaries=SLIP, width=5, representation="flux" if k == 3 else "vector")
+    for scheme in SOLID:
+        for bound, keys in ZERO.items():
+            yield solid_swirl(scheme, 0, 32, bound=bound, bound_keys=keys, velocity_order=4)
+        for bound in ("global", "flux-limiter"):
+            yield solid_swirl(scheme, 3, 32, bound=bound, bound_keys=DENSITY[bound], velocity_order=4)
+    for (scheme, final), k in itertools.product((("weno5", 0.9), ("weno7-z", 1.8)), (0, 1, 2, 3)):
+        ball = {"ball": solids(k, [-0.4] * 3, 0.3)["ball"]}
+        yield run(f"through-{final}", scheme, 3, k, 32, tracers=ball, velocity=DIAGONAL, final=final, bound_keys="stage_data: exact", **OPEN)
+
+
+def solids_growth():
+    """Smooth 1-forms and 2-forms on the wavy grid for a long time: which schemes have enough dissipation (as `finalists_growth`)."""
+    def sine(scheme, k, n, final):
+        return run(f"sine-{final}", scheme, 3, k, n, tracers={"q": smooth(3)}, velocity=DIAGONAL, final=float(final), method="ssprk104",
+                   cfl=0.8, **solid_suited("wavy-0.1", k))
+    for scheme, k, final in itertools.product(("centered6", *SOLID), (1, 2), (2, 5, 10)):
+        yield sine(scheme, k, 16, final)
+    for scheme in ("weno7-z", "teno6"):
+        yield sine(scheme, 1, 32, 5)
+
+
 def courant():
     """Stage 3: the size of the step alone (0.4 is in `jumps`)."""
     for scheme, cfl in itertools.product(SCHEMES, (0.1, 0.2, 0.6, 0.8, 0.95)):
@@ -501,7 +590,8 @@ STAGES = {f.__name__: f for f in (properties, ranks, orders, jumps, limiters, co
                                   walls_properties, walls_orders, walls_jumps, walls_limiters,
                                   grids_properties, grids_orders, grids_jumps, grids_limiters, grids_drift,
                                   finalists_swirl, finalists_long, finalists_fine, finalists_compressible, finalists_walls,
-                                  finalists_bundles, finalists_growth)}
+                                  finalists_bundles, finalists_growth,
+                                  solids_properties, solids_orders, solids_jumps, solids_swirl, solids_growth)}
 
 
 # Running --------------------------------------------------------------------------------------------------------------
@@ -575,7 +665,7 @@ def main():
         new = not path.exists()
         with path.open("a", newline="") as f, concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
             columns = WALL_COLUMNS if stage.startswith("walls") else GRID_COLUMNS if stage.startswith("grids") else\
-                FINALIST_COLUMNS if stage.startswith("finalists") else COLUMNS
+                FINALIST_COLUMNS if stage.startswith(("finalists", "solids")) else COLUMNS
             w = csv.DictWriter(f, columns, extrasaction="ignore")
             if new:
                 w.writeheader()
