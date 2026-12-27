@@ -1,6 +1,6 @@
 # Plan: a detailed study of the Maxwell model
 
-2026-12-24. A plan, not documentation. Steps 1 to 4 are done (section D has the state, `reports/maxwell-study/` the results). Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
+2026-12-24. A plan, not documentation. Steps 1 to 4 and stage 4 are done (section D has the state, `reports/maxwell-study/` the results). Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators or a small GEMINA run (section M); other
 numbers are cited, and "expected" marks what the study has to check.
 
@@ -143,7 +143,11 @@ and Galerkin 4.
 **State on 2026-12-27.** Stage 3 (step 3) is done, with these departures: `averaged` on the wavy grid joins the diagonal star and collocation 4 and 6; two grids with a few small cells were
 added for question B.4; the split methods wait for step 8. Answers: the integrator must match the star (B.3), and the partner of a high-order star is `leapfrog-me4`, not a splitting. No implicit method
 pays without dissipation, not even with cells 17 times smaller than the mean (B.4), because its Krylov iterations grow with the step. That needs gap 8 together with a preconditioner before it can be judged fairly.
-Next are the hard cases and the work (step 5) and the dissipative stages (steps 6 and 8).
+
+Stage 4 is done too, on P6 (50 crossings of a periodic box, not mapped), P7 ($10^5$ steps, once $2\cdot10^4$, from a cavity mode and round-off instead of random fields), P8 and P9, with exact solutions. The Hertzian dipole and the interface on a
+curved grid line are left out. It found that the metric-averaged and collocation stars were first order with a jump of the material on a grid plane; they now average the two sides.
+It also found that the Blanes–Moan splittings were second order with a source, and corrected that.
+Next are the work on a quiet machine (stage 5) and the dissipative stages (steps 6 and 8).
 
 | | Gap | Where |
 |---|---|---|

@@ -158,6 +158,17 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \src{GEMINA-DEC, 18 methods, $t=1$; the leftmost point of each line is at 90\,\% of the stability limit.}
 \end{frame}
 
+\begin{frame}{Stage 4: high order pays most over long times and in smooth media}
+\centering\includegraphics[width=.86\linewidth]{hard_cases}
+
+\begin{itemize}\small
+\item 50 crossings of the box, 64 cells: error 70\,\% at order 2, 5\,\% with collocation 4, 0.8\,\% with collocation 6.
+\item A smooth medium costs no order. A jump leaves every star at about second order.
+\item \alert{Fixed in GEMINA-DEC:} the metric-averaged and collocation stars took $\varepsilon$ from one side of a jump on a grid plane and were first order. With the mean of both sides the error falls from 10\,\% to 0.4\,\% on 16 cells.
+\end{itemize}
+\src{Also fixed: the Blanes--Moan methods had order 2 with a current source, now 4 and 6. Runs of GEMINA-DEC against exact solutions, each star with its integrator from stage 3.}
+\end{frame}
+
 \begin{frame}{Implicit methods do not pay yet, even with a few small cells}
 \centering\includegraphics[width=.7\linewidth]{small_cells}
 
@@ -252,7 +263,7 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \item Dissipation with non-diagonal stars; W4 needs an addition to DecLib++
 \end{itemize}
 \medskip
-Stages 1 to 3 of the seven in \code{plans/maxwell-study.md} are done.
+Stages 1 to 4 of the seven in \code{plans/maxwell-study.md} are done.
 \end{column}
 \end{columns}
 \end{frame}
