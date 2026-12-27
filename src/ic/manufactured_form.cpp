@@ -504,7 +504,7 @@ std::vector<Real> radial_eigenvalues(Real nu, bool zero_lo, bool zero_hi, Real r
 {
     // R = rho sin(a), r R' = rho cos(a) in s = ln r: a' = cos^2 a + (lambda r^2 - nu^2) sin^2 a.
     const Real S = std::log(r1 / r0);
-    const int steps = 200 + static_cast<int>(100 * S * std::max(nu, r1 * std::sqrt(cutoff)));
+    const int steps = 800 + static_cast<int>(400 * S * std::max(nu, r1 * std::sqrt(cutoff)));
     const Real h = S / steps;
     auto end_angle = [&](Real lambda) {
         auto rate = [&](Real s, Real a) {

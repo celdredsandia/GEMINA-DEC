@@ -18,22 +18,27 @@ SHORT = {"periodic": "none", "essential": "ess.", "natural": "nat.", "mixed": "m
 CMAP = matplotlib.colors.LinearSegmentedColormap.from_list("blue", ["#eef5fe", "#9dc8f7", "#338ced", "#0e3d7e"])
 
 
-def order_map(name, data, panels, columns, width):
+def on_grid(star, grid):
+    """The metric-averaged star is the diagonal one on orthogonal grids and was run on the others only."""
+    return "metric-averaged" if star == "diagonal" and grid.split("-")[0] in ("wavy", "bent", "sheared", "rough") else star
+
+
+def order_map(name, data, panels, columns, width, stars=STARS, labels=None):
     """Measured orders: a panel per (title, key prefix, quantity), a row per star, a column per (label, boundary, data)."""
-    fig, axes = plt.subplots(1, len(panels), figsize=(width, 3.5), sharey=True)
+    fig, axes = plt.subplots(1, len(panels), figsize=(width, 0.32 * len(stars)), sharey=True)
     for ax, (title, prefix, quantity) in zip(np.atleast_1d(axes), panels):
-        for i, star in enumerate(STARS):
+        for i, star in enumerate(stars):
             for j, (_, boundary, wall_data) in enumerate(columns):
-                levels = data.get((*prefix[:3], boundary, wall_data, prefix[3], star))
+                levels = data.get((*prefix[:3], boundary, wall_data, prefix[3], on_grid(star, prefix[2])))
                 o = order(levels, quantity) if levels else None
                 good = o is not None and o[1] is not False
                 ax.add_patch(plt.Rectangle((j - 0.47, i - 0.46), 0.94, 0.92, fc=CMAP(min(o[0], 10) / 10) if good else "#f1f1f1", lw=0))
                 ax.text(j, i, f"{o[0]:.1f}" + ("*" if o[1] is None else "") if good else "irr." if o else "", ha="center", va="center", fontsize=7,
                         color="white" if good and o[0] > 4.6 else "#1f1f1f")
         ax.set_xlim(-0.5, len(columns) - 0.5)
-        ax.set_ylim(len(STARS) - 0.5, -0.5)
+        ax.set_ylim(len(stars) - 0.5, -0.5)
         ax.set_xticks(range(len(columns)), [c[0] for c in columns], fontsize=7)
-        ax.set_yticks(range(len(STARS)), [label(s) for s in STARS])
+        ax.set_yticks(range(len(stars)), labels or [label(s) for s in stars])
         ax.set_title(title, fontsize=8.5)
         ax.tick_params(length=0)
         ax.grid(False)
@@ -88,7 +93,7 @@ def error_table(name, data, columns, cells, stars=STARS):
     for star in stars:
         row = []
         for _, prefix, quantity in columns:
-            levels = data.get((*prefix, star), {})
+            levels = data.get((*prefix, on_grid(star, prefix[2])), {})
             row += [number(levels.get(cells, {}).get(quantity)), shown(order(levels, quantity) if levels else None)]
         if any(c != "--" for c in row):
             rows.append((star, row))
@@ -154,6 +159,94 @@ def symmetry(model):
     tabular("model-symmetry", [(t, ["odd/even", "general", "data"]) for t, _, _ in cases], rows)
 
 
+SMOOTH = [s for s in STARS if not s.startswith(("pam", "full"))]  # stars that take mapped grids
+SPLIT = [*SMOOTH, "split-4", "split-6"]
+
+
+def map_label(star):
+    return "diagonal, metric-av." if star == "diagonal" else label(star)
+
+
+def skewness(data):
+    """Errors on 48^2 cells against the amplitude of the wavy map."""
+    amplitudes = ["0.02", "0.04", "0.06", "0.08", "0.10", "0.12", "0.14", "0.15"]
+    panels = [("eigenvalues, periodic", "eigen", "periodic", "homogeneous", "eigen", "largest relative error"),
+              ("eigenvalues, essential walls", "eigen", "essential", "homogeneous", "eigen", None),
+              ("$u$, essential walls, data", "source", "essential", "inhomogeneous", "error_common_u", None)]
+    fig, axes = plt.subplots(1, 3, figsize=(7.6, 3.0))
+    for ax, (title, problem, b, d, q, ylabel) in zip(axes, panels):
+        for star in SPLIT:
+            s = [(float(a), v[48][q]) for a in amplitudes
+                 if 48 in (v := data.get((problem, 2, f"wavy-{a}", b, d, 1, on_grid(star, "wavy")), {}))]
+            if s:
+                ax.semilogy(*zip(*s), label=map_label(star), **style(star))
+        ax.set_title(title)
+        ax.set_xlabel("amplitude of the map")
+        if ylabel:
+            ax.set_ylabel(ylabel)
+    fig.tight_layout(w_pad=0.8)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=5, bbox_to_anchor=(0.52, 0.02), fontsize=8.5)
+    fig.savefig(ROOT / "figures" / "model-skewness.pdf")
+    plt.close(fig)
+
+
+def rough(data):
+    fig, axes = plt.subplots(1, 4, figsize=(8.6, 2.9), sharey=True)
+    panels = [(f"$u$, {k}-forms", "source", "inhomogeneous", k, "error_common_u") for k in (0, 1, 2)] + \
+             [("eigenvalues, 1-forms", "eigen", "homogeneous", 1, "eigen")]
+    for ax, (title, problem, d, k, q) in zip(axes, panels):
+        for star in SPLIT:
+            s = series(data.get((problem, 2, "rough-0.2", "essential", d, k, on_grid(star, "rough")), {}), q)
+            if s:
+                ax.loglog(*zip(*s), label=map_label(star), **style(star))
+        ax.set_title(title)
+        ax.set_xlabel("cells per axis")
+        ax.set_xticks([16, 32, 64], ["16", "32", "64"])
+        ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    axes[0].set_ylabel("relative error")
+    fig.tight_layout(w_pad=0.6)
+    fig.legend(*axes[1].get_legend_handles_labels(), loc="upper center", ncol=4, bbox_to_anchor=(0.52, 0.02), fontsize=8.5)
+    fig.savefig(ROOT / "figures" / "model-rough.pdf")
+    plt.close(fig)
+
+
+def harmonic(ring):
+    """The ring: error of dr / r, from the separate program, and of the lowest eigenvalues."""
+    rows = []
+    for star in SMOOTH:
+        levels = {n: {"e": v["error_harmonic"]} for n, v in analyze.DATA.get(("harmonic", 2, "ring", "essential", 1, star), {}).items()}
+        cells = [number(levels.get(32, {}).get("e")), shown(order(levels, "e"))]
+        for b in ("essential", "natural"):
+            v = ring.get(("eigen", 2, "ring", b, "homogeneous", 1, star), {})
+            cells += [number(v.get(16, {}).get("eigen")), shown(order(v, "eigen"))]
+        rows.append((star, cells))
+    tabular("model-ring", [(t, ["error", "order"]) for t in (r"$\dd r / r$", "eigen, essential", "eigen, natural")], rows)
+
+
+def mapped():
+    """The runs on mapped grids, stages c1 to c6."""
+    source, eigen, ring, skew, irregular, cube = (read(f"c{i}") for i in range(1, 7))
+    h, i = "homogeneous", "inhomogeneous"
+    walls = [("none", "periodic", h), ("ess.", "essential", i), ("nat.", "natural", i), ("mix.", "mixed", i)]
+    grids = [("wavy", "wavy-0.06"), ("bent", "bent"), ("quarter annulus", "annulus")]
+    names = [map_label(s) for s in SMOOTH]
+    for q in ("common_u", "common_du", "max_u"):
+        order_map(f"model-mapped-{q.replace('_', '-')}", source, [(t, ("source", 2, g, 1), f"error_{q}") for t, g in grids], walls, 7.2, SMOOTH, names)
+    order_map("model-mapped-degrees", source, [(f"{k}-forms", ("source", 2, "bent", k), "error_common_u") for k in (0, 1, 2)], walls[1:], 6.6, SMOOTH, names)
+    error_table("model-mapped-source", source, [(t, ("source", 2, g, b, i, 1), "error_common_u") for t, g, b in
+                                                (("wavy, ess.", "wavy-0.06", "essential"), ("wavy, nat.", "wavy-0.06", "natural"),
+                                                 ("bent, ess.", "bent", "essential"), ("bent, nat.", "bent", "natural"))], 64, SMOOTH)
+    error_table("model-mapped-eigen", eigen, [(t, ("eigen", 2, g, b, h, 1), "eigen") for t, g, b in
+                                              (("sheared", "sheared", "periodic"), ("wavy, mixed", "wavy-0.06", "mixed"),
+                                               ("annulus, ess.", "annulus", "essential"), ("annulus, mixed", "annulus", "mixed"))], 32, SMOOTH)
+    error_table("model-mapped-cube", cube, [(t, (p, 3, "wavy-0.06", b, d, 1), q) for t, p, b, d, q in
+                                            (("source, none", "source", "periodic", h, "error_common_u"), ("source, ess.", "source", "essential", i, "error_common_u"),
+                                             ("source, nat.", "source", "natural", i, "error_common_u"), ("eigen, ess.", "eigen", "essential", h, "eigen"))], 12, SMOOTH)
+    skewness(skew)
+    rough(irregular)
+    harmonic(ring)
+
+
 def main():
     source, eigen, whole, cube = (read(s) for s in ("b1", "b2", "b3", "b4"))
     h, i = "homogeneous", "inhomogeneous"
@@ -181,6 +274,7 @@ def main():
     wall_layer(source)
     symmetry(source)
     whole_spectrum(whole)
+    mapped()
 
 
 if __name__ == "__main__":

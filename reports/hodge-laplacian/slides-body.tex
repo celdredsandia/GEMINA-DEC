@@ -76,13 +76,12 @@ of the basis. The computed eigenvalues agree with these formulas to round-off.
 \item Source problem: exact and coexact parts
 \item Weights: constant, smooth, checkerboard
 \item New, with GEMINA-DEC's model: nonzero wall data, mixed walls, all
-  degrees, whole spectra
+  degrees, whole spectra, bent, sheared, ring and rough grids
 \end{itemize}
 \end{column}
 \begin{column}{0.46\linewidth}
 \textbf{Not yet}
 \begin{itemize}
-\item Nonzero data on curved grids
 \item Dual-hosted forms
 \item Tensor and layered weights
 \item Iterative solvers
@@ -165,6 +164,31 @@ MGD 6 & 6.4 & 5.2 & 4.5 \\
 star and 20 to $51/h^2$ for MGD, which limits explicit time steps.
 \end{frame}
 
+\begin{frame}{Mapped grids: the orders of the uniform grid}
+\centering
+\includegraphics[width=0.76\linewidth]{figures/model-mapped-common-u}
+
+\includegraphics[width=0.76\linewidth]{figures/model-mapped-max-u}
+
+\small Orders of $u$, 1-forms, nonzero wall data. Top: common norm. Bottom: largest error, which falls to first
+order for second-order stars with natural data.
+\end{frame}
+
+\begin{frame}{Skewness: errors grow, but no star breaks}
+\centering
+\includegraphics[width=0.95\linewidth]{figures/model-skewness}
+
+\small $48^2$ cells. The map folds at 0.159. MGD 4 at 0.15 is still five times more accurate than the best second-order
+star at 0.02.
+\end{frame}
+
+\begin{frame}{Rough grids: only the discrete geometric star keeps converging}
+\centering
+\includegraphics[width=\linewidth]{figures/model-rough}
+
+\small Every vertex moved at random by up to 0.2 cell widths. Essential walls. High order needs smooth grids.
+\end{frame}
+
 \begin{frame}{Variable weights}
 \begin{columns}
 \begin{column}{0.62\linewidth}
@@ -200,7 +224,8 @@ $48^2$ cells: 0.4 to 0.5\,s, error $2\cdot10^{-3}$. One core, direct solver.
 \item \textbf{Second-order stars} differ little. The diagonal star is enough on
   orthogonal grids, the metric-averaged one extends it to others.
 \item \texttt{Pam} and \texttt{Full} are not high-order stars with walls.
+\item On \textbf{rough grids} only the discrete geometric star keeps converging.
 \end{itemize}
 \medskip
-\textbf{Next:} the same runs on curved grids, then variable and tensor weights.
+\textbf{Next:} variable, tensor and layered weights with the model.
 \end{frame}

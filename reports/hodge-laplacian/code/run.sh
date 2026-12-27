@@ -31,6 +31,9 @@ export OMP_NUM_THREADS=1 OMP_PROC_BIND=false
             echo "eigen 2 uniform-dual $boundary 1 $star $cells"
             echo "eigen 2 annulus $boundary 1 $star $cells"
         done
+        for boundary in essential natural; do
+            echo "harmonic 2 ring $boundary 1 $star $(echo $cells | sed 's/^16,/8,12,16,/;s/,40.*//;s/,64//')"
+        done
         echo "smooth 2 wavy essential 1 $star $cells"
         echo "checkerboard 2 uniform essential 2 $star $(echo $cells | sed s/20,24,//)"
     done

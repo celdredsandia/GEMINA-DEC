@@ -6,12 +6,13 @@
 // with M_j the mass matrix of the star on j-forms. Prints one CSV row per result:
 //   problem,dim,grid,boundary,degree,star,cells,quantity,value
 //
-// Usage: hodge_study <eigen|source|asymmetric|smooth|checkerboard> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
-//   grid:      uniform | uniform-dual | stretched | wavy | annulus
+// Usage: hodge_study <eigen|source|asymmetric|harmonic|smooth|checkerboard> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
+//   grid:      uniform | uniform-dual | stretched | wavy | annulus | ring (the full circle, 6 N cells around)
 //   boundary:  periodic | essential | natural
 //   eigen        first 8 eigenvalues with unit weights
 //   source       2D, manufactured solution with homogeneous conditions: errors of u, du and delta u
 //   asymmetric   source with essential walls and a solution that does not continue as an odd or even function across them
+//   harmonic     2D ring, 1-forms: error of the harmonic form, dr / r (essential) or d theta (natural)
 //   smooth       eigen with the weight 1 + sin(2 pi x) cos(2 pi y) / 2 in every slot
 //   checkerboard eigen with w_1 = eps in two opposite quarters of the unit square (EPS1 in the environment), 1 elsewhere
 #include <algorithm>
@@ -84,6 +85,7 @@ std::shared_ptr<const DiscreteManifold> manifold(const Case& c, PetscInt N)
     const bool periodic = c.boundary == "periodic";
     for (int a = 0; a < Dim; ++a)
         t.cells[a] = N, t.boundary[a] = periodic ? stag::Boundary::Periodic : stag::Boundary::Ghosted;
+    if (c.grid == "ring") t.cells[1] = 6 * N, t.boundary[1] = stag::Boundary::Periodic;
     auto topo = stag::Topology<Dim>::create(PETSC_COMM_WORLD, t);
     if (c.grid == "uniform" || c.grid == "uniform-dual") {
         typename stag::RectilinearGeometry<Dim>::Options o;
@@ -105,11 +107,11 @@ std::shared_ptr<const DiscreteManifold> manifold(const Case& c, PetscInt N)
                 for (int a = 0; a < Dim; ++a) x[p + a] = xi[p + a] + s;
             }
         };
-    } else { // a quarter of the annulus 1 < r < 2
+    } else { // the annulus 1 < r < 2 or a quarter of it
         o.orthogonal = true;
         o.origin[0] = 1;
         o.lengths.fill(1);
-        o.lengths[1] = pi / 2;
+        o.lengths[1] = c.grid == "ring" ? 2 * pi : pi / 2;
         o.map = [](std::span<const Real> xi, std::span<Real> x) {
             for (std::size_t p = 0; p < xi.size(); p += Dim) {
                 x[p] = xi[p] * std::cos(xi[p + 1]);
@@ -354,6 +356,36 @@ void source(const Case& c, const Output& out)
     if (sigma) report("sigma", *sigma, k == 1 ? scalar(o.U, lphi) : one_form(o.U, phi, g, 0, 1));
 }
 
+// The discrete harmonic form is the exact one, H, less its projection on the range of d: H - d s with
+// d^T M d s = d^T M H. (H is closed, so R H is closed as well.)
+void harmonic(const Case& c, const Output& out)
+{
+    if (c.grid != "ring" || c.degree != 1) throw std::runtime_error("harmonic: for 1-forms on the ring");
+    const auto M = manifold<2>(c, out.N);
+    const Operators o = operators<2>(*M, c, star_options(out.star));
+    const bool radial = c.boundary == "essential";
+    const Form H = o.V->from_function(
+        [=](std::span<const Real> x, std::span<Scalar> v) {
+            const Real r2 = x[0] * x[0] + x[1] * x[1];
+            v[0] = (radial ? x[0] : -x[1]) / r2, v[1] = (radial ? x[1] : x[0]) / r2;
+        },
+        FieldKind::OneForm, Quadrature{12});
+    const OpPtr D = ExteriorDerivative::create(o.U);
+    const OpPtr T = transpose(D) * o.Mv;
+    LinearSolverOptions so;
+    so.prefix = "study_"; // MUMPS drops the null pivot of the constants with natural walls
+    so.mat_type = MATAIJ;
+    so.ksp_type = KSPPREONLY;
+    LinearSolver solver(PETSC_COMM_WORLD, so);
+    const Form b = product(T, H);
+    Form s = o.U->zeros();
+    solver.set_problem(LinearProblem::create(T * D, b));
+    (void)solver.solve(s);
+    const Form e = product(D, s);
+    const OpPtr R = mass_matrix(o.V, HodgeOptions::mgd(6), nullptr);
+    out("error_harmonic", std::sqrt(dot(e, product(R, e)) / dot(H, product(R, H))));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -379,6 +411,7 @@ int main(int argc, char** argv)
             PetscPushErrorHandler(PetscReturnErrorHandler, nullptr);
             try {
                 if (c.problem == "source" || c.problem == "asymmetric") source(c, out);
+                else if (c.problem == "harmonic") harmonic(c, out);
                 else if (dim == 2) eigen<2>(c, out);
                 else eigen<3>(c, out);
             } catch (const std::exception& e) {
