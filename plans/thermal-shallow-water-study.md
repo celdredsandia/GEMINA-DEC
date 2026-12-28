@@ -111,8 +111,8 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 
 | Work | Gap | Step |
 |---|---|---|
-| H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms | 1 | 1 |
-| H2: Test problems P4, P9 and P10 | | 1 |
+| H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms (done; the circulation of each wall in CF only, of LP the total) | 1 | 1 |
+| H2: Test problems P4, P9 and P10 (done) | | 1 |
 | H3: Growth rates in `eigen` runs | 2 | 2 |
 | H4: CF on orthogonal mapped grids (done: `stretched` and `annulus`; the others need H5) | 5 | 4 |
 | H5: Choice of Hodge star in the shallow water energy; it also lets LP run on non-orthogonal grids | 6 | 5 |
@@ -237,13 +237,13 @@ LP uses `twisted-on-primal` throughout. The perturbed grid line is a stress test
 | P1 | random smooth states, one tendency | unit-test tooling exists | properties, to round-off |
 | P2 | steady thermal jet; the same at 45° | exists (`zonal-flow`) | order, balance, alignment with the grid |
 | P3 | geostrophic adjustment, Kelvin wave, gyre | exist | dispersion, walls; exact for the linearized equations |
-| P4 | **steady thermal vortex*** | new | one exact nonlinear solution on every grid |
+| P4 | steady thermal vortex | exists (`thermal-vortex`) | one exact nonlinear solution on every grid |
 | P5 | buoyancy patch, smooth and sharp, with a tracer | exists | fronts, bounds |
 | P6 | lakes at rest a, b, c over topography | exist | balance |
 | P7 | double vortex, 1 day; 20 days for stability | exists | mature nonlinear flow |
 | P8 | Galewsky jet, perturbed and unperturbed, 6 days | exists | noise, false instability |
-| P9 | **thermal instability of a vortex*** | new (arXiv:2411.08064, section 5.2; also 2511.20181) | long run with fine buoyancy filaments, known to break centred schemes |
-| P10 | **uniform-depth jet held by topography*** | new (the idea of Peixoto et al.) | Hollingsworth at any $c/U$ |
+| P9 | thermal instability of a vortex | exists (`thermal-vortex` with `profile: gaussian`; arXiv:2411.08064, section 5.2; also 2511.20181) | long run with fine buoyancy filaments, known to break centred schemes |
+| P10 | uniform-depth jet held by topography | exists (`zonal-flow` over `topography`; the idea of Peixoto et al.) | Hollingsworth at any $c/U$ |
 | P11 | open channel jet, patch leaving | exist | open faces |
 | P12 | moist double vortex | exists | finalists only: water stays non-negative |
 
@@ -367,7 +367,7 @@ without perturbation straight for six days. At $c/U = 0.1$ the rates are reporte
 ### F.4 Other instabilities to look for
 
 - **LP's odd–even modes.** Its pressure gradient does not see a wave of two cells, and in a skew bracket no upwinding removes
-  energy from it. Measure: the share of the variance above two thirds of the largest wavenumber, over time, and the zero eigenvalues of the linearization.
+  energy from it. Measure: the share of the variance at the grid scale over time (`noise_*`: what a filter of fourth order removes, since a cut in the spectrum needs a periodic uniform grid), and the zero eigenvalues of the linearization.
 - **Growth of buoyancy variance** with centred transport on P9.
 - **Fronts and sign switches:** `weno_upwind: sign` on a jet along the grid is the known failure that the noise measure must find.
 - **Energy without dissipation of energy.** All schemes conserve energy, so a cascade ends at the grid scale. The spectra of P7 and P9 show

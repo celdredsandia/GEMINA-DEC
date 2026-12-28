@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "gemina/discrete/grid_noise.hpp"
 #include "gemina/system/functional.hpp"
 
 namespace gemina {
@@ -82,7 +83,10 @@ namespace gemina {
  * it also discretizes the scalars at t > 0 from InitialCondition::scalar_at(),
  * so steady and linear exact states give `error_*` statistics for every field.
  *
- * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`, `min_buoyancy`, `max_buoyancy` (of S / h); moist:
+ * Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`, `min_buoyancy`, `max_buoyancy` (of S / h), the total
+ * momentum `momentum_x`, `momentum_y` (Cartesian components; in v the derivative of the kinetic energy along a uniform
+ * velocity, sum of h K_c'(v)), `min_specific_kinetic_energy` (v only: the smallest K_c / |c|, which a star that is not diagonal
+ * can make negative), and the shares of the variance at the grid scale `noise_h`, `noise_buoyancy` (GridNoise); moist:
  * `latent_energy`, `total_water`, `total_cloud`, `total_rain`.
  */
 class ThermalShallowWaterHamiltonian final : public Hamiltonian {
@@ -152,6 +156,7 @@ private:
     [[nodiscard]] declib::Expr potential_density(const StateExprs& x) const; ///< P S_c (h_c / (2|c|) + b_c)
     [[nodiscard]] declib::Expr depth(const StateExprs& x) const;             ///< h_c / |c|
     [[nodiscard]] Real kinetic_energy(const State& x) const;
+    [[nodiscard]] Real momentum(const State& x, int axis) const;             ///< the total momentum along a Cartesian axis
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -173,6 +178,9 @@ private:
     std::shared_ptr<const declib::KineticEnergy> modified_energy_; // K(v) of hollingsworth, which is no Phi(v, *v)
     declib::OpPtr no_flux_, to_flux_, from_flux_;         // 0 on the fluxes through walls (or none), v <-> flux layout
     std::unique_ptr<declib::Form> no_flux_mask_;          // its diagonal
+    std::vector<declib::Form> uniform_;                   // the velocity unit_velocity_ along each Cartesian axis, in the form of v
+    Real unit_velocity_ = 1;
+    GridNoise noise_;                                     // of the cell values
     ScalarNodes stats_;                                   // statistics and the wave speed as scalar graphs
 };
 

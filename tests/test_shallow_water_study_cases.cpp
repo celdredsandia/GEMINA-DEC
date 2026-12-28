@@ -1,0 +1,154 @@
+// The test problems of the thermal shallow water study in both forms: the steady thermal vortex on every kind of mesh, the
+// same vortex carried by a uniform flow, the unstable vortex of arXiv:2411.08064, and a thin jet held by topography.
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "curl_form_case.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/system/components.hpp"
+
+using namespace gemina;
+using namespace gemina::test;
+
+namespace {
+
+class ShallowWaterStudyCases : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+const std::string kCurl = "type: curl-form", kLie = "type: lie-poisson, transport: {reconstruction: weno5}";
+const std::string kRing = "periodic: [false, true], geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 360]}";
+
+Config study_case(const std::string& bracket, Real f, const std::string& mesh, int nx, int ny, const std::string& ic)
+{
+    Config c = Config::load_string(kUnitBox);
+    c.set("mesh", "{dim: 2, cells: [" + std::to_string(nx) + ", " + std::to_string(ny) + "], " + mesh + ", grid_mapping: twisted-on-primal}");
+    c.set("model.poisson_brackets", "[{" + bracket + ", coriolis: " + std::to_string(f) + "}]");
+    c.set("initial-conditions", ic);
+    c.set("timestepping", "{method: ssprk3, cfl: 0.4, final_time: 0.2}");
+    return c;
+}
+
+StatsRow last_row(const Config& c)
+{
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    return sim.history().back();
+}
+
+std::string vortex(Real f, Real radius, const std::string& more = "")
+{
+    return "{name: thermal-vortex, params: {U0: 0.5, f: " + std::to_string(f) + ", s0: 10.0, H0: 1.0, radius: " + std::to_string(radius) + more + "}}";
+}
+
+} // namespace
+
+TEST_F(ShallowWaterStudyCases, TheThermalVortexIsSteadyAtSecondOrder)
+{
+    struct Case {
+        std::string mesh;
+        Real f, radius;
+        int along; // cells along axis 1 per cell along axis 0
+        std::string more;
+    };
+    const std::vector<Case> cases{{"periodic: true", 5, 0.45, 1, ""},
+                                  {"periodic: false", 5, 0.45, 1, ""},
+                                  {"periodic: true, geometry: {type: stretched, amplitude: 0.1}", -5, 0.45, 1, ""},
+                                  {kRing, 5, 4, 4, ""},
+                                  {"periodic: true", 0, 0.45, 1, ", velocity: [1.0, 0.5]"}};
+    for (const auto& k : cases)
+        for (const auto& bracket : {kCurl, kLie}) {
+            std::vector<Real> eh, eu;
+            const int coarse = k.along == 1 ? 20 : 10; // the vortex around the ring is wider
+            for (const int n : {coarse, 2 * coarse}) {
+                Config c = study_case(bracket, k.f, k.mesh, n, k.along * n, vortex(k.f, k.radius, k.more));
+                c.set("timestepping.final_time", "0.1");
+                const auto row = last_row(c);
+                eh.push_back(row.get("error_h"));
+                eu.push_back(row.get(bracket == kCurl ? "error_v" : "error_m"));
+            }
+            const std::string what = k.mesh + k.more + " " + bracket + " " + std::to_string(eh[0]) + " " + std::to_string(eu[0]);
+            EXPECT_GT(std::log2(eh[0] / eh[1]), 1.6) << what;
+            EXPECT_GT(std::log2(eu[0] / eu[1]), 1.6) << what;
+            EXPECT_LT(eh[1], 2e-3) << what;
+        }
+}
+
+TEST_F(ShallowWaterStudyCases, TheUnstableVortexHasThePublishedFields)
+{
+    const Config c = study_case(kLie, 1, "origin: [-4.0, -4.0], lengths: [8.0, 8.0], periodic: true", 8, 8,
+                                "{name: thermal-vortex, params: {profile: gaussian, U0: 0.1, f: 1.0, s0: 1.0, H0: 1.0, radius: 1.0, "
+                                "perturbation: {amplitude: 0.01, waves: 4}}}");
+    const Simulation sim(PETSC_COMM_WORLD, c);
+    // (sim owns the mesh.)
+    const std::shared_ptr<const DecContext> ctx(std::shared_ptr<void>(), &sim.context());
+    const auto ic = InitialConditionRegistry::instance().create("thermal-vortex", "initial-conditions", ctx, c.child("initial-conditions").child("params"));
+    EXPECT_FALSE(ic->has_exact_solution());
+    InitialCondition::VectorFunction u;
+    ASSERT_TRUE(ic->vector_field("u", 0, u));
+    for (const auto& p : std::vector<std::array<Real, 2>>{{0.4, 0.2}, {-0.5, 0.3}, {0.1, -1.2}, {0, 0}}) {
+        const Real r = std::hypot(p[0], p[1]), phi = std::atan2(p[1], p[0]), pi = std::acos(-1.0);
+        const Real e = 0.01 * std::exp(-60 * (r - 0.5) * (r - 0.5)) * std::sin(6 * pi * (r - 0.5)) * std::cos(4 * phi);
+        const Real b = 1 - 0.2 * (std::exp((1 - r * r) / 2) + 0.05 * std::exp(1 - r * r)) + e;
+        const Real w = 0.1 * r * std::exp((1 - r * r) / 2);
+        std::array<Scalar, 2> v{};
+        u(p, v);
+        EXPECT_NEAR(v[0], -w * std::sin(phi) + e, 1e-15);
+        EXPECT_NEAR(v[1], w * std::cos(phi) + e, 1e-15);
+        EXPECT_NEAR((*ic->scalar("h"))(p), 1 - e, 1e-15);
+        EXPECT_NEAR((*ic->scalar("S"))(p), (1 - e) * b, 1e-14);
+    }
+}
+
+TEST_F(ShallowWaterStudyCases, TopographyHoldsAThinJetAtUniformDepth)
+{
+    // c / U = 0.1. b = f U0 L / (2 pi g) cos(2 pi y / L) is the free surface, so h = H0.
+    const Real U = 1, f = 5, g = 1, H = 0.01, amplitude = f * U / (2 * std::acos(-1.0) * g);
+    for (const auto& bracket : {kCurl, kLie}) {
+        std::vector<Real> eh;
+        for (const int n : {16, 32}) {
+            const std::string b = "{shape: sine, wavenumbers: [0, 1], phase: [1.5707963267948966, 1.5707963267948966], amplitude: " + std::to_string(amplitude) + "}";
+            Config c = study_case(bracket, f, "periodic: true", n, n,
+                                  "{name: zonal-flow, params: {profile: sine, U0: 1.0, f0: 5.0, g: 1.0, H0: 0.01, topography: " + b + "}}");
+            c.set("model.hamiltonian.topography", b);
+            c.set("timestepping.final_time", "0.1");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            sim.run();
+            EXPECT_NEAR(sim.history().front().get("min_h"), H, 1e-4 * H) << bracket;
+            EXPECT_NEAR(sim.history().front().get("max_h"), H, 1e-4 * H) << bracket;
+            eh.push_back(sim.history().back().get("error_h"));
+        }
+        EXPECT_GT(std::log2(eh[0] / eh[1]), 1.6) << bracket << " " << eh[0] << " " << eh[1];
+    }
+    // Topography that changes along the flow leaves no steady state.
+    Config c = study_case(kCurl, f, "periodic: true", 8, 8,
+                          "{name: zonal-flow, params: {profile: sine, U0: 1.0, f0: 5.0, H0: 100.0, topography: {shape: sine, wavenumbers: [1, 1]}}}");
+    c.set("model.hamiltonian.topography", "{shape: sine, wavenumbers: [1, 1]}");
+    c.set("timestepping", "{method: ssprk3, cfl: 0.4, num_steps: 1}");
+    EXPECT_FALSE(last_row(c).contains("error_h"));
+}
+
+TEST_F(ShallowWaterStudyCases, VorticesThatDoNotFitAreRefused)
+{
+    const auto refused = [](const std::string& mesh, const std::string& ic, const std::string& key) {
+        try {
+            Simulation sim(PETSC_COMM_WORLD, study_case(kCurl, 0, mesh, 16, 16, ic));
+            ADD_FAILURE() << ic;
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(key), std::string::npos) << e.what();
+        }
+    };
+    refused("periodic: true", vortex(0, 0.6), "radius");
+    refused("periodic: false", vortex(0, 0.4, ", center: [0.3, 0.5]"), "radius");
+    refused("periodic: true", vortex(5, 0.4, ", velocity: [1.0, 0.0]"), "velocity");
+    refused("periodic: false", vortex(0, 0.4, ", velocity: [1.0, 0.0]"), "velocity");
+    refused("periodic: true", vortex(0, 0.4, ", perturbation: {}"), "perturbation");
+    refused("periodic: true", vortex(200, 0.4), "U0");
+    refused(kRing, vortex(0, 4, ", center: [0.1, 0.0]"), "center");
+}

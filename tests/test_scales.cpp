@@ -86,6 +86,9 @@ void expect_same_history(const Pair& p, Real tol)
                 size = std::max(size, a[r].get("total_water"));
             if (name.rfind("wall_circulation", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::length()));
             if (name.rfind("baroclinic_wall_source", 0) == 0) size = std::max(size, ctx.size(Unit::velocity() * Unit::velocity()));
+            if (name.rfind("noise_", 0) == 0) size = 1; // a share, of a variance that may be round-off
+            if (name == "min_specific_kinetic_energy") size = std::max(size, a[r].get("kinetic_energy") / a[r].get("mass_h"));
+            if (name.rfind("momentum_", 0) == 0) size = std::max(size, a[r].get("mass_h") * ctx.size(Unit::velocity()));
             if (name.rfind("boundary_", 0) == 0) size = std::max(size, a[r].get("mass_h") / ctx.size(Unit::time()));
             // The least water of a cell that is all but dry is round-off of the water around it.
             if (name.rfind("min_", 0) == 0)

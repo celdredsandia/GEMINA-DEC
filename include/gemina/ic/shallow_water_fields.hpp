@@ -138,9 +138,10 @@ public:
  * radius/15], along and across)}: h' = amplitude exp(-(d.t/w0)^2 - (d.n/w1)^2)
  * with d the periodic offset from the center; s and the relative humidity
  * are kept, so S and Qv follow h), `moisture` (see set_moisture()) and
- * `tracers`. The state is steady (an exact solution) without topography and
- * perturbation; with topography and delta != 0 eta is only balanced where
- * b = 0 (as in Williamson case 5, the flow is not steady anyway).
+ * `tracers`. The state is steady (an exact solution) without perturbation, where there is no topography or, with delta = 0,
+ * one that is constant along the flow. With topography and delta != 0 eta is only balanced where
+ * b = 0 (as in Williamson case 5, the flow is not steady anyway). With b = -(Phi - mean Phi)/g the topography alone holds
+ * the jet and the depth is H0 everywhere, for any ratio of the wave speed sqrt(g H0) to U0.
  * Needs dim 2. The bracket's `coriolis` must be f (a number, or a `linear`
  * profile with gradient [0, beta] and center y_ref).
  */
@@ -259,6 +260,50 @@ private:
     [[nodiscard]] ScalarFunction buoyancy(Real t) const;
     Real s0_ = 9.80616, H0_ = 750, jump_ = 0.2, radius_ = 1, width_ = 0;
     std::vector<Real> velocity_field_, centre_, lengths_;
+};
+
+/**
+ * @brief `thermal-vortex`: a round vortex at uniform depth, held by its buoyancy.
+ *
+ * About a centre, with rho = r / radius, the swirl u(r) (counterclockwise for U0 > 0) and
+ *
+ *     h = H0,   ds/dr = (2 / H0) (u^2 / r + f u),   S = s h
+ *
+ * balance exactly: at uniform depth the pressure force is that of the buoyancy, (H0 / 2) grad s. `profile`:
+ *
+ * - `compact` (default): u = U0 c rho (1 - rho^2)^p inside the radius and 0 outside, c so that the largest speed is U0. A steady
+ *   solution of the nonlinear equations on every mesh that contains it, with p - 1 continuous derivatives. With f = 0 it
+ *   can move with a uniform `velocity`, also an exact solution.
+ * - `gaussian`: u = U0 rho exp((1 - rho^2) / 2), largest at the radius: the thermal instability of Tambyah, Lee and
+ *   Bauer (arXiv:2411.08064, section 5.2) with the `perturbation` {amplitude (0.01), waves (4)}: with
+ *   e = amplitude exp(-60 (rho - 1/2)^2) sin(6 pi (rho - 1/2)) cos(waves phi), h = H0 (1 - e), s has s0 e
+ *   more and each component of u has sqrt(s0 H0) e more. Its tails do not end, so it is no exact solution in a periodic box.
+ *
+ * s0 is the buoyancy far from the vortex. On an annulus the vortex sits by default around the hole, whose walls it flows along.
+ *
+ * `params`: `profile`, `U0` (10), `f` (0; the bracket's `coriolis`), `s0` (9.80616), `H0` (750), `radius` (a quarter of the shortest side; on an
+ * annulus the outer radius), `center` (the middle), `power` p (6), `velocity` ([0, 0]; compact, f = 0, no walls), `perturbation` and `tracers`
+ * (their exact solution is not known). Needs dim 2.
+ */
+class ThermalVortex final : public ShallowWaterFields {
+public:
+    ThermalVortex(std::shared_ptr<const DecContext> ctx, const Config& params);
+    bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
+    bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
+
+private:
+    struct Place {
+        Real d0, d1, rho; ///< the offset from the centre, over the radius
+    };
+    [[nodiscard]] Place place(std::span<const Real> x, Real t) const;
+    [[nodiscard]] Real speed_over_rho(Real rho) const; ///< u / rho, regular at the centre
+    [[nodiscard]] Real buoyancy(Real rho) const;
+    [[nodiscard]] Real perturbation(const Place& p) const;
+    bool compact_ = true;
+    Real U0_ = 10, f_ = 0, s0_ = 9.80616, H0_ = 750, radius_ = 1, power_ = 6, factor_ = 1, amplitude_ = 0;
+    int waves_ = 4;
+    std::array<Real, 2> centre_{}, velocity_field_{}, lengths_{};
+    std::array<bool, 2> periodic_{};
 };
 
 /**

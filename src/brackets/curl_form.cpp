@@ -818,6 +818,17 @@ void CurlFormBracket::statistics(const State& x, StatsRow& row) const
     row.add("total_vorticity",
             stats_(x, "total vorticity", [this](const StateExprs& y) { return declib::sum_of(vorticity_form(y)); }), circulation);
     row.add("potential_enstrophy", potential_enstrophy(x), vorticity * circulation / Unit::value("h"));
+    const auto q = [this](const StateExprs& y) { return potential_vorticity(y); };
+    row.add("min_potential_vorticity", stats_(x, "min q", [&](const StateExprs& y) { return declib::min_of(q(y)); }), vorticity / Unit::value("h"));
+    row.add("max_potential_vorticity", stats_(x, "max q", [&](const StateExprs& y) { return declib::max_of(q(y)); }), vorticity / Unit::value("h"));
+    // v is the velocity along an edge times its length.
+    PetscReal v_sum = 0;
+    check(VecNorm(x[iv_].global_vec(), NORM_1, &v_sum));
+    const Real width = GridNoise::cell_width(x[ih_].space_ptr()), v_mean = v_sum / static_cast<Real>(x[iv_].space().global_size());
+    if (!noise_) noise_.emplace(star_vorticity_->range(), 2);
+    row.add("noise_vorticity", noise_->share(stats_, x, "vorticity", [this](const StateExprs& y) {
+                return (*star_vorticity_)(vorticity_form(y, Vorticity::Relative));
+            }, v_mean / (width * width)), Unit::one());
     for (const Density& q : densities_)
         if (q.name == "S")
             row.add("buoyancy_variance", stats_(x, "buoyancy variance", [this, i = q.index](const StateExprs& y) {

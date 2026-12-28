@@ -13,6 +13,7 @@
 
 #include "gemina/brackets/step_limiter.hpp"
 #include "gemina/brackets/transport_options.hpp"
+#include "gemina/discrete/grid_noise.hpp"
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
@@ -178,7 +179,8 @@ class MoistShallowWaterEntropy;
  * interior products that of their frozen weights.
  *
  * Statistics: `mass_<a>` for every density, `total_vorticity` (sum of
- * d v + f), `potential_enstrophy` (sum of q^2 R h / 2) and, with a variable
+ * d v + f), `potential_enstrophy` (sum of q^2 R h / 2), `min_potential_vorticity`, `max_potential_vorticity`,
+ * `noise_vorticity` (GridNoise of the relative vorticity) and, with a variable
  * S, `buoyancy_variance` (sum of S^2 / h); those of `step_limiter`. With walls, for every loop of
  * wall `wall_circulation` (the circulation of v around it, with the
  * orientation in which the loops add up to the sum of d v) and
@@ -322,6 +324,7 @@ private:
     declib::BilinearPtr mean_twisted_, mean_straight_; // (1, w) -> the signed mean of w over the cells of an edge
     std::unique_ptr<declib::Form> f_, inv_vol_, one_straight_, one_twisted_, sign_twisted_, sign_straight_;
     ScalarNodes stats_;
+    mutable std::optional<GridNoise> noise_;     // of the vorticity, built on first use
     Upwinding depth_upwinding_, buoyancy_upwinding_;
     declib::NaryPtr tracer_value_;                      // (a / h, F) -> its edge values (tracers_)
     // Interior products: the frozen copies their operators hold, F -> F / h, and the operator of the vorticity.
