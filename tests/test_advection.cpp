@@ -279,6 +279,31 @@ TEST_F(Advection, TimeDependentVelocityIsRediscretized)
     EXPECT_FALSE(model->autonomous());
 }
 
+TEST_F(Advection, SeparableVelocityIsAFactorTimesItsStart)
+{
+    // The deformation field is cos(pi t / T) times its value at t = 0, so the run integrates it over the cells
+    // once. At another time it is that multiple, also after the time has gone through T/2, where it is zero.
+    Case c;
+    c.dim = 3;
+    c.velocity = "{type: deformation, period: 1.5}";
+    c.reconstruction = "weno5";
+    Simulation sim(PETSC_COMM_WORLD, c.config(8));
+    const auto& model = dynamic_cast<const PrescribedAdvection&>(sim.system());
+    const declib::Form start = model.velocity_form().copy();
+    State f = sim.state().copy();
+    PetscReal size = 0;
+    PetscCallAbort(PETSC_COMM_WORLD, VecNorm(start.global_vec(), NORM_INFINITY, &size));
+    ASSERT_GT(size, 0);
+    for (const Real t : {0.3, 0.75, 1.1}) {
+        model.rhs(t, sim.state(), f); // takes the velocity at t
+        declib::Form d = model.velocity_form().copy();
+        PetscCallAbort(PETSC_COMM_WORLD, VecAXPY(d.global_vec(), -std::cos(M_PI * t / 1.5), start.global_vec()));
+        PetscReal off = 0;
+        PetscCallAbort(PETSC_COMM_WORLD, VecNorm(d.global_vec(), NORM_INFINITY, &off));
+        EXPECT_LT(off, 1e-14 * size) << "t = " << t;
+    }
+}
+
 TEST_F(Advection, TendencyIsOneExpressionGraph)
 {
     // The tendency of two variables is one composed operator with an argument and an output each; its Jacobian

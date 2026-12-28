@@ -456,7 +456,7 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
     if (ctx->geometry_.type == MeshGeometry::Type::PerturbedLine && !ctx->uniform_cells())
         throw ConfigError(mesh.child("layout").path(), "perturbed-line needs the layout uniform-primal");
     if (ctx->has_inflow() && ctx->mapped() && ctx->geometry_.type != MeshGeometry::Type::Annulus &&
-        ctx->geometry_.type != MeshGeometry::Type::PerturbedLine)
+        ctx->geometry_.type != MeshGeometry::Type::PerturbedLine && ctx->geometry_.type != MeshGeometry::Type::Stretched)
         throw ConfigError(mesh.child("geometry").path(), ctx->geometry_.name + " grids take no inflow faces");
     ctx->build_grid(mesh);
     if (!scales) return ctx;
@@ -522,6 +522,11 @@ void DecContext::build_grid(const Config& mesh)
     }
     min_spacing_ = lengths_[0] / static_cast<Real>(cells_[0]);
     for (int a = 1; a < n; ++a) min_spacing_ = std::min(min_spacing_, lengths_[a] / static_cast<Real>(cells_[a]));
+    if (mg.type == MeshGeometry::Type::Stretched)
+        for (int a = 0; a < n; ++a) {
+            const auto x = vertex_planes(a);
+            end_widths_[static_cast<std::size_t>(a)] = {x[1] - x[0], x[x.size() - 1] - x[x.size() - 2]};
+        }
     const bool annulus = mg.type == MeshGeometry::Type::Annulus && uniform_cells();
     if (annulus) {
         // The shortest primal edge: radial dr, or the arc r0 dtheta of the inner circle (or dz).
@@ -823,7 +828,7 @@ void DecContext::beyond_face(int axis, int side, std::span<const Real> x, std::s
     for (std::size_t b = 0; b < x.size(); ++b) y[b] = x[b];
     if (geometry_.type != MeshGeometry::Type::Annulus || axis > 1) {
         // The perturbed plane of a perturbed-line grid is interior: the boundary cells are rectilinear.
-        y[axis] += sign * spacing(axis);
+        y[axis] += sign * (geometry_.type == MeshGeometry::Type::Stretched ? end_widths_[axis][side] : spacing(axis));
         return;
     }
     const auto& g = geometry_;
@@ -836,6 +841,25 @@ void DecContext::beyond_face(int axis, int side, std::span<const Real> x, std::s
     }
     y[0] = g.center[0] + r * std::cos(th);
     y[1] = g.center[1] + r * std::sin(th);
+}
+
+Real DecContext::turn_beyond_face(int axis, int side) const
+{
+    if (geometry_.type != MeshGeometry::Type::Annulus || axis != 1) return 0;
+    return (side == 0 ? -1 : 1) * (geometry_.angles[1] - geometry_.angles[0]) / static_cast<Real>(cells_[1]);
+}
+
+bool DecContext::on_face(int axis, int side, std::span<const Real> x) const
+{
+    if (geometry_.type != MeshGeometry::Type::Annulus || axis > 1)
+        return std::abs(x[axis] - origin_[axis] - side * lengths_[axis]) < 1e-6 * spacing(axis);
+    const auto& g = geometry_;
+    const Real dx = x[0] - g.center[0], dy = x[1] - g.center[1], r = std::hypot(dx, dy);
+    if (axis == 0) return std::abs(r - g.radii[side]) < 1e-6 * (g.radii[1] - g.radii[0]) / static_cast<Real>(cells_[0]);
+    // The angle to the face, in (-pi, pi].
+    const Real c = std::cos(g.angles[side]), s = std::sin(g.angles[side]);
+    return std::abs(std::atan2(c * dy - s * dx, c * dx + s * dy)) <
+           1e-6 * std::abs(g.angles[1] - g.angles[0]) / static_cast<Real>(cells_[1]);
 }
 
 declib::Orientation parse_orientation(const Config& value)

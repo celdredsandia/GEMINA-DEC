@@ -265,6 +265,7 @@ public:
         }
     }
     bool steady() const override { return false; }
+    std::optional<Real> time_factor(Real t) const override { return std::cos(pi * t / T_); }
     bool flow_known_at_all_times() const override { return false; }
     bool divergence_free() const override { return true; }
     Real max_speed(Real t) const override

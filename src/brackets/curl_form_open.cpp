@@ -46,10 +46,23 @@ Form absolute(Form f)
     return f;
 }
 
-/// The straight 1-form of a constant vector field.
-Form uniform(const declib::SpacePtr& S1, Real x, Real y)
+/// The straight 1-form of @p along times the unit vectors along the two axes of the mesh.
+Form mesh_vector(const DecContext& ctx, const declib::SpacePtr& S1, std::array<Real, 2> along)
 {
-    return S1->from_function([x, y](std::span<const Real>, std::span<Scalar> out) { out[0] = x, out[1] = y; }, declib::FieldKind::OneForm);
+    const bool polar = ctx.geometry().type == MeshGeometry::Type::Annulus;
+    return S1->from_function([polar, along, c = ctx.geometry().center](std::span<const Real> p, std::span<Scalar> out) {
+        const Real x = p[0] - c[0], y = p[1] - c[1], r = polar ? std::hypot(x, y) : 1, e0 = polar ? x / r : 1, e1 = polar ? y / r : 0;
+        out[0] = along[0] * e0 - along[1] * e1;
+        out[1] = along[0] * e1 + along[1] * e0;
+    }, declib::FieldKind::OneForm);
+}
+
+/// 1 on the entries of @p part that are those of @p all, 0 where they are 0 up to round-off.
+Form indicator(Form part, const Form& all)
+{
+    Form out = absolute(product(std::move(part), reciprocal(all.copy())));
+    check(VecFilter(out.global_vec(), 0.5));
+    return out;
 }
 
 void add(Expr& sum, const Expr& e) { sum = sum ? sum + e : e; }
@@ -88,8 +101,8 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
     one_ = own(ones(S1_));
     inverse_mean_ = own(reciprocal((*mean_)(*one_, ones(T2_))));
     inv_vol_ = own(reciprocal(declib::trisk_cell_measures(T2_)));
-    edge_length_ = own(absolute(uniform(S1_, 1, 1)));
-    length_ = own(absolute((*star_)(uniform(S1_, 1, 1))));
+    edge_length_ = own(absolute(mesh_vector(*ctx_, S1_, {1, 1})));
+    length_ = own(absolute((*star_)(mesh_vector(*ctx_, S1_, {1, 1}))));
     zero0_ = own(S0_->zeros()), zero1_ = own(T1_->zeros()), zeroq_ = own(T0_->zeros());
     const bool edges = b_.wall_values != nullptr;
 
@@ -104,7 +117,7 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
         open_pv_ = closure->open_pv_node();
         slot_flux_ = closure->slot_flux_node();
     }
-    const Form unit_flux = (*star_)(uniform(S1_, 1, 1));
+    const Form unit_flux = (*star_)(mesh_vector(*ctx_, S1_, {1, 1}));
     unit_outward_ = {own(unit_flux.copy()), own(unit_flux.copy())};
     check(VecScale(unit_outward_[0]->global_vec(), -1));
     for (int axis = 0; axis < 2; ++axis)
@@ -119,8 +132,8 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
             f.segment = segments.front()->index;
             f.axis = axis, f.side = side, f.inflow = type == BoundaryType::Inflow;
             const auto region = declib::BoundaryRegion::face(axis, side == 0 ? declib::Side::Low : declib::Side::High);
-            f.flux_mask = own(absolute(axis_orientation(T1_, axis)));
-            f.tangential = own((*to_straight_)(absolute(axis_orientation(T1_, 1 - axis))));
+            f.flux_mask = own(indicator((*star_)(mesh_vector(*ctx_, S1_, {axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0})), unit_flux));
+            f.tangential = own((*to_straight_)(indicator((*star_)(mesh_vector(*ctx_, S1_, {axis == 1 ? 1.0 : 0.0, axis == 0 ? 1.0 : 0.0})), unit_flux)));
             const Real out = side == 0 ? -1 : 1;
             if (edges) {
                 const Form all = ones(T1_);
@@ -137,11 +150,17 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
                 inner = product(product(std::move(inner), *f.flux_mask), unit_flux);
                 check(VecScale(inner.global_vec(), -out));
                 f.last_edges = own(std::move(inner));
+                Form length = product((*mean_)(*one_, (*dF_)(*f.last_edges)), *inverse_mean_);
+                f.inverse_last = own(product(reciprocal(std::move(length)), *f.mask));
             } else {
                 // The flux of a unit outward velocity leaves the cells beside the face through no other side.
-                Form inside = (*dF_)(product(unit_flux.copy(), *f.flux_mask));
-                check(VecScale(inside.global_vec(), -out));
-                check(VecPointwiseMax(inside.global_vec(), inside.global_vec(), T2_->zeros().global_vec()));
+                // On an annulus it diverges, hence the cells come from the signs of the flux.
+                const Form normal_flux = product(unit_flux.copy(), *f.flux_mask);
+                Form beside = (*dF_)(product(normal_flux.copy(), reciprocal(absolute(normal_flux.copy()))));
+                check(VecScale(beside.global_vec(), -out));
+                check(VecPointwiseMax(beside.global_vec(), beside.global_vec(), T2_->zeros().global_vec()));
+                check(VecFilter(beside.global_vec(), 0.5));
+                Form inside = product(absolute((*dF_)(normal_flux)), beside);
                 f.inverse_length = own(reciprocal(std::move(inside)));
                 f.closure = declib::TriskOpenBoundary::create(T1_, {region});
                 f.slot = f.closure->radiation_flux_node(1, 1);
@@ -195,7 +214,7 @@ Expr CurlFormOpenBoundary::extrapolated(const Expr& in_cell, const Expr& on_edge
 Expr CurlFormOpenBoundary::on_last_edge(const Face& f, const Expr& r) const
 {
     if (!b_.wall_values) return outward(f, vw::multiply(constant(*unit_outward_[static_cast<std::size_t>(f.side)], "unit flux"), r));
-    return vw::multiply(at_edges((*dF_)(vw::multiply(constant(*f.last_edges, "last edges"), r))), constant(reciprocal(length_->copy()), "1/|f|"));
+    return vw::multiply(at_edges((*dF_)(vw::multiply(constant(*f.last_edges, "last edges"), r))), constant(*f.inverse_last, "1/|last edges|"));
 }
 
 Expr CurlFormOpenBoundary::outward(const Face& f, const Expr& flux) const
@@ -231,12 +250,13 @@ Expr CurlFormOpenBoundary::inside(const Expr& q) const
     return open_pv_ ? declib::boundary_values((*open_pv_)({constant(*outflow_, "outflow"), q, q})) : Expr{};
 }
 
-std::vector<Expr> CurlFormOpenBoundary::expression(const StateExprs& x, const GradientExprs& g, const Expr& closed) const
+std::vector<Expr> CurlFormOpenBoundary::expression(const StateExprs& x, const GradientExprs& g, const Expr& closed,
+                                                   OpenFaceFluxes* fluxes) const
 {
-    return b_.wall_values ? through_edges(x, g) : through_slots(x, g, closed);
+    return b_.wall_values ? through_edges(x, g, fluxes) : through_slots(x, g, closed, fluxes);
 }
 
-std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const GradientExprs& g) const
+std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const GradientExprs& g, OpenFaceFluxes* fluxes) const
 {
     // The values on the edges in the faces, as twisted 1-forms.
     std::vector<Expr> out(x.size());
@@ -247,7 +267,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
     const Expr Bh = at_edges(cell(g.at(b_.h))), BS = at_edges(cell(g.at(b_.S)));
     // The depth in F is that of the cell; depth is the ratio of the depth in the face to it.
     Expr depth = vw::plus(constant(*zero1_, "0"), 1), q_in, inside, head, passed; // the last: of QFo and QFc, on the faces that need them
-    std::vector<Expr> ratios(b_.densities.size());
+    std::vector<Expr> ratios(b_.densities.size()), own_ratios(b_.densities.size()); // the second: of what leaves alone
     for (const Face& f : faces_) {
         const Expr mask = constant(*f.mask, "face"), u = vw::multiply(vw::multiply(constant(*f.normal, "outward"), V), per_length);
         const auto at_face = [&mask](const Expr& e) { return vw::multiply(mask, e); };
@@ -261,8 +281,10 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
             const Expr c = vw::sqrt(potential(vw::multiply(s_c, h_c)));
             add(head, at_face(vw::multiply(outgoing_speed(c, u - 0.5 * change), 0.5 * change)));
             add(inside, mask);
-            for (std::size_t k = 0; k < b_.densities.size(); ++k)
+            for (std::size_t k = 0; k < b_.densities.size(); ++k) {
                 add(ratios[k], at_face(own_ratio(k, vw::step(u))));
+                add(own_ratios[k], at_face(own_ratio(k, vw::step(u))));
+            }
             depth = depth + at_face(vw::multiply(vw::step(u), vw::plus(own_depth, -1)));
             continue;
         }
@@ -273,21 +295,44 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         const auto side = [&](const Expr& in, const Expr& from) { return vw::multiply(leaves, in) + vw::multiply(enters, from); };
         // s h of the state with the buoyancy s and the pressure of the exterior state is h_T sqrt(s_T s).
         const Expr s = side(s_c, s_T), sh = potential(vw::multiply(h_T, vw::sqrt(vw::multiply(s_T, s))));
-        const Expr target = K_n + side(at_edges(tangential_energy(f, x)), K_t) + sh + vw::multiply(s, b_T);
+        const Expr K_in = at_edges(tangential_energy(f, x)) + parameter(e.tangential_step, "K_t,T - K_t,in");
+        const Expr target = K_n + side(K_in, K_t) + sh + vw::multiply(s, b_T);
         // At the pressure of the cell the buoyancy that enters has the depth h_c sqrt(s_c / s_T).
         depth = depth + at_face(vw::plus(side(own_depth, vw::multiply(parameter(e.pressure_step, "p_T/p_in"), vw::sqrt(vw::divide(s_c, s_T)))), -1));
         const Expr D = target + vw::multiply(outgoing_speed(vw::sqrt(sh), u_T), u - u_T) - Bh - vw::multiply(s, BS);
         add(head, at_face(D));
         add(passed, mask);
-        for (std::size_t k = 0; k < b_.densities.size(); ++k)
+        for (std::size_t k = 0; k < b_.densities.size(); ++k) {
             add(ratios[k], at_face(side(own_ratio(k, {}), parameter(e.ratios[k], "a/h_T"))));
+            add(own_ratios[k], at_face(own_ratio(k, {})));
+        }
         const Expr m = parameter(boundary_mask(T0_, f), "vertices");
         q_in = vw::multiply(vw::plus(-m, 1), q_in ? q_in : q) + vw::multiply(m, parameter(e.q, "q_T"));
     }
     const Expr through = vw::multiply(depth, at_faces);
     const Expr QFo = b_.vorticity_term(x, {}, through, {}), QFc = b_.vorticity_term(x, {}, closed, {});
-    out[b_.h] = -(*dF_)(through);
-    for (std::size_t k = 0; k < b_.densities.size(); ++k) out[b_.densities[k].index] = -(*dF_)(vw::multiply(ratios[k], through));
+    if (fluxes) {
+        Expr from_outside = constant(*zero1_, "0"); // 1 on the edges where the exterior state enters
+        std::vector<Expr> brought(b_.densities.size(), from_outside);
+        for (const Face& f : faces_) {
+            if (!f.inflow) continue;
+            const Expr mask = constant(*f.mask, "face"),
+                       enters = vw::multiply(mask, vw::plus(-vw::step(vw::multiply(constant(*f.normal, "outward"), through)), 1));
+            from_outside = from_outside + enters;
+            for (std::size_t k = 0; k < b_.densities.size(); ++k)
+                brought[k] = brought[k] + vw::multiply(enters, parameter(f.exterior->ratios[k], "a/h_T"));
+        }
+        fluxes->enters = -(*dF_)(vw::multiply(from_outside, through));
+        const Expr leaving = vw::multiply(vw::plus(-from_outside, 1), through);
+        fluxes->leaves = (*dF_)(leaving);
+        for (std::size_t k = 0; k < b_.densities.size(); ++k) {
+            fluxes->carried[b_.densities[k].index] = -(*dF_)(vw::multiply(brought[k], through));
+            fluxes->left[b_.densities[k].index] = (*dF_)(vw::multiply(own_ratios[k], leaving));
+        }
+    } else {
+        out[b_.h] = -(*dF_)(through);
+        for (std::size_t k = 0; k < b_.densities.size(); ++k) out[b_.densities[k].index] = -(*dF_)(vw::multiply(ratios[k], through));
+    }
     Expr data = trace(head);
     const auto masked = [this](const Expr& mask, const Expr& r) {
         return multiplier(vw::multiply((*to_straight_)(mask), r));
@@ -301,7 +346,8 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
     return out;
 }
 
-std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const GradientExprs& g, const Expr& closed) const
+std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const GradientExprs& g, const Expr& closed,
+                                                      OpenFaceFluxes* fluxes) const
 {
     // The values in the half cells beside the faces, as densities.
     std::vector<Expr> out(x.size());
@@ -362,11 +408,39 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
         parts[static_cast<std::size_t>(std::find(order.begin(), order.end(), &f) - order.begin())].first =
             parts[static_cast<std::size_t>(std::find(order.begin(), order.end(), &f) - order.begin())].first + more;
     }
-    for (std::size_t k = 0; k < b_.densities.size(); ++k)
+    const Expr none = constant(*zero1_, "0");
+    const auto out_of_cells = [&](const Expr& e) { return (*dF_)(declib::with_boundary_values(none, e)); };
+    // The value of a half cell acts at the vertex in the face.
+    const auto own_ratio = [&](const Face& f, std::size_t k) {
+        return vw::multiply(constant(*f.inverse_slot, "1/|b|"), slots(f, vw::divide(x.at(b_.densities[k].index), h)));
+    };
+    if (fluxes) {
+        Expr leaves, enters = 0.0 * flux;
+        std::vector<Expr> brought(b_.densities.size(), enters), taken(b_.densities.size());
         for (std::size_t i = 0; i < order.size(); ++i) {
             const Face& f = *order[i];
-            // The value of a half cell acts at the vertex in the face.
-            const Expr own = vw::multiply(constant(*f.inverse_slot, "1/|b|"), slots(f, vw::divide(x.at(b_.densities[k].index), h)));
+            const Expr& Fb = parts[i].first;
+            const Expr in = f.inflow ? vw::multiply(vw::plus(-vw::step(Fb), 1), Fb) : Expr{};
+            const Expr leaving = in ? Fb - in : Fb;
+            add(leaves, leaving);
+            for (std::size_t k = 0; k < b_.densities.size(); ++k) add(taken[k], vw::multiply(own_ratio(f, k), leaving));
+            if (!in) continue;
+            enters = enters + in;
+            for (std::size_t k = 0; k < b_.densities.size(); ++k)
+                brought[k] = brought[k] + vw::multiply(in, vw::multiply(constant(*f.inverse_slot, "1/|b|"),
+                                                                        slots(f, parameter(f.exterior->ratios[k], "a/h_T"))));
+        }
+        fluxes->leaves = out_of_cells(leaves);
+        fluxes->enters = -out_of_cells(enters);
+        for (std::size_t k = 0; k < b_.densities.size(); ++k) {
+            fluxes->carried[b_.densities[k].index] = -out_of_cells(brought[k]);
+            fluxes->left[b_.densities[k].index] = out_of_cells(taken[k]);
+        }
+    }
+    for (std::size_t k = 0; k < b_.densities.size() && !fluxes; ++k)
+        for (std::size_t i = 0; i < order.size(); ++i) {
+            const Face& f = *order[i];
+            const Expr own = own_ratio(f, k);
             Expr r = own;
             if (f.inflow) {
                 const Expr from = vw::multiply(constant(*f.inverse_slot, "1/|b|"), slots(f, parameter(f.exterior->ratios[k], "a/h_T")));
@@ -374,10 +448,10 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
             }
             add(density_flux[k], vw::multiply(r, parts[i].first));
         }
-    const Expr none = constant(*zero1_, "0");
-    out[b_.h] = -(*dF_)(declib::with_boundary_values(none, flux));
-    for (std::size_t k = 0; k < b_.densities.size(); ++k)
-        out[b_.densities[k].index] = -(*dF_)(declib::with_boundary_values(none, density_flux[k]));
+    if (!fluxes) {
+        out[b_.h] = -out_of_cells(flux);
+        for (std::size_t k = 0; k < b_.densities.size(); ++k) out[b_.densities[k].index] = -out_of_cells(density_flux[k]);
+    }
     // At a corner between two faces of the mesh the flux leaves through its own face alone, which only the vorticity term sees.
     std::vector<Expr> through{none};
     for (const auto& p : parts) through.push_back(declib::with_boundary_values(none, p.first));
@@ -391,11 +465,9 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
 
 CurlFormOpenBoundary::Param CurlFormOpenBoundary::boundary_mask(const declib::SpacePtr& V, const Face& f) const
 {
-    const auto a = static_cast<std::size_t>(f.axis);
-    const Real at = ctx_->origin()[a] + (f.side == 1 ? ctx_->lengths()[a] : 0), near = 1e-6 * ctx_->spacing(f.axis);
     // Forms in the faces carry the orientation of the faces.
-    return std::make_shared<Form>(absolute(V->from_function([a, at, near](std::span<const Real> p, std::span<Scalar> out) {
-        out[0] = std::abs(p[a] - at) < near ? 1 : 0;
+    return std::make_shared<Form>(absolute(V->from_function([ctx = ctx_.get(), a = f.axis, side = f.side](std::span<const Real> p, std::span<Scalar> out) {
+        out[0] = ctx->on_face(a, side, p) ? 1 : 0;
     })));
 }
 
@@ -434,6 +506,7 @@ void CurlFormOpenBoundary::build_exterior(const Face& f) const
         // The square root of the pressure in the face over that in the cells beside it.
         give(e.pressure, vw::multiply(at_edges(2.0 * half_h), vw::sqrt(at_edges(vw::divide(S, h)))), false);
         e.pressure_step = std::make_shared<Form>(e.h->space().zeros());
+        e.tangential_step = std::make_shared<Form>(e.h->space().zeros());
     } else {
         const Expr F = g.at(b_.v);
         give(e.u, outward(f, V), true);
@@ -466,11 +539,26 @@ void CurlFormOpenBoundary::set_exterior(std::size_t segment, const State& inner,
         for (std::size_t k = 0; k < values.size(); ++k) first.push_back(e.outputs[k].get()), second.push_back(&values[k]);
         evaluate(inner, d_inner, first);
         evaluate(outer, d_outer, second);
+        // From the cells beside the face to the face.
+        if (e.tangential_step) e.tangential_step->fill(0).axpy(-1, *e.tangential_energy);
         for (std::size_t k = 0; k < values.size(); ++k)
             if (e.averaged[k]) {
                 check(VecScale(e.outputs[k]->global_vec(), 0.5));
                 e.outputs[k]->axpy(0.5, values[k]);
             }
+        if (e.tangential_step) e.tangential_step->axpy(1, *e.tangential_energy);
+        if (b_.wall_values) {
+            // The velocity of the half edges at the face stands for the flow through it, but the exterior states hold it a
+            // quarter of a cell inside each. Move it to the faces of the two cells, and their energies with it: half of a
+            // cell's normal energy is that of each edge.
+            const auto k = static_cast<std::size_t>(std::find(e.outputs.begin(), e.outputs.end(), e.u) - e.outputs.begin());
+            const Form K = e.normal_energy->copy(), u_in = e.u->copy();
+            const Expr K_n = Expr::argument(K.space_ptr(), "K_n"), in = Expr::argument(u_in.space_ptr(), "u_in"),
+                       out = Expr::argument(values[k].space_ptr(), "u_out"), step = 0.25 * (in - out), at = in - step, beyond = out - step;
+            const auto gain = [](const Expr& to, const Expr& from) { return vw::multiply(to - from, to + from); };
+            declib::ComposedOperator::create({K_n + 0.125 * (gain(at, in) + gain(beyond, out)), at}, {K_n, in, out}, "exterior velocity at the face")
+                ->apply({&K, &u_in, &values[k]}, {e.normal_energy.get(), e.u.get()});
+        }
         if (e.pressure_step) {
             const Expr h = Expr::argument(e.h->space_ptr(), "h"), s = Expr::argument(e.s->space_ptr(), "s"), in = Expr::argument(e.h->space_ptr(), "in");
             declib::ComposedOperator::create({vw::divide(vw::multiply(h, vw::sqrt(s)), in)}, {h, s, in}, "pressure step")

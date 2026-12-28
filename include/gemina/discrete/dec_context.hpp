@@ -278,10 +278,14 @@ public:
     [[nodiscard]] declib::Form axis_widths(int axis) const;
     /**
      * @brief The point one cell beyond the @p side face of @p axis from @p x:
-     *        x +- h e_axis on a rectilinear grid, the next reference cell's image
-     *        on a mapped one (the radius or angle moved by one cell on an annulus).
+     *        x +- h e_axis on a rectilinear grid, with the width h of the cells beside
+     *        the face on a `stretched` one; on an annulus the radius or angle moved by one cell.
      */
     void beyond_face(int axis, int side, std::span<const Real> x, std::span<Real> y) const;
+    /// @brief The angle by which the mesh axes turn from a point to the one beyond_face() (not 0 only across the rays of an annulus).
+    [[nodiscard]] Real turn_beyond_face(int axis, int side) const;
+    /// @brief Whether the vertex @p x lies on the @p side face of @p axis, on grids with flat faces and on an annulus.
+    [[nodiscard]] bool on_face(int axis, int side, std::span<const Real> x) const;
     /// @brief The grid mapping name as given in YAML.
     [[nodiscard]] const std::string& grid_mapping_name() const noexcept { return mapping_name_; }
 
@@ -328,6 +332,7 @@ private:
     std::shared_ptr<const Scales> scales_;
     std::shared_ptr<const DecContext> configured_; // with scales: the mesh in the configuration's units
     Real min_spacing_ = 0;
+    std::array<std::array<Real, 2>, 3> end_widths_{}; // `stretched`: of the first and the last cells along each axis
     std::shared_ptr<const declib::DiscreteManifold> manifold_;
     std::shared_ptr<const declib::DiscreteManifold> reference_;
     std::shared_ptr<const declib::Form> volumes_;
