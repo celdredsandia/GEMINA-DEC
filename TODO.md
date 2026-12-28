@@ -117,10 +117,9 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
-| [X11](#x11) | `dissipative-em`: a choice of Hodge star, weights and placement of the forces | New | Next | DecLib++ for forces at quadrature points |
+| [X11](#x11) | `dissipative-em`: forces at the quadrature points of the star | New | Next | DecLib++ (the factors of a star's mass matrix) |
 | [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
-| [X6](#x6) | Fourier's law for heat conduction (`temperature_power` option) | New | Later |  |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
 
@@ -503,9 +502,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   force a_s ^ dH (it identifies dual faces with primal edges, which only the Yee layout allows); tensor
   (anisotropic) and spatially varying coefficients; port-Hamiltonian boundaries; the electromagnetic momentum
   balance; a current that depends on the state (Ohm's law outside the bracket) in staggered methods.
-- <a id="x6"></a>**X6. Fourier's law for heat conduction (`temperature_power` option)**
-  <br>Dissipative electrodynamics: a `temperature_power` option, since with hat coefficients the heat conduction
-  is c T_t = div(C_qq T grad T), not Fourier's law (which needs C_qq = kappa/T).
 - <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
   <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
   (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.
@@ -513,11 +509,11 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
-- <a id="x11"></a>**X11. `dissipative-em`: a choice of Hodge star, weights and placement of the forces**
-  <br>The metric bracket uses the diagonal star, whatever the energy uses. A non-diagonal star with the temperature
-  in its weights keeps symmetry and degeneracy but lets the fields feel T; forces at quadrature points
-  (M = R^T Q R) keep every property, and need the factors R and Q from DecLib++ (its `TODO.md`, section 3). Plan:
-  `plans/maxwell-study.md`, section E and gap 9 (steps 6 and 7).
+- <a id="x11"></a>**X11. `dissipative-em`: forces at the quadrature points of the star**
+  <br>With a star that is not diagonal the bracket splits the temperature around the mass matrix, `C p M p` with
+  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2 at
+  strong contrasts. Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
+  DecLib++ (its `TODO.md`, section 3). Plan: `plans/maxwell-study.md`, section E.2 (W4) and gap 9.
 
 ### Prescribed advection and Hodge Laplacian: details
 

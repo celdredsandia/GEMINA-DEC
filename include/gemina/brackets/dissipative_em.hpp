@@ -5,9 +5,11 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "gemina/functionals/maxwell.hpp"
 #include "gemina/system/bracket.hpp"
 
 namespace gemina {
@@ -23,8 +25,8 @@ namespace gemina {
  *
  *     (A, G) = sum_k ( Lambda_k(dA, dH), (C_k / T) Lambda_k(dG, dH) ),
  *
- * with (., .) the L2 inner product of the force's form space (DecLib++'s
- * diagonal Hodge star) and every force Lambda_k(a, b) antisymmetric in
+ * with (., .) the L2 inner product of the force's form space (a Hodge star of
+ * DecLib++) and every force Lambda_k(a, b) antisymmetric in
  * (a, b), linear in each. With dA = (a_D, a_B, a_s) and dH = (E, H, T):
  *
  * | process | force Lambda_k(dA, dH) | lives on |
@@ -64,8 +66,8 @@ namespace gemina {
  * share their dof layout) and the product is the edge mean of the 0-form,
  * computed with the same cup product. On the field equations the T of the force and
  * the 1/T of the weight cancel exactly: with constant `coefficients: hat`
- * the fields evolve independently of T, as in the continuum. The weight of
- * each dof is the diagonal Hodge star |star_ii| times the coefficient over
+ * the fields evolve independently of T, as in the continuum. With the diagonal star the weight of
+ * each dof is that Hodge star |star_ii| times the coefficient over
  * that averaged T. The products and the stars only rescale dofs, so the
  * bracket is assembled from DecLib++'s exterior derivatives and wedge
  * operators and their transposes, and symmetry, degeneracy and positivity
@@ -86,6 +88,21 @@ namespace gemina {
  *   electrodynamics notes, used as given.
  * - `ottinger`: Öttinger's coefficients, hatted with the local temperature:
  *   C_qq / T^3, -C_qj / T^2, C_jj / T, C_HH / T, C_EE / T.
+ *
+ * **Heat law.** With a constant C_qq the heat flux is -C_qq T dT. `heat_law: fourier` (default: `coefficients`)
+ * reads `heat_conduction` as the conductivity kappa of Fourier's law, heat flux -kappa dT, instead: the weight on an
+ * edge with the end temperatures T_1 and T_2 is |star| kappa / (T_1 T_2) in place of |star| C_qq / Tbar. With the
+ * diagonal star the internal energy then follows the discrete heat equation c T_t = kappa div_h grad_h T exactly.
+ * It takes no `thermoelectric` coefficient.
+ *
+ * **Hodge star.** `hodge_star`, as the `maxwell` energy takes it (read_maxwell_stars()), picks the stars of the
+ * weights: the electric one for the edges and dual faces, the magnetic one for the primal faces. The default is the
+ * energy's. A star other than the diagonal one is a mass matrix M, which couples dofs with different temperatures;
+ * the weight is then C p M p, with p^2 = 1 / Tbar in the place of |star_ii| C / Tbar. Symmetry, degeneracy and
+ * positivity hold as before (to the solver tolerance in the polarization term, a solve with M), but the fields
+ * feel the temperature where it varies, by O(h^2). Polarization relaxation uses the inverse of M without the
+ * wall edges (constrained_star()). `sparse_side: dual` matters only there: edges and faces always use the primal
+ * mass matrix.
  *
  * Needs the `maxwell` Hamiltonian with an `internal_energy` (the entropy
  * density s and its temperature) and the `total-entropy` of s.
@@ -117,8 +134,9 @@ private:
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    bool ottinger_ = false;
+    bool ottinger_ = false, fourier_ = false;
     Real Cqq_ = 0, Cqj_ = 0, Cjj_ = 0, CHH_ = 0, CEE_ = 0;
+    std::optional<MaxwellStars> stars_; // the `hodge_star` block, else the energy's stars
     const Hamiltonian* H_ = nullptr;
     std::size_t iD_ = 0, iB_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
