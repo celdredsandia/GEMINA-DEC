@@ -26,6 +26,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
 | `model.poisson_brackets[0].coriolis` | swept: `0.00010313`, `0.0001` |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
@@ -98,8 +99,8 @@ Final h, S/h, Qv/h, Qc/h (t = 86400).
 
 | Run | `drift:mass_h` | `drift:total_water` | `drift:energy` | `total_cloud` |
 |---|---|---|---|---|
-| w5-mountain | 6.560e-15 ✓ | 7.871e-15 ✓ | 1.018e-09 ✓ | 1.405e+13 |
-| galewsky-channel | 1.861e-14 ✓ | 2.849e-14 ✓ | 7.315e-11 ✓ | 1.162e+12 |
+| w5-mountain | 8.086e-15 ✓ | 7.401e-15 ✓ | 4.879e-11 ✓ | 1.210e+13 |
+| galewsky-channel | 1.898e-14 ✓ | 2.903e-14 ✓ | 7.188e-11 ✓ | 1.232e+12 |
 | galewsky-double | 1.699e-14 ✓ | 7.284e-14 ✓ | 1.608e-10 ✓ | 7.352e+12 |
 | galewsky-diagonal | 2.364e-14 ✓ | 3.224e-14 ✓ | 4.209e-12 ✓ | 1.797e+13 |
 | geostrophic-moist | 1.635e-14 ✓ | 5.000e-15 ✓ | 6.021e-11 ✓ | 5.046e+11 |

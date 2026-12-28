@@ -1180,6 +1180,7 @@ model:
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
       density: h                                # the density in the Coriolis force (default h, else rho)
+      wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
                                                # or entropy-conserving, see "Moist physics"
       # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
@@ -1704,7 +1705,7 @@ adjustment per step):
 | Config | Problem | Measured |
 |---|---|---|
 | `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.51e-3 ($64^2$), 3.77e-4 ($128^2$), order 2.0 |
-| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | `error_m` at 1 day: 3.82e-2 ($64\times32$), 1.74e-2 ($128\times64$), order 1.1 |
+| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | `error_m` at 1 day: 8.4e-4 ($64\times32$), 2.6e-4 ($128\times64$), order 1.7 |
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
 | `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
@@ -1712,8 +1713,7 @@ adjustment per step):
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
 | `geostrophic-adjustment-moist.yaml` | M5, nonlinear moist bump | budgets |
 
-The walls of the channel cost one order (M1b); none of the lakes at rest
-balances exactly with WENO3 transport.
+None of the lakes at rest balances exactly with WENO3 transport.
 
 The bracket is skew but not partitioned, so the staggered methods do not
 apply. With the energy-conserving integrator, energy is conserved to the
@@ -1870,7 +1870,7 @@ values, relative L2 errors of $h$ (studies `tswe-models` and
 |---|---|---|---|
 | steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $8.3\times10^{-6}$, order 2.0 |
 | geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $1.8\times10^{-5}$, order 2.0 |
-| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $1.4\times10^{-3}$, order 1.0 |
+| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $3.4\times10^{-6}$, order 1.8 (2.0 at $512^2$) |
 | double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.1% |
 
 On the double vortex the two forms converge to each other: their difference in
@@ -2128,7 +2128,14 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   boundary faces), and the momentum blocks are closed the same way. Every
   block keeps its exact negative adjoint, so the bracket stays skew, energy
   and mass are conserved to round-off, and the wall pressure acts on the
-  momentum.
+  momentum. The force in a cell is the mean of those of its two faces across
+  each axis, and a closed face has none. With `wall_cells: corrected`, the
+  default in shallow water, the face inside therefore counts fully in the
+  cells beside a wall, and flows along walls are second order. By adjointness the
+  velocity across the wall then counts twice in the flux through that face. This keeps the
+  conservation, and waves reflect at second order. `compatible`, the default
+  for the compressible Euler equations, leaves these cells with half of the pressure
+  force, which makes flows along walls first order.
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
   beyond the face (fixed in time, unless the segment is `moving`).

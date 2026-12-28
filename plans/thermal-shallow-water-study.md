@@ -462,7 +462,7 @@ accuracy and limiters (4), mapped grids and boundaries (3), cost and recommendat
   stage 4 spends runs on it.
 - **High-order stars may cost a solve per tendency.** The stars are taken in their sparse direction. If the density star needs the other one, it is dropped from the finalists.
 - **Kernel compilation:** the many combinations of stage 1 may take longer to compile than to run. It runs grouped, with CI's kernel cache.
-- **Walls limit LP to first order until S4 is fixed, and waves along `straight-on-primal` walls to 1.5 in CF (S21).** Such defects hide differences between
+- **Where a flow converges at a wall LP has order 1.3 in m (S23), and waves along `straight-on-primal` walls to 1.5 in CF (S21).** Such defects hide differences between
   schemes, so walls enter in stage 4 only, and interior errors are reported apart from those next to walls.
 
 ## J. Not in this plan

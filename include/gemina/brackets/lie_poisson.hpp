@@ -92,8 +92,17 @@ namespace gemina {
  * the fluxes of the transport are projected onto the faces inside the
  * domain (DecLib++'s boundary_projection()), T_a w = d P i_w a, so no
  * quantity crosses the boundary through J and J stays exactly skew. That is
- * the `slip-wall` boundary. The other boundary types of `mesh.boundaries`
- * add a boundary term outside the bracket (see open_boundary()):
+ * the `slip-wall` boundary.
+ *
+ * Cells beside a wall (`wall_cells`). The force of a cell is the mean of the forces of its two faces across each axis, and
+ * the closed face has none: with `compatible` such a cell gets half of the pressure force, and flows along a wall
+ * converge at first order. With `corrected` (default in shallow water, not for `face_means: gibbs-duhem`) the velocity w
+ * is replaced by w + n (n . w) there, n the normal of the wall, in the fluxes T_a, in K_m and in their upwind sides,
+ * so by adjointness the face inside counts fully in the force: J stays skew, and energy, mass and the bounds
+ * hold as before. The flux through the first face inside, whose velocity falls to zero at the wall, is then 5/4 of
+ * its value: an error of the size of the cell in one flux, which leaves reflections second order.
+ *
+ * The other boundary types of `mesh.boundaries` add a boundary term outside the bracket (see open_boundary()):
  *
  * - `transmissive`: the exterior state is the zero-gradient extrapolation of
  *   the interior (a copy of the boundary cell);
@@ -352,6 +361,15 @@ private:
     declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
     // Open boundaries: one entry per transmissive or inflow face of the domain.
     std::vector<OpenFace> open_;
+    // Slip walls (`wall_cells`): in the cells beside a wall the velocity across it counts twice in the fluxes.
+    Config config_;
+    std::string wall_cells_; // corrected or compatible
+    // w -> w + n (n . w), n the normal of the wall, on velocities and on momenta (its adjoint); null without the correction.
+    std::shared_ptr<const declib::StencilOperator> across_walls_, across_walls_m_;
+    declib::OpPtr Kc_, KcT_; // with it: the closed transport of m and its pairing adjoint, which A_ then lacks
+    void build_wall_cells(const VariableSet& vars);
+    /// That map of a velocity or of a momentum; @p w itself without the correction.
+    [[nodiscard]] declib::Expr across_walls(const declib::Expr& w) const;
     declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities
     declib::OpPtr dF_;     // d : F -> densities
     bool gibbs_duhem_ = false;

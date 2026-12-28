@@ -1586,8 +1586,8 @@ shallow-water/moist-w2-channel.yaml/model/h:
   - 49090600.877913482
   - 63350113.082538486
 shallow-water/moist-w2-channel.yaml/model/m:
-  - 1315210238223.1274
-  - 71646103288.444992
+  - 286396817479.5705
+  - 55641084197.005386
 shallow-water/open-box-waves-curl-form.yaml/energy:
   - 4.9101381199120138e+18
 shallow-water/open-box-waves-curl-form.yaml/energy gradient/S:
