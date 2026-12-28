@@ -30,6 +30,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | swept: `true`, `[true, false]` |
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `0.00010313` (only where it applies) |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
@@ -37,22 +38,26 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default) |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
 | `model.hamiltonian.latent_energy` | swept: `1.5e5`, `4.903e5` |
 | `model.entropy.type` | `moist-shallow-water` |
 | `model.entropy.q0` | swept: `0.007`, `0.0027` |
 | `model.entropy.H0` | swept: `3059.2`, `10000` |
-| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.entropy.g` | `9.80616` (default) |
 | `model.entropy.alpha` | `20` (default) |
+| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.metric_brackets[0].type` | `phase-change` |
 | `model.metric_brackets[0].initial_relative_humidity` | `1` |
 | `model.metric_brackets[0].condensation.tau` | `0` |
@@ -99,24 +104,24 @@ Final h, S/h, Qv/h (t = 86400); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order | `error_Qv` | order |
 |---|---|---|---|---|---|---|---|---|
-| 32 | 1.050e-02 | – | 4.005e-04 | – | 3.988e-04 | – | 3.082e-04 | – |
-| 64 | 2.464e-03 | 2.09 | 9.577e-05 | 2.06 | 9.523e-05 | 2.07 | 7.404e-05 | 2.06 |
-| 128 | 5.964e-04 | 2.05 | 2.338e-05 | 2.03 | 2.324e-05 | 2.04 | 1.811e-05 | 2.03 |
+| 32 | 9.321e-03 | – | 3.662e-04 | – | 3.640e-04 | – | 2.835e-04 | – |
+| 64 | 2.310e-03 | 2.01 | 9.124e-05 | 2.01 | 9.063e-05 | 2.01 | 7.077e-05 | 2.00 |
+| 128 | 5.769e-04 | 2.00 | 2.281e-05 | 2.00 | 2.266e-05 | 2.00 | 1.770e-05 | 2.00 |
 
-`error_m`: last observed order 2.05 (expected ≥ 1.8) ✓
+`error_m`: last observed order 2.00 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 2.03 (expected ≥ 1.8) ✓
+`error_h`: last observed order 2.00 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 2.04 (expected ≥ 1.8) ✓
+`error_S`: last observed order 2.00 (expected ≥ 1.8) ✓
 
-`error_Qv`: last observed order 2.03 (expected ≥ 1.8) ✓
+`error_Qv`: last observed order 2.00 (expected ≥ 1.8) ✓
 
 **w2-diagonal**
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order | `error_Qv` | order |
 |---|---|---|---|---|---|---|---|---|
-| 32 | 9.570e-03 | – | 3.796e-04 | – | 3.858e-04 | – | 3.297e-04 | – |
-| 64 | 2.345e-03 | 2.03 | 9.282e-05 | 2.03 | 9.329e-05 | 2.05 | 7.601e-05 | 2.12 |
+| 32 | 9.568e-03 | – | 3.795e-04 | – | 3.856e-04 | – | 3.294e-04 | – |
+| 64 | 2.345e-03 | 2.03 | 9.282e-05 | 2.03 | 9.328e-05 | 2.05 | 7.599e-05 | 2.12 |
 | 128 | 5.815e-04 | 2.01 | 2.302e-05 | 2.01 | 2.300e-05 | 2.02 | 1.911e-05 | 1.99 |
 
 `error_m`: last observed order 2.01 (expected ≥ 1.8) ✓
@@ -131,32 +136,32 @@ Final h, S/h, Qv/h (t = 86400); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order | `error_Qv` | order |
 |---|---|---|---|---|---|---|---|---|
-| 32 | 4.177e-02 | – | 4.099e-03 | – | 4.174e-03 | – | 2.466e-03 | – |
-| 64 | 2.265e-02 | 0.88 | 2.493e-03 | 0.72 | 2.567e-03 | 0.70 | 1.408e-03 | 0.81 |
-| 128 | 1.094e-02 | 1.05 | 1.283e-03 | 0.96 | 1.318e-03 | 0.96 | 7.281e-04 | 0.95 |
+| 32 | 3.774e-02 | – | 3.613e-03 | – | 3.700e-03 | – | 2.090e-03 | – |
+| 64 | 1.721e-02 | 1.13 | 1.996e-03 | 0.86 | 2.070e-03 | 0.84 | 1.092e-03 | 0.94 |
+| 128 | 7.884e-03 | 1.13 | 9.133e-04 | 1.13 | 9.542e-04 | 1.12 | 4.698e-04 | 1.22 |
 
-`error_m`: last observed order 1.05 (expected ≥ 0.6) ✓
+`error_m`: last observed order 1.13 (expected ≥ 0.6) ✓
 
-`error_h`: last observed order 0.96 (expected ≥ 0.6) ✓
+`error_h`: last observed order 1.13 (expected ≥ 0.6) ✓
 
-`error_S`: last observed order 0.96 (expected ≥ 0.6) ✓
+`error_S`: last observed order 1.12 (expected ≥ 0.6) ✓
 
-`error_Qv`: last observed order 0.95 (expected ≥ 0.6) ✓
+`error_Qv`: last observed order 1.22 (expected ≥ 0.6) ✓
 
 **galewsky-double**
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order | `error_Qv` | order |
 |---|---|---|---|---|---|---|---|---|
-| 32 | 4.525e-01 | – | 8.379e-03 | – | 8.311e-03 | – | 6.761e-03 | – |
-| 64 | 1.290e-01 | 1.81 | 7.884e-03 | 0.09 | 7.843e-03 | 0.08 | 6.227e-03 | 0.12 |
-| 128 | 2.441e-02 | 2.40 | 1.414e-03 | 2.48 | 1.408e-03 | 2.48 | 1.117e-03 | 2.48 |
+| 32 | 2.919e-01 | – | 2.036e-02 | – | 2.032e-02 | – | 1.598e-02 | – |
+| 64 | 1.099e-02 | 4.73 | 7.088e-04 | 4.84 | 7.067e-04 | 4.85 | 5.223e-04 | 4.94 |
+| 128 | 1.527e-03 | 2.85 | 1.984e-04 | 1.84 | 1.974e-04 | 1.84 | 1.269e-04 | 2.04 |
 
-`error_m`: last observed order 2.40 (expected ≥ 1.8) ✓
+`error_m`: last observed order 2.85 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 2.48 (expected ≥ 1.8) ✓
+`error_h`: last observed order 1.84 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 2.48 (expected ≥ 1.8) ✓
+`error_S`: last observed order 1.84 (expected ≥ 1.8) ✓
 
-`error_Qv`: last observed order 2.48 (expected ≥ 1.8) ✓
+`error_Qv`: last observed order 2.04 (expected ≥ 1.8) ✓
 
 Data: [tswe-steady-jets.csv](tswe-steady-jets.csv); sweep spec `workflows/verification/tswe-steady-jets.yaml`.

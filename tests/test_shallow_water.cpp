@@ -204,7 +204,7 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
     // momentum term is built from that closed transport K_c = d P K the same way,
     // K_c - K_c^+.
     for (bool periodic : {true, false})
-        for (const char* rec : {"centered", "upwind", "weno3", "weno3, upwind_switch: tanh, switch_width: 0.1"}) {
+        for (const char* rec : {"centered", "upwind", "weno3, upwind_switch: sign", "weno3, upwind_switch: tanh, switch_width: 0.1"}) {
             Config c = Config::load_string(kUnitBox);
             c.set("mesh.periodic", periodic ? "true" : "false");
             c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec + "}}]");
@@ -283,7 +283,7 @@ TEST_F(ShallowWater, SmoothUpwindSwitchKeepsTheForceContinuousAcrossAFlow)
         for (const bool smooth : {false, true}) {
             Config c = Config::load_string(kUnitBox);
             c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec +
-                                                (smooth ? ", upwind_switch: tanh, switch_width: 0.05" : "") + "}}]");
+                                                (smooth ? "" : ", upwind_switch: sign") + "}}]");
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto rate = [&](Real across) {
@@ -306,6 +306,60 @@ TEST_F(ShallowWater, SmoothUpwindSwitchKeepsTheForceContinuousAcrossAFlow)
             if (smooth) EXPECT_LT(change, 1e-10) << rec;
             else EXPECT_GT(change, 1e-3) << rec;
         }
+}
+
+TEST_F(ShallowWater, DefaultSwitchHasTheWidthOfTheInitialState)
+{
+    // The default is the smooth switch with 5% of the largest initial speed as its width, and at rest 0.2% of the largest
+    // wave speed: the same tendency as with that width given.
+    for (const bool rest : {false, true}) {
+        const auto rate = [&](const std::string& extra, Real* speeds) {
+            Config c = Config::load_string(kUnitBox);
+            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5" + extra + "}}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            State x = random_state(sys, 17), xdot = sys.variables().make_state();
+            if (rest) x[0].fill(0);
+            Gradient g = sys.variables().make_gradient();
+            sys.energy_gradient(x, g);
+            const auto& ctx = sim.context();
+            const PetscScalar *u, *S, *v;
+            PetscInt n;
+            VecGetLocalSize(x[1].global_vec(), &n);
+            VecGetArrayRead(g[0].global_vec(), &u);
+            VecGetArrayRead(x[sys.variables().index("S")].global_vec(), &S);
+            VecGetArrayRead(ctx.cell_volumes().global_vec(), &v);
+            speeds[0] = speeds[1] = 0;
+            for (PetscInt i = 0; i < n; ++i) {
+                speeds[0] = std::max(speeds[0], std::hypot(PetscRealPart(u[2 * i]), PetscRealPart(u[2 * i + 1])));
+                speeds[1] = std::max(speeds[1], std::sqrt(PetscRealPart(S[i]) / PetscRealPart(v[i])));
+            }
+            VecRestoreArrayRead(g[0].global_vec(), &u);
+            VecRestoreArrayRead(x[sys.variables().index("S")].global_vec(), &S);
+            VecRestoreArrayRead(ctx.cell_volumes().global_vec(), &v);
+            MPI_Allreduce(MPI_IN_PLACE, speeds, 2, MPIU_REAL, MPI_MAX, PETSC_COMM_WORLD);
+            const_cast<LiePoissonBracket&>(lie_poisson(sys)).initialized(x);
+            // The tendency of another state, so that the width is not measured from the state it is applied to.
+            State y = random_state(sys, 18);
+            sys.rhs(0, y, xdot);
+            return std::pair{xdot[0].copy(), xdot[1].copy()};
+        };
+        Real speeds[2], again[2];
+        const auto measured = rate("", speeds);
+        const Real width = std::max(0.05 * speeds[0], 0.002 * speeds[1]);
+        char text[64];
+        std::snprintf(text, sizeof text, "%.17g", width);
+        const auto given = rate(std::string(", upwind_switch: algebraic, switch_width: ") + text, again);
+        const auto sharp = rate(", upwind_switch: sign", again);
+        const auto distance = [](const declib::Form& a, const declib::Form& b) {
+            declib::Form d = a.copy();
+            VecAXPY(d.global_vec(), -1, b.global_vec());
+            return d.norm2() / b.norm2();
+        };
+        EXPECT_LT(distance(measured.first, given.first), 1e-12) << rest;
+        EXPECT_LT(distance(measured.second, given.second), 1e-12) << rest;
+        EXPECT_GT(distance(measured.first, sharp.first), 1e-6) << rest;
+    }
 }
 
 TEST_F(ShallowWater, SmoothUpwindSwitchKeepsMixingRatios)
