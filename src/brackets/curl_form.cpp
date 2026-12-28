@@ -42,7 +42,9 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     block.expect_keys({"type", "coriolis", "vorticity", "transport", "per_variable", "mixing_ratios", "step_limiter"});
     if (ctx_->dim() != 2)
         throw ConfigError(path_, "curl-form needs mesh.dim 2, the mesh has dim " + std::to_string(ctx_->dim()));
-    if (ctx_->mapped()) throw ConfigError(path_, "curl-form needs a rectilinear mesh (mesh.geometry: rectilinear)");
+    using Mesh = MeshGeometry::Type;
+    if (const auto& g = ctx_->geometry(); g.type != Mesh::Rectilinear && g.type != Mesh::Stretched && g.type != Mesh::Annulus)
+        throw ConfigError(path_, "curl-form needs an orthogonal mesh (mesh.geometry: rectilinear, stretched or annulus), not " + g.name);
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "curl-form");
     if (block.has("coriolis") && !block.child("coriolis").is_null()) {
         const Config c = block.child("coriolis");
@@ -59,7 +61,6 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     refuse(vorticity_scheme_ != nullptr, "vorticity.scheme");
     refuse(hold_wall_velocity_, "vorticity.wall_circulation");
     refuse(lie_, "transport.scheme");
-    refuse(limiter_ != nullptr, "step_limiter");
     const Config z = block.child_or_empty("vorticity");
     if (vorticity_.wall_rule == declib::QWallRule::BoundaryData) {
         refuse(!z.is_null() && z.has("wall_rule"), "vorticity.wall_rule");
@@ -316,7 +317,7 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
         attempt("vorticity", [&] {
             eta_frozen_ = std::make_unique<declib::Form>(S2->zeros());
             const auto product = declib::InteriorProduct::create(T1, S2, vorticity_scheme_);
-            vorticity_flux_ = product->approximate_jacobian_left(*X_frozen_, *eta_frozen_);
+            vorticity_flux_ = product->held_jacobian_left(*X_frozen_, *eta_frozen_);
             vorticity_flux_adjoint_ = vorticity_flux_->pairing_adjoint();
         });
     } else {
@@ -340,7 +341,7 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
                 const auto scheme = lie_options_.scheme(q.name);
                 const auto product = q.mixing.carrier ? declib::InteriorProduct::create(T1, T2, scheme, q.mixing)
                                                       : declib::InteriorProduct::create(T1, T2, scheme);
-                q.flux = product->approximate_jacobian_left(*X_frozen_, *q.frozen);
+                q.flux = product->held_jacobian_left(*X_frozen_, *q.frozen);
                 q.gradient = q.flux->pairing_adjoint();
             } catch (const declib::Error& e) {
                 throw ConfigError(path_ + ".transport", q.description() + ": " + e.what());
@@ -415,11 +416,10 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
             loop.cells->axpy(1, cells);
         }
         const int a = faces.front().axis, side = faces.front().side;
-        const Real middle = ctx_->origin()[a] + 0.5 * ctx_->lengths()[a];
         const bool box = faces.size() > 1;
         loop.indicator = std::make_unique<declib::Form>(wall_pairing_->right()->from_function(
-            [box, a, side, middle](std::span<const Real> p, std::span<Scalar> out) {
-                out[0] = box || (p[static_cast<std::size_t>(a)] > middle) == (side == 1) ? 1 : 0;
+            [box, side, high = on_high_wall(a)](std::span<const Real> p, std::span<Scalar> out) {
+                out[0] = box || high(p) == (side == 1) ? 1 : 0;
             }));
         if (!box) {
             loop.suffix = "_" + DecContext::face_name(a, side);
@@ -496,11 +496,21 @@ void CurlFormBracket::hold_wall_vorticity(const State& x, const VorticityPart& p
         check(VecSum(loop.cells->global_vec(), &edges));
         mean.push_back(PetscRealPart(sum) / PetscRealPart(edges) * unit);
     }
-    const int a = ctx_->periodic()[0] ? 1 : 0;
-    const Real middle = ctx_->origin()[a] + 0.5 * ctx_->lengths()[a];
-    *part.wall = part.wall->space().from_function([&mean, a, middle](std::span<const Real> p, std::span<Scalar> out) {
-        out[0] = p[static_cast<std::size_t>(a)] > middle ? mean.back() : mean.front();
-    });
+    *part.wall = part.wall->space().from_function(
+        [&mean, high = on_high_wall(ctx_->periodic()[0] ? 1 : 0)](std::span<const Real> p, std::span<Scalar> out) {
+            out[0] = high(p) ? mean.back() : mean.front();
+        });
+}
+
+std::function<bool(std::span<const Real>)> CurlFormBracket::on_high_wall(int axis) const
+{
+    if (const auto& g = ctx_->geometry(); g.type == MeshGeometry::Type::Annulus && axis == 0) // the outer circle
+        return [c = g.center, middle = 0.5 * (g.radii[0] + g.radii[1])](std::span<const Real> p) {
+            return std::hypot(p[0] - c[0], p[1] - c[1]) > middle;
+        };
+    return [a = static_cast<std::size_t>(axis), middle = ctx_->origin()[axis] + 0.5 * ctx_->lengths()[axis]](std::span<const Real> p) {
+        return p[a] > middle;
+    };
 }
 
 void CurlFormBracket::bind_entropy(const Entropy& S)
@@ -769,8 +779,23 @@ std::vector<declib::Expr> CurlFormBracket::stage_expression(StageGraph& stage, c
         f.flux.push_back(w.flux(F));
         f.units.push_back(w.flux(one));
     }
-    limited.of = limiter_->ratios(stage, f);
-    return tendency(x, g, g, &limited);
+    if (!open_) {
+        limited.of = limiter_->ratios(stage, f);
+        return tendency(x, g, g, &limited);
+    }
+    // On twisted-on-primal the fluxes through the faces do not read the closed tendency, which the limited ratios change.
+    // straight-on-primal takes the one with the ratios of the bracket for them.
+    const declib::Expr closed = no_flux_ ? declib::Expr{} : tendency(x, g, g, nullptr).at(iv_);
+    std::vector<declib::Expr> through = open_->expression(x, g, closed, &f.open);
+    std::map<std::size_t, declib::Expr> rates;
+    limited.of = limiter_->ratios(stage, f, &rates);
+    through[ih_] = f.open.enters - f.open.leaves;
+    for (const auto& [index, brought] : f.open.carried)
+        through[index] = rates.count(index) ? rates.at(index) : brought - f.open.left.at(index);
+    std::vector<declib::Expr> out = tendency(x, g, g, &limited);
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (through[i]) out[i] = out[i] ? out[i] + through[i] : through[i];
+    return out;
 }
 
 Real CurlFormBracket::potential_enstrophy(const State& x, Vorticity kind) const

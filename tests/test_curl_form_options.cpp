@@ -45,10 +45,12 @@ const Case kLieRatio{"{}", "{scheme: lie, reconstruction: weno5}", ", mixing_rat
 const Case kLieVorticity{"{scheme: interior-product, reconstruction: weno3}", "{scheme: lie, reconstruction: upwind}",
                          ", per_variable: {S: {reconstruction: weno5}}"};
 const Case kVorticity{"{scheme: interior-product, reconstruction: centered}", "{}", ""};
+const Case kSmooth{"{scheme: interior-product, reconstruction: weno3, upwind_switch: tanh, switch_width: 0.2}",
+                   "{scheme: lie, reconstruction: weno5, upwind_switch: tanh, switch_width: 0.2}", ", mixing_ratios: {S: {carrier: h}}"};
 const Case kFourth{"{edge: weno5, coriolis_edge: centered4}", "{}", ""};
 const Case kCombined{"{edge: weno3, coriolis_edge: combined}", "{}", ""};
 const Case kCombinedLie{"{scheme: interior-product, reconstruction: weno3, coriolis_edge: combined}", "{}", ""};
-const std::vector<Case> kCases{kUpwind, kWeno5, kVariance, kLieRatio, kLieVorticity, kVorticity, kFourth, kCombined, kCombinedLie};
+const std::vector<Case> kCases{kUpwind, kWeno5, kVariance, kLieRatio, kLieVorticity, kVorticity, kSmooth, kFourth, kCombined, kCombinedLie};
 const std::vector<std::string> kPeriodic{"true", "[true, false]", "[false, false]"};
 
 std::string brackets(const Case& o)

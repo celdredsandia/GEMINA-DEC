@@ -18,6 +18,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `true` |
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | swept: `curl-form`, `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default, only where it applies) |
@@ -29,14 +30,18 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].transport.scheme` | `trisk` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.depth` | `centered` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno5` (only where it applies) |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default, only where it applies) |
 | `model.poisson_brackets[0].step_limiter.default.bounds` | swept: `local`, `none` |
 | `model.hamiltonian.type` | `thermal-shallow-water` |
 | `model.variables.tracers[0].name` | `q` |
@@ -56,6 +61,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.energy-conserving.atol` | swept: `1e-14`, `1e-30` |
 | `timestepping.energy-conserving.max_iterations` | `50` (default) |
 | `timestepping.energy-conserving.forcings` | `none` (default) |
+| `model.poisson_brackets[0].step_limiter.equilibrium` | `cap` (default) |
 
 ## Results
 
@@ -144,11 +150,11 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 **lie-poisson-3-sweeps** (reference: the finest run, dt = 28.125)
 
-| dt | `S` | order | `h` | order | `m` | order | `q` | order |
-|---|---|---|---|---|---|---|---|---|
-| 450 | 1.156e-04 | – | 1.152e-04 | – | 2.130e-03 | – | 1.321e-04 | – |
-| 225 | 2.846e-05 | 2.02 | 2.839e-05 | 2.02 | 5.234e-04 | 2.02 | 3.142e-05 | 2.07 |
-| 112.5 | 6.773e-06 | 2.07 | 6.754e-06 | 2.07 | 1.240e-04 | 2.08 | 7.454e-06 | 2.08 |
+| dt | `S` | order | `h` | order | `m` | order | `potential_vorticity` | order | `q` | order | `relative_vorticity` | order |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 450 | 1.156e-04 | – | 1.153e-04 | – | 2.131e-03 | – | 1.119e-04 | – | 1.322e-04 | – | 5.547e-04 | – |
+| 225 | 2.851e-05 | 2.02 | 2.843e-05 | 2.02 | 5.240e-04 | 2.02 | 2.719e-05 | 2.04 | 3.149e-05 | 2.07 | 1.372e-04 | 2.02 |
+| 112.5 | 6.786e-06 | 2.07 | 6.768e-06 | 2.07 | 1.243e-04 | 2.08 | 6.456e-06 | 2.07 | 7.473e-06 | 2.08 | 3.279e-05 | 2.07 |
 
 `S`: last observed order 2.07 (expected ≥ 1.9) ✓
 
@@ -156,15 +162,19 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 `m`: last observed order 2.08 (expected ≥ 1.9) ✓
 
+`potential_vorticity`: last observed order 2.07 (expected ≥ 1.9) ✓
+
 `q`: last observed order 2.08 (expected ≥ 1.9) ✓
+
+`relative_vorticity`: last observed order 2.07 (expected ≥ 1.9) ✓
 
 **lie-poisson-converged** (reference: the finest run, dt = 28.125)
 
-| dt | `S` | order | `h` | order | `m` | order | `q` | order |
-|---|---|---|---|---|---|---|---|---|
-| 450 | 1.145e-04 | – | 1.142e-04 | – | 2.091e-03 | – | 1.266e-04 | – |
-| 225 | 2.841e-05 | 2.01 | 2.833e-05 | 2.01 | 5.185e-04 | 2.01 | 3.152e-05 | 2.01 |
-| 112.5 | 6.774e-06 | 2.07 | 6.755e-06 | 2.07 | 1.235e-04 | 2.07 | 7.506e-06 | 2.07 |
+| dt | `S` | order | `h` | order | `m` | order | `potential_vorticity` | order | `q` | order | `relative_vorticity` | order |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 450 | 1.145e-04 | – | 1.142e-04 | – | 2.091e-03 | – | 1.084e-04 | – | 1.266e-04 | – | 5.532e-04 | – |
+| 225 | 2.846e-05 | 2.01 | 2.838e-05 | 2.01 | 5.192e-04 | 2.01 | 2.708e-05 | 2.00 | 3.159e-05 | 2.00 | 1.381e-04 | 2.00 |
+| 112.5 | 6.788e-06 | 2.07 | 6.769e-06 | 2.07 | 1.238e-04 | 2.07 | 6.466e-06 | 2.07 | 7.524e-06 | 2.07 | 3.297e-05 | 2.07 |
 
 `S`: last observed order 2.07 (expected ≥ 1.9) ✓
 
@@ -172,6 +182,10 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 `m`: last observed order 2.07 (expected ≥ 1.9) ✓
 
+`potential_vorticity`: last observed order 2.07 (expected ≥ 1.9) ✓
+
 `q`: last observed order 2.07 (expected ≥ 1.9) ✓
+
+`relative_vorticity`: last observed order 2.07 (expected ≥ 1.9) ✓
 
 Data: [tswe-bounded-temporal.csv](tswe-bounded-temporal.csv); sweep spec `workflows/verification/tswe-bounded-temporal.yaml`.

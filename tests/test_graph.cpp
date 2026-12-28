@@ -537,8 +537,8 @@ TEST_F(Graph, ShallowWaterIsNative)
         ++checked;
         EXPECT_TRUE(sys.hand_written_components(sys.all_terms()).empty());
         EXPECT_EQ(sys.linearization_obstacle(), "");
-        // Piecewise: the upwind switches of the energy-conserving example, and the WENO3 and WENO5 presets,
-        // whose domain-mean epsilon has its chain rule (their upwind sides are piecewise). Mixing ratios with
+        // Piecewise: the upwind switches of the energy-conserving example. Exact: the WENO3 and WENO5 presets,
+        // whose domain-mean epsilon has its chain rule and whose upwind switch is smooth. Mixing ratios with
         // bounds: the same with a DecLib++ that differentiates their epsilon, approximate and sparse with one that
         // holds it fixed. The chain rule couples every cell, so those linearizations
         // are dense once assembled; the Picard ones (approximate_linearization()) stay sparse. Centred
@@ -552,7 +552,9 @@ TEST_F(Graph, ShallowWaterIsNative)
         const bool curl = has("type: curl-form"), bounded = has("carrier:");
         const bool centred = curl || has("reconstruction: centered");
         const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
-        const auto quality = curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {") ? LinearizationQuality::Exact
+        // The Lie-Poisson WENO presets have a smooth upwind switch by default; rain forms above a threshold, piecewise.
+        const bool smooth = !curl && has("reconstruction: weno") && !bounded && !has("rain-formation");
+        const auto quality = smooth || (curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {")) ? LinearizationQuality::Exact
                                      : LinearizationQuality::Piecewise;
         if (bounded && sys.linearization_quality() == LinearizationQuality::Approximate) {
             EXPECT_FALSE(sys.dense_linearization());
