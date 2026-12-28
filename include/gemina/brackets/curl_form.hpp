@@ -123,8 +123,8 @@ class MoistShallowWaterEntropy;
  * -sum F_b B* exactly. sigma_a is the value inside where the flow leaves and that of the exterior state T where it enters. The
  * condition B* - B*_T = (c + u_T) (u - u_T), c = sqrt(s h_T), u outward, lets waves normal to the face leave. For `transmissive` faces T is
  * the state beside the face; for `inflow` faces it has to flow through the face more slowly than its waves.
- * The options `lie`, `interior-product`, `wall_circulation: hold`, `wall_rule: boundary-data` and
- * `step_limiter` are not for open faces.
+ * The options `lie`, `interior-product`, `wall_circulation: hold` and `wall_rule: boundary-data`
+ * are not for open faces. With `step_limiter` what leaves takes no more than the bounds of its cell allow.
  *
  * Walls (`slip-wall` boundaries) with `mesh.grid_mapping: straight-on-primal`. The
  * walls run through the points where h lives: the mass cells beside them are

@@ -105,7 +105,7 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 | DecLib++ pull request 238 (bounds of the TRiSK edge values) | limit CF with `step_limiter` or `lie` |
 | DecLib++ section 2, "transport on mapped grids without a generated kernel" | keep walls on mapped grids out of stage 5, where the cost would be that of the missing kernel |
 | DecLib++ section 9, "more eigenproblems" (add: eigenvalues with the largest real part) | the full spectrum of a small dense matrix |
-| S18: open faces with `step_limiter` and `lie` (CF) | G7 without limiters |
+| S18: open faces with `lie` (CF) and with `step_limiter` (LP; done for CF) | G7 without limiters for LP |
 
 **Added to `TODO.md` for the study, as H1 to H6**
 
@@ -479,7 +479,7 @@ None blocks steps 1 to 3.
    new $R$, $W$ and $\Phi$ operators in DecLib++ and would be its own plan.
 3. **Is the stability criterion of F.3 right?** Recommended: judge down to $c/U = 0.3$ and only report 0.1. Models with many thin layers would need the stricter one.
 4. **Is one non-orthogonal grid enough?** Recommended: yes, `wavy`. The quasi-uniform spherical grids of the literature are out of reach of a structured planar mesh.
-5. **Should open boundaries take part?** Recommended: finalists only (G7). They have no `step_limiter` yet (S18).
+5. **Should open boundaries take part?** Recommended: finalists only (G7). LP has no `step_limiter` there yet (S18).
 
 ## L. Sources
 

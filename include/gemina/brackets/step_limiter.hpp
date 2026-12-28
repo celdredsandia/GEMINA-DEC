@@ -30,6 +30,15 @@ struct LimitedRatios {
     std::map<std::size_t, declib::Expr> of; ///< the face ratio to h of the limited densities, by their index
 };
 
+/// @brief What moves through the open faces of the mesh, as rates of the cells beside them.
+struct OpenFaceFluxes {
+    declib::Expr leaves;                         ///< the mass that leaves with the cell's own ratios (negative: that enters with them)
+    declib::Expr enters;                         ///< the mass that enters from an exterior state, not negative
+    std::map<std::size_t, declib::Expr> carried; ///< what the entering mass brings of every density but h, by index
+    std::map<std::size_t, declib::Expr> left;    ///< what the bracket itself lets the leaving mass take, by index
+    [[nodiscard]] explicit operator bool() const { return static_cast<bool>(leaves); }
+};
+
 /**
  * @brief The key `step_limiter` of `curl-form` and `lie-poisson`: keeps the
  *        ratios a / h of densities in bounds in every sweep of
@@ -61,6 +70,11 @@ struct LimitedRatios {
  * - `none`: the variable is not limited. Its statistics are still written.
  * Bounds other than 0 are widened by 1e-14 of themselves, so that round-off in
  * a steady state does not switch the limiter on.
+ *
+ * Through an open face (OpenFaceFluxes) what enters has the ratio of the exterior state. What leaves takes what the bracket
+ * says, as far as the cell stays within its bounds after a donor-cell step; the members of `sums` leave with the ratio of
+ * their cell at the start of the step. `local` counts the exterior ratio among the neighbours; `global`
+ * holds if the exterior state is within the bounds. The mass that leaves counts in the outflow number.
  *
  * To let the iteration settle, theta does not increase from the fourth sweep
  * on, and the sides that the face values of h, of the momentum and of the
@@ -117,6 +131,7 @@ public:
     struct Fluxes {
         declib::Expr mass, unit;                ///< of h, and of h for the unit flux variable with the same face values
         std::vector<declib::Expr> flux, units;  ///< the same two of every limited density, in their order
+        OpenFaceFluxes open;                    ///< empty without open faces
     };
 
     /// @brief Read the block. @throws ConfigError for unknown keys and bounds.
@@ -146,8 +161,10 @@ public:
     /**
      * @brief The limited face ratios of every limited density in a bounded stage, by their index.
      * The bounds `global` without numbers are those that initialized() recorded.
+     * @param through If given, the rates of the limited densities through the open faces, by their index.
      */
-    [[nodiscard]] std::map<std::size_t, declib::Expr> ratios(StageGraph& stage, const Fluxes& f) const;
+    [[nodiscard]] std::map<std::size_t, declib::Expr> ratios(StageGraph& stage, const Fluxes& f,
+                                                             std::map<std::size_t, declib::Expr>* through = nullptr) const;
     /**
      * @brief The donor-cell substeps that the last evaluation of the stage needs so that none takes more than it holds out of a cell.
      * @throws Error if the stage takes the last mass out of a cell, or needs more substeps than there are.
@@ -182,7 +199,7 @@ private:
     std::vector<Density> densities_;
     std::vector<Sum> sums_;
     // Of the last evaluation: the mass that moves in the step, and h at its ends.
-    std::shared_ptr<declib::Form> moved_, h0_, h1_;
+    std::shared_ptr<declib::Form> moved_, h0_, h1_, left_; // left_: the mass that leaves a cell through open faces
     std::unique_ptr<declib::Form> outflow_, scratch_;
     mutable Real outflow_number_ = 0;
     ScalarNodes stats_;
