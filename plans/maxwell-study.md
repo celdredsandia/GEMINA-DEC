@@ -160,7 +160,7 @@ Next are the work on a quiet machine (stage 5) and the dissipative stages (steps
 | 6 | Largest stable step from the star: `cfl` refers to the shortest edge, and the limits of C.1 differ by a factor of three. Estimate the largest eigenvalue at the start and report it | GEMINA |
 | 7 | Split with a staggered method for the Maxwell group and an implicit or exact step for the bracket (X4) | GEMINA |
 | 8 | An implicit step in $E$: $(M_1 + \tfrac{\Delta t^2}{4} d^T M_2 d)E = \dots$ has no inner solve, while the present implicit methods would solve with the star inside each Krylov iteration | GEMINA |
-| 9 | The bracket's star, weights and force placement (section E) | `src/brackets/dissipative_em.cpp` |
+| 9 | The bracket's star, weights and force placement (section E). **Done but for the last**: `hodge_star` in `dissipative-em` (default: the energy's stars) with the weight W1, and Fourier's law (`heat_law: fourier`). Forces at quadrature points (W4) wait for the factors of the star | `src/brackets/dissipative_em.cpp` |
 | 10 | Cross-paired stars change the pairing of the state, and `MetriplecticSystem` always uses the topological one. Needed only for the explicit order-4 and order-6 pairs on periodic mapped grids | GEMINA, optional (question 6) |
 | 11 | References in Python for the dissipative problems X9 and X11 (W3) | GEMINA |
 
@@ -208,7 +208,7 @@ relaxation $\hat C_{EE}$ acts on dual faces, where the star is $M_1^{-1}$: dense
 
 | Choice | Today | Compared with |
 |---|---|---|
-| Mean of $T$ in the **weight** (free: S1 to S3 do not care) | arithmetic, which gives S4 | geometric and harmonic. For heat conduction the edge force is $T_1T_2[1/T]$ up to sign, so the weight $\kappa\lvert\star\rvert/(T_1T_2)$ gives **Fourier's law** with flux $\kappa\,dT$ exactly. That closes X6 without a `temperature_power` |
+| Mean of $T$ in the **weight** (free: S1 to S3 do not care) | arithmetic, which gives S4 | geometric and harmonic. For heat conduction the edge force is $T_1T_2[1/T]$ up to sign, so the weight $\kappa\lvert\star\rvert/(T_1T_2)$ gives **Fourier's law** with flux $\kappa\,dT$ exactly. That closed X6 (`heat_law: fourier`) |
 | Mean of the 0-form in the **force** (must be the same in both terms) | cup product: edge ends; two opposite corners of a face | four corners of a face; order-4 interpolation (W4) |
 | Placement | edges and faces, one force per dof | quadrature points (W4); whole cells, with one temperature per cell |
 | Polarization relaxation | dual face identified with its primal edge | a force on dual faces with a proper wedge, once DecLib++ has one (X5) |

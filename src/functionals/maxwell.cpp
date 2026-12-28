@@ -14,6 +14,42 @@
 
 namespace gemina {
 
+MaxwellStars read_maxwell_stars(const Config& block, const DecContext& ctx)
+{
+    MaxwellStars stars;
+    auto& [electric, magnetic] = stars;
+    using declib::HodgeScheme;
+    const std::vector<std::string> more{"sparse_side", "tolerance"};
+    const bool split = block.is_map() && (block.has("electric") || block.has("magnetic"));
+    if (split) block.expect_keys({"electric", "magnetic"});
+    const Config e = split ? block.child_or_empty("electric") : block, m = split ? block.child_or_empty("magnetic") : block;
+    const auto read = [&](const Config& b, bool electric) {
+        if (b.is_null() || (split && b.is_map() && b.size() == 0)) return declib::HodgeOptions();
+        return read_hodge_options(b, electric || !split ? more : std::vector<std::string>{});
+    };
+    electric = read(e, true);
+    magnetic = read(m, false);
+    if (!electric.is_diagonal()) {
+        // By default the inverse is sparse where that costs no order: E is then explicit but for the walls.
+        const bool explicit_star = electric.scheme == HodgeScheme::MetricAveraged ||
+                                   (electric.scheme == HodgeScheme::HighOrder && electric.variant != declib::HighOrderVariant::Sbp);
+        const auto side = e.get<std::string>("sparse_side", explicit_star ? "dual" : "primal");
+        if (side != "primal" && side != "dual") throw ConfigError(e.child("sparse_side").path(), "must be primal or dual");
+        electric.sparse_from[1] = side == "dual" ? declib::Complex::Dual : declib::Complex::Primal;
+        electric.inverse_solver.rtol = e.get<Real>("tolerance", electric.inverse_solver.rtol);
+        if (!(electric.inverse_solver.rtol > 0 && electric.inverse_solver.rtol < 1))
+            throw ConfigError(e.child("tolerance").path(), "must be between 0 and 1");
+    } else if (e.is_map()) {
+        for (const auto& key : more)
+            if (e.has(key)) throw ConfigError(e.child(key).path(), "does not apply to the diagonal star");
+    }
+    // The bracket pairs forms dof by dof, in which the mass matrices are symmetric, not the cross-paired stars.
+    electric.collocation_variant = magnetic.collocation_variant = declib::CollocationVariant::Mass;
+    if (!(electric.is_diagonal() && magnetic.is_diagonal()) && ctx.grid_mapping_name() != "straight-on-primal")
+        throw ConfigError(block.path(), "stars other than the diagonal one need mesh.grid_mapping: straight-on-primal");
+    return stars;
+}
+
 MaxwellHamiltonian::MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
@@ -23,7 +59,14 @@ MaxwellHamiltonian::MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, co
     // In scaled variables mu holds the factor (velocity scale / light speed)^2 of the magnetic energy.
     eps_ = read_coefficient(block, "epsilon", Unit::value("D") / Unit::value("E"));
     mu_ = read_coefficient(block, "mu", Unit::value("B") / Unit::value("H"));
-    if (block.has("hodge_star")) read_stars(block.child("hodge_star"));
+    if (block.has("hodge_star")) stars_ = read_maxwell_stars(block.child("hodge_star"), *ctx_);
+    const auto needs_constant = [&](const Coefficient& c, const declib::HodgeOptions& o, const char* key) {
+        if (c.profile && o.scheme == declib::HodgeScheme::HighOrder)
+            throw ConfigError(path_ + ".hodge_star", std::string("scheme high-order needs a constant ") + key +
+                                                "; use collocation (the same star as variant sbp on orthogonal grids) or galerkin");
+    };
+    needs_constant(eps_, stars_.electric, "epsilon");
+    needs_constant(mu_, stars_.magnetic, "mu");
     if (block.has("internal_energy")) {
         const Config u = block.child("internal_energy");
         if (!u.is_map() && !u.is_null()) throw ConfigError(u.path(), "expected a block");
@@ -40,46 +83,6 @@ MaxwellHamiltonian::MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, co
 
 MaxwellHamiltonian::~MaxwellHamiltonian()
 {
-}
-
-void MaxwellHamiltonian::read_stars(const Config& block)
-{
-    using declib::HodgeScheme;
-    const std::vector<std::string> more{"sparse_side", "tolerance"};
-    const bool split = block.is_map() && (block.has("electric") || block.has("magnetic"));
-    if (split) block.expect_keys({"electric", "magnetic"});
-    const Config e = split ? block.child_or_empty("electric") : block, m = split ? block.child_or_empty("magnetic") : block;
-    const auto read = [&](const Config& b, bool electric) {
-        if (b.is_null() || (split && b.is_map() && b.size() == 0)) return declib::HodgeOptions();
-        return read_hodge_options(b, electric || !split ? more : std::vector<std::string>{});
-    };
-    electric_ = read(e, true);
-    magnetic_ = read(m, false);
-    if (!electric_.is_diagonal()) {
-        // By default the inverse is sparse where that costs no order: E is then explicit but for the walls.
-        const bool explicit_star = electric_.scheme == HodgeScheme::MetricAveraged ||
-                                   (electric_.scheme == HodgeScheme::HighOrder && electric_.variant != declib::HighOrderVariant::Sbp);
-        const auto side = e.get<std::string>("sparse_side", explicit_star ? "dual" : "primal");
-        if (side != "primal" && side != "dual") throw ConfigError(e.child("sparse_side").path(), "must be primal or dual");
-        electric_.sparse_from[1] = side == "dual" ? declib::Complex::Dual : declib::Complex::Primal;
-        electric_.inverse_solver.rtol = e.get<Real>("tolerance", electric_.inverse_solver.rtol);
-        if (!(electric_.inverse_solver.rtol > 0 && electric_.inverse_solver.rtol < 1))
-            throw ConfigError(e.child("tolerance").path(), "must be between 0 and 1");
-    } else if (e.is_map()) {
-        for (const auto& key : more)
-            if (e.has(key)) throw ConfigError(e.child(key).path(), "does not apply to the diagonal star");
-    }
-    // The bracket pairs forms dof by dof, in which the mass matrices are symmetric, not the cross-paired stars.
-    electric_.collocation_variant = magnetic_.collocation_variant = declib::CollocationVariant::Mass;
-    if (!(electric_.is_diagonal() && magnetic_.is_diagonal()) && ctx_->grid_mapping_name() != "straight-on-primal")
-        throw ConfigError(block.path(), "stars other than the diagonal one need mesh.grid_mapping: straight-on-primal");
-    const auto needs_constant = [&](const Coefficient& c, const declib::HodgeOptions& o, const char* key) {
-        if (c.profile && o.scheme == HodgeScheme::HighOrder)
-            throw ConfigError(block.path(), std::string("scheme high-order needs a constant ") + key +
-                                                "; use collocation (the same star as variant sbp on orthogonal grids) or galerkin");
-    };
-    needs_constant(eps_, electric_, "epsilon");
-    needs_constant(mu_, magnetic_, "mu");
 }
 
 declib::MaterialPtr MaxwellHamiltonian::weight(const Coefficient& c, Mean mean, Real& factor) const
@@ -153,14 +156,14 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
     iB_ = vars.index("B");
     auto eps = material(eps_);
     auto mu = material(mu_);
-    if (electric_.is_diagonal()) starE_ = declib::HodgeStar::create(vars.space("D"), declib::HodgeScheme::Diagonal, eps->reciprocal());
-    if (magnetic_.is_diagonal()) {
+    if (stars_.electric.is_diagonal()) starE_ = declib::HodgeStar::create(vars.space("D"), declib::HodgeScheme::Diagonal, eps->reciprocal());
+    if (stars_.magnetic.is_diagonal()) {
         starH_ = declib::HodgeStar::create(vars.space("B"), declib::HodgeScheme::Diagonal, mu->reciprocal());
     } else {
         Real factor = 1;
         const auto w = weight(mu_, Mean::Harmonic, factor);
         try {
-            starH_ = (1 / factor) * declib::OpPtr(declib::HodgeStar::create(vars.space("B"), magnetic_, w ? w->reciprocal() : nullptr));
+            starH_ = (1 / factor) * declib::OpPtr(declib::HodgeStar::create(vars.space("B"), stars_.magnetic, w ? w->reciprocal() : nullptr));
         } catch (const declib::Error& e) {
             throw ConfigError(path_ + ".hodge_star", e.what());
         }
@@ -200,19 +203,19 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         PetscCallAbort(PETSC_COMM_WORLD, VecCopy(wall_mask_->global_vec(), mD.global_vec()));
         wall_mask_D_ = declib::diagonal(std::move(mD));
     }
-    if (!electric_.is_diagonal()) {
+    if (!stars_.electric.is_diagonal()) {
         Real factor = 1;
         const auto w = weight(eps_, Mean::Arithmetic, factor);
         const auto& sE = vars.dual_space("D");
         try {
-            starE_ = (1 / factor) * constrained_star(vars.space("D"), sE, electric_, w, walls);
-            star_J_ = declib::HodgeStar::create(sE, electric_);
-            star_D_ = w ? declib::OpPtr(declib::HodgeStar::create(sE, electric_, w)) : factor * star_J_;
+            starE_ = (1 / factor) * constrained_star(vars.space("D"), sE, stars_.electric, w, walls);
+            star_J_ = declib::HodgeStar::create(sE, stars_.electric);
+            star_D_ = w ? declib::OpPtr(declib::HodgeStar::create(sE, stars_.electric, w)) : factor * star_J_;
         } catch (const declib::Error& e) {
             throw ConfigError(path_ + ".hodge_star", e.what());
         }
     }
-    if (!(electric_.is_diagonal() && magnetic_.is_diagonal())) {
+    if (!stars_.diagonal()) {
         curl_ = declib::ExteriorDerivative::create(vars.dual_space("D"));
         dual_curl_ = declib::ExteriorDerivative::create(starH_->range());
     }
@@ -323,7 +326,7 @@ void MaxwellHamiltonian::weighted_flux(const declib::OpPtr& star, const declib::
 
 bool MaxwellHamiltonian::discretize_source(std::size_t var, const InitialCondition::VectorFunction& f, declib::Form& out) const
 {
-    if (var != iD_ || electric_.is_diagonal()) return false;
+    if (var != iD_ || stars_.electric.is_diagonal()) return false;
     weighted_flux(star_J_, star_J_->domain()->from_vector_field(f, declib::FieldKind::OneForm), out);
     return true;
 }
@@ -461,7 +464,7 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
         return true;
     }
     const Coefficient& c = electric_field ? eps_ : mu_;
-    if (c.profile && (electric_field || magnetic_.is_diagonal())) {
+    if (c.profile && (electric_field || stars_.magnetic.is_diagonal())) {
         // In a varying medium D = star_eps E and B = star_mu H with the intensity taken as line integrals on
         // the (primal or dual) edges: then E = star_eps^-1 D returns exactly those integrals. The flux
         // integral of eps E over a face that straddles a jump in eps would sample eps at the jump and

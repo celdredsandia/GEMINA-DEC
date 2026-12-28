@@ -15,6 +15,20 @@
 
 namespace gemina {
 
+/// @brief The Hodge stars of the electric pair (D, E) and the magnetic pair (B, H).
+struct MaxwellStars {
+    declib::HodgeOptions electric, magnetic;
+    [[nodiscard]] bool diagonal() const { return electric.is_diagonal() && magnetic.is_diagonal(); }
+};
+
+/**
+ * @brief Read the `hodge_star` block of the `maxwell` energy or the `dissipative-em` bracket: a block as
+ *        read_hodge_options() takes it for both pairs, or `{electric: ..., magnetic: ...}`. The electric block also
+ *        takes `sparse_side` and `tolerance` (see MaxwellHamiltonian).
+ * @throws ConfigError for bad keys and values, and for other stars than the diagonal one off the Yee layout.
+ */
+[[nodiscard]] MaxwellStars read_maxwell_stars(const Config& block, const DecContext& ctx);
+
 /**
  * @brief `maxwell`: H = 1/2 <D, P star_{1/eps} D> + 1/2 <B, star_{1/mu} B>.
  *
@@ -105,6 +119,9 @@ public:
     /// @brief True when the energy has an internal energy (and the state an entropy density s).
     [[nodiscard]] bool has_internal_energy() const noexcept { return thermal_; }
 
+    /// @brief The Hodge stars of the energy.
+    [[nodiscard]] const MaxwellStars& stars() const noexcept { return stars_; }
+
     /// @brief True when some axis has perfectly conducting walls.
     [[nodiscard]] bool has_walls() const noexcept { return projection_ != nullptr; }
     /// @brief Zero D (and its gradient E) on the wall edges.
@@ -134,8 +151,6 @@ private:
     /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
     [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;
 
-    /// The stars from the `hodge_star` block.
-    void read_stars(const Config& block);
     /// How a coefficient is averaged where it jumps: the arithmetic mean for eps on edges in the interface, whose tangential
     /// E is continuous, and the harmonic one for mu on faces in it, whose normal B is.
     enum class Mean { Arithmetic, Harmonic };
@@ -158,7 +173,7 @@ private:
     std::unique_ptr<declib::Form> wall_mask_; // 0 on wall edges, 1 elsewhere (layout shared by D and E)
     declib::OpPtr wall_mask_D_;               // the mask as a diagonal operator on the space of D
     std::unique_ptr<declib::Form> abs_volume_, inv_cV_; // |V_i| and 1 / (c V_i) in the layout of s
-    declib::HodgeOptions electric_, magnetic_;
+    MaxwellStars stars_;
     declib::OpPtr star_D_, star_J_; // D = eps star E and its version without eps (electric stars but the diagonal)
     declib::OpPtr curl_, dual_curl_; // d on E and on H, for largest_frequency()
     Real speed_ = 1;

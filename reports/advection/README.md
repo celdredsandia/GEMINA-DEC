@@ -4,11 +4,11 @@
 - `data/`: the output of all runs. `generated/`: the tables and figures made from it.
 - `code/`: the program that ran them, the list of runs, and the script that makes the tables and figures.
 
-The study is planned in `plans/advection-study.md`. This is the fifth edition. The first one
+The study is planned in `plans/advection-study.md`. This is the sixth edition. The first one
 had DecLib++'s operators in 2D, driven directly (bounds, costs and the inflow tests with DecLib++ `c5ce544`, everything else with
 `ee7c734`). The second one adds runs of GEMINA-DEC's own model on periodic boxes (`model-*`), stages 1 to 3 of the plan. The third one adds
-the same stages with walls, inflow and outflow (`model-walls_*`), the fourth one on stretched, wavy and rough periodic grids (`model-grids_*`), and the fifth one stage 4, the finalists in long runs
-and harder flows (`model-finalists_*`, with DecLib++'s pull request 239).
+the same stages with walls, inflow and outflow (`model-walls_*`), the fourth one on stretched, wavy and rough periodic grids (`model-grids_*`), the fifth one stage 4, the finalists in long runs
+and harder flows (`model-finalists_*`, with DecLib++'s pull request 239), and the sixth one stage 5, three dimensions (`model-solids_*`).
 
 Build the documents:
 
@@ -42,4 +42,5 @@ python code/model_runs.py <build>/gemina-run runs --stage timing --jobs 1
 python code/model_runs.py <build>/gemina-run runs --stage walls_properties walls_limiters walls_jumps walls_orders   # another two hours
 python code/model_runs.py <build>/gemina-run runs --stage grids_properties grids_limiters grids_jumps grids_drift grids_orders   # another four hours
 python code/model_runs.py <build>/gemina-run runs --stage finalists_swirl finalists_long finalists_fine finalists_compressible finalists_walls finalists_bundles finalists_growth   # another six hours
+python code/model_runs.py <build>/gemina-run runs --stage solids_properties solids_orders solids_jumps solids_swirl solids_growth   # another eight hours
 ```

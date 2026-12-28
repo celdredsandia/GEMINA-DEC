@@ -491,3 +491,57 @@ growth = {(r["scheme"], r["problem"]): r["error_l1"] for r in read("finalists_gr
           if (r["cfl"], r["velocity_order"], r["representation"]) == (0.8, 4, "vector")}
 write("model-final-growth", "@{}lrrr@{}", ["Scheme", "$t=2$", "$5$", "$10$"],
       [[NAMES[s]] + [num(growth[s, f"sine-{t}"]) for t in (2, 5, 10)] for s in ("centered6", "teno6", "weno7-z", "weno5")])
+
+# ---- Stage 5: three dimensions ----------------------------------------------------------------------------------------
+SOLID = ["weno5", "weno7-z", "teno6", "mp5"]
+solid = {}
+for stage in ("properties", "orders", "jumps", "swirl", "growth"):
+    for r in read("solids_" + stage):
+        k, radius = r["degree"], {"cross": 0.25, "swirl-1.5": 0.15, "swirl-3": 0.15, "swirl-1.5-slip": 0.15}.get(r["problem"], 0.3)
+        # The L1 norm of the initial form: of a ball with one component for k = 0 and 3 and three otherwise, of d of the cone max(1 - r/R, 0)
+        # and of d of cone dz, where the mean of |x| over a sphere is r/2.
+        ball = 4 / 3 * math.pi * radius**3
+        norm = {"ball": ball * (3 if k in (1, 2) else 1), "closed": ball / radius * (1.5 if k == 1 else 1.0)}.get(r["field"], math.nan)
+        r["relative"] = r["error_l1"] / norm
+        r["excess"] = max(r["undershoot"], r["overshoot"])
+        solid[r["grid"], r["problem"], r["field"], r["scheme"], k, r["cells"], "free" if r["bound"] == "carrier" else r["bound"], r["representation"]] = r
+
+
+def sol(what, problem, field, scheme, k, n, grid="box", bound="free"):
+    """A result of stage 5: 0-, 1- and 2-forms have a vector velocity on maps and between slip walls."""
+    rep = "flux" if k == 3 or grid == "box" and not problem.endswith("slip") else "vector"
+    return solid.get((grid, problem, field, scheme, k, n, bound, rep), {}).get(what, math.nan)
+
+
+def solid_order(s, k, grid, n):
+    e = [sol("error_l1", "sine", "q", s, k, m, grid) for m in (n // 2, n)]
+    return [num(e[1]), fix(math.log2(e[0] / e[1]), 1)]
+
+
+write("model-solid-order", "@{}ll" + "r" * 8 + "@{}", ["Grid", "Scheme"] + ["error", "rate"] * 4,
+      [[name if i == 0 else "", NAMES[s]] + sum([solid_order(s, k, g, n) for k in range(4)], [])
+       for g, n, name in (("box", 64, "box, $64^3$"), ("wavy-0.1", 32, "wavy, $32^3$")) for i, s in enumerate(SOLID)],
+      "".join(f" & \\multicolumn{{2}}{{c}}{{$k={k}$}}" for k in range(4)).replace(" &", " & &", 1)
+      + " \\\\\n\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}\\cmidrule(lr){7-8}\\cmidrule(l){9-10}")
+BODIES = [("ball", 0, "ball, $k=0$"), ("ball", 1, "$1$"), ("ball", 2, "$2$"), ("ball", 3, "$3$"), ("closed", 1, "closed, $1$"), ("closed", 2, "$2$")]
+write("model-solid-jumps", "@{}ll" + "r" * 6 + "@{}", ["Grid", "Scheme"] + [b[2] for b in BODIES],
+      [[name if i == 0 else "", NAMES[s]] + [fix(sol("relative", "cross", f, s, k, n, g)) for f, k, _ in BODIES]
+       for g, n, name in (("box", 32, "box, $32^3$"), ("box", 64, "box, $64^3$"), ("wavy-0.1", 32, "wavy, $32^3$")) for i, s in enumerate(SOLID)])
+SHEETS = (("swirl-1.5", "box", 32, "$T=1.5$, $32^3$", SOLID), ("swirl-1.5", "box", 64, "$T=1.5$, $64^3$", SOLID),
+          ("swirl-1.5-slip", "box", 32, "slip walls, $32^3$", ["weno5", "weno7-z"]), ("swirl-1.5", "wavy-0.1", 32, "wavy, $32^3$", ["weno7-z", "teno6"]))
+write("model-solid-swirl", "@{}ll" + "r" * 6 + "@{}", ["Case", "Scheme"] + [b[2] for b in BODIES],
+      [[name if i == 0 else "", NAMES[s]] + [fix(sol("relative", p, f, s, k, n, g)) for f, k, _ in BODIES]
+       for p, g, n, name, schemes in SHEETS for i, s in enumerate(schemes)])
+SOLID_BOUNDS = [(0, "free", "$k=0$: none"), (0, "monotone", "$k=0$: monotone"), (0, "smooth-extrema", "$k=0$: smooth extrema"),
+                (3, "free", "$k=3$: none"), (3, "global", "$k=3$: global"), (3, "flux-limiter", "$k=3$: flux limiter")]
+write("model-solid-bounds", "@{}l" + "r" * 8 + "@{}", ["Bound"] + ["error", "excess"] * 4,
+      [[label] + sum([[fix(sol("relative", "swirl-1.5", "ball", s, k, 32, bound=b)), num(sol("excess", "swirl-1.5", "ball", s, k, 32, bound=b), 0)]
+                      for s in SOLID], []) for k, b, label in SOLID_BOUNDS],
+      "".join(f" & \\multicolumn{{2}}{{c}}{{{NAMES[s]}}}" for s in SOLID)
+      + " \\\\\n\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\\cmidrule(l){8-9}")
+write("slide-solid", "@{}l" + "r" * 6 + "@{}", ["Scheme", "ball, $k=0$", "ball, $k=2$", "closed, $k=2$", "sheet, $k=0$", "sheet, $k=1$", "smooth, $k=1$"],
+      [[NAMES[s]] + [fix(sol("relative", "cross", f, s, k, 64)) for f, k in (("ball", 0), ("ball", 2), ("closed", 2))]
+       + [fix(sol("relative", "swirl-1.5", "ball", s, k, 64)) for k in (0, 1)] + [num(sol("error_l1", "sine", "q", s, 1, 32, "wavy-0.1"))] for s in SOLID])
+write("model-solid-growth", "@{}l" + "r" * 6 + "@{}", ["Scheme"] + ["$t=2$", "$5$", "$10$"] * 2,
+      [[NAMES[s]] + [num(sol("error_l1", f"sine-{t}", "q", s, k, 16, "wavy-0.1")) for k in (1, 2) for t in (2, 5, 10)] for s in ["centered6", *SOLID]],
+      " & \\multicolumn{3}{c}{$k=1$} & \\multicolumn{3}{c}{$k=2$} \\\\\n\\cmidrule(lr){2-4}\\cmidrule(l){5-7}")

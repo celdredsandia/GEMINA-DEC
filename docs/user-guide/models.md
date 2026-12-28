@@ -784,8 +784,8 @@ What changes with another star than the diagonal one:
 - `mesh.grid_mapping` must be `straight-on-primal`.
 - The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
   solve. The staggered and energy-conserving methods take every star.
-- `dissipative-em` keeps the diagonal star in its own terms. It is then second order,
-  whatever the star of the energy, and still needs an orthogonal mesh.
+- `dissipative-em` weighs its terms with the same stars unless its own `hodge_star` block names others
+  (see [Dissipative electrodynamics](#dissipative-electrodynamics)).
 
 Errors at $t = 0.2$ (`blanes-moan-prk4`, CFL 0.5): the $(1,1,1)$ mode of a box with walls on the `wavy` mesh above,
 and a plane wave in a periodic box with equal cells:
@@ -961,6 +961,8 @@ model:
       thermoelectric: 0.0             # C_qj, needs C_qj^2 <= C_qq C_jj
       magnetization_relaxation: 0.005 # C_HH
       polarization_relaxation: 0.005  # C_EE
+      heat_law: coefficients          # or fourier: heat_conduction is the conductivity of Fourier's law
+      # hodge_star: {scheme: galerkin} # default: the stars of the energy
   hamiltonian:
     type: maxwell
     internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
@@ -1002,6 +1004,21 @@ any coefficients and any state (see
   $\hat C_{EE} = C_{EE}/T$ with the local
   temperature. The thermoelectric coefficient must satisfy
   $C_{qj}^2 \le C_{qq}C_{jj}$.
+- **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
+  $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
+  Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It
+  does not combine with `thermoelectric`.
+- **Hodge star.** The terms use the stars of the energy: the electric one for Ohmic and heat conduction and
+  polarization relaxation, the magnetic one for magnetization relaxation. A `hodge_star` block in the
+  bracket (the same keys as in the energy) picks others. Energy conservation, symmetry and the growth of
+  the entropy hold for every star. On non-orthogonal meshes the bracket needs a star other than the diagonal one, like the
+  energy.
+  - With the diagonal star the fields do not depend on $T$ when the `hat` coefficients are constant. With
+    any other star they feel a temperature that varies in space, by $O(h^2)$, so orders above two hold
+    only where $T$ is nearly uniform. `hodge_star: {scheme: diagonal}` in the bracket keeps the
+    independence on orthogonal meshes, at second order.
+  - Polarization relaxation needs the inverse of the star's mass matrix, one more solve per evaluation
+    where E is a solve.
 - **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization
   fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$
@@ -1079,6 +1096,21 @@ $n \times n \times 4$ cells (RK4, $dt = 5\cdot 10^{-4}$, $t = 0.2$):
 | $8^2\times 4$ | 5.85e-2 | 5.19e-2 |
 | $16^2\times 4$ | 1.47e-2 | 1.29e-2 |
 | $32^2\times 4$ | 3.67e-3 | 3.22e-3 |
+
+The damped plane wave with $k = 2\pi(1, 1, 0)$ in a periodic unit box, for the stars of the energy and the bracket
+($\hat C_{jj} = 2$, $\hat C_{HH} = \hat C_{EE} = 0.01$, uniform $T$, RK4, $t = 0.1$):
+
+| Mesh | Star | Cells | `error_fields_E` | `error_fields_B` | Order of $E$, $B$ |
+|---|---|---|---|---|---|
+| box | `diagonal` | $8^3$, $16^3$ | 2.39e-2, 6.05e-3 | 2.05e-2, 5.15e-3 | 2.0, 2.0 |
+| | `collocation`, order 4 | $10^3$, $20^3$ | 6.79e-4, 4.35e-5 | 4.38e-4, 2.77e-5 | 4.0, 4.0 |
+| | the same, `diagonal` in the bracket | $10^3$, $20^3$ | 5.16e-3, 1.33e-3 | 2.78e-3, 7.43e-4 | 2.0, 1.9 |
+| `wavy`, amplitude 0.04 | `metric-averaged` | $8^3$, $16^3$ | 2.39e-2, 6.33e-3 | 1.72e-2, 5.11e-3 | 1.9, 1.8 |
+| | `galerkin` | $8^3$, $16^3$ | 3.04e-2, 7.86e-3 | 2.30e-2, 5.83e-3 | 2.0, 2.0 |
+| | `collocation`, order 4 | $10^3$, $20^3$ | 2.29e-3, 2.01e-4 | 3.26e-3, 3.09e-4 | 3.5, 3.4 |
+
+With Ohmic conduction alone and a Gaussian of $T$ on the box, `collocation` 4 goes from $10^3$ to $20^3$ cells at order
+3.6 for temperatures between 1 and 1.5, and at order 2.2 between 1 and 6.
 
 Second order, as for Maxwell without dissipation. The example itself runs
 the energy-conserving method, whose `energy_change` stays at round-off.
