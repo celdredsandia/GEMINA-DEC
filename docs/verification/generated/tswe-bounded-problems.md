@@ -3,7 +3,7 @@
 Four of the moist problems of `tswe-moist-problems` for one day in Lie–Poisson form with WENO5: flow over a mountain and the
 Galewsky jet in a channel with slip walls, the double Galewsky jet and geostrophic adjustment periodic. The bounded step takes the phase changes to saturation inside
 the step (`tau: 0`), with three sweeps and with `ssprk3`, both with the energy closure. No water is negative after any step, and mass, water and energy are
-conserved to round-off. The two methods agree on the cloud to 1 to 2% in the mountain flow and the adjustment, to 6% in the channel and to 18% in the double jet,
+conserved to round-off. The two methods agree on the cloud to 1 to 2% in the mountain flow and the adjustment, to 9% in the channel and to 18% in the double jet,
 where little cloud has formed yet. The entropy falls by up to 3e-9 of its value in a step of the jets. That is the transport, whose upwind values keep no entropy.
 
 The jets need the smooth upwind switch, the default here. The cross-flow of a zonal jet is close to zero, and with
@@ -29,6 +29,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
 | `model.poisson_brackets[0].coriolis` | swept: `0.00010313`, `0.0001` |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno5` |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
@@ -93,10 +94,10 @@ Final Qv/h, Qc/h (t = 86400).
 
 | Run | `drift:mass_h` | `drift:total_water` | `drift:energy` | `min:min_ratio_Qv` | `min:min_ratio_Qc` | `decrease:entropy` | `total_cloud` |
 |---|---|---|---|---|---|---|---|
-| w5-mountain-3-sweeps | 2.060e-14 ✓ | 1.234e-14 ✓ | 3.265e-16 ✓ | 1.769e-03 ✓ | 0 ✓ | 0 ✓ | 1.421e+13 |
-| w5-mountain-ssprk3 | 1.236e-14 ✓ | 1.551e-14 ✓ | 9.796e-16 ✓ | 1.769e-03 ✓ | 0 ✓ | 0 ✓ | 1.434e+13 |
-| galewsky-channel-3-sweeps | 2.747e-14 ✓ | 3.330e-14 ✓ | 2.305e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.114e-10 ✓ | 6.612e+11 |
-| galewsky-channel-ssprk3 | 2.765e-14 ✓ | 3.419e-14 ✓ | 2.305e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.118e-10 ✓ | 7.041e+11 |
+| w5-mountain-3-sweeps | 1.953e-14 ✓ | 1.527e-14 ✓ | 6.531e-16 ✓ | 1.765e-03 ✓ | 0 ✓ | 0 ✓ | 1.241e+13 |
+| w5-mountain-ssprk3 | 2.655e-14 ✓ | 1.645e-14 ✓ | 3.265e-16 ✓ | 1.765e-03 ✓ | 0 ✓ | 0 ✓ | 1.242e+13 |
+| galewsky-channel-3-sweeps | 2.765e-14 ✓ | 4.150e-14 ✓ | 8.067e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.114e-10 ✓ | 6.678e+11 |
+| galewsky-channel-ssprk3 | 3.036e-14 ✓ | 3.384e-14 ✓ | 3.457e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.118e-10 ✓ | 7.291e+11 |
 | galewsky-double-3-sweeps | 2.928e-14 ✓ | 8.174e-14 ✓ | 2.305e-16 ✓ | 9.361e-04 ✓ | 0 ✓ | 2.926e-09 ✓ | 2.611e+12 |
 | galewsky-double-ssprk3 | 2.584e-14 ✓ | 6.892e-14 ✓ | 6.916e-16 ✓ | 9.362e-04 ✓ | 0 ✓ | 1.302e-09 ✓ | 3.081e+12 |
 | geostrophic-moist-3-sweeps | 1.805e-14 ✓ | 5.625e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.100e+11 |
