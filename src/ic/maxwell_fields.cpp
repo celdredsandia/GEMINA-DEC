@@ -1,5 +1,6 @@
 #include "gemina/ic/maxwell_fields.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <functional>
@@ -249,6 +250,7 @@ FieldDamping FieldDamping::read(const Config& params)
 
 PlaneWave::PlaneWave(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
+    on_box_ = ctx->keeps_box();
     params.expect_keys({"wavenumbers", "polarization", "amplitude", "phase", "epsilon", "mu", "conductivity",
                         "magnetization_relaxation", "polarization_relaxation", "temperature", "discrete_wavenumber"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "plane-wave needs dim 3");
@@ -325,6 +327,7 @@ bool PlaneWave::vector_field(const std::string& name, Real t, VectorFunction& f)
 
 CavityMode::CavityMode(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
+    on_box_ = ctx->keeps_box();
     params.expect_keys({"modes", "polarization", "amplitude", "epsilon", "mu", "conductivity",
                         "magnetization_relaxation", "polarization_relaxation", "temperature", "discrete_wavenumber",
                         "current"});
@@ -435,6 +438,7 @@ bool CavityMode::vector_field(const std::string& name, Real t, VectorFunction& f
 
 Electrostatic::Electrostatic(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
+    on_box_ = ctx->keeps_box();
     params.expect_keys({"wavenumbers", "amplitude", "epsilon", "conductivity", "temperature", "discretization"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "electrostatic needs dim 3");
     std::array<int, 3> n{1, 1, 1};
@@ -523,6 +527,7 @@ bool Electrostatic::vector_field(const std::string& name, Real t, VectorFunction
 
 CurrentDriven::CurrentDriven(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
+    on_box_ = ctx->keeps_box();
     params.expect_keys({"current", "axis", "epsilon", "mu", "conductivity", "magnetization_relaxation",
                         "polarization_relaxation", "modes", "temperature", "discrete_wavenumber"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "current-driven needs dim 3");
@@ -641,6 +646,7 @@ bool CurrentDriven::vector_field(const std::string& name, Real t, VectorFunction
 
 MatchedPulse::MatchedPulse(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
+    on_box_ = ctx->keeps_box();
     params.expect_keys({"index", "axis", "polarization", "center", "width", "amplitude", "direction"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "matched-pulse needs dim 3");
     const auto axes = read_axes(params);
@@ -752,6 +758,7 @@ bool MatchedPulse::vector_field(const std::string& name, Real t, VectorFunction&
 
 LayeredPulse::LayeredPulse(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
+    on_box_ = ctx->keeps_box();
     params.expect_keys({"epsilon", "mu", "axis", "polarization", "center", "width", "amplitude", "direction"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "layered-pulse needs dim 3");
     const auto axes = read_axes(params);
@@ -879,6 +886,7 @@ bool LayeredPulse::vector_field(const std::string& name, Real t, VectorFunction&
 
 LayeredCavity::LayeredCavity(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
+    on_box_ = ctx->keeps_box();
     params.expect_keys({"epsilon", "root", "mode_y", "amplitude"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "layered-cavity needs dim 3");
     for (int a = 0; a < 3; ++a)
@@ -984,6 +992,136 @@ bool LayeredCavity::vector_field(const std::string& name, Real t, VectorFunction
             v[1] = -time * X[1] * std::sin(ky_ * y);
             v[2] = 0;
         }
+    };
+    return true;
+}
+
+// ------------------------------------------------------------------ annulus mode
+
+namespace {
+
+/// J_nu and Y_nu at x, and their derivatives: f' = (nu / x) f_nu - f_{nu + 1}.
+struct Bessel {
+    Bessel(Real nu, Real x) : J(std::cyl_bessel_j(nu, x)), Y(std::cyl_neumann(nu, x))
+    {
+        dJ = nu / x * J - std::cyl_bessel_j(nu + 1, x);
+        dY = nu / x * Y - std::cyl_neumann(nu + 1, x);
+    }
+    Real J, Y, dJ, dY;
+};
+
+} // namespace
+
+AnnulusMode::AnnulusMode(std::shared_ptr<const DecContext> ctx, const Config& params)
+{
+    params.expect_keys({"polarization", "mode", "root", "amplitude", "epsilon", "mu"});
+    if (ctx->dim() != 3) throw ConfigError(params.path(), "annulus-mode needs dim 3");
+    const MeshGeometry& g = ctx->geometry();
+    if (g.type != MeshGeometry::Type::Annulus) throw ConfigError(params.path(), "annulus-mode needs mesh.geometry annulus");
+    const auto pol = params.get<std::string>("polarization", "tm");
+    if (pol != "tm" && pol != "te" && pol != "tem")
+        throw ConfigError(params.path() + ".polarization", "must be tm, te or tem, not '" + pol + "'");
+    te_ = pol == "te";
+    if (te_ && !ctx->periodic()[2])
+        throw ConfigError(params.path() + ".polarization", "te needs a periodic z axis (its H is normal to walls there)");
+    const int m = params.get<int>("mode", 1), root = params.get<int>("root", 1);
+    if (pol == "tem") {
+        tem_ = true;
+        if (!ctx->periodic()[1] || !ctx->periodic()[2])
+            throw ConfigError(params.path() + ".polarization", "tem needs a full ring and a periodic z axis");
+        if (m < 0) throw ConfigError(params.path() + ".mode", "must be 0 or more");
+        if (params.has("root")) throw ConfigError(params.path() + ".root", "does not apply to polarization tem");
+        center_ = g.center;
+        amp_ = params.get<Real>("amplitude", 1.0);
+        eps_ = positive(params, "epsilon");
+        mu_ = positive(params, "mu");
+        k_ = 2 * std::numbers::pi * m / ctx->lengths()[2];
+        omega_ = k_ / std::sqrt(eps_ * mu_);
+        return;
+    }
+    if (m < (te_ ? 0 : 1)) throw ConfigError(params.path() + ".mode", te_ ? "must be 0 or more" : "must be 1 or more");
+    if (root < 1) throw ConfigError(params.path() + ".root", "must be 1 or more");
+    r0_ = g.radii[0];
+    r1_ = g.radii[1];
+    angle_ = g.angles[0];
+    center_ = g.center;
+    nu_ = (ctx->periodic()[1] ? 2 : 1) * std::numbers::pi * m / (g.angles[1] - g.angles[0]);
+    amp_ = params.get<Real>("amplitude", 1.0);
+    eps_ = positive(params, "epsilon");
+    mu_ = positive(params, "mu");
+
+    // The condition at r1 as a function of k. Its roots are close to pi / (r1 - r0) apart, and none lies below the
+    // smallest k that reaches the angular wavenumber at r1, nu / r1.
+    const auto F = [&](Real k) {
+        const Bessel a(nu_, k * r0_), b(nu_, k * r1_);
+        return te_ ? b.dJ * a.dY - b.dY * a.dJ : b.J * a.Y - b.Y * a.J;
+    };
+    const Real dk = std::numbers::pi / (r1_ - r0_) / 200;
+    Real lo = std::max(nu_ / r1_, 1e-3 * dk) * (1 + 1e-9), flo = F(lo);
+    for (int found = 0, i = 0; found < root; ++i) {
+        if (i > 200 * (root + 100) * 10) throw ConfigError(params.path() + ".root", "no such root found");
+        const Real hi = lo + dk, fhi = F(hi);
+        if ((flo < 0) != (fhi < 0) && ++found == root) {
+            Real a = lo, b = hi;
+            for (int it = 0; it < 100; ++it) {
+                const Real mid = 0.5 * (a + b);
+                ((F(mid) < 0) == (flo < 0) ? a : b) = mid;
+            }
+            k_ = 0.5 * (a + b);
+        }
+        lo = hi;
+        flo = fhi;
+    }
+    omega_ = k_ / std::sqrt(eps_ * mu_);
+    const Bessel a(nu_, k_ * r0_);
+    at_r0_ = te_ ? std::array<Real, 2>{a.dY, -a.dJ} : std::array<Real, 2>{a.Y, -a.J};
+    Real most = 0;
+    for (int i = 0; i <= 1000; ++i) most = std::max(most, std::abs(radial(r0_ + (r1_ - r0_) * i / 1000)[0]));
+    scale_ = 1 / most;
+}
+
+std::array<Real, 2> AnnulusMode::radial(Real r) const
+{
+    const Bessel b(nu_, k_ * r);
+    return {scale_ * (at_r0_[0] * b.J + at_r0_[1] * b.Y), scale_ * k_ * (at_r0_[0] * b.dJ + at_r0_[1] * b.dY)};
+}
+
+bool AnnulusMode::vector_field(const std::string& name, Real t, VectorFunction& f) const
+{
+    if (name != "E" && name != "H") return false;
+    if (tem_) {
+        const bool electric = name == "E";
+        const Real c = amp_ * (electric ? std::cos(omega_ * t) : std::sin(omega_ * t) * std::sqrt(eps_ / mu_));
+        f = [this, electric, c](std::span<const Real> x, std::span<Scalar> v) {
+            const Real X = x[0] - center_[0], Y = x[1] - center_[1], r2 = X * X + Y * Y;
+            const Real s = c * (electric ? std::cos(k_ * x[2]) : std::sin(k_ * x[2])) / r2;
+            // e_r / r or e_theta / r.
+            v[0] = electric ? s * X : -s * Y;
+            v[1] = electric ? s * Y : s * X;
+            v[2] = 0;
+        };
+        return true;
+    }
+    const bool along_z = (name == "E") != te_;
+    const Real c = along_z ? amp_ * std::cos(omega_ * t)
+                           : amp_ * std::sin(omega_ * t) / omega_ * (te_ ? 1 / eps_ : -1 / mu_);
+    f = [this, along_z, c](std::span<const Real> x, std::span<Scalar> v) {
+        const Real X = x[0] - center_[0], Y = x[1] - center_[1], r = std::hypot(X, Y);
+        // The angle from angles[0], in [0, 2 pi) up to round-off just below 0.
+        Real a = std::atan2(Y, X) - angle_;
+        const Real turn = 2 * std::numbers::pi;
+        a -= turn * std::floor(a / turn + 1e-9);
+        const auto [R, dR] = radial(r);
+        const Real s = std::sin(nu_ * a), k = std::cos(nu_ * a), g = te_ ? k : s, dg = te_ ? -nu_ * s : nu_ * k;
+        v[0] = v[1] = v[2] = 0;
+        if (along_z) {
+            v[2] = c * R * g;
+            return;
+        }
+        // curl(u z) = (1 / r) u_theta e_r - u_r e_theta.
+        const Real er = c * R * dg / r, et = -c * dR * g;
+        v[0] = (er * X - et * Y) / r;
+        v[1] = (er * Y + et * X) / r;
     };
     return true;
 }

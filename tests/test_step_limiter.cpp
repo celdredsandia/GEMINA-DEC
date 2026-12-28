@@ -259,22 +259,12 @@ private:
 /// The derivatives of the bounded stage with @p c about the middle of a step from @p x0.
 struct StageDerivatives {
     std::vector<Real> tangent; ///< Largest relative difference to central differences, per part of the tendency.
-    Real adjoint = 0;          ///< Relative defect of the transpose.
+    Real adjoint = 0;          ///< Defect of the transpose over the sum of the magnitudes of the pairing's terms.
     Real largest = 0;          ///< Largest entry of the transpose times a random form.
     Real theta = 1;            ///< The mean factor of the transport of vapour.
 };
 
 enum class Water { Smooth, Steep, Empty, Saturated, UniformTotal };
-
-/// The sum of |a_i b_i|, whose rounding error a product of @p a and @p b has.
-Real size_of_terms(const declib::MultiForm& a, const declib::MultiForm& b)
-{
-    declib::MultiForm terms = a.copy();
-    VecPointwiseMult(terms.global_vec(), a.global_vec(), b.global_vec());
-    Real sum = 0;
-    VecNorm(terms.global_vec(), NORM_1, &sum);
-    return sum;
-}
 
 StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
 {
@@ -339,8 +329,11 @@ StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
     PetscScalar forward = 0, reverse = 0;
     VecDot(w.global_vec(), y.global_vec(), &forward);
     VecDot(z.global_vec(), v.global_vec(), &reverse);
-    // Relative to the sizes of the terms: the products themselves can cancel to 1e-4 of them.
-    out.adjoint = std::abs(forward - reverse) / std::max(size_of_terms(w, y), size_of_terms(z, v));
+    // The terms of a pairing with random forms cancel, by four digits at times, so the pairing itself is no scale.
+    VecPointwiseMult(w.global_vec(), w.global_vec(), y.global_vec());
+    PetscReal terms = 0;
+    VecNorm(w.global_vec(), NORM_1, &terms);
+    out.adjoint = std::abs(forward - reverse) / terms;
     for (std::size_t i = 0; i + 1 < in.size(); ++i) out.largest = std::max(out.largest, vmax(z[i]));
     return out;
 }

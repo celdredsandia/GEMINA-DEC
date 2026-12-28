@@ -8,6 +8,7 @@ mesh:
 model:
   type: hodge-laplacian
   variables: {u: {degree: 0, orientation: straight}}
+  measures: {} # labels for the figures
 initial-conditions:
   name: hodge-manufactured
   params: {family: trig, boundary_data: homogeneous}

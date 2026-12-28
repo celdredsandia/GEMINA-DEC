@@ -118,11 +118,9 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
-| [X10](#x10) | Maxwell: errors of E instead of D, and exact solutions on mapped grids | New | Next |  |
-| [X11](#x11) | `dissipative-em`: a choice of Hodge star, weights and placement of the forces | New | Next | DecLib++ for forces at quadrature points |
+| [X11](#x11) | `dissipative-em`: forces at the quadrature points of the star | New | Next | DecLib++ (the factors of a star's mass matrix) |
 | [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
-| [X6](#x6) | Fourier's law for heat conduction (`temperature_power` option) | New | Later |  |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
 
@@ -147,12 +145,11 @@ the deviations listed in the plan's steps 4, 7 and 8).
 ### Hodge Laplacian study
 
 What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
-order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 and A8 are in the section before.
+order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the section before.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
-| [A8](#a8) | Eigen runs: targets inside the spectrum, figures of modes and spectra | New | Next |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
 
@@ -504,9 +501,6 @@ names the older items to finish first: one in DecLib++ is left.
   force a_s ^ dH (it identifies dual faces with primal edges, which only the Yee layout allows); tensor
   (anisotropic) and spatially varying coefficients; port-Hamiltonian boundaries; the electromagnetic momentum
   balance; a current that depends on the state (Ohm's law outside the bracket) in staggered methods.
-- <a id="x6"></a>**X6. Fourier's law for heat conduction (`temperature_power` option)**
-  <br>Dissipative electrodynamics: a `temperature_power` option, since with hat coefficients the heat conduction
-  is c T_t = div(C_qq T grad T), not Fourier's law (which needs C_qq = kappa/T).
 - <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
   <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
   (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.
@@ -514,16 +508,11 @@ names the older items to finish first: one in DecLib++ is left.
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
-- <a id="x10"></a>**X10. Maxwell: errors of E instead of D, and exact solutions on mapped grids**
-  <br>`error_D` compares values whose meaning depends on the star. On the annulus `error_D` and `error_B` are
-  reported but mean nothing: the exact solutions assume a box, and nothing refuses them there. Wanted: errors of
-  the fields E and B in one norm, box modes on maps of the box to itself, and modes of the annulus. Plan:
-  `plans/maxwell-study.md`, gaps 4 and 5 (steps 1 and 4).
-- <a id="x11"></a>**X11. `dissipative-em`: a choice of Hodge star, weights and placement of the forces**
-  <br>The metric bracket uses the diagonal star, whatever the energy uses. A non-diagonal star with the temperature
-  in its weights keeps symmetry and degeneracy but lets the fields feel T; forces at quadrature points
-  (M = R^T Q R) keep every property, and need the factors R and Q from DecLib++ (its `TODO.md`, section 3). Plan:
-  `plans/maxwell-study.md`, section E and gap 9 (steps 6 and 7).
+- <a id="x11"></a>**X11. `dissipative-em`: forces at the quadrature points of the star**
+  <br>With a star that is not diagonal the bracket splits the temperature around the mass matrix, `C p M p` with
+  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2 at
+  strong contrasts. Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
+  DecLib++ (its `TODO.md`, section 3). Plan: `plans/maxwell-study.md`, section E.2 (W4) and gap 9.
 
 ### Prescribed advection and Hodge Laplacian: details
 
@@ -552,10 +541,6 @@ names the older items to finish first: one in DecLib++ is left.
 - <a id="a7"></a>**A7. Mixed formulation in time, and a matrix-free primal solve**
   <br>`hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a matrix-free primal
   solve option (HodgeLaplacianDEC's `matrix_free`).
-- <a id="a8"></a>**A8. Eigen runs: targets inside the spectrum, figures of modes and spectra**
-  <br>Eigen runs: a `target` that pairs the exact eigenvalues with the discrete ones nearest it (now
-  `max_eigenvalue_error` is given only when the target lies below the spectrum), and `declib.post` figures of
-  the modes and spectra.
 - <a id="a15"></a>**A15. Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes**
   <br>The model refuses inflow and transmissive faces on mapped meshes; DecLib++ runs them (`reports/advection/`). Slip walls
   work, but on an annulus the largest error of a 1-form hosted on the dual complex stays the same under refinement, in the

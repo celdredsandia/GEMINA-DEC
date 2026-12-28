@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 #include <declib/solvers/eigen_solver.hpp>
 #include <petscmat.h>
 
 #include "gemina/core/logging.hpp"
+#include "gemina/ic/manufactured_form.hpp"
 #include "gemina/io/field_writer.hpp"
 #include "gemina/io/metadata.hpp"
 #include "gemina/system/linearizable.hpp"
@@ -208,11 +210,16 @@ void EigenRun::run()
                     ISDestroy(&is);
                 }
         };
-        // The exact eigenvalues are the lowest ones: they pair with the computed ones only when those are the
-        // lowest too (a target below the spectrum).
+        // The exact eigenvalue of each computed one (NaN without one).
         exact_values_.clear();
-        if (sym) exact_values_ = sym->exact_eigenvalues(values_.size());
-        const bool paired = !exact_values_.empty() && exact_values_.size() >= values_.size() && target_ < exact_values_.front();
+        const std::vector<Real> exact_all = sym ? sym->exact_eigenvalues(values_.size(), target_) : std::vector<Real>{};
+        if (!exact_all.empty())
+            for (const int j : pair_eigenvalues(values_, exact_all, target_))
+                exact_values_.push_back(j < 0 ? std::numeric_limits<Real>::quiet_NaN() : exact_all[static_cast<std::size_t>(j)]);
+        const bool paired = std::any_of(exact_values_.begin(), exact_values_.end(), [](Real v) { return !std::isnan(v); });
+        const auto error_of = [this](std::size_t i) {
+            return std::abs(values_[i] - exact_values_[i]) / std::max<Real>(1, std::abs(exact_values_[i]));
+        };
         std::vector<State> imaginary_modes;
         for (std::size_t i = 0; i < values_.size(); ++i) {
             const bool complex_pair = imaginary_[i] != 0;
@@ -226,7 +233,7 @@ void EigenRun::run()
         }
         // The model may choose the basis of a repeated eigenvalue, so the residuals come after it.
         description_.clear();
-        if (sym) description_ = sym->describe_modes(values_, paired, modes_);
+        if (sym) description_ = sym->describe_modes(values_, target_, modes_);
         im.fill(0);
         for (std::size_t i = 0; i < values_.size(); ++i) {
             const bool complex_pair = imaginary_[i] != 0;
@@ -271,7 +278,7 @@ void EigenRun::run()
         if (paired) {
             Real worst = 0;
             for (std::size_t i = 0; i < values_.size(); ++i)
-                worst = std::max(worst, std::abs(values_[i] - exact_values_[i]) / std::max<Real>(1, std::abs(exact_values_[i])));
+                if (!std::isnan(exact_values_[i])) worst = std::max(worst, error_of(i));
             row.add("max_eigenvalue_error", worst);
         }
         if (growing_) row.add("growth_rate", values_.empty() ? 0.0 : -values_.front());
@@ -297,7 +304,7 @@ void EigenRun::run()
             std::vector<double> exact, error;
             for (std::size_t i = 0; i < values_.size(); ++i) {
                 exact.push_back(exact_values_[i]);
-                error.push_back(std::abs(values_[i] - exact_values_[i]) / std::max<Real>(1, std::abs(exact_values_[i])));
+                error.push_back(error_of(i));
             }
             spectrum.emplace_back("exact", exact);
             spectrum.emplace_back("error", error);

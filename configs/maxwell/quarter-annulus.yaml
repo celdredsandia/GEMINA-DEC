@@ -1,0 +1,27 @@
+# A standing wave between two conducting cylinders, in a quarter of the ring with conducting radial walls: E is
+# along the axis. Exact on this mapped mesh: error_fields, error_fields_E, error_fields_B and error_linf_E compare
+# E and B with it, in one norm for every hodge_star.
+mesh:
+  dim: 3
+  cells: [16, 16, 4]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false                    # walls on every face
+  grid_mapping: straight-on-primal
+  geometry: {type: annulus, radii: [1.0, 2.0], angles: [0.0, 90.0]}   # degrees
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell, epsilon: 1.0, mu: 1.0}
+
+initial-conditions:
+  name: annulus-mode
+  params: {polarization: tm, mode: 1, root: 1}
+
+timestepping:
+  method: leapfrog-me4
+  cfl: 0.5
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-quarter-annulus
+  stats_every: 10
