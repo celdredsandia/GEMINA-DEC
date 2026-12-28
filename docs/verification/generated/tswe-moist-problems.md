@@ -20,21 +20,27 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | swept: `[true, false]`, `true` |
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | `lie-poisson` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default) |
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
 | `model.poisson_brackets[0].coriolis` | swept: `0.00010313`, `0.0001` |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default) |
 | `model.poisson_brackets[0].coriolis.shape` | `linear` (only where it applies) |
 | `model.poisson_brackets[0].coriolis.background` | `0.00010313` (only where it applies) |
 | `model.poisson_brackets[0].coriolis.gradient` | `[0, 1.6186e-11]` (only where it applies) |
@@ -58,9 +64,9 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.entropy.type` | `moist-shallow-water` |
 | `model.entropy.q0` | swept: `0.007`, `0.0027`, `0.002` |
 | `model.entropy.H0` | swept: `5960`, `10000`, `750` |
-| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.entropy.g` | `9.80616` (default) |
 | `model.entropy.alpha` | `20` (default) |
+| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.metric_brackets[0].type` | `phase-change` |
 | `model.metric_brackets[0].initial_relative_humidity` | `1` |
 | `model.metric_brackets[0].condensation.tau` | `0` |
@@ -93,11 +99,11 @@ Final h, S/h, Qv/h, Qc/h (t = 86400).
 
 | Run | `drift:mass_h` | `drift:total_water` | `drift:energy` | `total_cloud` |
 |---|---|---|---|---|
-| w5-mountain | 6.255e-15 ✓ | 9.399e-15 ✓ | 1.159e-09 ✓ | 1.420e+13 |
-| galewsky-channel | 1.879e-14 ✓ | 2.849e-14 ✓ | 2.006e-09 ✓ | 4.996e+12 |
-| galewsky-double | 2.693e-14 ✓ | 6.607e-14 ✓ | 4.326e-09 ✓ | 2.082e+13 |
-| galewsky-diagonal | 2.735e-14 ✓ | 2.619e-14 ✓ | 4.044e-12 ✓ | 1.849e+13 |
-| geostrophic-moist | 1.465e-14 ✓ | 2.917e-15 ✓ | 6.028e-11 ✓ | 5.045e+11 |
+| w5-mountain | 8.086e-15 ✓ | 7.401e-15 ✓ | 4.879e-11 ✓ | 1.210e+13 |
+| galewsky-channel | 1.898e-14 ✓ | 2.903e-14 ✓ | 7.188e-11 ✓ | 1.232e+12 |
+| galewsky-double | 1.699e-14 ✓ | 7.284e-14 ✓ | 1.608e-10 ✓ | 7.352e+12 |
+| galewsky-diagonal | 2.364e-14 ✓ | 3.224e-14 ✓ | 4.209e-12 ✓ | 1.797e+13 |
+| geostrophic-moist | 1.635e-14 ✓ | 5.000e-15 ✓ | 6.021e-11 ✓ | 5.046e+11 |
 
 Limits: `drift:mass_h` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-06.
 

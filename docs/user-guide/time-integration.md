@@ -609,7 +609,7 @@ timestepping:
 - **Energy.** The limiter does not change the energy, so the converged step conserves it to the solver
   tolerance. After a fixed number of sweeps, at least three, or if the iteration does not converge, one
   factor on the velocity (on the momentum in Lie–Poisson form) makes the energy exact
-  (`close_energy: velocity`; the statistic `energy_closure` is the factor less 1). It changes no density,
+  (`close_energy: velocity`; the statistic `energy_closure` is the factor less 1). With open boundaries the energy changes by the work at the faces in the last sweep. It changes no density,
   but it scales the vorticity too. To keep the circulation exactly, use `sweeps: converged`.
 - **Water.** With bounds that keep vapour, cloud and rain non-negative, [diffusion](#moist-diffusion) and
   [phase changes](#moist-shallow-water) take no more water out of a cell than the transport leaves there, and no more

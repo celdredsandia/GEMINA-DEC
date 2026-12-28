@@ -311,7 +311,9 @@ Real EnergyConserving::weighted_norm(const declib::MultiForm& y)
 void EnergyConserving::close_energy(State& x, Real start)
 {
     // The work of the forcings in the last sweep is not part of the brackets' balance.
-    const Real work = forcing_terms_.empty() ? 0 : dt_ * sys_->pair(*grad_force_, G_[0]);
+    Real work = forcing_terms_.empty() ? 0 : dt_ * sys_->pair(*grad_force_, G_[0]);
+    // The brackets do no work, so with open boundaries that of the whole tendency is what the forcings and the flux through the faces do.
+    if (sys_->variables().context().has_open_boundaries()) work = dt_ * sys_->pair(K_[0], G_[0]);
     if (tape_ && !forcing_terms_.empty()) sys_->record_work(dt_, *grad_force_, G_[0], *target_);
     closure_ = sys_->close_energy(start + work, x, target_.get());
 }

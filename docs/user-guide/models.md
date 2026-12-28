@@ -24,8 +24,9 @@ model:
     reconstruction: weno5      # default upwind; the names are in the table below
     stencil: pencil            # pencil | block (multi-dimensional stencils)
     velocity_order: 4          # 2 | 4 | 6, see below
-    upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
-    switch_width: 0.0
+    upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0); lie-poisson shallow
+                               #   water has a smooth one by default, see "Jets along the grid"
+    switch_width: 0.0          # a velocity; about 5% of the flow's speed
     geometric_carrier: false   # mapped meshes: reconstruct the physical density (scalar n-forms)
     bound: none                # none | positive (densities) | monotone, smooth-extrema (0-forms)
     bound_kappa: 2.0
@@ -1181,6 +1182,7 @@ model:
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
       density: h                                # the density in the Coriolis force (default h, else rho)
+      wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
                                                # or entropy-conserving, see "Moist physics"
       # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
@@ -1217,6 +1219,49 @@ initial range $[-17.88, -4.06]$ to $[-17.90, -3.79]$, while with
 $[-17.88, -4.06]$ to round-off. The bounds cover the transport only: the
 viscous regularization's own updates are not limited (with it, both plain
 and limited WENO5 fail on LeBlanc within 20 steps on this branch).
+
+**Jets along the grid: a smooth upwind switch.** The pressure force takes a density at a face from the same
+upwind side as its transport, as energy conservation asks. The transport multiplies that value by the velocity
+through the face, the force does not. With `upwind_switch: sign` the force therefore jumps where that velocity
+changes sign, and on a zonal jet, where it is zero, round-off decides the side. A smooth switch blends the values of the two sides,
+
+$$
+\bar a = \tfrac12(1 + s)\,a^- + \tfrac12(1 - s)\,a^+,\qquad s = \tanh(u_n/\delta)\ \text{ or }\ u_n/\sqrt{u_n^2 + \delta^2},
+$$
+
+with $\delta$ = `switch_width`, a velocity in the units of the model. The bracket holds $s$ at the current velocity
+like the WENO weights, so skew-symmetry, energy, mass and the bounds of `mixing_ratios` are kept.
+
+In shallow water the smooth switch `algebraic` is the default, for every reconstruction but the `centered` ones, which have no
+upwind side, and first-order `upwind`, which is chosen for being monotone. Its width is 5% of the largest speed of the initial
+state, and at least 0.2% of its largest wave speed $\sqrt{sh}$, for flows that start at rest. The run logs the width. The keys
+change it:
+
+| Keys of `transport` or `per_variable` | Switch |
+|---|---|
+| neither | `algebraic`, measured width |
+| `upwind_switch: tanh` or `algebraic` | that one, measured width |
+| the same with `switch_width: 5.0` | that one, 5 m/s wide |
+| `upwind_switch: sign` | the sharp switch |
+
+A run measures the width of the state it starts from. To continue a run from its output with the same scheme, or to compare
+runs with different initial states, set `switch_width`. The compressible Euler equations keep the sharp switch by default.
+
+Measured on the steady double Galewsky jet (80 m/s, dry, without its perturbation) on $64 \times 48$ cells after 12800 s:
+the relative L2 difference of the momentum between `ssprk3` and `rk4`, and the error of `rk4`. The widths in m/s are of `tanh`;
+the default is `algebraic` with 4 m/s:
+
+| Switch | WENO3: difference | WENO3: error | WENO5: difference | WENO5: error |
+|---|---|---|---|---|
+| sign | 5.5e-2 | 6.4e-2 | 3.4e-4 | 2.0e-2 |
+| 1 m/s | 2.2e-4 | 4.1e-2 | 7.3e-5 | 1.4e-2 |
+| default | 9.4e-5 | 1.6e-2 | 6.2e-5 | 1.2e-2 |
+| 5 m/s | 8.3e-5 | 1.5e-2 | 6.1e-5 | 1.2e-2 |
+| 20 m/s | 6.8e-5 | 1.3e-2 | 5.8e-5 | 1.1e-2 |
+
+`centered` has 5.7e-5 and 1.1e-2. On the double vortex ($64^2$ cells, one day) widths from 1 to 16 m/s change the error of the
+momentum by less than 5%. With the sharp switch use `weno5` for jets along the grid. A step of `rk4` with the default takes about
+twice as long as with the sharp switch, since both sides of a face are reconstructed; `tanh` costs up to a third more still.
 
 Momentum advection:
 
@@ -1633,17 +1678,16 @@ adjustment per step):
 
 | Config | Problem | Measured |
 |---|---|---|
-| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.82e-4 ($128^2$), order 2.0 |
-| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | 4.31e-2 ($64\times32$), 2.23e-2 ($128\times64$), order 1.0 |
+| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.51e-3 ($64^2$), 3.77e-4 ($128^2$), order 2.0 |
+| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | `error_m` at 1 day: 8.4e-4 ($64\times32$), 2.6e-4 ($128\times64$), order 1.7 |
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
 | `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
-| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 2.0e-5, 3.0e-4 |
+| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 1.7e-5, 2.7e-4 |
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
 | `geostrophic-adjustment-moist.yaml` | M5, nonlinear moist bump | budgets |
 
-The walls of the channel cost one order (M1b); none of the lakes at rest
-balances exactly with WENO3 transport.
+None of the lakes at rest balances exactly with WENO3 transport.
 
 The bracket is skew but not partitioned, so the staggered methods do not
 apply. With the energy-conserving integrator, energy is conserved to the
@@ -1700,7 +1744,8 @@ model:
     kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
 ```
 
-The mesh is 2D and rectilinear, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces). Both grid mappings work:
+The mesh is 2D, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces), and orthogonal: `rectilinear`, or [mapped](#lp-mapped-meshes) as `stretched` or `annulus`. The other maps are
+refused, because the energy uses the diagonal Hodge star. Both grid mappings work:
 `twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
 the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
@@ -1795,14 +1840,12 @@ values, relative L2 errors of $h$ (studies `tswe-models` and
 |---|---|---|---|
 | steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $8.3\times10^{-6}$, order 2.0 |
 | geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $1.8\times10^{-5}$, order 2.0 |
-| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $1.4\times10^{-3}$, order 1.0 |
+| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $3.4\times10^{-6}$, order 1.8 (2.0 at $512^2$) |
 | double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.1% |
 
 On the double vortex the two forms converge to each other: their difference in
 $h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
-buoyancy in the same way with every integrator. The curl form exists in 2D on uniform meshes with
-periodic and slip-wall boundaries; `lie-poisson` also runs in 1D, on mapped meshes and with open
-boundaries. An implicit step of the curl form
+buoyancy in the same way with every integrator. The curl form exists in 2D; `lie-poisson` also runs in 1D. An implicit step of the curl form
 is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
 seven times the Lie–Poisson form's.
 
@@ -2013,8 +2056,12 @@ through a `transmissive` face.
   values of the cells beside it. Use `inflow` where fluid enters for long.
 - The exterior state has to flow through the face more slowly than its gravity waves ($|u| < \sqrt{s h}$), and a whole face
   takes one type and one state.
-- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold`, `wall_rule:
-  boundary-data` and `step_limiter` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
+- With a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) what enters has the ratios of the exterior state, and
+  what leaves takes $\sigma_a F_b$ as far as the bounds of its cell allow. `local` counts the exterior ratio among the neighbours, and `global` holds
+  if the exterior state is within the bounds. The members of `sums` leave with the ratios of their cell. A disc of buoyancy
+  that enters or leaves with `local` bounds has errors at most 7% larger in $S$ than without a limiter ($32^2$ cells, `ssprk3`).
+- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold` and `wall_rule:
+  boundary-data` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
 
 Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 [verification report](../verification/generated/tswe-open.md):
@@ -2027,7 +2074,9 @@ Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 | `open-buoyancy-patch-curl-form.yaml` | a disc of 20% higher buoyancy leaves | 1.1e-4, 3.2e-5, 8.4e-6 | 6.0e-4, 1.6e-4, 4.1e-5 |
 | the same, `center: [-0.5e+6, 0.0]` | the disc enters | 8.0e-5, 2.2e-5, 5.6e-6 | 2.8e-5, 8.5e-6, 2.2e-6 |
 
-Every case is second order on both mappings. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
+Every case is second order on both mappings. Where the velocity across a face changes along the flow, as for a uniform flow
+through the sector of an annulus, the order falls to about 1.5 on `twisted-on-primal` and 1 on `straight-on-primal`: `error_h` at 64 cells
+is $6.2\times10^{-6}$ and $3.5\times10^{-5}$. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
 
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket
@@ -2049,7 +2098,14 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   boundary faces), and the momentum blocks are closed the same way. Every
   block keeps its exact negative adjoint, so the bracket stays skew, energy
   and mass are conserved to round-off, and the wall pressure acts on the
-  momentum.
+  momentum. The force in a cell is the mean of those of its two faces across
+  each axis, and a closed face has none. With `wall_cells: corrected`, the
+  default in shallow water, the face inside therefore counts fully in the
+  cells beside a wall, and flows along walls are second order. By adjointness the
+  velocity across the wall then counts twice in the flux through that face. This keeps the
+  conservation, and waves reflect at second order. `compatible`, the default
+  for the compressible Euler equations, leaves these cells with half of the pressure
+  force, which makes flows along walls first order.
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
   beyond the face (fixed in time, unless the segment is `moving`).
@@ -2169,8 +2225,8 @@ position along axis $a$ relative to its length:
   and a `sheared` grid with a whole number for `shear`. With other shears the
   periodic copies are shifted along axis 0, and initial conditions must
   have that period.
-- These grids take no `inflow` faces, and the `viscous-regularization` does
-  not take `sheared`.
+- Only `stretched` takes `inflow` faces, with the exterior state one width of the cells beside the face away. The
+  `viscous-regularization` does not take `sheared`.
 
 `mesh.layout` places the cells along each axis with walls (one name, or one per
 axis): `uniform-primal` (the default), `uniform-dual` (equal dual cells; the
@@ -2193,6 +2249,9 @@ the distance between the two cell centroids (the symmetric stress uses the
 face-normal difference of the velocity plus the tangential part of the mean
 of the cells' velocity gradients), and the entropy-variable dissipation with
 the physical face areas. Momentum stays in Cartesian components.
+
+The curl form uses the edges, cells and unit normals of the map in the same way on `stretched` and `annulus`, with $v$ along the edges, and conserves energy and mass there as on a uniform
+grid. A vortex in a ring between two circular walls stays steady to second order (`twisted-on-primal`: relative errors of about $2\times10^{-6}$ at $16\times64$ cells).
 
 A uniform flow is not exactly steady on a curved grid (DecLib++ evaluates the
 Jacobian at face centres): on the annulus its error falls at second order; on

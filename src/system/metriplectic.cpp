@@ -41,10 +41,10 @@ private:
     PointMap where_;
 };
 
-/// An initial condition read at where(x): the fields one cell beyond an inflow face.
+/// An initial condition read at where(x): the fields one cell beyond an inflow face, vectors turned by the angle -turn.
 class ShiftedIC final : public InitialCondition {
 public:
-    ShiftedIC(const InitialCondition& ic, PointMap where) : ic_(ic), where_(std::move(where)) {}
+    ShiftedIC(const InitialCondition& ic, PointMap where, Real turn) : ic_(ic), where_(std::move(where)), turn_(turn) {}
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override
     {
         const auto it = cache_.find(name);
@@ -68,10 +68,15 @@ public:
     {
         VectorFunction g;
         if (!ic_.vector_field(name, t, g)) return false;
-        f = [g, where = where_](std::span<const Real> x, std::span<Scalar> v) {
+        f = [g, where = where_, turn = turn_](std::span<const Real> x, std::span<Scalar> v) {
             Real y[3] = {0, 0, 0};
             where(x, std::span<Real>(y, x.size()));
             g(std::span<const Real>(y, x.size()), v);
+            if (turn == 0) return;
+            const Real c = std::cos(turn), s = std::sin(turn);
+            const Scalar v0 = v[0], v1 = v[1];
+            v[0] = c * v0 + s * v1;
+            v[1] = c * v1 - s * v0;
         };
         return true;
     }
@@ -80,6 +85,7 @@ public:
 private:
     const InitialCondition& ic_;
     PointMap where_;
+    Real turn_;
     mutable std::map<std::string, std::unique_ptr<ScalarField>> cache_;
 };
 
@@ -759,10 +765,12 @@ void MetriplecticSystem::set_inflow(const Inflow& in, Real t) const
 {
     const auto& seg = ctx_->boundary_segments().at(in.segment);
     // Read the state one cell beyond the face (x +- h e_axis, or the next cell's image on a mapped grid).
-    ShiftedIC shifted(*in.source, [ctx = ctx_.get(), a = seg.axis, side = seg.side](std::span<const Real> x,
-                                                                                    std::span<Real> y) {
+    const bool inside = std::any_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->reads_state_inside(); });
+    const auto beyond = [ctx = ctx_.get(), a = seg.axis, side = seg.side](std::span<const Real> x, std::span<Real> y) {
         ctx->beyond_face(a, side, x, y);
-    });
+    };
+    // A bracket that compares the states inside and beyond the face takes the velocity along the axes of the mesh.
+    const ShiftedIC shifted(*in.source, beyond, inside ? ctx_->turn_beyond_face(seg.axis, seg.side) : 0);
     if (!inflow_scratch_) {
         inflow_scratch_ = std::make_unique<State>(vars_.make_state());
         inflow_dH_ = std::make_unique<Gradient>(vars_.make_gradient());
@@ -778,7 +786,7 @@ void MetriplecticSystem::set_inflow(const Inflow& in, Real t) const
     };
     discretize(shifted, g);
     H_->gradient(g, *inflow_dH_);
-    if (std::any_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->reads_state_inside(); })) {
+    if (inside) {
         if (!inflow_inside_) {
             inflow_inside_ = std::make_unique<State>(vars_.make_state());
             inflow_inside_dH_ = std::make_unique<Gradient>(vars_.make_gradient());
