@@ -121,6 +121,10 @@ public:
     [[nodiscard]] const VariableSet& variables() const override { return vars_; }
     void initialize(const InitialCondition& ic, State& x) const override;
     bool exact_state(const InitialCondition& ic, Real t, State& x) const override;
+    void field_errors(const InitialCondition& ic, Real t, const State& x, StatsRow& row) const override
+    {
+        H_->field_errors(ic, t, x, row);
+    }
     [[nodiscard]] bool has_exact_variable(std::size_t var) const override
     {
         return !is_accumulator(var) && !vars_[var].boundary && H_->exact_variable(var);

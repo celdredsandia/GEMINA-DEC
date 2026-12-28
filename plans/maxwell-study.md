@@ -1,6 +1,6 @@
 # Plan: a detailed study of the Maxwell model
 
-2026-12-24. A plan, not documentation: nothing here is implemented. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
+2026-12-24. A plan, not documentation. Steps 1, 2 and 4 are done (section D has the state, `reports/maxwell-study/` the results). Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators or a small GEMINA run (section M); other
 numbers are cited, and "expected" marks what the study has to check.
 
@@ -19,8 +19,8 @@ grids, with and without boundaries, and that also covers the dissipative Maxwell
 - **The metric bracket does not carry over to a non-diagonal star by itself.** Today the electric field does not feel the temperature when
   the conductivity is constant, as in the continuum. With a non-diagonal star the obvious weights lose that. Placing the force at quadrature points
   keeps it, together with symmetry, degeneracy and positivity (section E, checked on a 1D prototype).
-- **GEMINA needs code first.** Both the energy and the bracket have the diagonal star hard-coded, there are no exact solutions on mapped grids, and
-  splitting cannot combine a staggered method with the metric bracket. Section D lists the gaps.
+- **GEMINA needs code first.** When this was written the energy and the bracket had the diagonal star hard-coded, and there were no exact solutions on mapped grids
+  (both closed since, except the bracket's star); splitting cannot combine a staggered method with the metric bracket. Section D lists the gaps.
 - **Size.** Seven stages, about 1,100 runs, a rough 60 core hours; eight pull requests (section I). The first three answer the questions without dissipation on
   rectilinear grids.
 
@@ -133,9 +133,12 @@ One-core times without compilation: Störmer–Verlet 0.47 s ($16^3$) and 3.6 s 
 
 ## D. What is missing
 
-**State on 2026-12-26.** Gaps 1, 1a, 2 (the part in GEMINA), 3 and 6 are closed: the grids are in the main branch, and so is the
-`hodge_star` block of `maxwell` ([PR 124](https://github.com/celdredsandia/GEMINA-DEC/pull/124)). Gaps 4 and 5 are in
-[PR 128](https://github.com/celdredsandia/GEMINA-DEC/pull/128). Together these are the code of step 1 and of step 4.
+**State on 2026-12-26.** Gaps 1, 1a, 2 (the part in GEMINA) and 3 to 6 are closed: the grids, the `hodge_star` block of `maxwell`
+([PR 124](https://github.com/celdredsandia/GEMINA-DEC/pull/124)), and the errors of $E$ and $B$ with the annulus modes
+([PR 128](https://github.com/celdredsandia/GEMINA-DEC/pull/128)). Together these are the code of step 1 and of step 4.
+Stages 1 and 2 have been run on all grids together, so steps 2 and 4 are done, with these departures from the plan: Galerkin differences of order 6 are left out on
+mapped grids and those of order 4 stop at $14^3$ cells there (run time); the finalists are diagonal, Whitney, metric-averaged from the dual side, `Full` 4, collocation 4 and 6,
+and Galerkin 4. Next are the integrators (step 3).
 
 | | Gap | Where |
 |---|---|---|
@@ -148,7 +151,7 @@ One-core times without compilation: Störmer–Verlet 0.47 s ($16^3$) and 3.6 s 
 | 6 | Largest stable step from the star: `cfl` refers to the shortest edge, and the limits of C.1 differ by a factor of three. Estimate the largest eigenvalue at the start and report it | GEMINA |
 | 7 | Split with a staggered method for the Maxwell group and an implicit or exact step for the bracket (X4) | GEMINA |
 | 8 | An implicit step in $E$: $(M_1 + \tfrac{\Delta t^2}{4} d^T M_2 d)E = \dots$ has no inner solve, while the present implicit methods would solve with the star inside each Krylov iteration | GEMINA |
-| 9 | The bracket's star, weights and force placement (section E) | `src/brackets/dissipative_em.cpp` |
+| 9 | The bracket's star, weights and force placement (section E). **Done but for the last**: `hodge_star` in `dissipative-em` (default: the energy's stars) with the weight W1, and Fourier's law (`heat_law: fourier`). Forces at quadrature points (W4) wait for the factors of the star | `src/brackets/dissipative_em.cpp` |
 | 10 | Cross-paired stars change the pairing of the state, and `MetriplecticSystem` always uses the topological one. Needed only for the explicit order-4 and order-6 pairs on periodic mapped grids | GEMINA, optional (question 6) |
 | 11 | References in Python for the dissipative problems X9 and X11 (W3) | GEMINA |
 
@@ -196,7 +199,7 @@ relaxation $\hat C_{EE}$ acts on dual faces, where the star is $M_1^{-1}$: dense
 
 | Choice | Today | Compared with |
 |---|---|---|
-| Mean of $T$ in the **weight** (free: S1 to S3 do not care) | arithmetic, which gives S4 | geometric and harmonic. For heat conduction the edge force is $T_1T_2[1/T]$ up to sign, so the weight $\kappa\lvert\star\rvert/(T_1T_2)$ gives **Fourier's law** with flux $\kappa\,dT$ exactly. That closes X6 without a `temperature_power` |
+| Mean of $T$ in the **weight** (free: S1 to S3 do not care) | arithmetic, which gives S4 | geometric and harmonic. For heat conduction the edge force is $T_1T_2[1/T]$ up to sign, so the weight $\kappa\lvert\star\rvert/(T_1T_2)$ gives **Fourier's law** with flux $\kappa\,dT$ exactly. That closed X6 (`heat_law: fourier`) |
 | Mean of the 0-form in the **force** (must be the same in both terms) | cup product: edge ends; two opposite corners of a face | four corners of a face; order-4 interpolation (W4) |
 | Placement | edges and faces, one force per dof | quadrature points (W4); whole cells, with one temperature per cell |
 | Polarization relaxation | dual face identified with its primal edge | a force on dual faces with a proper wedge, once DecLib++ has one (X5) |

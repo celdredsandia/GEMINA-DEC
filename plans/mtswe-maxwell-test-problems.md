@@ -192,8 +192,8 @@ erratic constant. The double Galewsky jet is pre-asymptotic below 64 cells.
 - Python reference evaluators for X6 (point dipole), X9 (thermoelectric
   Fourier solution) and X11 (linearized decay); their verification studies
   check only conservation and balances.
-- A `temperature_power` option of `dissipative-em` (Fourier's law needs
-  $\hat C_{qq} = \kappa/T$).
+- Done: Fourier's law in `dissipative-em` (`heat_law: fourier`, in place of
+  the `temperature_power` option once proposed).
 - Slip walls with the beta plane are first order (M1b); M2, M3a inherit it.
 - Exact well-balancing of M4a (face values with $S_f = s_0 h_f$).
 - A vorticity diagnostic for M3 (the plot is made from the velocity output).

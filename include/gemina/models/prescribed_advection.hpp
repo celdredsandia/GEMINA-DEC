@@ -264,6 +264,8 @@ private:
     std::unique_ptr<VelocityField> velocity_;
     declib::FieldKind velocity_kind_ = declib::FieldKind::NMinusOneForm;
     std::unique_ptr<declib::Form> X_;
+    /// The velocity at t = 0, for fields with a time_factor(); made at the first new time.
+    mutable std::unique_ptr<declib::Form> X_start_;
     mutable Real t_X_ = 0;
     bool velocity_steady_ = true;
     std::vector<std::shared_ptr<const declib::LieDerivative>> lie_;       // Cartan form

@@ -406,7 +406,7 @@ model:
 - Where the exact modes are known (a box, and the maps that keep it), the
   column `angle`: the largest angle, in radians, between the computed eigenspace
   and the exact one projected on the grid. The two are paired in the order of
-  the eigenvalues, so the angle means something only while the computed
+  the eigenvalues, counted from `eigen.target`, so the angle means something only while the computed
   eigenvalues are closer to their exact ones than those are to each other. It is
   NaN for an eigenspace that `count` cuts, and for modes the grid does not
   resolve.
@@ -777,33 +777,35 @@ What changes with another star than the diagonal one:
   $\mathsf E = P M^{-1} D$ the energy would be conserved too, but the order would fall to
   one or less on meshes that are not orthogonal.
 - **$D$ holds what $M$ gives for the edge integrals of $\mathsf E$**: for the stars that are mass matrices these are
-  weighted integrals, not fluxes through dual faces. Compare runs with different stars through
-  $\mathsf E$. The initial $D$ and a `current` are discretized in the same way.
+  weighted integrals, not fluxes through dual faces. So `error_D` means something else for each star;
+  compare stars with `error_fields` (below). The initial $D$ and a `current` are discretized in the same way.
 - **`cfl`** is scaled by the largest frequency of the discrete equations (a power iteration at the start),
   so Störmer–Verlet is stable up to $1/\sqrt 3$ with every such star, as on cubes with the diagonal one.
 - `high-order` stars need constant `epsilon` and `mu`; `collocation` takes profiles.
 - `mesh.grid_mapping` must be `straight-on-primal`.
 - The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
   solve. The staggered and energy-conserving methods take every star.
-- `dissipative-em` keeps the diagonal star in its own terms. It is then second order,
-  whatever the star of the energy, and still needs an orthogonal mesh.
+- `dissipative-em` weighs its terms with the same stars unless its own `hodge_star` block names others
+  (see [Dissipative electrodynamics](#dissipative-electrodynamics)).
 
 Errors at $t = 0.2$ (`blanes-moan-prk4`, CFL 0.5): the $(1,1,1)$ mode of a box with walls on the `wavy` mesh above,
 and a plane wave in a periodic box with equal cells:
 
-| Mesh | Star | `error_D`, coarse and fine | `error_B` | Order of $D$, $B$ |
+| Mesh | Star | `error_fields_E`, coarse and fine | `error_fields_B` | Order of $E$, $B$ |
 |---|---|---|---|---|
-| `wavy`, walls, $10^3$ and $20^3$ | `galerkin` | 1.53e-2, 4.21e-3 | 7.43e-3, 1.87e-3 | 1.9, 2.0 |
-| | `metric-averaged` | 1.36e-2, 3.63e-3 | 8.01e-3, 2.34e-3 | 1.9, 1.8 |
-| | `collocation`, order 4 | 1.68e-2, 2.15e-3 | 1.21e-2, 1.61e-3 | 3.0, 2.9 |
-| periodic box, $8^3$ and $16^3$ | `high-order`, `full` | 3.73e-3, 2.41e-4 | 4.44e-3, 2.87e-4 | 4.0, 3.9 |
-| | `collocation`, order 4 | 3.18e-3, 2.04e-4 | 3.78e-3, 2.43e-4 | 4.0, 4.0 |
-| | `galerkin`, order 4 | 5.21e-4, 9.09e-6 | 6.21e-4, 1.08e-5 | 5.8, 5.8 |
+| `wavy`, walls, $10^3$ and $20^3$ | `galerkin` | 7.86e-3, 2.07e-3 | 6.47e-3, 1.71e-3 | 1.9, 1.9 |
+| | `metric-averaged` | 5.82e-3, 1.65e-3 | 6.33e-3, 1.97e-3 | 1.8, 1.7 (1.9 from $30^3$ to $40^3$) |
+| | `collocation`, order 4 | 5.38e-3, 7.42e-4 | 9.97e-3, 1.34e-3 | 2.9, 2.9 |
+| periodic box, $8^3$ and $16^3$ | `high-order`, `full` | 2.60e-3, 1.70e-4 | 3.18e-3, 2.04e-4 | 3.9, 4.0 |
+| | `collocation`, order 4 | 2.22e-3, 1.44e-4 | 2.71e-3, 1.72e-4 | 3.9, 4.0 |
+| | `galerkin`, order 4 | 3.64e-4, 6.41e-6 | 4.44e-4, 7.67e-6 | 5.8, 5.9 |
 
 Initial conditions. Most are exact solutions in a uniform medium, so the
 statistics include `error_D` and `error_B`; in an inhomogeneous medium they
 only start the run. `matched-pulse`, `layered-pulse` and `layered-cavity`
-are exact in their varying medium.
+are exact in their varying medium. All but `annulus-mode` are solutions on the box, so on a
+mesh that is not a map of the box to itself (an annulus, for example) they only start the run too,
+without error columns.
 
 - `plane-wave` (periodic box): `wavenumbers` (integers, default `[1, 0, 0]`),
   `polarization` (projected perpendicular to $k$), `amplitude` (1), `phase`
@@ -854,6 +856,16 @@ are exact in their varying medium.
   continuous. `root` (1) picks the frequency in increasing order (root 1 is
   the fundamental, evanescent in the low-$\varepsilon$ layer when the contrast
   is large), `mode_y` (1), `amplitude`.
+- `annulus-mode` (`geometry: annulus`): a standing wave between two conducting cylinders,
+  built from $u = R(r)\,g(\nu(\theta - \theta_0))$ with $R$ a combination of the Bessel functions
+  $J_\nu(kr)$ and $Y_\nu(kr)$ and $\omega = k/\sqrt{\varepsilon\mu}$. `polarization: tm` (default) is
+  $E = u\cos(\omega t)\,\hat z$ with $u = 0$ on the walls; `te` is $H = u\cos(\omega t)\,\hat z$ with
+  $\partial_n u = 0$ there, whose $E$ lies in the plane, and needs a periodic $z$ axis. The angle
+  may be periodic (a full ring) or end at conducting radial walls. `tem` is the wave of a coaxial cable,
+  $E = \cos(kz)\cos(\omega t)\,\hat r/r$ with $k = 2\pi m/L_z$, in a full ring with a periodic $z$ axis; with `mode: 0` it is the static
+  harmonic field between the walls. Keys: `mode` (1; half waves
+  between radial walls, whole waves around a ring; 0 is allowed for `te` and `tem`), `root` (1: which $k$, in increasing
+  order), `amplitude` (1), `epsilon` (1), `mu` (1).
 
 With `discrete_wavenumber: true` (polarization along a coordinate axis) a
 single mode's $k^2$ becomes the Yee grid's
@@ -872,6 +884,31 @@ cavity; this converges at order 2 (`error_D` 1.9e-3, 4.8e-4, 1.2e-4 on
 $n^2\times4$ cells, $n$ = 16, 32, 64).
 Statistics: `electric_energy`, `magnetic_energy`, `max_divB` (largest
 $|dB|$), `charge_drift` (largest change of $dD$).
+
+With an exact solution on the Yee layout, four more columns measure the errors
+$\delta\mathsf E$ from the edge integrals of the exact $E$ and $\delta B$ from the face fluxes of the exact $B$. They use the
+norm $\|(\mathsf E, B)\|^2 = \int \varepsilon |E|^2 + |B|^2/\mu$ of the Whitney interpolants (second-order Galerkin
+mass matrices) whatever `hodge_star` is, so they compare stars:
+
+- `error_fields`: $\|(\delta\mathsf E, \delta B)\|/\|(\mathsf E, B)\|$;
+- `error_fields_E` and `error_fields_B`: the parts $\|(\delta\mathsf E, 0)\|$ and $\|(0, \delta B)\|$ over the same
+  $\|(\mathsf E, B)\|$. `error_D` and `error_B` divide by the size of one field, which passes through zero twice per
+  period in a standing wave;
+- `error_linf_E`: the largest $|\delta\mathsf E|$ over the length of its edge.
+
+Errors at $t = 0.4$ of `annulus-mode` (`mode: 1` unless given) for radii 1 and 2 (`blanes-moan-prk4`, CFL 0.5),
+with $n$ cells across the gap, $n$ in a quarter circle and 4 along $z$:
+
+| Domain and mode | Star | `error_fields`, $n = 8$ and 16 |
+|---|---|---|
+| quarter, `tm` | diagonal | 1.01e-2, 2.55e-3 |
+| quarter, `te`, $z$ periodic | diagonal | 6.58e-3, 1.66e-3 |
+| quarter, `te`, $z$ periodic | `metric-averaged` | 6.58e-3, 1.66e-3 |
+| quarter, `tm` | `galerkin` | 9.85e-3, 2.46e-3 |
+| ring, `te` | diagonal | 1.06e-3, 2.65e-4 |
+| ring, `te`, `mode: 0` | diagonal | 1.20e-2, 3.00e-3 |
+
+All converge at second order. Example: `configs/maxwell/quarter-annulus.yaml`.
 
 Measured spatial convergence (`kahan-li8`, CFL 0.2, $t = 0.2$; the temporal
 error is negligible):
@@ -925,6 +962,8 @@ model:
       thermoelectric: 0.0             # C_qj, needs C_qj^2 <= C_qq C_jj
       magnetization_relaxation: 0.005 # C_HH
       polarization_relaxation: 0.005  # C_EE
+      heat_law: coefficients          # or fourier: heat_conduction is the conductivity of Fourier's law
+      # hodge_star: {scheme: galerkin} # default: the stars of the energy
   hamiltonian:
     type: maxwell
     internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
@@ -966,6 +1005,21 @@ any coefficients and any state (see
   $\hat C_{EE} = C_{EE}/T$ with the local
   temperature. The thermoelectric coefficient must satisfy
   $C_{qj}^2 \le C_{qq}C_{jj}$.
+- **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
+  $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
+  Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It
+  does not combine with `thermoelectric`.
+- **Hodge star.** The terms use the stars of the energy: the electric one for Ohmic and heat conduction and
+  polarization relaxation, the magnetic one for magnetization relaxation. A `hodge_star` block in the
+  bracket (the same keys as in the energy) picks others. Energy conservation, symmetry and the growth of
+  the entropy hold for every star. On non-orthogonal meshes the bracket needs a star other than the diagonal one, like the
+  energy.
+  - With the diagonal star the fields do not depend on $T$ when the `hat` coefficients are constant. With
+    any other star they feel a temperature that varies in space, by $O(h^2)$, so orders above two hold
+    only where $T$ is nearly uniform. `hodge_star: {scheme: diagonal}` in the bracket keeps the
+    independence on orthogonal meshes, at second order.
+  - Polarization relaxation needs the inverse of the star's mass matrix, one more solve per evaluation
+    where E is a solve.
 - **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization
   fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$
@@ -1043,6 +1097,21 @@ $n \times n \times 4$ cells (RK4, $dt = 5\cdot 10^{-4}$, $t = 0.2$):
 | $8^2\times 4$ | 5.85e-2 | 5.19e-2 |
 | $16^2\times 4$ | 1.47e-2 | 1.29e-2 |
 | $32^2\times 4$ | 3.67e-3 | 3.22e-3 |
+
+The damped plane wave with $k = 2\pi(1, 1, 0)$ in a periodic unit box, for the stars of the energy and the bracket
+($\hat C_{jj} = 2$, $\hat C_{HH} = \hat C_{EE} = 0.01$, uniform $T$, RK4, $t = 0.1$):
+
+| Mesh | Star | Cells | `error_fields_E` | `error_fields_B` | Order of $E$, $B$ |
+|---|---|---|---|---|---|
+| box | `diagonal` | $8^3$, $16^3$ | 2.39e-2, 6.05e-3 | 2.05e-2, 5.15e-3 | 2.0, 2.0 |
+| | `collocation`, order 4 | $10^3$, $20^3$ | 6.79e-4, 4.35e-5 | 4.38e-4, 2.77e-5 | 4.0, 4.0 |
+| | the same, `diagonal` in the bracket | $10^3$, $20^3$ | 5.16e-3, 1.33e-3 | 2.78e-3, 7.43e-4 | 2.0, 1.9 |
+| `wavy`, amplitude 0.04 | `metric-averaged` | $8^3$, $16^3$ | 2.39e-2, 6.33e-3 | 1.72e-2, 5.11e-3 | 1.9, 1.8 |
+| | `galerkin` | $8^3$, $16^3$ | 3.04e-2, 7.86e-3 | 2.30e-2, 5.83e-3 | 2.0, 2.0 |
+| | `collocation`, order 4 | $10^3$, $20^3$ | 2.29e-3, 2.01e-4 | 3.26e-3, 3.09e-4 | 3.5, 3.4 |
+
+With Ohmic conduction alone and a Gaussian of $T$ on the box, `collocation` 4 goes from $10^3$ to $20^3$ cells at order
+3.6 for temperatures between 1 and 1.5, and at order 2.2 between 1 and 6.
 
 Second order, as for Maxwell without dissipation. The example itself runs
 the energy-conserving method, whose `energy_change` stays at round-off.
