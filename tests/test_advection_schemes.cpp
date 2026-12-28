@@ -114,21 +114,29 @@ TEST_F(AdvectionSchemes, VelocityOrderLimitsTheOrderInAFlowWithShear)
 
 TEST_F(AdvectionSchemes, EveryNameBuildsItsScheme)
 {
+    // The name without the mark of the bounds along one axis, the default here (DecLib++'s is the star, which has no mark).
+    const auto plain_name = [](const std::string& keys) {
+        std::string name = scheme_name(keys);
+        const std::string mark = "-ratio-axis";
+        const auto at = name.find(mark);
+        EXPECT_NE(at, std::string::npos) << name;
+        return at == std::string::npos ? name : name.erase(at, mark.size());
+    };
     const std::map<std::string, std::string> names{
         {"centered", "centered"},       {"centered4", "centered4"},   {"centered6", "centered6"},
         {"upwind", "upwind"},           {"weno3", "weno3"},           {"weno5", "weno5"},
         {"weno5-z", "weno5-z"},         {"weno7-z", "weno7-z"},       {"weno5-z-bvd", "weno5-z-bvd"},
         {"teno6", "teno6"},             {"mc", "limited-mc"},         {"koren", "limited-koren"},
         {"superbee", "limited-superbee"}, {"mp5", "mp5"},             {"ppm", "ppm"}};
-    for (const auto& [key, name] : names) EXPECT_EQ(scheme_name("reconstruction: " + key), "extrusion-" + name);
+    for (const auto& [key, name] : names) EXPECT_EQ(plain_name("reconstruction: " + key), "extrusion-" + name);
     for (const char* key : {"centered", "upwind", "weno3", "weno5", "weno5-z"})
-        EXPECT_EQ(scheme_name(std::string("stencil: block, reconstruction: ") + key), std::string("extrusion-") + key + "-block");
-    EXPECT_EQ(scheme_name("stencil: block, reconstruction: barth-jespersen"), "extrusion-limited-barth-jespersen-block");
-    EXPECT_EQ(scheme_name("reconstruction: mp5, geometric_carrier: true"), "extrusion-mp5-geometric");
-    EXPECT_EQ(scheme_name("reconstruction: mp5, bound: monotone"), "extrusion-mp5-monotone");
-    EXPECT_EQ(scheme_name("reconstruction: mp5, bound: smooth-extrema"), "extrusion-mp5-monotone-smooth");
+        EXPECT_EQ(plain_name(std::string("stencil: block, reconstruction: ") + key), std::string("extrusion-") + key + "-block");
+    EXPECT_EQ(plain_name("stencil: block, reconstruction: barth-jespersen"), "extrusion-limited-barth-jespersen-block");
+    EXPECT_EQ(plain_name("reconstruction: mp5, geometric_carrier: true"), "extrusion-mp5-geometric");
+    EXPECT_EQ(plain_name("reconstruction: mp5, bound: monotone"), "extrusion-mp5-monotone");
+    EXPECT_EQ(plain_name("reconstruction: mp5, bound: smooth-extrema"), "extrusion-mp5-monotone-smooth");
     EXPECT_EQ(scheme_name("reconstruction: weno5, ratio_bounds: smooth-extrema, ratio_neighbourhood: star"),
-              "extrusion-weno5-ratio-smooth-ratio-star");
+              "extrusion-weno5-ratio-smooth");
 }
 
 TEST_F(AdvectionSchemes, BadCombinationsAreConfigErrors)

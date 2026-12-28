@@ -2,7 +2,10 @@
 // CTest runs this file on 1, 2 and 4 ranks.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <map>
+#include <utility>
 #include <petscvec.h>
 
 #include "curl_form_case.hpp"
@@ -365,9 +368,10 @@ TEST_F(CurlFormOpen, EnergyConservingStepsBalanceTheBoundaryFlux)
     for (const auto& mapping : kMappings) {
         SCOPED_TRACE(mapping);
         std::vector<Real> drift;
-        for (const std::string method : {"rk4", "energy-conserving"}) {
+        for (const std::string method : {"method: rk4", "method: energy-conserving",
+                                         "method: energy-conserving, energy-conserving: {solver: sweeps, sweeps: 4, quadrature_points: 3}"}) {
             Config c = open_case(mapping, kInflow);
-            c.set("timestepping", "{method: " + method + ", cfl: 0.2, num_steps: 5}");
+            c.set("timestepping", "{" + method + ", cfl: 0.2, num_steps: 5}");
             // The patch crosses the face x = 2 into fluid at the exterior's rest height: a flux of work of its own.
             c.set("initial-conditions.params.center", "[1.9, 1.0]");
             c.set("mesh.boundaries", "{default: {type: inflow, state: {name: buoyancy-patch, params: {velocity: [0.3, 0.2], s0: 1.0, H0: 1.1, jump: 0.0}}}}");
@@ -377,8 +381,120 @@ TEST_F(CurlFormOpen, EnergyConservingStepsBalanceTheBoundaryFlux)
             drift.push_back(metriplectic(sim).energy(sim.state()) - before);
         }
         EXPECT_GT(std::abs(drift[0]), 1e-2);
-        EXPECT_NEAR(drift[1], drift[0], 0.01 * std::abs(drift[0]));
+        for (const Real d : drift) EXPECT_NEAR(d, drift[0], 0.01 * std::abs(drift[0]));
     }
+}
+
+TEST_F(CurlFormOpen, LimitedStepsKeepTheirBoundsNextToOpenFaces)
+{
+    // Sharp discs of a tracer and of buoyancy leave through the high sides, others enter through the low ones.
+    const std::string limiter = "[{type: curl-form, coriolis: 0.7, vorticity: {edge: weno5}, transport: {depth: weno5, buoyancy: weno5, tracers: "
+                                "weno5}, step_limiter: {default: {bounds: local}, per_variable: {q: {bounds: positive}}}}]";
+    for (const auto& mapping : kMappings)
+        for (const std::string boundaries : {std::string("{default: transmissive}"), std::string("{default: {type: inflow, moving: true}}"), std::string("{default: {type: inflow, moving: true}, x-high: transmissive}")})
+            for (const std::string method : {"{method: ssprk3, cfl: 0.6, num_steps: 40}",
+                                             "{method: energy-conserving, cfl: 0.6, num_steps: 40, energy-conserving: {solver: sweeps, sweeps: 4, "
+                                             "quadrature_points: 3}}"}) {
+                SCOPED_TRACE(mapping + " " + boundaries + " " + method);
+                Config c = open_case(mapping, boundaries);
+                c.set("model.poisson_brackets", limiter);
+                c.set("model.variables", "{tracers: [{name: q}]}");
+                c.set("initial-conditions", "{name: buoyancy-patch, params: {velocity: [0.3, 0.2], s0: 1.0, H0: 1.0, jump: 0.3, radius: 0.3, width: "
+                                            "0.02, center: [1.6, 1.6], tracers: {q: {shape: disc, center: [0.1, 0.2], radius: 0.3}}}}");
+                c.set("timestepping", method);
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& vars = metriplectic(sim).variables();
+                const auto extremes = [&](const State& x, const char* name) {
+                    declib::Form r = x[vars.index(name)].copy();
+                    VecPointwiseDivide(r.global_vec(), r.global_vec(), x[vars.index("h")].global_vec());
+                    PetscReal low = 0, high = 0;
+                    VecMin(r.global_vec(), nullptr, &low);
+                    VecMax(r.global_vec(), nullptr, &high);
+                    return std::pair{low, high};
+                };
+                const auto before = extremes(sim.state(), "S");
+                sim.run();
+                const auto after = extremes(sim.state(), "S");
+                EXPECT_GE(extremes(sim.state(), "q").first, 0);
+                EXPECT_GE(after.first, before.first * (1 - 1e-10));
+                EXPECT_LE(after.second, before.second * (1 + 1e-10));
+            }
+}
+
+TEST_F(CurlFormOpen, LimitedStageHasItsDerivatives)
+{
+    for (const auto& mapping : kMappings)
+        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow}) {
+            SCOPED_TRACE(mapping + " " + boundaries);
+            Config c = open_case(mapping, boundaries);
+            c.set("model.poisson_brackets", "[{type: curl-form, step_limiter: {default: {bounds: local}}}]");
+            c.set("timestepping.method", "ssprk3");
+            c.set("initial-conditions.params.center", "[1.7, 1.5]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x0 = rough_state(sys, sim.state(), 0.02, 5);
+            Gradient g = vars.make_gradient(), sigma = vars.make_gradient();
+            sys.energy_gradient(x0, g);
+            const auto in = sys.euler_stage().inputs(0.03, x0, g, sigma);
+            const auto& G = sys.euler_stage().graph();
+            EXPECT_NE(G.derivative_quality(1), declib::DerivativeQuality::Approximate);
+            declib::MultiForm x(G.domains()), v(G.domains()), z(G.domains()), y(G.ranges()), w(G.ranges());
+            for (std::size_t i = 0; i < in.size(); ++i) VecCopy(in[i]->global_vec(), x[i].global_vec());
+            randomize(v, 3);
+            VecPointwiseMult(v.global_vec(), v.global_vec(), x.global_vec());
+            G.apply_jacobian(x, v, y, declib::Linearization::Piecewise);
+            std::vector<Real> error(vars.size(), 1);
+            // The best of three, because a limiter may switch between the points of the larger ones.
+            for (const Real eps : {1e-6, 1e-7, 1e-8}) {
+                declib::MultiForm a = x.copy(), b = x.copy(), above(G.ranges()), below(G.ranges());
+                a.axpy(eps, v);
+                b.axpy(-eps, v);
+                G.apply(a, above);
+                G.apply(b, below);
+                above.axpy(-1, below);
+                above.scale(1 / (2 * eps));
+                above.axpy(-1, y);
+                for (std::size_t i = 0; i < vars.size(); ++i)
+                    if (vmax(y[i]) > 0) error[i] = std::min(error[i], vmax(above[i]) / vmax(y[i]));
+                    else error[i] = vmax(above[i]);
+            }
+            for (std::size_t i = 0; i < vars.size(); ++i) EXPECT_LT(error[i], 1e-5) << vars[i].name;
+            randomize(w, 5);
+            for (std::size_t i = vars.size(); i < G.ranges()->size(); ++i) w[i].fill(0);
+            G.apply_jacobian_transpose(x, w, z, declib::Linearization::Piecewise);
+            PetscScalar forward = 0, reverse = 0;
+            VecDot(w.global_vec(), y.global_vec(), &forward);
+            VecDot(z.global_vec(), v.global_vec(), &reverse);
+            EXPECT_LT(std::abs(forward - reverse), 1e-10 * std::abs(forward));
+        }
+}
+
+TEST_F(CurlFormOpen, LimitedPatchEntersAndLeavesAccurately)
+{
+    for (const auto& mapping : kMappings)
+        for (const std::string start : {"[0.0, 0.3]", "[1.7, 1.5]"}) {
+            std::map<std::string, std::vector<Real>> eh, ev;
+            for (const std::string extra : {"", ", step_limiter: {default: {bounds: local}}"})
+                for (int n : {16, 32}) {
+                    Config c = open_case(mapping, "{default: {type: inflow, moving: true}}");
+                    set_cells(c, n);
+                    c.set("model.poisson_brackets", "[{type: curl-form, coriolis: 0.0, transport: {depth: weno5, buoyancy: weno5}" + extra + "}]");
+                    c.set("initial-conditions.params.center", start);
+                    c.set("initial-conditions.params.width", "0.25");
+                    c.set("timestepping", "{method: ssprk3, cfl: 0.8, final_time: 1.0}");
+                    Simulation sim(PETSC_COMM_WORLD, c);
+                    sim.run();
+                    eh[extra].push_back(sim.history().back().get("error_S"));
+                    ev[extra].push_back(sim.history().back().get("error_v"));
+                }
+            SCOPED_TRACE(mapping + " from " + start);
+            for (const auto& [extra, e] : eh) {
+                EXPECT_GT(std::log2(e[0] / e[1]), 1.8) << extra << " " << e[0] << " " << e[1];
+                EXPECT_LT(e[1], 1.15 * eh[""][1]) << extra;
+                EXPECT_LT(ev[extra][1], 2 * ev[""][1]) << extra;
+            }
+        }
 }
 
 TEST_F(CurlFormOpen, ConfigurationErrorsNameTheKey)
@@ -401,7 +517,6 @@ TEST_F(CurlFormOpen, ConfigurationErrorsNameTheKey)
     EXPECT_NE(bracket("vorticity: {wall_circulation: hold}").find("wall_circulation"), std::string::npos);
     EXPECT_NE(bracket("vorticity: {wall_rule: boundary-data}").find("wall_rule"), std::string::npos);
     EXPECT_NE(bracket("transport: {scheme: lie}").find("transport.scheme"), std::string::npos);
-    EXPECT_NE(bracket("step_limiter: {default: {bounds: positive}}").find("step_limiter"), std::string::npos);
     EXPECT_NE(message(with("mesh.boundaries", "{default: transmissive, x-low: [{type: inflow, y: [0.0, 1.0]}, {type: transmissive}]}")).find("x-low"),
               std::string::npos);
     Config fast = open_case("twisted-on-primal", kInflow);

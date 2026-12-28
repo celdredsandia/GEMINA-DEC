@@ -132,7 +132,7 @@ void StepLimiter::bind(const VariableSet& vars, const std::vector<std::string>& 
     faces_ = limiter_->fluxes();
     d_ = declib::ExteriorDerivative::create(faces_);
     moved_ = std::make_shared<declib::Form>(faces_->zeros());
-    for (auto* f : {&h0_, &h1_}) *f = std::make_shared<declib::Form>(cells_->zeros());
+    for (auto* f : {&h0_, &h1_, &left_}) *f = std::make_shared<declib::Form>(cells_->zeros());
     for (auto* f : {&outflow_, &scratch_}) *f = std::make_unique<declib::Form>(cells_->zeros());
     densities_.clear();
     carried_.clear();
@@ -225,14 +225,21 @@ void StepLimiter::initialized(const State& x)
     }
 }
 
-std::map<std::size_t, declib::Expr> StepLimiter::ratios(StageGraph& stage, const Fluxes& f) const
+std::map<std::size_t, declib::Expr> StepLimiter::ratios(StageGraph& stage, const Fluxes& f,
+                                                        std::map<std::size_t, declib::Expr>* through) const
 {
     using Kind = Bounds::Kind;
     const declib::ScalarExpr& dt = stage.dt();
     const Real part = 1.0 / stage.substeps();
     const declib::Expr& h0 = stage.start().at(ih_);
     const declib::Expr M = f.mass, mass_side = stage.held(M, "mass flux of the sides"), Mdt = dt * M;
-    const declib::Expr dM = (*d_)(Mdt), h1 = h0 - dM;
+    declib::Expr dM = (*d_)(Mdt), leaves, enters;
+    if (f.open) {
+        leaves = dt * f.open.leaves, enters = dt * f.open.enters;
+        dM = dM + leaves - enters;
+        stage.watch(vw::max(leaves, 0.0 * leaves), left_);
+    }
+    const declib::Expr h1 = h0 - dM;
     stage.watch(Mdt, moved_);
     stage.watch(h0, h0_);
     stage.watch(h1, h1_);
@@ -282,6 +289,7 @@ std::map<std::size_t, declib::Expr> StepLimiter::ratios(StageGraph& stage, const
 
     struct Carried {
         std::vector<declib::Expr> c; // the ratios at the start of each substep
+        std::vector<declib::Expr> beside; // the ratios of what enters through open faces, else those of the cell
         declib::Expr low, up, W;     // after the donor-cell step, the donor's ratio, and what the limiter lets the bracket add to it
     };
     std::vector<Carried> carried;
@@ -295,20 +303,46 @@ std::map<std::size_t, declib::Expr> StepLimiter::ratios(StageGraph& stage, const
 
         // The ratio of the donor cell, or its mean over the substeps, and the ratios that bound the result.
         const declib::Expr& sides = q.active ? mass_side : M;
-        declib::Expr cmin, cmax, a = a0, h = h0;
+        declib::Expr cmin, cmax, a = a0, h = h0, brought, own;
+        if (f.open) brought = dt * f.open.carried.at(q.index);
         Carried m;
         for (int l = 0; l < stage.substeps(); ++l) {
             m.c.push_back(vw::divide(a, h));
             if (q.bounds.kind == Kind::Local) widen(m.c.back(), cmin, cmax);
+            if (f.open) {
+                const declib::Expr some = vw::plus(-vw::step(-enters), 1.0); // 1 where mass enters
+                m.beside.push_back(vw::multiply(some, quotient(brought, enters)) + vw::multiply(vw::plus(-some, 1.0), m.c.back()));
+                if (cmin) cmin = vw::min(cmin, m.beside.back()), cmax = vw::max(cmax, m.beside.back());
+                own = own ? own + part * m.c.back() : part * m.c.back();
+            }
             const declib::Expr side = (*upwind_)({m.c.back(), sides});
             m.up = m.up ? m.up + part * side : part * side;
             if (l + 1 == stage.substeps()) break;
             a = a - part * (*d_)(vw::multiply(side, Mdt));
+            if (f.open) a = a + part * (brought - vw::multiply(m.c.back(), leaves));
             h = h - part * dM;
         }
         m.low = a0 - (*d_)(vw::multiply(m.up, Mdt));
+        if (f.open) m.low = m.low + brought - vw::multiply(own, leaves);
         const Range r = range(q.bounds, a0, m.low, cmin, cmax);
         stage.withhold(q.index, r.trace);
+        const bool member = std::any_of(sums_.begin(), sums_.end(), [k](const Sum& s) {
+            return std::any_of(s.members.begin(), s.members.end(), [k](const auto& e) { return e.first == k; });
+        });
+        if (f.open) {
+            declib::Expr rate = f.open.carried.at(q.index) - vw::multiply(own, f.open.leaves);
+            if (!member) {
+                // What leaves with a ratio other than the cell's, no more than its bounds leave after the donor-cell step.
+                const declib::Expr at_faces = vw::plus(-vw::multiply(vw::step(leaves), vw::step(-leaves)), 1.0);
+                declib::Expr more = f.open.left.at(q.index) - vw::multiply(own, f.open.leaves);
+                more = vw::min(more, (1.0 / dt) * (m.low - r.lower));
+                if (r.upper) more = vw::max(more, (1.0 / dt) * (m.low - r.upper));
+                more = vw::multiply(at_faces, more);
+                m.low = m.low - dt * more;
+                rate = rate - more;
+            }
+            if (through) (*through)[q.index] = rate;
+        }
 
         const declib::Expr A = high - m.up, flux = vw::multiply(A, Mdt);
         const declib::Expr theta = stage.decreasing(faces_, "limiter of " + q.name, [&](const declib::Expr& most) {
@@ -329,8 +363,12 @@ std::map<std::size_t, declib::Expr> StepLimiter::ratios(StageGraph& stage, const
             return sum;
         };
         declib::Expr cmin, cmax;
-        for (std::size_t l = 0; l < static_cast<std::size_t>(stage.substeps()) && s.bounds.kind == Kind::Local; ++l)
+        for (std::size_t l = 0; l < static_cast<std::size_t>(stage.substeps()) && s.bounds.kind == Kind::Local; ++l) {
             widen(total([&](std::size_t k) { return carried[k].c[l]; }), cmin, cmax);
+            if (!f.open) continue;
+            const declib::Expr beside = total([&](std::size_t k) { return carried[k].beside[l]; });
+            cmin = vw::min(cmin, beside), cmax = vw::max(cmax, beside);
+        }
         const declib::Expr start = total([&](std::size_t k) { return stage.start().at(densities_[k].index); }),
                            low = total([&](std::size_t k) { return carried[k].low; }), A = total([&](std::size_t k) { return carried[k].W; });
         const Range r = range(s.bounds, start, low, cmin, cmax);
@@ -370,6 +408,7 @@ int StepLimiter::substeps_needed() const
         throw Error(msg.str());
     }
     limiter_->outflow(*moved_, *outflow_);
+    outflow_->axpy(1, *left_);
     divide(*outflow_, *h0_, *scratch_);
     outflow_number_ = largest(*scratch_);
     if (!(outflow_number_ > 1)) return 1;

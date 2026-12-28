@@ -105,7 +105,7 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 | DecLib++ pull request 238 (bounds of the TRiSK edge values) | limit CF with `step_limiter` or `lie` |
 | DecLib++ section 2, "transport on mapped grids without a generated kernel" | keep walls on mapped grids out of stage 5, where the cost would be that of the missing kernel |
 | DecLib++ section 9, "more eigenproblems" (add: eigenvalues with the largest real part) | the full spectrum of a small dense matrix |
-| S18: open faces with `step_limiter` and `lie` (CF) | G7 without limiters |
+| S18: open faces with `lie` (CF) and with `step_limiter` (LP; done for CF) | G7 without limiters for LP |
 
 **Added to `TODO.md` for the study, as H1 to H6**
 
@@ -114,7 +114,7 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 | H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms | 1 | 1 |
 | H2: Test problems P4, P9 and P10 | | 1 |
 | H3: Growth rates in `eigen` runs | 2 | 2 |
-| H4: CF on mapped grids | 5 | 4 |
+| H4: CF on orthogonal mapped grids (done: `stretched` and `annulus`; the others need H5) | 5 | 4 |
 | H5: Choice of Hodge star in the shallow water energy; it also lets LP run on non-orthogonal grids | 6 | 5 |
 | H6: Momentum-conserving face values of LP | | 6 |
 
@@ -462,7 +462,7 @@ accuracy and limiters (4), mapped grids and boundaries (3), cost and recommendat
   stage 4 spends runs on it.
 - **High-order stars may cost a solve per tendency.** The stars are taken in their sparse direction. If the density star needs the other one, it is dropped from the finalists.
 - **Kernel compilation:** the many combinations of stage 1 may take longer to compile than to run. It runs grouped, with CI's kernel cache.
-- **Walls limit LP to first order until S4 is fixed, and waves along `straight-on-primal` walls to 1.5 in CF (S21).** Such defects hide differences between
+- **Where a flow converges at a wall LP has order 1.3 in m (S23), and waves along `straight-on-primal` walls to 1.5 in CF (S21).** Such defects hide differences between
   schemes, so walls enter in stage 4 only, and interior errors are reported apart from those next to walls.
 
 ## J. Not in this plan
@@ -479,7 +479,7 @@ None blocks steps 1 to 3.
    new $R$, $W$ and $\Phi$ operators in DecLib++ and would be its own plan.
 3. **Is the stability criterion of F.3 right?** Recommended: judge down to $c/U = 0.3$ and only report 0.1. Models with many thin layers would need the stricter one.
 4. **Is one non-orthogonal grid enough?** Recommended: yes, `wavy`. The quasi-uniform spherical grids of the literature are out of reach of a structured planar mesh.
-5. **Should open boundaries take part?** Recommended: finalists only (G7). They have no `step_limiter` yet (S18).
+5. **Should open boundaries take part?** Recommended: finalists only (G7). LP has no `step_limiter` there yet (S18).
 
 ## L. Sources
 

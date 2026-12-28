@@ -5,8 +5,8 @@ geostrophic adjustment (12 hours) and a jet along slip walls (one day), the curl
 mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
 form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
 adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-two. Along walls the Lie–Poisson form is first order and the curl form second order on
-both mappings. Values are relative L2 errors.
+two. Along walls both are second order, the curl form on both mappings, and the error of the Lie–Poisson form
+is 8 times that of the curl form at 128 cells. Its order from 64 to 128 cells is 1.8, and 2.0 from 256 to 512. Values are relative L2 errors.
 
 ## Solver options
 
@@ -20,12 +20,14 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | swept: `true`, `[true, false]` |
 | `mesh.grid_mapping` | swept: `twisted-on-primal`, `straight-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | swept: `curl-form`, `lie-poisson` |
 | `model.poisson_brackets[0].coriolis` | swept: `0.00010313`, `0.0001` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default, only where it applies) |
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default, only where it applies) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
 | `model.hamiltonian.type` | `thermal-shallow-water` |
 | `initial-conditions.name` | swept: `zonal-flow`, `geostrophic-adjustment` |
 | `timestepping.method` | `rk4` |
@@ -34,10 +36,13 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.dt` | swept: `600`, `300`, `150` |
 | `timestepping.adaptive` | `false` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `centered` (only where it applies) |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
 | `mesh.boundaries.default` | `slip-wall` (default, only where it applies) |
@@ -151,12 +156,12 @@ Solution figure `maps` could not be drawn: maps: columns must be a positive numb
 
 | cells | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|
-| 32 | 5.123e-03 | – | 5.174e-03 | – |
-| 64 | 2.908e-03 | 0.82 | 2.942e-03 | 0.81 |
-| 128 | 1.420e-03 | 1.03 | 1.435e-03 | 1.04 |
+| 32 | 5.797e-05 | – | 5.869e-05 | – |
+| 64 | 1.142e-05 | 2.34 | 1.168e-05 | 2.33 |
+| 128 | 3.379e-06 | 1.76 | 3.495e-06 | 1.74 |
 
-`error_h`: last observed order 1.03 (expected ≥ 0.7) ✓
+`error_h`: last observed order 1.76 (expected ≥ 1.7) ✓
 
-`error_S`: last observed order 1.04 (expected ≥ 0.7) ✓
+`error_S`: last observed order 1.74 (expected ≥ 1.7) ✓
 
 Data: [tswe-models.csv](tswe-models.csv); sweep spec `workflows/verification/tswe-models.yaml`.
