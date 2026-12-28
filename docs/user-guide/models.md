@@ -1742,7 +1742,8 @@ model:
     kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
 ```
 
-The mesh is 2D and rectilinear, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces). Both grid mappings work:
+The mesh is 2D, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces), and orthogonal: `rectilinear`, or [mapped](#lp-mapped-meshes) as `stretched` or `annulus`. The other maps are
+refused, because the energy uses the diagonal Hodge star. Both grid mappings work:
 `twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
 the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
@@ -1842,9 +1843,7 @@ values, relative L2 errors of $h$ (studies `tswe-models` and
 
 On the double vortex the two forms converge to each other: their difference in
 $h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
-buoyancy in the same way with every integrator. The curl form exists in 2D on uniform meshes with
-periodic and slip-wall boundaries; `lie-poisson` also runs in 1D, on mapped meshes and with open
-boundaries. An implicit step of the curl form
+buoyancy in the same way with every integrator. The curl form exists in 2D; `lie-poisson` also runs in 1D. An implicit step of the curl form
 is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
 seven times the Lie–Poisson form's.
 
@@ -2069,7 +2068,9 @@ Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 | `open-buoyancy-patch-curl-form.yaml` | a disc of 20% higher buoyancy leaves | 1.1e-4, 3.2e-5, 8.4e-6 | 6.0e-4, 1.6e-4, 4.1e-5 |
 | the same, `center: [-0.5e+6, 0.0]` | the disc enters | 8.0e-5, 2.2e-5, 5.6e-6 | 2.8e-5, 8.5e-6, 2.2e-6 |
 
-Every case is second order on both mappings. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
+Every case is second order on both mappings. Where the velocity across a face changes along the flow, as for a uniform flow
+through the sector of an annulus, the order falls to about 1.5 on `twisted-on-primal` and 1 on `straight-on-primal`: `error_h` at 64 cells
+is $6.2\times10^{-6}$ and $3.5\times10^{-5}$. `open-box-waves-curl-form.yaml` is the hump that leaves the box.
 
 (lp-boundaries)=
 ## Boundaries of the Lie–Poisson bracket
@@ -2211,8 +2212,8 @@ position along axis $a$ relative to its length:
   and a `sheared` grid with a whole number for `shear`. With other shears the
   periodic copies are shifted along axis 0, and initial conditions must
   have that period.
-- These grids take no `inflow` faces, and the `viscous-regularization` does
-  not take `sheared`.
+- Only `stretched` takes `inflow` faces, with the exterior state one width of the cells beside the face away. The
+  `viscous-regularization` does not take `sheared`.
 
 `mesh.layout` places the cells along each axis with walls (one name, or one per
 axis): `uniform-primal` (the default), `uniform-dual` (equal dual cells; the
@@ -2235,6 +2236,9 @@ the distance between the two cell centroids (the symmetric stress uses the
 face-normal difference of the velocity plus the tangential part of the mean
 of the cells' velocity gradients), and the entropy-variable dissipation with
 the physical face areas. Momentum stays in Cartesian components.
+
+The curl form uses the edges, cells and unit normals of the map in the same way on `stretched` and `annulus`, with $v$ along the edges, and conserves energy and mass there as on a uniform
+grid. A vortex in a ring between two circular walls stays steady to second order (`twisted-on-primal`: relative errors of about $2\times10^{-6}$ at $16\times64$ cells).
 
 A uniform flow is not exactly steady on a curved grid (DecLib++ evaluates the
 Jacobian at face centres): on the annulus its error falls at second order; on

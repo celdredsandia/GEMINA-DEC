@@ -173,7 +173,7 @@ class MoistShallowWaterEntropy;
  * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme;
  * `per_variable` and `mixing_ratios` (`lie` only); `step_limiter`.
  *
- * Rectilinear meshes. The whole bracket is one expression graph. With centred edge values its first and second
+ * Rectilinear, `stretched` and `annulus` meshes, the orthogonal ones. The whole bracket is one expression graph. With centred edge values its first and second
  * derivatives are exact; upwinded ones have the derivative of the active branch, and
  * interior products that of their frozen weights.
  *
@@ -284,6 +284,8 @@ private:
                                                    const declib::Expr& data) const;
     /// Sets the values @p part holds at the walls: on each loop the mean over the cells beside it at the state @p x.
     void hold_wall_vorticity(const State& x, const VorticityPart& part) const;
+    /// Whether a point of the walls across @p axis lies on the one on its high side.
+    std::function<bool(std::span<const Real>)> on_high_wall(int axis) const;
     [[nodiscard]] declib::Expr vorticity_form(const StateExprs& x, Vorticity kind = Vorticity::Absolute) const; ///< a straight 2-form
     /// vorticity_form() / h, a twisted 0-form.
     [[nodiscard]] declib::Expr potential_vorticity(const StateExprs& x, Vorticity kind = Vorticity::Absolute) const;

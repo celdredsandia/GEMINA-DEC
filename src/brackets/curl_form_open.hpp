@@ -88,7 +88,7 @@ private:
     using Param = std::shared_ptr<declib::Form>;
     /// The exterior state on one face: values at the face, on the edges or cells that expression() reads.
     struct Exterior {
-        Param h, s, normal_energy, tangential_energy, b, u, flux, q, q_coriolis, column, pressure, pressure_step;
+        Param h, s, normal_energy, tangential_energy, tangential_step, b, u, flux, q, q_coriolis, column, pressure, pressure_step;
         std::vector<Param> ratios;
         mutable declib::ComposedPtr graph; // of a state and its gradient
         std::vector<Param> outputs;        // of the graph
@@ -101,6 +101,7 @@ private:
         std::unique_ptr<declib::Form> normal;     // +-1 on the edges of the flux in the face, + if outward
         std::unique_ptr<declib::Form> mask;       // 1 on them
         std::unique_ptr<declib::Form> last_edges; // twisted-on-primal: the inward flux of a unit velocity on the other flux_mask edges
+        std::unique_ptr<declib::Form> inverse_last; // on the edges in the face: 1 over the length of last_edges at the cell beside them
         std::unique_ptr<declib::Form> flux_mask;  // 1 on the flux edges normal to the axis
         std::unique_ptr<declib::Form> tangential; // 1 on the edges of v along the face's directions
         // straight-on-primal
