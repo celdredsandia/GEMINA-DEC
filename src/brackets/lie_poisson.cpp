@@ -340,12 +340,14 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     const auto regions = ctx_->boundary_regions();
     const bool bounded = !regions.empty();
 
-    // DecLib++'s Lie derivative L_u on a space, and its derivative in the vector field at the frozen form.
+    // DecLib++'s Lie derivative L_u on a space, and its derivative in the vector field at the frozen form. The
+    // derivative of a smooth upwind switch is left out: the transport and the force then share the face values of the
+    // scheme, and the graph is differentiable in the state.
     auto lie = [this](const declib::SpacePtr& space, const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
                       declib::LieOptions options, const declib::Form& frozen, const std::string& what) {
         try {
             auto L = declib::LieDerivative::create(*u_frozen_, space, scheme, options);
-            auto T = L->vector_field_jacobian(frozen);
+            auto T = L->vector_field_jacobian(frozen, declib::SwitchDerivative::Held);
             return std::make_pair(L, T);
         } catch (const declib::Error& e) {
             throw ConfigError(path_, what + ": " + e.what());
@@ -359,7 +361,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         try {
             const auto ik = mr.carrier ? declib::InteriorProduct::create(U_, space, scheme, mr)
                                        : declib::InteriorProduct::create(U_, space, scheme);
-            const auto K = ik->approximate_jacobian_left(*u_frozen_, frozen);
+            const auto K = ik->held_jacobian_left(*u_frozen_, frozen);
             const auto P = declib::boundary_projection(ik->range(), regions);
             const auto& F = ik->range();
             const declib::OpPtr d = F->type().bundle.is_trivial()
@@ -425,7 +427,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
             try {
                 const auto flux = q.mixing.carrier ? declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name), q.mixing)
                                                    : declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name));
-                q.K = flux->approximate_jacobian_left(*u_frozen_, *q.frozen);
+                q.K = flux->held_jacobian_left(*u_frozen_, *q.frozen);
                 if (bounded) q.K = declib::boundary_projection(ratios_->F, regions) * q.K;
             } catch (const declib::Error& e) {
                 throw ConfigError(path_, q.description() + ": " + e.what());
@@ -506,7 +508,7 @@ void LiePoissonBracket::build_face_ratios(const std::string& path)
     try {
         const auto flux = declib::InteriorProduct::create(U_, t.C, make_transport_scheme(block));
         t.F = flux->range();
-        t.K = flux->approximate_jacobian_left(*u_frozen_, *quantity(t.ih).frozen);
+        t.K = flux->held_jacobian_left(*u_frozen_, *quantity(t.ih).frozen);
         const auto regions = ctx_->boundary_regions();
         if (!regions.empty()) t.K = declib::boundary_projection(t.F, regions) * t.K;
         t.KT = declib::transpose(t.K);

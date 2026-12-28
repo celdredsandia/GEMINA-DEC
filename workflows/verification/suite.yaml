@@ -774,7 +774,7 @@ sections:
           
           The jets need the higher order here. With WENO3 on these grids `ssprk3` ends the day of the double jet with a third less cloud than three sweeps, with
           steps at cfl 0.1 to 0.6 alike. Without a limiter and with a split step the two part in the same way (12 hours run): the cross-flow of a zonal jet is close to zero, and its sign decides which upwind value of the
-          depth the pressure force sees (TODO.md, S22).
+          depth the pressure force sees (TODO.md, S22). `upwind_switch: tanh` cures this; these runs do not use it.
         solutions:
           - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [w5-mountain-3-sweeps, galewsky-double-3-sweeps]}}
         analysis:

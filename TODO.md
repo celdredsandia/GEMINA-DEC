@@ -30,6 +30,7 @@ details further down.
 | [D4](#d4) | Shallow water with mixing ratios: only an approximate linearization | Fix | Next |  |
 | [D5](#d5) | WENO advection of 0- and 1-forms, vector fields and F/rho: only approximate derivatives | Fix | Later | DecLib++ |
 | [D6](#d6) | Exact derivatives of the nodes still frozen (viscosity coefficients, whole-flux limiters, expanding faces) | Fix | Later | frozen by choice |
+| [D7](#d7) | WENO: the reverse sweep of a field that is exactly zero is NaN | Fix | Next | DecLib++ |
 
 ### New models
 
@@ -53,7 +54,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 |---|---|---|---|---|
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
-| [S22](#s22) | `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero | Fix | Next |  |
+| [S22](#s22) | `lie-poisson`: a smooth upwind switch by default | Fix | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -258,6 +259,10 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   viscous-regularization example is piecewise (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`).
   With the entropy viscosity the linearization preconditions Jacobian-free Newton–Krylov (5 or 6 iterations
   per `sdirk2` step on `lax-liu-1` at $16^2$, against 13 to 30 for `jacobian: picard`).
+- <a id="d7"></a>**D7. WENO: the reverse sweep of a field that is exactly zero is NaN**
+  <br>The adjoint of the `lie-poisson` tendency with `weno3` at $m = 0$ has NaN in its momentum part; the tangent is right, and so
+  is the adjoint at a momentum of 1e-9 (16 x 16 cells, `declib::check_adjoint`). Probably the smallness parameter: it scales with the
+  mean of the field and is 1e-40 there, and the reverse sweep divides by its powers. States at rest are common initial data, so D1 and D3 meet this.
 
 ### New models: details
 
@@ -322,14 +327,12 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
   Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
   entries without a bound in such cells, as do caps with `odd_correlations`.
-- <a id="s22"></a>**S22. `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero**
-  <br>The transport of a density and the pressure force share the face value of the density, as energy conservation asks. Its
-  upwind side follows the sign of the velocity through the face. In the transport the value is multiplied by that velocity, in the force it is
-  not, so the force probably jumps where the velocity is zero, as across a zonal jet. On the double Galewsky jet with `weno3` on 64 x 48 cells
-  `ssprk3` and `rk4` differ by 7% in the momentum after 12800 s, no less with a third of the step, and by 2e-4 with a fifteenth; after a day the cloud differs by a third. With
-  `weno5` the difference is 3e-4, on 128 x 96 cells 1e-4, with `centered` 3e-6; it is there without the limiter, moisture sources and the
-  perturbation of the jet. A smooth switch, as the smooth weights of the curl form's vorticity (`weno_upwind`), is the first thing to try.
-  Until then use `weno5` for jets along the grid.
+- <a id="s22"></a>**S22. `lie-poisson`: a smooth upwind switch by default**
+  <br>With `upwind_switch: sign` the pressure force jumps where the velocity through a face is zero, as across a zonal jet: with `weno3`
+  on 64 x 48 cells `ssprk3` and `rk4` differ by 5.5% in the momentum of a steady jet after 12800 s. `upwind_switch: tanh` with a
+  `switch_width` of about 5% of the flow's speed brings that to 1e-4 and the error from 6.4% to 1.5% (user guide, "Jets along
+  the grid"). It needs a width, so it is not the default yet. Left: a default width from the initial velocity, the jet configurations with it, and a
+  new run of the reports that change.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
