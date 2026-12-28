@@ -11,6 +11,7 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/hodge_options.hpp"
 #include "gemina/ic/maxwell_fields.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
@@ -132,6 +133,136 @@ TEST_F(DissipativeEMTest, BracketIsSymmetricDegenerateAndPositive)
             EXPECT_NEAR(row.get("entropy_production"), SS, 1e-10 * SS) << form;
         }
     }
+}
+
+namespace {
+
+/// The unit box with n^3 cells, every process on, and @p star in the energy (and in the bracket unless @p bracket names
+/// another): the damped plane wave, or the damped (1, 1, 1) mode with walls.
+Config star_config(const std::string& star, const std::string& grid, bool walls, int n, const std::string& bracket = "",
+                   const std::string& form = "hat")
+{
+    const std::string N = std::to_string(n), damping = "conductivity: 2.0, magnetization_relaxation: 0.01, polarization_relaxation: 0.01";
+    const std::string geometry = grid == "wavy" ? ", geometry: {type: wavy, amplitude: 0.04}" : "";
+    // The large heat capacity keeps T uniform, so that the fields follow the exact mode with every star.
+    return Config::load_string(
+        "mesh: {dim: 3, cells: [" + N + ", " + N + ", " + N + "], stencil_width: 4, grid_mapping: straight-on-primal, periodic: " +
+        (walls ? "false" : "true") + geometry + "}\n" +
+        "model:\n  poisson_brackets: [{type: born-infeld}]\n  metric_brackets: [{type: dissipative-em, coefficients: " + form +
+        ", heat_conduction: 0.3, " + (form == "hat" ? "" : "thermoelectric: 0.2, ") + damping +
+        (bracket.empty() ? "" : ", hodge_star: " + bracket) + "}]\n  hamiltonian: {type: maxwell, internal_energy: {heat_capacity: 1e8}, hodge_star: " +
+        star + "}\n  entropy: {type: total-entropy}\n" + "initial-conditions: " +
+        (walls ? "{name: cavity-mode, params: {modes: [1, 1, 1], polarization: [1, -2, 1], "
+               : "{name: plane-wave, params: {wavenumbers: [1, 1, 0], polarization: [1, -1, 1], ") +
+        damping + "}}\ntimestepping: {method: rk4, dt: 0.01, num_steps: 10}\noutput: {stats_every: 1000}\n");
+}
+
+const char* const kAveraged = "{scheme: metric-averaged}";
+const char* const kWhitney = "{scheme: galerkin}";
+const char* const kCollocation = "{scheme: collocation, order: 4}";
+
+} // namespace
+
+TEST_F(DissipativeEMTest, EveryStarKeepsSymmetryEnergyAndPositiveProduction)
+{
+    struct Case {
+        const char *star, *grid;
+        bool walls;
+        const char *bracket, *form;
+    };
+    for (const auto& [star, grid, walls, bracket, form] :
+         {Case{kAveraged, "wavy", true, "", "hat"}, Case{kAveraged, "wavy", false, "", "ottinger"},
+          Case{kWhitney, "wavy", true, "", "ottinger"}, Case{kWhitney, "box", false, "{scheme: diagonal}", "hat"},
+          Case{kCollocation, "box", true, "", "hat"}, Case{kCollocation, "wavy", false, kWhitney, "ottinger"},
+          Case{"{electric: {scheme: high-order, variant: full}}", "box", false, "", "ottinger"}}) {
+        const std::string what = std::string(star) + " " + grid + (walls ? " walls " : " ") + form + " " + bracket;
+        Config c = star_config(star, grid, walls, walls && star == kCollocation ? 10 : 8, bracket, form);
+        // A heat capacity of one, so that the random entropies are strong temperature contrasts.
+        c.set("model.hamiltonian.internal_energy", "{heat_capacity: 1.0}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const State x = random_state(sys, 7);
+        Gradient a = vars.make_gradient(), g = vars.make_gradient(), dH = vars.make_gradient(), dS = vars.make_gradient();
+        randomize(a, 1);
+        randomize(g, 2);
+        sys.energy_gradient(x, dH);
+        sys.entropy_gradient(x, dS);
+        const Real ag = metric_bilinear(sys, x, a, g), ga = metric_bilinear(sys, x, g, a), aa = metric_bilinear(sys, x, a, a);
+        EXPECT_LT(std::abs(ag - ga), 1e-10 * aa) << what;
+        EXPECT_GT(aa, 0) << what;
+        EXPECT_LT(std::abs(metric_bilinear(sys, x, a, dH)), 1e-10 * aa) << what;
+        const Real SS = metric_bilinear(sys, x, dS, dS);
+        EXPECT_GT(SS, 0) << what;
+        State xdot = vars.make_state();
+        sys.rhs(0, x, xdot);
+        EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-10 * xdot.norm2() * dH.norm2()) << what;
+        EXPECT_NEAR(sys.pair(xdot, dS), SS, 1e-9 * SS) << what;
+    }
+}
+
+TEST_F(DissipativeEMTest, DampedModesConvergeAtTheOrderOfTheStar)
+{
+    // error_fields measures E and B, whatever D holds. A star that ignored the metric, or the signs between the
+    // directions of a non-orthogonal grid, would stall the error on the wavy grids.
+    struct Case {
+        const char *star, *grid;
+        bool walls;
+        int coarse;
+        Real order, error;
+        const char* bracket;
+    };
+    for (const auto& [star, grid, walls, coarse, order, error, bracket] :
+         {Case{kAveraged, "wavy", false, 8, 1.7, 1.0e-2, ""}, Case{kWhitney, "wavy", true, 8, 1.7, 1.0e-2, ""},
+          Case{kCollocation, "wavy", false, 8, 3.0, 1.2e-3, ""}, Case{kCollocation, "box", false, 8, 3.8, 2.0e-4, ""},
+          // The diagonal star in the bracket alone limits the order to two.
+          Case{kCollocation, "box", false, 8, 1.8, 3.0e-3, "{scheme: diagonal}"}}) {
+        Real e[2];
+        for (int r = 0; r < 2; ++r) {
+            Config c = star_config(star, grid, walls, coarse << r, bracket);
+            Simulation sim(PETSC_COMM_WORLD, c);
+            sim.run();
+            e[r] = sim.history().back().get("error_fields");
+        }
+        const std::string what = std::string(star) + " " + grid + " " + bracket;
+        EXPECT_GT(std::log2(e[0] / e[1]), order) << what << ": " << e[0] << " " << e[1];
+        EXPECT_LT(e[1], error) << what;
+    }
+}
+
+TEST_F(DissipativeEMTest, FouriersLawIsTheDiscreteHeatEquation)
+{
+    // U_i = c V_i T_i, so U' = T s' = -kappa d^T star d T for any contrast.
+    for (const char* form : {"hat", "ottinger"})
+        for (const char* star : {"", ", hodge_star: {scheme: galerkin}"}) {
+            const std::string bracket = std::string("[{type: dissipative-em, heat_law: fourier, heat_conduction: 0.3, coefficients: ") + form + star + "}]";
+            Config c = Config::load_string(kPeriodic);
+            c.set("model.metric_brackets", bracket);
+            c.set("initial-conditions.params.temperature", "{shape: sine, wavenumbers: [1, 0, 0], amplitude: 0.9, background: 1.0}");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const std::size_t is = sys.variables().index("s");
+            State xdot = sys.variables().make_state();
+            Gradient dH = sys.variables().make_gradient();
+            sys.rhs(0, sim.state(), xdot);
+            sys.energy_gradient(sim.state(), dH);
+            const declib::Form& T = dH[is];
+            PetscReal top = 0, low = 0;
+            VecMax(T.global_vec(), nullptr, &top);
+            VecMin(T.global_vec(), nullptr, &low);
+            EXPECT_GT(top / low, 5);
+            declib::Form rate = T.copy();
+            VecPointwiseMult(rate.global_vec(), T.global_vec(), xdot[is].global_vec());
+            const auto d = declib::ExteriorDerivative::create(T.space_ptr());
+            const auto M = mass_matrix(d->range(), *star ? declib::HodgeOptions(declib::HodgeScheme::Galerkin) : declib::HodgeOptions());
+            declib::Form heat = T.copy();
+            d->apply_transpose((*M)((*d)(T)), heat);
+            const Real scale = 0.3 * heat.norm_max();
+            rate.axpy(0.3, heat);
+            // Only approximately with a mass matrix, which couples edges with different temperatures.
+            EXPECT_LT(rate.norm_max(), (*star ? 0.1 : 1e-12) * scale) << form << star;
+            EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13) << form << star;
+        }
 }
 
 TEST_F(DissipativeEMTest, InternalEnergyGradientMatchesFiniteDifferences)
@@ -264,6 +395,13 @@ TEST_F(DissipativeEMTest, ConfigurationErrorsNameTheKey)
     }
     {
         Config c = Config::load_string(kPeriodic);
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_law: fourier, heat_conduction: 1, conductivity: 1, thermoelectric: 0.5}]");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_law: newton}]");
+        EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    }
+    {
+        Config c = Config::load_string(kPeriodic);
         c.set("model.hamiltonian", "{type: maxwell}");
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
     }
@@ -271,6 +409,16 @@ TEST_F(DissipativeEMTest, ConfigurationErrorsNameTheKey)
         Config c = Config::load_string(kPeriodic);
         c.set("model.metric_brackets", "[{type: dissipative-em, coefficients: linear}]");
         EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+    }
+    {
+        // The diagonal star does not know non-orthogonal grids, also when only the bracket asks for it.
+        const Config c = star_config(kAveraged, "wavy", false, 8, "{scheme: diagonal}");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            FAIL() << "accepted the diagonal star on a wavy grid";
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find("metric_brackets[0].hodge_star"), std::string::npos) << e.what();
+        }
     }
 }
 

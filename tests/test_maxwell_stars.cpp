@@ -209,13 +209,13 @@ TEST_F(MaxwellStars, ModesOfAnAnnulusConvergeAndBoxModesHaveNoErrorsThere)
         return sim.history().back();
     };
     const std::string tm = "{name: annulus-mode, params: {mode: 1}}", te = "{name: annulus-mode, params: {polarization: te, mode: 1}}",
-                      te0 = "{name: annulus-mode, params: {polarization: te, mode: 0}}";
+                      te0 = "{name: annulus-mode, params: {polarization: te, mode: 0}}", tem = "{name: annulus-mode, params: {polarization: tem, mode: 0}}";
     const std::string sector = "[0, 90]", ring = "[0, 360]", walls = "[false, false, false]", tube = "[false, false, true]",
                       round = "[false, true, true]";
     struct Mode {
         std::string star, angles, periodic, ic;
     };
-    for (const Mode& m : {Mode{"", sector, walls, tm}, Mode{"", sector, tube, te}, Mode{"", ring, round, te}, Mode{"", ring, round, te0},
+    for (const Mode& m : {Mode{"", sector, walls, tm}, Mode{"", sector, tube, te}, Mode{"", ring, round, te}, Mode{"", ring, round, te0}, Mode{"", ring, round, tem},
                           Mode{"{scheme: galerkin}", sector, walls, tm}, Mode{"{scheme: metric-averaged}", sector, tube, te}}) {
         const StatsRow a = run(m.star, 8, m.angles, m.periodic, m.ic), b = run(m.star, 16, m.angles, m.periodic, m.ic);
         PetscPrintf(PETSC_COMM_WORLD, "  %-28s %-9s %-60s fields %.3e %.3e E max %.3e %.3e\n", m.star.c_str(), m.angles.c_str(), m.ic.c_str(),
@@ -286,6 +286,7 @@ TEST_F(MaxwellStars, AnnulusModeChecksItsKeysAndItsMesh)
     EXPECT_THROW(start("", walls, ""), ConfigError);
     EXPECT_THROW(start(sector, walls, "polarization: te"), ConfigError);
     EXPECT_THROW(start(sector, walls, "polarization: tz"), ConfigError);
+    EXPECT_THROW(start(sector, tube, "polarization: tem"), ConfigError);
     EXPECT_THROW(start(sector, walls, "mode: 0"), ConfigError);
     EXPECT_THROW(start(sector, walls, "root: 0"), ConfigError);
     EXPECT_THROW(start(sector, walls, "epsilon: -1"), ConfigError);

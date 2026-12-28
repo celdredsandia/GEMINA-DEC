@@ -41,6 +41,9 @@ public:
     /// @brief True if \f$X\f$ does not depend on time.
     [[nodiscard]] virtual bool steady() const = 0;
 
+    /// @brief The factor \f$g(t)\f$ if \f$X(x, t) = g(t) X(x, 0)\f$, else nothing. Such a field is discretized once.
+    [[nodiscard]] virtual std::optional<Real> time_factor(Real) const { return std::nullopt; }
+
     /// @brief An upper bound of \f$\sum_a |X^a|\f$ over the domain at time @p t (GEMINA-DEC's CFL speed).
     [[nodiscard]] virtual Real max_speed(Real t) const = 0;
 

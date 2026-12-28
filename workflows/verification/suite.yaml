@@ -266,8 +266,8 @@ sections:
           Truncation errors that raise the vapour above saturation condense, so a little cloud forms
           (it falls with the error); with the jets subsaturated (`initial_relative_humidity: 0.9`) the
           errors in m and h are the same, so the error is the dry dynamics'. The doubly periodic jets
-          converge at second order. The channel converges at about first order and its error has
-          grid-scale stripes in y, from the slip walls. The double Galewsky jet has about nine cells
+          converge at second order. So does the channel, whose cells beside
+          the slip walls get the whole pressure force (`wall_cells: corrected`). The double Galewsky jet has about nine cells
           across each jet at 64 cells, so 32 to 64 cells is pre-asymptotic; its error grows in time
           with the gravity waves the truncation error emits.
         levels:
@@ -279,7 +279,7 @@ sections:
           type: convergence
           resolution: mesh.cells.0
           values: [error_m, error_h, error_S, error_Qv]
-          min_order: {w2-channel: 0.6, default: 1.8}
+          min_order: 1.8
 
       - name: tswe-lake-at-rest
         title: thermal-moist lakes at rest
@@ -563,15 +563,15 @@ sections:
           mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
           form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
           adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-          two. Along walls the Lie–Poisson form is first order and the curl form second order on
-          both mappings. Values are relative L2 errors.
+          two. Along walls both are second order, the curl form on both mappings, and the error of the Lie–Poisson form
+          is 8 times that of the curl form at 128 cells. Its order from 64 to 128 cells is 1.8, and 2.0 from 256 to 512. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [h], select: {resolution: max, variants: [adjustment-curl, adjustment-lie-poisson]}, columns: 2}
         analysis:
           type: convergence
           resolution: mesh.cells.0
           values: [error_h, error_S]
-          min_order: {channel-lie-poisson: 0.7, default: 1.8}
+          min_order: {channel-lie-poisson: 1.7, default: 1.8}
 
       - name: tswe-models-vortex
         title: the double vortex in both forms
@@ -769,12 +769,13 @@ sections:
           Four of the moist problems of `tswe-moist-problems` for one day in Lie–Poisson form with WENO5: flow over a mountain and the
           Galewsky jet in a channel with slip walls, the double Galewsky jet and geostrophic adjustment periodic. The bounded step takes the phase changes to saturation inside
           the step (`tau: 0`), with three sweeps and with `ssprk3`, both with the energy closure. No water is negative after any step, and mass, water and energy are
-          conserved to round-off. The two methods agree on the cloud to 1 to 5%, most apart in the unstable jets. The entropy falls by 4e-10 of its value in
-          the second step of the channel. That is the transport, whose upwind values keep no entropy: without phase changes it falls by up to 1.1e-9 in a step there.
+          conserved to round-off. The two methods agree on the cloud to 1 to 2% in the mountain flow and the adjustment, to 9% in the channel and to 18% in the double jet,
+          where little cloud has formed yet. The entropy falls by up to 3e-9 of its value in a step of the jets. That is the transport, whose upwind values keep no entropy.
           
-          The jets need the higher order here. With WENO3 on these grids `ssprk3` ends the day of the double jet with a third less cloud than three sweeps, with
-          steps at cfl 0.1 to 0.6 alike. Without a limiter and with a split step the two part in the same way (12 hours run): the cross-flow of a zonal jet is close to zero, and its sign decides which upwind value of the
-          depth the pressure force sees (TODO.md, S22).
+          The jets need the smooth upwind switch, the default here. The cross-flow of a zonal jet is close to zero, and with
+          `upwind_switch: sign` its sign decides which upwind value of the depth the pressure force sees: on the double jet the momentum
+          of the two methods then differs by 7% with WENO5 and by 32% with WENO3 after the day, with two to four times as much cloud
+          as here. With the smooth switch it differs by 0.9% and 2.3%.
         solutions:
           - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [w5-mountain-3-sweeps, galewsky-double-3-sweeps]}}
         analysis:

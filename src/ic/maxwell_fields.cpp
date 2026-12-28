@@ -1019,11 +1019,26 @@ AnnulusMode::AnnulusMode(std::shared_ptr<const DecContext> ctx, const Config& pa
     const MeshGeometry& g = ctx->geometry();
     if (g.type != MeshGeometry::Type::Annulus) throw ConfigError(params.path(), "annulus-mode needs mesh.geometry annulus");
     const auto pol = params.get<std::string>("polarization", "tm");
-    if (pol != "tm" && pol != "te") throw ConfigError(params.path() + ".polarization", "must be tm or te, not '" + pol + "'");
+    if (pol != "tm" && pol != "te" && pol != "tem")
+        throw ConfigError(params.path() + ".polarization", "must be tm, te or tem, not '" + pol + "'");
     te_ = pol == "te";
     if (te_ && !ctx->periodic()[2])
         throw ConfigError(params.path() + ".polarization", "te needs a periodic z axis (its H is normal to walls there)");
     const int m = params.get<int>("mode", 1), root = params.get<int>("root", 1);
+    if (pol == "tem") {
+        tem_ = true;
+        if (!ctx->periodic()[1] || !ctx->periodic()[2])
+            throw ConfigError(params.path() + ".polarization", "tem needs a full ring and a periodic z axis");
+        if (m < 0) throw ConfigError(params.path() + ".mode", "must be 0 or more");
+        if (params.has("root")) throw ConfigError(params.path() + ".root", "does not apply to polarization tem");
+        center_ = g.center;
+        amp_ = params.get<Real>("amplitude", 1.0);
+        eps_ = positive(params, "epsilon");
+        mu_ = positive(params, "mu");
+        k_ = 2 * std::numbers::pi * m / ctx->lengths()[2];
+        omega_ = k_ / std::sqrt(eps_ * mu_);
+        return;
+    }
     if (m < (te_ ? 0 : 1)) throw ConfigError(params.path() + ".mode", te_ ? "must be 0 or more" : "must be 1 or more");
     if (root < 1) throw ConfigError(params.path() + ".root", "must be 1 or more");
     r0_ = g.radii[0];
@@ -1074,6 +1089,19 @@ std::array<Real, 2> AnnulusMode::radial(Real r) const
 bool AnnulusMode::vector_field(const std::string& name, Real t, VectorFunction& f) const
 {
     if (name != "E" && name != "H") return false;
+    if (tem_) {
+        const bool electric = name == "E";
+        const Real c = amp_ * (electric ? std::cos(omega_ * t) : std::sin(omega_ * t) * std::sqrt(eps_ / mu_));
+        f = [this, electric, c](std::span<const Real> x, std::span<Scalar> v) {
+            const Real X = x[0] - center_[0], Y = x[1] - center_[1], r2 = X * X + Y * Y;
+            const Real s = c * (electric ? std::cos(k_ * x[2]) : std::sin(k_ * x[2])) / r2;
+            // e_r / r or e_theta / r.
+            v[0] = electric ? s * X : -s * Y;
+            v[1] = electric ? s * Y : s * X;
+            v[2] = 0;
+        };
+        return true;
+    }
     const bool along_z = (name == "E") != te_;
     const Real c = along_z ? amp_ * std::cos(omega_ * t)
                            : amp_ * std::sin(omega_ * t) / omega_ * (te_ ? 1 / eps_ : -1 / mu_);
