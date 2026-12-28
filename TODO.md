@@ -514,8 +514,8 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   against a run without `internal_energy`.
 - <a id="x11"></a>**X11. `dissipative-em`: forces at the quadrature points of the star**
   <br>With a star that is not diagonal the bracket splits the temperature around the mass matrix, `C p M p` with
-  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2 at
-  strong contrasts. Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
+  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2, also
+  when only the heat of the damping makes the temperature vary (stage 6 of the Maxwell study). Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
   DecLib++ (its `TODO.md`, section 3). Plan: `plans/maxwell-study.md`, section E.2 (W4) and gap 9.
 
 ### Prescribed advection and Hodge Laplacian: details

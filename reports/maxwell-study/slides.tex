@@ -218,6 +218,17 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \src{One-dimensional model with a fourth-order star and 50\,\% temperature variation. W4 is not in GEMINA-DEC yet.}
 \end{frame}
 
+\begin{frame}{Stage 6: the damping heats the medium, and that costs high order}
+\centering\includegraphics[width=.95\linewidth]{bracket}
+
+\begin{itemize}\small
+\item At a uniform temperature every process keeps the order of the star, also on the wavy grid.
+\item With the energy's star in the bracket, a varying $T$ lowers the order to 2. The error stays far smaller than with the diagonal star, up to contrasts of about 100.
+\item Fourier's law: second order with every star. The entropy grew in every step, also from a hot spot of one cell.
+\end{itemize}
+\src{GEMINA-DEC, periodic box, RK4 with small steps. Left and middle: all processes. Middle: solid, the energy's star in the bracket; dashed, the diagonal star.}
+\end{frame}
+
 \begin{frame}{Stiff conduction: exact energy or strong damping, not both}
 \begin{columns}
 \begin{column}{.56\textwidth}\includegraphics[width=\linewidth]{stiff}\end{column}
@@ -251,6 +262,7 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \item Wavy grid with walls: metric-averaged from the dual side for errors above $10^{-3}$
 \item Impose walls before inverting the star
 \item Use symmetric stars only
+\item The energy's star in the metric bracket too
 \item Dissipation: energy-conserving methods, unless conduction is very stiff
 \end{itemize}
 \end{column}
@@ -260,10 +272,11 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \item Timings on a quiet machine; a preconditioned implicit step
 \item A preconditioner for the mass matrices on mapped grids
 \item Why walls cut the order to about 3
-\item Dissipation with non-diagonal stars; W4 needs an addition to DecLib++
+\item More than second order when $T$ varies: W4 needs an addition to DecLib++
+\item A conductivity that varies in space
 \end{itemize}
 \medskip
-Stages 1 to 4 of the seven in \code{plans/maxwell-study.md} are done.
+Stages 1 to 4 and 6 of the seven in \code{plans/maxwell-study.md} are done.
 \end{column}
 \end{columns}
 \end{frame}

@@ -24,11 +24,12 @@ Together with a fourth-order integrator they are cheaper than the second-order s
 at the accuracies tested, the second-order metric-averaged star reaches the same error in less time, because it needs far less solver work. Where a star couples wall edges to interior edges, the wall condition must
 be imposed before the star is inverted. Projecting afterwards still conserves
 energy but loses the order of accuracy. The cheapest partner of a high-order star is the fourth-order modified-equation leapfrog, which needs about half the work of a fourth-order splitting; the second-order stars are best left with St\"ormer--Verlet. For the dissipative system the energy-conserving integrators keep the energy to round-off
-at any stiffness but damp stiff modes poorly, while the L-stable method damps them well and does not conserve energy.
+at any stiffness but damp stiff modes poorly, while the L-stable method damps them well and does not conserve energy. In the metric bracket the high-order stars keep their order only while the temperature is uniform, which the heat of the damping prevents;
+their errors nevertheless stay far below those of the second-order stars.
 \end{abstract}
 
 \noindent\fbox{\parbox{0.97\linewidth}{\textbf{Status.} The study is planned in seven stages (\code{plans/maxwell-study.md}). Stages 1 and 2, the choice of the Hodge star, have been run in GEMINA-DEC on all grids (Sections~\ref{sec:spectrum} and~\ref{sec:stage2}), and stage 3, the time integrators, on boxes and one ring (Section~\ref{sec:res-integrators}).
-Stage 4, the hard cases, is in Section~\ref{sec:res-hard}. The other three stages have not been run in full. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
+Stage 4, the hard cases, is in Section~\ref{sec:res-hard}, and stage 6, the metric bracket in space, in Section~\ref{sec:res-bracket}. The other two stages have not been run in full. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
 written before GEMINA-DEC offered a choice of star. Grids are small, at most $32^3$ cells on a box in (G) and $28^3$ in (P). Section~\ref{sec:open} lists what is missing.}}
 
 \tableofcontents
@@ -242,11 +243,12 @@ W4 & at quadrature points, $(R_0a_s)(R\sE)-(R_0T)(Ra_D)$ & $Q/(R_0T)$\\
 \end{tabular}
 \end{center}
 where $R_0$ averages vertex values to the quadrature points. All four are symmetric and conserve energy. W1, W3 and W4 are positive for every temperature; W2 is not guaranteed to be: a $2\times2$ block of the Whitney mass matrix becomes indefinite
-at a temperature ratio between 60 and 70. Only W4 keeps the fields independent of $T$ exactly, because $R_0T$ is one number per quadrature point and cancels there.
+at a temperature ratio between 60 and 70. Only W4 keeps the fields independent of $T$ exactly, because $R_0T$ is one number per quadrature point and cancels there. GEMINA-DEC has W1, with any of its stars, and the diagonal star in the bracket alone (called W0 below), which keeps the fields independent of $T$ at second order.
+W4 needs the factors $R$ and $Q$ from DecLib++, which does not give them out.
 
 \subsection{Heat conduction}
-With $a=\nabla S$ the energy that crosses edge $e$ is $T_1T_2\,W_e\,(dT)_e$. The present weight $\hat C_{qq}|\star|/\overline T$ gives a conductivity close to $\hat C_{qq}T$. The weight $\kappa|\star|/(T_1T_2)$ would give
-Fourier's law with flux $\kappa\,|\star|\,dT$ exactly. It is an option in the plan and not implemented.
+With $a=\nabla S$ the energy that crosses edge $e$ is $T_1T_2\,W_e\,(dT)_e$. The default weight $\hat C_{qq}|\star|/\overline T$ gives a conductivity close to $\hat C_{qq}T$. The weight $\kappa|\star|/(T_1T_2)$ (\code{heat\_law: fourier}) gives
+Fourier's law with flux $\kappa\,|\star|\,dT$ exactly.
 
 \section{Discretization in time}
 \label{sec:time}
@@ -480,7 +482,7 @@ Figure~\ref{fig:long} runs random data for 4000 steps, the classical test for la
 $2\cdot10^{-12}$. The cross-paired collocation star, which has no solve in either direction, is not symmetric at walls. Its shadow energy, measured in its own pairing, grows by 17\,\% in 4000 steps and shows no sign of levelling off. It should not be used with walls.
 
 \section{Results with dissipation}
-These runs (G) use GEMINA-DEC's bracket with the diagonal star.
+These runs (G) use GEMINA-DEC's bracket, with the diagonal star unless stated otherwise.
 \subsection{Accuracy and conservation}
 
 \input{tables/disstable}
@@ -508,6 +510,26 @@ The total energy changes by less than $10^{-14}$ over 200 steps, and the entropy
 Section~\ref{sec:metric} predicts that only W4 keeps the fields independent of the temperature. Figure~\ref{fig:weights} confirms it: the error with W4 is below $2\cdot10^{-16}$. With W1 to W3 it falls at second order, so these weights would limit a scheme of any order to order 2 wherever the temperature varies. On $32$ cells it is $1.7\cdot10^{-3}$.
 With a rough temperature that alternates from vertex to vertex the errors are similar in size, $5\cdot10^{-4}$ to $6\cdot10^{-3}$ for contrasts of 10 to 99\,\%.
 
+\subsection{Stage 6: the bracket with each star, in GEMINA-DEC}
+\label{sec:res-bracket}
+The bracket was run with the energy's star (weight W1), and with the diagonal star in the bracket only (W0). RK4 with small steps leaves the error of space. The problems are a damped plane wave and a damped cavity mode, with each process alone and all together;
+the same wave in a hot spot; a sine of $T$ that decays by Fourier's law, compared with the exact profile put on the grid by the same code; a small thermoelectric wave, compared with the linear solution; and a hot spot of the size of a cell.
+
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{bracket}
+\caption{(G) Periodic box. Left: damped wave, all processes; with $T$ held uniform by a heat capacity of $10^8$, and with $c=1$, where the damping heats the medium. Middle: the same wave with an initial hot spot, on $20\times20$ cells, with the energy's star in the bracket (W1) or the diagonal one (W0).
+Right: a decaying sine of $T$, Fourier's law.}\label{fig:bracket}\end{figure}
+\input{tables/bracket}
+
+\begin{itemize}[nosep]
+\item \textbf{At a uniform temperature every process has the order of the star}, also on the wavy grid: 4 and 6 for collocation and nearly 6 for MGD 4 on the periodic box. Walls lower the order of the high-order stars to between 2.3 and 4.5, whatever $T$ does.
+\item \textbf{The damping spoils that itself.} The lost field energy heats the medium, here from $T=1$ to 1.36, and unevenly. With W1 the fields then feel $T$, and the high-order stars fall to second order: at $N=40$ the error of collocation 4 is five times, that of collocation 6 about 1400 times larger than with $T$ held. It is still about 70 times smaller than that of the second-order stars.
+\item \textbf{W1 or W0?} W0 does not feel $T$, but always has the error of a second-order star in the damping. For collocation 4 and $N=20$, W1 is better by a factor of 28 for uniform initial $T$, 16 for a contrast of 1.5 and 3.5 for a contrast of 6. At a contrast of 100 the two are equal. W1, the default, is the right one unless the temperature varies by more than that.
+\item \textbf{On orthogonal grids the metric-averaged star is diagonal}, so that its fields do not feel $T$ at all. On the wavy grid no change of its order is seen.
+\item \textbf{Heat conduction is of second order with every star}, and of order 1.6 to 2.1 on the wavy grid with walls, because the cells hold one entropy each and the weights take two-point means of $T$. For small variations collocation has a five times smaller error than the diagonal star on the periodic box, and it reaches orders 4 and 6 for the infinitesimal thermoelectric wave. For large ones it gains 20\,\%, and with walls it is worse than the diagonal star.
+\item \textbf{A rough temperature is safe.} From a hot spot in a single cell, up to 68 times hotter than the rest, the entropy grew in every step with every star and both heat laws. The diagonal and the Whitney star kept $T$ above its initial minimum. The high-order stars, whose matrices have entries of both signs, fell below it by about 0.2\,\% at most, the metric-averaged star on the wavy grid by less than 0.01\,\%.
+\item \textbf{Use one star for both.} A Whitney energy with a diagonal bracket is no more accurate than Whitney in both, and with both relaxation processes it needs a smaller explicit step: with a step that every star allows for itself, the runs of $20^2$ and $40^2$ cells blew up.
+\end{itemize}
+
 \section{Conclusions so far, and what is missing}
 \label{sec:open}
 
@@ -522,6 +544,7 @@ With a rough temperature that alternates from vertex to vertex the errors are si
 \item Stars must be symmetric. The explicit cross-paired pairs drift when there are walls. Mixing a second-order and a high-order star gives second order.
 \item Media: high-order stars keep their order in a smooth medium and pay most over long times. With a jump every star is of about second order, provided that the coefficient is averaged on edges and faces that lie in the interface.
 \item Integrators without dissipation: St\"ormer--Verlet for the second-order stars, the modified-equation leapfrog for the high-order ones, and Blanes--Moan 4 when the error in time must be below about $10^{-5}$ or the energy may not oscillate. All of them keep a shadow energy exactly.
+\item The metric bracket: the energy's star in the bracket too (W1). High order survives only while the temperature is nearly uniform, and the damping itself heats the medium; the error stays far below that of the second-order stars unless $T$ varies by a factor of about 100. Heat conduction is of second order with every star.
 \item With dissipation: the energy-conserving methods, unless $\sigma\dt/\varepsilon\gg1$, where they hardly damp.
 \end{enumerate}
 
@@ -532,7 +555,8 @@ With a rough temperature that alternates from vertex to vertex the errors are si
 \item A preconditioner in DecLib++ for the mass matrices on mapped grids, which decides whether collocation and MGD pay there.
 \item Why walls cut the order to about 3 for fields with normal $\sE$, and whether better closures can avoid it.
 \item Larger grids and parallel runs; a stencil at material interfaces that keeps the order of the high-order stars.
-\item Dissipation with non-diagonal stars, on the wavy grid, with a jump in conductivity, and with Fourier's law. W4 needs an addition to DecLib++.
+\item W4, forces at the quadrature points, which needs an addition to DecLib++ and is the only known way to more than second order when the temperature varies.
+\item A conductivity that varies in space, which the bracket does not take yet; damped modes of the annulus as exact solutions.
 \item A split method that combines a staggered step with an exact or L-stable dissipative step.
 \end{itemize}
 This report will be extended after each stage of the plan, and its preliminary (P) results replaced by runs of GEMINA-DEC.
@@ -547,6 +571,7 @@ This report will be extended after each stage of the plan, and its preliminary (
 \code{make\_integrator\_results.py}.
 \item (G), stage 4: in \code{programs/}, \code{run\_hard\_cases.py}, also with \code{--late}, and then
 \code{make\_hard\_results.py}.
+\item (G), stage 6: in \code{programs/}, \code{run\_bracket.py} and then \code{make\_bracket\_results.py}.
 \item (P): \code{programs/maxwell\_time\_domain.cpp} and \code{programs/metric\_weights*.py}. The usage is at the top of each file. The raw output is in \code{data/}.
 \item \code{python3 programs/make\_figures.py} and \code{python3 programs/make\_stage\_results.py} rebuild all figures and the generated tables; \code{latexmk -pdf report.tex slides.tex} builds the documents.
 \end{itemize}
