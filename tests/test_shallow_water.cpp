@@ -207,7 +207,7 @@ TEST_F(ShallowWater, AtTheVelocityTheBracketAppliesDecLibLieDerivatives)
         for (const char* rec : {"centered", "upwind", "weno3, upwind_switch: sign", "weno3, upwind_switch: tanh, switch_width: 0.1"}) {
             Config c = Config::load_string(kUnitBox);
             c.set("mesh.periodic", periodic ? "true" : "false");
-            c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec + "}}]");
+            c.set("model.poisson_brackets", std::string("[{type: lie-poisson, transport: {reconstruction: ") + rec + "}, wall_cells: compatible}]");
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
@@ -462,6 +462,83 @@ TEST_F(ShallowWater, BracketIsSkewOnBoundedMeshes)
     c.set("mesh.periodic", "false");
     c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {velocity_order: 4}}]");
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+}
+
+TEST_F(ShallowWater, WallCellsFeelTheWholePressureForce)
+{
+    // At rest with h = 2 + 0.1 (sin(x) + cos(2 y)) and s = 3 the force is -grad(s h^2 / 2), also in the cells beside slip walls,
+    // in corners, beside an open face and on a mapped mesh. Without the correction these cells get half of it.
+    struct Mesh {
+        std::string name, extra;
+        int factor;
+    };
+    const std::vector<Mesh> meshes{
+        {"closed box", "lengths: [2.0, 2.0], periodic: false", 1},
+        {"stretched channel", "lengths: [2.0, 2.0], periodic: [true, false], geometry: {type: stretched, amplitude: 0.1}", 1},
+        {"open face", "lengths: [2.0, 2.0], periodic: false, boundaries: {default: slip-wall, x-low: transmissive}", 1},
+        {"annulus", "periodic: [false, true], geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 360]}", 4}};
+    const auto depth = [](std::span<const Real> p) { return 2 + 0.1 * (std::sin(p[0]) + std::cos(2 * p[1])); };
+    for (const auto& mesh : meshes)
+        for (const std::string cells : {"corrected", "compatible"}) {
+            std::vector<Real> error;
+            for (const int n : {16, 32}) {
+                Config c = Config::load_string(kUnitBox);
+                c.set("mesh", "{dim: 2, cells: [" + std::to_string(n) + ", " + std::to_string(mesh.factor * n) + "], " + mesh.extra +
+                                  ", grid_mapping: twisted-on-primal}");
+                c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, wall_cells: " + cells + "}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                State x = vars.make_state(), f = vars.make_state();
+                x[0].fill(0);
+                x[vars.index("h")] = vars.space("h")->from_function([&](auto p, auto v) { v[0] = depth(p); });
+                x[vars.index("S")] = vars.space("S")->from_function([&](auto p, auto v) { v[0] = 3 * depth(p); });
+                sys.rhs(0, x, f);
+                const auto from = [&](auto g) { return vars.space("m")->from_function(g); };
+                declib::Form& force = f[vars.index("m")];
+                force.axpy(-1, from([&](auto p, auto v) {
+                               v[0] = -3 * depth(p) * 0.1 * std::cos(p[0]);
+                               v[1] = 3 * depth(p) * 0.2 * std::sin(2 * p[1]);
+                           }));
+                const declib::Form one = from([](auto, auto v) { v[0] = v[1] = 1; });
+                VecPointwiseDivide(force.global_vec(), force.global_vec(), one.global_vec());
+                // Along the channel the depth is not periodic, and an open face has a condition of its own.
+                const declib::Form kept = from([&](auto p, auto v) {
+                    v[0] = mesh.name == "stretched channel" || (mesh.name == "open face" && p[0] < 1) ? 0 : 1;
+                    v[1] = mesh.name == "open face" && p[0] < 1 ? 0 : 1;
+                });
+                VecPointwiseMult(force.global_vec(), force.global_vec(), kept.global_vec());
+                VecPointwiseDivide(force.global_vec(), force.global_vec(), one.global_vec());
+                PetscReal e;
+                VecNorm(force.global_vec(), NORM_INFINITY, &e);
+                error.push_back(e);
+            }
+            if (cells == "corrected") EXPECT_GT(std::log2(error[0] / error[1]), 0.8) << mesh.name << " " << error[0] << " " << error[1];
+            else EXPECT_GT(error[1], 0.1) << mesh.name;
+        }
+}
+
+TEST_F(ShallowWater, FlowsAlongWallsConvergeAtSecondOrder)
+{
+    // A steady jet in a channel on an f-plane, for six hours.
+    std::map<std::string, std::vector<Real>> error;
+    for (const std::string cells : {"corrected", "compatible"})
+        for (const int n : {16, 32}) {
+            Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/channel-jet-curl-form.yaml");
+            c.set("mesh.cells", "[4, " + std::to_string(n) + "]");
+            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 1.0313e-4, wall_cells: " + cells + "}]");
+            c.set("timestepping.dt", std::to_string(19200 / n));
+            c.set("timestepping.final_time", "21600.0");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const State start = sim.state().copy();
+            sim.run();
+            State e = sim.state().copy();
+            e.axpy(-1, start);
+            error[cells].push_back(e[0].norm2() / start[0].norm2());
+        }
+    const auto &good = error["corrected"], &old = error["compatible"];
+    EXPECT_GT(std::log2(good[0] / good[1]), 1.7) << good[0] << " " << good[1];
+    EXPECT_LT(good[1], 0.03 * old[1]) << good[1] << " " << old[1];
 }
 
 TEST_F(ShallowWater, MomentumOptionsAgreeOnSmoothFields)
