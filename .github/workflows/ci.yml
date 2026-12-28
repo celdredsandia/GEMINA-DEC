@@ -160,10 +160,14 @@ jobs:
       - name: Test
         run: ctest --test-dir build -j 4 --output-on-failure
 
-      # Saved after a failure or a timeout too, without the kernels no test loaded.
+      # Saved after a failure or a timeout too, without the kernels no test loaded. After a timeout the tests and
+      # their compilers are still running, and tar fails on a directory that they write to: stop them first.
       - name: Drop kernels the tests did not load
         if: always() && env.KERNEL_BUILD_ID != ''
         run: |
+          for p in ctest mpiexec orterun prterun gemina-tests gemina-run mpicxx g++ cc1plus as collect2 ld; do
+            pkill -KILL -x -- "${p//+/\\+}" || true
+          done
           find "$HOME/.cache/declib/kernels" -maxdepth 1 -name 'declib_*.so' ! -newerat 2000-01-02 -print0 |
             while IFS= read -r -d '' so; do rm -f "$so" "${so%.so}.cpp" "${so%.so}.log"; done
           find "$HOME/.cache/declib/kernels" -maxdepth 1 \( -name 'declib_*.*.*' -o -name 'pch-*' \) -exec rm -rf {} +
