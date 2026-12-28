@@ -170,8 +170,12 @@ TEST_F(CurlFormMapped, VortexInARingIsSteadyToSecondOrder)
             // straight-on-primal hold the largest errors.
             for (const auto& [name, e] : error) {
                 if (name.find("max") != std::string::npos || e[1] < 1e-6) continue;
-                EXPECT_GT(std::log2(e[0] / e[1]), mapping == "twisted-on-primal" ? 1.8 : 1.6) << what << " " << name;
-                EXPECT_LT(e[1], mapping == "twisted-on-primal" ? 1e-4 : 1e-3) << what << " " << name;
+                // With the vorticity in an interior product the velocity along the walls converges at order 1.6 (S25 in
+                // TODO.md). The flow has no radial velocity, so the upwind sides there follow the signs of round-off.
+                const bool wall = name == "v_wall" && options.find("interior-product") != std::string::npos;
+                const bool twisted = mapping == "twisted-on-primal";
+                EXPECT_GT(std::log2(e[0] / e[1]), wall ? 1.5 : twisted ? 1.8 : 1.6) << what << " " << name;
+                EXPECT_LT(e[1], wall ? 1e-5 : twisted ? 1e-4 : 1e-3) << what << " " << name;
             }
         }
 }
