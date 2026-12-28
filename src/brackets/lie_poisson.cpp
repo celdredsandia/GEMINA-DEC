@@ -894,6 +894,7 @@ void LiePoissonBracket::bind_energy(const Hamiltonian& H)
                 declib::ExtrusionOptions opt;
                 opt.reconstruction = declib::Reconstruction::WENO5;
                 opt.bound = declib::FaceBound::Positive;
+                opt.ratio_neighbourhood = declib::RatioNeighbourhood::Axis; // as the default of a transport block
                 scheme = declib::ExtrusionScheme::create(opt);
             } else {
                 scheme = make_transport_scheme(t);
