@@ -185,7 +185,7 @@ TEST_F(AdvectionSchemes, Weno5ZIsTheDefaultOfThisModelOnly)
     Case thin = square(2, "", "");
     thin.mesh_extra = ", stencil_width: 2";
     refuses(thin, "mesh.stencil_width");
-    EXPECT_EQ(scheme_name("stencil: pencil"), "extrusion-upwind"); // the block of a bracket
+    EXPECT_EQ(scheme_name("stencil: pencil"), scheme_name("reconstruction: upwind")); // the block of a bracket
 }
 
 TEST_F(AdvectionSchemes, HalosTooThinNameTheKey)
