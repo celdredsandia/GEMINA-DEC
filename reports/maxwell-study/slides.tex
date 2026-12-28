@@ -180,14 +180,15 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \src{GEMINA-DEC, diagonal star. Single timings on a busy machine: only large factors count.}
 \end{frame}
 
-\begin{frame}{High order pays on orthogonal grids, not yet on the wavy grid with walls}
-\centering\includegraphics[width=.84\linewidth]{work}
+\begin{frame}{Stage 5: high order pays, except on the wavy grid with walls}
+\centering\includegraphics[width=\linewidth]{work_gemina}
 
 \begin{itemize}\small
-\item High-order stars need a fourth-order integrator. The Yee star is better off with St\"ormer--Verlet.
-\item Wavy with walls: metric-averaged reaches $1.6\cdot10^{-3}$ in 0.5\,s; collocation 4 needs 2.4\,s for $2.3\cdot10^{-3}$.
+\item Collocation passes the second-order stars at errors of 3 to 5\,\% on periodic grids, and wins at every error on the annulus.
+\item Wavy with walls: the metric-averaged star needs about half the time of collocation 4, down to an error of $5\cdot10^{-4}$.
+\item MGD 4 pays on uniform grids only, where its preconditioner is nearly exact.
 \end{itemize}
-\src{Separate test program with DecLib++ operators, two runs at a time on a 4-core machine; step at 90\,\% of the stability limit. Timings are indicative.}
+\src{GEMINA-DEC, one core, one run at a time, time of the steps alone; step at 90\,\% of the stability limit.}
 \end{frame}
 
 \begin{frame}{Symmetric stars stay stable in long runs}
@@ -269,14 +270,14 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \begin{column}{.48\textwidth}
 \textbf{Missing}
 \begin{itemize}
-\item Timings on a quiet machine; a preconditioned implicit step
+\item Timings on several cores; a preconditioned implicit step
 \item A preconditioner for the mass matrices on mapped grids
 \item Why walls cut the order to about 3
 \item More than second order when $T$ varies: W4 needs an addition to DecLib++
 \item A conductivity that varies in space
 \end{itemize}
 \medskip
-Stages 1 to 4 and 6 of the seven in \code{plans/maxwell-study.md} are done.
+Stages 1 to 6 of the seven in \code{plans/maxwell-study.md} are done.
 \end{column}
 \end{columns}
 \end{frame}
