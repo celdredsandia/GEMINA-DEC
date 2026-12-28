@@ -65,6 +65,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S18](#s18) | Open faces: viscosity, diffusion and the Lie options in the curl form, `step_limiter` in `lie-poisson` | New | Later |  |
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
 | [S24](#s24) | Curl form: `straight-on-primal` open faces are first order where the velocity across them varies | Fix | Later |  |
+| [S25](#s25) | Curl form with the vorticity in an interior product: the velocity along walls has order 1.6 | Fix | Later |  |
 | [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
 
 ### Compressible Euler
@@ -334,6 +335,10 @@ names the older items to finish first: one in DecLib++ is left.
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
   hump of 10 m leaves 0.1 m in the box, `tswe-open-waves`), which a sponge or a higher-order condition would lower.
 
+- <a id="s25"></a>**S25. Curl form with the vorticity in an interior product: the velocity along walls has order 1.6**
+  <br>Solid rotation in a ring with `vorticity: {scheme: interior-product, reconstruction: weno3}` and `transport.scheme: lie`: the error of the velocity along the walls falls at
+  order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; with a smooth
+  `upwind_switch` the result does not depend on round-off, and the order is 1.1 and 1.6. Find the term at the walls that is not of second order.
 - <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
   <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
   along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the
