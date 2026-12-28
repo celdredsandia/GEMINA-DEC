@@ -674,12 +674,12 @@ long runs; single steps can be tested without it.
   it does not. That is the price of a cap, which gives the equilibrium and not the way to it.
 - **Moist problems M2, M3 and M5** of the report, and geostrophic adjustment: no negative water, everything conserved to round-off, `ssprk3` and three sweeps within 5%.
 - **Finding outside the plan:** with `weno3` on the coarse grid of the double jet, explicit SSP steps and the other methods end in different
-  flows, with no limiter involved. TODO.md S22; the study uses `weno5`.
+  flows, with no limiter involved. The study uses `weno5`. (Cured since by the smooth upwind switch, the default in shallow water.)
 - **`ssprk43` at cfl 1.2 is unstable** on the moist double vortex, with the limiter and without. 1.0 works.
 - **Cost**: table in the user guide. A bounded `ssprk3` step takes 7% less time than three sweeps, and `ssprk43` at its longer step 25% less. Not
   measured: the cost before step 4, which L.4 has for its own runs.
 - The report's `self-convergence` takes `values`, the fields to compare.
-- **Left over**: S20 and S22 in TODO.md, and the items of L.7 and L.8.
+- **Left over**: S20 in TODO.md, and the items of L.7 and L.8.
 
 ## M. Tests and studies
 

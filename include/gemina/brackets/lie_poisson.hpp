@@ -46,6 +46,11 @@ namespace gemina {
  * term T_a^+ B_a. At w = u, T_a u = L_u a and A u = L_u m, the Lie
  * derivatives DecLib++ applies.
  *
+ * Upwind switch. In shallow water (a model with the depth h) the reconstructions but the centered ones and `upwind` have a
+ * smooth switch (`algebraic`) by default, since the force of the bracket has the face values of the transport and jumps with
+ * their upwind side. Its width is 5% of the largest speed of the initial state, at least 0.2% of its largest wave speed
+ * (initialized()). `upwind_switch: sign` is the sharp switch, `switch_width` a width of one's own.
+ *
  * Momentum advection (`momentum_advection`):
  * - `adjoint-fiber` (default): LieFiber::Adjoint, A = K_m - K_m^+ with
  *   K_m w = d i_w m, which is skew already.
@@ -333,6 +338,13 @@ private:
     std::vector<Quantity> quantities_;
     // Frozen copies the Lie derivatives and their linearizations hold by reference.
     std::unique_ptr<declib::Form> u_frozen_, m_frozen_;
+    // Shallow water: the velocity over the measured width of the upwind switch, and 1 / width in every value.
+    std::unique_ptr<declib::Form> u_sides_, inverse_width_;
+    bool measured_m_ = false, smooth_m_ = false; // the momentum: with that width, with a smooth switch
+    /// The form that an operator with (@p measured) or without a measured width reads as its velocity.
+    [[nodiscard]] const declib::Form& velocity_of_sides(bool measured) const;
+    /// That form and the expression that frozen_apply() copies into it, for the velocity @p u.
+    [[nodiscard]] std::pair<declib::Form*, declib::Expr> sides(bool measured, const declib::Expr& u) const;
     std::shared_ptr<const declib::LieDerivative> Lm_; // L_u on m, with the chosen fiber term
     declib::OpPtr A_, AT_;                            // w -> L_w m (frozen) and its pairing adjoint
     std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)

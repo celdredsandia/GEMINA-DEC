@@ -30,6 +30,7 @@ details further down.
 | [D4](#d4) | Shallow water with mixing ratios: only an approximate linearization | Fix | Next |  |
 | [D5](#d5) | WENO advection of 0- and 1-forms, vector fields and F/rho: only approximate derivatives | Fix | Later | DecLib++ |
 | [D6](#d6) | Exact derivatives of the nodes still frozen (viscosity coefficients, whole-flux limiters, expanding faces) | Fix | Later | frozen by choice |
+| [D7](#d7) | WENO: the reverse sweep of a field that is exactly zero is NaN | Fix | Next | DecLib++ |
 
 ### New models
 
@@ -53,7 +54,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 |---|---|---|---|---|
 | [S4](#s4) | `lie-poisson` next to slip walls converges at first order | Fix | Next |  |
 | [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
-| [S22](#s22) | `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero | Fix | Next |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -118,10 +118,9 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
-| [X11](#x11) | `dissipative-em`: a choice of Hodge star, weights and placement of the forces | New | Next | DecLib++ for forces at quadrature points |
+| [X11](#x11) | `dissipative-em`: forces at the quadrature points of the star | New | Next | DecLib++ (the factors of a star's mass matrix) |
 | [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
-| [X6](#x6) | Fourier's law for heat conduction (`temperature_power` option) | New | Later |  |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
 
@@ -157,7 +156,7 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 ### Thermal shallow water study
 
 What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
-names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
+names the older items to finish first: S4 here, and one in DecLib++.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
@@ -257,6 +256,10 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   viscous-regularization example is piecewise (`Graph.EulerLinearizationsAreExactUpToTheFrozenViscosity`).
   With the entropy viscosity the linearization preconditions Jacobian-free Newton–Krylov (5 or 6 iterations
   per `sdirk2` step on `lax-liu-1` at $16^2$, against 13 to 30 for `jacobian: picard`).
+- <a id="d7"></a>**D7. WENO: the reverse sweep of a field that is exactly zero is NaN**
+  <br>The adjoint of the `lie-poisson` tendency with `weno3` at $m = 0$ has NaN in its momentum part; the tangent is right, and so
+  is the adjoint at a momentum of 1e-9 (16 x 16 cells, `declib::check_adjoint`). Probably the smallness parameter: it scales with the
+  mean of the field and is 1e-40 there, and the reverse sweep divides by its powers. States at rest are common initial data, so D1 and D3 meet this.
 
 ### New models: details
 
@@ -282,7 +285,7 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
 
 - <a id="s4"></a>**S4. `lie-poisson` next to slip walls converges at first order**
   <br>Thermal shallow water next to slip walls converges at first order: the steady channel jet
-  (`moist-w2-channel.yaml`, M1b) has `error_m` 4.3e-2 and 2.2e-2 at 64x32 and 128x64, on the beta plane and
+  (`moist-w2-channel.yaml`, M1b) has `error_m` 3.8e-2 and 1.7e-2 after a day at 64x32 and 128x64, on the beta plane and
   the f-plane alike, against second order without walls.
 - <a id="s8"></a>**S8. `shallow-water-viscosity`: no-slip walls and mapped meshes**
   <br>Walls are free slip. Both forms use the axes of the grid; `moist-diffusion` is refused on mapped meshes too,
@@ -325,14 +328,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
   Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
   entries without a bound in such cells, as do caps with `odd_correlations`.
-- <a id="s22"></a>**S22. `lie-poisson`: upwind depth in the pressure force jumps where the cross-flow is zero**
-  <br>The transport of a density and the pressure force share the face value of the density, as energy conservation asks. Its
-  upwind side follows the sign of the velocity through the face. In the transport the value is multiplied by that velocity, in the force it is
-  not, so the force probably jumps where the velocity is zero, as across a zonal jet. On the double Galewsky jet with `weno3` on 64 x 48 cells
-  `ssprk3` and `rk4` differ by 7% in the momentum after 12800 s, no less with a third of the step, and by 2e-4 with a fifteenth; after a day the cloud differs by a third. With
-  `weno5` the difference is 3e-4, on 128 x 96 cells 1e-4, with `centered` 3e-6; it is there without the limiter, moisture sources and the
-  perturbation of the jet. A smooth switch, as the smooth weights of the curl form's vorticity (`weno_upwind`), is the first thing to try.
-  Until then use `weno5` for jets along the grid.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
@@ -505,9 +500,6 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   force a_s ^ dH (it identifies dual faces with primal edges, which only the Yee layout allows); tensor
   (anisotropic) and spatially varying coefficients; port-Hamiltonian boundaries; the electromagnetic momentum
   balance; a current that depends on the state (Ohm's law outside the bracket) in staggered methods.
-- <a id="x6"></a>**X6. Fourier's law for heat conduction (`temperature_power` option)**
-  <br>Dissipative electrodynamics: a `temperature_power` option, since with hat coefficients the heat conduction
-  is c T_t = div(C_qq T grad T), not Fourier's law (which needs C_qq = kappa/T).
 - <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
   <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
   (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.
@@ -515,11 +507,11 @@ names the older items to finish first: S22, S7 and S4 here, and two in DecLib++.
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
-- <a id="x11"></a>**X11. `dissipative-em`: a choice of Hodge star, weights and placement of the forces**
-  <br>The metric bracket uses the diagonal star, whatever the energy uses. A non-diagonal star with the temperature
-  in its weights keeps symmetry and degeneracy but lets the fields feel T; forces at quadrature points
-  (M = R^T Q R) keep every property, and need the factors R and Q from DecLib++ (its `TODO.md`, section 3). Plan:
-  `plans/maxwell-study.md`, section E and gap 9 (steps 6 and 7).
+- <a id="x11"></a>**X11. `dissipative-em`: forces at the quadrature points of the star**
+  <br>With a star that is not diagonal the bracket splits the temperature around the mass matrix, `C p M p` with
+  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2 at
+  strong contrasts. Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
+  DecLib++ (its `TODO.md`, section 3). Plan: `plans/maxwell-study.md`, section E.2 (W4) and gap 9.
 
 ### Prescribed advection and Hodge Laplacian: details
 

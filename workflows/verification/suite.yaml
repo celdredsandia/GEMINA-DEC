@@ -769,12 +769,13 @@ sections:
           Four of the moist problems of `tswe-moist-problems` for one day in Lie–Poisson form with WENO5: flow over a mountain and the
           Galewsky jet in a channel with slip walls, the double Galewsky jet and geostrophic adjustment periodic. The bounded step takes the phase changes to saturation inside
           the step (`tau: 0`), with three sweeps and with `ssprk3`, both with the energy closure. No water is negative after any step, and mass, water and energy are
-          conserved to round-off. The two methods agree on the cloud to 1 to 5%, most apart in the unstable jets. The entropy falls by 4e-10 of its value in
-          the second step of the channel. That is the transport, whose upwind values keep no entropy: without phase changes it falls by up to 1.1e-9 in a step there.
+          conserved to round-off. The two methods agree on the cloud to 1 to 2% in the mountain flow and the adjustment, to 6% in the channel and to 18% in the double jet,
+          where little cloud has formed yet. The entropy falls by up to 3e-9 of its value in a step of the jets. That is the transport, whose upwind values keep no entropy.
           
-          The jets need the higher order here. With WENO3 on these grids `ssprk3` ends the day of the double jet with a third less cloud than three sweeps, with
-          steps at cfl 0.1 to 0.6 alike. Without a limiter and with a split step the two part in the same way (12 hours run): the cross-flow of a zonal jet is close to zero, and its sign decides which upwind value of the
-          depth the pressure force sees (TODO.md, S22).
+          The jets need the smooth upwind switch, the default here. The cross-flow of a zonal jet is close to zero, and with
+          `upwind_switch: sign` its sign decides which upwind value of the depth the pressure force sees: on the double jet the momentum
+          of the two methods then differs by 7% with WENO5 and by 32% with WENO3 after the day, with two to four times as much cloud
+          as here. With the smooth switch it differs by 0.9% and 2.3%.
         solutions:
           - {type: maps, fields: [Qv/h, Qc/h], select: {variants: [w5-mountain-3-sweeps, galewsky-double-3-sweeps]}}
         analysis:

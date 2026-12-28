@@ -35,13 +35,14 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default, only where it applies) |
 | `model.poisson_brackets[0].step_limiter.default.bounds` | `local` |
 | `model.poisson_brackets[0].step_limiter.sums.total_water.of` | `[Qv, Qc, Qr]` |
 | `model.poisson_brackets[0].step_limiter.sums.total_water.bounds` | swept: `global`, `local` |
@@ -76,8 +77,8 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | curl-varying | 0 | 1.743e-01 | 1.745e-01 | 0 ✓ | 0 ✓ | 2.667e-03 | 4.533e-03 | 0 ✓ |
 | curl-varying-sum | 0 | 1.749e-01 | 1.750e-01 | 0 ✓ | 0 ✓ | 2.667e-03 ✓ | 4.533e-03 ✓ | 0 ✓ |
 | curl-uniform-sum-ssprk3 | 7.313e-02 | 1.767e-01 | 1.791e-01 | 0 ✓ | 0 ✓ | 2.667e-03 ✓ | 2.667e-03 ✓ | 0 ✓ |
-| lie-poisson-uniform | 6.754e-02 | 1.632e-01 | 1.635e-01 | 0 ✓ | 0 ✓ | 2.632e-03 | 2.701e-03 | 0 ✓ |
-| lie-poisson-uniform-sum | 6.676e-02 | 1.620e-01 | 1.609e-01 | 0 ✓ | 0 ✓ | 2.667e-03 ✓ | 2.667e-03 ✓ | 0 ✓ |
+| lie-poisson-uniform | 6.751e-02 | 1.631e-01 | 1.634e-01 | 0 ✓ | 0 ✓ | 2.632e-03 | 2.701e-03 | 0 ✓ |
+| lie-poisson-uniform-sum | 6.673e-02 | 1.620e-01 | 1.609e-01 | 0 ✓ | 0 ✓ | 2.667e-03 ✓ | 2.667e-03 ✓ | 0 ✓ |
 
 Limits: `max:max_ratio_total_water` ≤ 0.00266667 (curl-uniform-sum), 0.00453333 (curl-varying-sum), 0.00266667 (curl-uniform-sum-ssprk3), 0.00266667 (lie-poisson-uniform-sum); `drift:energy` ≤ 1e-12; `min:min_ratio_Qc` ≥ 0; `min:min_ratio_Qr` ≥ 0; `min:min_ratio_total_water` ≥ 0.00266667 (curl-uniform-sum), 0.00266667 (curl-varying-sum), 0.00266667 (curl-uniform-sum-ssprk3), 0.00266667 (lie-poisson-uniform-sum).
 

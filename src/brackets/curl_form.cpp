@@ -317,7 +317,7 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
         attempt("vorticity", [&] {
             eta_frozen_ = std::make_unique<declib::Form>(S2->zeros());
             const auto product = declib::InteriorProduct::create(T1, S2, vorticity_scheme_);
-            vorticity_flux_ = product->approximate_jacobian_left(*X_frozen_, *eta_frozen_);
+            vorticity_flux_ = product->held_jacobian_left(*X_frozen_, *eta_frozen_);
             vorticity_flux_adjoint_ = vorticity_flux_->pairing_adjoint();
         });
     } else {
@@ -341,7 +341,7 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
                 const auto scheme = lie_options_.scheme(q.name);
                 const auto product = q.mixing.carrier ? declib::InteriorProduct::create(T1, T2, scheme, q.mixing)
                                                       : declib::InteriorProduct::create(T1, T2, scheme);
-                q.flux = product->approximate_jacobian_left(*X_frozen_, *q.frozen);
+                q.flux = product->held_jacobian_left(*X_frozen_, *q.frozen);
                 q.gradient = q.flux->pairing_adjoint();
             } catch (const declib::Error& e) {
                 throw ConfigError(path_ + ".transport", q.description() + ": " + e.what());

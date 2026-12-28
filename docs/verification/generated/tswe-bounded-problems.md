@@ -3,12 +3,13 @@
 Four of the moist problems of `tswe-moist-problems` for one day in Lie–Poisson form with WENO5: flow over a mountain and the
 Galewsky jet in a channel with slip walls, the double Galewsky jet and geostrophic adjustment periodic. The bounded step takes the phase changes to saturation inside
 the step (`tau: 0`), with three sweeps and with `ssprk3`, both with the energy closure. No water is negative after any step, and mass, water and energy are
-conserved to round-off. The two methods agree on the cloud to 1 to 5%, most apart in the unstable jets. The entropy falls by 4e-10 of its value in
-the second step of the channel. That is the transport, whose upwind values keep no entropy: without phase changes it falls by up to 1.1e-9 in a step there.
+conserved to round-off. The two methods agree on the cloud to 1 to 2% in the mountain flow and the adjustment, to 6% in the channel and to 18% in the double jet,
+where little cloud has formed yet. The entropy falls by up to 3e-9 of its value in a step of the jets. That is the transport, whose upwind values keep no entropy.
 
-The jets need the higher order here. With WENO3 on these grids `ssprk3` ends the day of the double jet with a third less cloud than three sweeps, with
-steps at cfl 0.1 to 0.6 alike. Without a limiter and with a split step the two part in the same way (12 hours run): the cross-flow of a zonal jet is close to zero, and its sign decides which upwind value of the
-depth the pressure force sees (TODO.md, S22).
+The jets need the smooth upwind switch, the default here. The cross-flow of a zonal jet is close to zero, and with
+`upwind_switch: sign` its sign decides which upwind value of the depth the pressure force sees: on the double jet the momentum
+of the two methods then differs by 7% with WENO5 and by 32% with WENO3 after the day, with two to four times as much cloud
+as here. With the smooth switch it differs by 0.9% and 2.3%.
 
 ## Solver options
 
@@ -34,13 +35,14 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default) |
 | `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default) |
 | `model.poisson_brackets[0].coriolis.shape` | `linear` (only where it applies) |
 | `model.poisson_brackets[0].coriolis.background` | `0.00010313` (only where it applies) |
 | `model.poisson_brackets[0].coriolis.gradient` | `[0, 1.6186e-11]` (only where it applies) |
@@ -91,14 +93,14 @@ Final Qv/h, Qc/h (t = 86400).
 
 | Run | `drift:mass_h` | `drift:total_water` | `drift:energy` | `min:min_ratio_Qv` | `min:min_ratio_Qc` | `decrease:entropy` | `total_cloud` |
 |---|---|---|---|---|---|---|---|
-| w5-mountain-3-sweeps | 1.709e-14 ✓ | 1.915e-14 ✓ | 6.531e-16 ✓ | 1.769e-03 ✓ | 0 ✓ | 0 ✓ | 1.431e+13 |
-| w5-mountain-ssprk3 | 1.098e-14 ✓ | 2.138e-14 ✓ | 6.531e-16 ✓ | 1.769e-03 ✓ | 0 ✓ | 0 ✓ | 1.447e+13 |
-| galewsky-channel-3-sweeps | 2.602e-14 ✓ | 3.188e-14 ✓ | 3.457e-16 ✓ | 9.349e-04 ✓ | 0 ✓ | 4.047e-10 ✓ | 1.184e+12 |
-| galewsky-channel-ssprk3 | 2.873e-14 ✓ | 3.491e-14 ✓ | 2.305e-16 ✓ | 9.350e-04 ✓ | 0 ✓ | 4.085e-10 ✓ | 1.208e+12 |
-| galewsky-double-3-sweeps | 2.223e-14 ✓ | 8.442e-14 ✓ | 4.611e-16 ✓ | 9.298e-04 ✓ | 0 ✓ | 0 ✓ | 8.013e+12 |
-| galewsky-double-ssprk3 | 2.819e-14 ✓ | 7.373e-14 ✓ | 3.458e-16 ✓ | 9.297e-04 ✓ | 0 ✓ | 0 ✓ | 7.617e+12 |
-| geostrophic-moist-3-sweeps | 1.678e-14 ✓ | 5.208e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.100e+11 |
-| geostrophic-moist-ssprk3 | 1.465e-14 ✓ | 7.083e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.175e+11 |
+| w5-mountain-3-sweeps | 2.060e-14 ✓ | 1.234e-14 ✓ | 3.265e-16 ✓ | 1.769e-03 ✓ | 0 ✓ | 0 ✓ | 1.421e+13 |
+| w5-mountain-ssprk3 | 1.236e-14 ✓ | 1.551e-14 ✓ | 9.796e-16 ✓ | 1.769e-03 ✓ | 0 ✓ | 0 ✓ | 1.434e+13 |
+| galewsky-channel-3-sweeps | 2.747e-14 ✓ | 3.330e-14 ✓ | 2.305e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.114e-10 ✓ | 6.612e+11 |
+| galewsky-channel-ssprk3 | 2.765e-14 ✓ | 3.419e-14 ✓ | 2.305e-16 ✓ | 9.356e-04 ✓ | 0 ✓ | 8.118e-10 ✓ | 7.041e+11 |
+| galewsky-double-3-sweeps | 2.928e-14 ✓ | 8.174e-14 ✓ | 2.305e-16 ✓ | 9.361e-04 ✓ | 0 ✓ | 2.926e-09 ✓ | 2.611e+12 |
+| galewsky-double-ssprk3 | 2.584e-14 ✓ | 6.892e-14 ✓ | 6.916e-16 ✓ | 9.362e-04 ✓ | 0 ✓ | 1.302e-09 ✓ | 3.081e+12 |
+| geostrophic-moist-3-sweeps | 1.805e-14 ✓ | 5.625e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.100e+11 |
+| geostrophic-moist-ssprk3 | 1.656e-14 ✓ | 8.125e-15 ✓ | 0 ✓ | 1.672e-03 ✓ | 0 ✓ | 0 ✓ | 5.176e+11 |
 
 Limits: `drift:mass_h` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-12; `decrease:entropy` ≤ 1e-08; `min:min_ratio_Qv` ≥ 0; `min:min_ratio_Qc` ≥ 0.
 

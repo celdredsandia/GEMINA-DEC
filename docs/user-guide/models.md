@@ -24,8 +24,9 @@ model:
     reconstruction: weno5      # default upwind; the names are in the table below
     stencil: pencil            # pencil | block (multi-dimensional stencils)
     velocity_order: 4          # 2 | 4 | 6, see below
-    upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0)
-    switch_width: 0.0
+    upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0); lie-poisson shallow
+                               #   water has a smooth one by default, see "Jets along the grid"
+    switch_width: 0.0          # a velocity; about 5% of the flow's speed
     geometric_carrier: false   # mapped meshes: reconstruct the physical density (scalar n-forms)
     bound: none                # none | positive (densities) | monotone, smooth-extrema (0-forms)
     bound_kappa: 2.0
@@ -782,8 +783,8 @@ What changes with another star than the diagonal one:
 - `mesh.grid_mapping` must be `straight-on-primal`.
 - The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
   solve. The staggered and energy-conserving methods take every star.
-- `dissipative-em` keeps the diagonal star in its own terms. It is then second order,
-  whatever the star of the energy, and still needs an orthogonal mesh.
+- `dissipative-em` weighs its terms with the same stars unless its own `hodge_star` block names others
+  (see [Dissipative electrodynamics](#dissipative-electrodynamics)).
 
 Errors at $t = 0.2$ (`blanes-moan-prk4`, CFL 0.5): the $(1,1,1)$ mode of a box with walls on the `wavy` mesh above,
 and a plane wave in a periodic box with equal cells:
@@ -858,8 +859,10 @@ without error columns.
   $J_\nu(kr)$ and $Y_\nu(kr)$ and $\omega = k/\sqrt{\varepsilon\mu}$. `polarization: tm` (default) is
   $E = u\cos(\omega t)\,\hat z$ with $u = 0$ on the walls; `te` is $H = u\cos(\omega t)\,\hat z$ with
   $\partial_n u = 0$ there, whose $E$ lies in the plane, and needs a periodic $z$ axis. The angle
-  may be periodic (a full ring) or end at conducting radial walls. Keys: `mode` (1; half waves
-  between radial walls, whole waves around a ring; 0 is allowed for `te`), `root` (1: which $k$, in increasing
+  may be periodic (a full ring) or end at conducting radial walls. `tem` is the wave of a coaxial cable,
+  $E = \cos(kz)\cos(\omega t)\,\hat r/r$ with $k = 2\pi m/L_z$, in a full ring with a periodic $z$ axis; with `mode: 0` it is the static
+  harmonic field between the walls. Keys: `mode` (1; half waves
+  between radial walls, whole waves around a ring; 0 is allowed for `te` and `tem`), `root` (1: which $k$, in increasing
   order), `amplitude` (1), `epsilon` (1), `mu` (1).
 
 With `discrete_wavenumber: true` (polarization along a coordinate axis) a
@@ -957,6 +960,8 @@ model:
       thermoelectric: 0.0             # C_qj, needs C_qj^2 <= C_qq C_jj
       magnetization_relaxation: 0.005 # C_HH
       polarization_relaxation: 0.005  # C_EE
+      heat_law: coefficients          # or fourier: heat_conduction is the conductivity of Fourier's law
+      # hodge_star: {scheme: galerkin} # default: the stars of the energy
   hamiltonian:
     type: maxwell
     internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
@@ -998,6 +1003,21 @@ any coefficients and any state (see
   $\hat C_{EE} = C_{EE}/T$ with the local
   temperature. The thermoelectric coefficient must satisfy
   $C_{qj}^2 \le C_{qq}C_{jj}$.
+- **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
+  $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
+  Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It
+  does not combine with `thermoelectric`.
+- **Hodge star.** The terms use the stars of the energy: the electric one for Ohmic and heat conduction and
+  polarization relaxation, the magnetic one for magnetization relaxation. A `hodge_star` block in the
+  bracket (the same keys as in the energy) picks others. Energy conservation, symmetry and the growth of
+  the entropy hold for every star. On non-orthogonal meshes the bracket needs a star other than the diagonal one, like the
+  energy.
+  - With the diagonal star the fields do not depend on $T$ when the `hat` coefficients are constant. With
+    any other star they feel a temperature that varies in space, by $O(h^2)$, so orders above two hold
+    only where $T$ is nearly uniform. `hodge_star: {scheme: diagonal}` in the bracket keeps the
+    independence on orthogonal meshes, at second order.
+  - Polarization relaxation needs the inverse of the star's mass matrix, one more solve per evaluation
+    where E is a solve.
 - **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization
   fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$
@@ -1075,6 +1095,21 @@ $n \times n \times 4$ cells (RK4, $dt = 5\cdot 10^{-4}$, $t = 0.2$):
 | $8^2\times 4$ | 5.85e-2 | 5.19e-2 |
 | $16^2\times 4$ | 1.47e-2 | 1.29e-2 |
 | $32^2\times 4$ | 3.67e-3 | 3.22e-3 |
+
+The damped plane wave with $k = 2\pi(1, 1, 0)$ in a periodic unit box, for the stars of the energy and the bracket
+($\hat C_{jj} = 2$, $\hat C_{HH} = \hat C_{EE} = 0.01$, uniform $T$, RK4, $t = 0.1$):
+
+| Mesh | Star | Cells | `error_fields_E` | `error_fields_B` | Order of $E$, $B$ |
+|---|---|---|---|---|---|
+| box | `diagonal` | $8^3$, $16^3$ | 2.39e-2, 6.05e-3 | 2.05e-2, 5.15e-3 | 2.0, 2.0 |
+| | `collocation`, order 4 | $10^3$, $20^3$ | 6.79e-4, 4.35e-5 | 4.38e-4, 2.77e-5 | 4.0, 4.0 |
+| | the same, `diagonal` in the bracket | $10^3$, $20^3$ | 5.16e-3, 1.33e-3 | 2.78e-3, 7.43e-4 | 2.0, 1.9 |
+| `wavy`, amplitude 0.04 | `metric-averaged` | $8^3$, $16^3$ | 2.39e-2, 6.33e-3 | 1.72e-2, 5.11e-3 | 1.9, 1.8 |
+| | `galerkin` | $8^3$, $16^3$ | 3.04e-2, 7.86e-3 | 2.30e-2, 5.83e-3 | 2.0, 2.0 |
+| | `collocation`, order 4 | $10^3$, $20^3$ | 2.29e-3, 2.01e-4 | 3.26e-3, 3.09e-4 | 3.5, 3.4 |
+
+With Ohmic conduction alone and a Gaussian of $T$ on the box, `collocation` 4 goes from $10^3$ to $20^3$ cells at order
+3.6 for temperatures between 1 and 1.5, and at order 2.2 between 1 and 6.
 
 Second order, as for Maxwell without dissipation. The example itself runs
 the energy-conserving method, whose `energy_change` stays at round-off.
@@ -1181,6 +1216,49 @@ initial range $[-17.88, -4.06]$ to $[-17.90, -3.79]$, while with
 $[-17.88, -4.06]$ to round-off. The bounds cover the transport only: the
 viscous regularization's own updates are not limited (with it, both plain
 and limited WENO5 fail on LeBlanc within 20 steps on this branch).
+
+**Jets along the grid: a smooth upwind switch.** The pressure force takes a density at a face from the same
+upwind side as its transport, as energy conservation asks. The transport multiplies that value by the velocity
+through the face, the force does not. With `upwind_switch: sign` the force therefore jumps where that velocity
+changes sign, and on a zonal jet, where it is zero, round-off decides the side. A smooth switch blends the values of the two sides,
+
+$$
+\bar a = \tfrac12(1 + s)\,a^- + \tfrac12(1 - s)\,a^+,\qquad s = \tanh(u_n/\delta)\ \text{ or }\ u_n/\sqrt{u_n^2 + \delta^2},
+$$
+
+with $\delta$ = `switch_width`, a velocity in the units of the model. The bracket holds $s$ at the current velocity
+like the WENO weights, so skew-symmetry, energy, mass and the bounds of `mixing_ratios` are kept.
+
+In shallow water the smooth switch `algebraic` is the default, for every reconstruction but the `centered` ones, which have no
+upwind side, and first-order `upwind`, which is chosen for being monotone. Its width is 5% of the largest speed of the initial
+state, and at least 0.2% of its largest wave speed $\sqrt{sh}$, for flows that start at rest. The run logs the width. The keys
+change it:
+
+| Keys of `transport` or `per_variable` | Switch |
+|---|---|
+| neither | `algebraic`, measured width |
+| `upwind_switch: tanh` or `algebraic` | that one, measured width |
+| the same with `switch_width: 5.0` | that one, 5 m/s wide |
+| `upwind_switch: sign` | the sharp switch |
+
+A run measures the width of the state it starts from. To continue a run from its output with the same scheme, or to compare
+runs with different initial states, set `switch_width`. The compressible Euler equations keep the sharp switch by default.
+
+Measured on the steady double Galewsky jet (80 m/s, dry, without its perturbation) on $64 \times 48$ cells after 12800 s:
+the relative L2 difference of the momentum between `ssprk3` and `rk4`, and the error of `rk4`. The widths in m/s are of `tanh`;
+the default is `algebraic` with 4 m/s:
+
+| Switch | WENO3: difference | WENO3: error | WENO5: difference | WENO5: error |
+|---|---|---|---|---|
+| sign | 5.5e-2 | 6.4e-2 | 3.4e-4 | 2.0e-2 |
+| 1 m/s | 2.2e-4 | 4.1e-2 | 7.3e-5 | 1.4e-2 |
+| default | 9.4e-5 | 1.6e-2 | 6.2e-5 | 1.2e-2 |
+| 5 m/s | 8.3e-5 | 1.5e-2 | 6.1e-5 | 1.2e-2 |
+| 20 m/s | 6.8e-5 | 1.3e-2 | 5.8e-5 | 1.1e-2 |
+
+`centered` has 5.7e-5 and 1.1e-2. On the double vortex ($64^2$ cells, one day) widths from 1 to 16 m/s change the error of the
+momentum by less than 5%. With the sharp switch use `weno5` for jets along the grid. A step of `rk4` with the default takes about
+twice as long as with the sharp switch, since both sides of a face are reconstructed; `tanh` costs up to a third more still.
 
 Momentum advection:
 
@@ -1625,12 +1703,12 @@ adjustment per step):
 
 | Config | Problem | Measured |
 |---|---|---|
-| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.56e-3 ($64^2$), 3.82e-4 ($128^2$), order 2.0 |
-| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | 4.31e-2 ($64\times32$), 2.23e-2 ($128\times64$), order 1.0 |
+| `moist-w2-periodic.yaml` | M1a, saturated sine jet, f-plane | `error_m` at 12 h: 1.51e-3 ($64^2$), 3.77e-4 ($128^2$), order 2.0 |
+| `moist-w2-channel.yaml` | M1b, uniform jet, beta channel with walls | `error_m` at 1 day: 3.82e-2 ($64\times32$), 1.74e-2 ($128\times64$), order 1.1 |
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
 | `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
-| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 2.0e-5, 3.0e-4 |
+| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 1.7e-5, 2.7e-4 |
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
 | `geostrophic-adjustment-moist.yaml` | M5, nonlinear moist bump | budgets |
 

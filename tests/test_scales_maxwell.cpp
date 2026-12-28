@@ -193,6 +193,14 @@ TEST_F(ScaledMaxwell, EveryDimensionalKeyIsScaled)
         expect_same_tendency(c, scales_for(c), 0.3);
         expect_same_run(c, scales_for(c), 1e-10);
     }
+    {
+        // Fourier's conductivity has another unit, and a mass matrix in the weights another power of T per factor.
+        SCOPED_TRACE("fourier");
+        Config c = dissipative("ottinger");
+        c.set("model.metric_brackets", "[{type: dissipative-em, coefficients: ottinger, heat_law: fourier, heat_conduction: 0.03,"
+                                       " conductivity: 0.4, magnetization_relaxation: 0.02, hodge_star: {scheme: galerkin}}]");
+        expect_same_run(c, scales_for(c), 1e-10);
+    }
     for (const char* time : {"{shape: gaussian-pulse, center: 0.2, width: 0.3}", "{shape: ricker, center: 0.2, width: 0.3}"}) {
         SCOPED_TRACE(time);
         Config c = Config::load_string(kWave);

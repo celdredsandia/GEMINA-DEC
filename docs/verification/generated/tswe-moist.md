@@ -20,6 +20,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `true` |
 | `mesh.grid_mapping` | `twisted-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | swept: `lie-poisson`, `curl-form` |
 | `model.poisson_brackets[0].coriolis` | `6.147e-05` |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default, only where it applies) |
@@ -27,23 +28,30 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` (only where it applies) |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.buoyancy` | `entropy-conserving` (only where it applies) |
+| `model.poisson_brackets[0].transport.scheme` | `trisk` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.depth` | `centered` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.tracers` | `centered` (default, only where it applies) |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
 | `model.hamiltonian.latent_energy` | `3.677e4` |
 | `model.entropy.type` | `moist-shallow-water` |
 | `model.entropy.q0` | `0.002` |
 | `model.entropy.H0` | `750` |
-| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.entropy.g` | `9.80616` (default) |
 | `model.entropy.alpha` | `20` (default) |
+| `model.entropy.family` | `zerroukat-allen` (default) |
 | `model.metric_brackets[0].type` | `phase-change` |
 | `model.metric_brackets[0].condensation.tau` | `0` |
 | `model.forcings[0].type` | `rain-formation` (only where it applies) |
@@ -63,6 +71,7 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `timestepping.split.groups[1].method` | `saturation-adjustment` |
 | `timestepping.split.groups[1].subcycles` | `1` (default) |
 | `timestepping.split.groups[1].saturation-adjustment.iterations` | `4` (default) |
+| `timestepping.split.groups[0].ssprk3.close_energy` | `none` (default, only where it applies) |
 | `timestepping.split.groups[0].energy-conserving.stages` | `1` (only where it applies) |
 | `timestepping.split.groups[0].energy-conserving.rtol` | `1e-13` (only where it applies) |
 | `timestepping.split.groups[0].energy-conserving.atol` | `1e-30` (only where it applies) |
@@ -86,12 +95,12 @@ Final h, Qv/h, Qc/h, Qr/h (t = 8000).
 
 | Run | `drift:total_water` | `drift:mass_h` | `drift:energy` |
 |---|---|---|---|
-| rk4, scheme=lie | 1.756e-15 ✓ | 1.707e-15 ✓ | 3.134e-12 ✓ |
-| rk4, scheme=strang | 2.195e-15 ✓ | 1.281e-15 ✓ | 1.579e-13 ✓ |
-| ssprk3, scheme=lie | 1.976e-15 ✓ | 3.842e-15 ✓ | 6.060e-09 ✓ |
-| ssprk3, scheme=strang | 5.268e-15 ✓ | 4.909e-15 ✓ | 7.719e-10 ✓ |
-| curl-form, scheme=lie | 2.195e-15 ✓ | 1.707e-15 ✓ | 2.043e-15 ✓ |
-| curl-form, scheme=strang | 1.317e-15 ✓ | 1.707e-15 ✓ | 1.923e-15 ✓ |
+| rk4, scheme=lie | 2.415e-15 ✓ | 1.921e-15 ✓ | 4.170e-12 ✓ |
+| rk4, scheme=strang | 1.537e-15 ✓ | 1.707e-15 ✓ | 3.822e-14 ✓ |
+| ssprk3, scheme=lie | 2.854e-15 ✓ | 3.415e-15 ✓ | 5.952e-09 ✓ |
+| ssprk3, scheme=strang | 4.390e-15 ✓ | 6.403e-15 ✓ | 7.445e-10 ✓ |
+| curl-form, scheme=lie | 1.976e-15 ✓ | 1.707e-15 ✓ | 1.923e-15 ✓ |
+| curl-form, scheme=strang | 1.537e-15 ✓ | 1.707e-15 ✓ | 2.163e-15 ✓ |
 
 Limits: `drift:total_water` ≤ 1e-12; `drift:mass_h` ≤ 1e-12; `drift:energy` ≤ 1e-07.
 

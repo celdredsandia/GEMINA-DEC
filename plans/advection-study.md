@@ -1,7 +1,7 @@
 # Plan: a detailed study of the advection model
 
-2026-12-24. A plan, not documentation. **Status 2026-12-26:** stages 1 to 4 are done in two dimensions
-(sections M to P); stage 5, three dimensions, is next. The plan was read against GEMINA-DEC `da75903` and
+2026-12-24. A plan, not documentation. **Status 2026-12-26:** stages 1 to 5 are done (sections M to Q);
+stage 6, cost on a quiet machine, is next. The plan was read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`. "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators
 (section K); other numbers are cited.
 
@@ -401,3 +401,23 @@ What was done differently: open boundaries were left to section N; the mapped gr
 diagnostics for two correlated tracers were left out, because the model has no initial profile that is a nonlinear function of another tracer.
 
 **Next:** stage 5, three dimensions, with the finalists WENO7-Z, TENO6 and MP5.
+
+## Q. What stage 5 found: three dimensions
+
+2026-12-26. 281 runs with WENO5, WENO7-Z, TENO6 and MP5, for all four degrees, up to 64³ cells on the box and 32³ on the wavy grid. Details: section 10 of
+`reports/advection/report.tex`; data: `reports/advection/data/model-solids_*.csv`; the stages `solids_...` of the runner.
+
+- **What two dimensions showed carries over.** Closed 1-forms and 2-forms stay closed on every grid, so a magnetic field stays free of divergence. Constant 1-forms and 2-forms are lost
+  on rough grids (1 % and 2 % after a step). Every scheme has its order on the box for all degrees; on the wavy grid a vector velocity keeps it and a flux gives second order.
+- **Jumps.** TENO6 has the smallest errors for a ball, and WENO7-Z for closed forms at 64³. 0-forms are the hardest and densities the easiest, with 1-forms and 2-forms between.
+- **Thin sheets.** TENO6 has the smallest errors, 22 to 40 % below WENO5 at 32³ and up to 43 % at 64³, with MP5 close behind and WENO7-Z between. Slip walls change nothing. On the wavy grid
+  the errors are 37 to 110 % larger. Forms enter and leave through open walls cleanly.
+- **Bounds** hold to round-off for 0-forms and densities. The flux limiter costs up to 6 %, the global bound up to 26 %, the bounds of 0-forms 6 to 21 %.
+- **TENO6 is not safe for smooth 1-forms on mapped grids** in three dimensions either: at 32³ its error after five crossings is eight times that of WENO7-Z. Centred transport of 2-forms is unstable there too.
+
+What was done differently: transport on wavy grids and with walls has no generated kernels and is about ten times slower, so the runs with walls took WENO5 and WENO7-Z only, the thin sheets on
+the wavy grid WENO7-Z and TENO6, and at 64³ TENO6 has degrees 0 and 1 and MP5 degree 0. A deformation of period 3 winds the ball into a sheet too thin for 32³ cells and says nothing.
+The time-dependent velocity was integrated over the cells anew in every stage and took most of the time of these runs; the model now integrates it once and scales it.
+MP5 took three to five times as long as WENO5 in the thin sheets though it costs the same for smooth data. Stage 6 should measure it there too.
+
+**Next:** stage 6, error against cost on a quiet machine.

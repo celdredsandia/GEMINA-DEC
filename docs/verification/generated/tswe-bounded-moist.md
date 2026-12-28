@@ -40,13 +40,14 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.weno_epsilon` | `1` (default, only where it applies) |
-| `model.poisson_brackets[0].transport.upwind_switch` | `sign` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.upwind_switch` | `algebraic` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.switch_width` | `measured` (default, only where it applies) |
 | `model.poisson_brackets[0].step_limiter.default.bounds` | swept: `none`, `positive` |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
 | `model.hamiltonian.latent_energy` | `3.677e4` |
@@ -116,18 +117,18 @@ Final Qv/h, Qc/h (t = 43200).
 | Run | `drift:energy` | `drift:total_water` | `min:min_ratio_Qv` | `min:min_ratio_Qc` | `min:min_ratio_Qr` | `decrease:entropy` | `total_cloud` | `total_rain` | `max:solver_iterations` | `solver_unconverged` |
 |---|---|---|---|---|---|---|---|---|---|---|
 | curl-none | 3.561e-16 ✓ | 7.969e-15 ✓ | -2.102e-08 | -2.166e-06 | 0 | 0 ✓ | 3.904e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded | 2.374e-16 ✓ | 8.750e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded-converged | 3.561e-16 ✓ | 8.438e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 1.900e+01 | 0 ✓ |
-| curl-bounded-converged-tau-60 | 3.561e-16 ✓ | 8.438e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.899e+12 | 0 | 2.000e+01 | 0 ✓ |
-| curl-bounded-converged-tau-0 | 2.374e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.898e+12 | 0 | 2.000e+01 | 0 ✓ |
-| curl-bounded-straight | 3.561e-16 ✓ | 1.064e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 | 3.000e+00 | 0 |
-| lie-poisson-none | 2.374e-16 ✓ | 7.188e-15 ✓ | -8.095e-06 | -8.615e-06 | 0 | 0 ✓ | 3.906e+12 | 0 | 3.000e+00 | 0 |
-| lie-poisson-bounded | 3.561e-16 ✓ | 8.906e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.907e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded-ssprk3 | 2.374e-16 ✓ | 1.375e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
-| curl-bounded-ssprk43 | 2.374e-16 ✓ | 1.156e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
-| curl-bounded-rain-unsplit | 1.187e-16 ✓ | 7.813e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.797e+11 | 3.442e+12 | 3.000e+00 | 0 |
-| curl-bounded-rain-ssprk3 | 2.374e-16 ✓ | 1.406e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.793e+11 | 3.442e+12 | – | – |
-| curl-bounded-rain | 7.240e-15 ✓ | 1.344e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.794e+11 | 3.442e+12 | – | – |
+| curl-bounded | 2.374e-16 ✓ | 9.531e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 3.000e+00 | 0 |
+| curl-bounded-converged | 1.187e-16 ✓ | 8.281e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 1.900e+01 | 0 ✓ |
+| curl-bounded-converged-tau-60 | 3.561e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.899e+12 | 0 | 2.000e+01 | 0 ✓ |
+| curl-bounded-converged-tau-0 | 1.187e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.898e+12 | 0 | 2.000e+01 | 0 ✓ |
+| curl-bounded-straight | 2.374e-16 ✓ | 1.094e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 | 3.000e+00 | 0 |
+| lie-poisson-none | 2.374e-16 ✓ | 8.281e-15 ✓ | -4.301e-06 | -1.303e-05 | 0 | 0 ✓ | 3.925e+12 | 0 | 3.000e+00 | 0 |
+| lie-poisson-bounded | 5.935e-16 ✓ | 8.594e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.926e+12 | 0 | 3.000e+00 | 0 |
+| curl-bounded-ssprk3 | 2.374e-16 ✓ | 1.344e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
+| curl-bounded-ssprk43 | 2.374e-16 ✓ | 1.203e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
+| curl-bounded-rain-unsplit | 9.495e-16 ✓ | 7.813e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.797e+11 | 3.442e+12 | 3.000e+00 | 0 |
+| curl-bounded-rain-ssprk3 | 4.748e-16 ✓ | 1.359e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.793e+11 | 3.442e+12 | – | – |
+| curl-bounded-rain | 6.172e-15 ✓ | 1.203e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.794e+11 | 3.442e+12 | – | – |
 
 Limits: `drift:energy` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `decrease:entropy` ≤ 0; `solver_unconverged` ≤ 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0); `min:min_ratio_Qv` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qc` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qr` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded).
 
