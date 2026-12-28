@@ -74,11 +74,9 @@ TEST_F(ShallowWaterStudyCases, TheThermalVortexIsSteadyAtSecondOrder)
                 eu.push_back(row.get(bracket == kCurl ? "error_v" : "error_m"));
             }
             const std::string what = k.mesh + k.more + " " + bracket + " " + std::to_string(eh[0]) + " " + std::to_string(eu[0]);
-            // Next to walls with a pressure force, lie-poisson is of first order (S4 in TODO.md).
-            const bool first = k.mesh == kRing && bracket == kLie;
-            EXPECT_GT(std::log2(eh[0] / eh[1]), first ? 0.7 : 1.6) << what;
-            EXPECT_GT(std::log2(eu[0] / eu[1]), first ? 0.7 : 1.6) << what;
-            EXPECT_LT(eh[1], first ? 1e-2 : 2e-3) << what;
+            EXPECT_GT(std::log2(eh[0] / eh[1]), 1.6) << what;
+            EXPECT_GT(std::log2(eu[0] / eu[1]), 1.6) << what;
+            EXPECT_LT(eh[1], 2e-3) << what;
         }
 }
 

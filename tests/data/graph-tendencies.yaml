@@ -905,6 +905,20 @@ maxwell/overdamped-plane-wave.yaml/model/D:
 maxwell/overdamped-plane-wave.yaml/model/s:
   - 0.11805747127072361
   - -0.0050009197150869059
+maxwell/quarter-annulus.yaml/energy:
+  - 0.29030569056677152
+maxwell/quarter-annulus.yaml/energy gradient/B:
+  - 0
+  - 0
+maxwell/quarter-annulus.yaml/energy gradient/D:
+  - 3.9940712289829374
+  - -0.16742343751045285
+maxwell/quarter-annulus.yaml/model/B:
+  - 1.10928290981844
+  - 0.12338770934344442
+maxwell/quarter-annulus.yaml/model/D:
+  - 0
+  - 0
 maxwell/uniform-current-conductor.yaml/current/B:
   - 0
   - 0

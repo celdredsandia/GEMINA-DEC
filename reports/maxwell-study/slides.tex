@@ -15,9 +15,9 @@
 \input{common}
 \newcommand{\src}[1]{\vfill{\scriptsize\color{gray}#1}}
 \title{Structure-preserving Maxwell in GEMINA-DEC}
-\subtitle{Numerical scheme and first results of the Maxwell study}
+\subtitle{Numerical scheme and results of the Maxwell study}
 \author{GEMINA-DEC developers}
-\date{First edition, 23 December 2026}
+\date{Second edition, 26 December 2026}
 \begin{document}
 \begin{frame}\titlepage\end{frame}
 
@@ -123,6 +123,30 @@ $K(\bar g)\bar g=0$ gives exact energy.
 \src{Separate test program with DecLib++ operators; standing modes after $1\tfrac18$ periods, time error negligible.}
 \end{frame}
 
+\begin{frame}{Stage 1: 25 star pairs on 11 grids, no time stepping}
+\begin{itemize}
+\item All pairs are symmetric and conserve energy to round-off, on every grid, with and without walls.
+\item \alert{Sparse electric star} (no solve for $\sE$): only the metric-averaged star keeps its quality. MGD 4 falls from sixth to below second order.
+\item \alert{Mixed pairs do not pay}: second order for one field makes the scheme second order.
+\item With walls \code{Pam} falls to order 1.4 and \code{Full} to 3. Collocation keeps order 4 for the lowest eigenvalues.
+\item Split and collocated stencils cost ten times as much for at most half the error.
+\end{itemize}
+\medskip
+On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 and 6, MGD 4.
+\src{GEMINA-DEC's own operator, 338 cases on $10^3$ to $18^3$ cells, lowest eigenvalues by block Lanczos.}
+\end{frame}
+
+\begin{frame}{Stage 2: seven pairs in time, on boxes and annuli}
+\centering\includegraphics[width=.98\linewidth]{orders_slides}
+
+\begin{itemize}\small
+\item Periodic: full order on every grid, also on the strongly wavy one.
+\item With walls: collocation 4 falls to order 2.4 to 3.2. Collocation 6 is about 3 on wavy grids, but 5.8 for the TM mode.
+\item All stars but the diagonal one keep the harmonic field of the ring to round-off.
+\end{itemize}
+\src{GEMINA-DEC, Blanes--Moan 4, error of $\sE$ and $B$ in the energy norm at $t=1$. Half the step changes it by less than 0.3\,\%.}
+\end{frame}
+
 \begin{frame}{High order pays on orthogonal grids, not yet on the wavy grid with walls}
 \centering\includegraphics[width=.9\linewidth]{work}
 
@@ -130,7 +154,7 @@ $K(\bar g)\bar g=0$ gives exact energy.
 \item High-order stars need a fourth-order integrator. The Yee star is better off with St\"ormer--Verlet.
 \item Wavy with walls: metric-averaged reaches $1.6\cdot10^{-3}$ in 0.5\,s; collocation 4 needs 2.4\,s for $2.3\cdot10^{-3}$.
 \end{itemize}
-\src{Same program, two runs at a time on a 4-core machine; step at 90\,\% of the stability limit. Timings are indicative.}
+\src{Separate test program with DecLib++ operators, two runs at a time on a 4-core machine; step at 90\,\% of the stability limit. Timings are indicative.}
 \end{frame}
 
 \begin{frame}{Symmetric stars stay stable in long runs}
@@ -190,8 +214,8 @@ $K(\bar g)\bar g=0$ gives exact energy.
 \begin{column}{.5\textwidth}
 \textbf{Supported by the results so far}
 \begin{itemize}
-\item Orthogonal grids: \code{Sbp} or collocation 4 with a fourth-order splitting
-\item Wavy grid with walls: metric-averaged from the dual side with St\"ormer--Verlet
+\item Orthogonal or periodic grids: collocation 4 with a fourth-order splitting
+\item Wavy grid with walls: metric-averaged from the dual side for errors above $10^{-3}$
 \item Impose walls before inverting the star
 \item Use symmetric stars only
 \item Dissipation: energy-conserving methods, unless conduction is very stiff
@@ -200,12 +224,13 @@ $K(\bar g)\bar g=0$ gives exact energy.
 \begin{column}{.48\textwidth}
 \textbf{Missing}
 \begin{itemize}
-\item GEMINA-DEC offers only the diagonal star; the star results come from a separate program
-\item Grids beyond $28^3$, material jumps with high-order stars, full annulus, quiet timings
+\item Integrators with these stars, timings on a quiet machine
+\item A preconditioner for the mass matrices on mapped grids
+\item Why walls cut the order to about 3
 \item Dissipation with non-diagonal stars; W4 needs an addition to DecLib++
 \end{itemize}
 \medskip
-The plan (\code{plans/maxwell-study.md}) has eight steps. The first makes the star selectable.
+Stages 1 and 2 of the seven in \code{plans/maxwell-study.md} are done.
 \end{column}
 \end{columns}
 \end{frame}

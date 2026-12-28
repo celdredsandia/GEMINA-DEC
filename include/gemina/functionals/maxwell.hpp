@@ -9,10 +9,25 @@
 
 #include <declib/operators/hodge_star.hpp>
 
+#include "gemina/discrete/form_measures.hpp"
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/system/functional.hpp"
 
 namespace gemina {
+
+/// @brief The Hodge stars of the electric pair (D, E) and the magnetic pair (B, H).
+struct MaxwellStars {
+    declib::HodgeOptions electric, magnetic;
+    [[nodiscard]] bool diagonal() const { return electric.is_diagonal() && magnetic.is_diagonal(); }
+};
+
+/**
+ * @brief Read the `hodge_star` block of the `maxwell` energy or the `dissipative-em` bracket: a block as
+ *        read_hodge_options() takes it for both pairs, or `{electric: ..., magnetic: ...}`. The electric block also
+ *        takes `sparse_side` and `tolerance` (see MaxwellHamiltonian).
+ * @throws ConfigError for bad keys and values, and for other stars than the diagonal one off the Yee layout.
+ */
+[[nodiscard]] MaxwellStars read_maxwell_stars(const Config& block, const DecContext& ctx);
 
 /**
  * @brief `maxwell`: H = 1/2 <D, P star_{1/eps} D> + 1/2 <B, star_{1/mu} B>.
@@ -88,8 +103,24 @@ public:
     bool discretize_source(std::size_t var, const InitialCondition::VectorFunction& f, declib::Form& out) const override;
     [[nodiscard]] bool exact_variable(std::size_t var) const override { return !(thermal_ && var == is_); }
 
+    /**
+     * @brief The errors of E and B, measured alike for every star: `error_fields`, `error_fields_E`,
+     *        `error_fields_B` and `error_linf_E`.
+     *
+     * The differences from the edge integrals of the exact E and the face fluxes of the exact B are measured with
+     * the mass matrices of Whitney forms (second-order Galerkin) weighted with epsilon and 1 / mu:
+     * e_E^2 = (dE, M_eps dE) and e_B^2 = (dB, M_1/mu dB). The first three columns are sqrt(e_E^2 + e_B^2), e_E and
+     * e_B over sqrt(|E|^2 + |B|^2), the same norm of both exact fields: it stays away from zero when one of the two
+     * fields of a standing wave passes through zero. `error_linf_E` is the largest error
+     * of the mean of E along an edge. Only on the Yee layout.
+     */
+    void field_errors(const InitialCondition& ic, Real t, const State& x, StatsRow& row) const override;
+
     /// @brief True when the energy has an internal energy (and the state an entropy density s).
     [[nodiscard]] bool has_internal_energy() const noexcept { return thermal_; }
+
+    /// @brief The Hodge stars of the energy.
+    [[nodiscard]] const MaxwellStars& stars() const noexcept { return stars_; }
 
     /// @brief True when some axis has perfectly conducting walls.
     [[nodiscard]] bool has_walls() const noexcept { return projection_ != nullptr; }
@@ -120,8 +151,6 @@ private:
     /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
     [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;
 
-    /// The stars from the `hodge_star` block.
-    void read_stars(const Config& block);
     /// c.value or its profile as a weight: null, with the number in @p factor, when it is constant.
     declib::MaterialPtr weight(const Coefficient& c, Real& factor) const;
     /// D = P star_w E of the edge integrals of the field @p f (any electric star but the diagonal one).
@@ -140,10 +169,12 @@ private:
     std::unique_ptr<declib::Form> wall_mask_; // 0 on wall edges, 1 elsewhere (layout shared by D and E)
     declib::OpPtr wall_mask_D_;               // the mask as a diagonal operator on the space of D
     std::unique_ptr<declib::Form> abs_volume_, inv_cV_; // |V_i| and 1 / (c V_i) in the layout of s
-    declib::HodgeOptions electric_, magnetic_;
+    MaxwellStars stars_;
     declib::OpPtr star_D_, star_J_; // D = eps star E and its version without eps (electric stars but the diagonal)
     declib::OpPtr curl_, dual_curl_; // d on E and on H, for largest_frequency()
     Real speed_ = 1;
+    mutable declib::OpPtr norm_E_, norm_B_; // the mass matrices of field_errors(), built on first use
+    mutable std::unique_ptr<FormMeasures> edges_;
     mutable Real grid_speed_ = 0; // max_wavespeed() of stars that are not diagonal, computed when first asked
     ScalarNodes stats_;
 };

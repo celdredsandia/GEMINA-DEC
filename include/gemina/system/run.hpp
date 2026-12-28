@@ -95,6 +95,7 @@ protected:
     std::unique_ptr<State> state_;
     std::unique_ptr<State> exact_;
     bool has_exact_ = false;
+    Real exact_time_ = 0;    ///< the time of exact_, in the solver's variables
     bool exact_now_ = false; ///< the exact solution is known at t_ (exact_ holds it)
     std::vector<std::unique_ptr<FormMeasures>> measures_; ///< per variable, for the error norms
     std::vector<std::unique_ptr<declib::Form>> interior_;  ///< per variable, interior_mask() with `output.wall_layer`; else empty

@@ -637,6 +637,31 @@ $1/\overline T$ of the weight exactly; with constant `hat` coefficients and
 no thermoelectric coupling the discrete fields evolve independently of $T$,
 as the continuous ones do.
 
+**Other Hodge stars.** A star that is not diagonal is an SPD mass matrix $M$ (up to the signs of the pairing), and
+$W = \hat C\,\overline T^{-1}M$ would not be symmetric. The bracket uses
+
+$$
+W = \hat C\,p\,M\,p,\qquad p = \overline T^{-1/2},
+$$
+
+with $p$ diagonal, or $[\hat C_{kl}\,p_k M p_l]$ for the coupled processes on the edges, which is positive whenever
+$\hat C$ is ($p_q = \overline T^{-2}$, $p_j = \overline T^{-1}$ for Öttinger's coefficients). Symmetry and
+positivity hold for any positive $\overline T$, and degeneracy concerns $\Lambda_k$ alone, so all three stay exact. The
+decoupling does not: the Ohmic flux is $\hat C_{jj}\,\overline T^{1/2}M\,\overline T^{-1/2}\mathsf E$, whose entries carry
+the factors $(\overline T_i/\overline T_j)^{1/2}$. They are one where $T$ is uniform, and the
+difference is $O(h^2)$ where it is smooth. Forces at the quadrature points of $M$, one temperature
+each, would keep the decoupling too (`plans/maxwell-study.md`, section E.2).
+
+For $\Lambda_E$ the star of the dual faces is the inverse of the edges' matrix. With conducting walls it is
+$\sigma P(PM_1P)^{-1}P\sigma$, where $P$ drops the wall edges and $\sigma$ are the signs of the pairing of the dual faces. The signs
+matter: they differ between the directions of the edges, which $M_1$ couples on non-orthogonal grids.
+
+**Fourier's law.** With the diagonal star, $a_s = 1$ and the edge weight $w_e$, the heat that an edge $e = (1, 2)$ brings to
+its first vertex is $T_1 (s_1)_t = w_e\,T_1T_2\,(T_2 - T_1)$, because
+$\Lambda_q(a, \nabla H) = a_1T_2 - a_2T_1$ there. The weight $w_e = \kappa|\star_{ee}|/(T_1T_2)$ (`heat_law: fourier`) therefore
+gives $U_t = -\kappa\,d^T|\star|\,dT$ exactly, for any temperature contrast. With a mass matrix, $p_q = (T_1T_2)^{-1/2}$, and
+this holds to $O(h^2)$.
+
 **Walls.** No primal edge crosses a wall, so the heat flux through the walls
 is zero (adiabatic walls) and the total energy is conserved. The Ohmic,
 thermoelectric and polarization weights are zero on wall edges, where the
