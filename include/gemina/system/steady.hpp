@@ -64,26 +64,27 @@ public:
     /// @brief \f$W\f$, on the same spaces.
     [[nodiscard]] virtual declib::MultiOpPtr mass(Real t) const = 0;
     /**
-     * @brief The eigenvalues of the continuous problem that the lowest @p count
-     *        discrete ones approximate, in increasing order with their
-     *        multiplicities; empty when the model does not know them.
+     * @brief The eigenvalues of the continuous problem in increasing order with
+     *        their multiplicities, from the lowest one on until at least
+     *        @p count of them are not below @p target; empty when the model
+     *        does not know them.
      */
-    [[nodiscard]] virtual std::vector<Real> exact_eigenvalues(std::size_t count) const
+    [[nodiscard]] virtual std::vector<Real> exact_eigenvalues(std::size_t count, Real target) const
     {
-        (void)count;
+        (void)count, (void)target;
         return {};
     }
     /**
      * @brief What the model knows about its computed modes: columns for the table `/spectrum`, one value per mode.
-     * @param values The eigenvalues, with equal ones next to each other.
-     * @param lowest True when they are the lowest of the spectrum, so that they pair with exact_eigenvalues().
+     * @param values The eigenvalues nearest @p target.
+     * @param target The run's target, from which they pair with the exact ones (pair_eigenvalues()).
      * @param modes \f$W\f$-orthonormal modes. The model may replace those of a repeated eigenvalue by another
      *        orthonormal basis of their span.
      */
     [[nodiscard]] virtual std::vector<std::pair<std::string, std::vector<double>>>
-    describe_modes(const std::vector<Real>& values, bool lowest, std::vector<State>& modes) const
+    describe_modes(const std::vector<Real>& values, Real target, std::vector<State>& modes) const
     {
-        (void)values, (void)lowest, (void)modes;
+        (void)values, (void)target, (void)modes;
         return {};
     }
     /// @brief The number of eigenpairs with a finite eigenvalue: the rank of mass() on the free values (`count: all`).
