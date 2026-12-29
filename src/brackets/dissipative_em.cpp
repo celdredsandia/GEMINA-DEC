@@ -400,16 +400,13 @@ void DissipativeEM::advance(State& x, Real dt) const
                                                  "exact Ohmic step");
         rate_ = std::move(rate);
     }
-    declib::Form factor = rate_->copy(), lost = rate_->copy();
+    declib::Form factor = rate_->copy(), lost = o.S1->zeros();
     factor.scale(-dt);
     check(VecExp(factor.global_vec()));
-    // 1 - exp(-2 r dt), without cancellation in small steps.
-    PetscInt n = 0;
-    PetscScalar* a = nullptr;
-    check(VecGetLocalSize(lost.global_vec(), &n));
-    check(VecGetArray(lost.global_vec(), &a));
-    for (PetscInt i = 0; i < n; ++i) a[i] = -std::expm1(-2 * dt * PetscRealPart(a[i]));
-    check(VecRestoreArray(lost.global_vec(), &a));
+    // 1 - exp(-2 r dt), from the same factor as D, so that the energy closes to round-off.
+    check(VecPointwiseMult(lost.global_vec(), factor.global_vec(), factor.global_vec()));
+    check(VecScale(lost.global_vec(), -1));
+    check(VecShift(lost.global_vec(), 1));
     declib::Form D = x[iD_].copy(), s = x[is_].copy();
     std::vector<const declib::Form*> in;
     for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
