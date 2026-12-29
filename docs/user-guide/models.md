@@ -793,7 +793,8 @@ What changes with another star than the diagonal one:
 
 - **Walls** are an essential condition: $\mathsf E$ solves $(PMP)\mathsf E = P D$. With
   $\mathsf E = P M^{-1} D$ the energy would be conserved too, but the order would fall to
-  one or less on meshes that are not orthogonal.
+  one or less on meshes that are not orthogonal. With a `galerkin` star the solve uses DecLib++'s approximate
+  inverse of the mass matrix as its preconditioner, with the others the diagonal.
 - **$D$ holds what $M$ gives for the edge integrals of $\mathsf E$**: for the stars that are mass matrices these are
   weighted integrals, not fluxes through dual faces. So `error_D` means something else for each star;
   compare stars with `error_fields` (below). The initial $D$ and a `current` are discretized in the same way.
