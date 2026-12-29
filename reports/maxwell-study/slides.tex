@@ -17,7 +17,7 @@
 \title{Structure-preserving Maxwell in GEMINA-DEC}
 \subtitle{Numerical scheme and results of the Maxwell study}
 \author{GEMINA-DEC developers}
-\date{Second edition, 26 December 2026}
+\date{Third edition, 27 December 2026}
 \begin{document}
 \begin{frame}\titlepage\end{frame}
 
@@ -89,7 +89,7 @@ A non-diagonal star is sparse in one direction and a linear solve in the other. 
 \begin{column}{.5\textwidth}
 \textbf{Without dissipation: staggered}
 \begin{itemize}
-\item St\"ormer--Verlet, compositions and splittings up to order 8
+\item St\"ormer--Verlet, modified-equation leapfrog, compositions and splittings up to order 8
 \item Exact charges, bounded energy error
 \item A \emph{shadow energy} is conserved exactly:
 \[
@@ -147,14 +147,48 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \src{GEMINA-DEC, Blanes--Moan 4, error of $\sE$ and $B$ in the energy norm at $t=1$. Half the step changes it by less than 0.3\,\%.}
 \end{frame}
 
-\begin{frame}{High order pays on orthogonal grids, not yet on the wavy grid with walls}
-\centering\includegraphics[width=.9\linewidth]{work}
+\begin{frame}{Stage 3: high-order stars need an integrator of order 4}
+\centering\includegraphics[width=.76\linewidth]{integrators_slides}
 
 \begin{itemize}\small
-\item High-order stars need a fourth-order integrator. The Yee star is better off with St\"ormer--Verlet.
-\item Wavy with walls: metric-averaged reaches $1.6\cdot10^{-3}$ in 0.5\,s; collocation 4 needs 2.4\,s for $2.3\cdot10^{-3}$.
+\item Modified-equation leapfrog (ME4): 3 pairs of stars per step and a limit of $\omega\dt=5.69$. The cheapest partner of collocation 4: a third to a half of the work of Blanes--Moan 4.
+\item Diagonal star: St\"ormer--Verlet at its longest step, whose error partly cancels that of space.
+\item \alert{Over $10^4$ steps} ME4's energy oscillates by 2.4\,\%, Blanes--Moan 4's by $6\cdot10^{-8}$, both without drift. RK4 loses 98\,\%.
 \end{itemize}
-\src{Separate test program with DecLib++ operators, two runs at a time on a 4-core machine; step at 90\,\% of the stability limit. Timings are indicative.}
+\src{GEMINA-DEC, 18 methods, $t=1$; the leftmost point of each line is at 90\,\% of the stability limit.}
+\end{frame}
+
+\begin{frame}{Stage 4: high order pays most over long times and in smooth media}
+\centering\includegraphics[width=.86\linewidth]{hard_cases}
+
+\begin{itemize}\small
+\item 50 crossings of the box, 64 cells: error 70\,\% at order 2, 5\,\% with collocation 4, 0.8\,\% with collocation 6.
+\item A smooth medium costs no order. A jump leaves every star at about second order.
+\item \alert{Fixed in GEMINA-DEC:} the metric-averaged and collocation stars took $\varepsilon$ from one side of a jump on a grid plane and were first order. With the mean of both sides the error falls from 10\,\% to 0.4\,\% on 16 cells.
+\end{itemize}
+\src{Also fixed: the Blanes--Moan methods had order 2 with a current source, now 4 and 6. Runs of GEMINA-DEC against exact solutions, each star with its integrator from stage 3.}
+\end{frame}
+
+\begin{frame}{Implicit methods do not pay yet, even with a few small cells}
+\centering\includegraphics[width=.7\linewidth]{small_cells}
+
+\begin{itemize}\small
+\item Smallest cell 17 times below the mean: the explicit methods still win, since the Krylov iterations grow with the step (20 per step with 200 steps, 104 with 50).
+\item With collocation 4 the energy-conserving method of order 4 takes 30 times as long as ME4 for a similar error.
+\item Missing: an implicit step in $\sE$ with a preconditioner.
+\end{itemize}
+\src{GEMINA-DEC, diagonal star. Single timings on a busy machine: only large factors count.}
+\end{frame}
+
+\begin{frame}{Stage 5: high order pays, except on the wavy grid with walls}
+\centering\includegraphics[width=\linewidth]{work_gemina}
+
+\begin{itemize}\small
+\item Collocation passes the second-order stars at errors of 3 to 5\,\% on periodic grids, and wins at every error on the annulus.
+\item Wavy with walls: the metric-averaged star needs about half the time of collocation 4, down to an error of $5\cdot10^{-4}$.
+\item MGD 4 pays on uniform grids only, where its preconditioner is nearly exact.
+\end{itemize}
+\src{GEMINA-DEC, one core, one run at a time, time of the steps alone; step at 90\,\% of the stability limit.}
 \end{frame}
 
 \begin{frame}{Symmetric stars stay stable in long runs}
@@ -183,6 +217,17 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \begin{column}{.46\textwidth}\includegraphics[width=\linewidth]{weights}\end{column}
 \end{columns}
 \src{One-dimensional model with a fourth-order star and 50\,\% temperature variation. W4 is not in GEMINA-DEC yet.}
+\end{frame}
+
+\begin{frame}{Stage 6: the damping heats the medium, and that costs high order}
+\centering\includegraphics[width=.95\linewidth]{bracket}
+
+\begin{itemize}\small
+\item At a uniform temperature every process keeps the order of the star, also on the wavy grid.
+\item With the energy's star in the bracket, a varying $T$ lowers the order to 2. The error stays far smaller than with the diagonal star, up to contrasts of about 100.
+\item Fourier's law: second order with every star. The entropy grew in every step, also from a hot spot of one cell.
+\end{itemize}
+\src{GEMINA-DEC, periodic box, RK4 with small steps. Left and middle: all processes. Middle: solid, the energy's star in the bracket; dashed, the diagonal star.}
 \end{frame}
 
 \begin{frame}{Stiff conduction: exact energy or strong damping, not both}
@@ -214,23 +259,25 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \begin{column}{.5\textwidth}
 \textbf{Supported by the results so far}
 \begin{itemize}
-\item Orthogonal or periodic grids: collocation 4 with a fourth-order splitting
+\item Orthogonal or periodic grids: collocation 4 with the modified-equation leapfrog
 \item Wavy grid with walls: metric-averaged from the dual side for errors above $10^{-3}$
 \item Impose walls before inverting the star
 \item Use symmetric stars only
+\item The energy's star in the metric bracket too
 \item Dissipation: energy-conserving methods, unless conduction is very stiff
 \end{itemize}
 \end{column}
 \begin{column}{.48\textwidth}
 \textbf{Missing}
 \begin{itemize}
-\item Integrators with these stars, timings on a quiet machine
+\item Timings on several cores; a preconditioned implicit step
 \item A preconditioner for the mass matrices on mapped grids
 \item Why walls cut the order to about 3
-\item Dissipation with non-diagonal stars; W4 needs an addition to DecLib++
+\item More than second order when $T$ varies: W4 needs an addition to DecLib++
+\item A conductivity that varies in space
 \end{itemize}
 \medskip
-Stages 1 and 2 of the seven in \code{plans/maxwell-study.md} are done.
+Stages 1 to 6 of the seven in \code{plans/maxwell-study.md} are done.
 \end{column}
 \end{columns}
 \end{frame}
