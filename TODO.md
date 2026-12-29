@@ -178,7 +178,6 @@ names the older items to finish first: one in DecLib++ is left.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [T1](#t1) | Newton's difference increment in the energy-conserving step suits numbers near one only | Fix | Next |  |
 | [T2](#t2) | Preconditioner for `energy-conserving` with Newton | Fix | Next |  |
 | [T3](#t3) | Implicit methods with WENO reassemble their preconditioner at every Newton iteration | Fix | Next |  |
 | [T4](#t4) | Energy-conserving methods read inflow data of the step start, not of each collocation point | Fix | Next |  |
@@ -626,12 +625,6 @@ names the older items to finish first: one in DecLib++ is left.
 
 ### Time integration and solvers: details
 
-- <a id="t1"></a>**T1. Newton's difference increment in the energy-conserving step suits numbers near one only**
-  <br>`energy-conserving` with `solver: newton` takes PETSc's default increment, which is lost in round-off for states in SI
-  units: 4 to 7 times more iterations, and none of the Galewsky jet's steps converge
-  (`docs/user-guide/models.md`, "Solver iterations with scales"). `-mat_mffd_type ds` cures most of it. Make it the default
-  in the solver, and give the matrix the options prefix `ec_`, which DecLib++ does not pass on (only
-  the unprefixed option works).
 - <a id="t2"></a>**T2. Preconditioner for `energy-conserving` with Newton**
   - `energy-conserving` with `solver: newton`: precondition the stacked stage system (it runs unpreconditioned
     GMRES), for example with the stage-diagonal blocks of a linearization.

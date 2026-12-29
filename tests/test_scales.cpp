@@ -367,7 +367,7 @@ TEST_F(ScaledRun, StatisticsAndErrorsAreInTheConfigurationsUnits)
     }
 }
 
-TEST_F(ScaledRun, ConservesEnergyWithFewerIterations)
+TEST_F(ScaledRun, ConservesEnergyInFewIterations)
 {
     Config c = Config::load_string(kDoubleVortex);
     c.set("timestepping", "{method: energy-conserving, energy-conserving: {rtol: 1e-12}, dt: 900.0, num_steps: 4}");
@@ -376,7 +376,8 @@ TEST_F(ScaledRun, ConservesEnergyWithFewerIterations)
     p.scaled->run();
     EXPECT_LT(distance(p.result(), p.plain->state()), 1e-11);
     EXPECT_LT(std::abs(p.scaled->history().back().get("energy_change")), 1e-13);
-    EXPECT_LT(p.scaled->history().back().get("solver_iterations"), p.plain->history().back().get("solver_iterations"));
+    // The increment of the difference Jacobian is relative to the size of the unknown, so the units make little difference.
+    for (const auto* sim : {p.plain.get(), p.scaled.get()}) EXPECT_LE(sim->history().back().get("solver_iterations"), 5);
 }
 
 TEST_F(ScaledRun, CrossEffectsAreScaled)
