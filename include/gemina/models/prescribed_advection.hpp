@@ -21,7 +21,8 @@ namespace gemina {
  * @brief The options of an ExtrusionScheme from a `transport` block.
  *
  * Keys:
- * - `reconstruction`: `centered`, `centered4`, `centered6`, `upwind` (default),
+ * - `reconstruction`: `centered`, `centered4`, `centered6`, `upwind` (the default
+ *   of the brackets; `weno5-z` is that of prescribed-advection),
  *   `weno3`, `weno5` (Jiang and Shu's weights), `weno5-z`, `weno7-z`, `teno6`,
  *   the slope limiters `mc`, `koren` and `superbee`, `mp5`, `ppm`,
  *   `weno5-z-bvd` (WENO5-Z sharpened by THINC-BVD) and `barth-jespersen`
@@ -37,12 +38,13 @@ namespace gemina {
  *   `relaxed`, `smooth-extrema`), `ratio_neighbourhood` (`axis`, `star`,
  *   `block`), `ratio_band` and `ratio_relaxation`.
  *
- * @p extra_keys are keys of the block that the caller reads, @p velocity_order the
- * default of the key of that name.
+ * @p extra_keys are keys of the block that the caller reads, @p velocity_order and
+ * @p reconstruction the defaults of the keys of these names.
  * @throws ConfigError with the path of a key that is unknown or has a bad value.
  */
 [[nodiscard]] declib::ExtrusionOptions transport_scheme_options(
-    const Config& transport, const std::vector<std::string>& extra_keys = {}, Real velocity_size = 1, int velocity_order = 2);
+    const Config& transport, const std::vector<std::string>& extra_keys = {}, Real velocity_size = 1, int velocity_order = 2,
+    const std::string& reconstruction = "upwind");
 
 /// @brief The ExtrusionScheme of transport_scheme_options(). @throws ConfigError also for options that DecLib++ refuses.
 [[nodiscard]] std::shared_ptr<const declib::ExtrusionScheme> make_transport_scheme(
@@ -138,7 +140,7 @@ namespace gemina {
  * type: prescribed-advection
  * velocity: {type: vortex, representation: flux}   # keys of the field inline, see make_velocity()
  * # velocity.density: {shape: sine, background: 2}  # or: advected
- * transport: {reconstruction: weno5, velocity_order: 4}
+ * transport: {reconstruction: weno5-z, velocity_order: 4}  # the defaults
  * # velocity_order is 4 by default, 2 with lie_form: skew, density_order with a density, and 2 on open boxes with
  * # mesh.stencil_width below 4 or fiber_term: adjoint
  * # transport keys of the model: lie_form (cartan | skew), fiber_term (gradient | adjoint),

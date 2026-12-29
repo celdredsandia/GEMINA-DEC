@@ -70,10 +70,15 @@ add_test(NAME backend-rule COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURC
 set_tests_properties(backend-rule PROPERTIES LABELS "lint")
 
 # Each GoogleTest suite on 1, 2 and 4 ranks is its own CTest entry (unit_np<N>/<Suite>; every test is
-# collective), so `ctest -j 4` runs suites side by side.
+# collective), so `ctest -j 4` runs suites side by side. The longest suites are split into several entries.
+# The 1-rank entries run first: most of a suite's time is compiling its kernels, on one rank, and the 2- and
+# 4-rank entries, which hold as many cores, then find them in the kernel cache.
 include(${PROJECT_SOURCE_DIR}/cmake/MpiGTestSuites.cmake)
 add_mpi_gtest_suites(gemina-tests PREFIX unit RANKS 1 2 4 PREFLAGS ${_gemina_preflags}
-                     POSTFLAGS ${MPIEXEC_POSTFLAGS} ENVIRONMENT ${_gemina_test_env} LABELS unit)
+                     POSTFLAGS ${MPIEXEC_POSTFLAGS} ENVIRONMENT ${_gemina_test_env} LABELS unit
+                     SHARDS StepLimiterTest=8 CompressibleEuler=6 CurlFormOpen=4 ScaledRun=4 Graph=3 AdvectionOpen=2
+                            MoistCrossEffects=2
+                     DEPEND_ON_FIRST_RANK)
 
 # The driver checks read statistics.h5 with h5py (tools/check_stats.py), as do the workflow tests.
 find_package(Python3 COMPONENTS Interpreter)

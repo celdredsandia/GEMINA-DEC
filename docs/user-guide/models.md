@@ -21,7 +21,7 @@ model:
     inner_radius: 0.1          # the field's own keys, see below
     # density: {shape: sine, background: 2}   # advect by F / rho_bar, F the flux of rho u; or: advected
   transport:
-    reconstruction: weno5      # default upwind; the names are in the table below
+    reconstruction: weno5-z    # the default; the names are in the table below
     stencil: pencil            # pencil | block (multi-dimensional stencils)
     velocity_order: 4          # 2 | 4 | 6, see below
     upwind_switch: sign        # sign | tanh | algebraic (smooth switches need switch_width > 0); lie-poisson shallow
@@ -86,6 +86,20 @@ model is not autonomous for the implicit methods.
 `weno3`, `weno5`, `weno5-z` and `barth-jespersen`. `weno7-z` and
 `weno5-z-bvd` need `mesh.stencil_width: 4`; the model says so. Limiters act on the slopes
 or densities of the reconstruction, so they bound no form of degree $0 < k < n$.
+
+Which one to take, from the study in `reports/advection/` (`weno5-z` is this model's default; the brackets of the other
+models take `upwind` if none is named):
+
+| Case | Take |
+|---|---|
+| any degree, smooth forms, open boundaries | `weno7-z` |
+| the same with little time or a narrow stencil | `weno5-z`, the default, faster and more accurate than `weno5` on smooth grids |
+| filaments, thin sheets, strong deformation | `teno6`, with a bound for densities; not for long runs of smooth 1-forms on mapped grids |
+| smooth 0-forms with flat points of $\mathrm{d}f$ | `mp5` |
+| rough grids | `mp5`, with `geometric_carrier: true` for densities |
+
+A run with `weno7-z` takes 1 to 1.6 times as long as one with `weno5`, and one with `teno6` 1.1 to 2.6 times. For the same error both
+take 2 to 57 % of the time of `weno5`.
 
 `velocity_order` is the order at which the velocity is interpolated to the
 faces. In this model the default is 4: in a flow with shear, order 2 makes
@@ -1210,7 +1224,7 @@ mesh: {dim: 2, cells: [64, 64], lengths: [5.0e6, 5.0e6], periodic: true, grid_ma
 model:
   poisson_brackets:
     - type: lie-poisson
-      transport: {reconstruction: weno3}      # default upwind; same keys as prescribed-advection
+      transport: {reconstruction: weno3}      # default upwind; otherwise as in prescribed-advection
       per_variable: {S: {reconstruction: weno5}}  # optional: a scheme per variable (m included)
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
