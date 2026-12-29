@@ -4,7 +4,7 @@
 - `data/`: one line per run. `generated/`: the tables, figures and numbers made from it.
 - `code/`: the programs that run GEMINA-DEC, check the report's formulas against it, and make the results.
 
-The study is planned in `plans/thermal-shallow-water-study.md`. This is the first edition, with stage 1, the properties that hold exactly.
+The study is planned in `plans/thermal-shallow-water-study.md`. This is the second edition, with stage 1, the properties that hold exactly, and stage 2, the growth of small disturbances.
 
 Build the documents:
 
@@ -25,6 +25,13 @@ cores, most of it the compilation of the kernels of each scheme:
 python code/runs.py <build>/gemina-run data
 python code/runs.py <build>/gemina-run data --stage ranks
 python code/runs.py <build>/gemina-run data --stage ranks --ranks 4 --jobs 1
+```
+
+The growth rates take about ten minutes more:
+
+```bash
+python code/growth.py <build>/gemina-run data
+python code/coriolis.py <build>/gemina-run data
 ```
 
 Compare the formulas of the report with GEMINA-DEC's tendency:

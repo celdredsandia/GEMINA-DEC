@@ -13,6 +13,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+import growth
+
 DATA, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
 GRIDS = ["periodic", "stretched", "channel", "box", "stretched box", "annulus"]
@@ -189,3 +191,91 @@ for n, r in four.items():
 facts["rankRuns"] = len(four)
 write("facts.tex", "".join(rf"\newcommand{{\fact{k[0].upper() + k[1:]}}}{{{v}}}" + "\n" for k, v in facts.items()) + rf"\newcommand{{\factRankGap}}{{{tex(gap)}}}" + "\n")
 print(facts, gap, orders)
+
+
+# Growth rates (stage 2) -------------------------------------------------------------------------------------------------
+
+def rates(stage, *columns):
+    """The largest growth over the runs that share the scheme and @p columns."""
+    best = {}
+    for r in read(f"growth-{stage}"):
+        key = (r["scheme"], *(float(r[c]) if c != "flow" else r[c] for c in columns))
+        best[key] = max(best.get(key, -math.inf), num(r, "growth") if r["status"] == "ok" else math.nan)
+    return best
+
+
+def rate(x):
+    """A growth rate in units of U / L with two digits; small ones as a power of ten, zero below 1e-5."""
+    if math.isnan(x):
+        return "--"
+    if x < 1e-5:
+        return "0"
+    return f"{x:.0f}" if x >= 9.95 else f"{x:.1f}" if x >= 0.995 else f"{x:.2f}" if x >= 0.00995 else f"{x:.0e}".replace("e-0", r"\,e--")
+
+
+growing = rates("jet", "c", "cells")
+SPEEDS, CELLS = [5.0, 1.0, 0.3, 0.1], [16, 32, 48]
+growing_schemes = list(dict.fromkeys(k[0] for k in growing))
+order = {s: (list(growth.KINETIC).index(s[3:].split(",")[0]) if s.startswith("CF") else 9, i) for i, s in enumerate(growth.SCHEMES)}
+growing_schemes.sort(key=order.get)
+for short in ("CF", "LP"):
+    rows = []
+    last = None
+    balanced = False
+    for s in (s for s in growing_schemes if s.startswith(short)):
+        name = s[3:]
+        if short == "CF":
+            energy, name = name.split(", ", 1)
+            if last and energy != last:
+                rows.append(r"\midrule")
+            name = f"{energy if energy != last else ''} & " + name.replace("h S ", "$h,S$ ").replace("q ", "$q$ ").replace("h centered", "$h$ centered").replace("S mean", "$S$ mean").replace("lie", r"\texttt{lie}")
+            last = energy
+        else:
+            name = name.replace("h S ", "$h,S$ ").replace("m ", "$m$ ")
+        if short == "LP" and "balanced" in name and not balanced:
+            rows.append(r"\midrule")
+        balanced = "balanced" in name
+        rows.append(" & ".join([name, *(rate(growing.get((s, c, n), math.nan)) for c in SPEEDS for n in CELLS)]))
+    lead = 2 if short == "CF" else 1
+    head = "&" * lead + " & ".join(rf"\multicolumn{{3}}{{c}}{{$c/U={c:g}$}}" for c in SPEEDS) + r" \\ " + ("$K$ & " if lead == 2 else "") + "Scheme & " + " & ".join(["16 & 32 & 48"] * 4)
+    table(f"growth-{short.lower()}.tex", "l" * lead + "rrr" * 4, head, rows)
+
+calm = rates("uniform", "c", "flow")
+loud = sorted(((v, k) for k, v in calm.items() if v > 1e-9), reverse=True)
+write("growth-uniform.tex", "\n".join([r"\begin{tabular}{@{}lrrrr@{}}", r"\toprule", r"& \multicolumn{2}{c}{$c/U=1$} & \multicolumn{2}{c}{$c/U=0.1$} \\ Scheme & along $x$ & diagonal & along $x$ & diagonal \\", r"\midrule",
+    *(s.replace("h S ", "$h,S$ ").replace(" m ", " $m$ ") + " & " + " & ".join(rate(calm[s, c, f]) for c in (1.0, 0.1) for f in ("uniform", "uniform, diagonal")) + r" \\"
+      for s in sorted({k[0] for _, k in loud}, key=order.get)), r"\bottomrule", r"\end{tabular}", ""]))
+
+fig, ax = plt.subplots(figsize=(5.4, 3.5))
+for s, name, color, line in (("CF combinatorial, q centered", "CF, centred", "#0072B2", "o-"), ("CF hollingsworth 1/4, q centered", "CF, centred, hollingsworth 1/4", "#56B4E9", "s-"),
+                             ("CF combinatorial, h S weno5, q weno5", "CF, WENO5", "#009E73", "^-"), ("LP centered", "LP, centred", "#D55E00", "o--"), ("LP weno5", "LP, WENO5", "#E69F00", "^--"),
+                             ("LP centered, balanced", "LP, centred, balanced Coriolis", "#CC79A7", "o:")):
+    ax.loglog(SPEEDS, [max(growing.get((s, c, 32), math.nan), 1e-5) for c in SPEEDS], line, color=color, label=name, markersize=4.5, linewidth=1.4)
+ax.set_xticks(SPEEDS, [f"{c:g}" for c in SPEEDS])
+ax.minorticks_off()
+ax.set_xlabel("wave speed over flow speed, $c/U$")
+ax.set_ylabel("growth rate, $U/L$")
+ax.spines[["top", "right"]].set_visible(False)
+ax.grid(axis="y", color="0.9")
+fig.legend(*ax.get_legend_handles_labels(), frameon=False, fontsize=7, ncol=2, loc="upper center")
+fig.tight_layout(rect=(0, 0, 1, 0.84))
+fig.savefig(OUT / "growth.pdf")
+count = sum(len(read(f"growth-{s}")) for s in ("jet", "uniform"))
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factGrowthRuns}}{{{count}}}" + "\n" + rf"\newcommand{{\factGrowthSchemes}}{{{len(growing_schemes)}}}" + "\n")
+print(count, [(round(v, 2), k) for v, k in loud])
+
+
+# The two Coriolis forces of LP --------------------------------------------------------------------------------------------
+
+coriolis = read("coriolis")
+jet = {(r["scheme"], r["force"], r["grid"], int(r["cells"])): r for r in coriolis if r["kind"] == "jet"}
+table("coriolis.tex", "llrrrrrrrr", r"& & \multicolumn{4}{c}{error of $m$ in $10^{-3}$} & \multicolumn{4}{c}{error of $h$ in $10^{-4}$} \\ "
+      r"& & \multicolumn{2}{c}{pointwise} & \multicolumn{2}{c}{balanced} & \multicolumn{2}{c}{pointwise} & \multicolumn{2}{c}{balanced} \\ "
+      "Face values & Grid & " + " & ".join(["$16^2$ & $32^2$"] * 4),
+      [" & ".join([("centred" if s == "centered" else "WENO5") if g == "periodic" else "", g, *(f"{num(jet[s, force, g, n], f'error_{v}') * unit:.1f}" for v, unit in (("m", 1e3), ("h", 1e4)) for force in ("pointwise", "balanced") for n in (16, 32))])
+       for s in ("centered", "weno5") for g in ("periodic", "stretched", "channel")])
+kept = [r for r in coriolis if r["kind"] == "conservation"]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factBalancedEnergy}}{{{tex(max(num(r, 'energy') for r in kept))}}}" + "\n" + rf"\newcommand{{\factBalancedMass}}{{{tex(max(num(r, 'mass') for r in kept))}}}" + "\n")
+print(len(kept), "runs with the balanced force, failed:", sum(r["status"] != "ok" for r in coriolis))

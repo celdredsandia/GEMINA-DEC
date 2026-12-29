@@ -31,6 +31,8 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default, only where it applies) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.depth` | `weno5` (only where it applies) |
 | `model.poisson_brackets[0].transport.buoyancy` | `weno5` (only where it applies) |
 | `model.poisson_brackets[0].transport.tracers` | `weno5` (only where it applies) |
@@ -116,19 +118,19 @@ Final Qv/h, Qc/h (t = 43200).
 
 | Run | `drift:energy` | `drift:total_water` | `min:min_ratio_Qv` | `min:min_ratio_Qc` | `min:min_ratio_Qr` | `decrease:entropy` | `total_cloud` | `total_rain` | `max:solver_iterations` | `solver_unconverged` |
 |---|---|---|---|---|---|---|---|---|---|---|
-| curl-none | 3.561e-16 ✓ | 7.969e-15 ✓ | -2.102e-08 | -2.166e-06 | 0 | 0 ✓ | 3.904e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded | 2.374e-16 ✓ | 9.531e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded-converged | 1.187e-16 ✓ | 8.281e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 1.900e+01 | 0 ✓ |
-| curl-bounded-converged-tau-60 | 3.561e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.899e+12 | 0 | 2.000e+01 | 0 ✓ |
-| curl-bounded-converged-tau-0 | 1.187e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.898e+12 | 0 | 2.000e+01 | 0 ✓ |
-| curl-bounded-straight | 2.374e-16 ✓ | 1.094e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 | 3.000e+00 | 0 |
-| lie-poisson-none | 2.374e-16 ✓ | 8.281e-15 ✓ | -4.301e-06 | -1.303e-05 | 0 | 0 ✓ | 3.925e+12 | 0 | 3.000e+00 | 0 |
-| lie-poisson-bounded | 5.935e-16 ✓ | 8.594e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.926e+12 | 0 | 3.000e+00 | 0 |
-| curl-bounded-ssprk3 | 2.374e-16 ✓ | 1.344e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
-| curl-bounded-ssprk43 | 2.374e-16 ✓ | 1.203e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
-| curl-bounded-rain-unsplit | 9.495e-16 ✓ | 7.813e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.797e+11 | 3.442e+12 | 3.000e+00 | 0 |
-| curl-bounded-rain-ssprk3 | 4.748e-16 ✓ | 1.359e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.793e+11 | 3.442e+12 | – | – |
-| curl-bounded-rain | 6.172e-15 ✓ | 1.203e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.794e+11 | 3.442e+12 | – | – |
+| curl-none | 4.748e-16 ✓ | 7.969e-15 ✓ | -2.102e-08 | -2.166e-06 | 0 | 0 ✓ | 3.904e+12 | 0 | 3.000e+00 | 0 |
+| curl-bounded | 2.374e-16 ✓ | 8.594e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 3.000e+00 | 0 |
+| curl-bounded-converged | 4.748e-16 ✓ | 8.594e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.905e+12 | 0 | 1.900e+01 | 0 ✓ |
+| curl-bounded-converged-tau-60 | 2.374e-16 ✓ | 8.594e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.899e+12 | 0 | 2.000e+01 | 0 ✓ |
+| curl-bounded-converged-tau-0 | 1.187e-16 ✓ | 8.125e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.898e+12 | 0 | 2.000e+01 | 0 ✓ |
+| curl-bounded-straight | 2.374e-16 ✓ | 1.110e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.942e+12 | 0 | 3.000e+00 | 0 |
+| lie-poisson-none | 2.374e-16 ✓ | 7.344e-15 ✓ | -4.321e-06 | -1.307e-05 | 0 | 0 ✓ | 3.925e+12 | 0 | 3.000e+00 | 0 |
+| lie-poisson-bounded | 4.748e-16 ✓ | 8.281e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.926e+12 | 0 | 3.000e+00 | 0 |
+| curl-bounded-ssprk3 | 2.374e-16 ✓ | 1.359e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
+| curl-bounded-ssprk43 | 2.374e-16 ✓ | 1.219e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 3.904e+12 | 0 | – | – |
+| curl-bounded-rain-unsplit | 1.187e-16 ✓ | 7.969e-15 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.797e+11 | 3.442e+12 | 3.000e+00 | 0 |
+| curl-bounded-rain-ssprk3 | 3.561e-16 ✓ | 1.297e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.793e+11 | 3.442e+12 | – | – |
+| curl-bounded-rain | 7.478e-15 ✓ | 1.250e-14 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 0 ✓ | 4.794e+11 | 3.442e+12 | – | – |
 
 Limits: `drift:energy` ≤ 1e-12; `drift:total_water` ≤ 1e-12; `decrease:entropy` ≤ 0; `solver_unconverged` ≤ 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0); `min:min_ratio_Qv` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qc` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded); `min:min_ratio_Qr` ≥ 0 (curl-bounded), 0 (curl-bounded-converged), 0 (curl-bounded-converged-tau-60), 0 (curl-bounded-converged-tau-0), 0 (curl-bounded-straight), 0 (curl-bounded-ssprk3), 0 (curl-bounded-ssprk43), 0 (curl-bounded-rain-unsplit), 0 (curl-bounded-rain-ssprk3), 0 (curl-bounded-rain), 0 (lie-poisson-bounded).
 

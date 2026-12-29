@@ -562,10 +562,10 @@ sections:
           Both forms with centred edge values on three exact solutions: the steady thermal jet (12 hours),
           geostrophic adjustment (12 hours) and a jet along slip walls (one day), the curl form on both grid
           mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
-          form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
+          form give the same errors. The curl form's errors are 2.3 times smaller on the jet and 3.4 times smaller in the
           adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-          two. Along walls both are second order, the curl form on both mappings, and the error of the Lie–Poisson form
-          is 8 times that of the curl form at 128 cells. Its order from 64 to 128 cells is 1.8, and 2.0 from 256 to 512. Values are relative L2 errors.
+          two. Along walls both are second order, the curl form on both mappings, and the Lie–Poisson form,
+          whose Coriolis and pressure forces cancel there, has an error 30 times smaller at 128 cells. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [h], select: {resolution: max, variants: [adjustment-curl, adjustment-lie-poisson]}, columns: 2}
         analysis:
@@ -583,8 +583,8 @@ sections:
           the explicit limit. Mass and buoyancy are exact with every method; the energy is exact to the
           solver tolerance with the energy-conserving one and changes by the time error with the others. Without an
           exact solution the two forms were compared with each other (RK4, dt proportional to the cells): their
-          relative difference in h is 22% at 32 cells, 8.4% at 64 and 2.3% at 128, and the change of h from 64 to
-          128 cells is 3.1% in the curl form and 9.1% in the Lie–Poisson form.
+          relative difference in h is 20% at 32 cells, 8.8% at 64 and 2.4% at 128, and the change of h from 64 to
+          128 cells is 3.1% in the curl form and 9.4% in the Lie–Poisson form.
         solutions:
           - {type: maps, fields: [h, S/h], select: {where: {timestepping.method: energy-conserving}}}
         analysis:

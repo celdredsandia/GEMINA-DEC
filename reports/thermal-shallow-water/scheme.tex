@@ -140,6 +140,13 @@ The term $K_m'^\dagger u$ stands for $-(\nabla u)^Tm$, whose transpose it is in 
 \end{equation}
 Centred, all face values are means.
 
+\paragraph{Coriolis force.} The term $f\hat z\times m$ takes the momentum of the cell alone, while the pressure force is a mean over faces. This is \key{coriolis\_force: pointwise}. The default, \key{coriolis\_force: balanced}, gives both the same means. With $P_k=\mu_k\mean\cdot$ the mean over the two faces normal to $k$ of the mean of the two cells of each,
+\begin{equation}
+  (m_1)_t=\dots+f\,P_1(h\,P_2u_2),\qquad (m_2)_t=\dots-f\,P_2(h\,P_1u_1).
+  \label{eq:lp-balanced}
+\end{equation}
+Each $P_k$ is symmetric, so $\sum u_1P_1(hP_2u_2)=\sum u_2P_2(hP_1u_1)$ for constant $f$: the force does no work, and the bracket stays skew. On other grids and with varying $f$ the force is written with the mass flux on the faces and its exact transpose, which keeps this property. A wall carries no flux. Section~\ref{sec:lp-cause} explains why the option matters.
+
 \paragraph{Reconstructions.} Every scheme of the row of cells works: centred of order 2, 4 and 6, upwind, WENO3, WENO5, WENO5-Z, WENO7-Z, TENO6, MP5, PPM, slope limiters, and WENO5-Z with boundary variation diminishing (BVD). They are described in the report of the advection study, \texttt{reports/advection}. A face value that is upwind-biased takes the side
 from which the flow comes. In the pressure force the same value multiplies a jump and not the velocity, so with a sharp switch the force would jump where the flow turns. The switch is therefore smooth by default,
 $\hatv a=\tfrac12(1+\theta)a^-+\tfrac12(1-\theta)a^+$ with $\theta=u_n/\sqrt{u_n^2+\delta^2}$ and $\delta$ five per cent of the largest speed.

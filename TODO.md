@@ -161,9 +161,9 @@ names the older items to finish first: one in DecLib++ is left.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [H3](#h3) | Eigen runs: the fastest growing modes | New | Next |  |
 | [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
 | [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
+| [H7](#h7) | `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves | Fix | Next |  |
 
 ### Mapped meshes
 
@@ -588,10 +588,6 @@ names the older items to finish first: one in DecLib++ is left.
 
 ### Thermal shallow water study: details
 
-- <a id="h3"></a>**H3. Eigen runs: the fastest growing modes**
-  <br>`eigen` finds the eigenvalues nearest a real target; growth rates need those with the largest real part, about a base state
-  that a constant force holds steady. DecLib++'s `EigenWhich::LargestReal` finds them, the whole spectrum up to 1500 values. The full spectrum of a small dense matrix is enough ($16^2$ to $24^2$ cells). For schemes
-  without an exact linearization: time steps with a rescaled perturbation. Plan: section F.3.
 - <a id="h5"></a>**H5. Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes**
   <br>The energy uses the diagonal star for the velocity and for the densities. `lie-poisson` therefore stops on `perturbed-line` with a DecLib++
   error instead of a configuration error, and the same is expected on `wavy`. `curl-form` runs on `stretched` and `annulus` and
@@ -601,6 +597,10 @@ names the older items to finish first: one in DecLib++ is left.
   $\sum|m|$ with `centered` and 3.9e-4 with `weno5`. The pressure part is exact with arithmetic means; the rest comes from the mean of
   $hu$ against the product of the means, which the face value $\bar h\bar u$ of the momentum would remove.
   `face_means: gibbs-duhem` does this for `compressible-euler` only.
+- <a id="h7"></a>**H7. `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves**
+  <br>`coriolis_force: balanced` removes most of the growth about a jet with centred $h$ and $S$ (0.012 $U/L$ or less where the waves are five times faster than the flow). Left: WENO5 for $h$ and $S$
+  (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. `balanced` is the default, although it doubles the error
+  of a diagonal jet. Plan: `plans/thermal-shallow-water-study.md`, section N.
 
 ### Mapped meshes: details
 

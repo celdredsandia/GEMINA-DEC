@@ -27,6 +27,8 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default, only where it applies) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` (only where it applies) |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
@@ -95,12 +97,12 @@ Final h, Qv/h, Qc/h, Qr/h (t = 8000).
 
 | Run | `drift:total_water` | `drift:mass_h` | `drift:energy` |
 |---|---|---|---|
-| rk4, scheme=lie | 2.415e-15 ✓ | 1.921e-15 ✓ | 4.170e-12 ✓ |
-| rk4, scheme=strang | 1.537e-15 ✓ | 1.707e-15 ✓ | 3.822e-14 ✓ |
-| ssprk3, scheme=lie | 2.854e-15 ✓ | 3.415e-15 ✓ | 5.952e-09 ✓ |
-| ssprk3, scheme=strang | 4.390e-15 ✓ | 6.403e-15 ✓ | 7.445e-10 ✓ |
-| curl-form, scheme=lie | 1.976e-15 ✓ | 1.707e-15 ✓ | 1.923e-15 ✓ |
-| curl-form, scheme=strang | 1.537e-15 ✓ | 1.707e-15 ✓ | 2.163e-15 ✓ |
+| rk4, scheme=lie | 1.317e-15 ✓ | 1.494e-15 ✓ | 2.824e-12 ✓ |
+| rk4, scheme=strang | 1.317e-15 ✓ | 1.707e-15 ✓ | 2.091e-14 ✓ |
+| ssprk3, scheme=lie | 3.732e-15 ✓ | 3.628e-15 ✓ | 4.319e-09 ✓ |
+| ssprk3, scheme=strang | 4.829e-15 ✓ | 5.549e-15 ✓ | 5.402e-10 ✓ |
+| curl-form, scheme=lie | 2.415e-15 ✓ | 1.707e-15 ✓ | 1.923e-15 ✓ |
+| curl-form, scheme=strang | 1.537e-15 ✓ | 1.494e-15 ✓ | 1.803e-15 ✓ |
 
 Limits: `drift:total_water` ≤ 1e-12; `drift:mass_h` ≤ 1e-12; `drift:energy` ≤ 1e-07.
 
