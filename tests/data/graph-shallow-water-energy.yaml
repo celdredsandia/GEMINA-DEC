@@ -991,6 +991,17 @@ thermal-vortex-curl-form.yaml/energy gradient/h:
 thermal-vortex-curl-form.yaml/energy gradient/v:
   - 22796298402.329762
   - -1305806507.2744036
+thermal-vortex-wavy-curl-form.yaml/energy:
+  - 6.7737630935071924e+19
+thermal-vortex-wavy-curl-form.yaml/energy gradient/S:
+  - 6374.9999990624474
+  - -838.63842499123086
+thermal-vortex-wavy-curl-form.yaml/energy gradient/h:
+  - 61604.879854192019
+  - -3039.1949454585865
+thermal-vortex-wavy-curl-form.yaml/energy gradient/v:
+  - 23240158534.014744
+  - -3174178117.1461096
 thin-jet-curl-form.yaml/energy:
   - 166426015465598.84
 thin-jet-curl-form.yaml/energy gradient/S:
