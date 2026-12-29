@@ -254,7 +254,7 @@ Change of the energy, six grids & round-off & round-off \\
 \begin{itemize}
   \item \factAccuracyRuns{} runs of \factAccuracySchemes{} schemes
   \item LP: a \alert{face velocity of order 4} halves the error of the double vortex
-  \item With it \key{coriolis\_force: pointwise} is the more accurate choice
+  \item With it \key{coriolis\_force: pointwise} has a third of the error of steady flows
   \item \key{apvm} and the \key{hollingsworth} energies cost accuracy
 \end{itemize}
 \end{column}
@@ -296,7 +296,7 @@ LP, WENO7-Z, $u$ of order 2, balanced & 20 & 24 & 25 \\
 \end{center}
 \begin{itemize}
   \item The face velocity of order~4 has a closure next to walls now: LP comes from 2.5 to 1.2 times the error of CF, and beats it 1.5 to 5 times for steady vortices.
-  \item The Coriolis force must match the velocity: \key{pointwise} with order~4, \key{balanced} with order~2.
+  \item With order~4 \key{pointwise} is about 3 times better for steady flows; with order~2 \key{balanced} is, at walls by 10 times and more.
   \item \key{ssprk3} is enough. Energy-conserving steps are exact in energy and less accurate.
 \end{itemize}
 \take{With a velocity of order~4 both forms are good between walls.}

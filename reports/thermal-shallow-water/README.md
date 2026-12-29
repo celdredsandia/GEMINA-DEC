@@ -28,7 +28,7 @@ python code/runs.py <build>/gemina-run data --stage ranks
 python code/runs.py <build>/gemina-run data --stage ranks --ranks 4 --jobs 1
 ```
 
-The growth rates take about ten minutes more:
+The growth rates take about twenty minutes more, half of them for the runs with a viscosity (`growth.py --stage viscosity`):
 
 ```bash
 python code/growth.py <build>/gemina-run data

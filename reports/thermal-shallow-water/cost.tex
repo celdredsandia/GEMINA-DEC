@@ -102,4 +102,4 @@ Time step & \key{ssprk3} at a Courant number of 0.7 for CF, 1.1 for LP in a peri
 \bottomrule
 \end{tabular}
 \end{center}
-In LP the order of the velocity and the Coriolis force go together: 4 with \key{pointwise}, 2 with \key{balanced}, on every grid. The defaults are the second pair.
+In LP a velocity of order~2 needs \key{coriolis\_force: balanced}, on every grid; these are the defaults. With order~4 both forces are sound: \key{pointwise} has a third of the error of steady flows, \key{balanced} keeps small disturbances of a jet from growing where the waves are fast.
