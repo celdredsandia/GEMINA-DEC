@@ -25,6 +25,8 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default, only where it applies) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.buoyancy` | `weno5` (only where it applies) |
 | `model.poisson_brackets[0].transport.tracers` | `weno5` (only where it applies) |
 | `model.poisson_brackets[0].transport.scheme` | `trisk` (default, only where it applies) |
@@ -152,29 +154,29 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 | dt | `S` | order | `h` | order | `m` | order | `potential_vorticity` | order | `q` | order | `relative_vorticity` | order |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 450 | 1.156e-04 | – | 1.153e-04 | – | 2.131e-03 | – | 1.119e-04 | – | 1.322e-04 | – | 5.547e-04 | – |
-| 225 | 2.851e-05 | 2.02 | 2.843e-05 | 2.02 | 5.240e-04 | 2.02 | 2.719e-05 | 2.04 | 3.149e-05 | 2.07 | 1.372e-04 | 2.02 |
-| 112.5 | 6.786e-06 | 2.07 | 6.768e-06 | 2.07 | 1.243e-04 | 2.08 | 6.456e-06 | 2.07 | 7.473e-06 | 2.08 | 3.279e-05 | 2.07 |
+| 450 | 9.907e-05 | – | 9.875e-05 | – | 1.796e-03 | – | 9.707e-05 | – | 1.161e-04 | – | 4.204e-04 | – |
+| 225 | 2.439e-05 | 2.02 | 2.432e-05 | 2.02 | 4.426e-04 | 2.02 | 2.322e-05 | 2.06 | 2.726e-05 | 2.09 | 1.041e-04 | 2.01 |
+| 112.5 | 5.799e-06 | 2.07 | 5.782e-06 | 2.07 | 1.051e-04 | 2.07 | 5.483e-06 | 2.08 | 6.427e-06 | 2.08 | 2.490e-05 | 2.06 |
 
 `S`: last observed order 2.07 (expected ≥ 1.9) ✓
 
 `h`: last observed order 2.07 (expected ≥ 1.9) ✓
 
-`m`: last observed order 2.08 (expected ≥ 1.9) ✓
+`m`: last observed order 2.07 (expected ≥ 1.9) ✓
 
-`potential_vorticity`: last observed order 2.07 (expected ≥ 1.9) ✓
+`potential_vorticity`: last observed order 2.08 (expected ≥ 1.9) ✓
 
 `q`: last observed order 2.08 (expected ≥ 1.9) ✓
 
-`relative_vorticity`: last observed order 2.07 (expected ≥ 1.9) ✓
+`relative_vorticity`: last observed order 2.06 (expected ≥ 1.9) ✓
 
 **lie-poisson-converged** (reference: the finest run, dt = 28.125)
 
 | dt | `S` | order | `h` | order | `m` | order | `potential_vorticity` | order | `q` | order | `relative_vorticity` | order |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 450 | 1.145e-04 | – | 1.142e-04 | – | 2.091e-03 | – | 1.084e-04 | – | 1.266e-04 | – | 5.532e-04 | – |
-| 225 | 2.846e-05 | 2.01 | 2.838e-05 | 2.01 | 5.192e-04 | 2.01 | 2.708e-05 | 2.00 | 3.159e-05 | 2.00 | 1.381e-04 | 2.00 |
-| 112.5 | 6.788e-06 | 2.07 | 6.769e-06 | 2.07 | 1.238e-04 | 2.07 | 6.466e-06 | 2.07 | 7.524e-06 | 2.07 | 3.297e-05 | 2.07 |
+| 450 | 9.777e-05 | – | 9.748e-05 | – | 1.768e-03 | – | 9.156e-05 | – | 1.085e-04 | – | 4.201e-04 | – |
+| 225 | 2.430e-05 | 2.01 | 2.423e-05 | 2.01 | 4.391e-04 | 2.01 | 2.289e-05 | 2.00 | 2.704e-05 | 2.00 | 1.050e-04 | 2.00 |
+| 112.5 | 5.795e-06 | 2.07 | 5.778e-06 | 2.07 | 1.047e-04 | 2.07 | 5.468e-06 | 2.07 | 6.435e-06 | 2.07 | 2.508e-05 | 2.07 |
 
 `S`: last observed order 2.07 (expected ≥ 1.9) ✓
 

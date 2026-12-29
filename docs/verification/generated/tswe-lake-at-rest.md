@@ -4,7 +4,8 @@ Three lakes at rest of the thermal shallow water equations with saturated vapour
 (a) uniform s and a flat free surface h + b = h0 over a Gaussian mountain; (b) a flat bottom with
 h = h0 (1 + 0.1 sin(2πx/L)) and h² s = h0² s0; (c) uniform depth h = h0 over the mountain with
 s = s0 exp(-2b/h0). u = 0 is exact for all time in each.
-WENO3 transport does not keep any of them exactly, so the error falls with the cells (at
+The scheme keeps (a) to round-off, because depth and topography are both cell means. WENO3 transport does not
+keep (b) and (c) exactly: their error falls with the cells (at
 second order in h and S; `error_m` is the absolute L2 norm of the momentum, whose exact value
 is zero, and falls faster).
 
@@ -27,6 +28,8 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default) |
 | `model.poisson_brackets[0].density` | `""` (default) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default) |
+| `model.poisson_brackets[0].coriolis_force` | `balanced` (default) |
 | `model.poisson_brackets[0].transport.reconstruction` | `weno3` |
 | `model.poisson_brackets[0].transport.stencil` | `pencil` (default) |
 | `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default) |
@@ -84,25 +87,19 @@ Final h, S/h (t = 21600); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|---|---|
-| 16 | 7.379e+13 | – | 6.437e-04 | – | 6.412e-04 | – |
-| 32 | 1.034e+13 | 2.83 | 3.365e-04 | 0.94 | 3.353e-04 | 0.94 |
-| 64 | 1.308e+12 | 2.98 | 8.534e-05 | 1.98 | 8.499e-05 | 1.98 |
-| 128 | 1.638e+11 | 3.00 | 2.134e-05 | 2.00 | 2.125e-05 | 2.00 |
-
-`error_m`: last observed order 3.00 (expected ≥ 1.8) ✓
-
-`error_h`: last observed order 2.00 (expected ≥ 1.8) ✓
-
-`error_S`: last observed order 2.00 (expected ≥ 1.8) ✓
+| 16 | 3.721e+01 | – | 0 | – | 0 | – |
+| 32 | 2.919e+01 | 0.35 | 3.896e-17 | – | 2.790e-17 | – |
+| 64 | 1.714e+01 | 0.77 | 2.923e-17 | 0.41 | 4.334e-17 | -0.64 |
+| 128 | 9.860e+00 | 0.80 | 3.117e-17 | -0.09 | 4.133e-17 | 0.07 |
 
 **b**
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|---|---|
-| 16 | 7.111e+12 | – | 9.129e-05 | – | 8.691e-05 | – |
-| 32 | 8.757e+11 | 3.02 | 1.682e-05 | 2.44 | 1.568e-05 | 2.47 |
-| 64 | 1.073e+11 | 3.03 | 3.810e-06 | 2.14 | 3.548e-06 | 2.14 |
-| 128 | 1.333e+10 | 3.01 | 9.283e-07 | 2.04 | 8.645e-07 | 2.04 |
+| 16 | 6.963e+12 | – | 9.701e-05 | – | 9.250e-05 | – |
+| 32 | 8.763e+11 | 2.99 | 1.715e-05 | 2.50 | 1.599e-05 | 2.53 |
+| 64 | 1.074e+11 | 3.03 | 3.830e-06 | 2.16 | 3.566e-06 | 2.16 |
+| 128 | 1.333e+10 | 3.01 | 9.295e-07 | 2.04 | 8.656e-07 | 2.04 |
 
 `error_m`: last observed order 3.01 (expected ≥ 1.8) ✓
 
@@ -114,15 +111,15 @@ Final h, S/h (t = 21600); the exact h and the error (run minus exact).
 
 | cells | `error_m` | order | `error_h` | order | `error_S` | order |
 |---|---|---|---|---|---|---|
-| 16 | 5.006e+13 | – | 9.264e-04 | – | 7.688e-04 | – |
-| 32 | 1.108e+13 | 2.18 | 2.690e-04 | 1.78 | 2.265e-04 | 1.76 |
-| 64 | 1.596e+12 | 2.79 | 7.782e-05 | 1.79 | 6.678e-05 | 1.76 |
-| 128 | 1.992e+11 | 3.00 | 2.025e-05 | 1.94 | 1.750e-05 | 1.93 |
+| 16 | 4.436e+13 | – | 3.247e-04 | – | 2.738e-04 | – |
+| 32 | 8.434e+12 | 2.40 | 1.259e-04 | 1.37 | 9.872e-05 | 1.47 |
+| 64 | 1.118e+12 | 2.92 | 2.675e-05 | 2.23 | 2.306e-05 | 2.10 |
+| 128 | 1.291e+11 | 3.11 | 6.385e-06 | 2.07 | 5.637e-06 | 2.03 |
 
-`error_m`: last observed order 3.00 (expected ≥ 1.8) ✓
+`error_m`: last observed order 3.11 (expected ≥ 1.8) ✓
 
-`error_h`: last observed order 1.94 (expected ≥ 1.8) ✓
+`error_h`: last observed order 2.07 (expected ≥ 1.8) ✓
 
-`error_S`: last observed order 1.93 (expected ≥ 1.8) ✓
+`error_S`: last observed order 2.03 (expected ≥ 1.8) ✓
 
 Data: [tswe-lake-at-rest.csv](tswe-lake-at-rest.csv); sweep spec `workflows/verification/tswe-lake-at-rest.yaml`.

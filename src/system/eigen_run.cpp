@@ -24,6 +24,22 @@ namespace {
 // `count: all` stores a Krylov basis as large as the space, and its work grows with the cube of the size.
 constexpr PetscInt max_whole = 5000;
 
+void check(PetscErrorCode ierr)
+{
+    if (ierr != PETSC_SUCCESS) throw Error("eigen run: PETSc error " + std::to_string(ierr));
+}
+
+// The assembled matrix of J in PETSc's binary format (petsc4py, PetscBinaryIO).
+void write_matrix(const declib::MultiOpPtr& J, const std::string& path)
+{
+    Mat M = J->assemble(MATAIJ);
+    PetscViewer viewer;
+    check(PetscViewerBinaryOpen(PetscObjectComm(reinterpret_cast<PetscObject>(M)), path.c_str(), FILE_MODE_WRITE, &viewer));
+    check(MatView(M, viewer));
+    check(PetscViewerDestroy(&viewer));
+    check(MatDestroy(&M));
+}
+
 } // namespace
 
 EigenRun::EigenRun(MPI_Comm comm, const Config& config, std::string config_path)
@@ -35,8 +51,12 @@ EigenRun::EigenRun(MPI_Comm comm, const Config& config, std::string config_path)
         return e.is_null() ? fallback : e.get<decltype(fallback)>(key, fallback);
     };
     if (!e.is_null())
-        e.expect_keys({"count", "target", "time", "tol", "max_iterations", "complete_eigenspaces", "check_multiplicity",
-                       "write_modes", "cost"});
+        e.expect_keys({"count", "which", "target", "time", "tol", "max_iterations", "complete_eigenspaces",
+                       "check_multiplicity", "dense_size", "write_modes", "write_matrix", "cost"});
+    const std::string which = get("which", std::string("nearest"));
+    if (which != "nearest" && which != "fastest-growing")
+        throw ConfigError(e.child("which").path(), "expected nearest or fastest-growing, not " + which);
+    growing_ = which == "fastest-growing";
     all_ = !e.is_null() && e.has("count") && e.get<std::string>("count", "") == "all";
     if (!all_) count_ = get("count", count_);
     write_modes_ = get("write_modes", !all_);
@@ -59,7 +79,24 @@ EigenRun::EigenRun(MPI_Comm comm, const Config& config, std::string config_path)
             throw ConfigError(e.child("count").path(), "all: the whole spectrum takes at most " + std::to_string(max_whole) +
                                                            " unknowns, not " + std::to_string(unknowns));
     }
-    if (count_ < 1) throw ConfigError(e.child("count").path(), "must be at least 1");
+    dense_size_ = get("dense_size", dense_size_);
+    if (growing_) {
+        for (const char* key : {"target", "complete_eigenspaces", "check_multiplicity"})
+            if (e.has(key)) throw ConfigError(e.child(key).path(), "does not apply to which: fastest-growing");
+        if (all_) throw ConfigError(e.child("count").path(), "all: does not apply to which: fastest-growing");
+        if (dynamic_cast<const SymmetricSystem*>(system_.get()))
+            throw ConfigError(e.child("which").path(), "fastest-growing: the modes of a model with a symmetric eigenproblem do not grow");
+        complete_ = check_multiplicity_ = false;
+    } else if (!e.is_null() && e.has("dense_size")) {
+        throw ConfigError(e.child("dense_size").path(), "applies to which: fastest-growing only");
+    }
+    if (dense_size_ < 0) throw ConfigError(e.child("dense_size").path(), "must not be negative");
+    write_matrix_ = get("write_matrix", write_matrix_);
+    if (write_matrix_ && dynamic_cast<const SymmetricSystem*>(system_.get()))
+        throw ConfigError(e.child("write_matrix").path(), "applies to a model without a symmetric eigenproblem only");
+    if (write_matrix_ && directory_.empty()) throw ConfigError(e.child("write_matrix").path(), "needs output.directory");
+    if (count_ < (write_matrix_ ? 0 : 1))
+        throw ConfigError(e.child("count").path(), write_matrix_ ? "must not be negative" : "must be at least 1");
     if (!(tol_ > 0)) throw ConfigError(e.child("tol").path(), "must be positive");
     if (max_iterations_ < 1) throw ConfigError(e.child("max_iterations").path(), "must be at least 1");
     if (!declib::EigenSolver::available())
@@ -67,6 +104,10 @@ EigenRun::EigenRun(MPI_Comm comm, const Config& config, std::string config_path)
     if (!dynamic_cast<const SymmetricSystem*>(system_.get()) && !as_linearizable(*system_))
         throw ConfigError(config_.child("eigen").path(),
                           "an eigen run needs a model with a linearization: " + linearization_obstacle(*system_));
+    // The rates of a linearization with held weights are not those of the scheme.
+    if (growing_ && as_linearizable(*system_)->linearization_quality() == LinearizationQuality::Approximate)
+        throw ConfigError(e.child("which").path(),
+                          "fastest-growing: needs the derivative of the tendency, and the model's linearization is approximate");
 }
 
 EigenRun::~EigenRun() = default;
@@ -91,8 +132,27 @@ void EigenRun::run()
             B = sym->mass(t_);
             problem = declib::EigenProblem::create(A, B, declib::EigenProblemType::Hermitian);
         } else {
-            A = -1.0 * as_linearizable(*system_)->linearization(t_, *state_);
-            problem = declib::EigenProblem::create(A, nullptr, declib::EigenProblemType::NonHermitian);
+            const declib::MultiOpPtr J = as_linearizable(*system_)->linearization(t_, *state_);
+            A = -1.0 * J;
+            if (write_matrix_) {
+                write_matrix(J, directory_ + "/matrix.petsc");
+                if (count_ == 0) {
+                    StatsRow row;
+                    row.add("time", t_);
+                    system_->statistics(t_, *state_, row);
+                    stats.write(row);
+                    history_.push_back(std::move(row));
+                    stats.close();
+                    fields.close();
+                    meta.status = "completed";
+                    meta.wall_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+                    meta.final_time = t_;
+                    meta.finished_at = utc_now();
+                    write_run_files(comm_, directory_, config_, meta);
+                    return;
+                }
+            }
+            problem = declib::EigenProblem::create(growing_ ? J : A, nullptr, declib::EigenProblemType::NonHermitian);
         }
         if (all_) count_ = static_cast<int>(sym->mode_count());
         declib::EigenSolver solver(comm_, declib::EigenSolverOptions{
@@ -103,6 +163,8 @@ void EigenRun::run()
                                               .max_it = max_iterations_,
                                               .complete_eigenspaces = complete_,
                                               .check_multiplicity = check_multiplicity_,
+                                              .which = growing_ ? declib::EigenWhich::LargestReal : declib::EigenWhich::NearestTarget,
+                                              .dense_size = dense_size_,
                                           });
         using Clock = std::chrono::steady_clock;
         const auto seconds = [this](Clock::time_point from) {
@@ -118,6 +180,10 @@ void EigenRun::run()
         const double solve_seconds = seconds(clock);
         values_ = r.eigenvalues;
         imaginary_ = r.imaginary;
+        if (growing_) { // found for f_x, reported for -f_x like the others
+            for (Real& v : values_) v = -v;
+            for (Real& v : imaginary_) v = -v;
+        }
 
         // Modes, residuals and the exact eigenvalues.
         const auto& space = problem->space();
@@ -215,6 +281,7 @@ void EigenRun::run()
                 if (!std::isnan(exact_values_[i])) worst = std::max(worst, error_of(i));
             row.add("max_eigenvalue_error", worst);
         }
+        if (growing_) row.add("growth_rate", values_.empty() ? 0.0 : -values_.front());
         row.add("max_residual", residuals_.empty() ? 0.0 : *std::max_element(residuals_.begin(), residuals_.end()));
         if (cost_) {
             row.add("setup_seconds", setup_seconds);
@@ -261,7 +328,8 @@ void EigenRun::run()
     write_run_files(comm_, directory_, config_, meta);
     std::ostringstream msg;
     msg << "gemina-run: " << values_.size() << " eigenpairs in " << meta.wall_seconds << " s";
-    if (!values_.empty()) msg << ", lowest " << values_.front();
+    if (!values_.empty() && growing_) msg << ", fastest growth " << -values_.front();
+    else if (!values_.empty()) msg << ", lowest " << values_.front();
     log(comm_, LogLevel::Info, msg.str());
 }
 

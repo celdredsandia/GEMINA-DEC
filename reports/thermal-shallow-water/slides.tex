@@ -1,0 +1,357 @@
+% Build: latexmk -pdf slides.tex (needs generated/, see README.md)
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\input{macros}
+\input{generated/facts}
+\definecolor{ink}{HTML}{0B3C5D}
+\definecolor{accent}{HTML}{D55E00}
+\usefonttheme{professionalfonts}
+\setbeamercolor{structure}{fg=ink}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{alerted text}{fg=accent}
+\setbeamerfont{frametitle}{series=\bfseries,size=\large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{\hfill\usebeamercolor[fg]{structure}\scriptsize\insertframenumber\,/\,\inserttotalframenumber\hspace{1.2em}\vspace{0.8em}}
+\setbeamertemplate{itemize items}[circle]
+\newcommand{\take}[1]{\vfill{\usebeamercolor[fg]{structure}\textbf{#1}}\par}
+\title{Thermal shallow water in two forms}
+\subtitle{Curl form and Lie--Poisson form in GEMINA-DEC: the schemes, what they conserve, stability and accuracy}
+\author{The GEMINA-DEC developers}
+\date{Fourth edition, 27 December 2026}
+
+\begin{document}
+\begin{frame}[plain]
+\titlepage
+\end{frame}
+
+\begin{frame}{The question}
+\begin{itemize}
+  \item One model, two forms with the same energy $H=\int\tfrac12h|u|^2+\tfrac12hS+Sb$, $S=hs$:
+\end{itemize}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & Curl form (CF) & Lie--Poisson form (LP) \\
+\midrule
+advances & velocity $v$, a 1-form & momentum density $m=hu$ \\
+grid & staggered, C grid & collocated, A grid, finite volumes \\
+transport & TRiSK, potential vorticity flux & Lie derivatives and their adjoints \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Which form, reconstruction, limiter, kinetic energy and time step, on which grid?
+  \item Five stages: \alert{properties}, \alert{stability}, \alert{accuracy}, finalists on all grids, cost. This edition has the first three.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Curl form: the scheme}
+\[
+\begin{pmatrix}v_t\\h_t\\S_t\end{pmatrix}=
+\begin{pmatrix}-Q(\hatv q)&-r\,\dd&-\hatv\sigma\,\dd\\-\dual\,r&0&0\\-\dual\,\hatv\sigma&0&0\end{pmatrix}
+\begin{pmatrix}F\\B_h\\B_S\end{pmatrix},\qquad q=\frac{\dd v+f}{Rh}
+\]
+\begin{itemize}
+  \item The operator is skew for \emph{any} edge values, so these are free:
+  \begin{itemize}
+    \item $\hatv q$: centred, WENO3, WENO5, anticipated potential vorticity
+    \item $r=\hatv h/\mean h$ and $\hatv\sigma\approx s$: centred, upwind, WENO, or Lie transport with every LP reconstruction
+  \end{itemize}
+  \item $F$, $B_h$ and $B_S$ are exact derivatives of the energy, for four kinetic energies.
+\end{itemize}
+\take{All freedom is in the edge values and in the kinetic energy.}
+\end{frame}
+
+\begin{frame}{Lie--Poisson form: the scheme}
+\[
+  m_t=-(K_m'-K_m'^\dagger)u+\sum_{a=h,S}T_a^\dagger B_a-f\hat z\times m,\qquad a_t=-T_au,\quad a=h,S
+\]
+\begin{itemize}
+  \item $T_au=\dd(K_au)$ with the flux $|f|\,\mean u\cdot n\,\hatv a$ through each face. The pressure force is the exact transpose of the transport.
+  \item Free: the face values $\hatv m$, $\hatv h$, $\hatv S$. Centred 2 to 6, upwind, WENO3 to WENO7-Z, TENO6, MP5, PPM, slope limiters, BVD.
+  \item The same face value multiplies a velocity in the flux and a jump in the force. So the upwind switch is smooth.
+  \item Beside a wall the interior face counts twice, in the force and in the flux.
+\end{itemize}
+\take{Skew for any face values, on any orthogonal grid, with walls.}
+\end{frame}
+
+\begin{frame}{Limiters and time steps}
+\begin{columns}[t]
+\begin{column}{0.48\textwidth}
+\textbf{Limiters}
+\begin{itemize}
+  \item \key{positive}: face values that keep $h,S\ge0$
+  \item \key{mixing\_ratios}: $S$ moves as $S/h$ with the mass flux
+  \item \key{step\_limiter}: Zalesak's factor on the flux of $S$ over the whole step, with local or global bounds of $S/h$
+\end{itemize}
+They change free face values only, so not the energy.
+\end{column}
+\begin{column}{0.48\textwidth}
+\textbf{Time steps}
+\begin{itemize}
+  \item explicit: SSPRK(3,3), (4,3), (10,4) and RK4
+  \item energy conserving: averaged vector field,
+\end{itemize}
+\[
+  \frac{x^1-x^0}{\dt}=J\Big(\frac{x^0+x^1}2\Big)\int_0^1\frac{\delta H}{\delta x}\dd\tau
+\]
+\hspace*{1.6em}by sweeps, Anderson or Newton
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Stage 1: \factRuns{} runs, \factSchemes{} schemes, six grids, \factFailed{} failures}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Property & CF & LP \\
+\midrule
+mass, buoyancy & exact & exact \\
+energy, converged steps & exact & exact \\
+total vorticity & exact up to the source on walls & $6\cdot10^{-5}$ to $10^{-2}$ off uniform periodic grids \\
+uniform buoyancy & exact$^*$ & exact$^*$ \\
+lake at rest, uniform $s$ & exact$^*$ & exact$^*$ \\
+lakes at rest, varying $s$ & second order & second order \\
+total momentum & $10^{-6}$ to $5\cdot10^{-3}$ & $10^{-8}$ to $5\cdot10^{-3}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+{\footnotesize $^*$ if $h$ and $S$ have matching reconstructions. Uniform boxes, stretched boxes, a channel and an annulus; the lake moves at $5\cdot10^{-8}$\,m/s on stretched grids, from the integration of the initial state.}
+\take{The brackets keep their promises for every reconstruction, on every grid.}
+\end{frame}
+
+\begin{frame}{Use the same reconstruction for depth and buoyancy}
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & & uniform $s$ spreads by & lake moves at \\
+\midrule
+LP & $h$ WENO5, $S$ WENO3 & \alert{$2\cdot10^{-2}$} & \alert{$8\cdot10^{-3}$ m/s} \\
+CF & $h$ centred, $S$ WENO5 & \alert{$5\cdot10^{-3}$} & \alert{$6\cdot10^{-3}$ m/s} \\
+CF & $h$ WENO5, $S$ centred & round-off & round-off \\
+both & the same for both & round-off & round-off \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item If $\hatv S=s_0\hatv h$ on each face, then $S=s_0h$ stays, and the forces of a level surface cancel.
+  \item The topography must be a cell mean as $h$ is. With point values the lake moved at $7\cdot10^{-2}$\,m/s (now fixed).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Bounds of the buoyancy: a sharp patch}
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Scheme & Overshoot, \% of the jump \\
+\midrule
+centred, order 2 to 6 & 33 to 51 \\
+WENO5, WENO7-Z, TENO6, MP5 & about 2 \\
+the same with \key{positive} & about 2 \\
+first order & 0 \\
+mixing ratios & \alert{0} \\
+\key{step\_limiter}, local or global & \alert{0} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item The \key{step\_limiter} does so in explicit and in energy-conserving steps, and these still conserve the energy.
+\end{itemize}
+\take{WENO is not a bound. Mixing ratios and the step limiter are.}
+\end{frame}
+
+\begin{frame}{Energy of the time steps}
+\begin{columns}
+\begin{column}{0.5\textwidth}
+\includegraphics[width=\linewidth]{generated/energy-steps}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{itemize}
+  \item 20 steps at Courant number 0.4:\\ SSPRK3 $3$ to $5\cdot10^{-7}$, SSPRK(10,4) $2\cdot10^{-10}$ at most
+  \item One factor on the velocity, within $10^{-5}$ of 1, restores the energy after any step.
+  \item Converged sweeps: 23 (CF) and 17 (LP) iterations, 17 and 13 with Anderson, 4 with Newton.
+\end{itemize}
+\end{column}
+\end{columns}
+\take{In short runs the energy error of explicit steps is small. Long runs are still to come.}
+\end{frame}
+
+\begin{frame}{What is not conserved}
+\begin{itemize}
+  \item \textbf{Total momentum}, in neither form. In LP the defect on a face is $(\hatv m-\hatv h\,\mean u)\jump u$: of third order in the jumps if centred. $\hatv m=\hatv h\,\mean u$ would remove it (planned).
+  \item \textbf{Potential enstrophy} in CF grows slowly, also for upwinded $q$: $10^{-4}$ in 20 steps with WENO5 and uniform buoyancy, against $3\cdot10^{-4}$ centred. It decays only with \key{apvm} or the \key{hollingsworth} kinetic energies.
+  \item \textbf{Uniform flow} on stretched grids: $h$ changes by $3\cdot10^{-4}$ (CF) and $10^{-3}$ (LP), since a mean of two unequal cells is not the value on their face.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Stage 2: does a small disturbance grow?}
+\begin{itemize}
+  \item Eigenvalues of GEMINA-DEC's linearized tendency for \factGrowthSchemes{} schemes: \factGrowthRuns{} matrices
+  \item A uniform flow, and a jet $u=U\sin(2\pi y/L)$ over a bottom that keeps the depth uniform. The ratio $c/U$ of wave speed to flow speed runs from 5 to 0.1.
+  \item The \alert{equations have no growing disturbance} of the jet in this box, so any growth is numerical.
+\end{itemize}
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Uniform flow & \\
+\midrule
+CF, all kinetic energies and edge values & neutral down to $c/U=0.1$ \\
+LP, one reconstruction for $m$, $h$ and $S$ & neutral down to $c/U=0.1$ \\
+LP, $m$ unlike $h$ and $S$, $c/U=0.1$ & grows \\
+\bottomrule
+\end{tabular}
+\end{center}
+\take{With the depth in the vorticity flux there is no Hollingsworth instability on a uniform flow.}
+\end{frame}
+
+\begin{frame}{On a sheared jet only centred CF stays nearly neutral}
+\begin{columns}
+\begin{column}{0.56\textwidth}
+\includegraphics[width=\linewidth]{generated/growth}
+\end{column}
+\begin{column}{0.42\textwidth}
+\begin{itemize}
+  \item CF, all centred: below $0.03\,U/L$ for $c/U\ge0.3$ on fine grids
+  \item LP: grows with every reconstruction, and finer grids do not help, unless its Coriolis force is \alert{balanced} (next slide)
+  \item WENO for $h$ and $S$ makes CF worse
+  \item Nonlinear runs grow at the same rates.
+\end{itemize}
+\end{column}
+\end{columns}
+\take{Where the energy is exact, upwinding is not dissipation: it moves the energy elsewhere.}
+\end{frame}
+
+\begin{frame}{LP grows because its forces do not cancel}
+\begin{itemize}
+  \item The pressure force is a mean $P$ over faces, the Coriolis force was taken in the cell. A disturbance $h'$ of a balanced jet leaves $f\,u\,(1-\cos^2\frac\theta2)\,h'$.
+  \item The remedy: $(m_1)_t=\dots+f\,P_1(h\,P_2u_2)$, $(m_2)_t=\dots-f\,P_2(h\,P_1u_1)$. It does \alert{no work}.
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Centred LP & pointwise & balanced \\
+\midrule
+Growth at $c/U=5$, $16^2$ and $48^2$ cells & 0.30, 0.41 & \textbf{0.012, 0.002} \\
+Growth at $c/U=1$ & 1.6, 2.2 & \textbf{0.24, 0.14} \\
+Error of $m$, periodic jet, $32^2$ & $1.8\cdot10^{-3}$ & $\mathbf{0.9\cdot10^{-3}}$ \\
+Error of $m$, jet between walls, $32^2$ & $9.7\cdot10^{-3}$ & $\mathbf{0.9\cdot10^{-3}}$ \\
+Change of the energy, six grids & round-off & round-off \\
+\bottomrule
+\end{tabular}
+\end{center}
+\take{It needs centred $h$ and $S$. The momentum may have WENO5. It is now the default.}
+\end{frame}
+
+\begin{frame}{Stage 3: CF and LP are about equally accurate with the right options}
+\begin{columns}
+\begin{column}{0.60\textwidth}
+\includegraphics[width=\linewidth]{generated/accuracy}
+\end{column}
+\begin{column}{0.38\textwidth}
+\begin{itemize}
+  \item \factAccuracyRuns{} runs of \factAccuracySchemes{} schemes
+  \item LP: a \alert{face velocity of order 4} halves the error of the double vortex
+  \item With it \key{coriolis\_force: pointwise} is the more accurate choice
+  \item \key{apvm} and the \key{hollingsworth} energies cost accuracy
+\end{itemize}
+\end{column}
+\end{columns}
+\take{LP takes 2 to 3 times as long as CF.}
+\end{frame}
+
+\begin{frame}{In a developed flow the buoyancy must be upwinded}
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Double vortex after 20 days, $48^2$ & noise in $s$ & noise in $\zeta$ \\
+\midrule
+CF, all centred & 28\,\% & 8.3\,\% \\
+CF, centred $h$, $S$, WENO5 for $q$ & 20\,\% & 0.12\,\% \\
+CF, WENO5 & \textbf{0.13\,\%} & \textbf{0.04\,\%} \\
+LP, centred & 33\,\% & 6.3\,\% \\
+LP, WENO5, velocity of order 4 & \textbf{0.24\,\%} & \textbf{0.04\,\%} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Noise: the share of the variance at the scale of the grid.
+\take{The best schemes for small disturbances of a jet are the worst in a developed flow.}
+\end{frame}
+
+\begin{frame}{Stage 4: every finalist keeps order two on every grid}
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Error of $S$ in \%, double vortex, 2 days, $64^2$ & periodic, stretched & box & stretched box \\
+\midrule
+CF, WENO5 & 8.3 & \textbf{8.8} & \textbf{9.7} \\
+CF, \key{lie} WENO7-Z & 8.2 & \textbf{8.6} & \textbf{9.5} \\
+LP, WENO7-Z, $u$ of order 4 & 10.4 & not available & not available \\
+LP, WENO7-Z, $u$ of order 2, balanced & 20 & 24 & 25 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item LP has no face velocity of order~4 next to a wall: that costs it a factor of 2.5.
+  \item Between walls LP needs the balanced Coriolis force: 10 to 750 times more accurate for jets.
+  \item \key{ssprk3} is enough. Energy-conserving steps are exact in energy and less accurate.
+\end{itemize}
+\take{Between walls, CF.}
+\end{frame}
+
+\begin{frame}{Thin layers: CF fails with an upwinded depth, LP does not}
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Steady jet, $c/U=0.1$, error of $h$ after 2 days & $32^2$ & $64^2$ \\
+\midrule
+CF, WENO5, \key{combinatorial} & breaks up & breaks up \\
+CF, WENO5, \key{hollingsworth} & breaks up & breaks up \\
+CF, centred $h$ and $S$, WENO5 for $q$ & 0.50\,\% & 0.11\,\% \\
+LP, WENO5, pointwise & 3.9\,\% & 0.41\,\% \\
+LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item It is not the Hollingsworth instability: the kinetic energy makes no difference.
+  \item It is the upwinded density in a bracket that conserves energy, as the linear analysis said.
+\end{itemize}
+\take{A centred depth with an upwinded ratio $S/h$ should cure CF. It does not exist yet.}
+\end{frame}
+
+\begin{frame}{Stage 5: CF gives more accuracy for its cost}
+\begin{columns}
+\column{0.6\textwidth}
+\includegraphics[width=\linewidth]{generated/cost.pdf}
+\column{0.4\textwidth}\small
+\begin{itemize}
+  \item LP takes steps 1.5 times larger, but each costs 3 to 4 times as much.
+  \item Time to an error of 5\,\%: LP 2.3 times that of CF, between walls more than 10 times.
+  \item Exact energy costs 4 to 9 times as much at equal error.
+  \item Four cores are 3.5 to 3.7 times as fast as one.
+\end{itemize}
+\end{columns}
+\take{WENO5 in CF, \key{ssprk3} or \key{ssprk43}.}
+\end{frame}
+
+\begin{frame}{Which scheme to use}
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Flow & Scheme \\
+\midrule
+Waves faster than the flow & \textbf{CF}: WENO5 for $h$, $S$ and $q$ \\
+\quad periodic, momentum matters most & LP: WENO5-Z or WENO7-Z, $u$ of order 4, pointwise \\
+\quad LP between walls & $u$ of order 2, balanced \\
+Waves much slower than the flow & \textbf{LP}: WENO5, $u$ of order 2, balanced \\
+Buoyancy within bounds & mixing ratios \\
+Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Next:} a centred depth with an upwinded $S/h$ for CF, order~4 next to walls for LP, open boundaries, bent grids.
+\end{frame}
+\end{document}

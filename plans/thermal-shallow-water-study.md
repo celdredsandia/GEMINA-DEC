@@ -1,6 +1,6 @@
 # Plan: a detailed study of thermal shallow water, curl form and Lie–Poisson
 
-2026-12-23. A plan, not documentation: nothing here is implemented. First read against GEMINA-DEC `da75903` and
+2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and stages 1 and 2 are done on uniform grids (sections M and N); the rest is not started. First read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`; sections C, H and K were revised on 2026-12-26 against `ada9a4d` and `6c964a9`, and section C.1 is new. "Measured" marks numbers obtained for this plan, with the programs listed in section L;
 other numbers are cited.
 
@@ -111,8 +111,8 @@ From `TODO.md` here and in DecLib++, read on 2026-12-26. Numbers such as S22 are
 
 | Work | Gap | Step |
 |---|---|---|
-| H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms | 1 | 1 |
-| H2: Test problems P4, P9 and P10 | | 1 |
+| H1: Momentum, circulation, potential vorticity, buoyancy variance and grid-scale noise as statistics of both forms (done; the circulation of each wall in CF only, of LP the total) | 1 | 1 |
+| H2: Test problems P4, P9 and P10 (done) | | 1 |
 | H3: Growth rates in `eigen` runs | 2 | 2 |
 | H4: CF on orthogonal mapped grids (done: `stretched` and `annulus`; the others need H5) | 5 | 4 |
 | H5: Choice of Hodge star in the shallow water energy; it also lets LP run on non-orthogonal grids | 6 | 5 |
@@ -237,13 +237,13 @@ LP uses `twisted-on-primal` throughout. The perturbed grid line is a stress test
 | P1 | random smooth states, one tendency | unit-test tooling exists | properties, to round-off |
 | P2 | steady thermal jet; the same at 45° | exists (`zonal-flow`) | order, balance, alignment with the grid |
 | P3 | geostrophic adjustment, Kelvin wave, gyre | exist | dispersion, walls; exact for the linearized equations |
-| P4 | **steady thermal vortex*** | new | one exact nonlinear solution on every grid |
+| P4 | steady thermal vortex | exists (`thermal-vortex`) | one exact nonlinear solution on every grid |
 | P5 | buoyancy patch, smooth and sharp, with a tracer | exists | fronts, bounds |
 | P6 | lakes at rest a, b, c over topography | exist | balance |
 | P7 | double vortex, 1 day; 20 days for stability | exists | mature nonlinear flow |
 | P8 | Galewsky jet, perturbed and unperturbed, 6 days | exists | noise, false instability |
-| P9 | **thermal instability of a vortex*** | new (arXiv:2411.08064, section 5.2; also 2511.20181) | long run with fine buoyancy filaments, known to break centred schemes |
-| P10 | **uniform-depth jet held by topography*** | new (the idea of Peixoto et al.) | Hollingsworth at any $c/U$ |
+| P9 | thermal instability of a vortex | exists (`thermal-vortex` with `profile: gaussian`; arXiv:2411.08064, section 5.2; also 2511.20181) | long run with fine buoyancy filaments, known to break centred schemes |
+| P10 | uniform-depth jet held by topography | exists (`zonal-flow` over `topography`; the idea of Peixoto et al.) | Hollingsworth at any $c/U$ |
 | P11 | open channel jet, patch leaving | exist | open faces |
 | P12 | moist double vortex | exists | finalists only: water stays non-negative |
 
@@ -367,7 +367,7 @@ without perturbation straight for six days. At $c/U = 0.1$ the rates are reporte
 ### F.4 Other instabilities to look for
 
 - **LP's odd–even modes.** Its pressure gradient does not see a wave of two cells, and in a skew bracket no upwinding removes
-  energy from it. Measure: the share of the variance above two thirds of the largest wavenumber, over time, and the zero eigenvalues of the linearization.
+  energy from it. Measure: the share of the variance at the grid scale over time (`noise_*`: what a filter of fourth order removes, since a cut in the spectrum needs a periodic uniform grid), and the zero eigenvalues of the linearization.
 - **Growth of buoyancy variance** with centred transport on P9.
 - **Fronts and sign switches:** `weno_upwind: sign` on a jet along the grid is the known failure that the noise measure must find.
 - **Energy without dissipation of energy.** All schemes conserve energy, so a cascade ends at the grid scale. The spectra of P7 and P9 show
@@ -495,3 +495,70 @@ Programs of this plan, in the project files folder `tswe-study/` (not in the rep
 - [*An entropy stable discontinuous Galerkin method for the spherical thermal shallow water equations*](https://arxiv.org/abs/2310.16237).
 - DecLib++: `tools/studies/trisk-hollingsworth/`, `tools/studies/extrusion-reconstructions/FINDINGS.md`, `docs/theory/hodge-star-constructions.md`.
 - Here: `TODO-curl-form-thermal-shallow-water.md`, `mtswe-maxwell-test-problems.md`, `bound-preserving-energy-conserving-stepping.md`, `non-dimensional-models.md`.
+
+## M. Stage 1: what is conserved
+
+2026-12-26. 1,487 short runs of 64 schemes on periodic, stretched, channel, box, stretched box and annulus grids, none failed.
+Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shallow-water/data/`; runner: `reports/thermal-shallow-water/code/runs.py`.
+
+- **As expected in section E.4, and on every grid:** mass, buoyancy, energy; for CF the total vorticity and the circulation of walls up to
+  the baroclinic source; bounds with `mixing_ratios` and `step_limiter`.
+- **Refuted.** LP keeps a lake of uniform buoyancy at rest exactly, not to the order of the scheme. CF keeps a uniform buoyancy also with an
+  upwinded depth and a centred buoyancy. A lake with uniform $hS$ rests with `ratio-of-means` only if the product of the discrete values is uniform. The
+  potential enstrophy grows slowly also with an upwinded $q$ (uniform buoyancy, 20 steps: $10^{-4}$ with WENO5, $3\times10^{-4}$ centred), except with
+  `apvm` and the `hollingsworth` kinetic energies.
+- **Leaves the study:** different reconstructions of $h$ and $S$, except an upwinded depth with a centred buoyancy in CF.
+- **Fixed:** the topography is now the mean over a cell, as $h$ is. With point values a lake over a mountain moved at 0.07 m/s in both forms.
+- **Not covered:** uniform potential vorticity (unit tests only), steady geostrophic modes (stage 2), open boundaries.
+
+## N. Stage 2: growth of small disturbances, on uniform grids
+
+2026-12-26. 1,144 linearizations of 45 schemes on uniform flows and a jet, $c/U$ = 5 to 0.1, up to $48^2$ cells. Details: section 10 of the report; data:
+`reports/thermal-shallow-water/data/growth-*.csv`; runner: `reports/thermal-shallow-water/code/growth.py`. New keys `eigen.which: fastest-growing` and `eigen.write_matrix`.
+
+- **The equations have no growing disturbance of the jet of section F.2** for waves that fit into the box, so all growth is numerical. The rates of centred CF confirm the table there.
+- **Uniform flow:** every scheme is neutral, except LP with a momentum reconstructed differently from $h$ and $S$.
+- **Jet, CF:** nearly neutral for $c/U \ge 0.3$ if everything is centred, with every kinetic energy. WENO5 for $h$ and $S$ grows at 0.8 $U/L$ at $c/U = 1$ (`hollingsworth` 1/3: 0.3 to 0.5).
+- **Jet, LP:** grows with every reconstruction, 0.1 to 0.6 $U/L$ at $c/U = 5$ and 1 to 2 at $c/U = 1$, not less on finer grids for centred schemes. So by the criterion of F.3 no LP scheme
+  counts as stable without dissipation. The face values of H6 do not change this.
+- **The cause for LP** is the Coriolis force: pointwise in the cell, while the pressure force is a mean over the faces, so they leave $fU(1-\cos^2(\theta/2))h'$ of a disturbance. The new option
+  `coriolis_force: balanced` gives both the same means and does no work. Centred LP then grows at 0.012 at most for $c/U = 5$ and 0.1 to 0.24 at $c/U = 1$; energy and mass stay exact on every grid, and
+  steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error; stage 3 compares both. `balanced` is the default since 2026-12-27; the runs of the study set the force explicitly.
+- **Left for later:** the amount of dissipation that stops the growth, stretched grids, walls and the annulus, jets with a varying buoyancy, other rotation rates, 30-day runs.
+
+## O. Stage 3: accuracy and screening, on the uniform periodic box
+
+2026-12-27. 56 schemes, jets, vortices, patches, the double vortex for 2 and 20 days and the thermal instability of a vortex. Details: section 11 of the report; data:
+`reports/thermal-shallow-water/data/accuracy-*.csv`; runner: `reports/thermal-shallow-water/code/accuracy.py`.
+
+- **The buoyancy and the vorticity need upwinded reconstructions.** Centred ones leave 19 to 34 % of the variance of the buoyancy at the scale of the grid after 20 days, WENO5 at most 0.3 %. This outweighs the growth rates of
+  stage 2: no WENO run became noisy.
+- **LP needs `velocity_order: 4`.** It halves the error of the double vortex. With it `coriolis_force: pointwise` is 4 to 6 times more accurate than `balanced` for steady flows on a periodic grid, so set it there: `balanced` is the default since 2026-12-27.
+- **Out:** centred buoyancy, `apvm` (order 0.5 with a mean flow), the `hollingsworth` energies (errors 1.4 to 9 times larger), first order, WENO3, TENO6, MP5, PPM.
+- **Finalists.** CF: `lie` WENO5-Z and WENO7-Z, TRiSK WENO5, `lie` WENO5 with mixing ratios, all with WENO5 for $q$. LP: WENO5, WENO5-Z, WENO7-Z, and WENO5 with mixing ratios, with `velocity_order: 4`.
+- **Not done:** integrators and limiters beyond stage 1, the Hodge stars (H5), thin layers ($c/U \le 1$) with a developed flow. The reference of the double vortex is uncertain by 1.6 %.
+- `growth.py` has no WENO-Z schemes: their weights have no usable derivative at a uniform depth.
+
+## P. Stage 4: other grids, walls, time steps and thin layers
+
+2026-12-27. The finalists on a stretched grid, a channel, a box, both stretched, and the annulus; four time steps; layers with $c/U$ of 1, 0.5 and 0.1. Details: section 12 of the
+report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports/thermal-shallow-water/code/grids.py`.
+
+- **Every finalist has order two on every grid, walls included.**
+- **LP has no face velocity of order 4 between walls** (H9 in `TODO.md`). With order 2 its error of the double vortex in a box is 2.5 times that of CF. It needs `coriolis_force: balanced` there: 10 times
+  (sine jet) and 750 times (uniform jet) more accurate than `pointwise`.
+- **CF fails in thin layers with an upwinded depth** (H8), at $c/U = 0.1$ with each of three kinetic energies. LP with the balanced force is stable and the most accurate there.
+- **`ssprk3` is enough** up to a Courant number of 0.8. Energy-conserving steps keep the energy to round-off but have order two in time, which shows in the error.
+- **Recommendation:** CF with WENO5 for $h$, $S$ and $q$ where the waves are faster than the flow; LP with WENO5, a velocity of order 2 and the balanced force for thin layers. Table: section 13.4 of the report.
+- **Not done:** `wavy` grids (gap 7, H5), open boundaries (G7), Hodge stars (H5).
+
+## Q. Stage 5: cost
+
+2026-12-27. The double vortex over two days, in the periodic and the closed box, each scheme at 0.9 of its largest stable step, one core of a quiet machine. Details: section 13 of the report; data:
+`reports/thermal-shallow-water/data/cost-*.csv`; runner: `reports/thermal-shallow-water/code/cost.py`. The largest step was found by bisection in the Courant number and not checked against the spectral radius.
+
+- **CF gives more accuracy for its cost.** LP takes steps 1.5 times larger (Courant number 1.2 to 1.5 against 0.8), but each costs three to four times as much. An error of 5 % takes LP 2.3 times as long in the periodic box and more than ten
+  times as long between walls, where it has no velocity of order 4 (H9).
+- **Cheapest finalists:** TRiSK's WENO5 in CF, WENO5-Z with `velocity_order: 4` in LP.
+- **Time steps:** `ssprk3` and `ssprk43` are equal, `ssprk104` costs 1.2 to 1.8 times as much at equal error, three energy-conserving sweeps 4 to 9 times. The step limiter costs more than mixing ratios.
+- **Not done:** the cost on mapped grids and in thin layers.

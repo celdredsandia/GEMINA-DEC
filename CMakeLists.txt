@@ -59,6 +59,7 @@ add_library(gemina
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
   src/discrete/hodge_measures.cpp
+  src/discrete/grid_noise.cpp
   src/discrete/hodge_options.cpp
   src/discrete/form_values.cpp
   src/variables/variable_set.cpp
@@ -103,6 +104,7 @@ add_library(gemina
   src/brackets/curl_form.cpp
   src/brackets/curl_form_open.cpp
   src/brackets/step_limiter.cpp
+  src/brackets/balanced_coriolis.cpp
   src/brackets/lie_poisson.cpp
   src/brackets/phase_change.cpp
   src/brackets/moist_diffusion.cpp

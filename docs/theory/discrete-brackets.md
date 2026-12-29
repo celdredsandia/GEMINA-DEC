@@ -234,7 +234,7 @@ buoyancy stays uniform, and the scheme is the TRiSK scheme of the shallow
 water equations with gravity $s_0$. It then keeps two more of their
 properties: a uniform potential vorticity stays uniform, since
 $Q(1) = W$ and $dW = R\tilde d$, and a lake at rest over topography is steady,
-since $d(B_h + s_0 B_S) = s_0\,d(h/|c| + b)$. With a varying buoyancy the
+since $d(B_h + s_0 B_S) = s_0\,d(h/|c| + b)$ and the topography $b$ is taken as means over the cells, like $h/|c|$. With a varying buoyancy the
 vorticity equation is
 
 $$

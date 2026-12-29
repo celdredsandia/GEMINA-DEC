@@ -84,6 +84,22 @@ space). Its work grows with the cube of the size: 1,200 eigenvalues of a 24 × 2
 grid took 8 seconds, and more than 5,000 unknowns are refused. It writes no
 modes unless `write_modes: true` asks for them.
 
+`which: fastest-growing` finds the `count` modes of $x_t = f_x x$ that grow fastest instead, for a model without a symmetric form:
+
+```yaml
+eigen: {which: fastest-growing, count: 4, dense_size: 1500}
+```
+
+The statistics row then has `growth_rate`, the largest real part of an eigenvalue of $f_x$, and the spectrum holds the eigenvalues of $-f_x$ as before,
+the fastest growing first. Up to `dense_size` unknowns LAPACK finds all eigenvalues ($16^2$ cells of `curl-form`: a few seconds). Larger problems
+take an iteration that converges only if the wanted modes grow clearly faster than the others. The linearization has to be the derivative of the
+tendency, so a model whose linearization is approximate is refused. The base state need not be steady: the rates are then those with
+a constant force that holds it.
+
+`write_matrix: true` also writes the assembled $f_x$ to `matrix.petsc` in PETSc's binary format, and with `count: 0` the run
+does nothing else. For a flow that does not change along an axis a Fourier transform splits this matrix into small ones, which takes the
+growth rates to larger grids (`reports/thermal-shallow-water/code/growth.py`).
+
 The statistics row has `time`, the model's statistics, `eigenpairs` (the
 number found), `converged`, `iterations`, `size` (of the eigenproblem),
 `max_eigenvalue_error` (when the model knows the exact eigenvalues) and

@@ -7,11 +7,13 @@
 #include <array>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "gemina/brackets/step_limiter.hpp"
 #include "gemina/brackets/transport_options.hpp"
+#include "gemina/discrete/grid_noise.hpp"
 #include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/bracket.hpp"
 #include "gemina/system/graph.hpp"
@@ -22,6 +24,10 @@ class LieDerivative;
 }
 
 namespace gemina {
+
+namespace detail {
+class BalancedCoriolis;
+}
 
 /**
  * @brief `lie-poisson`: the Lie-Poisson bracket of a momentum density m and
@@ -61,7 +67,9 @@ namespace gemina {
  * YAML: `transport` (scheme block, see make_transport_scheme(); default
  * upwind), `per_variable` (map from a variable name to its own scheme block),
  * `momentum_advection`, `coriolis` (2D: f, a number or a scalar profile; 3D:
- * the vector 2 Omega), `density` (the variable whose density multiplies the
+ * the vector 2 Omega), `coriolis_force` (2D: `balanced`, with the means over the faces that the pressure force has, so that
+ * disturbances of a balanced flow do not grow, or `pointwise`, in the cell; both do no work. The default is balanced for shallow water without
+ * open boundaries, else pointwise), `density` (the variable whose density multiplies the
  * Coriolis force; default h, else rho), `mixing_ratios` (map from a density
  * a to {carrier, lower, upper}: a is transported as a mixing ratio
  * sigma = a / rho of the carrier density rho, DecLib++'s MixingRatio, so
@@ -203,7 +211,9 @@ namespace gemina {
  *
  * Statistics: `mass_<a>` (the total of every advected density) and, with
  * `expanding_faces`, `expanding_faces` (the mean of 1 - chi_f over the
- * interior faces).
+ * interior faces). Of shallow water also `buoyancy_variance` (the sum of S^2 / h) and in 2D, with the vorticity of the
+ * output fields below, `total_vorticity` (its sum with f over the dual cells), `potential_enstrophy`,
+ * `min_potential_vorticity`, `max_potential_vorticity` and `noise_vorticity` (GridNoise). `curl-form` has the same columns.
  *
  * Output fields, for 2D models with a depth h: `relative_vorticity`, the curl of u = m / h at the primal vertices
  * (DecLib++'s VelocityGradient: with `twisted-on-primal` the differences over one cell, which are the circulation
@@ -333,6 +343,9 @@ private:
     TransportOptions transport_;
     bool velocity_gradient_ = false;
     int coriolis_kind_ = 0; // 0 none, 2 = f in 2D, 3 = 2 Omega in 3D
+    std::string coriolis_force_; // pointwise or balanced
+    bool balanced_coriolis_ = false;
+    std::unique_ptr<detail::BalancedCoriolis> coriolis_faces_;
     std::unique_ptr<ScalarField> f_profile_;
     Real f_value_ = 0;
     std::array<Real, 3> two_omega_{0, 0, 0};
@@ -380,6 +393,14 @@ private:
     std::unique_ptr<FaceRatios> ratios_;
     std::unique_ptr<StepLimiter> limiter_; // step_limiter
     std::unique_ptr<GibbsDuhem> gd_;
+    /// The vorticity of shallow water at the vertices, with the area and the mass of the dual cells.
+    struct VorticityExprs {
+        declib::Expr relative, absolute, potential, area, mass;
+    };
+    [[nodiscard]] bool has_vorticity() const;
+    [[nodiscard]] VorticityExprs vorticity(const StateExprs& y) const;
+    ScalarNodes stats_;
+    mutable std::optional<GridNoise> noise_;     // of the vorticity, built on first use
     mutable declib::ComposedPtr vorticity_graph_; // diagnostic_fields(), built on first use
 };
 

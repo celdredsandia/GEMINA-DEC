@@ -1,0 +1,28 @@
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Scheme & energy & uniform $s$ & lake a & lake b & lake c & momentum & $\sum S^2/h$ & $\sum q^2h$ & over, \% \\
+\midrule
+baseline & \exact{0} & \exact{3\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $2\cdot10^{-4}$ & $-8\cdot10^{-7}$ & $-1\cdot10^{-4}$ & 2.0 \\
+upwind & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $8\cdot10^{-3}$ & $2\cdot10^{-2}$ & $5\cdot10^{-3}$ & $-6\cdot10^{-6}$ & $-4\cdot10^{-3}$ & \exact{0} \\
+centered & \exact{0} & \exact{3\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $1\cdot10^{-7}$ & $2\cdot10^{-8}$ & $6\cdot10^{-4}$ & 49.0 \\
+centered4 & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $2\cdot10^{-8}$ & $-8\cdot10^{-8}$ & $-6\cdot10^{-5}$ & 36.8 \\
+centered6 & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $8\cdot10^{-9}$ & $-1\cdot10^{-7}$ & $-1\cdot10^{-4}$ & 33.1 \\
+weno3 & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $1\cdot10^{-3}$ & $-2\cdot10^{-6}$ & $-1\cdot10^{-3}$ & 1.6 \\
+weno5-z & \exact{0} & \exact{3\cdot10^{-14}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $1\cdot10^{-4}$ & $-4\cdot10^{-7}$ & $-1\cdot10^{-4}$ & 1.9 \\
+weno7-z & \exact{0} & \exact{1\cdot10^{-13}} & \exact{7\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $7\cdot10^{-5}$ & $-1\cdot10^{-7}$ & $-4\cdot10^{-4}$ & 1.8 \\
+teno6 & \exact{0} & \exact{6\cdot10^{-14}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $4\cdot10^{-5}$ & $-1\cdot10^{-7}$ & $-1\cdot10^{-4}$ & 2.2 \\
+mp5 & \exact{0} & \exact{3\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $5\cdot10^{-5}$ & $-2\cdot10^{-7}$ & $-3\cdot10^{-4}$ & 1.9 \\
+mc & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $8\cdot10^{-3}$ & $4\cdot10^{-2}$ & $6\cdot10^{-4}$ & $-1\cdot10^{-6}$ & $-2\cdot10^{-3}$ & 1.4 \\
+koren & \exact{0} & \exact{3\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $7\cdot10^{-3}$ & $3\cdot10^{-2}$ & $5\cdot10^{-4}$ & $-1\cdot10^{-6}$ & $-2\cdot10^{-3}$ & 0.8 \\
+ppm & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $6\cdot10^{-5}$ & $-7\cdot10^{-7}$ & $-4\cdot10^{-4}$ & 0.8 \\
+weno5-z-bvd & \exact{0} & \exact{2\cdot10^{-14}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $9\cdot10^{-5}$ & $-3\cdot10^{-7}$ & $-7\cdot10^{-5}$ & 1.8 \\
+order 4 velocity & \exact{0} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $2\cdot10^{-4}$ & $-8\cdot10^{-7}$ & $-4\cdot10^{-5}$ & 2.0 \\
+velocity gradient & \exact{0} & \exact{3\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $8\cdot10^{-5}$ & $-6\cdot10^{-7}$ & $4\cdot10^{-4}$ & 2.0 \\
+sharp switch & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $2\cdot10^{-4}$ & $-8\cdot10^{-7}$ & $-2\cdot10^{-4}$ & 2.0 \\
+$m$ centred & \exact{1\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $7\cdot10^{-7}$ & $-8\cdot10^{-7}$ & $5\cdot10^{-4}$ & 2.0 \\
+$h$ and $S$ centred & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $2\cdot10^{-4}$ & $2\cdot10^{-8}$ & $-3\cdot10^{-5}$ & 48.8 \\
+positive & \exact{0} & \exact{3\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $1\cdot10^{-3}$ & $-7\cdot10^{-7}$ & $-7\cdot10^{-4}$ & 2.0 \\
+mixing ratios & \exact{0} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $2\cdot10^{-4}$ & $-9\cdot10^{-7}$ & $-1\cdot10^{-4}$ & \exact{0} \\
+$S$ weno3 & \exact{0} & $2\cdot10^{-2}$ & $8\cdot10^{-3}$ & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $2\cdot10^{-4}$ & $2\cdot10^{-7}$ & $2\cdot10^{-4}$ & 1.6 \\
+\bottomrule
+\end{tabular}

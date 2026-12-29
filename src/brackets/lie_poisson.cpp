@@ -1,5 +1,7 @@
 #include "gemina/brackets/lie_poisson.hpp"
 
+#include "balanced_coriolis.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -202,7 +204,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "transport", "per_variable", "momentum_advection", "coriolis", "density",
-                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians", "step_limiter", "wall_cells"});
+                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians", "step_limiter", "wall_cells", "coriolis_force"});
     config_ = block;
     const auto fm = block.get<std::string>("face_means", "reconstruction");
     if (fm == "gibbs-duhem") gibbs_duhem_ = true;
@@ -275,6 +277,15 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
             coriolis_kind_ = 3;
             for (int a = 0; a < 3; ++a) two_omega_[a] = ctx_->scaled(c.at(a).as<Real>(), Unit::one() / Unit::time());
         }
+    }
+    if (block.has("coriolis_force") && !block.child("coriolis_force").is_null()) {
+        const std::string force = block.get<std::string>("coriolis_force"), where = block.child("coriolis_force").path();
+        if (force != "pointwise" && force != "balanced") throw ConfigError(where, "must be pointwise or balanced");
+        if (coriolis_kind_ == 0) throw ConfigError(where, "needs coriolis");
+        coriolis_force_ = force;
+        balanced_coriolis_ = force == "balanced";
+        if (balanced_coriolis_ && coriolis_kind_ != 2) throw ConfigError(where, "balanced needs dim 2");
+        if (balanced_coriolis_ && ctx_->has_open_boundaries()) throw ConfigError(where, "balanced needs a mesh without open boundaries");
     }
     density_name_ = block.get<std::string>("density", "");
     if (const Config l = block.child_or_empty("step_limiter"); !l.is_null()) {
@@ -430,6 +441,11 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         wall_cells_ = vars.contains("h") ? "corrected" : "compatible";
         config_.note_default("wall_cells", wall_cells_);
     }
+    if (coriolis_kind_ && coriolis_force_.empty()) {
+        balanced_coriolis_ = vars.contains("h") && coriolis_kind_ == 2 && !ctx_->has_open_boundaries();
+        coriolis_force_ = balanced_coriolis_ ? "balanced" : "pointwise";
+        config_.note_default("coriolis_force", coriolis_force_);
+    }
     if (bounded && wall_cells_ == "corrected") build_wall_cells(vars);
 
     // Momentum: A w = L_w m with the chosen fiber term, frozen at (u, m).
@@ -516,6 +532,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
                 [prof, value](std::span<const Real> x, std::span<Scalar> out) { out[0] = prof ? (*prof)(x) : value; }));
             check(VecCopy(f_->global_vec(), f_rho_->global_vec()));
         }
+        if (balanced_coriolis_) coriolis_faces_ = std::make_unique<detail::BalancedCoriolis>(U_, M_, rspace, *f_rho_, std::array<bool, 2>{ctx_->periodic()[0], ctx_->periodic()[1]});
     }
 }
 
@@ -727,7 +744,9 @@ std::vector<declib::Expr> LiePoissonBracket::tendency(const StateExprs& x, const
         }
     }
     if (gd_) gibbs_duhem_expression(x, frozen, a, out);
-    if (coriolis_kind_ && w) {
+    if (coriolis_faces_ && w) {
+        add(im_, across_walls((*coriolis_faces_)(x.at(irho_), v)));
+    } else if (coriolis_kind_ && w) {
         const declib::Expr rf =
             vw::multiply(x.at(irho_), declib::Expr::constant(f_rho_->copy(), coriolis_kind_ == 2 ? "f" : "1"));
         add(im_, vw::multiply((*fiber_copy_)(rf), (*coriolis_rotation_)(w)));
@@ -1340,37 +1359,72 @@ void LiePoissonBracket::statistics(const State& x, StatsRow& row) const
         if (q.density) row.add("mass_" + q.name, sum(x[q.index]), Unit::value(q.name) * Unit::length(ctx_->dim()));
     if (gd_ && expanding_) row.add("expanding_faces", gd_->expanding_fraction, Unit::one());
     if (limiter_) limiter_->statistics(x, row);
+    namespace vw = declib::valuewise;
+    if (vars_->contains("h") && vars_->contains("S"))
+        row.add("buoyancy_variance", stats_(x, "buoyancy variance", [ih = vars_->index("h"), iS = vars_->index("S")](const StateExprs& y) {
+                    return declib::sum_of(vw::divide(vw::multiply(y.at(iS), y.at(iS)), y.at(ih)));
+                }), Unit::value("S") * Unit::value("S") / Unit::value("h") * Unit::length(ctx_->dim()));
+    if (!has_vorticity()) return;
+    const Unit circulation = Unit::velocity() * Unit::length(), vorticity_unit = Unit::velocity() / Unit::length();
+    const Unit potential = vorticity_unit / Unit::value("h");
+    row.add("total_vorticity", stats_(x, "total vorticity", [this](const StateExprs& y) {
+                const VorticityExprs w = vorticity(y);
+                return declib::sum_of(vw::multiply(w.absolute, w.area));
+            }), circulation);
+    row.add("potential_enstrophy", stats_(x, "potential enstrophy", [this](const StateExprs& y) {
+                const VorticityExprs w = vorticity(y);
+                return 0.5 * declib::sum_of(vw::multiply(vw::multiply(w.potential, w.potential), w.mass));
+            }), potential * circulation);
+    row.add("min_potential_vorticity", stats_(x, "min q", [this](const StateExprs& y) { return declib::min_of(vorticity(y).potential); }), potential);
+    row.add("max_potential_vorticity", stats_(x, "max q", [this](const StateExprs& y) { return declib::max_of(vorticity(y).potential); }), potential);
+    const declib::Form &m = x[im_], &h = x[vars_->index("h")];
+    PetscReal m_sum = 0, h_sum = 0;
+    check(VecNorm(m.global_vec(), NORM_1, &m_sum));
+    check(VecNorm(h.global_vec(), NORM_1, &h_sum));
+    const Real size = m_sum / h_sum / GridNoise::cell_width(h.space_ptr());
+    if (!noise_) noise_.emplace(ctx_->space({0, declib::Orientation::Twisted, declib::Bundle::scalar()}), 2);
+    row.add("noise_vorticity", noise_->share(stats_, x, "vorticity", [this](const StateExprs& y) { return vorticity(y).relative; }, size), Unit::one());
+}
+
+bool LiePoissonBracket::has_vorticity() const { return ctx_->dim() == 2 && vars_->contains("h"); }
+
+LiePoissonBracket::VorticityExprs LiePoissonBracket::vorticity(const StateExprs& y) const
+{
+    namespace vw = declib::valuewise;
+    const std::size_t ih = vars_->index("h");
+    const declib::SpacePtr H = vars_->space("h");
+    const declib::SpacePtr V = ctx_->space({0, declib::Orientation::Twisted, declib::Bundle::scalar()});
+    // u = m / h at the cells, and its gradient at the vertices, d_b u^a at component 2 a + b.
+    const auto copy = declib::fiber_map(H, M_, {1, 1});
+    const declib::Expr u = (*declib::fiber_map(M_, U_, {1, 0, 0, 1}))(vw::divide(y.at(im_), (*copy)(y.at(ih))));
+    const auto grad = declib::VelocityGradient::create(U_, V);
+    VorticityExprs w;
+    w.relative = (*declib::fiber_map(grad->range(), V, {0, -1, 1, 0}))((*grad)(u));
+    // The depth at a vertex: the mass that R brings to its dual cell over the area that it brings there.
+    const auto R = declib::TriskR::create(H, ctx_->mapped() ? declib::TriskWeights::Combinatorial : declib::TriskWeights::Metric);
+    const auto to_vertices = declib::layout_identity(R->range(), V);
+    w.area = declib::Expr::constant((*to_vertices)((*R)(declib::trisk_cell_measures(H))), "R |c|");
+    w.mass = (*to_vertices)((*R)(y.at(ih)));
+    w.absolute = w.relative;
+    if (coriolis_kind_ == 2) {
+        const ScalarField* prof = f_profile_.get();
+        const Real value = f_value_;
+        w.absolute = w.absolute + declib::Expr::constant(V->from_function([prof, value](std::span<const Real> p, std::span<Scalar> out) {
+                                                             out[0] = prof ? (*prof)(p) : value;
+                                                         }), "f");
+    }
+    w.potential = vw::divide(vw::multiply(w.absolute, w.area), w.mass);
+    return w;
 }
 
 std::vector<DiagnosticField> LiePoissonBracket::diagnostic_fields(const State& x) const
 {
-    namespace vw = declib::valuewise;
-    if (ctx_->dim() != 2 || !vars_->contains("h")) return {};
+    if (!has_vorticity()) return {};
     if (!vorticity_graph_) {
-        const std::size_t ih = vars_->index("h");
-        const declib::SpacePtr H = vars_->space("h");
-        const declib::SpacePtr V = ctx_->space({0, declib::Orientation::Twisted, declib::Bundle::scalar()});
         StateExprs y;
         for (std::size_t i = 0; i < x.size(); ++i) y.push_back(declib::Expr::argument(x[i].space_ptr(), "x" + std::to_string(i)));
-        // u = m / h at the cells, and its gradient at the vertices, d_b u^a at component 2 a + b.
-        const auto copy = declib::fiber_map(H, M_, {1, 1});
-        const declib::Expr u = (*declib::fiber_map(M_, U_, {1, 0, 0, 1}))(vw::divide(y.at(im_), (*copy)(y.at(ih))));
-        const auto grad = declib::VelocityGradient::create(U_, V);
-        const declib::Expr zeta = (*declib::fiber_map(grad->range(), V, {0, -1, 1, 0}))((*grad)(u));
-        // The depth at a vertex: the mass that R brings to its dual cell over the area that it brings there.
-        const auto R = declib::TriskR::create(H, ctx_->mapped() ? declib::TriskWeights::Combinatorial : declib::TriskWeights::Metric);
-        const auto to_vertices = declib::layout_identity(R->range(), V);
-        const declib::Expr area = declib::Expr::constant((*to_vertices)((*R)(declib::trisk_cell_measures(H))), "R |c|");
-        declib::Expr absolute = zeta;
-        if (coriolis_kind_ == 2) {
-            const ScalarField* prof = f_profile_.get();
-            const Real value = f_value_;
-            absolute = absolute + declib::Expr::constant(V->from_function([prof, value](std::span<const Real> p, std::span<Scalar> out) {
-                                                             out[0] = prof ? (*prof)(p) : value;
-                                                         }), "f");
-        }
-        const declib::Expr q = vw::divide(vw::multiply(absolute, area), (*to_vertices)((*R)(y.at(ih))));
-        vorticity_graph_ = declib::ComposedOperator::create({q, zeta}, y, "lie-poisson vorticity");
+        const VorticityExprs w = vorticity(y);
+        vorticity_graph_ = declib::ComposedOperator::create({w.potential, w.relative}, y, "lie-poisson vorticity");
     }
     std::vector<const declib::Form*> in;
     for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
