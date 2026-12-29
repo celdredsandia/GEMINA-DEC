@@ -246,12 +246,12 @@ Its rate is $\sum_eF_e(s_1-s_2)(s_1+s_2-2\hatv\sigma_e)$, with $s_1$, $s_2$ in t
 \end{proof}
 
 \paragraph{Momentum.}\label{sec:momentum}
-Neither form conserves the total momentum. In LP the pressure part of the force adds up exactly for centred face values, because $\mean h\jump S+\mean S\jump h=\jump{hS}$. The kinetic parts leave
+Without rotation and topography the equations conserve the total momentum. Neither form does so by itself. In LP the pressure part of the force adds up exactly for centred face values, because $\mean h\jump S+\mean S\jump h=\jump{hS}$. The kinetic parts leave
 \begin{equation}
   \sum_l\hatv m_l\jump{u_l}-\tfrac12\hatv h\sum_l\jump{u_l^2}=\sum_l(\hatv m_l-\hatv h\,\mean{u_l})\jump{u_l}
   \label{eq:defect}
 \end{equation}
-on each face. With means, $\mean{hu}-\mean h\,\mean u=\tfrac14\jump h\jump u$, a defect of third order in the jumps. It would vanish for $\hatv m=\hatv h\,\mean u$, an option that is planned. With upwinded face values also the pressure part has a defect.
+on each face. With means, $\mean{hu}-\mean h\,\mean u=\tfrac14\jump h\jump u$, a defect of third order in the jumps. It vanishes for $\hatv m=\hatv h\,\mean u$. The option \key{face\_means: gibbs-duhem} takes this value, in the flux of $m$ and in the force, so the bracket stays skew. It asks for centred $h$ and $S$, since with upwinded face values the pressure part has a defect as well. The total momentum is then exact on uniform periodic grids with explicit steps, and its component along the walls of a channel. An energy-conserving step takes another mean of $u$ over the step than of $|u|^2$ and leaves a defect that falls with the step.
 
 \paragraph{Check of the formulas.} \texttt{code/check\_formulas.py} programs~\eqref{eq:cf-uniform} and~\eqref{eq:lp-uniform} independently and compares them with a step of GEMINA-DEC on $16^2$ cells, from two vortices over a mountain. They agree to \input{generated/check} of the largest tendency, the round-off of the comparison. The propositions on
 uniform potential vorticity and the variance are also unit tests of GEMINA-DEC.

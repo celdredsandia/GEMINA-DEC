@@ -103,7 +103,7 @@ class BalancedCoriolis;
  *
  * Cells beside a wall (`wall_cells`). The force of a cell is the mean of the forces of its two faces across each axis, and
  * the closed face has none: with `compatible` such a cell gets half of the pressure force, and flows along a wall
- * converge at first order. With `corrected` (default in shallow water, not for `face_means: gibbs-duhem`) the velocity w
+ * converge at first order. With `corrected` (default in shallow water, not for `face_means: gibbs-duhem` of other models) the velocity w
  * is replaced by w + n (n . w) there, n the normal of the wall, in the fluxes T_a, in K_m and in their upwind sides,
  * so by adjointness the face inside counts fully in the force: J stays skew, and energy, mass and the bounds
  * hold as before. The flux through the first face inside, whose velocity falls to zero at the wall, is then 5/4 of
@@ -148,7 +148,7 @@ class BalancedCoriolis;
  * of a is then the mass flux of h times a limited ratio, in the flux and in
  * the diamond term, so the energy balance is not affected.
  *
- * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler with
+ * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler and shallow water with
  * centered transport). The centered face values of rho, s and m are replaced
  * by face values that satisfy, on every face f between cells A and B,
  *
@@ -169,6 +169,11 @@ class BalancedCoriolis;
  * enters as an extra block d (delta_a G w) with its pairing adjoint, where
  * G w is DecLib++'s centered normal face velocity. Boundary faces carry no
  * correction.
+ *
+ * In shallow water rho = h, s = S, T = h / 2 and p = hS / 2, and the arithmetic means of h and S satisfy the identity:
+ * only the face value of the momentum changes, to mean(h) mean(u). On a uniform periodic grid without rotation and
+ * topography the total momentum is then conserved to round-off by J dH, and by explicit steps. It needs
+ * `momentum_advection: adjoint-fiber` and h, S and m centered.
  *
  * Expanding faces (`expanding_faces`, with `face_means: gibbs-duhem` and the
  * adjoint fiber term). The Gibbs-Duhem values have no upwinding, so all
@@ -294,7 +299,7 @@ public:
      * blended face values, with rho_f [mu] + s_f [T] in place of [p]; the
      * momentum flux is exact only on faces with chi_f = 1.
      *
-     * @return false (and @p flux untouched) without `face_means: gibbs-duhem`.
+     * @return false (and @p flux untouched) without `face_means: gibbs-duhem`, and in shallow water.
      * @throws Error with `momentum_advection: velocity-gradient`, whose
      *         momentum tendency is not in this flux form.
      */
@@ -305,7 +310,7 @@ public:
      */
     [[nodiscard]] const declib::Form* compression_indicator() const noexcept;
     /// @brief True when conservative_fluxes() is available (after bind_energy()).
-    [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
+    [[nodiscard]] bool has_conservative_fluxes() const noexcept { return conservative_; }
 
 private:
     struct Quantity;
@@ -405,6 +410,7 @@ private:
     std::unique_ptr<FaceRatios> ratios_;
     std::unique_ptr<StepLimiter> limiter_; // step_limiter
     std::unique_ptr<GibbsDuhem> gd_;
+    bool conservative_ = false; // conservative_fluxes() is available
     /// The vorticity of shallow water at the vertices, with the area and the mass of the dual cells.
     struct VorticityExprs {
         declib::Expr relative, absolute, potential, area, mass;

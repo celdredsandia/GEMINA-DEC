@@ -1198,6 +1198,7 @@ model:
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
       coriolis_force: balanced                  # 2D: balanced (default without open boundaries) | pointwise, see below
+      face_means: reconstruction                # or gibbs-duhem: exact total momentum, see below
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
@@ -1702,6 +1703,19 @@ on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/
 box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above. With `velocity_order: 4`
 set `pointwise`: the means above are second order and make the errors of steady flows 4 to 6 times larger in a periodic box and between walls, and those of a jet along a wall 400 times.
 Between walls take `weno7-z` with it, whose steps cost less than half of those of `weno5`.
+
+(shallow-water-momentum)=
+**Total momentum of `lie-poisson`.** The equations conserve the total momentum without rotation and topography. With the face values of `transport`
+the scheme does so up to a defect cubic in the jumps between cells, or larger with upwinded ones: on $24^2$ cells the momentum of a vortex that a uniform flow carries changes by $10^{-7}$
+of $\sum\lvert m\rvert$ with `centered` and by $2\cdot10^{-4}$ with `weno5` in 20 steps. `face_means: gibbs-duhem` replaces the face value of the momentum by $\bar h\,\bar u$, the product of the
+means of the two cells. The momentum update is then a difference of face fluxes, and the total is exact to round-off with explicit steps on a uniform periodic grid; between walls, its
+component along them. Mass, buoyancy and energy stay exact. It works with both `velocity_order`s and with walls and needs
+
+- `reconstruction: centered` for $h$, $S$ and $m$, as the pressure force adds up only for the means of $h$ and $S$, and
+- `momentum_advection: adjoint-fiber`.
+
+On stretched and mapped grids the momentum changes as much as with `centered`. The scheme has no dissipation of its own: for developed flows add
+[viscosity](#shallow-water-viscosity). In the energy-conserving integrator the momentum changes at the order of the time step.
 
 (shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
@@ -2823,7 +2837,7 @@ Then the momentum update is a difference of face fluxes and total momentum
 is conserved to round-off on periodic meshes, as are mass,
 entropy (up to the production) and energy. It needs the
 `compressible-euler` Hamiltonian and `centered` transport for $\rho$, $s$
-and $m$ (other reconstructions are refused). The generated
+and $m$ (other reconstructions are refused). In [shallow water](#shallow-water-momentum) the same option changes the face value of $m$ alone. The generated
 `configs/compressible-euler/` examples use it.
 
 ### Upwinding on expanding faces

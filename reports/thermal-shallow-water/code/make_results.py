@@ -69,8 +69,11 @@ def spread(r):
 
 # Every scheme on the periodic box ----------------------------------------------------------------------------------
 
+MEANS = r"$\hatv m=\mean h\,\mean u$"   # the face value of the momentum with face_means: gibbs-duhem
+
+
 def label(s):
-    s = s.split(" ", 1)[1]
+    s = s.split(" ", 1)[1].replace("momentum of the means", MEANS)
     return s.replace("transport, q", ", q").replace(" ,", ",").replace("lie ", r"\texttt{lie}: ").replace("K ", "$K$ ").replace("q ", "$q$ ").replace("f ", "$f$ ").replace(" h and S", " $h$ and $S$") \
         .replace("h and S", "$h$ and $S$").replace("S weno3", "$S$ weno3").replace("m centred", "$m$ centred").replace("_", r"\_")
 
@@ -294,7 +297,7 @@ long = {(r["problem"], r["scheme"]): r for r in read("accuracy-long") if r["stat
 
 def label(s):
     s = s[3:].replace("h S ", "$h,S$ ").replace(", m ", ", $m$ ").replace(" q ", " $q$ ").replace(" K ", " $K$ ").replace(" S ", " $S$ ").replace(" f ", " $f$ ")
-    return s.replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.").replace("S/h", "$S/h$")
+    return s.replace("momentum of the means", MEANS).replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.").replace("S/h", "$S/h$")
 
 
 def short(x, unit, digits=1):

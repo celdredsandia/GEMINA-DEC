@@ -57,7 +57,7 @@ Every scheme of both forms is neutral, down to $c/U=0.1$, except two of LP (Tabl
 \begin{itemize}
   \item The rates of centred CF agree to four digits with those of a separate program of the same scheme, which linearizes it by complex steps. The same program for centred LP, from the formulas~\eqref{eq:lp-uniform}, gives the rates of GEMINA-DEC within 1\,\%. The difference is that it takes point values for cell means.
   \item In nonlinear runs over a time of $6\,L/U$ at $c/U=1$ the difference between a disturbed and an undisturbed run grows at 1.9 for centred LP on $32^2$ cells (linear: 2.1), at 1.5 on $16^2$ cells (1.6), and at 1.0 and still rising for WENO5 (1.5). With centred CF it stays as it was.
-  \item Face values $\hatv m=\hatv h\,\mean u$ in LP, planned for the momentum (Section~\ref{sec:momentum}), do not help: in the separate program the rates change by about 1\,\%.
+  \item Face values $\hatv m=\hatv h\,\mean u$ in LP, which make the total momentum exact (Section~\ref{sec:momentum}), do not help: in the separate program the rates change by about 1\,\%.
 \end{itemize}
 
 \subsection{Why LP grows, and a Coriolis force that stops it}

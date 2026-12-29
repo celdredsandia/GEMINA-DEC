@@ -386,6 +386,10 @@ momentum update is a difference of face fluxes and total momentum is
 conserved exactly; the centered face values leave a defect cubic in the
 face jumps ([Shocks and weak solutions](weak-solutions.md#what-is-not-the-momentum-defect)).
 
+In shallow water $\rho = h$, $s = S$, $T = h/2$ and $p = hS/2$ with $\mu = S/2$, and the arithmetic means satisfy the relation as they are:
+$\bar h[S] + \bar S[h] = [hS]$. There the option changes the face value of the momentum alone, to
+$\hat m_f = \bar h_f\,\bar u_f$, whose difference from $\overline{hu}_f$ is $-\tfrac14[h][u]$. The rest of this section is about compressible Euler.
+
 $\hat\rho_f$ and $\hat s_f$ are line integrals of $\rho = \partial p/\partial\mu$
 and $s = \partial p/\partial T$ along the straight path from $(\mu, T)$ in
 one cell to $(\mu, T)$ in the other, the average-vector-field discrete
