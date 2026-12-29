@@ -47,6 +47,9 @@ namespace gemina {
  */
 [[nodiscard]] declib::OpPtr point_value_star(const declib::SpacePtr& space, bool orthogonal);
 
+/// @brief mass_matrix() of the star @p star, from the space of its forms.
+[[nodiscard]] declib::OpPtr mass_matrix_of(const declib::HodgeStar& star);
+
 /// @brief The diagonal of the matrix of @p A, which maps a space to itself.
 [[nodiscard]] declib::Form diagonal_of(const declib::OpPtr& A);
 

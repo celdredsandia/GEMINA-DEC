@@ -169,6 +169,43 @@ TEST_F(MaxwellStars, OrdersAgainstExactModes)
     }
 }
 
+TEST_F(MaxwellStars, AJumpOfTheMaterialOnAGridPlaneIsAveraged)
+{
+    // A cavity half filled with a dielectric. Without the mean of eps on the edges in the interface the metric-averaged and
+    // the collocation star are first order, with an error of 5 % on 32 cells.
+    const auto error = [](const std::string& star, int n) {
+        const std::string eps = "{shape: step, low: [0, 0, 0], high: [0.5, 1, 1], inside: 4.0, outside: 1.0}";
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string("mesh: {dim: 3, cells: [" + std::to_string(n) + ", " + std::to_string(n) + ", 10], lengths: [1, 1, 1], "
+                                                             "periodic: false, stencil_width: 4, grid_mapping: straight-on-primal}\n"
+                                                             "model: {poisson_brackets: [{type: born-infeld}], hamiltonian: {type: maxwell, epsilon: " + eps + ", hodge_star: " + star + "}}\n"
+                                                             "initial-conditions: {name: layered-cavity, params: {epsilon: " + eps + ", root: 1, mode_y: 1}}\n"
+                                                             "timestepping: {method: composition, composition: {table: blanes-moan-prk4}, cfl: 0.5, final_time: 0.5}\n"));
+        sim.run();
+        return sim.history().back().get("error_fields");
+    };
+    for (const std::string star : {"{scheme: metric-averaged}", "{scheme: collocation}", "{scheme: galerkin}"}) {
+        const Real coarse = error(star, 10), fine = error(star, 20);
+        PetscPrintf(PETSC_COMM_WORLD, "  %-30s %.3e %.3e\n", star.c_str(), coarse, fine);
+        EXPECT_GT(std::log2(coarse / fine), 1.4) << star;
+        EXPECT_LT(fine, 0.01) << star;
+    }
+}
+
+TEST_F(MaxwellStars, AUniformBThroughLayersOfMuHasTheExactEnergy)
+{
+    // B normal to the layers is continuous, so H is the integral of B^2 / (2 mu): the harmonic mean of mu on the faces in the interfaces.
+    const std::string mu = "{shape: step, low: [0.25, 0, 0], high: [0.75, 1, 1], inside: 4.0, outside: 1.0}";
+    for (const std::string star : {"{scheme: metric-averaged}", "{scheme: collocation}", "{scheme: galerkin}"}) {
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(config(star, 8, "uniform", false, kShort, ", mu: " + mu)));
+        const auto& sys = dynamic_cast<const MetriplecticSystem&>(sim.system());
+        const auto& vars = sys.variables();
+        State x = vars.make_state();
+        x[vars.index("B")].axpy(1, vars.space("B")->from_vector_field([](std::span<const Real>, std::span<Real> v) { v[0] = 1, v[1] = 0, v[2] = 0; },
+                                                                      declib::FieldKind::NMinusOneForm));
+        EXPECT_NEAR(sys.energy(x), 0.5 * (0.5 + 0.5 / 4), 1e-6) << star;
+    }
+}
+
 TEST_F(MaxwellStars, TheErrorOfTheFieldsIsMeasuredAlikeForEveryStar)
 {
     // At the start the error of E is that of the initial D: zero for the stars that start from the edge integrals. The

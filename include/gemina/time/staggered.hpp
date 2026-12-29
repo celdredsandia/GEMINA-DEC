@@ -62,6 +62,13 @@ struct SplittingScheme {
     /// @brief Largest stable omega dt on the harmonic oscillator.
     Real stability = 0;
     /**
+     * @brief Whether a forcing is taken at the other group's time instead of the middle of its substep.
+     *
+     * With the times as unknowns, (x_g, t_g)' = (f_g(x_{1-g}) + r_g(t_{1-g}), 1) is again a partitioned system, so a
+     * splitting keeps its order. In a composition of Störmer-Verlet steps the middle of the substep does too.
+     */
+    bool forcing_at_other_time = false;
+    /**
      * @brief Coefficients of the conserved quadratic form (empty unless the scheme is symmetric).
      *
      * On a linear system the scheme conserves exactly

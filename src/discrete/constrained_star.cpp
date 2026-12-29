@@ -168,10 +168,15 @@ declib::OpPtr constrained_star(const declib::SpacePtr& from, const declib::Space
         K = declib::OpPtr(declib::HodgeStar::create(from, o, material ? material->reciprocal() : nullptr)) * back *
             declib::diagonal(std::move(signs));
     } else {
-        const declib::OpPtr M = mass_matrix(to, o, std::move(material)), P = declib::boundary_projection(to, walls);
+        const auto star = declib::HodgeStar::create(to, o, std::move(material));
+        const declib::OpPtr M = mass_matrix_of(*star), P = declib::boundary_projection(to, walls);
         declib::KSPOptions ko = o.inverse_solver;
         ko.ksp_type = KSPCG;
-        ko.pc_type = PCJACOBI;
+        // Galerkin mass matrices: the tensor product of the reference grid, scaled, without the values in the walls.
+        if (const declib::OpPtr near = star->mass_approximate_inverse(walls))
+            ko.approximate_inverse = near * declib::layout_identity(to, near->domain());
+        else
+            ko.pc_type = PCJACOBI;
         K = P * declib::inverse(P * M * P + (declib::identity(to) - P), ko) * P;
     }
     return std::make_shared<ConstrainedStar>(T, K, true, name);

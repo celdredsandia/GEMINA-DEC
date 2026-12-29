@@ -1,0 +1,16 @@
+\begin{table}[ht]\centering\small
+\caption{(G) $10^4$ steps with collocation 4. Upper part: uniform periodic box, $16^2\times4$ cells, at 90\,\% of the stability limit. Lower part: wavy grid with walls, $14^3$ cells, with the relative tolerance of the solves of the star. Energies are relative to the initial energy; ``range'' is the largest minus the smallest energy.}\label{tab:long}
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}lcccccc@{}}\toprule
+Method & $\omega_{\max}\dt$ & energy, end & range & shadow energy & $dB$ & charge\\\midrule
+St\"ormer--Verlet & 1.80 & 2.1e$-$4 & 7.0e$-$4 & 2.2e$-$14 & 2.5e$-$10 & 3.0e$-$16\\
+ME4 leapfrog & 5.12 & 2.4e$-$2 & 2.4e$-$2 & 3.1e$-$14 & 2.5e$-$10 & 4.9e$-$16\\
+Blanes--Moan 4 & 2.82 & 5.0e$-$8 & 5.7e$-$8 & 2.7e$-$14 & 2.5e$-$10 & 5.2e$-$16\\
+Kahan--Li 6 & 2.28 & 1.0e$-$8 & 1.0e$-$8 & 2.8e$-$14 & 2.5e$-$10 & 8.3e$-$16\\
+RK4 & 2.55 & 9.8e$-$1 & 9.8e$-$1 & -- & 2.5e$-$10 & 2.5e$-$16\\
+SSPRK3 & 1.56 & 1.0e+00 & 1.0e+00 & -- & 2.5e$-$10 & 1.5e$-$16\\
+energy-conserving, $s=1$ & 1.80 & 1.1e$-$12 & 2.9e$-$12 & -- & 2.5e$-$10 & 3.6e$-$14\\\midrule
+St\"ormer--Verlet, solves to $10^{-4}$ & 1.80 & 1.4e$-$3 & 6.5e$-$3 & 1.1e$-$7 & 8.5e$-$17 & 5.7e$-$17\\
+St\"ormer--Verlet, solves to $10^{-6}$ & 1.80 & 1.4e$-$3 & 6.5e$-$3 & 4.0e$-$10 & 1.1e$-$16 & 6.2e$-$17\\
+St\"ormer--Verlet, solves to $10^{-9}$ & 1.80 & 1.4e$-$3 & 6.5e$-$3 & 6.5e$-$13 & 8.5e$-$17 & 5.0e$-$17\\
+St\"ormer--Verlet, solves to $10^{-12}$ & 1.80 & 1.4e$-$3 & 6.5e$-$3 & 1.0e$-$14 & 7.5e$-$17 & 5.0e$-$17\\
+\bottomrule\end{tabular}\end{table}

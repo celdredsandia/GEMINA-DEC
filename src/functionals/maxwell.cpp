@@ -1,6 +1,7 @@
 #include "gemina/functionals/maxwell.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <mpi.h>
@@ -84,10 +85,31 @@ MaxwellHamiltonian::~MaxwellHamiltonian()
 {
 }
 
-declib::MaterialPtr MaxwellHamiltonian::weight(const Coefficient& c, Real& factor) const
+declib::MaterialPtr MaxwellHamiltonian::weight(const Coefficient& c, Mean mean, Real& factor) const
 {
     factor = c.profile ? 1 : c.value;
-    return c.profile ? material(c) : nullptr;
+    if (!c.profile) return nullptr;
+    if (!ctx_->keeps_box()) return material(c);
+    // The mean over the eight points a hair away: the value itself where the profile is smooth, and the mean of the two
+    // sides on an interface, where the edges and faces of a grid plane have their midpoints.
+    const ScalarField* f = c.profile.get();
+    const std::vector<Real> low = ctx_->origin(), length = ctx_->lengths();
+    const std::vector<bool> periodic(ctx_->periodic().begin(), ctx_->periodic().end());
+    return declib::Material::from_function(ctx_->manifold().geometry_ptr(), [=](std::span<const Real> x, std::span<Real> v) {
+        Real sum = 0;
+        for (int corner = 0; corner < 8; ++corner) {
+            std::array<Real, 3> y{};
+            for (std::size_t a = 0; a < 3; ++a) {
+                const Real hair = 1e-9 * length[a];
+                y[a] = x[a] + ((corner >> a) & 1 ? hair : -hair);
+                if (periodic[a]) y[a] -= length[a] * std::floor((y[a] - low[a]) / length[a]);
+                else y[a] = std::clamp(y[a], low[a] + hair, low[a] + length[a] - hair);
+            }
+            const Real value = (*f)(y);
+            sum += mean == Mean::Arithmetic ? value : 1 / value;
+        }
+        v[0] = mean == Mean::Arithmetic ? sum / 8 : 8 / sum;
+    });
 }
 
 std::vector<std::string> MaxwellHamiltonian::required_variables() const
@@ -139,7 +161,7 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         starH_ = declib::HodgeStar::create(vars.space("B"), declib::HodgeScheme::Diagonal, mu->reciprocal());
     } else {
         Real factor = 1;
-        const auto w = weight(mu_, factor);
+        const auto w = weight(mu_, Mean::Harmonic, factor);
         try {
             starH_ = (1 / factor) * declib::OpPtr(declib::HodgeStar::create(vars.space("B"), stars_.magnetic, w ? w->reciprocal() : nullptr));
         } catch (const declib::Error& e) {
@@ -183,7 +205,7 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
     }
     if (!stars_.electric.is_diagonal()) {
         Real factor = 1;
-        const auto w = weight(eps_, factor);
+        const auto w = weight(eps_, Mean::Arithmetic, factor);
         const auto& sE = vars.dual_space("D");
         try {
             starE_ = (1 / factor) * constrained_star(vars.space("D"), sE, stars_.electric, w, walls);

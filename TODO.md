@@ -507,14 +507,17 @@ names the older items to finish first: one in DecLib++ is left.
 - <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
   <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
   (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.
+  On the vertex planes every star is second order: the edges and faces in the interface take the mean of the two sides.
+  Order 4 across an interface needs one-sided stencils there. Neither the mean nor this holds on an `annulus` yet, where
+  the stars other than the diagonal one sample the profile on one side.
 - <a id="x8"></a>**X8. The damped cavity's `error_B` stops falling at 2e-9**
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
 - <a id="x11"></a>**X11. `dissipative-em`: forces at the quadrature points of the star**
   <br>With a star that is not diagonal the bracket splits the temperature around the mass matrix, `C p M p` with
-  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2 at
-  strong contrasts. Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
+  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2, also
+  when only the heat of the damping makes the temperature vary (stage 6 of the Maxwell study). Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
   DecLib++ (its `TODO.md`, section 3). Plan: `plans/maxwell-study.md`, section E.2 (W4) and gap 9.
 
 ### Prescribed advection and Hodge Laplacian: details
@@ -635,7 +638,10 @@ names the older items to finish first: one in DecLib++ is left.
 - <a id="t10"></a>**T10. Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve**
   <br>They assemble the linearization, which is dense there (`hodge_star` with a mass matrix M, or walls). Written in E
   the step (M_eps + h^2 d^T M_mu d) E = ... is sparse and has no inner solve
-  (`plans/maxwell-study.md`, gap 8). `energy-conserving` works meanwhile.
+  (`plans/maxwell-study.md`, gap 8). `energy-conserving` works meanwhile, but takes about 30 times as long as `leapfrog-me4`
+  for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
+  stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
+  geometric multigrid method for the curl-curl operator.
 
 ### Speed and code structure: details
 
