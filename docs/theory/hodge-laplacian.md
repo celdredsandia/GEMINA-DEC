@@ -265,7 +265,7 @@ $$
 
 A manufactured source needs derivatives of the coefficients, so source
 problems take smooth coefficients (numbers and `sine` or `constant` profiles);
-`layers`, `step` and checkpoint coefficients are for eigenproblems and
+`layers`, `step`, `checkerboard` and checkpoint coefficients are for eigenproblems and
 `source: none`. The forcing $L_w u$ and the traces are evaluated pointwise
 from the value, gradient and Hessian of $u$ and of each coefficient (product
 and chain rules).

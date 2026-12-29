@@ -52,6 +52,7 @@ Exit code 2 means a configuration error, 1 any other failure.
 | `sine` | `wavenumbers`, `amplitude` (1), `background` (0), `phase` (0; a number or one per axis): the product of $\sin(2\pi n_a x_a/L_a + \phi_a)$ over the axes with a nonzero wavenumber; along walls $n_a$ may be a half-integer (`0.5` is one half wave, the shape of a cavity mode), along periodic axes it must be whole |
 | `step` | `low`, `high` (box corners), `inside` (1), `outside` (0) |
 | `critical-sine` | `wavenumbers` (1 per axis), `amplitude` (1), `background` (0): $\sin(\theta - \sin(\theta)/\pi)$ with $\theta = 2\pi \sum_a n_a x_a/L_a$, the test of Henrick, Aslam and Powers (2005) for the order at critical points |
+| `checkerboard` | `center` (box centre), `values` (two): the first in the quarter (3D: eighth) above `center` along every axis, and alternating between neighbours |
 | `disc` | `center`, `radius` (default 0.2 L), `inside` (1), `outside` (0): a disc, in 3D a ball |
 | `slotted-cylinder` | `center`, `radius` (default 0.15 L), `slot_width` (a third of `radius`), `slot_length` (five thirds of `radius`), `inside` (1), `outside` (0): Zalesak's disc in the first two axes, with a slot along the second axis that starts at the rim on the low side |
 | `jiang-shu` | `axis` (0, 1, 2 or `x`, `y`, `z`; default 0), `amplitude` (1), `background` (0): the Gaussian, square, triangle and half ellipse of Jiang and Shu (1996), whose interval $[-1, 1]$ is the side of the domain |

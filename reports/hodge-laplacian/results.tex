@@ -570,10 +570,87 @@ PETSc's defaults instead of the model's, and its preconditioner was not the exac
 essential walls. The solutions were right, but the 1-form problem with a tensor of ratio 10 took 3 seconds on $16^2$ cells, and larger
 ratios took minutes. Both now take a fraction of a second.
 
+\subsection{Weights that jump, with GEMINA-DEC's model}\label{sec:jumps}
+
+These 1161 runs have weights that are constant on each side of an interface. At an interface the normal component of a 1-form, or its curl, jumps with
+the weight. In 2D the unknown is a 1-form unless stated otherwise, and the errors are of the lowest eigenvalues: twelve with layers, eight of them
+in the figures and tables.
+
+\paragraph{Layers on grid planes.} The weight is $1, c, 1$ in three layers, whose interfaces are planes of every grid. The exact spectrum is known
+(Figure~\ref{fig:jumps-layers}, Table~\ref{tab:jumps-layers}).
+\begin{itemize}
+\item \textbf{MGD falls to first order}, for every contrast from 2 to 100, for jumps in $w_1$ and in $w_2$, and on every grid. Its polynomials take values from both
+  sides of the interface, so in a few cells next to it they miss the jump by $O(1)$. The energy of
+  that error is $O(h)$, and so is the error of an eigenvalue. MGD 6 is no better than MGD 4.
+\item \textbf{The second-order stars keep second order.} Their forms may jump across a cell face as the exact ones do. With
+  contrast 10 on $64^2$ cells they are 2 to 5 times more accurate than MGD 4 for a jump in $w_1$, and 6 to 17 times for one in
+  $w_2$. In some cases, such as contrasts 2 and 100, MGD is still ahead of the diagonal star on $64^2$ cells, but it loses that lead under refinement.
+\item \textbf{Collocation falls to second order} on uniform grids, in most cases with the smallest errors of all stars, with walls about a quarter of the diagonal
+  star's. On the wavy grid it is of first order too.
+\item With the diagonal star, the layered, arithmetic and point averages are the same here. The harmonic average is of
+  first order and 11 times less accurate.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/jumps-layers}
+\caption{Eigenvalues of 1-forms with a weight that jumps by a factor 10 on grid planes. Diagonal means metric-averaged on the wavy
+grid.}\label{fig:jumps-layers}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Layers on planes of the uniform grid, $64^2$ cells: which weight jumps, by what factor, and the walls.}\label{tab:jumps-layers}
+\resizebox{\linewidth}{!}{\input{tables/jumps-layers}}
+\end{table}
+
+\paragraph{Layers between grid planes.} The interfaces at $0.2871$ and $0.6437$ are never on a plane (Figure~\ref{fig:jumps-between}). The
+errors go up and down with the distance to the nearest plane, so no order can be read from two grids.
+\begin{itemize}
+\item \textbf{One value per cell}, the model's default, moves the interface to a grid plane. That is an error of up to $h/2$ in the material,
+  the same for all stars: 5 to 6\,\% on $32^2$ and $40^2$ cells, whatever the star.
+\item \textbf{With the profile at every point} the diagonal star with the layered average is the best. Its error falls almost
+  steadily, from 4\,\% on $16^2$ to 0.4\,\% on $64^2$ cells. The Galerkin stars integrate the jump with a few points per cell and gain
+  less, up to a factor of 5 on some grids and nothing on others.
+\item Here the average matters. On the four finest grids the largest error is $8\cdot10^{-3}$ with the layered average,
+  $2\cdot10^{-2}$ with the arithmetic and point averages and $8\cdot10^{-2}$ with the harmonic one.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/jumps-between}
+\caption{Interfaces between grid planes, contrast 10, essential walls. Left and middle: the two ways to sample the weight, four of the stars. Right:
+averages of the diagonal star, with the profile at every point.}\label{fig:jumps-between}
+\end{figure}
+
+\paragraph{Checkerboard.} $w_1 = \varepsilon$ in two opposite quarters and 1 in the others, with essential walls: Dauge's benchmark \cite{Dauge},
+now as the 1-form problem itself (Figure~\ref{fig:jumps-checkerboard}, Table~\ref{tab:jumps-checkerboard}). A small weight $w_0$ moves the gradients, which are not Maxwell modes, out of the
+lowest eigenvalues.
+\begin{itemize}
+\item \textbf{The singular eigenvalue} (the second) converges at order 0.7 to 0.8 for $\varepsilon = 0.1$ with every star and on every grid, as $2\nu = 0.78$ predicts. All
+  errors are between 3 and 4\,\% on $64^2$ cells. A stretched grid with smaller cells at the centre halves them.
+\item \textbf{The regular ones} behave as with layers: order 2 for the second-order stars, and for collocation on the uniform grid, 1 for MGD. MGD still has the smallest error of the
+  third one.
+\item For $\varepsilon = 0.5$ the limit is $2\nu = 1.57$. MGD does not reach it: its order is 1, from the interfaces. The other stars are at 1.2 to 1.6, except Whitney, whose order is irregular.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/jumps-checkerboard}
+\caption{The three lowest Maxwell eigenvalues with the checkerboard weight $\varepsilon = 0.1$, uniform grid.}\label{fig:jumps-checkerboard}
+\end{figure}
+
+\paragraph{0-forms with a constant source.} At the vertices the second-order stars are exact for layers in 1D, a known property of
+lowest-order elements, and of second order with the checkerboard. Collocation is of order 1.0 and 1.2 and MGD of order 1, with errors at least 10
+times larger than those of the second-order stars on the checkerboard (Table~\ref{tab:jumps-source}).
+
+\paragraph{What follows.} With jumps on grid planes, use a second-order star, or collocation on a uniform grid. High order would need stars whose rows do not
+reach across an interface, as their rows next to a wall do not reach outside.
+
 \section{Conclusions so far}\label{sec:conclusions}
 
 \begin{itemize}
-\item For smooth problems, \textbf{MGD is the star to use}, on every smooth grid and with
+\item For smooth problems, weights included, \textbf{MGD is the star to use}, on every smooth grid and with
   walls, whether the data are zero or not. Order 4 is a good default; order 6 pays off below errors of about
   $10^{-5}$. Its price is a wider matrix and, for explicit time steps, a largest eigenvalue 2.5 to 6 times
   that of the diagonal star.
@@ -597,7 +674,9 @@ ratios took minutes. Both now take a fraction of a second.
 \item \textbf{Strong anisotropy at an angle to the grid needs high order.} For 1-forms the errors of second-order stars grow with the
   ratio of the tensor. MGD 6 still has five digits at a ratio of 1000.
 \item \textbf{High contrast is a matter of resolution.} Where the weight changes within a cell, no star helps 1-forms.
-\item For discontinuous weights with singular solutions, the star does not matter.
+\item \textbf{MGD is the wrong star for weights that jump.} It falls to first order, while the second-order stars keep second order.
+  Put interfaces on grid planes, or, with the diagonal star, use the layered average of the true profile.
+\item Where the solution is singular, the star does not matter. Smaller cells at the singular point do.
 \end{itemize}
 These statements rest mostly on 2D runs. The next section says
 what could change them.
@@ -608,7 +687,7 @@ The plan is \texttt{plans/hodge-laplacian-study.md} in the repository. Not cover
 yet:
 \begin{itemize}
 \item forms hosted on the dual grid, with cross-paired stars;
-\item discontinuous weights with the model: layers on and off the grid planes, whose spectrum is known, and the checkerboard;
+\item high-order stars that treat an interface as they treat a wall;
 \item variable tensors, and contrast on mapped grids;
 \item iterative solvers and preconditioners, larger 3D grids and several
   processes.
@@ -706,6 +785,27 @@ ones.}
 \resizebox{\linewidth}{!}{\input{tables/weights-tensor}}
 \end{table}
 
+\begin{table}[htbp]
+\centering\small
+\caption{One interface in the middle, contrast 10 in $w_1$, $64^2$ cells: grids and walls.}
+\resizebox{\linewidth}{!}{\input{tables/jumps-grids}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The three lowest Maxwell eigenvalues with the checkerboard weight, $64^2$ cells. Top: uniform grid. Bottom: wavy
+grid.}\label{tab:jumps-checkerboard}
+\resizebox{\linewidth}{!}{\input{tables/jumps-checkerboard}}\\[8pt]
+\resizebox{\linewidth}{!}{\input{tables/jumps-checkerboard-wavy}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{0-forms with the source 1, at the vertices of the coarsest grid. Layers: error on 64 cells. Checkerboard: change from $64^2$ to
+$128^2$ cells.}\label{tab:jumps-source}
+\input{tables/jumps-source}
+\end{table}
+
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.95\linewidth]{figures/weights-orders-degrees}\\[4pt]
@@ -735,10 +835,12 @@ cmake -S code -B build -G Ninja -DCMAKE_PREFIX_PATH=<DecLib++ install>
 cmake --build build
 code/run.sh build/hodge_study      # data/results.csv, data/timing.csv
 python code/analyze.py             # figures/ and tables/
-for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6 d1 d2 d3 d4 d5 d6; do  # 4 hours on 4 cores
+for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6 d1 d2 d3 d4 d5 d6 \
+         e1 e2 e3 e4; do  # 4 hours on 4 cores
   python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run
 done
 python code/analyze_model.py       # figures/model-* and tables/model-*
 python code/analyze_weights.py     # figures/weights-* and tables/weights-*
+python code/analyze_jumps.py       # figures/jumps-* and tables/jumps-*
 latexmk -pdf report.tex slides.tex
 \end{verbatim}

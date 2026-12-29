@@ -24,10 +24,11 @@ only their sparse mass matrices.
   1-forms the high order where the grid does not resolve the weight.
 \item \textbf{Cost.} For eight eigenvalues with a direct solver, MGD needs the
   least time for any error below about $10^{-3}$.
-\item \textbf{Singular solutions.} With a checkerboard weight all stars converge at
-  the same order, about 0.7, as the corner singularity dictates.
+\item \textbf{Weights that jump.} MGD falls to first order at an interface, even one on a grid plane. The second-order stars keep second
+  order, and so does collocation on uniform grids, mostly with the smallest errors. Singular solutions converge at
+  the same order with all stars.
 \end{itemize}
-This is the third edition. It adds smooth weights, contrast and tensors (Section~\ref{sec:weights}) to the constant-coefficient
+This is the fourth edition. It adds weights that jump (Section~\ref{sec:jumps}) to those that are smooth or tensors (Section~\ref{sec:weights}) and to the constant-coefficient
 runs with GEMINA-DEC's own model (Sections~\ref{sec:model} and~\ref{sec:mapped}).
 Section~\ref{sec:open} lists what the study still has to do.
 \end{abstract}
