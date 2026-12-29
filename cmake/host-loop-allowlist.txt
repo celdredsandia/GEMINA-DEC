@@ -1,9 +1,8 @@
-# Model sources that may still read or write vector entries by hand (VecGetArray*), and how many
-# lines of theirs may name it. Everything else under src/ and include/ outside src/discrete/ (the
-# DecLib++ backend layer) goes through DecLib++ operators, graphs and value-wise functors; the
-# no-host-loops test (cmake/check_host_loops.cmake) enforces it.
+# Sources that may still read or write vector entries by hand (VecGetArray*), and how many lines of
+# theirs may name it. Everything else under src/ and include/ goes through DecLib++ operators,
+# graphs and value-wise functors; the no-host-loops test (cmake/check_host_loops.cmake) enforces it.
 #
-# No model source has such a loop. A new one is written as a stencil operator, a point kernel or a graph
+# No source has such a loop. A new one is written as a stencil operator, a point kernel or a graph
 # (docs/developer/architecture.md), not added here.
 #
 # <path relative to the source tree> <max lines naming VecGetArray> <what the loops are>

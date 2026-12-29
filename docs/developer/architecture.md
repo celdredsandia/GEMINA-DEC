@@ -73,9 +73,8 @@ built once when the model is bound. Components do not read or write vector
 entries: they describe their energy, bracket or forcing as nodes (DecLib++
 operators, value-wise maps, reductions and pairings), and DecLib++ evaluates
 and differentiates them. The `no-host-loops` CTest test enforces this: no
-source outside `src/discrete/` (the DecLib++ backend layer) names
-`VecGetArray`, except the loops listed in `cmake/host-loop-allowlist.txt`
-(below).
+source names `VecGetArray`, except the loops listed in
+`cmake/host-loop-allowlist.txt` (below).
 
 **Functionals.** `Functional::expression()` returns the energy or entropy
 as a `declib::ScalarExpr` of one argument leaf per state variable
@@ -170,9 +169,13 @@ wedges and Lie derivatives, models use:
   tests use one (`tests/hand_written_forcing.hpp`) to check the refusals
   below.
 
-The models have no hand-written loop over the entries of a vector: every
-one is generated from a graph, and `cmake/check_host_loops.cmake` (the
-`no-host-loops` test) keeps it so.
+There is no hand-written loop over the entries of a vector: every one is
+generated from a graph, and `cmake/check_host_loops.cmake` (the
+`no-host-loops` test) keeps it so. What is computed once from the grid (the
+widths of the cells, the mask of the cells away from the walls, the
+measures of the statistics) is a `declib::StencilOperator` as well, with
+tables along the axes for what depends on the position; it is evaluated
+without compiling a kernel (`detail::at_setup()`).
 
 **The system's graphs.** `MetriplecticSystem` builds one graph per set of
 terms (`rhs`, `rhs_terms`), one for the bracket part at frozen gradients

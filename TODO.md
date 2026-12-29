@@ -199,7 +199,6 @@ names the older items to finish first: one in DecLib++ is left.
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
 | [P5](#p5) | `dissipative-em` right-hand side is 1.4 times the hand-written one | Fix | Later | a new measurement |
 | [P6](#p6) | `maxwell` right-hand side is 1.25 times the hand-written one | Fix | Later | a new measurement |
-| [P7](#p7) | Per-fiber statistics still read vectors on the host | Fix | Later |  |
 | [P8](#p8) | The equation of state's functions run on the host only | Fix | Later |  |
 
 ### Workflows, verification and output
@@ -691,9 +690,6 @@ names the older items to finish first: one in DecLib++ is left.
   D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$): periodic Maxwell's `rhs` is about 1.25 times the
   hand-written one at $16^3$; a symmetric-operator rule in DecLib++'s pairing node would remove it. Measured
   node by node; generated kernels are DecLib++'s default since 2026-12-20, so measure again first.
-- <a id="p7"></a>**P7. Per-fiber statistics still read vectors on the host**
-  <br>The statistics' per-fiber reductions (`FormMeasures`) still read the vectors on the host (what is left of
-  section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7, done).
 - <a id="p8"></a>**P8. The equation of state's functions run on the host only**
   <br>On a GPU build the nodes that call them are evaluated on the host. Kokkos-callable equations of state would
   remove that.
