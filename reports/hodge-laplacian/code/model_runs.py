@@ -5,7 +5,9 @@
 
 Stages (sections of plans/hodge-laplacian-study.md): b1 source problems, b2 lowest eigenvalues, b3 whole spectra,
 b4 three dimensions; on mapped grids: c1 source problems, c2 lowest eigenvalues, c3 harmonic forms of a full annulus,
-c4 skewness, c5 rough grids, c6 three dimensions. Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
+c4 skewness, c5 rough grids, c6 three dimensions; with coefficients: d1 constant weights, d2 source problems with
+smooth weights, d3 lowest eigenvalues with smooth weights, d4 contrast, d5 constant tensors, d6 the tensor on the box
+that a sheared grid stands for (c2 has that grid). Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
 again: runs that the file has already are skipped. A refused combination of star and grid gives one row, `refused`.
 """
 from __future__ import annotations
@@ -62,6 +64,43 @@ def grid(name: str) -> dict:
 
 
 KEYS = ["problem", "dim", "grid", "boundary", "data", "degree", "star", "cells"]
+
+
+def sine(background: float, amplitude: float, waves: list, phase: list) -> dict:
+    return {"shape": "sine", "background": background, "amplitude": amplitude, "wavenumbers": waves, "phase": phase}
+
+
+# A weight of its own in every slot. The three have no symmetry in common.
+SMOOTH = {"mass": sine(1.5, 0.5, [1, 1], [0.3, 0.1]), "upper": sine(1.75, 0.5, [1, 2], [0.7, 0.2]), "lower": sine(1.6, 0.5, [2, 1], [0.4, 0.9])}
+SLOTS = {0: ("diffusion", {"mass": "density", "upper": "conductivity"}),
+         1: ("electromagnetics", {"mass": "permittivity", "upper": "permeability", "lower": "gauge"}),
+         2: ("diffusion", {"mass": "density", "lower": "conductivity"})}
+
+
+def coefficients(name: str, degree: int) -> dict:
+    """The model's `coefficients` in 2D: smooth, weights (constants), contrast-C (one weight between 1 and C),
+    tensor-R-A (eigenvalues R and 1, the first at A degrees to the x axis), shear-S (that of a grid sheared by S)."""
+    physics, slots = SLOTS[degree]
+    c = {"physics": physics}
+    kind, *arg = name.split("-")
+    if kind == "smooth":
+        return c | {key: SMOOTH[slot] for slot, key in slots.items()}
+    if kind == "weights":
+        return c | {key: {"mass": 2.0, "upper": 0.5, "lower": 3.0}[slot] for slot, key in slots.items()}
+    main = {0: "conductivity", 1: "permittivity", 2: "conductivity"}[degree]
+    if kind == "contrast":
+        top = float(arg[0])
+        return c | {main: sine((top + 1) / 2, (top - 1) / 2, [1, 1], [0.3, 0.1])}
+    if kind == "shear":  # J^-1 J^-T of x = xi + S eta
+        t = float(arg[0])
+        return c | {main: [1 + t * t, -t, 1.0]}
+    ratio, angle = float(arg[0]), math.radians(float(arg[1]))
+    cc, ss, cs = math.cos(angle) ** 2, math.sin(angle) ** 2, math.cos(angle) * math.sin(angle)
+    return c | {main: [ratio * cc + ss, ratio * ss + cc] if angle == 0 else [ratio * cc + ss, (ratio - 1) * cs, ratio * ss + cc]}
+
+
+def keys(stage: str) -> list[str]:
+    return [*KEYS, "coefficient"] if stage.startswith("d") else KEYS
 MIXED = [("essential", "natural"), ("natural", "essential"), ("essential", "natural")]
 
 
@@ -86,6 +125,8 @@ def config(case: dict, out: str) -> dict:
              "measures": {}}
     if case["degree"] > 0:
         model["formulation"] = "mixed"
+    if case.get("coefficient", "unit") != "unit":
+        model["coefficients"] = coefficients(case["coefficient"], case["degree"])
     params = {"family": "trig", "boundary_data": case["data"]}
     if case["problem"] == "eigen" and case["grid"] in MAPS:
         del params["boundary_data"]  # it has no effect on eigenvalues, and curved walls refuse `homogeneous`
@@ -175,6 +216,44 @@ def cases(stage: str):
         # without MGD 4: the kernels of this case take more than 15 minutes to compile
         yield from add("source", 3, ["wavy-0.06"], four[:1], both[:1], [1], MAPPED[:-2], [8, 12])
         yield from add("eigen", 3, ["wavy-0.06"], four[:3], both[:1], [1], MAPPED[:-1], [8, 12])
+    elif stage[0] == "d":
+        yield from coefficient_cases(stage, add)
+    else:
+        raise SystemExit(f"unknown stage {stage}")
+
+
+def coefficient_cases(stage: str, add):
+    fine, walls = [16, 24, 32, 48, 64], ["essential", "natural"]
+
+    def weighted(names, *args):
+        for name, c in itertools.product(names, add(*args)):
+            yield c | {"coefficient": name}
+
+    if stage == "d1":
+        for g, stars in (("uniform", CORE), ("wavy-0.06", MAPPED)):
+            yield from weighted(["unit", "weights-1"], "eigen", 2, [g], ["periodic", "essential"], ["homogeneous"], [1], stars, [24])
+    elif stage == "d2":
+        for g, stars in (("uniform", CORE), ("stretched", CORE), ("wavy-0.06", MAPPED), ("annulus", CORE)):
+            if g != "annulus":
+                yield from weighted(["smooth"], "source", 2, [g], ["periodic"], ["homogeneous"], [0, 1, 2], stars, fine)
+            yield from weighted(["smooth"], "source", 2, [g], walls, ["inhomogeneous"], [0, 1, 2], stars, fine)
+    elif stage == "d3":  # the finest grid is the reference
+        for g, stars in (("uniform", CORE), ("wavy-0.06", MAPPED)):
+            yield from weighted(["smooth"], "eigen", 2, [g], ["periodic", *walls], ["homogeneous"], [1], stars, fine)
+            yield from weighted(["smooth"], "eigen", 2, [g], ["periodic", *walls], ["homogeneous"], [1], ["collocation-6", "mgd-6"], [96])
+    elif stage == "d4":
+        names = ["contrast-1e1", "contrast-1e3", "contrast-1e5"]
+        yield from weighted(names, "source", 2, ["uniform"], ["essential"], ["inhomogeneous"], [0, 1], CORE, fine)
+        yield from weighted(names, "eigen", 2, ["uniform"], ["essential"], ["homogeneous"], [1], CORE, fine)
+        yield from weighted(names, "eigen", 2, ["uniform"], ["essential"], ["homogeneous"], [1], ["collocation-6", "mgd-6"], [96])
+    elif stage == "d5":
+        for angle in (0, 15, 45):
+            names = [f"tensor-{ratio}-{angle}" for ratio in (10, 100, 1000)]
+            stars = MAPPED if angle else CORE  # the diagonal star takes tensors along the axes only
+            yield from weighted(names, "eigen", 2, ["uniform"], ["periodic"], ["homogeneous"], [1], stars, fine)
+            yield from weighted(names, "source", 2, ["uniform"], ["essential"], ["inhomogeneous"], [0, 1], stars, fine)
+    elif stage == "d6":
+        yield from weighted(["shear-0.25"], "eigen", 2, ["uniform"], ["periodic"], ["homogeneous"], [1], MAPPED, fine)
     else:
         raise SystemExit(f"unknown stage {stage}")
 
@@ -202,11 +281,11 @@ def main() -> None:
     p.add_argument("--limit", type=float, default=math.inf, help="start no more runs after this many seconds")
     a = p.parse_args()
     out = HERE.parent / "data" / f"model-{a.stage}.csv"
-    done = set()
+    names, done = keys(a.stage), set()
     if out.exists():
         with out.open() as f:
-            done = {tuple(r[k] for k in KEYS) for r in csv.DictReader(f)}
-    todo = [c for c in cases(a.stage) if tuple(str(c[k]) for k in KEYS) not in done]
+            done = {tuple(r[k] for k in names) for r in csv.DictReader(f)}
+    todo = [c for c in cases(a.stage) if tuple(str(c[k]) for k in names) not in done]
     todo.sort(key=lambda c: c["cells"] ** c["dim"])  # small ones first
     start = time.monotonic()
 
@@ -217,7 +296,7 @@ def main() -> None:
     with out.open("a", newline="") as f, ThreadPoolExecutor(a.jobs) as pool:
         w = csv.writer(f, lineterminator="\n")
         if not done and f.tell() == 0:
-            w.writerow([*KEYS, "quantity", "value"])
+            w.writerow([*names, "quantity", "value"])
         futures = {pool.submit(guarded, c): c for c in todo}
         for fut in as_completed(futures):
             r = fut.result()
@@ -225,7 +304,7 @@ def main() -> None:
                 continue
             finished += 1
             for q, v in r.items():
-                w.writerow([*(futures[fut][k] for k in KEYS), q, v if isinstance(v, str) else f"{v:.10g}"])
+                w.writerow([*(futures[fut][k] for k in names), q, v if isinstance(v, str) else f"{v:.10g}"])
             f.flush()
     print(f"{a.stage}: {finished} runs in {time.monotonic() - start:.0f} s, {len(todo) - finished} left")
 

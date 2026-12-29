@@ -1,7 +1,7 @@
 # Plan: a detailed study of the Hodge Laplacian model
 
 2026-12-24. A plan, not documentation. Status on 2026-12-27: steps 1 to 5 are done
-([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, see below them; steps 8 to 10 are open.
+([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 study D (half of step 8), see below them; study E and steps 9 and 10 are open.
 The probe of section 2 has become the first edition of a report. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 
 **What Chris asked for.** A detailed study of the `hodge-laplacian` model that
@@ -418,6 +418,14 @@ since the model compares eigenvalues only there. C6 has the wavy cube with 8 and
 cylindrical shell. No star fails at a sharp limit of skewness; the default collocation metric is refused
 at amplitude 0.15 on coarse grids with walls. The exact spectra of annuli were right to 1e-9 only and are now computed with
 four times as many steps.
+
+**Step 8, what was done (2026-12-29).** Study D ran with the model, in 2D with up to 64 cells per axis; study E is open. D3's reference is MGD 6 on
+96² cells: the uniform and the wavy grid give the same ten digits, a stronger check than the planned agreement of collocation 6, which
+is 1e-8 to 2e-7. D4 has the uniform grid with essential walls only, and no iteration counts, since the model solves 2D problems with a factorization;
+they belong to F. At contrast 10⁵ the reference itself is not resolved. D5(a) holds to round-off for the collocation stars and up to quadrature for
+the Galerkin ones. The runs showed two faults in the model's solver for the diagonal star (block options that were
+never used, and a preconditioner that was wrong at essential walls), fixed in the same pull request. For F: `declib::schur_complement()` keeps the
+essential values of the first component, which the solver eliminates, so it is not exact there.
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.

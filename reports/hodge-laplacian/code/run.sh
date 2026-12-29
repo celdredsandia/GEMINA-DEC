@@ -35,6 +35,7 @@ export OMP_NUM_THREADS=1 OMP_PROC_BIND=false
             echo "harmonic 2 ring $boundary 1 $star $(echo $cells | sed 's/^16,/8,12,16,/;s/,40.*//;s/,64//')"
         done
         echo "smooth 2 wavy essential 1 $star $cells"
+        echo "map-tensor 2 uniform periodic 1 $star $cells" # the wavy grid as a tensor on the uniform one
         echo "checkerboard 2 uniform essential 2 $star $(echo $cells | sed s/20,24,//)"
     done
     for star in metric-averaged discrete-geometric whitney mgd-4; do
