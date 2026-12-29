@@ -4,7 +4,7 @@
 
 | CTest name | What it runs |
 |---|---|
-| `unit_npN/<Suite>` | each GoogleTest suite of `tests/gemina-tests` on N = 1, 2 and 4 ranks, one entry per suite (listed after each link by `cmake/MpiGTestSuites.cmake`, so a new suite needs no CMake change; `ctest -L unit` runs them all, `ctest -L np4` one rank count) |
+| `unit_npN/<Suite>` | each GoogleTest suite of `tests/gemina-tests` on N = 1, 2 and 4 ranks, one entry per suite (listed after each link by `cmake/MpiGTestSuites.cmake`, so a new suite needs no CMake change; the longest suites, listed under `SHARDS` in `tests/CMakeLists.txt`, are split into entries `<Suite>/<i>of<n>`; the 1-rank entry of a suite runs before the others, which reuse the kernels it compiled; `ctest -L unit` runs them all, `ctest -L np4` one rank count) |
 | `no-host-loops` | `cmake/check_host_loops.cmake`: no source outside `src/discrete/` names `VecGetArray`, except the loops of `cmake/host-loop-allowlist.txt` (at most as many lines as listed there) |
 | `backend-rule` | `cmake/check_backend.cmake`: no C++ source outside `src/discrete/` and `include/gemina/discrete/` names `declib::stag` or the `declib/stag` headers |
 | `gemina-run-tracer-2d-npN`, `check-tracer-2d-npN` | the 2D tracer example through the driver, then `tools/check_stats.py` on its statistics (mass drift below 1e-13, final error below 0.08) |
@@ -62,9 +62,14 @@ Tests must pass on 1, 2 and 4 ranks; use grids with at least 4 cells per
 axis per rank.
 
 CI builds DecLib++ `main` at the commit of the moment, not a pinned commit, so
-that a DecLib++ change that breaks GEMINA-DEC shows at once. It runs on every
-push and pull request, and every night on `main` (build and tests only), which
-catches a DecLib++ change when GEMINA-DEC itself did not change. The job
+that a DecLib++ change that breaks GEMINA-DEC shows at once. It runs on
+every pull request, on every push to `main`, and every night on `main` (build
+and tests only), which catches a DecLib++ change when GEMINA-DEC itself did not
+change. A pull request that changes only `docs/`, `plans/`, `reports/`,
+`TODO.md`, `AGENTS.md` or `README.md` does not start it. Pushing a branch
+without a pull request does not either: start the `CI` workflow by hand on the
+branch, with `report_level` `none` for the tests without the verification
+report. The job
 summary names the DecLib++ commit, every `run-metadata.yaml` records it as
 `declib_git_hash`, and the verification report's front page shows it. When CI
 turns red without a GEMINA-DEC change, compare the DecLib++ commits of the last

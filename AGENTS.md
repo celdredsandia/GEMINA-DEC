@@ -76,4 +76,7 @@ sphinx-build -W --keep-going docs docs/_build/html
 - Work on a new branch per pull request (for example `claude/maxwell-yee`),
   created from the current `main`; never reuse a branch name.
 - Long runs (convergence studies, full sweeps) go to GitHub CI from a pushed
-  branch, not to an interactive session.
+  branch, not to an interactive session. A push starts CI only through the
+  branch's pull request. Without one, start it by hand:
+  `gh api -X POST repos/celdredsandia/GEMINA-DEC/actions/workflows/ci.yml/dispatches -f ref=<branch> -f 'inputs[report_level]=none'`
+  (`none`: only the tests).
