@@ -206,6 +206,36 @@ star at 0.02.
 \end{columns}
 \end{frame}
 
+\begin{frame}{A map is a tensor, and smooth weights keep the orders}
+\centering
+\includegraphics[width=0.86\linewidth]{figures/weights-orders-u}
+
+\small
+\begin{itemize}
+\item Orders of $u$, 1-forms, a smooth weight in every slot. At walls and on mapped grids they are those of
+  unit weights.
+\item On uniform grids without walls, MGD 4 and 6 fall from 6 and 10 to 4 and 6. Their eigenvalues keep the extra orders.
+\item The wavy grid, and the uniform grid with the tensor of its map, give the same eigenvalues: to round-off for collocation, up to
+  quadrature for Galerkin.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Tensors at an angle to the grid need high order}
+\centering
+\includegraphics[width=0.86\linewidth]{figures/weights-tensor-source}
+
+\small 1-forms, essential walls, $64^2$ cells. At $45^\circ$ and ratio 1000 the second-order stars have no digit right,
+MGD 6 has five. 0-forms hardly notice.
+\end{frame}
+
+\begin{frame}{High contrast is a matter of resolution}
+\centering
+\includegraphics[width=0.86\linewidth]{figures/weights-contrast}
+
+\small Uniform grid, essential walls, $64^2$ cells. Around its minimum the weight doubles within 6 cells at contrast 10, but 0.6 cells
+at $10^3$ and 0.06 at $10^5$.
+\end{frame}
+
 \begin{frame}{Cost: the wider matrices pay for themselves}
 \centering
 \includegraphics[width=0.74\linewidth]{figures/cost}
@@ -225,7 +255,8 @@ $48^2$ cells: 0.4 to 0.5\,s, error $2\cdot10^{-3}$. One core, direct solver.
   orthogonal grids, the metric-averaged one extends it to others.
 \item \texttt{Pam} and \texttt{Full} are not high-order stars with walls.
 \item On \textbf{rough grids} only the discrete geometric star keeps converging.
+\item \textbf{Strong anisotropy} at an angle to the grid needs a star of order 6 or MGD 4, also for modest accuracy.
 \end{itemize}
 \medskip
-\textbf{Next:} variable, tensor and layered weights with the model.
+\textbf{Next:} layers and other discontinuous weights with the model.
 \end{frame}

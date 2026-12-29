@@ -469,6 +469,107 @@ its split form has errors of $20\,\%$.
 the cylindrical shell, and MGD 4 for the periodic source problem, whose kernels take too long to compile. As on the uniform cube, the high order helps the eigenvalues much more than the solution at these sizes: for $u$
 with walls MGD 4 is 3 to 4 times more accurate than the best second-order star.
 
+\subsection{Variable coefficients, with GEMINA-DEC's model}\label{sec:weights}
+
+These 2700 runs in 2D put weights into the three slots of the scheme: constants, smooth functions, one
+smooth function with a growing ratio of largest to smallest value, and symmetric tensors. As before, the solutions of the
+source problems have no symmetry at the walls, and the data on the walls are not zero.
+
+\paragraph{Checks.}
+\begin{itemize}
+\item Constant weights split the spectrum into two scaled families. On $24^2$ cells, uniform and wavy, every
+  computed eigenvalue is an unweighted one times $w_k/w_{k-1}$ or $w_{k+1}/w_k$, to $5\cdot10^{-10}$.
+\item With smooth weights no exact spectrum is known. The reference is MGD 6 on $96^2$ cells. On the uniform and on
+  the wavy grid it gives the same ten digits, and collocation 6 on $96^2$ cells agrees with it to $2\cdot10^{-7}$ or better.
+\item \textbf{A map is a tensor.} The wavy grid without weights and the uniform grid with the tensor
+  $\det J\,J^{-1}J^{-T}$ of its map are the same problem. Table~\ref{tab:map} compares the two. The collocation
+  stars give the same eigenvalues to round-off, the Galerkin stars up to their quadrature. The metric-averaged and the
+  discrete geometric star give two different approximations of the same quality. When $J$ is constant (the sheared
+  grid) every star gives the same eigenvalues both ways.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Periodic 1-forms on $32^2$ cells: relative error of the six lowest nonzero eigenvalues on the wavy grid and on the uniform grid with
+the tensor of the map, and the largest difference between the two; the same difference for the sheared grid.}\label{tab:map}
+\input{tables/weights-map}
+\end{table}
+
+\paragraph{Smooth weights} (a different sine profile in each slot, with ratios of largest to smallest value between
+1.8 and 2) leave the orders at walls and on mapped grids as they were (Figure~\ref{fig:weights-orders}). The errors of the second-order
+stars and of collocation grow by 1 to $15\,\%$ (medians for each star), those of MGD 4 by a median factor of 1.3 and of MGD 6 by
+1.8. Two things change:
+\begin{itemize}
+\item On uniform grids without walls the source problem with MGD 4 and 6 falls from orders 6 and 10 to
+  \textbf{4 and 6}. The two or four extra orders are special to constant coefficients on a uniform grid. A map
+  takes them away too.
+\item Eigenvalues keep them: MGD 4 stays at order 6 with smooth weights and walls (Figure~\ref{fig:weights-eigen}), and MGD 6
+  on $32^2$ cells is at $5\cdot10^{-9}$ on the uniform and $9\cdot10^{-8}$ on the wavy grid, both with essential walls.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/weights-orders-u}
+\caption{Measured orders of $u$ for 1-forms with a smooth weight in every slot. No walls, essential and natural
+walls, with nonzero data; marked as in Figure~\ref{fig:model-orders}. The quarter annulus always has walls.}\label{fig:weights-orders}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/weights-eigen}
+\caption{Eight lowest eigenvalues of 1-forms with smooth weights, against MGD 6 on $96^2$ cells. Diagonal means
+metric-averaged on the wavy grid. Errors below $10^{-9}$ are left out.}\label{fig:weights-eigen}
+\end{figure}
+
+\paragraph{Contrast.} One weight, $w_1$, now varies as a sine between 1 and $c$, up to $c = 10^5$, on the uniform
+grid with essential walls (Figure~\ref{fig:contrast}).
+\begin{itemize}
+\item \textbf{0-forms do not notice.} There $w_1$ multiplies the gradient. The errors of $u$ at $c = 10^5$ are within a factor of two
+  of those at $c = 10$, and so are the orders.
+\item \textbf{1-forms do, and the high order goes.} There $w_1$ is the mass weight and $\sigma$ contains its derivative.
+  At $c = 10^3$ the errors of the high-order stars are 2 to $5\cdot10^{-3}$, and at $c = 10^5$ every star is off by 20 to $60\,\%$.
+  The reason is resolution. Around its minimum the weight doubles within a distance $1/(\pi\sqrt c)$, which is 6 cells of
+  the $64^2$ grid for $c = 10$, 0.6 cells for $10^3$ and 0.06 for $10^5$.
+\item \textbf{Eigenvalues suffer less.} The second-order stars keep errors of about $10^{-3}$. MGD falls from
+  order 6 or more at $c = 10$ to about 3 at $c = 10^3$, but is still 40 to 150 times more accurate than they are. At $c = 10^5$ the reference itself is not resolved, so the
+  figure leaves out errors below $6\cdot10^{-4}$.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/weights-contrast}
+\caption{Error against contrast on $64^2$ cells of the uniform grid, essential walls. For the eigenvalues at $c = 10^5$ only errors well above
+the uncertainty of the reference are shown.}\label{fig:contrast}
+\end{figure}
+
+\paragraph{Tensors.} $w_1$ is now a constant tensor with eigenvalues $R$ and 1, the first at an angle to the $x$ axis (Figure~\ref{fig:tensor}).
+Periodic eigenvalues have an exact reference, from plane waves.
+\begin{itemize}
+\item \textbf{Axes along the grid:} the errors of $u$ hardly depend on $R$, except for the discrete geometric star, which loses a factor of five by
+  $R = 1000$. The diagonal star is as good as Whitney here.
+\item \textbf{Axes at an angle, 1-forms:} the error of $u$ from second-order stars grows in proportion to $R$ from $R = 10$ on. At
+  $45^\circ$ and $R = 1000$ on $64^2$ cells it is 0.7 for Whitney, 1.0 for discrete geometric and 1.9 for metric-averaged: no
+  digit is right, although the order is a clean 2. MGD 4 is at $1.0\cdot10^{-3}$ there, collocation 6 at $4.5\cdot10^{-4}$ and MGD 6 at $3.5\cdot10^{-6}$.
+\item \textbf{0-forms} are robust: from $R = 10$ to 1000 the errors grow by a factor of three at most, and those of MGD hardly change. Collocation 4 is the exception for $\dd u$: any angle raises its error
+  from $5\cdot10^{-5}$ to more than $10^{-3}$.
+\item \textbf{Eigenvalues at $15^\circ$ are the hard case.} The lowest eigenforms then have many waves along the axis of the small
+  eigenvalue, which is not a grid axis. At $R = 1000$ the second-order stars are off by 26 to $43\,\%$, collocation 4 by $6\,\%$, MGD 4 by $0.4\,\%$ and MGD 6 by $3\cdot10^{-5}$.
+  At $45^\circ$ the error stops growing at $R = 100$.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/weights-tensor-source}\\[4pt]
+\includegraphics[width=0.9\linewidth]{figures/weights-tensor-eigen}
+\caption{1-forms with a constant tensor of ratio $R$ on $64^2$ cells of the uniform grid. Top: source problem with essential walls. Bottom:
+eigenvalues without walls. The diagonal star takes tensors along the axes only; at an angle the blue line is the metric-averaged star.}\label{fig:tensor}
+\end{figure}
+
+\paragraph{Two faults of the model, found here and fixed.} With the diagonal star, the block solver for 1- and 2-forms ran with
+PETSc's defaults instead of the model's, and its preconditioner was not the exact Schur complement at
+essential walls. The solutions were right, but the 1-form problem with a tensor of ratio 10 took 3 seconds on $16^2$ cells, and larger
+ratios took minutes. Both now take a fraction of a second.
+
 \section{Conclusions so far}\label{sec:conclusions}
 
 \begin{itemize}
@@ -491,6 +592,11 @@ with walls MGD 4 is 3 to 4 times more accurate than the best second-order star.
   the cheapest and as good as any on orthogonal grids; the metric-averaged star
   is its extension to other grids.
 \item \texttt{Pam} and \texttt{Full} should not be used with walls.
+\item \textbf{Smooth weights change nothing in this ranking}, but the orders of MGD without walls are 4 and 6 for the solution, not the 6
+  and 10 of constant coefficients.
+\item \textbf{Strong anisotropy at an angle to the grid needs high order.} For 1-forms the errors of second-order stars grow with the
+  ratio of the tensor. MGD 6 still has five digits at a ratio of 1000.
+\item \textbf{High contrast is a matter of resolution.} Where the weight changes within a cell, no star helps 1-forms.
 \item For discontinuous weights with singular solutions, the star does not matter.
 \end{itemize}
 These statements rest mostly on 2D runs. The next section says
@@ -502,7 +608,8 @@ The plan is \texttt{plans/hodge-laplacian-study.md} in the repository. Not cover
 yet:
 \begin{itemize}
 \item forms hosted on the dual grid, with cross-paired stars;
-\item tensor weights, high contrast, and layers with a known spectrum, all of which the model now supports;
+\item discontinuous weights with the model: layers on and off the grid planes, whose spectrum is known, and the checkerboard;
+\item variable tensors, and contrast on mapped grids;
 \item iterative solvers and preconditioners, larger 3D grids and several
   processes.
 \end{itemize}
@@ -574,6 +681,38 @@ and with the checkerboard weight.}
 Figure~\ref{fig:model-orders}.}
 \end{figure}
 
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms with smooth weights, source problem at $64^2$ cells: error of $u$ with unit and with smooth weights, and order with smooth
+ones.}
+\resizebox{\linewidth}{!}{\input{tables/weights-source}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Eigenvalues of 1-forms with smooth weights at $48^2$ cells.}
+\resizebox{\linewidth}{!}{\input{tables/weights-eigen}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Orders for a weight with contrast 10, $10^3$ and $10^5$. Blank: not above the uncertainty of the reference.}
+\input{tables/weights-contrast}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms with a tensor of ratio 100 at $64^2$ cells.}
+\resizebox{\linewidth}{!}{\input{tables/weights-tensor}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/weights-orders-degrees}\\[4pt]
+\includegraphics[width=\linewidth]{figures/weights-orders-du}
+\caption{Measured orders with smooth weights. Top: $u$ on the uniform grid for the three degrees. Bottom: $\dd u$ for 1-forms.}
+\end{figure}
+
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.85\linewidth]{figures/model-mapped-degrees}\\[4pt]
@@ -596,9 +735,10 @@ cmake -S code -B build -G Ninja -DCMAKE_PREFIX_PATH=<DecLib++ install>
 cmake --build build
 code/run.sh build/hodge_study      # data/results.csv, data/timing.csv
 python code/analyze.py             # figures/ and tables/
-for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6; do  # data/model-*.csv, 3 hours on 4 cores
+for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6 d1 d2 d3 d4 d5 d6; do  # 4 hours on 4 cores
   python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run
 done
 python code/analyze_model.py       # figures/model-* and tables/model-*
+python code/analyze_weights.py     # figures/weights-* and tables/weights-*
 latexmk -pdf report.tex slides.tex
 \end{verbatim}

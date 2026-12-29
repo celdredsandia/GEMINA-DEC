@@ -6,7 +6,7 @@
 // with M_j the mass matrix of the star on j-forms. Prints one CSV row per result:
 //   problem,dim,grid,boundary,degree,star,cells,quantity,value
 //
-// Usage: hodge_study <eigen|source|asymmetric|harmonic|smooth|checkerboard> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
+// Usage: hodge_study <eigen|source|asymmetric|harmonic|smooth|checkerboard|map-tensor> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
 //   grid:      uniform | uniform-dual | stretched | wavy | annulus | ring (the full circle, 6 N cells around)
 //   boundary:  periodic | essential | natural
 //   eigen        first 8 eigenvalues with unit weights
@@ -15,6 +15,7 @@
 //   harmonic     2D ring, 1-forms: error of the harmonic form, dr / r (essential) or d theta (natural)
 //   smooth       eigen with the weight 1 + sin(2 pi x) cos(2 pi y) / 2 in every slot
 //   checkerboard eigen with w_1 = eps in two opposite quarters of the unit square (EPS1 in the environment), 1 elsewhere
+//   map-tensor   eigen on the uniform grid with the weights det J, det J J^-1 J^-T and 1 / det J of the wavy grid's map
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -34,6 +35,7 @@ using namespace declib;
 namespace {
 
 constexpr Real pi = M_PI;
+constexpr Real wavy_amplitude = 0.06;
 
 struct Case {
     std::string problem, grid, boundary;
@@ -102,7 +104,7 @@ std::shared_ptr<const DiscreteManifold> manifold(const Case& c, PetscInt N)
     } else if (c.grid == "wavy") {
         o.map = [](std::span<const Real> xi, std::span<Real> x) {
             for (std::size_t p = 0; p < xi.size(); p += Dim) {
-                Real s = 0.06;
+                Real s = wavy_amplitude;
                 for (int a = 0; a < Dim; ++a) s *= std::sin(2 * pi * xi[p + a]);
                 for (int a = 0; a < Dim; ++a) x[p + a] = xi[p + a] + s;
             }
@@ -138,6 +140,22 @@ MaterialPtr weight(const DiscreteManifold& M, const Case& c, int j)
             const Real q = side(x[0] - 0.5) * side(x[1] - 0.5);
             v[0] = 0.5 * (1 + eps) + 0.5 * (eps - 1) * q;
         });
+    }
+    if (c.problem == "map-tensor") {
+        const Real a = wavy_amplitude;
+        return Material::from_function(M.geometry_ptr(), [a, j](std::span<const Real> x, std::span<Real> v) {
+            // J = I + (1, 1)^T g with g the gradient of the displacement
+            const Real p = 2 * pi * a * std::cos(2 * pi * x[0]) * std::sin(2 * pi * x[1]);
+            const Real q = 2 * pi * a * std::sin(2 * pi * x[0]) * std::cos(2 * pi * x[1]);
+            const Real det = 1 + p + q;
+            if (j != 1) {
+                v[0] = j == 0 ? det : 1 / det;
+                return;
+            }
+            v[0] = ((1 + q) * (1 + q) + q * q) / det; // adj(J) adj(J)^T / det J
+            v[1] = -((1 + q) * p + q * (1 + p)) / det;
+            v[2] = ((1 + p) * (1 + p) + p * p) / det;
+        }, j == 1 ? 3 : 1);
     }
     return nullptr;
 }

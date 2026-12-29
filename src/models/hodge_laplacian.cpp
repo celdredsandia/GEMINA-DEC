@@ -515,8 +515,9 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
     check(VecCopy(b.global_vec(), rhs[1].global_vec()), "VecCopy");
     if (star_.is_diagonal()) {
         problem = declib::LinearProblem::create(P.mixed_affine_operator(), rhs);
-        // Eliminating sigma (A00 = -W_{k-1} is diagonal) gives K exactly: precondition with it.
-        problem->set_schur_preconditioner(declib::schur_complement(problem->op()));
+        // Lumping changes nothing here, so this is the complement K itself. declib::schur_complement(problem->op()) is not:
+        // it keeps the essential values of sigma, which the solver eliminates.
+        problem->set_schur_preconditioner(P.lumped_schur_complement());
     } else {
         // The first row is negated.
         if (P.low_load()) check(VecAXPY(rhs[0].global_vec(), -1, P.low_load()->global_vec()), "VecAXPY");
@@ -551,34 +552,31 @@ void HodgeLaplacian::steady_solver_options(declib::LinearSolverOptions& options)
     const std::string& p = options.prefix;
     default_option(p, "ksp_gmres_restart", "200");
     default_option(p, "pc_fieldsplit_schur_fact_type", "full");
+    // The splits are named after the components, sigma and u (or star_u). The operator of the diagonal star is a composed
+    // one, whose arguments DecLib++ numbers.
+    const bool diagonal = star_.is_diagonal();
+    const std::string low = std::string("fieldsplit_") + (diagonal ? "0" : "sigma") + "_";
+    const std::string u = "fieldsplit_" + (diagonal ? std::string("1") : uname_) + "_";
     // M_{k-1} is inverted by one division (diagonal star) or by CG.
-    default_option(p, "fieldsplit_sigma_ksp_type", star_.is_diagonal() ? "preonly" : "cg");
-    if (!star_.is_diagonal()) default_option(p, "fieldsplit_sigma_ksp_rtol", "1e-13");
-    default_option(p, "fieldsplit_sigma_pc_type", "jacobi");
-    // The splits are named after the components: sigma and u (or star_u).
-    const std::string u = "fieldsplit_" + uname_ + "_";
+    default_option(p, (low + "ksp_type").c_str(), diagonal ? "preonly" : "cg");
+    if (!diagonal) default_option(p, (low + "ksp_rtol").c_str(), "1e-13");
+    default_option(p, (low + "pc_type").c_str(), "jacobi");
     default_option(p, (u + "ksp_type").c_str(), "cg");
-    if (star_.is_diagonal()) {
-        default_option(p, (u + "pc_type").c_str(), "gamg");
-        default_option(p, (u + "pc_gamg_agg_nsmooths").c_str(), "1");
-    } else {
-        // A factorization of the lumped complement keeps the iterations independent of the grid. 3D fill-in is too
-        // large for it. Smoothed aggregation turns indefinite there for some stars, plain aggregation does not.
+    // A factorization of the (lumped) complement keeps the iterations independent of the grid and of the coefficients. 3D
+    // fill-in is too large for it. Smoothed aggregation turns indefinite there for some stars, plain aggregation does not.
 #if defined(PETSC_HAVE_MUMPS)
-        const bool factor = ctx_->dim() < 3;
+    const bool factor = ctx_->dim() < 3;
 #else
-        const bool factor = false;
+    const bool factor = false;
 #endif
-        default_option(p, (u + "pc_type").c_str(), factor ? "lu" : "gamg");
-        if (factor) {
-            default_option(p, (u + "pc_factor_mat_solver_type").c_str(), MATSOLVERMUMPS);
-            default_option(p, (u + "mat_mumps_icntl_14").c_str(), "200");
-        } else {
-            default_option(p, (u + "pc_gamg_agg_nsmooths").c_str(), "0");
-        }
+    default_option(p, (u + "pc_type").c_str(), factor ? "lu" : "gamg");
+    if (factor) {
+        default_option(p, (u + "pc_factor_mat_solver_type").c_str(), MATSOLVERMUMPS);
+        default_option(p, (u + "mat_mumps_icntl_14").c_str(), "200");
+    } else {
+        default_option(p, (u + "pc_gamg_agg_nsmooths").c_str(), diagonal ? "1" : "0");
     }
-    // The exact complement needs one accurate solve; the lumped one is cheaper with a few outer iterations.
-    default_option(p, (u + "ksp_rtol").c_str(), star_.is_diagonal() ? "1e-13" : "1e-5");
+    default_option(p, (u + "ksp_rtol").c_str(), diagonal && !factor ? "1e-13" : "1e-5");
 }
 
 void HodgeLaplacian::steady_solution(Real t, State& x) const
