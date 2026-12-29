@@ -49,15 +49,15 @@ python code/grids.py <build>/gemina-run data --stage reference exact nonlinear s
 
 The cost runs of stage 5 take about 40 minutes. The last three stages time one run at a time, so nothing else may run meanwhile:
 
-The Hodge stars and the bent grids, about 750 runs and two hours on 4 cores:
-
-```
-python code/stars.py <build>/gemina-run data --jobs 4
-```
-
 ```bash
 python code/cost.py <build>/gemina-run data --stage limits errors --jobs 4
 python code/cost.py <build>/gemina-run data --stage times ranks compile
+```
+
+The Hodge stars and the bent grids, about 750 runs and two hours on 4 cores:
+
+```bash
+python code/stars.py <build>/gemina-run data --jobs 4
 ```
 
 Compare the formulas of the report with GEMINA-DEC's tendency:
