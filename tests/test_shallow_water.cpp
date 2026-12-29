@@ -520,13 +520,14 @@ TEST_F(ShallowWater, WallCellsFeelTheWholePressureForce)
 
 TEST_F(ShallowWater, FlowsAlongWallsConvergeAtSecondOrder)
 {
-    // A steady jet in a channel on an f-plane, for six hours.
+    // A steady jet in a channel on an f-plane, for six hours. The pointwise Coriolis force does not make up for the missing half of
+    // the pressure force, as the balanced one does for a jet along the wall.
     std::map<std::string, std::vector<Real>> error;
     for (const std::string cells : {"corrected", "compatible"})
         for (const int n : {16, 32}) {
             Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/channel-jet-curl-form.yaml");
             c.set("mesh.cells", "[4, " + std::to_string(n) + "]");
-            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 1.0313e-4, wall_cells: " + cells + "}]");
+            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 1.0313e-4, coriolis_force: pointwise, wall_cells: " + cells + "}]");
             c.set("timestepping.dt", std::to_string(19200 / n));
             c.set("timestepping.final_time", "21600.0");
             Simulation sim(PETSC_COMM_WORLD, c);
@@ -744,6 +745,39 @@ TEST_F(ShallowWater, DoubleVortexConservesEnergyWithTheEnergyConservingIntegrato
 }
 
 // ---------------------------------------------------------------- moist physics and split integrators
+
+TEST_F(ShallowWater, NewtonConvergesInSiUnits)
+{
+    // The increment of the difference Jacobian is relative to the size of the unknown: a step takes a few iterations, not more than ten.
+    Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex-curl-form.yaml");
+    c.set("mesh.cells", "[16, 16]");
+    c.set("timestepping", "{method: energy-conserving, dt: 1800.0, num_steps: 3, energy-conserving: {solver: newton, rtol: 1.0e-9, "
+                          "atol: 0.0, quadrature_points: 3}}");
+    c.set("output.stats_every", "1");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    for (std::size_t k = 1; k < sim.history().size(); ++k) EXPECT_LE(sim.history()[k].get("solver_iterations"), 6) << k;
+}
+
+TEST_F(ShallowWater, NewtonKeepsALakeAtRestInSiUnits)
+{
+    // The tendencies are small here, and cannot give the size of the increment. (atol is above their round-off, about 30. No
+    // first-order upwind: |u| has no derivative at rest.)
+    for (const std::string bracket : {"type: curl-form", "type: lie-poisson, transport: {reconstruction: weno5}"}) {
+        Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/double-vortex-curl-form.yaml");
+        c.set("mesh.cells", "[16, 16]");
+        c.set("model.poisson_brackets", "[{" + bracket + ", coriolis: 6.147e-5}]");
+        c.set("initial-conditions", "{name: lake-at-rest, params: {variant: b}}");
+        c.set("timestepping", "{method: energy-conserving, dt: 1800.0, num_steps: 3, energy-conserving: {solver: newton, rtol: 1.0e-9, "
+                              "atol: 1.0e+2, quadrature_points: 3}}");
+        c.set("output.stats_every", "1");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        const auto& last = sim.history().back();
+        EXPECT_LE(last.get("solver_iterations"), 2) << bracket;
+        EXPECT_NEAR(last.get("error_h"), 0, 1e-2) << bracket;
+    }
+}
 
 TEST_F(ShallowWater, MoistRunConservesWaterMassAndEnergy)
 {

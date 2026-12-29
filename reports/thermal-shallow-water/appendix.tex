@@ -1,0 +1,31 @@
+\section{Test problems}
+\label{sec:problems}
+
+The box has sides of $L=5000$\,km, $g=9.80616$\,m/s$^2$ and $f=6.147\cdot10^{-5}$\,s$^{-1}$ where nothing else is said. The annulus has radii 2000 and 5000\,km, walls on both circles, and $16\times64$ cells. All runs use a Courant number of 0.4 and \key{ssprk3} unless a table says otherwise.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lp{0.62\textwidth}rr@{}}
+\toprule
+Name & State & Cells & Steps \\
+\midrule
+vortices & two balanced vortices, $h=750$\,m with a variation of 75\,m, $s$ up by 5\,\% in the middle (\key{double-vortex}); on the annulus a vortex around the hole at uniform depth, 12\,m/s, disturbed in three waves & $24^2$ & 20 \\
+uniform buoyancy & the same with uniform $s$; on the annulus a dent of 150\,m in the depth, released from rest & $24^2$ & 20 \\
+lake a & at rest, uniform $s$, level surface over a mountain of 150\,m with a width of 600\,km & $16^2$ & 20 \\
+lake b & at rest, flat bottom, $h$ varies by 10\,\% along $x$, uniform pressure $\tfrac12h^2s$ & $16^2$ & 20 \\
+lake c & at rest, uniform depth over the mountain, $s=g\,e^{-2b/h}$ & $16^2$ & 20 \\
+carried vortex & a steady vortex of 20\,m/s at uniform depth, $f=0$, in a uniform flow of $(15,8)$\,m/s & $24^2$ & 20 \\
+sharp patch & a disc of buoyancy $1.2\,g$ with a sharp edge at uniform pressure in a uniform flow of $(30,20)$\,m/s, $f=0$ & $32^2$ & 60 \\
+uniform flow & 27\,m/s along $x$, $f=0$, flat bottom & $16^2$ & 20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Measures.} Changes are the largest over all steps. Mass, buoyancy and energy are relative to their start. Vorticity and circulation are relative to $27\,\mathrm{m/s}\cdot L$, and momentum to 27\,m/s times the mass. The speed of a lake is the root of the mean square. The overshoot is the largest excess of $S/h$ over its initial range, in per cent of the jump. The changes of
+$\sum S^2/h$ and $\sum q^2h$ are those at the end, with their sign. Converged steps take \key{sweeps: converged} with a tolerance of $10^{-13}$, six steps.
+
+\section{How to reproduce the results}
+
+\texttt{README.md} gives the commands. \texttt{code/runs.py} runs GEMINA-DEC and stores one line per run in \texttt{data/}, and \texttt{code/make\_results.py} writes every table, figure and number of Section~\ref{sec:results}. The runs used GEMINA-DEC's \texttt{main} of 26 December 2026 with the pull requests 125, 130, 131 and 133 to 136 and the changes that come with this report,
+and DecLib++ with pull request 244, on one processor each. \texttt{code/growth.py} made the linearizations of Section~\ref{sec:stability} and the reference rates; it needs the new keys of eigenvalue runs and DecLib++ with pull request 246. \texttt{code/coriolis.py} made Table~\ref{tab:coriolis}.
