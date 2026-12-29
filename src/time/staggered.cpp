@@ -365,12 +365,14 @@ SplittingScheme splitting_scheme(const std::string& name)
     } else if (name == "blanes-moan-prk4") {
         s.description = "Blanes-Moan (2002) partitioned RK, 6 stages, order 4";
         s.order = 4;
+        s.forcing_at_other_time = true;
         s.substeps = interleave(
             mirror({0.0792036964311957, 0.353172906049774, -0.0420650803577195}, 0.2193769557534996),
             mirror({0.209515106613362, -0.143851773179818, 0.434336666566456}, std::nullopt));
     } else if (name == "blanes-moan-prk6") {
         s.description = "Blanes-Moan (2002) partitioned RK, 10 stages, order 6";
         s.order = 6;
+        s.forcing_at_other_time = true;
         s.substeps = interleave(mirror({0.0502627644003922, 0.413514300428344, 0.0450798897943977, -0.188054853819569,
                                         0.54196067845078},
                                        -0.7255255585086897),
@@ -500,7 +502,8 @@ void SplittingIntegrator::step(const System& system, State& x, Real t, Real dt)
         }
         if (forced) VecCopy(x.global_vec(), before->global_vec());
         group_axpy(x, ps.group(g), coef * dt, *f_[g]);
-        if (forced) ps.forcing_substep(static_cast<std::size_t>(g), clock[g] + coef * dt / 2, coef * dt, *before, x);
+        const Real tau = scheme_.forcing_at_other_time ? clock[1 - g] : clock[g] + coef * dt / 2;
+        if (forced) ps.forcing_substep(static_cast<std::size_t>(g), tau, coef * dt, *before, x);
         clock[g] += coef * dt;
         valid_[1 - g] = false;
     }

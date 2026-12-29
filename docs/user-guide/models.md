@@ -791,13 +791,16 @@ What changes with another star than the diagonal one:
 
 - **Walls** are an essential condition: $\mathsf E$ solves $(PMP)\mathsf E = P D$. With
   $\mathsf E = P M^{-1} D$ the energy would be conserved too, but the order would fall to
-  one or less on meshes that are not orthogonal.
+  one or less on meshes that are not orthogonal. With a `galerkin` star the solve uses DecLib++'s approximate
+  inverse of the mass matrix as its preconditioner, with the others the diagonal.
 - **$D$ holds what $M$ gives for the edge integrals of $\mathsf E$**: for the stars that are mass matrices these are
   weighted integrals, not fluxes through dual faces. So `error_D` means something else for each star;
   compare stars with `error_fields` (below). The initial $D$ and a `current` are discretized in the same way.
 - **`cfl`** is scaled by the largest frequency of the discrete equations (a power iteration at the start),
   so Störmer–Verlet is stable up to $1/\sqrt 3$ with every such star, as on cubes with the diagonal one.
 - `high-order` stars need constant `epsilon` and `mu`; `collocation` takes profiles.
+- **Jumps of the material** belong on grid planes. The edges and faces that lie in the interface then take the mean of the two sides
+  (of `epsilon` for $\mathsf E$, of `1/mu` for $B$), except on an `annulus`. That gives about second order, also with the high-order stars.
 - `mesh.grid_mapping` must be `straight-on-primal`.
 - The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
   solve. The staggered and energy-conserving methods take every star.
