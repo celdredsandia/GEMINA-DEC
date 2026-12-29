@@ -49,6 +49,13 @@ for _name in ("LP centered", "LP centered6", "LP upwind", "LP weno5", "LP h S ce
     if _name in ("LP centered", "LP weno5", "LP h S centered, m weno5"):
         SCHEMES[f"{_name}, order 4 velocity, balanced"] = dict(_scheme, bracket=dict(_scheme["bracket"], coriolis_force="balanced",
                                                                                      transport=dict(_scheme["bracket"]["transport"], velocity_order=4)))
+# Hodge stars of order 4: of the velocity in CF (collocation takes a solve, so its matrix cannot be written), of the densities in LP.
+for _name, _scheme in list(SCHEMES.items()):
+    for _star, _form in (("galerkin", "CF"), ("collocation", "LP")):
+        if _name in (("CF combinatorial, q centered", "CF combinatorial, q weno5", "CF blended 0.75, q centered", "CF blended 0.75, q weno5") if _form == "CF"
+                     else ("LP centered", "LP centered, balanced", "LP weno5, order 4 velocity", "LP weno5, balanced")):
+            _where = dict(CF="velocity", LP="density")[_form]
+            SCHEMES[f"{_name}, star {_star}"] = dict(_scheme, hamiltonian=dict(_scheme["hamiltonian"], hodge_star={_where: dict(scheme=_star, order=4)}))
 
 
 # The matrix ------------------------------------------------------------------------------------------------------------

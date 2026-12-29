@@ -1,6 +1,6 @@
 # Plan: a detailed study of thermal shallow water, curl form and Lie–Poisson
 
-2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and all five stages are done (sections M to R), without the Hodge stars, bent grids and open boundaries. First read against GEMINA-DEC `da75903` and
+2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and all five stages are done (sections M to R). The optional items follow in the sections after these, without open boundaries. First read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`; sections C, H and K were revised on 2026-12-26 against `ada9a4d` and `6c964a9`, and section C.1 is new. "Measured" marks numbers obtained for this plan, with the programs listed in section L;
 other numbers are cited.
 
@@ -582,3 +582,14 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 - **It costs no accuracy:** the errors of the jets, the vortices and the patches are those of centred LP to three digits.
 - **It needs centred $h$, $S$ and $m$**, because the pressure force adds up for no other face values, so it has the grid noise of centred LP in developed flows. On stretched grids the momentum is not exact with any scheme. In energy-conserving steps it changes by an
   amount that falls with the step (2.2e-6 and 2.7e-7 with 20 and 40 steps over the same time).
+
+## T. Hodge stars and bent grids
+
+2026-12-29. H5. Details: the section on Hodge stars of the report; data: `reports/thermal-shallow-water/data/stars.csv`; runner: `reports/thermal-shallow-water/code/stars.py`.
+
+- **`hamiltonian.hodge_star: {velocity, density}`** chooses the matrices of the kinetic and the potential energy. The brackets do not change, so energy, mass, buoyancy and circulation stay exact. CF now runs on `wavy` and the other grids that are not orthogonal.
+- **No star raises the order.** In CF other operators are second order. In LP no energy gives a bracket of order four, because $\partial H/\partial\bar m$ and $\partial H/\partial\bar h$ as point values are not the derivatives of one function unless $u/h$ is uniform.
+- **Fourth-order stars make the error of developed flows much smaller.** Double vortex on $64^2$ cells: CF with `galerkin`, order 4, for the velocity 4.4 % (diagonal 7.9 %), LP with `velocity_order: 4` and `collocation`, order 4, for the densities 3.2 % (9.2 %).
+  The same on the stretched grid, the bent one and, for LP, between walls. The error of a steady vortex falls by a quarter in CF and doubles in LP.
+- **A density star brings CF nothing**, and in LP with a velocity of order 2 little. On bent grids it sets a lake over a mountain in slow motion.
+- **`hollingsworth` needs the diagonal star**; `blended` and `metric` change the errors by less than 5 %.

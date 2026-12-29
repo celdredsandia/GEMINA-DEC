@@ -18,6 +18,7 @@ import accuracy
 import cost
 import grids
 import growth
+import stars
 
 DATA, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -437,6 +438,32 @@ stage4 = [r for k in grid_runs.values() for r in k]
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factGridRuns}}{{{len(stage4)}}}" + "\n" + rf"\newcommand{{\factGridFailed}}{{{sum(r['status'] != 'ok' for r in stage4)}}}" + "\n")
 print(len(stage4), "runs on other grids, failed:", [r["name"] for r in stage4 if r["status"] != "ok"], {k: round(float(apart[k]), 4) for k in apart if k.startswith("apart")})
+
+
+# Hodge stars and bent grids ------------------------------------------------------------------------------------------------------
+
+star_runs = read("stars")
+star_found = {(r["problem"], r["grid"], r["scheme"].replace(", dual cells", ""), int(r["cells"])): r for r in star_runs if float(r["cfl"]) == 0.4}
+
+
+def star_table(name, rows, columns, head, cells=64):
+    lines = []
+    for i, s in enumerate(rows):
+        lines += [r"\midrule"] if i and s[:2] != rows[i - 1][:2] else []
+        lines.append(" & ".join([named(s).replace("densities", "$h$, $S$:"), *(short(num(star_found.get((q, g, s, cells)), k), u) for q, g, k, u in columns)]))
+    table(name, "l" + "r" * len(columns), head, lines)
+
+
+star_rows = [s for s in stars.SCHEMES if not any(k in s for k in ("K blended", "K metric", "collocation 6", "densities galerkin 2"))]
+star_table("stars.tex", star_rows, [(q, g, *k) for g in ("periodic", "wavy 0.05") for q, *k in (("jet", *U4), ("vortex", *U4), ("vortex", *S5), ("carried vortex", *S5), ("double vortex", "end_S", 1e2))],
+           r"& \multicolumn{5}{c}{uniform} & \multicolumn{5}{c}{wavy, 0.05} \\ " + " & ".join(["", *[r"jet & \multicolumn{2}{c}{vortex} & carried & 2 days"] * 2]) + r" \\ Star & " + " & ".join(["$u$ & $u$ & $S$ & $S$ & $S$"] * 2))
+star_table("stars-walls.tex", star_rows, [("vortex", g, *k) for g in ("wavy 0.1", "box", "wavy 0.05 box", "wavy 0.1 box") for k in (U4, S5)] + [("double vortex", g, "end_S", 1e2) for g in ("stretched", "box")],
+           r"& \multicolumn{2}{c}{wavy, 0.1} & \multicolumn{2}{c}{box} & \multicolumn{2}{c}{wavy box, 0.05} & \multicolumn{2}{c}{wavy box, 0.1} & stretched & box \\ Star & " + " & ".join(["$u$ & $S$"] * 4 + ["2 days"] * 2))
+star_orders = {k: math.log2(num(star_found[(*k, 32)], "error_S") / num(r, "error_S")) for (*k, n), r in star_found.items()
+               for k in [tuple(k)] if n == 64 and k[0] != "double vortex" and r["status"] == "ok" and (*k, 32) in star_found and star_found[(*k, 32)]["status"] == "ok"}
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factStarRuns}}{{{len(star_runs)}}}" + "\n")
+print(len(star_runs), "runs with Hodge stars, failed:", [r["name"] for r in star_runs if r["status"] != "ok" and float(r["cfl"]) == 0.4], "orders of S:", {k: round(v, 2) for k, v in sorted(star_orders.items(), key=lambda x: x[1])[:6]})
 
 
 # Cost (stage 5) --------------------------------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/hodge_options.hpp"
 #include "gemina/ic/scaled_fields.hpp"
 
 namespace gemina {
@@ -61,8 +62,8 @@ ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<c
                                                                const Config& block, bool moist)
     : ctx_(std::move(ctx)), path_(block.path()), moist_(moist)
 {
-    if (moist_) block.expect_keys({"type", "topography", "kinetic_energy", "latent_energy"});
-    else block.expect_keys({"type", "topography", "kinetic_energy"});
+    if (moist_) block.expect_keys({"type", "topography", "kinetic_energy", "latent_energy", "hodge_star"});
+    else block.expect_keys({"type", "topography", "kinetic_energy", "hodge_star"});
     if (moist_) {
         L_ = block.get<Real>("latent_energy", 0.0);
         if (!(L_ >= 0)) throw ConfigError(block.path() + ".latent_energy", "must not be negative");
@@ -73,6 +74,15 @@ ThermalShallowWaterHamiltonian::ThermalShallowWaterHamiltonian(std::shared_ptr<c
     if (ctx_->dim() > 2)
         throw ConfigError(block.path(), "shallow water needs dim 1 or 2, the mesh has dim " + std::to_string(ctx_->dim()));
     if (block.has("kinetic_energy")) kinetic_ = kinetic_energy_options(block.child("kinetic_energy"));
+    if (const Config stars = block.child_or_empty("hodge_star"); !stars.is_null()) {
+        stars.expect_keys({"velocity", "density"});
+        velocity_star_ = read_hodge_options(stars.child_or_empty("velocity"));
+        density_star_ = read_hodge_options(stars.child_or_empty("density"));
+        if (kinetic_ && kinetic_->scheme == declib::PhiScheme::Hollingsworth && !velocity_star_.is_diagonal())
+            throw ConfigError(block.path() + ".kinetic_energy", "hollingsworth needs the diagonal star of the velocity (hodge_star.velocity)");
+        if (moist_ && !density_star_.is_diagonal())
+            throw ConfigError(stars.child("density").path(), "the moist physics needs the diagonal star");
+    }
     topography_ = block.child_or_empty("topography");
     if (!topography_.is_null() && topography_.is_map()) (void)make_coefficient_field(topography_, *ctx_, Unit::value("b")); // validate now
     else if (!topography_.is_null()) (void)topography_.as<Real>();
@@ -101,6 +111,10 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     if (kinetic_ && !velocity_form_)
         throw ConfigError(path_ + ".kinetic_energy", "chooses the kinetic energy of the velocity v of a curl-form bracket; the "
                                                      "energy of the momentum m has no such choice");
+    if (!velocity_form_ && !velocity_star_.is_diagonal())
+        throw ConfigError(path_ + ".hodge_star.velocity", "is the star of the velocity v of a curl-form bracket; the energy of the momentum m has none");
+    if (velocity_form_ && ctx_->has_open_boundaries() && !velocity_star_.is_diagonal() && velocity_star_.order > 2)
+        throw ConfigError(path_ + ".hodge_star.velocity", "open boundaries need a star of order 2: the wide rows of the others do not converge next to them");
     im_ = vars.index(velocity_form_ ? "v" : "m");
     ih_ = vars.index("h");
     iS_ = vars.index("S");
@@ -122,7 +136,7 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
     declib::Form ones = hspace->zeros();
     ones.fill(1);
     inv_vol_ = std::make_unique<declib::Form>(centers->zeros());
-    declib::HodgeStar::create(hspace)->apply(ones, *inv_vol_);
+    point_value_star(hspace, ctx_->orthogonal())->apply(ones, *inv_vol_);
 
     const auto periodic = ctx_->periodic();
     const bool walls = !std::ranges::all_of(periodic, [](bool p) { return p; });
@@ -149,6 +163,21 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
         b_ = std::make_unique<declib::Form>(centers->zeros());
         b_->fill(ctx_->scaled(topography_.as<Real>(), Unit::value("b")));
     }
+    if (!density_star_.is_diagonal()) {
+        // The potential energy 1/2 S^T M h + b^T S with the star's matrix M, and b = M b' for the integrals b' of the topography over
+        // the cells: on a uniform mesh a surface h + b' that is level stays so in dH/dS.
+        declib::HodgeOptions o = density_star_;
+        o.sparse_from.fill(hspace->cells().complex);
+        try {
+            mass_ = mass_matrix(hspace, o);
+        } catch (const std::exception& e) {
+            throw ConfigError(path_ + ".hodge_star.density", e.what());
+        }
+        declib::Form volumes = hspace->zeros(), values = hspace->zeros();
+        check(VecPointwiseDivide(volumes.global_vec(), b_->global_vec(), inv_vol_->global_vec()));
+        mass_->apply(volumes, values);
+        check(VecCopy(values.global_vec(), b_->global_vec()));
+    }
     // The graph's coefficients in the layout of h, and the per-cell maps between m and h.
     inv_vol_h_ = std::make_unique<declib::Form>(hspace->zeros());
     check(VecCopy(inv_vol_->global_vec(), inv_vol_h_->global_vec()));
@@ -167,7 +196,20 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
                 u[static_cast<std::size_t>(a)] = size;
             },
                                                               declib::FieldKind::OneForm));
-        star_ = declib::HodgeStar::create(vars.space("v"));
+        const declib::SpacePtr edges = vars.space("v");
+        if (velocity_star_.is_diagonal() && !ctx_->orthogonal())
+            throw ConfigError(path_ + ".hodge_star.velocity", "the diagonal star needs an orthogonal mesh (mesh.geometry: rectilinear, stretched or annulus), not " +
+                                                                  ctx_->geometry().name + "; choose galerkin, metric-averaged, discrete-geometric or collocation");
+        if (!velocity_star_.is_diagonal() && walls && edges->cells().complex == declib::Complex::Dual)
+            throw ConfigError(path_ + ".hodge_star.velocity", "walls with mesh.grid_mapping: twisted-on-primal need the diagonal star; "
+                                                              "use straight-on-primal");
+        declib::HodgeOptions o = velocity_star_;
+        o.sparse_from.fill(edges->cells().complex); // v -> *v is the sparse direction
+        try {
+            star_ = declib::HodgeStar::create(edges, o);
+        } catch (const std::exception& e) {
+            throw ConfigError(path_ + ".hodge_star.velocity", e.what());
+        }
         const declib::PhiOptions energy = kinetic_.value_or(declib::PhiOptions{});
         if (energy.scheme == declib::PhiScheme::Hollingsworth)
             modified_energy_ = declib::KineticEnergy::create(vars.space("v"), energy, star_);
@@ -216,7 +258,9 @@ declib::Expr ThermalShallowWaterHamiltonian::potential_density(const StateExprs&
 
 declib::Expr ThermalShallowWaterHamiltonian::buoyancy_gradient(const StateExprs& x) const
 {
-    return declib::valuewise::multiply(x.at(ih_), declib::Expr::constant(half_inv_vol_h_->copy(), "P/(2|c|)")) +
+    const declib::Expr half_depth = mass_ ? (0.5 * P_) * (*mass_)(x.at(ih_))
+                                          : declib::valuewise::multiply(x.at(ih_), declib::Expr::constant(half_inv_vol_h_->copy(), "P/(2|c|)"));
+    return half_depth +
            declib::Expr::constant(b_h_->copy(), "P b");
 }
 

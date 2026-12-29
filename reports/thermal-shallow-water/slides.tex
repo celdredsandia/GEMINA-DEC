@@ -302,6 +302,27 @@ LP, WENO7-Z, $u$ of order 2, balanced & 20 & 24 & 25 \\
 \take{With a velocity of order~4 both forms are good between walls.}
 \end{frame}
 
+\begin{frame}{Fourth-order Hodge stars halve the error, at order two}
+The star relates a grid and its dual in the energy. The brackets do not change, so every conservation law stays exact.
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Double vortex, error of $S$ after 2 days, \% & uniform & stretched & bent & box \\
+\midrule
+CF, diagonal star & 7.9 & 8.6 & -- & \\
+CF, \key{galerkin} of order 4 for $v$ & \textbf{4.4} & \textbf{4.1} & \textbf{4.6} & \\
+LP, WENO7-Z, $u$ of order 4, diagonal star & 9.2 & 10.4 & 10.1 & 10.5 \\
+LP, \key{collocation} of order 4 for $h$ and $S$ & \textbf{3.2} & \textbf{3.1} & \textbf{3.4} & \textbf{3.7} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item With a star that is not diagonal CF runs on bent grids. LP needs none there.
+  \item No energy makes LP fourth order: $\partial H/\partial\mean m$ and $\partial H/\partial\mean h$ as point values are not derivatives of one function.
+  \item The price: the error of a steady vortex doubles in LP. In CF it falls by a quarter.
+\end{itemize}
+\end{frame}
+
 \begin{frame}{Thin layers: CF needs a centred depth, and may upwind the buoyancy}
 \begin{center}\small
 \begin{tabular}{@{}lrr@{}}

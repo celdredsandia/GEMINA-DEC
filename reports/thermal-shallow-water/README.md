@@ -54,6 +54,12 @@ python code/cost.py <build>/gemina-run data --stage limits errors --jobs 4
 python code/cost.py <build>/gemina-run data --stage times ranks compile
 ```
 
+The Hodge stars and the bent grids, about 750 runs and two hours on 4 cores:
+
+```bash
+python code/stars.py <build>/gemina-run data --jobs 4
+```
+
 Compare the formulas of the report with GEMINA-DEC's tendency:
 
 ```bash

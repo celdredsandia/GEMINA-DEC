@@ -7,6 +7,7 @@
 #include "curl_form_open.hpp"
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/hodge_options.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
 #include "gemina/ic/scaled_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
@@ -42,9 +43,6 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     block.expect_keys({"type", "coriolis", "vorticity", "transport", "per_variable", "mixing_ratios", "step_limiter"});
     if (ctx_->dim() != 2)
         throw ConfigError(path_, "curl-form needs mesh.dim 2, the mesh has dim " + std::to_string(ctx_->dim()));
-    using Mesh = MeshGeometry::Type;
-    if (const auto& g = ctx_->geometry(); g.type != Mesh::Rectilinear && g.type != Mesh::Stretched && g.type != Mesh::Annulus)
-        throw ConfigError(path_, "curl-form needs an orthogonal mesh (mesh.geometry: rectilinear, stretched or annulus), not " + g.name);
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "curl-form");
     if (block.has("coriolis") && !block.child("coriolis").is_null()) {
         const Config c = block.child("coriolis");
@@ -271,7 +269,13 @@ void CurlFormBracket::bind(const VariableSet& vars)
     to_vertices_ = declib::layout_identity(S2, T0);
     to_centers_ = declib::layout_identity(T2, S0);
     to_twisted_ = declib::layout_identity(S1, T1);
-    star_vorticity_ = declib::HodgeStar::create(S2);
+    star_vorticity_ = point_value_star(S2, ctx_->orthogonal());
+    if (!ctx_->orthogonal()) {
+        // For the velocity along the edges, which chooses upwind sides and the shift of apvm: a sparse second-order star.
+        declib::HodgeOptions o(declib::HodgeScheme::MetricAveraged);
+        o.sparse_from.fill(S1->cells().complex);
+        vorticity_.star = declib::HodgeStar::create(S1, o);
+    }
     bind_reconstructions(vars);
     if (limiter_) {
         std::vector<std::string> names;

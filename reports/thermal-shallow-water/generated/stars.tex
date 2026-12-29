@@ -1,0 +1,22 @@
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+& \multicolumn{5}{c}{uniform} & \multicolumn{5}{c}{wavy, 0.05} \\  & jet & \multicolumn{2}{c}{vortex} & carried & 2 days & jet & \multicolumn{2}{c}{vortex} & carried & 2 days \\ Star & $u$ & $u$ & $S$ & $S$ & $S$ & $u$ & $u$ & $S$ & $S$ & $S$ \\
+\midrule
+CF, diagonal & 1.2 & 20.6 & 15.7 & 41.8 & 7.9 & -- & -- & -- & -- & -- \\
+CF, metric-averaged & 1.2 & 20.6 & 15.7 & 41.8 & 7.9 & 10.4 & 31.4 & 22.6 & 49.4 & 7.8 \\
+CF, discrete-geometric & 4.5 & 31.8 & 33.4 & 43.7 & 10.2 & 8.6 & 37.9 & 35.9 & 46.7 & 10.6 \\
+CF, galerkin 2 & 5.6 & 38.0 & 39.8 & 45.1 & 11.0 & 10.2 & 44.4 & 42.2 & 46.4 & 11.6 \\
+CF, galerkin 4 & 1.2 & 15.4 & 11.2 & 41.1 & 4.4 & 3.2 & 19.6 & 14.4 & 45.2 & 4.6 \\
+CF, collocation 4 & 2.3 & 20.3 & 18.6 & 41.7 & 6.2 & 4.7 & 23.9 & 20.1 & 45.0 & 6.6 \\
+CF, collocation 4, $h$, $S$: galerkin 4 & 4.5 & 31.6 & 34.7 & 42.7 & 5.9 & 6.5 & 35.2 & 37.7 & 46.1 & 6.3 \\
+CF, collocation 4, $h$, $S$: collocation 4 & 4.5 & 31.8 & 34.8 & 42.8 & 6.2 & 6.5 & 35.4 & 37.9 & 46.2 & 6.7 \\
+CF, galerkin 4, $h$, $S$: galerkin 4 & 3.4 & 25.4 & 26.8 & 41.9 & 8.5 & 5.0 & 28.7 & 29.7 & 46.2 & 9.0 \\
+CF, galerkin 4, $h$, $S$: collocation 4 & 3.4 & 25.6 & 27.0 & 41.9 & 8.7 & 5.0 & 28.8 & 30.0 & 46.2 & 9.3 \\
+\midrule
+LP WENO7-Z & 1.2 & 4.3 & 5.6 & 4.6 & 9.2 & 7.5 & 8.0 & 7.8 & 6.5 & 10.1 \\
+LP WENO5, balanced & 2.3 & 46.9 & 25.0 & 12.2 & 18.9 & 27.1 & 127 & 70.5 & 19.9 & 20.0 \\
+LP WENO7-Z, $h$, $S$: galerkin 4 & 1.2 & 12.0 & 11.6 & 7.7 & 3.3 & 7.3 & 13.7 & 12.2 & 10.5 & 3.6 \\
+LP WENO7-Z, $h$, $S$: collocation 4 & 1.2 & 12.2 & 11.7 & 7.7 & 3.2 & 7.3 & 13.9 & 12.4 & 10.6 & 3.4 \\
+LP WENO5, balanced, $h$, $S$: collocation 4 & 4.5 & 51.8 & 34.1 & 12.1 & 15.5 & 27.2 & 129 & 73.0 & 20.8 & 16.2 \\
+\bottomrule
+\end{tabular}

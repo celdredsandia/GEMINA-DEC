@@ -41,6 +41,12 @@ namespace gemina {
 [[nodiscard]] declib::OpPtr mass_matrix(const declib::SpacePtr& space, const declib::HodgeOptions& options,
                                         declib::MaterialPtr material = nullptr);
 
+/**
+ * @brief The diagonal star of the @f$n@f$-forms of @p space, the cell integrals over the measures of the cells, on every grid
+ *        (the diagonal scheme of DecLib++ refuses those that are not orthogonal, where the discrete geometric one is the same).
+ */
+[[nodiscard]] declib::OpPtr point_value_star(const declib::SpacePtr& space, bool orthogonal);
+
 /// @brief The diagonal of the matrix of @p A, which maps a space to itself.
 [[nodiscard]] declib::Form diagonal_of(const declib::OpPtr& A);
 
