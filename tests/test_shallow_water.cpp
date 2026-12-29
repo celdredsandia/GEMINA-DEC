@@ -518,7 +518,8 @@ TEST_F(ShallowWater, FaceVelocitiesOfOrderFourSayWhatTheyNeedNextToWalls)
     EXPECT_NE(message("transport: {velocity_order: 6}").find("2 or 4"), std::string::npos);
     EXPECT_NE(message(four + ", wall_cells: compatible").find("wall_cells"), std::string::npos);
     EXPECT_NE(message(four + ", per_variable: {S: {reconstruction: weno3}}").find("same order"), std::string::npos);
-    EXPECT_NE(message(four, "cells: [12, 5], periodic: false").find("six cells"), std::string::npos);
+    // Long enough to be split along x only: PETSc refuses parts narrower than the stencil before the check is reached.
+    EXPECT_NE(message(four, "cells: [40, 5], periodic: false").find("six cells"), std::string::npos);
     EXPECT_NE(message(four, "cells: [12, 12], periodic: false, boundaries: {default: slip-wall, x-low: transmissive}").find("open boundaries"),
               std::string::npos);
 }
