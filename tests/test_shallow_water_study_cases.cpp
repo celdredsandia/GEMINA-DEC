@@ -183,8 +183,10 @@ TEST_F(ShallowWaterStudyCases, VorticesThatDoNotFitAreRefused)
 
 TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceDoesNoWork)
 {
-    const std::string balanced = "type: lie-poisson, transport: {reconstruction: weno5}, coriolis_force: balanced";
-    for (const std::string mesh : {"periodic: true", "periodic: false", "periodic: true, geometry: {type: stretched, amplitude: 0.1}", "dual cells"}) {
+    using Case = std::pair<std::string, int>; // the mesh and the order of the velocities on the faces
+    for (const auto& [mesh, order] : {Case{"periodic: true", 2}, {"periodic: false", 2}, {"periodic: true, geometry: {type: stretched, amplitude: 0.1}", 2}, {"dual cells", 2},
+                                      {"periodic: true", 4}, {"periodic: false", 4}}) {
+        const std::string balanced = "type: lie-poisson, transport: {reconstruction: weno5, velocity_order: " + std::to_string(order) + "}, coriolis_force: balanced";
         const bool dual = mesh == "dual cells";
         Config c = study_case(balanced, 5, dual ? "periodic: true" : mesh, 16, 16, vortex(5, 0.45, ", profile: gaussian, perturbation: {amplitude: 0.1, waves: 3}"));
         if (dual) c.set("mesh.grid_mapping", "straight-on-primal");
@@ -195,8 +197,8 @@ TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceDoesNoWork)
         sim.run();
         const auto energy = [](const StatsRow& r) { return r.get("kinetic_energy") + r.get("potential_energy"); };
         const auto& h = sim.history();
-        EXPECT_NEAR(energy(h.back()) / energy(h.front()), 1, 2e-12) << mesh;
-        EXPECT_NEAR(h.back().get("mass_h") / h.front().get("mass_h"), 1, 1e-13) << mesh;
+        EXPECT_NEAR(energy(h.back()) / energy(h.front()), 1, 2e-12) << mesh << " order " << order;
+        EXPECT_NEAR(h.back().get("mass_h") / h.front().get("mass_h"), 1, 1e-13) << mesh << " order " << order;
     }
 }
 
@@ -212,12 +214,15 @@ TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceIsSecondOrderAndBetterAtW
         EXPECT_GT(std::log2(error[0] / error[1]), 1.6) << mesh;
     }
     // A jet along the walls of a channel: the pressure force and the Coriolis force have the same means there.
-    const auto jet = [](const std::string& force) {
-        Config c = study_case(kLie + ", coriolis_force: " + force, 5, "periodic: [true, false]", 24, 24,
+    const auto jet = [](const std::string& force, const std::string& order = "2") {
+        Config c = study_case("type: lie-poisson, transport: {reconstruction: weno5, velocity_order: " + order + "}, coriolis_force: " + force, 5, "periodic: [true, false]", 24, 24,
                               "{name: zonal-flow, params: {profile: sine, U0: 0.5, f0: 5.0, g: 10.0, H0: 1.0}}");
         return last_row(c).get("error_m");
     };
-    EXPECT_LT(jet("balanced"), 0.2 * jet("pointwise"));
+    const Real reference = jet("balanced");
+    EXPECT_LT(reference, 0.2 * jet("pointwise"));
+    // So have they with velocities of order 4 on the faces.
+    EXPECT_LT(jet("balanced", "4"), 1.5 * reference);
 }
 
 TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceStopsTheGrowthOnAJet)
@@ -225,12 +230,12 @@ TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceStopsTheGrowthOnAJet)
     if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
     // The jet sin(2 pi y) over a bottom that keeps the depth uniform, with waves five times faster than the flow. The equations
     // have no growing disturbance.
-    const auto rate = [](const std::string& force) {
+    const auto rate = [](const std::string& force, const std::string& order = "2") {
         const std::string b = "{shape: sine, wavenumbers: [0, 1], phase: [1.5707963267948966, 1.5707963267948966], amplitude: 0.06366197723675814}";
         Config c = Config::load_string(
             "mesh: {dim: 2, cells: [16, 16], lengths: [1.0, 1.0], periodic: true, grid_mapping: twisted-on-primal}\n"
             "model:\n"
-            "  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered}, coriolis: 10.0, coriolis_force: " + force + "}]\n"
+            "  poisson_brackets: [{type: lie-poisson, transport: {reconstruction: centered, velocity_order: " + order + "}, coriolis: 10.0, coriolis_force: " + force + "}]\n"
             "  hamiltonian: {type: thermal-shallow-water, topography: " + b + "}\n"
             "initial-conditions: {name: zonal-flow, params: {profile: sine, U0: 1.0, H0: 1.0, g: 25.0, f0: 10.0, topography: " + b + "}}\n"
             "eigen: {count: 1, which: fastest-growing, write_modes: false}\n");
@@ -240,6 +245,8 @@ TEST_F(ShallowWaterStudyCases, TheBalancedCoriolisForceStopsTheGrowthOnAJet)
     };
     EXPECT_GT(rate("pointwise"), 0.25);
     EXPECT_LT(rate("balanced"), 0.02);
+    EXPECT_GT(rate("pointwise", "4"), 0.25);
+    EXPECT_LT(rate("balanced", "4"), 0.03);
 }
 
 TEST_F(ShallowWaterStudyCases, TheCoriolisForceIsBalancedByDefault)

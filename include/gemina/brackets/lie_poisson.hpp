@@ -68,7 +68,7 @@ class BalancedCoriolis;
  * YAML: `transport` (scheme block, see make_transport_scheme(); default
  * upwind), `per_variable` (map from a variable name to its own scheme block),
  * `momentum_advection`, `coriolis` (2D: f, a number or a scalar profile; 3D:
- * the vector 2 Omega), `coriolis_force` (2D: `balanced`, with the means over the faces that the pressure force has, so that
+ * the vector 2 Omega), `coriolis_force` (2D: `balanced`, with the means over the faces that the pressure force has, for each `velocity_order`, so that
  * disturbances of a balanced flow do not grow, or `pointwise`, in the cell; both do no work. The default is balanced for shallow water without
  * open boundaries, else pointwise), `density` (the variable whose density multiplies the
  * Coriolis force; default h, else rho), `mixing_ratios` (map from a density

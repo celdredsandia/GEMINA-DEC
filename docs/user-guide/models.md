@@ -1700,9 +1700,18 @@ $$m^1_t = f P_1(h\,P_2 u^2),\qquad m^2_t = -f P_2(h\,P_1 u^1).$$
 
 Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids, on both grid mappings and between walls, in 2D and without open boundaries, where the default is `pointwise`. The growth
 on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/L$ ($16^2$ cells, `centered`), and the errors in the momentum of a steady jet halve in a periodic
-box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above. With `velocity_order: 4`
-set `pointwise`: the means above are second order and make the errors of steady flows 4 to 6 times larger in a periodic box and between walls, and those of a jet along a wall 400 times.
-Between walls take `weno7-z` with it, whose steps cost less than half of those of `weno5`.
+box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above.
+
+With `velocity_order: 4` the face values of the velocity in this force have the weights of the transport, and by adjointness so has the force, at walls too. The means of the
+mass stay those of two cells: longer ones let disturbances grow faster. Disturbances of the jet grow about ten times slower than with `pointwise` for centred fields, and half as fast for WENO5 if the waves are not faster than the flow. The errors of
+steady flows are two to four times larger, those of a jet along a wall and of a developed flow about the same, and that of a jet in a thin layer is half as large. Set `pointwise` for the smallest error of
+flows that stay smooth.
+
+Growth that remains with upwinded densities, or where waves are not faster than the flow, stops with [viscosity](#shallow-water-viscosity). In units of $U L$, for a jet of width $L/2$, a `nu` of $3\cdot10^{-4}$ is enough
+for waves five times faster than the flow, and $3\cdot10^{-4}$ ($32^2$ cells) to $10^{-3}$ ($16^2$) for waves as fast as the flow, at which the jet itself decays by 1 to 4 % in the time $L/U$. For waves three times slower that holds with centred $h$, $S$ and $m$ only; with WENO5
+disturbances still grow at more than $U/L$ with ten times as much.
+
+Between walls take `weno7-z` with `velocity_order: 4`, whose steps cost less than half of those of `weno5`.
 
 (shallow-water-momentum)=
 **Total momentum of `lie-poisson`.** The equations conserve the total momentum without rotation and topography. With the face values of `transport`
@@ -2195,7 +2204,7 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   conservation, and waves reflect at second order. With `velocity_order: 4` the
   velocities of the first three cells are combined such that the adjoint of the fourth-order interpolation gives
   every cell beside a wall its whole force, exactly where the force is linear. Between walls this halves
-  the error of a developed flow. Set `coriolis_force: pointwise` with it. `compatible`, the default
+  the error of a developed flow. `compatible`, the default
   for the compressible Euler equations, leaves these cells with half of the pressure
   force, which makes flows along walls first order.
   With rotation the default `coriolis_force: balanced` has the same means at walls, see [there](#balanced-coriolis).
