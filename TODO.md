@@ -153,15 +153,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 | [A6](#a6) | Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes | New | Later |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 
-### Thermal shallow water study
-
-What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
-names the older items to finish first: one in DecLib++ is left.
-
-| | Item | Kind | Urgency | Waits on |
-|---|---|---|---|---|
-| [H10](#h10) | `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z | Fix | Later | DecLib++ |
-
 ### Mapped meshes
 
 | | Item | Kind | Urgency | Waits on |
@@ -581,12 +572,6 @@ names the older items to finish first: one in DecLib++ is left.
   <br>`hodge_star: {scheme: high-order}` with `variant: pam` or `full` is refused with natural data that are not zero:
   DecLib++ has no boundary star for them, which `natural_load` needs. Every other star takes them. The orders of the
   two fall to 2 and 3 next to walls anyway (`plans/hodge-laplacian-prerequisites.md`, section C.4).
-
-### Thermal shallow water study: details
-
-- <a id="h10"></a>**H10. `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z**
-  <br>In a closed box of $64^2$ cells a step with `velocity_order: 4` takes 137 ms with `weno5` and 36 ms with `weno7-z` (326 and 149 ms on $128^2$); in a periodic box 18 ms with `weno5`. The kernels that DecLib++ generates
-  for the closed Lie derivative and its adjoint have 9 and 17 MB of source with WENO5 and less than 1 MB with WENO7-Z, and take nearly all of the time. DecLib++'s schedule should split them for WENO5 too. Until then: `weno7-z`.
 
 ### Mapped meshes: details
 

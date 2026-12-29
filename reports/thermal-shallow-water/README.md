@@ -4,7 +4,7 @@
 - `data/`: one line per run. `generated/`: the tables, figures and numbers made from it.
 - `code/`: the programs that run GEMINA-DEC, check the report's formulas against it, and make the results.
 
-The study is planned in `plans/thermal-shallow-water-study.md`. This is the fifth edition, with stages 1 to 5: the
+The study is planned in `plans/thermal-shallow-water-study.md`. This is the sixth edition, with stages 1 to 5, the Hodge stars and open sides: the
 properties that hold exactly, the growth of small disturbances, the accuracy, the finalists on other grids and in thin layers, and their cost.
 
 Build the documents:

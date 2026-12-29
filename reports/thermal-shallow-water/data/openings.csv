@@ -1,0 +1,109 @@
+name,problem,scheme,cells,status,steps,seconds,error_h,error_S,error_u,left,mean,mass_budget,energy_budget
+"jet, inflow | CF weno5, q weno5 | 32","jet, inflow","CF weno5, q weno5",32,ok,364,9.08,4.904251e-04,4.682973e-04,8.652400e-03,,,1.652045e-10,-8.469333e-11
+"jet, inflow | CF centred, q weno5 | 32","jet, inflow","CF centred, q weno5",32,ok,364,10.01,3.381091e-04,3.229557e-04,5.779248e-03,,,1.782635e-10,-5.320077e-11
+"jet, inflow | CF ratio | 32","jet, inflow",CF ratio,32,ok,364,11.64,3.297768e-04,3.149726e-04,5.633743e-03,,,1.839970e-10,-4.113372e-11
+"jet, inflow | LP centred | 32","jet, inflow",LP centred,32,ok,352,7.87,1.609658e-03,1.580458e-03,2.798326e-02,,,3.092716e-09,-3.440428e-07
+"jet, inflow | CF ratio, dual cells | 32","jet, inflow","CF ratio, dual cells",32,ok,364,13.07,3.075197e-04,2.928216e-04,5.506456e-03,,,1.411756e-08,4.772175e-08
+"jet, inflow | LP weno5 | 32","jet, inflow",LP weno5,32,ok,352,10.62,1.363157e-03,1.345960e-03,2.564921e-02,,,-5.622514e-09,-3.560615e-07
+"jet, inflow | LP weno5, velocity gradient | 32","jet, inflow","LP weno5, velocity gradient",32,ok,352,13.87,7.584021e-03,7.201157e-03,1.432723e-01,,,-1.017075e-06,-2.522850e-06
+"jet, inflow | LP weno7-z, order 4 velocity | 32","jet, inflow","LP weno7-z, order 4 velocity",32,ok,352,18.34,6.953834e-03,6.452371e-03,1.174174e-01,,,-1.005025e-06,-2.163269e-06
+"jet, inflow | LP weno7-z, order 4 velocity, star | 32","jet, inflow","LP weno7-z, order 4 velocity, star",32,ok,352,18.15,6.146827e-03,5.771761e-03,1.238239e-01,,,-1.062899e-06,-2.358177e-06
+"jet, transmissive | CF centred, q weno5 | 32","jet, transmissive","CF centred, q weno5",32,ok,364,9.54,8.832394e-03,8.790039e-03,1.347351e-01,,,2.501609e-09,5.656779e-09
+"jet, transmissive | CF weno5, q weno5 | 32","jet, transmissive","CF weno5, q weno5",32,ok,364,11.18,1.423998e-02,1.419269e-02,1.753577e-01,,,1.066261e-08,2.503243e-08
+"jet, transmissive | CF ratio | 32","jet, transmissive",CF ratio,32,ok,364,11.25,8.584028e-03,8.536342e-03,1.298177e-01,,,2.722227e-09,6.325970e-09
+"jet, transmissive | CF ratio, dual cells | 32","jet, transmissive","CF ratio, dual cells",32,ok,364,16.37,1.399551e-02,1.339026e-02,1.612942e-01,,,1.556003e-08,6.395432e-08
+"jet, transmissive | LP centred | 32","jet, transmissive",LP centred,32,ok,352,7.48,3.486293e-02,3.438994e-02,5.471944e-01,,,-8.649448e-07,-3.043918e-06
+"jet, transmissive | LP weno5 | 32","jet, transmissive",LP weno5,32,ok,352,9.79,5.293208e-03,5.220765e-03,7.851133e-02,,,-1.329636e-07,-6.868347e-07
+"jet, transmissive | LP weno5, velocity gradient | 32","jet, transmissive","LP weno5, velocity gradient",32,failed: error: statistic 'energy' is not finite at step 311,,12.3,,,,,,,
+"jet, transmissive | LP weno7-z, order 4 velocity | 32","jet, transmissive","LP weno7-z, order 4 velocity",32,failed: error: statistic 'energy' is not finite at step 288,,15.76,,,,,,,
+"jet, transmissive | LP weno7-z, order 4 velocity, star | 32","jet, transmissive","LP weno7-z, order 4 velocity, star",32,ok,352,18.27,7.563534e+06,7.428443e+06,2.089500e+13,,,5.929269e-06,1.834392e+18
+"uniform flow, inflow | CF centred, q weno5 | 32","uniform flow, inflow","CF centred, q weno5",32,ok,439,11.97,1.719352e-04,1.522684e-04,2.406941e-03,,,2.271374e-10,3.842420e-10
+"uniform flow, inflow | CF weno5, q weno5 | 32","uniform flow, inflow","CF weno5, q weno5",32,ok,439,14.8,1.483637e-04,1.315219e-04,2.354817e-03,,,2.629476e-10,5.307103e-10
+"uniform flow, inflow | CF ratio | 32","uniform flow, inflow",CF ratio,32,ok,439,15.03,1.394148e-04,1.245693e-04,2.038799e-03,,,-3.574399e-09,-1.893033e-09
+"uniform flow, inflow | CF ratio, dual cells | 32","uniform flow, inflow","CF ratio, dual cells",32,ok,441,16.45,1.825435e-04,1.688998e-04,3.904120e-03,,,-2.780209e-09,-8.620657e-09
+"uniform flow, inflow | LP centred | 32","uniform flow, inflow",LP centred,32,ok,425,7.71,3.573689e-04,4.620836e-04,2.528139e-03,,,-1.914238e-10,-1.376502e-08
+"uniform flow, inflow | LP weno5 | 32","uniform flow, inflow",LP weno5,32,ok,425,13.15,3.484137e-04,4.485297e-04,2.490755e-03,,,-1.182230e-09,-1.182343e-08
+"uniform flow, inflow | LP weno5, velocity gradient | 32","uniform flow, inflow","LP weno5, velocity gradient",32,ok,425,16.58,6.076743e-03,6.317997e-03,5.899890e-02,,,-1.320922e-06,-2.843659e-06
+"uniform flow, inflow | LP weno7-z, order 4 velocity | 32","uniform flow, inflow","LP weno7-z, order 4 velocity",32,ok,425,20.21,6.824364e-03,6.583849e-03,6.400060e-02,,,-1.324800e-06,-2.858276e-06
+"uniform flow, inflow | LP weno7-z, order 4 velocity, star | 32","uniform flow, inflow","LP weno7-z, order 4 velocity, star",32,ok,425,21.69,6.244983e-03,6.240617e-03,6.368930e-02,,,-1.325668e-06,-3.521918e-06
+"disc leaves | CF centred, q weno5 | 32",disc leaves,"CF centred, q weno5",32,ok,163,14.3,8.062927e-04,8.524322e-04,3.588822e-05,,,3.396188e-07,1.754149e-07
+"disc leaves | CF weno5, q weno5 | 32",disc leaves,"CF weno5, q weno5",32,ok,163,15.04,1.332751e-04,1.330305e-04,3.938200e-05,,,3.461438e-07,1.798344e-07
+disc leaves | CF ratio | 32,disc leaves,CF ratio,32,ok,163,16.0,1.605146e-04,1.580204e-04,2.397102e-04,,,3.478558e-07,1.836735e-07
+"disc leaves | CF ratio, dual cells | 32",disc leaves,"CF ratio, dual cells",32,ok,163,18.02,2.404282e-04,1.827442e-04,2.929860e-04,,,2.672463e-07,3.904469e-10
+disc leaves | LP centred | 32,disc leaves,LP centred,32,ok,163,10.07,1.844353e-03,2.090746e-03,1.848424e-03,,,2.374480e-07,8.137564e-08
+disc leaves | LP weno5 | 32,disc leaves,LP weno5,32,ok,163,12.46,7.989615e-04,8.467886e-04,7.879559e-04,,,2.366437e-07,8.133368e-08
+"disc leaves | LP weno5, velocity gradient | 32",disc leaves,"LP weno5, velocity gradient",32,ok,163,14.23,1.391700e-01,1.379231e-01,2.645538e-01,,,-1.974667e-05,-6.081016e-05
+"disc leaves | LP weno7-z, order 4 velocity | 32",disc leaves,"LP weno7-z, order 4 velocity",32,ok,163,17.13,1.186521e-01,1.183323e-01,2.559708e-01,,,-1.924165e-05,-6.067025e-05
+"disc leaves | LP weno7-z, order 4 velocity, star | 32",disc leaves,"LP weno7-z, order 4 velocity, star",32,ok,163,16.93,1.149859e-01,1.145484e-01,2.480667e-01,,,-1.952981e-05,-6.267643e-05
+"disc enters | CF centred, q weno5 | 32",disc enters,"CF centred, q weno5",32,ok,163,16.04,1.309335e-03,1.389488e-03,3.271628e-05,,,-1.739242e-07,-2.595051e-08
+"disc enters | CF weno5, q weno5 | 32",disc enters,"CF weno5, q weno5",32,ok,163,16.5,3.272306e-04,3.361805e-04,3.856818e-05,,,-1.723157e-07,-2.527025e-08
+disc enters | CF ratio | 32,disc enters,CF ratio,32,ok,163,17.74,3.283129e-04,3.338994e-04,1.946371e-04,,,-1.701346e-07,-2.084366e-08
+"disc enters | CF ratio, dual cells | 32",disc enters,"CF ratio, dual cells",32,ok,163,17.87,3.460013e-04,3.453001e-04,1.852420e-04,,,-3.125288e-07,-2.174816e-07
+disc enters | LP centred | 32,disc enters,LP centred,32,ok,163,11.11,2.248017e-03,2.359096e-03,2.242615e-03,,,-1.749582e-07,-4.491242e-08
+disc enters | LP weno5 | 32,disc enters,LP weno5,32,ok,163,12.59,2.095623e-03,2.192557e-03,2.097174e-03,,,-1.734093e-07,-4.429903e-08
+"disc enters | LP weno5, velocity gradient | 32",disc enters,"LP weno5, velocity gradient",32,ok,163,14.66,1.371513e-01,1.398833e-01,2.646865e-01,,,-1.955856e-05,-6.074674e-05
+"disc enters | LP weno7-z, order 4 velocity | 32",disc enters,"LP weno7-z, order 4 velocity",32,ok,163,17.03,1.170980e-01,1.200835e-01,2.579228e-01,,,-1.917299e-05,-6.043868e-05
+"disc enters | LP weno7-z, order 4 velocity, star | 32",disc enters,"LP weno7-z, order 4 velocity, star",32,ok,163,14.75,1.138621e-01,1.162873e-01,2.501707e-01,,,-1.959563e-05,-6.272219e-05
+"hump | CF centred, q weno5 | 32",hump,"CF centred, q weno5",32,ok,120,3.61,,,,1.215935e-01,-4.175334e-02,5.039079e-08,9.565821e-08
+"hump | CF weno5, q weno5 | 32",hump,"CF weno5, q weno5",32,ok,120,3.78,,,,1.213846e-01,-4.161140e-02,5.042632e-08,9.572982e-08
+hump | CF ratio | 32,hump,CF ratio,32,ok,120,4.12,,,,1.215935e-01,-4.175334e-02,5.039079e-08,9.565821e-08
+"hump | CF ratio, dual cells | 32",hump,"CF ratio, dual cells",32,ok,120,5.55,,,,,,-4.766549e-08,-1.003588e-07
+hump | LP centred | 32,hump,LP centred,32,ok,120,2.33,,,,1.209239e+00,3.807364e-01,-1.984431e-08,-4.496663e-08
+hump | LP weno5 | 32,hump,LP weno5,32,ok,120,3.12,,,,1.205205e+00,3.776125e-01,-2.009109e-08,-4.545717e-08
+"hump | LP weno5, velocity gradient | 32",hump,"LP weno5, velocity gradient",32,ok,120,3.76,,,,1.174764e+00,3.411376e-01,-2.043224e-08,-4.613107e-08
+"hump | LP weno7-z, order 4 velocity | 32",hump,"LP weno7-z, order 4 velocity",32,ok,120,6.43,,,,3.967727e+00,2.257934e+00,-1.772414e-07,-3.624390e-07
+"hump | LP weno7-z, order 4 velocity, star | 32",hump,"LP weno7-z, order 4 velocity, star",32,ok,120,6.15,,,,5.855429e+00,2.842655e+00,-2.804460e-07,-5.689734e-07
+"jet, inflow | CF centred, q weno5 | 64","jet, inflow","CF centred, q weno5",64,ok,728,59.24,8.630218e-05,8.229855e-05,1.448766e-03,,,3.999155e-11,7.041479e-11
+"jet, inflow | CF weno5, q weno5 | 64","jet, inflow","CF weno5, q weno5",64,ok,728,66.67,1.226724e-04,1.169446e-04,2.086296e-03,,,2.615700e-11,4.444530e-11
+"jet, inflow | CF ratio | 64","jet, inflow",CF ratio,64,ok,728,66.24,8.425637e-05,8.033547e-05,1.414921e-03,,,4.053622e-11,7.151362e-11
+"jet, inflow | CF ratio, dual cells | 64","jet, inflow","CF ratio, dual cells",64,ok,728,68.9,8.024081e-05,7.600537e-05,1.375025e-03,,,2.062930e-09,6.521636e-09
+"jet, inflow | LP centred | 64","jet, inflow",LP centred,64,ok,704,45.29,3.942798e-04,3.877004e-04,8.344014e-03,,,3.118128e-11,-1.292461e-08
+"jet, inflow | LP weno5 | 64","jet, inflow",LP weno5,64,ok,704,60.03,2.925077e-04,2.887581e-04,7.164974e-03,,,-2.697419e-10,-1.345478e-08
+"jet, inflow | LP weno5, velocity gradient | 64","jet, inflow","LP weno5, velocity gradient",64,ok,704,85.95,5.846544e-03,5.797800e-03,1.128938e-01,,,-5.040250e-07,-1.090941e-06
+"jet, inflow | LP weno7-z, order 4 velocity | 64","jet, inflow","LP weno7-z, order 4 velocity",64,ok,704,109.18,5.030643e-03,4.910538e-03,9.664980e-02,,,-5.045772e-07,-1.086745e-06
+"jet, inflow | LP weno7-z, order 4 velocity, star | 64","jet, inflow","LP weno7-z, order 4 velocity, star",64,ok,704,102.18,4.740303e-03,4.637184e-03,9.852793e-02,,,-5.031144e-07,-1.089798e-06
+"jet, transmissive | CF centred, q weno5 | 64","jet, transmissive","CF centred, q weno5",64,ok,728,56.44,9.301991e-03,9.357541e-03,1.359415e-01,,,1.365160e-09,3.314468e-09
+"jet, transmissive | CF weno5, q weno5 | 64","jet, transmissive","CF weno5, q weno5",64,ok,728,60.45,1.678311e-02,1.669952e-02,2.003660e-01,,,4.456715e-09,1.015933e-08
+"jet, transmissive | CF ratio | 64","jet, transmissive",CF ratio,64,ok,728,69.57,9.118804e-03,9.149073e-03,1.316192e-01,,,1.473762e-09,3.613419e-09
+"jet, transmissive | CF ratio, dual cells | 64","jet, transmissive","CF ratio, dual cells",64,ok,728,82.53,1.078613e-02,9.770740e-03,1.134846e-01,,,2.600465e-09,9.412768e-09
+"jet, transmissive | LP centred | 64","jet, transmissive",LP centred,64,ok,704,41.3,1.374920e-02,1.356250e-02,2.021385e-01,,,-6.783824e-08,-1.908216e-07
+"jet, transmissive | LP weno5 | 64","jet, transmissive",LP weno5,64,ok,704,45.1,1.023084e-03,1.009117e-03,1.541774e-02,,,-7.039181e-09,-2.973042e-08
+"jet, transmissive | LP weno5, velocity gradient | 64","jet, transmissive","LP weno5, velocity gradient",64,failed: error: statistic 'energy' is not finite at step 520,,49.21,,,,,,,
+"jet, transmissive | LP weno7-z, order 4 velocity | 64","jet, transmissive","LP weno7-z, order 4 velocity",64,failed: error: statistic 'energy' is not finite at step 452,,64.54,,,,,,,
+"jet, transmissive | LP weno7-z, order 4 velocity, star | 64","jet, transmissive","LP weno7-z, order 4 velocity, star",64,failed: error: statistic 'energy' is not finite at step 450,,70.83,,,,,,,
+"uniform flow, inflow | CF centred, q weno5 | 64","uniform flow, inflow","CF centred, q weno5",64,ok,880,77.35,4.529879e-05,3.936602e-05,5.896613e-04,,,1.692801e-11,2.561218e-11
+"uniform flow, inflow | CF weno5, q weno5 | 64","uniform flow, inflow","CF weno5, q weno5",64,ok,880,92.21,3.811094e-05,3.319964e-05,5.644930e-04,,,1.363565e-11,3.325960e-11
+"uniform flow, inflow | CF ratio | 64","uniform flow, inflow",CF ratio,64,ok,880,77.02,3.514329e-05,3.068581e-05,5.199008e-04,,,-7.186325e-11,-2.902171e-11
+"uniform flow, inflow | CF ratio, dual cells | 64","uniform flow, inflow","CF ratio, dual cells",64,ok,882,69.4,5.448011e-05,4.764027e-05,8.995977e-04,,,-1.043005e-10,1.643437e-10
+"uniform flow, inflow | LP centred | 64","uniform flow, inflow",LP centred,64,ok,851,55.12,8.156393e-05,1.085122e-04,6.022336e-04,,,3.301051e-12,-6.814669e-10
+"uniform flow, inflow | LP weno5 | 64","uniform flow, inflow",LP weno5,64,ok,851,66.6,8.063007e-05,1.066513e-04,5.941063e-04,,,-7.977217e-11,-6.633701e-10
+"uniform flow, inflow | LP weno5, velocity gradient | 64","uniform flow, inflow","LP weno5, velocity gradient",64,ok,851,86.01,6.593344e-03,6.818945e-03,5.315353e-02,,,-6.660379e-07,-1.427288e-06
+"uniform flow, inflow | LP weno7-z, order 4 velocity | 64","uniform flow, inflow","LP weno7-z, order 4 velocity",64,ok,851,125.05,5.550415e-03,5.683804e-03,4.936468e-02,,,-6.673237e-07,-1.440888e-06
+"uniform flow, inflow | LP weno7-z, order 4 velocity, star | 64","uniform flow, inflow","LP weno7-z, order 4 velocity, star",64,ok,851,142.14,5.372307e-03,5.544307e-03,4.837210e-02,,,-6.729676e-07,-1.551411e-06
+"disc leaves | CF centred, q weno5 | 64",disc leaves,"CF centred, q weno5",64,ok,326,104.48,2.115809e-04,2.264322e-04,9.504430e-06,,,8.183332e-08,4.325776e-08
+"disc leaves | CF weno5, q weno5 | 64",disc leaves,"CF weno5, q weno5",64,ok,326,110.81,1.967647e-05,1.948987e-05,9.819349e-06,,,8.175424e-08,4.346460e-08
+disc leaves | CF ratio | 64,disc leaves,CF ratio,64,ok,326,92.31,2.934287e-05,3.046268e-05,5.775978e-05,,,8.287953e-08,4.565081e-08
+"disc leaves | CF ratio, dual cells | 64",disc leaves,"CF ratio, dual cells",64,ok,326,108.68,4.856229e-05,4.111299e-05,6.909259e-05,,,6.826536e-08,9.290292e-09
+disc leaves | LP centred | 64,disc leaves,LP centred,64,ok,326,73.62,8.910603e-04,1.014333e-03,8.929130e-04,,,5.824064e-08,1.951993e-08
+disc leaves | LP weno5 | 64,disc leaves,LP weno5,64,ok,326,76.15,2.950445e-04,3.118832e-04,2.931465e-04,,,5.804756e-08,1.950389e-08
+"disc leaves | LP weno5, velocity gradient | 64",disc leaves,"LP weno5, velocity gradient",64,ok,326,90.31,1.246316e-01,1.232348e-01,2.339772e-01,,,-9.353154e-06,-2.997124e-05
+"disc leaves | LP weno7-z, order 4 velocity | 64",disc leaves,"LP weno7-z, order 4 velocity",64,ok,326,102.66,1.058195e-01,1.049484e-01,2.241952e-01,,,-9.690875e-06,-3.103157e-05
+"disc leaves | LP weno7-z, order 4 velocity, star | 64",disc leaves,"LP weno7-z, order 4 velocity, star",64,ok,326,125.93,1.024398e-01,1.017163e-01,2.128807e-01,,,-9.907701e-06,-3.210308e-05
+"disc enters | CF centred, q weno5 | 64",disc enters,"CF centred, q weno5",64,ok,326,117.57,3.539916e-04,3.723162e-04,8.433089e-06,,,-4.305320e-08,-6.853225e-09
+"disc enters | CF weno5, q weno5 | 64",disc enters,"CF weno5, q weno5",64,ok,326,106.6,5.992079e-05,6.135650e-05,9.994158e-06,,,-4.294971e-08,-6.813618e-09
+disc enters | CF ratio | 64,disc enters,CF ratio,64,ok,326,139.64,6.101449e-05,6.284246e-05,5.101272e-05,,,-4.283037e-08,-6.549914e-09
+"disc enters | CF ratio, dual cells | 64",disc enters,"CF ratio, dual cells",64,ok,326,111.16,5.602940e-05,5.661725e-05,4.984891e-05,,,-7.728084e-08,-5.438045e-08
+disc enters | LP centred | 64,disc enters,LP centred,64,ok,326,79.57,1.059625e-03,1.104549e-03,1.058216e-03,,,-4.550817e-08,-1.211748e-08
+disc enters | LP weno5 | 64,disc enters,LP weno5,64,ok,326,88.56,1.063890e-03,1.111168e-03,1.064428e-03,,,-4.542310e-08,-1.209084e-08
+"disc enters | LP weno5, velocity gradient | 64",disc enters,"LP weno5, velocity gradient",64,ok,326,84.15,1.218242e-01,1.246658e-01,2.324311e-01,,,-9.149436e-06,-2.987414e-05
+"disc enters | LP weno7-z, order 4 velocity | 64",disc enters,"LP weno7-z, order 4 velocity",64,ok,326,100.6,1.034330e-01,1.062738e-01,2.241489e-01,,,-9.585275e-06,-3.100965e-05
+"disc enters | LP weno7-z, order 4 velocity, star | 64",disc enters,"LP weno7-z, order 4 velocity, star",64,ok,326,100.88,1.010909e-01,1.028113e-01,2.130699e-01,,,-9.757298e-06,-3.199912e-05
+"hump | CF centred, q weno5 | 64",hump,"CF centred, q weno5",64,ok,239,25.91,,,,1.165576e-01,-5.920318e-02,7.449438e-09,1.424214e-08
+"hump | CF weno5, q weno5 | 64",hump,"CF weno5, q weno5",64,ok,239,24.05,,,,1.164662e-01,-5.912287e-02,7.453440e-09,1.425014e-08
+hump | CF ratio | 64,hump,CF ratio,64,ok,239,24.52,,,,1.165576e-01,-5.920318e-02,7.449438e-09,1.424214e-08
+"hump | CF ratio, dual cells | 64",hump,"CF ratio, dual cells",64,ok,239,23.96,,,,,,-6.665993e-09,-1.396928e-08
+hump | LP centred | 64,hump,LP centred,64,ok,239,10.02,,,,1.502392e+00,4.297922e-01,1.011913e-08,1.956809e-08
+hump | LP weno5 | 64,hump,LP weno5,64,ok,239,14.76,,,,1.492798e+00,4.227888e-01,9.735165e-09,1.879923e-08
+"hump | LP weno5, velocity gradient | 64",hump,"LP weno5, velocity gradient",64,ok,239,21.12,,,,1.430588e+00,3.496609e-01,1.009545e-08,1.952259e-08
+"hump | LP weno7-z, order 4 velocity | 64",hump,"LP weno7-z, order 4 velocity",64,ok,239,30.8,,,,8.954058e+01,2.859176e+01,-9.000299e-07,-1.974040e-06
+"hump | LP weno7-z, order 4 velocity, star | 64",hump,"LP weno7-z, order 4 velocity, star",64,ok,239,30.74,,,,1.207544e+02,6.895237e+01,3.160225e-06,6.195529e-06

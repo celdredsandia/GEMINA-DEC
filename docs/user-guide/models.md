@@ -1719,8 +1719,6 @@ Growth that remains with upwinded densities, or where waves are not faster than 
 for waves five times faster than the flow, and $3\cdot10^{-4}$ ($32^2$ cells) to $10^{-3}$ ($16^2$) for waves as fast as the flow, at which the jet itself decays by 1 to 4 % in the time $L/U$. For waves three times slower that holds with centred $h$, $S$ and $m$ only; with WENO5
 disturbances still grow at more than $U/L$ with ten times as much.
 
-Between walls take `weno7-z` with `velocity_order: 4`, whose steps cost less than half of those of `weno5`.
-
 (shallow-water-momentum)=
 **Total momentum of `lie-poisson`.** The equations conserve the total momentum without rotation and topography. With the face values of `transport`
 the scheme does so up to a defect cubic in the jumps between cells, or larger with upwinded ones: on $24^2$ cells the momentum of a vortex that a uniform flow carries changes by $10^{-7}$
@@ -1950,7 +1948,7 @@ The energy stays exact in space for every choice, and mass, buoyancy and circula
   `wavy`, `sheared`, `rough` and `perturbed-line` meshes need a star here, because the diagonal one does not exist there. Walls and open faces then need `grid_mapping: straight-on-primal`,
   and open faces a star of order 2.
 - **Density.** For `lie-poisson` with `velocity_order: 4` take `collocation` with `order: 4`. It cuts the error of developed flows to a third, on uniform, stretched and `wavy` meshes and between walls, and doubles that of a
-  steady vortex. The largest step is 15 % shorter. With `velocity_order: 2` it gains little, and in the curl form nothing. On meshes that are not orthogonal it sets a lake over a mountain in slow motion, while with the diagonal star the lake rests. Not for the moist model.
+  steady vortex. The largest step is 15 % shorter. With `velocity_order: 2` it gains little, and in the curl form nothing. With `ssprk3` take a `cfl` of at most 0.9 in a periodic box and 0.65 between walls. On meshes that are not orthogonal it sets a lake over a mountain in slow motion, while with the diagonal star the lake rests. Not for the moist model.
 
 Errors on $64^2$ cells, periodic; `wavy` has the amplitude 0.05. Vortex: $u$ of a steady vortex after a day, in $10^{-4}$. Double vortex: $S$ after 2 days, in per cent of its variation.
 
@@ -1966,6 +1964,8 @@ Errors on $64^2$ cells, periodic; `wavy` has the amplitude 0.05. Vortex: $u$ of 
 | `collocation`, order 4 | 12.2 | 13.9 | 3.2 | 3.4 |
 
 The curl form has a centred depth and a WENO5 ratio and vorticity, the Lie–Poisson form WENO7-Z, `velocity_order: 4` and `coriolis_force: pointwise`.
+
+With these two stars the forms take about the same time to an error of 5 % of the double vortex in a periodic box. With the diagonal star the curl form is 1.6 times faster there. Between walls it stays the faster form.
 
 `shallow-water-viscosity` and `moist-diffusion` of the curl form need an orthogonal mesh. The Lie–Poisson form runs on every mesh without a choice.
 

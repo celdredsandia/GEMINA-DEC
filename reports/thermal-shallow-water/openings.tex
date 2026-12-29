@@ -2,23 +2,23 @@
 \label{sec:openings}
 
 A box can have sides through which the flow enters and leaves. Both forms add a term for them outside the bracket, which stays closed and skew. \key{inflow} compares the flow at the side with a given state, here the exact solution, and \key{transmissive} with the cells beside it. Energy and mass then change by the reported fluxes
-through the sides, and only by those: over \factOpeningRuns{} runs on $32^2$ and $64^2$ cells the budgets close to \factOpeningMass{} for the mass and \factOpeningEnergy{} for the energy, with \key{ssprk3} at a Courant number of 0.4.
+through the sides, and only by those. In \factOpeningRuns{} runs on $32^2$ and $64^2$ cells, with \key{ssprk3} at a Courant number of 0.4, the changes agree with the fluxes to \factOpeningMass{} of the mass and \factOpeningEnergy{} of the energy, without \key{velocity-gradient} below. That is the error of adding up the fluxes over the steps with the trapezoidal rule.
 
-Four flows have an exact solution. The steady jet of Section~\ref{sec:accuracy} and a uniform flow pass for five days through a channel with an open left and right side. A disc of buoyancy, which a uniform flow carries, leaves the box through a corner region or enters it. In the last problem a round hump of 10\,m on a layer of 1000\,m spreads and leaves through four transmissive sides; what is left after its waves have crossed the box 1.5 times is the reflection.
+Four flows have an exact solution. The steady jet of Section~\ref{sec:accuracy} and a uniform flow pass for five days through a channel with an open left and right side. A disc of buoyancy, which a uniform flow carries, leaves the box or enters it. In the last problem a round hump of 10\,m on a layer of 1000\,m spreads and leaves through four transmissive sides; what is left after its waves have crossed the box 1.5 times is the reflection.
 
 \begin{table}[htbp]
 \centering
-\caption{Open sides: largest relative error of $S$ in $10^{-4}$ on $32^2$ and $64^2$ cells, and what is left of the hump in metres. \emph{Grad.} is \key{momentum\_advection: velocity-gradient}, which a velocity of order~4 needs at open sides. The Coriolis force of LP is pointwise, the only one there is with open sides.}
+\caption{Open sides: largest relative error of $S$ in $10^{-4}$ on $32^2$ and $64^2$ cells, and what is left of the hump in metres. \emph{Grad.} is \key{momentum\_advection: velocity-gradient}, which a velocity of order~4 needs at open sides. A dash marks runs that grew without bound, and the hump on dual cells, which was not measured. The columns \emph{transm.} have a transmissive side on the right. The Coriolis force of LP is pointwise, the only one there is with open sides.}
 \label{tab:openings}
 \scriptsize\setlength{\tabcolsep}{3pt}
 \input{generated/openings}
 \end{table}
 
 \begin{itemize}
-  \item \textbf{CF is the better form at open sides.} @CF@
-  \item \textbf{In LP take the default transport of the momentum and a velocity of order~2.} @LP@
+  \item \textbf{CF is the better form at open sides.} It is second order in every flow with \key{inflow}, on both kinds of cells, and has a third to a quarter of the error of LP for the jet and the uniform flow, and a tenth or less for a disc. Upwinded buoyancy pays here as well: with a centred one the disc has 4 to 12 times the error. The ratio $S/h$ with a centred depth is the best choice for the jets and nearly as good as WENO5 for the discs.
+  \item \textbf{In LP take the default transport of the momentum and a velocity of order~2.} With WENO5 it is second order for the jet and the uniform flow, of order 1.4 for the leaving disc and first order for the entering one. The term of the side takes first-order upwind values. It keeps the jet behind a transmissive side better than CF.
   \item \textbf{\key{velocity-gradient}, and with it the velocity of order~4, is not consistent at an open side.} The errors of a uniform flow are 0.5 to 0.7\,\% on both grids and do not fall, and behind a transmissive side the runs grow without bound. The operator that carries the momentum is the transpose of a one-sided gradient. In the last two cells it takes away
     $\tfrac32$ and $-\tfrac12$ of the flux that reaches the side, while the term of the side adds the whole flux to the last cell only. The other transport of LP does not have this defect.
   \item \textbf{Use \key{inflow} wherever something is known about the state outside.} A transmissive side has no memory of a state to return to. In five days the jet drifts by about 1\,\% in CF with either number of cells, a hundred times the error with \key{inflow} on $64^2$ cells.
-  \item \textbf{Waves leave.} @HUMP@
+  \item \textbf{Waves leave.} Of the hump of 10\,m CF leaves 0.12\,m, with either number of cells, and LP 1.2 to 1.5\,m. The condition of CF is made for waves that travel straight through the side; LP copies the state of the last cell and has no such condition (\texttt{TODO.md}, E18).
 \end{itemize}

@@ -19,7 +19,7 @@
 \title{Thermal shallow water in two forms}
 \subtitle{Curl form and Lie--Poisson form in GEMINA-DEC: the schemes, what they conserve, stability and accuracy}
 \author{The GEMINA-DEC developers}
-\date{Fourth edition, 27 December 2026}
+\date{Sixth edition, 29 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -347,29 +347,37 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 
 \begin{frame}{Open sides: CF, or LP with a velocity of order two}
 \begin{center}\small
-@TABLE@
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Error of $S$ in $10^{-4}$, $64^2$ & jet & uniform flow & disc enters & left of 10 m hump \\
+\midrule
+CF, centred $h$, $S/h$ with WENO5 & \textbf{0.8} & \textbf{0.3} & \textbf{0.6} & \textbf{0.12\,m} \\
+LP, WENO5, $u$ of order 2 & 2.9 & 1.1 & 11 & 1.5\,m \\
+LP, WENO7-Z, $u$ of order 4 & 49 & 57 & 1063 & grows \\
+\bottomrule
+\end{tabular}
 \end{center}
 \begin{itemize}
-  \item Mass and energy change by the fluxes through the sides only, to round-off in space.
+  \item Mass and energy change by the fluxes through the sides only.
   \item \key{velocity-gradient}, which LP needs there for a velocity of order~4, is not consistent beside an open side.
   \item A \key{transmissive} side has no memory: the jet drifts by about 1\,\% in five days, with \key{inflow} it does not.
 \end{itemize}
 \take{At open sides take CF, with \key{inflow} wherever the state outside is known.}
 \end{frame}
 
-\begin{frame}{Stage 5: CF gives more accuracy for its cost}
+\begin{frame}{Stage 5: with stars of order four both forms are equally fast in a periodic box}
 \begin{columns}
 \column{0.6\textwidth}
 \includegraphics[width=\linewidth]{generated/cost.pdf}
 \column{0.4\textwidth}\small
 \begin{itemize}
-  \item LP takes steps 1.5 times larger, but each costs 3 to 4 times as much.
-  \item Time to an error of 5\,\%: LP 2.3 times that of CF, between walls 5 times (more than 10 with a velocity of order~2).
-  \item Exact energy costs 4 to 9 times as much at equal error.
-  \item Four cores are 3.5 to 3.7 times as fast as one.
+  \item LP takes steps 1.5 times larger, but each costs 3 to 5 times as much.
+  \item Time to an error of 5\,\%, periodic: CF 3.2\,s, LP 5.1\,s; with the stars \alert{2.3 and 2.0\,s}.
+  \item Between walls: CF 6.4\,s, LP 30\,s, with its star \alert{8.7\,s}.
+  \item Exact energy costs CF 4 to 6 times as much at equal error.
 \end{itemize}
 \end{columns}
-\take{With fused kernels a centred $h$ and WENO5 for $S/h$ save CF another 20 to 40\,\%.}
+\take{On $128^2$ cells LP with its star has an error of 1.0\,\%, half that of all others.}
 \end{frame}
 
 \begin{frame}{Which scheme to use}
@@ -379,11 +387,14 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 Flow & Scheme \\
 \midrule
 Any & \textbf{CF}: centred $h$, WENO5 for $S/h$ and $q$ \\
-\quad waves faster than the flow & or WENO5 for $h$, $S$ and $q$ \\
-\quad vortices or momentum matter most & or LP: WENO7-Z, $u$ of order 4, pointwise \\
-\quad waves much slower than the flow & or LP: WENO5, $u$ of order 2, balanced \\
+\quad developed flows & with \key{galerkin} of order 4 for the velocity \\
+Smallest error in developed flows & \textbf{LP}: WENO7-Z, $u$ of order 4, pointwise, \\
+ & \quad with \key{collocation} of order 4 for the densities \\
+Steady vortices, or momentum matters & the same LP with the diagonal star \\
+Waves much slower than the flow & CF, or LP: WENO5, $u$ of order 2, balanced \\
+Open sides & CF, with \key{inflow} \\
 Buoyancy within bounds & mixing ratios \\
-Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP) \\
+Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP), 0.9 with stars \\
 \bottomrule
 \end{tabular}
 \end{center}

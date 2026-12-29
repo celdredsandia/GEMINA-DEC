@@ -5,7 +5,7 @@
 
 limits:   the largest Courant number of the double vortex, 64^2 cells, two days, from a ladder of steps of 9 %. Uses --jobs runs at once.
 errors:   the double vortex at 0.9 of that Courant number, on 32^2 to 128^2 cells. Uses --jobs runs at once: its times mean nothing.
-times:    the time of a step of these runs, from short ones, three repeats in three rounds. A run costs its number of steps times this.
+times:    the time of a step of these runs, from short ones, five repeats in five rounds. A run costs its number of steps times this.
 ranks:    20 steps on 256^2 cells with 1, 2 and 4 MPI ranks, three repeats.
 compile:  one step with an empty cache of kernels and once more.
 kernels:  20 steps on 128^2 cells with one kernel per term, as in all the others, and with DecLib++'s default, which fuses the terms.
@@ -26,7 +26,6 @@ import yaml
 
 import accuracy
 import grids
-import stars
 from accuracy import DAY
 from runs import F
 
@@ -42,12 +41,14 @@ FUSED = {"periodic": ("CF weno5, q weno5", "CF centred, S/h weno5, q weno5", "LP
 FIELDS = ("name", "grid", "scheme", "integrator", "cells", "ranks", "repeat", "cfl", "status", "steps", "seconds", "end_h", "end_S", "energy", "noise_h", "noise_buoyancy", "noise_vorticity")
 
 
-STARRED = {"CF centred, S/h weno5, q weno5, star": dict(velocity=stars.STARS["galerkin 4"]), "LP weno7-z, order 4 velocity, pointwise, star": dict(density=stars.STARS["collocation 4"])}
+STARRED = {"CF centred, S/h weno5, q weno5, star": dict(velocity=dict(scheme="galerkin", order=4)), "LP weno7-z, order 4 velocity, pointwise, star": dict(density=dict(scheme="collocation"))}
 
 
 def register():
     """The problem and the time steps of this stage, next to those of stage 4, and the finalists with a star of order 4."""
-    grids.SCHEMES.update({s: stars.starred(grids.SCHEMES[s.removesuffix(", star")], **v) for s, v in STARRED.items()})
+    for s, star in STARRED.items():
+        plain = grids.SCHEMES[s.removesuffix(", star")]
+        grids.SCHEMES[s] = dict(plain, hamiltonian=dict(plain["hamiltonian"], hodge_star=star))
     grids.PROBLEMS[PROBLEM] = (("periodic", "box"), F, 2 * DAY, dict(name="double-vortex", params=dict(f=F)))
     grids.STEPS["ssprk43"] = ("ssprk43", None)
     grids.STEPS.update({k: grids.STEPS[v] for k, v in LIMITED.items()})
@@ -70,14 +71,10 @@ def combinations():
 
 
 def error(tmp, data, grid, row):
-    """Against the references of stages 3 and 4, relative to the variation."""
+    """Against the references of the Hodge stars and of stage 4, relative to the variation."""
     n = min(row["cells"], 64)
-    if grid == "box":
-        ref, q = np.load(data / "grids-reference.npz"), grids.integrals(f"{tmp}/out/fields.h5")[0]
-        pairs = {k: (grids.coarse(q[k], (n, n)), grids.coarse(ref[f"double vortex box {k}"], (n, n))) for k in ("h", "S")}
-    else:
-        ref, q = np.load(data / "double-vortex-reference.npz"), accuracy.scalars(f"{tmp}/out/fields.h5")
-        pairs = {k: (accuracy.coarse(q[k], n), accuracy.coarse(np.mean([ref[f"{s} {k}"] for s in accuracy.REFERENCES], 0), n)) for k in ("h", "S")}
+    ref, q = np.load(data / ("grids-reference.npz" if grid == "box" else "stars-reference.npz")), grids.integrals(f"{tmp}/out/fields.h5")[0]
+    pairs = {k: (grids.coarse(q[k], (n, n)), grids.coarse(ref[f"double vortex {grid} {k}"], (n, n))) for k in ("h", "S")}
     for k, (a, b) in pairs.items():
         row[f"end_{k}"] = f"{np.linalg.norm(a - b) / np.linalg.norm(b - b.mean()):.6e}"
 
@@ -201,7 +198,7 @@ def main():
                     print(r["name"], r["status"], flush=True)
     if "times" in a.stage:
         get = table("times")
-        for repeat in (1, 2, 3):   # in rounds, so that a slow spell of the machine does not hit one scheme only
+        for repeat in range(1, 6):   # in rounds, so that a slow spell of the machine does not hit one scheme only
             for g, s, m, n, c in chosen:
                 steps = {32: 200, 64: 80, 128: 30}[n] // (1 if m in ("ssprk3", "ssprk43") else 3)
                 get(g, s, m, n, c, repeat=repeat, steps=steps)

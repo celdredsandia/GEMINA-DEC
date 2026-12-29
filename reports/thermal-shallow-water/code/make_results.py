@@ -469,19 +469,19 @@ print(len(star_runs), "runs with Hodge stars, failed:", [r["name"] for r in star
 # Open sides --------------------------------------------------------------------------------------------------------------------
 
 opened = {(r["problem"], r["scheme"], int(r["cells"])): r for r in read("openings")}
+sound = {k: r for k, r in opened.items() if r["status"] == "ok" and max(num(r, "error_S") if r["error_S"] else 0, num(r, "left") / 10 if r["left"] else 0) < 1}   # the others grew without bound
 lines = []
 for i, s in enumerate(openings.SCHEMES):
     lines += [r"\midrule"] if i and s.startswith("LP") and list(openings.SCHEMES)[i - 1].startswith("CF") else []
-    cells = [short(num(opened.get((q, s, n)), "error_S"), 1e4) for q in openings.PROBLEMS if q != "hump" for n in (32, 64)]
-    lines.append(" & ".join([named(s).replace("ratio", "$S/h$ WENO5"), *cells, *(short(num(opened.get(("hump", s, n)), "left"), 1, 2) for n in (32, 64))]))
+    cells = [short(num(sound.get((q, s, n)), "error_S"), 1e4) for q in openings.PROBLEMS if q != "hump" for n in (32, 64)]
+    lines.append(" & ".join([named(s).replace("ratio", "$S/h$ WENO5"), *cells, *(short(num(sound.get(("hump", s, n)), "left"), 1, 2) for n in (32, 64))]))
 table("openings.tex", "l" + "r" * 12, r"& \multicolumn{2}{c}{jet, inflow} & \multicolumn{2}{c}{jet, transm.} & \multicolumn{2}{c}{uniform flow} & \multicolumn{2}{c}{disc leaves} & \multicolumn{2}{c}{disc enters} & \multicolumn{2}{c}{hump, m} \\ Scheme & "
       + " & ".join(["32 & 64"] * 6), lines)
-ended = [r for r in opened.values() if r["status"] == "ok"]
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factOpeningRuns}}{{{len(opened)}}}" + "\n")
     for name, key in (("Mass", "mass_budget"), ("Energy", "energy_budget")):
-        f.write(rf"\newcommand{{\factOpening{name}}}{{{tex(max(abs(num(r, key)) for r in ended))}}}" + "\n")
-print(len(opened), "runs with open sides, failed:", [r["name"] for r in opened.values() if r["status"] != "ok"])
+        f.write(rf"\newcommand{{\factOpening{name}}}{{{tex(max(abs(num(r, key)) for r in sound.values() if "gradient" not in r["scheme"] and "order 4" not in r["scheme"]))}}}" + "\n")
+print(len(opened), "runs with open sides, failed:", [r["name"] for k, r in opened.items() if k not in sound], "without bound included")
 
 
 # Cost (stage 5) --------------------------------------------------------------------------------------------------------------
@@ -528,11 +528,11 @@ for g, schemes in cost.COMPARED.items():
 table("cost-steps.tex", "lll" + "r" * 6, "& & & " + cost_head + r"Grid & Scheme & Step & step & step, 128 & 128 & 64 & 128 & for 5\,\%", lines)
 
 fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.1), sharey=True)
-for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "CF, lie WENO7-Z", "#009E73", "^-"),
+for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF centred, S/h weno5, q weno5, star", "CF, $S/h$ WENO5, star", "#009E73", "^-"),
                                                 ("LP weno5, balanced", "LP, WENO5, balanced", "#E69F00", "s--"), ("LP weno5, order 4 velocity, pointwise", "LP, WENO5, $u$ order 4", "#D55E00", "o--"),
-                                                ("LP weno7-z, order 4 velocity, pointwise", "LP, WENO7-Z, $u$ order 4", "#CC79A7", "^--"))),
-                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "", "#009E73", "^-"), ("LP weno5, balanced", "", "#E69F00", "s--"),
-                                           ("LP weno5, order 4 velocity, pointwise", "", "#D55E00", "o--"), ("LP weno7-z, order 4 velocity, pointwise", "", "#CC79A7", "^--")))):
+                                                ("LP weno7-z, order 4 velocity, pointwise, star", "LP, WENO7-Z, $u$ order 4, star", "#CC79A7", "^--"))),
+                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("LP weno5, balanced", "", "#E69F00", "s--"),
+                                           ("LP weno5, order 4 velocity, pointwise", "", "#D55E00", "o--"), ("LP weno7-z, order 4 velocity, pointwise, star", "", "#CC79A7", "^--")))):
     for s, name, color, line in chosen:
         t, e = curve(grid, s, "ssprk3")
         ax.loglog(t, 100 * e, line, color=color, label=name, markersize=4, linewidth=1.3)
@@ -540,7 +540,7 @@ for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,
     ax.set_title("Periodic" if grid == "periodic" else "Box", fontsize=9)
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", color="0.9")
-    ax.set_yticks([2, 5, 10, 20], ["2", "5", "10", "20"])
+    ax.set_yticks([1, 2, 5, 10, 20], ["1", "2", "5", "10", "20"])
     ax.minorticks_off()
 axes[0].set_ylabel(r"error of $S$, %")
 fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=7, ncol=3, loc="upper center")
