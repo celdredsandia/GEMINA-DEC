@@ -51,6 +51,7 @@ add_executable(gemina-tests
   test_hodge_maps.cpp
   test_hodge_measures.cpp
   test_hodge_star.cpp
+  test_hodge_tensors.cpp
   test_mesh_geometry.cpp
 )
 target_link_libraries(gemina-tests PRIVATE gemina GTest::gtest)

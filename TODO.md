@@ -150,9 +150,8 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [A6](#a6) | Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues | New | Next |  |
+| [A6](#a6) | Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes | New | Later |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
-| [A11](#a11) | Hodge Laplacian: full tensor coefficients | New | Next |  |
 
 ### Thermal shallow water study
 
@@ -538,12 +537,9 @@ names the older items to finish first: one in DecLib++ is left.
 - <a id="a5"></a>**A5. `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data**
   <br>`prescribed-advection`: `transmissive` faces let nothing in (no zero-gradient exterior state), and
   `undershoot`/`overshoot` measure against the initial range even where inflow data bring other values.
-- <a id="a6"></a>**A6. Hodge Laplacian: exact layered spectrum and self-convergence of eigenvalues**
-  <br>What is left of the material coefficients: spectra with variable coefficients in the verification report (an
-  analysis of eigenvalues that takes the finest run as reference; the unit tests check it), and an exact layered 1D
-  spectrum as a reference. The Hodge Laplacian study needs both: `plans/hodge-laplacian-prerequisites.md`, pull
-  request 8. Also open: exact spectra with constant coefficients on annuli and sheared boxes, and the model's
-  statistics as scalar graph nodes.
+- <a id="a6"></a>**A6. Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes**
+  <br>Exact spectra with constant coefficients on annuli and sheared boxes (rectilinear boxes have them, also for
+  layers and tensors), and the model's statistics as scalar graph nodes.
 - <a id="a7"></a>**A7. Mixed formulation in time, and a matrix-free primal solve**
   <br>`hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a matrix-free primal
   solve option (HodgeLaplacianDEC's `matrix_free`).
@@ -581,11 +577,6 @@ names the older items to finish first: one in DecLib++ is left.
   <br>`hodge_star: {scheme: high-order}` with `variant: pam` or `full` is refused with natural data that are not zero:
   DecLib++ has no boundary star for them, which `natural_load` needs. Every other star takes them. The orders of the
   two fall to 2 and 3 next to walls anyway (`plans/hodge-laplacian-prerequisites.md`, section C.4).
-- <a id="a11"></a>**A11. Hodge Laplacian: full tensor coefficients**
-  <br>`coefficients` takes scalars and diagonal tensors; DecLib++'s `Material` also takes full symmetric
-  tensors, which the non-diagonal stars accept. Needed for anisotropy at an angle to the grid, and for the
-  check that a mapped grid with unit weights and a uniform grid with the pulled-back tensor have the same
-  spectrum. Plan: `plans/hodge-laplacian-prerequisites.md`, pull request 8.
 
 ### Thermal shallow water study: details
 

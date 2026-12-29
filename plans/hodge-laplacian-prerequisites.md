@@ -33,10 +33,10 @@ work plan.
 | A9 | Choice of Hodge star in `hodge-laplacian` | done | 3 |
 | [A10](../TODO.md#a10) | Wall data and harmonic forms for every star | done except `pam` and `full` | 4 |
 | G5 | New grids: `stretched`, `wavy`, `sheared`, `rough`, and `mesh.layout` | done | 5 |
-| [A6](../TODO.md#a6) | Mapped meshes (done), exact layered spectrum, self-convergence check | was there | 5 and 8 |
+| A6 | Mapped meshes, exact layered spectrum, self-convergence check | done | 5 and 8 |
 | A12 | One error norm for all stars, wall layer, eigenvalue labels, cost | done | 6 |
 | A8 | Targets inside the spectrum, figures of modes and spectra | done | 7 |
-| [A11](../TODO.md#a11) | Full tensor coefficients | added | 8 |
+| A11 | Full tensor coefficients | done | 8 |
 
 **Not needed for the study**, and left where they are: A7 (matrix-free solves only help the largest 3D
 runs), the DecLib++ items on collocation edge and corner data and on `Sbp` wall data, high-order stars with
@@ -313,6 +313,20 @@ A block `measures` in the model, off by default:
   requires two stars to agree on it.
 - **Done when** the wavy grid with unit weights and the uniform grid with the tensor $\det J\,J^{-1}J^{-T}$ both reproduce the box spectrum, and a two-layer 1D
   spectrum converges to its reference.
+
+**What was built**. As above, tested in `tests/test_hodge_tensors.cpp`, with two new pages of the verification report, `hodge-eigen-layers-2d`
+and `hodge-eigen-tensor-2d`. What came out differently:
+
+- Constant tensors have an exact spectrum too when every axis is periodic: each wave vector gives a small matrix problem. So the
+  tensors are checked against exact numbers in every degree, not only through the wavy map. Order 4 Galerkin
+  reaches 1e-6 for 1-forms at 24 cells.
+- On a periodic axis the condition $\mathrm{tr}\,T = 2$ has double roots where two eigenvalues coincide. The angle by which one period can turn a
+  vector gives simple ones.
+- In 3D 1- and 2-forms separate only if the tensor is the same along both axes of the layers. Otherwise there is no exact spectrum.
+- The high-order (finite-difference) stars and the diagonal one refuse off-diagonal entries. The collocation star takes them.
+- Two stars have to agree on the finest grid (`agree` in the analysis). In `hodge-eigen-tensor-2d` they do to 1.3e-6 at 64 cells.
+
+This was the last of the eight pull requests: everything in `plans/hodge-laplacian-study.md` can now run.
 
 ## D. Order
 

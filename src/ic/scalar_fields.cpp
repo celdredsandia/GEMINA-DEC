@@ -348,6 +348,17 @@ int read_axis(const Config& spec, int dim)
 
 } // namespace
 
+ScalarJet operator+(const ScalarJet& a, const ScalarJet& b) noexcept
+{
+    ScalarJet r = a;
+    r.v += b.v;
+    for (int i = 0; i < 3; ++i) {
+        r.g[i] += b.g[i];
+        for (int j = 0; j < 3; ++j) r.H[i][j] += b.H[i][j];
+    }
+    return r;
+}
+
 ScalarJet operator*(const ScalarJet& a, const ScalarJet& b) noexcept
 {
     ScalarJet r;

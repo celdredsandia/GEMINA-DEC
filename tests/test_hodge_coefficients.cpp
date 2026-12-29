@@ -135,7 +135,9 @@ TEST(HodgeCoefficients, ReadsTheBlock)
              "{density: 2}",                                                          // no physics
              "{physics: diffusion, density: -1}",                                     // not positive
              "{physics: diffusion, density: [1, 2, 3]}",                              // a scalar name as a tensor
-             "{physics: diffusion, conductivity: [1, 2]}",                            // a tensor needs n entries
+             "{physics: diffusion, conductivity: [1, 2]}",                            // a tensor needs n or n(n+1)/2 entries
+             "{physics: diffusion, conductivity: [1, 0, 0, -1, 0, 1]}",               // a negative diagonal entry
+             "{physics: diffusion, conductivity: [1, 2, 0, 1, 0, 1]}",                // not positive definite
              "{physics: diffusion, density: 2, colour: 1}",                           // unknown key
              "{physics: diffusion, average: median, density: 2}",                     // unknown average
              "{physics: diffusion, density: {shape: layers, axis: 0, interfaces: [0.5], values: [1]}}",
@@ -488,8 +490,8 @@ TEST(HodgeCoefficients, ConstantWeightsSpectra)
                     }
 }
 
-// Variable weights: no exact spectrum; each level against the next (self-convergence), smooth and layered
-// coefficients, the harmonic zero modes.
+// Variable weights, each level against the next (self-convergence), smooth and layered coefficients, the harmonic
+// zero modes. Layers have an exact spectrum too, smooth coefficients none.
 namespace {
 void weighted_self_convergence(int n, const std::vector<std::vector<Axis>>& sets)
 {
@@ -504,8 +506,15 @@ void weighted_self_convergence(int n, const std::vector<std::vector<Axis>>& sets
                         SCOPED_TRACE(c.label());
                         std::vector<Spectrum> s;
                         for (int level = 0; level < 3; ++level, c.cells *= 2) s.push_back(spectrum(c, 6));
-                        EXPECT_TRUE(s.back().exact.empty());
+                        const bool layered = std::string(kind) == "layers";
+                        EXPECT_EQ(s.back().exact.empty(), !layered);
                         Real worst = 10;
+                        for (std::size_t i = 0; layered && i < 6; ++i) {
+                            const Real l = s[2].exact[i];
+                            const Real e1 = std::abs(s[1].computed[i] - l), e2 = std::abs(s[2].computed[i] - l);
+                            EXPECT_LT(e2, 5e-3 * l + 1e-8) << i;
+                            if (e1 > 1e-9 * (1 + l)) worst = std::min(worst, rate(e1, e2));
+                        }
                         for (std::size_t i = 0; i < 6; ++i) {
                             if (std::abs(s[2].computed[i]) < 1e-8) continue; // a harmonic zero mode
                             const Real d0 = std::abs(s[0].computed[i] - s[1].computed[i]);
@@ -550,8 +559,7 @@ TEST(HodgeCoefficients, CoefficientFields)
     {
         EigenRun run(PETSC_COMM_WORLD, Config::load_string(text));
         run.run();
-        // Not scalar constants: no exact spectrum.
-        EXPECT_TRUE(run.exact_eigenvalues().empty());
+        EXPECT_EQ(run.exact_eigenvalues().size(), 4u); // layers along one axis
         const auto fields = run.system().static_fields();
         ASSERT_EQ(fields.size(), 2u);
         for (const auto& [name, f] : fields) {

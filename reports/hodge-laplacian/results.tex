@@ -1,9 +1,12 @@
 \section{How the results were computed}\label{sec:setup}
 
-GEMINA-DEC's \texttt{hodge-laplacian} model has the diagonal star only. The runs
-therefore come from a separate program that builds \eqref{eq:scheme} from
-DecLib++ (commit \texttt{ee7c734}) for every star. It is in \texttt{code/} next to
-this report, with the data.
+The runs come from two programs, both in \texttt{code/} next to this report, with
+the data. The first edition used a separate program that builds
+\eqref{eq:scheme} from DecLib++ for every star, because GEMINA-DEC's
+\texttt{hodge-laplacian} model had the diagonal star only. The model has all of
+them now, and Sections~\ref{sec:model} and \ref{sec:mapped} are computed with it. The other
+sections still show the runs of the separate program, whose grids, walls and
+solutions are described here.
 
 \paragraph{Grids.} The unit square with $N^2$ cells, on four grids:
 \emph{uniform}; \emph{stretched}, $x = \xi + 0.1\sin 2\pi\xi$ on each axis
@@ -36,6 +39,9 @@ round-off. If the pair of grids before gives an order that differs by more than
 
 \section{Results}\label{sec:results}
 
+Sections~\ref{sec:glance} to \ref{sec:cost} are from the first edition.
+Sections~\ref{sec:model} and \ref{sec:mapped} are new.
+
 \subsection{Checks}
 
 \begin{itemize}
@@ -48,7 +54,7 @@ round-off. If the pair of grids before gives an order that differs by more than
   implementations, agree to $2\cdot10^{-12}$ on orthogonal grids.
 \end{itemize}
 
-\subsection{Orders at a glance}
+\subsection{Orders at a glance}\label{sec:glance}
 
 Figure~\ref{fig:orders} collects the measured orders. Four patterns explain most
 of it.
@@ -140,8 +146,8 @@ Lower-order rows next to a wall touch a layer of width $O(h)$, which
 costs the solution an order or more but contributes little to an energy. MGD is a
 Galerkin method, for which this is a theorem in the finite element setting.
 Collocation is a quadrature, and at order 4 its eigenvalues keep the interior
-order; at order 6 the measured orders have not settled. A study
-of the errors by distance to the wall will test this.
+order; at order 6 the measured orders have not settled. The errors by distance to the
+wall in Section~\ref{sec:model} support this: they sit next to the wall.
 
 \paragraph{Scalar problems.} 0-forms with essential walls are the easiest case:
 collocation 4 and 6 give orders 3.5 and 5.5 on the uniform grid, and MGD 5.5 and 7.5.
@@ -182,7 +188,7 @@ $4\cdot10^{-2}$ for the second-order stars. The direct factorization is the
 bottleneck, so these grids are far from the asymptotic range for the
 high-order stars.
 
-\subsection{Cost}
+\subsection{Cost}\label{sec:cost}
 
 \begin{figure}[htbp]
 \centering
@@ -200,12 +206,284 @@ as long as collocation 6, 2.4 seconds, and is over 3000 times more accurate. The
 are single runs on one core with a direct solver. They say little about large
 problems, where an iterative solver and its preconditioner decide.
 
+\subsection{Constant coefficients on rectilinear grids, with GEMINA-DEC's model}\label{sec:model}
+
+These runs add what the first edition left out: nonzero data on the walls, sets of
+mixed walls, all degrees $k$, errors by distance to the wall, and whole spectra.
+There are about 4500 source problems and 1200 eigenvalue problems, in 1D and 2D
+with up to 64 cells per axis (128 in 1D), for eleven stars, and some on small 3D grids.
+
+\paragraph{Setup.} The grids are \emph{uniform}, \emph{uniform-dual} and
+\emph{stretched} as in Section~\ref{sec:setup}. \emph{Mixed} walls are essential at the low end and natural
+at the high end of the first axis, and the other way round on the second. The solution is a sum of products of
+sines. With \emph{homogeneous} data their phases make them satisfy the
+conditions; with \emph{nonzero} data their frequencies and phases are generic, and the
+exact traces are given to the solver. Eigenvalue runs compute the twelve lowest eigenvalues.
+
+\paragraph{Checks.}
+\begin{itemize}
+\item The eight lowest eigenvalues of the 323 cases that both programs ran agree to
+  $3\cdot10^{-10}$, the tolerance of the eigensolver.
+\item The whole periodic spectrum in 1D agrees with formula \eqref{eq:symbol} to
+  $4\cdot10^{-10}$ for every star that has one.
+\item \texttt{Pam} and \texttt{Full} refuse nonzero natural data and curved
+  or stretched grids, and collocation 6 needs 19 cells per axis on the uniform-dual grid. These
+  cases are blank in the figures.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/model-orders-u}
+\caption{Measured orders of $u$ for 1-forms in 2D, with GEMINA-DEC's model. Columns: no
+walls, essential, natural and mixed walls, each with homogeneous and with nonzero
+data. \emph{irr.}: the order still changes by more than 0.5 between the
+finest grids. A star: only two grids have errors above round-off. Blank: refused, or without a
+meaning (the uniform-dual grid differs at walls only).}\label{fig:model-orders}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/model-orders-degrees}
+\caption{The same on the uniform grid for the three degrees.}\label{fig:model-degrees}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/model-source}
+\caption{Source problem for 1-forms on the uniform grid: no walls, and walls with
+nonzero data.}\label{fig:model-source}
+\end{figure}
+
+\paragraph{Walls, not data, set the order.} The first edition asked whether nonzero data
+would cost more than homogeneous ones (Figures~\ref{fig:model-orders} to
+\ref{fig:model-source}). With natural walls they do not: MGD 4 and 6 have orders of about
+3.6 and 5.6 for $u$ either way. With essential walls the order of the MGD stars does drop when the
+data are not zero, from 4.6 and 6.8 to 3.1 and 4.5 for 1-forms.
+That of MGD 6 has not settled: it is 7.4 up to 32 cells and 4.5 beyond.
+
+The data are not the cause. A solution made of sines that vanish at a wall
+continues as an odd function across it, and one made of cosines as an even
+function. The lower-order rows of a star next to the wall then act on a function
+with half of its derivatives missing, and look better than they are. We
+repeated the runs with homogeneous data and polynomials that satisfy the essential
+conditions without this symmetry. Table~\ref{tab:symmetry} shows that the high order is lost there too.
+The orders of the first edition with essential walls are therefore those of a
+favourable solution; its orders with natural walls are typical.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Orders with essential walls on the uniform grid. \emph{Odd/even}: homogeneous data, a
+solution that is odd or even across every wall. \emph{General}: homogeneous data, a solution that
+is not. \emph{Data}: nonzero data. The first two are from the separate program.}\label{tab:symmetry}
+\resizebox{\linewidth}{!}{\input{tables/model-symmetry}}
+\end{table}
+
+For a general solution, the orders of $u$ in the common norm on uniform grids are near these values:
+\begin{center}\small
+\begin{tabular}{lcccc}
+\toprule
+& collocation 4 & collocation 6 & MGD 4 & MGD 6 \\
+\midrule
+1-forms & 2.5--3 & 3--3.6 & 3.1--3.6 & 4.5--5.6 \\
+0-forms & 3.7--4.2 & 4.1--4.6 & 4.0--4.4 & 6.1--6.5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+In 1D, where the orders settle early, 1-forms with nonzero data give clean half integers: 2.5 and 3.5
+for collocation 4 with essential and natural walls, 4.5 and 3.5 for collocation 6
+and MGD 4, 6.5 and 5.5 for MGD 6.
+
+\paragraph{\texttt{Full} does lose order to the data.} For 0-forms with essential walls
+its order is 2.9 for both homogeneous solutions, but 1.9 with nonzero data.
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms with nonzero data on the uniform grid: error at $32^2$ cells and order. The last pair of columns is
+the largest error of a cell value.}\label{tab:model-source}
+essential walls\\[2pt]
+\resizebox{\linewidth}{!}{\input{tables/model-source-essential}}\\[8pt]
+natural walls\\[2pt]
+\resizebox{\linewidth}{!}{\input{tables/model-source-natural}}
+\end{table}
+
+\paragraph{Sizes of the errors.} Table~\ref{tab:model-source} shows what is left of the gain at
+$32^2$ cells: against the diagonal star, MGD 4 is 15 to 85 times more accurate in
+$u$ and MGD 6 400 to 4900 times. The largest error of the
+discrete geometric star is of first order with natural walls.
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms with nonzero data at $64^2$ cells: error of $u$ within $1/8$ of a wall and in the
+interior, and orders.}\label{tab:wall}
+\resizebox{\linewidth}{!}{\input{tables/model-wall}}
+\end{table}
+
+\paragraph{Where the errors are.} The error of the second-order stars is
+spread over the square. That of the high-order stars sits near the walls:
+farther than $1/8$ from them it is 13 to 47 times smaller for MGD, and 30 times to four orders
+of magnitude smaller for collocation (Table~\ref{tab:wall}).
+
+\paragraph{The uniform-dual layout} costs the diagonal and the discrete geometric star
+half an order with natural walls or with nonzero data. Whitney stays at 2, and
+the MGD and collocation stars hardly notice.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/model-orders-eigen}
+\caption{Measured orders of the twelve lowest eigenvalues of 1-forms, marked as in Figure~\ref{fig:model-orders}. MGD 6 is
+at round-off from the second grid on in the blank cell.}\label{fig:model-eigen}
+\end{figure}
+
+\paragraph{Eigenvalues with mixed walls} behave as with one kind of wall
+(Figure~\ref{fig:model-eigen}, Table~\ref{tab:model-mixed}): order 2 for the second-order
+stars, 3 for \texttt{Full}, about 4 and 7 for collocation, 6 and 10 for MGD.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/model-spectrum}
+\caption{The whole spectrum of 1-forms in 1D on 24 cells, computed over exact, without
+the zero eigenvalue. A ratio of 1 is exact.}\label{fig:whole}
+\end{figure}
+
+\paragraph{Whole spectra.} On uniform grids the finite difference stars put the upper end of the
+spectrum too low and the Galerkin stars too high, with and without walls
+(Figure~\ref{fig:whole}). On the stretched grid the largest eigenvalues are set by the
+smallest cells, for every star. Table~\ref{tab:whole} gives two numbers for 2D. The largest
+eigenvalue limits explicit time steps: it is $8/h^2$ for the diagonal star,
+about 11 to $12.5/h^2$ for collocation, and 20 to $51/h^2$ for MGD, where natural walls raise it most.
+The share of the spectrum with errors below $1\,\%$ is
+1 to $2\,\%$ for second-order stars and 14 to $28\,\%$ for MGD.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Whole spectrum of 1-forms on $24^2$ cells: largest eigenvalue times $h^2$, and the part of the
+spectrum, in percent, below the first eigenvalue that is off by more than $1\,\%$.}\label{tab:whole}
+\input{tables/model-spectrum}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms in 3D on the uniform cube: error at $12^3$ cells, and the order between $8^3$ and $12^3$
+cells. Data on the walls are nonzero.}\label{tab:cube}
+\resizebox{\linewidth}{!}{\input{tables/model-cube}}
+\end{table}
+
+\paragraph{Three dimensions.} Table~\ref{tab:cube} shows first runs on $8^3$ and $12^3$ cells. Collocation 4 and 6
+need at least 10 and 14 cells along an axis with walls, and MGD 6 was run on $8^3$ cells only,
+to stay within 16\,GB of memory with the direct solver. For eigenvalues MGD 4 is 350 times more accurate than the diagonal
+star on $12^3$ cells. For the source problem with walls it is 4 to 11 times, and on the stretched cube with walls
+and nonzero data only 1.7 to 2.8 times: at these sizes a high order gains little in $u$.
+
+\subsection{Constant coefficients on mapped grids, with GEMINA-DEC's model}\label{sec:mapped}
+
+\paragraph{Setup.} The \emph{wavy} grid keeps the walls of the square straight. The \emph{bent} grid,
+$x = \xi + 0.06\sin 2\pi\eta$ and the same with $x$ and $y$ exchanged, bends them. The \emph{annulus} is the quarter $1 < r < 2$, the
+\emph{ring} is the full circle with $6N$ cells around. The \emph{sheared} grid is periodic, with a shear of $1/4$. On
+\emph{rough} grids every vertex is moved at random by up to 0.2 cell widths per coordinate. Data on the walls are nonzero and the
+solutions have no symmetry at the walls. The diagonal star needs an orthogonal grid; elsewhere the
+metric-averaged star, which equals it on orthogonal grids, takes its place.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/model-mapped-common-u}\\[4pt]
+\includegraphics[width=0.9\linewidth]{figures/model-mapped-max-u}
+\caption{Measured orders of $u$ for 1-forms on mapped grids, up to $64^2$ cells: without walls, and with
+essential, natural and mixed walls and nonzero data. Top: common norm. Bottom: largest error of a cell value.
+Marked as in Figure~\ref{fig:model-orders}.}\label{fig:mapped}
+\end{figure}
+
+\paragraph{Smooth mapped grids change the errors, not the picture.} With walls the orders in the common norm
+(Figure~\ref{fig:mapped}, top) are those of the uniform grid: 2 for the second-order stars, 2.3 to 2.7 for
+collocation 4, 3 to 3.9 for collocation 6, 3.2 to 3.7 for MGD 4 and 5 to 6.2 for MGD 6. Bent walls cost no more than straight ones.
+Figure~\ref{fig:mapped-degrees} in the appendix shows the other degrees. On the sheared grid, whose metric is constant, all stars
+have the orders of the uniform periodic grid, 6 and 10 for MGD included.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Source problem for 1-forms on mapped grids with nonzero data: error of $u$ at $64^2$ cells and order.}\label{tab:mapped}
+\resizebox{\linewidth}{!}{\input{tables/model-mapped-source}}
+\end{table}
+
+The gains are smaller than on the uniform grid (Table~\ref{tab:mapped}). At $64^2$ cells MGD 4 is
+22 to 94 times more accurate than the metric-averaged star, and MGD 6 570 to 2700 times. Collocation 4
+gains a factor of 2 to 3 only.
+
+\paragraph{The largest error} (Figure~\ref{fig:mapped}, bottom) of the second-order stars falls to first order with natural data:
+for the discrete geometric star on every grid, for all three on the bent one. MGD keeps 2.5 to 3.2
+and 4.5 to 5.7 where the order has settled.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Twelve lowest eigenvalues of 1-forms on mapped grids at $32^2$ cells: largest relative error, and order.}\label{tab:mapped-eigen}
+\resizebox{\linewidth}{!}{\input{tables/model-mapped-eigen}}
+\end{table}
+
+\paragraph{Eigenvalues} keep the orders of the uniform grid (Table~\ref{tab:mapped-eigen}): 6 for MGD 4 and about 10 for MGD 6 on every grid
+and with every kind of wall. These runs showed that the exact eigenvalues that the model used on annuli were right to $10^{-9}$ only,
+so that MGD 6 seemed to stop converging there. They are now computed with four times as many steps.
+
+\paragraph{Harmonic forms.} On the ring every star has exactly one zero eigenvalue. With natural walls the harmonic form is $\dd\theta$, and
+all stars reproduce it to round-off. With essential walls it is $\dd r/r$. Its error is of the order of the source problem
+and very small (Table~\ref{tab:ring}). The three second-order stars have the same error, since only the direction $r$ matters.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The ring. Error of the harmonic form $\dd r/r$ with 32 cells across, from the separate program, and largest relative error of
+the twelve lowest eigenvalues with 16 cells across.}\label{tab:ring}
+\input{tables/model-ring}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/model-skewness}
+\caption{Errors on $48^2$ cells against the amplitude of the wavy map, which folds at $0.159$. No star
+refuses these grids.}\label{fig:skew}
+\end{figure}
+
+\paragraph{Skewness.} Figure~\ref{fig:skew} raises the amplitude of the wavy map to $0.15$, close to where it folds. No star
+fails suddenly. Between amplitudes 0.02 and 0.15 the error of $u$ grows 6 to 10 times for the second-order stars, 16 times for MGD 4 and
+58 times for MGD 6. MGD 4 at amplitude 0.15 is still five times more accurate than the best second-order star at 0.02.
+Collocation 4 and 6 with the default metric are refused on the coarse $24^2$ grid at 0.15 with walls, because their mass matrix is not positive
+definite. The split form is never refused, is less accurate on mild grids and a little better on the most skewed ones.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/model-rough}
+\caption{Rough grids with essential walls: source problem with nonzero data for each degree, and eigenvalues of 1-forms.}\label{fig:rough}
+\end{figure}
+
+\paragraph{Rough grids.} Here refinement never makes the cells smooth, and high order cannot be expected (Figure~\ref{fig:rough}). For 1- and 2-forms
+only the discrete geometric star keeps converging, at about first order for $u$ and at second order for the eigenvalues. The others slow
+down or stop: at $64^2$ cells the error of $u$ for 1-forms is $4\cdot10^{-3}$ with the discrete geometric star, $1.2\cdot10^{-2}$ with Whitney,
+$5\cdot10^{-2}$ with MGD 4 and $9\cdot10^{-2}$ with MGD 6. For 0-forms Whitney is second order as well and has the smallest error. Whitney's
+loss is the known one of lowest-order mixed elements on general quadrilaterals. The default collocation star refuses these grids with walls, and
+its split form has errors of $20\,\%$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms in 3D on the wavy cube: error at $12^3$ cells, and the order between $8^3$ and $12^3$ cells.}\label{tab:mapped-cube}
+\resizebox{\linewidth}{!}{\input{tables/model-mapped-cube}}
+\end{table}
+
+\paragraph{Three dimensions.} The first runs in 3D (Table~\ref{tab:mapped-cube}) leave out MGD 6, for the reason given above, and
+the cylindrical shell, and MGD 4 for the periodic source problem, whose kernels take too long to compile. As on the uniform cube, the high order helps the eigenvalues much more than the solution at these sizes: for $u$
+with walls MGD 4 is 3 to 4 times more accurate than the best second-order star.
+
 \section{Conclusions so far}\label{sec:conclusions}
 
 \begin{itemize}
-\item For smooth problems, \textbf{MGD is the star to use}, on every grid and with
-  walls. Order 4 is a good default; order 6 pays off below errors of about
-  $10^{-5}$.
+\item For smooth problems, \textbf{MGD is the star to use}, on every smooth grid and with
+  walls, whether the data are zero or not. Order 4 is a good default; order 6 pays off below errors of about
+  $10^{-5}$. Its price is a wider matrix and, for explicit time steps, a largest eigenvalue 2.5 to 6 times
+  that of the diagonal star.
+\item \textbf{The grid matters through its smoothness, not its shape.} Skewed, curved and annular grids
+  keep the orders of all stars. On rough grids only the discrete geometric star keeps converging for 1- and 2-forms, and MGD is worse than
+  Whitney.
+\item \textbf{Walls limit the order of the solution.} For 1-forms, expect about 3.5 from
+  MGD 4 and 5 to 5.5 from MGD 6. The loss comes from the
+  rows of the stars next to the wall, not from the treatment of data.
+\item \textbf{Test with general solutions.} Sines and cosines that fit
+  the walls hide a loss of one order or more.
 \item \textbf{Collocation} is a sound choice without walls: it reaches its nominal order in both
   problems, with fewer entries per row than MGD. With walls it is not of its
   nominal order for the source problem.
@@ -215,7 +493,7 @@ problems, where an iterative solver and its preconditioner decide.
 \item \texttt{Pam} and \texttt{Full} should not be used with walls.
 \item For discontinuous weights with singular solutions, the star does not matter.
 \end{itemize}
-These statements rest on 2D runs with homogeneous data. The next section says
+These statements rest mostly on 2D runs. The next section says
 what could change them.
 
 \section{Open parts of the study}\label{sec:open}
@@ -223,17 +501,10 @@ what could change them.
 The plan is \texttt{plans/hodge-laplacian-study.md} in the repository. Not covered
 yet:
 \begin{itemize}
-\item the star option in GEMINA-DEC itself, so that the model reproduces these
-  results;
-\item nonzero data on walls, mixed sets of walls, and errors by distance to the
-  wall;
 \item forms hosted on the dual grid, with cross-paired stars;
-\item harmonic forms on a full annulus, sheared and randomly perturbed grids, and
-  the limits of skewness;
-\item tensor weights, high contrast, and layers with a known spectrum;
+\item tensor weights, high contrast, and layers with a known spectrum, all of which the model now supports;
 \item iterative solvers and preconditioners, larger 3D grids and several
-  processes;
-\item whole spectra on grids with walls.
+  processes.
 \end{itemize}
 
 \appendix
@@ -296,6 +567,27 @@ and with the checkerboard weight.}
 \input{tables/three-d}
 \end{table}
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/model-orders-du}
+\caption{Measured orders of $\dd u$ for 1-forms in 2D with GEMINA-DEC's model, as in
+Figure~\ref{fig:model-orders}.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/model-mapped-degrees}\\[4pt]
+\includegraphics[width=0.9\linewidth]{figures/model-mapped-common-du}
+\caption{Measured orders on mapped grids with GEMINA-DEC's model, nonzero data. Top: $u$ on the bent grid for
+the three degrees. Bottom: $\dd u$ for 1-forms.}\label{fig:mapped-degrees}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Twelve lowest eigenvalues of 1-forms with mixed walls, GEMINA-DEC's model.}\label{tab:model-mixed}
+\input{tables/model-eigen-mixed}
+\end{table}
+
 \clearpage
 \section{How to reproduce}
 
@@ -304,5 +596,9 @@ cmake -S code -B build -G Ninja -DCMAKE_PREFIX_PATH=<DecLib++ install>
 cmake --build build
 code/run.sh build/hodge_study      # data/results.csv, data/timing.csv
 python code/analyze.py             # figures/ and tables/
+for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6; do  # data/model-*.csv, 3 hours on 4 cores
+  python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run
+done
+python code/analyze_model.py       # figures/model-* and tables/model-*
 latexmk -pdf report.tex slides.tex
 \end{verbatim}

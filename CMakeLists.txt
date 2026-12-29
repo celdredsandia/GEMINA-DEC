@@ -68,6 +68,7 @@ add_library(gemina
   src/ic/scaled_fields.cpp
   src/ic/form_fields.cpp
   src/ic/hodge_manufactured.cpp
+  src/ic/layered_spectrum.cpp
   src/ic/manufactured_form.cpp
   src/time/tableaux.cpp
   src/time/butcher_rk.cpp

@@ -9,6 +9,8 @@
 #include <declib/io/checkpoint.hpp>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/hodge_measures.hpp"
+#include "gemina/ic/layered_spectrum.hpp"
 
 namespace gemina {
 
@@ -37,6 +39,37 @@ public:
 private:
     Real v_;
 };
+
+// Row-major index of the entry (a, b) in the upper triangle by rows.
+std::size_t triangle_index(int n, int a, int b)
+{
+    if (a > b) std::swap(a, b);
+    return static_cast<std::size_t>(a * n - a * (a - 1) / 2 + b - a);
+}
+
+// The inverse of a symmetric n x n matrix (row-major, n = 2 or 3) by cofactors, with derivatives.
+std::vector<ScalarJet> inverse(int n, const std::vector<ScalarJet>& a)
+{
+    const auto at = [&](int i, int j) -> const ScalarJet& { return a[static_cast<std::size_t>(i * n + j)]; };
+    const ScalarJet minus = ScalarJet::constant(-1);
+    std::vector<ScalarJet> c(a.size());
+    ScalarJet det;
+    for (int i = 0; i < n; ++i)
+        for (int j = 0; j < n; ++j) {
+            ScalarJet& m = c[static_cast<std::size_t>(i * n + j)];
+            if (n == 2) {
+                m = i == j ? at(1 - i, 1 - j) : minus * at(i, j);
+            } else {
+                // Cyclic indices carry the sign.
+                const int i1 = (i + 1) % 3, i2 = (i + 2) % 3, j1 = (j + 1) % 3, j2 = (j + 2) % 3;
+                m = at(i1, j1) * at(i2, j2) + minus * at(i1, j2) * at(i2, j1);
+            }
+            if (i == 0) det = det + at(0, j) * m;
+        }
+    const ScalarJet r = reciprocal(det);
+    for (ScalarJet& m : c) m = r * m;
+    return c;
+}
 
 std::vector<std::string> names_of(HodgePhysics p)
 {
@@ -126,6 +159,17 @@ bool HodgeCoefficient::constant() const
     return true;
 }
 
+bool HodgeCoefficient::couples_axes(int n) const
+{
+    if (n < 2 || components() != n * (n + 1) / 2) return false;
+    for (int a = 0; a < n; ++a)
+        for (int b = a + 1; b < n; ++b) {
+            const ScalarField& f = *fields[triangle_index(n, a, b)];
+            if (!f.constant() || f(std::vector<Real>(3, 0.0)) != 0) return true;
+        }
+    return false;
+}
+
 bool HodgeCoefficients::smooth() const
 {
     for (const auto& [name, c] : by_name)
@@ -166,7 +210,7 @@ HodgeCoefficients HodgeCoefficients::read(const Config& block, const DecContext&
         HodgeCoefficient h;
         h.name = name;
         h.path = c.path();
-        auto one = [&](const Config& v) -> std::shared_ptr<const ScalarField> {
+        auto one = [&](const Config& v, bool positive = true) -> std::shared_ptr<const ScalarField> {
             if (v.is_map()) {
                 auto f = make_scalar_field(v, ctx);
                 if (f->piecewise_constant() && !misaligned) {
@@ -191,7 +235,7 @@ HodgeCoefficients HodgeCoefficients::read(const Config& block, const DecContext&
                 return f;
             }
             const Real value = v.as<Real>();
-            if (!(value > 0)) throw ConfigError(v.path(), "must be positive");
+            if (positive && !(value > 0)) throw ConfigError(v.path(), "must be positive");
             return std::make_shared<ConstantField>(value);
         };
         if (c.is_map() && c.has("checkpoint")) {
@@ -201,10 +245,25 @@ HodgeCoefficients HodgeCoefficients::read(const Config& block, const DecContext&
         } else if (c.is_sequence()) {
             if (!tensor_name(name))
                 throw ConfigError(c.path(), "'" + name + "' is a scalar; only conductivity, permittivity and "
-                                                         "permeability may be diagonal tensors");
-            if (static_cast<int>(c.size()) != n)
-                throw ConfigError(c.path(), "a diagonal tensor needs " + std::to_string(n) + " entries, one per axis");
-            for (std::size_t i = 0; i < c.size(); ++i) h.fields.push_back(one(c.at(i)));
+                                                         "permeability may be tensors");
+            const int size = static_cast<int>(c.size()), full = n * (n + 1) / 2;
+            if (size != n && size != full)
+                throw ConfigError(c.path(), "a diagonal tensor needs " + std::to_string(n) + " entries, one per axis" +
+                                                (n > 1 ? ", and a symmetric one " + std::to_string(full) +
+                                                             ", its upper triangle by rows"
+                                                       : std::string()));
+            if (size == n) {
+                for (std::size_t i = 0; i < c.size(); ++i) h.fields.push_back(one(c.at(i)));
+            } else {
+                for (int a = 0; a < n; ++a)
+                    for (int b = a; b < n; ++b) h.fields.push_back(one(c.at(triangle_index(n, a, b)), a == b));
+                if (h.constant()) {
+                    std::vector<Real> K;
+                    for (int a = 0; a < n; ++a)
+                        for (int b = 0; b < n; ++b) K.push_back((*h.fields[triangle_index(n, a, b)])(std::vector<Real>(3, 0.0)));
+                    if (!(symmetric_eigen(n, K).first.front() > 0)) throw ConfigError(c.path(), "must be positive definite");
+                }
+            }
         } else {
             h.fields.push_back(one(c));
         }
@@ -332,6 +391,7 @@ ScalarJet HodgeWeights::factor(int j, unsigned mask, const Real* x) const
     if (!has(j)) return ScalarJet::constant(1);
     const Entry& e = *entries_[static_cast<std::size_t>(j)];
     const unsigned all = (1u << n_) - 1u;
+    if (full_tensor(j)) throw Error("HodgeWeights::factor: a full tensor couples the components (matrix())");
     const unsigned A = e.complement ? (all & ~mask) : mask;
     std::size_t comp = 0;
     if (e.coef.components() > 1) {
@@ -342,6 +402,151 @@ ScalarJet HodgeWeights::factor(int j, unsigned mask, const Real* x) const
     const auto c = e.coef.fields.at(comp)->jet(std::span<const Real>(x, static_cast<std::size_t>(n_)));
     if (!c) throw Error("hodge-laplacian: coefficient '" + e.coef.name + "' has no derivatives (not constant or sine)");
     return e.power > 0 ? *c : reciprocal(*c);
+}
+
+bool HodgeWeights::full_tensor(int j) const
+{
+    return has(j) && n_ > 1 && entries_[static_cast<std::size_t>(j)]->coef.components() == n_ * (n_ + 1) / 2;
+}
+
+std::vector<ScalarJet> HodgeWeights::matrix_of(const Entry& e, int j, const std::vector<ScalarJet>& fields) const
+{
+    const auto masks = basis_masks(n_, j);
+    const std::size_t m = masks.size(), un = static_cast<std::size_t>(n_);
+    std::vector<ScalarJet> out(m * m);
+    if (fields.size() == 1) {
+        for (std::size_t i = 0; i < m; ++i) out[i * m + i] = e.power > 0 ? fields[0] : reciprocal(fields[0]);
+        return out;
+    }
+    std::vector<ScalarJet> K(un * un);
+    if (fields.size() == un) {
+        for (std::size_t a = 0; a < un; ++a) K[a * un + a] = e.power > 0 ? fields[a] : reciprocal(fields[a]);
+    } else {
+        for (int a = 0; a < n_; ++a)
+            for (int b = 0; b < n_; ++b)
+                K[static_cast<std::size_t>(a) * un + static_cast<std::size_t>(b)] = fields[triangle_index(n_, a, b)];
+        if (e.power < 0) K = inverse(n_, K);
+    }
+    // The axis of the proxy of each basis form, and the sign that the Hodge star gives it.
+    const unsigned all = (1u << n_) - 1u;
+    std::vector<std::size_t> axis(m);
+    std::vector<int> sign(m, 1);
+    for (std::size_t i = 0; i < m; ++i) {
+        unsigned A = masks[i];
+        const auto star = [&] {
+            sign[i] *= star_sign(n_, A);
+            A = all & ~A;
+        };
+        if (e.complement) star();
+        if (e.reading == declib::FieldKind::NMinusOneForm) star();
+        if (std::popcount(A) != 1) throw Error("HodgeWeights: a tensor on a component with no axis");
+        axis[i] = static_cast<std::size_t>(std::countr_zero(A));
+    }
+    for (std::size_t i = 0; i < m; ++i)
+        for (std::size_t l = 0; l < m; ++l) out[i * m + l] = ScalarJet::constant(sign[i] * sign[l]) * K[axis[i] * un + axis[l]];
+    return out;
+}
+
+std::vector<ScalarJet> HodgeWeights::matrix(int j, const Real* x) const
+{
+    if (!has(j)) return matrix_of(Entry{}, j, {ScalarJet::constant(1)});
+    const Entry& e = *entries_[static_cast<std::size_t>(j)];
+    std::vector<ScalarJet> f;
+    for (const auto& field : e.coef.fields) {
+        const auto c = field->jet(std::span<const Real>(x, static_cast<std::size_t>(n_)));
+        if (!c) throw Error("hodge-laplacian: coefficient '" + e.coef.name + "' has no derivatives (not constant or sine)");
+        f.push_back(*c);
+    }
+    return matrix_of(e, j, f);
+}
+
+std::vector<Real> HodgeWeights::values(int j, const Real* x) const
+{
+    std::vector<ScalarJet> f{ScalarJet::constant(1)};
+    Entry unit;
+    const Entry& e = has(j) ? *entries_[static_cast<std::size_t>(j)] : unit;
+    if (has(j)) {
+        f.clear();
+        for (const auto& field : e.coef.fields)
+            f.push_back(ScalarJet::constant((*field)(std::span<const Real>(x, static_cast<std::size_t>(n_)))));
+    }
+    std::vector<Real> out;
+    for (const ScalarJet& v : matrix_of(e, j, f)) out.push_back(v.v);
+    return out;
+}
+
+std::vector<Real> HodgeWeights::exact_spectrum(const BoxDomain& box, int degree, int count) const
+{
+    // The one axis along which the weights jump.
+    int axis = -1;
+    bool diagonal = true;
+    for (int j = std::max(0, degree - 1); j <= std::min(n_, degree + 1); ++j) {
+        if (!has(j)) continue;
+        const HodgeCoefficient& c = entries_[static_cast<std::size_t>(j)]->coef;
+        if (c.checkpoint()) return {};
+        diagonal = diagonal && !c.couples_axes(n_);
+        for (const auto& f : c.fields) {
+            if (f->constant()) continue;
+            const auto planes = f->interfaces();
+            int jumps = 0;
+            for (std::size_t a = 0; a < planes.size(); ++a) {
+                if (planes[a].empty()) continue;
+                ++jumps;
+                if (axis >= 0 && axis != static_cast<int>(a)) return {};
+                axis = static_cast<int>(a);
+            }
+            if (jumps != 1) return {}; // a smooth profile, or one with interfaces of another shape
+        }
+    }
+    std::vector<Real> origin = box.origin;
+    origin.resize(3, 0);
+    if (!diagonal) {
+        const bool periodic = std::all_of(box.boundary.begin(), box.boundary.end(), [](const AxisBoundary& b) { return b.periodic(); });
+        if (axis >= 0 || !periodic) return {};
+        return plane_wave_spectrum(box, degree, count, [&](int j) { return values(j, origin.data()); });
+    }
+    if (axis < 0) {
+        // Constant diagonal tensors separate along every axis whose two others are alike.
+        for (int a = n_ - 1; a >= 0; --a) {
+            const auto out = layered_spectrum(box, degree, count, a, {box.lengths[static_cast<std::size_t>(a)]},
+                                              [&](int j, unsigned mask, std::size_t) {
+                                                  const auto i = static_cast<std::size_t>(component_index(n_, mask));
+                                                  return values(j, origin.data())[i * static_cast<std::size_t>(binomial(n_, j)) + i];
+                                              });
+            if (!out.empty()) return out;
+        }
+        return {};
+    }
+    const auto ua = static_cast<std::size_t>(axis);
+    const Real low = box.origin[ua], L = box.lengths[ua];
+    const bool periodic = box.boundary[ua].periodic();
+    std::vector<Real> cuts{0, L};
+    for (const auto& e : entries_) {
+        if (!e) continue;
+        for (const auto& f : e->coef.fields) {
+            const auto planes = f->interfaces();
+            if (planes.size() <= ua) continue;
+            for (const Real z : planes[ua]) {
+                const Real d = periodic ? z - low - L * std::floor((z - low) / L) : z - low;
+                if (d > 0 && d < L) cuts.push_back(d);
+            }
+        }
+    }
+    std::sort(cuts.begin(), cuts.end());
+    std::vector<Real> heights;
+    std::vector<std::array<std::vector<Real>, 4>> w;
+    for (std::size_t i = 0; i + 1 < cuts.size(); ++i) {
+        if (cuts[i + 1] - cuts[i] <= 1e-12 * L) continue; // the same interface of two weights
+        heights.push_back(cuts[i + 1] - cuts[i]);
+        std::vector<Real> x = origin;
+        x[ua] = low + (cuts[i] + cuts[i + 1]) / 2;
+        w.emplace_back();
+        for (int j = std::max(0, degree - 1); j <= std::min(n_, degree + 1); ++j) w.back()[static_cast<std::size_t>(j)] = values(j, x.data());
+    }
+    return layered_spectrum(box, degree, count, axis, heights, [&](int j, unsigned mask, std::size_t layer) {
+        const auto i = static_cast<std::size_t>(component_index(n_, mask));
+        return w[layer][static_cast<std::size_t>(j)][i * static_cast<std::size_t>(binomial(n_, j)) + i];
+    });
 }
 
 declib::MaterialSet HodgeWeights::materials(const DecContext& ctx) const
@@ -374,15 +579,6 @@ struct FormJet {
     std::vector<ScalarJet> c;
 };
 
-void add(ScalarJet& a, const ScalarJet& b)
-{
-    a.v += b.v;
-    for (int i = 0; i < 3; ++i) {
-        a.g[i] += b.g[i];
-        for (int j = 0; j < 3; ++j) a.H[i][j] += b.H[i][j];
-    }
-}
-
 ScalarJet trig_jet(const TrigTerm& t, int n, const Real* y)
 {
     ScalarJet j;
@@ -402,14 +598,24 @@ FormJet jet_of(const ManufacturedForm& u, const Real* x)
     for (int j = 0; j < n; ++j) y[static_cast<std::size_t>(j)] = x[j] - u.origin()[static_cast<std::size_t>(j)];
     FormJet f{n, u.degree(), std::vector<ScalarJet>(static_cast<std::size_t>(binomial(n, u.degree())))};
     for (std::size_t i = 0; i < f.c.size(); ++i)
-        for (const auto& t : u.terms(static_cast<int>(i))) add(f.c[i], trig_jet(t, n, y.data()));
+        for (const auto& t : u.terms(static_cast<int>(i))) f.c[i] = f.c[i] + trig_jet(t, n, y.data());
     return f;
 }
 
-// Multiply each component by the weight factor of degree f.k (or divide).
+// Multiply by the weight of degree f.k (or its inverse).
 FormJet scale(const HodgeWeights& W, const FormJet& f, const Real* x, bool divide)
 {
     FormJet r = f;
+    if (W.full_tensor(f.k)) {
+        const std::size_t m = f.c.size();
+        std::vector<ScalarJet> w = W.matrix(f.k, x);
+        if (divide) w = inverse(f.n, w);
+        for (std::size_t i = 0; i < m; ++i) {
+            r.c[i] = ScalarJet{};
+            for (std::size_t l = 0; l < m; ++l) r.c[i] = r.c[i] + w[i * m + l] * f.c[l];
+        }
+        return r;
+    }
     const auto masks = basis_masks(f.n, f.k);
     for (std::size_t i = 0; i < masks.size(); ++i) {
         const ScalarJet w = W.factor(f.k, masks[i], x);

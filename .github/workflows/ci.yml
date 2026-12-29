@@ -157,19 +157,33 @@ jobs:
       - name: Mark the restored kernels unused
         run: find "$HOME/.cache/declib/kernels" -maxdepth 1 -name 'declib_*.so' -exec touch -a -d 2000-01-01 {} +
 
+      # The kernels of the tests are compiled without optimization, as in DecLib++'s own tests: with a cold cache
+      # (after every change of DecLib++) DecLib++'s default, -O3, takes more than the six hours of a job. They are
+      # also not for the processor of this runner (no -march=native), so that every runner can load the saved ones.
+      # The verification report below runs with the defaults.
       - name: Test
+        id: test
+        env:
+          DECLIB_KERNEL_FLAGS: >-
+            -std=c++20 -O0 -DNDEBUG -fPIC -shared -fno-trapping-math -fno-math-errno -fopenmp-simd -fno-tree-pre
+            -fno-thread-jumps
         run: ctest --test-dir build -j 4 --output-on-failure
 
-      # Saved after a failure or a timeout too, without the kernels no test loaded. After a timeout the tests and
-      # their compilers are still running, and tar fails on a directory that they write to: stop them first.
+      # Saved after a failure or a timeout too, without the kernels no test loaded; after a timeout with them, since
+      # the tests that did not run may need them. After a timeout the tests and their compilers are still running, and
+      # tar fails on a directory that they write to: stop them first.
       - name: Drop kernels the tests did not load
         if: always() && env.KERNEL_BUILD_ID != ''
+        env:
+          TESTS: ${{ steps.test.outcome }}
         run: |
           for p in ctest mpiexec orterun prterun gemina-tests gemina-run mpicxx g++ cc1plus as collect2 ld; do
             pkill -KILL -x -- "${p//+/\\+}" || true
           done
-          find "$HOME/.cache/declib/kernels" -maxdepth 1 -name 'declib_*.so' ! -newerat 2000-01-02 -print0 |
-            while IFS= read -r -d '' so; do rm -f "$so" "${so%.so}.cpp" "${so%.so}.log"; done
+          if [ "$TESTS" = success ] || [ "$TESTS" = failure ]; then
+            find "$HOME/.cache/declib/kernels" -maxdepth 1 -name 'declib_*.so' ! -newerat 2000-01-02 -print0 |
+              while IFS= read -r -d '' so; do rm -f "$so" "${so%.so}.cpp" "${so%.so}.log"; done
+          fi
           find "$HOME/.cache/declib/kernels" -maxdepth 1 \( -name 'declib_*.*.*' -o -name 'pch-*' \) -exec rm -rf {} +
           du -sh "$HOME/.cache/declib/kernels"
 

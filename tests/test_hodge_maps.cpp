@@ -207,14 +207,14 @@ TEST_F(HodgeMaps, SpectrumOfTheQuarterAnnulus)
         {whitney, {1.8031299625, 6.7788133352, 10.2508832849, 11.6451903931, 12.5090373209, 14.2944117335, 17.2100201495, 19.6753175151}},
         {collocation4, {1.7970822051, 6.6899139009, 10.2174526184, 11.6066698296, 12.4693835287, 13.8712336218, 17.0779369748, 19.511224461}},
         {mgd4, {1.7972143748, 6.6958131224, 10.2181154612, 11.607115069, 12.4700178355, 13.9225854737, 17.0847904898, 19.5207843254}}};
-    const std::vector<Real> bessel{1.79721410671, 6.69574553915, 10.2181133447, 11.6071136068, 12.4700147708, 13.9209499386, 17.0847080227, 19.5206711224};
+    const std::vector<Real> bessel{1.7972141067128, 6.6957455391504, 10.218113344666, 11.607113606805, 12.470014770833, 13.920949938644, 17.084708022727, 19.520671122412};
     for (const auto& [star, want] : report) {
         const Spectrum s = spectrum({.map = quarter, .k = 1, .star = star, .boundary = "essential"});
         ASSERT_GE(s.values.size(), want.size());
         ASSERT_GE(s.exact.size(), want.size());
         for (std::size_t i = 0; i < want.size(); ++i) {
             EXPECT_NEAR(s.values[i], want[i], 1e-6) << star << " " << i;
-            EXPECT_NEAR(s.exact[i], bessel[i], 1e-8 * bessel[i]) << i;
+            EXPECT_NEAR(s.exact[i], bessel[i], 1e-10 * bessel[i]) << i;
         }
     }
 }

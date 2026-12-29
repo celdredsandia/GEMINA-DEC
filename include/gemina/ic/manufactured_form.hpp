@@ -222,6 +222,11 @@ struct ExactMode {
  */
 [[nodiscard]] std::vector<Real> exact_spectrum(const DecContext& ctx, int degree, int count);
 
+/// @brief The frequencies \f$\omega \le\f$ @p omega_max, with multiplicity, of the 1D eigenfunctions
+///        \f$\sin(\omega x + \varphi)\f$ of an axis of length @p L that vanish on its essential faces, are flat on
+///        its natural ones, or are periodic.
+[[nodiscard]] std::vector<Real> box_frequencies(const AxisBoundary& b, Real L, Real omega_max);
+
 /// @brief Index ranges [first, last) of the eigenspaces of @p lambdas (equal within a relative 1e-10).
 [[nodiscard]] std::vector<std::pair<int, int>> eigenspaces(const std::vector<Real>& lambdas);
 
