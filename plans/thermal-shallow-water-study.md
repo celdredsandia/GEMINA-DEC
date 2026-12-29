@@ -599,7 +599,7 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 2026-12-29. H7. Details: the section on stability of the report; data: `growth-jet.csv`, `growth-viscosity.csv` and the lines with a velocity of order 4 in `accuracy-*.csv` and `grids-*.csv`; runner: `code/growth.py`.
 
 - **`coriolis_force: balanced` now follows `velocity_order: 4`.** Its flux is that of the transport's own face velocity and its force the transpose, next to walls too. The errors of steady flows are 40 % lower than with the means of order 2 and a jet along a wall is as accurate as with
-  `pointwise`; the other steady flows keep three times the error of `pointwise`. In a thin layer the jet has half its error.
+  `pointwise`; the other steady flows keep 1.3 to 5 times the error of `pointwise`. In a thin layer the jet has two thirds of its error and none of its noise in the depth; a velocity of order 2 is still the best there.
 - **Means of the mass over more than two cells make disturbances grow faster**, although they match the face values of $h$ and $S$ better. The means stay at two cells.
 - **Viscosity stops what is left where the waves are as fast as the flow or faster:** $3\cdot10^{-4}$ to $10^{-3}\,UL$. At $c/U = 0.3$ it does so for centred fields only; WENO5 for $h$ and $S$ keeps growing with ten times as much, in both forms.
 - **Not done:** jets with a varying buoyancy, other rotation rates, the annulus and walls.
