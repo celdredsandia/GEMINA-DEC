@@ -302,7 +302,9 @@ $$
 $$
 
 whose Schur complement is $K$ exactly (the same discrete solution), with
-FGMRES and the exact Schur complement as preconditioner. Its eigen runs solve
+FGMRES and the exact Schur complement as preconditioner, factored by MUMPS in
+1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS (options
+`-steady_fieldsplit_1_pc_type` and so on). Its eigen runs solve
 the pencil with mass $\mathrm{diag}(0, W_k)$. The mixed formulation needs a
 solved form of degree $k \ge 1$ and runs `steady` and `eigen` only.
 

@@ -350,6 +350,28 @@ TEST_F(HodgeTensors, SourceProblemsConverge)
             }
 }
 
+// The defaults of the block solver reach the blocks of the diagonal star too: one factorization solves the exact Schur
+// complement, for any ratio of the tensor and with harmonic forms.
+TEST_F(HodgeTensors, DiagonalStarSolvesAnisotropicProblemsDirectly)
+{
+#if !defined(PETSC_HAVE_MUMPS)
+    GTEST_SKIP() << "PETSc built without MUMPS";
+#endif
+    const std::string K = "[1000, 1]", walls = "mesh: {dim: 2, cells: [32, 32], stencil_width: 4, periodic: false, grid_mapping: straight-on-primal, "
+                                               "boundaries: {default: essential}}\n";
+    for (const auto& [k, coefficients] : {std::pair{1, "{physics: electromagnetics, permittivity: " + K + "}"}, std::pair{2, "{physics: diffusion, conductivity: " + K + "}"}})
+        for (const bool periodic : {true, false}) {
+            SCOPED_TRACE("k=" + std::to_string(k) + (periodic ? " periodic" : " walls"));
+            SteadyRun run(PETSC_COMM_WORLD, Config::load_string((periodic ? mesh(2, 32) : walls) + model(k, "straight", "{scheme: diagonal}", coefficients, "manufactured") +
+                                                                "steady: {rtol: 1e-11, cost: true}\n"));
+            run.run();
+            const StatsRow& r = run.history().back();
+            EXPECT_LE(r.get("linear_iterations"), 4);
+            EXPECT_LE(r.get("block_1_iterations"), 20);
+            EXPECT_LT(r.get("error_weighted_u"), 0.3);
+        }
+}
+
 // A map is a change of coefficients: the wavy grid with unit weights and the uniform grid with weights det J on
 // functions, det J J^-1 J^-T on 1-forms and 1 / det J on 2-forms both have the spectrum of the box. The tensor comes
 // from a checkpoint, which also covers reading one back.
