@@ -278,7 +278,7 @@ Table~\ref{tab:equal} compares the schemes at equal work, read off the lines of 
 The bounds are cheap for 0-forms: the monotone bound costs nothing measurable. Local bounds of a density cost 2.4 times and the flux limiter 2.9 times as much as WENO5 without a bound.
 
 \textbf{Mapped grids cost as much as the box, or about ten times more.} A flux velocity on a periodic grid given by a formula runs at the speed of the box, and so do densities with the geometric carrier. Vector velocities, open boundaries on mapped grids, and WENO on the jittered grid take 9 to 14 times as long (Table~\ref{tab:paths}). There
-DecLib++ has no generated kernel. Its general kernel clears working memory for the largest stencil at every face, which was half of all instructions in a profile.
+DecLib++ has no generated kernel. Its general kernel clears working memory for the largest stencil at every face, which was half of all instructions in a profile. DecLib++ has since gained kernels for the periodic ones (Section~\ref{sec:cost}).
 
 \begin{table}[htbp]
 \centering

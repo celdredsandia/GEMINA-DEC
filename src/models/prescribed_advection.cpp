@@ -71,7 +71,8 @@ declib::RatioNeighbourhood parse_neighbourhood(const Config& c, const std::strin
 } // namespace
 
 declib::ExtrusionOptions transport_scheme_options(const Config& transport, const std::vector<std::string>& extra_keys,
-                                                  Real velocity_size, int velocity_order)
+                                                  Real velocity_size, int velocity_order,
+                                                  const std::string& reconstruction)
 {
     std::vector<std::string> keys{"reconstruction", "stencil", "geometric_carrier", "velocity_order", "weno_epsilon",
                                   "upwind_switch", "switch_width", "bound", "bound_kappa", "ratio_bounds",
@@ -79,7 +80,7 @@ declib::ExtrusionOptions transport_scheme_options(const Config& transport, const
     keys.insert(keys.end(), extra_keys.begin(), extra_keys.end());
     transport.expect_keys(keys);
     declib::ExtrusionOptions opt;
-    const auto rec = transport.get<std::string>("reconstruction", "upwind");
+    const auto rec = transport.get<std::string>("reconstruction", reconstruction);
     if (!set_reconstruction(rec, opt))
         throw ConfigError(transport.child("reconstruction").path(),
                           "unknown reconstruction '" + rec + "' (known: centered, centered4, centered6, upwind, weno3, "
@@ -290,9 +291,11 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     if (use_skew) velocity_order = 2;
     else if (density_ != DensityKind::None) velocity_order = density_order;
     else if (open_ && (ctx_->stencil_width() < 4 || transport.get<std::string>("fiber_term", "gradient") == "adjoint")) velocity_order = 2;
+    // The brackets keep `upwind`: the study behind this choice (reports/advection/) is of this model.
+    const std::string default_reconstruction = "weno5-z";
     auto options = transport_scheme_options(
         transport, {"lie_form", "fiber_term", "density_order", "inflow", "density_bounds", "flux_limiter", "stage_data"}, 1,
-        velocity_order);
+        velocity_order, default_reconstruction);
     const declib::MixingRatio density_bounds = read_bounds(transport, options);
     std::shared_ptr<const declib::ExtrusionScheme> scheme;
     try {
@@ -320,7 +323,7 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     }
     if (use_skew) {
         const auto path = transport.child("lie_form").path();
-        if (transport.get<std::string>("reconstruction", "upwind") != "centered")
+        if (transport.get<std::string>("reconstruction", default_reconstruction) != "centered")
             throw ConfigError(path, "the skew form needs reconstruction: centered");
         for (const char* key : {"bound", "density_bounds", "flux_limiter"})
             if (transport.has(key)) throw ConfigError(path, std::string("the skew form takes no ") + key);

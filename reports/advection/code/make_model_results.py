@@ -545,3 +545,84 @@ write("slide-solid", "@{}l" + "r" * 6 + "@{}", ["Scheme", "ball, $k=0$", "ball, 
 write("model-solid-growth", "@{}l" + "r" * 6 + "@{}", ["Scheme"] + ["$t=2$", "$5$", "$10$"] * 2,
       [[NAMES[s]] + [num(sol("error_l1", f"sine-{t}", "q", s, k, 16, "wavy-0.1")) for k in (1, 2) for t in (2, 5, 10)] for s in ["centered6", *SOLID]],
       " & \\multicolumn{3}{c}{$k=1$} & \\multicolumn{3}{c}{$k=2$} \\\\\n\\cmidrule(lr){2-4}\\cmidrule(l){5-7}")
+
+# ---- Stage 6: cost ----------------------------------------------------------------------------------------------------
+# The fastest of the three repeats of a run, and the error over the integral of the form.
+cost, spread = {}, {}
+for r in read("cost_error"):
+    problem, _ = r["problem"].rsplit("-r", 1)
+    k, ball = r["degree"], 4 / 3 * math.pi * 0.15**3
+    norm = {"ball": ball * (3 if k in (1, 2) else 1), "slotted": slotted, "cone": 4 * R}.get(r["field"], math.nan)
+    key = problem.split("-")[0], r["dim"], k, r["scheme"], r["cells"]
+    e = r["error_l1"] / (norm if r["field"] != "q" else 1.0)
+    cost[key] = min(cost.get(key, (math.inf, e)), (r["seconds"], e))
+    spread.setdefault(key, []).append(r["seconds"])
+CELLS = {(2, k): (32, 64, 128) for k in range(3)} | {(3, k): (16, 32, 48) if k in (0, 3) else (16, 24, 32) for k in range(4)}
+
+
+def work(problem, dim, k, s):
+    """[(seconds, error)] of a scheme, one for each grid."""
+    return [cost.get((problem, dim, k, s, n), (math.nan, math.nan)) for n in CELLS[dim, k]]
+
+
+def time_to(problem, dim, k, s):
+    """The time a scheme takes for the error of WENO5 on its finest grid, over that of WENO5, read off the lines of the figure."""
+    (goal_time, goal), points = work(problem, dim, k, "weno5")[-1], work(problem, dim, k, s)
+    if points[0][1] < goal:
+        return f"$<${points[0][0] / goal_time:.2g}"
+    for (t0, e0), (t1, e1) in zip(points, points[1:]):
+        if e1 <= goal or (t1, e1) == points[-1]:
+            return fix(t0 * (t1 / t0) ** (math.log(goal / e0) / math.log(e1 / e0)) / goal_time, 2)
+
+
+COLUMNS = [(p, d, k) for p in ("sine", "swirl") for d in (2, 3) for k in range(d + 1)]
+HEAD = (" & \\multicolumn{7}{c}{smooth} & \\multicolumn{7}{c}{filaments and sheets} \\\\\n\\cmidrule(lr){2-8}\\cmidrule(l){9-15}\n"
+        + (" & \\multicolumn{3}{c}{2D} & \\multicolumn{4}{c}{3D}" * 2)
+        + " \\\\\n\\cmidrule(lr){2-4}\\cmidrule(lr){5-8}\\cmidrule(lr){9-11}\\cmidrule(l){12-15}\n")
+KS = [f"${k}$" for _, _, k in COLUMNS]
+write("model-cost-run", "@{}l" + "r" * 14 + "@{}", ["$k$", *KS],
+      [[NAMES[s]] + [fix(work(*c, s)[-1][0] / work(*c, "weno5")[-1][0], 2) for c in COLUMNS] for s in FINALISTS], HEAD)
+write("model-cost-equal", "@{}l" + "r" * 14 + "@{}", ["$k$", *KS],
+      [[NAMES[s]] + ["--" if math.isnan(work(*c, s)[-1][0]) else time_to(*c, s) for c in COLUMNS] for s in FINALISTS[1:]], HEAD)
+write("slide-cost", "@{}l" + "r" * 6 + "@{}", ["Scheme"] + ["$k=0$, 2D", "$k=1$, 2D", "$k=2$, 2D", "$k=0$, 3D", "$k=2$, 3D", "$k=3$, 3D"],
+      [[NAMES[s]] + [fix(work("swirl", d, k, s)[-1][0] / work("swirl", d, k, "weno5")[-1][0], 1) + " / " + time_to("swirl", d, k, s)
+                     for d, k in ((2, 0), (2, 1), (2, 2), (3, 0), (3, 2), (3, 3))] for s in FINALISTS[1:5]])
+
+fig, axes = plt.subplots(2, 4, figsize=(7.6, 4.1))
+PANELS = [("sine", 2, 1), ("swirl", 2, 0), ("swirl", 2, 1), ("swirl", 2, 2), ("sine", 3, 2), ("swirl", 3, 0), ("swirl", 3, 2), ("swirl", 3, 3)]
+for a, (problem, dim, k) in zip(axes.flat, PANELS):
+    for s in FINALISTS:
+        points = work(problem, dim, k, s)
+        if not math.isnan(points[0][0]):
+            c, m, ls = STYLE[s]
+            a.loglog(*zip(*points), color=c, marker=m, ls=ls, lw=1.2, label=NAMES[s])
+    if (problem, dim) == ("sine", 3):
+        a.set_xticks([3, 10, 30], ["3", "10", "30"])
+    a.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    a.set_title(("smooth" if problem == "sine" else "filaments" if dim == 2 else "sheet") + f", {dim}D, $k={k}$", fontsize=9)
+    if problem == "swirl":
+        ticks = [v for v in (0.02, 0.03, 0.05, 0.1, 0.2, 0.3, 0.5, 1.0) if a.get_ylim()[0] < v < a.get_ylim()[1]]
+        a.set_yticks(ticks, [f"{v:g}" for v in ticks])
+        a.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    a.grid(axis="y", lw=0.4, color="#dddddd")
+for a in axes[:, 0]:
+    a.set_ylabel("$L^1$ error")
+for a in axes[1]:
+    a.set_xlabel("time of the run [s]")
+fig.tight_layout()
+fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="lower center", ncol=6, bbox_to_anchor=(0.5, -0.05), fontsize=8)
+fig.savefig(out / "model-cost.pdf")
+
+step = {}
+for r in read("cost_options"):
+    key = r["scheme"], r["degree"], "slip" if "slip" in r["problem"] else r["grid"] if r["grid"] != "box" else r["bound"]
+    step[key] = min(step.get(key, math.inf), 1e3 * r["seconds"] / r["steps"])
+OPTIONS = [("monotone", "monotone bound"), ("smooth-extrema", "smooth extrema"), ("positive", "positive"), ("global", "global bound"),
+           ("local-star", "local bound, star"), ("flux-limiter", "flux limiter"), ("wavy-0.1", "wavy grid"), ("rough", "rough grid"), ("slip", "slip walls")]
+write("model-cost-options", "@{}l" + "r" * 6 + "@{}", ["A step with"] + ["$k=0$", "$1$", "$2$"] * 2,
+      [["nothing else [ms]"] + [fix(step[s, k, "free"], 2) for s in ("weno5", "weno7-z") for k in range(3)], "\\midrule"]
+      + [[label] + [fix(step[s, k, o] / step[s, k, "free"], 2) if (s, k, o) in step else "--" for s in ("weno5", "weno7-z") for k in range(3)]
+         for o, label in OPTIONS],
+      " & \\multicolumn{3}{c}{WENO5} & \\multicolumn{3}{c}{WENO7-Z} \\\\\n\\cmidrule(lr){2-4}\\cmidrule(l){5-7}\n")
+far = [max(v) / min(v) for v in spread.values() if min(v) > 1]
+print(f"cost: {len(far)} runs over a second, slowest over fastest repeat: median {np.median(far):.2f}, largest {max(far):.2f}")

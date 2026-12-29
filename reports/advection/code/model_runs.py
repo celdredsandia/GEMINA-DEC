@@ -578,6 +578,40 @@ def solids_growth():
         yield sine(scheme, 1, 32, 5)
 
 
+# Stage 6 ---------------------------------------------------------------------------------------------------------------
+
+REPEATS = (1, 2, 3)  # the time of a run is the smallest of three; a repeat of all runs comes before the next, so that they are far apart
+
+
+def cost_error():
+    """Error against time, one field in a run: a sine in translation, and thin filaments and sheets."""
+    for repeat, scheme, k in itertools.product(REPEATS, FINALISTS, (0, 1, 2)):
+        for n in (32, 64, 128):
+            yield run(f"sine-r{repeat}", scheme, 2, k, n, tracers={"q": smooth(2)}, velocity=UNIT_FLOW, final=1.0, method="ssprk104", cfl=0.8,
+                      **suited("box", k))
+            sheet = {"cone": "{potential: %s}" % CONE} if k == 1 else {"slotted": SLOTTED}
+            yield run(f"swirl-2-r{repeat}", scheme, 2, k, n, tracers=sheet, velocity="type: deformation, period: 2.0", final=2.0, **suited("box", k))
+    for repeat, scheme, k in itertools.product(REPEATS, (*SOLID, "weno5-z"), (0, 1, 2, 3)):
+        for n in (16, 32, 48) if k in (0, 3) else (16, 24, 32):
+            yield run(f"sine-r{repeat}", scheme, 3, k, n, tracers={"q": smooth(3)}, velocity=DIAGONAL, final=1.0, method="ssprk104", cfl=0.8,
+                      **solid_suited("box", k))
+            yield run(f"swirl-1.5-r{repeat}", scheme, 3, k, n, tracers={"ball": solids(k, [0.35] * 3, 0.15)["ball"]},
+                      velocity="type: deformation, period: 1.5", final=1.5, **solid_suited("box", k))
+
+
+def cost_options():
+    """The time of a step with bounds, on mapped grids and between walls, over that on the box without a bound."""
+    for repeat, scheme, k in itertools.product(REPEATS, ("weno5", "weno7-z"), (0, 1, 2)):
+        sheet = {"cone": "{potential: %s}" % CONE} if k == 1 else {"slotted": SLOTTED}
+        common = dict(tracers=sheet, velocity="type: deformation, period: 2.0", final=2.0, steps=500)
+        yield run(f"step-r{repeat}", scheme, 2, k, 64, **common, **suited("box", k))
+        for bound, keys in {0: ZERO, 1: {}, 2: DENSITY}[k].items():
+            yield run(f"step-r{repeat}", scheme, 2, k, 64, bound=bound, bound_keys=keys, **common, **suited("box", k))
+        for grid in ("wavy-0.1", "rough"):
+            yield run(f"step-r{repeat}", scheme, 2, k, 64, **common, **suited(grid, k))
+        yield run(f"step-slip-r{repeat}", scheme, 2, k, 64, boundaries=SLIP, width=5, representation="vector" if k == 1 else "flux", **common)
+
+
 def courant():
     """Stage 3: the size of the step alone (0.4 is in `jumps`)."""
     for scheme, cfl in itertools.product(SCHEMES, (0.1, 0.2, 0.6, 0.8, 0.95)):
@@ -591,7 +625,8 @@ STAGES = {f.__name__: f for f in (properties, ranks, orders, jumps, limiters, co
                                   grids_properties, grids_orders, grids_jumps, grids_limiters, grids_drift,
                                   finalists_swirl, finalists_long, finalists_fine, finalists_compressible, finalists_walls,
                                   finalists_bundles, finalists_growth,
-                                  solids_properties, solids_orders, solids_jumps, solids_swirl, solids_growth)}
+                                  solids_properties, solids_orders, solids_jumps, solids_swirl, solids_growth,
+                                  cost_error, cost_options)}
 
 
 # Running --------------------------------------------------------------------------------------------------------------
@@ -665,7 +700,7 @@ def main():
         new = not path.exists()
         with path.open("a", newline="") as f, concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
             columns = WALL_COLUMNS if stage.startswith("walls") else GRID_COLUMNS if stage.startswith("grids") else\
-                FINALIST_COLUMNS if stage.startswith(("finalists", "solids")) else COLUMNS
+                FINALIST_COLUMNS if stage.startswith(("finalists", "solids", "cost")) else COLUMNS
             w = csv.DictWriter(f, columns, extrasaction="ignore")
             if new:
                 w.writeheader()

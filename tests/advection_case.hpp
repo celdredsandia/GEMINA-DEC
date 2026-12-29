@@ -36,7 +36,7 @@ struct Case {
     std::string mapping = "twisted-on-primal";
     std::string velocity;          // empty: uniform (1, 0.5, 0.5)
     std::string representation = "flux";
-    std::string reconstruction = "upwind";
+    std::string reconstruction = "upwind"; // empty: the default of the model
     std::string transport_extra;   // more transport keys, ", key: value"
     std::string profile = "{shape: sine}";
     std::string boundaries;        // empty: periodic; else the mesh.boundaries block (every axis bounded)
@@ -73,7 +73,8 @@ struct Case {
                                  "model:\n"
                                  "  type: prescribed-advection\n"
                                  "  velocity: " + vel + "\n"
-                                 "  transport: {reconstruction: " + reconstruction + transport_extra +
+                                 "  transport: {" + (reconstruction.empty() ? "stencil: pencil" : "reconstruction: " + reconstruction) +
+                                 transport_extra +
                                  "}\n"
                                  "  variables:\n"
                                  "    tracers: [{name: q, degree: " + std::to_string(degree) +
