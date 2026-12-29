@@ -91,7 +91,7 @@ The force costs none of the conservation: on all six grids, with centred face va
   (\text{force})_c=\sum_fG_{fc}\,\psi_f(\phi),
   \label{eq:lp-balanced-four}
 \end{equation}
-with $\psi$ as in~\eqref{eq:lp-balanced}. Its work is zero as before, because $\sum_f\phi_f\psi_f=0$. The means of the mass in $\psi$ stay those of two cells. In a separate program longer ones, which one would expect to match the face values of $h$ and $S$, let disturbances grow \emph{faster}: with centred fields at $c/U=1$ by 0.37 with
+with $\psi$ as in~\eqref{eq:lp-balanced}. Its work is zero as before, because $\sum_f\phi_f\psi_f=0$. The means of the mass in $\psi$ stay those of two cells. In a separate program, whose face velocities are means along the normal only, longer ones let disturbances grow \emph{faster}: with centred fields at $c/U=1$ by 0.37 with
 means of two cells, 1.0 with four, 1.3 with six and 1.7 with the pointwise force.
 The last rows of Table~\ref{tab:growth-lp} have this force. With centred fields it is as good as the one of order~2. With WENO5 it halves the rates of the pointwise force for $c/U\le1$ and gains nothing for faster waves, again like the one of order~2.
 
