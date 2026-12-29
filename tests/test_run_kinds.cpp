@@ -307,6 +307,97 @@ TEST(EigenRun, NonHermitianProblemFromTheLinearization)
     EXPECT_TRUE(run.exact_eigenvalues().empty());
 }
 
+namespace {
+
+// Curl form, centred, about u = U0 or sin(2 pi y) on the unit square with depth 1, wave speed 0.1 and f = 10; the topography
+// balances the jet, so the depth is uniform.
+std::string thin_layer(const std::string& flow, const std::string& run)
+{
+    const bool jet = flow == "sine";
+    const std::string b = "{shape: sine, wavenumbers: [0, 1], phase: [1.5707963267948966, 1.5707963267948966], amplitude: 159.15494309189535}";
+    return "mesh: {dim: 2, cells: [16, 16], lengths: [1.0, 1.0], periodic: true, grid_mapping: twisted-on-primal}\n"
+           "model:\n"
+           "  poisson_brackets: [{type: curl-form, coriolis: " + std::string(jet ? "10.0" : "0.0") +
+           ", transport: {depth: centered, buoyancy: ratio-of-means}, vorticity: {edge: centered}}]\n"
+           "  hamiltonian: {type: thermal-shallow-water" + (jet ? ", topography: " + b : "") + "}\n"
+           "initial-conditions: {name: zonal-flow, params: {profile: " + flow + ", U0: 1.0, H0: 1.0, g: 0.01, f0: " +
+           (jet ? "10.0, topography: " + b : "0.0") + "}}\n" + run;
+}
+
+} // namespace
+
+TEST(EigenRun, GrowthRateOfAThinJet)
+{
+    if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
+    // The rate is that of an independent program of the same scheme (its linearization by complex steps).
+    EigenRun jet(PETSC_COMM_WORLD, Config::load_string(thin_layer("sine", "eigen: {count: 2, which: fastest-growing, write_modes: false}\n")));
+    jet.run();
+    ASSERT_EQ(jet.eigenvalues().size(), 2u);
+    EXPECT_NEAR(jet.history().back().get("growth_rate"), 8.122133754891932, 1e-7);
+    EXPECT_EQ(jet.history().back().get("growth_rate"), -jet.eigenvalues()[0]);
+    EXPECT_LE(jet.eigenvalues()[0], jet.eigenvalues()[1]);
+    EXPECT_LT(jet.residuals()[0], 1e-9);
+    // A uniform flow is neutral.
+    EigenRun uniform(PETSC_COMM_WORLD, Config::load_string(thin_layer("uniform", "eigen: {count: 1, which: fastest-growing, write_modes: false}\n")));
+    uniform.run();
+    EXPECT_LT(uniform.history().back().get("growth_rate"), 1e-6);
+}
+
+TEST(EigenRun, WritesTheMatrixOfTheLinearization)
+{
+    if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
+    int size = 1;
+    MPI_Comm_size(PETSC_COMM_WORLD, &size);
+    const auto dir = std::filesystem::temp_directory_path() / ("gemina-eigen-matrix-np" + std::to_string(size));
+    EigenRun run(PETSC_COMM_WORLD, Config::load_string(thin_layer("sine", "eigen: {count: 0, write_matrix: true}\noutput: {directory: " +
+                                                                              dir.string() + "}\n")));
+    run.run();
+    EXPECT_TRUE(run.eigenvalues().empty());
+    PetscViewer viewer;
+    Mat M;
+    ASSERT_EQ(PetscViewerBinaryOpen(PETSC_COMM_WORLD, (dir / "matrix.petsc").c_str(), FILE_MODE_READ, &viewer), PETSC_SUCCESS);
+    ASSERT_EQ(MatCreate(PETSC_COMM_WORLD, &M), PETSC_SUCCESS);
+    ASSERT_EQ(MatSetType(M, MATAIJ), PETSC_SUCCESS);
+    ASSERT_EQ(MatLoad(M, viewer), PETSC_SUCCESS);
+    ASSERT_EQ(PetscViewerDestroy(&viewer), PETSC_SUCCESS);
+    PetscInt rows = 0, columns = 0;
+    ASSERT_EQ(MatGetSize(M, &rows, &columns), PETSC_SUCCESS);
+    EXPECT_EQ(rows, 4 * 16 * 16);
+    EXPECT_EQ(columns, rows);
+    // Two velocities on each cell's edges, then h and S: the mass of any disturbance stays, so the rows of h add up to zero.
+    Vec ones, sum;
+    ASSERT_EQ(MatCreateVecs(M, &sum, &ones), PETSC_SUCCESS);
+    ASSERT_EQ(VecSet(ones, 0), PETSC_SUCCESS);
+    PetscInt lo, hi;
+    ASSERT_EQ(VecGetOwnershipRange(ones, &lo, &hi), PETSC_SUCCESS);
+    if (size == 1) {
+        for (PetscInt i = 2 * 256; i < 3 * 256; ++i) ASSERT_EQ(VecSetValue(ones, i, 1, INSERT_VALUES), PETSC_SUCCESS);
+        ASSERT_EQ(VecAssemblyBegin(ones), PETSC_SUCCESS);
+        ASSERT_EQ(VecAssemblyEnd(ones), PETSC_SUCCESS);
+        ASSERT_EQ(MatMultTranspose(M, ones, sum), PETSC_SUCCESS);
+        PetscReal worst = 1, scale = 0;
+        ASSERT_EQ(VecNorm(sum, NORM_INFINITY, &worst), PETSC_SUCCESS);
+        ASSERT_EQ(MatNorm(M, NORM_INFINITY, &scale), PETSC_SUCCESS);
+        EXPECT_GT(scale, 1);
+        EXPECT_LT(worst, 1e-12 * scale);
+    }
+    ASSERT_EQ(VecDestroy(&ones), PETSC_SUCCESS);
+    ASSERT_EQ(VecDestroy(&sum), PETSC_SUCCESS);
+    ASSERT_EQ(MatDestroy(&M), PETSC_SUCCESS);
+}
+
+TEST(EigenRun, RefusesOptionsThatDoNotFit)
+{
+    if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
+    for (const char* eigen : {"{which: slowest}", "{which: fastest-growing, target: 1}", "{which: fastest-growing, count: all}",
+                              "{dense_size: 10}", "{count: 0}", "{count: 0, write_matrix: true}"})
+        EXPECT_THROW((EigenRun(PETSC_COMM_WORLD, Config::load_string(thin_layer("uniform", std::string("eigen: ") + eigen + "\n")))), ConfigError) << eigen;
+    // A symmetric model has no growing modes and no matrix of its own.
+    for (const char* eigen : {"{which: fastest-growing}", "{write_matrix: true}"})
+        EXPECT_THROW((EigenRun(PETSC_COMM_WORLD, Config::load_string(poisson(2, 8, "{default: essential}", std::string("eigen: ") + eigen, "{}",
+                                                                              "straight-on-primal", "none")))), ConfigError) << eigen;
+}
+
 TEST(HodgeLaplacian, HeatFlowOfADiscreteMode)
 {
     // On a uniform grid the sampled sine modes are eigenvectors of the discrete Laplacian, so implicit midpoint

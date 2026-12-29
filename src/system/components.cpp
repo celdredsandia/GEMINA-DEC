@@ -284,6 +284,12 @@ void register_builtin_components()
         },
         "disc of other buoyancy carried by a uniform flow at uniform pressure, exact solution (1D/2D shallow water)");
     InitialConditionRegistry::instance().add(
+        "thermal-vortex",
+        [](std::shared_ptr<const DecContext> ctx, const Config& params) {
+            return std::make_unique<ThermalVortex>(std::move(ctx), params);
+        },
+        "round vortex at uniform depth held by its buoyancy, steady or moving, or perturbed and unstable (2D shallow water)");
+    InitialConditionRegistry::instance().add(
         "riemann",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {
             return std::make_unique<RiemannProblem>(std::move(ctx), params);

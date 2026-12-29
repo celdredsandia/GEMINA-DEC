@@ -101,7 +101,12 @@ Analyses:
   `key=value` label to a number).
 - `self-convergence`: the same, with each run compared with the finest run of
   its group (relative L2 difference of every form's final values), for
-  studies without an exact solution, such as temporal orders.
+  studies without an exact solution, such as temporal orders. For eigen runs
+  the values are `spectrum:eigenvalue:i`, the relative difference of eigenvalue
+  $i$ from the finest run's, or `spectrum:eigenvalue`, the largest one over all.
+  With `agree: {across: model.hodge_star, tolerance: 1.0e-5}` the finest runs
+  of groups that differ only in the swept key `across` are compared too, and
+  must agree to the tolerance: a scheme can converge to a wrong limit.
 - `table`: one row per run, with optional `max` limits per value (a number or
   a map by label) and `figure: rho` for a grid of the final 2D field of a
   compressible Euler run.

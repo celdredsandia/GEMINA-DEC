@@ -1,0 +1,17 @@
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& largest & ms per & seconds & \multicolumn{2}{c}{error of $S$, \%} & seconds \\ Scheme & step & step, 128 & 128 & 64 & 128 & for 5\,\% \\
+\midrule
+CF WENO5, $q$ WENO5 & 0.80 & 31 & 21.5 & 8.6 & 1.8 & 5.3 \\
+CF \texttt{lie} WENO5-Z, $q$ WENO5 & 0.80 & 36 & 24.4 & 8.5 & 1.7 & 6.2 \\
+CF \texttt{lie} WENO7-Z, $q$ WENO5 & 0.80 & 46 & 31.2 & 8.3 & 1.6 & 7.9 \\
+CF \texttt{lie} WENO5, ratios, $q$ WENO5 & 0.80 & 64 & 44.1 & 9.3 & 3.0 & 17.8 \\
+CF centred, $q$ WENO5 & 0.80 & 22 & 14.9 & 12.0 & 4.4 & 11.4 \\
+\midrule
+LP WENO5, pointwise & 1.04 & 109 & 57.4 & 23.2 & 7.3 & $>$57 \\
+LP WENO7-Z, pointwise & 1.04 & 128 & 67.4 & 23.0 & 7.2 & $>$67 \\
+LP WENO5, balanced & 1.13 & 130 & 62.9 & 23.0 & 7.4 & $>$63 \\
+LP WENO7-Z, balanced & 1.04 & 146 & 77.2 & 23.1 & 7.4 & $>$77 \\
+LP WENO5, ratios, balanced & 1.13 & 150 & 72.4 & 23.3 & 7.8 & $>$72 \\
+\bottomrule
+\end{tabular}

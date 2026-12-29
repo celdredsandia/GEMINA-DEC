@@ -1,0 +1,48 @@
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+Scheme & energy & uniform $s$ & lake a & lake b & lake c & momentum & $\sum S^2/h$ & $\sum q^2h$ & over, \% \\
+\midrule
+baseline & \exact{6\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-7\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+centred & \exact{9\cdot10^{-16}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $4\cdot10^{-6}$ & $2\cdot10^{-8}$ & $5\cdot10^{-4}$ & 48.1 \\
+centred, mean o$f$ ratios & \exact{2\cdot10^{-15}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $4\cdot10^{-6}$ & $-1\cdot10^{-11}$ & $5\cdot10^{-4}$ & 44.4 \\
+depth and buoyancy upwind & \exact{9\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $1\cdot10^{-2}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-6\cdot10^{-6}$ & $3\cdot10^{-4}$ & \exact{0} \\
+depth and buoyancy weno3 & \exact{7\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $3\cdot10^{-3}$ & $8\cdot10^{-3}$ & $3\cdot10^{-4}$ & $-2\cdot10^{-6}$ & $3\cdot10^{-4}$ & 0.2 \\
+centred, $q$ weno5 & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $3\cdot10^{-4}$ & $2\cdot10^{-8}$ & $3\cdot10^{-4}$ & 48.1 \\
+centred, $q$ weno5 combined & \exact{9\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $3\cdot10^{-4}$ & $2\cdot10^{-8}$ & $3\cdot10^{-4}$ & 48.1 \\
+weno5, $q$ centred & \exact{7\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $6\cdot10^{-6}$ & $-7\cdot10^{-7}$ & $5\cdot10^{-4}$ & 2.0 \\
+$q$ centered4 & \exact{9\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $1\cdot10^{-6}$ & $-7\cdot10^{-7}$ & $4\cdot10^{-4}$ & 2.0 \\
+$q$ centered4, $f$ centered4 & \exact{7\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $1\cdot10^{-6}$ & $-7\cdot10^{-7}$ & $4\cdot10^{-4}$ & 2.0 \\
+$q$ apvm & \exact{7\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $5\cdot10^{-3}$ & $-7\cdot10^{-7}$ & $-7\cdot10^{-4}$ & 2.0 \\
+$q$ weno3 & \exact{9\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $5\cdot10^{-4}$ & $-8\cdot10^{-7}$ & $5\cdot10^{-4}$ & 2.0 \\
+$q$ weno5 sign & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $2\cdot10^{-4}$ & $-7\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+$f$ centered4 & \exact{6\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-7\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+$f$ combined & \exact{9\cdot10^{-16}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-7\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+combinatorial weights & \exact{6\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-7\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+depth weno5, buoyancy centred & \exact{8\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $3\cdot10^{-4}$ & $2\cdot10^{-8}$ & $3\cdot10^{-4}$ & 47.9 \\
+$K$ metric & \exact{7\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-7\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+$K$ blended 0.75 & \exact{7\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-9\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+$K$ blended 0.625 & \exact{9\cdot10^{-16}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-1\cdot10^{-6}$ & $3\cdot10^{-4}$ & 2.0 \\
+$K$ hollingsworth 1/4 & \exact{7\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-6\cdot10^{-7}$ & $2\cdot10^{-4}$ & 2.0 \\
+$K$ hollingsworth 1/3 & \exact{9\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-5\cdot10^{-7}$ & $2\cdot10^{-4}$ & 2.0 \\
+dual cells & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-9\cdot10^{-7}$ & $3\cdot10^{-4}$ & 0.2 \\
+dual cells, centred & \exact{1\cdot10^{-15}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $4\cdot10^{-6}$ & $2\cdot10^{-8}$ & $5\cdot10^{-4}$ & 51.4 \\
+interior product & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $1\cdot10^{-4}$ & $-7\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+\texttt{lie}: centered & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $2\cdot10^{-3}$ & $1\cdot10^{-2}$ & $3\cdot10^{-4}$ & $2\cdot10^{-8}$ & $3\cdot10^{-4}$ & 48.1 \\
+\texttt{lie}: centered4 & \exact{1\cdot10^{-15}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-1\cdot10^{-7}$ & $3\cdot10^{-4}$ & 36.7 \\
+\texttt{lie}: centered6 & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-1\cdot10^{-7}$ & $3\cdot10^{-4}$ & 33.0 \\
+\texttt{lie}: weno3 & \exact{8\cdot10^{-16}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $4\cdot10^{-3}$ & $8\cdot10^{-3}$ & $3\cdot10^{-4}$ & $-2\cdot10^{-6}$ & $3\cdot10^{-4}$ & 1.6 \\
+\texttt{lie}: weno5 & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-5\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+\texttt{lie}: weno5-z & \exact{8\cdot10^{-16}} & \exact{5\cdot10^{-14}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-2\cdot10^{-7}$ & $3\cdot10^{-4}$ & 1.8 \\
+\texttt{lie}: weno7-z & \exact{7\cdot10^{-16}} & \exact{1\cdot10^{-13}} & \exact{7\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-2\cdot10^{-7}$ & $3\cdot10^{-4}$ & 1.7 \\
+\texttt{lie}: teno6 & \exact{9\cdot10^{-16}} & \exact{2\cdot10^{-13}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-2\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.1 \\
+\texttt{lie}: mp5 & \exact{8\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-2\cdot10^{-7}$ & $3\cdot10^{-4}$ & 1.8 \\
+\texttt{lie}: mc & \exact{6\cdot10^{-16}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-1\cdot10^{-6}$ & $3\cdot10^{-4}$ & 0.4 \\
+\texttt{lie}: koren & \exact{8\cdot10^{-16}} & \exact{3\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $5\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-1\cdot10^{-6}$ & $3\cdot10^{-4}$ & 0.4 \\
+\texttt{lie}: ppm & \exact{9\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $4\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-6\cdot10^{-7}$ & $3\cdot10^{-4}$ & 0.8 \\
+\texttt{lie}: weno5-z-bvd & \exact{1\cdot10^{-15}} & \exact{6\cdot10^{-14}} & \exact{3\cdot10^{-14}} & $6\cdot10^{-3}$ & $3\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-2\cdot10^{-7}$ & $3\cdot10^{-4}$ & 1.8 \\
+\texttt{lie}: weno5, order 4 velocity & \exact{8\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $1\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-6\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+\texttt{lie}: weno5, positive & \exact{1\cdot10^{-15}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-5\cdot10^{-7}$ & $3\cdot10^{-4}$ & 2.0 \\
+\texttt{lie}: weno5, mixing ratios & \exact{6\cdot10^{-16}} & \exact{4\cdot10^{-15}} & \exact{2\cdot10^{-14}} & $6\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $-6\cdot10^{-7}$ & $3\cdot10^{-4}$ & \exact{0} \\
+depth centred, buoyancy weno5 & \exact{8\cdot10^{-16}} & $5\cdot10^{-3}$ & $6\cdot10^{-3}$ & $4\cdot10^{-3}$ & $2\cdot10^{-2}$ & $3\cdot10^{-4}$ & $4\cdot10^{-7}$ & $4\cdot10^{-4}$ & 12.1 \\
+\bottomrule
+\end{tabular}

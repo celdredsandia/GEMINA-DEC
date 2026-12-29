@@ -1,0 +1,161 @@
+name,scheme,flow,cells,c,f,shift,status,growth,wave,growth_k0
+"CF combinatorial, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered",uniform,16,1.0,0.0,0.0,ok,7.471752336036131e-14,3,2.1155911432310107e-14
+"CF combinatorial, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered",uniform,16,0.1,0.0,0.0,ok,1.2176858644497933e-13,6,2.8624292606332924e-15
+"CF combinatorial, q centered4 | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered4",uniform,16,1.0,0.0,0.0,ok,6.750876579812228e-14,2,2.1155911432310107e-14
+"CF combinatorial, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,8.358963537261924e-14,3,4.263695548204193e-14
+"CF combinatorial, q centered4 | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered4",uniform,16,0.1,0.0,0.0,ok,9.73991720609746e-13,5,2.8624292606332924e-15
+"CF combinatorial, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,4.08714640682012e-14,2,1.1213252548747104e-14
+"CF combinatorial, q centered4 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered4","uniform, diagonal",16,1.0,0.0,0.0,ok,7.315088177669631e-14,3,5.659448613359141e-14
+"CF combinatorial, q centered4 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered4","uniform, diagonal",16,0.1,0.0,0.0,ok,8.037352048534643e-14,7,1.5955424251329124e-14
+"CF blended 0.75, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q centered",uniform,16,1.0,0.0,0.0,ok,6.105433746536351e-14,1,3.103042660658747e-14
+"CF blended 0.75, q centered4 | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q centered4",uniform,16,1.0,0.0,0.0,ok,6.244965934634528e-14,7,2.8615362225926814e-14
+"CF blended 0.75, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q centered",uniform,16,0.1,0.0,0.0,ok,9.254819133275305e-13,4,1.6223000331582547e-15
+"CF blended 0.75, q centered4 | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q centered4",uniform,16,0.1,0.0,0.0,ok,1.4495071809506044e-12,4,2.5254315760856424e-15
+"CF blended 0.75, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,8.641704165464406e-14,3,4.971362457789333e-14
+"CF blended 0.75, q centered4 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q centered4","uniform, diagonal",16,1.0,0.0,0.0,ok,8.953542661603791e-14,1,3.543281120111045e-14
+"CF blended 0.75, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,9.237055564881302e-14,5,1.5993743025658532e-14
+"CF blended 0.75, q centered4 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q centered4","uniform, diagonal",16,0.1,0.0,0.0,ok,1.0004973265228019e-13,6,1.9539918224339533e-14
+"CF blended 0.625, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q centered",uniform,16,1.0,0.0,0.0,ok,7.094067147990997e-14,3,3.907985046680551e-14
+"CF blended 0.625, q centered4 | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q centered4",uniform,16,1.0,0.0,0.0,ok,6.766605973067605e-14,2,3.907985046680551e-14
+"CF blended 0.625, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q centered",uniform,16,0.1,0.0,0.0,ok,2.55262477821816e-12,2,1.8489300430740425e-15
+"CF blended 0.625, q centered4 | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q centered4",uniform,16,0.1,0.0,0.0,ok,1.312727704316785e-12,2,1.8489300430740425e-15
+"CF blended 0.625, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,7.078366523983316e-14,5,6.553107116536742e-14
+"CF blended 0.625, q centered4 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q centered4","uniform, diagonal",16,1.0,0.0,0.0,ok,7.815970093361102e-14,2,6.716839446550243e-14
+"CF blended 0.625, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,4.2584078349365247e-13,6,1.0325074925434496e-14
+"CF blended 0.625, q centered4 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q centered4","uniform, diagonal",16,0.1,0.0,0.0,ok,6.912986584316427e-13,2,1.0755936072359695e-14
+"CF hollingsworth 1/3, q centered4 | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q centered4",uniform,16,1.0,0.0,0.0,ok,7.963911746387432e-14,7,2.1155911432310107e-14
+"CF hollingsworth 1/4, q centered4 | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q centered4",uniform,16,1.0,0.0,0.0,ok,7.236692418199094e-14,5,2.1155911432310107e-14
+"CF hollingsworth 1/4, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q centered",uniform,16,1.0,0.0,0.0,ok,6.637919380825252e-14,8,2.1155911432310107e-14
+"CF hollingsworth 1/3, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q centered",uniform,16,1.0,0.0,0.0,ok,5.3816885844360126e-14,7,2.1155911432310107e-14
+"CF hollingsworth 1/4, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q centered",uniform,16,0.1,0.0,0.0,ok,1.438849039914203e-13,3,4.100895876599189e-15
+"CF hollingsworth 1/3, q centered4 | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q centered4",uniform,16,0.1,0.0,0.0,ok,9.099752201757738e-13,2,2.8624292606332924e-15
+"CF hollingsworth 1/4, q centered4 | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q centered4",uniform,16,0.1,0.0,0.0,ok,7.069900220812997e-13,4,4.100895876599189e-15
+"CF hollingsworth 1/3, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q centered",uniform,16,0.1,0.0,0.0,ok,5.3235194030776256e-14,1,2.8624292606332924e-15
+"CF hollingsworth 1/4, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,7.687345845777744e-14,8,4.263256414560601e-14
+"CF hollingsworth 1/3, q centered4 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q centered4","uniform, diagonal",16,1.0,0.0,0.0,ok,9.190442801316315e-14,6,5.911937606128959e-14
+"CF hollingsworth 1/3, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,8.650418891275768e-14,3,4.263809463547687e-14
+"CF hollingsworth 1/4, q centered4 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q centered4","uniform, diagonal",16,1.0,0.0,0.0,ok,8.452505188827342e-14,1,3.5559012329052005e-14
+"CF hollingsworth 1/4, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,5.346834086594754e-13,3,2.129416434848431e-14
+"CF hollingsworth 1/3, q centered4 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q centered4","uniform, diagonal",16,0.1,0.0,0.0,ok,6.555441411058849e-13,2,1.774150487979242e-14
+"CF hollingsworth 1/4, q centered4 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q centered4","uniform, diagonal",16,0.1,0.0,0.0,ok,8.667882975301453e-13,3,2.304902687981503e-14
+"CF hollingsworth 1/3, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,3.5034028626090814e-13,2,1.5543122344733672e-14
+"CF combinatorial, h S weno5, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h S weno5, q centered",uniform,16,1.0,0.0,0.0,ok,2.5673873026814808e-14,0,2.5673873026814808e-14
+"CF combinatorial, q centered, dual cells | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered, dual cells",uniform,16,1.0,0.0,0.0,ok,6.134592730588675e-14,5,2.2493400371470518e-14
+"CF combinatorial, h S weno5, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S weno5, q centered",uniform,16,0.1,0.0,0.0,ok,5.065743491342491e-14,1,1.306795481289591e-15
+"CF combinatorial, q centered, dual cells | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered, dual cells",uniform,16,0.1,0.0,0.0,ok,1.1245171460672054e-13,6,2.040034807748725e-15
+"CF combinatorial, h S weno5, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h S weno5, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,1.510143082991089e-14,8,2.865763249438088e-15
+"CF combinatorial, q centered, dual cells | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered, dual cells","uniform, diagonal",16,1.0,0.0,0.0,ok,9.296419654896287e-14,3,2.1239192803777353e-14
+"CF combinatorial, h centered, S mean of ratios, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h centered, S mean of ratios, q centered",uniform,16,1.0,0.0,0.0,ok,7.471752336036131e-14,3,2.1155911432310107e-14
+"CF combinatorial, lie centered, q centered | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, lie centered, q centered",uniform,16,1.0,0.0,0.0,ok,9.747921741575832e-14,2,1.8985674960010273e-14
+"CF combinatorial, h S weno5, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S weno5, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,3.6751119725594306e-14,4,3.4522582787565246e-15
+"CF combinatorial, q centered, dual cells | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered, dual cells","uniform, diagonal",16,0.1,0.0,0.0,ok,7.836074792333986e-14,3,9.103949318832995e-15
+"CF combinatorial, h centered, S mean of ratios, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h centered, S mean of ratios, q centered",uniform,16,0.1,0.0,0.0,ok,1.2176858644497933e-13,6,2.8624292606332924e-15
+"CF combinatorial, lie centered, q centered | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, lie centered, q centered",uniform,16,0.1,0.0,0.0,ok,1.459041221174573e-13,6,3.845554540624487e-15
+LP centered | uniform | 16 | 1.0 | 0.0 | 0.0,LP centered,uniform,16,1.0,0.0,0.0,ok,3.47499806707674e-14,3,1.70329746258775e-14
+"CF combinatorial, h centered, S mean of ratios, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h centered, S mean of ratios, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,8.358963537261924e-14,3,4.263695548204193e-14
+"CF combinatorial, lie centered, q centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, lie centered, q centered","uniform, diagonal",16,1.0,0.0,0.0,ok,9.14823772291129e-14,4,2.7964176127949866e-14
+"CF combinatorial, h centered, S mean of ratios, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h centered, S mean of ratios, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,4.08714640682012e-14,2,1.1213252548747104e-14
+LP centered | uniform | 16 | 0.1 | 0.0 | 0.0,LP centered,uniform,16,0.1,0.0,0.0,ok,2.3803181647963356e-13,4,1.1102230246251644e-15
+"CF combinatorial, lie centered, q centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, lie centered, q centered","uniform, diagonal",16,0.1,0.0,0.0,ok,9.80487518066538e-14,2,1.4212037384954608e-14
+"CF combinatorial, lie centered4, q centered4 | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, lie centered4, q centered4",uniform,16,1.0,0.0,0.0,ok,7.105427356702916e-14,5,1.1662979609861068e-14
+"LP centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0",LP centered,"uniform, diagonal",16,1.0,0.0,0.0,ok,4.9411931252359154e-14,4,2.1316282072803037e-14
+LP centered4 | uniform | 16 | 1.0 | 0.0 | 0.0,LP centered4,uniform,16,1.0,0.0,0.0,ok,3.0125477789670756e-14,6,7.105427357601003e-15
+"CF combinatorial, lie centered4, q centered4 | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, lie centered4, q centered4",uniform,16,0.1,0.0,0.0,ok,4.289901767151605e-12,4,2.872804627353141e-15
+LP centered4 | uniform | 16 | 0.1 | 0.0 | 0.0,LP centered4,uniform,16,0.1,0.0,0.0,ok,2.184918912462308e-13,6,5.10953284125851e-16
+"LP centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0",LP centered,"uniform, diagonal",16,0.1,0.0,0.0,ok,1.0658141036401503e-13,5,3.1525129728926515e-14
+"CF combinatorial, lie centered4, q centered4 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, lie centered4, q centered4","uniform, diagonal",16,1.0,0.0,0.0,ok,9.61485241895468e-14,6,6.799497259203487e-14
+LP centered6 | uniform | 16 | 1.0 | 0.0 | 0.0,LP centered6,uniform,16,1.0,0.0,0.0,ok,3.542001761336344e-14,2,5.3290705182007585e-15
+"LP centered4 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0",LP centered4,"uniform, diagonal",16,1.0,0.0,0.0,ok,8.5258815354657e-14,4,4.644895579294024e-14
+"CF combinatorial, lie centered4, q centered4 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, lie centered4, q centered4","uniform, diagonal",16,0.1,0.0,0.0,ok,1.2967117748793842e-13,2,1.2492766471058823e-14
+LP centered6 | uniform | 16 | 0.1 | 0.0 | 0.0,LP centered6,uniform,16,0.1,0.0,0.0,ok,2.166600232555993e-13,3,8.589526345349129e-16
+"LP centered4 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0",LP centered4,"uniform, diagonal",16,0.1,0.0,0.0,ok,1.687538997430238e-13,5,7.713150083721488e-14
+"LP centered6 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0",LP centered6,"uniform, diagonal",16,1.0,0.0,0.0,ok,8.171241478627036e-14,6,3.952396331098282e-14
+"LP h S centered, m weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","LP h S centered, m weno5",uniform,16,1.0,0.0,0.0,ok,2.0772252721070523e-14,5,1.0675488271161271e-14
+"LP centered, velocity gradient | uniform | 16 | 1.0 | 0.0 | 0.0","LP centered, velocity gradient",uniform,16,1.0,0.0,0.0,ok,3.47499806707674e-14,3,1.70329746258775e-14
+"LP h S weno5, m centered | uniform | 16 | 1.0 | 0.0 | 0.0","LP h S weno5, m centered",uniform,16,1.0,0.0,0.0,ok,3.5823293675611124e-14,6,7.68164108709292e-15
+"LP centered6 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0",LP centered6,"uniform, diagonal",16,0.1,0.0,0.0,ok,1.1013412404281553e-13,5,7.787184727179474e-14
+"LP centered, velocity gradient | uniform | 16 | 0.1 | 0.0 | 0.0","LP centered, velocity gradient",uniform,16,0.1,0.0,0.0,ok,2.3803181647963356e-13,4,1.1102230246251644e-15
+"LP h S centered, m weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","LP h S centered, m weno5",uniform,16,0.1,0.0,0.0,ok,1.4795835288658967,6,1.7763568394002505e-15
+"LP h S weno5, m centered | uniform | 16 | 0.1 | 0.0 | 0.0","LP h S weno5, m centered",uniform,16,0.1,0.0,0.0,ok,9.216648439083968,4,7.143624567288986e-16
+"LP centered, velocity gradient | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","LP centered, velocity gradient","uniform, diagonal",16,1.0,0.0,0.0,ok,4.9411931252359154e-14,4,2.1316282072803037e-14
+"LP h S centered, m weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","LP h S centered, m weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,1.937551213897273e-14,1,4.256496837531628e-15
+"LP h S weno5, m centered | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","LP h S weno5, m centered","uniform, diagonal",16,1.0,0.0,0.0,ok,1.555995964450189e-13,5,1.4945945044375915e-14
+"LP centered, velocity gradient | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","LP centered, velocity gradient","uniform, diagonal",16,0.1,0.0,0.0,ok,1.0658141036401503e-13,5,3.1525129728926515e-14
+"LP h S centered, m weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","LP h S centered, m weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,2.5406397615971117,3,1.031327523384504
+"LP h S weno5, m centered | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","LP h S weno5, m centered","uniform, diagonal",16,0.1,0.0,0.0,ok,13.035720837077507,4,6.430660794044632
+"CF combinatorial, q apvm | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q apvm",uniform,16,1.0,0.0,0.0,ok,1.0323034572266557e-13,4,2.758665757938535e-14
+"CF blended 0.75, q apvm | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q apvm",uniform,16,1.0,0.0,0.0,ok,7.276794014727986e-14,4,1.876016703095118e-14
+"CF combinatorial, q apvm | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q apvm",uniform,16,0.1,0.0,0.0,ok,4.973799150320701e-14,6,3.4202475905492333e-15
+"CF blended 0.75, q apvm | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q apvm",uniform,16,0.1,0.0,0.0,ok,2.1014301410104963e-12,4,1.4980421417232215e-15
+"CF combinatorial, q apvm | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q apvm","uniform, diagonal",16,1.0,0.0,0.0,ok,9.947598300641403e-14,3,6.01618656402113e-14
+"CF blended 0.75, q apvm | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q apvm","uniform, diagonal",16,1.0,0.0,0.0,ok,1.0701162178605728e-13,6,5.656202463163752e-14
+"CF combinatorial, q apvm | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q apvm","uniform, diagonal",16,0.1,0.0,0.0,ok,3.500072141247618e-14,2,2.7003881543358635e-14
+"CF blended 0.75, q apvm | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q apvm","uniform, diagonal",16,0.1,0.0,0.0,ok,7.104107828776022e-14,6,2.0600377482120824e-14
+"CF combinatorial, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q weno5",uniform,16,1.0,0.0,0.0,ok,6.443054707746766e-14,6,2.7121509884557548e-14
+"CF blended 0.75, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q weno5",uniform,16,1.0,0.0,0.0,ok,5.730440684232328e-14,1,3.184259718760276e-14
+"CF combinatorial, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q weno5",uniform,16,0.1,0.0,0.0,ok,1.2156942119645464e-13,3,2.676795073896436e-15
+"CF blended 0.75, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q weno5",uniform,16,0.1,0.0,0.0,ok,9.568359119079255e-13,4,4.884997570387244e-15
+"CF combinatorial, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,9.947591152203418e-14,7,4.8742261284526944e-14
+"CF blended 0.625, q apvm | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q apvm",uniform,16,1.0,0.0,0.0,ok,7.238057996704007e-14,6,2.565164942141188e-14
+"CF blended 0.75, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,7.237767777519742e-14,1,5.6416226003616945e-14
+"CF combinatorial, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,5.688757299435225e-14,7,2.665065162912178e-14
+"CF blended 0.625, q apvm | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q apvm",uniform,16,0.1,0.0,0.0,ok,3.3419933487266462e-12,2,4.041041203524725e-15
+"CF blended 0.75, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,6.488090262757463e-14,6,1.7763568394002505e-14
+"CF blended 0.625, q apvm | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q apvm","uniform, diagonal",16,1.0,0.0,0.0,ok,1.1300011184522482e-13,4,6.385880322881197e-14
+"CF blended 0.625, q apvm | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q apvm","uniform, diagonal",16,0.1,0.0,0.0,ok,3.8724579005015015e-13,6,1.7718533380027836e-14
+"CF blended 0.625, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q weno5",uniform,16,1.0,0.0,0.0,ok,7.337082368837124e-14,2,1.615656393394449e-14
+"CF hollingsworth 1/4, q apvm | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q apvm",uniform,16,1.0,0.0,0.0,ok,5.520931419371625e-14,6,2.758665757938535e-14
+"CF blended 0.625, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q weno5",uniform,16,0.1,0.0,0.0,ok,4.2586150602566715e-12,2,1.9144014256792016e-15
+"CF hollingsworth 1/4, q apvm | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q apvm",uniform,16,0.1,0.0,0.0,ok,4.920508445138694e-13,4,3.9968028886505635e-15
+"CF blended 0.625, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,9.43398625188797e-14,6,4.263256414560601e-14
+"CF hollingsworth 1/4, q apvm | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q apvm","uniform, diagonal",16,1.0,0.0,0.0,ok,1.1692369746709083e-13,3,3.820633460197163e-14
+"CF blended 0.625, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,3.7347902552611255e-13,6,8.881896754614366e-15
+"CF hollingsworth 1/4, q apvm | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q apvm","uniform, diagonal",16,0.1,0.0,0.0,ok,5.435651928564766e-13,3,1.761224216719298e-14
+"CF hollingsworth 1/3, q apvm | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q apvm",uniform,16,1.0,0.0,0.0,ok,7.105427357601002e-14,6,2.758665757938535e-14
+"CF hollingsworth 1/3, q apvm | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q apvm",uniform,16,0.1,0.0,0.0,ok,8.79296635503124e-14,5,3.4202475905492333e-15
+"CF hollingsworth 1/3, q apvm | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q apvm","uniform, diagonal",16,1.0,0.0,0.0,ok,1.0658141036401503e-13,2,2.888987487680055e-14
+"CF hollingsworth 1/4, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q weno5",uniform,16,1.0,0.0,0.0,ok,5.628059804703017e-14,6,2.7121509884557548e-14
+"CF hollingsworth 1/3, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q weno5",uniform,16,1.0,0.0,0.0,ok,4.973799150320701e-14,5,2.7121509884557548e-14
+"CF hollingsworth 1/3, q apvm | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q apvm","uniform, diagonal",16,0.1,0.0,0.0,ok,6.702000066027836e-13,5,9.076073226317753e-15
+"CF hollingsworth 1/4, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q weno5",uniform,16,0.1,0.0,0.0,ok,5.211386877590485e-13,4,3.2665108270198347e-15
+"CF hollingsworth 1/3, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q weno5",uniform,16,0.1,0.0,0.0,ok,1.2823075934420558e-13,5,2.676795073896436e-15
+"CF hollingsworth 1/4, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,6.785758134190812e-14,3,6.547970623162065e-14
+"CF hollingsworth 1/3, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,7.003200633889271e-14,1,4.4897910406195986e-14
+"CF hollingsworth 1/4, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,1.234111465770003e-12,3,1.955195987751734e-14
+"CF hollingsworth 1/3, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,1.9384494009955233e-13,5,2.4565971995185912e-14
+"CF combinatorial, h S weno5, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h S weno5, q weno5",uniform,16,1.0,0.0,0.0,ok,1.0542893323316499e-14,0,1.0542893323316499e-14
+"CF combinatorial, h S weno5, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S weno5, q weno5",uniform,16,0.1,0.0,0.0,ok,1.9539019212047595e-15,0,1.9539019212047595e-15
+"CF combinatorial, h S weno5, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h S weno5, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,3.390972749365107e-16,0,3.390972749365107e-16
+"CF combinatorial, h S weno5, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S weno5, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,9.968689860870128e-16,0,9.968689860870128e-16
+"CF blended 0.75, h S weno5, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, h S weno5, q weno5",uniform,16,1.0,0.0,0.0,ok,3.3101739079207556e-14,0,3.3101739079207556e-14
+"CF blended 0.75, h S weno5, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, h S weno5, q weno5",uniform,16,0.1,0.0,0.0,ok,2.47771836342964e-15,0,2.47771836342964e-15
+"CF blended 0.75, h S weno5, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, h S weno5, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,5.886036561629127e-16,0,5.886036561629127e-16
+"CF blended 0.625, h S weno5, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, h S weno5, q weno5",uniform,16,1.0,0.0,0.0,ok,3.732365706269189e-14,0,3.732365706269189e-14
+"CF hollingsworth 1/4, h S weno5, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, h S weno5, q weno5",uniform,16,1.0,0.0,0.0,ok,1.0542893323316499e-14,0,1.0542893323316499e-14
+"CF hollingsworth 1/3, h S weno5, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, h S weno5, q weno5",uniform,16,1.0,0.0,0.0,ok,3.732365706269189e-14,0,3.732365706269189e-14
+"CF blended 0.75, h S weno5, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, h S weno5, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,2.6995636587299416e-15,0,2.6995636587299416e-15
+"CF blended 0.625, h S weno5, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, h S weno5, q weno5",uniform,16,0.1,0.0,0.0,ok,3.682702965093093e-15,0,3.682702965093093e-15
+"CF hollingsworth 1/4, h S weno5, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, h S weno5, q weno5",uniform,16,0.1,0.0,0.0,ok,1.072717064448814e-15,0,1.072717064448814e-15
+"CF hollingsworth 1/3, h S weno5, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, h S weno5, q weno5",uniform,16,0.1,0.0,0.0,ok,3.682702965093093e-15,0,3.682702965093093e-15
+"CF blended 0.625, h S weno5, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.625, h S weno5, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,1.0351530193813214e-15,0,1.0351530193813214e-15
+"CF hollingsworth 1/4, h S weno5, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/4, h S weno5, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,1.159885948397674e-15,0,1.159885948397674e-15
+"CF hollingsworth 1/3, h S weno5, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF hollingsworth 1/3, h S weno5, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,2.458271819303803e-15,0,2.458271819303803e-15
+"CF blended 0.625, h S weno5, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.625, h S weno5, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,4.052877806367988e-15,0,4.052877806367988e-15
+"CF hollingsworth 1/4, h S weno5, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/4, h S weno5, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,4.4889332905553024e-15,0,4.4889332905553024e-15
+"CF hollingsworth 1/3, h S weno5, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF hollingsworth 1/3, h S weno5, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,4.3476406233120535e-15,0,4.3476406233120535e-15
+LP upwind | uniform | 16 | 1.0 | 0.0 | 0.0,LP upwind,uniform,16,1.0,0.0,0.0,ok,1.70329746258775e-14,0,1.70329746258775e-14
+LP weno3 | uniform | 16 | 1.0 | 0.0 | 0.0,LP weno3,uniform,16,1.0,0.0,0.0,ok,5.0457518740478055e-15,0,5.0457518740478055e-15
+LP weno5 | uniform | 16 | 1.0 | 0.0 | 0.0,LP weno5,uniform,16,1.0,0.0,0.0,ok,1.5952354454756845e-14,0,1.5952354454756845e-14
+LP upwind | uniform | 16 | 0.1 | 0.0 | 0.0,LP upwind,uniform,16,0.1,0.0,0.0,ok,1.1102230246251644e-15,0,1.1102230246251644e-15
+LP weno3 | uniform | 16 | 0.1 | 0.0 | 0.0,LP weno3,uniform,16,0.1,0.0,0.0,ok,1.7763568394002505e-15,0,1.7763568394002505e-15
+"LP upwind | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0",LP upwind,"uniform, diagonal",16,1.0,0.0,0.0,ok,9.31146783599374e-16,0,9.31146783599374e-16
+LP weno5 | uniform | 16 | 0.1 | 0.0 | 0.0,LP weno5,uniform,16,0.1,0.0,0.0,ok,1.7763568394002505e-15,0,1.7763568394002505e-15
+"LP upwind | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0",LP upwind,"uniform, diagonal",16,0.1,0.0,0.0,ok,-5.957221745561943e-16,0,-5.957221745561943e-16
+"LP weno3 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0",LP weno3,"uniform, diagonal",16,1.0,0.0,0.0,ok,3.2801490159640673e-15,0,3.2801490159640673e-15
+"LP weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0",LP weno5,"uniform, diagonal",16,1.0,0.0,0.0,ok,1.7486203025043347e-15,0,1.7486203025043347e-15
+"LP weno3 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0",LP weno3,"uniform, diagonal",16,0.1,0.0,0.0,ok,3.3958342157332354e-15,0,3.3958342157332354e-15
+"LP weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0",LP weno5,"uniform, diagonal",16,0.1,0.0,0.0,ok,3.859687014337441e-15,0,3.859687014337441e-15
+"CF combinatorial, h S upwind, q weno5 | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h S upwind, q weno5",uniform,16,1.0,0.0,0.0,ok,2.7121509884557548e-14,0,2.7121509884557548e-14
+"CF combinatorial, h S upwind, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S upwind, q weno5",uniform,16,0.1,0.0,0.0,ok,2.676795073896436e-15,0,2.676795073896436e-15
+"CF combinatorial, h S upwind, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h S upwind, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,4.0975421135509686e-15,0,4.0975421135509686e-15
+"CF combinatorial, h S upwind, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S upwind, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,4.3874224969972976e-16,0,4.3874224969972976e-16

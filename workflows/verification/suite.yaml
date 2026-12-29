@@ -289,12 +289,13 @@ sections:
           (a) uniform s and a flat free surface h + b = h0 over a Gaussian mountain; (b) a flat bottom with
           h = h0 (1 + 0.1 sin(2πx/L)) and h² s = h0² s0; (c) uniform depth h = h0 over the mountain with
           s = s0 exp(-2b/h0). u = 0 is exact for all time in each.
-          WENO3 transport does not keep any of them exactly, so the error falls with the cells (at
+          The scheme keeps (a) to round-off, because depth and topography are both cell means. WENO3 transport does not
+          keep (b) and (c) exactly: their error falls with the cells (at
           second order in h and S; `error_m` is the absolute L2 norm of the momentum, whose exact value
           is zero, and falls faster).
         solutions:
           - {type: maps, fields: [h, S/h], select: {resolution: max}}
-        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h, error_S], min_order: 1.8}
+        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_m, error_h, error_S], min_order: {a: null, default: 1.8}}
 
       - name: tswe-geostrophic
         title: geostrophic adjustment
@@ -561,10 +562,10 @@ sections:
           Both forms with centred edge values on three exact solutions: the steady thermal jet (12 hours),
           geostrophic adjustment (12 hours) and a jet along slip walls (one day), the curl form on both grid
           mappings. Both forms are second order without walls, and on a periodic grid the two mappings of the curl
-          form give the same errors. The curl form's errors are 4.5 times smaller on the jet and 2.6 times smaller in the
+          form give the same errors. The curl form's errors are 2.3 times smaller on the jet and 3.4 times smaller in the
           adjustment: its gradients and divergences span one cell where those of the Lie–Poisson form span
-          two. Along walls both are second order, the curl form on both mappings, and the error of the Lie–Poisson form
-          is 8 times that of the curl form at 128 cells. Its order from 64 to 128 cells is 1.8, and 2.0 from 256 to 512. Values are relative L2 errors.
+          two. Along walls both are second order, the curl form on both mappings, and the Lie–Poisson form,
+          whose Coriolis and pressure forces cancel there, has an error 30 times smaller at 128 cells. Values are relative L2 errors.
         solutions:
           - {type: maps, fields: [h], select: {resolution: max, variants: [adjustment-curl, adjustment-lie-poisson]}, columns: 2}
         analysis:
@@ -582,8 +583,8 @@ sections:
           the explicit limit. Mass and buoyancy are exact with every method; the energy is exact to the
           solver tolerance with the energy-conserving one and changes by the time error with the others. Without an
           exact solution the two forms were compared with each other (RK4, dt proportional to the cells): their
-          relative difference in h is 22% at 32 cells, 8.4% at 64 and 2.3% at 128, and the change of h from 64 to
-          128 cells is 3.1% in the curl form and 9.1% in the Lie–Poisson form.
+          relative difference in h is 20% at 32 cells, 8.8% at 64 and 2.4% at 128, and the change of h from 64 to
+          128 cells is 3.1% in the curl form and 9.4% in the Lie–Poisson form.
         solutions:
           - {type: maps, fields: [h, S/h], select: {where: {timestepping.method: energy-conserving}}}
         analysis:
@@ -620,11 +621,15 @@ sections:
         text: |
           The three thermal-moist lakes of the study above, (a) uniform buoyancy over a mountain, (b) uniform pressure on
           a flat bottom and (c) uniform depth over the mountain, in curl form with both centred edge
-          values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. The curl form keeps
-          (a), and (b) with `ratio-of-means`, exactly when the cell values are balanced (unit tests). Here they are cell means
-          of the exact lake, while the mountain enters by its values at the cell centres: that
+          values of the buoyancy and on both grid mappings, and in Lie–Poisson form with centred transport. Both forms keep
+          (a) to round-off. The curl form with `ratio-of-means` keeps (b) too when the cell values are balanced (unit tests). Here they are
+          cell means of the exact lake: that
           imbalance is second order and starts gravity waves, whose size is the same in both forms.
-        analysis: {type: convergence, resolution: mesh.cells.0, values: [error_h, error_S], min_order: 1.8}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_h, error_S]
+          min_order: {a-ratio-of-means: null, a-mean-of-ratios: null, a-straight: null, a-lie-poisson: null, default: 1.8}
 
       - name: tswe-bounded-patch
         title: bounded energy-conserving steps on a sharp patch
@@ -1842,3 +1847,39 @@ sections:
           resolution: mesh.cells.0
           values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
           min_order: {default: {max_eigenvalue_error: 1.8}}
+
+      - name: hodge-eigen-layers-2d
+        title: spectra of layered materials
+        sweep: hodge-eigen-layers-2d.yaml
+        text: |
+          Coefficients that jump by factors of 2 to 10 between three layers along y. The problem separates into 1D
+          problems across the layers, one per wave number along them, whose eigenvalues follow from the exact solution in
+          each layer and are counted by the zeros of the eigenfunctions, so the reference has them all. The interfaces lie
+          on grid lines, and the layered average of the diagonal star is exact there: eigenvalues converge at second
+          order, as with constant coefficients.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16]}, {mesh.cells: [32, 32]}, {mesh.cells: [64, 64]}, {mesh.cells: [128, 128]}]
+        solutions:
+          - {type: spectrum, select: {resolution: max}}
+          - {type: modes, select: {variants: [mixed-k1-diffusion, mixed-k1-electromagnetics], resolution: max}}
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [max_eigenvalue_error, spectrum:error:0, spectrum:error:1, spectrum:error:2, spectrum:error:3, spectrum:error:4, spectrum:error:5]
+          min_order: {default: {max_eigenvalue_error: 1.8}}
+
+      - name: hodge-eigen-tensor-2d
+        title: spectra with a tensor that varies
+        sweep: hodge-eigen-tensor-2d.yaml
+        text: |
+          A symmetric tensor with off-diagonal entries, all of them sine profiles, as the conductivity of 0-forms and
+          the permittivity of 1-forms. No exact spectrum is known, so the reference of each star is its own run on the
+          finest grid. Convergence to its own limit does not show that the limit is right: the finest runs of
+          the two stars, whose mass matrices are built in different ways, have to agree as well.
+        analysis:
+          type: self-convergence
+          resolution: mesh.cells.0
+          values: [spectrum:eigenvalue, spectrum:eigenvalue:1, spectrum:eigenvalue:5]
+          min_order: {default: {spectrum:eigenvalue: 3.5}}
+          agree: {across: model.hodge_star, tolerance: 1.0e-5}

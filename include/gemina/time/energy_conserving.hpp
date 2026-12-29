@@ -142,6 +142,7 @@ private:
     void stage_tendencies(); // F_i(K) for the current K_, into F_
     void solve_picard();
     void solve_newton();
+    void scale_increment();
     void solve_sweeps();
     void setup_fixed_point(const declib::MultiSpacePtr& space);
     declib::NonlinearSolveResult solve_fixed_point();

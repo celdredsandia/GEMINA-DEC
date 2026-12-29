@@ -1,0 +1,37 @@
+kind,scheme,force,grid,cells,energy,mass,steps,error_m,error_h,status
+conservation,centered,balanced,periodic,16,0.000e+00,2.442e-15,,,,ok
+conservation,centered,balanced,stretched,16,0.000e+00,4.441e-16,,,,ok
+conservation,centered,balanced,channel,16,0.000e+00,2.665e-15,,,,ok
+conservation,centered,balanced,box,16,0.000e+00,1.554e-15,,,,ok
+conservation,centered,balanced,stretched box,16,0.000e+00,2.220e-16,,,,ok
+conservation,centered,balanced,annulus,16,0.000e+00,1.110e-14,,,,ok
+conservation,weno5,balanced,periodic,16,0.000e+00,2.220e-15,,,,ok
+conservation,weno5,balanced,stretched,16,0.000e+00,1.443e-15,,,,ok
+conservation,weno5,balanced,channel,16,0.000e+00,1.998e-15,,,,ok
+conservation,weno5,balanced,box,16,0.000e+00,1.998e-15,,,,ok
+conservation,weno5,balanced,stretched box,16,0.000e+00,2.109e-15,,,,ok
+conservation,weno5,balanced,annulus,16,2.220e-16,6.883e-15,,,,ok
+jet,centered,pointwise,periodic,16,,,133,7.4636e-03,1.1192e-03,ok
+jet,centered,balanced,periodic,16,,,133,3.7293e-03,5.6250e-04,ok
+jet,centered,pointwise,periodic,32,,,265,1.8423e-03,2.7824e-04,ok
+jet,centered,balanced,periodic,32,,,265,9.3158e-04,1.4085e-04,ok
+jet,centered,pointwise,stretched,16,,,196,1.3563e-02,1.6781e-03,ok
+jet,centered,balanced,stretched,16,,,196,1.0431e-02,7.7242e-04,ok
+jet,centered,pointwise,stretched,32,,,396,3.3224e-03,3.9514e-04,ok
+jet,centered,balanced,stretched,32,,,396,2.6997e-03,1.9855e-04,ok
+jet,centered,pointwise,channel,16,,,133,3.9517e-02,1.6186e-03,ok
+jet,centered,balanced,channel,16,,,133,3.7167e-03,5.6106e-04,ok
+jet,centered,pointwise,channel,32,,,265,9.6749e-03,4.1127e-04,ok
+jet,centered,balanced,channel,32,,,265,9.3030e-04,1.4081e-04,ok
+jet,weno5,pointwise,periodic,16,,,133,7.5805e-03,1.1367e-03,ok
+jet,weno5,balanced,periodic,16,,,133,3.7209e-03,5.6155e-04,ok
+jet,weno5,pointwise,periodic,32,,,265,1.8674e-03,2.8083e-04,ok
+jet,weno5,balanced,periodic,32,,,265,9.3027e-04,1.3919e-04,ok
+jet,weno5,pointwise,stretched,16,,,196,1.9403e-02,1.8346e-03,ok
+jet,weno5,balanced,stretched,16,,,196,1.3619e-02,6.6334e-04,ok
+jet,weno5,pointwise,stretched,32,,,396,4.4239e-03,4.3399e-04,ok
+jet,weno5,balanced,stretched,32,,,396,3.6401e-03,1.6817e-04,ok
+jet,weno5,pointwise,channel,16,,,133,3.9627e-02,1.6719e-03,ok
+jet,weno5,balanced,channel,16,,,133,3.8228e-03,5.7276e-04,ok
+jet,weno5,pointwise,channel,32,,,265,9.6795e-03,4.1424e-04,ok
+jet,weno5,balanced,channel,32,,,265,9.4138e-04,1.4111e-04,ok
