@@ -1,6 +1,6 @@
 # Plan: a detailed study of thermal shallow water, curl form and Lie–Poisson
 
-2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and stages 1 and 2 are done on uniform grids (sections M and N); the rest is not started. First read against GEMINA-DEC `da75903` and
+2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and all five stages are done (sections M to R), without the Hodge stars, bent grids and open boundaries. First read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`; sections C, H and K were revised on 2026-12-26 against `ada9a4d` and `6c964a9`, and section C.1 is new. "Measured" marks numbers obtained for this plan, with the programs listed in section L;
 other numbers are cited.
 
@@ -545,11 +545,11 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
 report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports/thermal-shallow-water/code/grids.py`.
 
 - **Every finalist has order two on every grid, walls included.**
-- **LP has no face velocity of order 4 between walls** (H9 in `TODO.md`). With order 2 its error of the double vortex in a box is 2.5 times that of CF. It needs `coriolis_force: balanced` there: 10 times
+- **LP had no face velocity of order 4 between walls** (section R has it now). With order 2 its error of the double vortex in a box is 2.5 times that of CF. It needs `coriolis_force: balanced` there: 10 times
   (sine jet) and 750 times (uniform jet) more accurate than `pointwise`.
-- **CF fails in thin layers with an upwinded depth** (H8), at $c/U = 0.1$ with each of three kinetic energies. LP with the balanced force is stable and the most accurate there.
+- **CF fails in thin layers with an upwinded depth**, at $c/U = 0.1$ with each of three kinetic energies. LP with the balanced force is stable and the most accurate there.
 - **`ssprk3` is enough** up to a Courant number of 0.8. Energy-conserving steps keep the energy to round-off but have order two in time, which shows in the error.
-- **Recommendation:** CF with WENO5 for $h$, $S$ and $q$ where the waves are faster than the flow; LP with WENO5, a velocity of order 2 and the balanced force for thin layers. Table: section 13.4 of the report.
+- **Recommendation:** CF with WENO5 for $h$, $S$ and $q$ where the waves are faster than the flow; LP with WENO5, a velocity of order 2 and the balanced force for thin layers. Table: section 13.5 of the report.
 - **Not done:** `wavy` grids (gap 7, H5), open boundaries (G7), Hodge stars (H5).
 
 ## Q. Stage 5: cost
@@ -558,7 +558,18 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 `reports/thermal-shallow-water/data/cost-*.csv`; runner: `reports/thermal-shallow-water/code/cost.py`. The largest step was found by bisection in the Courant number and not checked against the spectral radius.
 
 - **CF gives more accuracy for its cost.** LP takes steps 1.5 times larger (Courant number 1.2 to 1.5 against 0.8), but each costs three to four times as much. An error of 5 % takes LP 2.3 times as long in the periodic box and more than ten
-  times as long between walls, where it has no velocity of order 4 (H9).
+  times as long between walls, where it had no velocity of order 4 (section R).
 - **Cheapest finalists:** TRiSK's WENO5 in CF, WENO5-Z with `velocity_order: 4` in LP.
 - **Time steps:** `ssprk3` and `ssprk43` are equal, `ssprk104` costs 1.2 to 1.8 times as much at equal error, three energy-conserving sweeps 4 to 9 times. The step limiter costs more than mixing ratios.
 - **Not done:** the cost on mapped grids and in thin layers.
+
+## R. Two cures: thin layers in CF, walls in LP
+
+2026-12-29. Chris asked for the two items that the study had left, H8 and H9. Both are in the brackets, and the runs of stages 3 to 5 that they change are recomputed. Details: sections 4, 5 and 11 to 13 of the report.
+
+- **CF: `transport.buoyancy: ratio-weno5`** upwinds the ratio $S/h$ on a mass flux whose depth is chosen on its own. With `depth: centered` the steady jet at $c/U = 0.1$ keeps its form (error of $h$ 0.11 % on $64^2$ cells) and the
+  buoyancy has no noise. In all other flows the errors are those of WENO5 for $h$ and $S$, within half a point. With an upwinded depth the jet still breaks up. With DecLib++'s fused kernels its steps cost 18 to 37 % less than those of WENO5 for $h$ and $S$.
+- **LP: `velocity_order: 4` next to walls.** The velocities of the first three cells are combined before they are interpolated, with weights for which a constant and a linear force are exact. The error of the double vortex in the
+  box falls from 24 to 10.5 % on $64^2$ cells (CF: 8.8 %), steady vortices are 1.5 to 5 times more accurate than in CF. It needs `coriolis_force: pointwise`: with `balanced` a jet along a wall is 400 times less accurate.
+- **Cost between walls:** LP takes 5 times as long as CF for an error of 5 %, before more than 10 times. WENO7-Z is the scheme to take there; the kernels of WENO5 are slow (H10).
+- **Recommendation now:** CF with centred $h$ and WENO5 for $S/h$ and $q$ for any speed of the waves. In LP the order of the velocity and the Coriolis force go together: 4 with `pointwise`, 2 with `balanced`.

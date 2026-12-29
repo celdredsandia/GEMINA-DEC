@@ -294,7 +294,7 @@ long = {(r["problem"], r["scheme"]): r for r in read("accuracy-long") if r["stat
 
 def label(s):
     s = s[3:].replace("h S ", "$h,S$ ").replace(", m ", ", $m$ ").replace(" q ", " $q$ ").replace(" K ", " $K$ ").replace(" S ", " $S$ ").replace(" f ", " $f$ ")
-    return s.replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.")
+    return s.replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.").replace("S/h", "$S/h$")
 
 
 def short(x, unit, digits=1):
@@ -473,7 +473,8 @@ fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.1), sharey=True)
 for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "CF, lie WENO7-Z", "#009E73", "^-"),
                                                 ("LP weno5, balanced", "LP, WENO5, balanced", "#E69F00", "s--"), ("LP weno5, order 4 velocity, pointwise", "LP, WENO5, $u$ order 4", "#D55E00", "o--"),
                                                 ("LP weno7-z, order 4 velocity, pointwise", "LP, WENO7-Z, $u$ order 4", "#CC79A7", "^--"))),
-                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "", "#009E73", "^-"), ("LP weno5, balanced", "", "#E69F00", "s--")))):
+                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "", "#009E73", "^-"), ("LP weno5, balanced", "", "#E69F00", "s--"),
+                                           ("LP weno5, order 4 velocity, pointwise", "", "#D55E00", "o--"), ("LP weno7-z, order 4 velocity, pointwise", "", "#CC79A7", "^--")))):
     for s, name, color, line in chosen:
         t, e = curve(grid, s, "ssprk3")
         ax.loglog(t, 100 * e, line, color=color, label=name, markersize=4, linewidth=1.3)
@@ -488,7 +489,7 @@ fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=7, ncol
 fig.tight_layout(rect=(0, 0, 1, 0.86))
 fig.savefig(OUT / "cost.pdf")
 
-stage5 = [r for k in ("limits", "errors", "times", "ranks", "compile") for r in read(f"cost-{k}")]
+stage5 = [r for k in ("limits", "errors", "times", "ranks", "compile", "kernels-pernode", "kernels-compiled") for r in read(f"cost-{k}")]
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factCostRuns}}{{{len(stage5)}}}" + "\n")
 lines, best = [], {}
@@ -497,6 +498,12 @@ for r in read("cost-ranks"):
 for s in cost.COMPARED["periodic"][:3]:
     lines.append(" & ".join([named(s), *(f"{min(best[s, k]):.0f}" for k in (1, 2, 4)), f"{min(best[s, 1]) / min(best[s, 4]):.1f}"]))
 table("cost-ranks.tex", "lrrrr", r"& \multicolumn{3}{c}{ms per step} & \\ Scheme & 1 & 2 & 4 & speed-up", lines)
+lines = []
+for grid, schemes in cost.FUSED.items():
+    for s in schemes:
+        two = [min(1e3 * num(r, "seconds") / num(r, "steps") for r in read(f"cost-kernels-{k}") if (r["grid"], r["scheme"]) == (grid, s) and r["repeat"] != "0") for k in ("pernode", "compiled")]
+        lines += ([r"\midrule"] if lines and s == schemes[0] else []) + [" & ".join([grid if s == schemes[0] else "", named(s), *(f"{x:.0f}" for x in two)])]
+table("cost-kernels.tex", "llrr", r"& & \multicolumn{2}{c}{ms per step} \\ Grid & Scheme & one per term & fused", lines)
 spread = [max(v) / min(v) - 1 for v in times.values()]
 print("cost: spread of the repeats, median and largest:", round(float(np.median(spread)), 3), round(max(spread), 3), "| first step with and without compiling:",
       [(r["scheme"], r["grid"], r["repeat"], r["seconds"]) for r in read("cost-compile")])

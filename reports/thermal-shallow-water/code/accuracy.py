@@ -62,6 +62,8 @@ SCHEMES = {
     "CF weno5, q apvm": cf(edge="apvm"),
     "CF weno5, q weno5, K hollingsworth 1/3": cf(energy=H3),
     "CF weno5, S centred, q weno5": cf("weno5", "ratio-of-means", "weno5"),
+    "CF centred, S/h weno5, q weno5": cf("centered", "ratio-weno5", "weno5"),
+    "CF weno5, S/h weno5, q weno5": cf("weno5", "ratio-weno5", "weno5"),
     # Transport of the Lie-Poisson form.
     "CF lie centered4, q centered4": lie_centred_q("centered4", "centered4"),
     "CF lie centered4, q weno5": lie_centred_q("centered4", "weno5"),
@@ -91,7 +93,7 @@ SCHEMES = {
 }
 REFERENCES = ("CF centred, q weno5", "LP h S centred, m weno5")
 # Kept for the finer grid: the best of each form for flows with a varying buoyancy, and the plain second order scheme of each to compare.
-FINALISTS = ("CF weno5, q weno5", "CF lie weno5-z, q weno5", "CF lie weno7-z, q weno5", "CF lie weno5, mixing ratios, q weno5", "CF centred, q weno5",
+FINALISTS = ("CF weno5, q weno5", "CF lie weno5-z, q weno5", "CF lie weno7-z, q weno5", "CF lie weno5, mixing ratios, q weno5", "CF centred, q weno5", "CF centred, S/h weno5, q weno5",
              "LP weno5, order 4 velocity", "LP weno5-z, order 4 velocity", "LP weno7-z, order 4 velocity", "LP weno5, order 4 velocity, mixing ratios", "LP weno5",
              "LP weno5, order 4 velocity, pointwise", "LP weno7-z, order 4 velocity, pointwise", "LP weno5, order 4 velocity, mixing ratios, pointwise")
 

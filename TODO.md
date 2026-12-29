@@ -164,6 +164,7 @@ names the older items to finish first: one in DecLib++ is left.
 | [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
 | [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
 | [H7](#h7) | `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves | Fix | Next |  |
+| [H10](#h10) | `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z | Fix | Later | DecLib++ |
 
 ### Mapped meshes
 
@@ -601,6 +602,9 @@ names the older items to finish first: one in DecLib++ is left.
   <br>`coriolis_force: balanced` removes most of the growth about a jet with centred $h$ and $S$ (0.012 $U/L$ or less where the waves are five times faster than the flow). Left: WENO5 for $h$ and $S$
   (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. `balanced` is the default, although it doubles the error
   of a diagonal jet. Plan: `plans/thermal-shallow-water-study.md`, section N.
+- <a id="h10"></a>**H10. `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z**
+  <br>In a closed box of $64^2$ cells a step with `velocity_order: 4` takes 137 ms with `weno5` and 36 ms with `weno7-z` (326 and 149 ms on $128^2$); in a periodic box 18 ms with `weno5`. The kernels that DecLib++ generates
+  for the closed Lie derivative and its adjoint have 9 and 17 MB of source with WENO5 and less than 1 MB with WENO7-Z, and take nearly all of the time. DecLib++'s schedule should split them for WENO5 too. Until then: `weno7-z`.
 
 ### Mapped meshes: details
 

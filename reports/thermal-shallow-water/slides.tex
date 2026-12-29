@@ -288,20 +288,21 @@ Error of $S$ in \%, double vortex, 2 days, $64^2$ & periodic, stretched & box & 
 \midrule
 CF, WENO5 & 8.3 & \textbf{8.8} & \textbf{9.7} \\
 CF, \key{lie} WENO7-Z & 8.2 & \textbf{8.6} & \textbf{9.5} \\
-LP, WENO7-Z, $u$ of order 4 & 10.4 & not available & not available \\
+CF, centred $h$, $S/h$ with WENO5 & 8.6 & 9.3 & 10.2 \\
+LP, WENO7-Z, $u$ of order 4, pointwise & 10.4 & \textbf{10.5} & \textbf{11.3} \\
 LP, WENO7-Z, $u$ of order 2, balanced & 20 & 24 & 25 \\
 \bottomrule
 \end{tabular}
 \end{center}
 \begin{itemize}
-  \item LP has no face velocity of order~4 next to a wall: that costs it a factor of 2.5.
-  \item Between walls LP needs the balanced Coriolis force: 10 to 750 times more accurate for jets.
+  \item The face velocity of order~4 has a closure next to walls now: LP comes from 2.5 to 1.2 times the error of CF, and beats it 1.5 to 5 times for steady vortices.
+  \item The Coriolis force must match the velocity: \key{pointwise} with order~4, \key{balanced} with order~2.
   \item \key{ssprk3} is enough. Energy-conserving steps are exact in energy and less accurate.
 \end{itemize}
-\take{Between walls, CF.}
+\take{With a velocity of order~4 both forms are good between walls.}
 \end{frame}
 
-\begin{frame}{Thin layers: CF fails with an upwinded depth, LP does not}
+\begin{frame}{Thin layers: CF needs a centred depth, and may upwind the buoyancy}
 \begin{center}\small
 \begin{tabular}{@{}lrr@{}}
 \toprule
@@ -310,6 +311,7 @@ Steady jet, $c/U=0.1$, error of $h$ after 2 days & $32^2$ & $64^2$ \\
 CF, WENO5, \key{combinatorial} & breaks up & breaks up \\
 CF, WENO5, \key{hollingsworth} & breaks up & breaks up \\
 CF, centred $h$ and $S$, WENO5 for $q$ & 0.50\,\% & 0.11\,\% \\
+CF, centred $h$, $S/h$ and $q$ with WENO5 & \textbf{0.50\,\%} & \textbf{0.11\,\%} \\
 LP, WENO5, pointwise & 3.9\,\% & 0.41\,\% \\
 LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \bottomrule
@@ -319,7 +321,7 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
   \item It is not the Hollingsworth instability: the kinetic energy makes no difference.
   \item It is the upwinded density in a bracket that conserves energy, as the linear analysis said.
 \end{itemize}
-\take{A centred depth with an upwinded ratio $S/h$ should cure CF. It does not exist yet.}
+\take{A centred depth with an upwinded ratio $S/h$ cures CF, and leaves no noise in the buoyancy.}
 \end{frame}
 
 \begin{frame}{Stage 5: CF gives more accuracy for its cost}
@@ -329,12 +331,12 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \column{0.4\textwidth}\small
 \begin{itemize}
   \item LP takes steps 1.5 times larger, but each costs 3 to 4 times as much.
-  \item Time to an error of 5\,\%: LP 2.3 times that of CF, between walls more than 10 times.
+  \item Time to an error of 5\,\%: LP 2.3 times that of CF, between walls 5 times (more than 10 with a velocity of order~2).
   \item Exact energy costs 4 to 9 times as much at equal error.
   \item Four cores are 3.5 to 3.7 times as fast as one.
 \end{itemize}
 \end{columns}
-\take{WENO5 in CF, \key{ssprk3} or \key{ssprk43}.}
+\take{With fused kernels a centred $h$ and WENO5 for $S/h$ save CF another 20 to 40\,\%.}
 \end{frame}
 
 \begin{frame}{Which scheme to use}
@@ -343,15 +345,15 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \toprule
 Flow & Scheme \\
 \midrule
-Waves faster than the flow & \textbf{CF}: WENO5 for $h$, $S$ and $q$ \\
-\quad periodic, momentum matters most & LP: WENO5-Z or WENO7-Z, $u$ of order 4, pointwise \\
-\quad LP between walls & $u$ of order 2, balanced \\
-Waves much slower than the flow & \textbf{LP}: WENO5, $u$ of order 2, balanced \\
+Any & \textbf{CF}: centred $h$, WENO5 for $S/h$ and $q$ \\
+\quad waves faster than the flow & or WENO5 for $h$, $S$ and $q$ \\
+\quad vortices or momentum matter most & or LP: WENO7-Z, $u$ of order 4, pointwise \\
+\quad waves much slower than the flow & or LP: WENO5, $u$ of order 2, balanced \\
 Buoyancy within bounds & mixing ratios \\
 Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP) \\
 \bottomrule
 \end{tabular}
 \end{center}
-\textbf{Next:} a centred depth with an upwinded $S/h$ for CF, order~4 next to walls for LP, open boundaries, bent grids.
+\textbf{Next:} open boundaries, bent grids and Hodge stars.
 \end{frame}
 \end{document}

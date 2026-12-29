@@ -95,21 +95,6 @@ name,grid,scheme,integrator,cells,ranks,repeat,cfl,status,steps,seconds,end_h,en
 "box | CF centred, q weno5 | ssprk3 | 128 | 0.72 | 1 | 1",box,"CF centred, q weno5",ssprk3,128,1,1,0.72,ok,30,0.6543,,,-1.571013e-08,2.491549e-09,4.002227e-10,1.329994e-08
 "box | CF centred, q weno5 | ssprk3 | 64 | 0.72 | 1 | 1",box,"CF centred, q weno5",ssprk3,64,1,1,0.72,ok,80,0.4309,,,-5.229319e-07,2.341357e-06,4.880162e-05,6.223296e-05
 "box | CF centred, q weno5 | ssprk3 | 32 | 0.72 | 1 | 1",box,"CF centred, q weno5",ssprk3,32,1,1,0.72,ok,200,0.3472,,,-9.100246e-06,4.811983e-03,1.257692e-01,4.547676e-03
-"box | LP weno5, pointwise | ssprk3 | 128 | 0.933 | 1 | 1",box,"LP weno5, pointwise",ssprk3,128,1,1,0.933,ok,30,3.2638,,,-4.305038e-08,2.398293e-09,7.374424e-10,1.547654e-08
-"box | LP weno5, pointwise | ssprk3 | 64 | 0.933 | 1 | 1",box,"LP weno5, pointwise",ssprk3,64,1,1,0.933,ok,80,2.1142,,,-1.426543e-06,1.412072e-04,3.317609e-04,2.996064e-04
-"box | LP weno5, pointwise | ssprk3 | 32 | 0.933 | 1 | 1",box,"LP weno5, pointwise",ssprk3,32,1,1,0.933,ok,200,1.7355,,,-2.188806e-05,1.087418e-03,2.023433e-02,3.189336e-03
-"box | LP weno7-z, pointwise | ssprk3 | 128 | 0.933 | 1 | 1",box,"LP weno7-z, pointwise",ssprk3,128,1,1,0.933,ok,30,3.8291,,,-4.305160e-08,2.398518e-09,7.370734e-10,1.539002e-08
-"box | LP weno7-z, pointwise | ssprk3 | 64 | 0.933 | 1 | 1",box,"LP weno7-z, pointwise",ssprk3,64,1,1,0.933,ok,80,2.6763,,,-1.428508e-06,1.450263e-04,3.818863e-04,3.223411e-04
-"box | LP weno7-z, pointwise | ssprk3 | 32 | 0.933 | 1 | 1",box,"LP weno7-z, pointwise",ssprk3,32,1,1,0.933,ok,200,2.2066,,,-2.258438e-05,1.024151e-03,1.928066e-02,2.194263e-03
-"box | LP weno5, balanced | ssprk3 | 128 | 1.018 | 1 | 1",box,"LP weno5, balanced",ssprk3,128,1,1,1.018,ok,30,3.8995,,,-5.940645e-08,3.296249e-09,9.420389e-10,1.673740e-08
-"box | LP weno5, balanced | ssprk3 | 64 | 1.018 | 1 | 1",box,"LP weno5, balanced",ssprk3,64,1,1,1.018,ok,80,2.6468,,,-1.806418e-06,1.259871e-04,5.045290e-04,3.092719e-04
-"box | LP weno5, balanced | ssprk3 | 32 | 1.018 | 1 | 1",box,"LP weno5, balanced",ssprk3,32,1,1,1.018,ok,200,2.0478,,,-1.889545e-05,1.127138e-03,2.012062e-02,3.633324e-03
-"box | LP weno7-z, balanced | ssprk3 | 128 | 0.933 | 1 | 1",box,"LP weno7-z, balanced",ssprk3,128,1,1,0.933,ok,30,4.3867,,,-4.219123e-08,2.511246e-09,7.385601e-10,1.547506e-08
-"box | LP weno7-z, balanced | ssprk3 | 64 | 0.933 | 1 | 1",box,"LP weno7-z, balanced",ssprk3,64,1,1,0.933,ok,80,3.0723,,,-1.317009e-06,1.462326e-04,3.826181e-04,2.968890e-04
-"box | LP weno7-z, balanced | ssprk3 | 32 | 0.933 | 1 | 1",box,"LP weno7-z, balanced",ssprk3,32,1,1,0.933,ok,200,2.5098,,,-1.637197e-05,1.107252e-03,1.929951e-02,2.234123e-03
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 128 | 1.018 | 1 | 1",box,"LP weno5, mixing ratios, balanced",ssprk3,128,1,1,1.018,ok,30,4.4881,,,-5.940641e-08,4.213955e-09,3.578278e-08,1.766212e-08
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 64 | 1.018 | 1 | 1",box,"LP weno5, mixing ratios, balanced",ssprk3,64,1,1,1.018,ok,80,3.1642,,,-1.806443e-06,1.250790e-04,4.979135e-04,3.150630e-04
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 32 | 1.018 | 1 | 1",box,"LP weno5, mixing ratios, balanced",ssprk3,32,1,1,1.018,ok,200,2.5959,,,-1.886690e-05,8.477521e-04,9.371919e-03,3.681687e-03
 "box | CF weno5, q weno5 | ssprk43 | 128 | 0.933 | 1 | 1",box,"CF weno5, q weno5",ssprk43,128,1,1,0.933,ok,30,1.3575,,,-2.185836e-08,1.647858e-09,7.453424e-10,1.409966e-08
 "box | CF weno5, q weno5 | ssprk43 | 64 | 0.933 | 1 | 1",box,"CF weno5, q weno5",ssprk43,64,1,1,0.933,ok,80,0.7801,,,-7.159737e-07,1.094097e-05,3.679720e-04,1.872270e-04
 "box | CF weno5, q weno5 | ssprk43 | 32 | 0.933 | 1 | 1",box,"CF weno5, q weno5",ssprk43,32,1,1,0.933,ok,200,0.6124,,,-1.136917e-05,4.005145e-04,1.451666e-02,4.415127e-03
@@ -119,15 +104,6 @@ name,grid,scheme,integrator,cells,ranks,repeat,cfl,status,steps,seconds,end_h,en
 "box | CF weno5, q weno5 | 3 sweeps, closed | 128 | 0.785 | 1 | 1",box,"CF weno5, q weno5","3 sweeps, closed",128,1,1,0.785,ok,10,0.6573,,,0.000000e+00,6.175386e-09,7.215885e-11,1.367731e-08
 "box | CF weno5, q weno5 | 3 sweeps, closed | 64 | 0.785 | 1 | 1",box,"CF weno5, q weno5","3 sweeps, closed",64,1,1,0.785,ok,26,0.3558,,,0.000000e+00,5.370083e-07,5.498759e-07,3.709284e-06
 "box | CF weno5, q weno5 | 3 sweeps, closed | 32 | 0.785 | 1 | 1",box,"CF weno5, q weno5","3 sweeps, closed",32,1,1,0.785,ok,66,0.2961,,,-1.110223e-16,2.505180e-04,8.531390e-03,2.160569e-03
-"box | LP weno5, balanced | ssprk43 | 128 | 1.21 | 1 | 1",box,"LP weno5, balanced",ssprk43,128,1,1,1.21,ok,30,5.0379,,,-5.905488e-08,8.941119e-09,1.650163e-09,2.453135e-08
-"box | LP weno5, balanced | ssprk43 | 64 | 1.21 | 1 | 1",box,"LP weno5, balanced",ssprk43,64,1,1,1.21,ok,80,3.4307,,,-1.797491e-06,8.416231e-05,9.915028e-04,3.084905e-04
-"box | LP weno5, balanced | ssprk43 | 32 | 1.21 | 1 | 1",box,"LP weno5, balanced",ssprk43,32,1,1,1.21,ok,200,2.6939,,,-1.861984e-05,9.751304e-04,1.965532e-02,3.444974e-03
-"box | LP weno5, balanced | ssprk104 | 128 | 2.641 | 1 | 1",box,"LP weno5, balanced",ssprk104,128,1,1,2.641,ok,10,4.3685,,,-8.936908e-10,2.440319e-09,6.366756e-10,1.488445e-08
-"box | LP weno5, balanced | ssprk104 | 64 | 2.641 | 1 | 1",box,"LP weno5, balanced",ssprk104,64,1,1,2.641,ok,26,2.8263,,,-9.679814e-08,1.602305e-04,2.118683e-04,2.532330e-04
-"box | LP weno5, balanced | ssprk104 | 32 | 2.641 | 1 | 1",box,"LP weno5, balanced",ssprk104,32,1,1,2.641,ok,66,2.2622,,,-4.630235e-06,1.396046e-03,1.720124e-02,3.344248e-03
-"box | LP weno5, balanced | 3 sweeps, closed | 128 | 1.111 | 1 | 1",box,"LP weno5, balanced","3 sweeps, closed",128,1,1,1.111,ok,10,2.1818,,,0.000000e+00,8.027047e-09,1.201794e-10,1.375251e-08
-"box | LP weno5, balanced | 3 sweeps, closed | 64 | 1.111 | 1 | 1",box,"LP weno5, balanced","3 sweeps, closed",64,1,1,1.111,ok,26,1.2511,,,2.220446e-16,3.667006e-06,2.105566e-06,9.917782e-06
-"box | LP weno5, balanced | 3 sweeps, closed | 32 | 1.111 | 1 | 1",box,"LP weno5, balanced","3 sweeps, closed",32,1,1,1.111,ok,66,0.918,,,-1.110223e-16,6.716190e-04,1.450642e-02,1.639450e-03
 "periodic | CF weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 2",periodic,"CF weno5, q weno5",ssprk3,128,1,2,0.72,ok,30,0.6057,,,-1.570588e-08,2.392690e-09,4.098795e-10,1.318533e-08
 "periodic | CF weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 2",periodic,"CF weno5, q weno5",ssprk3,64,1,2,0.72,ok,80,0.3818,,,-5.213882e-07,2.874143e-06,8.304630e-05,6.212488e-05
 "periodic | CF weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 2",periodic,"CF weno5, q weno5",ssprk3,32,1,2,0.72,ok,200,0.266,,,-8.876169e-06,4.872479e-04,1.136151e-02,3.990229e-03
@@ -224,21 +200,6 @@ name,grid,scheme,integrator,cells,ranks,repeat,cfl,status,steps,seconds,end_h,en
 "box | CF centred, q weno5 | ssprk3 | 128 | 0.72 | 1 | 2",box,"CF centred, q weno5",ssprk3,128,1,2,0.72,ok,30,0.7108,,,-1.571013e-08,2.491549e-09,4.002227e-10,1.329994e-08
 "box | CF centred, q weno5 | ssprk3 | 64 | 0.72 | 1 | 2",box,"CF centred, q weno5",ssprk3,64,1,2,0.72,ok,80,0.4339,,,-5.229319e-07,2.341357e-06,4.880162e-05,6.223296e-05
 "box | CF centred, q weno5 | ssprk3 | 32 | 0.72 | 1 | 2",box,"CF centred, q weno5",ssprk3,32,1,2,0.72,ok,200,0.3623,,,-9.100246e-06,4.811983e-03,1.257692e-01,4.547676e-03
-"box | LP weno5, pointwise | ssprk3 | 128 | 0.933 | 1 | 2",box,"LP weno5, pointwise",ssprk3,128,1,2,0.933,ok,30,3.4151,,,-4.305038e-08,2.398293e-09,7.374424e-10,1.547654e-08
-"box | LP weno5, pointwise | ssprk3 | 64 | 0.933 | 1 | 2",box,"LP weno5, pointwise",ssprk3,64,1,2,0.933,ok,80,2.2064,,,-1.426543e-06,1.412072e-04,3.317609e-04,2.996064e-04
-"box | LP weno5, pointwise | ssprk3 | 32 | 0.933 | 1 | 2",box,"LP weno5, pointwise",ssprk3,32,1,2,0.933,ok,200,1.7813,,,-2.188806e-05,1.087418e-03,2.023433e-02,3.189336e-03
-"box | LP weno7-z, pointwise | ssprk3 | 128 | 0.933 | 1 | 2",box,"LP weno7-z, pointwise",ssprk3,128,1,2,0.933,ok,30,3.9239,,,-4.305160e-08,2.398518e-09,7.370734e-10,1.539002e-08
-"box | LP weno7-z, pointwise | ssprk3 | 64 | 0.933 | 1 | 2",box,"LP weno7-z, pointwise",ssprk3,64,1,2,0.933,ok,80,2.7265,,,-1.428508e-06,1.450263e-04,3.818863e-04,3.223411e-04
-"box | LP weno7-z, pointwise | ssprk3 | 32 | 0.933 | 1 | 2",box,"LP weno7-z, pointwise",ssprk3,32,1,2,0.933,ok,200,2.2636,,,-2.258438e-05,1.024151e-03,1.928066e-02,2.194263e-03
-"box | LP weno5, balanced | ssprk3 | 128 | 1.018 | 1 | 2",box,"LP weno5, balanced",ssprk3,128,1,2,1.018,ok,30,3.9389,,,-5.940645e-08,3.296249e-09,9.420389e-10,1.673740e-08
-"box | LP weno5, balanced | ssprk3 | 64 | 1.018 | 1 | 2",box,"LP weno5, balanced",ssprk3,64,1,2,1.018,ok,80,2.6165,,,-1.806418e-06,1.259871e-04,5.045290e-04,3.092719e-04
-"box | LP weno5, balanced | ssprk3 | 32 | 1.018 | 1 | 2",box,"LP weno5, balanced",ssprk3,32,1,2,1.018,ok,200,2.0423,,,-1.889545e-05,1.127138e-03,2.012062e-02,3.633324e-03
-"box | LP weno7-z, balanced | ssprk3 | 128 | 0.933 | 1 | 2",box,"LP weno7-z, balanced",ssprk3,128,1,2,0.933,ok,30,4.5299,,,-4.219123e-08,2.511246e-09,7.385601e-10,1.547506e-08
-"box | LP weno7-z, balanced | ssprk3 | 64 | 0.933 | 1 | 2",box,"LP weno7-z, balanced",ssprk3,64,1,2,0.933,ok,80,3.1238,,,-1.317009e-06,1.462326e-04,3.826181e-04,2.968890e-04
-"box | LP weno7-z, balanced | ssprk3 | 32 | 0.933 | 1 | 2",box,"LP weno7-z, balanced",ssprk3,32,1,2,0.933,ok,200,2.5379,,,-1.637197e-05,1.107252e-03,1.929951e-02,2.234123e-03
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 128 | 1.018 | 1 | 2",box,"LP weno5, mixing ratios, balanced",ssprk3,128,1,2,1.018,ok,30,4.5519,,,-5.940641e-08,4.213955e-09,3.578278e-08,1.766212e-08
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 64 | 1.018 | 1 | 2",box,"LP weno5, mixing ratios, balanced",ssprk3,64,1,2,1.018,ok,80,3.1477,,,-1.806443e-06,1.250790e-04,4.979135e-04,3.150630e-04
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 32 | 1.018 | 1 | 2",box,"LP weno5, mixing ratios, balanced",ssprk3,32,1,2,1.018,ok,200,2.603,,,-1.886690e-05,8.477521e-04,9.371919e-03,3.681687e-03
 "box | CF weno5, q weno5 | ssprk43 | 128 | 0.933 | 1 | 2",box,"CF weno5, q weno5",ssprk43,128,1,2,0.933,ok,30,1.18,,,-2.185836e-08,1.647858e-09,7.453424e-10,1.409966e-08
 "box | CF weno5, q weno5 | ssprk43 | 64 | 0.933 | 1 | 2",box,"CF weno5, q weno5",ssprk43,64,1,2,0.933,ok,80,0.7796,,,-7.159737e-07,1.094097e-05,3.679720e-04,1.872270e-04
 "box | CF weno5, q weno5 | ssprk43 | 32 | 0.933 | 1 | 2",box,"CF weno5, q weno5",ssprk43,32,1,2,0.933,ok,200,0.6243,,,-1.136917e-05,4.005145e-04,1.451666e-02,4.415127e-03
@@ -248,15 +209,6 @@ name,grid,scheme,integrator,cells,ranks,repeat,cfl,status,steps,seconds,end_h,en
 "box | CF weno5, q weno5 | 3 sweeps, closed | 128 | 0.785 | 1 | 2",box,"CF weno5, q weno5","3 sweeps, closed",128,1,2,0.785,ok,10,0.6416,,,0.000000e+00,6.175386e-09,7.215885e-11,1.367731e-08
 "box | CF weno5, q weno5 | 3 sweeps, closed | 64 | 0.785 | 1 | 2",box,"CF weno5, q weno5","3 sweeps, closed",64,1,2,0.785,ok,26,0.3695,,,0.000000e+00,5.370083e-07,5.498759e-07,3.709284e-06
 "box | CF weno5, q weno5 | 3 sweeps, closed | 32 | 0.785 | 1 | 2",box,"CF weno5, q weno5","3 sweeps, closed",32,1,2,0.785,ok,66,0.2953,,,-1.110223e-16,2.505180e-04,8.531390e-03,2.160569e-03
-"box | LP weno5, balanced | ssprk43 | 128 | 1.21 | 1 | 2",box,"LP weno5, balanced",ssprk43,128,1,2,1.21,ok,30,4.9832,,,-5.905488e-08,8.941119e-09,1.650163e-09,2.453135e-08
-"box | LP weno5, balanced | ssprk43 | 64 | 1.21 | 1 | 2",box,"LP weno5, balanced",ssprk43,64,1,2,1.21,ok,80,3.3655,,,-1.797491e-06,8.416231e-05,9.915028e-04,3.084905e-04
-"box | LP weno5, balanced | ssprk43 | 32 | 1.21 | 1 | 2",box,"LP weno5, balanced",ssprk43,32,1,2,1.21,ok,200,2.6932,,,-1.861984e-05,9.751304e-04,1.965532e-02,3.444974e-03
-"box | LP weno5, balanced | ssprk104 | 128 | 2.641 | 1 | 2",box,"LP weno5, balanced",ssprk104,128,1,2,2.641,ok,10,4.3115,,,-8.936908e-10,2.440319e-09,6.366756e-10,1.488445e-08
-"box | LP weno5, balanced | ssprk104 | 64 | 2.641 | 1 | 2",box,"LP weno5, balanced",ssprk104,64,1,2,2.641,ok,26,2.8194,,,-9.679814e-08,1.602305e-04,2.118683e-04,2.532330e-04
-"box | LP weno5, balanced | ssprk104 | 32 | 2.641 | 1 | 2",box,"LP weno5, balanced",ssprk104,32,1,2,2.641,ok,66,2.2633,,,-4.630235e-06,1.396046e-03,1.720124e-02,3.344248e-03
-"box | LP weno5, balanced | 3 sweeps, closed | 128 | 1.111 | 1 | 2",box,"LP weno5, balanced","3 sweeps, closed",128,1,2,1.111,ok,10,2.1446,,,0.000000e+00,8.027047e-09,1.201794e-10,1.375251e-08
-"box | LP weno5, balanced | 3 sweeps, closed | 64 | 1.111 | 1 | 2",box,"LP weno5, balanced","3 sweeps, closed",64,1,2,1.111,ok,26,1.224,,,2.220446e-16,3.667006e-06,2.105566e-06,9.917782e-06
-"box | LP weno5, balanced | 3 sweeps, closed | 32 | 1.111 | 1 | 2",box,"LP weno5, balanced","3 sweeps, closed",32,1,2,1.111,ok,66,0.933,,,-1.110223e-16,6.716190e-04,1.450642e-02,1.639450e-03
 "periodic | CF weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 3",periodic,"CF weno5, q weno5",ssprk3,128,1,3,0.72,ok,30,0.6171,,,-1.570588e-08,2.392690e-09,4.098795e-10,1.318533e-08
 "periodic | CF weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 3",periodic,"CF weno5, q weno5",ssprk3,64,1,3,0.72,ok,80,0.3798,,,-5.213882e-07,2.874143e-06,8.304630e-05,6.212488e-05
 "periodic | CF weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 3",periodic,"CF weno5, q weno5",ssprk3,32,1,3,0.72,ok,200,0.2713,,,-8.876169e-06,4.872479e-04,1.136151e-02,3.990229e-03
@@ -353,21 +305,6 @@ name,grid,scheme,integrator,cells,ranks,repeat,cfl,status,steps,seconds,end_h,en
 "box | CF centred, q weno5 | ssprk3 | 128 | 0.72 | 1 | 3",box,"CF centred, q weno5",ssprk3,128,1,3,0.72,ok,30,0.6948,,,-1.571013e-08,2.491549e-09,4.002227e-10,1.329994e-08
 "box | CF centred, q weno5 | ssprk3 | 64 | 0.72 | 1 | 3",box,"CF centred, q weno5",ssprk3,64,1,3,0.72,ok,80,0.4428,,,-5.229319e-07,2.341357e-06,4.880162e-05,6.223296e-05
 "box | CF centred, q weno5 | ssprk3 | 32 | 0.72 | 1 | 3",box,"CF centred, q weno5",ssprk3,32,1,3,0.72,ok,200,0.3558,,,-9.100246e-06,4.811983e-03,1.257692e-01,4.547676e-03
-"box | LP weno5, pointwise | ssprk3 | 128 | 0.933 | 1 | 3",box,"LP weno5, pointwise",ssprk3,128,1,3,0.933,ok,30,3.3231,,,-4.305038e-08,2.398293e-09,7.374424e-10,1.547654e-08
-"box | LP weno5, pointwise | ssprk3 | 64 | 0.933 | 1 | 3",box,"LP weno5, pointwise",ssprk3,64,1,3,0.933,ok,80,2.1917,,,-1.426543e-06,1.412072e-04,3.317609e-04,2.996064e-04
-"box | LP weno5, pointwise | ssprk3 | 32 | 0.933 | 1 | 3",box,"LP weno5, pointwise",ssprk3,32,1,3,0.933,ok,200,1.7684,,,-2.188806e-05,1.087418e-03,2.023433e-02,3.189336e-03
-"box | LP weno7-z, pointwise | ssprk3 | 128 | 0.933 | 1 | 3",box,"LP weno7-z, pointwise",ssprk3,128,1,3,0.933,ok,30,3.913,,,-4.305160e-08,2.398518e-09,7.370734e-10,1.539002e-08
-"box | LP weno7-z, pointwise | ssprk3 | 64 | 0.933 | 1 | 3",box,"LP weno7-z, pointwise",ssprk3,64,1,3,0.933,ok,80,2.7009,,,-1.428508e-06,1.450263e-04,3.818863e-04,3.223411e-04
-"box | LP weno7-z, pointwise | ssprk3 | 32 | 0.933 | 1 | 3",box,"LP weno7-z, pointwise",ssprk3,32,1,3,0.933,ok,200,2.291,,,-2.258438e-05,1.024151e-03,1.928066e-02,2.194263e-03
-"box | LP weno5, balanced | ssprk3 | 128 | 1.018 | 1 | 3",box,"LP weno5, balanced",ssprk3,128,1,3,1.018,ok,30,3.9622,,,-5.940645e-08,3.296249e-09,9.420389e-10,1.673740e-08
-"box | LP weno5, balanced | ssprk3 | 64 | 1.018 | 1 | 3",box,"LP weno5, balanced",ssprk3,64,1,3,1.018,ok,80,2.6292,,,-1.806418e-06,1.259871e-04,5.045290e-04,3.092719e-04
-"box | LP weno5, balanced | ssprk3 | 32 | 1.018 | 1 | 3",box,"LP weno5, balanced",ssprk3,32,1,3,1.018,ok,200,2.0505,,,-1.889545e-05,1.127138e-03,2.012062e-02,3.633324e-03
-"box | LP weno7-z, balanced | ssprk3 | 128 | 0.933 | 1 | 3",box,"LP weno7-z, balanced",ssprk3,128,1,3,0.933,ok,30,4.5228,,,-4.219123e-08,2.511246e-09,7.385601e-10,1.547506e-08
-"box | LP weno7-z, balanced | ssprk3 | 64 | 0.933 | 1 | 3",box,"LP weno7-z, balanced",ssprk3,64,1,3,0.933,ok,80,3.1144,,,-1.317009e-06,1.462326e-04,3.826181e-04,2.968890e-04
-"box | LP weno7-z, balanced | ssprk3 | 32 | 0.933 | 1 | 3",box,"LP weno7-z, balanced",ssprk3,32,1,3,0.933,ok,200,2.5812,,,-1.637197e-05,1.107252e-03,1.929951e-02,2.234123e-03
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 128 | 1.018 | 1 | 3",box,"LP weno5, mixing ratios, balanced",ssprk3,128,1,3,1.018,ok,30,4.6012,,,-5.940641e-08,4.213955e-09,3.578278e-08,1.766212e-08
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 64 | 1.018 | 1 | 3",box,"LP weno5, mixing ratios, balanced",ssprk3,64,1,3,1.018,ok,80,3.1627,,,-1.806443e-06,1.250790e-04,4.979135e-04,3.150630e-04
-"box | LP weno5, mixing ratios, balanced | ssprk3 | 32 | 1.018 | 1 | 3",box,"LP weno5, mixing ratios, balanced",ssprk3,32,1,3,1.018,ok,200,2.6619,,,-1.886690e-05,8.477521e-04,9.371919e-03,3.681687e-03
 "box | CF weno5, q weno5 | ssprk43 | 128 | 0.933 | 1 | 3",box,"CF weno5, q weno5",ssprk43,128,1,3,0.933,ok,30,1.2819,,,-2.185836e-08,1.647858e-09,7.453424e-10,1.409966e-08
 "box | CF weno5, q weno5 | ssprk43 | 64 | 0.933 | 1 | 3",box,"CF weno5, q weno5",ssprk43,64,1,3,0.933,ok,80,0.7783,,,-7.159737e-07,1.094097e-05,3.679720e-04,1.872270e-04
 "box | CF weno5, q weno5 | ssprk43 | 32 | 0.933 | 1 | 3",box,"CF weno5, q weno5",ssprk43,32,1,3,0.933,ok,200,0.6236,,,-1.136917e-05,4.005145e-04,1.451666e-02,4.415127e-03
@@ -377,12 +314,120 @@ name,grid,scheme,integrator,cells,ranks,repeat,cfl,status,steps,seconds,end_h,en
 "box | CF weno5, q weno5 | 3 sweeps, closed | 128 | 0.785 | 1 | 3",box,"CF weno5, q weno5","3 sweeps, closed",128,1,3,0.785,ok,10,0.6666,,,0.000000e+00,6.175386e-09,7.215885e-11,1.367731e-08
 "box | CF weno5, q weno5 | 3 sweeps, closed | 64 | 0.785 | 1 | 3",box,"CF weno5, q weno5","3 sweeps, closed",64,1,3,0.785,ok,26,0.3712,,,0.000000e+00,5.370083e-07,5.498759e-07,3.709284e-06
 "box | CF weno5, q weno5 | 3 sweeps, closed | 32 | 0.785 | 1 | 3",box,"CF weno5, q weno5","3 sweeps, closed",32,1,3,0.785,ok,66,0.2988,,,-1.110223e-16,2.505180e-04,8.531390e-03,2.160569e-03
-"box | LP weno5, balanced | ssprk43 | 128 | 1.21 | 1 | 3",box,"LP weno5, balanced",ssprk43,128,1,3,1.21,ok,30,5.0226,,,-5.905488e-08,8.941119e-09,1.650163e-09,2.453135e-08
-"box | LP weno5, balanced | ssprk43 | 64 | 1.21 | 1 | 3",box,"LP weno5, balanced",ssprk43,64,1,3,1.21,ok,80,3.3904,,,-1.797491e-06,8.416231e-05,9.915028e-04,3.084905e-04
-"box | LP weno5, balanced | ssprk43 | 32 | 1.21 | 1 | 3",box,"LP weno5, balanced",ssprk43,32,1,3,1.21,ok,200,2.6874,,,-1.861984e-05,9.751304e-04,1.965532e-02,3.444974e-03
-"box | LP weno5, balanced | ssprk104 | 128 | 2.641 | 1 | 3",box,"LP weno5, balanced",ssprk104,128,1,3,2.641,ok,10,4.2982,,,-8.936908e-10,2.440319e-09,6.366756e-10,1.488445e-08
-"box | LP weno5, balanced | ssprk104 | 64 | 2.641 | 1 | 3",box,"LP weno5, balanced",ssprk104,64,1,3,2.641,ok,26,2.8858,,,-9.679814e-08,1.602305e-04,2.118683e-04,2.532330e-04
-"box | LP weno5, balanced | ssprk104 | 32 | 2.641 | 1 | 3",box,"LP weno5, balanced",ssprk104,32,1,3,2.641,ok,66,2.2452,,,-4.630235e-06,1.396046e-03,1.720124e-02,3.344248e-03
-"box | LP weno5, balanced | 3 sweeps, closed | 128 | 1.111 | 1 | 3",box,"LP weno5, balanced","3 sweeps, closed",128,1,3,1.111,ok,10,2.1481,,,0.000000e+00,8.027047e-09,1.201794e-10,1.375251e-08
-"box | LP weno5, balanced | 3 sweeps, closed | 64 | 1.111 | 1 | 3",box,"LP weno5, balanced","3 sweeps, closed",64,1,3,1.111,ok,26,1.1976,,,2.220446e-16,3.667006e-06,2.105566e-06,9.917782e-06
-"box | LP weno5, balanced | 3 sweeps, closed | 32 | 1.111 | 1 | 3",box,"LP weno5, balanced","3 sweeps, closed",32,1,3,1.111,ok,66,0.9063,,,-1.110223e-16,6.716190e-04,1.450642e-02,1.639450e-03
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 1",periodic,"CF centred, S/h weno5, q weno5",ssprk3,128,1,1,0.72,ok,30,0.9087,,,-1.570627e-08,2.387655e-09,4.072744e-10,1.318069e-08
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 1",periodic,"CF centred, S/h weno5, q weno5",ssprk3,64,1,1,0.72,ok,80,0.6775,,,-5.224369e-07,2.683932e-06,7.587614e-05,6.248140e-05
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 1",periodic,"CF centred, S/h weno5, q weno5",ssprk3,32,1,1,0.72,ok,200,0.7467,,,-9.039322e-06,2.827463e-04,5.383569e-03,3.976170e-03
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 1",box,"CF centred, S/h weno5, q weno5",ssprk3,128,1,1,0.72,ok,30,1.2043,,,-1.571011e-08,2.491909e-09,4.057330e-10,1.330003e-08
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 1",box,"CF centred, S/h weno5, q weno5",ssprk3,64,1,1,0.72,ok,80,0.9216,,,-5.229250e-07,3.109064e-06,7.592601e-05,6.224309e-05
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 1",box,"CF centred, S/h weno5, q weno5",ssprk3,32,1,1,0.72,ok,200,0.6848,,,-9.095805e-06,2.866153e-04,5.685887e-03,3.829653e-03
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 2",periodic,"CF centred, S/h weno5, q weno5",ssprk3,128,1,2,0.72,ok,30,0.9332,,,-1.570627e-08,2.387655e-09,4.072744e-10,1.318069e-08
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 2",periodic,"CF centred, S/h weno5, q weno5",ssprk3,64,1,2,0.72,ok,80,0.6903,,,-5.224369e-07,2.683932e-06,7.587614e-05,6.248140e-05
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 2",periodic,"CF centred, S/h weno5, q weno5",ssprk3,32,1,2,0.72,ok,200,0.4812,,,-9.039322e-06,2.827463e-04,5.383569e-03,3.976170e-03
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 2",box,"CF centred, S/h weno5, q weno5",ssprk3,128,1,2,0.72,ok,30,1.226,,,-1.571011e-08,2.491909e-09,4.057330e-10,1.330003e-08
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 2",box,"CF centred, S/h weno5, q weno5",ssprk3,64,1,2,0.72,ok,80,0.8197,,,-5.229250e-07,3.109064e-06,7.592601e-05,6.224309e-05
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 2",box,"CF centred, S/h weno5, q weno5",ssprk3,32,1,2,0.72,ok,200,0.687,,,-9.095805e-06,2.866153e-04,5.685887e-03,3.829653e-03
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 3",periodic,"CF centred, S/h weno5, q weno5",ssprk3,128,1,3,0.72,ok,30,0.9365,,,-1.570627e-08,2.387655e-09,4.072744e-10,1.318069e-08
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 3",periodic,"CF centred, S/h weno5, q weno5",ssprk3,64,1,3,0.72,ok,80,0.669,,,-5.224369e-07,2.683932e-06,7.587614e-05,6.248140e-05
+"periodic | CF centred, S/h weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 3",periodic,"CF centred, S/h weno5, q weno5",ssprk3,32,1,3,0.72,ok,200,0.4809,,,-9.039322e-06,2.827463e-04,5.383569e-03,3.976170e-03
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 128 | 0.72 | 1 | 3",box,"CF centred, S/h weno5, q weno5",ssprk3,128,1,3,0.72,ok,30,1.2245,,,-1.571011e-08,2.491909e-09,4.057330e-10,1.330003e-08
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 64 | 0.72 | 1 | 3",box,"CF centred, S/h weno5, q weno5",ssprk3,64,1,3,0.72,ok,80,0.8207,,,-5.229250e-07,3.109064e-06,7.592601e-05,6.224309e-05
+"box | CF centred, S/h weno5, q weno5 | ssprk3 | 32 | 0.72 | 1 | 3",box,"CF centred, S/h weno5, q weno5",ssprk3,32,1,3,0.72,ok,200,0.6757,,,-9.095805e-06,2.866153e-04,5.685887e-03,3.829653e-03
+"box | LP weno5, pointwise | ssprk3 | 128 | 0.933 | 1 | 1",box,"LP weno5, pointwise",ssprk3,128,1,1,0.933,ok,30,2.4106,,,-4.305037e-08,2.398293e-09,7.374424e-10,1.547654e-08
+"box | LP weno5, pointwise | ssprk3 | 64 | 0.933 | 1 | 1",box,"LP weno5, pointwise",ssprk3,64,1,1,0.933,ok,80,1.5368,,,-1.426543e-06,1.412072e-04,3.317609e-04,2.996064e-04
+"box | LP weno5, pointwise | ssprk3 | 32 | 0.933 | 1 | 1",box,"LP weno5, pointwise",ssprk3,32,1,1,0.933,ok,200,1.3842,,,-2.188806e-05,1.087418e-03,2.023433e-02,3.189336e-03
+"box | LP weno7-z, pointwise | ssprk3 | 128 | 0.933 | 1 | 1",box,"LP weno7-z, pointwise",ssprk3,128,1,1,0.933,ok,30,2.9889,,,-4.305160e-08,2.398518e-09,7.370734e-10,1.539002e-08
+"box | LP weno7-z, pointwise | ssprk3 | 64 | 0.933 | 1 | 1",box,"LP weno7-z, pointwise",ssprk3,64,1,1,0.933,ok,80,2.0285,,,-1.428508e-06,1.450263e-04,3.818863e-04,3.223411e-04
+"box | LP weno7-z, pointwise | ssprk3 | 32 | 0.933 | 1 | 1",box,"LP weno7-z, pointwise",ssprk3,32,1,1,0.933,ok,200,1.8989,,,-2.258438e-05,1.024151e-03,1.928066e-02,2.194263e-03
+"box | LP weno5, balanced | ssprk3 | 128 | 1.018 | 1 | 1",box,"LP weno5, balanced",ssprk3,128,1,1,1.018,ok,30,2.9518,,,-5.940645e-08,3.296249e-09,9.420389e-10,1.673740e-08
+"box | LP weno5, balanced | ssprk3 | 64 | 1.018 | 1 | 1",box,"LP weno5, balanced",ssprk3,64,1,1,1.018,ok,80,1.9255,,,-1.806418e-06,1.259871e-04,5.045290e-04,3.092719e-04
+"box | LP weno5, balanced | ssprk3 | 32 | 1.018 | 1 | 1",box,"LP weno5, balanced",ssprk3,32,1,1,1.018,ok,200,1.6205,,,-1.889545e-05,1.127138e-03,2.012062e-02,3.633324e-03
+"box | LP weno7-z, balanced | ssprk3 | 128 | 0.933 | 1 | 1",box,"LP weno7-z, balanced",ssprk3,128,1,1,0.933,ok,30,3.3906,,,-4.219123e-08,2.511246e-09,7.385601e-10,1.547506e-08
+"box | LP weno7-z, balanced | ssprk3 | 64 | 0.933 | 1 | 1",box,"LP weno7-z, balanced",ssprk3,64,1,1,0.933,ok,80,2.3832,,,-1.317009e-06,1.462326e-04,3.826181e-04,2.968890e-04
+"box | LP weno7-z, balanced | ssprk3 | 32 | 0.933 | 1 | 1",box,"LP weno7-z, balanced",ssprk3,32,1,1,0.933,ok,200,2.1148,,,-1.637197e-05,1.107252e-03,1.929951e-02,2.234123e-03
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 128 | 1.018 | 1 | 1",box,"LP weno5, mixing ratios, balanced",ssprk3,128,1,1,1.018,ok,30,13.4075,,,-5.940641e-08,4.213955e-09,3.578278e-08,1.766212e-08
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 64 | 1.018 | 1 | 1",box,"LP weno5, mixing ratios, balanced",ssprk3,64,1,1,1.018,ok,80,12.1733,,,-1.806443e-06,1.250790e-04,4.979135e-04,3.150630e-04
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 32 | 1.018 | 1 | 1",box,"LP weno5, mixing ratios, balanced",ssprk3,32,1,1,1.018,ok,200,11.9352,,,-1.886690e-05,8.477521e-04,9.371919e-03,3.681687e-03
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 128 | 0.856 | 1 | 1",box,"LP weno5, order 4 velocity, pointwise",ssprk3,128,1,1,0.856,ok,30,9.8968,,,-3.082214e-08,1.994282e-09,5.944067e-10,1.486934e-08
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 64 | 0.856 | 1 | 1",box,"LP weno5, order 4 velocity, pointwise",ssprk3,64,1,1,0.856,ok,80,10.9465,,,-1.055692e-06,4.781542e-05,2.257964e-04,2.140418e-04
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 32 | 0.856 | 1 | 1",box,"LP weno5, order 4 velocity, pointwise",ssprk3,32,1,1,0.856,ok,200,13.5269,,,-1.722964e-05,6.133589e-04,1.332848e-02,3.062354e-03
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 128 | 0.785 | 1 | 1",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,128,1,1,0.785,ok,30,4.4825,,,-2.190192e-08,2.164943e-09,4.858956e-10,1.431941e-08
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 64 | 0.785 | 1 | 1",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,64,1,1,0.785,ok,80,2.8608,,,-7.656495e-07,5.125985e-05,1.512804e-04,1.753538e-04
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 32 | 0.785 | 1 | 1",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,32,1,1,0.785,ok,200,2.122,,,-1.441967e-05,7.230957e-04,1.527727e-02,2.240489e-03
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 128 | 0.856 | 1 | 1",box,"LP weno5, order 4 velocity, balanced",ssprk3,128,1,1,0.856,ok,30,10.3559,,,-3.020527e-08,2.007319e-09,5.954671e-10,1.455530e-08
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 64 | 0.856 | 1 | 1",box,"LP weno5, order 4 velocity, balanced",ssprk3,64,1,1,0.856,ok,80,11.386,,,-9.720226e-07,4.818763e-05,2.266357e-04,2.035350e-04
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 32 | 0.856 | 1 | 1",box,"LP weno5, order 4 velocity, balanced",ssprk3,32,1,1,0.856,ok,200,13.9543,,,-1.228857e-05,6.065735e-04,1.337830e-02,2.951008e-03
+"box | LP weno5, balanced | ssprk43 | 128 | 1.21 | 1 | 1",box,"LP weno5, balanced",ssprk43,128,1,1,1.21,ok,30,3.7337,,,-5.905488e-08,8.941119e-09,1.650163e-09,2.453135e-08
+"box | LP weno5, balanced | ssprk43 | 64 | 1.21 | 1 | 1",box,"LP weno5, balanced",ssprk43,64,1,1,1.21,ok,80,2.5328,,,-1.797491e-06,8.416231e-05,9.915028e-04,3.084905e-04
+"box | LP weno5, balanced | ssprk43 | 32 | 1.21 | 1 | 1",box,"LP weno5, balanced",ssprk43,32,1,1,1.21,ok,200,2.3196,,,-1.861984e-05,9.751304e-04,1.965532e-02,3.444974e-03
+"box | LP weno5, balanced | ssprk104 | 128 | 2.641 | 1 | 1",box,"LP weno5, balanced",ssprk104,128,1,1,2.641,ok,10,3.1958,,,-8.936909e-10,2.440319e-09,6.366756e-10,1.488445e-08
+"box | LP weno5, balanced | ssprk104 | 64 | 2.641 | 1 | 1",box,"LP weno5, balanced",ssprk104,64,1,1,2.641,ok,26,2.0267,,,-9.679814e-08,1.602305e-04,2.118683e-04,2.532330e-04
+"box | LP weno5, balanced | ssprk104 | 32 | 2.641 | 1 | 1",box,"LP weno5, balanced",ssprk104,32,1,1,2.641,ok,66,1.778,,,-4.630235e-06,1.396046e-03,1.720124e-02,3.344248e-03
+"box | LP weno5, balanced | 3 sweeps, closed | 128 | 1.111 | 1 | 1",box,"LP weno5, balanced","3 sweeps, closed",128,1,1,1.111,ok,10,1.8412,,,0.000000e+00,8.027047e-09,1.201794e-10,1.375251e-08
+"box | LP weno5, balanced | 3 sweeps, closed | 64 | 1.111 | 1 | 1",box,"LP weno5, balanced","3 sweeps, closed",64,1,1,1.111,ok,26,0.9833,,,0.000000e+00,3.667006e-06,2.105566e-06,9.917782e-06
+"box | LP weno5, balanced | 3 sweeps, closed | 32 | 1.111 | 1 | 1",box,"LP weno5, balanced","3 sweeps, closed",32,1,1,1.111,ok,66,0.7664,,,-1.110223e-16,6.716190e-04,1.450642e-02,1.639450e-03
+"box | LP weno5, pointwise | ssprk3 | 128 | 0.933 | 1 | 2",box,"LP weno5, pointwise",ssprk3,128,1,2,0.933,ok,30,2.4409,,,-4.305037e-08,2.398293e-09,7.374424e-10,1.547654e-08
+"box | LP weno5, pointwise | ssprk3 | 64 | 0.933 | 1 | 2",box,"LP weno5, pointwise",ssprk3,64,1,2,0.933,ok,80,1.5433,,,-1.426543e-06,1.412072e-04,3.317609e-04,2.996064e-04
+"box | LP weno5, pointwise | ssprk3 | 32 | 0.933 | 1 | 2",box,"LP weno5, pointwise",ssprk3,32,1,2,0.933,ok,200,1.3829,,,-2.188806e-05,1.087418e-03,2.023433e-02,3.189336e-03
+"box | LP weno7-z, pointwise | ssprk3 | 128 | 0.933 | 1 | 2",box,"LP weno7-z, pointwise",ssprk3,128,1,2,0.933,ok,30,2.9556,,,-4.305160e-08,2.398518e-09,7.370734e-10,1.539002e-08
+"box | LP weno7-z, pointwise | ssprk3 | 64 | 0.933 | 1 | 2",box,"LP weno7-z, pointwise",ssprk3,64,1,2,0.933,ok,80,2.0694,,,-1.428508e-06,1.450263e-04,3.818863e-04,3.223411e-04
+"box | LP weno7-z, pointwise | ssprk3 | 32 | 0.933 | 1 | 2",box,"LP weno7-z, pointwise",ssprk3,32,1,2,0.933,ok,200,1.8933,,,-2.258438e-05,1.024151e-03,1.928066e-02,2.194263e-03
+"box | LP weno5, balanced | ssprk3 | 128 | 1.018 | 1 | 2",box,"LP weno5, balanced",ssprk3,128,1,2,1.018,ok,30,2.963,,,-5.940645e-08,3.296249e-09,9.420389e-10,1.673740e-08
+"box | LP weno5, balanced | ssprk3 | 64 | 1.018 | 1 | 2",box,"LP weno5, balanced",ssprk3,64,1,2,1.018,ok,80,1.9134,,,-1.806418e-06,1.259871e-04,5.045290e-04,3.092719e-04
+"box | LP weno5, balanced | ssprk3 | 32 | 1.018 | 1 | 2",box,"LP weno5, balanced",ssprk3,32,1,2,1.018,ok,200,1.627,,,-1.889545e-05,1.127138e-03,2.012062e-02,3.633324e-03
+"box | LP weno7-z, balanced | ssprk3 | 128 | 0.933 | 1 | 2",box,"LP weno7-z, balanced",ssprk3,128,1,2,0.933,ok,30,3.4551,,,-4.219123e-08,2.511246e-09,7.385601e-10,1.547506e-08
+"box | LP weno7-z, balanced | ssprk3 | 64 | 0.933 | 1 | 2",box,"LP weno7-z, balanced",ssprk3,64,1,2,0.933,ok,80,2.3919,,,-1.317009e-06,1.462326e-04,3.826181e-04,2.968890e-04
+"box | LP weno7-z, balanced | ssprk3 | 32 | 0.933 | 1 | 2",box,"LP weno7-z, balanced",ssprk3,32,1,2,0.933,ok,200,2.0918,,,-1.637197e-05,1.107252e-03,1.929951e-02,2.234123e-03
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 128 | 1.018 | 1 | 2",box,"LP weno5, mixing ratios, balanced",ssprk3,128,1,2,1.018,ok,30,3.7814,,,-5.940641e-08,4.213955e-09,3.578278e-08,1.766212e-08
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 64 | 1.018 | 1 | 2",box,"LP weno5, mixing ratios, balanced",ssprk3,64,1,2,1.018,ok,80,2.6336,,,-1.806443e-06,1.250790e-04,4.979135e-04,3.150630e-04
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 32 | 1.018 | 1 | 2",box,"LP weno5, mixing ratios, balanced",ssprk3,32,1,2,1.018,ok,200,2.65,,,-1.886690e-05,8.477521e-04,9.371919e-03,3.681687e-03
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 128 | 0.856 | 1 | 2",box,"LP weno5, order 4 velocity, pointwise",ssprk3,128,1,2,0.856,ok,30,9.9038,,,-3.082214e-08,1.994282e-09,5.944067e-10,1.486934e-08
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 64 | 0.856 | 1 | 2",box,"LP weno5, order 4 velocity, pointwise",ssprk3,64,1,2,0.856,ok,80,10.9319,,,-1.055692e-06,4.781542e-05,2.257964e-04,2.140418e-04
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 32 | 0.856 | 1 | 2",box,"LP weno5, order 4 velocity, pointwise",ssprk3,32,1,2,0.856,ok,200,13.7751,,,-1.722964e-05,6.133589e-04,1.332848e-02,3.062354e-03
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 128 | 0.785 | 1 | 2",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,128,1,2,0.785,ok,30,4.5762,,,-2.190192e-08,2.164943e-09,4.858956e-10,1.431941e-08
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 64 | 0.785 | 1 | 2",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,64,1,2,0.785,ok,80,2.9813,,,-7.656495e-07,5.125985e-05,1.512804e-04,1.753538e-04
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 32 | 0.785 | 1 | 2",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,32,1,2,0.785,ok,200,2.1389,,,-1.441967e-05,7.230957e-04,1.527727e-02,2.240489e-03
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 128 | 0.856 | 1 | 2",box,"LP weno5, order 4 velocity, balanced",ssprk3,128,1,2,0.856,ok,30,10.445,,,-3.020527e-08,2.007319e-09,5.954671e-10,1.455530e-08
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 64 | 0.856 | 1 | 2",box,"LP weno5, order 4 velocity, balanced",ssprk3,64,1,2,0.856,ok,80,11.2661,,,-9.720226e-07,4.818763e-05,2.266357e-04,2.035350e-04
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 32 | 0.856 | 1 | 2",box,"LP weno5, order 4 velocity, balanced",ssprk3,32,1,2,0.856,ok,200,13.9651,,,-1.228857e-05,6.065735e-04,1.337830e-02,2.951008e-03
+"box | LP weno5, balanced | ssprk43 | 128 | 1.21 | 1 | 2",box,"LP weno5, balanced",ssprk43,128,1,2,1.21,ok,30,3.6722,,,-5.905488e-08,8.941119e-09,1.650163e-09,2.453135e-08
+"box | LP weno5, balanced | ssprk43 | 64 | 1.21 | 1 | 2",box,"LP weno5, balanced",ssprk43,64,1,2,1.21,ok,80,2.4237,,,-1.797491e-06,8.416231e-05,9.915028e-04,3.084905e-04
+"box | LP weno5, balanced | ssprk43 | 32 | 1.21 | 1 | 2",box,"LP weno5, balanced",ssprk43,32,1,2,1.21,ok,200,2.078,,,-1.861984e-05,9.751304e-04,1.965532e-02,3.444974e-03
+"box | LP weno5, balanced | ssprk104 | 128 | 2.641 | 1 | 2",box,"LP weno5, balanced",ssprk104,128,1,2,2.641,ok,10,3.1316,,,-8.936909e-10,2.440319e-09,6.366756e-10,1.488445e-08
+"box | LP weno5, balanced | ssprk104 | 64 | 2.641 | 1 | 2",box,"LP weno5, balanced",ssprk104,64,1,2,2.641,ok,26,2.0285,,,-9.679814e-08,1.602305e-04,2.118683e-04,2.532330e-04
+"box | LP weno5, balanced | ssprk104 | 32 | 2.641 | 1 | 2",box,"LP weno5, balanced",ssprk104,32,1,2,2.641,ok,66,1.7867,,,-4.630235e-06,1.396046e-03,1.720124e-02,3.344248e-03
+"box | LP weno5, balanced | 3 sweeps, closed | 128 | 1.111 | 1 | 2",box,"LP weno5, balanced","3 sweeps, closed",128,1,2,1.111,ok,10,1.7806,,,0.000000e+00,8.027047e-09,1.201794e-10,1.375251e-08
+"box | LP weno5, balanced | 3 sweeps, closed | 64 | 1.111 | 1 | 2",box,"LP weno5, balanced","3 sweeps, closed",64,1,2,1.111,ok,26,0.9629,,,0.000000e+00,3.667006e-06,2.105566e-06,9.917782e-06
+"box | LP weno5, balanced | 3 sweeps, closed | 32 | 1.111 | 1 | 2",box,"LP weno5, balanced","3 sweeps, closed",32,1,2,1.111,ok,66,0.7743,,,-1.110223e-16,6.716190e-04,1.450642e-02,1.639450e-03
+"box | LP weno5, pointwise | ssprk3 | 128 | 0.933 | 1 | 3",box,"LP weno5, pointwise",ssprk3,128,1,3,0.933,ok,30,2.3889,,,-4.305037e-08,2.398293e-09,7.374424e-10,1.547654e-08
+"box | LP weno5, pointwise | ssprk3 | 64 | 0.933 | 1 | 3",box,"LP weno5, pointwise",ssprk3,64,1,3,0.933,ok,80,1.5478,,,-1.426543e-06,1.412072e-04,3.317609e-04,2.996064e-04
+"box | LP weno5, pointwise | ssprk3 | 32 | 0.933 | 1 | 3",box,"LP weno5, pointwise",ssprk3,32,1,3,0.933,ok,200,1.3753,,,-2.188806e-05,1.087418e-03,2.023433e-02,3.189336e-03
+"box | LP weno7-z, pointwise | ssprk3 | 128 | 0.933 | 1 | 3",box,"LP weno7-z, pointwise",ssprk3,128,1,3,0.933,ok,30,2.8379,,,-4.305160e-08,2.398518e-09,7.370734e-10,1.539002e-08
+"box | LP weno7-z, pointwise | ssprk3 | 64 | 0.933 | 1 | 3",box,"LP weno7-z, pointwise",ssprk3,64,1,3,0.933,ok,80,2.0003,,,-1.428508e-06,1.450263e-04,3.818863e-04,3.223411e-04
+"box | LP weno7-z, pointwise | ssprk3 | 32 | 0.933 | 1 | 3",box,"LP weno7-z, pointwise",ssprk3,32,1,3,0.933,ok,200,1.8555,,,-2.258438e-05,1.024151e-03,1.928066e-02,2.194263e-03
+"box | LP weno5, balanced | ssprk3 | 128 | 1.018 | 1 | 3",box,"LP weno5, balanced",ssprk3,128,1,3,1.018,ok,30,3.0755,,,-5.940645e-08,3.296249e-09,9.420389e-10,1.673740e-08
+"box | LP weno5, balanced | ssprk3 | 64 | 1.018 | 1 | 3",box,"LP weno5, balanced",ssprk3,64,1,3,1.018,ok,80,1.9183,,,-1.806418e-06,1.259871e-04,5.045290e-04,3.092719e-04
+"box | LP weno5, balanced | ssprk3 | 32 | 1.018 | 1 | 3",box,"LP weno5, balanced",ssprk3,32,1,3,1.018,ok,200,1.6023,,,-1.889545e-05,1.127138e-03,2.012062e-02,3.633324e-03
+"box | LP weno7-z, balanced | ssprk3 | 128 | 0.933 | 1 | 3",box,"LP weno7-z, balanced",ssprk3,128,1,3,0.933,ok,30,3.3537,,,-4.219123e-08,2.511246e-09,7.385601e-10,1.547506e-08
+"box | LP weno7-z, balanced | ssprk3 | 64 | 0.933 | 1 | 3",box,"LP weno7-z, balanced",ssprk3,64,1,3,0.933,ok,80,2.3768,,,-1.317009e-06,1.462326e-04,3.826181e-04,2.968890e-04
+"box | LP weno7-z, balanced | ssprk3 | 32 | 0.933 | 1 | 3",box,"LP weno7-z, balanced",ssprk3,32,1,3,0.933,ok,200,2.0846,,,-1.637197e-05,1.107252e-03,1.929951e-02,2.234123e-03
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 128 | 1.018 | 1 | 3",box,"LP weno5, mixing ratios, balanced",ssprk3,128,1,3,1.018,ok,30,3.7516,,,-5.940641e-08,4.213955e-09,3.578278e-08,1.766212e-08
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 64 | 1.018 | 1 | 3",box,"LP weno5, mixing ratios, balanced",ssprk3,64,1,3,1.018,ok,80,2.5965,,,-1.806443e-06,1.250790e-04,4.979135e-04,3.150630e-04
+"box | LP weno5, mixing ratios, balanced | ssprk3 | 32 | 1.018 | 1 | 3",box,"LP weno5, mixing ratios, balanced",ssprk3,32,1,3,1.018,ok,200,2.3042,,,-1.886690e-05,8.477521e-04,9.371919e-03,3.681687e-03
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 128 | 0.856 | 1 | 3",box,"LP weno5, order 4 velocity, pointwise",ssprk3,128,1,3,0.856,ok,30,9.7804,,,-3.082214e-08,1.994282e-09,5.944067e-10,1.486934e-08
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 64 | 0.856 | 1 | 3",box,"LP weno5, order 4 velocity, pointwise",ssprk3,64,1,3,0.856,ok,80,10.9026,,,-1.055692e-06,4.781542e-05,2.257964e-04,2.140418e-04
+"box | LP weno5, order 4 velocity, pointwise | ssprk3 | 32 | 0.856 | 1 | 3",box,"LP weno5, order 4 velocity, pointwise",ssprk3,32,1,3,0.856,ok,200,13.6334,,,-1.722964e-05,6.133589e-04,1.332848e-02,3.062354e-03
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 128 | 0.785 | 1 | 3",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,128,1,3,0.785,ok,30,4.5862,,,-2.190192e-08,2.164943e-09,4.858956e-10,1.431941e-08
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 64 | 0.785 | 1 | 3",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,64,1,3,0.785,ok,80,2.8447,,,-7.656495e-07,5.125985e-05,1.512804e-04,1.753538e-04
+"box | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 32 | 0.785 | 1 | 3",box,"LP weno7-z, order 4 velocity, pointwise",ssprk3,32,1,3,0.785,ok,200,2.1403,,,-1.441967e-05,7.230957e-04,1.527727e-02,2.240489e-03
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 128 | 0.856 | 1 | 3",box,"LP weno5, order 4 velocity, balanced",ssprk3,128,1,3,0.856,ok,30,10.5082,,,-3.020527e-08,2.007319e-09,5.954671e-10,1.455530e-08
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 64 | 0.856 | 1 | 3",box,"LP weno5, order 4 velocity, balanced",ssprk3,64,1,3,0.856,ok,80,11.497,,,-9.720226e-07,4.818763e-05,2.266357e-04,2.035350e-04
+"box | LP weno5, order 4 velocity, balanced | ssprk3 | 32 | 0.856 | 1 | 3",box,"LP weno5, order 4 velocity, balanced",ssprk3,32,1,3,0.856,ok,200,14.2582,,,-1.228857e-05,6.065735e-04,1.337830e-02,2.951008e-03
+"box | LP weno5, balanced | ssprk43 | 128 | 1.21 | 1 | 3",box,"LP weno5, balanced",ssprk43,128,1,3,1.21,ok,30,3.76,,,-5.905488e-08,8.941119e-09,1.650163e-09,2.453135e-08
+"box | LP weno5, balanced | ssprk43 | 64 | 1.21 | 1 | 3",box,"LP weno5, balanced",ssprk43,64,1,3,1.21,ok,80,2.7995,,,-1.797491e-06,8.416231e-05,9.915028e-04,3.084905e-04
+"box | LP weno5, balanced | ssprk43 | 32 | 1.21 | 1 | 3",box,"LP weno5, balanced",ssprk43,32,1,3,1.21,ok,200,2.1215,,,-1.861984e-05,9.751304e-04,1.965532e-02,3.444974e-03
+"box | LP weno5, balanced | ssprk104 | 128 | 2.641 | 1 | 3",box,"LP weno5, balanced",ssprk104,128,1,3,2.641,ok,10,3.2401,,,-8.936909e-10,2.440319e-09,6.366756e-10,1.488445e-08
+"box | LP weno5, balanced | ssprk104 | 64 | 2.641 | 1 | 3",box,"LP weno5, balanced",ssprk104,64,1,3,2.641,ok,26,2.08,,,-9.679814e-08,1.602305e-04,2.118683e-04,2.532330e-04
+"box | LP weno5, balanced | ssprk104 | 32 | 2.641 | 1 | 3",box,"LP weno5, balanced",ssprk104,32,1,3,2.641,ok,66,1.7808,,,-4.630235e-06,1.396046e-03,1.720124e-02,3.344248e-03
+"box | LP weno5, balanced | 3 sweeps, closed | 128 | 1.111 | 1 | 3",box,"LP weno5, balanced","3 sweeps, closed",128,1,3,1.111,ok,10,1.8475,,,0.000000e+00,8.027047e-09,1.201794e-10,1.375251e-08
+"box | LP weno5, balanced | 3 sweeps, closed | 64 | 1.111 | 1 | 3",box,"LP weno5, balanced","3 sweeps, closed",64,1,3,1.111,ok,26,1.0232,,,0.000000e+00,3.667006e-06,2.105566e-06,9.917782e-06
+"box | LP weno5, balanced | 3 sweeps, closed | 32 | 1.111 | 1 | 3",box,"LP weno5, balanced","3 sweeps, closed",32,1,3,1.111,ok,66,0.7875,,,-1.110223e-16,6.716190e-04,1.450642e-02,1.639450e-03

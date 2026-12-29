@@ -28,6 +28,14 @@ namespace gemina {
 
 namespace {
 
+// The maps next to walls are small and run several times in a tendency, so they have kernels of their own also where the graphs run
+// node by node (-declib_kernels pernode), which would interpret them.
+const declib::ComposedOptions kernels = [] {
+    declib::ComposedOptions o;
+    o.evaluation = declib::Evaluation::Compiled;
+    return o;
+}();
+
 /// Quadrature of the Gibbs-Duhem line integrals: one five-point Gauss panel below this relative jump of
 /// (mu, T), bisection above it until the relative change of a panel is below the tolerance.
 constexpr Real gd_adaptive_jump = 0.2;
@@ -1102,7 +1110,7 @@ void LiePoissonBracket::build_wall_cells(const VariableSet& vars)
                     for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
                 }
             },
-            "wall cells", normals);
+            "wall cells", normals, kernels);
     };
     across_walls_ = {map(U_)};
     across_walls_m_ = {map(M_)};
@@ -1158,7 +1166,7 @@ void LiePoissonBracket::build_fourth_order_wall_cells(
                     for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
                 }
             },
-            "wall cells of order 4", normals);
+            "wall cells of order 4", normals, kernels);
     };
     for (int a = 0; a < n; ++a) {
         if (ctx_->periodic()[static_cast<std::size_t>(a)]) continue;

@@ -44,6 +44,7 @@ CF = {
     "CF lie weno7-z, q weno5": cf_lie("weno7-z"),
     "CF lie weno5, mixing ratios, q weno5": cf_lie("weno5", S_RATIO),
     "CF centred, q weno5": cf("centered", "ratio-of-means", "weno5"),
+    "CF centred, S/h weno5, q weno5": cf("centered", "ratio-weno5", "weno5"),
     "CF weno5, q weno5, dual cells": dual(cf()),
 }
 LP = {
@@ -62,6 +63,8 @@ LP4 = {
     "LP weno5, order 4 velocity, mixing ratios, pointwise": lp(extra=S_RATIO, velocity_order=4),
     "LP weno5, order 4 velocity, balanced": bal(velocity_order=4),
 }
+# Not on the grids with walls: they add nothing to the other three there.
+PERIODIC_ONLY = ("LP weno5-z, order 4 velocity, pointwise", "LP weno5, order 4 velocity, mixing ratios, pointwise")
 # For thin layers only: is a failure of CF due to its kinetic energy or to its upwinding?
 CF_THIN = {
     "CF centred, q centred": cf("centered", "ratio-of-means", "centered"),
@@ -75,7 +78,7 @@ SCHEMES = {**CF, **CF_THIN, **LP, **LP4}
 
 def schemes(grid):
     """The schemes that @p grid takes."""
-    return [s for s in SCHEMES if s not in CF_THIN and (s not in LP4 or grid not in WALLS)]
+    return [s for s in SCHEMES if s not in CF_THIN and (s not in PERIODIC_ONLY or grid not in WALLS)]
 
 
 # Problems: grids, Coriolis parameter, final time, initial conditions, box ------------------------------------------------
