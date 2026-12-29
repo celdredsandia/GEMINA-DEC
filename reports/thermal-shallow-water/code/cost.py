@@ -26,6 +26,7 @@ import yaml
 
 import accuracy
 import grids
+import stars
 from accuracy import DAY
 from runs import F
 
@@ -41,15 +42,21 @@ FUSED = {"periodic": ("CF weno5, q weno5", "CF centred, S/h weno5, q weno5", "LP
 FIELDS = ("name", "grid", "scheme", "integrator", "cells", "ranks", "repeat", "cfl", "status", "steps", "seconds", "end_h", "end_S", "energy", "noise_h", "noise_buoyancy", "noise_vorticity")
 
 
+STARRED = {"CF centred, S/h weno5, q weno5, star": dict(velocity=stars.STARS["galerkin 4"]), "LP weno7-z, order 4 velocity, pointwise, star": dict(density=stars.STARS["collocation 4"])}
+
+
 def register():
-    """The problem and the time steps of this stage, next to those of stage 4."""
+    """The problem and the time steps of this stage, next to those of stage 4, and the finalists with a star of order 4."""
+    grids.SCHEMES.update({s: stars.starred(grids.SCHEMES[s.removesuffix(", star")], **v) for s, v in STARRED.items()})
     grids.PROBLEMS[PROBLEM] = (("periodic", "box"), F, 2 * DAY, dict(name="double-vortex", params=dict(f=F)))
     grids.STEPS["ssprk43"] = ("ssprk43", None)
     grids.STEPS.update({k: grids.STEPS[v] for k, v in LIMITED.items()})
 
 
 def schemes(grid):
-    return [s for s in grids.schemes(grid) if "dual" not in s and "gradient" not in s and (grid != "periodic" or s in grids.CF or s in grids.LP4 or s == "LP weno5, balanced")]
+    listed = [s for s in grids.schemes(grid) if s not in STARRED and "dual" not in s and "gradient" not in s and (grid != "periodic" or s in grids.CF or s in grids.LP4 or s == "LP weno5, balanced")]
+    # The star of CF takes other cells next to walls. CF comes first.
+    return sorted(listed + [s for s in STARRED if grid == "periodic" or s.startswith("LP")], key=lambda s: s.startswith("LP"))
 
 
 def combinations():

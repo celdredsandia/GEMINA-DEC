@@ -18,6 +18,7 @@ import accuracy
 import cost
 import grids
 import growth
+import openings
 import stars
 
 DATA, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -464,6 +465,23 @@ star_orders = {k: math.log2(num(star_found[(*k, 32)], "error_S") / num(r, "error
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factStarRuns}}{{{len(star_runs)}}}" + "\n")
 print(len(star_runs), "runs with Hodge stars, failed:", [r["name"] for r in star_runs if r["status"] != "ok" and float(r["cfl"]) == 0.4], "orders of S:", {k: round(v, 2) for k, v in sorted(star_orders.items(), key=lambda x: x[1])[:6]})
+
+# Open sides --------------------------------------------------------------------------------------------------------------------
+
+opened = {(r["problem"], r["scheme"], int(r["cells"])): r for r in read("openings")}
+lines = []
+for i, s in enumerate(openings.SCHEMES):
+    lines += [r"\midrule"] if i and s.startswith("LP") and list(openings.SCHEMES)[i - 1].startswith("CF") else []
+    cells = [short(num(opened.get((q, s, n)), "error_S"), 1e4) for q in openings.PROBLEMS if q != "hump" for n in (32, 64)]
+    lines.append(" & ".join([named(s).replace("ratio", "$S/h$ WENO5"), *cells, *(short(num(opened.get(("hump", s, n)), "left"), 1, 2) for n in (32, 64))]))
+table("openings.tex", "l" + "r" * 12, r"& \multicolumn{2}{c}{jet, inflow} & \multicolumn{2}{c}{jet, transm.} & \multicolumn{2}{c}{uniform flow} & \multicolumn{2}{c}{disc leaves} & \multicolumn{2}{c}{disc enters} & \multicolumn{2}{c}{hump, m} \\ Scheme & "
+      + " & ".join(["32 & 64"] * 6), lines)
+ended = [r for r in opened.values() if r["status"] == "ok"]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factOpeningRuns}}{{{len(opened)}}}" + "\n")
+    for name, key in (("Mass", "mass_budget"), ("Energy", "energy_budget")):
+        f.write(rf"\newcommand{{\factOpening{name}}}{{{tex(max(abs(num(r, key)) for r in ended))}}}" + "\n")
+print(len(opened), "runs with open sides, failed:", [r["name"] for r in opened.values() if r["status"] != "ok"])
 
 
 # Cost (stage 5) --------------------------------------------------------------------------------------------------------------

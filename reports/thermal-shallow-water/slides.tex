@@ -345,6 +345,18 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \take{A centred depth with an upwinded ratio $S/h$ cures CF, and leaves no noise in the buoyancy.}
 \end{frame}
 
+\begin{frame}{Open sides: CF, or LP with a velocity of order two}
+\begin{center}\small
+@TABLE@
+\end{center}
+\begin{itemize}
+  \item Mass and energy change by the fluxes through the sides only, to round-off in space.
+  \item \key{velocity-gradient}, which LP needs there for a velocity of order~4, is not consistent beside an open side.
+  \item A \key{transmissive} side has no memory: the jet drifts by about 1\,\% in five days, with \key{inflow} it does not.
+\end{itemize}
+\take{At open sides take CF, with \key{inflow} wherever the state outside is known.}
+\end{frame}
+
 \begin{frame}{Stage 5: CF gives more accuracy for its cost}
 \begin{columns}
 \column{0.6\textwidth}
@@ -375,6 +387,5 @@ Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP) \\
 \bottomrule
 \end{tabular}
 \end{center}
-\textbf{Next:} open boundaries, bent grids and Hodge stars.
 \end{frame}
 \end{document}

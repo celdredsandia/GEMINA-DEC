@@ -54,6 +54,12 @@ python code/cost.py <build>/gemina-run data --stage limits errors --jobs 4
 python code/cost.py <build>/gemina-run data --stage times ranks compile
 ```
 
+The flows with open sides, 108 runs and an hour and a half on one core:
+
+```bash
+python code/openings.py <build>/gemina-run data
+```
+
 The Hodge stars and the bent grids, about 750 runs and two hours on 4 cores:
 
 ```bash

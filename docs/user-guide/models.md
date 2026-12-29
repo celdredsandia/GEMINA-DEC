@@ -1305,6 +1305,10 @@ walls `velocity_order` is 2 or 4, the same for the momentum and every
 advected quantity. Order 4 needs `wall_cells: corrected` and, for
 `adjoint-fiber`, no open faces.
 
+With open faces take the default, `adjoint-fiber`, with `velocity_order: 2`. `velocity-gradient` is not consistent in the cells
+beside them: a uniform flow that crosses a channel with `inflow` at both ends has an error of 0.5 to 0.7 % on $32^2$ and on $64^2$ cells, against 0.01 % with
+`adjoint-fiber` on $64^2$ cells, and behind a `transmissive` face the error can grow without bound.
+
 (moist-shallow-water)=
 ### Moist physics
 
