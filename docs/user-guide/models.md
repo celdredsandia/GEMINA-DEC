@@ -1708,7 +1708,7 @@ box and fall by a factor of 10 or more along the walls of a channel, for a jet a
 
 With `velocity_order: 4` the face values of the velocity in this force have the weights of the transport, and by adjointness so has the force, at walls too. The means of the
 mass stay those of two cells: longer ones let disturbances grow faster. Disturbances of the jet grow about ten times slower than with `pointwise` for centred fields, and half as fast for WENO5 if the waves are not faster than the flow. The errors of
-steady flows are two to four times larger, those of a jet along a wall and of a developed flow about the same, and that of a jet in a thin layer is half as large. Set `pointwise` for the smallest error of
+steady flows are 1.3 to 5 times larger, those of a jet along a wall and of a developed flow about the same, and that of a jet in a thin layer ($c/U = 0.1$) is a third smaller, with a depth free of noise at the scale of the grid. Set `pointwise` for the smallest error of
 flows that stay smooth.
 
 Growth that remains with upwinded densities, or where waves are not faster than the flow, stops with [viscosity](#shallow-water-viscosity). In units of $U L$, for a jet of width $L/2$, a `nu` of $3\cdot10^{-4}$ is enough
