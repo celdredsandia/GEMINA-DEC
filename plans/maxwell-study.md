@@ -1,6 +1,6 @@
 # Plan: a detailed study of the Maxwell model
 
-2026-12-24. A plan, not documentation. Steps 1, 2 and 4 are done (section D has the state, `reports/maxwell-study/` the results). Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
+2026-12-24. A plan, not documentation. Steps 1 to 4 and stage 4 are done (section D has the state, `reports/maxwell-study/` the results). Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 "Measured" marks numbers obtained for this plan with a small probe of DecLib++'s operators or a small GEMINA run (section M); other
 numbers are cited, and "expected" marks what the study has to check.
 
@@ -138,7 +138,23 @@ One-core times without compilation: Störmer–Verlet 0.47 s ($16^3$) and 3.6 s 
 ([PR 128](https://github.com/celdredsandia/GEMINA-DEC/pull/128)). Together these are the code of step 1 and of step 4.
 Stages 1 and 2 have been run on all grids together, so steps 2 and 4 are done, with these departures from the plan: Galerkin differences of order 6 are left out on
 mapped grids and those of order 4 stop at $14^3$ cells there (run time); the finalists are diagonal, Whitney, metric-averaged from the dual side, `Full` 4, collocation 4 and 6,
-and Galerkin 4. Next are the integrators (step 3).
+and Galerkin 4.
+
+**State on 2026-12-27.** Stage 3 (step 3) is done, with these departures: `averaged` on the wavy grid joins the diagonal star and collocation 4 and 6; two grids with a few small cells were
+added for question B.4; the split methods wait for step 8. Answers: the integrator must match the star (B.3), and the partner of a high-order star is `leapfrog-me4`, not a splitting. No implicit method
+pays without dissipation, not even with cells 17 times smaller than the mean (B.4), because its Krylov iterations grow with the step. That needs gap 8 together with a preconditioner before it can be judged fairly.
+
+Stage 4 is done too, on P6 (50 crossings of a periodic box, not mapped), P7 ($10^5$ steps, once $2\cdot10^4$, from a cavity mode and round-off instead of random fields), P8 and P9, with exact solutions. The Hertzian dipole and the interface on a
+curved grid line are left out. It found that the metric-averaged and collocation stars were first order with a jump of the material on a grid plane; they now average the two sides.
+It also found that the Blanes–Moan splittings were second order with a source, and corrected that.
+
+**State on 2026-12-28.** Stage 6 (step 6) is done with W0 and W1 on the finalists, on G1, G2, G4 and G5: D2 and D3 for each process, D5, D6 and a hot spot of one cell. Answers: at a uniform temperature every process has the order of the star.
+W1 falls to second order as soon as $T$ varies, which the damping itself causes, but stays more accurate than W0 up to a temperature contrast of about 100. It stays the default. Heat conduction is of second order with every star. Entropy grew in every run.
+Left out: W2 (not always positive) and W3 (no gain over W1 in E.2), which GEMINA does not have; W4 (step 7, needs DecLib++); a jump in conductivity, since the coefficients are numbers; and damping on the annulus, which has no exact solution in GEMINA yet.
+
+Stage 5 (step 5) is done too: the pairs of stage 3 on a box, the wavy grid and a ring, on one core of a quiet cloud machine. The time is that of the steps alone, from the difference of two runs. High order pays at errors of a few percent on periodic grids and at every error on the ring.
+On the wavy grid with walls the metric-averaged star with Störmer–Verlet is about twice as fast as collocation 4 down to 5e-4. The second-order stars win on a box with walls above 7e-4.
+Next are the split methods with stage 7 (step 8).
 
 | | Gap | Where |
 |---|---|---|

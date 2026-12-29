@@ -1,0 +1,15 @@
+\begin{table}[ht]\centering\small
+\caption{(G) Stage 5. Seconds of time stepping on one core for a given total error at $t=1$, interpolated between the grids of Figure~\ref{fig:work-gemina}; $<$ where the coarsest grid is already more accurate, -- where no grid was fine enough.}\label{tab:work}
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+problem & error & diagonal & metric-averaged & collocation 4 & collocation 6 & MGD 4\\\midrule
+plane wave, box & $2\cdot10^{-2}$ & 0.32 & 2.8 & 0.18 & 0.13 & 0.21\\
+plane wave, box & $4\cdot10^{-3}$ & -- & -- & 1.1 & 0.66 & 0.77\\
+cavity, box & $1\cdot10^{-3}$ & 0.046 & 0.038 & 0.075 & $<$0.15 & $<$0.066\\
+cavity, box & $2\cdot10^{-4}$ & 1.6 & 1.3 & 0.87 & 0.77 & 0.28\\
+plane wave, wavy & $3\cdot10^{-2}$ & -- & 2.2 & 0.87 & $<$1.2 & 16\\
+plane wave, wavy & $4\cdot10^{-3}$ & -- & -- & 9.7 & 7.2 & --\\
+cavity, wavy & $2\cdot10^{-3}$ & -- & 0.77 & 1.5 & 9.3 & 8.7\\
+cavity, wavy & $6\cdot10^{-4}$ & -- & 8.6 & 20 & -- & --\\
+coaxial wave, ring & $7\cdot10^{-3}$ & 0.2 & 1.3 & $<$0.067 & $<$0.62 & $<$1.4\\
+coaxial wave, ring & $3\cdot10^{-4}$ & -- & -- & 2.1 & $<$0.62 & 8.4\\
+\bottomrule\end{tabular}\end{table}

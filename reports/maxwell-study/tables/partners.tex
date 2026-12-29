@@ -1,0 +1,19 @@
+\begin{table}[ht]\centering\scriptsize
+\caption{(G) Pairs of stars per unit of time that bring the error in time to a tenth of the error in space. A star: the longest step run, 90\,\% of the stability limit, is already good enough. In parentheses: extrapolated from the two smallest steps.}\label{tab:partners}
+\setlength{\tabcolsep}{3.5pt}\makebox[\linewidth]{\begin{tabular}{@{}lcrrrrrrrr@{}}\toprule
+Method & order & \shortstack{diagonal\\box\\$N=16$} & \shortstack{diagonal\\box\\$N=32$} & \shortstack{colloc.~4\\box\\$N=16$} & \shortstack{colloc.~4\\box\\$N=32$} & \shortstack{colloc.~6\\box\\$N=16$} & \shortstack{colloc.~6\\box\\$N=32$} & \shortstack{averaged\\wavy walls\\$N=14$} & \shortstack{colloc.~4\\wavy walls\\$N=14$}\\\midrule
+error in space & & 3.0e$-$1 & 7.7e$-$2 & 2.0e$-$2 & 1.3e$-$3 & 1.7e$-$3 & 2.8e$-$5 & 6.7e$-$3 & 3.3e$-$3\\
+St\"ormer--Verlet & 2 & 62 & 125 & (246) & (972) & (831) & (6474) & 114 & (163)\\
+ME4 leapfrog & 4 & 33* & 66* & 63 & 123 & 117 & 321 & 33* & 46\\
+St\"ormer--Verlet, order 4 & 4 & 341* & 550* & 377* & 586* & 479 & 1071 & 656* & 702*\\
+Yoshida 4 & 4 & 120* & 237* & 197 & 391 & 362 & 1008 & 114* & 140\\
+Suzuki 4 & 4 & 115* & 230* & 135* & 265* & 209 & 585 & 110* & 125*\\
+Blanes--Moan 4 & 4 & 120* & 240* & 138* & 276* & 150* & 294* & 120* & 132*\\
+Yoshida 6 & 6 & 196* & 385* & 224* & 448* & 256 & 507 & 189* & 210*\\
+Kahan--Li 6 & 6 & 225* & 441* & 261* & 513* & 279* & 549* & 216* & 243*\\
+Blanes--Moan 6 & 6 & 200* & 400* & 230* & 460* & 250* & 490* & 200* & 220*\\
+Kahan--Li 8 & 8 & 285* & 555* & 330* & 645* & 345* & 690* & 270* & 300*\\
+SSPRK3 & 3 & 109 & 216* & 281 & 702 & (634) & (2488) & 114 & 151\\
+RK4 & 4 & 88* & 176* & 156 & 310 & 287 & 800 & 88* & 98\\
+Kinnmark--Gray 5 & 3 & 104 & 171 & 272 & 684 & (618) & (2428) & 111 & 146\\
+\bottomrule\end{tabular}}\end{table}
