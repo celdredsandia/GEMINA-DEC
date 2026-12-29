@@ -12,7 +12,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
+import accuracy
+import cost
+import grids
 import growth
 
 DATA, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -279,3 +283,220 @@ kept = [r for r in coriolis if r["kind"] == "conservation"]
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factBalancedEnergy}}{{{tex(max(num(r, 'energy') for r in kept))}}}" + "\n" + rf"\newcommand{{\factBalancedMass}}{{{tex(max(num(r, 'mass') for r in kept))}}}" + "\n")
 print(len(kept), "runs with the balanced force, failed:", sum(r["status"] != "ok" for r in coriolis))
+
+
+# Accuracy (stage 3) ------------------------------------------------------------------------------------------------------
+
+exact = {(r["problem"], r["scheme"], int(r["cells"])): r for r in read("accuracy-exact") + read("accuracy-finalists") if r["status"] == "ok"}
+double = {k[1:]: r for k, r in exact.items() if k[0] == "double vortex"} | {(r["scheme"], int(r["cells"])): r for r in read("accuracy-nonlinear") if r["status"] == "ok"}
+long = {(r["problem"], r["scheme"]): r for r in read("accuracy-long") if r["status"] == "ok"}
+
+
+def label(s):
+    s = s[3:].replace("h S ", "$h,S$ ").replace(", m ", ", $m$ ").replace(" q ", " $q$ ").replace(" K ", " $K$ ").replace(" S ", " $S$ ").replace(" f ", " $f$ ")
+    return s.replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.")
+
+
+def short(x, unit, digits=1):
+    return "--" if math.isnan(x) else f"{x * unit:.{digits}f}" if x * unit < 99.5 else f"{x * unit:.0f}"
+
+
+for form in ("CF", "LP"):
+    mine = [s for s in accuracy.SCHEMES if s.startswith(form)]
+    table(f"accuracy-{form.lower()}.tex", "l" + "r" * 10, r"& \multicolumn{2}{c}{jet} & \multicolumn{2}{c}{diagonal jet} & \multicolumn{2}{c}{vortex} & \multicolumn{2}{c}{carried vortex} & patch & 2 days \\ "
+          r"Scheme & $S$ & $u$ & $S$ & $u$ & $S$ & $u$ & $S$ & $u$ & $S$ & $S$",
+          [" & ".join([label(s), *(short(num(exact.get((p, s, 64)), k), 1e5 if k == "error_S" else 1e4) for p in ("jet", "diagonal jet", "vortex", "carried vortex") for k in ("error_S", "error_u")),
+                       short(num(exact.get(("smooth patch", s, 64)), "error_S"), 1e4), short(num(double.get((s, 64)), "end_S"), 1e2)]) for s in mine])
+
+    def share(r, k):
+        x = num(r, k)
+        return "--" if math.isnan(x) else f"{100 * x:.1f}" if x >= 0.00095 else f"{100 * x:.2f}" if x >= 5e-5 else "0"
+
+    def beyond(r):   # how far the buoyancy leaves its first range, relative to the size of the range
+        if not r:
+            return "--"
+        a, b = num(r, "min_buoyancy_0"), num(r, "max_buoyancy_0")
+        x = max(a - num(r, "min_buoyancy"), num(r, "max_buoyancy") - b, 0) / (b - a)
+        return f"{100 * x:.1f}" if x >= 5e-4 else "0"
+    table(f"long-{form.lower()}.tex", "l" + "r" * 7, r"& \multicolumn{4}{c}{double vortex, 20 days, $48^2$} & \multicolumn{3}{c}{thermal instability, $64^2$} \\ "
+          r"Scheme & noise $s$ & noise $\zeta$ & beyond & enstrophy & noise $s$ & noise $\zeta$ & beyond",
+          [" & ".join([label(s), *(x for p in ("double vortex, 20 days", "thermal instability") for r in [long.get((p, s))] for x in
+                                   [share(r, "noise_buoyancy"), share(r, "noise_vorticity"), beyond(r), *([short(num(r, "enstrophy"), 1e2)] if "days" in p else [])])]) for s in mine])
+
+table("finalists.tex", "l" + "rrr" * 3 + "r", r"& \multicolumn{3}{c}{double vortex, 2 days} & \multicolumn{3}{c}{carried vortex, $S$} & \multicolumn{3}{c}{smooth patch, $S$} & seconds \\ "
+      "Scheme & " + " & ".join(["32 & 64 & 128"] * 3) + " & 128",
+      [" & ".join([s[:3] + label(s), *(short(num(double.get((s, n)), "end_S"), 1e2) for n in (32, 64, 128)), *(short(num(exact.get(("carried vortex", s, n)), "error_S"), 1e5) for n in (32, 64, 128)),
+                   *(short(num(exact.get(("smooth patch", s, n)), "error_S"), 1e4) for n in (32, 64, 128)), short(num(double.get((s, 128)), "seconds"), 1, 0)]) for s in accuracy.FINALISTS])
+
+fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.0))
+for s, name, color, line in (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "CF, lie WENO7-Z", "#009E73", "^-"),
+                             ("LP weno5", "LP, WENO5, balanced", "#E69F00", "s--"), ("LP weno5, order 4 velocity, pointwise", "LP, WENO5, $u$ order 4", "#D55E00", "o--"), ("LP weno7-z, order 4 velocity, pointwise", "LP, WENO7-Z, $u$ order 4", "#CC79A7", "^--")):
+    for ax, source, key in ((axes[0], double, "end_S"), (axes[1], {k[1:]: r for k, r in exact.items() if k[0] == "smooth patch"}, "error_S")):
+        ax.loglog([32, 64, 128], [num(source.get((s, n)), key) for n in (32, 64, 128)], line, color=color, label=name, markersize=4, linewidth=1.3)
+for ax, title in zip(axes, ("Double vortex, 2 days", "Smooth buoyancy patch")):
+    ax.set_xticks([32, 64, 128], ["32", "64", "128"])
+    ax.minorticks_off()
+    ax.set_xlabel("cells along an axis")
+    ax.set_title(title, fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color="0.9")
+axes[0].set_ylabel("error of $S$")
+fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=7, ncol=3, loc="upper center")
+fig.tight_layout(rect=(0, 0, 1, 0.86))
+fig.savefig(OUT / "accuracy.pdf")
+stage3 = [r for k in ("exact", "nonlinear", "long", "finalists") for r in read(f"accuracy-{k}")]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factAccuracyRuns}}{{{len(stage3)}}}" + "\n" + rf"\newcommand{{\factAccuracySchemes}}{{{len({r['scheme'] for r in stage3})}}}" + "\n")
+print(len(stage3), "accuracy runs, failed:", [r["name"] for r in stage3 if r["status"] != "ok"])
+
+
+# Other grids and thin layers (stage 4) -------------------------------------------------------------------------------------
+
+grid_runs = {k: read(f"grids-{k}") for k in ("exact", "nonlinear", "steps", "thin")}
+
+
+def keyed(rows, *more):
+    return {(r["problem"], r["grid"], r["scheme"], int(r["cells"]), *(r[c] for c in more)): r for r in rows}
+
+
+def named(s):
+    return s[:3] + label(s).replace("velocity gradient", "grad.").replace("mixing ratios", "ratios")
+
+
+def grid_table(name, columns, head, rows, cells=64):
+    """One line per scheme; a column is (problem, grid, quantity, unit)."""
+    lines = []
+    for i, s in enumerate(rows):
+        if i and s[:2] != rows[i - 1][:2]:
+            lines.append(r"\midrule")
+        lines.append(" & ".join([named(s), *(short(num(found.get((q, g, s, cells)), k), u) for q, g, k, u in columns)]))
+    table(name, "l" + "r" * len(columns), head, lines)
+
+
+found = keyed(grid_runs["exact"] + grid_runs["nonlinear"])
+flat = [s for s in grids.SCHEMES if s in grids.schemes("stretched") and "gradient" not in s]
+walled = grids.schemes("channel")
+S5, U4 = ("error_S", 1e5), ("error_u", 1e4)
+pairs = " & ".join([r"$S$ & $u$"] * 4)
+grid_table("grids-stretched.tex", [(q, "stretched", *k) for q in ("jet", "diagonal jet", "vortex", "carried vortex") for k in (S5, U4)] + [("smooth patch", "stretched", "error_S", 1e4), ("double vortex", "stretched", "end_S", 1e2)],
+           r"& \multicolumn{2}{c}{jet} & \multicolumn{2}{c}{diagonal jet} & \multicolumn{2}{c}{vortex} & \multicolumn{2}{c}{carried vortex} & patch & 2 days \\ Scheme & " + pairs + " & $S$ & $S$", flat)
+grid_table("grids-walls.tex", [(q, g, k, u * scale) for q, g, scale in (("jet", "channel", 1), ("wall jet", "channel", 100), ("wall jet", "stretched channel", 1), ("vortex", "box", 1), ("round vortex", "annulus", 10)) for k, u in (S5, U4)],
+           r"& \multicolumn{4}{c}{channel} & \multicolumn{2}{c}{stretched ch.} & \multicolumn{2}{c}{box} & \multicolumn{2}{c}{annulus} \\ "
+           r"& \multicolumn{2}{c}{sine jet} & \multicolumn{2}{c}{uniform jet} & \multicolumn{2}{c}{uniform jet} & \multicolumn{2}{c}{vortex} & \multicolumn{2}{c}{vortex} \\ Scheme & " + pairs + " & $S$ & $u$", walled)
+places = (("double vortex", "box"), ("double vortex", "stretched box"), ("disturbed vortex", "annulus"))
+rows = []
+for i, s in enumerate(s for s in walled if "dual" not in s):
+    if s.startswith("LP") and not any(r"\midrule" in r for r in rows):
+        rows.append(r"\midrule")
+    rows.append(" & ".join([named(s), *(short(num(found.get((q, g, s, n)), k), 1e2, 2) for q, g in places for k in ("end_S", "inner_S") for n in (32, 64))]))
+table("grids-nonlinear.tex", "l" + "r" * 12, " & ".join(["", *(rf"\multicolumn{{4}}{{c}}{{{n}}}" for n in ("box", "stretched box", "annulus"))]) + r" \\ " + " & ".join(["", *[r"\multicolumn{2}{c}{all} & \multicolumn{2}{c}{inner}"] * 3])
+      + r" \\ Scheme & " + " & ".join(["32 & 64"] * 6), rows)
+
+stepped = keyed(grid_runs["steps"], "integrator", "cfl")
+rows = []
+for q, g in (("double vortex", "stretched"), ("double vortex", "box"), ("disturbed vortex", "annulus")):
+    for s in dict.fromkeys(r["scheme"] for r in grid_runs["steps"] if (r["problem"], r["grid"]) == (q, g)):
+        rows.append(r"\midrule") if rows and "CF lie" in s else None
+        for i, step in enumerate(s for s in grids.STEPS if g != "annulus" or s != "converged sweeps"):
+            two = [stepped.get((q, g, s, 64, step, c)) for c in ("0.4", "0.8")]
+            rows.append(" & ".join([g if not i and "CF lie" in s else "", named(s) if not i else "", step, *(short(num(r, "end_S"), 1e2, 2) if r and r["status"] == "ok" else "--" for r in two), *(tex(num(r, "energy")) if r and r["status"] == "ok" else "--" for r in two)]))
+table("grids-steps.tex", "lll" + "rr" * 2, r"& & & \multicolumn{2}{c}{error of $S$, \%} & \multicolumn{2}{c}{energy} \\ Grid & Scheme & Step & 0.4 & 0.8 & 0.4 & 0.8", rows)
+
+slow = keyed(grid_runs["thin"])
+thin = [s for s in grids.SCHEMES if s in {r["scheme"] for r in grid_runs["thin"]}]
+
+
+def thin_entries(s):
+    for n in (32, 64):
+        r = slow.get(("thin jet", "periodic", s, n))
+        yield "failed" if r and r["status"] != "ok" else short(num(r, "error_h"), 1e2, 2)
+    for q in ("thin vortex, c/U = 1", "thin vortex, c/U = 0.5"):
+        r = slow.get((q, "periodic", s, 64))
+        yield from (("failed", "", "") if r and r["status"] != "ok" else (share(r, "noise_h"), share(r, "noise_buoyancy"), share(r, "noise_vorticity")))
+    r = slow.get(("thin vortex, c/U = 0.5", "box", s, 64))
+    yield "failed" if r and r["status"] != "ok" else share(r, "noise_vorticity")
+
+
+table("grids-thin.tex", "l" + "r" * 9, r"& \multicolumn{2}{c}{jet, 0.1} & \multicolumn{3}{c}{vortex, 1} & \multicolumn{3}{c}{vortex, 0.5} & box, 0.5 \\ Scheme & 32 & 64 & $h$ & $s$ & $\zeta$ & $h$ & $s$ & $\zeta$ & $\zeta$",
+      [x for i, s in enumerate(thin) for x in ([r"\midrule"] if i and s[:2] != thin[i - 1][:2] else []) + [" & ".join([named(s), *thin_entries(s)])]])
+apart = np.load(DATA / "grids-reference.npz")
+stage4 = [r for k in grid_runs.values() for r in k]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factGridRuns}}{{{len(stage4)}}}" + "\n" + rf"\newcommand{{\factGridFailed}}{{{sum(r['status'] != 'ok' for r in stage4)}}}" + "\n")
+print(len(stage4), "runs on other grids, failed:", [r["name"] for r in stage4 if r["status"] != "ok"], {k: round(float(apart[k]), 4) for k in apart if k.startswith("apart")})
+
+
+# Cost (stage 5) --------------------------------------------------------------------------------------------------------------
+
+limits = cost.largest(DATA)
+cost_error = {(r["grid"], r["scheme"], r["integrator"], int(r["cells"])): r for r in read("cost-errors")}
+times = {}
+for r in read("cost-times"):
+    times.setdefault((r["grid"], r["scheme"], r["integrator"], int(r["cells"])), []).append(num(r, "seconds") / num(r, "steps"))
+
+
+def curve(*key):
+    """Seconds of a run of two days at 0.9 of the largest stable step, and its error, on 32, 64 and 128 cells along an axis."""
+    rows = [cost_error[(*key, n)] for n in (32, 64, 128)]
+    return np.array([[num(r, "steps") * min(times[(*key, n)]) for r, n in zip(rows, (32, 64, 128))], [num(r, "end_S") for r in rows]])
+
+
+def time_to(key, error):
+    """Seconds to reach an error, between the runs on a line in the logarithms, or a bound if the finest run does not reach it."""
+    t, e = np.log(curve(*key))
+    return f"$>${np.exp(t[-1]):.0f}" if e[-1] > np.log(error) else f"{np.exp(np.interp(-np.log(error), -e, t)):.1f}"
+
+
+COST_ERROR = 0.05
+
+
+def cost_lines(jobs, first):
+    for k in jobs:
+        (t, e) = curve(*k)
+        yield " & ".join([*first(k), f"{limits[k]:.2f}", f"{1e3 * min(times[(*k, 128)]):.0f}", f"{t[2]:.1f}", *(f"{100 * x:.1f}" for x in e[1:]), time_to(k, COST_ERROR)])
+
+
+cost_head = r"largest & ms per & seconds & \multicolumn{2}{c}{error of $S$, \%} & seconds \\ "
+for grid in ("periodic", "box"):
+    jobs = [(g, s, m) for g, s, m in cost.combinations() if g == grid and m == "ssprk3"]
+    lines = list(cost_lines(jobs, lambda k: [named(k[1])]))
+    lines.insert(next(i for i, k in enumerate(jobs) if k[1].startswith("LP")), r"\midrule")
+    table(f"cost-{grid}.tex", "l" + "r" * 6, "& " + cost_head + r"Scheme & step & step, 128 & 128 & 64 & 128 & for 5\,\%", lines)
+lines = []
+for g, schemes in cost.COMPARED.items():
+    for s in schemes:
+        jobs = [k for k in cost.combinations() if k[:2] == (g, s)]
+        lines += ([r"\midrule"] if lines else []) + list(cost_lines(jobs, lambda k: [g if k == jobs[0] else "", named(s) if k == jobs[0] else "", k[2].replace(", closed", "")]))
+table("cost-steps.tex", "lll" + "r" * 6, "& & & " + cost_head + r"Grid & Scheme & Step & step & step, 128 & 128 & 64 & 128 & for 5\,\%", lines)
+
+fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.1), sharey=True)
+for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "CF, lie WENO7-Z", "#009E73", "^-"),
+                                                ("LP weno5, balanced", "LP, WENO5, balanced", "#E69F00", "s--"), ("LP weno5, order 4 velocity, pointwise", "LP, WENO5, $u$ order 4", "#D55E00", "o--"),
+                                                ("LP weno7-z, order 4 velocity, pointwise", "LP, WENO7-Z, $u$ order 4", "#CC79A7", "^--"))),
+                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "", "#009E73", "^-"), ("LP weno5, balanced", "", "#E69F00", "s--")))):
+    for s, name, color, line in chosen:
+        t, e = curve(grid, s, "ssprk3")
+        ax.loglog(t, 100 * e, line, color=color, label=name, markersize=4, linewidth=1.3)
+    ax.set_xlabel("seconds for two days, one core")
+    ax.set_title("Periodic" if grid == "periodic" else "Box", fontsize=9)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color="0.9")
+    ax.set_yticks([2, 5, 10, 20], ["2", "5", "10", "20"])
+    ax.minorticks_off()
+axes[0].set_ylabel(r"error of $S$, %")
+fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=7, ncol=3, loc="upper center")
+fig.tight_layout(rect=(0, 0, 1, 0.86))
+fig.savefig(OUT / "cost.pdf")
+
+stage5 = [r for k in ("limits", "errors", "times", "ranks", "compile") for r in read(f"cost-{k}")]
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factCostRuns}}{{{len(stage5)}}}" + "\n")
+lines, best = [], {}
+for r in read("cost-ranks"):
+    best.setdefault((r["scheme"], int(r["ranks"])), []).append(1e3 * num(r, "seconds") / num(r, "steps"))
+for s in cost.COMPARED["periodic"][:3]:
+    lines.append(" & ".join([named(s), *(f"{min(best[s, k]):.0f}" for k in (1, 2, 4)), f"{min(best[s, 1]) / min(best[s, 4]):.1f}"]))
+table("cost-ranks.tex", "lrrrr", r"& \multicolumn{3}{c}{ms per step} & \\ Scheme & 1 & 2 & 4 & speed-up", lines)
+spread = [max(v) / min(v) - 1 for v in times.values()]
+print("cost: spread of the repeats, median and largest:", round(float(np.median(spread)), 3), round(max(spread), 3), "| first step with and without compiling:",
+      [(r["scheme"], r["grid"], r["repeat"], r["seconds"]) for r in read("cost-compile")])

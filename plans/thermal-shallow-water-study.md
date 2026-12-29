@@ -525,3 +525,40 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
   `coriolis_force: balanced` gives both the same means and does no work. Centred LP then grows at 0.012 at most for $c/U = 5$ and 0.1 to 0.24 at $c/U = 1$; energy and mass stay exact on every grid, and
   steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error; stage 3 compares both. `balanced` is the default since 2026-12-27; the runs of the study set the force explicitly.
 - **Left for later:** the amount of dissipation that stops the growth, stretched grids, walls and the annulus, jets with a varying buoyancy, other rotation rates, 30-day runs.
+
+## O. Stage 3: accuracy and screening, on the uniform periodic box
+
+2026-12-27. 56 schemes, jets, vortices, patches, the double vortex for 2 and 20 days and the thermal instability of a vortex. Details: section 11 of the report; data:
+`reports/thermal-shallow-water/data/accuracy-*.csv`; runner: `reports/thermal-shallow-water/code/accuracy.py`.
+
+- **The buoyancy and the vorticity need upwinded reconstructions.** Centred ones leave 19 to 34 % of the variance of the buoyancy at the scale of the grid after 20 days, WENO5 at most 0.3 %. This outweighs the growth rates of
+  stage 2: no WENO run became noisy.
+- **LP needs `velocity_order: 4`.** It halves the error of the double vortex. With it `coriolis_force: pointwise` is 4 to 6 times more accurate than `balanced` for steady flows on a periodic grid, so set it there: `balanced` is the default since 2026-12-27.
+- **Out:** centred buoyancy, `apvm` (order 0.5 with a mean flow), the `hollingsworth` energies (errors 1.4 to 9 times larger), first order, WENO3, TENO6, MP5, PPM.
+- **Finalists.** CF: `lie` WENO5-Z and WENO7-Z, TRiSK WENO5, `lie` WENO5 with mixing ratios, all with WENO5 for $q$. LP: WENO5, WENO5-Z, WENO7-Z, and WENO5 with mixing ratios, with `velocity_order: 4`.
+- **Not done:** integrators and limiters beyond stage 1, the Hodge stars (H5), thin layers ($c/U \le 1$) with a developed flow. The reference of the double vortex is uncertain by 1.6 %.
+- `growth.py` has no WENO-Z schemes: their weights have no usable derivative at a uniform depth.
+
+## P. Stage 4: other grids, walls, time steps and thin layers
+
+2026-12-27. The finalists on a stretched grid, a channel, a box, both stretched, and the annulus; four time steps; layers with $c/U$ of 1, 0.5 and 0.1. Details: section 12 of the
+report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports/thermal-shallow-water/code/grids.py`.
+
+- **Every finalist has order two on every grid, walls included.**
+- **LP has no face velocity of order 4 between walls** (H9 in `TODO.md`). With order 2 its error of the double vortex in a box is 2.5 times that of CF. It needs `coriolis_force: balanced` there: 10 times
+  (sine jet) and 750 times (uniform jet) more accurate than `pointwise`.
+- **CF fails in thin layers with an upwinded depth** (H8), at $c/U = 0.1$ with each of three kinetic energies. LP with the balanced force is stable and the most accurate there.
+- **`ssprk3` is enough** up to a Courant number of 0.8. Energy-conserving steps keep the energy to round-off but have order two in time, which shows in the error.
+- **Recommendation:** CF with WENO5 for $h$, $S$ and $q$ where the waves are faster than the flow; LP with WENO5, a velocity of order 2 and the balanced force for thin layers. Table: section 13.4 of the report.
+- **Not done:** `wavy` grids (gap 7, H5), open boundaries (G7), Hodge stars (H5).
+
+## Q. Stage 5: cost
+
+2026-12-27. The double vortex over two days, in the periodic and the closed box, each scheme at 0.9 of its largest stable step, one core of a quiet machine. Details: section 13 of the report; data:
+`reports/thermal-shallow-water/data/cost-*.csv`; runner: `reports/thermal-shallow-water/code/cost.py`. The largest step was found by bisection in the Courant number and not checked against the spectral radius.
+
+- **CF gives more accuracy for its cost.** LP takes steps 1.5 times larger (Courant number 1.2 to 1.5 against 0.8), but each costs three to four times as much. An error of 5 % takes LP 2.3 times as long in the periodic box and more than ten
+  times as long between walls, where it has no velocity of order 4 (H9).
+- **Cheapest finalists:** TRiSK's WENO5 in CF, WENO5-Z with `velocity_order: 4` in LP.
+- **Time steps:** `ssprk3` and `ssprk43` are equal, `ssprk104` costs 1.2 to 1.8 times as much at equal error, three energy-conserving sweeps 4 to 9 times. The step limiter costs more than mixing ratios.
+- **Not done:** the cost on mapped grids and in thin layers.
