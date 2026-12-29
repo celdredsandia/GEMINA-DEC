@@ -160,7 +160,6 @@ names the older items to finish first: one in DecLib++ is left.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
 | [H7](#h7) | `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves | Fix | Next |  |
 | [H10](#h10) | `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z | Fix | Later | DecLib++ |
 
@@ -579,10 +578,6 @@ names the older items to finish first: one in DecLib++ is left.
 
 ### Thermal shallow water study: details
 
-- <a id="h5"></a>**H5. Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes**
-  <br>The energy uses the diagonal star for the velocity and for the densities. `lie-poisson` therefore stops on `perturbed-line` with a DecLib++
-  error instead of a configuration error, and the same is expected on `wavy`. `curl-form` runs on `stretched` and `annulus` and
-  refuses the others; its walls with `twisted-on-primal` need a diagonal star and so an orthogonal mesh. Three points to settle on paper first: plan, section D.3.
 - <a id="h7"></a>**H7. `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves**
   <br>`coriolis_force: balanced` removes most of the growth about a jet with centred $h$ and $S$ (0.012 $U/L$ or less where the waves are five times faster than the flow). Left: WENO5 for $h$ and $S$
   (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. `balanced` is the default, although it doubles the error

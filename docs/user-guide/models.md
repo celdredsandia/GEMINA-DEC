@@ -354,6 +354,7 @@ They couple the axes, which the diagonal star and `high-order` cannot do: choose
 `hodge_star` `galerkin`, `discrete-geometric`, `metric-averaged` or
 `collocation` for them. Entries are Cartesian components, on mapped meshes too.
 
+(hodge-stars)=
 **Hodge star.** Without `hodge_star` the inner products are the diagonal
 weights $W_j$ above. With it they are the mass matrices $M_j$ of another
 DecLib++ star, in the operator, the source, the mass of the eigenproblem and
@@ -1819,10 +1820,11 @@ model:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0
     kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
+    # hodge_star: {velocity: {scheme: galerkin, order: 4}}   # default diagonal; needed on meshes that are not orthogonal, see below
 ```
 
-The mesh is 2D, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces), and orthogonal: `rectilinear`, or [mapped](#lp-mapped-meshes) as `stretched` or `annulus`. The other maps are
-refused, because the energy uses the diagonal Hodge star. Both grid mappings work:
+The mesh is 2D, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces). `rectilinear` meshes and the orthogonal [maps](#lp-mapped-meshes) `stretched` and `annulus` take the default, diagonal Hodge star
+in the energy; the others need [another one](#shallow-water-stars). Both grid mappings work:
 `twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
 the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
@@ -1867,6 +1869,7 @@ Measured on periodic grids, the same on both mappings:
 |---|---|---|
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
 | `thermal-vortex-curl-form.yaml` | steady thermal vortex | `error_h` after a day: 1.2e-3 ($32^2$), 2.7e-4 ($64^2$), 6.7e-5 ($128^2$), order 2.0; `error_v` 1.1e-2, 2.5e-3, 6.1e-4 |
+| `thermal-vortex-wavy-curl-form.yaml` | the same vortex between walls on a `wavy` grid, `galerkin` star of order 4 | `error_h` after a day: 1.5e-3 ($32^2$), 3.5e-4 ($64^2$), order 2.1; `error_v` 1.7e-2, 4.2e-3 |
 | `thin-jet-curl-form.yaml` | uniform depth over topography, $c/U = 0.1$ | `error_h` at 12 h: 4.1e-3 ($32^2$), 1.0e-3 ($64^2$), 2.6e-4 ($128^2$), order 2.0; `error_v` 5.3e-3, 1.3e-3, 3.2e-4 |
 | `thermal-instability-curl-form.yaml` | unstable thermal vortex, WENO5 | no exact solution; at $48^2$ the share of buoyancy variance at the grid scale grows from 1e-6 to 1.4e-4 by $t = 100$ |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
@@ -1909,6 +1912,46 @@ have that instability: linearized about a uniform flow, all four are
 neutral up to at least five times the speed of the gravity waves
 ([Discrete brackets](../theory/discrete-brackets.md)). Keep the default unless you
 compare schemes. The Lie–Poisson form has no such choice and refuses the key.
+
+(shallow-water-stars)=
+### Hodge stars of the energy
+
+The velocity enters $K_c(v)$ and the mass flux through $\star v$, and the potential energy is $\tfrac12 S^\top M h + b^\top S$ with the matrix $M$ of a star on the densities.
+`hamiltonian.hodge_star` chooses the two, each with a block as in [Hodge stars](#hodge-stars):
+
+```yaml
+  hamiltonian:
+    type: thermal-shallow-water
+    hodge_star:
+      velocity: {scheme: galerkin, order: 4}      # curl-form only; default diagonal
+      density: {scheme: collocation, order: 4}    # both forms; default diagonal
+```
+
+The energy stays exact in space for every choice, and mass, buoyancy and circulation stay as they are. The order stays two, because other operators of the brackets are second order. The size of the error changes:
+
+- **Velocity.** Take `galerkin` with `order: 4`, and leave the density diagonal. It halves the error of the default in developed flows, and has the smallest error in steady ones too. With `ssprk3` its steps can be 30 % larger.
+  `collocation` takes a solve instead of a matrix, so an [eigen run](run-kinds.md) that assembles the matrix cannot use it.
+  `wavy`, `sheared`, `rough` and `perturbed-line` meshes need a star here, because the diagonal one does not exist there. Walls and open faces then need `grid_mapping: straight-on-primal`,
+  and open faces a star of order 2.
+- **Density.** For `lie-poisson` with `velocity_order: 4` take `collocation` with `order: 4`. It cuts the error of developed flows to a third, on uniform, stretched and `wavy` meshes and between walls, and doubles that of a
+  steady vortex. The largest step is 15 % shorter. With `velocity_order: 2` it gains little, and in the curl form nothing. On meshes that are not orthogonal it sets a lake over a mountain in slow motion, while with the diagonal star the lake rests. Not for the moist model.
+
+Errors on $64^2$ cells, periodic; `wavy` has the amplitude 0.05. Vortex: $u$ of a steady vortex after a day, in $10^{-4}$. Double vortex: $S$ after 2 days, in per cent of its variation.
+
+| Form, star | vortex, uniform | vortex, `wavy` | double vortex, uniform | double vortex, `wavy` |
+|---|---|---|---|---|
+| curl form, velocity `diagonal` | 20.6 | | 7.9 | |
+| `metric-averaged` | 20.6 | 31.4 | 7.9 | 7.8 |
+| `discrete-geometric` | 31.8 | 37.9 | 10.2 | 10.6 |
+| `galerkin`, order 2 | 38.0 | 44.4 | 11.0 | 11.6 |
+| `galerkin`, order 4 | 15.4 | 19.6 | 4.4 | 4.6 |
+| `collocation`, order 4 | 20.3 | 23.9 | 6.2 | 6.6 |
+| Lie–Poisson, density `diagonal` | 4.3 | 8.0 | 9.2 | 10.1 |
+| `collocation`, order 4 | 12.2 | 13.9 | 3.2 | 3.4 |
+
+The curl form has a centred depth and a WENO5 ratio and vorticity, the Lie–Poisson form WENO7-Z, `velocity_order: 4` and `coriolis_force: pointwise`.
+
+`shallow-water-viscosity` and `moist-diffusion` of the curl form need an orthogonal mesh. The Lie–Poisson form runs on every mesh without a choice.
 
 (curl-form-against-lie-poisson)=
 ### Against the Lie–Poisson form
@@ -2306,7 +2349,7 @@ position along axis $a$ relative to its length:
 | `rough` | every vertex moved at random by up to `amplitude` cell widths per coordinate | `amplitude`, `seed` (0) |
 
 - `stretched` is orthogonal, so every Hodge star takes it. The others need
-  a star for non-orthogonal grids where a model lets you choose one.
+  a star for non-orthogonal grids where a model lets you choose one ([curl form](#shallow-water-stars)); `lie-poisson` in shallow water needs none.
 - A grid that would fold is refused: `amplitude` must be below
   $1/2\pi \approx 0.159$ (`wavy` with `product` in 3D: below
   $\sqrt 3/4\pi \approx 0.138$), and at most $1/(2\,\mathrm{dim})$ for `rough`.
