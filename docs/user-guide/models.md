@@ -665,30 +665,32 @@ Iterations per step over the first ten steps of six examples in SI units, withou
 tolerance `rtol: 1e-9` and `atol: 0`. In parentheses: the Krylov iterations per step, each of which evaluates the
 tendency once.
 
-| Example | Scales | Newton | Newton, `ds` | Picard | `sdirk2` |
+| Example | Scales | Newton, PETSc's increment | Newton | Picard | `sdirk2` |
 |---|---|---|---|---|---|
-| `double-vortex-ec` (Lie–Poisson) | no | 11.3 (136) | 3.0 (32) | 56.8 | 4.4 (40) |
-|  | yes | 3.0 (32) | 3.0 (32) | 56.8 | 4.1 (26) |
-| `double-vortex-curl-form-scaled` | no | 10.4 (146) | 2.5 (22) | 15.2 | – |
-|  | yes | 2.0 (15) | 2.7 (23) | 15.2 | – |
-| `double-vortex-moist-curl-form-scaled` | no | 10.2 (144) | 2.3 (21) | 22.1 | – |
-|  | yes | 2.0 (16) | 2.7 (23) | 22.1 | – |
-| `galewsky-curl-form-scaled` | no | fails | 3.3 (31) | 20.4 | – |
-|  | yes | 2.0 (16) | 4.0 (35) | 20.2 | – |
-| `riemann-water-shock-tube-scaled` | no | 20.4 (187) | 3.0 (18) | 16.3 | 5.1 (29) |
-|  | yes | 2.9 (17) | 3.0 (18) | 16.2 | 4.5 (18) |
-| `damped-cavity-scaled` | no | 2.2 (20) | 2.1 (14) | 6.7 | 4.0 (6) |
-|  | yes | 2.0 (14) | 2.1 (16) | 7.0 | 4.0 (6) |
+| `double-vortex-ec` (Lie–Poisson) | no | 11.4 (138) | 3.1 (34) | 56.8 | 4.4 (40) |
+|  | yes | 3.1 (34) | 3.1 (34) | 56.8 | 4.1 (26) |
+| `double-vortex-curl-form-scaled` | no | 10.3 (145) | 2.0 (14) | 15.2 | – |
+|  | yes | 2.0 (15) | 2.0 (16) | 15.2 | – |
+| `double-vortex-moist-curl-form-scaled` | no | 10.3 (145) | 2.0 (16) | 22.1 | – |
+|  | yes | 2.0 (16) | 2.0 (17) | 22.1 | – |
+| `galewsky-curl-form-scaled` | no | fails | 2.0 (15) | 20.4 | – |
+|  | yes | 2.0 (16) | 2.0 (16) | 20.2 | – |
+| `riemann-water-shock-tube-scaled` | no | 20.4 (185) | 2.7 (16) | 16.3 | 5.1 (29) |
+|  | yes | 2.8 (17) | 2.7 (16) | 16.2 | 4.5 (18) |
+| `damped-cavity-scaled` | no | 2.3 (21) | 2.0 (13) | 6.7 | 4.0 (6) |
+|  | yes | 2.0 (14) | 2.0 (14) | 7.0 | 4.0 (6) |
 
-- **Newton's method** of the `energy-conserving` step takes 4 to 7 times fewer iterations with scales on the double vortices and
+- **Newton's method** of the `energy-conserving` step, with PETSc's default increment, takes 4 to 7 times fewer iterations with scales on the double vortices and
   the water shock tube, at an equal or smaller error, and the Galewsky jet runs with scales only. The cause is its
   matrix-free Jacobian, a difference quotient $(F(K + h a) - F(K))/h$. PETSc's default increment is proportional to
   $\sqrt{1 + \lVert K\rVert}/\lVert a\rVert$: for the large numbers of SI units it is too small a part of $K$, and the
   quotient is mostly round-off. A tighter or looser linear solver does not change the number of Newton iterations.
-- **Another increment** (`petsc: {options: "-mat_mffd_type ds"}`, the column "Newton, `ds`") removes most of the
-  difference without scales. It does not replace them everywhere: the full water shock tube
-  `riemann-water-shock-tube-scaled.yaml` stops after 11 steps in SI units, after 45 with this increment, and runs to
-  the end with scales.
+- **The increment of GEMINA-DEC** (the column "Newton") is $10^{-8}\,\lVert K\rVert/\lVert a\rVert$, so that it does not depend on the units, and
+  removes the difference. Near a state at rest, where $K$ is small, a hundredth of the state per step takes the place of $K$.
+  `petsc: {options: "-ec_mat_mffd_err 1.49e-8"}` gives PETSc's. It does not replace the scales everywhere: the full water shock tube
+  `riemann-water-shock-tube-scaled.yaml` stops after 11 steps in SI units with PETSc's increment, after 85 with this one, and runs to
+  the end with scales. PETSc's type `ds`, relative to $K\cdot a$, is not used: it breaks down where that product is
+  small and negative, as for linear waves.
 - **`solver: picard`** takes the same iterations with and without scales, as it only evaluates the tendency.
 - **`sdirk2`** has an exact or assembled Jacobian. Scales save about a third of its Krylov iterations on the
   vortex and the shock tube, and few Newton iterations. It was not run in curl form, whose exact linearization is dense: a step takes about half a minute.
@@ -1180,6 +1182,7 @@ model:
       per_variable: {S: {reconstruction: weno5}}  # optional: a scheme per variable (m included)
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
+      coriolis_force: balanced                  # 2D: balanced (default without open boundaries) | pointwise, see below
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
@@ -1187,7 +1190,7 @@ model:
       # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
   hamiltonian:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
-    topography: 0.0                             # a number or a scalar profile
+    topography: 0.0                             # a number or a scalar profile, taken as means over the cells
   variables:
     tracers: [{name: q}]                        # optional passive densities
 ```
@@ -1597,13 +1600,13 @@ velocity `u`; the Hamiltonian forms $m = h u$ as cell integrals:
   $\eta = H_0 - (\Phi - \bar\Phi)/g$ and the buoyancy
   $s = g(1 + \delta H_0^2/\eta^2)$ give $(\eta^2 s)' = -2\eta\Phi'$, a steady
   state for any $\delta$; $h = \eta - b$. `profile`: `uniform` ($U_0$),
-  `sine` ($U_0\sin(2\pi\zeta/P)$, $P$ the cross-stream period), `galewsky`
+  `sine` ($U_0\sin(2\pi(\zeta - \text{shift})/P)$, $P$ the cross-stream period), `galewsky`
   ($U_0\exp[(4 + 1/(e(e - 1)))/D^2]$ for $0 < e < 1$,
   $e = (\zeta - \text{lower})/(\text{upper} - \text{lower})$,
   $D = (\text{upper} - \text{lower})/\text{radius}$) or `double-galewsky`
   (the jet minus its mirror image, so that $\Phi$ is periodic on an
-  f-plane). Keys: `profile`, `U0` (20, or 80 for the jets), `f0`
-  (1.0313e-4), `beta` (0; needs walls in $y$), `y_ref` (the middle in $y$),
+  f-plane). Keys: `profile`, `U0` (20, or 80 for the jets), `shift` (0, of `sine`),
+  `f0` (1.0313e-4), `beta` (0; needs walls in $y$), `y_ref` (the middle in $y$),
   `g` (9.80616), `H0` (the mean free surface, $3\times10^4/g$), `delta` (0),
   `diagonal`, `radius` (6.37122e6), `lower` ($\pi a/7$), `upper`
   ($5\pi a/14$), `topography` (the Hamiltonian's, through a YAML alias),
@@ -1669,6 +1672,19 @@ linear adjustment), the Hamiltonian discretizes every scalar from it at
 later times too, and the statistics include `error_m`, `error_h`, `error_S`
 and the water densities' errors.
 
+(balanced-coriolis)=
+**The Coriolis force of `lie-poisson`.** In a cell the pressure force is the mean of the forces on its two faces across each axis. A
+Coriolis force with the values of the cell alone, `coriolis_force: pointwise`, has other means. In a flow in geostrophic balance the two cancel for smooth fields only.
+A disturbance of the depth on the scale of the cells leaves a force $f U h'$, and small disturbances of a jet grow, although the shallow water equations
+have no growing ones. `balanced`, the default in shallow water, gives both the same means: with $P_k$ the mean over the two faces across axis $k$ of the mean over their two cells, on a uniform grid
+
+$$m^1_t = f P_1(h\,P_2 u^2),\qquad m^2_t = -f P_2(h\,P_1 u^1).$$
+
+Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids, on both grid mappings and between walls, in 2D and without open boundaries, where the default is `pointwise`. The growth
+on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/L$ ($16^2$ cells, `centered`), and the errors in the momentum of a steady jet halve in a periodic
+box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above. With `velocity_order: 4` in a periodic box
+`pointwise` is the more accurate one for steady flows, by a factor of 4 to 6, because the means above are second order.
+
 (shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
 `min_buoyancy`, `max_buoyancy` (of $S/h$),
@@ -1710,11 +1726,13 @@ adjustment per step):
 | `moist-w2-diagonal.yaml` | M1c, M1a turned 45° | 1.53e-3 at $64^2$ |
 | `moist-w5-mountain.yaml` | M2, flow over a cone | budgets: `total_water` to 1e-14, energy to the time error |
 | `moist-galewsky-channel.yaml`, `-double.yaml`, `-diagonal.yaml` | M3, Galewsky jet | budgets; without the bump an exact steady state |
-| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 3.4e-4, 1.7e-5, 2.7e-4 |
+| `thermal-lake-at-rest-{a,b,c}.yaml` | M4, rest over a mountain | `error_h` at 6 h, $32^2$: 2e-17, 1.7e-5, 1.3e-4 |
 | `geostrophic-adjustment.yaml` | M5, dry linear adjustment | `error_m` at 12 h: 1.22e-1 ($64^2$), 3.02e-2 ($128^2$), order 2.0 |
 | `geostrophic-adjustment-moist.yaml` | M5, nonlinear moist bump | budgets |
 
-None of the lakes at rest balances exactly with WENO3 transport.
+The lake with uniform buoyancy (`a`) stays at rest to round-off, in both forms, with every reconstruction, over any topography
+and between walls: the depth and the topography are both means over the cells, so $h + b$ is uniform on the grid where it is uniform.
+The lakes `b` and `c`, whose buoyancy varies, balance to second order.
 
 The bracket is skew but not partitioned, so the staggered methods do not
 apply. With the energy-conserving integrator, energy is conserved to the
@@ -1869,13 +1887,13 @@ values, relative L2 errors of $h$ (studies `tswe-models` and
 
 | Problem | Cells | `curl-form` | `lie-poisson` |
 |---|---|---|---|
-| steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $8.3\times10^{-6}$, order 2.0 |
-| geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $1.8\times10^{-5}$, order 2.0 |
-| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $3.4\times10^{-6}$, order 1.8 (2.0 at $512^2$) |
-| double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.1% |
+| steady thermal jet, 12 h | $128^2$ | $1.8\times10^{-6}$, order 2.0 | $4.2\times10^{-6}$, order 2.0 |
+| geostrophic adjustment, 12 h | $128^2$ | $7.0\times10^{-6}$, order 2.1 | $2.4\times10^{-5}$, order 2.0 |
+| jet along slip walls, one day | $128^2$ | $4.1\times10^{-7}$, order 2.2 (`straight-on-primal`: $3.1\times10^{-7}$, 2.0) | $1.3\times10^{-8}$, order 2.0 |
+| double vortex, one day, change of $h$ from $64^2$ to $128^2$ cells | | 3.1% | 9.4% |
 
 On the double vortex the two forms converge to each other: their difference in
-$h$ is 22%, 8.4% and 2.3% at 32, 64 and 128 cells. Both conserve energy, mass and
+$h$ is 20%, 8.8% and 2.4% at 32, 64 and 128 cells. Both conserve energy, mass and
 buoyancy in the same way with every integrator. The curl form exists in 2D; `lie-poisson` also runs in 1D. An implicit step of the curl form
 is slow, because the matrix of its preconditioner is assembled column by column: about 2 s per step at $32^2$ cells,
 seven times the Lie–Poisson form's.
@@ -1912,8 +1930,9 @@ are still conserved exactly in space. For a flow with fronts and eddies use
 - With edge values of $\zeta/h$ and $f/h$ from two reconstructions a uniform $q$ is kept only up to their errors. Use equal centred
   orders where it has to stay exactly uniform. `combined` keeps it with every `edge`, and upwinds the
   Coriolis force; it is there for comparisons.
-- Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With only one of them
-  the two reconstructions differ, and a uniform buoyancy does not stay uniform.
+- Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With an upwinded `buoyancy` and a centred or different `depth`
+  a uniform buoyancy does not stay uniform and a lake at rest starts to move. An upwinded `depth` with a centred `buoyancy` keeps both,
+  but a jump of the buoyancy overshoots as in a centred scheme.
 - Tracers and water have centred ratios to $h$ on the edges by default. Where they
   have fronts, set `tracers`, or use `lie`.
 - None of these edge values bounds $a/h$ exactly. The key
@@ -2137,6 +2156,7 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   conservation, and waves reflect at second order. `compatible`, the default
   for the compressible Euler equations, leaves these cells with half of the pressure
   force, which makes flows along walls first order.
+  With rotation the default `coriolis_force: balanced` has the same means at walls, see [there](#balanced-coriolis).
 - `transmissive`: the exterior state is a copy of the boundary cell.
 - `inflow`: the exterior state is the initial condition evaluated one cell
   beyond the face (fixed in time, unless the segment is `moving`).

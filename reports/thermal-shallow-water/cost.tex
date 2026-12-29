@@ -1,0 +1,90 @@
+\section{Results: cost}
+\label{sec:cost}
+
+Stage~5 measures what the accuracy of the finalists costs, for the double vortex over two days, in the periodic box and in the closed box. It has three parts.
+\begin{itemize}
+  \item \textbf{The largest stable step.} The Courant number is raised in steps of 9\,\% on $64^2$ cells until the run fails or has more than twice the noise at the scale of the grid. It is $\Delta t\max(|u|+c)/\Delta x$ of the initial state, with the smallest cell.
+  \item \textbf{The error} at 0.9 of that step, on $32^2$, $64^2$ and $128^2$ cells, against the references of Sections~\ref{sec:accuracy} and~\ref{sec:grids}. The one of the periodic box is uncertain by 1.6\,\%, so errors near 2\,\% are not ranked.
+  \item \textbf{The time of a step} on one core of a quiet machine (Intel Xeon, 2.3\,GHz), with one run at a time. It is the best of three repeats, which differ by 2.5\,\% in the median and by at most 15\,\%.
+\end{itemize}
+The last column of the tables compares the schemes at equal error: the seconds that bring the error of $S$ to 5\,\%, from a line between the runs in the logarithms.
+
+\begin{table}[htbp]
+\centering
+\caption{Periodic box, \key{ssprk3}: largest stable Courant number, time of a step on $128^2$ cells, time of two days at 0.9 of the largest step, errors, and the time that an error of 5\,\% takes.}
+\label{tab:cost-periodic}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{generated/cost-periodic}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Closed box, as in Table~\ref{tab:cost-periodic}. No LP scheme reaches 5\,\% on $128^2$ cells.}
+\label{tab:cost-box}
+\scriptsize\setlength{\tabcolsep}{4pt}
+\input{generated/cost-box}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics{generated/cost.pdf}
+\caption{Error against time on $32^2$, $64^2$ and $128^2$ cells, each scheme at 0.9 of its largest stable step.}
+\label{fig:cost}
+\end{figure}
+
+\subsection{The two forms}
+\begin{itemize}
+  \item \textbf{LP takes larger steps.} \key{ssprk3} is stable up to a Courant number of 0.8 in CF, for every reconstruction, and up to 1.2 to 1.5 in LP. This fits the shortest waves, which have a higher frequency on the staggered grid of CF. Between walls LP is limited to 1.0 to 1.1.
+  \item \textbf{But a step of LP costs three to four times as much.} It reconstructs two components of the momentum where CF reconstructs $q$; the share of each part was not measured. On $128^2$ cells two days take LP 2 to 2.5 times as long in the periodic box and three times as long between walls.
+  \item \textbf{At equal error CF is faster:} 2.3 times in the periodic box (WENO5 against the cheapest LP scheme, WENO5-Z with a velocity of order~4), and more than ten times between walls, where LP has no such velocity.
+  \item \textbf{TRiSK's WENO5 is the cheapest accurate transport of CF.} The \key{lie} transports cost 10 to 40\,\% more per step for an error that is smaller by less than a tenth. Centred $h$ and $S$ save a third of the time and lose more than that in accuracy.
+  \item \textbf{In LP WENO5-Z costs a quarter less than WENO5,} for the same error.
+  \item \textbf{Mixing ratios double the time of CF} and add a fifth to that of LP.
+\end{itemize}
+
+\subsection{Time steps and limiters}
+
+\begin{table}[htbp]
+\centering
+\caption{Time steps, as in Table~\ref{tab:cost-periodic}. The three sweeps conserve the energy to round-off. The step limiter keeps the buoyancy within the bounds of its neighbours.}
+\label{tab:cost-steps}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\input{generated/cost-steps}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{\key{ssprk3} and \key{ssprk43} are equal.} The fourth stage of \key{ssprk43} pays for itself with a larger step, no more. \key{ssprk104} costs 1.2 to 1.8 times as much for the same error.
+  \item \textbf{Exact energy costs a factor of 4 to 9 at equal error.} Three sweeps take about twice the time of \key{ssprk3} per step, allow about the same step, and add an error of order two in time.
+  \item \textbf{The step limiter costs 2 to 3.5 times the time of a step.} Mixing ratios keep the buoyancy bounded for less in both forms.
+\end{itemize}
+
+\subsection{Several cores, and the first run}
+
+\begin{table}[htbp]
+\centering
+\caption{Milliseconds per step on 1, 2 and 4 MPI ranks, $256^2$ cells, periodic box, \key{ssprk3}; best of three.}
+\label{tab:cost-ranks}
+\small
+\input{generated/cost-ranks}
+\end{table}
+
+Four ranks on the four cores of the machine are 3.5 to 3.7 times as fast as one, in both forms. The first run of a scheme also compiles its kernels, which are then kept: 2 to 5\,s in the periodic box, 4\,s for CF and 27\,s for LP between walls.
+
+\subsection{Recommendation}
+\label{sec:recommendation}
+
+\begin{center}\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\toprule
+Flow & Scheme \\
+\midrule
+Waves faster than the flow, any grid & \textbf{CF}, \key{combinatorial} kinetic energy, WENO5 for $q$, TRiSK's WENO5 for $h$ and $S$ \\
+The same, periodic, if the momentum matters most & LP, WENO5-Z (the cheapest) or WENO7-Z, \key{velocity\_order: 4}, \key{coriolis\_force: pointwise} \\
+LP between walls & \key{velocity\_order: 2}, \key{coriolis\_force: balanced}, both defaults \\
+Waves much slower than the flow & \textbf{LP}, WENO5, \key{velocity\_order: 2}, \key{coriolis\_force: balanced}; or CF with centred $h$ and $S$ if the buoyancy is uniform \\
+Buoyancy within its bounds & mixing ratios in either form \\
+Time step & \key{ssprk3} at a Courant number of 0.7 for CF, 1.1 for LP in a periodic box and 0.9 between walls; three energy-conserving sweeps if the energy must be exact \\
+\bottomrule
+\end{tabular}
+\end{center}
+Two changes would simplify the table: a face velocity of order~4 next to walls for LP, and a centred depth together with an upwinded ratio $S/h$, which should make CF safe in thin layers and still damp the noise of the buoyancy. Neither exists yet.

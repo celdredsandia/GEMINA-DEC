@@ -1,5 +1,7 @@
 #include "gemina/brackets/lie_poisson.hpp"
 
+#include "balanced_coriolis.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -202,7 +204,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "transport", "per_variable", "momentum_advection", "coriolis", "density",
-                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians", "step_limiter", "wall_cells"});
+                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians", "step_limiter", "wall_cells", "coriolis_force"});
     config_ = block;
     const auto fm = block.get<std::string>("face_means", "reconstruction");
     if (fm == "gibbs-duhem") gibbs_duhem_ = true;
@@ -275,6 +277,15 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
             coriolis_kind_ = 3;
             for (int a = 0; a < 3; ++a) two_omega_[a] = ctx_->scaled(c.at(a).as<Real>(), Unit::one() / Unit::time());
         }
+    }
+    if (block.has("coriolis_force") && !block.child("coriolis_force").is_null()) {
+        const std::string force = block.get<std::string>("coriolis_force"), where = block.child("coriolis_force").path();
+        if (force != "pointwise" && force != "balanced") throw ConfigError(where, "must be pointwise or balanced");
+        if (coriolis_kind_ == 0) throw ConfigError(where, "needs coriolis");
+        coriolis_force_ = force;
+        balanced_coriolis_ = force == "balanced";
+        if (balanced_coriolis_ && coriolis_kind_ != 2) throw ConfigError(where, "balanced needs dim 2");
+        if (balanced_coriolis_ && ctx_->has_open_boundaries()) throw ConfigError(where, "balanced needs a mesh without open boundaries");
     }
     density_name_ = block.get<std::string>("density", "");
     if (const Config l = block.child_or_empty("step_limiter"); !l.is_null()) {
@@ -430,6 +441,11 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         wall_cells_ = vars.contains("h") ? "corrected" : "compatible";
         config_.note_default("wall_cells", wall_cells_);
     }
+    if (coriolis_kind_ && coriolis_force_.empty()) {
+        balanced_coriolis_ = vars.contains("h") && coriolis_kind_ == 2 && !ctx_->has_open_boundaries();
+        coriolis_force_ = balanced_coriolis_ ? "balanced" : "pointwise";
+        config_.note_default("coriolis_force", coriolis_force_);
+    }
     if (bounded && wall_cells_ == "corrected") build_wall_cells(vars);
 
     // Momentum: A w = L_w m with the chosen fiber term, frozen at (u, m).
@@ -516,6 +532,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
                 [prof, value](std::span<const Real> x, std::span<Scalar> out) { out[0] = prof ? (*prof)(x) : value; }));
             check(VecCopy(f_->global_vec(), f_rho_->global_vec()));
         }
+        if (balanced_coriolis_) coriolis_faces_ = std::make_unique<detail::BalancedCoriolis>(U_, M_, rspace, *f_rho_, std::array<bool, 2>{ctx_->periodic()[0], ctx_->periodic()[1]});
     }
 }
 
@@ -727,7 +744,9 @@ std::vector<declib::Expr> LiePoissonBracket::tendency(const StateExprs& x, const
         }
     }
     if (gd_) gibbs_duhem_expression(x, frozen, a, out);
-    if (coriolis_kind_ && w) {
+    if (coriolis_faces_ && w) {
+        add(im_, across_walls((*coriolis_faces_)(x.at(irho_), v)));
+    } else if (coriolis_kind_ && w) {
         const declib::Expr rf =
             vw::multiply(x.at(irho_), declib::Expr::constant(f_rho_->copy(), coriolis_kind_ == 2 ? "f" : "1"));
         add(im_, vw::multiply((*fiber_copy_)(rf), (*coriolis_rotation_)(w)));
