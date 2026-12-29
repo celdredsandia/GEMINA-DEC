@@ -29,6 +29,10 @@ L1 errors of compressible-Euler fields against an exact Riemann solution (``riem
 smooth exact solution (``exact:rho``), or entry ``i`` of a column of an eigen run's spectrum
 (``spectrum:error:0``, the relative error of the lowest eigenvalue). ``self-convergence`` compares the final fields of every run with
 the finest run of its group (relative L2 per form, of the forms in ``values`` if given), for studies without an exact solution.
+Its ``values`` may also be columns of an eigen run's spectrum: ``spectrum:eigenvalue:0`` is the relative difference of the
+lowest eigenvalue from the finest run's, and ``spectrum:eigenvalue`` the largest one over all entries. A finest run is a
+reference only as far as it can be trusted, so ``agree: {across: model.hodge_star, tolerance: 1.0e-4}`` compares the
+references of groups that differ in nothing but the swept key ``across`` and checks their largest difference.
 
 ``comparison`` sets ``resolution`` and ``tables``, a list of ``{value, at}`` (``at``: a resolution, or
 ``max``): one table per entry, with a row per combination of the swept keys other than the variant and
@@ -200,6 +204,21 @@ def value(spec: str, row: dict, run_dir: Path) -> float:
         except (KeyError, IndexError, ValueError):
             return math.nan
     raise ReportError(f"unknown value '{spec}' (column, drift:, decrease:, min:, max:, riemann:, exact:, spectrum:)")
+
+
+def spectrum_difference(spec: str, run_dir: Path, reference: Path) -> float:
+    """The largest relative difference between the spectra of two runs, for the entries of ``spectrum:<column>`` (all of
+    them) or ``spectrum:<column>:<i>`` (one). Absolute for an eigenvalue that is zero up to round-off."""
+    column, _, index = spec.partition(":")[2].partition(":")
+    try:
+        vals, ref = ([float(v) for v in read_statistics(d, "spectrum")[column]] for d in (run_dir, reference))
+        pairs = [(vals[int(index)], ref[int(index)])] if index else list(zip(vals, ref))
+    except (KeyError, IndexError, ValueError):
+        return math.nan
+    if len(vals) != len(ref) or not ref:
+        return math.nan
+    zero = 1e-9 * max(abs(r) for r in ref)
+    return max(abs(v - r) / (abs(r) if abs(r) > zero else 1.0) for v, r in pairs)
 
 
 def final_fields(run_dir: Path) -> dict:
@@ -544,6 +563,35 @@ def _limit_for(limits: dict, col: str, label: str):
     return lim
 
 
+def _agreement(a: dict, groups: list[list[dict]], keys: list[str], res: Result) -> list[str]:
+    """Compare the finest runs (last in each group) of groups that differ in the key ``across`` only."""
+    across, tolerance = a["agree"].get("across"), a["agree"].get("tolerance")
+    spectra = [c for c in a.get("values") or [] if c.startswith("spectrum:")]
+    if across not in keys or tolerance is None or not spectra:
+        raise ReportError(f"study {res.study.name}: agree needs 'across' (a swept key with several values), 'tolerance' and "
+                          "values of a spectrum")
+    others = [k for k in keys if k != across]
+    alike: dict[str, list[dict]] = {}
+    for g in groups:
+        alike.setdefault(_label(g[-1], others), []).append(g[-1])
+    lines = ["", f"**Agreement of the references** across {_short(across)}: the largest relative difference between the finest runs, "
+             f"at most {_fmt(float(tolerance))}", "", "| group | " + " | ".join(f"`{c}`" for c in spectra) + " |",
+             "|---" * (len(spectra) + 1) + "|"]
+    for label, finest in alike.items():
+        cells = []
+        for c in spectra:
+            worst = math.nan
+            if len(finest) > 1 and all(r["ok"] for r in finest):
+                diffs = [spectrum_difference(c, r["dir"], q["dir"]) for i, q in enumerate(finest) for r in finest[i + 1:]]
+                worst = math.nan if any(math.isnan(d) for d in diffs) else max(diffs)
+            good = worst <= float(tolerance)
+            res.checks += 1
+            res.failures += not good
+            cells.append(f"{_fmt(worst)} {'✓' if good else '✗'}")
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    return lines
+
+
 def _convergence(a: dict, runs: list[dict], res: Result, out_dir: Path, self_conv: bool) -> None:
     key = a.get("resolution")
     if not key:
@@ -561,15 +609,21 @@ def _convergence(a: dict, runs: list[dict], res: Result, out_dir: Path, self_con
         if self_conv:
             finest = members[-1]
             members = members[:-1]
-            ref = final_fields(finest["dir"]) if finest["ok"] else None
+            spectra = [c for c in cols if c.startswith("spectrum:")]
+            forms = not spectra or len(spectra) < len(cols)
+            ref = final_fields(finest["dir"]) if finest["ok"] and forms else None
             cols = list(a.get("values") or sorted(ref)) if ref else cols
-            if ref and set(cols) - set(ref):
-                raise ReportError(f"{res.study.name}: no output field(s) {sorted(set(cols) - set(ref))}")
+            names = [c for c in cols if c not in spectra]
+            if ref and set(names) - set(ref):
+                raise ReportError(f"{res.study.name}: no output field(s) {sorted(set(names) - set(ref))}")
             for r in members:
                 r["vals"] = {}
+                if r["ok"] and finest["ok"]:
+                    for c in spectra:
+                        r["vals"][c] = spectrum_difference(c, r["dir"], finest["dir"])
                 if r["ok"] and ref:
                     f = final_fields(r["dir"])
-                    for name in cols:
+                    for name in names:
                         import numpy as np
 
                         d = np.linalg.norm(f[name] - ref[name])
@@ -616,6 +670,8 @@ def _convergence(a: dict, runs: list[dict], res: Result, out_dir: Path, self_con
                 lines.append(f"`{c}`: last observed order {obs[-1]:.2f} (expected ≥ {want_c:g}) "
                              f"{'✓' if good else '✗'}" if obs else f"`{c}`: no order (failed runs) ✗")
         plots.append((label, members, cols, want))
+    if self_conv and a.get("agree"):
+        lines += _agreement(a, list(groups.values()), keys, res)
     png = _plot(res.study, plots, key, out_dir, decreasing)
     if png:
         lines.insert(0, f"\n![{res.study.title}]({png})\n")

@@ -13,11 +13,18 @@ only their sparse mass matrices.
 \item \textbf{Walls cost order in the source problem.} Even with homogeneous
   data, $u$ and $\dd u$ from the collocation stars fall from orders 4 and 6 to between
   2.3 and 3.5 and between 2.6 and 4.5. MGD 4 reaches 3.3 to 4.5 and MGD 6 5.0 to 6.4.
+\item \textbf{Walls, not data, are the cause.} Nonzero data on the walls seem to cost the MGD
+  stars another order. They do not: the same happens with zero data as soon as the
+  solution is not odd or even across the wall, as sines and cosines are. For 1-forms expect
+  about 3.5 from MGD 4 and 5 to 5.5 from MGD 6.
+\item \textbf{Grids.} Bent walls, shear and strong skewness keep the orders. On grids with randomly moved vertices only
+  the discrete geometric star keeps converging for 1- and 2-forms.
 \item \textbf{Cost.} For eight eigenvalues with a direct solver, MGD needs the
   least time for any error below about $10^{-3}$.
 \item \textbf{Singular solutions.} With a checkerboard weight all stars converge at
   the same order, about 0.7, as the corner singularity dictates.
 \end{itemize}
-This is the first edition. It covers the scheme and the first set of runs.
+This is the second edition. It adds the constant-coefficient problem on rectilinear
+and mapped grids, computed with GEMINA-DEC's own model (Sections~\ref{sec:model} and~\ref{sec:mapped}).
 Section~\ref{sec:open} lists what the study still has to do.
 \end{abstract}

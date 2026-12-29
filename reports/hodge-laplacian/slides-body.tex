@@ -12,7 +12,7 @@ On $k$-forms, with positive weights $w_{k-1}, w_k, w_{k+1}$:
 \end{itemize}
 \medskip
 \textbf{Question of the study:} which discrete Hodge star is best for which grid,
-boundary and coefficient? GEMINA-DEC's model has only the diagonal star today.
+boundary and coefficient? GEMINA-DEC's model can now use all of them.
 \end{frame}
 
 \begin{frame}{One scheme for every star}
@@ -73,16 +73,15 @@ of the basis. The computed eigenvalues agree with these formulas to round-off.
 \item Grids: uniform, stretched, wavy (not orthogonal), quarter annulus
 \item Walls: none, essential, natural
 \item Eigenvalues: the eight smallest
-\item Source problem: exact and coexact parts, homogeneous data
+\item Source problem: exact and coexact parts
 \item Weights: constant, smooth, checkerboard
-\item First 3D runs, 6 to 12 cells per axis
+\item New, with GEMINA-DEC's model: nonzero wall data, mixed walls, all
+  degrees, whole spectra, bent, sheared, ring and rough grids
 \end{itemize}
 \end{column}
 \begin{column}{0.46\linewidth}
 \textbf{Not yet}
 \begin{itemize}
-\item Inside GEMINA-DEC's model: these runs use a separate DecLib++ program
-\item Nonzero wall data
 \item Dual-hosted forms
 \item Tensor and layered weights
 \item Iterative solvers
@@ -115,6 +114,81 @@ to $32^2$ cells.
 6 falls from orders 4 and 6 to 2.7 and 3.8. MGD 4 and 6 keep 3.6 and 5.5.
 \end{frame}
 
+\begin{frame}{With GEMINA-DEC's model: all walls, zero and nonzero data}
+\centering
+\includegraphics[width=\linewidth]{figures/model-orders-u}
+
+\small Measured orders of $u$, 1-forms in 2D. A star: only two grids above round-off.
+Eigenvalues agree with the separate program to $3\cdot10^{-10}$.
+\end{frame}
+
+\begin{frame}{Walls cost the order, not the data on them}
+\begin{columns}
+\begin{column}{0.52\linewidth}
+\centering\small
+Order of $u$, 1-forms, essential walls
+
+\smallskip
+\begin{tabular}{lccc}
+\toprule
+& \multicolumn{2}{c}{zero data} & nonzero \\
+Star & odd/even & general & data \\
+\midrule
+diagonal & 2.0 & 2.0 & 2.0 \\
+collocation 4 & 2.5 & 2.7 & 2.5 \\
+collocation 6 & 4.5 & 3.1 & irr. \\
+MGD 4 & 4.5 & 3.3 & 3.1 \\
+MGD 6 & 6.4 & 5.2 & 4.5 \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.44\linewidth}
+\small
+\begin{itemize}
+\item Sines and cosines that fit the walls continue across them as odd or even
+  functions. That hides the lower-order rows of a star.
+\item A general solution with zero data loses the same order as one with
+  nonzero data.
+\item At $32^2$ cells MGD 4 is still 15 to 85 times more accurate than the diagonal star,
+  MGD 6 400 to 4900 times.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{The whole spectrum}
+\centering
+\includegraphics[width=0.92\linewidth]{figures/model-spectrum}
+
+\small 1-forms in 1D on 24 cells. The largest eigenvalue in 2D is $8/h^2$ for the diagonal
+star and 20 to $51/h^2$ for MGD, which limits explicit time steps.
+\end{frame}
+
+\begin{frame}{Mapped grids: the orders of the uniform grid}
+\centering
+\includegraphics[width=0.76\linewidth]{figures/model-mapped-common-u}
+
+\includegraphics[width=0.76\linewidth]{figures/model-mapped-max-u}
+
+\small Orders of $u$, 1-forms, nonzero wall data. Top: common norm. Bottom: largest error, which falls to first
+order for second-order stars with natural data.
+\end{frame}
+
+\begin{frame}{Skewness: errors grow, but no star breaks}
+\centering
+\includegraphics[width=0.95\linewidth]{figures/model-skewness}
+
+\small $48^2$ cells. The map folds at 0.159. MGD 4 at 0.15 is still five times more accurate than the best second-order
+star at 0.02.
+\end{frame}
+
+\begin{frame}{Rough grids: only the discrete geometric star keeps converging}
+\centering
+\includegraphics[width=\linewidth]{figures/model-rough}
+
+\small Every vertex moved at random by up to 0.2 cell widths. Essential walls. High order needs smooth grids.
+\end{frame}
+
 \begin{frame}{Variable weights}
 \begin{columns}
 \begin{column}{0.62\linewidth}
@@ -142,15 +216,16 @@ $48^2$ cells: 0.4 to 0.5\,s, error $2\cdot10^{-3}$. One core, direct solver.
 
 \begin{frame}{Conclusions so far}
 \begin{itemize}
-\item \textbf{MGD is the star to use for smooth problems}, with and without walls.
+\item \textbf{MGD is the star to use for smooth problems}, with and without walls, for zero and
+  nonzero data.
   Order 4 is a good default; order 6 pays off below errors of about $10^{-5}$.
 \item \textbf{Collocation} reaches its nominal order without walls, with
   fewer matrix entries than MGD. With walls the source problem loses order.
 \item \textbf{Second-order stars} differ little. The diagonal star is enough on
   orthogonal grids, the metric-averaged one extends it to others.
 \item \texttt{Pam} and \texttt{Full} are not high-order stars with walls.
+\item On \textbf{rough grids} only the discrete geometric star keeps converging.
 \end{itemize}
 \medskip
-\textbf{Next:} the star option in GEMINA-DEC, then nonzero wall data and errors by
-distance to the wall.
+\textbf{Next:} variable, tensor and layered weights with the model.
 \end{frame}
