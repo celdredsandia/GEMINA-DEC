@@ -1,0 +1,289 @@
+part,setup,problem,method,steps,omega_dt,error_time,error_fields,energy_change,rise,spread,seconds,message
+accuracy,"diagonal, box",Ohmic,rk4,22,2.519,0.0019782545504239747,0.05944525833266483,2.316031329322846e-05,,,0.03538982857142857,
+accuracy,"diagonal, box",Ohmic,rk4,33,1.68,0.0003861284220020683,0.05789293784993425,6.797008973617743e-06,,,0.04698096562500001,
+accuracy,"diagonal, box",Ohmic,rk4,66,0.8398,2.3840782553112997e-05,0.05755345430385872,1.1463385333123945e-06,,,0.11746304307692308,
+accuracy,"diagonal, box",Ohmic,rk4,131,0.4231,1.5262584209418842e-06,0.05753355048424252,9.697434643129219e-08,,,0.21068800538461538,
+accuracy,"diagonal, box",Ohmic,energy-conserving 1,14,3.959,0.28838613164876603,0.3443030827252714,8.849295121944816e-14,,,0.8362673846153845,
+accuracy,"diagonal, box",Ohmic,energy-conserving 1,28,1.979,0.07291750928665726,0.1286845271180145,6.555033423662826e-15,,,1.3552767407407404,
+accuracy,"diagonal, box",Ohmic,energy-conserving 1,56,0.9897,0.01826648271243994,0.0749361467645634,1.0130506200206185e-14,,,1.864689018181818,
+accuracy,"diagonal, box",Ohmic,energy-conserving 1,111,0.4993,0.004651365969348171,0.06190832875055464,8.402361024876895e-14,,,2.9087671090909093,
+accuracy,"diagonal, box",Ohmic,energy-conserving 2,14,3.959,0.001894672534301153,0.05913091144701237,5.159109260487356e-13,,,1.2617790769230768,
+accuracy,"diagonal, box",Ohmic,energy-conserving 2,28,1.979,0.0001204534098363748,0.05763302576555021,1.0577440297274106e-14,,,1.9060253333333332,
+accuracy,"diagonal, box",Ohmic,energy-conserving 2,56,0.9897,7.5604299979710444e-06,0.05753855108818297,6.555033423662826e-15,,,2.3760830545454548,
+accuracy,"diagonal, box",Ohmic,energy-conserving 2,111,0.4993,4.898943866173816e-07,0.05753264049527966,8.193791779578532e-15,,,4.938340554545454,
+accuracy,"diagonal, box",Ohmic,sdirk2,14,3.959,0.1411890562555102,0.19737122334508572,0.004429423226634089,,,2.5391218461538463,
+accuracy,"diagonal, box",Ohmic,sdirk2,28,1.979,0.035516376414851274,0.09192771086138661,0.0014394837326430193,,,3.955336,
+accuracy,"diagonal, box",Ohmic,sdirk2,56,0.9897,0.00887997483996311,0.06596014977596214,0.0004002871523770205,,,8.700751563636365,
+accuracy,"diagonal, box",Ohmic,sdirk2,111,0.4993,0.002259161386104121,0.05965693351200865,0.00010685934661562639,,,14.679885218181816,
+accuracy,"diagonal, box",Ohmic,sdirk3,14,3.959,0.1444749347216093,0.1942097981345132,0.03189529098596063,,,3.289350615384615,
+accuracy,"diagonal, box",Ohmic,sdirk3,28,1.979,0.02238112767684306,0.07477386431754116,0.005886692427145871,,,5.807232148148148,
+accuracy,"diagonal, box",Ohmic,sdirk3,56,0.9897,0.0029968589341112413,0.059322787400486514,0.0008355632093366757,,,7.350480581818182,
+accuracy,"diagonal, box",Ohmic,sdirk3,111,0.4993,0.00039335672376888866,0.05773548871807057,0.00011180534967020561,,,16.178361000000002,
+accuracy,"diagonal, box",Ohmic,SV + exact,31,1.788,0.03206245497381807,0.026548135177235088,0.002939981199092303,,,0.02616369,
+accuracy,"diagonal, box",Ohmic,SV + exact,47,1.179,0.013890320697266725,0.043889992222356525,0.0012636848011273972,,,0.010638552173913055,
+accuracy,"diagonal, box",Ohmic,SV + exact,93,0.596,0.003539231732095121,0.05404070801115363,0.0003205396685864971,,,0.034134234782608706,
+accuracy,"diagonal, box",Ohmic,SV + exact,185,0.2996,0.000893855705710785,0.05664964898841359,8.086120171367914e-05,,,0.1358121195652174,
+accuracy,"diagonal, box",Ohmic,SV + energy-conserving 1,31,1.788,0.03205266168051124,0.02656467486457864,0.002940064565186218,,,0.8789429999999999,
+accuracy,"diagonal, box",Ohmic,SV + energy-conserving 1,47,1.179,0.013886346608498721,0.04389542142613746,0.0012637004444187923,,,1.4323485000000002,
+accuracy,"diagonal, box",Ohmic,SV + energy-conserving 1,93,0.596,0.003538258551418826,0.054041938847240574,0.00032054068418359863,,,2.8073030543478263,
+accuracy,"diagonal, box",Ohmic,SV + energy-conserving 1,185,0.2996,0.0008936124795192059,0.05664995151949989,8.08612664873909e-05,,,5.607782940217391,
+accuracy,"diagonal, box",Ohmic,SV + sdirk2,31,1.788,0.03205765968089737,0.026556150447340703,0.0029732007129355817,,,7.236148133333333,
+accuracy,"diagonal, box",Ohmic,SV + sdirk2,47,1.179,0.013888375727222218,0.043892627965366186,0.001278061577984953,,,10.32775752173913,
+accuracy,"diagonal, box",Ohmic,SV + sdirk2,93,0.596,0.003538755744541388,0.05404130568156081,0.00032420678155906807,,,20.172667402173914,
+accuracy,"diagonal, box",Ohmic,SV + sdirk2,185,0.2996,0.0008937367897255078,0.05664979586015827,8.178854533366022e-05,,,38.45132198369565,
+accuracy,"diagonal, box",Ohmic,ME4 + exact,11,5.039,0.044767793140229,0.05554615693435154,0.009456009746542945,,,0.004400219999999995,
+accuracy,"diagonal, box",Ohmic,ME4 + exact,17,3.26,0.014243724507571583,0.051928106807905536,0.0026488129817731866,,,0.04739345000000001,
+accuracy,"diagonal, box",Ohmic,ME4 + exact,33,1.68,0.0028273975398761014,0.05592100978048272,0.0003697334613963033,,,0.04456536562500001,
+accuracy,"diagonal, box",Ohmic,ME4 + exact,65,0.8527,0.000630876999502392,0.05713269002153806,4.879869934161062e-05,,,0.1701711171875,
+accuracy,"diagonal, box",Ohmic,ME4 + energy-conserving 1,11,5.039,0.04526592949023224,0.056016483797563306,0.00945140495627406,,,0.5746928,
+accuracy,"diagonal, box",Ohmic,ME4 + energy-conserving 1,17,3.26,0.014424804050981926,0.05201375784123829,0.0026482850571556645,,,0.9514315625,
+accuracy,"diagonal, box",Ohmic,ME4 + energy-conserving 1,33,1.68,0.0028596596557221316,0.05593211628470117,0.0003697143519218202,,,1.1377203749999998,
+accuracy,"diagonal, box",Ohmic,ME4 + energy-conserving 1,65,0.8527,0.000635400472152307,0.057135171224191775,4.8798057072731757e-05,,,2.1219839062499997,
+accuracy,"diagonal, box",all,rk4,22,2.519,0.002068653712147644,0.05966272460443548,3.015721360999177e-05,,,0.12978533333333334,
+accuracy,"diagonal, box",all,rk4,33,1.68,0.0004017285149160936,0.05808586382313436,1.4814936323566941e-05,,,0.1501603125,
+accuracy,"diagonal, box",all,rk4,66,0.8398,2.4681799471601547e-05,0.057750062226049476,1.4859221180387143e-06,,,0.2988378461538461,
+accuracy,"diagonal, box",all,rk4,131,0.4231,1.5762615252506044e-06,0.0577308465909597,1.1362791566737367e-07,,,0.5295604461538461,
+accuracy,"diagonal, box",all,energy-conserving 1,14,3.959,0.2989803695319106,0.35615166305329193,2.267445652457914e-13,,,1.002052153846154,
+accuracy,"diagonal, box",all,energy-conserving 1,28,1.979,0.07458479901544861,0.13044782849887118,1.802634191507277e-14,,,2.7434037037037036,
+accuracy,"diagonal, box",all,energy-conserving 1,56,0.9897,0.018617459031863782,0.07534931241485478,1.1173352426697999e-14,,,2.9000496000000004,
+accuracy,"diagonal, box",all,energy-conserving 1,111,0.4993,0.004736464200698111,0.062141775391718036,7.15094555308672e-15,,,4.686139472727272,
+accuracy,"diagonal, box",all,energy-conserving 2,14,3.959,0.0019528571565847785,0.05924273097910291,1.9471428828925714e-13,,,2.1754406153846158,
+accuracy,"diagonal, box",all,energy-conserving 2,28,1.979,0.00012410336055441876,0.05782444561106045,1.1471308491409945e-14,,,2.6227568888888886,
+accuracy,"diagonal, box",all,energy-conserving 2,56,0.9897,7.789021579811934e-06,0.05773553236138635,1.2216198653189813e-14,,,4.213297454545455,
+accuracy,"diagonal, box",all,energy-conserving 2,111,0.4993,5.046993549428521e-07,0.05772997446206089,4.4693409706792e-15,,,6.911338309090909,
+accuracy,"diagonal, box",all,sdirk2,14,3.959,0.14540730062473417,0.20210212828106403,0.0055743108312936605,,,7.761089538461538,
+accuracy,"diagonal, box",all,sdirk2,28,1.979,0.03628561034359815,0.09275657820148961,0.001676371271603182,,,10.80067437037037,
+accuracy,"diagonal, box",all,sdirk2,56,0.9897,0.009050688129934804,0.06624962736239493,0.0004530042508957699,,,19.610669527272726,
+accuracy,"diagonal, box",all,sdirk2,111,0.4993,0.002300860713473961,0.05987133968662044,0.00011945651977305197,,,43.52289818181818,
+accuracy,"diagonal, box",all,sdirk3,14,3.959,0.1463574782066763,0.19846883703959614,0.024951934770251757,,,8.37866076923077,
+accuracy,"diagonal, box",all,sdirk3,28,1.979,0.022643919131927863,0.07623378541435663,0.004585407847385514,,,17.428864444444446,
+accuracy,"diagonal, box",all,sdirk3,56,0.9897,0.003046962056672322,0.059756824563048504,0.0006557761833428978,,,28.89285992727273,
+accuracy,"diagonal, box",all,sdirk3,111,0.4993,0.0004012849389804476,0.05796664200844484,8.825761999081489e-05,,,45.919554681818184,
+accuracy,"diagonal, box",all,SV + energy-conserving 1,31,1.788,0.03204596730115606,0.026597969486406838,0.0023015180349567526,,,2.466500533333333,
+accuracy,"diagonal, box",all,SV + energy-conserving 1,47,1.179,0.013883640437841627,0.0440349749732547,0.000987151407386695,,,2.916178347826087,
+accuracy,"diagonal, box",all,SV + energy-conserving 1,93,0.596,0.0035375974522432805,0.05422550601557284,0.0002500916028440328,,,5.292129619565217,
+accuracy,"diagonal, box",all,SV + energy-conserving 1,185,0.2996,0.0008934473257363119,0.0568438732637339,6.306996126661411e-05,,,8.992693152173914,
+accuracy,"diagonal, box",all,SV + sdirk2,31,1.788,0.03205434074307463,0.026597704346915836,0.002344146408097281,,,21.43364593333333,
+accuracy,"diagonal, box",all,SV + sdirk2,47,1.179,0.013887034051557308,0.044034001546401615,0.0010056604955802774,,,30.302772847826088,
+accuracy,"diagonal, box",all,SV + sdirk2,93,0.596,0.003538428118224018,0.054225216998911405,0.00025482364805963297,,,65.05572189130434,
+accuracy,"diagonal, box",all,SV + sdirk2,185,0.2996,0.0008936549628100268,0.05684379875860208,6.426765377879713e-05,,,116.9057962228261,
+accuracy,"diagonal, box",all,ME4 + energy-conserving 1,11,5.039,0.04562470067043172,0.05318988170503446,0.007383742896832186,,,1.2990186000000001,
+accuracy,"diagonal, box",all,ME4 + energy-conserving 1,17,3.26,0.014556432122778098,0.0512427128288742,0.0020668543989394057,,,1.2009735,
+accuracy,"diagonal, box",all,ME4 + energy-conserving 1,33,1.68,0.0028838234515030934,0.05599439692881778,0.0002885298799926732,,,2.38097578125,
+accuracy,"diagonal, box",all,ME4 + energy-conserving 1,65,0.8527,0.0006390176704387511,0.0573130332050449,3.808575267294479e-05,,,3.1430953125,
+accuracy,"collocation4, box",Ohmic,rk4,26,2.487,0.001042344630524026,0.002029050188051204,7.191364979219192e-07,,,0.07438620799999998,
+accuracy,"collocation4, box",Ohmic,rk4,39,1.658,0.00020384214295871727,0.0012190664309983442,5.371634071546401e-06,,,0.18907743947368422,
+accuracy,"collocation4, box",Ohmic,rk4,77,0.8398,1.3278646825230932e-05,0.001046691231678821,6.962990684513406e-07,,,0.3349991381578947,
+accuracy,"collocation4, box",Ohmic,rk4,153,0.4226,8.469054370965673e-07,0.0010360671515793544,5.588169030633418e-08,,,0.45554713223684223,
+accuracy,"collocation4, box",Ohmic,energy-conserving 1,17,3.804,0.2004268066951746,0.20144939328456996,3.8342995441035845e-14,,,3.1078581875,
+accuracy,"collocation4, box",Ohmic,energy-conserving 1,33,1.959,0.053552998100895415,0.054513110562217644,1.4804245344029282e-15,,,3.74950846875,
+accuracy,"collocation4, box",Ohmic,energy-conserving 1,65,0.9948,0.013822873745838588,0.01476912847866701,2.812806615365564e-15,,,5.766894453125,
+accuracy,"collocation4, box",Ohmic,energy-conserving 1,130,0.4974,0.003456881583587537,0.0044142153721097215,8.88254720641757e-16,,,9.9681107751938,
+accuracy,"collocation4, box",Ohmic,energy-conserving 2,17,3.804,0.0009069178805549246,0.001849615907166196,1.3175778356186063e-13,,,3.6734566875000003,
+accuracy,"collocation4, box",Ohmic,energy-conserving 2,33,1.959,6.462615136922618e-05,0.0010884996699168806,3.701061336007321e-15,,,3.4923900000000003,
+accuracy,"collocation4, box",Ohmic,energy-conserving 2,65,0.9948,4.306743042241073e-06,0.0010388612034852543,6.3658254979325916e-15,,,5.280769609375,
+accuracy,"collocation4, box",Ohmic,energy-conserving 2,130,0.4974,2.689619313416244e-07,0.0010355801401770288,4.441273603208785e-16,,,6.215490465116279,
+accuracy,"collocation4, box",Ohmic,sdirk2,17,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,sdirk2,33,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,sdirk2,65,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,sdirk2,130,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,sdirk3,17,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,sdirk3,33,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,sdirk3,65,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,sdirk3,130,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,SV + exact,36,1.796,0.024074717111679158,0.023317118226456227,0.002228797909258188,,,0.0,
+accuracy,"collocation4, box",Ohmic,SV + exact,54,1.197,0.010670162383793562,0.009787626760252587,0.00098189016717418,,,0.1059214075471698,
+accuracy,"collocation4, box",Ohmic,SV + exact,108,0.5987,0.0026835634149042866,0.0017123365760101136,0.0002441834515106473,,,0.13524698691588785,
+accuracy,"collocation4, box",Ohmic,SV + exact,216,0.2994,0.0007523518122281465,0.00033207304347055924,6.0965695100189135e-05,,,0.21939481674418604,
+accuracy,"collocation4, box",Ohmic,SV + energy-conserving 1,36,1.796,0.02406678428470274,0.02331323293918718,0.0022288383228026227,,,1.8951202285714288,
+accuracy,"collocation4, box",Ohmic,SV + energy-conserving 1,54,1.197,0.010662791540030381,0.009790758513043724,0.0009818964941278748,,,2.4393288566037734,
+accuracy,"collocation4, box",Ohmic,SV + energy-conserving 1,108,0.5987,0.0026607032098851405,0.001741552306665202,0.0002441833061636028,,,5.607957532710279,
+accuracy,"collocation4, box",Ohmic,SV + energy-conserving 1,216,0.2994,0.0006648650149597587,0.0004580371821609098,6.096555133423805e-05,,,8.938783255813956,
+accuracy,"collocation4, box",Ohmic,SV + sdirk2,36,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,SV + sdirk2,54,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,SV + sdirk2,108,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,SV + sdirk2,216,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",Ohmic,ME4 + exact,13,4.974,0.028791018000158385,0.028122759189016192,0.006043856182691261,,,0.049296975,
+accuracy,"collocation4, box",Ohmic,ME4 + exact,19,3.403,0.010681971428812111,0.010101021975633109,0.0019803728019332613,,,0.061727094444444436,
+accuracy,"collocation4, box",Ohmic,ME4 + exact,38,1.702,0.0020335486628181,0.0015602736324825594,0.00025208864595999294,,,0.13578334594594593,
+accuracy,"collocation4, box",Ohmic,ME4 + exact,76,0.8508,0.0005633371022368104,0.0007547142530207112,3.174399067223698e-05,,,0.260267168,
+accuracy,"collocation4, box",Ohmic,ME4 + energy-conserving 1,13,4.974,0.24992334094523133,0.22892220778988512,0.0016925307602562243,,,0.7585846666666667,
+accuracy,"collocation4, box",Ohmic,ME4 + energy-conserving 1,19,3.403,0.010816753756377853,0.010248384854493744,0.001980073895484372,,,1.0421848333333332,
+accuracy,"collocation4, box",Ohmic,ME4 + energy-conserving 1,38,1.702,0.0020243686380277824,0.0016171258103512452,0.0002520811774829168,,,3.593299513513513,
+accuracy,"collocation4, box",Ohmic,ME4 + energy-conserving 1,76,0.8508,0.000441275460416302,0.0008193716178697641,3.174398657190515e-05,,,4.370381013333333,
+accuracy,"collocation4, box",all,rk4,26,,,,,,,,error: inverse(colloc4_mass1): LinearSolver: KSP diverged (DIVERGED_NANORINF) after 0 iterations
+accuracy,"collocation4, box",all,rk4,39,1.658,0.000211500226650432,0.001181386867761578,9.289010783411885e-06,,,0.24411598421052633,
+accuracy,"collocation4, box",all,rk4,77,0.8398,1.3719651636370679e-05,0.0010029698987411748,8.76264517919537e-07,,,0.4838357815789474,
+accuracy,"collocation4, box",all,rk4,153,0.4226,8.731819457932227e-07,0.0009922753376371992,6.48588687657125e-08,,,0.9792479131578947,
+accuracy,"collocation4, box",all,energy-conserving 1,17,3.804,0.2066920992615721,0.20773552440917795,1.196183023797566e-13,,,3.3286244375000003,
+accuracy,"collocation4, box",all,energy-conserving 1,33,1.959,0.054709405067656515,0.055665632788687865,2.664764161925271e-15,,,5.2453025625,
+accuracy,"collocation4, box",all,energy-conserving 1,65,0.9948,0.014084265594972232,0.015018407569852827,6.80995285825347e-15,,,7.2136715625,
+accuracy,"collocation4, box",all,energy-conserving 1,130,0.4974,0.003519814111114711,0.004457957288925207,1.776509441283514e-15,,,11.284213643410853,
+accuracy,"collocation4, box",all,energy-conserving 2,17,3.804,0.0009336296846594221,0.0018139330713597683,5.5219835133229224e-14,,,5.1878294375,
+accuracy,"collocation4, box",all,energy-conserving 2,33,1.959,6.649929690974791e-05,0.0010437892822376359,7.402122672014641e-16,,,7.0512358125,
+accuracy,"collocation4, box",all,energy-conserving 2,65,0.9948,4.431070581330351e-06,0.000994998966896863,9.030589659857863e-15,,,9.759546875000002,
+accuracy,"collocation4, box",all,energy-conserving 2,130,0.4974,2.7671821642428965e-07,0.0009917892873116815,9.326674566738449e-15,,,9.839778604651162,
+accuracy,"collocation4, box",all,sdirk2,17,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,sdirk2,33,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,sdirk2,65,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,sdirk2,130,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,sdirk3,17,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,sdirk3,33,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,sdirk3,65,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,sdirk3,130,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,SV + energy-conserving 1,36,1.796,0.024061503835339625,0.02330451388193582,0.0017395432870463549,,,6.054637371428571,
+accuracy,"collocation4, box",all,SV + energy-conserving 1,54,1.197,0.010660561641557233,0.009781389278754877,0.0007651182925566822,,,5.787647660377359,
+accuracy,"collocation4, box",all,SV + energy-conserving 1,108,0.5987,0.002660163575481542,0.0017107827786525223,0.00019009202877485085,,,8.72056295327103,
+accuracy,"collocation4, box",all,SV + energy-conserving 1,216,0.2994,0.0006647311950852905,0.00034211204903000526,4.7449196956875145e-05,,,17.41375825116279,
+accuracy,"collocation4, box",all,SV + sdirk2,36,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,SV + sdirk2,54,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,SV + sdirk2,108,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,SV + sdirk2,216,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, box",all,ME4 + energy-conserving 1,13,4.974,0.029393345786326904,0.028666353282897742,0.004703559083523455,,,2.5060338333333334,
+accuracy,"collocation4, box",all,ME4 + energy-conserving 1,19,3.403,0.01092188021874646,0.010295190060060952,0.0015407722808724778,,,3.8177776666666663,
+accuracy,"collocation4, box",all,ME4 + energy-conserving 1,38,1.702,0.0020420615230532083,0.001560951006273858,0.000196160162651829,,,6.083813351351352,
+accuracy,"collocation4, box",all,ME4 + energy-conserving 1,76,0.8508,0.00044381541891956204,0.0007497446091873423,2.470391356880063e-05,,,9.7306448,
+accuracy,"averaged, wavy walls",Ohmic,rk4,19,2.421,0.0004059118161881673,0.0091798019340998,2.2113188278234656e-06,,,0.1271279444444444,
+accuracy,"averaged, wavy walls",Ohmic,rk4,28,1.643,9.850712605215813e-05,0.009107461452167006,6.976319876540158e-07,,,0.17028977777777782,
+accuracy,"averaged, wavy walls",Ohmic,rk4,55,0.8365,6.891137667907322e-06,0.009091708494900408,6.291800766597286e-08,,,0.2848551851851852,
+accuracy,"averaged, wavy walls",Ohmic,rk4,109,0.4221,4.4559944698632616e-07,0.009090687119460561,4.613293572636517e-09,,,0.46064308333333315,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 1,12,3.834,0.0799231884225044,0.08439841838734415,2.718006636948775e-15,,,3.791454545454546,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 1,24,1.917,0.020211056881362103,0.025486461411237223,1.0453871680572211e-15,,,4.907716173913044,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 1,47,0.9789,0.005286333118366826,0.012322543149066965,4.1815486722288844e-15,,,6.628156608695652,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 1,93,0.4947,0.001351136447940731,0.009747338959596435,2.508929203337331e-15,,,12.077186217391304,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 2,12,3.834,0.000423505732097335,0.009168404422745278,4.599703539451773e-15,,,6.424799999999999,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 2,24,1.917,3.00054398046465e-05,0.009095451795577964,6.272323008343327e-16,,,7.314845217391305,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 2,47,0.9789,2.1100695183972187e-06,0.00909094814507266,1.0453871680572211e-15,,,9.21853606521739,
+accuracy,"averaged, wavy walls",Ohmic,energy-conserving 2,93,0.4947,1.3888676509175742e-07,0.009090638823518182,1.4635420352801097e-15,,,10.230915847826086,
+accuracy,"averaged, wavy walls",Ohmic,sdirk2,12,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,sdirk2,24,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,sdirk2,47,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,sdirk2,93,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,sdirk3,12,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,sdirk3,24,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,sdirk3,47,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,sdirk3,93,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,SV + exact,26,1.77,0.011415907228913209,0.008323671136110596,5.732593314334128e-05,,,0.08741928000000004,
+accuracy,"averaged, wavy walls",Ohmic,SV + exact,39,1.18,0.00551815677294862,0.005877587177005602,2.5737011914303736e-05,,,0.03892405263157896,
+accuracy,"averaged, wavy walls",Ohmic,SV + exact,77,0.5975,0.0034985263583715673,0.0074013781697609355,6.6417182339729205e-06,,,0.1472564210526316,
+accuracy,"averaged, wavy walls",Ohmic,SV + exact,154,0.2988,0.003534582145519159,0.008059129328847526,1.662962359530705e-06,,,0.6713826274509805,
+accuracy,"averaged, wavy walls",Ohmic,SV + energy-conserving 1,26,1.77,0.011852487814171067,0.01029298622199197,5.701342504540781e-05,,,3.3100516800000004,
+accuracy,"averaged, wavy walls",Ohmic,SV + energy-conserving 1,39,1.18,0.005257032338089487,0.007646483117123028,2.559968919083242e-05,,,4.239176842105263,
+accuracy,"averaged, wavy walls",Ohmic,SV + energy-conserving 1,77,0.5975,0.0013469273296272597,0.008438293682842404,6.60673740387903e-06,,,7.793381749999998,
+accuracy,"averaged, wavy walls",Ohmic,SV + energy-conserving 1,154,0.2988,0.00033662164740313783,0.008913085669437697,1.6542333256625333e-06,,,15.499005895424837,
+accuracy,"averaged, wavy walls",Ohmic,SV + sdirk2,26,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,SV + sdirk2,39,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,SV + sdirk2,77,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,SV + sdirk2,154,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",Ohmic,ME4 + exact,9,5.112,5049.560057356178,3318.577122173498,272091.3015592298,,,0.08406674999999995,
+accuracy,"averaged, wavy walls",Ohmic,ME4 + exact,14,3.286,0.006226422985719961,0.011223154135859763,0.00012819163529252192,,,0.07995830769230763,
+accuracy,"averaged, wavy walls",Ohmic,ME4 + exact,27,1.704,0.0025696464159213994,0.008378643216988986,1.789625276844355e-05,,,0.28087165384615387,
+accuracy,"averaged, wavy walls",Ohmic,ME4 + exact,54,0.852,0.0033123245023365566,0.008282115194200801,2.2352986738720524e-06,,,0.5153576603773584,
+accuracy,"averaged, wavy walls",Ohmic,ME4 + energy-conserving 1,9,,,,,,,,"error: energy-conserving: Newton did not converge (DIVERGED_LINEAR_SOLVE, residual 6.71123e+12); reduce dt or adjust the ec_ solver options"
+accuracy,"averaged, wavy walls",Ohmic,ME4 + energy-conserving 1,14,3.286,0.00875917620668061,0.013973602008253035,0.00012786492057741656,,,1.9849943076923078,
+accuracy,"averaged, wavy walls",Ohmic,ME4 + energy-conserving 1,27,1.704,0.0019918771788174712,0.009776742702973759,1.7855797863783435e-05,,,3.495374307692308,
+accuracy,"averaged, wavy walls",Ohmic,ME4 + energy-conserving 1,54,0.852,0.0004491243821543172,0.009218460535281518,2.2304323654522083e-06,,,6.114187698113208,
+accuracy,"averaged, wavy walls",all,rk4,19,2.421,0.0003025814655028398,0.008729577515957373,2.8995370956660287e-06,,,0.34620111111111107,
+accuracy,"averaged, wavy walls",all,rk4,28,1.643,6.402605415385357e-05,0.008650005120762071,8.240462850326517e-07,,,0.7821623703703703,
+accuracy,"averaged, wavy walls",all,rk4,55,0.8365,4.285940403284854e-06,0.008634321117910033,7.000755770231882e-08,,,0.7249712962962962,
+accuracy,"averaged, wavy walls",all,rk4,109,0.4221,2.772207352990738e-07,0.0086334907001634,5.02558758124041e-09,,,1.7004010092592592,
+accuracy,"averaged, wavy walls",all,energy-conserving 1,12,3.834,0.08260666159277319,0.0868425685754977,1.191741371585232e-14,,,5.920145454545454,
+accuracy,"averaged, wavy walls",all,energy-conserving 1,24,1.917,0.020812889260424194,0.02571809721664475,3.554316371394552e-15,,,8.862602086956523,
+accuracy,"averaged, wavy walls",all,energy-conserving 1,47,0.9789,0.005436925335390203,0.011986542297862843,3.554316371394552e-15,,,9.818196804347826,
+accuracy,"averaged, wavy walls",all,energy-conserving 1,93,0.4947,0.001389276513219205,0.009302754531471533,6.272323008343327e-16,,,15.63816127173913,
+accuracy,"averaged, wavy walls",all,energy-conserving 2,12,3.834,0.000309659116040771,0.008686265329568364,6.063245574731883e-15,,,8.855072727272727,
+accuracy,"averaged, wavy walls",all,energy-conserving 2,24,1.917,1.954465431411152e-05,0.0086364339954934,6.272323008343327e-16,,,9.896089043478261,
+accuracy,"averaged, wavy walls",all,energy-conserving 2,47,0.9789,1.3322621461286218e-06,0.008633643445113418,2.718006636948775e-15,,,12.348390717391306,
+accuracy,"averaged, wavy walls",all,energy-conserving 2,93,0.4947,8.692968037270008e-08,0.008633454325117087,4.3906261058403286e-15,,,15.61584531521739,
+accuracy,"averaged, wavy walls",all,sdirk2,12,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,sdirk2,24,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,sdirk2,47,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,sdirk2,93,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,sdirk3,12,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,sdirk3,24,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,sdirk3,47,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,sdirk3,93,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,SV + energy-conserving 1,26,1.77,0.011844809494557792,0.009787819331947912,7.941967687861755e-05,,,6.618511120000001,
+accuracy,"averaged, wavy walls",all,SV + energy-conserving 1,39,1.18,0.005253731036973451,0.007025523067503992,3.55031329885098e-05,,,7.9557701052631575,
+accuracy,"averaged, wavy walls",all,SV + energy-conserving 1,77,0.5975,0.0013461480272479434,0.007926376937924353,9.139000832812904e-06,,,11.86764222368421,
+accuracy,"averaged, wavy walls",all,SV + energy-conserving 1,154,0.2988,0.0003364321412548234,0.008442184498975769,2.2867622192021666e-06,,,22.75897354248366,
+accuracy,"averaged, wavy walls",all,SV + sdirk2,26,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,SV + sdirk2,39,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,SV + sdirk2,77,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,SV + sdirk2,154,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"averaged, wavy walls",all,ME4 + energy-conserving 1,9,5.112,1.136241839123549,0.7586655268122416,0.03580140023268818,,,3.5225909999999994,
+accuracy,"averaged, wavy walls",all,ME4 + energy-conserving 1,14,3.286,0.008835299031646236,0.013584105527611696,0.00011460486514750465,,,4.363053692307693,
+accuracy,"averaged, wavy walls",all,ME4 + energy-conserving 1,27,1.704,0.0020135457138173306,0.00930524609793507,1.5969805521230565e-05,,,6.668416384615384,
+accuracy,"averaged, wavy walls",all,ME4 + energy-conserving 1,54,0.852,0.0004549097158195551,0.008754452992530097,1.9926642354345533e-06,,,13.10654988679245,
+accuracy,"collocation4, wavy walls",Ohmic,rk4,21,2.482,0.0005439675750491801,0.005216038629364578,1.689069632001043e-06,,,0.5463129,
+accuracy,"collocation4, wavy walls",Ohmic,rk4,31,1.682,0.00015093484016682937,0.0052053214104938305,4.964941400203116e-07,,,0.8693857,
+accuracy,"collocation4, wavy walls",Ohmic,rk4,62,0.8408,1.0038278738084432e-05,0.005206547272574216,4.0468049448989674e-08,,,1.509359508196721,
+accuracy,"collocation4, wavy walls",Ohmic,rk4,123,0.4238,6.488497813820086e-07,0.0052066269447708325,2.9157605589430053e-09,,,3.2145898770491805,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 1,14,3.724,0.058961762625172984,0.05989038852190195,2.0897281990288452e-15,,,24.821483076923077,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 1,27,1.931,0.016058756960279034,0.017279628683869834,2.29870101893173e-15,,,34.80003,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 1,53,0.9836,0.004190624811805373,0.0069168942322637185,6.269184597086536e-16,,,45.526592307692304,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 1,105,0.4965,0.0010688767959753877,0.005390756390222203,3.134592298543268e-15,,,78.96653221153846,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 2,14,3.724,0.0004996023067809,0.005223853330849784,1.6717825592230764e-15,,,34.4837876923077,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 2,27,1.931,4.3506038711195606e-05,0.005207083057460609,1.880755379125961e-15,,,37.532918076923075,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 2,53,0.9836,3.0792597877609886e-06,0.005206652604087856,2.0897281990288452e-15,,,45.879684423076924,
+accuracy,"collocation4, wavy walls",Ohmic,energy-conserving 2,105,0.4965,2.024204240931405e-07,0.005206629125772779,4.59740203786346e-15,,,45.21076874999999,
+accuracy,"collocation4, wavy walls",Ohmic,sdirk2,14,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,sdirk2,27,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,sdirk2,53,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,sdirk2,105,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,sdirk3,14,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,sdirk3,27,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,sdirk3,53,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,sdirk3,105,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,SV + exact,29,1.798,0.009547098822602438,0.010509711384506043,4.6284659464070645e-05,,,0.37461164285714293,
+accuracy,"collocation4, wavy walls",Ohmic,SV + exact,44,1.185,0.004144104300049038,0.0064025393184306174,2.0274855259869015e-05,,,0.8074828837209302,
+accuracy,"collocation4, wavy walls",Ohmic,SV + exact,87,0.5992,0.0010706464318458136,0.005241551639425486,5.210466103028076e-06,,,1.1264102441860464,
+accuracy,"collocation4, wavy walls",Ohmic,SV + exact,174,0.2996,0.0003092200568207903,0.005202264878139073,1.3041959556518621e-06,,,2.6145189710982657,
+accuracy,"collocation4, wavy walls",Ohmic,SV + energy-conserving 1,29,1.798,0.00957150562765644,0.010529394761929847,4.627743365832671e-05,,,19.018956071428573,
+accuracy,"collocation4, wavy walls",Ohmic,SV + energy-conserving 1,44,1.185,0.004151708396271813,0.006402001251390755,2.0273569920296995e-05,,,23.57019627906977,
+accuracy,"collocation4, wavy walls",Ohmic,SV + energy-conserving 1,87,0.5992,0.0010606731183939557,0.005232597409153003,5.2104119080169615e-06,,,51.89319348837209,
+accuracy,"collocation4, wavy walls",Ohmic,SV + energy-conserving 1,174,0.2996,0.00026508114931329824,0.005192868761215778,1.3042002032333994e-06,,,95.08238649710984,
+accuracy,"collocation4, wavy walls",Ohmic,SV + sdirk2,29,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,SV + sdirk2,44,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,SV + sdirk2,87,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,SV + sdirk2,174,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + exact,11,4.739,29.140730564272403,19.85239757659748,14.030666284358501,,,0.7908373,
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + exact,16,3.258,0.006178026357703261,0.007980752950104067,8.706743486029176e-05,,,1.4561066666666667,
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + exact,31,1.682,0.0014141011445058726,0.005376943282284065,1.1980675135567022e-05,,,2.159057,
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + exact,62,0.8408,0.0003594846201781518,0.005221701099398808,1.496462242226785e-06,,,3.8928102622950824,
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + energy-conserving 1,11,4.739,29.084885043053518,19.793860397788826,13.968160310080762,,,11.531773,
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + energy-conserving 1,16,3.258,0.006457891044172812,0.008195498074202757,8.704679572911303e-05,,,8.173184,
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + energy-conserving 1,31,1.682,0.0014757298263725807,0.00538699917939533,1.1979946151856454e-05,,,19.191696999999998,
+accuracy,"collocation4, wavy walls",Ohmic,ME4 + energy-conserving 1,62,0.8408,0.0003356359270660849,0.0052132406202559396,1.4964422859494028e-06,,,35.46637836065574,
+accuracy,"collocation4, wavy walls",all,rk4,21,2.482,0.00020342338855468994,0.005013912759200848,2.157137753107938e-06,,,1.40925225,
+accuracy,"collocation4, wavy walls",all,rk4,31,1.682,4.274985061004361e-05,0.004997833147397691,5.83385280944402e-07,,,1.8889756999999998,
+accuracy,"collocation4, wavy walls",all,rk4,62,0.8408,2.6619069710079357e-06,0.004994968610421682,4.498535220498436e-08,,,4.176302721311475,
+accuracy,"collocation4, wavy walls",all,rk4,123,0.4238,1.7146218875730762e-07,0.004994816819078527,3.1766031493924443e-09,,,9.337409901639344,
+accuracy,"collocation4, wavy walls",all,energy-conserving 1,14,3.724,0.06082318421117147,0.061800265745429656,3.970483578154806e-15,,,36.011575384615384,
+accuracy,"collocation4, wavy walls",all,energy-conserving 1,27,1.931,0.016440803776182098,0.017644347097761325,4.179456398057691e-16,,,44.302742307692306,
+accuracy,"collocation4, wavy walls",all,energy-conserving 1,53,0.9836,0.004272740989891337,0.006831231029933866,4.179456398057691e-16,,,56.390838076923075,
+accuracy,"collocation4, wavy walls",all,energy-conserving 1,105,0.4965,0.0010890213279322318,0.005193118962215989,2.0897281990288452e-15,,,119.41073509615386,
+accuracy,"collocation4, wavy walls",all,energy-conserving 2,14,3.724,0.0001681834200256332,0.005007128471879488,3.134592298543268e-15,,,46.923724615384614,
+accuracy,"collocation4, wavy walls",all,energy-conserving 2,27,1.931,1.2246246725270413e-05,0.004995502729481761,3.761510758251922e-15,,,60.001840384615384,
+accuracy,"collocation4, wavy walls",all,energy-conserving 2,53,0.9836,8.266055620885056e-07,0.00499485273413051,4.179456398057691e-16,,,70.00797519230768,
+accuracy,"collocation4, wavy walls",all,energy-conserving 2,105,0.4965,5.365503821519214e-08,0.004994809864232438,2.0897281990288455e-16,,,84.22162067307691,
+accuracy,"collocation4, wavy walls",all,sdirk2,14,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,sdirk2,27,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,sdirk2,53,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,sdirk2,105,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,sdirk3,14,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,sdirk3,27,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,sdirk3,53,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,sdirk3,105,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,SV + energy-conserving 1,29,1.798,0.009517287635010502,0.010413427792831848,6.459741695385419e-05,,,40.59436571428571,
+accuracy,"collocation4, wavy walls",all,SV + energy-conserving 1,44,1.185,0.004127582162948945,0.00622200214747787,2.819562181822397e-05,,,64.83043906976745,
+accuracy,"collocation4, wavy walls",all,SV + energy-conserving 1,87,0.5992,0.0010547684761302795,0.005019542334483407,7.231450032725869e-06,,,109.64003023255815,
+accuracy,"collocation4, wavy walls",all,SV + energy-conserving 1,174,0.2996,0.00026362864847243647,0.004979918956785334,1.8091210240545654e-06,,,189.88740693641617,
+accuracy,"collocation4, wavy walls",all,SV + sdirk2,29,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,SV + sdirk2,44,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,SV + sdirk2,87,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,SV + sdirk2,174,,,,,,,,"error: E of D is a solve with this hodge_star and has no sparse matrix, which the implicit Runge-Kutta methods need: use energy-conserving or a staggered method, or a star with sparse_side: dual without walls"
+accuracy,"collocation4, wavy walls",all,ME4 + energy-conserving 1,11,4.739,0.015591116960276983,0.01626129941589939,0.00023925142414000678,,,34.682659,
+accuracy,"collocation4, wavy walls",all,ME4 + energy-conserving 1,16,3.258,0.006491180828966718,0.008123857873447066,7.793449491803433e-05,,,39.20999466666667,
+accuracy,"collocation4, wavy walls",all,ME4 + energy-conserving 1,31,1.682,0.0014871555423241801,0.00519080315493323,1.0703568698948736e-05,,,54.13927833333334,
+accuracy,"collocation4, wavy walls",all,ME4 + energy-conserving 1,62,0.8408,0.00033970127731386375,0.005001872224734906,1.3356596901991072e-06,,,109.55296327868851,

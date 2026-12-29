@@ -506,3 +506,20 @@ terms, each with its own method and substeps. The bracket group can use the
 energy-conserving method, so its energy change is exact, while the forcing
 group changes the energy and entropy by its physics. Strang splitting is
 second order.
+
+### Exact Ohmic conduction
+
+Maxwell's equations with conductivity $\sigma$ can be split into the waves and the metric bracket, whose part
+with conduction alone has the exact solution $D(t) = e^{-\sigma t/\varepsilon}D(0)$ at fixed $B$. Over a step each edge $e$ loses the
+field energy
+
+$$
+q_e = \tfrac12 D_e \mathsf E_e\,\bigl(1 - e^{-2\sigma\Delta t/\varepsilon}\bigr),
+$$
+
+and `exact-ohmic` gives half of it to each end, where the entropy grows by $c V \ln(1 + q/(c V T))$. The energy is conserved to
+round-off for any $\Delta t$. The bracket shares the entropy production of an edge equally instead of its heat, so the two differ
+by $O(h^2)$ where $T$ varies.
+
+The splitting itself limits the step. In a good conductor $\mathsf E \approx d\mathsf H/\sigma$ is a balance of both parts, which lets $B$
+diffuse. For $\sigma\Delta t/\varepsilon \gg 1$ the decay removes $\mathsf E$ before the waves see it, and $B$ stays where it is.

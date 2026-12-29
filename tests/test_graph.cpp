@@ -344,8 +344,11 @@ TEST_F(Graph, BracketPartsAndGroupsAddUpOnEveryKindOfExample)
         sys->entropy_gradient(x, dS);
         sys->rhs_frozen(x, dH, sys->has_metric() ? &dS : nullptr, graph);
         EXPECT_LE(component_distance(graph, ref), tol);
-        // The groups of a partitioned bracket add up to it.
+        // The groups of a partitioned Poisson bracket add up to it (`model` without the metric brackets).
         if (sys->brackets_partitioned()) {
+            std::vector<bool> poisson = sys->expand_terms(model);
+            std::fill(poisson.begin() + static_cast<std::ptrdiff_t>(model.size()), poisson.end(), false);
+            sys->rhs_terms(0.05, x, ref, poisson);
             graph.fill(0);
             sys->group_tendency(0, x, graph);
             sys->group_tendency(1, x, graph);

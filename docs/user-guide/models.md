@@ -1047,7 +1047,9 @@ any coefficients and any state (see
   tolerance and treat a stiff conductivity implicitly; $H$ is not a
   polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
   methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
-  are small. The staggered methods do not take metric brackets.
+  are small. The staggered methods do not take metric brackets themselves, but can advance
+  the waves in a `split` step, with `exact-ohmic` for the conduction
+  ([Time integration](time-integration.md)). Example: `configs/maxwell/split-damped-wave.yaml`.
 - **Polarization relaxation** multiplies $T$ (at the primal vertices) by
   the twisted 2-form $d\mathsf H$ (on the dual faces). DecLib++ has no
   straight-by-twisted wedge, so each dual face is identified with its

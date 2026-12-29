@@ -154,7 +154,11 @@ Left out: W2 (not always positive) and W3 (no gain over W1 in E.2), which GEMINA
 
 Stage 5 (step 5) is done too: the pairs of stage 3 on a box, the wavy grid and a ring, on one core of a quiet cloud machine. The time is that of the steps alone, from the difference of two runs. High order pays at errors of a few percent on periodic grids and at every error on the ring.
 On the wavy grid with walls the metric-averaged star with Störmer–Verlet is about twice as fast as collocation 4 down to 5e-4. The second-order stars win on a box with walls above 7e-4.
-Next are the split methods with stage 7 (step 8).
+
+**State on 2026-12-29.** Stage 7 (step 8), the last, is done. Gap 7 is closed: `split` takes staggered methods for the waves, `energy-conserving` for the bracket alone, and the new `exact-ohmic` for conduction (split (c) of section G).
+Answers: the split with `exact-ohmic` is 65 to 130 times cheaper than an energy-conserving step at the same error and second order, but RK4 is as fast and more accurate while $\sigma\Delta t/\varepsilon$ is below about 0.1. At 0.4 every split is wrong by 7 % or more, because $E$ is gone after the bracket's step and $B$ no longer diffuses.
+Unsplit energy-conserving methods work to about $\sigma\Delta t/\varepsilon = 4$, SDIRK2 beyond. `leapfrog-me4` has a lower stability limit in a split, 3.23 instead of 5.69. The step that could do better, conduction solved together with the drift, is T11 in `TODO.md`.
+Left out: the implicit methods with stars whose $E$ is a solve (T10), and an exact step for the other processes.
 
 | | Gap | Where |
 |---|---|---|

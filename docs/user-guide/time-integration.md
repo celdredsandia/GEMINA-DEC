@@ -209,7 +209,8 @@ $m-1, \dots, 1$ over $\Delta t/2$ (measured order 2.08 on the moist double
 vortex with RK4 in both groups). A group's method takes its options from a
 block of its own name inside the group, and `subcycles` (default 1) divides
 its interval into equal substeps. A group with only `model` may use any
-integrator, including the energy-conserving and staggered ones; splits do
+integrator, including the energy-conserving and staggered ones. The staggered ones need every metric bracket in
+another group. `energy-conserving` also takes a group of metric brackets alone. Splits do
 not nest. Statistics are those of each group's method, prefixed with
 `group<i>_`.
 
@@ -224,6 +225,28 @@ conserved to round-off and the entropy does not fall, for any step. With
 does not suffice; one iteration is then the published update of Zerroukat and
 Allen with the energy-conserving heating, and leaves
 $q_v - q_{sat}$ of second order in the supersaturation.
+
+`exact-ohmic` is a method for a group whose only term is `dissipative-em` with `conductivity` alone
+([Models](models.md)). The charge flux decays as $D \to e^{-\sigma\Delta t/\varepsilon} D$, and the energy that the field
+loses on an edge heats its two ends in equal parts. The energy is conserved to round-off for any step.
+It needs an `internal_energy`, `coefficients: hat`, the energy's own Hodge star in the bracket and, with a star that is not
+diagonal, a constant `epsilon`. A lossy wave with explicit steps for the Maxwell part:
+
+```yaml
+timestepping:
+  method: split
+  split:
+    scheme: strang
+    groups:
+      - {terms: [dissipative-em], method: exact-ohmic}
+      - {terms: [model], method: stormer-verlet}
+  cfl: 0.5
+```
+
+The split is second order, also with a fourth-order method for the waves. A split starts each step of `leapfrog-me4` anew, which lowers its
+limit on $\omega\Delta t$ from 5.69 to 3.23 and lets it damp the fastest waves; `stormer-verlet` keeps its limit of 2. In a good conductor, $\sigma\Delta t/\varepsilon \gg 1$,
+it is stable but wrong: the electric field is gone after each step, so the magnetic field no longer diffuses. Resolve
+$\sigma\Delta t/\varepsilon$, or use an unsplit implicit method there.
 
 ## Staggered methods
 

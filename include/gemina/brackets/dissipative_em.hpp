@@ -129,6 +129,22 @@ public:
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
+    /// @brief Why advance() does not cover this bracket, or empty.
+    [[nodiscard]] std::string advance_obstacle() const;
+    /**
+     * @brief Ohmic conduction alone over @p dt, solved exactly, for the integrator `exact-ohmic`.
+     *
+     * With J = C_jj star E and D = eps star E, D decays as exp(-C_jj dt / eps): with the diagonal star edge by edge, with
+     * a permittivity that may vary, with the others at one rate, for which eps must be constant. The energy that the
+     * field loses on an edge, D E (1 - exp(-2 C_jj dt / eps)) / 2, goes to its two end vertices in equal parts and heats
+     * them at constant volume. So the energy is conserved to round-off for any dt, and two half steps are one step.
+     * With the diagonal star every vertex is heated, so the entropy grows; with the others D E of one edge can be
+     * negative, as in the bracket. At a varying T the step differs from the bracket by O(h^2): there the ends of an edge
+     * share its entropy production equally, not its heat, and with a star that is not diagonal the current feels T.
+     * @throws Error where a vertex would lose all its heat.
+     */
+    void advance(State& x, Real dt) const;
+
 private:
     struct Ops;
 
@@ -141,6 +157,8 @@ private:
     std::size_t iD_ = 0, iB_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
     ScalarNodes stats_; // the entropy production as a scalar graph
+    mutable declib::ComposedPtr step_;          // advance(): the state, the factors and the lost fractions of D E -> D and s
+    mutable std::unique_ptr<declib::Form> rate_; // C_jj / eps on the edges
 };
 
 } // namespace gemina
