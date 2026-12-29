@@ -53,6 +53,7 @@ int main(int argc, char** argv)
         else petsc_args.push_back(argv[i]);
     }
     int pargc = static_cast<int>(petsc_args.size());
+    petsc_args.push_back(nullptr);   // MPI reads up to the null pointer that ends argv
     char** pargv = petsc_args.data();
     if (PetscInitialize(&pargc, &pargv, nullptr, nullptr)) return 1;
     int status = 0;

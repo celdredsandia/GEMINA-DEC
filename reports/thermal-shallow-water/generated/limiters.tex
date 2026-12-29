@@ -1,0 +1,26 @@
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+& Step & positive & local & global & energy \\
+\midrule
+CF baseline & ssprk3 & 2.0 & \exact{0} & \exact{0} & $8\cdot10^{-9}$ \\
+ & ssprk43 & 2.0 & \exact{0} & \exact{0} & $4\cdot10^{-9}$ \\
+ & ssprk104 & 2.0 & \exact{0} & \exact{0} & $2\cdot10^{-10}$ \\
+ & ssprk3, closed & 2.0 & \exact{0} & \exact{0} & \exact{3\cdot10^{-15}} \\
+ & 3 sweeps, closed & 2.0 & \exact{0} & \exact{0} & \exact{3\cdot10^{-15}} \\
+ & converged sweeps & 2.0 & \exact{0} & \exact{0} & \exact{7\cdot10^{-15}} \\
+\midrule
+CF \texttt{lie} weno5 & ssprk3 & 2.0 & \exact{0} & \exact{0} & $8\cdot10^{-9}$ \\
+ & ssprk43 & 2.0 & \exact{0} & \exact{0} & $4\cdot10^{-9}$ \\
+ & ssprk104 & 2.0 & \exact{0} & \exact{0} & $1\cdot10^{-10}$ \\
+ & ssprk3, closed & 2.0 & \exact{0} & \exact{0} & \exact{3\cdot10^{-15}} \\
+ & 3 sweeps, closed & 2.0 & \exact{0} & \exact{0} & \exact{3\cdot10^{-15}} \\
+ & converged sweeps & 2.0 & \exact{0} & \exact{0} & \exact{7\cdot10^{-15}} \\
+\midrule
+LP baseline & ssprk3 & 2.0 & \exact{0} & \exact{0} & $1\cdot10^{-8}$ \\
+ & ssprk43 & 2.0 & \exact{0} & \exact{0} & $7\cdot10^{-9}$ \\
+ & ssprk104 & 2.0 & \exact{0} & \exact{0} & $1\cdot10^{-10}$ \\
+ & ssprk3, closed & 2.0 & \exact{0} & \exact{0} & \exact{3\cdot10^{-15}} \\
+ & 3 sweeps, closed & 2.1 & \exact{0} & \exact{0} & \exact{5\cdot10^{-15}} \\
+ & converged sweeps & 2.1 & \exact{0} & \exact{0} & \exact{3\cdot10^{-15}} \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,16 @@
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{curl form} & \multicolumn{4}{c}{Lie--Poisson} \\ Step & energy & closure & vorticity & it. & energy & closure & vorticity & it. \\
+\midrule
+ssprk3 & $3\cdot10^{-7}$ & -- & \exact{2\cdot10^{-14}} & -- & $5\cdot10^{-7}$ & -- & \exact{2\cdot10^{-14}} & -- \\
+ssprk43 & $2\cdot10^{-7}$ & -- & \exact{2\cdot10^{-14}} & -- & $3\cdot10^{-7}$ & -- & \exact{2\cdot10^{-14}} & -- \\
+ssprk104 & $2\cdot10^{-10}$ & -- & \exact{2\cdot10^{-14}} & -- & $1\cdot10^{-10}$ & -- & \exact{2\cdot10^{-14}} & -- \\
+rk4 & $7\cdot10^{-9}$ & -- & \exact{3\cdot10^{-14}} & -- & $8\cdot10^{-9}$ & -- & \exact{1\cdot10^{-14}} & -- \\
+ssprk3, closed & \exact{0} & $2\cdot10^{-6}$ & \exact{3\cdot10^{-14}} & -- & \exact{0} & $4\cdot10^{-6}$ & \exact{2\cdot10^{-14}} & -- \\
+3 sweeps, closed & \exact{1\cdot10^{-16}} & $7\cdot10^{-6}$ & \exact{2\cdot10^{-14}} & 3 & \exact{0} & $1\cdot10^{-5}$ & \exact{2\cdot10^{-14}} & 3 \\
+3 sweeps, not closed & $1\cdot10^{-6}$ & -- & \exact{2\cdot10^{-14}} & 3 & $2\cdot10^{-6}$ & -- & \exact{2\cdot10^{-14}} & 3 \\
+converged sweeps & \exact{7\cdot10^{-16}} & \exact{0} & \exact{2\cdot10^{-14}} & 23 & \exact{0} & \exact{4\cdot10^{-13}} & \exact{2\cdot10^{-14}} & 17 \\
+converged sweeps, anderson 5 & \exact{1\cdot10^{-15}} & \exact{0} & \exact{2\cdot10^{-14}} & 17 & \exact{0} & \exact{2\cdot10^{-13}} & \exact{2\cdot10^{-14}} & 13 \\
+newton & \exact{1\cdot10^{-15}} & -- & \exact{2\cdot10^{-14}} & 4 & \exact{1\cdot10^{-15}} & -- & \exact{2\cdot10^{-14}} & 4 \\
+\bottomrule
+\end{tabular}

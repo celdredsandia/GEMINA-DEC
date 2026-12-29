@@ -134,6 +134,28 @@ TEST_F(ShallowWaterStudyCases, TopographyHoldsAThinJetAtUniformDepth)
     EXPECT_FALSE(last_row(c).contains("error_h"));
 }
 
+TEST_F(ShallowWaterStudyCases, ALakeOfUniformBuoyancyStaysAtRestOverAMountain)
+{
+    // The initial condition and the topography, both from profiles, balance on the grid.
+    const std::string hill = "{shape: gaussian, amplitude: 0.2, width: 0.15, center: [0.4, 0.55]}";
+    const std::string ring = "{shape: gaussian, amplitude: 0.2, width: 0.3, center: [1.2, 0.6]}";
+    for (const std::string& bracket : {kCurl, std::string("type: curl-form, transport: {depth: weno5, buoyancy: weno5}"), kLie})
+        for (const std::string& mesh : {std::string("periodic: true"), std::string("periodic: false"), kRing}) {
+            const std::string& b = mesh == kRing ? ring : hill;
+            Config c = study_case(bracket, 5, mesh, 12, mesh == kRing ? 48 : 12, "{name: lake-at-rest, params: {h0: 1.0, s0: 10.0, topography: " + b + "}}");
+            c.set("model.hamiltonian.topography", b);
+            c.set("timestepping", "{method: ssprk3, cfl: 0.4, num_steps: 10}");
+            const StatsRow row = last_row(c);
+            EXPECT_LT(row.get("kinetic_energy"), 1e-24) << bracket << " " << mesh;
+            EXPECT_LT(row.get("error_h"), 1e-13) << bracket << " " << mesh;
+        }
+    Config dual = study_case(kCurl, 5, "periodic: false", 12, 12, "{name: lake-at-rest, params: {h0: 1.0, s0: 10.0, topography: " + hill + "}}");
+    dual.set("mesh.grid_mapping", "straight-on-primal");
+    dual.set("model.hamiltonian.topography", hill);
+    dual.set("timestepping", "{method: ssprk3, cfl: 0.4, num_steps: 10}");
+    EXPECT_LT(last_row(dual).get("kinetic_energy"), 1e-24);
+}
+
 TEST_F(ShallowWaterStudyCases, VorticesThatDoNotFitAreRefused)
 {
     const auto refused = [](const std::string& mesh, const std::string& ic, const std::string& key) {

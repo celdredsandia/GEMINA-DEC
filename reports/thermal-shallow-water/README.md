@@ -1,0 +1,34 @@
+# Report and slides of the thermal shallow water study
+
+- `report.tex`: the two schemes and the results. `slides.tex`: a summary for talks.
+- `data/`: one line per run. `generated/`: the tables, figures and numbers made from it.
+- `code/`: the programs that run GEMINA-DEC, check the report's formulas against it, and make the results.
+
+The study is planned in `plans/thermal-shallow-water-study.md`. This is the first edition, with stage 1, the properties that hold exactly.
+
+Build the documents:
+
+```bash
+latexmk -pdf report.tex slides.tex
+```
+
+Remake the tables and figures from the stored data (needs numpy and matplotlib):
+
+```bash
+python code/make_results.py data generated
+```
+
+Repeat the runs with a built `gemina-run` (needs h5py and PyYAML). Runs that are in the data already are skipped. It takes about an hour on four
+cores, most of it the compilation of the kernels of each scheme:
+
+```bash
+python code/runs.py <build>/gemina-run data
+python code/runs.py <build>/gemina-run data --stage ranks
+python code/runs.py <build>/gemina-run data --stage ranks --ranks 4 --jobs 1
+```
+
+Compare the formulas of the report with GEMINA-DEC's tendency:
+
+```bash
+python code/check_formulas.py <build>/gemina-run generated/check.tex
+```

@@ -1667,7 +1667,7 @@ shallow-water/open-channel-jet-curl-form.yaml/model/v_wall:
   - 31.228588156282424
   - 67.871478033570241
 shallow-water/thermal-lake-at-rest-a.yaml/energy:
-  - 6.7543156183466574e+19
+  - 6.7543339524629004e+19
 shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -1678,8 +1678,8 @@ shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/Qv:
   - 2353280
   - 71453.856525066585
 shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/S:
-  - 24157.847524324145
-  - -991.84666538088447
+  - 24157.786652660699
+  - -991.84666537951432
 shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/h:
   - 233938.52162015261
   - -9964.7360088220375
@@ -1687,7 +1687,7 @@ shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/m:
   - 0
   - 0
 shallow-water/thermal-lake-at-rest-a.yaml/entropy:
-  - -1808786709979655
+  - -1808760654813067.5
 shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/Qc:
   - 0
   - 0
@@ -1695,14 +1695,14 @@ shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/Qr:
   - 0
   - 0
 shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/Qv:
-  - 6240.935478516426
-  - 185.47775608927827
+  - 6240.9004887100064
+  - 185.47781015223265
 shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/S:
   - 64.000835503810421
-  - -3.0942245617700284
+  - -3.0942245617700146
 shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/h:
-  - 621.39567144726175
-  - 15.289960538368668
+  - 621.39574072979826
+  - 15.289960505488168
 shallow-water/thermal-lake-at-rest-a.yaml/entropy gradient/m:
   - 0
   - 0
@@ -1722,5 +1722,5 @@ shallow-water/thermal-lake-at-rest-a.yaml/model/h:
   - 0
   - 0
 shallow-water/thermal-lake-at-rest-a.yaml/model/m:
-  - 1557862190.5002184
-  - -5888851225.2311535
+  - 1413782039.9337275
+  - -5888848326.2846355

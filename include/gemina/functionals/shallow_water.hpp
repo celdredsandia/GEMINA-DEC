@@ -136,7 +136,8 @@ public:
      */
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
-    /// @brief The topography b at the cell centers (a straight 0-form, the dual of h).
+    /// @brief The topography b as means over the cells of h (a straight 0-form, the dual of h), like the depth h / |c|:
+    ///        a fluid at rest with a level surface is balanced on the grid.
     [[nodiscard]] const declib::Form& topography() const { return *b_; }
     /// @brief pi = dH/dS = P (h / (2 |c|) + b) per cell, half the depth plus the topography (P = 1 without
     ///        scales), in the layout of h.
@@ -155,6 +156,8 @@ private:
     [[nodiscard]] declib::Expr squared_speed(const StateExprs& x) const;     ///< 2 K per cell (v only)
     [[nodiscard]] declib::Expr potential_density(const StateExprs& x) const; ///< P S_c (h_c / (2|c|) + b_c)
     [[nodiscard]] declib::Expr depth(const StateExprs& x) const;             ///< h_c / |c|
+    /// The cell integrals of a density; |c| times the value on the boundary in a cell that the boundary cuts.
+    void discretize_density(const ScalarField& f, declib::Form& out, const std::string& path) const;
     [[nodiscard]] Real kinetic_energy(const State& x) const;
     [[nodiscard]] Real momentum(const State& x, int axis) const;             ///< the total momentum along a Cartesian axis
 

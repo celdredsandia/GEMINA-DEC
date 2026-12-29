@@ -757,7 +757,7 @@ moist-w2-periodic.yaml/entropy gradient/m:
   - 0
   - 0
 moist-w5-mountain.yaml/energy:
-  - 5.1388619991977334e+22
+  - 5.1384621105713508e+22
 moist-w5-mountain.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -768,8 +768,8 @@ moist-w5-mountain.yaml/energy gradient/Qv:
   - 4675200
   - 31287.572901925727
 moist-w5-mountain.yaml/energy gradient/S:
-  - 48280.756023991387
-  - 630.49933357455325
+  - 48268.9975206901
+  - 640.18383756839398
 moist-w5-mountain.yaml/energy gradient/h:
   - 487179.58124607976
   - 8212.4662272699425
@@ -777,7 +777,7 @@ moist-w5-mountain.yaml/energy gradient/m:
   - 320
   - 3.2836320379200719
 moist-w5-mountain.yaml/entropy:
-  - 4.4009510185481011e+17
+  - 4.4011103802088179e+17
 moist-w5-mountain.yaml/entropy gradient/Qc:
   - 0
   - 0
@@ -785,14 +785,14 @@ moist-w5-mountain.yaml/entropy gradient/Qr:
   - 0
   - 0
 moist-w5-mountain.yaml/entropy gradient/Qv:
-  - 565.4413975663266
-  - 5.4932506607776341
+  - 565.41257982269792
+  - 5.766887512374069
 moist-w5-mountain.yaml/entropy gradient/S:
   - 5.9589268272836513
-  - 0.056168454297985115
+  - 0.05616845429798499
 moist-w5-mountain.yaml/entropy gradient/h:
-  - 55.7306826368239
-  - -0.58966953481963291
+  - 55.730744693311252
+  - -0.58968301439378312
 moist-w5-mountain.yaml/entropy gradient/m:
   - 0
   - 0
@@ -861,7 +861,7 @@ thermal-jet-curl-form.yaml/energy gradient/v:
   - 871076200330.29236
   - 4052202618.2116356
 thermal-lake-at-rest-a.yaml/energy:
-  - 6.754320795579034e+19
+  - 6.7545916858643366e+19
 thermal-lake-at-rest-a.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -872,8 +872,8 @@ thermal-lake-at-rest-a.yaml/energy gradient/Qv:
   - 588320
   - -84681.278317220917
 thermal-lake-at-rest-a.yaml/energy gradient/S:
-  - 6039.5771934502727
-  - 1327.3576715440304
+  - 6039.3388613861443
+  - 1304.0361637408826
 thermal-lake-at-rest-a.yaml/energy gradient/h:
   - 58483.559407951878
   - 9675.5774283385672
@@ -881,7 +881,7 @@ thermal-lake-at-rest-a.yaml/energy gradient/m:
   - 0
   - 0
 thermal-lake-at-rest-a.yaml/entropy:
-  - -1808864407799776
+  - -1808460912932717
 thermal-lake-at-rest-a.yaml/entropy gradient/Qc:
   - 0
   - 0
@@ -889,14 +889,14 @@ thermal-lake-at-rest-a.yaml/entropy gradient/Qr:
   - 0
   - 0
 thermal-lake-at-rest-a.yaml/entropy gradient/Qv:
-  - 1560.2997812328952
-  - -201.10274381623796
+  - 1560.162434805437
+  - -204.7194643754639
 thermal-lake-at-rest-a.yaml/entropy gradient/S:
   - 16
-  - 3.128479693729429
+  - 3.1284796937294277
 thermal-lake-at-rest-a.yaml/entropy gradient/h:
-  - 155.3467806900839
-  - -28.910912558023295
+  - 155.34705264514395
+  - -28.902258010919784
 thermal-lake-at-rest-a.yaml/entropy gradient/m:
   - 0
   - 0
@@ -941,7 +941,7 @@ thermal-lake-at-rest-b.yaml/entropy gradient/m:
   - 0
   - 0
 thermal-lake-at-rest-c.yaml/energy:
-  - 6.344315291034846e+19
+  - 6.3404798185292956e+19
 thermal-lake-at-rest-c.yaml/energy gradient/Qc:
   - 0
   - 0
@@ -952,8 +952,8 @@ thermal-lake-at-rest-c.yaml/energy gradient/Qv:
   - 588320
   - -84681.278317220917
 thermal-lake-at-rest-c.yaml/energy gradient/S:
-  - 6082.3725117733475
-  - 1458.2139501363977
+  - 6081.9139131005895
+  - 1434.892442333248
 thermal-lake-at-rest-c.yaml/energy gradient/h:
   - 58216.12653508519
   - 8854.5077590956735
@@ -961,7 +961,7 @@ thermal-lake-at-rest-c.yaml/energy gradient/m:
   - 0
   - 0
 thermal-lake-at-rest-c.yaml/entropy:
-  - -7.6708026152408691e+17
+  - -7.8541768806742093e+17
 thermal-lake-at-rest-c.yaml/entropy gradient/Qc:
   - 0
   - 0
@@ -969,14 +969,14 @@ thermal-lake-at-rest-c.yaml/entropy gradient/Qr:
   - 0
   - 0
 thermal-lake-at-rest-c.yaml/entropy gradient/Qv:
-  - 31301.896249402285
-  - -29974.991852923937
+  - 31691.608154649988
+  - -30355.3828243137
 thermal-lake-at-rest-c.yaml/entropy gradient/S:
   - 423.19052266961768
   - 553.1555911673421
 thermal-lake-at-rest-c.yaml/entropy gradient/h:
-  - 1724.761690614037
-  - 2215.6834837558249
+  - 1846.8904368822741
+  - 2379.9214636122324
 thermal-lake-at-rest-c.yaml/entropy gradient/m:
   - 0
   - 0
@@ -992,10 +992,10 @@ thermal-vortex-curl-form.yaml/energy gradient/v:
   - 22796298402.329762
   - -1305806507.2744036
 thin-jet-curl-form.yaml/energy:
-  - 166426015465593.41
+  - 166426015465598.84
 thin-jet-curl-form.yaml/energy gradient/S:
-  - 734.49766422786354
-  - -87.519754205411431
+  - 729.78731598615229
+  - -86.959493052552745
 thin-jet-curl-form.yaml/energy gradient/h:
   - 1985.805632111473
   - -19.89257834852679

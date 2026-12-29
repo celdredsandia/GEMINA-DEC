@@ -1,0 +1,243 @@
+\section{The model}
+\label{sec:model}
+
+The variables are the depth $h$, the buoyancy $s$ (with the dimension of an acceleration, $s=g$ without density differences) and the velocity $u$, over a bottom of height $b$ in a frame with Coriolis parameter $f$. The energy is
+\begin{equation}
+  H=\int\tfrac12h|u|^2+\tfrac12hS+Sb,\qquad S=hs .
+  \label{eq:energy}
+\end{equation}
+
+\paragraph{Lie--Poisson form.} With the momentum density $m=hu$, and $h$ and $S$ as densities,
+\begin{equation}
+  m_t+\nabla\cdot(u\otimes m)+(\nabla u)^Tm+h\nabla B_h+S\nabla B_S+f\hat z\times m=0,\qquad h_t+\nabla\cdot(hu)=0,\qquad S_t+\nabla\cdot(Su)=0,
+  \label{eq:lp}
+\end{equation}
+where $u$, $B_h=-\tfrac12|u|^2+\tfrac12S$ and $B_S=\tfrac12h+b$ are the derivatives of $H(m,h,S)$. The first two terms are the Lie derivative $\Lie_um$ of the momentum, a density with values in the covectors. The force adds up to the gradient of the pressure $\tfrac12hS$ and the push of the bottom, $S\nabla b$.
+
+\paragraph{Curl form.} With the velocity as a 1-form $v$ and the mass flux $F=\delta H/\delta v=hu$,
+\begin{equation}
+  v_t+q\,\hat z\times F+\nabla B_h+s\nabla B_S=0,\qquad h_t+\nabla\cdot F=0,\qquad S_t+\nabla\cdot(sF)=0,\qquad q=\frac{\nabla\times v+f}{h},
+  \label{eq:cf}
+\end{equation}
+now with $B_h=\tfrac12|u|^2+\tfrac12S$.
+
+\paragraph{Brackets.} Both are $x_t=J(x)\,\delta H/\delta x$ with a skew operator $J$, so $H_t=\pair{\delta H}{J\delta H}=0$. The integrals $\int h$ and $\int S$ are conserved for any energy, and so is $\int h\,\eta(s)$ for any function $\eta$, among them the buoyancy variance $\int S^2/h$.
+If $s$ is uniform, so is $\int h\,\eta(q)$. The curl of~\eqref{eq:cf} is
+\begin{equation}
+  (\zeta+f)_t+\nabla\cdot(qF)=-\nabla s\times\nabla B_S,\qquad\zeta=\nabla\times v,
+  \label{eq:vorticity}
+\end{equation}
+so the total vorticity changes only through the walls, and the circulation of a wall by the baroclinic source $-\oint s\,\dd B_S$. With uniform $s$ the potential vorticity $q$ is carried along by the flow.
+
+\section{Discrete variables}
+\label{sec:spaces}
+
+A discrete $k$-form is one number per $k$-cell of the grid, the integral over the cell. The exterior derivative is then a sum with signs over the boundary of a cell, without error. Quantities live on the grid or on its dual grid (Table~\ref{tab:places}).
+
+\begin{table}[htbp]
+\centering
+\caption{Where the variables live with \key{twisted-on-primal}. With \key{straight-on-primal}, for CF only, the two grids change places: $h$ and $S$ belong to the dual cells and $v$ to the edges of the grid.}
+\label{tab:places}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & Quantity & Form & Place \\
+\midrule
+both & $h$, $S$ & twisted 2-forms & integrals over the cells \\
+both & $B_h$, $B_S$, $b$ & straight 0-forms & values at the cell centres; $b$ is the mean over the cell \\
+LP & $m$ & covector-valued twisted 2-form & two components per cell \\
+LP & $u=m/h$ & vectors & cell centres \\
+CF & $v$ & straight 1-form & circulations along the edges between cell centres \\
+CF & $F$ & twisted 1-form & mass fluxes through the faces \\
+CF & $\dd v+f\!$, $q$ & 2-form and its density & around the vertices \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+LP is therefore collocated, a finite-volume scheme on Arakawa's A grid, and CF staggered, on the C grid. The diagonal Hodge star relates the two grids: it multiplies by the ratio of the sizes of a cell and its dual. It needs an orthogonal grid. Here these are the uniform box,
+a box whose cell widths vary by a factor of 2 along both axes (\emph{stretched}), and an annulus.
+
+\paragraph{The energy.} With $|c|$ the area of a cell, $h_c$ and $S_c$ integrals over it,
+\begin{equation}
+  H_{LP}=\sum_c\frac{|m_c|^2}{2h_c}+\frac{h_cS_c}{2|c|}+S_cb_c,\qquad
+  H_{CF}=\sum_c\frac{h_c}{|c|}K_c(v)+\frac{h_cS_c}{2|c|}+S_cb_c .
+  \label{eq:energies}
+\end{equation}
+CF has a choice of the kinetic energy $K$ (Table~\ref{tab:kinetic}). The mass flux $F$ and $B_h$ are the exact derivatives of $H$ for each of them. For \key{combinatorial}, $F_e=\mean h_e(\star v)_e$ with the mean depth of the two cells.
+
+\begin{table}[htbp]
+\centering
+\caption{Kinetic energies of the curl form. $\Phi$ sums over the edges of a cell, $A$ is the mean of the two parallel edges on either side of an edge.}
+\label{tab:kinetic}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Key & $K$ on a cell & Tested parameter \\
+\midrule
+\key{combinatorial} & $\tfrac12\Phi(v,\star v)$, half of each edge & \\
+\key{metric} & the share of each edge by area; the same on uniform grids & \\
+\key{blended} & $\gamma$ times that, $1-\gamma$ times the energy at the vertices & $\gamma=0.75$, $0.625$ \\
+\key{hollingsworth} & $(1-\beta)K(v)+\beta K(Av)$ & $\beta=1/4$, $1/3$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The curl form}
+\label{sec:cf}
+
+The scheme is
+\begin{equation}
+\begin{pmatrix}v_t\\h_t\\S_t\end{pmatrix}=
+\begin{pmatrix}-Q(\hatv q)&-r\,\dd&-\hatv\sigma\,\dd\\-\dual\,r&0&0\\-\dual\,\hatv\sigma&0&0\end{pmatrix}
+\begin{pmatrix}F\\B_h\\B_S\end{pmatrix},\qquad q=\frac{\dd v+f}{Rh},
+\label{eq:cf-scheme}
+\end{equation}
+with $\dd$ and $\dual$ the derivatives on the grid and its dual, $R$ the mean of the depth around a vertex, and three edge values that are free:
+\begin{itemize}
+  \item $r_e=\hatv h_e/\mean h_e$ for a depth $\hatv h$ reconstructed from the upwind side of $F_e$; $r=1$ is centred.
+  \item $\hatv\sigma_e$, the buoyancy on the edge: the \emph{ratio of means} $\mean S/\mean h$, the \emph{mean of ratios} $\mean{S/h}$, or $\hatv S/\mean h$ upwinded.
+  \item $\hatv q_e$, the potential vorticity on the edge, in $(Q(\hatv q)F)_e=\sum_{e'}W_{ee'}\,\tfrac12(\hatv q_e+\hatv q_{e'})F_{e'}$, where $W=-W^T$ are the TRiSK weights~\cite{trisk,ringler,eldredbauer}. Centred it is the mean of the two ends of $e$. Upwinded choices are WENO of order 3 and 5 and the anticipated potential vorticity method (\key{apvm}).
+  They act on $\zeta/h$; the part $f/h$ is the Coriolis force and stays centred, unless \key{combined} gives both the same value.
+\end{itemize}
+
+\paragraph{On a uniform grid.} Let $u$ sit at $(i+\tfrac12,j)$, $v$ at $(i,j+\tfrac12)$ and $q$ at $(i+\tfrac12,j+\tfrac12)$, all as point values and means, and $U=\mean h\,u$, $V=\mean h\,v$. With $\delta$ the difference of two neighbours over $\dx$, the centred scheme reads
+\begin{equation}
+\begin{aligned}
+  u_t&=\tfrac14\sum_{e'}\tfrac12(\mean q_e+\mean q_{e'})V_{e'}-\delta_xB_h-\frac{\mean S}{\mean h}\,\delta_xB_S,\\
+  v_t&=-\tfrac14\sum_{e'}\tfrac12(\mean q_e+\mean q_{e'})U_{e'}-\delta_yB_h-\frac{\mean S}{\mean h}\,\delta_yB_S,\\
+  h_t&=-\delta_xU-\delta_yV,\qquad S_t=-\delta_x(sU)-\delta_y(sV),\quad s=\mean S/\mean h,
+\end{aligned}
+\label{eq:cf-uniform}
+\end{equation}
+where $e'$ runs over the four edges of the other component around $e$, $B_h=\tfrac14\sum_4u_e^2+\tfrac12S$ sums over the four edges of a cell, and
+$q=(\delta_xv-\delta_yu+f)/h_{\mathrm{corner}}$ with the mean depth of four cells.
+
+\paragraph{Lie transport.} With \key{transport.scheme: lie} the diagonal factors $r$ and $\hatv\sigma$ become the interior products of the Lie--Poisson form (next section), with all of its reconstructions and limiters: $a_t=-\dual K_aF$ for $a=h,S$, and $v_t=-Q(\hatv q)F-\sum_aK_a^\dagger\dd B_a$. The key
+\key{vorticity.scheme: interior-product} does the same for the vorticity.
+
+\paragraph{Walls.} A wall runs through the faces of the cells (\key{twisted-on-primal}): the flux through it is zero, and the velocity along it is a variable of its own, $v_w$, with
+$(v_w)_t=-\dd B_{h,w}-\sigma_w\,\dd B_{S,w}$ along the wall. The half cells of vorticity beside the wall need it; the energy does not depend on it.
+With \key{straight-on-primal} the wall runs through the points of $h$, whose cells it cuts, and the velocity along it belongs to $v$. The vorticity term is then corrected in the edges next to the wall, where half of its neighbours are missing.
+
+\section{The Lie--Poisson form}
+\label{sec:lp}
+
+With $T_aw=\dd\,K_aw$ the discrete Lie derivative of the density $a$ along $w$, and $K_mw$ the same for each component of $m$, the scheme is
+\begin{equation}
+  m_t=-(K_m'-K_m'^\dagger)u+\sum_{a=h,S}T_a^\dagger B_a-f\hat z\times m,\qquad a_t=-T_au,\qquad K_m'=\dd\,K_m .
+  \label{eq:lp-scheme}
+\end{equation}
+Here $(K_aw)_f=|f|\,\mean w_f\cdot n\;\hatv a_f$ is a flux through the face $f$: the mean of $w$ in the two cells times a face value $\hatv a_f$ of the density, which is the free choice. $^\dagger$ is the exact transpose. The face values are computed at the present state and velocity and then held, so that the operator is linear and its transpose exists.
+The term $K_m'^\dagger u$ stands for $-(\nabla u)^Tm$, whose transpose it is in the continuum. The alternative \key{velocity-gradient} uses differences of $u$ in the cell centres instead, and takes the skew part.
+
+\paragraph{On a uniform grid.} With $\jump\cdot$ the jump across a face normal to the axis $k$, $\mean\cdot$ the mean of its two cells, and $\mu_k$ the mean over the two faces of a cell normal to $k$,
+\begin{equation}
+\begin{aligned}
+  (m_k)_t&=-\sum_l\delta_l(\mean{u_l}\,\hatv m_k)-\mu_k\Big(\sum_l\hatv m_l\frac{\jump{u_l}}{\dx}+\hatv h\frac{\jump{B_h}}{\dx}+\hatv S\frac{\jump{B_S}}{\dx}\Big)-(f\hat z\times m)_k,\\
+  a_t&=-\sum_l\delta_l(\mean{u_l}\,\hatv a),\qquad a=h,S .
+\end{aligned}
+\label{eq:lp-uniform}
+\end{equation}
+Centred, all face values are means.
+
+\paragraph{Reconstructions.} Every scheme of the row of cells works: centred of order 2, 4 and 6, upwind, WENO3, WENO5, WENO5-Z, WENO7-Z, TENO6, MP5, PPM, slope limiters, and WENO5-Z with boundary variation diminishing (BVD). They are described in the report of the advection study, \texttt{reports/advection}. A face value that is upwind-biased takes the side
+from which the flow comes. In the pressure force the same value multiplies a jump and not the velocity, so with a sharp switch the force would jump where the flow turns. The switch is therefore smooth by default,
+$\hatv a=\tfrac12(1+\theta)a^-+\tfrac12(1-\theta)a^+$ with $\theta=u_n/\sqrt{u_n^2+\delta^2}$ and $\delta$ five per cent of the largest speed.
+
+\paragraph{Walls.} The flux through a wall is zero. The mean $\mu_k$ then has one face only in a cell beside a wall, which would halve the pressure force there. The interior face counts twice, and by transposition its velocity counts twice in the flux, so nothing of the conservation is lost (\key{wall\_cells: corrected}).
+
+\section{Limiters}
+\label{sec:limiters}
+
+\begin{itemize}
+  \item \key{bound: positive} limits each face value to $[0,2a_{\mathrm{up}}]$, $a_{\mathrm{up}}$ the value of the upwind cell. Densities stay positive under a condition on the step.
+  \item \key{mixing\_ratios} moves $S$ as $S/h$ with the mass flux and keeps the face value of $S/h$ between the values of the cells around, so $s$ has a maximum principle.
+  \item \key{step\_limiter} works on the whole step. The flux of $S$ is $\sigma M$ with the mass flux $M$, and $\sigma=c_{\mathrm{up}}+\theta(\hatv\sigma-c_{\mathrm{up}})$, $0\le\theta\le1$, with Zalesak's largest $\theta$ that keeps $S/h$ in its bounds: \key{positive}, \key{local} (the values of the cell and its neighbours) or \key{global} (the range of the initial state).
+\end{itemize}
+All three change only the free face values. So none changes the energy.
+
+\section{Time steps}
+\label{sec:time}
+
+\begin{itemize}
+  \item \textbf{Explicit:} the strong stability preserving Runge--Kutta methods \key{ssprk3}, \key{ssprk43} and \key{ssprk104} (3, 4 and 10 stages with SSP coefficients 1, 2 and 6), and \key{rk4}. They change the energy by their time error. With \key{close\_energy: velocity} one factor on the velocity (LP: on the momentum) restores it after each step.
+  \item \textbf{Energy conserving:} the averaged vector field step~\cite{cohenhairer},
+  \begin{equation}
+    \frac{x^1-x^0}{\dt}=J\Big(\frac{x^0+x^1}2\Big)\int_0^1\frac{\delta H}{\delta x}\big(x^0+\tau(x^1-x^0)\big)\dd\tau,
+    \label{eq:avf}
+  \end{equation}
+  whose skewness gives $H(x^1)=H(x^0)$ exactly. It is solved by \key{sweeps}, a fixed-point iteration that also takes the \key{step\_limiter}, or by Newton's method. Three sweeps are used in practice, with the same factor on the velocity to close the energy; \key{converged} iterates to a tolerance.
+\end{itemize}
+
+\section{What holds exactly}
+\label{sec:exact}
+
+The statements are for the equations in space and hold for all reconstructions and limiters, unless they say otherwise. They hold on every orthogonal grid, with periodic sides and walls. $\boldsymbol1$ is the form with the value 1 in every cell.
+
+\begin{proposition}[Energy]
+\label{prop:energy}
+$H_t=0$ in both forms.
+\end{proposition}
+\begin{proof}
+CF: $\pair{Q(\hatv q)F}{F}=0$, since $W$ is skew and the factor $\tfrac12(\hatv q_e+\hatv q_{e'})$ symmetric. The work of the gradient, $\pair{\hatv\sigma\,\dd B}{F}=-\pair{B}{\dual(\hatv\sigma F)}$, cancels the change of $S$, and the same for $h$, by summation by parts with $F=0$ on the walls.
+LP: $K'-K'^\dagger$ is skew, and $\pair{T_a^\dagger B_a}{u}=\pair{B_a}{T_au}$.
+\end{proof}
+
+\begin{proposition}[Densities]
+$\sum_ch_c$ and $\sum_cS_c$ are constant, for any energy.
+\end{proposition}
+\begin{proof}
+Both changes are $\dual$ of a flux that vanishes on the walls.
+\end{proof}
+
+\begin{proposition}[Vorticity, CF]
+\label{prop:vorticity}
+$\sum(\dd v+f)$ is constant on periodic grids. With walls it changes, and with it the circulation of each wall, by the discrete baroclinic source $-\sum\sigma_w\,\dd B_{S,w}$ along the walls only.
+\end{proposition}
+\begin{proof}
+On a periodic grid the sum of $\dd v$ is zero for every $v$. Along a closed wall the sum of $\dd B_{h,w}$ is zero. The equation of $v_w$ leaves the source.
+\end{proof}
+LP has no such statement. On a \emph{uniform} periodic grid the sum of its reported vorticity is a sum of differences of $u=m/h$ and vanishes for every $m$, which says nothing about the scheme. On other grids it is not conserved.
+
+\begin{proposition}[Uniform buoyancy]
+\label{prop:uniform}
+If $S=s_0h$ in every cell, it stays so, provided that $\hatv S=s_0\hatv h$ on every face. This holds if both have the same reconstruction, and in CF also if the buoyancy is a ratio of means or a mean of ratios, whatever the depth.
+\end{proposition}
+\begin{proof}
+Then $S_t=s_0h_t$. In CF $\hatv\sigma=r\sigma$ and both centred values $\sigma$ are $s_0$.
+\end{proof}
+
+\begin{proposition}[Lake at rest]
+\label{prop:lake}
+Under the same condition a state with $u=0$, $S=s_0h$ and uniform $h/|c|+b$ is steady in both forms.
+\end{proposition}
+\begin{proof}
+CF: $r\,\dd B_h+\hatv\sigma\,\dd B_S=r\,s_0\,\dd(\tfrac12h/|c|+\tfrac12h/|c|+b)=0$. LP: with $u=0$ the force on each face is $\hatv h\jump{\tfrac12S/|c|}+\hatv S\jump{\tfrac12h/|c|+b}=s_0\hatv h\jump{h/|c|+b}=0$.
+\end{proof}
+
+\begin{proposition}[Uniform potential vorticity, CF]
+\label{prop:pv}
+If also $q=q_0$ uniformly, it stays so, provided that the depth is centred and both parts of $q$ have the same linear edge value, or \key{coriolis\_edge: combined}.
+\end{proposition}
+\begin{proof}
+Then $Q(\hatv q)=q_0W$, and the weights satisfy $\dd W=R\dual$, so $(\dd v)_t=-q_0R\dual F=q_0(Rh)_t$.
+\end{proof}
+
+\begin{proposition}[Buoyancy variance, CF]
+\label{prop:variance}
+On uniform grids with centred depth the mean of ratios conserves $\sum_cS_c^2/h_c$.
+\end{proposition}
+\begin{proof}
+Its rate is $\sum_eF_e(s_1-s_2)(s_1+s_2-2\hatv\sigma_e)$, with $s_1$, $s_2$ in the two cells of $e$.
+\end{proof}
+
+\paragraph{Momentum.}\label{sec:momentum}
+Neither form conserves the total momentum. In LP the pressure part of the force adds up exactly for centred face values, because $\mean h\jump S+\mean S\jump h=\jump{hS}$. The kinetic parts leave
+\begin{equation}
+  \sum_l\hatv m_l\jump{u_l}-\tfrac12\hatv h\sum_l\jump{u_l^2}=\sum_l(\hatv m_l-\hatv h\,\mean{u_l})\jump{u_l}
+  \label{eq:defect}
+\end{equation}
+on each face. With means, $\mean{hu}-\mean h\,\mean u=\tfrac14\jump h\jump u$, a defect of third order in the jumps. It would vanish for $\hatv m=\hatv h\,\mean u$, an option that is planned. With upwinded face values also the pressure part has a defect.
+
+\paragraph{Check of the formulas.} \texttt{code/check\_formulas.py} programs~\eqref{eq:cf-uniform} and~\eqref{eq:lp-uniform} independently and compares them with a step of GEMINA-DEC on $16^2$ cells, from two vortices over a mountain. They agree to \input{generated/check} of the largest tendency, the round-off of the comparison. The propositions on
+uniform potential vorticity and the variance are also unit tests of GEMINA-DEC.

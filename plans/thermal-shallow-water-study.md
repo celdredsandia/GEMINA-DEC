@@ -1,6 +1,6 @@
 # Plan: a detailed study of thermal shallow water, curl form and Lie–Poisson
 
-2026-12-23. A plan, not documentation: nothing here is implemented. First read against GEMINA-DEC `da75903` and
+2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and stage 1 is done (section M); the rest is not started. First read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`; sections C, H and K were revised on 2026-12-26 against `ada9a4d` and `6c964a9`, and section C.1 is new. "Measured" marks numbers obtained for this plan, with the programs listed in section L;
 other numbers are cited.
 
@@ -495,3 +495,18 @@ Programs of this plan, in the project files folder `tswe-study/` (not in the rep
 - [*An entropy stable discontinuous Galerkin method for the spherical thermal shallow water equations*](https://arxiv.org/abs/2310.16237).
 - DecLib++: `tools/studies/trisk-hollingsworth/`, `tools/studies/extrusion-reconstructions/FINDINGS.md`, `docs/theory/hodge-star-constructions.md`.
 - Here: `TODO-curl-form-thermal-shallow-water.md`, `mtswe-maxwell-test-problems.md`, `bound-preserving-energy-conserving-stepping.md`, `non-dimensional-models.md`.
+
+## M. Stage 1: what is conserved
+
+2026-12-26. 1,487 short runs of 64 schemes on periodic, stretched, channel, box, stretched box and annulus grids, none failed.
+Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shallow-water/data/`; runner: `reports/thermal-shallow-water/code/runs.py`.
+
+- **As expected in section E.4, and on every grid:** mass, buoyancy, energy; for CF the total vorticity and the circulation of walls up to
+  the baroclinic source; bounds with `mixing_ratios` and `step_limiter`.
+- **Refuted.** LP keeps a lake of uniform buoyancy at rest exactly, not to the order of the scheme. CF keeps a uniform buoyancy also with an
+  upwinded depth and a centred buoyancy. A lake with uniform $hS$ rests with `ratio-of-means` only if the product of the discrete values is uniform. The
+  potential enstrophy grows slowly also with an upwinded $q$ (uniform buoyancy, 20 steps: $10^{-4}$ with WENO5, $3\times10^{-4}$ centred), except with
+  `apvm` and the `hollingsworth` kinetic energies.
+- **Leaves the study:** different reconstructions of $h$ and $S$, except an upwinded depth with a centred buoyancy in CF.
+- **Fixed:** the topography is now the mean over a cell, as $h$ is. With point values a lake over a mountain moved at 0.07 m/s in both forms.
+- **Not covered:** uniform potential vorticity (unit tests only), steady geostrophic modes (stage 2), open boundaries.
