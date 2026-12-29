@@ -1,0 +1,30 @@
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+& \multicolumn{4}{c}{double vortex, 20 days, $48^2$} & \multicolumn{3}{c}{thermal instability, $64^2$} \\ Scheme & noise $s$ & noise $\zeta$ & beyond & enstrophy & noise $s$ & noise $\zeta$ & beyond \\
+\midrule
+centred, $q$ centred & 28.4 & 8.3 & 79.8 & 1.6 & 14.7 & 30.2 & 67.1 \\
+centred, $q$ centered4 & 23.1 & 10.4 & 68.9 & 1.8 & 15.8 & 33.0 & 82.5 \\
+centred, $q$ WENO3 & 19.9 & 0.1 & 76.1 & -1.4 & 2.1 & 5.1 & 27.7 \\
+centred, $q$ WENO5 & 20.1 & 0.1 & 76.0 & -0.9 & 3.1 & 7.6 & 25.0 \\
+centred, $q$ apvm & 23.3 & 0.02 & 80.5 & -4.3 & 0.05 & 0.3 & 6.5 \\
+centred, $q$ WENO5, $K$ blended 0.75 & 20.1 & 0.1 & 76.1 & -0.9 & 3.1 & 7.6 & 25.1 \\
+centred, $q$ WENO5, $K$ holl. 1/4 & 21.4 & 0.1 & 64.8 & -0.9 & 1.9 & 6.3 & 21.9 \\
+centred, $q$ WENO5, $K$ holl. 1/3 & 21.3 & 0.1 & 65.3 & -0.9 & 1.7 & 6.1 & 23.3 \\
+centred, $q$ WENO5, $f$ combined & 20.3 & 0.1 & 75.3 & -0.9 & 2.7 & 6.8 & 24.5 \\
+upwind, $q$ WENO5 & 0.01 & 0.1 & 0 & -1.0 & 0 & 0.8 & 0 \\
+WENO3, $q$ WENO3 & 0.04 & 0.08 & 0.9 & -1.4 & 0 & 0.1 & 0 \\
+WENO5, $q$ WENO5 & 0.1 & 0.04 & 1.6 & -0.9 & 0.01 & 0.7 & 0.4 \\
+WENO5, $q$ apvm & 0.1 & 0.01 & 3.2 & -4.4 & 0 & 0 & 0.1 \\
+WENO5, $q$ WENO5, $K$ holl. 1/3 & 0.09 & 0.05 & 2.2 & -0.9 & 0.01 & 0.5 & 0.4 \\
+WENO5, $S$ centred, $q$ WENO5 & 20.0 & 0.1 & 66.8 & -0.8 & 2.5 & 8.4 & 26.1 \\
+\texttt{lie} centered4, $q$ centered4 & 23.7 & 5.3 & 57.8 & 0.5 & 6.2 & 26.6 & 31.8 \\
+\texttt{lie} centered4, $q$ WENO5 & 19.8 & 0.1 & 54.9 & -0.9 & 0.9 & 5.6 & 24.8 \\
+\texttt{lie} WENO5, $q$ WENO5 & 0.2 & 0.04 & 3.1 & -0.9 & 0.01 & 0.8 & 0.4 \\
+\texttt{lie} WENO5-Z, $q$ WENO5 & 0.2 & 0.04 & 3.1 & -0.9 & 0.01 & 0.8 & 0.4 \\
+\texttt{lie} WENO7-Z, $q$ WENO5 & 0.2 & 0.04 & 3.5 & -0.8 & 0.02 & 1.0 & 0.6 \\
+\texttt{lie} TENO6, $q$ WENO5 & 1.0 & 0.04 & 14.4 & -0.9 & 0.05 & 1.8 & 3.6 \\
+\texttt{lie} MP5, $q$ WENO5 & 0.2 & 0.04 & 4.5 & -0.9 & 0.02 & 0.9 & 1.1 \\
+\texttt{lie} WENO5, $u$ order 4, $q$ WENO5 & 0.2 & 0.04 & 2.6 & -0.9 & 0.01 & 0.7 & 0.4 \\
+\texttt{lie} WENO5, mixing ratios, $q$ WENO5 & 0.06 & 0.04 & 0 & -0.9 & 0.01 & 0.5 & 0 \\
+\bottomrule
+\end{tabular}

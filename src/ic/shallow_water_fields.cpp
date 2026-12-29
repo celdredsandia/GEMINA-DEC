@@ -268,7 +268,7 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
     : ShallowWaterFields(std::move(ctx), params)
 {
     params.expect_keys({"profile", "U0", "f0", "beta", "y_ref", "g", "H0", "delta", "diagonal", "radius", "lower",
-                        "upper", "topography", "perturbation", "moisture", "tracers"});
+                        "upper", "shift", "topography", "perturbation", "moisture", "tracers"});
     need_dim(*ctx_, params, 2, "zonal-flow");
     const Real Lx = ctx_->lengths()[0], Ly = ctx_->lengths()[1];
     const Real x0 = ctx_->origin()[0], y0 = ctx_->origin()[1];
@@ -277,6 +277,8 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
     const bool jet = profile == "galewsky" || profile == "double-galewsky";
     if (!jet && profile != "uniform" && profile != "sine")
         throw ConfigError(params.path() + ".profile", "must be uniform, sine, galewsky or double-galewsky");
+    if (params.has("shift") && profile != "sine") throw ConfigError(params.path() + ".shift", "applies to profile: sine only");
+    const Real shift = params.get<Real>("shift", 0.0);
     const Real U0 = params.get<Real>("U0", jet ? 80.0 : 20.0);
     const Real f0 = params.get<Real>("f0", 1.0313e-4), beta = params.get<Real>("beta", 0.0);
     const Real y_ref = params.get<Real>("y_ref", y0 + 0.5 * Ly);
@@ -313,7 +315,7 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
     };
     std::function<Real(Real)> u;
     if (profile == "uniform") u = [U0](Real) { return U0; };
-    else if (profile == "sine") u = [U0, P](Real z) { return U0 * std::sin(2 * pi * z / P); };
+    else if (profile == "sine") u = [U0, P, shift](Real z) { return U0 * std::sin(2 * pi * (z - shift) / P); };
     else if (profile == "galewsky") u = galewsky;
     else u = [galewsky, P](Real z) { return galewsky(z) - galewsky(P - z); };
     // f along zeta: the beta plane only without diagonal, where zeta = y - y0.
@@ -371,7 +373,20 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
         v[0] = s * t[0];
         v[1] = s * t[1];
     };
-    steady_ = !has_b && !perturbed;
+    // Topography that does not change along the flow leaves a flow of uniform buoyancy steady: its free surface is balanced.
+    bool along = delta == 0;
+    for (int i = 0; along && has_b && i < 64; ++i)
+        for (int j = 1; along && j < 16; ++j) {
+            const Real z = (i + 0.37) / 64 * P, a = (j + 0.21) / 16 * Lx;
+            const auto at = [&](Real s) {
+                std::array<Real, 2> x{x0 + z * nrm[0] + s * t[0], y0 + z * nrm[1] + s * t[1]};
+                for (int k = 0; k < 2; ++k)
+                    if (per[k]) x[k] = ctx_->origin()[k] + std::fmod(std::fmod(x[k] - ctx_->origin()[k], ctx_->lengths()[k]) + ctx_->lengths()[k], ctx_->lengths()[k]);
+                return b(x);
+            };
+            along = std::abs(at(a) - at(0)) <= 1e-10 * H0;
+        }
+    steady_ = !perturbed && (!has_b || along);
 }
 
 LakeAtRest::LakeAtRest(std::shared_ptr<const DecContext> ctx, const Config& params)
@@ -688,6 +703,143 @@ bool BuoyancyPatch::vector_field(const std::string& name, Real, VectorFunction& 
 {
     if (name != "u") return false;
     f = [u = velocity_field_](std::span<const Real>, std::span<Scalar> out) { std::copy(u.begin(), u.end(), out.begin()); };
+    return true;
+}
+
+ThermalVortex::ThermalVortex(std::shared_ptr<const DecContext> ctx, const Config& params) : ShallowWaterFields(std::move(ctx), params)
+{
+    params.expect_keys({"profile", "U0", "f", "s0", "H0", "radius", "center", "power", "velocity", "perturbation", "tracers"});
+    need_dim(*ctx_, params, 2, "thermal-vortex");
+    const auto profile = params.get<std::string>("profile", "compact");
+    compact_ = profile == "compact";
+    if (!compact_ && profile != "gaussian") throw ConfigError(params.path() + ".profile", "must be compact or gaussian");
+    const auto box = ctx_->extent();
+    const bool annulus = ctx_->geometry().type == MeshGeometry::Type::Annulus;
+    if (annulus && !ctx_->periodic()[1]) throw ConfigError(params.path(), "thermal-vortex needs the whole turn of an annulus");
+    for (std::size_t a = 0; a < 2; ++a) {
+        lengths_[a] = box.lengths[a];
+        periodic_[a] = box.periodic[a];
+        centre_[a] = box.origin[a] + 0.5 * box.lengths[a];
+    }
+    const auto pair = [&params](const char* key, std::array<Real, 2>& out) {
+        if (!params.has(key)) return;
+        const Config v = params.child(key);
+        if (!v.is_sequence() || v.size() != 2) throw ConfigError(v.path(), "expected two numbers");
+        out = {v.at(0).as<Real>(), v.at(1).as<Real>()};
+    };
+    pair("center", centre_);
+    pair("velocity", velocity_field_);
+    U0_ = params.get<Real>("U0", 10.0);
+    f_ = params.get<Real>("f", 0.0);
+    s0_ = positive(params, "s0", 9.80616);
+    H0_ = positive(params, "H0", 750.0);
+    const Real side = std::min(lengths_[0], lengths_[1]);
+    radius_ = positive(params, "radius", annulus ? 0.5 * side : 0.25 * side);
+    if (params.has("power") && !compact_) throw ConfigError(params.path() + ".power", "needs profile: compact");
+    power_ = params.get<Real>("power", 6.0);
+    if (!(power_ >= 1)) throw ConfigError(params.path() + ".power", "must be at least 1");
+    // rho (1 - rho^2)^p is largest at rho^2 = 1 / (2 p + 1).
+    const Real top = 1 / (2 * power_ + 1);
+    factor_ = 1 / (std::sqrt(top) * std::pow(1 - top, power_));
+
+    const bool moves = velocity_field_[0] != 0 || velocity_field_[1] != 0;
+    if (moves) {
+        const std::string at = params.path() + ".velocity";
+        if (!compact_ || f_ != 0) throw ConfigError(at, "needs profile: compact and f: 0 (rotation deflects the uniform flow)");
+        for (int a = 0; a < 2; ++a)
+            if (annulus || (!periodic_[static_cast<std::size_t>(a)] &&
+                            (ctx_->boundary(a, 0) == BoundaryType::SlipWall || ctx_->boundary(a, 1) == BoundaryType::SlipWall)))
+                throw ConfigError(at, "needs a mesh without walls (periodic axes or open boundaries)");
+    }
+    const Config pert = params.child_or_empty("perturbation");
+    if (!pert.is_null()) {
+        if (compact_) throw ConfigError(pert.path(), "needs profile: gaussian");
+        pert.expect_keys({"amplitude", "waves"});
+        amplitude_ = pert.get<Real>("amplitude", 0.01);
+        waves_ = pert.get<int>("waves", 4);
+    }
+    // The vortex must not meet a wall or its periodic image, but the walls of a ring that it surrounds.
+    if (compact_ && !annulus)
+        for (std::size_t a = 0; a < 2; ++a) {
+            const Real low = centre_[a] - box.origin[a], room = periodic_[a] ? 0.5 * lengths_[a] : std::min(low, lengths_[a] - low);
+            if (radius_ > room * (1 + 1e-12)) throw ConfigError(params.path() + ".radius", "the vortex must fit in the domain");
+        }
+    if (!(buoyancy(0) > 0)) throw ConfigError(params.path() + ".U0", "the buoyancy at the centre of the vortex is not positive");
+    // On an annulus the flow is steady around the hole only.
+    bool centred = true;
+    if (annulus)
+        for (std::size_t a = 0; a < 2; ++a) centred = centred && std::abs(centre_[a] - ctx_->geometry().center[a]) <= 1e-12 * lengths_[a];
+    if (!centred) throw ConfigError(params.path() + ".center", "must be the centre of the annulus");
+    steady_ = compact_ || annulus;
+    if (amplitude_ != 0) steady_ = false;
+
+    for (const std::string name : {"h", "S"}) {
+        ScalarFunction f;
+        scalar_at(name, 0, f);
+        set(name, f);
+    }
+}
+
+ThermalVortex::Place ThermalVortex::place(std::span<const Real> x, Real t) const
+{
+    std::array<Real, 2> d{};
+    for (std::size_t a = 0; a < 2; ++a) {
+        d[a] = x[a] - centre_[a] - velocity_field_[a] * t;
+        if (periodic_[a]) d[a] -= lengths_[a] * std::round(d[a] / lengths_[a]);
+        d[a] /= radius_;
+    }
+    return {d[0], d[1], std::hypot(d[0], d[1])};
+}
+
+Real ThermalVortex::speed_over_rho(Real rho) const
+{
+    if (!compact_) return U0_ * std::exp(0.5 * (1 - rho * rho));
+    return rho < 1 ? U0_ * factor_ * std::pow(1 - rho * rho, power_) : 0.0;
+}
+
+Real ThermalVortex::buoyancy(Real rho) const
+{
+    // s0 minus the integral of (2 / H0) (u^2 / r + f u) from r outwards.
+    Real swirl = 0, turning = 0; // of u^2 / r and of u
+    if (compact_) {
+        const Real w = std::max(1 - rho * rho, Real(0)), a = U0_ * factor_;
+        swirl = a * a * std::pow(w, 2 * power_ + 1) / (2 * (2 * power_ + 1));
+        turning = a * radius_ * std::pow(w, power_ + 1) / (2 * (power_ + 1));
+    } else {
+        const Real e = std::exp(0.5 * (1 - rho * rho));
+        swirl = 0.5 * U0_ * U0_ * e * e;
+        turning = U0_ * radius_ * e;
+    }
+    return s0_ - 2 / H0_ * (swirl + f_ * turning);
+}
+
+Real ThermalVortex::perturbation(const Place& p) const
+{
+    if (amplitude_ == 0) return 0;
+    const Real d = p.rho - 0.5;
+    return amplitude_ * std::exp(-60 * d * d) * std::sin(6 * pi * d) * std::cos(waves_ * std::atan2(p.d1, p.d0));
+}
+
+bool ThermalVortex::scalar_at(const std::string& name, Real t, ScalarFunction& f) const
+{
+    if (name != "h" && name != "S") return t == 0 && ShallowWaterFields::scalar_at(name, t, f);
+    f = [this, t, density = name == "S"](std::span<const Real> x) {
+        const Place p = place(x, t);
+        const Real e = perturbation(p), h = H0_ * (1 - e);
+        return density ? h * (buoyancy(p.rho) + s0_ * e) : h;
+    };
+    return true;
+}
+
+bool ThermalVortex::vector_field(const std::string& name, Real t, VectorFunction& f) const
+{
+    if (name != "u") return false;
+    f = [this, t](std::span<const Real> x, std::span<Scalar> u) {
+        const Place p = place(x, t);
+        const Real w = speed_over_rho(p.rho), e = std::sqrt(s0_ * H0_) * perturbation(p);
+        u[0] = velocity_field_[0] - w * p.d1 + e;
+        u[1] = velocity_field_[1] + w * p.d0 + e;
+    };
     return true;
 }
 

@@ -1,0 +1,41 @@
+\begin{tabular}{@{}lllrrrr@{}}
+\toprule
+& & & \multicolumn{2}{c}{error of $S$, \%} & \multicolumn{2}{c}{energy} \\ Grid & Scheme & Step & 0.4 & 0.8 & 0.4 & 0.8 \\
+\midrule
+stretched & CF \texttt{lie} WENO7-Z, $q$ WENO5 & ssprk3 & 8.20 & 8.07 & $-1\cdot10^{-7}$ & $-8\cdot10^{-7}$ \\
+ &  & ssprk104 & 8.22 & 8.22 & $-4\cdot10^{-12}$ & $-1\cdot10^{-10}$ \\
+ &  & 3 sweeps, closed & 8.75 & 10.02 & \exact{1\cdot10^{-15}} & \exact{-7\cdot10^{-16}} \\
+ &  & converged sweeps & 8.80 & 10.48 & \exact{2\cdot10^{-15}} & \exact{2\cdot10^{-15}} \\
+ & CF WENO5, $q$ WENO5 & ssprk3 & 8.30 & 8.16 & $-1\cdot10^{-7}$ & $-8\cdot10^{-7}$ \\
+ &  & ssprk104 & 8.32 & 8.32 & $-4\cdot10^{-12}$ & $-1\cdot10^{-10}$ \\
+ &  & 3 sweeps, closed & 8.83 & 10.09 & \exact{-8\cdot10^{-16}} & \exact{2\cdot10^{-16}} \\
+ &  & converged sweeps & 8.89 & 10.55 & \exact{9\cdot10^{-16}} & \exact{-3\cdot10^{-15}} \\
+ & LP WENO7-Z, $u$ order 4, pointwise & ssprk3 & 10.45 & 10.27 & $-1\cdot10^{-7}$ & $-8\cdot10^{-7}$ \\
+ &  & ssprk104 & 10.47 & 10.47 & $-4\cdot10^{-12}$ & $-1\cdot10^{-10}$ \\
+ &  & 3 sweeps, closed & 10.94 & 11.93 & \exact{4\cdot10^{-16}} & \exact{2\cdot10^{-16}} \\
+ &  & converged sweeps & 11.01 & 12.51 & \exact{0} & \exact{-3\cdot10^{-16}} \\
+\midrule
+box & CF \texttt{lie} WENO7-Z, $q$ WENO5 & ssprk3 & 8.59 & 8.23 & $-4\cdot10^{-7}$ & $-3\cdot10^{-6}$ \\
+ &  & ssprk104 & 8.65 & 8.66 & $-3\cdot10^{-11}$ & $-1\cdot10^{-9}$ \\
+ &  & 3 sweeps, closed & 10.07 & 13.70 & \exact{9\cdot10^{-16}} & \exact{-3\cdot10^{-16}} \\
+ &  & converged sweeps & 10.23 & 15.01 & \exact{5\cdot10^{-15}} & \exact{-2\cdot10^{-15}} \\
+ & CF WENO5, $q$ WENO5 & ssprk3 & 8.84 & 8.49 & $-4\cdot10^{-7}$ & $-3\cdot10^{-6}$ \\
+ &  & ssprk104 & 8.90 & 8.90 & $-3\cdot10^{-11}$ & $-1\cdot10^{-9}$ \\
+ &  & 3 sweeps, closed & 10.29 & 13.88 & \exact{-4\cdot10^{-16}} & \exact{0} \\
+ &  & converged sweeps & 10.45 & 15.17 & \exact{5\cdot10^{-15}} & \exact{2\cdot10^{-15}} \\
+ & LP WENO7-Z, balanced & ssprk3 & 24.07 & 23.46 & $-3\cdot10^{-7}$ & $-2\cdot10^{-6}$ \\
+ &  & ssprk104 & 24.16 & 24.17 & $-2\cdot10^{-11}$ & $-8\cdot10^{-10}$ \\
+ &  & 3 sweeps, closed & 24.71 & 25.03 & \exact{7\cdot10^{-16}} & \exact{7\cdot10^{-16}} \\
+ &  & converged sweeps & 24.98 & 27.03 & \exact{-1\cdot10^{-16}} & \exact{-2\cdot10^{-16}} \\
+\midrule
+annulus & CF \texttt{lie} WENO7-Z, $q$ WENO5 & ssprk3 & 0.21 & 0.16 & $-4\cdot10^{-8}$ & $-2\cdot10^{-7}$ \\
+ &  & ssprk104 & 0.22 & 0.22 & $-1\cdot10^{-11}$ & $-4\cdot10^{-10}$ \\
+ &  & 3 sweeps, closed & 0.26 & 0.32 & \exact{-1\cdot10^{-15}} & \exact{-8\cdot10^{-16}} \\
+ & CF WENO5, $q$ WENO5 & ssprk3 & 0.21 & 0.16 & $-4\cdot10^{-8}$ & $-2\cdot10^{-7}$ \\
+ &  & ssprk104 & 0.22 & 0.22 & $-1\cdot10^{-11}$ & $-4\cdot10^{-10}$ \\
+ &  & 3 sweeps, closed & 0.26 & 0.32 & \exact{-6\cdot10^{-15}} & \exact{4\cdot10^{-16}} \\
+ & LP WENO7-Z, balanced & ssprk3 & 0.55 & 0.51 & $-5\cdot10^{-8}$ & $-2\cdot10^{-7}$ \\
+ &  & ssprk104 & 0.57 & 0.57 & $-7\cdot10^{-11}$ & $-2\cdot10^{-9}$ \\
+ &  & 3 sweeps, closed & 0.56 & 0.48 & \exact{4\cdot10^{-15}} & \exact{-4\cdot10^{-15}} \\
+\bottomrule
+\end{tabular}
