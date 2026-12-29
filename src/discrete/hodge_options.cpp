@@ -83,12 +83,15 @@ declib::HodgeOptions read_hodge_options(const Config& block, const std::vector<s
 
 declib::OpPtr mass_matrix(const declib::SpacePtr& space, const declib::HodgeOptions& options, declib::MaterialPtr material)
 {
-    const auto star = declib::HodgeStar::create(space, options, std::move(material));
-    const auto* hodge = dynamic_cast<const declib::HodgeStar*>(star.get());
+    return mass_matrix_of(*declib::HodgeStar::create(space, options, std::move(material)));
+}
+
+declib::OpPtr mass_matrix_of(const declib::HodgeStar& star)
+{
+    const declib::SpacePtr& space = star.domain();
     // The star of these schemes is its mass matrix times the pairing signs.
-    const bool is_mass = options.scheme == declib::HodgeScheme::Diagonal || options.scheme == declib::HodgeScheme::HighOrder;
-    if (!is_mass && !hodge) throw Error("mass_matrix: the star has no mass matrix");
-    const declib::OpPtr m = is_mass ? declib::OpPtr(star) : hodge->mass();
+    const bool is_mass = star.scheme() == declib::HodgeScheme::Diagonal || star.scheme() == declib::HodgeScheme::HighOrder;
+    const declib::OpPtr m = is_mass ? star.shared_from_this() : star.mass();
     declib::Form signs = space->zeros();
     Vec s = declib::TopologicalPairing::signs(*space);
     check(VecCopy(s, signs.global_vec()), "VecCopy");
