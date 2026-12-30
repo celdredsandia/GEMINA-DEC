@@ -119,7 +119,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
-| [X11](#x11) | `dissipative-em`: forces at the quadrature points of the star | New | Next | DecLib++ (the factors of a star's mass matrix) |
+| [X12](#x12) | `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
@@ -506,11 +506,12 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
-- <a id="x11"></a>**X11. `dissipative-em`: forces at the quadrature points of the star**
-  <br>With a star that is not diagonal the bracket splits the temperature around the mass matrix, `C p M p` with
-  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2, also
-  when only the heat of the damping makes the temperature vary (stage 6 of the Maxwell study). Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
-  DecLib++ (its `TODO.md`, section 3). Plan: `plans/maxwell-study.md`, section E.2 (W4) and gap 9.
+
+- <a id="x12"></a>**X12. `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order**
+  <br>With `temperature: vertices` the fields keep the order of the star whatever $T$ does. Two processes are left out. Polarization
+  relaxation uses the inverse of a mass matrix on the dual faces, which is no sum over vertices of sparse matrices, so it still
+  takes one temperature per edge and lets the fields feel $T$ by O(h²). Heat conduction by Fourier's law has $\kappa/T$ inside the
+  star, read as piecewise linear: second order, and up to 1.8 times less accurate than `edges` where $T$ varies tenfold.
 
 ### Prescribed advection and Hodge Laplacian: details
 
