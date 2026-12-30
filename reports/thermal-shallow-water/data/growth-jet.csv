@@ -983,62 +983,6 @@ LP weno3 | jet | 32 | 0.1 | 10.0 | 0.5,LP weno3,jet,32,0.1,10.0,0.5,ok,7.9228503
 "LP weno5, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, balanced",jet,32,0.1,10.0,0.0,ok,6.252601337599467,7,3.830712872892986
 "LP weno5, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, balanced",jet,16,0.1,10.0,0.5,ok,2.700518188005991,2,1.129508666775696
 "LP weno5, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, balanced",jet,32,0.1,10.0,0.5,ok,4.533193335412927,4,3.3584661525974138
-"LP centered, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,5.0,10.0,0.0,ok,0.0735110959085732,2,5.166439235371561e-14
-"LP centered, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,5.0,10.0,0.0,ok,0.0945680367894083,3,1.9542353846269123e-13
-"LP centered, order 4 velocity, balanced | jet | 48 | 5.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,5.0,10.0,0.0,ok,0.10232779580527877,4,6.817245018314827e-13
-"LP centered, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,5.0,10.0,0.5,ok,0.07351109094709565,2,6.310515911829224e-14
-"LP centered, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,5.0,10.0,0.5,ok,0.09456803678938451,3,2.664965608507163e-13
-"LP centered, order 4 velocity, balanced | jet | 48 | 5.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,5.0,10.0,0.5,ok,0.10232779580551024,4,6.613641925778957e-13
-"LP centered, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,1.0,10.0,0.0,ok,0.4404726170252915,1,0.10023931907124428
-"LP centered, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,1.0,10.0,0.0,ok,0.5152762738502553,2,3.44325363836472e-14
-"LP centered, order 4 velocity, balanced | jet | 48 | 1.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,1.0,10.0,0.0,ok,0.5423860307624978,3,0.2978425371553186
-"LP centered, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,1.0,10.0,0.5,ok,0.44047268403764517,1,0.10023940992851357
-"LP centered, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,1.0,10.0,0.5,ok,0.5152762738502914,2,5.954000076443481e-14
-"LP centered, order 4 velocity, balanced | jet | 48 | 1.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,1.0,10.0,0.5,ok,0.5423860307624407,3,0.29784253715526177
-"LP centered, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,0.3,10.0,0.0,ok,0.8212753206351869,6,0.4479607929373979
-"LP centered, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,0.3,10.0,0.0,ok,1.6574451755064894,1,1.4832736530823698
-"LP centered, order 4 velocity, balanced | jet | 48 | 0.3 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,0.3,10.0,0.0,ok,1.8126698171195708,2,1.6372898760485093
-"LP centered, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,0.3,10.0,0.5,ok,0.8243332001161381,6,0.44787919113568025
-"LP centered, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,0.3,10.0,0.5,ok,1.6574451755053117,1,1.483273653074807
-"LP centered, order 4 velocity, balanced | jet | 48 | 0.3 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,0.3,10.0,0.5,ok,1.8126698171195448,2,1.637289876048535
-"LP centered, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,0.1,10.0,0.0,ok,2.1463876694932273,3,1.5642218423317367e-14
-"LP centered, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,0.1,10.0,0.0,ok,3.7423799205608637,6,2.518095936181151
-"LP centered, order 4 velocity, balanced | jet | 48 | 0.1 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,0.1,10.0,0.0,ok,4.510557415555036,7,3.680209588001898
-"LP centered, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,0.1,10.0,0.5,ok,2.149936696788814,3,1.1589185244433178e-14
-"LP centered, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,0.1,10.0,0.5,ok,3.7423297308349692,6,2.5180959428334186
-"LP centered, order 4 velocity, balanced | jet | 48 | 0.1 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,0.1,10.0,0.5,ok,4.510557541057359,7,3.6802095880014534
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.0,ok,0.07128608402360272,1,0.03080413806086148
-"LP weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.0,ok,0.862861386848305,1,0.6105484454114638
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.0,ok,0.08792994308922952,2,0.001048163674719035
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.5,ok,0.07130206046905996,1,0.0302115685307249
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.5,ok,0.08787476609488437,2,0.001043116479389533
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.0,ok,0.4038355532035717,1,0.22782961003079732
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.0,ok,0.5089646653153053,2,0.21923948357262518
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.5,ok,0.40312736554304734,1,0.2276835701333628
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.5,ok,0.5084980054744517,2,0.21923853387586503
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.0,ok,1.5551275271984375,5,0.8156724166672059
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.0,ok,2.779937955315873,10,1.2889468718962624
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.5,ok,1.5460523968499988,5,0.8153818089922605
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.5,ok,2.9395334924570284,9,1.2889465205065267
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.0,ok,2.5516767228669,2,1.0951781840852648
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.0,ok,3.9065934018397734,5,1.794469314657973
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.5,ok,2.5528211189188603,2,1.0975178063384041
-"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.5,ok,3.8873817333266265,5,1.7944689319048763
-"LP weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.0,ok,0.3443275115387934,2,0.1337078370815845
-"LP weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.5,ok,0.0832963172674733,0,0.0832963172674733
-"LP weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.5,ok,0.39146249068555417,2,0.1179364379937893
-"LP weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.0,ok,0.5338068190135581,1,0.08973145747025388
-"LP weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.0,ok,1.6907798200120892,2,1.2978761254458786
-"LP weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.5,ok,1.2731480258422974,1,0.9624478482193569
-"LP weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.5,ok,1.5546933022979363,2,1.1131429695805224
-"LP weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.0,ok,2.162045006093783,4,0.2490142582544807
-"LP weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.0,ok,4.746372867223039,1,4.706322601180002
-"LP weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.5,ok,3.7702289248143743,2,2.933640863418809
-"LP weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.5,ok,4.926389197950582,2,4.602378763723081
-"LP weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.0,ok,3.113493706146436,2,1.305578935972978
-"LP weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.0,ok,7.5722847141703085,7,7.0087961454936405
-"LP weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.5,ok,4.864787092278947,2,3.5102209495630095
-"LP weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.5,ok,7.394319775002231,3,6.531942462669004
 "LP weno5, order 4 velocity | jet | 16 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity",jet,16,5.0,10.0,0.0,ok,0.39449092241077155,1,0.3255924169998797
 "LP weno5, order 4 velocity | jet | 32 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity",jet,32,5.0,10.0,0.0,ok,0.201906688548742,2,0.13311440592648877
 "LP weno5, order 4 velocity | jet | 16 | 5.0 | 10.0 | 0.5","LP weno5, order 4 velocity",jet,16,5.0,10.0,0.5,ok,0.37059271286477125,1,0.2761671794471663
@@ -1055,6 +999,62 @@ LP weno3 | jet | 32 | 0.1 | 10.0 | 0.5,LP weno3,jet,32,0.1,10.0,0.5,ok,7.9228503
 "LP weno5, order 4 velocity | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity",jet,32,0.1,10.0,0.0,ok,8.897350789889302,4,7.0702956466148565
 "LP weno5, order 4 velocity | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity",jet,16,0.1,10.0,0.5,ok,4.696582785045258,2,3.5504429837810902
 "LP weno5, order 4 velocity | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity",jet,32,0.1,10.0,0.5,ok,7.279947237363965,5,6.398992537993613
+"LP weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.0,ok,0.094062499864723,2,0.03249754771545571
+"LP centered, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,5.0,10.0,0.0,ok,0.022064939403129563,4,1.6875353817824214e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,5.0,10.0,0.0,ok,0.02718192425421941,7,2.2737176683625788e-13
+"LP centered, order 4 velocity, balanced | jet | 48 | 5.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,5.0,10.0,0.0,ok,0.028840824275833118,11,9.878886056223892e-13
+"LP centered, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,5.0,10.0,0.5,ok,0.022008355719245642,4,5.353284381972339e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,5.0,10.0,0.5,ok,0.027181924253948032,7,2.0330792763750889e-13
+"LP centered, order 4 velocity, balanced | jet | 48 | 5.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,5.0,10.0,0.5,ok,0.0288408242757866,11,9.723519766972396e-13
+"LP centered, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,1.0,10.0,0.0,ok,0.1286704789763493,3,2.1316286965112018e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,1.0,10.0,0.0,ok,0.14454799359788537,7,2.7401692026529645e-14
+"LP centered, order 4 velocity, balanced | jet | 48 | 1.0 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,1.0,10.0,0.0,ok,0.14954224696559543,11,1.4344426389973144e-13
+"LP centered, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,1.0,10.0,0.5,ok,0.12031160840750446,3,3.2465740610934385e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,1.0,10.0,0.5,ok,0.14454472018046235,7,8.00951243871458e-14
+"LP centered, order 4 velocity, balanced | jet | 48 | 1.0 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,1.0,10.0,0.5,ok,0.14954224645262754,11,1.222060105020295e-13
+"LP centered, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,0.3,10.0,0.0,ok,0.7016440444173607,6,1.7764040091704604e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,0.3,10.0,0.0,ok,0.6182805360808092,14,1.1559517812383162e-14
+"LP centered, order 4 velocity, balanced | jet | 48 | 0.3 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,0.3,10.0,0.0,ok,0.601716227557792,6,5.1496252270793754e-14
+"LP centered, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,0.3,10.0,0.5,ok,0.6769206713232312,6,2.1974400063504966e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,0.3,10.0,0.5,ok,0.6088597433182383,14,2.9432044659094995e-14
+"LP centered, order 4 velocity, balanced | jet | 48 | 0.3 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,0.3,10.0,0.5,ok,0.5999271169369956,6,6.394884621840902e-14
+"LP centered, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,16,0.1,10.0,0.0,ok,1.7576856993048826,8,2.1129649298632936e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,32,0.1,10.0,0.0,ok,1.8425747637829653,8,1.672490337726073e-14
+"LP centered, order 4 velocity, balanced | jet | 48 | 0.1 | 10.0 | 0.0","LP centered, order 4 velocity, balanced",jet,48,0.1,10.0,0.0,ok,1.7579177336023353,11,2.0350737786908575e-14
+"LP centered, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,16,0.1,10.0,0.5,ok,1.7579760475406103,8,1.3131463307646787e-14
+"LP centered, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,32,0.1,10.0,0.5,ok,1.8422261832697462,8,1.91400714721901e-14
+"LP centered, order 4 velocity, balanced | jet | 48 | 0.1 | 10.0 | 0.5","LP centered, order 4 velocity, balanced",jet,48,0.1,10.0,0.5,ok,1.7579024188661725,11,9.740301681856661e-14
+"LP weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.0,ok,0.34637257501622365,2,0.24890570758484137
+"LP weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.5,ok,0.26123555348796046,1,0.15096458052805004
+"LP weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.5,ok,0.7055221156564647,2,0.1867148378349969
+"LP weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.0,ok,0.3931563843805828,1,0.05554446492597873
+"LP weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.0,ok,1.0209612765903175,1,0.771278121117502
+"LP weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.5,ok,0.7647450916589575,1,0.6274774298343893
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.0,ok,0.07141239701125109,1,0.030804138060840165
+"LP weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.5,ok,1.0501385521824314,2,0.6987947377473513
+"LP weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.0,ok,2.869423382674593,4,0.40714120046666824
+"LP weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.0,ok,3.1827009701093516,0,3.1827009701093516
+"LP weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.5,ok,2.6760081187991585,3,1.6626332319418626
+"LP weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.5,ok,3.4402687859306185,2,3.068706051784192
+"LP weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.0,ok,3.3110305416499393,3,1.8541389964840889
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.0,ok,0.08817603672951174,2,0.0010481636747417028
+"LP weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.0,ok,8.33555626004531,9,5.231327836738697
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 5.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,5.0,10.0,0.5,ok,0.07138482488683662,1,0.03021156853073646
+"LP weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.5,ok,4.390606849037648,3,1.8358546284454282
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 5.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,5.0,10.0,0.5,ok,0.08814006108980733,2,0.0010431164794179621
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.0,ok,0.4042712549080315,1,0.22782961003081154
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.0,ok,0.5094582330782917,2,0.21923948357257914
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 1.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,1.0,10.0,0.5,ok,0.40400499781288884,1,0.22768357013337603
+"LP weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.5,ok,8.285606908750374,9,4.764237076713954
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 1.0 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,1.0,10.0,0.5,ok,0.5092834390332427,2,0.2192385338759282
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.0,ok,1.374368907162798,2,0.8156724166672057
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.0,ok,2.3275169835353173,4,1.288946871896279
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.3 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.3,10.0,0.5,ok,1.3359454367731944,2,0.8153818089922642
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.3 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.3,10.0,0.5,ok,2.3449349741099743,4,1.2889465205065458
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.0,ok,2.484206864724889,2,1.095178184085256
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.0","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.0,ok,3.9635233229779385,5,1.7944693146579735
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 16 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,16,0.1,10.0,0.5,ok,2.4842690563519025,2,1.0975178063383981
+"LP h S centered, m weno5, order 4 velocity, balanced | jet | 32 | 0.1 | 10.0 | 0.5","LP h S centered, m weno5, order 4 velocity, balanced",jet,32,0.1,10.0,0.5,ok,3.845456152350754,5,1.794468931904858
 "CF combinatorial, q centered, star galerkin | jet | 16 | 5.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,16,5.0,10.0,0.0,ok,0.00036133384423170205,1,2.0310413874193377e-13
 "CF combinatorial, q centered, star galerkin | jet | 32 | 5.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,32,5.0,10.0,0.0,ok,0.00015619866265539906,2,3.212709543937943e-13
 "CF combinatorial, q centered, star galerkin | jet | 48 | 5.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,48,5.0,10.0,0.0,ok,8.09945972852884e-05,3,9.726540390362469e-13

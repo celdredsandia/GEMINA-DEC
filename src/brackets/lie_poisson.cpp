@@ -544,7 +544,8 @@ void LiePoissonBracket::bind(const VariableSet& vars)
                 [prof, value](std::span<const Real> x, std::span<Scalar> out) { out[0] = prof ? (*prof)(x) : value; }));
             check(VecCopy(f_->global_vec(), f_rho_->global_vec()));
         }
-        if (balanced_coriolis_) coriolis_faces_ = std::make_unique<detail::BalancedCoriolis>(U_, M_, rspace, *f_rho_, std::array<bool, 2>{ctx_->periodic()[0], ctx_->periodic()[1]});
+        if (balanced_coriolis_) coriolis_faces_ = std::make_unique<detail::BalancedCoriolis>(U_, M_, rspace, *f_rho_, std::array<bool, 2>{ctx_->periodic()[0], ctx_->periodic()[1]},
+                                                                                             transport_.block("m").get<int>("velocity_order", 2));
     }
 }
 

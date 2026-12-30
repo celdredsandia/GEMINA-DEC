@@ -28,7 +28,7 @@ Stage~3 compares \factAccuracySchemes{} schemes in \factAccuracyRuns{} runs on t
   \item \textbf{The \key{hollingsworth} energies cost accuracy.} They raise the error of the jet by a factor of 7 to 9, that of the vortex by about 3 and that of the double vortex by 1.4 to 1.8. \key{blended} costs nothing.
   \item \textbf{\key{apvm} is not usable with a mean flow.} The carried vortex converges at order 0.5, with an error 15 times that of WENO5.
   \item \textbf{In LP a face velocity of order~4 halves the error of the double vortex,} from 19 to 9\,\% of the variation, close to the 7\,\% of CF. No reconstruction does this.
-  \item \textbf{With that velocity the pointwise Coriolis force is the better one.} The errors of the jets and the steady vortex are then 4 to 6 times smaller than with the balanced force, and the momentum of the vortex is about 5 times more accurate than the velocity in CF. The balanced force averages over neighbours, an error of second order that is of no help once the velocity has order four.
+  \item \textbf{With that velocity the pointwise Coriolis force is the better one.} The errors of the jets and the steady vortex are then about 3 times smaller than with the balanced force, and the momentum of the vortex is about 5 times more accurate than the velocity in CF. The balanced force takes the same face velocity of order four, but its mean over the two faces of a cell is an error of second order that the pointwise force does not have. For the carried vortex, the patches and the double vortex the two are alike to within 4\,\%.
   \item \textbf{Transport shows in the patch.} WENO7-Z has the smallest error, 2.5 to 3.5 times less than WENO5 and 15 to 20 times less than centred schemes.
 \end{itemize}
 
@@ -77,7 +77,7 @@ Stage~3 compares \factAccuracySchemes{} schemes in \factAccuracyRuns{} runs on t
 \paragraph{Which schemes go on.}
 \begin{itemize}
   \item \textbf{CF:} \key{combinatorial} kinetic energy, $q$ with WENO5, and $h$, $S$ with \key{lie} WENO5-Z or WENO7-Z, or TRiSK's WENO5, or a centred $h$ with the ratio $S/h$ upwinded by WENO5, which has the same errors and the least noise. Mixing ratios where the buoyancy must keep its bounds.
-  \item \textbf{LP:} WENO5-Z or WENO7-Z for all fields, the face velocity of order~4 and the pointwise Coriolis force. Mixing ratios for bounds. The balanced force, the default, stays in the comparison between walls, where it is ten times better with the velocity of order two.
+  \item \textbf{LP:} WENO5-Z or WENO7-Z for all fields, the face velocity of order~4 and the pointwise Coriolis force. Mixing ratios for bounds. The balanced force, the default, stays in the comparison between walls, where it is ten times better with the velocity of order two, and for disturbances and thin layers.
   \item \textbf{Out:} centred buoyancy, \key{apvm}, the \key{hollingsworth} energies, first order and WENO3, TENO6 (cost and noise), MP5 and PPM (no gain over WENO7-Z).
 \end{itemize}
 CF and LP then have similar errors: CF is a little better for the double vortex, LP for vortices that are steady or carried. LP takes 2 to 3 times as long per run. Walls, stretched grids and the annulus, and the cost on a quiet machine, decide between them.

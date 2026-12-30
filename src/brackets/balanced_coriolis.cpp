@@ -5,6 +5,7 @@
 
 #include "../discrete/entry_formulas.hpp"
 #include "gemina/core/errors.hpp"
+#include "shallow_water_metric.hpp"
 
 namespace gemina::detail {
 
@@ -31,7 +32,7 @@ std::array<int, 3> along(int axis, int steps)
 } // namespace
 
 BalancedCoriolis::BalancedCoriolis(const declib::SpacePtr& U, const declib::SpacePtr& M, const declib::SpacePtr& C,
-                                   const declib::Form& f, const std::array<bool, 2>& periodic)
+                                   const declib::Form& f, const std::array<bool, 2>& periodic, int velocity_order)
 {
     using declib::Stencil, declib::StencilValue;
     const auto F = declib::InteriorProduct::create(U, C, declib::ExtrusionScheme::upwind())->range();
@@ -65,6 +66,19 @@ BalancedCoriolis::BalancedCoriolis(const declib::SpacePtr& U, const declib::Spac
     if (VecPointwiseDivide(per_area->global_vec(), f.global_vec(), per_area->global_vec()) != PETSC_SUCCESS)
         throw Error("balanced Coriolis force: PETSc error");
 
+    if (velocity_order != 2) {
+        // The velocity on the faces of DecLib++'s transport, which has its own weights next to walls.
+        declib::ExtrusionOptions o;
+        o.reconstruction = declib::Reconstruction::Centered;
+        o.velocity_order = velocity_order;
+        const auto product = declib::InteriorProduct::create(U, C, declib::ExtrusionScheme::create(o));
+        volume_ = std::make_unique<declib::Form>(declib::trisk_cell_measures(C)); // fix_right() holds it by reference
+        const auto G = product->fix_right(*volume_);
+        velocity_ = P ? P * G : G;
+        velocity_transpose_ = declib::transpose(velocity_);
+        to_momentum_ = declib::layout_identity(U, M);
+        signs_ = declib::Expr::constant(pairing_signs(M, M), "pairing signs of m");
+    }
     flux_ = declib::StencilOperator::create(
         {U}, F,
         [at](Stencil& s) {
@@ -108,7 +122,9 @@ BalancedCoriolis::BalancedCoriolis(const declib::SpacePtr& U, const declib::Spac
 
 declib::Expr BalancedCoriolis::operator()(const declib::Expr& rho, const declib::Expr& u) const
 {
-    return (*force_)({(*faces_)({rho, (*flux_)({u})})});
+    if (!velocity_) return (*force_)({(*faces_)({rho, (*flux_)({u})})});
+    const declib::Expr force = (*velocity_transpose_)((*faces_)({rho, (*velocity_)(u)}));
+    return declib::valuewise::multiply((*to_momentum_)(force), signs_);
 }
 
 } // namespace gemina::detail

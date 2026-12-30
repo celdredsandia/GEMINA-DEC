@@ -254,6 +254,16 @@ write("growth-uniform.tex", "\n".join([r"\begin{tabular}{@{}lrrrr@{}}", r"\topru
     *(s.replace("h S ", "$h,S$ ").replace(" m ", " $m$ ") + " & " + " & ".join(rate(calm[s, c, f]) for c in (1.0, 0.1) for f in ("uniform", "uniform, diagonal")) + r" \\"
       for s in sorted({k[0] for _, k in loud}, key=order.get)), r"\bottomrule", r"\end{tabular}", ""]))
 
+damped = {**{(*k, 0.0): v for k, v in growing.items()}, **rates("viscosity", "c", "cells", "nu")}
+VISCOSITIES = [0.0, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2]
+rows = []
+for s in growth.DAMPED:
+    for i, c in enumerate((5.0, 1.0, 0.3)):
+        name = s.replace("CF combinatorial, h S weno5, q weno5", "CF WENO5").replace("weno5", "WENO5").replace("h S ", "$h,S$ ").replace(", m ", ", $m$ ").replace("order 4 velocity", "$u$ order 4").replace(", balanced", "")
+        rows.append(" & ".join([name if not i else "", f"{c:g}", *(rate(damped[s, c, n, v]) for n in (16, 32) for v in VISCOSITIES)]))
+    rows.append(r"\midrule")
+table("growth-viscosity.tex", "lr" + "r" * 12, r"& & \multicolumn{6}{c}{$16^2$ cells, $\nu/UL$ in $10^{-4}$} & \multicolumn{6}{c}{$32^2$ cells} \\ Scheme & $c/U$ & " + " & ".join([f"{1e4 * v:g}" for v in VISCOSITIES] * 2), rows[:-1])
+
 fig, ax = plt.subplots(figsize=(5.4, 3.5))
 for s, name, color, line in (("CF combinatorial, q centered", "CF, centred", "#0072B2", "o-"), ("CF hollingsworth 1/4, q centered", "CF, centred, hollingsworth 1/4", "#56B4E9", "s-"),
                              ("CF combinatorial, h S weno5, q weno5", "CF, WENO5", "#009E73", "^-"), ("LP centered", "LP, centred", "#D55E00", "o--"), ("LP weno5", "LP, WENO5", "#E69F00", "^--"),
@@ -268,7 +278,7 @@ ax.grid(axis="y", color="0.9")
 fig.legend(*ax.get_legend_handles_labels(), frameon=False, fontsize=7, ncol=2, loc="upper center")
 fig.tight_layout(rect=(0, 0, 1, 0.84))
 fig.savefig(OUT / "growth.pdf")
-count = sum(len(read(f"growth-{s}")) for s in ("jet", "uniform"))
+count = sum(len(read(f"growth-{s}")) for s in ("jet", "uniform", "viscosity"))
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factGrowthRuns}}{{{count}}}" + "\n" + rf"\newcommand{{\factGrowthSchemes}}{{{len(growing_schemes)}}}" + "\n")
 print(count, [(round(v, 2), k) for v, k in loud])

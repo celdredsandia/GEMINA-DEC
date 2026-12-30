@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Growth rates of small disturbances of steady flows, stage 2 of the thermal shallow water study.
 
-    python growth.py <gemina-run> <data directory> [--stage jet uniform reference] [--jobs 3] [--only TEXT]
+    python growth.py <gemina-run> <data directory> [--stage jet uniform viscosity reference] [--jobs 3] [--only TEXT]
 
 An eigen run of GEMINA-DEC writes the matrix of its linearized tendency. The flows do not change along x, so a Fourier transform along x
 splits the matrix into one block for each wave number, whose eigenvalues NumPy finds. Rates are in units of U / L, with
@@ -91,7 +91,7 @@ def growth(path, n):
 
 # Cases -----------------------------------------------------------------------------------------------------------------
 
-def case(scheme, flow, n, c, f=0.0, shift=0.0):
+def case(scheme, flow, n, c, f=0.0, shift=0.0, nu=None):
     """c is the ratio of the wave speed to U, f the Coriolis parameter times L / U, shift the position of the jet in cells."""
     s, g = SCHEMES[scheme], c * c
     initial = dict(U0=1.0, f0=f, H0=1.0, g=g)
@@ -109,6 +109,11 @@ def case(scheme, flow, n, c, f=0.0, shift=0.0):
                             hamiltonian=dict(type="thermal-shallow-water", **s["hamiltonian"], **(dict(topography=topography) if topography else {}))),
               "initial-conditions": dict(name="zonal-flow", params=initial), "eigen": dict(count=0, write_matrix=True)}
     info = dict(scheme=scheme, flow=flow, cells=n, c=c, f=f, shift=shift)
+    if nu is not None:   # the heat of the viscosity needs h / 2 + b > 0: the bottom and the surface are raised together, which changes no force
+        info["nu"] = nu
+        topography["background"] = topography["amplitude"]
+        initial["H0"] += topography["background"]
+        config["model"].update(entropy=dict(type="total-entropy", variable="S"), metric_brackets=[dict(type="shallow-water-viscosity", nu=nu)])
     return " | ".join(map(str, info.values())), config, info
 
 
@@ -126,6 +131,18 @@ def uniform():
             for c in (1.0, 0.1):
                 if "balanced" not in scheme:   # f = 0 here
                     yield case(scheme, flow, 16, c)
+
+
+DAMPED = ("CF combinatorial, h S weno5, q weno5", "LP centered, balanced", "LP centered, order 4 velocity, balanced", "LP h S centered, m weno5, order 4 velocity, balanced", "LP weno5, order 4 velocity, balanced")
+
+
+def viscosity():
+    """The jet with a viscosity, in units of U L."""
+    for scheme in DAMPED:
+        for c in (5.0, 1.0, 0.3):
+            for n in (16, 32):
+                for nu in (1e-4, 3e-4, 1e-3, 3e-3, 1e-2):
+                    yield case(scheme, "jet", n, c, 10.0, nu=nu)
 
 
 # Reference -------------------------------------------------------------------------------------------------------------
@@ -177,7 +194,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("program")
     p.add_argument("data", type=pathlib.Path)
-    p.add_argument("--stage", nargs="+", default=["jet", "uniform", "reference"])
+    p.add_argument("--stage", nargs="+", default=["jet", "uniform", "viscosity", "reference"])
     p.add_argument("--jobs", type=int, default=3)
     p.add_argument("--only", default="")
     a = p.parse_args()
@@ -191,13 +208,13 @@ def main():
     for stage in (s for s in a.stage if s != "reference"):
         path = a.data / f"growth-{stage}.csv"
         done = {r["name"] for r in csv.DictReader(open(path))} if path.exists() else set()
-        todo = [t for t in dict(jet=jet, uniform=uniform)[stage]() if t[0] not in done and a.only in t[0]]
+        todo = [t for t in dict(jet=jet, uniform=uniform, viscosity=viscosity)[stage]() if t[0] not in done and a.only in t[0]]
         groups = {}
         for t in todo:   # one scheme after the other: its first run compiles the kernels for the rest
             groups.setdefault(t[2]["scheme"], []).append(t)
         lock = threading.Lock()
         with open(path, "a", newline="") as f:
-            out = csv.DictWriter(f, COLUMNS)
+            out = csv.DictWriter(f, [*COLUMNS, "nu"] if stage == "viscosity" else COLUMNS)
             if not done and f.tell() == 0:
                 out.writeheader()
 

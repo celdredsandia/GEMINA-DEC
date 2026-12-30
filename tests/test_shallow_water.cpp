@@ -600,6 +600,10 @@ TEST_F(ShallowWater, FaceVelocitiesOfOrderFourKeepTheBracketSkewNextToWalls)
             sys.rhs(0, x, xdot);
             sys.energy_gradient(x, g);
             EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1)) << what;
+            if (more == "coriolis: 5.0") { // the derivative with the balanced Coriolis force, the default
+                const State dx = random_state(sys, 34), w = random_state(sys, 35);
+                EXPECT_LT(declib::check_adjoint(sys.tendency_graph(sys.all_terms()), x, dx, w, declib::Linearization::Piecewise), 1e-13) << what;
+            }
             for (const char* q : {"h", "S"}) {
                 PetscScalar sum;
                 PetscReal size;
