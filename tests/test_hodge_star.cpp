@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -52,10 +53,11 @@ std::string mesh(int dim, int n, const std::string& grid, const std::string& bou
     return m + "}\n";
 }
 
-std::string model(int k, const std::string& star, const std::string& extra = "")
+std::string model(int k, const std::string& star, const std::string& extra = "", const std::string& orientation = "straight")
 {
     return "model: {type: hodge-laplacian, " + std::string(k > 0 ? "formulation: mixed, " : "") +
-           (star.empty() ? "" : "hodge_star: " + star + ", ") + "variables: {u: {degree: " + std::to_string(k) + "}}" + extra + "}\n";
+           (star.empty() ? "" : "hodge_star: " + star + ", ") + "variables: {u: {degree: " + std::to_string(k) + ", orientation: " + orientation + "}}" + extra +
+           "}\n";
 }
 
 const char* const nothing = "initial-conditions: {name: form-fields, params: {default: {shape: constant, value: 0}}}\n";
@@ -94,10 +96,11 @@ struct Solved {
     int iterations = 0;
 };
 
-Solved solve(int dim, int k, int n, const std::string& star, const std::string& boundary, const std::string& extra = "")
+Solved solve(int dim, int k, int n, const std::string& star, const std::string& boundary, const std::string& extra = "",
+             const std::string& orientation = "straight", const std::string& grid = "uniform")
 {
     SteadyRun run(PETSC_COMM_WORLD,
-                  Config::load_string(mesh(dim, n, "uniform", boundary) + model(k, star, ", source: manufactured" + extra) +
+                  Config::load_string(mesh(dim, n, grid, boundary) + model(k, star, ", source: manufactured" + extra, orientation) +
                                       "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: inhomogeneous}}\nsteady: {rtol: 1e-11}\n"));
     run.run();
     const StatsRow& r = run.history().back();
@@ -106,8 +109,9 @@ Solved solve(int dim, int k, int n, const std::string& star, const std::string& 
     // all faces, the residual is what the source and the data have there, a discretization error.)
     if (boundary == "essential" || boundary == "mixed" || (boundary == "natural" && k > 0)) EXPECT_LT(r.get("residual"), 1e-4);
     Solved s;
-    s.u = r.get("error_weighted_u");
-    s.max = r.get("error_max_u");
+    const std::string name = r.contains("error_max_u") ? "u" : "star_u";
+    s.u = r.get("error_weighted_" + name);
+    s.max = r.get("error_max_" + name);
     if (r.contains("error_du")) s.du = r.get("error_du");
     if (r.contains("error_delta_u")) s.delta = r.get("error_delta_u");
     s.iterations = static_cast<int>(r.get("linear_iterations"));
@@ -194,6 +198,91 @@ TEST_F(HodgeStarChoice, SourceProblemsConverge3D)
         }
 }
 
+// Twisted forms live on the dual complex of these grids. The star has its metric there, the walls their values in the loads.
+TEST_F(HodgeStarChoice, DualHostedFormsKeepTheOrder)
+{
+    struct Star {
+        std::string name;
+        int coarse;
+        Real order, periodic;
+    };
+    const std::vector<Star> stars{{"metric-averaged", 16, 1.35, 1.8}, {"whitney", 16, 1.35, 1.8}, {"collocation-4", 16, 2.0, 3.3},
+                                  {"mgd-4", 16, 2.9, 3.5},            {"mgd-6", 24, 4.5, 5.0}};
+    for (const std::string grid : {"uniform", "wavy"})
+        for (int k = 0; k <= 2; ++k)
+            for (const std::string boundary : {"periodic", "essential"})
+                for (const Star& s : stars) {
+                    if (grid == "wavy" && k != 1) continue;
+                    SCOPED_TRACE(s.name + " " + grid + " " + boundary + " k=" + std::to_string(k));
+                    const Solved c = solve(2, k, s.coarse, block(s.name), boundary, "", "twisted", grid);
+                    const Solved f = solve(2, k, 3 * s.coarse / 2, block(s.name), boundary, "", "twisted", grid);
+                    EXPECT_GT(std::log(c.u / f.u) / std::log(1.5), boundary == "periodic" ? s.periodic : s.order);
+                }
+}
+
+TEST_F(HodgeStarChoice, DualHostedFormsWithCoefficientsAndOptions)
+{
+    const auto sine = [](const std::string& phase) {
+        return "{shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [1, 1], phase: [" + phase + "]}";
+    };
+    const std::string scalar = ", coefficients: {physics: diffusion, density: " + sine("0.3, 0.7") + ", conductivity: " + sine("0.7, 0.9") + "}",
+                      vector = ", coefficients: {physics: electromagnetics, permittivity: " + sine("0.3, 0.7") + ", permeability: " + sine("0.7, 0.9") + "}";
+    for (int k = 0; k <= 1; ++k) {
+        SCOPED_TRACE(k);
+        const std::string c = k == 0 ? scalar : vector;
+        const Solved a = solve(2, k, 16, block("mgd-4"), "essential", c, "twisted"), b = solve(2, k, 32, block("mgd-4"), "essential", c, "twisted");
+        EXPECT_GT(std::log2(a.u / b.u), 2.9);
+        // Another matrix in the preconditioner: the same solution.
+        const Solved p = solve(2, k, 32, block("mgd-4"), "essential", c + ", preconditioner_star: {scheme: metric-averaged}", "twisted");
+        EXPECT_NEAR(p.u, b.u, 1e-5 * b.u);
+    }
+    // The error in the common norm is that in the star's own norm when both are the same star.
+    SteadyRun run(PETSC_COMM_WORLD,
+                  Config::load_string(mesh(2, 24, "wavy", "essential") +
+                                      model(1, block("mgd-4"), ", source: manufactured, measures: {common_norm: " + block("mgd-4") + "}", "twisted") +
+                                      "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: inhomogeneous}}\nsteady: {rtol: 1e-11}\n"));
+    run.run();
+    const StatsRow& r = run.history().back();
+    for (const auto& [own, common] : {std::pair{"error_weighted_u", "error_common_u"}, {"error_du", "error_common_du"}, {"error_delta_u", "error_common_delta_u"}})
+        EXPECT_NEAR(r.get(own), r.get(common), 1e-9 * r.get(own)) << own;
+}
+
+// A constant source with zero wall values: -Laplacian u = 1, u(1/2, 1/2) = 0.0736713532.
+TEST_F(HodgeStarChoice, DualHostedConstantSource)
+{
+    SteadyRun run(PETSC_COMM_WORLD, Config::load_string(mesh(2, 33, "uniform", "essential") + model(0, block("mgd-4"), ", source: 1.0", "twisted") +
+                                                        nothing + "steady: {rtol: 1e-11}\n"));
+    run.run();
+    EXPECT_NEAR(run.history().back().get("u_max"), 0.0736713532, 1e-6); // a dual vertex is in the middle
+}
+
+// With a natural face the model solves for *u on the primal complex, with any star.
+TEST_F(HodgeStarChoice, DualHostedFormsWithNaturalFaces)
+{
+    for (const std::string boundary : {"natural", "mixed"})
+        for (const std::string star : {"collocation-4", "mgd-4"}) {
+            SCOPED_TRACE(star + " " + boundary);
+            const Solved c = solve(2, 1, 16, block(star), boundary, "", "twisted"), f = solve(2, 1, 32, block(star), boundary, "", "twisted");
+            EXPECT_GT(std::log2(c.u / f.u), star == "mgd-4" ? 2.9 : 2.2);
+        }
+}
+
+TEST_F(HodgeStarChoice, DualHostedSpectra)
+{
+    if (!declib::EigenSolver::available()) GTEST_SKIP() << "DecLib++ without SLEPc";
+    const std::vector<Real> exact{1, 1, 2, 2, 4, 4, 5, 5}; // times pi^2
+    for (const std::string star : {"whitney", "collocation-4", "mgd-4"}) {
+        SCOPED_TRACE(star);
+        EigenRun run(PETSC_COMM_WORLD, Config::load_string(mesh(2, 24, "uniform", "essential") + model(1, block(star), "", "twisted") + nothing +
+                                                          "eigen: {count: 8}\n"));
+        run.run();
+        const Real tolerance = star == "whitney" ? 2e-2 : star == "mgd-4" ? 2e-6 : 1e-3;
+        ASSERT_GE(run.eigenvalues().size(), exact.size());
+        for (std::size_t j = 0; j < exact.size(); ++j)
+            EXPECT_NEAR(run.eigenvalues()[j] / (std::numbers::pi * std::numbers::pi * exact[j]), 1, tolerance) << j;
+    }
+}
+
 TEST_F(HodgeStarChoice, DiagonalSchemeIsTheDefault)
 {
     for (int k = 0; k <= 2; ++k) {
@@ -212,31 +301,33 @@ TEST_F(HodgeStarChoice, HarmonicFormsAreInTheKernel)
     for (int k = 0; k <= 2; ++k)
         for (const std::string boundary : {"periodic", "essential", "natural"}) {
             const auto ctx = DecContext::create(PETSC_COMM_WORLD, Config::load_string(mesh(2, 14, "uniform", boundary)).child("mesh"));
-            for (const std::string star : {"collocation-4", "mgd-4"}) {
-                const HodgeProblem P(ctx, {k, declib::Orientation::Straight, declib::Bundle::scalar()}, std::nullopt, {},
-                                     read_hodge_options(Config::load_string(block(star))));
-                const std::size_t betti = boundary == "periodic" ? (k == 1 ? 2 : 1) : (boundary == "natural" ? k == 0 : k == 2);
-                ASSERT_EQ(P.harmonic().size(), betti) << star << " " << boundary << k;
-                for (const auto& h : P.harmonic()) {
-                    EXPECT_NEAR(P.norm2(k, h), 1, 1e-12);
-                    if (k < 2) {
-                        EXPECT_LT((*declib::ExteriorDerivative::create(P.plain_space()))(h).norm_max(), 1e-11);
+            for (const std::string star : {"collocation-4", "mgd-4"})
+                for (const auto side : {declib::Orientation::Straight, declib::Orientation::Twisted}) {
+                    if (side == declib::Orientation::Twisted && boundary == "natural") continue; // solved as *u on the primal complex
+                    const HodgeProblem P(ctx, {k, side, declib::Bundle::scalar()}, std::nullopt, {},
+                                         read_hodge_options(Config::load_string(block(star))));
+                    const std::size_t betti = boundary == "periodic" ? (k == 1 ? 2 : 1) : (boundary == "natural" ? k == 0 : k == 2);
+                    ASSERT_EQ(P.harmonic().size(), betti) << star << " " << boundary << k;
+                    for (const auto& h : P.harmonic()) {
+                        EXPECT_NEAR(P.norm2(k, h), 1, 1e-12);
+                        if (k < 2) {
+                            EXPECT_LT((*declib::ExteriorDerivative::create(P.plain_space()))(h).norm_max(), 1e-11);
+                        }
+                        if (k == 0) continue;
+                        // P D^T M h = 0 on the values of sigma that the walls leave free.
+                        const auto X = P.mixed_space(true);
+                        declib::MultiForm x = X->zeros();
+                        VecCopy(h.global_vec(), x[1].global_vec());
+                        declib::MultiForm y = X->zeros();
+                        P.mixed_operator(true)->apply(x, y);
+                        for (const auto& c : X->component(0)->essential_conditions()) {
+                            IS is = X->component(0)->boundary_indices(c.region);
+                            VecISSet(y[0].global_vec(), is, 0);
+                            ISDestroy(&is);
+                        }
+                        EXPECT_LT(y[0].norm_max(), 1e-8) << star << " " << boundary << k;
                     }
-                    if (k == 0) continue;
-                    // P D^T M h = 0 on the values of sigma that the walls leave free.
-                    const auto X = P.mixed_space(true);
-                    declib::MultiForm x = X->zeros();
-                    VecCopy(h.global_vec(), x[1].global_vec());
-                    declib::MultiForm y = X->zeros();
-                    P.mixed_operator(true)->apply(x, y);
-                    for (const auto& c : X->component(0)->essential_conditions()) {
-                        IS is = X->component(0)->boundary_indices(c.region);
-                        VecISSet(y[0].global_vec(), is, 0);
-                        ISDestroy(&is);
-                    }
-                    EXPECT_LT(y[0].norm_max(), 1e-8) << star << " " << boundary << k;
                 }
-            }
         }
 }
 
@@ -298,8 +389,9 @@ TEST_F(HodgeStarChoice, ConfigurationErrors)
     }
     // The formulation, the host and time stepping.
     fails(box + "model: {type: hodge-laplacian, hodge_star: {scheme: galerkin}, variables: {u: {degree: 1}}}\n" + nothing, "mixed");
-    fails(box + "model: {type: hodge-laplacian, formulation: mixed, hodge_star: {scheme: galerkin}, "
-                "variables: {u: {degree: 1, orientation: twisted}}}\n" + nothing, "primal complex");
+    fails(box + model(1, block("sbp-4"), "", "twisted") + nothing, "model.hodge_star");
+    fails(box + model(1, block("mgd-4"), ", preconditioner_star: " + block("pam-4"), "twisted") + nothing, "model.preconditioner_star");
+    fails(box + model(1, block("mgd-4"), ", measures: {common_norm: " + block("sbp-4") + "}", "twisted") + nothing, "model.measures.common_norm");
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, Config::load_string(box + model(0, block("mgd-4")) + nothing +
                                                                   "timestepping: {method: implicit-midpoint, dt: 0.1, num_steps: 1}\n")),
                  ConfigError);

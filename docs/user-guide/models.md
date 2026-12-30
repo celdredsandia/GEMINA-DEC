@@ -408,11 +408,13 @@ model:
 
 The higher orders need a wider `mesh.stencil_width` and enough cells per axis;
 DecLib++'s message says how many. $M_{k-1}^{-1}$ is not sparse for these stars,
-so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it, and
-the solved form must be hosted on the primal complex (choose
-`mesh.grid_mapping`). They run `steady` and `eigen`, not `timestepping`. The
-`high-order` variants `pam` and `full` take only zero data on `natural` faces. The
-error columns use the norm of the chosen star. Steady runs of the mixed form
+so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it.
+They run `steady` and `eigen`, not `timestepping`. When the solved form is
+hosted on the dual complex, the star takes its metric there, so that the mass
+matrices of the dual cells are the sparse ones; every scheme can do this except
+`high-order`, which needs a solved form on the primal complex (choose
+`mesh.grid_mapping`). The `high-order` variants `pam` and `full` take only zero
+data on `natural` faces. The error columns use the norm of the chosen star. Steady runs of the mixed form
 precondition the Schur complement with
 $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
 in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
@@ -473,8 +475,10 @@ model:
   NaN for an eigenspace that `count` cuts, and for modes the grid does not
   resolve.
 
-The block needs a solved form on the primal complex and a grid on which the
-common star exists; otherwise the run is refused.
+The block needs a grid on which the common star exists; otherwise the run is
+refused. For a solved form on the dual complex the norm is that of the common
+star with its metric there, and the size of the exact solution, which divides
+the error, is that of its values without those at the walls.
 
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
@@ -494,6 +498,10 @@ each natural face $F$, with the basis $W_i$ that belongs to the Hodge star in
 use (DecLib++'s `natural_load`). So `natural` faces keep the order that a star
 has with `essential` ones; integrals over the dual boundary cells in their
 place would leave a 20 to 56 % error in the wall cells with the wider stars.
+The essential data of a dual-hosted form are its integrals over the dual cells
+of the walls. With a star that is not diagonal, the values of $u$, $du$,
+$\delta u$, $d\delta u$ and $f$ at the walls all enter through the mass
+matrices, which reach across several cells.
 
 For the last cell of the table the model solves for $v = \star u$, a form of degree
 $n-k$ and the opposite orientation on the primal complex, with every face's
@@ -592,7 +600,9 @@ fraction of the box `trig` gives plane waves with its period. `params.family`:
 second order for every degree, orientation, mapping and boundary set, with
 one exception with nonzero data: a dual-hosted form with essential faces
 converges at 3/2 in the $W$ norm and first order in the largest value (its
-data sit on half cells). With `scheme: discrete-geometric` the largest error of
+data sit on half cells). A high-order `hodge_star` cures that: in the study in `reports/hodge-laplacian`,
+1-forms with `galerkin` converge at about 3.7 (order 4) and 5 to 6 (order 6),
+with `collocation` at 2.5 and 3.5. With `scheme: discrete-geometric` the largest error of
 a 1-form with natural data is first order on the wall edges that end in a
 corner (the $W$ norm stays second order).
 Eigenvalues converge at second order. The heat flow of a mode converges at
