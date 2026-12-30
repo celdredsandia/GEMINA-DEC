@@ -134,7 +134,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
-| [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
 | [A18](#a18) | Prescribed advection: vector- and covector-valued forms are second order | New | Later | DecLib++ (fiber term) |
 | [A19](#a19) | Prescribed advection: slow with walls, and MP5's limiter | New | Later | DecLib++ (kernels) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
@@ -543,13 +542,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   `plans/advection-prerequisites.md`, pull requests 7 and 8. Also left: on a box with both slip walls and open faces a density on
   the dual complex can cross the slip walls (0.1 % of its mass per period in `deformation` at 32 x 32 cells), since DecLib++ opens
   all walls of cut cells once a form has inflow data and extrapolates the velocity to them. It needs a closure for each wall.
-- <a id="a17"></a>**A17. Prescribed advection: Z weights amplify round-off on rough grids**
-  <br>A constant density on the `rough` grid with `geometric_carrier: true` and a flux velocity is an exact solution of the scheme,
-  but with `weno7-z` round-off grows to 0.1 by t = 2, with `weno5-z` more slowly and with `teno6` slower still (Courant number
-  0.4; `weno5`, `mp5` and `weno5-z-bvd` stay at 1e-14). The epsilon of these weights is 1e-40, so round-off counts as a jump. With
-  DecLib++'s `EpsilonScale::DomainMean`, as `weno5` has it, `weno5-z` and `teno6` are stable and `weno7-z` grows to 2e-10 by t = 4 (32 x 32
-  cells). To do: a key for the scale (`weno_epsilon` works once it is `DomainMean`), what the scale costs in accuracy at flat
-  points, and what is left with `weno7-z`. Runs: stage `grids_drift` of `reports/advection/code/model_runs.py`.
 - <a id="a18"></a>**A18. Prescribed advection: vector- and covector-valued forms are second order**
   <br>The fiber term of tangent- and cotangent-valued forms takes DecLib++'s `VelocityGradient`, a central difference of averaged
   velocities, so smooth fields converge at second order with every reconstruction (`reports/advection/`, section 9). To do in

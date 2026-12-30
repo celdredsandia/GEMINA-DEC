@@ -373,7 +373,7 @@ What was done differently: on the dual complex only WENO5 and WENO7-Z ran the or
   1-forms and densities. On the rough grid only 0-forms converge.
 - **Stage 3.** The ranking of the box holds on smooth grids, and both forms of the velocity give the same errors for jumps. On the rough grid a flux velocity makes 1-forms 1.8 to 5 times worse.
 - **Bounds.** All of them hold on every grid. On the rough grid the flux limiter needs the carrier to be as good as the global bound.
-- **Round-off.** On the rough grid WENO7-Z, WENO5-Z and, weakly, TENO6 amplify round-off on a constant density with the carrier (TODO A17). MP5 and WENO5 do not: MP5 is the choice there.
+- **Round-off.** On the rough grid WENO7-Z, WENO5-Z and, weakly, TENO6 amplified round-off on a constant density with the carrier (TODO A17, fixed since: DecLib++ scaled the densities twice in the smoothness indicators, its pull request 263). With the repair constants hold with every scheme, and WENO5, WENO5-Z and TENO6 are more dissipative there. MP5 is the choice on such grids.
 
 What was done differently: the orders end at t = 0.25; the finest grids ran with fewer schemes where no generated kernels exist (vector velocities on maps, the rough grid); a stage `grids_drift` was added.
 
@@ -429,7 +429,7 @@ grids and between walls; three repeats of each. Details: section 11 of `reports/
 
 - **Smooth forms.** WENO7-Z needs 2 to 16 % of the time of WENO5 for the same error.
 - **Filaments and sheets.** TENO6 needs 13 to 43 % of it, although its runs take 1.1 to 2.2 times as long on the same grid. WENO7-Z and WENO5-Z need 27 to 57 %.
-- **WENO5-Z is faster and more accurate than WENO5** for every degree on smooth grids. It stays behind for smooth 0-forms with flat points, and is unsafe on rough grids (A17).
+- **WENO5-Z is faster and more accurate than WENO5** for every degree on smooth grids. It stays behind for smooth 0-forms with flat points, and is much less accurate than MP5 for densities on rough grids.
 - **MP5** costs what WENO5 costs for smooth forms and 1.5 to 2.2 times as much in filaments and sheets, because its long limiter runs only where the form is not smooth. Without branches the
   kernel is three times slower still (TODO A19).
 - **BVD** costs four times as much as WENO5 in filaments and does not pay for it.
@@ -439,5 +439,5 @@ What was done differently: no quiet machine was at hand. Three runs went side by
 and the same errors. In 3D the grids end at 48³ for 0-forms and densities and at 32³ for the others.
 
 **Left.** Chris made `weno5-z` the default reconstruction of `prescribed-advection` (2026-12-27), in place of the first-order `upwind`; `weno7-z` would need a wider stencil than the default mesh has.
-The brackets of the other models keep `upwind`, since the study did not cover them. On rough grids name `mp5` (A17). The user guide says which scheme to take for what. The items the study leaves to the codes
+The brackets of the other models keep `upwind`, since the study did not cover them. On rough grids name `mp5`. The user guide says which scheme to take for what. The items the study leaves to the codes
 are A15 to A19 of `TODO.md`.

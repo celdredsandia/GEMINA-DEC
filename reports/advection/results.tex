@@ -141,7 +141,7 @@ demonstration that a limited reconstruction does not bound a 0-form: it limits $
 \paragraph{Density bounds.} Table~\ref{tab:limiters} compares the bounds of Section~\ref{sec:limiters} for a disc of density 1. The global, relaxed and local bounds and the flux limiter keep the upper bound to round-off on every grid. The positive bound keeps zero but not one.
 \begin{itemize}
   \item \textbf{They cost little accuracy with WENO5}: the errors of the global, relaxed and local bounds are within 3\,\% of each other on the box, and the local bounds clip only slightly more than the global one. Sharper schemes lose more: the local bounds raise the error of MP5 by 13\,\% and that of WENO5-Z with BVD by 78\,\%. Superbee loses nothing, because it is within the bounds already.
-  \item \textbf{They repair the jittered grid.} Without a bound the density reaches 2.4 times its exact maximum there. With one, the error halves. The geometric carrier, on which the bounds are built, gives most of that alone.
+  \item \textbf{They repair the jittered grid.} Without a bound the density reaches 2.4 times its exact maximum there. With one, the error falls by 30\,\% with WENO5 and by half with BVD. The geometric carrier, on which the bounds are built, gives that alone. These runs were repeated after the repair of DecLib++ that Section~\ref{sec:mapped} describes.
   \item \textbf{The flux limiter is the best bound at small steps and the worst at large ones.} On the box, at the Courant number 0.8 of the table, its error with WENO5, MP5 and BVD is 0.160, 0.141 and 0.119. At 0.5 it is 0.105, 0.077 and 0.042, below that of the local bounds and even of no bound at all. The mapped grids of the table were run at 0.5.
   \item \textbf{The time step matters.} The undershoots of about $10^{-6}$ on the box come from a step 1.6 times larger than the positivity condition of Section~\ref{sec:limiters} allows. Repeated with the Courant number 0.5 instead of 0.8, the minimum is nonnegative.
 \end{itemize}
@@ -193,7 +193,7 @@ The smooth wavy map costs nothing: for forms with jumps the errors equal those o
   The density reaches twice its exact maximum, because a uniform density is not steady there.
   \item \textbf{Centred} transport of 1-forms and densities is unstable on the jittered grid.
 \end{itemize}
-For the density the geometric carrier restores convergence: 0.21, 0.14 and 0.11 at the three resolutions, against 0.34, 0.29 and 0.24 without it. For 1-forms there is nothing comparable.
+For the density the geometric carrier restores convergence: 0.28, 0.20 and 0.15 at the three resolutions, against 0.34, 0.29 and 0.24 without it. For 1-forms there is nothing comparable.
 
 The swirl (Table~\ref{tab:swirl}) gives the same ranking. Its centred results are not a sign of accuracy: the flow reverses, the centred scheme is nearly reversible in time, and so it returns to the initial data whatever it does in between. A reversing flow only tests schemes with dissipation.
 

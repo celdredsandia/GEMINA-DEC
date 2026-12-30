@@ -27,7 +27,7 @@ LeVeque's reversing flow~\cite{leveque} winds a form up until $t=T/2$ and unwind
   \item \textbf{TENO6 is the best scheme for filaments}, for every degree and period on the box (Table~\ref{tab:final-swirl}), 29 to 47\,\% below WENO5. MP5 and WENO7-Z follow close together. The exception is BVD, which has the smallest errors for the 1-form and the density with $T=1$ and 2 on $128^2$ cells, but not on $64^2$; with $T=4$ it falls behind the other three. The price of TENO6 is a larger overshoot, up to 30\,\% for the density against 4 to 13\,\% with WENO7-Z and MP5.
   \item \textbf{The difference between schemes is whether a filament survives.} On $64^2$ cells with $T=4$ a cone keeps 95\,\% of its energy as a 0-form with TENO6, 65\,\% with MP5, 61\,\% with WENO7-Z and 28\,\% with WENO5. The derivative of the cone keeps 73, 44, 41 and 16\,\%.
   \item \textbf{The ranking stays on every smooth grid} (Table~\ref{tab:final-grids}). The stretched grid costs nearly nothing. The wavy one costs 1-forms most: their error is 1.9 to 2.6 times that on the box, larger even than on the rough grid.
-  \item \textbf{On the rough grid the schemes come closer together}, and TENO6 loses its lead for densities. MP5 is within 10\,\% of the best scheme for every degree there.
+  \item \textbf{On the rough grid the schemes come closer together}, and TENO6 loses its lead for densities. MP5 is within 10\,\% of the best scheme for every degree there, and the best for densities.
   \item \textbf{Slip walls change nothing.} The flow is tangential at the sides and vanishes there. The errors agree with those of the periodic box to 1\,\%.
 \end{itemize}
 
