@@ -111,7 +111,13 @@ struct Continuum {
         return ideal ? std::exp(kalpha * (1 / (h(x, y) * s(x, y)) - 1)) : std::exp(kalpha * (1 - s(x, y))) / h(x, y);
     }
 
-    /// J_a = sum_b sqrt(K_a K_b) (C_ab X_b + C'_ab z x X_b) of heat, vapour and cloud.
+    [[nodiscard]] Real fade(std::size_t a, Real x, Real y) const
+    {
+        const Real q = a == 2 ? qc(x, y) : qv(x, y);
+        return a == 2 || (a == 1 && ideal) ? std::sqrt(q / (q + 1e-3)) : 1;
+    }
+    /// J_a = sum_b sqrt(K_a K_b) f_a f_b (C_ab X_b + C'_ab z x X_b) of heat, vapour and cloud for a != b, f_a = sqrt(q_a / (q_a + trace)) of
+    /// a water whose K_a goes with its content, with the default trace_ratio.
     [[nodiscard]] std::array<Real, 2> flux(std::size_t a, Real x, Real y) const
     {
         const Real T = temperature(x, y), H = h(x, y);
@@ -126,7 +132,7 @@ struct Continuum {
         const Real turn = odd ? 1 : 0;
         std::array<Real, 2> J{};
         for (std::size_t b = 0; b < 3; ++b) {
-            const Real k = std::sqrt(K[a] * K[b]);
+            const Real k = a == b ? K[a] : std::sqrt(K[a] * K[b]) * fade(a, x, y) * fade(b, x, y);
             J[0] += k * (C[a][b] * X[b][0] - turn * O[a][b] * X[b][1]);
             J[1] += k * (C[a][b] * X[b][1] + turn * O[a][b] * X[b][0]);
         }
@@ -490,6 +496,7 @@ TEST_F(MoistCrossEffects, BadConfigurationsAreRefused)
     const std::string diffusion = "{type: moist-diffusion, conductivity: 0.03, vapour_diffusivity: 0.04, ";
     refused(diffusion + "correlations: {heat_vapour: 1.5}}", "correlations.heat_vapour");
     refused(diffusion + "correlations: {vapour_heat: 0.5}}", "vapour_heat");
+    refused(diffusion + "trace_ratio: -0.1}", "trace_ratio");
     refused(diffusion + "correlations: {vapour_cloud: 0.5}}", "cloud_diffusivity");
     refused(diffusion + "cloud_diffusivity: 0.1}", "cloud_diffusivity");
     refused(diffusion + "odd_correlations: {heat_vapour: 0.8}, correlations: {heat_vapour: 0.7}}", "positive semidefinite");

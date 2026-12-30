@@ -264,6 +264,16 @@ struct StageDerivatives {
     Real theta = 1;            ///< The mean factor of the transport of vapour.
 };
 
+/// moist-diffusion with cross effects of all kinds, with diffusivities @p D.
+std::vector<std::string> crossed(Real D)
+{
+    const std::string d = std::to_string(D), water = "{type: moist-diffusion, conductivity: " + std::to_string(D / 2) + ", vapour_diffusivity: " + d,
+                      all = water + ", cloud_diffusivity: " + d + ", rain_diffusivity: " + d;
+    return {water + ", correlations: {heat_vapour: 0.6}}", all + ", correlations: {vapour_cloud: 0.6, vapour_rain: -0.6}}",
+            all + ", correlations: {heat_cloud: 0.8, heat_rain: -0.5}}",
+            all + ", odd_correlations: {heat_vapour: 0.4, vapour_cloud: 0.5, vapour_rain: 0.4}}"};
+}
+
 enum class Water { Smooth, Steep, Empty, Saturated, UniformTotal };
 
 StageDerivatives stage_derivatives(const Config& c, Water water, Real dt)
@@ -666,6 +676,13 @@ TEST_F(StepLimiterTest, AStageHasExactAndBoundedDerivatives)
             EXPECT_LT(d.adjoint, 1e-14);
             EXPECT_LT(d.largest, 1000);
         }
+        // Cross effects of the diffusion, with cells that one of the waters leaves.
+        for (const std::string& cross : crossed(0.1)) {
+            SCOPED_TRACE(cross);
+            const auto d = stage_derivatives(config(m, positive, cross), Water::Empty, 0.012);
+            EXPECT_LT(d.adjoint, 1e-14);
+            EXPECT_LT(d.largest, 1000);
+        }
         for (const Water water : {Water::Empty, Water::Saturated, Water::UniformTotal}) {
             SCOPED_TRACE(water == Water::Saturated ? "saturated" : water == Water::Empty ? "empty cells" : "uniform total");
             const auto d = stage_derivatives(config(m, water == Water::UniformTotal ? bounds : positive, metric("0.2", water == Water::Saturated ? ", initial_relative_humidity: 1.0" : "")),
@@ -778,14 +795,16 @@ TEST_F(StepLimiterTest, CapsThatAreNotReachedLeaveTheConvergedStep)
 
 TEST_F(StepLimiterTest, TheIterationSettlesForAnyTimeOfTheReactions)
 {
-    const auto reactions = [](const std::string& tau, const std::string& more = "") {
+    const auto reactions = [](const std::string& tau, const std::string& more = "", const std::string& rain = "") {
         return "{type: moist-diffusion, conductivity: 0.001, vapour_diffusivity: 0.001}, {type: phase-change, condensation: {tau: " + tau +
-               "}, rain_evaporation: {tau: " + tau + "}" + more + "}";
+               "}, rain_evaporation: {tau: " + (rain.empty() ? tau : rain) + "}" + more + "}";
     };
     const std::vector<std::pair<std::string, std::string>> runs{
         {"1.0e-2", reactions("1.0e-2")}, {"1.0e-6", reactions("1.0e-6")}, {"0", reactions("0")},
         {"coupled", reactions("1.0e-2", ", coupling: {reactions: 0.7}")}, {"coupled", reactions("1.0e-4", ", coupling: {reactions: -0.7}")},
-        {"coupled", reactions("1.0e-6", ", coupling: {reactions: 1.0}")}};
+        {"coupled", reactions("1.0e-6", ", coupling: {reactions: 1.0}")},
+        // One water grows out of the other, by many e-foldings in the step.
+        {"coupled", reactions("1.0e-4", ", coupling: {reactions: -1.0}")}, {"coupled", reactions("1.0e-6", ", coupling: {reactions: -0.7}", "6.0e-6")}};
     for (const auto& m : models()) {
         const std::string more = m.curl_form ? ", quadrature_points: 3" : "";
         // The sweeps that slow reactions need are those of the waves.
@@ -810,11 +829,64 @@ TEST_F(StepLimiterTest, TheIterationSettlesForAnyTimeOfTheReactions)
                 method->step(sys, x, n * 0.012, 0.012);
                 const StatsRow row = statistics(*method, sys, x);
                 EXPECT_EQ(row.get("solver_unconverged"), 0);
-                EXPECT_LE(row.get("solver_iterations"), slow + (tau == "coupled" ? 20 : 6));
+                EXPECT_LE(row.get("solver_iterations"), slow + 6);
                 for (const char* name : {"S", "Qv", "Qc", "Qr"}) EXPECT_GE(least(x[vars.index(name)]), 0.0) << name;
             }
             EXPECT_LT(relative_energy_change(sys, x, H), 1e-10);
         }
+    }
+}
+
+TEST_F(StepLimiterTest, CrossEffectsOfDiffusionSettle)
+{
+    // Between patches with cells without vapour, cloud or rain.
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        for (const std::string& metric : crossed(0.1)) {
+            SCOPED_TRACE(m.name + " " + metric);
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric));
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            State x = patches(sys, 0.3);
+            const Real H = sys.energy(x);
+            const auto method = sweeps(sys, "converged", m.curl_form ? ", quadrature_points: 3" : "");
+            for (int n = 0; n < 3; ++n) {
+                const Real before = sys.entropy(x);
+                method->step(sys, x, n * 0.012, 0.012);
+                const StatsRow row = statistics(*method, sys, x);
+                EXPECT_EQ(row.get("solver_unconverged"), 0);
+                EXPECT_LE(row.get("solver_iterations"), 60);
+                EXPECT_GT(sys.entropy(x), before);
+                for (const char* name : {"S", "Qv", "Qc", "Qr"}) EXPECT_GE(least(x[vars.index(name)]), 0.0) << name;
+            }
+            EXPECT_LT(relative_energy_change(sys, x, H), 1e-10);
+        }
+    }
+}
+
+TEST_F(StepLimiterTest, DryAirConductsHeatWithASoretEffect)
+{
+    // The vapour that the Soret effect would take from cells without any does not hold up the heat.
+    const std::string diffusion = "{type: moist-diffusion, conductivity: 0.02, vapour_diffusivity: 0.05";
+    for (const auto& m : models()) {
+        if (m.periodic != "[true, false]") continue;
+        SCOPED_TRACE(m.name);
+        std::vector<State> S;
+        for (const std::string more : {"}", ", correlations: {heat_vapour: 0.6}}"}) {
+            Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", diffusion + more));
+            const auto& sys = metriplectic(sim);
+            State x = patches(sys, 0.1);
+            x[sys.variables().index("Qv")].fill(0);
+            const Real before = sys.entropy(x);
+            const auto method = sweeps(sys, "3", m.curl_form ? ", quadrature_points: 3" : "");
+            for (int n = 0; n < 3; ++n) method->step(sys, x, n * 0.012, 0.012);
+            EXPECT_GT(sys.entropy(x), before);
+            S.push_back(x.copy());
+        }
+        VecAXPY(S[1].global_vec(), -1, S[0].global_vec());
+        PetscReal largest = 0;
+        VecNorm(S[1].global_vec(), NORM_INFINITY, &largest);
+        EXPECT_LT(largest, 1e-12);
     }
 }
 
@@ -828,7 +900,7 @@ TEST_F(StepLimiterTest, CoupledReactionsGoWhereSmallStepsGo)
     for (const auto& m : models()) {
         if (m.periodic != "[true, false]") continue;
         for (const auto& [tau, c, bound] : {std::tuple("1.0e-1", "0.7", 5e-3), std::tuple("1.0e-1", "-0.7", 5e-3), std::tuple("1.0e-4", "0.7", 5e-2),
-                                            std::tuple("1.0e-4", "-0.7", 5e-2)}) {
+                                            std::tuple("1.0e-4", "-0.7", 5e-2), std::tuple("1.0e-4", "-1.0", 5e-2)}) {
             SCOPED_TRACE(m.name + " tau " + tau + " c " + c);
             Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", reactions(tau, c)));
             const auto& sys = metriplectic(sim);
@@ -873,10 +945,10 @@ TEST_F(StepLimiterTest, ThreeSweepsWithReactionsAreSecondOrder)
                 for (int n = 0; n < steps; ++n) method->step(sys, x, n * 0.04 / steps, 0.04 / steps);
                 return x;
             };
-            const State fine = run(64), a = run(4), b = run(8);
+            const State fine = run(64), a = run(2), b = run(16);
             for (const char* name : {"S", "Qv", "Qc"}) {
                 const std::size_t i = sys.variables().index(name);
-                EXPECT_GT(std::log2(difference(a[i], fine[i]) / difference(b[i], fine[i])), 1.7) << name;
+                EXPECT_GT(std::log2(difference(a[i], fine[i]) / difference(b[i], fine[i])) / 3, 1.7) << name;
             }
         }
 }

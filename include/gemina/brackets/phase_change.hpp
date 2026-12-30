@@ -85,12 +85,13 @@ class ThermalShallowWaterHamiltonian;
  * saturation. The
  * entropy of a cell is then not lowered by a step of any size. Of coupled reactions each stops where its water ends, and both
  * together where the vapour that they form reaches saturation, since the entropy depends on that sum alone; with a coupling to the
- * flow, where the entropy they produce would change its sign to first order. Their cross term acts for the part of the step until one of
- * the waters ends or the cell is saturated.
+ * flow, where the entropy they produce would change its sign to first order.
  *
  * For the iteration of the step to settle with reactions faster than the step, a sweep does not take the rate of the
  * middle of the step as it is but solves for it in every cell, linear in the vapour and the water it moves (settled());
- * where the iteration settles that is the same rate.
+ * where the iteration settles that is the same rate. Coupled reactions without a coupling to the flow have several such solutions where
+ * one water feeds the other. They take three implicit steps inside the step instead (coupled()), from the cell that the transport
+ * leaves, the last one the longest. Nothing of the sweep before enters but the transport.
  *
  * `tau: 0` is the limit of instantaneous relaxation. It has no tendency;
  * advance() and the integrator `saturation-adjustment` in a `split` group
@@ -178,6 +179,7 @@ private:
         declib::Expr cross, cross_slope;
         std::vector<declib::Expr> cross_depletion;
         declib::Expr shift; // what the coupling to the flow adds to q_sat, null without one
+        declib::Expr distance; // the force as q_sat - q_v, where the rate goes by it
     };
     /// With @p in_stage the switches m_r of uncoupled reactions go by the force, which is then not linear in @p dS.
     [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, bool in_stage) const;
@@ -191,6 +193,12 @@ private:
                                                     const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
                                                     const declib::Expr& h1, const declib::Expr& response,
                                                     const declib::ScalarExpr& dt) const;
+    /// The vapour that two reactions which drive each other form in a step, from small steps in every cell. @p distance is q_sat - q_v and
+    /// @p middle the depth and the reactions' water in the middle of the step, the others as in settled().
+    [[nodiscard]] std::vector<declib::Expr> coupled(const declib::Expr& distance, const std::vector<declib::Expr>& middle,
+                                                    const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
+                                                    const declib::Expr& h1, const declib::Expr& saturation,
+                                                    const declib::Expr& response, const declib::ScalarExpr& dt) const;
     /// The tendency of the reactions with the rates @p J (empty ones are zero).
     [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& dH,
                                                      const std::vector<declib::Expr>& J) const;

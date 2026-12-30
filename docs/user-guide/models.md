@@ -1607,7 +1607,9 @@ $k$ is the mobility of vapour, $q_0H_0/(2L)$ for `zerroukat-allen` and $q_v/R$ f
 $H_0/(2L)$ and $1/R$. The Soret flux of vapour, for example, is
 $-C\,h\sqrt{\kappa Dk}\;\nabla T/T$. By Onsager's relations $C$ is symmetric, so one number gives both effects.
 A `vapour_cloud` correlation moves cloud along or against the diffusion of vapour. The cloud's flux over an edge vanishes when one of its cells
-has none.
+has none. A root of a content has a slope without a bound at 0, so cross effects fade out where little is left: the root of $K_a$ for
+cloud and rain, and for the vapour of `ideal-gas-like`, has the factor $\sqrt{q_a/(q_a + q_{trace})}$. `trace_ratio` sets $q_{trace}$, by
+default $10^{-3}q_0$ of the entropy; at $q_a = 10\,q_{trace}$ the cross effect is 5% smaller, and `trace_ratio: 0` keeps the root.
 
 `odd_correlations` holds the antisymmetric $C'_{ab}$: fluxes perpendicular to the forces, which a mirror image of the
 flow would have with the opposite sign. They make no entropy, and need a 2D mesh. The entropy production is

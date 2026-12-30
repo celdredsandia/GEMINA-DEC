@@ -1,6 +1,7 @@
 #include "gemina/brackets/phase_change.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include <petscvec.h>
@@ -166,6 +167,7 @@ std::vector<PhaseChangeBracket::Rate> PhaseChangeBracket::rates(const StateExprs
             rate.J = vw::multiply(h, vw::min(distance, water)) * (1 / r.tau);
             rate.slope = vw::multiply(h, open) * (1 / r.tau);
             rate.depletion = vw::multiply(h, vw::plus(-open, 1.0)) * (1 / r.tau);
+            rate.distance = distance;
             distances.push_back(distance);
             waters.push_back(water);
         } else if (r.tau > 0) {
@@ -330,7 +332,8 @@ std::vector<declib::Expr> PhaseChangeBracket::stage_expression(StageGraph& stage
     const auto positive = [](const declib::Expr& a) { return vw::max(a, 0.0); };
     std::vector<declib::Expr> F; // the vapour that each reaction forms in the step
     for (const auto& r : rate) F.push_back(dt * or_zero(r.J, space_));
-    if (caps_ && coupling_ != 0) {
+    const bool inside = caps_ && coupling_ != 0 && !divergence_ && !stage.euler(); // the reactions take small steps in the cells
+    if (caps_ && coupling_ != 0 && !inside) {
         // The cross term ends when one of the waters does: it acts for the part of the time to saturation, or of the step, that they last.
         const declib::Expr formed = F[0] + F[1];
         const auto part = [&positive](const declib::Expr& there, const declib::Expr& taken) {
@@ -352,7 +355,10 @@ std::vector<declib::Expr> PhaseChangeBracket::stage_expression(StageGraph& stage
         }
     }
     // A forward Euler step has the rate of its start.
-    if (caps_ && !stage.euler()) F = settled(rate, F, left, end, h1, response, dt);
+    if (inside)
+        F = coupled(rate[0].distance, {x.at(ih_), x.at(reactions_[0].index), x.at(reactions_[1].index)}, left, end, h1,
+                    -condensate(pi, buoyancy, qv, {}), response, dt);
+    else if (caps_ && !stage.euler()) F = settled(rate, F, left, end, h1, response, dt);
     else if (!caps_)
         // Rain takes no vapour; with a cross term it can grow by what evaporates from the cloud.
         for (std::size_t k = 0; k < n; ++k)
@@ -452,6 +458,92 @@ std::vector<declib::Expr> PhaseChangeBracket::stage_expression(StageGraph& stage
     stage.watch(or_zero(stopped, space_), capped_);
     for (auto& f : F) f = (1.0 / dt) * f;
     return tendency(x, b, F);
+}
+
+std::vector<declib::Expr> PhaseChangeBracket::coupled(const declib::Expr& distance, const std::vector<declib::Expr>& middle,
+                                                      const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
+                                                      const declib::Expr& h1, const declib::Expr& saturation,
+                                                      const declib::Expr& response, const declib::ScalarExpr& dt) const
+{
+    // The rates of the middle of a step longer than the reactions can have several solutions with c < 0, where one water grows out of
+    // the other, and a sweep would go from one to the next. So the amounts are those of the reactions alone in the cell, by implicit
+    // steps of (1/2, 4, all the rest) times the time T of the reactions, from what the sweep knows without them. No amount of the sweep
+    // before comes in, so there is nothing to settle.
+    constexpr int steps = 3;
+    constexpr Real first = 0.5, growth = 8;
+    const Real gamma = 1 - 1 / std::sqrt(2.0);
+    const std::array<Real, 2> k{1 / reactions_[0].tau, 1 / reactions_[1].tau};
+    const Real T = 1 / (k[0] + k[1]), c = coupling_ * std::sqrt(k[0] * k[1]);
+    using Pair = std::array<declib::Expr, 2>;
+    const auto positive = [](const declib::Expr& a) { return vw::max(a, 0.0); };
+    const auto off = [](const declib::Expr& a) { return vw::plus(-a, 1.0); };
+    declib::Form ones = space_->zeros();
+    ones.fill(1);
+    const declib::Expr one = declib::Expr::constant(std::move(ones), "1"), length = dt * one;
+
+    // Start from the middle of the transport, which gives order 2, and for a long step from its end, since the reactions follow it.
+    const declib::Expr square = vw::multiply(length, length), late = vw::divide(square, vw::plus(square, T * T));
+    const auto start = [&](const declib::Expr& mid, const declib::Expr& after) { return mid + vw::multiply(late, after - mid); };
+    const declib::Expr h = start(middle[0], h1);
+    Pair q;
+    for (std::size_t r = 0; r < 2; ++r)
+        q[r] = positive(vw::divide(start(middle[r + 1] + 0.5 * (left[r + 1] - end[r + 1]), left[r + 1]), h));
+    // The distance d to saturation falls by `response` per vapour formed.
+    declib::Expr d = start(distance + 0.5 * vw::multiply(response, vw::divide(end[0] - left[0], h)), vw::multiply(response, saturation));
+    declib::Expr vapour = vw::divide(positive(left[0]), h);
+
+    // Each reaction takes no more than its water, rain no vapour but what evaporates from the cloud, and both stop at saturation.
+    const auto bounded = [&](Pair g) {
+        g[0] = vw::min(g[0], q[0]);
+        g[1] = vw::max(vw::min(g[1], q[1]), -positive(g[0]));
+        const declib::Expr formed = g[0] + g[1], room = vw::divide(d, response);
+        const auto back = [](const declib::Expr& sum, const declib::Expr& most) {
+            return vw::min(vw::divide(most, vw::max(sum, tiny)) + vw::step(-sum), 1.0);
+        };
+        const declib::Expr factor = vw::min(back(formed, positive(room)), back(-formed, vw::min(vapour, positive(-room))));
+        return Pair{vw::multiply(factor, g[0]), vw::multiply(factor, g[1])};
+    };
+    const auto rates = [&](const declib::Expr& far, const Pair& water) {
+        const declib::Expr cross = c * positive(vw::min(far, vw::min(water[0], water[1])));
+        return Pair{k[0] * vw::min(far, water[0]) + cross, k[1] * positive(vw::min(far, water[1])) + cross};
+    };
+
+    Pair total;
+    declib::Expr rest = length;
+    Real next = first * T;
+    for (int n = 0; n < steps; ++n, next *= growth) {
+        const declib::Expr dt_n = n + 1 < steps ? vw::min(rest, next) : rest;
+        if (n + 1 < steps) rest = rest - dt_n;
+        // -dJ_r / dG_s, by the smallest of the arguments of each minimum.
+        const declib::Expr dry = vw::step(d), less = off(vw::step(q[1] - q[0])); // q_0 > q_1
+        const Pair open{vw::step(q[0] - d), vw::multiply(dry, vw::step(q[1] - d))};
+        const declib::Expr both = vw::multiply(open[0], open[1]), scarce = c * (dry - both);
+        const declib::Expr a0 = vw::multiply(response, k[0] * open[0] + c * both), a1 = vw::multiply(response, k[1] * open[1] + c * both);
+        const declib::Expr on0 = vw::multiply(scarce, off(less)), on1 = vw::multiply(scarce, less);
+        const declib::Expr z = gamma * dt_n;
+        // A water that grows with its own amount is taken explicitly.
+        const declib::Expr m00 = vw::plus(positive(vw::multiply(z, a0 + k[0] * off(open[0]) + on0)), 1.0),
+                           m11 = vw::plus(positive(vw::multiply(z, a1 + k[1] * (dry - open[1]) + on1)), 1.0),
+                           m01 = vw::multiply(z, a0 + on1), m10 = vw::multiply(z, a1 + on0);
+        const declib::Expr det = vw::max(vw::multiply(m00, m11) - vw::multiply(m01, m10), 1.0);
+        const auto solve = [&](const Pair& f) {
+            return Pair{vw::divide(vw::multiply(m11, f[0]) - vw::multiply(m01, f[1]), det),
+                        vw::divide(vw::multiply(m00, f[1]) - vw::multiply(m10, f[0]), det)};
+        };
+        // The two-stage Rosenbrock method ROS2: order 2 with any matrix, L-stable.
+        const Pair k1 = solve(rates(d, q)), u = bounded({vw::multiply(dt_n, k1[0]), vw::multiply(dt_n, k1[1])});
+        const Pair f = rates(d - vw::multiply(response, u[0] + u[1]), {positive(q[0] - u[0]), positive(q[1] - u[1])});
+        const Pair k2 = solve({f[0] - 2.0 * k1[0], f[1] - 2.0 * k1[1]});
+        const Pair g = bounded({vw::multiply(dt_n, 1.5 * k1[0] + 0.5 * k2[0]), vw::multiply(dt_n, 1.5 * k1[1] + 0.5 * k2[1])});
+        for (std::size_t r = 0; r < 2; ++r) {
+            total[r] = total[r] ? total[r] + g[r] : g[r];
+            if (n + 1 < steps) q[r] = positive(q[r] - g[r]);
+        }
+        if (n + 1 == steps) break;
+        d = d - vw::multiply(response, g[0] + g[1]);
+        vapour = positive(vapour + g[0] + g[1]);
+    }
+    return {vw::multiply(h, total[0]), vw::multiply(h, total[1])};
 }
 
 std::vector<declib::Expr> PhaseChangeBracket::settled(const std::vector<Rate>& rate, const std::vector<declib::Expr>& F,

@@ -396,10 +396,16 @@ sides follow $M$, and the bounds hold without exception.
 **Phase changes and diffusion.** The metric brackets move water too. They come after the transport in a
 sweep and see what it leaves, $a^T = a^0 - \Delta t\,\nabla\cdot(\sigma M) \ge 0$, as a budget, that of $S$ included:
 condensation takes $L/\pi$ per mass of vapour from it. Factors per face scale the terms of `moist-diffusion` on
-that face, one for heat and one for
-vapour, or one for the whole matrix with cross effects; factors per cell scale the reactions of `phase-change`.
-A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
+that face, one for heat, vapour, cloud and rain each; factors per cell scale the reactions of `phase-change`.
+A symmetric positive semidefinite matrix $L$ times a number in $[0, 1]$ is still one, so energy
 is conserved and the entropy production is non-negative, as without the factors.
+
+With the cross effects of `moist-diffusion` the factors $t_a$ of the kinds differ, and $L$ becomes $TLT + R$ with $T = \mathrm{diag}(t_a)$
+and a diagonal $R \ge 0$: symmetric and positive again. So $t_a$ is on the flux of $a$ and on its force in the fluxes of the others. Heat is limited
+first, then vapour, then cloud and rain, each by the flux that is left with the factors before it. Cloud and rain have no force, and a cell
+that has none of them holds up neither heat nor vapour. The flux of vapour, $t_v(P + Q)$ with the part $P$ of its own force and $Q$ of that of heat,
+is $dP + eQ$ with $e = t_v + (1 - t_v)\,r$, $r = \min(|P|, |Q|)/\max(|P|, |Q|)$ where the two oppose each other and 0 elsewhere, and
+a $d \ge e^2$. The coupling in the flux of heat takes $e$, which does not jump where the flux of vapour turns towards a dry cell.
 
 A forcing that turns cloud into rain comes between the transport and these brackets. With its rate $R$ it moves
 $\min(\Delta t\,R,\ \max(q_c^T - q_0h^T, 0))$ for a threshold $q_0$, or without the caps below at most the cloud
@@ -426,10 +432,10 @@ source passes its equilibrium, and the entropy of the new state can be lower tha
   is limited to its water, and one factor keeps the sum between nothing and $-e^*$. Rain takes no vapour, but may grow by
   what evaporates from the cloud.
 
-So these brackets do not lower the entropy in a step of any size. With the cross effects of `moist-diffusion`, or a coupling of phase changes to the flow, the
-terms of an edge or a cell share one factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
-not change its sign within
-the step to first order; the terms of $C'$ do not count.
+So these brackets do not lower the entropy in a step of any size. With a Soret and Dufour effect in `moist-diffusion`, or a coupling of phase changes to
+the flow, the terms of an edge or a cell share one more factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
+not change its sign within the step to first order. The antisymmetric $C'$ between heat and vapour joins the edges of a cell, and then the entropy is
+the one of all of them; the other cross effects do not change it.
 
 **Sources faster than the step.** A sweep takes the rate in the middle of the step, which holds half of what the
 sweep before it moved. Let $F = \Delta t\,J$ be the vapour that a reaction forms by that rate, and
@@ -448,17 +454,17 @@ the converged step is the same as before, with a slope of 0 instead of $-r/2$. T
 memory of earlier sweeps, so Anderson mixing and derivatives see a map of the state alone.
 With $\tau = 0$ the sweep takes $e^*$ itself.
 
-*Coupled reactions* have a full matrix, $G = F' + (1 + M)^{-1}(F - F')$ with $M_{kl} = a_k + c_{kl}$, $c_{kl} = \tfrac12\partial F_k/\partial q_l$. Three
-things differ:
+*Coupled reactions* have a full matrix. With a strong negative $c$ one water feeds its own growth out of the other, the equation of the middle of
+the step has several solutions, and the sweeps would jump between them. So for them a sweep takes no rate from the middle of the step. It integrates the
+reactions of a cell over $\Delta t$ in three implicit steps of $\tfrac12T$, $4T$ and the rest, with $1/T = 1/\tau_c + 1/\tau_r$ (fewer if $\Delta t$ is
+shorter). Each is a Rosenbrock step of two stages with $\gamma = 1 - 1/\sqrt2$, second order for any matrix and L-stable, and stops at the waters
+and at saturation. They start from the cell half way through the transport, or from its end where the reactions are fast, with the weight $\Delta t^2/(\Delta t^2 + T^2)$ between the two.
+The result depends on the transport alone, so the iteration settles as it does without reactions, and the step stays second order.
 
-- The rates are minima of the distance to saturation and the waters. Slopes that jump from one argument to the next would send a fast pair of
-  reactions back and forth between two states, so $M$ passes over smoothly, with weights that fall with the square of an argument.
-  That changes the way to the solution, not the solution.
-- The rate of the middle of the step lets the cross term act all the time, though a fast reaction uses up a water at the
-  start of the step. The cross term is multiplied by $\min_k(1, Q_k/(\vartheta F_k))$, the part of the time to saturation, or of the step, that
-  the waters $Q_k$ last ($\vartheta$ is the part of the step until saturation). For a water that decays exponentially and is used up within the step this gives the exact amount.
-- With a strong negative $c$ a water feeds its own growth. In the middle of a step that resolves this it has less than twice the content of the start,
-  and the cross term counts no more than that.
+With a coupling to the flow the reactions also push the fluid, and the sweep keeps the rate of the middle of the step,
+$G = F' + (1 + M)^{-1}(F - F')$ with $M_{kl} = a_k + c_{kl}$, $c_{kl} = \tfrac12\partial F_k/\partial q_l$. The rates are minima of the distance to
+saturation and the waters. $M$ passes from one argument to the next smoothly, with weights that fall with the square of an argument, and
+the cross term counts for the part of the step that the waters last. With reactions much faster than the step this does not always settle.
 
 **One map with derivatives.** A sweep, from the transport to the last source, is one expression graph,
 
@@ -471,9 +477,8 @@ gradients $g$ of the energy and $\sigma$ of the entropy (and, from the fourth sw
 values of these, and the graph has a tangent and an adjoint in all of them, with the derivative of the active branch where
 a limit switches. They stay of the size of the rates also in cells without water, because no factor stands alone: the rate of
 a reaction that runs out of water, $\min(1, q/d)\,d/\tau$ with the distance $d$ to saturation, is computed as
-$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. The cross effects
-of `moist-diffusion` between water variables are the exception. They go with the square root of
-a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
+$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. The cross effects of `moist-diffusion` go with the root of a content, and
+end linearly below a trace of it ({ref}`cross effects <shallow-water-cross-effects>`).
 
 **Explicit methods.** With the coefficients and the gradients at $x^0$ and $x^1 = x^0$ the stage is a forward Euler step, and
 the solve for reactions faster than the step falls away: the rate is that of $x^0$, up to the equilibrium. Let

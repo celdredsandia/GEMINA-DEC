@@ -53,7 +53,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [S23](#s23) | `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum | Fix | Later |  |
-| [S20](#s20) | Bounded steps: cross effects that still do not settle or have no bound on their derivatives | Fix | Later |  |
+| [S20](#s20) | Bounded steps: phase changes coupled to the flow do not settle when much faster than the step | Fix | Later |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -313,13 +313,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>A half cell at the face takes the energy of the velocity across the face from the edge half a cell inside. A uniform flow through
   the sector of an annulus has `error_h` 1.3e-4, 6.8e-5 and 3.5e-5 at 16, 32 and 64 cells; `twisted-on-primal` has 5.9e-5, 1.9e-5
   and 6.2e-6.
-- <a id="s20"></a>**S20. Bounded steps: cross effects that still do not settle or have no bound on their derivatives**
-  <br>`phase-change` with `coupling.reactions` settles like the uncoupled reactions for every positive coupling at any `tau`. Left are strong
-  negative ones, $c < -\sqrt{\tau_c/\tau_r}$ (cloud with rain exchanged alike), with a step more than about ten times the shorter `tau`:
-  one water grows out of the other exponentially, by many e-foldings in a step, and some cells go back and forth between
-  two states. Bounds, energy and the growth of the entropy hold; use three sweeps.
-  Cross effects of `moist-diffusion` between water variables go with the square root of their content, so the bounded stage has derivatives without a
-  bound in cells where one runs out. Whether the converged step settles with them has not been tested.
+- <a id="s20"></a>**S20. Bounded steps: phase changes coupled to the flow do not settle when much faster than the step**
+  <br>With a coupling of `phase-change` to the divergence of the flow (`coupling.condensation` or `coupling.rain_evaporation`, with or without
+  `reactions`) and a `tau` of about a hundredth of the step, the converged step reaches its limit of sweeps. Bounds, energy and the growth of the
+  entropy hold; use three sweeps. The pressure that the reactions exert changes the flow that drives them, so a solve cell by cell as for the
+  coupling of the reactions alone does not cover it.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round

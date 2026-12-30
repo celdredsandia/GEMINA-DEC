@@ -329,7 +329,9 @@ $$
 $$
 
 which is non-negative for every state exactly when the Hermitian matrix $C + iC'$ is positive semidefinite. The coefficients $K_a$ may
-vary by any factor between the edges, because they are inside of $y$. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
+vary by any factor between the edges, because they are inside of $y$. That also allows a smaller root than $\sqrt{K_a}$ in the cross terms
+alone, which only adds to the diagonal: for cloud, rain and the vapour of `ideal-gas-like`, whose $K_a$ go with their mixing ratio $q$, it is
+$\sqrt{K_a}\sqrt{q/(q + q_{trace})}$, linear in $q$ where little is left. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
 where they vary. The coupling needs no force that is absent: $X[H] = 0$ makes the energy exact with cross effects too.
 
 The scheme is second order. At a wall the discrete flux through the wall is zero. A smooth field that does not meet this

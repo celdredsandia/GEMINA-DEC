@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-all nine steps are done (sections L.1 to L.9), and the plan is kept as a record.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+all nine steps are done (sections L.1 to L.9, with an addition in L.10), and the plan is kept as a record.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -539,7 +539,7 @@ long runs; single steps can be tested without it.
   39 of 51 steps, Anderson mixing settles in 19 sweeps, and three sweeps are fine.
 - **Left over:** coupled reactions (`coupling.reactions`) do not settle in cells where one of the two waters runs out, because the
   cross term goes with its square root. For a positive coupling that is so without caps too. (Cured since by a cross term that ends
-  linearly, `c min(m_1, m_2)` in place of `c sqrt(m_1 m_2)`, and a cap on the sum. What is left is TODO.md S20.)
+  linearly, `c min(m_1, m_2)` in place of `c sqrt(m_1 m_2)`, and a cap on the sum, and for strong negative couplings by section L.10.)
 
 ### L.3 What step 3 did
 
@@ -569,7 +569,7 @@ long runs; single steps can be tested without it.
   and the adjoint to 1e-12, in both forms. In cells without water the largest entry falls from 1e17 to
   the size of the fastest rate, `1 / tau`.
 - **Limits.** `coupling.reactions` and cross effects between waters keep entries without a bound where a water runs
-  out (1e16 and more): one root of a content, one shared factor (rule 3 of section H). Cured since for the reactions; TODO.md S20 has the rest.
+  out (1e16 and more): one root of a content, one shared factor (rule 3 of section H). Cured since, section L.10.
 - **Cost**, 128 x 128 cells, compiled kernels, one core: a step of transport alone takes about as long as before (60 to 93 against 63 to 72 ms in two runs), one with
   diffusion and phase changes 112 to 165 against 165 to 210 ms. There are fewer kernels (13 against 20 and 20 against 28), but they are
   larger, and the first compilation takes 1.4 to 1.7 times as long.
@@ -681,6 +681,22 @@ long runs; single steps can be tested without it.
   measured: the cost before step 4, which L.4 has for its own runs.
 - The report's `self-convergence` takes `values`, the fields to compare.
 - **Left over**: S20 in TODO.md, and the items of L.7 and L.8.
+
+### L.10 Afterwards: cross effects
+
+Asked for by Chris on 2026-12-29 (S20 of TODO.md). Both kinds of cross effects now settle, with derivatives that have a bound.
+
+- **Coupled reactions.** With `c < 0` and a step of many `tau` one water grows out of the other, and the equation of the middle of the step has
+  several solutions. A better solver only picks one of them. Three implicit steps inside the cell (half a time of the reactions, four, and the rest; second order and L-stable)
+  replace it. Every `c` from -1 to 1 at `tau` from 0.1 to 1e-6 settles in 11 to 14 sweeps, as many as without coupling, and
+  a step that the reactions resolve has about a seventh of the error of an uncoupled one.
+- **Moist diffusion, before:** derivatives of 1e14 to 1e18 next to empty cells, and most cases at a limit of 200 sweeps from a diffusion number of 0.14.
+  One factor for all species let a cell without cloud stop the heat, and the root of a content has no slope at 0.
+- **Now:** a factor for each species on its flux and on its force (`T L T`), and roots that end linearly below `trace_ratio`. 15 to 34 sweeps at numbers up
+  to 0.5, derivatives below 200. Rule 3 of section H (one factor for coupled fluxes) is not needed: factors on both sides keep the matrix symmetric.
+- **A trap:** vapour limited in the flux of heat by the factor of its own flux makes the step alternate at the edge of dry air,
+  as that factor jumps to 1 when the flux turns. The part of the coupling that works against the vapour's own diffusion keeps its share instead.
+- **Left over:** fast phase changes coupled to the flow (S20), as before.
 
 ## M. Tests and studies
 

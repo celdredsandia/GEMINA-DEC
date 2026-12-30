@@ -650,8 +650,9 @@ timestepping:
   The converged step takes as many sweeps for fast phase changes as for slow ones
   ([report](../verification/generated/tswe-bounded-stiff.md), `tau` from an hour to 0 with every kind of step). Three things can keep it from its tolerance, and three sweeps are
   the better choice then: diffusion with a `max_diffusion_number` above 1 (`anderson: 5` settles at 5, the plain
-  iteration does not), `equilibrium: none` with a reaction number above 2, and a strong negative `coupling` of the
-  `reactions` in cells where one of the two waters runs out.
+  iteration does not), `equilibrium: none` with a reaction number above 2, and a `coupling` of phase changes to the flow (its times
+  `condensation` and `rain_evaporation`) with reactions much faster than the step. A `coupling` of the `reactions` to each other, of any
+  sign and at any `tau`, settles like uncoupled ones, and so do the cross effects of `moist-diffusion` (up to a `max_diffusion_number` of 0.5 at least).
 - **Rain.** `rain-formation` is part of the bounded step too (with `forcings: midpoint` in the `energy-conserving` block). It takes no more
   cloud than the transport leaves, and with `equilibrium: cap` it stops at its threshold. Its converged step settles for rates up to
   $2/\Delta t$, more slowly near that. It can still be a group of its own of a `split` step. Other forcings are added without a limit.
