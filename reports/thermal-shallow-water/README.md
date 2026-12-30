@@ -54,7 +54,7 @@ python code/cost.py <build>/gemina-run data --stage limits errors --jobs 4
 python code/cost.py <build>/gemina-run data --stage times ranks compile
 ```
 
-The flows with open sides, 108 runs and an hour and a half on one core:
+The flows with open sides, 132 runs and two hours on one core:
 
 ```bash
 python code/openings.py <build>/gemina-run data
