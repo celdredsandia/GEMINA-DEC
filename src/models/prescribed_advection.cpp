@@ -1,3 +1,4 @@
+#include "gemina/discrete/wall_velocity.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 
 #include <algorithm>
@@ -358,6 +359,13 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     }
     if (open_) check_slip_walls(model);
 
+    // From here on the velocity is what the scheme interpolates: closed on the slip walls.
+    velocity_order_ = scheme->options().velocity_order;
+    carrier_velocity_ = scheme->options().geometric_carrier && std::all_of(vars_.all().begin(), vars_.all().end(), [n](const auto& v) {
+        return v.type.degree == n && v.type.bundle.rank() == 1;
+    });
+    if (open_) close_slip_walls(*X_, *ctx_, velocity_order_, carrier_velocity_);
+
     // The tendency -L_X alpha of every variable, as one expression graph.
     std::vector<declib::Expr> args, outputs;
     for (std::size_t i = 0; i < vars_.size(); ++i) {
@@ -575,7 +583,9 @@ void PrescribedAdvection::discretize_velocity(Real t, declib::Form& X) const
     };
     declib::Form Xt = X.space().from_function(f, velocity_kind_);
     PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X.global_vec()));
-    if (open_) X.set_exterior_values(f, velocity_kind_);
+    if (!open_) return;
+    X.set_exterior_values(f, velocity_kind_);
+    if (velocity_order_ > 0) close_slip_walls(X, *ctx_, velocity_order_, carrier_velocity_);
 }
 
 PrescribedAdvection::~PrescribedAdvection() = default;
@@ -742,6 +752,9 @@ void PrescribedAdvection::set_inflow(Real t, State& w) const
             }
             data[static_cast<std::size_t>(k)](x, v);
         };
+        // With data DecLib++ opens the walls of cut cells to a density and extrapolates the velocity to them. Without
+        // any the walls are closed, as they should be when every face is a slip wall.
+        if (type.degree == n && !ctx_->has_open_boundaries() && ctx_->space(type)->cells().complex == declib::Complex::Dual) continue;
         // Dual-hosted forms close their cut boundary cells with the data, so every face gets some (zero off inflow).
         w[i].set_exterior_values(omega, components_kind(type, n), declib::Quadrature{6});
     }

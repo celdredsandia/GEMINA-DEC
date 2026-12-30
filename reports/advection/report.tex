@@ -91,7 +91,7 @@ Section~\ref{sec:next} lists what it leaves to the codes.}}
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now. It still refuses open boundaries on mapped grids, and an interpolated velocity leaks a little through slip walls (\texttt{TODO.md}, A15 and A16). The small $\varepsilon$ of the Z weights needs a key (A17), and vector-valued forms a velocity gradient of higher order (A18).
+  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now. It still refuses open boundaries on mapped grids (\texttt{TODO.md}, A15). The small $\varepsilon$ of the Z weights needs a key (A17), and vector-valued forms a velocity gradient of higher order (A18).
   \item \textbf{In DecLib++:} generated kernels for runs with walls; a shorter limiter for MP5 (A19); more accurate closures; and whether constant forms with $0<k<n$ can be kept on mapped grids.
 \end{itemize}
 

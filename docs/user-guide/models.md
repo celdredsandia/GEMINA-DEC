@@ -190,6 +190,15 @@ values can leave the range of $g$ by $O(\Delta t^2)$, so with a bound the
 default is `exact`, the data at the times of the stages. So it is for the skew
 form, whose energy balance holds with the data at the midpoint.
 
+Nothing crosses a slip wall. Where the scheme interpolates the normal velocity
+at a wall from values on both sides of it (a `vector` velocity with forms on the
+primal complex, a `flux` with forms on the other one), the outermost value beyond
+the wall is set so that the interpolated one is zero. Densities between slip walls
+keep their total and closed forms stay closed, to round-off, on boxes and on mapped
+meshes. One case is left: densities on the dual complex (`straight-on-primal`) of a
+box with both slip walls and open faces, where some mass can pass a slip wall
+(about 0.1 % per period in `deformation` at $32^2$ cells).
+
 The data are written into DecLib++'s exterior values and read only where
 the velocity enters. A zero state (`state: {name: form-fields, params: {q:
 {shape: constant, value: 0}}}`) lets nothing in. With inflow data the

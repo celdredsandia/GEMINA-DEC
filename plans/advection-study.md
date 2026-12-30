@@ -351,7 +351,7 @@ their constant velocity; the comparison of bounds has one more row, `smooth-extr
 `reports/advection/data/model-walls_*.csv`; the stages `walls_...` of the runner.
 
 - **Stage 1.** Constant forms with their own inflow data stay constant to round-off. Closed forms that leave stay closed, except with the centred schemes, which read exterior values at
-  outflow walls too, and to 6e-6 only with WENO5. Between slip walls an interpolated velocity breaks closedness and mass slightly (TODO A16).
+  outflow walls too, and to 6e-6 only with WENO5. Between slip walls an interpolated velocity broke closedness and mass slightly (TODO A16, fixed since: `close_slip_walls()`).
 - **Stage 2.** 0-forms keep their order up to the wall. 1-forms and densities on the primal complex are third order there, fifth with WENO7-Z, whose largest error is 400 times smaller. On the
   dual complex they are second order with every scheme, because of the cut cells. TENO6 loses its order near walls and carries the error inside.
 - **Stage 3.** Forms enter and leave cleanly with all upwind-biased schemes, and the ranking is that of the periodic box. On the dual complex 1-forms overshoot by 7 to 20 % in the cut cells.
