@@ -115,7 +115,7 @@ total vorticity & exact up to the source on walls & $6\cdot10^{-5}$ to $10^{-2}$
 uniform buoyancy & exact$^*$ & exact$^*$ \\
 lake at rest, uniform $s$ & exact$^*$ & exact$^*$ \\
 lakes at rest, varying $s$ & second order & second order \\
-total momentum & $10^{-6}$ to $5\cdot10^{-3}$ & $10^{-8}$ to $5\cdot10^{-3}$ \\
+total momentum & $10^{-6}$ to $5\cdot10^{-3}$ & exact with $\hatv m=\mean h\,\mean u$, else $10^{-8}$ to $5\cdot10^{-3}$ \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -181,7 +181,7 @@ mixing ratios & \alert{0} \\
 
 \begin{frame}{What is not conserved}
 \begin{itemize}
-  \item \textbf{Total momentum}, in neither form. In LP the defect on a face is $(\hatv m-\hatv h\,\mean u)\jump u$: of third order in the jumps if centred. $\hatv m=\hatv h\,\mean u$ would remove it (planned).
+  \item \textbf{Total momentum}, by neither form as it is. In LP the defect on a face is $(\hatv m-\hatv h\,\mean u)\jump u$: of third order in the jumps if centred. \key{face\_means: gibbs-duhem} takes $\hatv m=\hatv h\,\mean u$ and removes it, for centred $h$ and $S$ on uniform grids.
   \item \textbf{Potential enstrophy} in CF grows slowly, also for upwinded $q$: $10^{-4}$ in 20 steps with WENO5 and uniform buoyancy, against $3\cdot10^{-4}$ centred. It decays only with \key{apvm} or the \key{hollingsworth} kinetic energies.
   \item \textbf{Uniform flow} on stretched grids: $h$ changes by $3\cdot10^{-4}$ (CF) and $10^{-3}$ (LP), since a mean of two unequal cells is not the value on their face.
 \end{itemize}

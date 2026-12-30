@@ -302,8 +302,7 @@ momentum, so for LP they are measured as errors with an order.
 
 *LP momentum.* With centred face values the pressure part telescopes exactly, because $\bar h[S] + \bar S[h] = [hS]$. The rest leaves
 a defect cubic in the jumps, since $\overline{hu} \ne \bar h\bar u$. Measured on a perturbed jet ($16^2$ cells, 20 steps, $f = 0$): the total momentum changes by $1.4\times10^{-5}$ of $\sum|m|$ centred
-and $3.9\times10^{-4}$ with WENO5. Face values $\hat m = \bar h\bar u$ should make it exact. Step 6 adds them as an option,
-the shallow water counterpart of `face_means: gibbs-duhem`.
+and $3.9\times10^{-4}$ with WENO5. Face values $\hat m = \bar h\bar u$ make it exact: `face_means: gibbs-duhem` (section S).
 
 ## F. Stability and the Hollingsworth instability
 
@@ -520,7 +519,7 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
 - **Uniform flow:** every scheme is neutral, except LP with a momentum reconstructed differently from $h$ and $S$.
 - **Jet, CF:** nearly neutral for $c/U \ge 0.3$ if everything is centred, with every kinetic energy. WENO5 for $h$ and $S$ grows at 0.8 $U/L$ at $c/U = 1$ (`hollingsworth` 1/3: 0.3 to 0.5).
 - **Jet, LP:** grows with every reconstruction, 0.1 to 0.6 $U/L$ at $c/U = 5$ and 1 to 2 at $c/U = 1$, not less on finer grids for centred schemes. So by the criterion of F.3 no LP scheme
-  counts as stable without dissipation. The face values of H6 do not change this.
+  counts as stable without dissipation. The face values of section S do not change this.
 - **The cause for LP** is the Coriolis force: pointwise in the cell, while the pressure force is a mean over the faces, so they leave $fU(1-\cos^2(\theta/2))h'$ of a disturbance. The new option
   `coriolis_force: balanced` gives both the same means and does no work. Centred LP then grows at 0.012 at most for $c/U = 5$ and 0.1 to 0.24 at $c/U = 1$; energy and mass stay exact on every grid, and
   steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error; stage 3 compares both. `balanced` is the default since 2026-12-27; the runs of the study set the force explicitly.
@@ -573,3 +572,13 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
   box falls from 24 to 10.5 % on $64^2$ cells (CF: 8.8 %), steady vortices are 1.5 to 5 times more accurate than in CF. It needs `coriolis_force: pointwise`: with `balanced` a jet along a wall is 400 times less accurate.
 - **Cost between walls:** LP takes 5 times as long as CF for an error of 5 %, before more than 10 times. WENO7-Z is the scheme to take there; the kernels of WENO5 are slow (H10).
 - **Recommendation now:** CF with centred $h$ and WENO5 for $S/h$ and $q$ for any speed of the waves. In LP the order of the velocity and the Coriolis force go together: 4 with `pointwise`, 2 with `balanced`.
+
+## S. Total momentum in LP
+
+2026-12-29. Chris asked for all the optional work that was left; this is H6. Details: section 4 of the report.
+
+- **`face_means: gibbs-duhem` works in shallow water.** The face value of the momentum is $\bar h\,\bar u$, in the flux and in the force. In a random state the update of the total momentum is zero to round-off, with face velocities
+  of order 2 and 4, and along the walls of a channel. A carried vortex on $24^2$ cells changes it by 2e-15 in 20 steps, before 1e-7.
+- **It costs no accuracy:** the errors of the jets, the vortices and the patches are those of centred LP to three digits.
+- **It needs centred $h$, $S$ and $m$**, because the pressure force adds up for no other face values, so it has the grid noise of centred LP in developed flows. On stretched grids the momentum is not exact with any scheme. In energy-conserving steps it changes by an
+  amount that falls with the step (2.2e-6 and 2.7e-7 with 20 and 40 steps over the same time).

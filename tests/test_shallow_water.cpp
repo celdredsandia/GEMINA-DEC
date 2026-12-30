@@ -463,6 +463,116 @@ TEST_F(ShallowWater, BracketIsSkewOnBoundedMeshes)
     }
 }
 
+TEST_F(ShallowWater, GibbsDuhemFaceValuesConserveTheTotalMomentum)
+{
+    // Without rotation and topography, on uniform periodic axes: the momentum update of a random state is a difference
+    // of face fluxes with the face value mean(h) mean(u), and not with mean(h u). Between walls that holds along them.
+    for (const std::string periodic : {"[true, true]", "[true, false]"})
+        for (const std::string order : {"2", "4"})
+            for (const bool means : {true, false}) {
+                Config c = Config::load_string(kUnitBox);
+                c.set("mesh.periodic", periodic);
+                c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered, velocity_order: " + order +
+                                                    "}" + (means ? ", face_means: gibbs-duhem" : "") + "}]");
+                const std::string what = periodic + " " + order + (means ? " gibbs-duhem" : "");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = random_state(sys, 41);
+                State xdot = vars.make_state();
+                Gradient g = vars.make_gradient(), a = vars.make_gradient(), b = vars.make_gradient();
+                sys.rhs(0, x, xdot);
+                sys.energy_gradient(x, g);
+                EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1)) << what;
+                const Real scale = xdot[vars.index("m")].norm2();
+                for (int k = 0; k < (periodic == "[true, true]" ? 2 : 1); ++k) {
+                    // The pairing with the unit vector field along axis k is the total of that component.
+                    Gradient e = vars.make_gradient();
+                    std::vector<Scalar> unit(2, 0);
+                    unit[static_cast<std::size_t>(k)] = 1;
+                    declib::Form one = vars.space("h")->zeros();
+                    one.fill(1);
+                    declib::fiber_map(vars.space("h"), vars.dual_space("m"), unit)->apply(one, e[vars.index("m")]);
+                    const Real change = std::abs(sys.pair(xdot, e));
+                    if (means) EXPECT_LT(change, 1e-12 * scale) << what << " " << k;
+                    else EXPECT_GT(change, 1e-5 * scale) << what << " " << k;
+                }
+                randomize(a, 42);
+                randomize(b, 43);
+                const Real ab = sys.poisson_bilinear(x, a, b), ba = sys.poisson_bilinear(x, b, a);
+                EXPECT_LT(std::abs(ab + ba), 1e-12 * (std::abs(ab) + 1)) << what;
+            }
+}
+
+TEST_F(ShallowWater, GibbsDuhemFaceValuesAreSecondOrderAndDifferentiable)
+{
+    const auto tendencies = [](const std::string& more, const std::string& cells, bool random, const auto& use) {
+        Config c = Config::load_string(kUnitBox);
+        c.set("mesh.cells", cells);
+        c.set("model.poisson_brackets", "[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: centered}" + more + "}]");
+        c.set("initial-conditions", "{name: zonal-flow, params: {profile: sine, U0: 0.5, f0: 5.0, g: 10.0, H0: 1.0, diagonal: true}}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const State x = random ? random_state(sys, 51) : sim.state().copy();
+        State y = sys.variables().make_state();
+        sys.rhs(0, x, y);
+        use(sys, x, y);
+    };
+    // The face values differ from the means of the state by the square of the cell.
+    Real difference[2] = {0, 0};
+    for (int level = 0; level < 2; ++level) {
+        const std::string cells = level == 0 ? "[16, 16]" : "[32, 32]";
+        tendencies("", cells, false, [&](const MetriplecticSystem&, const State&, const State& means) {
+            tendencies(", face_means: gibbs-duhem", cells, false, [&](const MetriplecticSystem& sys, const State& x, const State& y) {
+                declib::Form d = y[sys.variables().index("m")].copy();
+                VecAXPY(d.global_vec(), -1, means[sys.variables().index("m")].global_vec());
+                difference[level] = d.norm2() / x[sys.variables().index("m")].norm2();
+            });
+        });
+    }
+    EXPECT_GT(difference[1], 0);
+    EXPECT_NEAR(std::log2(difference[0] / difference[1]), 2, 0.25);
+    // The derivative of the tendency against differences.
+    tendencies(", face_means: gibbs-duhem", "[16, 16]", true, [](const MetriplecticSystem& sys, const State& x, const State&) {
+        State dx = sys.variables().make_state();
+        randomize(dx, 52);
+        State Jdx = sys.variables().make_state(), w = sys.variables().make_state();
+        randomize(w, 53);
+        EXPECT_LT(declib::check_adjoint(sys.tendency_graph(sys.all_terms()), x, dx, w), 1e-13);
+        sys.linearization(0, x)->apply(dx, Jdx);
+        const Real eps = 1e-5;
+        State xp = x.copy(), xm = x.copy(), fp = sys.variables().make_state(), fm = sys.variables().make_state();
+        xp.axpy(eps, dx);
+        xm.axpy(-eps, dx);
+        sys.rhs(0, xp, fp);
+        sys.rhs(0, xm, fm);
+        fp.axpy(-1, fm);
+        fp.scale(0.5 / eps);
+        fp.axpy(-1, Jdx);
+        EXPECT_LT(fp.norm2(), 1e-7 * Jdx.norm2());
+    });
+}
+
+TEST_F(ShallowWater, GibbsDuhemFaceValuesNeedCenteredTransport)
+{
+    const auto fails_at = [](const std::string& bracket, const std::string& path) {
+        Config c = Config::load_string(kUnitBox);
+        c.set("model.poisson_brackets", "[{type: lie-poisson, face_means: gibbs-duhem, " + bracket + "}]");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            ADD_FAILURE() << bracket << " was accepted";
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(path), std::string::npos) << e.what();
+        }
+    };
+    fails_at("transport: {reconstruction: weno5}", "face_means");
+    fails_at("transport: {reconstruction: centered}, per_variable: {S: {reconstruction: weno5}}", "face_means");
+    fails_at("transport: {reconstruction: centered}, mixing_ratios: {S: {carrier: h}}", "mixing ratio");
+    fails_at("transport: {reconstruction: centered}, momentum_advection: velocity-gradient", "momentum_advection");
+    fails_at("transport: {reconstruction: centered}, expanding_faces: {}", "expanding_faces");
+    fails_at("transport: {reconstruction: centered}, point_jacobians: cached", "point_jacobians");
+}
+
 TEST_F(ShallowWater, FaceVelocitiesOfOrderFourKeepTheBracketSkewNextToWalls)
 {
     const std::vector<std::string> meshes{
