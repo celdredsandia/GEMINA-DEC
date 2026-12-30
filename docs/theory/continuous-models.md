@@ -162,7 +162,10 @@ linear relaxation.
 **Cross effects.** Any positive semidefinite matrix may couple the forces of one point,
 $(A, G) = \int \sum_{ab} \mathcal L_{ab}\,X_a[A]\,X_b[G]$. By Curie's principle an isotropic fluid couples scalars with scalars and
 vectors with vectors. The scalars are the two reactions and the bulk strain $\nabla\cdot u[A] - \beta[A]\,\nabla\cdot u$, the
-vectors the gradients of $\beta[A]$ and of $\delta A/\delta Q_a$. In two dimensions vectors may also couple through the
+vectors the gradients of $\beta[A]$ and of $\delta A/\delta Q_a$. The two reactions have
+$\mathcal L_{cr} = c\,\min(m_c, m_r)\,hk/\sqrt{\tau_c\tau_r}$ with $|c| \le 1$, $k$ the mobility and $m_r$ the share of its
+rate that a reaction has with the water there is. As $\min(m_c, m_r) \le \sqrt{m_cm_r}$ the matrix is positive semidefinite, and its entries end linearly with
+the waters. In two dimensions vectors may also couple through the
 rotation by 90 degrees, with an antisymmetric matrix, if the fluid has a sense of rotation; that part is still symmetric in $A$ and $G$.
 
 ## Compressible Euler

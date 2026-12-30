@@ -538,7 +538,8 @@ long runs; single steps can be tested without it.
 - **Diffusion** was left as it is: at a diffusion number of 0.5 the step settles; at 5.3 the plain iteration hits its limit in
   39 of 51 steps, Anderson mixing settles in 19 sweeps, and three sweeps are fine.
 - **Left over:** coupled reactions (`coupling.reactions`) do not settle in cells where one of the two waters runs out, because the
-  cross term goes with its square root. For a positive coupling that is so without caps too. TODO.md S20.
+  cross term goes with its square root. For a positive coupling that is so without caps too. (Cured since by a cross term that ends
+  linearly, `c min(m_1, m_2)` in place of `c sqrt(m_1 m_2)`, and a cap on the sum. What is left is TODO.md S20.)
 
 ### L.3 What step 3 did
 
@@ -568,7 +569,7 @@ long runs; single steps can be tested without it.
   and the adjoint to 1e-12, in both forms. In cells without water the largest entry falls from 1e17 to
   the size of the fastest rate, `1 / tau`.
 - **Limits.** `coupling.reactions` and cross effects between waters keep entries without a bound where a water runs
-  out (1e16 and more): one root of a content, one shared factor (rule 3 of section H). TODO.md S20.
+  out (1e16 and more): one root of a content, one shared factor (rule 3 of section H). Cured since for the reactions; TODO.md S20 has the rest.
 - **Cost**, 128 x 128 cells, compiled kernels, one core: a step of transport alone takes about as long as before (60 to 93 against 63 to 72 ms in two runs), one with
   diffusion and phase changes 112 to 165 against 165 to 210 ms. There are fewer kernels (13 against 20 and 20 against 28), but they are
   larger, and the first compilation takes 1.4 to 1.7 times as long.

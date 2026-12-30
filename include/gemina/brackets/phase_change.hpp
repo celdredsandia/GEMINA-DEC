@@ -56,8 +56,10 @@ class ThermalShallowWaterHamiltonian;
  * **Cross effects** (`coupling`). The two reactions couple to each other with
  * -1 <= c <= 1,
  *
- *     (A, G) = sum_c sum_rs Lambda_rs N_r[A] N_s[G],   Lambda_rs = c sqrt(Lambda_r Lambda_s) for r != s,
+ *     (A, G) = sum_c sum_rs Lambda_rs N_r[A] N_s[G],   Lambda_rs = c min(m_r, m_s) h k / sqrt(tau_r tau_s) for r != s,
  *
+ * (c sqrt(Lambda_r Lambda_s) where m_r = m_s, and never more than that; it ends linearly where a water runs out, as the
+ * reactions themselves do, while the root of m_r m_s has a slope without a bound there)
  * and to the divergence of the flow with a time t_r, which replaces N_r[A] by
  *
  *     N_r[A] - L t_r (div u[A] - beta[A] div u),
@@ -76,14 +78,15 @@ class ThermalShallowWaterHamiltonian;
  * With a `step_limiter` that keeps the water of the Poisson bracket non-negative
  * (StepLimiter), the rate J_r is limited in every cell inside a step so that a
  * reaction takes no more cloud, rain or vapour than transport and diffusion
- * leave there (coupled reactions by the same factor); condensation takes its latent energy from S, which
+ * leave there (coupled reactions by the same factor, without the caps below); condensation takes its latent energy from S, which
  * counts likewise where the limiter bounds S. With `equilibrium: cap` of the limiter a reaction also stops at
  * saturation of the cell that transport and
  * diffusion leave, the rain where the cloud's reaction leaves it, and rests where transport carried the cell across
  * saturation. The
- * entropy of a cell is then not lowered by a step of any size. Coupled reactions stop together, where the entropy
- * they produce would
- * change its sign to first order. The bracket stays symmetric and positive.
+ * entropy of a cell is then not lowered by a step of any size. Of coupled reactions each stops where its water ends, and both
+ * together where the vapour that they form reaches saturation, since the entropy depends on that sum alone; with a coupling to the
+ * flow, where the entropy they produce would change its sign to first order. Their cross term acts for the part of the step until one of
+ * the waters ends or the cell is saturated.
  *
  * For the iteration of the step to settle with reactions faster than the step, a sweep does not take the rate of the
  * middle of the step as it is but solves for it in every cell, linear in the vapour and the water it moves (settled());
@@ -171,6 +174,9 @@ private:
     struct Rate {
         declib::Expr J, N;
         declib::Expr slope, depletion; // dJ / d(q_sat - q_v), and dJ / dq of the water where that limits J (null if tau is 0)
+        // The part of J that the other reaction drives, how it changes with q_sat - q_v and with the two waters (empty without a coupling).
+        declib::Expr cross, cross_slope;
+        std::vector<declib::Expr> cross_depletion;
         declib::Expr shift; // what the coupling to the flow adds to q_sat, null without one
     };
     /// With @p in_stage the switches m_r of uncoupled reactions go by the force, which is then not linear in @p dS.

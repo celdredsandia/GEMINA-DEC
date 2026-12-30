@@ -422,7 +422,11 @@ source passes its equilibrium, and the entropy of the new state can be lower tha
   of the cell after $2n$ times the exchange over that edge alone. Each of these raises the entropy of its pair, and by
   concavity the entropy of a mean is at least the mean of the entropies.
 
-So metric brackets without cross effects do not lower the entropy in a step of any size. With cross effects the
+- *Coupled phase changes.* The entropy depends on the vapour that both reactions form together, not on where it comes from. So each
+  is limited to its water, and one factor keeps the sum between nothing and $-e^*$. Rain takes no vapour, but may grow by
+  what evaporates from the cloud.
+
+So these brackets do not lower the entropy in a step of any size. With the cross effects of `moist-diffusion`, or a coupling of phase changes to the flow, the
 terms of an edge or a cell share one factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
 not change its sign within
 the step to first order; the terms of $C'$ do not count.
@@ -444,6 +448,18 @@ the converged step is the same as before, with a slope of 0 instead of $-r/2$. T
 memory of earlier sweeps, so Anderson mixing and derivatives see a map of the state alone.
 With $\tau = 0$ the sweep takes $e^*$ itself.
 
+*Coupled reactions* have a full matrix, $G = F' + (1 + M)^{-1}(F - F')$ with $M_{kl} = a_k + c_{kl}$, $c_{kl} = \tfrac12\partial F_k/\partial q_l$. Three
+things differ:
+
+- The rates are minima of the distance to saturation and the waters. Slopes that jump from one argument to the next would send a fast pair of
+  reactions back and forth between two states, so $M$ passes over smoothly, with weights that fall with the square of an argument.
+  That changes the way to the solution, not the solution.
+- The rate of the middle of the step lets the cross term act all the time, though a fast reaction uses up a water at the
+  start of the step. The cross term is multiplied by $\min_k(1, Q_k/(\vartheta F_k))$, the part of the time to saturation, or of the step, that
+  the waters $Q_k$ last ($\vartheta$ is the part of the step until saturation). For a water that decays exponentially and is used up within the step this gives the exact amount.
+- With a strong negative $c$ a water feeds its own growth. In the middle of a step that resolves this it has less than twice the content of the start,
+  and the cross term counts no more than that.
+
 **One map with derivatives.** A sweep, from the transport to the last source, is one expression graph,
 
 $$
@@ -455,8 +471,8 @@ gradients $g$ of the energy and $\sigma$ of the entropy (and, from the fourth sw
 values of these, and the graph has a tangent and an adjoint in all of them, with the derivative of the active branch where
 a limit switches. They stay of the size of the rates also in cells without water, because no factor stands alone: the rate of
 a reaction that runs out of water, $\min(1, q/d)\,d/\tau$ with the distance $d$ to saturation, is computed as
-$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. Cross effects
-between water variables are the exception. They go with the square root of
+$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. The cross effects
+of `moist-diffusion` between water variables are the exception. They go with the square root of
 a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
 
 **Explicit methods.** With the coefficients and the gradients at $x^0$ and $x^1 = x^0$ the stage is a forward Euler step, and

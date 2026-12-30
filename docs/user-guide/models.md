@@ -1452,7 +1452,16 @@ too:
         rain_evaporation: 900.0
 ```
 
-With $c$ = `reactions` the rate of each reaction gains $c\sqrt{\Lambda_c\Lambda_r}$ times the drive of the other. A time $t_r$
+With $c$ = `reactions` the rate of each reaction gains a multiple of the drive of the other. Without a coupling to the flow both have the drive
+$d = q_{sat} - q_v$, and in air below saturation
+
+$$
+J_c = \frac h{\tau_c}\min(d, q_c) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r),\qquad
+J_r = \frac h{\tau_r}\min(d, q_r) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r).
+$$
+
+The cross term needs cloud and rain, and is zero above saturation. With $c < -\sqrt{\tau_c/\tau_r}$ or $c < -\sqrt{\tau_r/\tau_c}$ one of the two waters grows
+by what evaporates from the other. A time $t_r$
 shifts the saturation value of reaction $r$ (for `zerroukat-allen` and $c = 0$) to
 
 $$
