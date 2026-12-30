@@ -93,13 +93,14 @@ models take `upwind` if none is named):
 | Case | Take |
 |---|---|
 | any degree, smooth forms, open boundaries | `weno7-z` |
-| the same with little time or a narrow stencil | `weno5-z`, the default, faster and more accurate than `weno5` on smooth grids |
-| filaments, thin sheets, strong deformation | `teno6`, with a bound for densities; not for long runs of smooth 1-forms on mapped grids |
+| the same with little time or a narrow stencil | `mp5`, the fastest, or `weno5-z`, the default; both are faster and more accurate than `weno5` on smooth grids |
+| filaments, thin sheets, strong deformation | `mp5` for the least time; `teno6` for the least error on a given grid, with a bound for densities, not for long runs of smooth 1-forms on mapped grids |
 | smooth 0-forms with flat points of $\mathrm{d}f$ | `mp5` |
 | rough grids | `mp5`, with `geometric_carrier: true` for densities |
 
-A run with `weno7-z` takes 1 to 1.6 times as long as one with `weno5`, and one with `teno6` 1.1 to 2.6 times. For the same error both
-take 2 to 57 % of the time of `weno5`.
+Compared with `weno5` on the same grid, a run takes 0.4 to 0.7 times as long with `mp5`, 0.5 to 0.7 times with `weno5-z`, 0.7 to 1 times with
+`weno7-z` and 1.2 to 1.3 times with `teno6`. For 1-forms and 2-forms in 3D `weno7-z` takes twice as long, and `teno6` three times, as it does for
+0-forms in 3D. For the same error all four take less time than `weno5`.
 
 `velocity_order` is the order at which the velocity is interpolated to the
 faces. In this model the default is 4: in a flow with shear, order 2 makes
