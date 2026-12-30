@@ -89,6 +89,16 @@ void cross_axis(int n, const std::array<Real, 3>& a, const Real* d, Real W, std:
     u[2] = W * (a[0] * d[1] - a[1] * d[0]);
 }
 
+/// The potential @p psi of a rotation: a number in 2D, along the axis @p a in 3D.
+void along_axis(int n, const std::array<Real, 3>& a, Real psi, std::span<Real> A)
+{
+    if (n == 2) {
+        A[0] = psi;
+        return;
+    }
+    for (int i = 0; i < 3; ++i) A[i] = psi * a[i];
+}
+
 class Uniform final : public VelocityField {
 public:
     Uniform(int n, std::vector<Real> u) : n_(n), u_(std::move(u)) {}
@@ -109,6 +119,19 @@ public:
     {
         for (int a = 0; a < n_; ++a) y[a] = x[a] - u_[a] * t;
         identity(n_, J);
+        return true;
+    }
+    // A = u y - v x in 2D, u x x / 2 in 3D.
+    bool potential(std::span<const Real> x, Real, std::span<Real> A) const override
+    {
+        if (n_ == 1) return false;
+        if (n_ == 2) {
+            A[0] = u_[0] * x[1] - u_[1] * x[0];
+            return true;
+        }
+        A[0] = (u_[1] * x[2] - u_[2] * x[1]) / 2;
+        A[1] = (u_[2] * x[0] - u_[0] * x[2]) / 2;
+        A[2] = (u_[0] * x[1] - u_[1] * x[0]) / 2;
         return true;
     }
 
@@ -153,6 +176,14 @@ public:
             y[i] = c_[i];
             for (int j = 0; j < n; ++j) y[i] += J[i * n + j] * (x[j] - c_[j]);
         }
+        return true;
+    }
+    // -omega |x - c|^2 / 2, times the axis in 3D.
+    bool potential(std::span<const Real> x, Real, std::span<Real> A) const override
+    {
+        Real r2 = 0;
+        for (int i = 0; i < box_.n; ++i) r2 += (x[i] - c_[i]) * (x[i] - c_[i]);
+        along_axis(box_.n, a_, -omega_ * r2 / 2, A);
         return true;
     }
 
@@ -223,6 +254,33 @@ public:
                 J[i * n + j] = R[i * n + j] + (dS != 0 ? w[i] * omega_ * t * dS * d[j] / r : 0);
         return true;
     }
+    // omega times the integral of S(s) s from r to r1, which vanishes outside the vortex; along the axis in 3D.
+    bool potential(std::span<const Real> x, Real, std::span<Real> A) const override
+    {
+        Real r = 0;
+        for (int i = 0; i < box_.n; ++i) r += std::pow(box_.wrap(x[i] - c_[i], i), 2);
+        r = std::sqrt(r);
+        Real psi = 0;
+        if (r < r1_) {
+            const Real from = std::max(r, r0_);
+            if (r < r0_) psi += (r0_ - r) * (r0_ + r) / 2;
+            // Gauss's rule of five points on 16 pieces of [from, r1].
+            static constexpr Real p[3] = {0, 0.5384693101056831, 0.9061798459386640};
+            static constexpr Real w[3] = {0.5688888888888889, 0.4786286704993665, 0.2369268850561891};
+            constexpr int pieces = 16;
+            const Real h = (r1_ - from) / pieces;
+            for (int k = 0; k < pieces; ++k) {
+                const Real mid = from + (k + Real(0.5)) * h;
+                for (int q = -2; q <= 2; ++q) {
+                    const Real s = mid + (q < 0 ? -1 : 1) * p[std::abs(q)] * h / 2;
+                    psi += w[std::abs(q)] * h / 2 * s * SmoothStep::value((r1_ - s) / (r1_ - r0_));
+                }
+            }
+        }
+        along_axis(box_.n, a_, omega_ * psi, A);
+        return true;
+    }
+    bool potential_periodic() const override { return true; }
 
 private:
     /// S(r) at x; writes the offset d = x - c.
@@ -281,6 +339,23 @@ public:
         identity(box_.n, J);
         return true;
     }
+    bool potential(std::span<const Real> x, Real t, std::span<Real> A) const override
+    {
+        const Real g = std::cos(pi * t / T_) / pi;
+        auto s = [&](int a) { return std::sin(pi * box_.xi(x, a)); };
+        auto s2 = [&](int a) { return std::sin(2 * pi * box_.xi(x, a)); };
+        const auto& L = box_.L;
+        const Real s0 = s(0) * s(0);
+        if (box_.n == 2) {
+            A[0] = L[0] * L[1] * s0 * s(1) * s(1) * g;
+        } else {
+            A[0] = 0;
+            A[1] = -L[0] * L[2] * s0 * s2(1) * s(2) * s(2) * g;
+            A[2] = L[0] * L[1] * s0 * s(1) * s(1) * s2(2) * g;
+        }
+        return true;
+    }
+    bool potential_periodic() const override { return true; }
 
 private:
     Box box_;

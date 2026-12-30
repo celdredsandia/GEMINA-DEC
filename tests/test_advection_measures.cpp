@@ -123,8 +123,10 @@ TEST_F(AdvectionMeasures, MassChangesByTheFlowThroughTheBoundary)
     c.boundaries = zero_inflow;
     c.method = "euler";
     c.cfl = 0.2;
-    for (const char* o : {"straight", "twisted"}) {
+    for (const auto& [o, grid] : {std::tuple{"straight", ""}, {"twisted", ""}, {"twisted", ", geometry: {type: wavy, amplitude: 0.05}"},
+                                  {"straight", ", geometry: {type: annulus, radii: [0.5, 1.5], center: [0, 0], angles: [0, 90]}"}}) {
         c.orientation = o;
+        c.mesh_extra = grid;
         const auto sim = simulate(c.config(16));
         const auto& h = sim->history();
         ASSERT_GT(h.size(), 3u);
@@ -136,6 +138,29 @@ TEST_F(AdvectionMeasures, MassChangesByTheFlowThroughTheBoundary)
         }
         EXPECT_GT(largest, 1e-3) << o; // something leaves
     }
+}
+
+TEST_F(AdvectionMeasures, ConstantDensitiesStayConstantInDivergenceFreeFlows)
+{
+    // The flux of a divergence-free velocity is d of its stream function on every grid, so it has no divergence but round-off.
+    Case c;
+    c.dim = 2;
+    c.degree = 2;
+    c.orientation = "twisted";
+    c.velocity = "{type: vortex}";
+    c.profile = "{shape: constant, value: 1}";
+    c.reconstruction = "weno5";
+    c.transport_extra = ", geometric_carrier: true";
+    c.final_time = 0.1;
+    for (const char* grid : {"{type: wavy, amplitude: 0.05}", "{type: rough, amplitude: 0.25}"})
+        for (const char* mapping : {"twisted-on-primal", "straight-on-primal"})
+            for (const char* walls : {"", "{default: slip-wall}"}) {
+                c.mesh_extra = std::string(", stencil_width: 5, geometry: ") + grid;
+                c.mapping = mapping;
+                c.boundaries = walls;
+                const auto sim = simulate(c.config(24));
+                EXPECT_LT(sim->history().back().get("error_linf_q"), 1e-8) << grid << " " << mapping << " " << walls;
+            }
 }
 
 TEST_F(AdvectionMeasures, PotentialsGiveTheExteriorDerivative)

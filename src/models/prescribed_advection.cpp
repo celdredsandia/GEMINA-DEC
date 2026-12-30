@@ -194,8 +194,6 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "prescribed-advection");
     const int n = ctx_->dim();
     open_ = !all_periodic(*ctx_);
-    if (ctx_->mapped() && ctx_->has_open_boundaries())
-        throw ConfigError("mesh.geometry", "prescribed-advection takes inflow and transmissive faces on rectilinear meshes only");
 
     // Velocity.
     const Config vel = model.child("velocity");
@@ -562,6 +560,34 @@ void PrescribedAdvection::check_slip_walls(const Config& model) const
     (void)model;
 }
 
+std::optional<declib::Form> PrescribedAdvection::flux_of_potential(Real t) const
+{
+    const int n = ctx_->dim();
+    if (density_ != DensityKind::None || velocity_kind_ != declib::FieldKind::NMinusOneForm) return std::nullopt;
+    // A potential that grows across the box is not a function on a periodic one; the angle of an annulus is no such axis.
+    const auto& periodic = ctx_->periodic();
+    bool wraps = false;
+    for (int a = 0; a < n; ++a) wraps = wraps || (periodic[a] && !(ctx_->geometry().type == MeshGeometry::Type::Annulus && a == 1));
+    std::array<Real, 3> at{}, A{};
+    for (int a = 0; a < n; ++a) at[a] = ctx_->origin()[a] + ctx_->lengths()[a] / 2;
+    if ((wraps && !velocity_->potential_periodic()) || !velocity_->potential(std::span<const Real>(at.data(), n), t, A)) return std::nullopt;
+    const VelocityField* u = velocity_.get();
+    const auto f = [u, n, t](std::span<const Real> x, std::span<Scalar> v) {
+        std::array<Real, 3> a{};
+        u->potential(x, t, a);
+        for (int c = 0; c < (n == 2 ? 1 : 3); ++c) v[c] = a[c];
+    };
+    const auto kind = n == 2 ? declib::FieldKind::Components : declib::FieldKind::OneForm;
+    const auto space = ctx_->space({n - 2, declib::Orientation::Twisted, declib::Bundle::scalar()});
+    declib::Form potential = space->from_function(f, kind, declib::Quadrature{8});
+    // The dual cells that walls cut need the potential there: d of the integrals is then the integral of d.
+    if (open_ && space->cells().complex == declib::Complex::Dual) potential.set_boundary_values(declib::BoundaryRegion::all(), f, kind, declib::Quadrature{8});
+    const auto d = declib::ExteriorDerivative::create(space);
+    declib::Form F = d->range()->zeros();
+    d->apply(potential, F);
+    return F;
+}
+
 void PrescribedAdvection::discretize_velocity(Real t, declib::Form& X) const
 {
     const VelocityField* u = velocity_.get();
@@ -585,7 +611,10 @@ void PrescribedAdvection::discretize_velocity(Real t, declib::Form& X) const
         }
         for (int a = 0; a < n; ++a) v[a] = r * w[a];
     };
-    declib::Form Xt = X.space().from_function(f, velocity_kind_);
+    // On bent faces the integrals need a high order to add up to zero around a cell.
+    const declib::Quadrature quad{ctx_->mapped() ? 12 : 4};
+    std::optional<declib::Form> dA = flux_of_potential(t);
+    const declib::Form Xt = dA ? std::move(*dA) : X.space().from_function(f, velocity_kind_, quad);
     PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X.global_vec()));
     if (!open_) return;
     X.set_exterior_values(f, velocity_kind_);
@@ -717,11 +746,13 @@ int PrescribedAdvection::inflow_at(std::span<const Real> x) const
     const int n = ctx_->dim();
     int axis = -1, side = 0;
     Real far = -std::numeric_limits<Real>::infinity();
+    std::array<Real, 3> xi{};
+    ctx_->preimage(x, std::span<Real>(xi.data(), n));
     for (int a = 0; a < n; ++a) {
         if (ctx_->periodic()[a]) continue;
         const Real h = ctx_->spacing(a);
-        const Real below = (ctx_->origin()[a] - x[a]) / h;
-        const Real above = (x[a] - ctx_->origin()[a] - ctx_->lengths()[a]) / h;
+        const Real below = (ctx_->origin()[a] - xi[a]) / h;
+        const Real above = (xi[a] - ctx_->origin()[a] - ctx_->lengths()[a]) / h;
         if (below > far) far = below, axis = a, side = 0;
         if (above > far) far = above, axis = a, side = 1;
     }
