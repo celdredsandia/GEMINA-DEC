@@ -1,7 +1,7 @@
 # Plan: a detailed study of the Hodge Laplacian model
 
 2026-12-24. A plan, not documentation. Status on 2026-12-27: steps 1 to 5 are done
-([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 studies D and E (step 8), see below them; steps 9 and 10 are open.
+([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 studies D and E (step 8), on 2026-12-30 study F (half of step 9), see below them; study G and step 10 are open.
 The probe of section 2 has become the first edition of a report. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 
 **What Chris asked for.** A detailed study of the `hodge-laplacian` model that
@@ -434,6 +434,13 @@ have the same error; with `sampling: points` the averages differ and `layered` i
 for the singular eigenvalues, except that MGD stays at 1 for ε = 0.5. Eigenvalues
 carry most of E. The source problems are those of 0-forms with a constant source only, because the model has no other source
 with coefficients that jump. Stars whose rows stop at an interface, as at a wall, would restore high order; they are not planned.
+
+**Step 9, study F (2026-12-30).** Answer to Q6: MGD is the cheapest star for smooth problems, in time and in memory, below errors of about
+1 % for the source problem and 0.1 % for eigenvalues. The low-order preconditioner works: iterations that do not grow with the grid, and runs 8 to
+26 times faster on 128² cells. It fails with contrasts of 100, tensors at an angle and nearly folded grids, where
+the factored matrix of the star itself always needs about 40 iterations. So it is an option of the model (`preconditioner_star`), not the default. Multigrid on the high-order matrix does not scale.
+The errors, times and memory come from new runs, not from those of B to D, which had no times. Matrix-free MGD was
+timed in the separate program only: the matrix pays off after 20 to 90 products. No runs on several processes.
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.

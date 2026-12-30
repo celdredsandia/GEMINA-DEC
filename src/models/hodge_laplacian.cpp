@@ -64,7 +64,7 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
     : ctx_(std::move(ctx)), vars_(ctx_), path_(model.path())
 {
     model.expect_keys({"type", "variables", "source", "formulation", "primal_operator", "coefficients",
-                       "hodge_star", "measures"});
+                       "hodge_star", "preconditioner_star", "measures"});
     ctx_->check_boundary_types({BoundaryType::Essential, BoundaryType::Natural}, "hodge-laplacian");
     const int n = ctx_->dim();
 
@@ -119,6 +119,11 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
                               "a star that is not diagonal needs formulation: mixed for k >= 1");
         if (model.has("primal_operator"))
             throw ConfigError(model.child("primal_operator").path(), "belongs to the diagonal star");
+    }
+    if (model.has("preconditioner_star")) {
+        if (star_.is_diagonal())
+            throw ConfigError(model.child("preconditioner_star").path(), "belongs to a hodge_star that is not diagonal");
+        preconditioner_star_ = read_hodge_options(model.child("preconditioner_star"));
     }
     using Scheme = declib::HodgeScheme;
     const bool couples = star_.scheme == Scheme::Galerkin || star_.scheme == Scheme::DiscreteGeometric ||
@@ -507,6 +512,7 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
     const declib::Form b = (*P.mass_operator(P.degree(), P.space()))(*f_);
     if (!mixed_) {
         auto problem = declib::LinearProblem::create(P.primal_affine_operator(primal_op_), b);
+        if (preconditioner_star_) problem->set_preconditioner(P.primal_preconditioner(*preconditioner_star_));
         if (!P.harmonic().empty()) problem->set_null_space(P.harmonic_null_space(), P.harmonic_null_space());
         return problem;
     }
@@ -523,7 +529,7 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
         if (P.low_load()) check(VecAXPY(rhs[0].global_vec(), -1, P.low_load()->global_vec()), "VecAXPY");
         if (P.load()) check(VecAXPY(rhs[1].global_vec(), 1, P.load()->global_vec()), "VecAXPY");
         problem = declib::LinearProblem::create(P.mixed_positive_operator(), rhs);
-        problem->set_schur_preconditioner(P.lumped_schur_complement());
+        problem->set_schur_preconditioner(P.lumped_schur_complement(preconditioner_star_));
     }
     if (!P.harmonic().empty()) {
         std::vector<declib::MultiForm> h;
@@ -545,6 +551,8 @@ void HodgeLaplacian::steady_solver_options(declib::LinearSolverOptions& options)
         // K is symmetric positive semi-definite.
         options.ksp_type = KSPCG;
         options.pc_type = PCGAMG;
+        // The Chebyshev smoother with Jacobi makes the V-cycle indefinite on some small grids with this matrix.
+        if (preconditioner_star_) default_option(options.prefix, "mg_levels_pc_type", "sor");
         return;
     }
     options.mat_type.clear(); // MATNEST of the blocks, for the field split

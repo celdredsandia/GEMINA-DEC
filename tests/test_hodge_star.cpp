@@ -240,6 +240,31 @@ TEST_F(HodgeStarChoice, HarmonicFormsAreInTheKernel)
         }
 }
 
+// `preconditioner_star` changes the way to the solution, not the solution; the iterations do not grow with the grid.
+TEST_F(HodgeStarChoice, PreconditionerFromAnotherStar)
+{
+    const auto run = [](int k, int n, const std::string& grid, const std::string& extra) {
+        SteadyRun r(PETSC_COMM_WORLD,
+                    Config::load_string(mesh(2, n, grid, "essential") + model(k, block("mgd-4"), ", source: manufactured" + extra) +
+                                        "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: inhomogeneous}}\n"
+                                        "steady: {rtol: 1e-11, cost: true}\n"));
+        r.run();
+        const StatsRow& s = r.history().back();
+        EXPECT_EQ(s.get("converged"), 1.0);
+        return std::pair{s.get("error_weighted_u"), k > 0 ? s.get("block_1_iterations") : s.get("linear_iterations")};
+    };
+    const std::string low = ", preconditioner_star: {scheme: metric-averaged}";
+    for (const std::string grid : {"uniform", "wavy"})
+        for (const int k : {0, 1, 2}) {
+            SCOPED_TRACE(grid + " " + std::to_string(k));
+            const auto own = run(k, 16, grid, ""), other = run(k, 16, grid, low);
+            EXPECT_NEAR(own.first, other.first, 1e-6 * own.first);
+            const auto fine = run(k, 32, grid, low);
+            if (k > 0) EXPECT_LT(fine.second, 1.5 * other.second + 5); // factored: independent of the grid
+            EXPECT_LT(fine.second, 150);
+        }
+}
+
 TEST_F(HodgeStarChoice, ConfigurationErrors)
 {
     const auto fails = [](const std::string& yaml, const std::string& where) {
@@ -255,6 +280,8 @@ TEST_F(HodgeStarChoice, ConfigurationErrors)
                                    "{scheme: galerkin, order: 5}", "{scheme: galerkin, variant: sbp}",
                                    "{scheme: high-order, metric_stencil: split}", "{scheme: high-order, variant: bogus}", "galerkin"})
         fails(box + model(1, star) + nothing, "model.hodge_star");
+    fails(box + model(1, "{scheme: diagonal}", ", preconditioner_star: {scheme: galerkin}") + nothing, "model.preconditioner_star");
+    fails(box + model(1, block("mgd-4"), ", preconditioner_star: {scheme: bogus}") + nothing, "model.preconditioner_star");
     // What DecLib++ refuses: too few cells, a curved grid.
     PetscMPIInt ranks;
     MPI_Comm_size(PETSC_COMM_WORLD, &ranks);

@@ -239,8 +239,11 @@ public:
     [[nodiscard]] declib::MultiOpPtr mixed_positive_operator() const;
     /// @brief The Schur complement of mixed_positive_operator() with \f$\mathrm{diag}(M_{k-1})\f$ in place of
     ///        \f$M_{k-1}\f$, a sparse preconditioner. With harmonic forms it is shifted by a small multiple of
-    ///        \f$M_k\f$, so that it is positive definite.
-    [[nodiscard]] declib::OpPtr lumped_schur_complement() const;
+    ///        \f$M_k\f$, so that it is positive definite. @p star: build it from the mass matrices of that star
+    ///        instead of the problem's.
+    [[nodiscard]] declib::OpPtr lumped_schur_complement(const std::optional<declib::HodgeOptions>& star = {}) const;
+    /// @brief \f$D^T M_1 D\f$ on 0-forms with the mass matrix of @p star, a preconditioner of primal_operator().
+    [[nodiscard]] declib::OpPtr primal_preconditioner(const declib::HodgeOptions& star) const;
 
 private:
     [[nodiscard]] const declib::Form& level_weights(int j) const;

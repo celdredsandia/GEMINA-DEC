@@ -56,3 +56,6 @@ rm -r "$out"
 { echo problem,dim,grid,boundary,degree,star,cells,quantity,value
   "$exe" eigen 2 wavy essential 1 whitney,discrete-geometric,metric-averaged,collocation-4,mgd-4 16,24,32,48 2>/dev/null
   "$exe" eigen 2 wavy essential 1 collocation-6,mgd-6 16,20,24,32 2>/dev/null; } > "$here/../data/timing.csv"
+{ echo problem,dim,grid,boundary,degree,star,cells,quantity,value
+  "$exe" apply 2 wavy essential 1 whitney,mgd-4,mgd-6 32,64,128,256
+  "$exe" apply 3 uniform essential 1 whitney,mgd-4,mgd-6 12,16,24; } > "$here/../data/apply.csv"

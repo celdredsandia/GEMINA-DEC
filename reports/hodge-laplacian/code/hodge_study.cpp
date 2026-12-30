@@ -6,13 +6,14 @@
 // with M_j the mass matrix of the star on j-forms. Prints one CSV row per result:
 //   problem,dim,grid,boundary,degree,star,cells,quantity,value
 //
-// Usage: hodge_study <eigen|source|asymmetric|harmonic|smooth|checkerboard|map-tensor> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
+// Usage: hodge_study <eigen|source|asymmetric|harmonic|apply|smooth|checkerboard|map-tensor> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
 //   grid:      uniform | uniform-dual | stretched | wavy | annulus | ring (the full circle, 6 N cells around)
 //   boundary:  periodic | essential | natural
 //   eigen        first 8 eigenvalues with unit weights
 //   source       2D, manufactured solution with homogeneous conditions: errors of u, du and delta u
 //   asymmetric   source with essential walls and a solution that does not continue as an odd or even function across them
 //   harmonic     2D ring, 1-forms: error of the harmonic form, dr / r (essential) or d theta (natural)
+//   apply        mass matrix on k-forms: seconds to build and to apply it, assembled and, for whitney and mgd, matrix free
 //   smooth       eigen with the weight 1 + sin(2 pi x) cos(2 pi y) / 2 in every slot
 //   checkerboard eigen with w_1 = eps in two opposite quarters of the unit square (EPS1 in the environment), 1 elsewhere
 //   map-tensor   eigen on the uniform grid with the weights det J, det J J^-1 J^-T and 1 / det J of the wavy grid's map
@@ -83,7 +84,7 @@ template <int Dim>
 std::shared_ptr<const DiscreteManifold> manifold(const Case& c, PetscInt N)
 {
     typename stag::Topology<Dim>::Options t;
-    t.stencil_width = Dim == 3 ? 3 : 7;
+    t.stencil_width = Dim == 3 && c.problem != "apply" ? 3 : 7; // a matrix-free MGD 6 needs 7
     const bool periodic = c.boundary == "periodic";
     for (int a = 0; a < Dim; ++a)
         t.cells[a] = N, t.boundary[a] = periodic ? stag::Boundary::Periodic : stag::Boundary::Ghosted;
@@ -404,6 +405,49 @@ void harmonic(const Case& c, const Output& out)
     out("error_harmonic", std::sqrt(dot(e, product(R, e)) / dot(H, product(R, H))));
 }
 
+// Seconds to build the mass matrix and for one product with it, assembled and matrix free (Galerkin stars). The least of
+// three builds and of ten batches of products; the first build, which loads the kernels, does not count.
+template <int Dim>
+void apply(const Case& c, const Output& out)
+{
+    const auto M = manifold<Dim>(c, out.N);
+    const SpacePtr V = space<Dim>(*M, c, c.degree);
+    HodgeOptions h = star_options(out.star);
+    const auto seconds = [](const auto& f) {
+        const auto t0 = std::chrono::steady_clock::now();
+        f();
+        return std::chrono::duration<Real>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const Form x = V->from_function(
+        [](std::span<const Real> p, std::span<Scalar> v) { std::fill(v.begin(), v.end(), std::sin(3 * p[0] + p[1])); },
+        c.degree == 1 ? FieldKind::OneForm : FieldKind::Components, Quadrature{1});
+    Form dense = V->zeros();
+    for (const bool free : {false, true}) {
+        if (free && h.scheme != HodgeScheme::Galerkin) continue;
+        h.matrix_free = free;
+        const std::string name = free ? "free" : "assembled";
+        OpPtr A;
+        Form y = V->zeros();
+        const auto build = [&] { A = mass_matrix(V, h, nullptr), A->apply(x, y); }; // built by the first product at the latest
+        build();
+        Real t = INFINITY, s = INFINITY;
+        for (int i = 0; i < 3; ++i) t = std::min(t, seconds(build));
+        const int n = std::max(1, int(0.02 / seconds([&] { A->apply(x, y); })));
+        for (int i = 0; i < 10; ++i) s = std::min(s, seconds([&] { for (int j = 0; j < n; ++j) A->apply(x, y); }) / n);
+        out(name + "_build", t - s), out(name + "_apply", s);
+        if (!free) {
+            Mat B = A->assemble(MATAIJ);
+            MatInfo info;
+            MatGetInfo(B, MAT_GLOBAL_SUM, &info), MatDestroy(&B);
+            out("nonzeros", info.nz_used);
+            dense = y.copy();
+        } else {
+            y.axpy(-1, dense);
+            out("free_difference", y.norm_max() / dense.norm_max());
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -430,6 +474,8 @@ int main(int argc, char** argv)
             try {
                 if (c.problem == "source" || c.problem == "asymmetric") source(c, out);
                 else if (c.problem == "harmonic") harmonic(c, out);
+                else if (c.problem == "apply" && dim == 2) apply<2>(c, out);
+                else if (c.problem == "apply") apply<3>(c, out);
                 else if (dim == 2) eigen<2>(c, out);
                 else eigen<3>(c, out);
             } catch (const std::exception& e) {

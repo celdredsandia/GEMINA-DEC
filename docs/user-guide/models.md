@@ -408,6 +408,26 @@ $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
 in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
 options `-steady_fieldsplit_u_pc_type` and so on override it.
 
+That matrix has many entries for the high orders, and multigrid works badly on
+it. `preconditioner_star` (a block like `hodge_star`, off by default) builds
+the preconditioner from the mass matrices of another star. The solution does
+not change:
+
+```yaml
+model:
+  hodge_star: {scheme: galerkin, order: 6}
+  preconditioner_star: {scheme: metric-averaged}   # `diagonal` is as good on orthogonal meshes
+```
+
+With smooth coefficients of moderate size and moderately skewed meshes the
+iterations do not grow with the grid while this matrix is factored (1D and
+2D), and a run on $128^2$ cells is about ten times faster for the high orders. In 3D, and on uniform 2D grids, BoomerAMG
+(`petsc: {options: "-steady_fieldsplit_u_pc_type hypre"}`, where PETSc has it)
+is as good as the factorization. On skewed grids its iterations grow. **Leave it out** with large contrasts (above about 10), tensors at an
+angle to the grid, and maps close to folding: the two stars then differ too
+much and the solve needs thousands of iterations. The matrix of the star
+itself, factored, needs about 40 in all these cases.
+
 **Comparing stars.** The errors `error_weighted_u`, `error_du` and
 `error_delta_u` are measured with the star that solved the problem. The block
 `measures` (off by default) adds output that is measured alike for every star:
