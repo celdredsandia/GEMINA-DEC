@@ -4,6 +4,7 @@
 #include "gemina/time/dirk.hpp"
 #include "gemina/time/energy_conserving.hpp"
 #include "gemina/time/exact_ohmic.hpp"
+#include "gemina/time/leapfrog_ohmic.hpp"
 #include "gemina/time/saturation_adjustment.hpp"
 #include "gemina/time/split.hpp"
 #include "gemina/time/staggered.hpp"
@@ -77,6 +78,7 @@ void register_builtin_integrators()
     register_split_integrator();
     register_saturation_adjustment();
     register_exact_ohmic();
+    register_leapfrog_ohmic();
 }
 
 } // namespace gemina

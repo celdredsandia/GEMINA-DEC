@@ -54,7 +54,9 @@ add_library(gemina
   src/core/scales.cpp
   src/discrete/box_maps.cpp
   src/discrete/dec_context.cpp
+  src/discrete/conduction_factors.cpp
   src/discrete/constrained_star.cpp
+  src/discrete/sampled_material.cpp
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
@@ -78,6 +80,7 @@ add_library(gemina
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
   src/time/exact_ohmic.cpp
+  src/time/leapfrog_ohmic.cpp
   src/time/saturation_adjustment.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp

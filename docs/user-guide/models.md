@@ -1054,6 +1054,11 @@ any coefficients and any state (see
   $\hat C_{EE} = C_{EE}/T$ with the local
   temperature. The thermoelectric coefficient must satisfy
   $C_{qj}^2 \le C_{qq}C_{jj}$.
+- **Conductivity that varies in space.** `conductivity` takes a number or a profile block (the shapes of `epsilon`), which may be zero in
+  places, such as `{shape: layers, axis: 0, interfaces: [0.25, 0.75], values: [0, 600, 0]}` for a slab in vacuum. The profile is a weight inside the star, so
+  the current keeps the order of the star where it is smooth. Edges in an interface take the mean of the two sides. With `ottinger` the profile is $C_{jj}$. It
+  does not combine with `thermoelectric`. On non-orthogonal meshes a jump needs `galerkin` or collocation with
+  `metric_stencil: split`; the averaged stencils refuse it, because they are no sums of squares there.
 - **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
   $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
   Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It
@@ -1089,9 +1094,10 @@ any coefficients and any state (see
   tolerance and treat a stiff conductivity implicitly; $H$ is not a
   polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
   methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
-  are small. The staggered methods do not take metric brackets themselves, but can advance
-  the waves in a `split` step, with `exact-ohmic` for the conduction
-  ([Time integration](time-integration.md)). Example: `configs/maxwell/split-damped-wave.yaml`.
+  are small. With conductivity alone, `leapfrog-ohmic` is explicit and works for any conductivity
+  ([Time integration](time-integration.md)). The other staggered methods do not take metric brackets themselves, but can advance
+  the waves in a `split` step, with `exact-ohmic` for the conduction. Examples: `configs/maxwell/conducting-slab.yaml` and
+  `configs/maxwell/split-damped-wave.yaml`.
 - **Polarization relaxation** multiplies $T$ (at the primal vertices) by
   the twisted 2-form $d\mathsf H$ (on the dual faces). DecLib++ has no
   straight-by-twisted wedge, so each dual face is identified with its

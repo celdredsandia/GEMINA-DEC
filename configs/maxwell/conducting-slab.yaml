@@ -1,0 +1,32 @@
+# A wave in a box with a slab that conducts well next to vacuum. leapfrog-ohmic solves the conduction in the step of D, so B diffuses
+# into the slab at sigma dt / eps = 5.4, where a split step would hold it still. The shadow energy is conserved to round-off.
+mesh:
+  dim: 3
+  cells: [32, 8, 8]
+  lengths: [1.0, 0.25, 0.25]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - type: dissipative-em
+      conductivity: {shape: layers, axis: 0, interfaces: [0.25, 0.75], values: [0.0, 600.0, 0.0]}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 0, 0], polarization: [0, 1, 0]}
+
+timestepping:
+  method: leapfrog-ohmic
+  leapfrog-ohmic: {conduction: midpoint}
+  cfl: 0.5
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-conducting-slab
+  stats_every: 10

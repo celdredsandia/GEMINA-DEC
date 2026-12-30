@@ -523,3 +523,41 @@ by $O(h^2)$ where $T$ varies.
 
 The splitting itself limits the step. In a good conductor $\mathsf E \approx d\mathsf H/\sigma$ is a balance of both parts, which lets $B$
 diffuse. For $\sigma\Delta t/\varepsilon \gg 1$ the decay removes $\mathsf E$ before the waves see it, and $B$ stays where it is.
+
+### Conduction in the step of D
+
+`leapfrog-ohmic` keeps the two together. It is Störmer–Verlet with half steps of $B$, in which the step of $D$ solves
+
+$$
+D' = a - J, \qquad J = M_\sigma \mathsf E, \qquad a = d\mathsf H^{n+1/2} - J_{ext}^{n+1/2}\ \text{fixed}.
+$$
+
+With one rate $r = \sigma/\varepsilon$ per edge and $z = r\Delta t$, both rules have the form $D^{n+1} = e\,D^n + \varphi\,\Delta t\,a$:
+
+| `conduction` | $e$ | $\varphi$ | heat of an edge |
+|---|---|---|---|
+| `midpoint` | $\dfrac{1 - z/2}{1 + z/2}$ | $\dfrac{1}{1 + z/2}$ | $z\,\bar D\,\bar{\mathsf E}$, with $\bar D = \tfrac12(D^n + D^{n+1})$ |
+| `exact` | $e^{-z}$ | $\dfrac{1 - e^{-z}}{z}$ | $\int_0^{\Delta t} r\,D\,\mathsf E\,\mathrm dt$ |
+
+The heat goes to the ends of the edge as above. With a star that is not diagonal and coefficients that vary, `midpoint` solves
+$(M_\varepsilon + \tfrac{\Delta t}{2} M_\sigma)\,\bar{\mathsf E} = D^n + \tfrac{\Delta t}{2} a$, the star of a medium with the permittivity
+$\varepsilon + \tfrac{\Delta t}{2}\sigma$, and $D^{n+1} = D^n + \Delta t\,(a - M_\sigma\bar{\mathsf E})$.
+
+**Energy.** For either rule the field energy of the step of $D$ changes by the work of $a$ less the heat. The step of $B$ takes the
+work at the mean of $\mathsf E^n$ and $\mathsf E^{n+1}$. For `midpoint` that is the $\bar{\mathsf E}$ of the step of $D$, so without forcings
+
+$$
+\tfrac12\langle D^n, \mathsf E^n\rangle + \tfrac12\langle B^{n+1/2}, \star_{1/\mu} B^{n-1/2}\rangle + U(s^n)
+$$
+
+is conserved exactly, for any $\sigma \ge 0$ that may vary in space, and with the diagonal star the entropy grows in every step.
+
+**Stability.** For a frequency $\omega$ of the equations without losses the amplification factors solve
+$\lambda^2 - (1 + e - \varphi\,\omega^2\Delta t^2)\,\lambda + e = 0$, which is stable for $\omega^2\Delta t^2 \le 2(1 + e)/\varphi$. That is 4 for
+`midpoint` and $2z\coth(z/2) \ge 4$ for `exact`: the losses never lower the limit $\omega\Delta t \le 2$.
+
+**Good conductors.** The exact rule is the midpoint rule with the permittivity $\tfrac z2\coth\tfrac z2\;\varepsilon$ in place of $\varepsilon$. For small
+$z$ the factor is $1 + z^2/12$, and both are of second order. For large $z$ it is $z/2$: the displacement current is then
+$\tfrac{\Delta t}{2}\sigma\,\partial_t\mathsf E$, which holds $\mathsf E$ half a step behind $d\mathsf H/\sigma$, and the diffusion of $B$ is of
+first order in $\Delta t$. The midpoint rule has no such lag. In return it damps the part of $\mathsf E$ that is not in balance only by
+$|e| \to 1$ in a step, with alternating signs.

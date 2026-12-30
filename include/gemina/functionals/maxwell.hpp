@@ -10,6 +10,7 @@
 #include <declib/operators/hodge_star.hpp>
 
 #include "gemina/discrete/form_measures.hpp"
+#include "gemina/discrete/sampled_material.hpp"
 #include "gemina/ic/scalar_field.hpp"
 #include "gemina/system/functional.hpp"
 
@@ -126,6 +127,10 @@ public:
     {
         return eps_.profile ? std::nullopt : std::optional<Real>(eps_.value);
     }
+    /// @brief The permittivity at a point.
+    [[nodiscard]] Real permittivity(std::span<const Real> x) const { return eps_(x); }
+    /// @brief E of a D, zero on the wall edges.
+    [[nodiscard]] declib::Expr electric_field(const declib::Expr& D) const;
     /// @brief The map from D to E, before the wall edges are zeroed.
     [[nodiscard]] const declib::OpPtr& electric_star() const noexcept { return starE_; }
     /**
@@ -166,12 +171,9 @@ private:
     /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
     [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;
 
-    /// How a coefficient is averaged where it jumps: the arithmetic mean for eps on edges in the interface, whose tangential
-    /// E is continuous, and the harmonic one for mu on faces in it, whose normal B is.
-    enum class Mean { Arithmetic, Harmonic };
     /// c.value or its profile as a weight for the stars that sample it at points: null, with the number in @p factor, when it
     /// is constant.
-    declib::MaterialPtr weight(const Coefficient& c, Mean mean, Real& factor) const;
+    declib::MaterialPtr weight(const Coefficient& c, InterfaceMean mean, Real& factor) const;
     /// D = P star_w E of the edge integrals of the field @p f (any electric star but the diagonal one).
     void weighted_flux(const declib::OpPtr& star, const declib::Form& E, declib::Form& out) const;
     /// The largest frequency of the discrete equations, by power iteration.

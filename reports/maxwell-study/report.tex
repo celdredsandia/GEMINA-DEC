@@ -29,7 +29,7 @@ their errors nevertheless stay far below those of the second-order stars.
 \end{abstract}
 
 \noindent\fbox{\parbox{0.97\linewidth}{\textbf{Status.} The study is planned in seven stages (\code{plans/maxwell-study.md}). Stages 1 and 2, the choice of the Hodge star, have been run in GEMINA-DEC on all grids (Sections~\ref{sec:spectrum} and~\ref{sec:stage2}), and stage 3, the time integrators, on boxes and one ring (Section~\ref{sec:res-integrators}).
-Stage 4, the hard cases, is in Section~\ref{sec:res-hard}, stage 5, error against time, in Section~\ref{sec:res-work5}, stage 6, the metric bracket in space, in Section~\ref{sec:res-bracket}, and stage 7, time stepping with dissipation, in Section~\ref{sec:res-damping}. All stages have been run. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
+Stage 4, the hard cases, is in Section~\ref{sec:res-hard}, stage 5, error against time, in Section~\ref{sec:res-work5}, stage 6, the metric bracket in space, in Section~\ref{sec:res-bracket}, and stage 7, time stepping with dissipation, in Section~\ref{sec:res-damping}. All stages have been run. Section~\ref{sec:res-conductors} adds good conductors and a conductivity that varies in space. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
 written before GEMINA-DEC offered a choice of star. Grids are small, at most $64^3$ cells on a box in (G) and $28^3$ in (P). Section~\ref{sec:open} lists what is missing.}}
 
 \tableofcontents
@@ -322,6 +322,21 @@ The bracket itself shares the entropy production, not the heat, equally between 
 
 A split starts every step of the modified-equation leapfrog anew. That lowers its limit on $\omega_{\max}\dt$ from 5.69 to 3.23, and below it the fastest waves are damped. St\"ormer--Verlet is a one-step method and keeps its limit and its shadow energy in the wave part.
 
+\paragraph{Conduction in the step of $D$.} St\"ormer--Verlet with half steps of $B$ can solve the conduction together with the curl of $\sH$ (\code{leapfrog-ohmic}). With $a=d\sH^{n+1/2}$ fixed over the step and $\lambda=\sigma/\varepsilon$, $z=\lambda\dt$, the step of $D$ solves $\dot D=a-\lambda D$:
+\begin{equation}
+D^{n+1}=e\,D^n+\varphi\,\dt\,a,\quad
+\text{midpoint: } e=\frac{1-z/2}{1+z/2},\ \varphi=\frac1{1+z/2};\quad
+\text{exact: } e=\mathrm e^{-z},\ \varphi=\frac{1-\mathrm e^{-z}}{z},
+\label{eq:leapfrog-ohmic}
+\end{equation}
+and the heat $\int\lambda D\sE\,\mathrm dt$ of an edge goes to its ends as in \eqref{eq:exact-ohmic}. Four properties follow.
+\begin{itemize}[nosep]
+\item \emph{Stability.} The step is stable for $(\omega\dt)^2\le2(1+e)/\varphi$, which is 4 for the midpoint rule and $2z\coth(z/2)\ge4$ for the exact one. Conduction never lowers the limit of St\"ormer--Verlet.
+\item \emph{Energy.} With the midpoint rule $\half\langle D^n,\sE^n\rangle+\half\langle B^{n+1/2},\sH^{n-1/2}\rangle+U^n$ is conserved to round-off for any $\sigma$, because the steps of $B$ and $D$ see the same mean field $\half(\sE^n+\sE^{n+1})$, whose heat is not negative in sum.
+\item \emph{Good conductors.} The exact rule is the midpoint rule in a medium of permittivity $\frac z2\coth\frac z2\,\varepsilon$. For large $z$ this holds $\sE$ half a step behind $d\sH/\sigma$, so that $B$ diffuses with an error of first order. The midpoint rule stays second order, but fields out of balance decay only by $|e|\to1$, with alternating signs.
+\item \emph{Other stars and media.} If the star is not diagonal and $\varepsilon$ or $\sigma$ varies, the midpoint rule is one solve, $(M_\varepsilon+\frac{\dt}2M_\sigma)\bar\sE=D^n+\frac{\dt}2a$. Its matrix is the star of a medium with the permittivity $\varepsilon+\frac{\dt}2\sigma$. The exact rule has no such form.
+\end{itemize}
+
 \section{Test problems and set-up}
 \label{sec:grids}
 \paragraph{Grids.} All are maps of a box with $N^3$ cells: \emph{uniform}; \emph{stretched}, $x_a=\xi_a+0.1\sin2\pi\xi_a$ (cell ratio about 4); \emph{wavy}, $x_a=\xi_a+0.04\prod_b\sin2\pi\xi_b$, which is not orthogonal; and a quarter \emph{annulus}, $1<r<2$. The first three are periodic or have conducting walls on all sides. The annulus has walls.
@@ -591,7 +606,7 @@ The methods of Section~\ref{sec:time} for the dissipative system were compared u
 The error of the time step compares $D$ and $B$ at $t=1$ with RK4 on the same grid at a much smaller step.
 
 \begin{figure}[ht]\centering\includegraphics[width=\linewidth]{damping}
-\caption{(G) Error of the time step at $t=1$. Left and middle: against time on one core, conduction with $\sigma=2$, four steps per method. Right: with $\dt=0.02$ and $\sigma$ from 1 to 1000. EC~$s$: energy-conserving with $s$ stages; SV and ME4: St\"ormer--Verlet and the modified-equation leapfrog, split.}\label{fig:damping}\end{figure}
+\caption{(G) Error of the time step at $t=1$. Left and middle: against time on one core, conduction with $\sigma=2$, four steps per method. Right: with $\dt=0.02$ and $\sigma$ from 1 to 1000. EC~$s$: energy-conserving with $s$ stages; SV and ME4: St\"ormer--Verlet and the modified-equation leapfrog, split. LO: \code{leapfrog-ohmic}, Section~\ref{sec:res-conductors}.}\label{fig:damping}\end{figure}
 \input{tables/damping}
 \input{tables/damping_long}
 
@@ -605,6 +620,24 @@ The unsplit methods improve instead, because the fast transient is gone at $t=1$
 \item \textbf{The modified-equation leapfrog loses in a split.} Its limit drops from 5.69 to 3.23, as Section~\ref{sec:time} predicts. The runs beyond it on the wavy grid blew up. The splitting error makes the whole second order, so that it gains little over St\"ormer--Verlet at the same time, and loses with collocation 4 on the wavy grid.
 \item \textbf{The exact step and the bracket differ in space.} On the wavy grid with the metric-averaged star the error in Figure~\ref{fig:damping}'s measure levels off at $3.3\cdot10^{-3}$ with the exact step, but falls to $3.4\cdot10^{-4}$ with the bracket. This is the $O(h^2)$ difference explained at \eqref{eq:exact-ohmic}, not an error in time: the error against the exact solution, 0.8 to 0.9\,\%, is no larger with the exact step.
 \item \textbf{Long runs.} Every run went towards equilibrium, and the entropy fell in no step by more than round-off (Table~\ref{tab:damping-long}). With every process, $T$ becomes uniform; with conduction alone nothing evens it out. RK4 kept $H$ to $3\cdot10^{-7}$ over 1000 steps in half the time of the energy-conserving method, on the wavy grid in a tenth.
+\end{itemize}
+
+\subsection{Good conductors, and a conductivity that varies in space, in GEMINA-DEC}
+\label{sec:res-conductors}
+The bracket now takes a profile $\sigma(x)$, which may be zero in places, as a weight inside the star: $J=M_\sigma\sE$. Edges in an interface take the mean of the two sides. The step \eqref{eq:leapfrog-ohmic} was tested with a slab, $0.25<x<0.75$, next to vacuum ($32\times8\times8$ cells, $t=1$), and added to the runs of stage 7.
+
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{conductors}
+\caption{(G) Left and middle: error of the time step for a wave in a box with a conducting slab, against a step of $1/16384$. Right: error in space of $B$ for $\sigma(x)$, midpoint rule.}\label{fig:conductors}\end{figure}
+\input{tables/conductors}
+
+\begin{itemize}[nosep]
+\item \textbf{$B$ diffuses.} In the runs of Figure~\ref{fig:damping}, right, the midpoint rule has an error of 1.5\,\% at $z=0.4$, $3\cdot10^{-4}$ at 1, $4\cdot10^{-6}$ at 4 and $4\cdot10^{-8}$ at 20. The split step has 11, 13, 35 and 51\,\% there. RK4, the other explicit method that keeps the diffusion, is unstable beyond $z=2.8$.
+\item \textbf{The slab.} With $\sigma=1000$ and $z=3.9$ in the slab the midpoint rule has an error of 0.6\,\%, like SDIRK2; the one-stage energy-conserving method has 1.2\,\% and the split step 7.4\,\% (Figure~\ref{fig:conductors}). All are of second order there except the split step, which reaches it only for $z<1$.
+\item \textbf{Energy.} The shadow energy of the midpoint rule changed by at most $10^{-13}$ of its value in all runs without a source, also with the solve for non-diagonal stars. The energy itself oscillates by up to 0.1\,\% in the slab runs. SDIRK2 changed it by up to 2.6\,\%, and the entropy rose in every step where fields were present, with each method.
+\item \textbf{Midpoint or exact.} For $z<1$ the two agree in the slab, and with $\sigma=2$ the exact rule is better by 10\,\% at most. In a good conductor the exact rule loses: $8\cdot10^{-4}$ against $4\cdot10^{-6}$ at $z=4$, the first-order error predicted above. It wins again, by up to 17\,\%, in the slab at $z>4$, where the fields start out of balance with the conductor and the midpoint rule lets them ring. The midpoint rule is the default.
+\item \textbf{Cost.} A step takes 0.4 (diagonal star) to 0.85 times (collocation 4 on the wavy grid) as long as the split step with \eqref{eq:exact-ohmic}, timed one after the other, and has the same error for small $z$.
+\item \textbf{A smooth $\sigma(x)$ costs no order.} Collocation 4 and 6 converge at order 4 and 6, the others at order 2 (Table~\ref{tab:conductors}). At a jump every star is of about second order if the fields are in balance with the conductor at the start. If a wave fills the slab at $t=0$, as in the runs in time, kinks start at the interfaces and every star falls to first order.
+\item \textbf{Jumps on non-orthogonal grids} need the Galerkin star, or collocation with the \code{split} stencil. The averaged stencils are not sums of squares there, and are refused.
 \end{itemize}
 
 \section{Conclusions, and what is missing}
@@ -623,7 +656,7 @@ The unsplit methods improve instead, because the fast transient is gone at $t=1$
 \item Integrators without dissipation: St\"ormer--Verlet for the second-order stars, the modified-equation leapfrog for the high-order ones, and Blanes--Moan 4 when the error in time must be below about $10^{-5}$ or the energy may not oscillate. All of them keep a shadow energy exactly.
 \item The metric bracket: the energy's star in the bracket too (W1). With a high-order star put the temperature at the vertices (Section~\ref{sec:res-vertices}): the fields then keep the order of the star whatever $T$ does. With one temperature per edge, the default, high order survives only while $T$ is nearly uniform, and the damping itself heats the medium. Heat conduction is of second order with every star.
 \item With dissipation the step follows from $z=\sigma\dt/\varepsilon$. For $z\lesssim0.1$ take RK4, or St\"ormer--Verlet split with the exact conduction step if a second-order star is used and conduction is the only loss. If $H$ must be exact, take the two-stage energy-conserving method, up to $z$ of about 4.
-Beyond that take SDIRK2, which is not exact in the energy. Do not split for $z>0.1$.
+Beyond that take SDIRK2, which is not exact in the energy. Do not split for $z>0.1$. With conduction as the only loss, \code{leapfrog-ohmic} with the midpoint rule works at every $z$: it is explicit with the diagonal star, cheaper than the split step and keeps a shadow energy exactly (Section~\ref{sec:res-conductors}). RK4 stays the more accurate one for $z\lesssim0.1$.
 \end{enumerate}
 
 \medskip\noindent\textbf{What is missing}
@@ -634,9 +667,8 @@ Beyond that take SDIRK2, which is not exact in the energy. Do not split for $z>0
 \item Why walls cut the order to about 3 for fields with normal $\sE$, and whether better closures can avoid it.
 \item Larger grids and parallel runs; a stencil at material interfaces that keeps the order of the high-order stars.
 \item More than second order for heat conduction, and for polarization relaxation when the temperature varies.
-\item A conductivity that varies in space, which the bracket does not take yet; damped modes of the annulus as exact solutions.
-\item An explicit step for good conductors that solves the conduction together with the drift of $D$, with $\sH$ frozen, and so keeps the diffusion of $B$.
-\item The exact step together with the relaxation processes and heat conduction. Today these need an implicit group.
+\item Damped modes of the annulus as exact solutions.
+\item Conduction in the step of $D$ together with the relaxation processes and heat conduction. Today these need an implicit group.
 \end{itemize}
 With stage 7 the plan is complete. The items above are the follow-up work.
 
@@ -653,6 +685,7 @@ With stage 7 the plan is complete. The items above are the follow-up work.
 \item (G), stage 5: in \code{programs/}, \code{run\_work.py}, with nothing else running, and then \code{make\_work\_results.py}.
 \item (G), stage 6: in \code{programs/}, \code{run\_bracket.py} and then \code{make\_bracket\_results.py}. The part \code{vertices} has the temperature at the vertices.
 \item (G), stage 7: in \code{programs/}, \code{run\_damping.py}, in three parts, and then \code{make\_damping\_results.py}.
+\item (G), Section~\ref{sec:res-conductors}: in \code{programs/}, \code{run\_conductors.py} and then \code{make\_conductor\_results.py}.
 \item (P): \code{programs/maxwell\_time\_domain.cpp} and \code{programs/metric\_weights*.py}. The usage is at the top of each file. The raw output is in \code{data/}.
 \item \code{python3 programs/make\_figures.py} and \code{python3 programs/make\_stage\_results.py} rebuild all figures and the generated tables; \code{latexmk -pdf report.tex slides.tex} builds the documents.
 \end{itemize}

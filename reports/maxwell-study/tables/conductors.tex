@@ -1,0 +1,10 @@
+\begin{table}[ht]\centering\small
+\caption{(G) A conductivity that varies in space, \code{leapfrog-ohmic} with the midpoint rule: error of $B$ against a fine grid, and the order between the two finest grids. Slab: a pulse meets $\sigma=20$ in $0.6<x<0.9$. Smooth: a wave in $\sigma=50+25\sin2\pi x$.}\label{tab:conductors}
+\begin{tabular}{@{}lrrrrrrrr@{}}\toprule
+& \multicolumn{4}{c}{slab} & \multicolumn{4}{c}{smooth}\\\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+star & 20 & 40 & 80 & order & 20 & 40 & 80 & order\\\midrule
+diagonal & 1.4e$-$1 & 2.2e$-$2 & 4.8e$-$3 & 2.2 & 8.5e$-$3 & 2.1e$-$3 & 5.3e$-$4 & 2.0\\
+Whitney & 2.2e$-$1 & 5.1e$-$2 & 1.2e$-$2 & 2.1 & 6.7e$-$3 & 1.7e$-$3 & 4.2e$-$4 & 2.0\\
+collocation 4 & 1.7e$-$1 & 4.4e$-$2 & 1.1e$-$2 & 2.0 & 2.4e$-$4 & 1.5e$-$5 & 9.7e$-$7 & 4.0\\
+collocation 6 & 1.8e$-$1 & 4.5e$-$2 & 1.1e$-$2 & 2.0 & 1.4e$-$5 & 2.3e$-$7 & 3.5e$-$9 & 6.0\\
+\bottomrule\end{tabular}\end{table}
