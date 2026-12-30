@@ -54,7 +54,7 @@ Section~\ref{sec:next} lists what it leaves to the codes.}}
   \item \textbf{BVD is for short runs.} It has the smallest errors after one crossing. After ten its loop has three times that error at $128^2$, and its density overshoots by 71\,\% (Table~\ref{tab:final-long}). WENO7-Z is the steadiest.
   \item \textbf{TENO6 is not safe for smooth 1-forms on mapped grids.} Centred transport is unstable there, and TENO6 hardly damps it: after ten crossings its error is six times that of WENO5 (Table~\ref{tab:final-growth}). WENO7-Z is stable.
   \item \textbf{In a compressible flow WENO7-Z is the most accurate for smooth forms}, 15 to 20 times better than WENO5, and positivity holds at little cost (Table~\ref{tab:final-compressible}).
-  \item \textbf{Vector and covector fields are second order} when smooth, with every scheme, because of the term that turns their values (Table~\ref{tab:final-bundles}).
+  \item \textbf{Vector and covector fields rank as scalar forms do.} When smooth they reach the order of the reconstruction, now that the term that turns their values is fourth order (Table~\ref{tab:final-bundles}); it was second order in the earlier editions, and so was every scheme.
   \item \textbf{Three dimensions change nothing in the ranking.} The 2-form behaves like the 1-form: closed ones stay closed on every grid, constant ones are lost on rough grids, and its errors lie between those of 0-forms and densities (Tables~\ref{tab:solid-order} and~\ref{tab:solid-jumps}). TENO6 keeps thin sheets best (Table~\ref{tab:solid-swirl}), and WENO7-Z is again much the more accurate for smooth 1-forms on the wavy grid.
   \item \textbf{Accuracy is worth its price.} For the same error WENO7-Z needs 2 to 16\,\% of the time of WENO5 for smooth forms, and TENO6 13 to 43\,\% for filaments and sheets (Table~\ref{tab:cost-equal}). WENO5-Z is both faster and more accurate than WENO5. MP5 loses its low cost where the form is not smooth, and BVD does not pay.
 \end{enumerate}
@@ -91,7 +91,7 @@ Section~\ref{sec:next} lists what it leaves to the codes.}}
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now. It still refuses open boundaries on mapped grids (\texttt{TODO.md}, A15). Vector-valued forms need a velocity gradient of higher order (A18).
+  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now. It still refuses open boundaries on mapped grids (\texttt{TODO.md}, A15). For vector-valued forms the velocity gradient of a flux on mapped grids and the adjoint fiber term are still second order (A18).
   \item \textbf{In DecLib++:} generated kernels for runs with walls; a shorter limiter for MP5 (A19); more accurate closures; and whether constant forms with $0<k<n$ can be kept on mapped grids.
 \end{itemize}
 

@@ -393,7 +393,7 @@ What was done differently: the orders end at t = 0.25; the finest grids ran with
 - **Compressible flow.** WENO7-Z is the most accurate for smooth forms, 15 to 20 times better than WENO5 on the box. `positive` holds and costs little.
 - **256² cells.** The ranking stays, and WENO7-Z passes MP5.
 - **Bounds.** They hold in filaments too. The flux limiter costs 4 to 7 % and makes BVD more accurate.
-- **Vector and covector fields.** Second order when smooth, with every scheme, because DecLib++'s velocity gradient is (TODO A18). Discs rank as scalar forms do.
+- **Vector and covector fields.** Second order when smooth, with every scheme, because DecLib++'s velocity gradient was. Since 2026-12-30 it is fourth order, the runs were repeated, and WENO7-Z converges at 5.4 to 5.7 (what is left: TODO A18). Discs rank as scalar forms do.
 - **A bug.** TENO6 could divide zero by zero where data are constant up to round-off, since negative round-off in the smoothness indicators made
   all of them zero at once. WENO-CU6 had the same weakness. Fixed in DecLib++ (pull request 239).
 

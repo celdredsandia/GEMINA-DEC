@@ -282,7 +282,7 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
   \item About 580 runs. At $256^2$ cells the ranking is the same, and WENO7-Z passes MP5.
   \item Every bound holds in filaments, and positivity in a compressible flow. The flux limiter costs 4 to 7\,\% and makes BVD more accurate.
   \item Slip walls change nothing. On the wavy grid 1-forms in filaments have about twice the error.
-  \item Smooth \alert{vector and covector fields are second order} with every scheme: the gradient that turns their values is. For discs the reconstruction decides, as for scalar forms.
+  \item Smooth \alert{vector and covector fields} reach the order of the scheme: WENO7-Z is 12 to 17 times better than WENO5. The gradient that turns their values is fourth order now. For discs the reconstruction decides, as for scalar forms.
   \item Found and fixed on the way: TENO6 could divide zero by zero where data are constant (DecLib++ pull request 239).
 \end{itemize}
 \end{frame}
