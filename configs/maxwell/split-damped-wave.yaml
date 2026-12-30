@@ -1,0 +1,35 @@
+# A plane wave in a conducting medium, with a split time step: Stormer-Verlet for the waves, and the
+# exact decay of the electric field for the conduction, whose loss heats the medium (exact-ohmic).
+# Needs sigma dt / eps below about 0.1. The total energy oscillates a little (Stormer-Verlet) and does not drift.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets: [{type: dissipative-em, coefficients: hat, conductivity: 2.0}]
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1], conductivity: 2.0}  # conductivity as in the bracket
+
+timestepping:
+  method: split
+  split:
+    scheme: strang
+    groups:
+      - {terms: [dissipative-em], method: exact-ohmic}
+      - {terms: [model], method: stormer-verlet}
+  cfl: 0.5
+  final_time: 0.5
+
+output:
+  directory: runs/maxwell-split-damped-wave
+  stats_every: 10

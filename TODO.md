@@ -120,7 +120,6 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
 | [X11](#x11) | `dissipative-em`: forces at the quadrature points of the star | New | Next | DecLib++ (the factors of a star's mass matrix) |
-| [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
@@ -188,6 +187,7 @@ names the older items to finish first: one in DecLib++ is left.
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
 | [T10](#t10) | Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve | Fix | Later |  |
+| [T11](#t11) | Maxwell in good conductors: an explicit step that keeps the diffusion of B | New | Later |  |
 
 ### Speed and code structure
 
@@ -498,9 +498,6 @@ names the older items to finish first: one in DecLib++ is left.
 
 - <a id="x1"></a>**X1. Absorbing or transmissive boundaries**
   <br>Today the only walls are conducting.
-- <a id="x4"></a>**X4. Split integrator: explicit Maxwell part, implicit dissipative part**
-  <br>Dissipative electrodynamics: a split integrator that advances the Maxwell part with Yee or Störmer–Verlet
-  and the metric bracket with an implicit (energy-conserving) step.
 - <a id="x5"></a>**X5. Dissipative electrodynamics: more physics (relaxation force on any layout, tensor
   coefficients, Ohm's law)**
   <br>Dissipative electrodynamics: a DecLib++ wedge of straight and twisted forms for the polarization-relaxation
@@ -659,6 +656,11 @@ names the older items to finish first: one in DecLib++ is left.
   for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
   stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
   geometric multigrid method for the curl-curl operator.
+- <a id="t11"></a>**T11. Maxwell in good conductors: an explicit step that keeps the diffusion of B**
+  <br>The split steps with `exact-ohmic` need sigma dt/eps below about 0.1: beyond it E is gone after each step and B stops diffusing
+  (`reports/maxwell-study/`, stage 7). Solve the conduction together with the drift instead, dD/dt = curl H - (sigma/eps) D with H
+  frozen, as the exponential or semi-implicit Yee step does; the lost field energy still has to go to the entropy.
+  Also: `exact-ohmic` takes conductivity alone, while the two relaxation processes and heat conduction need an implicit group.
 
 ### Speed and code structure: details
 
