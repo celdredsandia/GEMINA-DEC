@@ -126,6 +126,11 @@ TEST(HodgeCoefficients, ReadsTheBlock)
     EXPECT_EQ(layers(x1), 10);
     EXPECT_EQ(layers(x2), 1);
     EXPECT_TRUE(layers.piecewise_constant());
+    const auto board = read(ctx, "{physics: diffusion, sampling: points, density: {shape: checkerboard, values: [3, 5]}}").by_name.at("density");
+    EXPECT_FALSE(board.cells);
+    EXPECT_TRUE(a.by_name.at("permittivity").cells);
+    for (const Real x : {0.2, 0.8})
+        for (const Real y : {0.2, 0.8}) EXPECT_EQ((*board.fields[0])(std::vector<Real>{x, y}), x == y ? 3 : 5);
     EXPECT_TRUE(read(ctx, "{physics: diffusion, density: 2, conductivity: {shape: sine, background: 2}}").smooth());
     EXPECT_TRUE(read(ctx, "{physics: diffusion}").empty());
 
@@ -142,6 +147,9 @@ TEST(HodgeCoefficients, ReadsTheBlock)
              "{physics: diffusion, average: median, density: 2}",                     // unknown average
              "{physics: diffusion, density: {shape: layers, axis: 0, interfaces: [0.5], values: [1]}}",
              "{physics: diffusion, density: {shape: layers, axis: 0, interfaces: [0.5, 0.25], values: [1, 2, 3]}}",
+             "{physics: diffusion, sampling: edges, density: 2}",
+             "{physics: diffusion, density: {shape: checkerboard, values: [1, 2, 3]}}",
+             "{physics: diffusion, density: {shape: checkerboard, center: [0.3, 0.5], values: [1, 2]}}",
              "{physics: diffusion, density: {shape: layers, axis: 5, interfaces: [0.5], values: [1, 2]}}",
              "{physics: diffusion, density: {shape: step, low: [0, 0, 0], high: [1, 0, 1]}}",
              "{physics: diffusion, density: {checkpoint: onlyfile.h5}}",

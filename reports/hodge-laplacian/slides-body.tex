@@ -236,6 +236,25 @@ MGD 6 has five. 0-forms hardly notice.
 at $10^3$ and 0.06 at $10^5$.
 \end{frame}
 
+\begin{frame}{Where a weight jumps, MGD is of first order}
+\centering
+\includegraphics[width=0.94\linewidth]{figures/jumps-layers}
+
+\small
+\begin{itemize}
+\item Eigenvalues of 1-forms, a jump by a factor 10 on grid planes. MGD reaches across the interface and misses the jump there.
+\item Second-order stars keep order 2, since their forms may jump at cell faces. Collocation too, on uniform grids, mostly with the smallest errors.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Interfaces between grid planes}
+\centering
+\includegraphics[width=0.84\linewidth]{figures/jumps-between}
+
+\small With one value per cell every star has the same error, that of the moved interface. The diagonal star with the layered
+average of the true profile does best: 0.4\,\% on $64^2$ cells.
+\end{frame}
+
 \begin{frame}{Cost: the wider matrices pay for themselves}
 \centering
 \includegraphics[width=0.74\linewidth]{figures/cost}
@@ -256,7 +275,8 @@ $48^2$ cells: 0.4 to 0.5\,s, error $2\cdot10^{-3}$. One core, direct solver.
 \item \texttt{Pam} and \texttt{Full} are not high-order stars with walls.
 \item On \textbf{rough grids} only the discrete geometric star keeps converging.
 \item \textbf{Strong anisotropy} at an angle to the grid needs a star of order 6 or MGD 4, also for modest accuracy.
+\item \textbf{Weights that jump} need a second-order star, or collocation on a uniform grid. MGD is of first order there.
 \end{itemize}
 \medskip
-\textbf{Next:} layers and other discontinuous weights with the model.
+\textbf{Next:} cost and iterative solvers, and forms hosted on the dual grid.
 \end{frame}

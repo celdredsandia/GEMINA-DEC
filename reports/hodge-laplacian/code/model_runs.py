@@ -7,7 +7,8 @@ Stages (sections of plans/hodge-laplacian-study.md): b1 source problems, b2 lowe
 b4 three dimensions; on mapped grids: c1 source problems, c2 lowest eigenvalues, c3 harmonic forms of a full annulus,
 c4 skewness, c5 rough grids, c6 three dimensions; with coefficients: d1 constant weights, d2 source problems with
 smooth weights, d3 lowest eigenvalues with smooth weights, d4 contrast, d5 constant tensors, d6 the tensor on the box
-that a sheared grid stands for (c2 has that grid). Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
+that a sheared grid stands for (c2 has that grid); with coefficients that jump: e1 layers on grid planes, e2 layers
+between grid planes, e3 checkerboard, e4 0-forms with the constant source 1. Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
 again: runs that the file has already are skipped. A refused combination of star and grid gives one row, `refused`.
 """
 from __future__ import annotations
@@ -24,6 +25,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import h5py
+import numpy as np
 import yaml
 
 HERE = Path(__file__).resolve().parent
@@ -78,8 +81,11 @@ SLOTS = {0: ("diffusion", {"mass": "density", "upper": "conductivity"}),
 
 
 def coefficients(name: str, degree: int) -> dict:
-    """The model's `coefficients` in 2D: smooth, weights (constants), contrast-C (one weight between 1 and C),
-    tensor-R-A (eigenvalues R and 1, the first at A degrees to the x axis), shear-S (that of a grid sheared by S)."""
+    """The model's `coefficients` in 2D (layers also in 1D): smooth, weights (constants), contrast-C (one weight between 1 and C),
+    tensor-R-A (eigenvalues R and 1, the first at A degrees to the x axis), shear-S (that of a grid sheared by S).
+    Those that jump, along x: layers-C (1, C, 1 between planes of all grids), mu-C (the same in the permeability), half-C
+    (1 and C, on either side of the middle), off-C (1, C, 1, never on a grid plane), each with an optional average and, for
+    off, the sampling in front of it; and checker-C (C and 1 in the quarters around the middle)."""
     physics, slots = SLOTS[degree]
     c = {"physics": physics}
     kind, *arg = name.split("-")
@@ -88,6 +94,17 @@ def coefficients(name: str, degree: int) -> dict:
     if kind == "weights":
         return c | {key: {"mass": 2.0, "upper": 0.5, "lower": 3.0}[slot] for slot, key in slots.items()}
     main = {0: "conductivity", 1: "permittivity", 2: "conductivity"}[degree]
+    if kind in ("layers", "mu", "half", "off"):
+        top = float(arg[0])
+        cuts = {"half": [0.5], "off": [0.2871, 0.6437]}.get(kind, [0.25, 0.625])
+        c |= {"permeability" if kind == "mu" else main: {"shape": "layers", "axis": "x", "interfaces": cuts, "values": [1, top, 1][:len(cuts) + 1]}}
+        if kind == "off":
+            c["sampling"] = arg.pop(1)
+        if kind in ("half", "off"):  # the wavy map keeps the planes in the middle, but the model refuses all of its planes
+            c["allow_misaligned"] = True
+        return c | ({"average": arg[1]} if len(arg) > 1 else {})
+    if kind == "checker":  # the small gauge weight moves the gradients out of the lowest eigenvalues
+        return c | {main: {"shape": "checkerboard", "values": [float(arg[0]), 1]}, "allow_misaligned": True} | ({"gauge": 0.02} if degree == 1 else {})
     if kind == "contrast":
         top = float(arg[0])
         return c | {main: sine((top + 1) / 2, (top - 1) / 2, [1, 1], [0.3, 0.1])}
@@ -100,7 +117,7 @@ def coefficients(name: str, degree: int) -> dict:
 
 
 def keys(stage: str) -> list[str]:
-    return [*KEYS, "coefficient"] if stage.startswith("d") else KEYS
+    return [*KEYS, "coefficient"] if stage[0] in "de" else KEYS
 MIXED = [("essential", "natural"), ("natural", "essential"), ("essential", "natural")]
 
 
@@ -137,6 +154,9 @@ def config(case: dict, out: str) -> dict:
         if case["boundary"] != "periodic":
             model["measures"] = {"wall_layer": 0.125}
         cfg["steady"] = {"rtol": 1e-12}
+    elif case["problem"] == "constant-source":
+        model["source"] = 1
+        cfg["steady"] = {"rtol": 1e-12}
     elif case["problem"] == "eigen":
         cfg["eigen"] = {"count": 12, "tol": 1e-12}
     else:
@@ -145,13 +165,19 @@ def config(case: dict, out: str) -> dict:
 
 
 def values(case: dict, out: str) -> dict[str, float]:
+    if case["problem"] == "constant-source":  # u at the vertices of the coarsest grid
+        with h5py.File(f"{out}/fields.h5") as f:
+            u = f["forms/u/vertex"][-1]
+        u = u[(slice(None, None, case["cells"] // 16),) * case["dim"]]
+        return {"u_" + "_".join(map(str, i)): float(v) for i, v in np.ndenumerate(u) if all(0 < j < 16 for j in i)}
     row = statistics_rows(out)[-1]
     if case["problem"] == "source":
         return {k: float(v) for k, v in row.items() if k.startswith("error_common_") or
                 k in ("error_max_u", "error_wall_u", "error_interior_u")}
     s = {k: [float(x) for x in v] for k, v in read_statistics(out, "spectrum").items()}
     if case["problem"] == "eigen":
-        return {f"{k}_{i}": s[k][i] for i in range(len(s["eigenvalue"])) for k in ("eigenvalue", "error", "angle")
+        jumps = case.get("coefficient", "").startswith(("layers", "mu", "half", "off", "checker"))
+        return {f"{k}_{i}": s[k][i] for i in range(len(s["eigenvalue"])) for k in ("eigenvalue", "error", "angle", *["kind"] * jumps)
                 if (k != "angle" or case["grid"] == "ring") and k in s and math.isfinite(s[k][i])}
     # The whole spectrum: the computed and the exact eigenvalues in order, without the harmonic ones.
     pairs = [(v, e) for v, e in sorted(zip(s["eigenvalue"], s["exact"])) if e > 1e-8]
@@ -216,10 +242,13 @@ def cases(stage: str):
         # without MGD 4: the kernels of this case take more than 15 minutes to compile
         yield from add("source", 3, ["wavy-0.06"], four[:1], both[:1], [1], MAPPED[:-2], [8, 12])
         yield from add("eigen", 3, ["wavy-0.06"], four[:3], both[:1], [1], MAPPED[:-1], [8, 12])
-    elif stage[0] == "d":
+    elif stage[0] in "de":
         yield from coefficient_cases(stage, add)
     else:
         raise SystemExit(f"unknown stage {stage}")
+
+
+AVERAGES = ["point", "arithmetic", "harmonic"]  # besides layered, the default
 
 
 def coefficient_cases(stage: str, add):
@@ -254,6 +283,25 @@ def coefficient_cases(stage: str, add):
             yield from weighted(names, "source", 2, ["uniform"], ["essential"], ["inhomogeneous"], [0, 1], stars, fine)
     elif stage == "d6":
         yield from weighted(["shear-0.25"], "eigen", 2, ["uniform"], ["periodic"], ["homogeneous"], [1], MAPPED, fine)
+    elif stage == "e1":
+        every, h = ["periodic", *walls], ["homogeneous"]
+        yield from weighted(["layers-10"], "eigen", 1, ["uniform"], every, h, [1], CORE, [16, 24, 32, 64, 96])
+        yield from weighted(["layers-2", "layers-10", "layers-100"], "eigen", 2, ["uniform"], every, h, [1], CORE, fine)
+        yield from weighted(["mu-10"], "eigen", 2, ["uniform"], every[:2], h, [1], CORE, fine)
+        for g, stars in (("uniform", CORE), ("stretched", CORE), ("wavy-0.06", MAPPED)):
+            yield from weighted(["half-10"], "eigen", 2, [g], walls, h, [1], stars, fine)
+        yield from weighted([f"layers-10-{a}" for a in AVERAGES], "eigen", 2, ["uniform"], walls[:1], h, [1], ["diagonal"], fine)
+    elif stage == "e2":
+        between = [16, 20, 24, 28, 32, 40, 48, 56, 64]
+        for sampling in ("cells", "points"):
+            yield from weighted([f"off-10-{sampling}"], "eigen", 2, ["uniform"], walls[:1], ["homogeneous"], [1], CORE, between)
+            yield from weighted([f"off-10-{sampling}-{a}" for a in AVERAGES], "eigen", 2, ["uniform"], walls[:1], ["homogeneous"], [1], ["diagonal"], between)
+    elif stage == "e3":
+        for g, stars in (("uniform", CORE), ("stretched", CORE), ("wavy-0.06", MAPPED)):
+            yield from weighted(["checker-0.5", "checker-0.1"], "eigen", 2, [g], walls[:1], ["homogeneous"], [1], stars, fine)
+    elif stage == "e4":
+        yield from weighted(["layers-10"], "constant-source", 1, ["uniform"], walls[:1], ["homogeneous"], [0], CORE, [16, 32, 64, 128])
+        yield from weighted(["checker-0.1"], "constant-source", 2, ["uniform"], walls[:1], ["homogeneous"], [0], CORE, [16, 32, 64, 128])
     else:
         raise SystemExit(f"unknown stage {stage}")
 

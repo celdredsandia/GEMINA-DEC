@@ -334,6 +334,7 @@ model:
   variables: {u: {degree: 1, orientation: straight}}
   coefficients:
     physics: electromagnetics          # diffusion | electromagnetics | none (default)
+    sampling: cells                    # cells (default) | points, for layers, step and checkerboard
     average: layered                   # point | arithmetic | harmonic | layered (default)
     permittivity: {shape: layers, axis: x, interfaces: [0.5], values: [1, 4]}
     permeability: 2                    # a number, a profile, a list (tensor) or a checkpoint
@@ -347,11 +348,14 @@ each name sets and whether it enters inverted (the
 the names of its star conjugate. A name the problem has no weight for is a
 configuration error, and a weight without a name is 1. A value is a positive
 number, a [profile](configuration.md#initial-conditions) block (`sine`,
-`layers`, `step`, ...; it must stay positive), a tensor, or
+`layers`, `checkerboard`, ...; it must stay positive), a tensor, or
 `{checkpoint: FILE, dataset: NAME}`, a 0-form saved in a DecLib++ checkpoint
 such as the `coefficient_<name>` fields of an earlier run. The interfaces of
-`layers` and `step` profiles must lie on primal grid planes, where the
-`layered` average is exact, unless `allow_misaligned: true`. A manufactured
+`layers`, `step` and `checkerboard` profiles must lie on primal grid planes, where the
+`layered` average is exact, unless `allow_misaligned: true`. With `sampling: cells` such a profile is one
+value per cell, that of its centre, so an interface between grid planes moves to a
+grid plane. `sampling: points` gives the stars the profile itself at their quadrature or grid
+points. A manufactured
 source needs smooth coefficients (numbers, `constant` and `sine` profiles);
 the others are for eigen runs and `source: none`. Every run writes the
 coefficients to `fields.h5` as `coefficient_<name>`.
@@ -520,6 +524,14 @@ parallelograms under refinement, and there the stars differ in kind:
 
 The loss of the `galerkin` star is the known one of lowest-order mixed elements on
 general quadrilaterals (Arnold, Boffi and Falk, SIAM J. Numer. Anal. 42, 2005).
+
+**Coefficients that jump.** Smooth coefficients do not change which star to choose, but jumps do. With
+interfaces on grid planes the second-order stars keep second order, and `collocation` is of second order on
+rectilinear grids and of first order on `wavy` ones. `galerkin` of order 4 and 6 reaches across the interface and falls
+to first order: with a jump by a factor 10 on $64^2$ cells its eigenvalues are often less accurate than those of the
+diagonal star. With interfaces between grid planes and `sampling: cells`, the shift of the interface
+dominates with every star; the diagonal star with `sampling: points` and `average: layered` does best
+([report](https://github.com/celdredsandia/GEMINA-DEC/blob/main/reports/hodge-laplacian/report.pdf), section 5.11).
 
 **`hodge-manufactured`.** An exact steady solution, the
 same at every time (the solution of the steady problem and of the heat flow

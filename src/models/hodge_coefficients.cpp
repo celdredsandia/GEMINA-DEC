@@ -183,7 +183,7 @@ HodgeCoefficients HodgeCoefficients::read(const Config& block, const DecContext&
     if (block.is_null()) return cs;
     cs.path = block.path();
     if (!block.is_map()) throw ConfigError(block.path(), "expected a map {physics, average, <names>}");
-    std::vector<std::string> keys{"physics", "average", "allow_misaligned"};
+    std::vector<std::string> keys{"physics", "average", "sampling", "allow_misaligned"};
     keys.insert(keys.end(), all_names().begin(), all_names().end());
     block.expect_keys(keys);
     const auto physics = block.get<std::string>("physics", "none");
@@ -198,6 +198,9 @@ HodgeCoefficients HodgeCoefficients::read(const Config& block, const DecContext&
             throw ConfigError(block.child("average").path(), "must be point, arithmetic, harmonic or layered");
         }
     }
+    const auto sampling = block.get<std::string>("sampling", "cells");
+    if (sampling != "cells" && sampling != "points")
+        throw ConfigError(block.child("sampling").path(), "must be cells or points");
     const bool misaligned = block.get<bool>("allow_misaligned", false);
     const int n = ctx.dim();
     const auto allowed = names_of(cs.physics);
@@ -210,6 +213,7 @@ HodgeCoefficients HodgeCoefficients::read(const Config& block, const DecContext&
         HodgeCoefficient h;
         h.name = name;
         h.path = c.path();
+        h.cells = sampling == "cells";
         auto one = [&](const Config& v, bool positive = true) -> std::shared_ptr<const ScalarField> {
             if (v.is_map()) {
                 auto f = make_scalar_field(v, ctx);
@@ -283,7 +287,7 @@ declib::MaterialPtr coefficient_material(const HodgeCoefficient& c, const DecCon
         return m;
     }
     if (c.components() == 1 && c.constant()) return declib::Material::constant(G, (*c.fields[0])(std::vector<Real>(3, 0.0)));
-    bool cells = true;
+    bool cells = c.cells;
     for (const auto& f : c.fields) cells = cells && (f->piecewise_constant() || f->constant());
     const auto fields = c.fields;
     auto f = [fields](std::span<const Real> x, std::span<Real> v) {

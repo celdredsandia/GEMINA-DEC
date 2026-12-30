@@ -95,6 +95,7 @@ struct HodgeCoefficient {
     std::vector<std::shared_ptr<const ScalarField>> fields; ///< Components; empty for a checkpoint.
     std::string file;                                       ///< Checkpoint: the CheckpointFile.
     std::string dataset;                                    ///< Checkpoint: the 0-form's name in it.
+    bool cells = true; ///< Piecewise-constant profiles: one value per cell (else the profile at every point asked for).
 
     /// @brief True if read from a checkpoint.
     [[nodiscard]] bool checkpoint() const noexcept { return !file.empty(); }
@@ -138,7 +139,7 @@ struct HodgeCoefficients {
 
 /**
  * @brief The DecLib++ Material of @p c on @p ctx's geometry: constant, per cell (piecewise-constant
- *        profiles), from the profile at the quadrature points, or read from its checkpoint (collective).
+ *        profiles, unless c.cells is false), from the profile at the quadrature points, or read from its checkpoint (collective).
  */
 [[nodiscard]] declib::MaterialPtr coefficient_material(const HodgeCoefficient& c, const DecContext& ctx,
                                                        const declib::MaterialOptions& options = {});

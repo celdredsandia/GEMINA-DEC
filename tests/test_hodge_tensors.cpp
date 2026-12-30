@@ -438,6 +438,43 @@ TEST_F(HodgeTensors, PulledBackTensorOfAMap)
     if (rank == 0) fs::remove_all(dir);
 }
 
+// Coefficients that jump. The checkerboard: Dauge's Maxwell eigenvalues on the square of side 2 (four times larger here),
+// of which the second belongs to a singular field. The small gauge moves the gradients out of the way. Whitney's
+// forms may jump at cell faces and keep second order.
+TEST_F(HodgeTensors, CheckerboardMatchesDauge)
+{
+    const std::array<Real, 3> dauge{3.317548763415, 3.366324157260, 6.186389562488};
+    const auto errors = [&](int cells, const std::string& star) {
+        std::string m = mesh(2, cells);
+        m.replace(m.find("periodic: true"), 14, "periodic: false, boundaries: {default: essential}");
+        const auto v = eigenvalues(m + model(1, "straight", star, "{physics: electromagnetics, gauge: 0.02, permittivity: {shape: checkerboard, values: [0.5, 1]}}", "none"), 4);
+        EXPECT_TRUE(v.exact.empty());
+        std::array<Real, 3> e{};
+        for (std::size_t i = 0; i < 3; ++i) e[i] = std::abs(v.computed.at(i) / 4 - dauge[i]) / dauge[i];
+        return e;
+    };
+    for (const std::string& star : {std::string("{scheme: diagonal}"), whitney}) {
+        const auto a = errors(16, star), b = errors(32, star);
+        for (const std::size_t i : {0, 2}) EXPECT_NEAR(std::log2(a[i] / b[i]), 2, 0.1) << star << " " << i;
+        for (const Real e : b) EXPECT_LT(e, 3e-3) << star;
+    }
+}
+
+// An interface between grid planes: one value per cell moves it to a plane, the profile at every point does not.
+TEST_F(HodgeTensors, SamplingOfAnInterface)
+{
+    const auto error = [&](const std::string& sampling) {
+        const auto v = eigenvalues(mesh(2, 16) + model(1, "straight", "{scheme: diagonal}", "{physics: electromagnetics, allow_misaligned: true" + sampling +
+                                                       ", permittivity: {shape: layers, axis: x, interfaces: [0.2871, 0.6437], values: [1, 10, 1]}}", "none"));
+        return largest_error(v.computed, v.exact);
+    };
+    const Real cells = error(", sampling: cells"), points = error(", sampling: points");
+    EXPECT_NEAR(cells, error(""), 1e-9); // the default; equal up to the parallel factorization
+    PetscPrintf(PETSC_COMM_WORLD, "  cells %.2e points %.2e\n", cells, points);
+    EXPECT_GT(cells, 2 * points);
+    EXPECT_LT(points, 0.06);
+}
+
 // Stars that do not couple the axes refuse, naming the coefficient. Zeros off the diagonal are fine for all.
 TEST_F(HodgeTensors, Refusals)
 {

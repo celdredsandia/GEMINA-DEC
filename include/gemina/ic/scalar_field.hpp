@@ -59,7 +59,7 @@ public:
     }
     /// @brief True if the profile is exactly a constant.
     [[nodiscard]] virtual bool constant() const { return false; }
-    /// @brief True for profiles that are constant on the pieces of a partition (`step`, `layers`): a
+    /// @brief True for profiles that are constant on the pieces of a partition (`step`, `layers`, `checkerboard`): a
     ///        material reads them once per cell.
     [[nodiscard]] virtual bool piecewise_constant() const { return false; }
     /// @brief The planes where a piecewise-constant profile jumps, per axis (empty for the others).
@@ -86,6 +86,8 @@ public:
  *   periodic axes need whole k_a, bounded axes take any, so
  *   k_a = 1/2 gives the half wave sin(pi x / L) of a cavity mode;
  * - `step`: `inside` within the box `[low, high]`, `outside` elsewhere;
+ * - `checkerboard`: two `values` that alternate between the quarters (3D: eighths) around `center`, the first one above
+ *   it along every axis;
  * - `critical-sine`: `background + amplitude sin(theta - sin(theta) / pi)`, `theta` the sum of 2 pi `wavenumbers`
  *   times the coordinates over the box (Henrick, Aslam and Powers, 2005): unlike a sine's, its third derivative
  *   does not vanish at its critical points;
