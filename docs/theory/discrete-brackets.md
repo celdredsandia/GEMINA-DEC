@@ -553,6 +553,21 @@ are conserved to round-off, and the wall pressure enters the momentum
 through $T_a^\dagger B_a$ (the boundary face values of $B_a$ that the
 adjoint of $dP$ leaves).
 
+A cell beside a wall has one open face across it, so its force would be half of what it should be. In shallow water
+(`wall_cells: corrected`) every closed block therefore reads $Ew$ for the velocity $w$ and gives $E^\dagger$ of its force. $E$ acts on the
+velocities of the cells next to the wall alone, so the blocks stay adjoint. With the mean of two cells for the velocity on a face, $E$ doubles the velocity
+across the wall in the first cell. With `velocity_order: 4` DecLib++ takes the mean of two cells on the first face inside and
+$(-1, 9, 9, -1)/16$ on the others, the matrix $V$ from cells to faces. The force of a cell is the column of $VE$ times the forces on the faces, and
+
+$$
+E = 1 + \begin{pmatrix} \tfrac34 & 0 & -\tfrac7{65} \\ \tfrac{157}{212} & -\tfrac{17}{265} & -\tfrac1{65} \\ -\tfrac{101}{212} & \tfrac{16}{265} & 0 \end{pmatrix}
+$$
+
+on the first three cells makes every column sum to 1 with its centre in the cell: the force is exact where it is linear. The price is an error
+of 17% in the flux through the first face and of 2 to 3% in the next two, against 25% in the first with order 2, where the velocity across the wall falls to zero.
+No $E$ has both the forces and the fluxes exact. The same order corrects the flux of a velocity along the wall by $(1, -2, 1)/24$ of the rows beside it, but not in the first row; there $E$ is
+$w_1 + (w_2 - w_1)/25$, which keeps a uniform flow.
+
 At **open** faces the exterior state $g$ is a ghost (a copy of the cell, or
 the initial condition one cell beyond), and the flux through the face is a
 boundary term $\beta(x)$ outside the bracket: first-order upwind fluxes of

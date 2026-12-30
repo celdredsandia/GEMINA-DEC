@@ -3,7 +3,7 @@
 
 Stage~4 takes the finalists of Section~\ref{sec:accuracy} to a stretched grid (cell sizes in the ratio 2), a channel, a closed box, both of them also stretched, and the annulus $2000\le r\le5000$\,km, in \factGridRuns{} runs. Nothing changes in the flows, except on the annulus, where a thermal vortex surrounds the hole.
 
-\paragraph{LP and walls.} The face velocity of order~4 that Section~\ref{sec:accuracy} recommends is \emph{not available between walls}. The momentum equation needs the transpose of the interpolation of the velocity, and next to a wall the transpose of a one-sided interpolation is not consistent. Order~4 for $h$ and $S$ alone is no way out: it makes the errors of vortices 10 to 80 times larger on a periodic grid, because the terms no longer cancel. What is left is a velocity of order~2, or \key{momentum\_advection: velocity-gradient}, which takes $(\nabla u)^{\mathsf T}m$ directly (\emph{grad.}\ in the tables).
+\paragraph{LP and walls.} The face velocity of order~4 that Section~\ref{sec:accuracy} recommends needs a closure next to a wall, which Section~\ref{sec:lp} describes. The tables have it with the pointwise and with the balanced Coriolis force, next to a velocity of order~2 and to \key{momentum\_advection: velocity-gradient}, which takes $(\nabla u)^{\mathsf T}m$ directly (\emph{grad.}). Order~4 for $h$ and $S$ alone is no way: it makes the errors of vortices 10 to 80 times larger on a periodic grid, because the terms no longer cancel.
 
 \subsection{Steady and carried flows}
 
@@ -26,7 +26,9 @@ Stage~4 takes the finalists of Section~\ref{sec:accuracy} to a stretched grid (c
 \begin{itemize}
   \item \textbf{All finalists keep order two on every grid,} next to walls as well. The errors on the stretched grid are half to four times those of the uniform one, up to 17 times for the momentum of the diagonal jet in LP with a velocity of order~2.
   \item \textbf{On the periodic stretched grid LP with a velocity of order~4 has the smallest errors of a velocity:} 2 to 20 times below CF for the diagonal jet and the vortices. For the jet along the grid CF is better.
-  \item \textbf{Between walls LP needs the balanced Coriolis force.} With the pointwise one the momentum of the sine jet is 10 times and that of the uniform jet 750 times less accurate. With it the errors of LP are about twice those of CF, for the uniform jet 15 times smaller, and in the stretched channel up to ten times larger.
+  \item \textbf{Between walls LP with a velocity of order~4 is as accurate as CF for jets, and more accurate for vortices.} In the box its vortex has a third of the error of $S$ and a fifth of the error of $u$ of CF, on the annulus a third and a half. Only the jet along a wall of the stretched channel has four times the error of $u$. Against a velocity of order~2 the errors are up to 11 times smaller.
+  \item \textbf{The Coriolis force has to match the velocity.} With order~4 it must be \key{pointwise}: the balanced one has means of order~2, which are out of balance with a pressure gradient of order~4, and the errors grow by 5 to 400 times, for a jet along a wall with an order of 1.5 only. With order~2 it is the other way round between walls: \key{pointwise} makes the momentum of the sine jet 10 times and that of the uniform jet 750 times less accurate than \key{balanced}.
+  \item \textbf{Centred $h$ with an upwinded ratio $S/h$ is as accurate as WENO5 for both} in CF, on every grid.
   \item \textbf{In CF the \key{lie} transport costs accuracy on stretched grids:} the velocity of the jet has 3.5 times the error of TRiSK's transport.
 \end{itemize}
 
@@ -41,7 +43,8 @@ Stage~4 takes the finalists of Section~\ref{sec:accuracy} to a stretched grid (c
 \end{table}
 
 \begin{itemize}
-  \item \textbf{In closed boxes CF is 2.5 times more accurate than LP with a velocity of order~2,} away from walls too. The order of the velocity makes the difference, not the walls: with order~4 and \emph{grad.}\ LP comes close to CF. But this option runs without compiled kernels next to walls and takes ten times as long.
+  \item \textbf{In closed boxes the velocity of order~4 brings LP close to CF:} its error is 1.2 times that of CF, against 2.5 times with a velocity of order~2. The Coriolis force and the reconstruction change it by less than a point, and \emph{grad.}\ gains nothing.
+  \item \textbf{The ratio $S/h$ upwinded on a centred mass flux loses half a point to WENO5 for $h$ and $S$,} and has three quarters of the error of the scheme with a centred buoyancy.
   \item \textbf{On the annulus all errors are below 0.8\,\%,} near the uncertainty of the reference. The vortex there stays smooth.
   \item As on the uniform grid, the reconstruction hardly matters for the error, and WENO5 for the buoyancy leaves less than 1\,\% of its variance at the scale of the grid, the centred one about 4\,\%.
 \end{itemize}
@@ -74,6 +77,7 @@ Stage~4 takes the finalists of Section~\ref{sec:accuracy} to a stretched grid (c
 
 \begin{itemize}
   \item \textbf{CF with an upwinded depth fails when the waves are ten times slower than the flow.} The jet, a steady solution, breaks up within two days on both grids, with each of the three kinetic energies tried, \key{combinatorial}, \key{blended} and \key{hollingsworth}. With centred $h$ and $S$ the same jet has an error of 0.1\,\%. So it is not the Hollingsworth instability, but the growth that Section~\ref{sec:stability} found in the linearized equations: an upwinded density in a bracket that conserves energy.
+  \item \textbf{A centred $h$ with an upwinded ratio $S/h$ cures it.} The mass flux is then centred and only the buoyancy that it carries is upwinded. The jet has the error of the centred scheme, 0.11\,\%, and the vortices have no noise in $s$ and $\zeta$. What a centred depth leaves is noise in $h$ itself, about 7\,\% of its small variance at $c/U=1$. With an upwinded $h$ the ratio does not help: the jet fails as before.
   \item \textbf{LP does not fail, and is best with the balanced Coriolis force,} which gives the smallest error of all schemes on $64^2$ cells and the least noise. With a pointwise force and a velocity of order~4 WENO5 leaves a third of the (small) variance of $h$ at the scale of the grid.
   \item \textbf{For $c/U$ of 1 and 0.5 every upwinded scheme runs to the end,} 40 time units, with little noise in $s$ and $\zeta$. CF with everything centred is full of noise at 1 and fails at 0.5.
 \end{itemize}

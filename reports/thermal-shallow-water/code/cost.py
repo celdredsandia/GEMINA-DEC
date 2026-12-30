@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Stage 5 of the thermal shallow water study: the largest stable steps of the finalists, and their cost on one quiet machine.
 
-    python cost.py <gemina-run> <data directory> [--stage limits errors times ranks compile] [--jobs 4] [--only TEXT]
+    python cost.py <gemina-run> <data directory> [--stage limits errors times ranks compile kernels] [--jobs 4] [--only TEXT]
 
 limits:   the largest Courant number of the double vortex, 64^2 cells, two days, from a ladder of steps of 9 %. Uses --jobs runs at once.
 errors:   the double vortex at 0.9 of that Courant number, on 32^2 to 128^2 cells. Uses --jobs runs at once: its times mean nothing.
 times:    the time of a step of these runs, from short ones, three repeats in three rounds. A run costs its number of steps times this.
 ranks:    20 steps on 256^2 cells with 1, 2 and 4 MPI ranks, three repeats.
 compile:  one step with an empty cache of kernels and once more.
-The last three stages run one simulation at a time: leave the machine alone meanwhile. Lines that are in the data already are skipped.
+kernels:  20 steps on 128^2 cells with one kernel per term, as in all the others, and with DecLib++'s default, which fuses the terms.
+The last four stages run one simulation at a time: leave the machine alone meanwhile. Lines that are in the data already are skipped.
 """
 import argparse
 import concurrent.futures
@@ -35,6 +36,8 @@ POSITIVE = dict(default=dict(bounds="positive"), per_variable=dict(S=dict(bounds
 METHODS = ("ssprk3", "ssprk43", "ssprk104", "3 sweeps, closed")
 COMPARED = {"periodic": ("CF weno5, q weno5", "CF lie weno7-z, q weno5", "LP weno5, order 4 velocity, pointwise", "LP weno7-z, order 4 velocity, pointwise"),
             "box": ("CF weno5, q weno5", "LP weno5, balanced")}
+FUSED = {"periodic": ("CF weno5, q weno5", "CF centred, S/h weno5, q weno5", "LP weno5, balanced", "LP weno7-z, order 4 velocity, pointwise"),
+         "box": ("CF weno5, q weno5", "CF centred, S/h weno5, q weno5", "LP weno5, balanced", "LP weno7-z, order 4 velocity, pointwise")}
 FIELDS = ("name", "grid", "scheme", "integrator", "cells", "ranks", "repeat", "cfl", "status", "steps", "seconds", "end_h", "end_S", "energy", "noise_h", "noise_buoyancy", "noise_vorticity")
 
 
@@ -72,7 +75,7 @@ def error(tmp, data, grid, row):
         row[f"end_{k}"] = f"{np.linalg.norm(a - b) / np.linalg.norm(b - b.mean()):.6e}"
 
 
-def execute(binary, data, grid, scheme, integrator, n, cfl, ranks=1, repeat=1, steps=None, cache=None):
+def execute(binary, data, grid, scheme, integrator, n, cfl, ranks=1, repeat=1, steps=None, cache=None, kernels="pernode"):
     row = dict(name=" | ".join(map(str, (grid, scheme, integrator, n, cfl, ranks, repeat))), grid=grid, scheme=scheme, integrator=integrator, cells=n, ranks=ranks, repeat=repeat, cfl=cfl, status="ok")
     c = grids.configuration(PROBLEM, grid, scheme, n, integrator, cfl)
     if integrator in LIMITED:
@@ -88,7 +91,7 @@ def execute(binary, data, grid, scheme, integrator, n, cfl, ranks=1, repeat=1, s
         env = dict(os.environ, OMP_NUM_THREADS="1", OMP_PROC_BIND="false", **({"DECLIB_KERNEL_CACHE": cache} if cache else {}))
         command = ["mpiexec", "--allow-run-as-root", "--oversubscribe", "-n", str(ranks)] if ranks > 1 else []
         start = os.times().elapsed
-        r = subprocess.run([*command, binary, str(path), "-declib_kernels", "pernode"], capture_output=True, text=True, env=env)
+        r = subprocess.run([*command, binary, str(path), "-declib_kernels", kernels], capture_output=True, text=True, env=env)
         total = os.times().elapsed - start
         if r.returncode:
             lines = [x for x in (r.stderr + r.stdout).splitlines() if x.strip()]
@@ -133,7 +136,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("binary")
     p.add_argument("data", type=pathlib.Path)
-    p.add_argument("--stage", nargs="+", default=["limits", "errors", "times", "ranks", "compile"])
+    p.add_argument("--stage", nargs="+", default=["limits", "errors", "times", "ranks", "compile", "kernels"])
     p.add_argument("--jobs", type=int, default=4, help="for the limits and the errors only")
     p.add_argument("--only", default="", help="names with this text")
     a = p.parse_args()
@@ -209,6 +212,13 @@ def main():
                 for repeat in (1, 2):
                     r = get(g, s, "ssprk3", 32, 0.4, repeat=repeat, steps=1, cache=cache)
                     print(r["name"], r["seconds"], r["status"], flush=True)
+    if "kernels" in a.stage:
+        for kernels in ("pernode", "compiled"):
+            get = table(f"kernels-{kernels}")
+            for g, s in ((g, s) for g in FUSED for s in FUSED[g]):
+                for repeat in (0, 1, 2, 3):   # the first one compiles
+                    r = get(g, s, "ssprk3", 128, 0.4, repeat=repeat, steps=20 if repeat else 1, kernels=kernels)
+                    print(r["name"], kernels, r["seconds"], r["status"], flush=True)
 
 
 if __name__ == "__main__":

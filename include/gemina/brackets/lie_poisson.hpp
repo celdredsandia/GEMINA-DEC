@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -93,8 +94,8 @@ class BalancedCoriolis;
  * boundaries or `face_means: gibbs-duhem`.
  *
  * Periodic and bounded meshes. On a bounded mesh the forms must live on the
- * primal cells (`twisted-on-primal`) and the adjoint fiber term needs
- * `velocity_order: 2`. Inside the bracket every boundary face is closed:
+ * primal cells (`twisted-on-primal`), and `velocity_order` is 2 or 4, the
+ * same for m and every density. Inside the bracket every boundary face is closed:
  * the fluxes of the transport are projected onto the faces inside the
  * domain (DecLib++'s boundary_projection()), T_a w = d P i_w a, so no
  * quantity crosses the boundary through J and J stays exactly skew. That is
@@ -107,6 +108,8 @@ class BalancedCoriolis;
  * so by adjointness the face inside counts fully in the force: J stays skew, and energy, mass and the bounds
  * hold as before. The flux through the first face inside, whose velocity falls to zero at the wall, is then 5/4 of
  * its value: an error of the size of the cell in one flux, which leaves reflections second order.
+ * With `velocity_order: 4` the map mixes the velocities of the first three cells such that the force of every cell is exact where it is
+ * linear (check_velocity_orders(), build_fourth_order_wall_cells()); in 1D and 2D, without open boundaries for `adjoint-fiber`.
  *
  * The other boundary types of `mesh.boundaries` add a boundary term outside the bracket (see open_boundary()):
  *
@@ -373,12 +376,21 @@ private:
     // Slip walls (`wall_cells`): in the cells beside a wall the velocity across it counts twice in the fluxes.
     Config config_;
     std::string wall_cells_; // corrected or compatible
-    // w -> w + n (n . w), n the normal of the wall, on velocities and on momenta (its adjoint); null without the correction.
-    std::shared_ptr<const declib::StencilOperator> across_walls_, across_walls_m_;
+    // w -> w + n (n . w), n the normal of the wall, on velocities and on momenta (its adjoint), one map or, for face velocities of
+    // order 4, one for each axis with walls, applied in turn; empty without the correction.
+    std::vector<std::shared_ptr<const declib::StencilOperator>> across_walls_, across_walls_m_;
     declib::OpPtr Kc_, KcT_; // with it: the closed transport of m and its pairing adjoint, which A_ then lacks
+    int velocity_order_ = 2; // of the face velocities, with walls
+    /// Sets velocity_order_. @throws ConfigError for orders that the walls do not take.
+    void check_velocity_orders();
     void build_wall_cells(const VariableSet& vars);
+    /// The wall cells for face velocities of order 4; @p normal_of gives the unit normals in the cells beside walls of an axis (0 elsewhere).
+    void build_fourth_order_wall_cells(
+        const std::function<std::shared_ptr<const declib::Form>(int axis, const std::vector<int>& sides)>& normal_of);
     /// That map of a velocity or of a momentum; @p w itself without the correction.
     [[nodiscard]] declib::Expr across_walls(const declib::Expr& w) const;
+    /// @p maps, across_walls_ or across_walls_m_, applied to @p w.
+    static void across_walls(const std::vector<std::shared_ptr<const declib::StencilOperator>>& maps, const declib::Form& w, declib::Form& out);
     declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities
     declib::OpPtr dF_;     // d : F -> densities
     bool gibbs_duhem_ = false;

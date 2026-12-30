@@ -1314,8 +1314,10 @@ On smooth fields the two differ by a second-order amount (the measured
 ratio of their difference from $16^2$ to $32^2$ cells is 4.25).
 
 Bounded meshes work too, with the forms on the primal cells
-(`twisted-on-primal`) and, for `adjoint-fiber`, `velocity_order: 2`; see
-{ref}`lp-boundaries` for the boundary types.
+(`twisted-on-primal`); see {ref}`lp-boundaries` for the boundary types. Next to
+walls `velocity_order` is 2 or 4, the same for the momentum and every
+advected quantity. Order 4 needs `wall_cells: corrected` and, for
+`adjoint-fiber`, no open faces.
 
 (moist-shallow-water)=
 ### Moist physics
@@ -1716,8 +1718,9 @@ $$m^1_t = f P_1(h\,P_2 u^2),\qquad m^2_t = -f P_2(h\,P_1 u^1).$$
 
 Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids, on both grid mappings and between walls, in 2D and without open boundaries, where the default is `pointwise`. The growth
 on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/L$ ($16^2$ cells, `centered`), and the errors in the momentum of a steady jet halve in a periodic
-box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above. With `velocity_order: 4` in a periodic box
-`pointwise` is the more accurate one for steady flows, by a factor of 4 to 6, because the means above are second order.
+box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above. With `velocity_order: 4`
+set `pointwise`: the means above are second order and make the errors of steady flows 4 to 6 times larger in a periodic box and between walls, and those of a jet along a wall 400 times.
+Between walls take `weno7-z` with it, whose steps cost less than half of those of `weno5`.
 
 (shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
@@ -1810,7 +1813,7 @@ model:
       transport:
         depth: centered                         # centered (default) | upwind | weno3 | weno5
         buoyancy: ratio-of-means                # ratio-of-means (default) | mean-of-ratios | entropy-conserving
-                                                # | upwind | weno3 | weno5
+                                                # | upwind | weno3 | weno5 | ratio-upwind | ratio-weno3 | ratio-weno5
       vorticity:
         edge: centered                          # of ζ/h: centered (default) | centered4 | centered6 | apvm | weno3 | weno5
         coriolis_edge: centered                 # of f/h: centered (default) | centered4 | centered6 | combined
@@ -1954,6 +1957,7 @@ are still conserved exactly in space. For a flow with fronts and eddies use
 | `vorticity.weights` | `metric`, `combinatorial` | the TRiSK weights of $R$ and $Q$ |
 | `transport.depth` | `centered`, `upwind`, `weno3`, `weno5` | the depth in the mass flux; carries every other density with it |
 | `transport.buoyancy` | the centred values above, `upwind`, `weno3`, `weno5` | $S$ on the edges |
+| | `ratio-upwind`, `ratio-weno3`, `ratio-weno5` | $\sigma = S/h$ on the edges, times the mass flux with its own `depth`; also with `scheme: lie` |
 | `transport.tracers` | `centered`, `upwind`, `weno3`, `weno5` | the ratios $a/h$ of the water and the tracers |
 | `weno_epsilon` | 1e-6 | in either block, relative to the mean of the initial $\zeta/h$ (root mean square; $q$ with `combined` or without initial vorticity), $h$ and $S$ |
 
@@ -1964,7 +1968,11 @@ are still conserved exactly in space. For a flow with fronts and eddies use
 - With edge values of $\zeta/h$ and $f/h$ from two reconstructions a uniform $q$ is kept only up to their errors. Use equal centred
   orders where it has to stay exactly uniform. `combined` keeps it with every `edge`, and upwinds the
   Coriolis force; it is there for comparisons.
-- Upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With an upwinded `buoyancy` and a centred or different `depth`
+- **Thin layers** ($c/U \ll 1$): keep the depth centred and upwind the buoyancy as a ratio, `transport: {buoyancy: ratio-weno5}`. With an
+  upwinded depth and waves ten times slower than the flow a steady jet (`thin-jet-curl-form.yaml`) breaks up within two days; with a centred one
+  it does not, and the ratio keeps the buoyancy free of the noise and the overshoots of centred transport. A uniform buoyancy stays uniform and a lake at rest
+  stays at rest, for every `depth`.
+- Or upwind $h$ and $S$ alike (`depth` and `buoyancy` with one value). With `buoyancy: upwind`, `weno3` or `weno5` and a centred or different `depth`
   a uniform buoyancy does not stay uniform and a lake at rest starts to move. An upwinded `depth` with a centred `buoyancy` keeps both,
   but a jump of the buoyancy overshoots as in a centred scheme.
 - Tracers and water have centred ratios to $h$ on the edges by default. Where they
@@ -1986,6 +1994,8 @@ takes the keys of the [transport block](#lie-poisson-shallow-water), and
       mixing_ratios: {S: {carrier: h}}          # S as S/h: the buoyancy keeps its minimum and maximum
 ```
 
+`buoyancy: ratio-weno5` (or `ratio-weno3`, `ratio-upwind`) in this block takes $S/h$ on the edges as [above](#curl-form-edge-values), on the mass flux
+of the scheme of $h$. `S` then has no entry in `per_variable` or `mixing_ratios`.
 With `reconstruction: centered` it is the default scheme. Next to walls it needs
 `twisted-on-primal`.
 
@@ -2187,7 +2197,10 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   default in shallow water, the face inside therefore counts fully in the
   cells beside a wall, and flows along walls are second order. By adjointness the
   velocity across the wall then counts twice in the flux through that face. This keeps the
-  conservation, and waves reflect at second order. `compatible`, the default
+  conservation, and waves reflect at second order. With `velocity_order: 4` the
+  velocities of the first three cells are combined such that the adjoint of the fourth-order interpolation gives
+  every cell beside a wall its whole force, exactly where the force is linear. Between walls this halves
+  the error of a developed flow. Set `coriolis_force: pointwise` with it. `compatible`, the default
   for the compressible Euler equations, leaves these cells with half of the pressure
   force, which makes flows along walls first order.
   With rotation the default `coriolis_force: balanced` has the same means at walls, see [there](#balanced-coriolis).

@@ -28,6 +28,14 @@ namespace gemina {
 
 namespace {
 
+// The maps next to walls are small and run several times in a tendency, so they have kernels of their own also where the graphs run
+// node by node (-declib_kernels pernode), which would interpret them.
+const declib::ComposedOptions kernels = [] {
+    declib::ComposedOptions o;
+    o.evaluation = declib::Evaluation::Compiled;
+    return o;
+}();
+
 /// Quadrature of the Gibbs-Duhem line integrals: one five-point Gauss panel below this relative jump of
 /// (mu, T), bisection above it until the relative change of a panel is below the tolerance.
 constexpr Real gd_adaptive_jump = 0.2;
@@ -446,16 +454,19 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         coriolis_force_ = balanced_coriolis_ ? "balanced" : "pointwise";
         config_.note_default("coriolis_force", coriolis_force_);
     }
+    if (bounded) check_velocity_orders();
     if (bounded && wall_cells_ == "corrected") build_wall_cells(vars);
 
     // Momentum: A w = L_w m with the chosen fiber term, frozen at (u, m).
     declib::LieOptions mopt;
     mopt.fiber = velocity_gradient_ ? declib::LieFiber::Gradient : declib::LieFiber::Adjoint;
     const std::string mwhat = velocity_gradient_ ? "momentum_advection: velocity-gradient" : "momentum advection";
-    std::tie(Lm_, A_) = lie(M_, transport_.scheme("m"), mopt, *m_frozen_, measured_m_, mwhat);
+    // With walls the adjoint fiber term is that of the closed transport below. DecLib's own, not applied then, checks the spaces.
+    std::tie(Lm_, A_) = lie(M_, bounded && !velocity_gradient_ ? declib::ExtrusionScheme::upwind() : transport_.scheme("m"), mopt, *m_frozen_,
+                            measured_m_, mwhat);
     if (bounded) {
         const auto [Kc, K] = closed(M_, transport_.scheme("m"), *m_frozen_, measured_m_, mwhat);
-        if (across_walls_) {
+        if (!across_walls_.empty()) {
             // The closed transport apart from the fiber term: it takes the velocity across_walls().
             Kc_ = Kc;
             KcT_ = Kc->pairing_adjoint();
@@ -538,11 +549,20 @@ void LiePoissonBracket::bind(const VariableSet& vars)
 
 void LiePoissonBracket::prepare(const State& x, const Gradient& frozen) const
 {
-    if (across_walls_) across_walls_->apply({&frozen[im_]}, *u_frozen_);
-    else VecCopy(frozen[im_].global_vec(), u_frozen_->global_vec());
+    across_walls(across_walls_, frozen[im_], *u_frozen_);
     VecPointwiseMult(u_sides_->global_vec(), inverse_width_->global_vec(), u_frozen_->global_vec());
     VecCopy(x[im_].global_vec(), m_frozen_->global_vec());
     for (const auto& q : quantities_) VecCopy(x[q.index].global_vec(), q.frozen->global_vec());
+}
+
+void LiePoissonBracket::across_walls(const std::vector<std::shared_ptr<const declib::StencilOperator>>& maps, const declib::Form& w,
+                                     declib::Form& out)
+{
+    VecCopy(w.global_vec(), out.global_vec());
+    for (const auto& map : maps) {
+        const declib::Form in = out.copy();
+        map->apply({&in}, out);
+    }
 }
 
 const declib::Form& LiePoissonBracket::velocity_of_sides(bool measured) const { return measured ? *u_sides_ : *u_frozen_; }
@@ -681,9 +701,9 @@ void LiePoissonBracket::transport(std::size_t var, const declib::Form& w, declib
 {
     if (two_point(quantity(var))) throw Error("lie-poisson: transport() has no entropy-conserving ratios");
     const auto& q = quantity(var);
-    if (!across_walls_ || !q.density) return q.T->apply(w, out);
+    if (across_walls_.empty() || !q.density) return q.T->apply(w, out);
     declib::Form v = U_->zeros();
-    across_walls_->apply({&w}, v);
+    across_walls(across_walls_, w, v);
     q.T->apply(v, out);
 }
 
@@ -692,9 +712,9 @@ void LiePoissonBracket::diamond(std::size_t var, const declib::Form& B, declib::
     if (two_point(quantity(var))) throw Error("lie-poisson: diamond() has no entropy-conserving ratios");
     const auto& q = quantity(var);
     q.TT->apply(B, out);
-    if (!across_walls_ || !q.density) return;
+    if (across_walls_.empty() || !q.density) return;
     const declib::Form force = out.copy();
-    across_walls_m_->apply({&force}, out);
+    across_walls(across_walls_m_, force, out);
 }
 
 std::vector<declib::Expr> LiePoissonBracket::expression(const StateExprs& x, const GradientExprs& frozen,
@@ -1045,19 +1065,17 @@ void LiePoissonBracket::build_wall_cells(const VariableSet& vars)
         unit = unit ? unit + along : along;
     }
     const auto normalize = declib::ComposedOperator::create({unit}, v, "wall normals");
-    std::vector<std::shared_ptr<const declib::Form>> normals;
     std::vector<declib::Form> cells;
     for (int b = 0; b < n; ++b) cells.push_back(C->zeros());
-    for (int a = 0; a < n; ++a) {
-        if (ctx_->periodic()[static_cast<std::size_t>(a)]) continue;
+    const auto normal_of = [&](int a, const std::vector<int>& sides) {
         declib::Form ones = F->zeros(), walls = F->zeros();
         ones.fill(1);
-        const auto P = declib::boundary_projection(F, {declib::BoundaryRegion::face(a, declib::Side::Low),
-                                                      declib::BoundaryRegion::face(a, declib::Side::High)});
-        P->apply(ones, walls);
+        std::vector<declib::BoundaryRegion> faces;
+        for (const int side : sides) faces.push_back(declib::BoundaryRegion::face(a, side == 0 ? declib::Side::Low : declib::Side::High));
+        declib::boundary_projection(F, faces)->apply(ones, walls);
         VecAYPX(walls.global_vec(), -1.0, ones.global_vec());
         for (const auto& f : open_)
-            if (f.axis == a) VecAXPY(walls.global_vec(), -1.0, f.mask->global_vec());
+            if (f.axis == a && std::find(sides.begin(), sides.end(), f.side) != sides.end()) VecAXPY(walls.global_vec(), -1.0, f.mask->global_vec());
         for (std::size_t b = 0; b < un; ++b) {
             declib::Form out = F->zeros();
             VecPointwiseMult(out.global_vec(), walls.global_vec(), flux[b].global_vec());
@@ -1067,8 +1085,15 @@ void LiePoissonBracket::build_wall_cells(const VariableSet& vars)
         std::vector<const declib::Form*> in;
         for (const auto& c : cells) in.push_back(&c);
         normalize->apply(in, {normal.get()});
-        normals.push_back(std::move(normal));
+        return normal;
+    };
+    std::vector<std::shared_ptr<const declib::Form>> normals;
+    if (velocity_order_ == 4) {
+        build_fourth_order_wall_cells(normal_of);
+        return;
     }
+    for (int a = 0; a < n; ++a)
+        if (!ctx_->periodic()[static_cast<std::size_t>(a)]) normals.push_back(normal_of(a, {0, 1}));
     const auto map = [&](const declib::SpacePtr& space) {
         return declib::StencilOperator::create(
             {space}, space,
@@ -1085,16 +1110,101 @@ void LiePoissonBracket::build_wall_cells(const VariableSet& vars)
                     for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
                 }
             },
-            "wall cells", normals);
+            "wall cells", normals, kernels);
     };
-    across_walls_ = map(U_);
-    across_walls_m_ = map(M_);
+    across_walls_ = {map(U_)};
+    across_walls_m_ = {map(M_)};
+}
+
+void LiePoissonBracket::build_fourth_order_wall_cells(
+    const std::function<std::shared_ptr<const declib::Form>(int axis, const std::vector<int>& sides)>& normal_of)
+{
+    // The rows are cells counted from the wall inward. Next to a wall DecLib++ takes the mean of two cells for the velocity through the
+    // first face inside, (-1, 9, 9, -1) / 16 for the others, and leaves out the correction (1, -2, 1) / 24 along the faces in the first
+    // row. Applied after 1 + across to the velocity across the wall, the first weights have columns that sum to 1 with their centre in the
+    // cell; after 1 + along to the velocity along it, the second ones have columns and rows that sum to 1.
+    using Matrix = std::array<std::array<Real, 3>, 3>;
+    static constexpr Matrix across{{{3.0 / 4, 0, -7.0 / 65}, {157.0 / 212, -17.0 / 265, -1.0 / 65}, {-101.0 / 212, 16.0 / 265, 0}}};
+    static constexpr Matrix along{{{-1.0 / 25, 1.0 / 25, 0}, {0, 0, 0}, {0, 0, 0}}};
+    const int n = ctx_->dim();
+    const auto map = [n](const declib::SpacePtr& space, int axis, bool adjoint, const auto& normals) {
+        return declib::StencilOperator::create(
+            {space}, space,
+            [n, axis, adjoint](declib::Stencil& s) {
+                const auto entry = [adjoint](const Matrix& m, int row, int column) {
+                    return m[static_cast<std::size_t>(adjoint ? column : row)][static_cast<std::size_t>(adjoint ? row : column)];
+                };
+                for (const unsigned cell : s.range_strata()) {
+                    std::vector<declib::StencilValue> out;
+                    for (int b = 0; b < n; ++b) out.push_back(s.read(0, cell, {0, 0, 0}, b));
+                    for (const int side : {0, 1})
+                        for (int row = 0; row < 3; ++row) {
+                            const auto at = [&](int steps) { // inward from this cell
+                                std::array<int, 3> o{0, 0, 0};
+                                o[static_cast<std::size_t>(axis)] = side == 0 ? steps : -steps;
+                                return o;
+                            };
+                            // The unit normal if the wall is `row` cells away from this one, else 0.
+                            std::vector<declib::StencilValue> normal;
+                            auto here = s.constant(0);
+                            for (int b = 0; b < n; ++b) {
+                                normal.push_back(s.coefficient(side, cell, at(-row), b));
+                                here += normal.back() * normal.back();
+                            }
+                            for (int column = 0; column < 3; ++column) {
+                                const Real a = entry(across, row, column), t = entry(along, row, column);
+                                if (a == 0 && t == 0) continue;
+                                auto through = s.constant(0);
+                                for (int b = 0; b < n; ++b) through += normal[static_cast<std::size_t>(b)] * s.read(0, cell, at(column - row), b);
+                                for (int b = 0; b < n; ++b) {
+                                    auto& o = out[static_cast<std::size_t>(b)];
+                                    o += (a - t) * normal[static_cast<std::size_t>(b)] * through;
+                                    if (t != 0) o += t * here * s.read(0, cell, at(column - row), b);
+                                }
+                            }
+                        }
+                    for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
+                }
+            },
+            "wall cells of order 4", normals, kernels);
+    };
+    for (int a = 0; a < n; ++a) {
+        if (ctx_->periodic()[static_cast<std::size_t>(a)]) continue;
+        const std::vector<std::shared_ptr<const declib::Form>> normals{normal_of(a, {0}), normal_of(a, {1})};
+        across_walls_.push_back(map(U_, a, false, normals));
+        across_walls_m_.push_back(map(M_, a, true, normals)); // the maps of two axes commute
+    }
+}
+
+void LiePoissonBracket::check_velocity_orders()
+{
+    const auto order = [this](const std::string& name) {
+        const Config b = transport_.block(name);
+        return b.is_null() ? 2 : b.get<int>("velocity_order", 2);
+    };
+    velocity_order_ = order("m");
+    bool same = true;
+    for (const auto& q : quantities_) same = same && order(q.name) == velocity_order_;
+    if (velocity_order_ == 2 && same) return;
+    const auto fail = [this](const std::string& why) {
+        throw ConfigError(path_ + ".transport.velocity_order", "next to walls " + why);
+    };
+    if (!same) fail("the momentum and every advected quantity need the same order");
+    if (velocity_order_ != 4) fail("it must be 2 or 4");
+    if (wall_cells_ != "corrected") fail("order 4 needs wall_cells: corrected");
+    if (ctx_->dim() == 3) fail("order 4 needs mesh.dim 1 or 2");
+    if (ctx_->has_open_boundaries() && !velocity_gradient_) fail("and open boundaries order 4 needs momentum_advection: velocity-gradient");
+    for (int a = 0; a < ctx_->dim(); ++a)
+        if (!ctx_->periodic()[static_cast<std::size_t>(a)] && ctx_->cells()[static_cast<std::size_t>(a)] < 6)
+            fail("order 4 needs six cells between the walls");
 }
 
 declib::Expr LiePoissonBracket::across_walls(const declib::Expr& w) const
 {
-    if (!across_walls_ || !w) return w;
-    return w.space() == U_ ? (*across_walls_)({w}) : (*across_walls_m_)({w});
+    if (!w) return w;
+    declib::Expr e = w;
+    for (const auto& map : w.space() == U_ ? across_walls_ : across_walls_m_) e = (*map)({e});
+    return e;
 }
 
 void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
