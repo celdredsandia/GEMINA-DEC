@@ -135,6 +135,48 @@ TEST_F(AdvectionOpen, SolidBodyRotationConvergesOnAnOpenBox)
     }
 }
 
+TEST_F(AdvectionOpen, NothingCrossesSlipWalls)
+{
+    // Where the scheme interpolates the normal velocity at a wall it must still be zero there: densities keep their
+    // total and closed 1-forms stay closed, on boxes and on mapped meshes, in both layouts of the grid. With values of
+    // the velocity on both sides of the wall alone, d of the 1-form grew to 0.02 and the total changed by up to 0.5 %.
+    struct Variant {
+        int degree;
+        const char *orientation, *mapping, *representation, *mesh, *transport;
+    };
+    const char* const box = "";
+    const char* const wavy = ", geometry: {type: wavy, amplitude: 0.05}";
+    const char* const rough = ", geometry: {type: rough, amplitude: 0.25}";
+    for (const Variant& v : std::initializer_list<Variant>{
+             {1, "twisted", "twisted-on-primal", "vector", box, ", velocity_order: 2"},
+             {1, "twisted", "twisted-on-primal", "vector", box, ""},
+             {1, "straight", "straight-on-primal", "flux", box, ", velocity_order: 6"},
+             {1, "straight", "straight-on-primal", "flux", rough, ""},
+             {1, "straight", "straight-on-primal", "flux", wavy, ""},
+             {1, "twisted", "twisted-on-primal", "vector", rough, ""},
+             {2, "twisted", "twisted-on-primal", "vector", box, ""},
+             {2, "twisted", "twisted-on-primal", "vector", wavy, ", geometric_carrier: true"},
+             {2, "twisted", "straight-on-primal", "flux", box, ""},     // cells cut by the walls
+             {2, "twisted", "straight-on-primal", "vector", wavy, ""}}) {
+        Case c = open_box(2, 16, v.degree, v.orientation);
+        c.boundaries = "{default: slip-wall}";
+        c.mapping = v.mapping;
+        c.representation = v.representation;
+        c.velocity = "{type: deformation, period: 1.0}";
+        c.reconstruction = "weno5";
+        c.transport_extra = v.transport;
+        c.mesh_extra = std::string(", stencil_width: 5") + v.mesh;
+        c.profile = v.degree == 1 ? "{potential: {shape: gaussian, center: [0.1, 0.1], width: 0.15}}"
+                                  : "{shape: gaussian, center: [0.1, 0.1], width: 0.15}";
+        c.final_time = 0.1;
+        std::unique_ptr<Simulation> sim;
+        const StatsRow& last = run(c, 16, sim);
+        const std::string what = c.describe() + v.mesh + v.transport;
+        if (v.degree == 1) EXPECT_LT(last.get("linf_d_q"), 1e-12) << what;
+        else EXPECT_LT(std::abs(last.get("mass_q") - sim->history().front().get("mass_q")), 1e-14) << what;
+    }
+}
+
 TEST_F(AdvectionOpen, VectorAndCovectorFormsRotateOnAnOpenBox)
 {
     // The velocity gradient of a rotation jumps across a periodic boundary, but not on an open box: the
