@@ -1264,6 +1264,7 @@ model:
       face_means: reconstruction                # or gibbs-duhem: exact total momentum, see below
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
+      open_condition: central                   # waves at open sides: central (default) | characteristic, see "Boundaries"
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
                                                # or entropy-conserving, see "Moist physics"
       # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
@@ -1366,8 +1367,9 @@ combine with `mixing_ratios: entropy-conserving` at open faces.
 
 Both options and both orders work with open faces: a uniform flow stays uniform to round-off, and steady flows through `inflow` faces converge at
 second order also on stretched and curved grids. With `inflow` faces take WENO5
-with `velocity_order: 4`: a steady jet then has a third of the error it has with order 2. Behind `transmissive` faces take order 2: with order 4
-what they reflect can grow. `weno7-z` is not stable where the flow enters through a corner of the box.
+with `velocity_order: 4`: a steady jet then has a third of the error it has with order 2. Take
+[`open_condition: characteristic`](#lp-open-condition) where waves leave, and always behind `transmissive` faces with order 4: with the
+default condition what those reflect can grow.
 
 (moist-shallow-water)=
 ### Moist physics
@@ -2391,6 +2393,40 @@ advected density). Open faces need every advected quantity to be a density.
 The viscous regularization carries no diffusive flux through any boundary
 face; the entropy-variable dissipation dissipates at slip walls against the
 mirror state ([below](#entropy-variable-dissipation)).
+
+(lp-open-condition)=
+**Waves that leave: `open_condition`.** With the mean velocity and pressure of the two cells (`central`, the default) an open
+side sends back waves that should leave. An `inflow` side keeps all the energy of a wave in a fluid at rest, and a `transmissive` one
+amplifies the short waves that arrive from the other side.
+
+```yaml
+model:
+  poisson_brackets:
+    - {type: lie-poisson, open_condition: characteristic}
+```
+
+`characteristic` takes from outside only the waves that travel inward. With the undisturbed flow $r$ in the cell inside, the
+deviations $\delta u = (u_c - u_r)\cdot n$ and $\delta p = \sum_a a\,\delta B_a + m\cdot\delta u$, the speed $c$ of the waves (sound, or
+$\sqrt{hs}$ in shallow water) and $Z = \rho c$, the face has
+
+$$
+u_f = \tfrac12(u_c + u_g)\cdot n + \frac{\delta p}{2Z}, \qquad
+p_f = \tfrac12(p_c + p_g) + \tfrac12 Z\,\delta u
+$$
+
+for $|u\cdot n| < c$. A flow that leaves faster than $c$ takes both from inside, one that enters faster takes both from outside. For `inflow` the
+undisturbed flow is the exterior state in the cell itself, so a steady exterior flow passes whatever its gradients and the bottom.
+For `transmissive` it is the flow in the next cell inside. It works in shallow water and for the compressible Euler equations, on every grid,
+with segments and a moving inflow, and with both orders of the velocity; the budgets above close as before.
+
+Of a round hump of 10 m on 1000 m of water, 1.5 crossings after its start, the largest depth left in the box in metres ($64^2$ cells, WENO5):
+
+| Sides | `velocity_order` | `central` | `characteristic` |
+|---|---|---|---|
+| `transmissive` | 2 | 1.49 | 0.14 |
+| `transmissive` | 4 | grows (568) | 0.09 |
+
+The condition is exact for waves normal to the side; oblique ones reflect in part.
 
 Problems that use segments and moving inflow
 (`configs/compressible-euler/`, studies in the verification report):

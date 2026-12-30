@@ -284,10 +284,15 @@ Real ThermalShallowWaterHamiltonian::max_wavespeed(const State& x) const
         const declib::Expr u =
             velocity_form_ ? vw::sqrt(vw::max(2.0 * vw::multiply(squared_speed(v), iv), 0))
                            : (*fiber_sum_)(vw::abs(vw::divide(v.at(im_), (*fiber_copy_)(v.at(ih_)))));
-        const declib::Expr c2 = vw::multiply(v.at(iS_), iv);
-        const declib::Expr c = vw::sqrt(vw::max(P_ == 1 ? c2 : P_ * c2, 0));
-        return declib::max_of(u + c);
+        return declib::max_of(u + sound_speed(v));
     });
+}
+
+declib::Expr ThermalShallowWaterHamiltonian::sound_speed(const StateExprs& x) const
+{
+    namespace vw = declib::valuewise;
+    const declib::Expr c2 = vw::multiply(x.at(iS_), declib::Expr::constant(inv_vol_h_->copy(), "1/|c|"));
+    return vw::sqrt(vw::max(P_ == 1 ? c2 : P_ * c2, 0));
 }
 
 Real ThermalShallowWaterHamiltonian::kinetic_energy(const State& x) const
