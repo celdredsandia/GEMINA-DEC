@@ -578,7 +578,7 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   two fall to 2 and 3 next to walls anyway (`plans/hodge-laplacian-prerequisites.md`, section C.4).
 - <a id="a20"></a>**A20. Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner**
   <br>In 2D the factored matrix of the star itself needs about 40 iterations in every case tried. In 3D it is too large, GAMG on
-  it takes over a minute for MGD 4 on 16³ cells, and `preconditioner_star` needs thousands of iterations from a contrast of 100 on
+  it takes over a minute for MGD 4 on 16³ cells, and `preconditioner_star` needs thousands of iterations from a contrast of 100 on (measured in 2D)
   (`reports/hodge-laplacian`, cost and iterative solvers). Perhaps an auxiliary-space method (Hiptmair and Xu).
 
 ### Mapped meshes: details
