@@ -1,6 +1,6 @@
 # Plan: a detailed study of thermal shallow water, curl form and Lie–Poisson
 
-2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and all five stages are done (sections M to R). The optional items follow in the sections after these, without open boundaries. First read against GEMINA-DEC `da75903` and
+2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and all five stages are done (sections M to R). The optional items follow in the sections after these. First read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`; sections C, H and K were revised on 2026-12-26 against `ada9a4d` and `6c964a9`, and section C.1 is new. "Measured" marks numbers obtained for this plan, with the programs listed in section L;
 other numbers are cited.
 
@@ -603,3 +603,21 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 - **Means of the mass over more than two cells make disturbances grow faster**, although they match the face values of $h$ and $S$ better. The means stay at two cells.
 - **Viscosity stops what is left where the waves are as fast as the flow or faster:** $3\cdot10^{-4}$ to $10^{-3}\,UL$. At $c/U = 0.3$ it does so for centred fields only; WENO5 for $h$ and $S$ keeps growing with ten times as much, in both forms.
 - **Not done:** jets with a varying buoyancy, other rotation rates, the annulus and walls.
+
+## V. Open sides
+
+2026-12-29. Details: the section on open sides of the report; data: `openings.csv`; runner: `code/openings.py`. 108 runs, six flows on $32^2$ and $64^2$ cells.
+
+- **CF is the better form at open sides:** second order with `inflow`, a third to a quarter of the error of LP for steady flows, a tenth or less for a disc of buoyancy, and a tenth of its reflections (0.12 against 1.5 m of a hump of 10 m).
+- **LP needs `adjoint-fiber` and a velocity of order 2.** `velocity-gradient`, and so `velocity_order: 4`, is not consistent in the cells beside an open side (`TODO.md`, E16): 0.5 to 0.7 % for a uniform flow with either number of cells, unstable behind a `transmissive` side.
+- **`transmissive` sides have no memory:** in five days the jet drifts by about 1 % in CF. `inflow` with a known state keeps it.
+- **Not done:** open sides on stretched and mapped grids and stars of order 2 there (S18 for limiters in LP).
+
+## W. Cost and recommendation with the stars of order 4
+
+2026-12-29. Details: the section on cost of the report. The errors in the periodic box are now taken against the reference of the Hodge stars (uncertain by 0.4 %, before 1.6 %), and all times are measured again, five rounds, with DecLib++'s stored partial results in long adjoint kernels (H10).
+
+- **Time to 5 % for the double vortex, periodic box:** CF 3.2 s, with `galerkin` of order 4 for the velocity 2.3 s; LP 5.1 s at best, WENO7-Z with `collocation` of order 4 for the densities 2.0 s. On $128^2$ cells the latter has an error of 1.0 %, half that of all others.
+- **Between walls:** CF 6.4 s, LP 30 s, with the star 8.7 s. The star of CF is not timed there.
+- **WENO5 is no longer slower than WENO7-Z between walls** in LP (H10 done).
+- **The machine was noisy:** the median of the repeats is 14 % above the best. Smaller differences mean little.

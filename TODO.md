@@ -96,7 +96,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E13](#e13) | Slow convergence on Lax's tube and the modified Sod problem | Fix | Later |  |
 | [E14](#e14) | Low-dissipation limiters make the slow shock worse, and Jameson's switch oscillates | Fix | Later |  |
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
-| [E16](#e16) | `velocity-gradient` momentum advection: heuristic weight at open boundaries | Fix | Later |  |
+| [E16](#e16) | `velocity-gradient` momentum advection: not consistent at open boundaries | Fix | Next |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
 | [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
 | [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
@@ -152,15 +152,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 |---|---|---|---|---|
 | [A6](#a6) | Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes | New | Later |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
-
-### Thermal shallow water study
-
-What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
-names the older items to finish first: one in DecLib++ is left.
-
-| | Item | Kind | Urgency | Waits on |
-|---|---|---|---|---|
-| [H10](#h10) | `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z | Fix | Later | DecLib++ |
 
 ### Mapped meshes
 
@@ -444,9 +435,13 @@ names the older items to finish first: one in DecLib++ is left.
   <br>`entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which is
   round-off where q is uniform (Noh's initial energy), so the coefficient there is round-off amplified (up to
   c_max h lambda) and not invariant under rotations of the grid; a floor relative to |mean q|.
-- <a id="e16"></a>**E16. `velocity-gradient` momentum advection: heuristic weight at open boundaries**
+- <a id="e16"></a>**E16. `velocity-gradient` momentum advection: not consistent at open boundaries**
   <br>Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on the momentum
-  fiber term is a heuristic, not derived from the closed bracket.
+  fiber term is a heuristic, not derived from the closed bracket. A uniform flow through a channel with `inflow` at both ends has
+  errors of 0.5 to 0.7 % on 32² and 64² cells alike, and behind a `transmissive` side the runs blow up (the section on open sides of
+  `reports/thermal-shallow-water`; `adjoint-fiber` is second order there). The transpose of the one-sided gradient takes 3/2 and -1/2 of the
+  flux at the side out of the last two cells, and the boundary term adds the whole flux to the last one only. A term of a quarter of the
+  flux times the momentum with opposite signs in the two cells may close the gap. `velocity_order: 4` with open sides needs this option.
 - <a id="e17"></a>**E17. `viscous-regularization` leaves the normal viscous stress out at walls**
   <br>The stress divergence in the wall cells is then consistent only because the viscosity vanishes with the grid
   size; a constant physical viscosity needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity`
@@ -580,12 +575,6 @@ names the older items to finish first: one in DecLib++ is left.
   <br>`hodge_star: {scheme: high-order}` with `variant: pam` or `full` is refused with natural data that are not zero:
   DecLib++ has no boundary star for them, which `natural_load` needs. Every other star takes them. The orders of the
   two fall to 2 and 3 next to walls anyway (`plans/hodge-laplacian-prerequisites.md`, section C.4).
-
-### Thermal shallow water study: details
-
-- <a id="h10"></a>**H10. `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z**
-  <br>In a closed box of $64^2$ cells a step with `velocity_order: 4` takes 137 ms with `weno5` and 36 ms with `weno7-z` (326 and 149 ms on $128^2$); in a periodic box 18 ms with `weno5`. The kernels that DecLib++ generates
-  for the closed Lie derivative and its adjoint have 9 and 17 MB of source with WENO5 and less than 1 MB with WENO7-Z, and take nearly all of the time. DecLib++'s schedule should split them for WENO5 too. Until then: `weno7-z`.
 
 ### Mapped meshes: details
 

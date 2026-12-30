@@ -4,14 +4,14 @@
 Stage~5 measures what the accuracy of the finalists costs, for the double vortex over two days, in the periodic box and in the closed box. It has three parts.
 \begin{itemize}
   \item \textbf{The largest stable step.} The Courant number is raised in steps of 9\,\% on $64^2$ cells until the run fails or has more than twice the noise at the scale of the grid. It is $\Delta t\max(|u|+c)/\Delta x$ of the initial state, with the smallest cell.
-  \item \textbf{The error} at 0.9 of that step, on $32^2$, $64^2$ and $128^2$ cells, against the references of Sections~\ref{sec:accuracy} and~\ref{sec:grids}. The one of the periodic box is uncertain by 1.6\,\%, so errors near 2\,\% are not ranked.
-  \item \textbf{The time of a step} on one core of a quiet machine (Intel Xeon, 2.3\,GHz), with one run at a time. It is the best of three repeats, which differ by 2.7\,\% in the median. Every term of a bracket has a kernel of its own here; Table~\ref{tab:cost-kernels} has the default, where they are fused.
+  \item \textbf{The error} at 0.9 of that step, on $32^2$, $64^2$ and $128^2$ cells, against the references of Sections~\ref{sec:stars} and~\ref{sec:grids}. The one of the periodic box is uncertain by 0.4\,\%, that of the closed box by 2\,\%, so errors below 2\,\% are not ranked there.
+  \item \textbf{The time of a step} on one core (Intel Xeon, 2.3\,GHz), with one run at a time. It is the best of five repeats; their median lies 14\,\% above it, so smaller differences mean little. Every term of a bracket has a kernel of its own here; Table~\ref{tab:cost-kernels} has the default, where they are fused.
 \end{itemize}
 The last column of the tables compares the schemes at equal error: the seconds that bring the error of $S$ to 5\,\%, from a line between the runs in the logarithms.
 
 \begin{table}[htbp]
 \centering
-\caption{Periodic box, \key{ssprk3}: largest stable Courant number, time of a step on $128^2$ cells, time of two days at 0.9 of the largest step, errors, and the time that an error of 5\,\% takes.}
+\caption{Periodic box, \key{ssprk3}; \emph{star} is \key{galerkin} of order~4 for the velocity in CF and \key{collocation} of order~4 for the densities in LP: largest stable Courant number, time of a step on $128^2$ cells, time of two days at 0.9 of the largest step, errors, and the time that an error of 5\,\% takes.}
 \label{tab:cost-periodic}
 \scriptsize\setlength{\tabcolsep}{4pt}
 \input{generated/cost-periodic}
@@ -19,7 +19,7 @@ The last column of the tables compares the schemes at equal error: the seconds t
 
 \begin{table}[htbp]
 \centering
-\caption{Closed box, as in Table~\ref{tab:cost-periodic}. LP needs the velocity of order~4 to reach 5\,\% on $128^2$ cells.}
+\caption{Closed box, as in Table~\ref{tab:cost-periodic}. LP needs the velocity of order~4 to reach 5\,\% on $128^2$ cells. The star of CF takes other cells next to walls and is left out.}
 \label{tab:cost-box}
 \scriptsize\setlength{\tabcolsep}{4pt}
 \input{generated/cost-box}
@@ -34,12 +34,14 @@ The last column of the tables compares the schemes at equal error: the seconds t
 
 \subsection{The two forms}
 \begin{itemize}
-  \item \textbf{LP takes larger steps.} \key{ssprk3} is stable up to a Courant number of 0.8 in CF, for every reconstruction, and up to 1.2 to 1.5 in LP. This fits the shortest waves, which have a higher frequency on the staggered grid of CF. Between walls LP is limited to 1.0 to 1.1, and to 0.9 with a velocity of order~4.
-  \item \textbf{But a step of LP costs three to four times as much.} It reconstructs two components of the momentum where CF reconstructs $q$; the share of each part was not measured. On $128^2$ cells two days take LP 2 to 2.5 times as long in the periodic box, and between walls two to three times as long with a velocity of order~2 and four times with order~4 and WENO7-Z.
-  \item \textbf{At equal error CF is faster:} 2.3 times in the periodic box (WENO5 against the cheapest LP scheme, WENO5-Z with a velocity of order~4), and five times between walls (against WENO7-Z with a velocity of order~4).
-  \item \textbf{TRiSK's WENO5 is the cheapest accurate transport of CF.} The \key{lie} transports cost 10 to 40\,\% more per step for an error that is smaller by less than a tenth. Centred $h$ and $S$ save a third of the time and lose more than that in accuracy.
-  \item \textbf{In LP WENO5-Z costs a quarter less than WENO5} in the periodic box, for the same error. \textbf{Between walls WENO7-Z is the one to take with a velocity of order~4:} WENO5 costs more than twice as much there, because the kernels that DecLib++ generates for it are much larger (\texttt{TODO.md}, H10).
-  \item \textbf{Mixing ratios double the time of CF} and add a fifth to that of LP.
+  \item \textbf{LP takes larger steps with the diagonal star.} \key{ssprk3} is stable up to a Courant number of 0.8 in CF, for every reconstruction, and up to 1.2 to 1.5 in LP. This fits the shortest waves, which have a higher frequency on the staggered grid of CF. Between walls LP is limited to 1.0 to 1.1, and to 0.9 with a velocity of order~4.
+    With a star of order~4 both forms have the limit 1.04 in the periodic box, and LP 0.73 between walls.
+  \item \textbf{But a step of LP costs three to five times as much} as one of CF with WENO5. It reconstructs two components of the momentum where CF reconstructs $q$; the share of each part was not measured. Between walls the factor is 2 to 2.5 with a velocity of order~2 and 4 with order~4.
+  \item \textbf{With the stars of order~4 the two forms are equally fast at equal error in the periodic box:} 2.3\,s for CF and 2.0\,s for LP to an error of 5\,\%. Without them CF takes 3.2\,s and LP 5.1\,s at best. To 2.5\,\% LP with its star takes 9\,s and CF 11\,s at best, there with the diagonal star. On $128^2$ cells the error of LP with its star, 1.0\,\%, is half that of all others.
+  \item \textbf{Between walls CF is 1.4 times faster than LP with its star,} and five times faster than LP without. The star of CF was not timed there, because it needs cells that the reference does not have.
+  \item \textbf{TRiSK's WENO5 is the cheapest accurate transport of CF.} The \key{lie} transports cost up to a half more per step for an error that is smaller by less than a tenth. Centred $h$ and $S$ save a third of the time and lose more than that in accuracy.
+  \item \textbf{In LP WENO5-Z costs a quarter less than WENO5} in the periodic box, for the same error. Between walls WENO5 and WENO7-Z cost about the same. DecLib++ stores the partial results of long adjoint kernels, without which WENO5 took more than twice as long there.
+  \item \textbf{Mixing ratios double the time of CF} and add a quarter to two fifths to that of LP.
 \end{itemize}
 
 \subsection{Fused kernels}
@@ -53,8 +55,8 @@ The last column of the tables compares the schemes at equal error: the seconds t
 \end{table}
 
 \begin{itemize}
-  \item \textbf{Fused, the centred $h$ with WENO5 for $S/h$ is cheaper than WENO5 for $h$ and $S$:} it takes 18\,\% less time per step in the periodic box and 37\,\% less between walls. With one kernel for each term it takes a quarter to a half more.
-  \item \textbf{CF gains from the fusion, LP does not.} CF takes half the time in the periodic box. LP is not faster there and takes 40 to 50\,\% longer between walls, where the option \texttt{-declib\_kernels pernode} is the better choice.
+  \item \textbf{Fused, the centred $h$ with WENO5 for $S/h$ is cheaper than WENO5 for $h$ and $S$:} it takes a third less time per step, in the periodic box and between walls. With one kernel for each term it takes a third to four fifths more.
+  \item \textbf{CF gains from the fusion, LP does not.} The recommended scheme of CF takes half the time or less. LP takes 15 to 65\,\% longer, so the option \texttt{-declib\_kernels pernode} is the better choice for it.
 \end{itemize}
 
 \subsection{Time steps and limiters}
@@ -68,9 +70,9 @@ The last column of the tables compares the schemes at equal error: the seconds t
 \end{table}
 
 \begin{itemize}
-  \item \textbf{\key{ssprk3} and \key{ssprk43} are equal.} The fourth stage of \key{ssprk43} pays for itself with a larger step, no more. \key{ssprk104} costs 1.2 to 1.8 times as much for the same error.
-  \item \textbf{Exact energy costs a factor of 4 to 9 at equal error.} Three sweeps take about twice the time of \key{ssprk3} per step, allow about the same step, and add an error of order two in time.
-  \item \textbf{The step limiter costs 2 to 3.5 times the time of a step.} Mixing ratios keep the buoyancy bounded for less in both forms.
+  \item \textbf{\key{ssprk3} and \key{ssprk43} are equal.} The fourth stage of \key{ssprk43} pays for itself with a larger step, no more. \key{ssprk104} costs 1.1 to 1.9 times as much for the same error.
+  \item \textbf{Exact energy costs a factor of 4 to 6 at equal error in CF, and more than ten in LP.} Three sweeps take 1.6 to 2.6 times the time of \key{ssprk3} per step, allow about the same step, and add an error of order two in time.
+  \item \textbf{The step limiter costs 1.4 to 3.7 times the time of a step.} Mixing ratios keep the buoyancy bounded for less in both forms.
 \end{itemize}
 
 \subsection{Several cores, and the first run}
@@ -83,7 +85,7 @@ The last column of the tables compares the schemes at equal error: the seconds t
 \input{generated/cost-ranks}
 \end{table}
 
-Four ranks on the four cores of the machine are 3.5 to 3.7 times as fast as one, in both forms. The first run of a scheme also compiles its kernels, which are then kept: 2 to 5\,s in the periodic box, 4\,s for CF and 27\,s for LP between walls.
+Four ranks on the four cores of the machine are 2.8 to 2.9 times as fast as one, in both forms. The first run of a scheme also compiles its kernels, which are then kept: 4\,s for CF and 9 to 12\,s for LP in the periodic box, 7 and 21\,s between walls.
 
 \subsection{Recommendation}
 \label{sec:recommendation}
@@ -94,11 +96,13 @@ Four ranks on the four cores of the machine are 3.5 to 3.7 times as fast as one,
 Flow & Scheme \\
 \midrule
 Any speed of the waves, any grid & \textbf{CF}, \key{combinatorial} kinetic energy, WENO5 for $q$, centred $h$, WENO5 for the ratio $S/h$ (\key{ratio-weno5}) \\
-Waves faster than the flow & the same, or TRiSK's WENO5 for $h$ and $S$, whose error is up to half a point smaller in developed flows \\
-The same, if vortices or the momentum matter most & LP, \key{velocity\_order: 4}, \key{coriolis\_force: pointwise}, with WENO7-Z, or in a periodic box WENO5-Z (the cheapest) \\
+\quad developed flows, waves as fast as the flow or faster & with the velocity star \key{galerkin}, \key{order: 4}: errors up to 40\,\% smaller, steps 30\,\% larger \\
+Smallest error in developed flows & \textbf{LP}, WENO7-Z, \key{velocity\_order: 4}, \key{coriolis\_force: pointwise}, density star \key{collocation}, \key{order: 4} \\
+Steady vortices, or the momentum matters most & the same with the diagonal star; in a periodic box WENO5-Z is the cheapest \\
 Waves much slower than the flow & CF as in the first line, or LP, WENO5, \key{velocity\_order: 2}, \key{coriolis\_force: balanced} \\
+Open sides & CF as in the first line, with \key{inflow} where the state outside is known \\
 Buoyancy within its bounds & mixing ratios in either form \\
-Time step & \key{ssprk3} at a Courant number of 0.7 for CF, 1.1 for LP in a periodic box and 0.9 between walls; three energy-conserving sweeps if the energy must be exact \\
+Time step & \key{ssprk3} at a Courant number of 0.7 for CF and 1.1 for LP in a periodic box, 0.9 for both with their stars; between walls 0.8 for LP, 0.65 with its star. Three energy-conserving sweeps if the energy must be exact \\
 \bottomrule
 \end{tabular}
 \end{center}

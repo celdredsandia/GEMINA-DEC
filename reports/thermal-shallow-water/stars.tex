@@ -50,7 +50,7 @@ $\int\frac uh\,(\mu\eta''-\eta\mu'')=0$ for all disturbances $\mu$ of $m$ and $\
   \item \textbf{Every combination has order two on every grid,} from 1.86 up, between walls and at $a=0.1$ as well, and every run finished.
 \end{itemize}
 
-\paragraph{Time steps.} The largest Courant number with \key{ssprk3}, found as in Section~\ref{sec:cost}, is 1.04 for CF with \key{galerkin} of order 4, against 0.8 with the diagonal star and with \key{collocation}, because this star slows down the waves on the scale of the grid. The density star of order 4 shortens the steps of LP with WENO7-Z from 1.35 to 1.13.
+\paragraph{Time steps.} The largest Courant number with \key{ssprk3}, found as in Section~\ref{sec:cost}, is 1.04 for CF with \key{galerkin} of order 4, against 0.8 with the diagonal star and with \key{collocation}, because this star slows down the waves on the scale of the grid. The density star of order 4 shortens the steps of LP with WENO7-Z by a sixth.
 
 \paragraph{Stability.} On the jet of Section~\ref{sec:stability} the star of order 4 leaves CF with a centred vorticity as calm as it was, and its rates with WENO5 for $q$ rise from 0.09 to 0.35\,$U/L$ at $c/U=1$ and from 0.3 to 1.3 at 0.3 (Table~\ref{tab:growth-cf}). In LP the density star hardly changes the rates with the pointwise Coriolis force, and lowers most of those with the balanced one.
 
