@@ -57,7 +57,7 @@ Every scheme of both forms is neutral, down to $c/U=0.1$, except two of LP (Tabl
 \begin{itemize}
   \item The rates of centred CF agree to four digits with those of a separate program of the same scheme, which linearizes it by complex steps. The same program for centred LP, from the formulas~\eqref{eq:lp-uniform}, gives the rates of GEMINA-DEC within 1\,\%. The difference is that it takes point values for cell means.
   \item In nonlinear runs over a time of $6\,L/U$ at $c/U=1$ the difference between a disturbed and an undisturbed run grows at 1.9 for centred LP on $32^2$ cells (linear: 2.1), at 1.5 on $16^2$ cells (1.6), and at 1.0 and still rising for WENO5 (1.5). With centred CF it stays as it was.
-  \item Face values $\hatv m=\hatv h\,\mean u$ in LP, planned for the momentum (Section~\ref{sec:momentum}), do not help: in the separate program the rates change by about 1\,\%.
+  \item Face values $\hatv m=\hatv h\,\mean u$ in LP, which make the total momentum exact (Section~\ref{sec:momentum}), do not help: in the separate program the rates change by about 1\,\%.
 \end{itemize}
 
 \subsection{Why LP grows, and a Coriolis force that stops it}
@@ -86,4 +86,31 @@ The balanced force~\eqref{eq:lp-balanced} cancels the pressure force for every $
 
 The force costs none of the conservation: on all six grids, with centred face values and WENO5, energy changes by at most \factBalancedEnergy{} and mass by \factBalancedMass{} in converged energy-conserving steps. It is also more accurate (Table~\ref{tab:coriolis}). The errors of the momentum halve in the periodic box and fall by a factor of 10 between walls; on the stretched grid the gain is 20 to 30\,\% for the momentum and half or more for the depth. Every entry converges with order two or nearly so. These jets run along the grid. First runs of stage~3 give twice the error with the balanced force for a jet at $45^\circ$ to the grid. \key{balanced} is the default of GEMINA-DEC for shallow water without open boundaries. The runs of this report name the force where it matters; LP has the pointwise one elsewhere.
 
-\paragraph{What this means.} With the balanced Coriolis force and centred $h$ and $S$, LP is as good as neutral for waves much faster than the flow, $c/U\ge5$: at $U=27$\,m/s and $L=5000$\,km a disturbance takes 180 days or more to grow by the factor $e$, and 4 to 7 days with the pointwise force. In thin layers, or near a front where the depth goes to zero, both forms still have growing disturbances for some or all face values. Both conserve the energy, so the growth can only move energy, most likely to small scales. What is left probably needs dissipation of its own: a metric bracket such as \key{shallow-water-viscosity}, not an upwinded face value. Whether a small amount of it suffices is a question for stage~3.
+\paragraph{With face velocities of order~4.} The pressure force then has the weights of the transport. So has the balanced force: its flux is $\phi_f=\sum_cG_{fc}u_c$ with the operator $G$ of the transport, next to walls too, and the force on the momentum is its transpose,
+\begin{equation}
+  (\text{force})_c=\sum_fG_{fc}\,\psi_f(\phi),
+  \label{eq:lp-balanced-four}
+\end{equation}
+with $\psi$ as in~\eqref{eq:lp-balanced}. Its work is zero as before, because $\sum_f\phi_f\psi_f=0$. The means of the mass in $\psi$ stay those of two cells. In a separate program, whose face velocities are means along the normal only, longer ones let disturbances grow \emph{faster}: with centred fields at $c/U=1$ by 0.37 with
+means of two cells, 1.0 with four, 1.3 with six and 1.7 with the pointwise force.
+The last rows of Table~\ref{tab:growth-lp} have this force. With centred fields it is as good as the one of order~2. With WENO5 it halves the rates of the pointwise force for $c/U\le1$ and gains nothing for faster waves, again like the one of order~2.
+
+\subsection{How much viscosity stops the rest}
+\label{sec:viscosity}
+
+\begin{table}[htbp]
+\centering
+\caption{Growth rates on the jet, in $U/L$, with the balanced Coriolis force and a viscosity $\nu$. The jet itself decays at the rate $4\pi^2\nu/L^2$, which is 0.04 at $\nu=10^{-3}\,UL$.}
+\label{tab:growth-viscosity}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\input{generated/growth-viscosity}
+\end{table}
+
+\key{shallow-water-viscosity} takes kinetic energy from small scales and returns it as heat, so that the total energy stays exact. Table~\ref{tab:growth-viscosity} shows the growth that is left.
+\begin{itemize}
+  \item \textbf{For waves as fast as the flow or faster a little is enough:} $\nu=3\cdot10^{-4}\,UL$ on $32^2$ cells and $10^{-3}\,UL$ on $16^2$, a cell Reynolds number $U\Delta/\nu$ of 60 to 100, bring the rates of all schemes below 0.1. For $c/U=5$ a third of that does.
+  \item \textbf{For slower waves only centred fields can be stabilized} in this way, with rates of 0.05 to 0.13 at $c/U=0.3$. Upwinded depths keep rates above 1 with ten times as much, in both forms. The remedies there are the centred depth with an upwinded ratio in CF and centred $h$ and $S$ in LP.
+  \item \textbf{More is worse.} Above $\nu\approx10^{-3}\,UL$ the rates rise in proportion to $\nu$, for uniform disturbances along the jet. This is the equations' own answer: the heat of the friction raises the buoyancy, and the pressure with it. The jet decays faster than that.
+\end{itemize}
+
+\paragraph{What this means.} With the balanced Coriolis force and centred $h$ and $S$, LP is as good as neutral for waves much faster than the flow, $c/U\ge5$: at $U=27$\,m/s and $L=5000$\,km a disturbance takes 180 days or more to grow by the factor $e$, and 4 to 7 days with the pointwise force. In thin layers, or near a front where the depth goes to zero, both forms still have growing disturbances for some or all face values. Both conserve the energy, so the growth can only move energy, most likely to small scales. What is left needs dissipation of its own, a small \key{shallow-water-viscosity} (Section~\ref{sec:viscosity}), not an upwinded face value.

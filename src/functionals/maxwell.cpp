@@ -275,6 +275,11 @@ std::vector<declib::Expr> MaxwellHamiltonian::constraint_expression(const StateE
     return out;
 }
 
+int MaxwellHamiltonian::polynomial_degree_in(const std::vector<std::size_t>& group) const
+{
+    return std::all_of(group.begin(), group.end(), [this](std::size_t i) { return i == iD_ || i == iB_; }) ? 2 : polynomial_degree();
+}
+
 bool MaxwellHamiltonian::separable(const std::vector<std::size_t>& group) const
 {
     return group.size() == 1 && (group[0] == iD_ || group[0] == iB_);
@@ -359,6 +364,18 @@ declib::Expr MaxwellHamiltonian::exp_s(const StateExprs& x) const
     // T / T0 = exp(s_i / (c V_i)) per dual cell.
     return declib::valuewise::exp(
         declib::valuewise::multiply(declib::Expr::constant(inv_cV_->copy(), "1/(cV)"), x.at(is_)));
+}
+
+declib::Expr MaxwellHamiltonian::heated(const StateExprs& x, const declib::Expr& heat) const
+{
+    namespace vw = declib::valuewise;
+    using declib::Expr;
+    if (!thermal_) throw Error("maxwell: no internal energy to heat");
+    const Expr energy = vw::multiply((heat_capacity_ * T0_) * Expr::constant(abs_volume_->copy(), "|V|"), exp_s(x));
+    declib::Form one = volume_->space().zeros();
+    one.fill(1);
+    return x.at(is_) + heat_capacity_ * vw::multiply(Expr::constant(volume_->copy(), "V"),
+                                                     vw::log(Expr::constant(std::move(one), "1") + vw::divide(heat, energy)));
 }
 
 void MaxwellHamiltonian::field_errors(const InitialCondition& ic, Real t, const State& x, StatsRow& row) const

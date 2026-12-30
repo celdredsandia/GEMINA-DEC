@@ -16,6 +16,7 @@
 #include "gemina/core/logging.hpp"
 #include "gemina/discrete/face_mean.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
+#include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
 #include "gemina/system/functional.hpp"
 #include "gemina/system/point_nodes.hpp"
@@ -267,8 +268,6 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         const auto cells = block.get<std::string>("wall_cells");
         if (cells != "corrected" && cells != "compatible")
             throw ConfigError(block.child("wall_cells").path(), "must be corrected or compatible");
-        if (gibbs_duhem_ && cells == "corrected")
-            throw ConfigError(block.child("wall_cells").path(), "corrected does not combine with face_means: gibbs-duhem");
         wall_cells_ = cells;
     }
 
@@ -304,7 +303,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
 }
 
 struct LiePoissonBracket::GibbsDuhem {
-    const FluidHamiltonian* fluid = nullptr;
+    const FluidHamiltonian* fluid = nullptr; // null in shallow water
     std::size_t irho = 0, is = 0;
     int n = 1;
     declib::SpacePtr C, F;
@@ -448,6 +447,8 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     if (wall_cells_.empty()) {
         wall_cells_ = vars.contains("h") ? "corrected" : "compatible";
         config_.note_default("wall_cells", wall_cells_);
+    } else if (gibbs_duhem_ && wall_cells_ == "corrected" && !vars.contains("h")) {
+        throw ConfigError(path_ + ".wall_cells", "corrected combines with face_means: gibbs-duhem in shallow water only");
     }
     if (coriolis_kind_ && coriolis_force_.empty()) {
         balanced_coriolis_ = vars.contains("h") && coriolis_kind_ == 2 && !ctx_->has_open_boundaries();
@@ -543,7 +544,8 @@ void LiePoissonBracket::bind(const VariableSet& vars)
                 [prof, value](std::span<const Real> x, std::span<Scalar> out) { out[0] = prof ? (*prof)(x) : value; }));
             check(VecCopy(f_->global_vec(), f_rho_->global_vec()));
         }
-        if (balanced_coriolis_) coriolis_faces_ = std::make_unique<detail::BalancedCoriolis>(U_, M_, rspace, *f_rho_, std::array<bool, 2>{ctx_->periodic()[0], ctx_->periodic()[1]});
+        if (balanced_coriolis_) coriolis_faces_ = std::make_unique<detail::BalancedCoriolis>(U_, M_, rspace, *f_rho_, std::array<bool, 2>{ctx_->periodic()[0], ctx_->periodic()[1]},
+                                                                                             transport_.block("m").get<int>("velocity_order", 2));
     }
 }
 
@@ -784,14 +786,19 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
     const std::size_t ir = g.irho, is = g.is, im = im_;
     // The face values rho_f - mean(rho), s_f - mean(s) and rho_f u_k - mean(m_k) as a graph of the state and
     // the gradient: the point values of the cells, their face means and jumps, and the Gibbs-Duhem node.
+    // In shallow water rho = h, s = S and p = hS/2: the means of h and S satisfy the identity, and the momentum
+    // alone gets another face value.
     const FaceFields q = face_fields(x, frozen);
     const auto differences = [&](const declib::Expr& rf, const declib::Expr& sf) {
-        std::vector<declib::Expr> delta{vw::multiply(g.mask, rf - q.rho), vw::multiply(g.mask, sf - q.s)};
+        std::vector<declib::Expr> delta(2);
+        if (g.fluid) delta = {vw::multiply(g.mask, rf - q.rho), vw::multiply(g.mask, sf - q.s)};
         for (std::size_t k = 0; k < q.u.size(); ++k) delta.push_back(vw::multiply(g.mask, vw::multiply(rf, q.u[k]) - q.m[k]));
         return delta;
     };
     std::vector<declib::Expr> delta;
-    if (!expanding_) {
+    if (!g.fluid) {
+        delta = differences(q.rho, q.s);
+    } else if (!expanding_) {
         const auto faces = point_nodes("Gibbs-Duhem face values", q.kernel,
                                        PointLayout{std::vector<int>(q.kernel.size(), 1), {g.F, g.F}, {1, 1}, point_jacobians_},
                                        GibbsDuhemFaceKernel{g.fluid, {gd_adaptive_jump, gd_quadrature_tol, gd_max_depth}});
@@ -810,11 +817,12 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
     // delta_m,k d^T S_m,k w_k), with S the pairing signs.
     const declib::Expr& w = a.at(im);
     const declib::Expr &sc = g.sc, &sm = g.sm;
-    const declib::Expr Gw = w ? (*g.G)(w) : declib::Expr{};
+    const declib::Expr Gw = w ? (*g.G)(across_walls(w)) : declib::Expr{};
     std::vector<declib::Expr> Y;
     const std::size_t dens[2] = {ir, is};
     for (int j = 0; j < 2; ++j) {
         const declib::Expr& dj = delta[static_cast<std::size_t>(j)];
+        if (!dj) continue;
         if (Gw) add(dens[j], -(*g.d)(vw::multiply(dj, Gw)));
         if (a.at(dens[j])) Y.push_back(vw::multiply(dj, (*g.dT)(vw::multiply((*g.toC.at(dens[j]))(a.at(dens[j])), sc))));
     }
@@ -826,21 +834,29 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
             Y.push_back(vw::multiply(dk, (*g.dT)((*g.pick[static_cast<std::size_t>(k)])(sw))));
         }
     }
-    if (!Y.empty()) add(im, vw::multiply((*g.UtoM)((*g.GT)(sum_of_terms(Y, g.F))), sm));
+    if (!Y.empty()) add(im, across_walls(vw::multiply((*g.UtoM)((*g.GT)(sum_of_terms(Y, g.F))), sm)));
 }
 
 void LiePoissonBracket::bind_energy(const Hamiltonian& H)
 {
     if (!gibbs_duhem_) return;
     const auto* fluid = dynamic_cast<const FluidHamiltonian*>(&H);
-    if (!fluid || !fluid->has_intensive_state())
-        throw ConfigError(path_ + ".face_means", "gibbs-duhem needs a fluid Hamiltonian with an invertible equation of "
-                                                 "state (compressible-euler)");
+    const bool shallow_water = dynamic_cast<const ThermalShallowWaterHamiltonian*>(&H) != nullptr;
+    if (!shallow_water && (!fluid || !fluid->has_intensive_state()))
+        throw ConfigError(path_ + ".face_means", "gibbs-duhem needs a shallow water Hamiltonian or a fluid one with an invertible "
+                                                 "equation of state (compressible-euler)");
+    if (shallow_water) {
+        for (const char* key : {"expanding_faces", "point_jacobians"})
+            if (config_.has(key)) throw ConfigError(path_ + "." + key, "not in shallow water");
+        if (velocity_gradient_)
+            throw ConfigError(path_ + ".momentum_advection", "face_means: gibbs-duhem needs adjoint-fiber in shallow water");
+    }
     gd_ = std::make_unique<GibbsDuhem>();
     auto& g = *gd_;
     g.fluid = fluid;
+    conservative_ = fluid && !velocity_gradient_;
     g.n = ctx_->dim();
-    const std::string rname = fluid->mass_variable(), sname = fluid->entropy_variable();
+    const std::string rname = shallow_water ? "h" : fluid->mass_variable(), sname = shallow_water ? "S" : fluid->entropy_variable();
     auto centered = [this](const std::string& name) {
         const Config b = transport_.block(name);
         return b.get<std::string>("reconstruction", "upwind") == "centered";
@@ -1009,7 +1025,7 @@ declib::Expr LiePoissonBracket::normal_jump(const FaceFields& q) const
 
 bool LiePoissonBracket::conservative_fluxes(const State& x, const Gradient& frozen, std::vector<declib::Form>& flux) const
 {
-    if (!gd_) return false;
+    if (!gd_ || !gd_->fluid) return false;
     if (velocity_gradient_)
         throw Error("lie-poisson: the conservative fluxes need momentum_advection: adjoint-fiber");
     auto& g = *gd_;

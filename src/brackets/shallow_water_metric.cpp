@@ -16,6 +16,14 @@ void check(PetscErrorCode ierr)
     if (ierr) throw Error("shallow water metric brackets: PETSc error");
 }
 
+/// The edge weights of the velocity form are those of the diagonal star.
+void need_orthogonal(const DecContext& ctx)
+{
+    if (!ctx.orthogonal())
+        throw ConfigError("model.metric_brackets", "viscosity and diffusion of the curl form, and with straight-on-primal, need an orthogonal mesh "
+                                                   "(mesh.geometry: rectilinear, stretched or annulus), not " + ctx.geometry().name);
+}
+
 } // namespace
 
 declib::Form ones(const declib::SpacePtr& V)
@@ -148,6 +156,7 @@ CellPairs::CellPairs(const DecContext& ctx, const declib::SpacePtr& C)
         divergence = faces_.d;
         weight = faces_.weight;
     } else {
+        need_orthogonal(ctx);
         // The mean over the two cells of an edge is the transpose of Phi applied to a unit 1-form, up to the
         // sign that the same map gives the unit density.
         const auto T1 = ctx.space(declib::FormType{1, declib::Orientation::Twisted, declib::Bundle::scalar()});
@@ -172,6 +181,7 @@ CurlFormForce::CurlFormForce(const DecContext& ctx, const VariableSet& vars)
       vertex_weight(std::make_unique<declib::Form>(ones(dv->range()))), S1_(vars.space("v")), T1_(vars.dual_space("v")),
       signs_(pairing_signs(S1_, S1_)), to_straight_(declib::layout_identity(T1_, S1_))
 {
+    need_orthogonal(ctx);
     const auto periodic = ctx.periodic();
     if ((periodic[0] && periodic[1]) || S1_->cells().complex == declib::Complex::Primal) return;
     // Walls through the vorticity points: no stress there.

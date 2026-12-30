@@ -19,7 +19,7 @@
 \title{Thermal shallow water in two forms}
 \subtitle{Curl form and Lie--Poisson form in GEMINA-DEC: the schemes, what they conserve, stability and accuracy}
 \author{The GEMINA-DEC developers}
-\date{Fourth edition, 27 December 2026}
+\date{Sixth edition, 29 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -115,7 +115,7 @@ total vorticity & exact up to the source on walls & $6\cdot10^{-5}$ to $10^{-2}$
 uniform buoyancy & exact$^*$ & exact$^*$ \\
 lake at rest, uniform $s$ & exact$^*$ & exact$^*$ \\
 lakes at rest, varying $s$ & second order & second order \\
-total momentum & $10^{-6}$ to $5\cdot10^{-3}$ & $10^{-8}$ to $5\cdot10^{-3}$ \\
+total momentum & $10^{-6}$ to $5\cdot10^{-3}$ & exact with $\hatv m=\mean h\,\mean u$, else $10^{-8}$ to $5\cdot10^{-3}$ \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -181,7 +181,7 @@ mixing ratios & \alert{0} \\
 
 \begin{frame}{What is not conserved}
 \begin{itemize}
-  \item \textbf{Total momentum}, in neither form. In LP the defect on a face is $(\hatv m-\hatv h\,\mean u)\jump u$: of third order in the jumps if centred. $\hatv m=\hatv h\,\mean u$ would remove it (planned).
+  \item \textbf{Total momentum}, by neither form as it is. In LP the defect on a face is $(\hatv m-\hatv h\,\mean u)\jump u$: of third order in the jumps if centred. \key{face\_means: gibbs-duhem} takes $\hatv m=\hatv h\,\mean u$ and removes it, for centred $h$ and $S$ on uniform grids.
   \item \textbf{Potential enstrophy} in CF grows slowly, also for upwinded $q$: $10^{-4}$ in 20 steps with WENO5 and uniform buoyancy, against $3\cdot10^{-4}$ centred. It decays only with \key{apvm} or the \key{hollingsworth} kinetic energies.
   \item \textbf{Uniform flow} on stretched grids: $h$ changes by $3\cdot10^{-4}$ (CF) and $10^{-3}$ (LP), since a mean of two unequal cells is not the value on their face.
 \end{itemize}
@@ -242,7 +242,7 @@ Change of the energy, six grids & round-off & round-off \\
 \bottomrule
 \end{tabular}
 \end{center}
-\take{It needs centred $h$ and $S$. The momentum may have WENO5. It is now the default.}
+\take{It needs centred $h$ and $S$, and is the default. A viscosity of $10^{-3}\,UL$ stops the rest for $c/U\ge1$.}
 \end{frame}
 
 \begin{frame}{Stage 3: CF and LP are about equally accurate with the right options}
@@ -254,7 +254,7 @@ Change of the energy, six grids & round-off & round-off \\
 \begin{itemize}
   \item \factAccuracyRuns{} runs of \factAccuracySchemes{} schemes
   \item LP: a \alert{face velocity of order 4} halves the error of the double vortex
-  \item With it \key{coriolis\_force: pointwise} is the more accurate choice
+  \item With it \key{coriolis\_force: pointwise} has a third of the error of steady flows
   \item \key{apvm} and the \key{hollingsworth} energies cost accuracy
 \end{itemize}
 \end{column}
@@ -296,10 +296,31 @@ LP, WENO7-Z, $u$ of order 2, balanced & 20 & 24 & 25 \\
 \end{center}
 \begin{itemize}
   \item The face velocity of order~4 has a closure next to walls now: LP comes from 2.5 to 1.2 times the error of CF, and beats it 1.5 to 5 times for steady vortices.
-  \item The Coriolis force must match the velocity: \key{pointwise} with order~4, \key{balanced} with order~2.
+  \item With order~4 \key{pointwise} is about 3 times better for steady flows; with order~2 \key{balanced} is, at walls by 10 times and more.
   \item \key{ssprk3} is enough. Energy-conserving steps are exact in energy and less accurate.
 \end{itemize}
 \take{With a velocity of order~4 both forms are good between walls.}
+\end{frame}
+
+\begin{frame}{Fourth-order Hodge stars halve the error, at order two}
+The star relates a grid and its dual in the energy. The brackets do not change, so every conservation law stays exact.
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Double vortex, error of $S$ after 2 days, \% & uniform & stretched & bent & box \\
+\midrule
+CF, diagonal star & 7.9 & 8.6 & -- & \\
+CF, \key{galerkin} of order 4 for $v$ & \textbf{4.4} & \textbf{4.1} & \textbf{4.6} & \\
+LP, WENO7-Z, $u$ of order 4, diagonal star & 9.2 & 10.4 & 10.1 & 10.5 \\
+LP, \key{collocation} of order 4 for $h$ and $S$ & \textbf{3.2} & \textbf{3.1} & \textbf{3.4} & \textbf{3.7} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item With a star that is not diagonal CF runs on bent grids. LP needs none there.
+  \item No energy makes LP fourth order: $\partial H/\partial\mean m$ and $\partial H/\partial\mean h$ as point values are not derivatives of one function.
+  \item The price: the error of a steady vortex doubles in LP. In CF it falls by a quarter.
+\end{itemize}
 \end{frame}
 
 \begin{frame}{Thin layers: CF needs a centred depth, and may upwind the buoyancy}
@@ -324,19 +345,39 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \take{A centred depth with an upwinded ratio $S/h$ cures CF, and leaves no noise in the buoyancy.}
 \end{frame}
 
-\begin{frame}{Stage 5: CF gives more accuracy for its cost}
+\begin{frame}{Open sides: CF, or LP with a velocity of order two}
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Error of $S$ in $10^{-4}$, $64^2$ & jet & uniform flow & disc enters & left of 10 m hump \\
+\midrule
+CF, centred $h$, $S/h$ with WENO5 & \textbf{0.8} & \textbf{0.3} & \textbf{0.6} & \textbf{0.12\,m} \\
+LP, WENO5, $u$ of order 2 & 2.9 & 1.1 & 11 & 1.5\,m \\
+LP, WENO7-Z, $u$ of order 4 & 49 & 57 & 1063 & grows \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Mass and energy change by the fluxes through the sides only.
+  \item \key{velocity-gradient}, which LP needs there for a velocity of order~4, is not consistent beside an open side.
+  \item A \key{transmissive} side has no memory: the jet drifts by about 1\,\% in five days, with \key{inflow} it does not.
+\end{itemize}
+\take{At open sides take CF, with \key{inflow} wherever the state outside is known.}
+\end{frame}
+
+\begin{frame}{Stage 5: with stars of order four both forms are equally fast in a periodic box}
 \begin{columns}
 \column{0.6\textwidth}
 \includegraphics[width=\linewidth]{generated/cost.pdf}
 \column{0.4\textwidth}\small
 \begin{itemize}
-  \item LP takes steps 1.5 times larger, but each costs 3 to 4 times as much.
-  \item Time to an error of 5\,\%: LP 2.3 times that of CF, between walls 5 times (more than 10 with a velocity of order~2).
-  \item Exact energy costs 4 to 9 times as much at equal error.
-  \item Four cores are 3.5 to 3.7 times as fast as one.
+  \item LP takes steps 1.5 times larger, but each costs 3 to 5 times as much.
+  \item Time to an error of 5\,\%, periodic: CF 3.2\,s, LP 5.1\,s; with the stars \alert{2.3 and 2.0\,s}.
+  \item Between walls: CF 6.4\,s, LP 30\,s, with its star \alert{8.7\,s}.
+  \item Exact energy costs CF 4 to 6 times as much at equal error.
 \end{itemize}
 \end{columns}
-\take{With fused kernels a centred $h$ and WENO5 for $S/h$ save CF another 20 to 40\,\%.}
+\take{On $128^2$ cells LP with its star has an error of 1.0\,\%, half that of all others.}
 \end{frame}
 
 \begin{frame}{Which scheme to use}
@@ -346,14 +387,16 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 Flow & Scheme \\
 \midrule
 Any & \textbf{CF}: centred $h$, WENO5 for $S/h$ and $q$ \\
-\quad waves faster than the flow & or WENO5 for $h$, $S$ and $q$ \\
-\quad vortices or momentum matter most & or LP: WENO7-Z, $u$ of order 4, pointwise \\
-\quad waves much slower than the flow & or LP: WENO5, $u$ of order 2, balanced \\
+\quad developed flows & with \key{galerkin} of order 4 for the velocity \\
+Smallest error in developed flows & \textbf{LP}: WENO7-Z, $u$ of order 4, pointwise, \\
+ & \quad with \key{collocation} of order 4 for the densities \\
+Steady vortices, or momentum matters & the same LP with the diagonal star \\
+Waves much slower than the flow & CF, or LP: WENO5, $u$ of order 2, balanced \\
+Open sides & CF, with \key{inflow} \\
 Buoyancy within bounds & mixing ratios \\
-Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP) \\
+Time step & \key{ssprk3}, Courant number 0.7 (CF), 1.1 (LP), 0.9 with stars \\
 \bottomrule
 \end{tabular}
 \end{center}
-\textbf{Next:} open boundaries, bent grids and Hodge stars.
 \end{frame}
 \end{document}

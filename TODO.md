@@ -96,7 +96,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E13](#e13) | Slow convergence on Lax's tube and the modified Sod problem | Fix | Later |  |
 | [E14](#e14) | Low-dissipation limiters make the slow shock worse, and Jameson's switch oscillates | Fix | Later |  |
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
-| [E16](#e16) | `velocity-gradient` momentum advection: heuristic weight at open boundaries | Fix | Later |  |
+| [E16](#e16) | `velocity-gradient` momentum advection: not consistent at open boundaries | Fix | Next |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
 | [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
 | [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
@@ -120,7 +120,6 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
 | [X11](#x11) | `dissipative-em`: forces at the quadrature points of the star | New | Next | DecLib++ (the factors of a star's mass matrix) |
-| [X4](#x4) | Split integrator: explicit Maxwell part, implicit dissipative part | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
@@ -155,18 +154,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A20](#a20) | Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner | New | Later |  |
 
-### Thermal shallow water study
-
-What the study of both forms (`plans/thermal-shallow-water-study.md`) needs and nothing above covers. Its section C.1 also
-names the older items to finish first: one in DecLib++ is left.
-
-| | Item | Kind | Urgency | Waits on |
-|---|---|---|---|---|
-| [H5](#h5) | Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes | New | Next |  |
-| [H6](#h6) | `lie-poisson`: face values that conserve the total momentum of shallow water | New | Later |  |
-| [H7](#h7) | `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves | Fix | Next |  |
-| [H10](#h10) | `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z | Fix | Later | DecLib++ |
-
 ### Mapped meshes
 
 | | Item | Kind | Urgency | Waits on |
@@ -189,6 +176,7 @@ names the older items to finish first: one in DecLib++ is left.
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
 | [T10](#t10) | Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve | Fix | Later |  |
+| [T11](#t11) | Maxwell in good conductors: an explicit step that keeps the diffusion of B | New | Later |  |
 
 ### Speed and code structure
 
@@ -448,9 +436,13 @@ names the older items to finish first: one in DecLib++ is left.
   <br>`entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which is
   round-off where q is uniform (Noh's initial energy), so the coefficient there is round-off amplified (up to
   c_max h lambda) and not invariant under rotations of the grid; a floor relative to |mean q|.
-- <a id="e16"></a>**E16. `velocity-gradient` momentum advection: heuristic weight at open boundaries**
+- <a id="e16"></a>**E16. `velocity-gradient` momentum advection: not consistent at open boundaries**
   <br>Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on the momentum
-  fiber term is a heuristic, not derived from the closed bracket.
+  fiber term is a heuristic, not derived from the closed bracket. A uniform flow through a channel with `inflow` at both ends has
+  errors of 0.5 to 0.7 % on 32² and 64² cells alike, and behind a `transmissive` side the runs blow up (the section on open sides of
+  `reports/thermal-shallow-water`; `adjoint-fiber` is second order there). The transpose of the one-sided gradient takes 3/2 and -1/2 of the
+  flux at the side out of the last two cells, and the boundary term adds the whole flux to the last one only. A term of a quarter of the
+  flux times the momentum with opposite signs in the two cells may close the gap. `velocity_order: 4` with open sides needs this option.
 - <a id="e17"></a>**E17. `viscous-regularization` leaves the normal viscous stress out at walls**
   <br>The stress divergence in the wall cells is then consistent only because the viscosity vanishes with the grid
   size; a constant physical viscosity needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity`
@@ -499,9 +491,6 @@ names the older items to finish first: one in DecLib++ is left.
 
 - <a id="x1"></a>**X1. Absorbing or transmissive boundaries**
   <br>Today the only walls are conducting.
-- <a id="x4"></a>**X4. Split integrator: explicit Maxwell part, implicit dissipative part**
-  <br>Dissipative electrodynamics: a split integrator that advances the Maxwell part with Yee or Störmer–Verlet
-  and the metric bracket with an implicit (energy-conserving) step.
 - <a id="x5"></a>**X5. Dissipative electrodynamics: more physics (relaxation force on any layout, tensor
   coefficients, Ohm's law)**
   <br>Dissipative electrodynamics: a DecLib++ wedge of straight and twisted forms for the polarization-relaxation
@@ -592,25 +581,6 @@ names the older items to finish first: one in DecLib++ is left.
   it takes over a minute for MGD 4 on 16³ cells, and `preconditioner_star` needs thousands of iterations from a contrast of 100 on
   (`reports/hodge-laplacian`, cost and iterative solvers). Perhaps an auxiliary-space method (Hiptmair and Xu).
 
-### Thermal shallow water study: details
-
-- <a id="h5"></a>**H5. Choice of Hodge star in the shallow water energy, and both forms on non-orthogonal meshes**
-  <br>The energy uses the diagonal star for the velocity and for the densities. `lie-poisson` therefore stops on `perturbed-line` with a DecLib++
-  error instead of a configuration error, and the same is expected on `wavy`. `curl-form` runs on `stretched` and `annulus` and
-  refuses the others; its walls with `twisted-on-primal` need a diagonal star and so an orthogonal mesh. Three points to settle on paper first: plan, section D.3.
-- <a id="h6"></a>**H6. `lie-poisson`: face values that conserve the total momentum of shallow water**
-  <br>Without rotation and topography the total momentum of a perturbed jet ($16^2$ cells, 20 steps of `rk4`) changes by 1.4e-5 of
-  $\sum|m|$ with `centered` and 3.9e-4 with `weno5`. The pressure part is exact with arithmetic means; the rest comes from the mean of
-  $hu$ against the product of the means, which the face value $\bar h\bar u$ of the momentum would remove.
-  `face_means: gibbs-duhem` does this for `compressible-euler` only.
-- <a id="h7"></a>**H7. `lie-poisson`: small disturbances of a sheared flow still grow with upwinded densities or slow waves**
-  <br>`coriolis_force: balanced` removes most of the growth about a jet with centred $h$ and $S$ (0.012 $U/L$ or less where the waves are five times faster than the flow). Left: WENO5 for $h$ and $S$
-  (0.3 to 0.9 $U/L$), waves slower than the flow (0.6 to 2), means that match face values of higher order, and the least dissipation (`shallow-water-viscosity`) that stops the rest. `balanced` is the default, although it doubles the error
-  of a diagonal jet. Plan: `plans/thermal-shallow-water-study.md`, section N.
-- <a id="h10"></a>**H10. `lie-poisson`: WENO5 with `velocity_order: 4` between walls takes two to four times as long as WENO7-Z**
-  <br>In a closed box of $64^2$ cells a step with `velocity_order: 4` takes 137 ms with `weno5` and 36 ms with `weno7-z` (326 and 149 ms on $128^2$); in a periodic box 18 ms with `weno5`. The kernels that DecLib++ generates
-  for the closed Lie derivative and its adjoint have 9 and 17 MB of source with WENO5 and less than 1 MB with WENO7-Z, and take nearly all of the time. DecLib++'s schedule should split them for WENO5 too. Until then: `weno7-z`.
-
 ### Mapped meshes: details
 
 - <a id="g1"></a>**G1. A uniform flow is not exactly steady**
@@ -664,6 +634,11 @@ names the older items to finish first: one in DecLib++ is left.
   for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
   stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
   geometric multigrid method for the curl-curl operator.
+- <a id="t11"></a>**T11. Maxwell in good conductors: an explicit step that keeps the diffusion of B**
+  <br>The split steps with `exact-ohmic` need sigma dt/eps below about 0.1: beyond it E is gone after each step and B stops diffusing
+  (`reports/maxwell-study/`, stage 7). Solve the conduction together with the drift instead, dD/dt = curl H - (sigma/eps) D with H
+  frozen, as the exponential or semi-implicit Yee step does; the lost field energy still has to go to the entropy.
+  Also: `exact-ohmic` takes conductivity alone, while the two relaxation processes and heat conduction need an implicit group.
 
 ### Speed and code structure: details
 

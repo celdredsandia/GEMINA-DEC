@@ -77,6 +77,7 @@ add_library(gemina
   src/time/collocation.cpp
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
+  src/time/exact_ohmic.cpp
   src/time/saturation_adjustment.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp

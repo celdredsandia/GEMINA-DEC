@@ -2,18 +2,20 @@
 \toprule
 & largest & ms per & seconds & \multicolumn{2}{c}{error of $S$, \%} & seconds \\ Scheme & step & step, 128 & 128 & 64 & 128 & for 5\,\% \\
 \midrule
-CF WENO5, $q$ WENO5 & 0.80 & 20 & 13.6 & 6.9 & 1.7 & 2.6 \\
-CF \texttt{lie} WENO5-Z, $q$ WENO5 & 0.80 & 22 & 14.7 & 6.8 & 1.6 & 2.8 \\
-CF \texttt{lie} WENO7-Z, $q$ WENO5 & 0.80 & 28 & 19.4 & 6.7 & 1.5 & 3.5 \\
-CF \texttt{lie} WENO5, ratios, $q$ WENO5 & 0.80 & 42 & 28.5 & 7.5 & 2.7 & 8.0 \\
-CF centred, $q$ WENO5 & 0.80 & 14 & 9.5 & 9.8 & 3.2 & 4.0 \\
-CF centred, $S/h$ WENO5, $q$ WENO5 & 0.80 & 30 & 20.7 & 7.3 & 2.3 & 5.5 \\
+CF WENO5, $q$ WENO5 & 0.80 & 22 & 15.3 & 7.4 & 2.0 & 3.2 \\
+CF \texttt{lie} WENO5-Z, $q$ WENO5 & 0.80 & 25 & 17.4 & 7.3 & 1.9 & 3.5 \\
+CF \texttt{lie} WENO7-Z, $q$ WENO5 & 0.80 & 34 & 23.0 & 7.2 & 1.8 & 4.3 \\
+CF \texttt{lie} WENO5, ratios, $q$ WENO5 & 0.80 & 53 & 36.3 & 7.9 & 2.8 & 10.4 \\
+CF centred, $q$ WENO5 & 0.80 & 14 & 9.6 & 10.2 & 3.8 & 5.3 \\
+CF centred, $S/h$ WENO5, $q$ WENO5 & 0.80 & 33 & 22.7 & 7.7 & 2.4 & 6.2 \\
+CF centred, $S/h$ WENO5, $q$ WENO5, star & 1.04 & 56 & 29.5 & 4.7 & 1.9 & 2.3 \\
 \midrule
-LP WENO5, balanced & 1.47 & 86 & 32.0 & 16.6 & 5.9 & $>$32 \\
-LP WENO5, $u$ order 4, pointwise & 1.34 & 85 & 34.4 & 7.5 & 1.9 & 7.0 \\
-LP WENO5-Z, $u$ order 4, pointwise & 1.23 & 65 & 28.9 & 7.6 & 1.9 & 5.9 \\
-LP WENO7-Z, $u$ order 4, pointwise & 1.23 & 108 & 47.9 & 7.5 & 1.8 & 9.0 \\
-LP WENO5, $u$ order 4, ratios, pointwise & 1.34 & 101 & 41.0 & 8.0 & 2.8 & 12.2 \\
-LP WENO5, $u$ order 4, balanced & 1.34 & 101 & 40.9 & 8.0 & 2.1 & 9.8 \\
+LP WENO5, balanced & 1.47 & 75 & 28.1 & 16.8 & 6.5 & $>$28 \\
+LP WENO5, $u$ order 4, pointwise & 1.34 & 69 & 28.2 & 7.9 & 2.3 & 6.0 \\
+LP WENO5-Z, $u$ order 4, pointwise & 1.23 & 50 & 22.2 & 8.0 & 2.3 & 5.1 \\
+LP WENO7-Z, $u$ order 4, pointwise & 1.23 & 98 & 43.6 & 7.9 & 2.2 & 7.9 \\
+LP WENO5, $u$ order 4, ratios, pointwise & 1.34 & 96 & 39.3 & 8.3 & 2.9 & 12.1 \\
+LP WENO5, $u$ order 4, balanced & 1.34 & 76 & 30.8 & 8.3 & 2.4 & 7.9 \\
+LP WENO7-Z, $u$ order 4, pointwise, star & 1.04 & 106 & 55.8 & 3.4 & 1.0 & 2.0 \\
 \bottomrule
 \end{tabular}

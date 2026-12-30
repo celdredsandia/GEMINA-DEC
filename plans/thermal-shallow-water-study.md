@@ -1,6 +1,6 @@
 # Plan: a detailed study of thermal shallow water, curl form and Lie–Poisson
 
-2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and all five stages are done (sections M to R), without the Hodge stars, bent grids and open boundaries. First read against GEMINA-DEC `da75903` and
+2026-12-23. A plan, not documentation. The to-do items of section C.1 are written and all five stages are done (sections M to R). The optional items follow in the sections after these. First read against GEMINA-DEC `da75903` and
 DecLib++ `ee7c734`; sections C, H and K were revised on 2026-12-26 against `ada9a4d` and `6c964a9`, and section C.1 is new. "Measured" marks numbers obtained for this plan, with the programs listed in section L;
 other numbers are cited.
 
@@ -302,8 +302,7 @@ momentum, so for LP they are measured as errors with an order.
 
 *LP momentum.* With centred face values the pressure part telescopes exactly, because $\bar h[S] + \bar S[h] = [hS]$. The rest leaves
 a defect cubic in the jumps, since $\overline{hu} \ne \bar h\bar u$. Measured on a perturbed jet ($16^2$ cells, 20 steps, $f = 0$): the total momentum changes by $1.4\times10^{-5}$ of $\sum|m|$ centred
-and $3.9\times10^{-4}$ with WENO5. Face values $\hat m = \bar h\bar u$ should make it exact. Step 6 adds them as an option,
-the shallow water counterpart of `face_means: gibbs-duhem`.
+and $3.9\times10^{-4}$ with WENO5. Face values $\hat m = \bar h\bar u$ make it exact: `face_means: gibbs-duhem` (section S).
 
 ## F. Stability and the Hollingsworth instability
 
@@ -520,7 +519,7 @@ Details: `reports/thermal-shallow-water/report.tex`; data: `reports/thermal-shal
 - **Uniform flow:** every scheme is neutral, except LP with a momentum reconstructed differently from $h$ and $S$.
 - **Jet, CF:** nearly neutral for $c/U \ge 0.3$ if everything is centred, with every kinetic energy. WENO5 for $h$ and $S$ grows at 0.8 $U/L$ at $c/U = 1$ (`hollingsworth` 1/3: 0.3 to 0.5).
 - **Jet, LP:** grows with every reconstruction, 0.1 to 0.6 $U/L$ at $c/U = 5$ and 1 to 2 at $c/U = 1$, not less on finer grids for centred schemes. So by the criterion of F.3 no LP scheme
-  counts as stable without dissipation. The face values of H6 do not change this.
+  counts as stable without dissipation. The face values of section S do not change this.
 - **The cause for LP** is the Coriolis force: pointwise in the cell, while the pressure force is a mean over the faces, so they leave $fU(1-\cos^2(\theta/2))h'$ of a disturbance. The new option
   `coriolis_force: balanced` gives both the same means and does no work. Centred LP then grows at 0.012 at most for $c/U = 5$ and 0.1 to 0.24 at $c/U = 1$; energy and mass stay exact on every grid, and
   steady jets have half the error, a tenth between walls. It needs centred $h$ and $S$ (the momentum may have WENO5). For a jet at 45 degrees to the grid it doubles the error; stage 3 compares both. `balanced` is the default since 2026-12-27; the runs of the study set the force explicitly.
@@ -573,3 +572,52 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
   box falls from 24 to 10.5 % on $64^2$ cells (CF: 8.8 %), steady vortices are 1.5 to 5 times more accurate than in CF. It needs `coriolis_force: pointwise`: with `balanced` a jet along a wall is 400 times less accurate.
 - **Cost between walls:** LP takes 5 times as long as CF for an error of 5 %, before more than 10 times. WENO7-Z is the scheme to take there; the kernels of WENO5 are slow (H10).
 - **Recommendation now:** CF with centred $h$ and WENO5 for $S/h$ and $q$ for any speed of the waves. In LP the order of the velocity and the Coriolis force go together: 4 with `pointwise`, 2 with `balanced`.
+
+## S. Total momentum in LP
+
+2026-12-29. Chris asked for all the optional work that was left; this is H6. Details: section 4 of the report.
+
+- **`face_means: gibbs-duhem` works in shallow water.** The face value of the momentum is $\bar h\,\bar u$, in the flux and in the force. In a random state the update of the total momentum is zero to round-off, with face velocities
+  of order 2 and 4, and along the walls of a channel. A carried vortex on $24^2$ cells changes it by 2e-15 in 20 steps, before 1e-7.
+- **It costs no accuracy:** the errors of the jets, the vortices and the patches are those of centred LP to three digits.
+- **It needs centred $h$, $S$ and $m$**, because the pressure force adds up for no other face values, so it has the grid noise of centred LP in developed flows. On stretched grids the momentum is not exact with any scheme. In energy-conserving steps it changes by an
+  amount that falls with the step (2.2e-6 and 2.7e-7 with 20 and 40 steps over the same time).
+
+## T. Hodge stars and bent grids
+
+2026-12-29. H5. Details: the section on Hodge stars of the report; data: `reports/thermal-shallow-water/data/stars.csv`; runner: `reports/thermal-shallow-water/code/stars.py`.
+
+- **`hamiltonian.hodge_star: {velocity, density}`** chooses the matrices of the kinetic and the potential energy. The brackets do not change, so energy, mass, buoyancy and circulation stay exact. CF now runs on `wavy` and the other grids that are not orthogonal.
+- **No star raises the order.** In CF other operators are second order. In LP no energy gives a bracket of order four, because $\partial H/\partial\bar m$ and $\partial H/\partial\bar h$ as point values are not the derivatives of one function unless $u/h$ is uniform.
+- **Fourth-order stars make the error of developed flows much smaller.** Double vortex on $64^2$ cells: CF with `galerkin`, order 4, for the velocity 4.4 % (diagonal 7.9 %), LP with `velocity_order: 4` and `collocation`, order 4, for the densities 3.2 % (9.2 %).
+  The same on the stretched grid, the bent one and, for LP, between walls. The error of a steady vortex falls by a quarter in CF and doubles in LP.
+- **A density star brings CF nothing**, and in LP with a velocity of order 2 little. On bent grids it sets a lake over a mountain in slow motion.
+- **`hollingsworth` needs the diagonal star**; `blended` and `metric` change the errors by less than 5 %.
+
+## U. Growth of small disturbances in LP
+
+2026-12-29. H7. Details: the section on stability of the report; data: `growth-jet.csv`, `growth-viscosity.csv` and the lines with a velocity of order 4 in `accuracy-*.csv` and `grids-*.csv`; runner: `code/growth.py`.
+
+- **`coriolis_force: balanced` now follows `velocity_order: 4`.** Its flux is that of the transport's own face velocity and its force the transpose, next to walls too. The errors of steady flows are 40 % lower than with the means of order 2 and a jet along a wall is as accurate as with
+  `pointwise`; the other steady flows keep 1.3 to 5 times the error of `pointwise`. In a thin layer the jet has two thirds of its error and none of its noise in the depth; a velocity of order 2 is still the best there.
+- **Means of the mass over more than two cells make disturbances grow faster**, although they match the face values of $h$ and $S$ better. The means stay at two cells.
+- **Viscosity stops what is left where the waves are as fast as the flow or faster:** $3\cdot10^{-4}$ to $10^{-3}\,UL$. At $c/U = 0.3$ it does so for centred fields only; WENO5 for $h$ and $S$ keeps growing with ten times as much, in both forms.
+- **Not done:** jets with a varying buoyancy, other rotation rates, the annulus and walls.
+
+## V. Open sides
+
+2026-12-29. Details: the section on open sides of the report; data: `openings.csv`; runner: `code/openings.py`. 108 runs, six flows on $32^2$ and $64^2$ cells.
+
+- **CF is the better form at open sides:** second order with `inflow`, a third to a quarter of the error of LP for steady flows, a tenth or less for a disc of buoyancy, and a tenth of its reflections (0.12 against 1.5 m of a hump of 10 m).
+- **LP needs `adjoint-fiber` and a velocity of order 2.** `velocity-gradient`, and so `velocity_order: 4`, is not consistent in the cells beside an open side (`TODO.md`, E16): 0.5 to 0.7 % for a uniform flow with either number of cells, unstable behind a `transmissive` side.
+- **`transmissive` sides have no memory:** in five days the jet drifts by about 1 % in CF. `inflow` with a known state keeps it.
+- **Not done:** open sides on stretched and mapped grids and stars of order 2 there (S18 for limiters in LP).
+
+## W. Cost and recommendation with the stars of order 4
+
+2026-12-29. Details: the section on cost of the report. The errors in the periodic box are now taken against the reference of the Hodge stars (uncertain by 0.4 %, before 1.6 %), and all times are measured again, five rounds, with DecLib++'s stored partial results in long adjoint kernels (H10).
+
+- **Time to 5 % for the double vortex, periodic box:** CF 3.2 s, with `galerkin` of order 4 for the velocity 2.3 s; LP 5.1 s at best, WENO7-Z with `collocation` of order 4 for the densities 2.0 s. On $128^2$ cells the latter has an error of 1.0 %, half that of all others.
+- **Between walls:** CF 6.4 s, LP 30 s, with the star 8.7 s. The star of CF is not timed there.
+- **WENO5 is no longer slower than WENO7-Z between walls** in LP (H10 done).
+- **The machine was noisy:** the median of the repeats is 14 % above the best. Smaller differences mean little.

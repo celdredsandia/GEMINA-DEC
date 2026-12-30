@@ -75,7 +75,14 @@ namespace gemina {
  * `kinetic_energy` (with v only), a scheme's name or a block with `scheme`
  * (`combinatorial`, the default, `metric`, `blended` or `hollingsworth`),
  * `blend` (blended: the share of the cells' energy, 0.75) and `cross_weight`
- * (hollingsworth: beta, 0.25), both in [0, 1].
+ * (hollingsworth: beta, 0.25), both in [0, 1]; `hodge_star`, a block with `velocity` (with v only) and `density`, each a star
+ * as read_hodge_options() reads it (default: diagonal).
+ *
+ * Hodge stars. The star of the velocity stands in K_c(v) = 1/2 Phi(v, *v)_c and so in the mass flux. That of the densities, with the
+ * symmetric matrix M, stands in the potential energy 1/2 S^T M h + b^T S; the depth and the buoyancy of a cell, and the kinetic energy,
+ * keep the cell means h_c / |c|. dH/dh = 1/2 M S and dH/dS = 1/2 M h + b stay exact derivatives of the energy for any star, so the
+ * brackets conserve it. With the diagonal star a lake of uniform buoyancy over a mountain stays at rest on every mesh, with another
+ * one of the densities on uniform meshes only: elsewhere M gives a uniform depth no uniform value.
  *
  * Initial conditions supply the scalars `h`, `S` (and `Qv`, `Qc`, `Qr` when
  * moist) and the velocity vector field `u`; the Hamiltonian discretizes
@@ -168,6 +175,8 @@ private:
     Real P_ = 1; // 1 / Fr^2 in scaled variables (Scales::potential_factor())
     Config topography_;
     std::optional<declib::PhiOptions> kinetic_; // of `kinetic_energy`, when given
+    declib::HodgeOptions velocity_star_, density_star_; // of `hodge_star`
+    declib::OpPtr mass_;                                // the matrix of the density star, h -> h, unless it is diagonal
     std::size_t im_ = 0, ih_ = 0, iS_ = 0; // im_: the momentum variable, m or v
     std::size_t iv_ = 0, ic_ = 0, ir_ = 0; // the water densities (moist)
     bool velocity_form_ = false;           // the momentum variable is v

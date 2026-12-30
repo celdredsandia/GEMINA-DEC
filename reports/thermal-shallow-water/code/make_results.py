@@ -18,6 +18,8 @@ import accuracy
 import cost
 import grids
 import growth
+import openings
+import stars
 
 DATA, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
@@ -69,8 +71,11 @@ def spread(r):
 
 # Every scheme on the periodic box ----------------------------------------------------------------------------------
 
+MEANS = r"$\hatv m=\mean h\,\mean u$"   # the face value of the momentum with face_means: gibbs-duhem
+
+
 def label(s):
-    s = s.split(" ", 1)[1]
+    s = s.split(" ", 1)[1].replace("momentum of the means", MEANS)
     return s.replace("transport, q", ", q").replace(" ,", ",").replace("lie ", r"\texttt{lie}: ").replace("K ", "$K$ ").replace("q ", "$q$ ").replace("f ", "$f$ ").replace(" h and S", " $h$ and $S$") \
         .replace("h and S", "$h$ and $S$").replace("S weno3", "$S$ weno3").replace("m centred", "$m$ centred").replace("_", r"\_")
 
@@ -250,6 +255,16 @@ write("growth-uniform.tex", "\n".join([r"\begin{tabular}{@{}lrrrr@{}}", r"\topru
     *(s.replace("h S ", "$h,S$ ").replace(" m ", " $m$ ") + " & " + " & ".join(rate(calm[s, c, f]) for c in (1.0, 0.1) for f in ("uniform", "uniform, diagonal")) + r" \\"
       for s in sorted({k[0] for _, k in loud}, key=order.get)), r"\bottomrule", r"\end{tabular}", ""]))
 
+damped = {**{(*k, 0.0): v for k, v in growing.items()}, **rates("viscosity", "c", "cells", "nu")}
+VISCOSITIES = [0.0, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2]
+rows = []
+for s in growth.DAMPED:
+    for i, c in enumerate((5.0, 1.0, 0.3)):
+        name = s.replace("CF combinatorial, h S weno5, q weno5", "CF WENO5").replace("weno5", "WENO5").replace("h S ", "$h,S$ ").replace(", m ", ", $m$ ").replace("order 4 velocity", "$u$ order 4").replace(", balanced", "")
+        rows.append(" & ".join([name if not i else "", f"{c:g}", *(rate(damped[s, c, n, v]) for n in (16, 32) for v in VISCOSITIES)]))
+    rows.append(r"\midrule")
+table("growth-viscosity.tex", "lr" + "r" * 12, r"& & \multicolumn{6}{c}{$16^2$ cells, $\nu/UL$ in $10^{-4}$} & \multicolumn{6}{c}{$32^2$ cells} \\ Scheme & $c/U$ & " + " & ".join([f"{1e4 * v:g}" for v in VISCOSITIES] * 2), rows[:-1])
+
 fig, ax = plt.subplots(figsize=(5.4, 3.5))
 for s, name, color, line in (("CF combinatorial, q centered", "CF, centred", "#0072B2", "o-"), ("CF hollingsworth 1/4, q centered", "CF, centred, hollingsworth 1/4", "#56B4E9", "s-"),
                              ("CF combinatorial, h S weno5, q weno5", "CF, WENO5", "#009E73", "^-"), ("LP centered", "LP, centred", "#D55E00", "o--"), ("LP weno5", "LP, WENO5", "#E69F00", "^--"),
@@ -264,7 +279,7 @@ ax.grid(axis="y", color="0.9")
 fig.legend(*ax.get_legend_handles_labels(), frameon=False, fontsize=7, ncol=2, loc="upper center")
 fig.tight_layout(rect=(0, 0, 1, 0.84))
 fig.savefig(OUT / "growth.pdf")
-count = sum(len(read(f"growth-{s}")) for s in ("jet", "uniform"))
+count = sum(len(read(f"growth-{s}")) for s in ("jet", "uniform", "viscosity"))
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factGrowthRuns}}{{{count}}}" + "\n" + rf"\newcommand{{\factGrowthSchemes}}{{{len(growing_schemes)}}}" + "\n")
 print(count, [(round(v, 2), k) for v, k in loud])
@@ -294,7 +309,7 @@ long = {(r["problem"], r["scheme"]): r for r in read("accuracy-long") if r["stat
 
 def label(s):
     s = s[3:].replace("h S ", "$h,S$ ").replace(", m ", ", $m$ ").replace(" q ", " $q$ ").replace(" K ", " $K$ ").replace(" S ", " $S$ ").replace(" f ", " $f$ ")
-    return s.replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.").replace("S/h", "$S/h$")
+    return s.replace("momentum of the means", MEANS).replace("weno", "WENO").replace("-z", "-Z").replace("teno6", "TENO6").replace("mp5", "MP5").replace("ppm", "PPM").replace("lie ", r"\texttt{lie} ").replace("order 4 velocity", "$u$ order 4").replace("hollingsworth", "holl.").replace("S/h", "$S/h$")
 
 
 def short(x, unit, digits=1):
@@ -426,6 +441,49 @@ with open(OUT / "facts.tex", "a") as f:
 print(len(stage4), "runs on other grids, failed:", [r["name"] for r in stage4 if r["status"] != "ok"], {k: round(float(apart[k]), 4) for k in apart if k.startswith("apart")})
 
 
+# Hodge stars and bent grids ------------------------------------------------------------------------------------------------------
+
+star_runs = read("stars")
+star_found = {(r["problem"], r["grid"], r["scheme"].replace(", dual cells", ""), int(r["cells"])): r for r in star_runs if float(r["cfl"]) == 0.4}
+
+
+def star_table(name, rows, columns, head, cells=64):
+    lines = []
+    for i, s in enumerate(rows):
+        lines += [r"\midrule"] if i and s[:2] != rows[i - 1][:2] else []
+        lines.append(" & ".join([named(s).replace("densities", "$h$, $S$:"), *(short(num(star_found.get((q, g, s, cells)), k), u) for q, g, k, u in columns)]))
+    table(name, "l" + "r" * len(columns), head, lines)
+
+
+star_rows = [s for s in stars.SCHEMES if not any(k in s for k in ("K blended", "K metric", "collocation 6", "densities galerkin 2"))]
+star_table("stars.tex", star_rows, [(q, g, *k) for g in ("periodic", "wavy 0.05") for q, *k in (("jet", *U4), ("vortex", *U4), ("vortex", *S5), ("carried vortex", *S5), ("double vortex", "end_S", 1e2))],
+           r"& \multicolumn{5}{c}{uniform} & \multicolumn{5}{c}{wavy, 0.05} \\ " + " & ".join(["", *[r"jet & \multicolumn{2}{c}{vortex} & carried & 2 days"] * 2]) + r" \\ Star & " + " & ".join(["$u$ & $u$ & $S$ & $S$ & $S$"] * 2))
+star_table("stars-walls.tex", star_rows, [("vortex", g, *k) for g in ("wavy 0.1", "box", "wavy 0.05 box", "wavy 0.1 box") for k in (U4, S5)] + [("double vortex", g, "end_S", 1e2) for g in ("stretched", "box")],
+           r"& \multicolumn{2}{c}{wavy, 0.1} & \multicolumn{2}{c}{box} & \multicolumn{2}{c}{wavy box, 0.05} & \multicolumn{2}{c}{wavy box, 0.1} & stretched & box \\ Star & " + " & ".join(["$u$ & $S$"] * 4 + ["2 days"] * 2))
+star_orders = {k: math.log2(num(star_found[(*k, 32)], "error_S") / num(r, "error_S")) for (*k, n), r in star_found.items()
+               for k in [tuple(k)] if n == 64 and k[0] != "double vortex" and r["status"] == "ok" and (*k, 32) in star_found and star_found[(*k, 32)]["status"] == "ok"}
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factStarRuns}}{{{len(star_runs)}}}" + "\n")
+print(len(star_runs), "runs with Hodge stars, failed:", [r["name"] for r in star_runs if r["status"] != "ok" and float(r["cfl"]) == 0.4], "orders of S:", {k: round(v, 2) for k, v in sorted(star_orders.items(), key=lambda x: x[1])[:6]})
+
+# Open sides --------------------------------------------------------------------------------------------------------------------
+
+opened = {(r["problem"], r["scheme"], int(r["cells"])): r for r in read("openings")}
+sound = {k: r for k, r in opened.items() if r["status"] == "ok" and max(num(r, "error_S") if r["error_S"] else 0, num(r, "left") / 10 if r["left"] else 0) < 1}   # the others grew without bound
+lines = []
+for i, s in enumerate(openings.SCHEMES):
+    lines += [r"\midrule"] if i and s.startswith("LP") and list(openings.SCHEMES)[i - 1].startswith("CF") else []
+    cells = [short(num(sound.get((q, s, n)), "error_S"), 1e4) for q in openings.PROBLEMS if q != "hump" for n in (32, 64)]
+    lines.append(" & ".join([named(s).replace("ratio", "$S/h$ WENO5"), *cells, *(short(num(sound.get(("hump", s, n)), "left"), 1, 2) for n in (32, 64))]))
+table("openings.tex", "l" + "r" * 12, r"& \multicolumn{2}{c}{jet, inflow} & \multicolumn{2}{c}{jet, transm.} & \multicolumn{2}{c}{uniform flow} & \multicolumn{2}{c}{disc leaves} & \multicolumn{2}{c}{disc enters} & \multicolumn{2}{c}{hump, m} \\ Scheme & "
+      + " & ".join(["32 & 64"] * 6), lines)
+with open(OUT / "facts.tex", "a") as f:
+    f.write(rf"\newcommand{{\factOpeningRuns}}{{{len(opened)}}}" + "\n")
+    for name, key in (("Mass", "mass_budget"), ("Energy", "energy_budget")):
+        f.write(rf"\newcommand{{\factOpening{name}}}{{{tex(max(abs(num(r, key)) for r in sound.values() if "gradient" not in r["scheme"] and "order 4" not in r["scheme"]))}}}" + "\n")
+print(len(opened), "runs with open sides, failed:", [r["name"] for k, r in opened.items() if k not in sound], "without bound included")
+
+
 # Cost (stage 5) --------------------------------------------------------------------------------------------------------------
 
 limits = cost.largest(DATA)
@@ -470,11 +528,11 @@ for g, schemes in cost.COMPARED.items():
 table("cost-steps.tex", "lll" + "r" * 6, "& & & " + cost_head + r"Grid & Scheme & Step & step & step, 128 & 128 & 64 & 128 & for 5\,\%", lines)
 
 fig, axes = plt.subplots(1, 2, figsize=(6.3, 3.1), sharey=True)
-for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "CF, lie WENO7-Z", "#009E73", "^-"),
+for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,S$ centred", "#56B4E9", "s-"), ("CF weno5, q weno5", "CF, WENO5", "#0072B2", "o-"), ("CF centred, S/h weno5, q weno5, star", "CF, $S/h$ WENO5, star", "#009E73", "^-"),
                                                 ("LP weno5, balanced", "LP, WENO5, balanced", "#E69F00", "s--"), ("LP weno5, order 4 velocity, pointwise", "LP, WENO5, $u$ order 4", "#D55E00", "o--"),
-                                                ("LP weno7-z, order 4 velocity, pointwise", "LP, WENO7-Z, $u$ order 4", "#CC79A7", "^--"))),
-                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("CF lie weno7-z, q weno5", "", "#009E73", "^-"), ("LP weno5, balanced", "", "#E69F00", "s--"),
-                                           ("LP weno5, order 4 velocity, pointwise", "", "#D55E00", "o--"), ("LP weno7-z, order 4 velocity, pointwise", "", "#CC79A7", "^--")))):
+                                                ("LP weno7-z, order 4 velocity, pointwise, star", "LP, WENO7-Z, $u$ order 4, star", "#CC79A7", "^--"))),
+                         (axes[1], "box", (("CF centred, q weno5", "", "#56B4E9", "s-"), ("CF weno5, q weno5", "", "#0072B2", "o-"), ("LP weno5, balanced", "", "#E69F00", "s--"),
+                                           ("LP weno5, order 4 velocity, pointwise", "", "#D55E00", "o--"), ("LP weno7-z, order 4 velocity, pointwise, star", "", "#CC79A7", "^--")))):
     for s, name, color, line in chosen:
         t, e = curve(grid, s, "ssprk3")
         ax.loglog(t, 100 * e, line, color=color, label=name, markersize=4, linewidth=1.3)
@@ -482,7 +540,7 @@ for ax, grid, chosen in ((axes[0], "periodic", (("CF centred, q weno5", "CF, $h,
     ax.set_title("Periodic" if grid == "periodic" else "Box", fontsize=9)
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", color="0.9")
-    ax.set_yticks([2, 5, 10, 20], ["2", "5", "10", "20"])
+    ax.set_yticks([1, 2, 5, 10, 20], ["1", "2", "5", "10", "20"])
     ax.minorticks_off()
 axes[0].set_ylabel(r"error of $S$, %")
 fig.legend(*axes[0].get_legend_handles_labels(), frameon=False, fontsize=7, ncol=3, loc="upper center")

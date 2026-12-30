@@ -4,7 +4,7 @@
 - `data/`: one line per run. `generated/`: the tables, figures and numbers made from it.
 - `code/`: the programs that run GEMINA-DEC, check the report's formulas against it, and make the results.
 
-The study is planned in `plans/thermal-shallow-water-study.md`. This is the fifth edition, with stages 1 to 5: the
+The study is planned in `plans/thermal-shallow-water-study.md`. This is the sixth edition, with stages 1 to 5, the Hodge stars and open sides: the
 properties that hold exactly, the growth of small disturbances, the accuracy, the finalists on other grids and in thin layers, and their cost.
 
 Build the documents:
@@ -28,7 +28,7 @@ python code/runs.py <build>/gemina-run data --stage ranks
 python code/runs.py <build>/gemina-run data --stage ranks --ranks 4 --jobs 1
 ```
 
-The growth rates take about ten minutes more:
+The growth rates take about twenty minutes more, half of them for the runs with a viscosity (`growth.py --stage viscosity`):
 
 ```bash
 python code/growth.py <build>/gemina-run data
@@ -52,6 +52,18 @@ The cost runs of stage 5 take about 40 minutes. The last three stages time one r
 ```bash
 python code/cost.py <build>/gemina-run data --stage limits errors --jobs 4
 python code/cost.py <build>/gemina-run data --stage times ranks compile
+```
+
+The flows with open sides, 108 runs and an hour and a half on one core:
+
+```bash
+python code/openings.py <build>/gemina-run data
+```
+
+The Hodge stars and the bent grids, about 750 runs and two hours on 4 cores:
+
+```bash
+python code/stars.py <build>/gemina-run data --jobs 4
 ```
 
 Compare the formulas of the report with GEMINA-DEC's tendency:

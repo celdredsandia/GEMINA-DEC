@@ -23,7 +23,7 @@ import h5py
 import numpy as np
 import yaml
 
-from runs import F, L, S_RATIO, cf, cf_lie, lp
+from runs import F, L, MEANS, S_RATIO, cf, cf_lie, lp
 
 BALANCED = dict(coriolis_force="balanced")
 CENTRED = ("centered", "ratio-of-means")
@@ -74,6 +74,9 @@ SCHEMES = {
     "LP centred, pointwise": lp("centered"),
     "LP weno5, pointwise": lp(),
     "LP centred": bal("centered"),
+    "LP centred, momentum of the means": bal("centered", MEANS),
+    "LP centred, momentum of the means, pointwise": lp("centered", MEANS),
+    "LP centred, momentum of the means, order 4 velocity, pointwise": lp("centered", MEANS, velocity_order=4),
     **{f"LP {r}": bal(r) for r in ("centered4", "centered6", "upwind", "weno3", "weno5", "weno5-z", "weno7-z", "teno6", "mp5", "ppm")},
     **{f"LP h S centred, m {r}": bal("centered", m(r)) for r in ("weno3", "weno5", "weno7-z", "teno6", "mp5")},
     "LP h S centered4, m weno5": bal("centered4", m("weno5")),

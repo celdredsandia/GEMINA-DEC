@@ -159,3 +159,27 @@ LP weno5 | uniform | 16 | 0.1 | 0.0 | 0.0,LP weno5,uniform,16,0.1,0.0,0.0,ok,1.7
 "CF combinatorial, h S upwind, q weno5 | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S upwind, q weno5",uniform,16,0.1,0.0,0.0,ok,2.676795073896436e-15,0,2.676795073896436e-15
 "CF combinatorial, h S upwind, q weno5 | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, h S upwind, q weno5","uniform, diagonal",16,1.0,0.0,0.0,ok,4.0975421135509686e-15,0,4.0975421135509686e-15
 "CF combinatorial, h S upwind, q weno5 | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, h S upwind, q weno5","uniform, diagonal",16,0.1,0.0,0.0,ok,4.3874224969972976e-16,0,4.3874224969972976e-16
+"CF combinatorial, q centered, star galerkin | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered, star galerkin",uniform,16,1.0,0.0,0.0,ok,7.770157385419045e-14,4,2.4809421665522106e-14
+"CF combinatorial, q centered, star galerkin | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered, star galerkin",uniform,16,0.1,0.0,0.0,ok,2.1993951798693345e-13,6,2.1108752837395393e-15
+"CF combinatorial, q centered, star galerkin | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q centered, star galerkin","uniform, diagonal",16,1.0,0.0,0.0,ok,9.237055564881302e-14,2,3.888512722295253e-14
+"CF combinatorial, q centered, star galerkin | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q centered, star galerkin","uniform, diagonal",16,0.1,0.0,0.0,ok,6.301604793742265e-13,4,1.5293300436748854e-14
+"CF combinatorial, q weno5, star galerkin | uniform | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q weno5, star galerkin",uniform,16,1.0,0.0,0.0,ok,6.640074383298841e-14,7,3.5289366143457556e-14
+"CF combinatorial, q weno5, star galerkin | uniform | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q weno5, star galerkin",uniform,16,0.1,0.0,0.0,ok,3.369877619140149e-13,6,3.1847546017073635e-15
+"CF combinatorial, q weno5, star galerkin | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF combinatorial, q weno5, star galerkin","uniform, diagonal",16,1.0,0.0,0.0,ok,1.0224960817600044e-13,1,7.105427350772011e-14
+"CF combinatorial, q weno5, star galerkin | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF combinatorial, q weno5, star galerkin","uniform, diagonal",16,0.1,0.0,0.0,ok,9.912071163853398e-13,6,1.0214051826545959e-14
+"CF blended 0.75, q centered, star galerkin | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q centered, star galerkin",uniform,16,1.0,0.0,0.0,ok,6.213774111549123e-14,1,2.0429132400442696e-14
+"CF blended 0.75, q centered, star galerkin | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q centered, star galerkin",uniform,16,0.1,0.0,0.0,ok,7.194245199571014e-14,3,1.9866438615026767e-15
+"CF blended 0.75, q centered, star galerkin | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q centered, star galerkin","uniform, diagonal",16,1.0,0.0,0.0,ok,1.0470426143303881e-13,3,7.109004374837482e-14
+"CF blended 0.75, q centered, star galerkin | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q centered, star galerkin","uniform, diagonal",16,0.1,0.0,0.0,ok,9.305577142182386e-13,3,1.9512169657773832e-14
+"CF blended 0.75, q weno5, star galerkin | uniform | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q weno5, star galerkin",uniform,16,1.0,0.0,0.0,ok,8.088479249818371e-14,2,3.907985046680551e-14
+"CF blended 0.75, q weno5, star galerkin | uniform | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q weno5, star galerkin",uniform,16,0.1,0.0,0.0,ok,1.288136264321338e-13,2,2.277949698270821e-15
+"CF blended 0.75, q weno5, star galerkin | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","CF blended 0.75, q weno5, star galerkin","uniform, diagonal",16,1.0,0.0,0.0,ok,7.106836522848074e-14,0,7.106836522848074e-14
+"CF blended 0.75, q weno5, star galerkin | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","CF blended 0.75, q weno5, star galerkin","uniform, diagonal",16,0.1,0.0,0.0,ok,8.106848525812893e-13,3,2.842873090578272e-14
+"LP centered, star collocation | uniform | 16 | 1.0 | 0.0 | 0.0","LP centered, star collocation",uniform,16,1.0,0.0,0.0,ok,5.1878857112991955e-14,5,1.4363944061956957e-14
+"LP centered, star collocation | uniform | 16 | 0.1 | 0.0 | 0.0","LP centered, star collocation",uniform,16,0.1,0.0,0.0,ok,2.9887203822909214e-13,6,1.1624866389922547e-15
+"LP centered, star collocation | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","LP centered, star collocation","uniform, diagonal",16,1.0,0.0,0.0,ok,6.395608665604215e-14,7,2.3011152081986316e-14
+"LP centered, star collocation | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","LP centered, star collocation","uniform, diagonal",16,0.1,0.0,0.0,ok,1.1971153235368348e-13,3,3.375077408391441e-14
+"LP weno5, order 4 velocity, star collocation | uniform | 16 | 1.0 | 0.0 | 0.0","LP weno5, order 4 velocity, star collocation",uniform,16,1.0,0.0,0.0,ok,1.4946721706539183e-14,0,1.4946721706539183e-14
+"LP weno5, order 4 velocity, star collocation | uniform | 16 | 0.1 | 0.0 | 0.0","LP weno5, order 4 velocity, star collocation",uniform,16,0.1,0.0,0.0,ok,1.8591534514370068e-15,0,1.8591534514370068e-15
+"LP weno5, order 4 velocity, star collocation | uniform, diagonal | 16 | 1.0 | 0.0 | 0.0","LP weno5, order 4 velocity, star collocation","uniform, diagonal",16,1.0,0.0,0.0,ok,1.5665538829399618e-15,0,1.5665538829399618e-15
+"LP weno5, order 4 velocity, star collocation | uniform, diagonal | 16 | 0.1 | 0.0 | 0.0","LP weno5, order 4 velocity, star collocation","uniform, diagonal",16,0.1,0.0,0.0,ok,3.3222387003431915e-15,0,3.3222387003431915e-15

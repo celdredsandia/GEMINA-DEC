@@ -59,8 +59,9 @@ void EnergyConserving::check(const System& system, const std::string& path) cons
         throw ConfigError(path, "energy-conserving advances only the brackets ('model'); the model has forcings, so "
                                 "use a split integrator with the forcings in their own group, or set "
                                 "energy-conserving.forcings: midpoint");
-    if (const auto* sub = dynamic_cast<const TermSubsystem*>(&system); sub && !sub->terms().at(0))
-        throw ConfigError(path, "energy-conserving needs the 'model' term in its group");
+    if (const auto* sub = dynamic_cast<const TermSubsystem*>(&system);
+        sub && !sub->terms().at(0) && sys->metric_brackets(target.terms).empty())
+        throw ConfigError(path, "energy-conserving needs the 'model' term or a metric bracket in its group");
     local_energy_ = sys->has_local_energy(); // the columns of the statistics must not change after the first row
     if (opt_.solver == "sweeps" && !local_energy_) {
         if (!sys->can_close_energy())

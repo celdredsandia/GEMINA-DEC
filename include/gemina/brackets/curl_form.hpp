@@ -175,7 +175,7 @@ class MoistShallowWaterEntropy;
  * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme and `buoyancy: ratio-*` for S;
  * `per_variable` and `mixing_ratios` (`lie` only); `step_limiter`.
  *
- * Rectilinear, `stretched` and `annulus` meshes, the orthogonal ones. The whole bracket is one expression graph. With centred edge values its first and second
+ * Every mesh whose star of the velocity the energy has (ThermalShallowWaterHamiltonian): the diagonal one on orthogonal meshes. The whole bracket is one expression graph. With centred edge values its first and second
  * derivatives are exact; upwinded ones have the derivative of the active branch, and
  * interior products that of their frozen weights.
  *

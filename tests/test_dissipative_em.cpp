@@ -605,3 +605,128 @@ TEST_F(DissipativeEMTest, StaggeredMethodsAdvanceTheCurrent)
                 << k.method << k.block << " energy_balance " << energy[0] << " " << energy[1];
     }
 }
+
+// ---------------------------------------------------------------- split steps
+
+namespace {
+
+/// A lossy run without heat conduction, with the star @p star, walls or not, and the integrator block @p stepping.
+Config conducting(const std::string& star, bool walls, const std::string& stepping)
+{
+    Config c = Config::load_string(walls ? kWalls : kPeriodic);
+    c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: 2.0}]");
+    c.set("model.hamiltonian", "{type: maxwell, epsilon: 1.5, internal_energy: {heat_capacity: 2.0}, hodge_star: " + star + "}");
+    if (!walls)
+        c.set("initial-conditions", "{name: plane-wave, params: {wavenumbers: [1, 1, 0], polarization: [0, 0, 1],"
+                                    " temperature: {shape: gaussian, amplitude: 0.5, background: 1.0, width: 0.2}}}");
+    c.set("timestepping", stepping);
+    return c;
+}
+
+std::string strang(const std::string& waves, const std::string& losses, int steps)
+{
+    return "{method: split, split: {scheme: strang, groups: [{terms: [dissipative-em], " + losses + "}, {terms: [model], " + waves +
+           "}]}, dt: " + std::to_string(0.2 / steps) + ", num_steps: " + std::to_string(steps) + "}";
+}
+
+const char* kExact = "method: exact-ohmic";
+const char* kMidpoint = "method: energy-conserving, energy-conserving: {stages: 1, quadrature_points: 4, rtol: 1e-13}";
+
+} // namespace
+
+TEST_F(DissipativeEMTest, ExactOhmicStepDecaysTheFieldAndHeatsTheMedium)
+{
+    for (const bool walls : {false, true})
+        for (const char* star : {"{scheme: diagonal}", "{scheme: collocation, order: 4, tolerance: 1e-13}", "{scheme: metric-averaged}"}) {
+            Config c = conducting(star, walls, strang("method: stormer-verlet", kExact, 1));
+            c.set("mesh.cells", "[10, 10, 10]"); // the fewest of collocation 4 between walls
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const std::size_t iD = sys.variables().index("D"), iB = sys.variables().index("B");
+            const TermSubsystem losses(sys, sys.select_terms({"dissipative-em"}, "terms", {"dissipative-em"}));
+            auto method = IntegratorRegistry::instance().create("exact-ohmic", "method", Config::load_string("{}"));
+            method->check(losses, "method");
+            const State start = sim.state().copy();
+            // The decay is e^(-sigma dt / eps) for any step, the energy stays, the entropy grows.
+            for (const Real dt : {1e-3, 0.3, 30.0}) {
+                State x = start.copy();
+                method->step(losses, x, 0, dt);
+                State expected = start.copy();
+                expected[iD].scale(std::exp(-2.0 / 1.5 * dt));
+                EXPECT_LT(relative_difference(x, expected, iD), 1e-12) << star << walls << dt;
+                VecAXPY(expected[iB].global_vec(), -1, x[iB].global_vec());
+                EXPECT_EQ(expected[iB].norm2(), 0);
+                EXPECT_NEAR(sys.energy(x) / sys.energy(start), 1, 1e-12) << star << walls << dt;
+                EXPECT_GT(sys.entropy(x), sys.entropy(start)) << star << walls << dt;
+            }
+            // Two half steps are one step (T is not uniform in the periodic case).
+            State one = start.copy(), two = start.copy();
+            method->step(losses, one, 0, 0.4);
+            method->step(losses, two, 0, 0.2);
+            method->step(losses, two, 0.2, 0.2);
+            for (const char* v : {"D", "s"}) EXPECT_LT(relative_difference(two, one, sys.variables().index(v)), 1e-10) << star << walls << v;
+        }
+}
+
+TEST_F(DissipativeEMTest, ExactOhmicStepSolvesTheBracket)
+{
+    // With the diagonal star the field is that of the bracket. The heat of an edge goes to its ends in equal parts, in the
+    // bracket the entropy does: at a varying temperature the entropies differ by O(h^2).
+    Real error[2];
+    for (int r = 0; r < 2; ++r) {
+        Config c = conducting("{scheme: diagonal}", false, strang("method: stormer-verlet", kExact, 1));
+        const std::string n = std::to_string(12 << r);
+        c.set("mesh.cells", "[" + n + ", " + n + ", " + n + "]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const TermSubsystem losses(sys, sys.select_terms({"dissipative-em"}, "terms", {"dissipative-em"}));
+        State exact = sim.state().copy(), x = sim.state().copy();
+        IntegratorRegistry::instance().create("exact-ohmic", "method", Config::load_string("{}"))->step(losses, exact, 0, 0.2);
+        auto rk4 = IntegratorRegistry::instance().create("rk4", "method", Config::load_string("{}"));
+        for (int k = 0; k < 20; ++k) rk4->step(losses, x, 0.01 * k, 0.01);
+        EXPECT_LT(relative_difference(x, exact, sys.variables().index("D")), 1e-8);
+        error[r] = relative_difference(x, exact, sys.variables().index("s"));
+    }
+    EXPECT_NEAR(std::log2(error[0] / error[1]), 2, 0.3) << error[0] << " " << error[1];
+}
+
+TEST_F(DissipativeEMTest, SplitStepsWithStaggeredWavesAreSecondOrder)
+{
+    const auto run = [](const std::string& stepping) {
+        Simulation sim(PETSC_COMM_WORLD, conducting("{scheme: diagonal}", true, stepping));
+        sim.run();
+        return std::make_pair(sim.state().copy(), std::abs(sim.history().back().get("energy_change")));
+    };
+    const State ref = run("{method: rk4, dt: 0.0005, num_steps: 400}").first;
+    for (const char* waves : {"method: stormer-verlet", "method: leapfrog-me4", "method: composition, composition: {table: blanes-moan-prk4}"})
+        for (const char* losses : {kExact, kMidpoint, "method: sdirk2"}) {
+            Real error[2];
+            for (int r = 0; r < 2; ++r) error[r] = relative_difference(run(strang(waves, losses, 8 << r)).first, ref, 0);
+            EXPECT_NEAR(std::log2(error[0] / error[1]), 2, 0.3) << waves << losses << " " << error[0] << " " << error[1];
+        }
+    // Both groups conserve the energy.
+    EXPECT_LT(run(strang("method: energy-conserving, energy-conserving: {stages: 1, quadrature_points: 4, rtol: 1e-13}", kExact, 8)).second, 1e-11);
+}
+
+TEST_F(DissipativeEMTest, SplitStepsRefuseWhatTheyDoNotCover)
+{
+    const auto refuses = [](const Config& c, const std::string& text) {
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            ADD_FAILURE() << "accepted; expected: " << text;
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(text), std::string::npos) << e.what();
+        }
+    };
+    const std::string split = strang("method: stormer-verlet", kExact, 1);
+    Config c = conducting("{scheme: diagonal}", false, split);
+    c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: 1.0, heat_conduction: 0.1}]");
+    refuses(c, "conductivity alone");
+    c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: 1.0, coefficients: ottinger}]");
+    refuses(c, "hat");
+    c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: 1.0, hodge_star: {scheme: collocation, order: 4}}]");
+    refuses(c, "hodge_star of its own");
+    // The staggered method still refuses the bracket in its own group, and the exact step anything but the bracket.
+    refuses(conducting("{scheme: diagonal}", false, "{method: stormer-verlet, dt: 0.01, num_steps: 1}"), "metric brackets");
+    refuses(conducting("{scheme: diagonal}", false, "{method: exact-ohmic, dt: 0.01, num_steps: 1}"), "split group");
+}

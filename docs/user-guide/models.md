@@ -374,6 +374,7 @@ They couple the axes, which the diagonal star and `high-order` cannot do: choose
 `hodge_star` `galerkin`, `discrete-geometric`, `metric-averaged` or
 `collocation` for them. Entries are Cartesian components, on mapped meshes too.
 
+(hodge-stars)=
 **Hodge star.** Without `hodge_star` the inner products are the diagonal
 weights $W_j$ above. With it they are the mass matrices $M_j$ of another
 DecLib++ star, in the operator, the source, the mass of the eigenproblem and
@@ -1095,7 +1096,9 @@ any coefficients and any state (see
   tolerance and treat a stiff conductivity implicitly; $H$ is not a
   polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
   methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
-  are small. The staggered methods do not take metric brackets.
+  are small. The staggered methods do not take metric brackets themselves, but can advance
+  the waves in a `split` step, with `exact-ohmic` for the conduction
+  ([Time integration](time-integration.md)). Example: `configs/maxwell/split-damped-wave.yaml`.
 - **Polarization relaxation** multiplies $T$ (at the primal vertices) by
   the twisted 2-form $d\mathsf H$ (on the dual faces). DecLib++ has no
   straight-by-twisted wedge, so each dual face is identified with its
@@ -1249,6 +1252,7 @@ model:
       momentum_advection: adjoint-fiber        # adjoint-fiber (default) | velocity-gradient
       coriolis: 6.147e-5                        # 2D: f, a number or a scalar profile; 3D: the vector 2 Omega
       coriolis_force: balanced                  # 2D: balanced (default without open boundaries) | pointwise, see below
+      face_means: reconstruction                # or gibbs-duhem: exact total momentum, see below
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
@@ -1350,6 +1354,10 @@ Bounded meshes work too, with the forms on the primal cells
 walls `velocity_order` is 2 or 4, the same for the momentum and every
 advected quantity. Order 4 needs `wall_cells: corrected` and, for
 `adjoint-fiber`, no open faces.
+
+With open faces take the default, `adjoint-fiber`, with `velocity_order: 2`. `velocity-gradient` is not consistent in the cells
+beside them: a uniform flow that crosses a channel with `inflow` at both ends has an error of 0.5 to 0.7 % on $32^2$ and on $64^2$ cells, against 0.01 % with
+`adjoint-fiber` on $64^2$ cells, and behind a `transmissive` face the error can grow without bound.
 
 (moist-shallow-water)=
 ### Moist physics
@@ -1750,9 +1758,29 @@ $$m^1_t = f P_1(h\,P_2 u^2),\qquad m^2_t = -f P_2(h\,P_1 u^1).$$
 
 Its work adds up to zero over the domain, so the energy stays exact. It works on stretched and mapped grids, on both grid mappings and between walls, in 2D and without open boundaries, where the default is `pointwise`. The growth
 on a jet with waves five times faster than the flow falls from 0.30 to 0.012 $U/L$ ($16^2$ cells, `centered`), and the errors in the momentum of a steady jet halve in a periodic
-box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above. With `velocity_order: 4`
-set `pointwise`: the means above are second order and make the errors of steady flows 4 to 6 times larger in a periodic box and between walls, and those of a jet along a wall 400 times.
-Between walls take `weno7-z` with it, whose steps cost less than half of those of `weno5`.
+box and fall by a factor of 10 or more along the walls of a channel, for a jet along the grid. For a jet at 45 degrees to the grid they double, and in geostrophic adjustment they rise by 30%. It helps most with centred $h$ and $S$, whose face values are the means above.
+
+With `velocity_order: 4` the face values of the velocity in this force have the weights of the transport, and by adjointness so has the force, at walls too. The means of the
+mass stay those of two cells: longer ones let disturbances grow faster. Disturbances of the jet grow about ten times slower than with `pointwise` for centred fields, and half as fast for WENO5 if the waves are not faster than the flow. The errors of
+steady flows are 1.3 to 5 times larger, those of a jet along a wall and of a developed flow about the same, and that of a jet in a thin layer ($c/U = 0.1$) is a third smaller, with a depth free of noise at the scale of the grid. Set `pointwise` for the smallest error of
+flows that stay smooth.
+
+Growth that remains with upwinded densities, or where waves are not faster than the flow, stops with [viscosity](#shallow-water-viscosity). In units of $U L$, for a jet of width $L/2$, a `nu` of $3\cdot10^{-4}$ is enough
+for waves five times faster than the flow, and $3\cdot10^{-4}$ ($32^2$ cells) to $10^{-3}$ ($16^2$) for waves as fast as the flow, at which the jet itself decays by 1 to 4 % in the time $L/U$. For waves three times slower that holds with centred $h$, $S$ and $m$ only; with WENO5
+disturbances still grow at more than $U/L$ with ten times as much.
+
+(shallow-water-momentum)=
+**Total momentum of `lie-poisson`.** The equations conserve the total momentum without rotation and topography. With the face values of `transport`
+the scheme does so up to a defect cubic in the jumps between cells, or larger with upwinded ones: on $24^2$ cells the momentum of a vortex that a uniform flow carries changes by $10^{-7}$
+of $\sum\lvert m\rvert$ with `centered` and by $2\cdot10^{-4}$ with `weno5` in 20 steps. `face_means: gibbs-duhem` replaces the face value of the momentum by $\bar h\,\bar u$, the product of the
+means of the two cells. The momentum update is then a difference of face fluxes, and the total is exact to round-off with explicit steps on a uniform periodic grid; between walls, its
+component along them. Mass, buoyancy and energy stay exact. It works with both `velocity_order`s and with walls and needs
+
+- `reconstruction: centered` for $h$, $S$ and $m$, as the pressure force adds up only for the means of $h$ and $S$, and
+- `momentum_advection: adjoint-fiber`.
+
+On stretched and mapped grids the momentum changes as much as with `centered`. The scheme has no dissipation of its own: for developed flows add
+[viscosity](#shallow-water-viscosity). In the energy-conserving integrator the momentum changes at the order of the time step.
 
 (shallow-water-statistics)=
 Statistics: `kinetic_energy`, `potential_energy`, `min_h`, `max_h`,
@@ -1856,10 +1884,11 @@ model:
     type: thermal-shallow-water                 # or moist-thermal-shallow-water
     topography: 0.0
     kinetic_energy: combinatorial               # combinatorial (default) | metric | blended | hollingsworth
+    # hodge_star: {velocity: {scheme: galerkin, order: 4}}   # default diagonal; needed on meshes that are not orthogonal, see below
 ```
 
-The mesh is 2D, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces), and orthogonal: `rectilinear`, or [mapped](#lp-mapped-meshes) as `stretched` or `annulus`. The other maps are
-refused, because the energy uses the diagonal Hodge star. Both grid mappings work:
+The mesh is 2D, periodic, with [walls](#curl-form-walls) or with [open faces](#curl-form-open-faces). `rectilinear` meshes and the orthogonal [maps](#lp-mapped-meshes) `stretched` and `annulus` take the default, diagonal Hodge star
+in the energy; the others need [another one](#shallow-water-stars). Both grid mappings work:
 `twisted-on-primal` puts $h$ and $S$ on the primal cells and the vorticity on
 the vertices, `straight-on-primal` puts them on the dual cells and the
 vorticity on the primal cells. On a periodic grid the two give the same
@@ -1904,6 +1933,7 @@ Measured on periodic grids, the same on both mappings:
 |---|---|---|
 | `thermal-jet-curl-form.yaml` | M1a without moisture, steady sine jet on an f-plane | `error_v` at 12 h: 1.10e-3 ($32^2$), 2.70e-4 ($64^2$), 6.72e-5 ($128^2$), order 2.0; `error_h` 3.05e-5, 7.43e-6, 1.84e-6 |
 | `thermal-vortex-curl-form.yaml` | steady thermal vortex | `error_h` after a day: 1.2e-3 ($32^2$), 2.7e-4 ($64^2$), 6.7e-5 ($128^2$), order 2.0; `error_v` 1.1e-2, 2.5e-3, 6.1e-4 |
+| `thermal-vortex-wavy-curl-form.yaml` | the same vortex between walls on a `wavy` grid, `galerkin` star of order 4 | `error_h` after a day: 1.5e-3 ($32^2$), 3.5e-4 ($64^2$), order 2.1; `error_v` 1.7e-2, 4.2e-3 |
 | `thin-jet-curl-form.yaml` | uniform depth over topography, $c/U = 0.1$ | `error_h` at 12 h: 4.1e-3 ($32^2$), 1.0e-3 ($64^2$), 2.6e-4 ($128^2$), order 2.0; `error_v` 5.3e-3, 1.3e-3, 3.2e-4 |
 | `thermal-instability-curl-form.yaml` | unstable thermal vortex, WENO5 | no exact solution; at $48^2$ the share of buoyancy variance at the grid scale grows from 1e-6 to 1.4e-4 by $t = 100$ |
 | `geostrophic-adjustment-curl-form.yaml` | M5, dry linear adjustment | `error_v` at 12 h: 1.92e-1 ($32^2$), 5.03e-2 ($64^2$), 1.23e-2 ($128^2$), order 1.9 to 2.0 |
@@ -1946,6 +1976,48 @@ have that instability: linearized about a uniform flow, all four are
 neutral up to at least five times the speed of the gravity waves
 ([Discrete brackets](../theory/discrete-brackets.md)). Keep the default unless you
 compare schemes. The Lie–Poisson form has no such choice and refuses the key.
+
+(shallow-water-stars)=
+### Hodge stars of the energy
+
+The velocity enters $K_c(v)$ and the mass flux through $\star v$, and the potential energy is $\tfrac12 S^\top M h + b^\top S$ with the matrix $M$ of a star on the densities.
+`hamiltonian.hodge_star` chooses the two, each with a block as in [Hodge stars](#hodge-stars):
+
+```yaml
+  hamiltonian:
+    type: thermal-shallow-water
+    hodge_star:
+      velocity: {scheme: galerkin, order: 4}      # curl-form only; default diagonal
+      density: {scheme: collocation, order: 4}    # both forms; default diagonal
+```
+
+The energy stays exact in space for every choice, and mass, buoyancy and circulation stay as they are. The order stays two, because other operators of the brackets are second order. The size of the error changes:
+
+- **Velocity.** Take `galerkin` with `order: 4`, and leave the density diagonal. It halves the error of the default in developed flows, and has the smallest error in steady ones too. With `ssprk3` its steps can be 30 % larger.
+  `collocation` takes a solve instead of a matrix, so an [eigen run](run-kinds.md) that assembles the matrix cannot use it.
+  `wavy`, `sheared`, `rough` and `perturbed-line` meshes need a star here, because the diagonal one does not exist there. Walls and open faces then need `grid_mapping: straight-on-primal`,
+  and open faces a star of order 2.
+- **Density.** For `lie-poisson` with `velocity_order: 4` take `collocation` with `order: 4`. It cuts the error of developed flows to a third, on uniform, stretched and `wavy` meshes and between walls, and doubles that of a
+  steady vortex. The largest step is 15 % shorter. With `velocity_order: 2` it gains little, and in the curl form nothing. With `ssprk3` take a `cfl` of at most 0.9 in a periodic box and 0.65 between walls. On meshes that are not orthogonal it sets a lake over a mountain in slow motion, while with the diagonal star the lake rests. Not for the moist model.
+
+Errors on $64^2$ cells, periodic; `wavy` has the amplitude 0.05. Vortex: $u$ of a steady vortex after a day, in $10^{-4}$. Double vortex: $S$ after 2 days, in per cent of its variation.
+
+| Form, star | vortex, uniform | vortex, `wavy` | double vortex, uniform | double vortex, `wavy` |
+|---|---|---|---|---|
+| curl form, velocity `diagonal` | 20.6 | | 7.9 | |
+| `metric-averaged` | 20.6 | 31.4 | 7.9 | 7.8 |
+| `discrete-geometric` | 31.8 | 37.9 | 10.2 | 10.6 |
+| `galerkin`, order 2 | 38.0 | 44.4 | 11.0 | 11.6 |
+| `galerkin`, order 4 | 15.4 | 19.6 | 4.4 | 4.6 |
+| `collocation`, order 4 | 20.3 | 23.9 | 6.2 | 6.6 |
+| Lie–Poisson, density `diagonal` | 4.3 | 8.0 | 9.2 | 10.1 |
+| `collocation`, order 4 | 12.2 | 13.9 | 3.2 | 3.4 |
+
+The curl form has a centred depth and a WENO5 ratio and vorticity, the Lie–Poisson form WENO7-Z, `velocity_order: 4` and `coriolis_force: pointwise`.
+
+With these two stars the forms take about the same time to an error of 5 % of the double vortex in a periodic box. With the diagonal star the curl form is 1.6 times faster there. Between walls it stays the faster form.
+
+`shallow-water-viscosity` and `moist-diffusion` of the curl form need an orthogonal mesh. The Lie–Poisson form runs on every mesh without a choice.
 
 (curl-form-against-lie-poisson)=
 ### Against the Lie–Poisson form
@@ -2232,7 +2304,7 @@ Keys are `default` and the faces `x-low`, `x-high`, `y-low`, `y-high`,
   conservation, and waves reflect at second order. With `velocity_order: 4` the
   velocities of the first three cells are combined such that the adjoint of the fourth-order interpolation gives
   every cell beside a wall its whole force, exactly where the force is linear. Between walls this halves
-  the error of a developed flow. Set `coriolis_force: pointwise` with it. `compatible`, the default
+  the error of a developed flow. `compatible`, the default
   for the compressible Euler equations, leaves these cells with half of the pressure
   force, which makes flows along walls first order.
   With rotation the default `coriolis_force: balanced` has the same means at walls, see [there](#balanced-coriolis).
@@ -2343,7 +2415,7 @@ position along axis $a$ relative to its length:
 | `rough` | every vertex moved at random by up to `amplitude` cell widths per coordinate | `amplitude`, `seed` (0) |
 
 - `stretched` is orthogonal, so every Hodge star takes it. The others need
-  a star for non-orthogonal grids where a model lets you choose one.
+  a star for non-orthogonal grids where a model lets you choose one ([curl form](#shallow-water-stars)); `lie-poisson` in shallow water needs none.
 - A grid that would fold is refused: `amplitude` must be below
   $1/2\pi \approx 0.159$ (`wavy` with `product` in 3D: below
   $\sqrt 3/4\pi \approx 0.138$), and at most $1/(2\,\mathrm{dim})$ for `rough`.
@@ -2874,7 +2946,7 @@ Then the momentum update is a difference of face fluxes and total momentum
 is conserved to round-off on periodic meshes, as are mass,
 entropy (up to the production) and energy. It needs the
 `compressible-euler` Hamiltonian and `centered` transport for $\rho$, $s$
-and $m$ (other reconstructions are refused). The generated
+and $m$ (other reconstructions are refused). In [shallow water](#shallow-water-momentum) the same option changes the face value of $m$ alone. The generated
 `configs/compressible-euler/` examples use it.
 
 ### Upwinding on expanding faces

@@ -1724,3 +1724,23 @@ shallow-water/thermal-lake-at-rest-a.yaml/model/h:
 shallow-water/thermal-lake-at-rest-a.yaml/model/m:
   - 1413782039.9337275
   - -5888848326.2846355
+shallow-water/thermal-vortex-wavy-curl-form.yaml/energy:
+  - 6.774330154856421e+19
+shallow-water/thermal-vortex-wavy-curl-form.yaml/energy gradient/S:
+  - 24374.902904991621
+  - 822.36308588971769
+shallow-water/thermal-vortex-wavy-curl-form.yaml/energy gradient/h:
+  - 235246.51303331685
+  - -86177.643382838185
+shallow-water/thermal-vortex-wavy-curl-form.yaml/energy gradient/v:
+  - 23453785630.210335
+  - -27575526143.581051
+shallow-water/thermal-vortex-wavy-curl-form.yaml/model/S:
+  - 94552417.773899809
+  - 15611740.041392466
+shallow-water/thermal-vortex-wavy-curl-form.yaml/model/h:
+  - 10098759.281748232
+  - 1021124.968665177
+shallow-water/thermal-vortex-wavy-curl-form.yaml/model/v:
+  - 152.90670880919268
+  - -10.189266450535913

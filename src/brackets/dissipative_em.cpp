@@ -353,6 +353,73 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
     return out;
 }
 
+std::string DissipativeEM::advance_obstacle() const
+{
+    if (!(Cjj_ > 0) || Cqq_ > 0 || CHH_ > 0 || CEE_ > 0) return "it covers conductivity alone, without another coefficient";
+    if (ottinger_) return "it needs coefficients: hat (with ottinger the rate depends on the temperature)";
+    const auto* maxwell = dynamic_cast<const MaxwellHamiltonian*>(H_);
+    if (!maxwell || !maxwell->has_internal_energy()) return "it needs the maxwell Hamiltonian with internal_energy";
+    if (maxwell->stars().electric.is_diagonal() && (!stars_ || stars_->electric.is_diagonal())) return "";
+    if (stars_) return "the bracket has a hodge_star of its own, so the field does not decay at one rate";
+    if (!maxwell->uniform_permittivity()) return "with another star than the diagonal one it needs a constant epsilon";
+    return "";
+}
+
+void DissipativeEM::advance(State& x, Real dt) const
+{
+    namespace vw = declib::valuewise;
+    using declib::Expr;
+    const auto& o = *ops_;
+    if (!step_) {
+        if (const std::string why = advance_obstacle(); !why.empty()) throw Error("dissipative-em: no exact step: " + why);
+        const auto& maxwell = dynamic_cast<const MaxwellHamiltonian&>(*H_);
+        auto rate = std::make_unique<declib::Form>(o.S1->zeros());
+        if (maxwell.stars().electric.is_diagonal()) {
+            // J / D = C |star| E / D, with E = star_(1/eps) D.
+            declib::Form ones = o.T2->zeros();
+            ones.fill(1);
+            maxwell.electric_star()->apply(ones, *rate);
+            check(VecAbs(rate->global_vec()));
+            check(VecPointwiseMult(rate->global_vec(), rate->global_vec(), o.star1->global_vec()));
+            rate->scale(Cjj_);
+        } else {
+            rate->fill(Cjj_ / *maxwell.uniform_permittivity());
+        }
+        StateExprs v(x.size());
+        for (std::size_t i = 0; i < x.size(); ++i) v[i] = Expr::argument(x[i].space_ptr());
+        const Expr factor = Expr::argument(o.S1, "exp(-r dt)"), lost = Expr::argument(o.S1, "1 - exp(-2 r dt)");
+        const auto energy = H_->expression(v);
+        const auto Hf = declib::ComposedFunctional::create(*energy, v, "energy");
+        const Expr E = Hf->gradient_expression(static_cast<int>(iD_));
+        const Expr DE = vw::multiply((*o.T2_to_S1)((*o.sigma_D)(v[iD_])), E);
+        const Expr heat = (*o.S0_to_s)((*o.w01T)(Expr::constant(o.ones1->copy(), "1"), 0.5 * vw::multiply(lost, DE)));
+        std::vector<Expr> args = v;
+        args.push_back(factor);
+        args.push_back(lost);
+        step_ = declib::ComposedOperator::create({vw::multiply((*o.S1_to_T2)(factor), v[iD_]), maxwell.heated(v, heat)}, args,
+                                                 "exact Ohmic step");
+        rate_ = std::move(rate);
+    }
+    declib::Form factor = rate_->copy(), lost = o.S1->zeros();
+    factor.scale(-dt);
+    check(VecExp(factor.global_vec()));
+    // 1 - exp(-2 r dt), from the same factor as D, so that the energy closes to round-off.
+    check(VecPointwiseMult(lost.global_vec(), factor.global_vec(), factor.global_vec()));
+    check(VecScale(lost.global_vec(), -1));
+    check(VecShift(lost.global_vec(), 1));
+    declib::Form D = x[iD_].copy(), s = x[is_].copy();
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
+    in.push_back(&factor);
+    in.push_back(&lost);
+    step_->apply(in, {&D, &s});
+    PetscReal size = 0;
+    check(VecNorm(s.global_vec(), NORM_2, &size)); // carries a NaN of any rank
+    if (!std::isfinite(size)) throw Error("dissipative-em: the exact Ohmic step takes more heat from a vertex than it has; use a smaller step");
+    check(VecCopy(D.global_vec(), x[iD_].global_vec()));
+    check(VecCopy(s.global_vec(), x[is_].global_vec()));
+}
+
 void DissipativeEM::statistics(const State& x, StatsRow& row) const
 {
     // (S, S) = <dS, M(x; dH) dS>, with dH the energy graph's gradient: a scalar node of the bracket's graph.

@@ -47,6 +47,7 @@ def lp(reconstruction="weno5", extra=None, **transport):
                 hamiltonian={})
 
 
+MEANS = dict(face_means="gibbs-duhem")   # the face value mean(h) mean(u) of the momentum
 S_RATIO = dict(mixing_ratios=dict(S=dict(carrier="h")))
 LIE = ["centered", "centered4", "centered6", "weno3", "weno5", "weno5-z", "weno7-z", "teno6", "mp5", "mc", "koren", "ppm", "weno5-z-bvd"]
 
@@ -94,12 +95,15 @@ SCHEMES = {
     "LP S weno3": lp(extra=dict(per_variable=dict(S=dict(reconstruction="weno3")))),
     "LP positive": lp(bound="positive"),
     "LP mixing ratios": lp(extra=S_RATIO),
+    "LP centred, momentum of the means": lp("centered", MEANS),
+    "LP centred, momentum of the means, order 4 velocity": lp("centered", MEANS, velocity_order=4),
 }
 
 # The schemes that also run on every other grid.
 FEW = ["CF baseline", "CF centred", "CF centred, mean of ratios", "CF q apvm", "CF f combined", "CF K metric", "CF K blended 0.75",
        "CF K hollingsworth 1/4", "CF dual cells", "CF dual cells, centred", "CF lie weno5", "CF lie weno7-z", "CF lie weno5, mixing ratios",
-       "LP baseline", "LP centered", "LP weno7-z", "LP teno6", "LP mp5", "LP velocity gradient", "LP sharp switch", "LP mixing ratios"]
+       "LP baseline", "LP centered", "LP weno7-z", "LP teno6", "LP mp5", "LP velocity gradient", "LP sharp switch", "LP mixing ratios",
+       "LP centred, momentum of the means"]
 
 GRIDS = {
     "periodic": dict(periodic=True),
