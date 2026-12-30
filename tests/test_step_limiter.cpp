@@ -676,6 +676,17 @@ TEST_F(StepLimiterTest, AStageHasExactAndBoundedDerivatives)
             EXPECT_LT(d.adjoint, 1e-14);
             EXPECT_LT(d.largest, 1000);
         }
+        // Coupled to the flow, each with a saturation value of its own, for slow and for fast reactions.
+        for (const char* tau : {"0.2", "1.0e-4"})
+            for (const Water water : {Water::Smooth, Water::Empty}) {
+                SCOPED_TRACE(std::string("flow ") + tau);
+                const std::string more = ", coupling: {reactions: -0.7, condensation: 0.02, rain_evaporation: 0.01}";
+                const auto d = stage_derivatives(config(m, positive, metric(tau, more)), water, 0.012);
+                if (water == Water::Smooth)
+                    for (const Real e : d.tangent) EXPECT_LT(e, 1e-6);
+                EXPECT_LT(d.adjoint, 1e-14);
+                EXPECT_LT(d.largest, 1000);
+            }
         // Cross effects of the diffusion, with cells that one of the waters leaves.
         for (const std::string& cross : crossed(0.1)) {
             SCOPED_TRACE(cross);
@@ -804,7 +815,11 @@ TEST_F(StepLimiterTest, TheIterationSettlesForAnyTimeOfTheReactions)
         {"coupled", reactions("1.0e-2", ", coupling: {reactions: 0.7}")}, {"coupled", reactions("1.0e-4", ", coupling: {reactions: -0.7}")},
         {"coupled", reactions("1.0e-6", ", coupling: {reactions: 1.0}")},
         // One water grows out of the other, by many e-foldings in the step.
-        {"coupled", reactions("1.0e-4", ", coupling: {reactions: -1.0}")}, {"coupled", reactions("1.0e-6", ", coupling: {reactions: -0.7}", "6.0e-6")}};
+        {"coupled", reactions("1.0e-4", ", coupling: {reactions: -1.0}")}, {"coupled", reactions("1.0e-6", ", coupling: {reactions: -0.7}", "6.0e-6")},
+        // Coupled to the flow: with one saturation value for both waters or with two, between which water moves as fast as tau lets it.
+        {"flow", reactions("1.0e-2", ", coupling: {condensation: 0.1, rain_evaporation: 0.1}")},
+        {"flow", reactions("1.0e-4", ", coupling: {condensation: 0.02, rain_evaporation: 0.01}")},
+        {"flow", reactions("1.0e-6", ", coupling: {reactions: -0.7, condensation: 0.02, rain_evaporation: 0.05}")}};
     for (const auto& m : models()) {
         const std::string more = m.curl_form ? ", quadrature_points: 3" : "";
         // The sweeps that slow reactions need are those of the waves.
@@ -817,7 +832,7 @@ TEST_F(StepLimiterTest, TheIterationSettlesForAnyTimeOfTheReactions)
             slow = statistics(*method, metriplectic(sim), x).get("solver_iterations");
         }
         for (const auto& [tau, metric] : runs) {
-            if (tau == "coupled" && m.periodic != "[true, false]") continue;
+            if ((tau == "coupled" || tau == "flow") && m.periodic != "[true, false]") continue;
             SCOPED_TRACE(m.name + " " + tau);
             Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric));
             const auto& sys = metriplectic(sim);
@@ -825,11 +840,13 @@ TEST_F(StepLimiterTest, TheIterationSettlesForAnyTimeOfTheReactions)
             State x = patches(sys, 0.3);
             const Real H = sys.energy(x);
             const auto method = sweeps(sys, "converged", more);
-            for (int n = 0; n < 3; ++n) {
+            for (int n = 0; n < (tau == "flow" ? 8 : 3); ++n) {
+                const Real before = sys.entropy(x);
                 method->step(sys, x, n * 0.012, 0.012);
+                EXPECT_GT(sys.entropy(x), before - 1e-13 * std::abs(before));
                 const StatsRow row = statistics(*method, sys, x);
                 EXPECT_EQ(row.get("solver_unconverged"), 0);
-                EXPECT_LE(row.get("solver_iterations"), slow + 6);
+                EXPECT_LE(row.get("solver_iterations"), tau == "flow" ? 60 : slow + 6);
                 for (const char* name : {"S", "Qv", "Qc", "Qr"}) EXPECT_GE(least(x[vars.index(name)]), 0.0) << name;
             }
             EXPECT_LT(relative_energy_change(sys, x, H), 1e-10);
@@ -931,9 +948,9 @@ TEST_F(StepLimiterTest, CoupledReactionsGoWhereSmallStepsGo)
 TEST_F(StepLimiterTest, ThreeSweepsWithReactionsAreSecondOrder)
 {
     const std::string plain = "{type: phase-change, condensation: {tau: 0.05}, rain_evaporation: {tau: 0.1}",
-                      coupled = plain + ", coupling: {reactions: -0.6}}";
+                      coupled = plain + ", coupling: {reactions: -0.6}}", flow = plain + ", coupling: {condensation: 0.02, rain_evaporation: 0.05}}";
     for (const auto& m : models())
-        for (const std::string& metric : {plain + "}", coupled}) {
+        for (const std::string& metric : {plain + "}", coupled, flow}) {
             if (m.periodic != "[true, true]") continue;
             SCOPED_TRACE(m.name + " " + metric);
             Simulation sim(PETSC_COMM_WORLD, config(m, "{default: {bounds: positive}}", metric));

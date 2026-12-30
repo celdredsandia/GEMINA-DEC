@@ -165,7 +165,8 @@ vectors with vectors. The scalars are the two reactions and the bulk strain $\na
 vectors the gradients of $\beta[A]$ and of $\delta A/\delta Q_a$. The two reactions have
 $\mathcal L_{cr} = c\,\min(m_c, m_r)\,hk/\sqrt{\tau_c\tau_r}$ with $|c| \le 1$, $k$ the mobility and $m_r$ the share of its
 rate that a reaction has with the water there is. As $\min(m_c, m_r) \le \sqrt{m_cm_r}$ the matrix is positive semidefinite, and its entries end linearly with
-the waters. In two dimensions vectors may also couple through the
+the waters. Where the strain drives the two with different times, $\mathcal L_{cr}$ has the further factor $\min(1, d_r^+/|d_c|)$ of their distances to saturation, at most 1, with which it ends
+where rain would take vapour. In two dimensions vectors may also couple through the
 rotation by 90 degrees, with an antisymmetric matrix, if the fluid has a sense of rotation; that part is still symmetric in $A$ and $G$.
 
 ## Compressible Euler

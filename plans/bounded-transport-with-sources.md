@@ -680,7 +680,7 @@ long runs; single steps can be tested without it.
 - **Cost**: table in the user guide. A bounded `ssprk3` step takes 7% less time than three sweeps, and `ssprk43` at its longer step 25% less. Not
   measured: the cost before step 4, which L.4 has for its own runs.
 - The report's `self-convergence` takes `values`, the fields to compare.
-- **Left over**: S20 in TODO.md, and the items of L.7 and L.8.
+- **Left over**: the coupling to the flow (S20 of TODO.md, since done in L.10), and the items of L.7 and L.8.
 
 ### L.10 Afterwards: cross effects
 
@@ -696,7 +696,15 @@ Asked for by Chris on 2026-12-29 (S20 of TODO.md). Both kinds of cross effects n
   to 0.5, derivatives below 200. Rule 3 of section H (one factor for coupled fluxes) is not needed: factors on both sides keep the matrix symmetric.
 - **A trap:** vapour limited in the flux of heat by the factor of its own flux makes the step alternate at the edge of dry air,
   as that factor jumps to 1 when the flux turns. The part of the coupling that works against the vapour's own diffusion keeps its share instead.
-- **Left over:** fast phase changes coupled to the flow (S20), as before.
+- **Phase changes coupled to the flow.** Three causes kept fast ones from settling: two flow times give two saturation values, and water moves between cloud and rain as
+  fast as `tau` allows; the reactions' coupling joined to that of the flow; and long flow times, where the pressure of the reactions turns the flow around within a step.
+- **Now** the same three implicit steps in the cell, with exact solutions of each stage instead of linearized ones (those jump), and what the flow drives is linear in the
+  divergence and capped. 196 cases of 12 steps (both forms, both entropies, `c` from -1 to 1, `tau` from 0.8 to 1e-3 of the step, flow times up to 8 steps): all but one step settle, within 69 sweeps.
+  That one, the first from noise with `c = -1`, goes back and forth between states 1e-6 apart in the mixing ratios.
+  Order 1.7 to 2.5, derivatives below 1000, the entropy never falls.
+- **A change of the model:** with two different flow times the cross term of the reactions has the factor `min(1, d_rain / |d_cloud|)`, since the rate of rain
+  jumped where its distance to saturation passes 0. Nothing changes for equal times or without a coupling to the flow.
+- **A limit:** flow times of 25 steps drive a violent flow, with a pressure of the reactions above that of the fluid. The step has to be shorter there.
 
 ## M. Tests and studies
 

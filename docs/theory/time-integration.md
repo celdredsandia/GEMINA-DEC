@@ -434,7 +434,7 @@ source passes its equilibrium, and the entropy of the new state can be lower tha
 
 So these brackets do not lower the entropy in a step of any size. With a Soret and Dufour effect in `moist-diffusion`, or a coupling of phase changes to
 the flow, the terms of an edge or a cell share one more factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
-not change its sign within the step to first order. The antisymmetric $C'$ between heat and vapour joins the edges of a cell, and then the entropy is
+not change its sign within the step to first order; for the phase changes that includes what their pressure makes of the flow. The antisymmetric $C'$ between heat and vapour joins the edges of a cell, and then the entropy is
 the one of all of them; the other cross effects do not change it.
 
 **Sources faster than the step.** A sweep takes the rate in the middle of the step, which holds half of what the
@@ -457,14 +457,26 @@ With $\tau = 0$ the sweep takes $e^*$ itself.
 *Coupled reactions* have a full matrix. With a strong negative $c$ one water feeds its own growth out of the other, the equation of the middle of
 the step has several solutions, and the sweeps would jump between them. So for them a sweep takes no rate from the middle of the step. It integrates the
 reactions of a cell over $\Delta t$ in three implicit steps of $\tfrac12T$, $4T$ and the rest, with $1/T = 1/\tau_c + 1/\tau_r$ (fewer if $\Delta t$ is
-shorter). Each is a Rosenbrock step of two stages with $\gamma = 1 - 1/\sqrt2$, second order for any matrix and L-stable, and stops at the waters
-and at saturation. They start from the cell half way through the transport, or from its end where the reactions are fast, with the weight $\Delta t^2/(\Delta t^2 + T^2)$ between the two.
+shorter). Each is a diagonally implicit step of two stages with $\gamma = 1 - 1/\sqrt2$, second order and L-stable, and stops at the waters
+and at saturation. The rates are linear in pieces, so without a cross term each stage has its exact solution in closed form: the sum of the two amounts follows from what it is
+without rain, with rain at its full rate and with rain that runs out. A cross term takes two passes with the switches of the pass before, each with a symmetric positive
+matrix. Linearized steps would jump where a reaction starts, ends or runs out of water.
+They start from the cell half way through the transport, or from its end where the reactions are fast, with the weight
+$w = \Delta t^2/(\Delta t^2 + T^2)$ between the two.
 The result depends on the transport alone, so the iteration settles as it does without reactions, and the step stays second order.
 
-With a coupling to the flow the reactions also push the fluid, and the sweep keeps the rate of the middle of the step,
-$G = F' + (1 + M)^{-1}(F - F')$ with $M_{kl} = a_k + c_{kl}$, $c_{kl} = \tfrac12\partial F_k/\partial q_l$. The rates are minima of the distance to
-saturation and the waters. $M$ passes from one argument to the next smoothly, with weights that fall with the square of an argument, and
-the cross term counts for the part of the step that the waters last. With reactions much faster than the step this does not always settle.
+*With a coupling to the flow*, of one reaction or two, the reactions also push the fluid, and the divergence $d = \nabla\cdot u$ of the middle of the step drives them. The sweep integrates
+the reactions of a cell three times in the way above: without the flow, which gives the amounts $F^0$, and with the saturation values for a divergence $\pm S$, which gives
+$F^0 + D^\pm$. It takes
+
+$$
+F = F^0 + \min\Big(\frac{|d|}{S},\ \frac{|d|}{K\,|P|}\Big)\,D^{\pm},\qquad P = \frac1h\sum_r t_rD_r^{\pm},\qquad S = |d| + w\,(|d^0| - |d|),
+$$
+
+with the sign of $d$ and the divergence $d^0$ at the start of the step. For reactions that the step resolves $S = |d|$, and this is the integral with the actual divergence, second order. For fast ones $S$ does not change between sweeps,
+so what the flow drives is linear in $d$, however steeply it rises there. The pressure $-L\sum_rt_rD_r$ turns against the flow: $K$ bounds twice the
+fall of $d$ in the middle of the step per unit of $P$, by the largest row of the discrete $\nabla\cdot\nabla$ and $L$. So the second bound stops the reactions half way to where nothing of $d$ is left, and a
+sweep brings two divergences closer to each other. Like the last factor on the reactions of a cell, it only falls from sweep to sweep.
 
 **One map with derivatives.** A sweep, from the transport to the last source, is one expression graph,
 

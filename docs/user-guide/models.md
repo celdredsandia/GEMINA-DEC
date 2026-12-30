@@ -1471,7 +1471,12 @@ $$
 so with $t_r > 0$ converging flow condenses vapour before it is saturated. The same matrix then demands the reverse effect, a
 viscous pressure $p = -L\sum_r t_rJ_r$ in the momentum equation, whose work appears as heat. Energy, water and the sign of the entropy
 production hold to round-off for any $c$ in $[-1, 1]$ and any $t_r$. With a coupling to the flow no more vapour condenses
-than there is. The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
+than there is.
+
+With two different flow times each reaction has a distance to saturation of its own, $d_r = q_{sat}(1 + t_r\nabla\cdot u) - q_v$. The cross term of $c$ then has one more factor
+$\min(1, d_{rain}/|d_{cloud}|)$, zero where $d_{rain} \le 0$: rain takes no vapour, so its reaction ends there, and without the factor its rate would jump. It is 1 with equal times.
+
+The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
 one of dimension 2. `saturation-adjustment` refuses a `coupling`.
 
 **Rain.** (Inside a step with a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) it takes no more cloud than there is.) `rain-formation` is
