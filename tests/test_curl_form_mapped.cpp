@@ -1,5 +1,5 @@
 // The curl form on orthogonal mapped meshes (stretched and annulus): skew brackets, masses, the balance of the wall
-// circulations, a steady vortex in a ring, open faces, limited steps, and the meshes it refuses.
+// circulations, a steady vortex in a ring, open faces, limited steps, and the meshes that the diagonal star refuses.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -279,7 +279,7 @@ TEST_F(CurlFormMapped, LimitedStepsInARingKeepTheBoundsAndTheEnergy)
     EXPECT_NEAR(metriplectic(sim).hamiltonian().value(sim.state()), energy, 1e-12 * energy);
 }
 
-TEST_F(CurlFormMapped, OtherMeshesAreRefused)
+TEST_F(CurlFormMapped, OtherMeshesNeedAStarThatIsNotDiagonal)
 {
     for (const std::string geometry : {"{type: wavy, amplitude: 0.05}", "{type: rough, amplitude: 0.1}", "{type: sheared, shear: 0.2}"}) {
         Mesh mesh{"", "lengths: [1.0, 1.5], periodic: [false, true], geometry: " + geometry, {}};

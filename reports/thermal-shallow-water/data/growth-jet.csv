@@ -1055,3 +1055,179 @@ LP weno3 | jet | 32 | 0.1 | 10.0 | 0.5,LP weno3,jet,32,0.1,10.0,0.5,ok,7.9228503
 "LP weno5, order 4 velocity | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity",jet,32,0.1,10.0,0.0,ok,8.897350789889302,4,7.0702956466148565
 "LP weno5, order 4 velocity | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity",jet,16,0.1,10.0,0.5,ok,4.696582785045258,2,3.5504429837810902
 "LP weno5, order 4 velocity | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity",jet,32,0.1,10.0,0.5,ok,7.279947237363965,5,6.398992537993613
+"CF combinatorial, q centered, star galerkin | jet | 16 | 5.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,16,5.0,10.0,0.0,ok,0.00036133384423170205,1,2.0310413874193377e-13
+"CF combinatorial, q centered, star galerkin | jet | 32 | 5.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,32,5.0,10.0,0.0,ok,0.00015619866265539906,2,3.212709543937943e-13
+"CF combinatorial, q centered, star galerkin | jet | 48 | 5.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,48,5.0,10.0,0.0,ok,8.09945972852884e-05,3,9.726540390362469e-13
+"CF combinatorial, q centered, star galerkin | jet | 16 | 5.0 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,16,5.0,10.0,0.5,ok,0.0003613338442846648,1,8.526587291853257e-14
+"CF combinatorial, q centered, star galerkin | jet | 32 | 5.0 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,32,5.0,10.0,0.5,ok,0.0001561986626599731,2,5.755396159656812e-13
+"CF combinatorial, q centered, star galerkin | jet | 48 | 5.0 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,48,5.0,10.0,0.5,ok,8.099459723252909e-05,3,1.428187761002189e-12
+"CF combinatorial, q centered, star galerkin | jet | 16 | 1.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,16,1.0,10.0,0.0,ok,0.0035361990260788082,1,2.891135571844162e-14
+"CF combinatorial, q centered, star galerkin | jet | 32 | 1.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,32,1.0,10.0,0.0,ok,0.002384089265385715,2,1.0592710198994414e-13
+"CF combinatorial, q centered, star galerkin | jet | 48 | 1.0 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,48,1.0,10.0,0.0,ok,0.013496426202350375,3,1.835841187594498e-13
+"CF combinatorial, q centered, star galerkin | jet | 16 | 1.0 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,16,1.0,10.0,0.5,ok,0.0012381367120240495,1,1.9645309684568346e-14
+"CF combinatorial, q centered, star galerkin | jet | 32 | 1.0 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,32,1.0,10.0,0.5,ok,0.002384089226088474,2,6.742821321533596e-14
+"CF combinatorial, q centered, star galerkin | jet | 48 | 1.0 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,48,1.0,10.0,0.5,ok,0.014809201234333068,2,1.790647979286325e-13
+"CF combinatorial, q centered, star galerkin | jet | 16 | 0.3 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,16,0.3,10.0,0.0,ok,1.5182091372181545e-07,8,1.0595136189214929e-14
+"CF combinatorial, q centered, star galerkin | jet | 32 | 0.3 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,32,0.3,10.0,0.0,ok,0.010349724918679783,5,1.648841605625619e-14
+"CF combinatorial, q centered, star galerkin | jet | 48 | 0.3 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,48,0.3,10.0,0.0,ok,0.022678610464102286,4,5.5630296004417945e-14
+"CF combinatorial, q centered, star galerkin | jet | 16 | 0.3 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,16,0.3,10.0,0.5,ok,0.02221546953529989,3,1.0492361572111352e-14
+"CF combinatorial, q centered, star galerkin | jet | 32 | 0.3 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,32,0.3,10.0,0.5,ok,0.02392621664579989,3,3.015883742649806e-14
+"CF combinatorial, q centered, star galerkin | jet | 48 | 0.3 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,48,0.3,10.0,0.5,ok,0.015289638003210333,3,6.631550904115511e-14
+"CF combinatorial, q centered, star galerkin | jet | 16 | 0.1 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,16,0.1,10.0,0.0,ok,7.44378313642101,0,7.44378313642101
+"CF combinatorial, q centered, star galerkin | jet | 32 | 0.1 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,32,0.1,10.0,0.0,ok,5.6621852514726,0,5.6621852514726
+"CF combinatorial, q centered, star galerkin | jet | 48 | 0.1 | 10.0 | 0.0","CF combinatorial, q centered, star galerkin",jet,48,0.1,10.0,0.0,ok,0.2714544030042524,6,1.4035831840323814e-13
+"CF combinatorial, q centered, star galerkin | jet | 16 | 0.1 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,16,0.1,10.0,0.5,ok,7.4437831362497615,0,7.4437831362497615
+"CF combinatorial, q centered, star galerkin | jet | 32 | 0.1 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,32,0.1,10.0,0.5,ok,5.662185251471625,0,5.662185251471625
+"CF combinatorial, q centered, star galerkin | jet | 48 | 0.1 | 10.0 | 0.5","CF combinatorial, q centered, star galerkin",jet,48,0.1,10.0,0.5,ok,0.2642578531265532,6,1.2409507528268418e-13
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 5.0 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,16,5.0,10.0,0.0,ok,0.01828791737125357,6,0.0011610648395076555
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 5.0 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,32,5.0,10.0,0.0,ok,0.04289046790555619,10,4.2791853334411356e-05
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 5.0 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,48,5.0,10.0,0.0,ok,0.04779665046282348,14,5.819440499284568e-06
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 5.0 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,16,5.0,10.0,0.5,ok,0.017791279745154043,6,0.001159283786330165
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 5.0 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,32,5.0,10.0,0.5,ok,0.04289046733304434,10,4.278885819598045e-05
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 5.0 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,48,5.0,10.0,0.5,ok,0.04779665046192232,14,5.819365340584946e-06
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 1.0 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,16,1.0,10.0,0.0,ok,0.17475116113651978,5,0.0011192379363298168
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 1.0 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,32,1.0,10.0,0.0,ok,0.3131331033464093,8,4.1555753896033814e-05
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 1.0 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,48,1.0,10.0,0.0,ok,0.34714878468331634,12,5.671300525488157e-06
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 1.0 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,16,1.0,10.0,0.5,ok,0.11954541586494116,5,0.0011169718527172222
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 1.0 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,32,1.0,10.0,0.5,ok,0.3130930207784779,8,4.155179042220268e-05
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 1.0 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,48,1.0,10.0,0.5,ok,0.3471487600113363,12,5.671200699123842e-06
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 0.3 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,16,0.3,10.0,0.0,ok,0.5390767647757677,1,0.2358221856389956
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 0.3 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,32,0.3,10.0,0.0,ok,1.0468245560131058,5,3.811784695711808e-05
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 0.3 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,48,0.3,10.0,0.0,ok,1.3402370829297503,9,5.32057692930461e-06
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 0.3 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,16,0.3,10.0,0.5,ok,0.4951994284937214,1,0.25299309112756585
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 0.3 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,32,0.3,10.0,0.5,ok,1.046839338007192,5,3.819676668697001e-05
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 0.3 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,48,0.3,10.0,0.5,ok,1.3402374708028753,9,5.324573020342526e-06
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 0.1 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,16,0.1,10.0,0.0,ok,7.4807195549179255,0,7.4807195549179255
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 0.1 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,32,0.1,10.0,0.0,ok,5.603063835317513,0,5.603063835317513
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 0.1 | 10.0 | 0.0","CF combinatorial, q weno5, star galerkin",jet,48,0.1,10.0,0.0,ok,2.8324406251567003,2,2.4332161058739663
+"CF combinatorial, q weno5, star galerkin | jet | 16 | 0.1 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,16,0.1,10.0,0.5,ok,7.48074070267215,0,7.48074070267215
+"CF combinatorial, q weno5, star galerkin | jet | 32 | 0.1 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,32,0.1,10.0,0.5,ok,5.603065601218838,0,5.603065601218838
+"CF combinatorial, q weno5, star galerkin | jet | 48 | 0.1 | 10.0 | 0.5","CF combinatorial, q weno5, star galerkin",jet,48,0.1,10.0,0.5,ok,2.83244055495502,2,2.4332161127475875
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 5.0 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,16,5.0,10.0,0.0,ok,0.0003615800176648134,1,6.492286278862286e-14
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 5.0 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,32,5.0,10.0,0.0,ok,0.00015626479831576517,2,4.358923306958024e-13
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 5.0 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,48,5.0,10.0,0.0,ok,8.102263044752486e-05,3,1.1532242503658487e-12
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 5.0 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,16,5.0,10.0,0.5,ok,0.0003615800177025114,1,1.7053025658242404e-13
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 5.0 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,32,5.0,10.0,0.5,ok,0.0001562647983266645,2,4.0209407034333614e-13
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 5.0 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,48,5.0,10.0,0.5,ok,8.102263053148e-05,3,8.51434172005696e-13
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 1.0 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,16,1.0,10.0,0.0,ok,0.004422587096160803,1,5.3580341988286904e-14
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 1.0 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,32,1.0,10.0,0.0,ok,0.014654690682550847,3,6.298079311487374e-14
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 1.0 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,48,1.0,10.0,0.0,ok,0.018951302296928544,2,2.4768236690031163e-13
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 1.0 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,16,1.0,10.0,0.5,ok,0.0043131150321367405,1,3.2000448490886644e-14
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 1.0 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,32,1.0,10.0,0.5,ok,0.002442004001187757,2,6.645228023872509e-14
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 1.0 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,48,1.0,10.0,0.5,ok,0.019410434149493602,2,2.374131717374067e-13
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 0.3 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,16,0.3,10.0,0.0,ok,1.2680523388014463e-07,8,1.3926956864775279e-14
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 0.3 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,32,0.3,10.0,0.0,ok,0.013719644659134216,5,4.058094806083026e-14
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 0.3 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,48,0.3,10.0,0.0,ok,0.017862527812092847,6,6.939204662834049e-14
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 0.3 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,16,0.3,10.0,0.5,ok,1.6803925781289712e-07,8,7.105427357600974e-15
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 0.3 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,32,0.3,10.0,0.5,ok,0.02597720593993541,3,2.379332794554527e-14
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 0.3 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,48,0.3,10.0,0.5,ok,0.017869937692833147,6,7.544440544474415e-14
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 0.1 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,16,0.1,10.0,0.0,ok,5.985769962022217,0,5.985769962022217
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 0.1 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,32,0.1,10.0,0.0,ok,3.319728703229583,0,3.319728703229583
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 0.1 | 10.0 | 0.0","CF blended 0.75, q centered, star galerkin",jet,48,0.1,10.0,0.0,ok,0.005541933853191584,8,8.426678849810104e-14
+"CF blended 0.75, q centered, star galerkin | jet | 16 | 0.1 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,16,0.1,10.0,0.5,ok,5.985769961998394,0,5.985769961998394
+"CF blended 0.75, q centered, star galerkin | jet | 32 | 0.1 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,32,0.1,10.0,0.5,ok,3.3197287032279004,0,3.3197287032279004
+"CF blended 0.75, q centered, star galerkin | jet | 48 | 0.1 | 10.0 | 0.5","CF blended 0.75, q centered, star galerkin",jet,48,0.1,10.0,0.5,ok,0.002780220989554345,15,9.216387826999007e-14
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 5.0 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,16,5.0,10.0,0.0,ok,0.018046984924533688,6,0.0011612664961171586
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 5.0 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,32,5.0,10.0,0.0,ok,0.04451220882841019,10,4.279345257224096e-05
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 5.0 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,48,5.0,10.0,0.0,ok,0.04999240230227908,14,5.81952758931077e-06
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 5.0 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,16,5.0,10.0,0.5,ok,0.017876723946002926,6,0.0011594883794557365
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 5.0 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,32,5.0,10.0,0.5,ok,0.04451220827100589,10,4.279045877352036e-05
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 5.0 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,48,5.0,10.0,0.5,ok,0.04999240229660278,14,5.819452461625914e-06
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 1.0 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,16,1.0,10.0,0.0,ok,0.2673713812911114,4,0.0011179807111764736
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 1.0 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,32,1.0,10.0,0.0,ok,0.37894381629765306,8,4.154938285857804e-05
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 1.0 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,48,1.0,10.0,0.0,ok,0.4103998522961021,12,5.671003636697429e-06
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 1.0 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,16,1.0,10.0,0.5,ok,0.22367218379875808,4,0.0011157198454869212
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 1.0 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,32,1.0,10.0,0.5,ok,0.378898848007978,8,4.154542098581157e-05
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 1.0 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,48,1.0,10.0,0.5,ok,0.4103998187706317,12,5.670903831593716e-06
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 0.3 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,16,0.3,10.0,0.0,ok,0.456782181481809,1,0.27703852495011244
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 0.3 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,32,0.3,10.0,0.0,ok,1.0509704104899495,3,3.791894834013136e-05
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 0.3 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,48,0.3,10.0,0.0,ok,1.389593235875343,6,5.313202421241315e-06
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 0.3 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,16,0.3,10.0,0.5,ok,0.4438061911052992,1,0.27579930254787516
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 0.3 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,32,0.3,10.0,0.5,ok,1.0509584654227886,3,3.799989007844534e-05
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 0.3 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,48,0.3,10.0,0.5,ok,1.389593250939294,6,5.31724082830005e-06
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 0.1 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,16,0.1,10.0,0.0,ok,6.010498792506191,0,6.010498792506191
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 0.1 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,32,0.1,10.0,0.0,ok,3.227256314323507,0,3.227256314323507
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 0.1 | 10.0 | 0.0","CF blended 0.75, q weno5, star galerkin",jet,48,0.1,10.0,0.0,ok,2.6171782163651502,1,2.6119624728487394
+"CF blended 0.75, q weno5, star galerkin | jet | 16 | 0.1 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,16,0.1,10.0,0.5,ok,6.010476749041656,0,6.010476749041656
+"CF blended 0.75, q weno5, star galerkin | jet | 32 | 0.1 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,32,0.1,10.0,0.5,ok,3.227249839746898,0,3.227249839746898
+"CF blended 0.75, q weno5, star galerkin | jet | 48 | 0.1 | 10.0 | 0.5","CF blended 0.75, q weno5, star galerkin",jet,48,0.1,10.0,0.5,ok,2.617178220695931,1,2.611962472350809
+"LP centered, star collocation | jet | 16 | 5.0 | 10.0 | 0.0","LP centered, star collocation",jet,16,5.0,10.0,0.0,ok,0.29051056743550674,2,3.108016903805656e-14
+"LP centered, star collocation | jet | 32 | 5.0 | 10.0 | 0.0","LP centered, star collocation",jet,32,5.0,10.0,0.0,ok,0.3737731506878849,2,4.1386943752194276e-13
+"LP centered, star collocation | jet | 48 | 5.0 | 10.0 | 0.0","LP centered, star collocation",jet,48,5.0,10.0,0.0,ok,0.40467257221329916,2,0.1657348208120854
+"LP centered, star collocation | jet | 16 | 5.0 | 10.0 | 0.5","LP centered, star collocation",jet,16,5.0,10.0,0.5,ok,0.29051055315905316,2,5.339434298217373e-14
+"LP centered, star collocation | jet | 32 | 5.0 | 10.0 | 0.5","LP centered, star collocation",jet,32,5.0,10.0,0.5,ok,0.3737731506878682,2,1.7407506553800253e-13
+"LP centered, star collocation | jet | 48 | 5.0 | 10.0 | 0.5","LP centered, star collocation",jet,48,5.0,10.0,0.5,ok,0.40467257221350084,2,0.16573482081213342
+"LP centered, star collocation | jet | 16 | 1.0 | 10.0 | 0.0","LP centered, star collocation",jet,16,1.0,10.0,0.0,ok,1.5923082923405567,1,1.1644615652018615
+"LP centered, star collocation | jet | 32 | 1.0 | 10.0 | 0.0","LP centered, star collocation",jet,32,1.0,10.0,0.0,ok,2.0311950630524347,1,1.6917322056630937
+"LP centered, star collocation | jet | 48 | 1.0 | 10.0 | 0.0","LP centered, star collocation",jet,48,1.0,10.0,0.0,ok,2.172190081068037,2,1.876084658670051
+"LP centered, star collocation | jet | 16 | 1.0 | 10.0 | 0.5","LP centered, star collocation",jet,16,1.0,10.0,0.5,ok,1.5923014642039905,1,1.1644562887433705
+"LP centered, star collocation | jet | 32 | 1.0 | 10.0 | 0.5","LP centered, star collocation",jet,32,1.0,10.0,0.5,ok,2.03119506305248,1,1.6917322056630884
+"LP centered, star collocation | jet | 48 | 1.0 | 10.0 | 0.5","LP centered, star collocation",jet,48,1.0,10.0,0.5,ok,2.172190081067998,2,1.8760846586700985
+"LP centered, star collocation | jet | 16 | 0.3 | 10.0 | 0.0","LP centered, star collocation",jet,16,0.3,10.0,0.0,ok,4.6454755069670375,3,3.1800620017512173
+"LP centered, star collocation | jet | 32 | 0.3 | 10.0 | 0.0","LP centered, star collocation",jet,32,0.3,10.0,0.0,ok,6.317952245367302,3,5.739579088277347
+"LP centered, star collocation | jet | 48 | 0.3 | 10.0 | 0.0","LP centered, star collocation",jet,48,0.3,10.0,0.0,ok,6.928172586890329,1,6.846761080944388
+"LP centered, star collocation | jet | 16 | 0.3 | 10.0 | 0.5","LP centered, star collocation",jet,16,0.3,10.0,0.5,ok,4.708317750937477,4,3.180154726483814
+"LP centered, star collocation | jet | 32 | 0.3 | 10.0 | 0.5","LP centered, star collocation",jet,32,0.3,10.0,0.5,ok,6.317910687412025,3,5.739579088277086
+"LP centered, star collocation | jet | 48 | 0.3 | 10.0 | 0.5","LP centered, star collocation",jet,48,0.3,10.0,0.5,ok,6.928172586890261,1,6.846761080944163
+"LP centered, star collocation | jet | 16 | 0.1 | 10.0 | 0.0","LP centered, star collocation",jet,16,0.1,10.0,0.0,ok,6.255344809564101,4,3.445038357688616
+"LP centered, star collocation | jet | 32 | 0.1 | 10.0 | 0.0","LP centered, star collocation",jet,32,0.1,10.0,0.0,ok,10.206366922692151,8,7.057489102719707
+"LP centered, star collocation | jet | 48 | 0.1 | 10.0 | 0.0","LP centered, star collocation",jet,48,0.1,10.0,0.0,ok,12.661236328061106,11,9.63325875090613
+"LP centered, star collocation | jet | 16 | 0.1 | 10.0 | 0.5","LP centered, star collocation",jet,16,0.1,10.0,0.5,ok,6.3158311559325675,4,3.4449793550833534
+"LP centered, star collocation | jet | 32 | 0.1 | 10.0 | 0.5","LP centered, star collocation",jet,32,0.1,10.0,0.5,ok,10.207589286820152,8,7.057489102719633
+"LP centered, star collocation | jet | 48 | 0.1 | 10.0 | 0.5","LP centered, star collocation",jet,48,0.1,10.0,0.5,ok,12.661160493156869,11,9.63325875090602
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,16,5.0,10.0,0.0,ok,0.06436410580402283,1,0.03251661692743547
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 5.0 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,32,5.0,10.0,0.0,ok,0.2490096929450154,0,0.2490096929450154
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 5.0 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,16,5.0,10.0,0.5,ok,0.5384465643050697,1,0.07076439504968544
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 5.0 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,32,5.0,10.0,0.5,ok,0.21799115869599595,2,0.1821608593541532
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 1.0 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,16,1.0,10.0,0.0,ok,2.017369473603324,1,1.4576241998237585
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 1.0 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,32,1.0,10.0,0.0,ok,1.0863131385688325,2,0.6356514046516443
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 1.0 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,16,1.0,10.0,0.5,ok,1.088107339848202,1,0.8053431859426172
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 1.0 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,32,1.0,10.0,0.5,ok,1.070487484428408,1,0.7320458483270471
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 0.3 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,16,0.3,10.0,0.0,ok,5.320195140215237,2,4.478925727753018
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 0.3 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,32,0.3,10.0,0.0,ok,5.1548217412414274,3,4.941830508619512
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 0.3 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,16,0.3,10.0,0.5,ok,3.1069456959639266,3,2.916163249950563
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 0.3 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,32,0.3,10.0,0.5,ok,4.133474957582277,1,4.052238552480194
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,16,0.1,10.0,0.0,ok,6.6358678444005035,3,4.9782756832181825
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, order 4 velocity, star collocation",jet,32,0.1,10.0,0.0,ok,9.08266576862581,5,7.010581486072536
+"LP weno5, order 4 velocity, star collocation | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,16,0.1,10.0,0.5,ok,4.919318813696353,3,3.511402858948123
+"LP weno5, order 4 velocity, star collocation | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, order 4 velocity, star collocation",jet,32,0.1,10.0,0.5,ok,7.2254370124023835,6,6.337346516036552
+"LP centered, balanced, star collocation | jet | 16 | 5.0 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,16,5.0,10.0,0.0,ok,0.006405997101177433,7,5.417888360170764e-14
+"LP centered, balanced, star collocation | jet | 32 | 5.0 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,32,5.0,10.0,0.0,ok,0.0022242238417220506,15,1.6573952119545082e-13
+"LP centered, balanced, star collocation | jet | 48 | 5.0 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,48,5.0,10.0,0.0,ok,0.0011014544996940628,22,4.956174359804777e-13
+"LP centered, balanced, star collocation | jet | 16 | 5.0 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,16,5.0,10.0,0.5,ok,0.006405997105674946,7,6.403867165622875e-14
+"LP centered, balanced, star collocation | jet | 32 | 5.0 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,32,5.0,10.0,0.5,ok,0.0022242238415520824,15,2.392107940156203e-13
+"LP centered, balanced, star collocation | jet | 48 | 5.0 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,48,5.0,10.0,0.5,ok,0.0011014544998021317,22,3.0520030946945553e-13
+"LP centered, balanced, star collocation | jet | 16 | 1.0 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,16,1.0,10.0,0.0,ok,0.0464284735923512,7,1.065814103734753e-14
+"LP centered, balanced, star collocation | jet | 32 | 1.0 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,32,1.0,10.0,0.0,ok,0.026745148148950067,3,3.870853859161606e-14
+"LP centered, balanced, star collocation | jet | 48 | 1.0 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,48,1.0,10.0,0.0,ok,0.0770899977971954,22,6.984771139748946e-14
+"LP centered, balanced, star collocation | jet | 16 | 1.0 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,16,1.0,10.0,0.5,ok,0.05028824873360697,1,1.5843362928869705e-14
+"LP centered, balanced, star collocation | jet | 32 | 1.0 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,32,1.0,10.0,0.5,ok,0.09825963445512793,14,2.7532370467891256e-14
+"LP centered, balanced, star collocation | jet | 48 | 1.0 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,48,1.0,10.0,0.5,ok,0.024074665774256352,23,1.4921397450962104e-13
+"LP centered, balanced, star collocation | jet | 16 | 0.3 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,16,0.3,10.0,0.0,ok,0.8879680831205976,6,5.56842292387099e-15
+"LP centered, balanced, star collocation | jet | 32 | 0.3 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,32,0.3,10.0,0.0,ok,0.6297771496029677,13,1.2498053739429894e-14
+"LP centered, balanced, star collocation | jet | 48 | 0.3 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,48,0.3,10.0,0.0,ok,0.5394338144320138,17,2.9535665151506925e-14
+"LP centered, balanced, star collocation | jet | 16 | 0.3 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,16,0.3,10.0,0.5,ok,0.8827097876902701,6,1.3034021698292172e-14
+"LP centered, balanced, star collocation | jet | 32 | 0.3 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,32,0.3,10.0,0.5,ok,0.6533409645384012,13,1.5121044930818963e-14
+"LP centered, balanced, star collocation | jet | 48 | 0.3 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,48,0.3,10.0,0.5,ok,0.5508163911725458,17,3.210772237817981e-14
+"LP centered, balanced, star collocation | jet | 16 | 0.1 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,16,0.1,10.0,0.0,ok,1.137557509747542,8,8.071725015722926e-15
+"LP centered, balanced, star collocation | jet | 32 | 0.1 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,32,0.1,10.0,0.0,ok,0.9416279668637011,9,1.1077997706556246e-14
+"LP centered, balanced, star collocation | jet | 48 | 0.1 | 10.0 | 0.0","LP centered, balanced, star collocation",jet,48,0.1,10.0,0.0,ok,1.045290055257315,18,1.5848354554551795e-14
+"LP centered, balanced, star collocation | jet | 16 | 0.1 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,16,0.1,10.0,0.5,ok,1.1324655423215033,8,1.2434497875801753e-14
+"LP centered, balanced, star collocation | jet | 32 | 0.1 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,32,0.1,10.0,0.5,ok,0.9427680948054358,9,1.660828128104582e-14
+"LP centered, balanced, star collocation | jet | 48 | 0.1 | 10.0 | 0.5","LP centered, balanced, star collocation",jet,48,0.1,10.0,0.5,ok,1.0429593322660773,18,3.02942203002005e-14
+"LP weno5, balanced, star collocation | jet | 16 | 5.0 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,16,5.0,10.0,0.0,ok,0.09329237878914992,2,0.03142683759388376
+"LP weno5, balanced, star collocation | jet | 32 | 5.0 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,32,5.0,10.0,0.0,ok,0.27230608472500145,2,0.24769314800124612
+"LP weno5, balanced, star collocation | jet | 16 | 5.0 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,16,5.0,10.0,0.5,ok,0.1770892818173564,1,0.02043031340750612
+"LP weno5, balanced, star collocation | jet | 32 | 5.0 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,32,5.0,10.0,0.5,ok,0.5931878837377199,2,0.24635824480728097
+"LP weno5, balanced, star collocation | jet | 16 | 1.0 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,16,1.0,10.0,0.0,ok,0.3464327328561247,1,0.12783747802332698
+"LP weno5, balanced, star collocation | jet | 32 | 1.0 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,32,1.0,10.0,0.0,ok,0.7052974293858659,2,0.6019508837266652
+"LP weno5, balanced, star collocation | jet | 16 | 1.0 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,16,1.0,10.0,0.5,ok,0.5022531701969101,1,0.29194675141318194
+"LP weno5, balanced, star collocation | jet | 32 | 1.0 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,32,1.0,10.0,0.5,ok,0.7400898130671067,1,0.5320121411497251
+"LP weno5, balanced, star collocation | jet | 16 | 0.3 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,16,0.3,10.0,0.0,ok,2.3666936453789353,4,0.03180377452067363
+"LP weno5, balanced, star collocation | jet | 32 | 0.3 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,32,0.3,10.0,0.0,ok,2.2542233928260456,0,2.2542233928260456
+"LP weno5, balanced, star collocation | jet | 16 | 0.3 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,16,0.3,10.0,0.5,ok,1.6269027323268408,2,0.895831093486238
+"LP weno5, balanced, star collocation | jet | 32 | 0.3 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,32,0.3,10.0,0.5,ok,2.423843866850097,1,2.1138193396857106
+"LP weno5, balanced, star collocation | jet | 16 | 0.1 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,16,0.1,10.0,0.0,ok,3.154638399769539,3,0.871179547328308
+"LP weno5, balanced, star collocation | jet | 32 | 0.1 | 10.0 | 0.0","LP weno5, balanced, star collocation",jet,32,0.1,10.0,0.0,ok,7.107698410911039,8,3.8183482986570128
+"LP weno5, balanced, star collocation | jet | 16 | 0.1 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,16,0.1,10.0,0.5,ok,3.40159059507552,3,1.1720982691394555
+"LP weno5, balanced, star collocation | jet | 32 | 0.1 | 10.0 | 0.5","LP weno5, balanced, star collocation",jet,32,0.1,10.0,0.5,ok,7.038101336431639,8,3.361169651536763

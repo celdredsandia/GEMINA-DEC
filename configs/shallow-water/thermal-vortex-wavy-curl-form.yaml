@@ -1,0 +1,28 @@
+# The steady vortex held by its buoyancy on a grid that is not orthogonal, between walls. The curl form needs a Hodge star that is not
+# diagonal there, and the velocity on the primal edges. In lie-poisson form replace the type of the bracket, drop hodge_star and take twisted-on-primal.
+mesh:
+  dim: 2
+  cells: [64, 64]
+  lengths: [5.0e6, 5.0e6]
+  periodic: false
+  geometry: {type: wavy, amplitude: 0.05}
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 6.147e-5
+  hamiltonian: {type: thermal-shallow-water, hodge_star: {velocity: {scheme: galerkin, order: 4}}}
+
+initial-conditions:
+  name: thermal-vortex
+  params: {U0: 20.0, f: 6.147e-5, H0: 750.0, radius: 2.0e6}
+
+timestepping:
+  method: rk4
+  cfl: 0.6
+  final_time: 86400.0  # 1 day
+
+output:
+  directory: runs/thermal-vortex-wavy-curl-form
+  stats_every: 20
