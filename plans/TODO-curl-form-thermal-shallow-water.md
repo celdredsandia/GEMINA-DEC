@@ -1802,7 +1802,7 @@ coefficients cannot break the second law:
 
 | Effect | Discrete form |
 |---|---|
-| coupled reactions | `LL_cv,rv = c sqrt(LL_cv LL_rv)`, `-1 <= c <= 1` |
+| coupled reactions | `LL_cv,rv = c sqrt(LL_cv LL_rv)`, `-1 <= c <= 1` (since 2026-12-29 with `min(m_c, m_r)` in place of `sqrt(m_c m_r)`, so that it ends linearly where a water runs out) |
 | reactions and bulk strain | the force of a reaction becomes `N_r + c_r tr E`: the flow's divergence drives the reaction, and the affinity adds the viscous pressure `c_r j_r` per area. This is every admissible coupling: what is left of the bulk entry is a bulk viscosity, which `shallow-water-viscosity` holds |
 | Soret and Dufour, cross-diffusion | `K_ab = sqrt(K_aa) C_ab sqrt(K_bb)` with a correlation matrix `C`, checked for positivity once, at construction |
 | rotation-odd transport `K'` | paired at the cell corners: each corner joins one x-edge and one y-edge of the cell and takes the cell's coefficients. Never negative for any admissible coefficients. The TRiSK perpendicular (`W`) is not used: it loses positivity when the coefficients vary (measured) |

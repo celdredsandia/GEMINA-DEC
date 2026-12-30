@@ -1,7 +1,7 @@
 # Plan: bounds for transport and sources in one unsplit step
 
 Written 2026-12-24, asked for by Chris the same day. **Status: decided the same day (section N);
-all nine steps are done (sections L.1 to L.9), and the plan is kept as a record.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
+all nine steps are done (sections L.1 to L.9, with an addition in L.10), and the plan is kept as a record.** This file is a plan, not documentation. It says how one step that takes transport, diffusion,
 phase changes and other sources together
 keeps positivity and the other bounds of the solution, with explicit strong-stability-preserving (SSP) methods and with
 the energy-conserving method. The model is moist thermal shallow water with its irreversible brackets, in the curl form
@@ -538,7 +538,8 @@ long runs; single steps can be tested without it.
 - **Diffusion** was left as it is: at a diffusion number of 0.5 the step settles; at 5.3 the plain iteration hits its limit in
   39 of 51 steps, Anderson mixing settles in 19 sweeps, and three sweeps are fine.
 - **Left over:** coupled reactions (`coupling.reactions`) do not settle in cells where one of the two waters runs out, because the
-  cross term goes with its square root. For a positive coupling that is so without caps too. TODO.md S20.
+  cross term goes with its square root. For a positive coupling that is so without caps too. (Cured since by a cross term that ends
+  linearly, `c min(m_1, m_2)` in place of `c sqrt(m_1 m_2)`, and a cap on the sum, and for strong negative couplings by section L.10.)
 
 ### L.3 What step 3 did
 
@@ -568,7 +569,7 @@ long runs; single steps can be tested without it.
   and the adjoint to 1e-12, in both forms. In cells without water the largest entry falls from 1e17 to
   the size of the fastest rate, `1 / tau`.
 - **Limits.** `coupling.reactions` and cross effects between waters keep entries without a bound where a water runs
-  out (1e16 and more): one root of a content, one shared factor (rule 3 of section H). TODO.md S20.
+  out (1e16 and more): one root of a content, one shared factor (rule 3 of section H). Cured since, section L.10.
 - **Cost**, 128 x 128 cells, compiled kernels, one core: a step of transport alone takes about as long as before (60 to 93 against 63 to 72 ms in two runs), one with
   diffusion and phase changes 112 to 165 against 165 to 210 ms. There are fewer kernels (13 against 20 and 20 against 28), but they are
   larger, and the first compilation takes 1.4 to 1.7 times as long.
@@ -679,7 +680,31 @@ long runs; single steps can be tested without it.
 - **Cost**: table in the user guide. A bounded `ssprk3` step takes 7% less time than three sweeps, and `ssprk43` at its longer step 25% less. Not
   measured: the cost before step 4, which L.4 has for its own runs.
 - The report's `self-convergence` takes `values`, the fields to compare.
-- **Left over**: S20 in TODO.md, and the items of L.7 and L.8.
+- **Left over**: the coupling to the flow (S20 of TODO.md, since done in L.10), and the items of L.7 and L.8.
+
+### L.10 Afterwards: cross effects
+
+Asked for by Chris on 2026-12-29 (S20 of TODO.md). Both kinds of cross effects now settle, with derivatives that have a bound.
+
+- **Coupled reactions.** With `c < 0` and a step of many `tau` one water grows out of the other, and the equation of the middle of the step has
+  several solutions. A better solver only picks one of them. Three implicit steps inside the cell (half a time of the reactions, four, and the rest; second order and L-stable)
+  replace it. Every `c` from -1 to 1 at `tau` from 0.1 to 1e-6 settles in 11 to 14 sweeps, as many as without coupling, and
+  a step that the reactions resolve has about a seventh of the error of an uncoupled one.
+- **Moist diffusion, before:** derivatives of 1e14 to 1e18 next to empty cells, and most cases at a limit of 200 sweeps from a diffusion number of 0.14.
+  One factor for all species let a cell without cloud stop the heat, and the root of a content has no slope at 0.
+- **Now:** a factor for each species on its flux and on its force (`T L T`), and roots that end linearly below `trace_ratio`. 15 to 34 sweeps at numbers up
+  to 0.5, derivatives below 200. Rule 3 of section H (one factor for coupled fluxes) is not needed: factors on both sides keep the matrix symmetric.
+- **A trap:** vapour limited in the flux of heat by the factor of its own flux makes the step alternate at the edge of dry air,
+  as that factor jumps to 1 when the flux turns. The part of the coupling that works against the vapour's own diffusion keeps its share instead.
+- **Phase changes coupled to the flow.** Three causes kept fast ones from settling: two flow times give two saturation values, and water moves between cloud and rain as
+  fast as `tau` allows; the reactions' coupling joined to that of the flow; and long flow times, where the pressure of the reactions turns the flow around within a step.
+- **Now** the same three implicit steps in the cell, with exact solutions of each stage instead of linearized ones (those jump), and what the flow drives is linear in the
+  divergence and capped. 196 cases of 12 steps (both forms, both entropies, `c` from -1 to 1, `tau` from 0.8 to 1e-3 of the step, flow times up to 8 steps): all but one step settle, within 69 sweeps.
+  That one, the first from noise with `c = -1`, goes back and forth between states 1e-6 apart in the mixing ratios.
+  Order 1.7 to 2.5, derivatives below 1000, the entropy never falls.
+- **A change of the model:** with two different flow times the cross term of the reactions has the factor `min(1, d_rain / |d_cloud|)`, since the rate of rain
+  jumped where its distance to saturation passes 0. Nothing changes for equal times or without a coupling to the flow.
+- **A limit:** flow times of 25 steps drive a violent flow, with a pressure of the reactions above that of the fluid. The step has to be shorter there.
 
 ## M. Tests and studies
 

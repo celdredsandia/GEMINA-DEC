@@ -82,7 +82,7 @@ MoistDiffusionBracket::MoistDiffusionBracket(std::shared_ptr<const DecContext> c
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "conductivity", "vapour_diffusivity", "cloud_diffusivity", "rain_diffusivity", "correlations",
-                       "odd_correlations"});
+                       "odd_correlations", "trace_ratio"});
     if (ctx_->mapped()) throw ConfigError(path_, "moist-diffusion needs a rectilinear mesh (mesh.geometry: rectilinear)");
     ctx_->check_boundary_types({BoundaryType::SlipWall}, "moist-diffusion");
     const std::array<const char*, kinds> keys{"conductivity", "vapour_diffusivity", "cloud_diffusivity", "rain_diffusivity"};
@@ -102,6 +102,14 @@ MoistDiffusionBracket::MoistDiffusionBracket(std::shared_ptr<const DecContext> c
             coupled_ = coupled_ || (a != b && C_[a][b] != 0);
             rotates_ = rotates_ || odd_[a][b] != 0;
         }
+    twisted_ = odd_[0][1] != 0;
+    joined_ = twisted_ || C_[0][1] != 0;
+    trace_ = -1;
+    if (block.has("trace_ratio")) {
+        trace_ = block.get<Real>("trace_ratio", 0.0);
+        if (!(trace_ >= 0)) throw ConfigError(path_ + ".trace_ratio", "must not be negative");
+        trace_ = ctx_->scaled(trace_, Unit::value("Qv") / Unit::value("h"));
+    }
     if (rotates_ && ctx_->dim() != 2) throw ConfigError(path_ + ".odd_correlations", "needs a mesh of dimension 2");
     std::array<std::array<std::complex<Real>, kinds>, kinds> both;
     for (std::size_t a = 0; a < kinds; ++a)
@@ -186,12 +194,9 @@ void MoistDiffusionBracket::bind_poisson(const std::vector<const PoissonBracket*
     if (!bounded_) return;
     limiter_ = declib::FluxLimiter::create(edges_->divergence->range());
     caps_ = std::any_of(brackets.begin(), brackets.end(), [](const auto* b) { return b->limits_steps() && b->caps_sources(); });
-    factors_ = coupled_ || rotates_ ? 1 : 2;
     number_ = std::make_shared<declib::Form>(limiter_->fluxes()->zeros());
     capped_ = std::make_shared<declib::Form>(limiter_->fluxes()->zeros());
 }
-
-std::size_t MoistDiffusionBracket::factor_of(std::size_t a) const { return factors_ == 1 || a == 0 ? 0 : 1; }
 
 std::vector<declib::Expr> MoistDiffusionBracket::stage_expression(StageGraph& stage, const StateExprs& x, const GradientExprs& b,
                                                                   const GradientExprs& s, const StateExprs& budget) const
@@ -201,9 +206,6 @@ std::vector<declib::Expr> MoistDiffusionBracket::stage_expression(StageGraph& st
     const declib::ScalarExpr& dt = stage.dt();
     const CellPairs& e = *edges_;
     const declib::Expr pi = cells_->point_values(b[index_[0]]), one = declib::Expr::constant(ones(edge), "1");
-    const auto J = fluxes(x, b, s, Part::All), bound = rotates_ ? fluxes(x, b, s, Part::Bound) : J;
-    const auto along = rotates_ ? fluxes(x, b, s, Part::Even) : J;
-
     // For heat and for vapour: the number u of a cell that the exchange evens out, what it changes by per unit that
     // a cell gains,
     // and the factor from its difference to that of the force, all of the cells that the transport leaves.
@@ -232,28 +234,77 @@ std::vector<declib::Expr> MoistDiffusionBracket::stage_expression(StageGraph& st
     // Every cell has two edges per dimension, and each may take it that part of the way to where the entropy of its
     // pair is largest.
     const Real part = 1.0 / (2 * ctx_->dim());
-    std::vector<declib::Expr> caps(factors_, one);
-    declib::Expr work, change, stopped;
+    std::array<declib::Expr, 2> caps{one, one};
+    declib::Expr stopped;
     // 1 where a factor below 1 stops an exchange on its way to equal values, for the statistics.
     const auto count = [&stopped](const declib::Expr& factor, const declib::Expr& w) {
         const declib::Expr c = vw::multiply(vw::step(w), vw::plus(-vw::step(vw::plus(factor, -1.0)), 1.0));
         stopped = stopped ? vw::max(stopped, c) : c;
     };
-    for (std::size_t a = 0; a < 2 && caps_; ++a) {
+    const auto limited = [this](std::size_t a) { return std::find(limited_.begin(), limited_.end(), a) != limited_.end(); };
+    const auto left = [&](std::size_t a) { return a == 0 ? vw::multiply(pi, S1) : budget.at(index_[a]); }; // heat takes 1 / pi from S
+    // Factors t_a from what is there of each kind a and c from the equilibrium. Each kind is limited with the factors of those before it, heat
+    // before vapour before cloud and rain, which have no force of their own and change nothing for the others.
+    const declib::Expr nothing = or_zero({}, limiter_->densities());
+    const auto limit = [&](std::size_t a, const std::string& what, const declib::Expr& flux, bool both_ways) {
+        const declib::Expr there = left(a), A = -(dt * flux);
+        return stage.decreasing(edge, "limiter of the diffusion of " + what, [&](declib::Expr most) {
+            if (!both_ways) return limiter_->factors(there, nothing, {}, A, most).frozen();
+            // A bound of the flux, taken to leave both cells: half of what is there for each of the two orientations.
+            for (const Real side : {1.0, -1.0}) most = limiter_->factors(0.5 * there, nothing, {}, side * A, most).frozen();
+            return most;
+        });
+    };
+    // The flux of vapour with the factor t in terms of its own force and of that of heat: t (own + cross) = d own + e cross with
+    // e = t + (1 - t) r, r in [0, 1] the smaller over the larger of the two where they oppose each other, else 0, and d = t + (1 - t) r^2, or 1
+    // where cross is the larger one, so d >= e^2. The flux of heat has e on its coupling to vapour. So the matrix of the two is T L T, T = diag(t_heat, e), and more on the diagonal: symmetric
+    // and positive. With t itself in place of e the flux of heat would jump where that of vapour turns, next to a cell without any.
+    const declib::Expr own = joined_ ? fluxes(x, b, s, Part::Own)[1] : declib::Expr{};
+    const auto shared = [&](const declib::Expr& t, const declib::Expr& whole) {
+        const declib::Expr cross = whole - own, product = vw::max(-vw::multiply(own, cross), 0.0);
+        const declib::Expr largest = vw::max(vw::multiply(own, own), vw::multiply(cross, cross));
+        const declib::Expr r = vw::divide(product, vw::plus(largest, tiny * tiny));
+        return t + vw::multiply(vw::plus(-t, 1.0), r);
+    };
+    // The factor for all terms of an edge from the entropy that the fluxes @p J make: it does not change its sign, to first order.
+    const auto joint_cap = [&](const std::array<declib::Expr, kinds>& J) {
+        declib::Expr work, change;
+        for (std::size_t a = 0; a < 2; ++a) {
+            if (!level[a].difference || !J[a]) continue;
+            const declib::Expr both = 2 * e.mean(level[a].response);
+            const declib::Expr F = dt * J[a];
+            add(work, vw::multiply(level[a].force, vw::multiply(-F, level[a].difference)));
+            add(change, vw::multiply(level[a].force, vw::multiply(vw::multiply(F, F), both)));
+        }
+        if (!twisted_) {
+            const declib::Expr cap = up_to(part * work, change);
+            count(cap, work);
+            return cap;
+        }
+        // C' joins the edges of a cell: a flux over one of them makes its entropy with the forces on others. So the sums over the edges of
+        // the cells, and the smaller factor of the two cells of an edge.
+        const declib::Expr cells = up_to(part * e.mean_transpose(work), e.mean_transpose(change));
+        const declib::Expr cap = e.mean(cells) - 0.5 * vw::abs(jump(cells));
+        count(cap, work);
+        return cap;
+    };
+    const auto along = fluxes(x, b, s, Part::Even);
+    if (caps_ && joined_) {
+        // With the vapour that is there: in dry air the Soret effect takes none, and does not hold up the heat.
+        const Part part = twisted_ ? Part::All : Part::Even;
+        auto J = fluxes(x, b, s, part);
+        const declib::Expr whole = fluxes(x, b, s, Part::All)[1];
+        const declib::Expr t = limited(1) ? limit(1, "vapour with heat", whole, false) : one;
+        J[0] = fluxes(x, b, s, part, {declib::Expr{}, shared(t, whole)})[0];
+        J[1] = vw::multiply(t, J[1]);
+        caps[0] = caps[1] = joint_cap(J);
+    }
+    for (std::size_t a = 0; a < 2 && caps_ && !joined_; ++a) {
         if (!level[a].difference || !along[a]) continue;
         const declib::Expr F = dt * along[a], both = 2 * e.mean(level[a].response);
-        const declib::Expr w = vw::multiply(-F, level[a].difference), c = vw::multiply(vw::multiply(F, F), both);
-        if (factors_ == 2) {
-            caps[a] = up_to(part * vw::divide(w, both), vw::multiply(F, F));
-            count(caps[a], w);
-        } else {
-            add(work, vw::multiply(level[a].force, w));
-            add(change, vw::multiply(level[a].force, c));
-        }
-    }
-    if (work) {
-        caps[0] = up_to(part * work, change);
-        count(caps[0], work);
+        const declib::Expr w = vw::multiply(-F, level[a].difference);
+        caps[a] = up_to(part * vw::divide(w, both), vw::multiply(F, F));
+        count(caps[a], w);
     }
 
     declib::Expr number;
@@ -266,31 +317,46 @@ std::vector<declib::Expr> MoistDiffusionBracket::stage_expression(StageGraph& st
         number = number ? vw::max(number, c) : c;
     }
     stage.watch(number, number_);
-    stage.watch(or_zero(stopped, edge), capped_);
 
-    // The factors from what is there, of all the kinds that share one, times those from the equilibrium.
-    const declib::Expr nothing = or_zero({}, limiter_->densities());
-    std::vector<declib::Expr> theta(factors_);
-    for (std::size_t k = 0; k < factors_; ++k) {
-        const declib::Expr share = stage.decreasing(edge, "limiter " + std::to_string(k) + " of the diffusion", [&](declib::Expr most) {
-            for (const std::size_t a : limited_) {
-                if (factor_of(a) != k) continue;
-                const declib::Expr left = a == 0 ? vw::multiply(pi, S1) : budget.at(index_[a]); // heat takes 1 / pi from S
-                if (!bound[a]) continue;
-                const declib::Expr A = -(dt * vw::multiply(caps[k], bound[a]));
-                if (!rotates_) {
-                    most = limiter_->factors(left, nothing, {}, A, most).frozen();
-                    continue;
-                }
-                // The fluxes of neighbouring edges depend on each other's factors, so these limit a bound of the flux, taken
-                // to leave both cells: half of what is there for each of the two orientations.
-                for (const Real side : {1.0, -1.0}) most = limiter_->factors(0.5 * left, nothing, {}, side * A, most).frozen();
-            }
-            return most;
-        });
-        theta[k] = vw::multiply(share, caps[k]);
+    // On the forces for the other kinds, t_heat and e, or with C' between heat and vapour c times these: that couples edges with a c of
+    // their own. And on the fluxes.
+    Factors inner;
+    std::array<declib::Expr, 2> outer;
+    for (std::size_t a = 0; a < 2; ++a) {
+        if (!along[a]) continue;
+        // The flux of heat depends on the factor of vapour, which comes after it.
+        const bool ahead = a == 0 && joined_;
+        const declib::Expr flux = fluxes(x, b, s, ahead ? Part::Bound : Part::All, inner)[a];
+        outer[a] = limited(a) ? limit(a, kind_names[a], vw::multiply(caps[a], flux), ahead) : one;
+        inner[a] = a == 1 && joined_ ? shared(outer[a], flux) : outer[a];
+        if (twisted_) inner[a] = vw::multiply(caps[a], inner[a]);
     }
-    return tendency(x, b, s, theta);
+    if (caps_ && joined_ && !twisted_) {
+        // The factor c once more for the fluxes with t, which can take a term away that worked against another one.
+        auto kept = fluxes(x, b, s, Part::Even, inner);
+        for (std::size_t a = 0; a < 2; ++a)
+            if (kept[a]) kept[a] = vw::multiply(outer[a], kept[a]);
+        caps[0] = caps[1] = vw::min(caps[0], joint_cap(kept));
+    }
+    auto J = fluxes(x, b, s, Part::All, inner);
+    Factors driving;
+    for (std::size_t a = 0; a < 2; ++a) {
+        if (!J[a]) continue;
+        J[a] = vw::multiply(vw::multiply(caps[a], outer[a]), J[a]);
+        driving[a] = twisted_ ? inner[a] : vw::multiply(caps[a], inner[a]);
+    }
+    // The flux into a cell with little water grows with its content there, in a long step out of almost nothing. The middle of a step that
+    // resolves this has less than twice the content of the start, and more does not count (as in phase-change). It has at least half of what the
+    // transport leaves; with less, water that comes in and goes on in one step would count in every other sweep only.
+    StateExprs there = x;
+    if (!stage.euler())
+        for (std::size_t a = 2; a < kinds; ++a)
+            if (D_[a] > 0) there[index_[a]] = vw::max(vw::min(x.at(index_[a]), 2.0 * budget.at(index_[a])), 0.5 * budget.at(index_[a]));
+    const auto driven = fluxes(there, b, s, Part::All, driving);
+    for (std::size_t a = 2; a < kinds; ++a)
+        if (driven[a]) J[a] = vw::multiply(limit(a, kind_names[a], driven[a], false), driven[a]);
+    stage.watch(or_zero(stopped, edge), capped_);
+    return tendency(J, b);
 }
 
 std::array<declib::Expr, MoistDiffusionBracket::kinds> MoistDiffusionBracket::forces(const GradientExprs& dH,
@@ -309,6 +375,14 @@ std::array<declib::Expr, MoistDiffusionBracket::kinds> MoistDiffusionBracket::fo
 declib::Expr MoistDiffusionBracket::edge_weight(const StateExprs& x) const
 {
     return vw::multiply(edges_->weight, edges_->mean(vw::multiply(x.at(cells_->h), cells_->inverse_volumes())));
+}
+
+declib::Expr MoistDiffusionBracket::ratio(const StateExprs& x, std::size_t a) const
+{
+    // Of two cells, (a + b)^2 / 4 - (a - b)^2 / 4 = a b, which can be a round-off below 0.
+    const declib::Expr q = vw::max(vw::divide(x.at(index_[a]), x.at(cells_->h)), 0.0), mean = edges_->mean(q),
+                       half = 0.5 * (*edges_->jump)(q);
+    return vw::divide(vw::max(vw::multiply(mean, mean) - vw::multiply(half, half), 0.0), vw::plus(mean, tiny));
 }
 
 std::array<declib::Expr, MoistDiffusionBracket::kinds> MoistDiffusionBracket::coefficients(const StateExprs& x,
@@ -334,41 +408,51 @@ std::array<declib::Expr, MoistDiffusionBracket::kinds> MoistDiffusionBracket::co
         if (c.family == SaturationCurve::Family::ZerroukatAllen) K[1] = D_[1] * c.q0 * c.H0 / (2 * S_->latent_energy()) * weight;
         else K[1] = D_[1] * vw::multiply(weight, S_->vapour_mobility(vw::divide(x.at(index_[1]), h), e.mean, jump));
     }
-    for (std::size_t a = 2; a < kinds; ++a) {
-        if (D_[a] == 0) continue;
-        const declib::Expr q = vw::max(vw::divide(x.at(index_[a]), h), 0.0), mean = e.mean(q);
-        // The harmonic mean; the difference of two squares can be a round-off below 0.
-        K[a] = D_[a] * S_->condensate_mobility() *
-               vw::multiply(weight, vw::divide(vw::max(product(mean, q), 0.0), vw::plus(mean, tiny)));
-    }
+    for (std::size_t a = 2; a < kinds; ++a)
+        if (D_[a] > 0) K[a] = D_[a] * S_->condensate_mobility() * vw::multiply(weight, ratio(x, a));
     return K;
 }
 
 std::array<declib::Expr, MoistDiffusionBracket::kinds>
+MoistDiffusionBracket::roots(const StateExprs& x, const std::array<declib::Expr, kinds>& K) const
+{
+    const SaturationCurve& curve = S_->saturation();
+    const Real trace = trace_ < 0 ? 1e-3 * curve.q0 : trace_;
+    const bool ideal = curve.family == SaturationCurve::Family::IdealGasLike;
+    std::array<declib::Expr, kinds> root;
+    for (std::size_t a = 0; a < kinds; ++a) {
+        if (!K[a]) continue;
+        if (a >= 2 || (a == 1 && ideal)) {
+            // K goes with the mixing ratio q: sqrt(K) sqrt(q / (q + trace)), linear in q at the end.
+            const declib::Expr dilute = (D_[a] * S_->condensate_mobility() * trace) * edge_weight(x);
+            root[a] = vw::divide(K[a], vw::sqrt(vw::plus(K[a] + dilute, tiny)));
+        } else {
+            root[a] = vw::divide(K[a], vw::sqrt(vw::plus(K[a], tiny)));
+        }
+    }
+    return root;
+}
+
+std::array<declib::Expr, MoistDiffusionBracket::kinds>
 MoistDiffusionBracket::fluxes(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, Part part,
-                              const std::vector<declib::Expr>& theta) const
+                              const Factors& theta) const
 {
     const bool bound = part == Part::Bound, rotates = rotates_ && part != Part::Even;
     const auto K = coefficients(x, dH);
     auto X = forces(dH, dS);
     const auto size = [bound](const declib::Expr& e) { return bound ? vw::abs(e) : e; };
     const auto number = [bound](Real c) { return bound ? std::abs(c) : c; };
-    std::array<declib::Expr, kinds> J, root, y;
-    for (std::size_t a = 0; a < kinds; ++a)
-        if (X[a]) J[a] = vw::multiply(K[a], size(X[a]));
-    if (!coupled_ && !rotates) return J;
-    // sqrt(K), at most, with a derivative that stays finite at K = 0, and the scaled forces y = sqrt(K) X.
-    const bool scaled = !theta.empty() && rotates; // the limiter scales y, else the fluxes (tendency())
+    std::array<declib::Expr, kinds> J, y;
     for (std::size_t a = 0; a < kinds; ++a) {
-        if (!K[a]) continue;
-        root[a] = vw::divide(K[a], vw::sqrt(vw::plus(K[a], tiny)));
         if (!X[a]) continue;
-        y[a] = vw::multiply(root[a], size(X[a]));
-        if (scaled) {
-            y[a] = vw::multiply(theta[factor_of(a)], y[a]);
-            J[a] = vw::multiply(theta[factor_of(a)], J[a]);
-        }
+        X[a] = size(X[a]);
+        J[a] = vw::multiply(K[a], X[a]);
     }
+    if ((!coupled_ && !rotates) || part == Part::Own) return J;
+    // The scaled forces y = sqrt(K) X.
+    const auto root = roots(x, K);
+    for (std::size_t a = 0; a < kinds; ++a)
+        if (X[a]) y[a] = vw::multiply(root[a], theta[a] ? vw::multiply(theta[a], X[a]) : X[a]);
     for (std::size_t a = 0; a < kinds; ++a) {
         if (!K[a]) continue;
         declib::Expr sum;
@@ -400,18 +484,15 @@ std::vector<declib::Expr> MoistDiffusionBracket::expression(const StateExprs& x,
                                                             const GradientExprs& dS, const StateExprs& poisson) const
 {
     (void)poisson;
-    return tendency(x, dH, dS, {});
+    return tendency(fluxes(x, dH, dS, Part::All), dH);
 }
 
-std::vector<declib::Expr> MoistDiffusionBracket::tendency(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
-                                                          const std::vector<declib::Expr>& theta) const
+std::vector<declib::Expr> MoistDiffusionBracket::tendency(const std::array<declib::Expr, kinds>& J, const GradientExprs& dH) const
 {
-    std::vector<declib::Expr> out(x.size());
-    const auto J = fluxes(x, dH, dS, Part::All, theta);
+    std::vector<declib::Expr> out(dH.size());
     for (std::size_t a = 0; a < kinds; ++a) {
         if (!J[a]) continue;
-        const declib::Expr flux = theta.empty() ? J[a] : vw::multiply(theta[factor_of(a)], J[a]);
-        out[index_[a]] = (*edges_->divergence)(flux);
+        out[index_[a]] = (*edges_->divergence)(J[a]);
         if (a == 0) out[index_[0]] = vw::divide(out[index_[0]], cells_->point_values(dH.at(cells_->S)));
     }
     return out;

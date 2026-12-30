@@ -1481,7 +1481,16 @@ too:
         rain_evaporation: 900.0
 ```
 
-With $c$ = `reactions` the rate of each reaction gains $c\sqrt{\Lambda_c\Lambda_r}$ times the drive of the other. A time $t_r$
+With $c$ = `reactions` the rate of each reaction gains a multiple of the drive of the other. Without a coupling to the flow both have the drive
+$d = q_{sat} - q_v$, and in air below saturation
+
+$$
+J_c = \frac h{\tau_c}\min(d, q_c) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r),\qquad
+J_r = \frac h{\tau_r}\min(d, q_r) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r).
+$$
+
+The cross term needs cloud and rain, and is zero above saturation. With $c < -\sqrt{\tau_c/\tau_r}$ or $c < -\sqrt{\tau_r/\tau_c}$ one of the two waters grows
+by what evaporates from the other. A time $t_r$
 shifts the saturation value of reaction $r$ (for `zerroukat-allen` and $c = 0$) to
 
 $$
@@ -1491,7 +1500,12 @@ $$
 so with $t_r > 0$ converging flow condenses vapour before it is saturated. The same matrix then demands the reverse effect, a
 viscous pressure $p = -L\sum_r t_rJ_r$ in the momentum equation, whose work appears as heat. Energy, water and the sign of the entropy
 production hold to round-off for any $c$ in $[-1, 1]$ and any $t_r$. With a coupling to the flow no more vapour condenses
-than there is. The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
+than there is.
+
+With two different flow times each reaction has a distance to saturation of its own, $d_r = q_{sat}(1 + t_r\nabla\cdot u) - q_v$. The cross term of $c$ then has one more factor
+$\min(1, d_{rain}/|d_{cloud}|)$, zero where $d_{rain} \le 0$: rain takes no vapour, so its reaction ends there, and without the factor its rate would jump. It is 1 with equal times.
+
+The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
 one of dimension 2. `saturation-adjustment` refuses a `coupling`.
 
 **Rain.** (Inside a step with a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) it takes no more cloud than there is.) `rain-formation` is
@@ -1627,7 +1641,9 @@ $k$ is the mobility of vapour, $q_0H_0/(2L)$ for `zerroukat-allen` and $q_v/R$ f
 $H_0/(2L)$ and $1/R$. The Soret flux of vapour, for example, is
 $-C\,h\sqrt{\kappa Dk}\;\nabla T/T$. By Onsager's relations $C$ is symmetric, so one number gives both effects.
 A `vapour_cloud` correlation moves cloud along or against the diffusion of vapour. The cloud's flux over an edge vanishes when one of its cells
-has none.
+has none. A root of a content has a slope without a bound at 0, so cross effects fade out where little is left: the root of $K_a$ for
+cloud and rain, and for the vapour of `ideal-gas-like`, has the factor $\sqrt{q_a/(q_a + q_{trace})}$. `trace_ratio` sets $q_{trace}$, by
+default $10^{-3}q_0$ of the entropy; at $q_a = 10\,q_{trace}$ the cross effect is 5% smaller, and `trace_ratio: 0` keeps the root.
 
 `odd_correlations` holds the antisymmetric $C'_{ab}$: fluxes perpendicular to the forces, which a mirror image of the
 flow would have with the opposite sign. They make no entropy, and need a 2D mesh. The entropy production is
