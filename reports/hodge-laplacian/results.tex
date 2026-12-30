@@ -204,7 +204,7 @@ takes 0.16 seconds for an error of $7\cdot10^{-5}$, while the second-order stars
 take 0.4 to 0.5 seconds on $48^2$ cells for $2\cdot10^{-3}$. MGD 6 on $32^2$ cells takes
 as long as collocation 6, 2.4 seconds, and is over 3000 times more accurate. These
 are single runs on one core with a direct solver. They say little about large
-problems, where an iterative solver and its preconditioner decide.
+problems, where an iterative solver and its preconditioner decide; Section~\ref{sec:solvers} is about those.
 
 \subsection{Constant coefficients on rectilinear grids, with GEMINA-DEC's model}\label{sec:model}
 
@@ -647,6 +647,97 @@ times larger than those of the second-order stars on the checkerboard (Table~\re
 \paragraph{What follows.} With jumps on grid planes, use a second-order star, or collocation on a uniform grid. High order would need stars whose rows do not
 reach across an interface, as their rows next to a wall do not reach outside.
 
+\subsection{Cost and iterative solvers, with GEMINA-DEC's model}\label{sec:solvers}
+
+These 709 runs measure time, memory and iterations on one core, one run at a time except for the hard problems, where only iterations count. Each case ran once, so differences of 20\,\% mean little.
+Unless stated otherwise the problem is the 1-form source problem with essential walls and nonzero data in 2D, solved to a relative residual of $10^{-10}$.
+
+\paragraph{The solver.} The mixed system is solved by FGMRES with a block factorization. It takes two or three iterations, whose work is in the inner solves with the Schur
+complement $S = M_k D M_{k-1}^{-1} D^T M_k + D^T M_{k+1} D$, by conjugate gradients to a tolerance of $10^{-5}$. $S$ is not sparse unless
+$M_{k-1}$ is diagonal, so they are preconditioned with the sparse matrix
+\[
+P = M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D .
+\]
+We compare two matrices: $P$ of the star itself (``own''), and $P$ of the metric-averaged star (``low-order''), which on orthogonal grids is the diagonal star. Either is
+factored by MUMPS or approximated by algebraic multigrid: PETSc's GAMG with plain aggregation, or BoomerAMG of hypre. All give the same solution. Iterations are those of
+all inner solves of one run together.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/solvers-iterations}
+\caption{Iterations with the Schur complement against the grid: 1-forms, wavy grid. Runs over 60 seconds are left out.}\label{fig:solvers-iterations}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms on $128^2$ cells: iterations, and seconds for setup and solution together. Top: uniform grid. Bottom: wavy grid, amplitude 0.06. The time limit is 60
+seconds for the whole run.}\label{tab:solvers-times}
+\resizebox{\linewidth}{!}{\input{tables/solvers-times}}\\[8pt]
+\resizebox{\linewidth}{!}{\input{tables/solvers-times-wavy}}
+\end{table}
+
+\paragraph{Smooth problems} (Figure~\ref{fig:solvers-iterations}, Table~\ref{tab:solvers-times}).
+\begin{itemize}
+\item \textbf{The own matrix, factored}, is what the model does in 2D. The Galerkin stars need 34 to 46 iterations on every grid. The
+  others need one, since their $M_{k-1}$ is diagonal and $P = S$. The factorization is the cost: with MGD 4 on $128^2$ cells the run takes over 30 seconds, with MGD 6 more than a minute.
+\item \textbf{Multigrid on the own matrix fails to scale.} With GAMG the iterations roughly double when $h$ is halved, for every star, the diagonal one included. BoomerAMG
+  is independent of the grid for the diagonal and collocation stars on uniform grids only. MGD does not finish within a minute with either.
+\item \textbf{The low-order matrix, factored, is the best choice} for all high-order stars. It needs 13 to 72 iterations, no more on finer grids. On $128^2$ cells MGD 4 takes 2.2 seconds
+  instead of 35 on the uniform grid and 4.1 instead of 33 on the wavy one. Collocation 6 takes 1.7 instead of 45.
+\item \textbf{BoomerAMG on the low-order matrix} is as good on uniform grids. On the wavy grid its iterations grow, for MGD 4 from 26 on $16^2$ to 126 on $128^2$
+  cells, because they grow for the low-order star itself.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/solvers-robust}
+\caption{Iterations on $48^2$ cells with a factored matrix, for growing skewness, contrast of a smooth weight, and ratio of a constant tensor. Missing points took more than 60 seconds. The
+map folds at 0.159.}\label{fig:solvers-robust}
+\end{figure}
+
+\paragraph{Hard problems} (Figure~\ref{fig:solvers-robust}). The own matrix, factored, is indifferent to all of them: never more than 52 iterations at an amplitude of 0.15, a contrast of
+$10^5$ or a tensor ratio of 1000. The low-order matrix is a good preconditioner only as long as the two stars agree on the scale of the grid:
+\begin{itemize}
+\item \textbf{Skewness:} harmless up to an amplitude of about 0.1. At 0.15 MGD 4 needs 1150 iterations and MGD 6 2480.
+\item \textbf{Contrast:} already at 10 MGD needs 130 to 180 iterations, at 100 MGD 4 needs 8600, and at 1000 no Galerkin star finishes within a minute.
+\item \textbf{Tensors along the axes} are tolerable up to a ratio of 100 (50 to 320 iterations). \textbf{At $45^\circ$} a ratio of 10 costs 100 to 330 iterations and a ratio of 100 thousands.
+\end{itemize}
+BoomerAMG on the own matrix fails in the same places. So the model keeps the own matrix by default, and the low-order one is an option, \texttt{preconditioner\_star}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/solvers-work}
+\caption{Error against time and memory, 1-forms on the wavy grid with 16 to 128 cells per axis (eigenvalues: 16 to 64). The memory is the largest of the process, about 50\,MB of
+which are the program.}\label{fig:solvers-work}
+\end{figure}
+
+\paragraph{Which star is cheapest for a given error} (Figure~\ref{fig:solvers-work}). MGD, in time and in memory, for the source problem below errors of about 1\,\% and for eigenvalues below about 0.1\,\%.
+\begin{itemize}
+\item Source problem, error $10^{-3}$: MGD 4 on $32^2$ cells in 0.2 seconds, against 1.6 seconds for the best second-order star on $128^2$. For $10^{-5}$, MGD 6 on $64^2$ cells takes 3.2 seconds.
+\item Twelve eigenvalues to $10^{-3}$: MGD 4 on $16^2$ cells, 0.12 seconds and 64\,MB. The second-order stars reach $1$ to $2\cdot10^{-3}$ on $64^2$ cells, after 0.8 to 0.9 seconds and with 95 to 105\,MB. For $10^{-5}$,
+  MGD 6 on $16^2$ cells needs 0.27 seconds and 79\,MB.
+\item Collocation has fewer matrix entries than MGD on uniform grids, but about as many on mapped ones, and it is less accurate. It is the cheapest only for eigenvalues to about 1\,\%.
+\end{itemize}
+With the low-order matrix the ranking is the same and the gaps at small errors are wider.
+
+\paragraph{0-forms} have no such difficulty: the matrix $D^T M_1 D$ is sparse. With BoomerAMG on it every star needs 6 to 11 iterations on $128^2$ cells, whatever the grid
+(Table~\ref{tab:solvers-scalar}). With GAMG, the model's default, the counts of the high-order stars grow slowly, up to 78 for MGD 6. The low-order matrix brings nothing here.
+
+\paragraph{Three dimensions.} A factorization is too large, so multigrid is all there is (Table~\ref{tab:solvers-cube}). With the low-order matrix the iterations are the same from $12^3$ to $24^3$ cells: 15 for collocation 4
+and 40 to 48 for the Galerkin stars. MGD 4 takes 2.1 seconds on $12^3$ cells instead of 40 with the model's default, GAMG on the own matrix, which does not finish on $16^3$ cells within the limit. On $24^3$ cells it takes 35 seconds, a quarter of
+them for setup, for 52 million matrix entries. Collocation 4 is much cheaper there: 3.2 seconds for an error of $6\cdot10^{-4}$, against $3\cdot10^{-4}$ for MGD 4.
+
+\paragraph{Assembled or matrix-free MGD.} The star can also be applied without its matrix, by integrating over the cells again (Table~\ref{tab:solvers-free}). Without the matrix, the build
+is 3 to 7 times faster and a product 4 to 16 times slower for MGD. The matrix pays off after 20 to 90 products. Every solve above needs hundreds
+of them, so the assembled star is the right one, unless its memory is the limit: 0.4\,GB for MGD 6 on 1-forms at $24^3$ cells. Preconditioners need a sparse matrix in any case, but the low-order one would do.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Building the mass matrix of 1-forms and one product with it, assembled and matrix free, on one core. 2D: wavy grid. 3D: uniform grid. \emph{Products}: how many
+make up for the longer build.}\label{tab:solvers-free}
+\input{tables/solvers-free}
+\end{table}
+
 \section{Conclusions so far}\label{sec:conclusions}
 
 \begin{itemize}
@@ -676,6 +767,9 @@ reach across an interface, as their rows next to a wall do not reach outside.
 \item \textbf{High contrast is a matter of resolution.} Where the weight changes within a cell, no star helps 1-forms.
 \item \textbf{MGD is the wrong star for weights that jump.} It falls to first order, while the second-order stars keep second order.
   Put interfaces on grid planes, or, with the diagonal star, use the layered average of the true profile.
+\item \textbf{High order is also the cheapest way to a given error}, in time and in memory, below about 1\,\% for the source problem and 0.1\,\% for eigenvalues.
+\item \textbf{Precondition a high-order star with the matrix of a low-order one} when the grid and the weights are smooth: 8 times faster and more on $128^2$ cells. With contrasts of 100, tensors at an angle, or grids
+  close to folding it breaks down, and only the factored matrix of the star itself is reliable.
 \item Where the solution is singular, the star does not matter. Smaller cells at the singular point do.
 \end{itemize}
 These statements rest mostly on 2D runs. The next section says
@@ -689,7 +783,7 @@ yet:
 \item forms hosted on the dual grid, with cross-paired stars;
 \item high-order stars that treat an interface as they treat a wall;
 \item variable tensors, and contrast on mapped grids;
-\item iterative solvers and preconditioners, larger 3D grids and several
+\item a preconditioner for high contrast and strong anisotropy that does not need a factorization, larger 3D grids and several
   processes.
 \end{itemize}
 
@@ -827,20 +921,38 @@ the three degrees. Bottom: $\dd u$ for 1-forms.}\label{fig:mapped-degrees}
 \input{tables/model-eigen-mixed}
 \end{table}
 
+\begin{table}[htbp]
+\centering\small
+\caption{0-forms, essential walls, nonzero data: iterations, and seconds on $128^2$ cells. GAMG and BoomerAMG act on the matrix itself, ``low'' is BoomerAMG on the low-order one.}\label{tab:solvers-scalar}
+\resizebox{\linewidth}{!}{\input{tables/solvers-scalar}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms in 3D on the uniform cube, essential walls: iterations and seconds. Collocation 6 needs at least 14 cells per axis. The limit is 60 seconds, 600 for the low-order
+matrix.}\label{tab:solvers-cube}
+\resizebox{\linewidth}{!}{\input{tables/solvers-cube}}
+\end{table}
+
 \clearpage
 \section{How to reproduce}
 
 \begin{verbatim}
 cmake -S code -B build -G Ninja -DCMAKE_PREFIX_PATH=<DecLib++ install>
 cmake --build build
-code/run.sh build/hodge_study      # data/results.csv, data/timing.csv
+code/run.sh build/hodge_study      # data/{results,timing,apply}.csv
 python code/analyze.py             # figures/ and tables/
 for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6 d1 d2 d3 d4 d5 d6 \
          e1 e2 e3 e4; do  # 4 hours on 4 cores
   python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run
 done
+for s in f1 f2 f4 f5 f3; do        # an hour and a half; times need one job
+  python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run --warm
+  python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run --jobs 1
+done
 python code/analyze_model.py       # figures/model-* and tables/model-*
 python code/analyze_weights.py     # figures/weights-* and tables/weights-*
 python code/analyze_jumps.py       # figures/jumps-* and tables/jumps-*
+python code/analyze_cost.py        # figures/solvers-* and tables/solvers-*
 latexmk -pdf report.tex slides.tex
 \end{verbatim}

@@ -573,16 +573,20 @@ declib::MultiOpPtr HodgeProblem::mixed_positive_operator() const
     return declib::MultiOperator::create({{mass_operator(k_ - 1, S), -1.0 * (declib::transpose(D) * M)}, {M * D, A11}}, X);
 }
 
-declib::OpPtr HodgeProblem::lumped_schur_complement() const
+declib::OpPtr HodgeProblem::lumped_schur_complement(const std::optional<declib::HodgeOptions>& star) const
 {
-    const declib::OpPtr M = mass_operator(k_, V_);
+    const auto mass = [&](int j, const declib::SpacePtr& space) {
+        return star ? mass_matrix(space, *star, materials_[j]) : mass_operator(j, space);
+    };
+    const declib::OpPtr M = mass(k_, V_);
     const declib::OpPtr D = declib::ExteriorDerivative::create(V_low_);
     declib::Form s = p_low_->copy();
-    check(VecPointwiseDivide(s.global_vec(), s.global_vec(), w_low_->global_vec()), "VecPointwiseDivide");
+    const declib::Form lumped = star ? diagonal_of(mass(k_ - 1, V_low_)) : w_low_->copy();
+    check(VecPointwiseDivide(s.global_vec(), s.global_vec(), lumped.global_vec()), "VecPointwiseDivide");
     declib::OpPtr S = M * D * weight_operator(V_low_, s) * declib::transpose(D) * M;
     if (V_high_) {
         const declib::OpPtr Du = declib::ExteriorDerivative::create(V_);
-        S = S + declib::transpose(Du) * mass_operator(k_ + 1) * Du;
+        S = S + declib::transpose(Du) * mass(k_ + 1, V_high_) * Du;
     }
     if (harmonic_.empty()) return S;
     // Multigrid breaks down on a singular matrix. diag(S) / diag(M) is about 1 / h^2, so this shift is about 1 / L^2, below
@@ -592,6 +596,13 @@ declib::OpPtr HodgeProblem::lumped_schur_complement() const
     check(VecNorm(w_->global_vec(), NORM_1, &m1), "VecNorm");
     const Real cells = static_cast<Real>(*std::max_element(ctx_->cells().begin(), ctx_->cells().end()));
     return S + (s1 / (m1 * cells * cells)) * M;
+}
+
+declib::OpPtr HodgeProblem::primal_preconditioner(const declib::HodgeOptions& star) const
+{
+    if (k_ != 0) throw Error("hodge-laplacian: primal_preconditioner is for 0-forms");
+    const declib::OpPtr D = declib::ExteriorDerivative::create(V_);
+    return declib::transpose(D) * mass_matrix(V_high_, star, materials_[1]) * D;
 }
 
 } // namespace gemina
