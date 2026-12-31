@@ -95,7 +95,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E13](#e13) | Slow convergence on Lax's tube and the modified Sod problem | Fix | Later |  |
 | [E14](#e14) | Low-dissipation limiters make the slow shock worse, and Jameson's switch oscillates | Fix | Later |  |
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
-| [E16](#e16) | `velocity-gradient` momentum advection: not consistent at open boundaries | Fix | Next |  |
+| [E26](#e26) | `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box | Fix | Next |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
 | [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
 | [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
@@ -427,19 +427,13 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>`entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which is
   round-off where q is uniform (Noh's initial energy), so the coefficient there is round-off amplified (up to
   c_max h lambda) and not invariant under rotations of the grid; a floor relative to |mean q|.
-- <a id="e16"></a>**E16. `velocity-gradient` momentum advection: not consistent at open boundaries**
-  <br>Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on the momentum
-  fiber term is a heuristic, not derived from the closed bracket. A uniform flow through a channel with `inflow` at both ends has
-  errors of 0.5 to 0.7 % on 32² and 64² cells alike, and behind a `transmissive` side the runs blow up (the section on open sides of
-  `reports/thermal-shallow-water`; `adjoint-fiber` is second order there). The transpose of the one-sided gradient takes 3/2 and -1/2 of the
-  flux at the side out of the last two cells, and the boundary term adds the whole flux to the last one only. A term of a quarter of the
-  flux times the momentum with opposite signs in the two cells may close the gap. `velocity_order: 4` with open sides needs this option.
 - <a id="e17"></a>**E17. `viscous-regularization` leaves the normal viscous stress out at walls**
   <br>The stress divergence in the wall cells is then consistent only because the viscosity vanishes with the grid
   size; a constant physical viscosity needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity`
   has it.
 - <a id="e18"></a>**E18. Characteristic (non-reflecting) open boundaries**
-  <br>Also the likely cure for E10.
+  <br>Also the likely cure for E10, and needed for `lie-poisson` with `velocity_order: 4`: a `transmissive` side copies the last cell, amplifies the
+  short waves that come back from the other side, and a hump of 10 m that should leave a box of 64² cells grows to hundreds of metres (1.5 m are left with order 2).
 - <a id="e19"></a>**E19. Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase
   transitions**
   <br>General equations of state: Peng–Robinson and other cubic equations whose specific heat depends on the
@@ -477,6 +471,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   round-off, its second derivatives are round-off over round-off (`detail::secant_update` only leaves out faces whose
   jumps are zero or almost orthogonal). Seen with a wave that is uniform along a diagonal; values and first derivatives are
   fine. A smooth switch to the mean mobility for small jumps would cure it.
+- <a id="e26"></a>**E26. `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box**
+  <br>A uniform flow along the diagonal through four `inflow` sides carries a disc of buoyancy out of a box of 64² cells (`disc leaves` in
+  `reports/thermal-shallow-water/code/openings.py`). After 1.2e5 s the error of S is 2.8 % with `weno7-z` and `velocity_order: 2`, 1 % with order 4 and
+  `velocity-gradient`, and still grows, from the corner where the flow enters; with `weno5` and `weno5-z` it is 3e-6. The one-sided seven-point stencils beside the sides are the
+  likely cause. Behind `transmissive` sides `velocity_order: 4` can grow with every reconstruction, which E18 would cure.
 
 ### Maxwell and dissipative electrodynamics: details
 
