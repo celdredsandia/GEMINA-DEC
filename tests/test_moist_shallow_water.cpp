@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -541,7 +542,10 @@ TEST_F(MoistShallowWater, SaturatedStartStaysAsItIs)
     const auto& vars = sys.variables();
     State x = sim.state().copy();
     phase_change(sys).advance(x, 400.0, 4);
-    EXPECT_LT(vmax(x[vars.index("Qc")]), 1e-15 * vmax(x[vars.index("Qv")]));
+    // The start and the adjustment round s = S / h differently, by an ulp or two, and q_sat ~ exp(alpha (1 - s / g))
+    // makes alpha = 20 times that of it.
+    const Real rounding = 2 * 20 * std::numeric_limits<Real>::epsilon();
+    EXPECT_LT(vmax(x[vars.index("Qc")]), rounding * vmax(x[vars.index("Qv")]));
 }
 
 // ---------------------------------------------------------------- runs
