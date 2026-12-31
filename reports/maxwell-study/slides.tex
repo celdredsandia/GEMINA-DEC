@@ -237,11 +237,22 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \begin{itemize}
 \item At $z=\sigma\dt/\varepsilon=50$ the energy-conserving methods remove 8\,\% ($s=1$) and 21\,\% ($s=2$) of the field per step. SDIRK2 removes 92\,\%.
 \item SDIRK2 changes the energy by up to $2.5\cdot10^{-4}$; the energy-conserving methods stay below $10^{-14}$.
-\item Planned: a split step with exact Ohmic decay that returns the lost energy as heat.
+\item Does a split step with exact Ohmic decay do both? Next slide.
 \end{itemize}
 \end{column}
 \end{columns}
 \src{GEMINA-DEC, charge relaxation in a conductor, $6^3$ cells, 6 steps.}
+\end{frame}
+
+\begin{frame}{Stage 7: split steps are cheap, and wrong in good conductors}
+\begin{center}\includegraphics[width=.8\linewidth]{damping}\end{center}
+\vspace{-6pt}
+\begin{itemize}
+\item New exact conduction step: $D\to e^{-\sigma\dt/\varepsilon}D$, and the lost energy heats the medium. Split with St\"ormer--Verlet it is 65 to 130 times cheaper than the energy-conserving step.
+\item RK4 is as fast and more accurate while $\sigma\dt/\varepsilon\lesssim0.1$.
+\item At 0.4 every split is wrong by 7\,\% or more: $\sE$ is gone, so $B$ no longer diffuses. Use an unsplit implicit method there.
+\end{itemize}
+\src{GEMINA-DEC, damped wave, $t=1$. Left, middle: $\sigma=2$. Right: $\dt=0.02$. EC: energy-conserving; SV, ME4: staggered, split.}
 \end{frame}
 
 \begin{frame}{A closed box reaches the predicted equilibrium}
@@ -257,14 +268,14 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \begin{frame}{Where this stands}
 \begin{columns}[T]
 \begin{column}{.5\textwidth}
-\textbf{Supported by the results so far}
+\textbf{Supported by the results}
 \begin{itemize}
 \item Orthogonal or periodic grids: collocation 4 with the modified-equation leapfrog
 \item Wavy grid with walls: metric-averaged from the dual side for errors above $10^{-3}$
 \item Impose walls before inverting the star
 \item Use symmetric stars only
 \item The energy's star in the metric bracket too
-\item Dissipation: energy-conserving methods, unless conduction is very stiff
+\item Dissipation: RK4 or a split step for $\sigma\dt/\varepsilon\lesssim0.1$, energy-conserving to about 4, SDIRK2 beyond
 \end{itemize}
 \end{column}
 \begin{column}{.48\textwidth}
@@ -274,10 +285,11 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \item A preconditioner for the mass matrices on mapped grids
 \item Why walls cut the order to about 3
 \item More than second order when $T$ varies: W4 needs an addition to DecLib++
+\item An explicit step that keeps the diffusion of $B$ in good conductors
 \item A conductivity that varies in space
 \end{itemize}
 \medskip
-Stages 1 to 6 of the seven in \code{plans/maxwell-study.md} are done.
+All seven stages of \code{plans/maxwell-study.md} are done.
 \end{column}
 \end{columns}
 \end{frame}

@@ -782,6 +782,13 @@ TEST_F(CurlForm, ConfigurationErrorsNameTheKey)
               std::string::npos);
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, vorticity: {half_cells: nodal}}]")).find("half_cells"),
               std::string::npos);
+    EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, transport: {buoyancy: ratio-weno7}}]")).find("ratio-weno5"),
+              std::string::npos);
+    EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, transport: {scheme: lie, buoyancy: weno5}}]")).find("ratio-weno5"),
+              std::string::npos);
+    EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form, transport: {scheme: lie, buoyancy: ratio-weno5}, "
+                                                     "mixing_ratios: {S: {carrier: h}}}]")).find("already"),
+              std::string::npos);
     EXPECT_NE(message(with("mesh", "{dim: 1, cells: [16], periodic: true}")).find("mesh.dim 2"), std::string::npos);
     EXPECT_NE(message(with("model.poisson_brackets", "[{type: curl-form}, {type: lie-poisson}]")).find("'m'"), std::string::npos);
     EXPECT_NE(message(with("model.variables", "{tracers: [{name: a, degree: 1}]}")).find("'a'"), std::string::npos);

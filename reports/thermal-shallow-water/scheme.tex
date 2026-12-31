@@ -95,7 +95,7 @@ The scheme is
 with $\dd$ and $\dual$ the derivatives on the grid and its dual, $R$ the mean of the depth around a vertex, and three edge values that are free:
 \begin{itemize}
   \item $r_e=\hatv h_e/\mean h_e$ for a depth $\hatv h$ reconstructed from the upwind side of $F_e$; $r=1$ is centred.
-  \item $\hatv\sigma_e$, the buoyancy on the edge: the \emph{ratio of means} $\mean S/\mean h$, the \emph{mean of ratios} $\mean{S/h}$, or $\hatv S/\mean h$ upwinded.
+  \item $\hatv\sigma_e$, the buoyancy on the edge: the \emph{ratio of means} $\mean S/\mean h$, the \emph{mean of ratios} $\mean{S/h}$, $\hatv S/\mean h$ upwinded, or $\widehat{S/h}$, the ratio in the cells reconstructed from the upwind side of $F_e$ (\key{ratio-upwind}, \key{ratio-weno3}, \key{ratio-weno5}). The last keeps a uniform buoyancy uniform with every $r$, and leaves the choice of $r$ free: with $r=1$ the mass flux is centred and only the buoyancy is upwinded.
   \item $\hatv q_e$, the potential vorticity on the edge, in $(Q(\hatv q)F)_e=\sum_{e'}W_{ee'}\,\tfrac12(\hatv q_e+\hatv q_{e'})F_{e'}$, where $W=-W^T$ are the TRiSK weights~\cite{trisk,ringler,eldredbauer}. Centred it is the mean of the two ends of $e$. Upwinded choices are WENO of order 3 and 5 and the anticipated potential vorticity method (\key{apvm}).
   They act on $\zeta/h$; the part $f/h$ is the Coriolis force and stays centred, unless \key{combined} gives both the same value.
 \end{itemize}
@@ -145,13 +145,20 @@ Centred, all face values are means.
   (m_1)_t=\dots+f\,P_1(h\,P_2u_2),\qquad (m_2)_t=\dots-f\,P_2(h\,P_1u_1).
   \label{eq:lp-balanced}
 \end{equation}
-Each $P_k$ is symmetric, so $\sum u_1P_1(hP_2u_2)=\sum u_2P_2(hP_1u_1)$ for constant $f$: the force does no work, and the bracket stays skew. On other grids and with varying $f$ the force is written with the mass flux on the faces and its exact transpose, which keeps this property. A wall carries no flux. Section~\ref{sec:lp-cause} explains why the option matters.
+Each $P_k$ is symmetric, so $\sum u_1P_1(hP_2u_2)=\sum u_2P_2(hP_1u_1)$ for constant $f$: the force does no work, and the bracket stays skew. On other grids and with varying $f$ the force is written with the mass flux on the faces and its exact transpose, which keeps this property. A wall carries no flux. With a face velocity of order~4 the flux takes that velocity, Equation~\eqref{eq:lp-balanced-four}, and the force its transpose. Section~\ref{sec:lp-cause} explains why the option matters.
 
 \paragraph{Reconstructions.} Every scheme of the row of cells works: centred of order 2, 4 and 6, upwind, WENO3, WENO5, WENO5-Z, WENO7-Z, TENO6, MP5, PPM, slope limiters, and WENO5-Z with boundary variation diminishing (BVD). They are described in the report of the advection study, \texttt{reports/advection}. A face value that is upwind-biased takes the side
 from which the flow comes. In the pressure force the same value multiplies a jump and not the velocity, so with a sharp switch the force would jump where the flow turns. The switch is therefore smooth by default,
 $\hatv a=\tfrac12(1+\theta)a^-+\tfrac12(1-\theta)a^+$ with $\theta=u_n/\sqrt{u_n^2+\delta^2}$ and $\delta$ five per cent of the largest speed.
 
 \paragraph{Walls.} The flux through a wall is zero. The mean $\mu_k$ then has one face only in a cell beside a wall, which would halve the pressure force there. The interior face counts twice, and by transposition its velocity counts twice in the flux, so nothing of the conservation is lost (\key{wall\_cells: corrected}).
+
+\paragraph{Face velocities of order~4.} With \key{velocity\_order: 4} the mean of two cells $\mean w$ becomes $(-1,9,9,-1)/16$ over four, and the first face inside a wall keeps the mean of two. The transpose then gives a constant force to the first three cells $\tfrac7{16}$, $1$ and $\tfrac{17}{16}$ times. As for order~2 the velocity is changed before it is interpolated, here by a combination of the first three cells: with $w_1,w_2,w_3$ the velocities normal to the wall, from the wall inwards,
+\begin{equation}
+  \tilde w=(1+A)\,w,\qquad A=\begin{pmatrix}\tfrac34&0&-\tfrac7{65}\\[2pt]\tfrac{157}{212}&-\tfrac{17}{265}&-\tfrac1{65}\\[2pt]-\tfrac{101}{212}&\tfrac{16}{265}&0\end{pmatrix}.
+  \label{eq:lp-wall-closure}
+\end{equation}
+The force is the transpose of the whole, so the bracket stays skew, and $A$ is chosen such that a force that is constant or linear in the distance from the wall is exact in every cell. For the velocity along the wall $\tilde w_1=w_1+(w_2-w_1)/25$ is enough. Near two walls the two maps are applied one after the other. The flux through the first three faces is only consistent to 17, 2 and 3\,\% for a velocity that grows linearly from the wall, against 25\,\% on the first face with order~2: it is the force that is exact.
 
 \section{Limiters}
 \label{sec:limiters}
@@ -239,12 +246,12 @@ Its rate is $\sum_eF_e(s_1-s_2)(s_1+s_2-2\hatv\sigma_e)$, with $s_1$, $s_2$ in t
 \end{proof}
 
 \paragraph{Momentum.}\label{sec:momentum}
-Neither form conserves the total momentum. In LP the pressure part of the force adds up exactly for centred face values, because $\mean h\jump S+\mean S\jump h=\jump{hS}$. The kinetic parts leave
+Without rotation and topography the equations conserve the total momentum. Neither form does so by itself. In LP the pressure part of the force adds up exactly for centred face values, because $\mean h\jump S+\mean S\jump h=\jump{hS}$. The kinetic parts leave
 \begin{equation}
   \sum_l\hatv m_l\jump{u_l}-\tfrac12\hatv h\sum_l\jump{u_l^2}=\sum_l(\hatv m_l-\hatv h\,\mean{u_l})\jump{u_l}
   \label{eq:defect}
 \end{equation}
-on each face. With means, $\mean{hu}-\mean h\,\mean u=\tfrac14\jump h\jump u$, a defect of third order in the jumps. It would vanish for $\hatv m=\hatv h\,\mean u$, an option that is planned. With upwinded face values also the pressure part has a defect.
+on each face. With means, $\mean{hu}-\mean h\,\mean u=\tfrac14\jump h\jump u$, a defect of third order in the jumps. It vanishes for $\hatv m=\hatv h\,\mean u$. The option \key{face\_means: gibbs-duhem} takes this value, in the flux of $m$ and in the force, so the bracket stays skew. It asks for centred $h$ and $S$, since with upwinded face values the pressure part has a defect as well. The total momentum is then exact on uniform periodic grids with explicit steps, and its component along the walls of a channel. An energy-conserving step takes another mean of $u$ over the step than of $|u|^2$ and leaves a defect that falls with the step.
 
 \paragraph{Check of the formulas.} \texttt{code/check\_formulas.py} programs~\eqref{eq:cf-uniform} and~\eqref{eq:lp-uniform} independently and compares them with a step of GEMINA-DEC on $16^2$ cells, from two vortices over a mountain. They agree to \input{generated/check} of the largest tendency, the round-off of the comparison. The propositions on
 uniform potential vorticity and the variance are also unit tests of GEMINA-DEC.

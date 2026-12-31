@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -67,7 +68,7 @@ class BalancedCoriolis;
  * YAML: `transport` (scheme block, see make_transport_scheme(); default
  * upwind), `per_variable` (map from a variable name to its own scheme block),
  * `momentum_advection`, `coriolis` (2D: f, a number or a scalar profile; 3D:
- * the vector 2 Omega), `coriolis_force` (2D: `balanced`, with the means over the faces that the pressure force has, so that
+ * the vector 2 Omega), `coriolis_force` (2D: `balanced`, with the means over the faces that the pressure force has, for each `velocity_order`, so that
  * disturbances of a balanced flow do not grow, or `pointwise`, in the cell; both do no work. The default is balanced for shallow water without
  * open boundaries, else pointwise), `density` (the variable whose density multiplies the
  * Coriolis force; default h, else rho), `mixing_ratios` (map from a density
@@ -93,8 +94,8 @@ class BalancedCoriolis;
  * boundaries or `face_means: gibbs-duhem`.
  *
  * Periodic and bounded meshes. On a bounded mesh the forms must live on the
- * primal cells (`twisted-on-primal`) and the adjoint fiber term needs
- * `velocity_order: 2`. Inside the bracket every boundary face is closed:
+ * primal cells (`twisted-on-primal`), and `velocity_order` is 2 or 4, the
+ * same for m and every density. Inside the bracket every boundary face is closed:
  * the fluxes of the transport are projected onto the faces inside the
  * domain (DecLib++'s boundary_projection()), T_a w = d P i_w a, so no
  * quantity crosses the boundary through J and J stays exactly skew. That is
@@ -102,11 +103,13 @@ class BalancedCoriolis;
  *
  * Cells beside a wall (`wall_cells`). The force of a cell is the mean of the forces of its two faces across each axis, and
  * the closed face has none: with `compatible` such a cell gets half of the pressure force, and flows along a wall
- * converge at first order. With `corrected` (default in shallow water, not for `face_means: gibbs-duhem`) the velocity w
+ * converge at first order. With `corrected` (default in shallow water, not for `face_means: gibbs-duhem` of other models) the velocity w
  * is replaced by w + n (n . w) there, n the normal of the wall, in the fluxes T_a, in K_m and in their upwind sides,
  * so by adjointness the face inside counts fully in the force: J stays skew, and energy, mass and the bounds
  * hold as before. The flux through the first face inside, whose velocity falls to zero at the wall, is then 5/4 of
  * its value: an error of the size of the cell in one flux, which leaves reflections second order.
+ * With `velocity_order: 4` the map mixes the velocities of the first three cells such that the force of every cell is exact where it is
+ * linear (check_velocity_orders(), build_fourth_order_wall_cells()); in 1D and 2D.
  *
  * The other boundary types of `mesh.boundaries` add a boundary term outside the bracket (see open_boundary()):
  *
@@ -130,11 +133,14 @@ class BalancedCoriolis;
  *     a_c   -= |f| a_up u_f                                  (every density a),
  *     m_c   -= |f| m_up u_f
  *              + n |f| / 2 sum_a a_up (B_a,c - B_a,g)        (diamond terms)
- *              + w n |f| / 2 sum_k m_up,k (u_c,k - u_g,k),   (fiber term)
+ *              + n |f| / 2 sum_k m_up,k (u_c,k - u_g,k),     (fiber term)
  *
- * with densities per unit volume, w = 1 for `adjoint-fiber` and 1/2 for
- * `velocity-gradient` (whose skew part carries half of the fiber term in
- * its adjoint form). The energy then changes by <dH, term>, which the
+ * with densities per unit volume. For `velocity-gradient` the closed bracket
+ * then takes, in the cells beside an open side, half the difference to the
+ * cell inside for the outward derivative of w; the fiber term adds the half
+ * to the exterior state. With `velocity_order: 4` the differences of w across
+ * a side in its first two cells take the exterior value too, see
+ * build_first_faces(). The energy then changes by <dH, term>, which the
  * statistics record. Open boundaries need a Hamiltonian whose gradient is
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
@@ -145,7 +151,7 @@ class BalancedCoriolis;
  * of a is then the mass flux of h times a limited ratio, in the flux and in
  * the diamond term, so the energy balance is not affected.
  *
- * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler with
+ * Gibbs-Duhem face means (`face_means: gibbs-duhem`, compressible Euler and shallow water with
  * centered transport). The centered face values of rho, s and m are replaced
  * by face values that satisfy, on every face f between cells A and B,
  *
@@ -166,6 +172,11 @@ class BalancedCoriolis;
  * enters as an extra block d (delta_a G w) with its pairing adjoint, where
  * G w is DecLib++'s centered normal face velocity. Boundary faces carry no
  * correction.
+ *
+ * In shallow water rho = h, s = S, T = h / 2 and p = hS / 2, and the arithmetic means of h and S satisfy the identity:
+ * only the face value of the momentum changes, to mean(h) mean(u). On a uniform periodic grid without rotation and
+ * topography the total momentum is then conserved to round-off by J dH, and by explicit steps. It needs
+ * `momentum_advection: adjoint-fiber` and h, S and m centered.
  *
  * Expanding faces (`expanding_faces`, with `face_means: gibbs-duhem` and the
  * adjoint fiber term). The Gibbs-Duhem values have no upwinding, so all
@@ -291,7 +302,7 @@ public:
      * blended face values, with rho_f [mu] + s_f [T] in place of [p]; the
      * momentum flux is exact only on faces with chi_f = 1.
      *
-     * @return false (and @p flux untouched) without `face_means: gibbs-duhem`.
+     * @return false (and @p flux untouched) without `face_means: gibbs-duhem`, and in shallow water.
      * @throws Error with `momentum_advection: velocity-gradient`, whose
      *         momentum tendency is not in this flux form.
      */
@@ -302,7 +313,7 @@ public:
      */
     [[nodiscard]] const declib::Form* compression_indicator() const noexcept;
     /// @brief True when conservative_fluxes() is available (after bind_energy()).
-    [[nodiscard]] bool has_conservative_fluxes() const noexcept { return gd_ != nullptr && !velocity_gradient_; }
+    [[nodiscard]] bool has_conservative_fluxes() const noexcept { return conservative_; }
 
 private:
     struct Quantity;
@@ -365,6 +376,17 @@ private:
     [[nodiscard]] std::pair<declib::Form*, declib::Expr> sides(bool measured, const declib::Expr& u) const;
     std::shared_ptr<const declib::LieDerivative> Lm_; // L_u on m, with the chosen fiber term
     declib::OpPtr A_, AT_;                            // w -> L_w m (frozen) and its pairing adjoint
+    /// With `velocity-gradient` and open sides, (w, m) -> -1/2 (C - C^+) w with C w = (G' w - G w)^T m: G is DecLib++'s gradient,
+    /// one-sided beside a side, and G' has there half the difference to the cell inside. boundary_expression() adds the half to
+    /// the exterior state, and the transpose of G' takes the flux at the side out of the last cell only, as the closed transport.
+    std::shared_ptr<const declib::StencilOperator> open_gradient_;
+    void build_open_gradient();
+    /// Face velocities of order 4 beside open sides: the closure and why it is so stand in the definition. In the bracket, the change of the velocity through the first face inside a side, as a velocity of the
+    /// first cell, and its adjoint on momenta; the closed centered transport of m, which takes it, and its pairing adjoint.
+    std::shared_ptr<const declib::StencilOperator> first_faces_, first_faces_m_;
+    declib::OpPtr first_face_m_, first_face_mT_;
+    void build_first_faces();
+    void first_face_expression(const StateExprs& x, const declib::Expr& flow, const GradientExprs& a, std::vector<declib::Expr>& out) const;
     std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)
     std::unique_ptr<declib::Form> f_rho_;             // f (2D) or 1 (3D) in the layout of the density, for expression()
     declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
@@ -373,12 +395,22 @@ private:
     // Slip walls (`wall_cells`): in the cells beside a wall the velocity across it counts twice in the fluxes.
     Config config_;
     std::string wall_cells_; // corrected or compatible
-    // w -> w + n (n . w), n the normal of the wall, on velocities and on momenta (its adjoint); null without the correction.
-    std::shared_ptr<const declib::StencilOperator> across_walls_, across_walls_m_;
+    // w -> w + n (n . w), n the normal of the wall, on velocities and on momenta (its adjoint), one map or, for face velocities of
+    // order 4, one for each axis with walls, applied in turn; empty without the correction.
+    std::vector<std::shared_ptr<const declib::StencilOperator>> across_walls_, across_walls_m_;
     declib::OpPtr Kc_, KcT_; // with it: the closed transport of m and its pairing adjoint, which A_ then lacks
+    int velocity_order_ = 2; // of the face velocities, with walls
+    /// Sets velocity_order_. @throws ConfigError for orders that the walls do not take.
+    void check_velocity_orders();
     void build_wall_cells(const VariableSet& vars);
+    /// The wall cells for face velocities of order 4, and those beside open faces; @p normal_of gives the unit normals in the cells
+    /// beside the walls or the open faces of an axis (0 elsewhere).
+    void build_fourth_order_wall_cells(
+        const std::function<std::shared_ptr<const declib::Form>(int axis, const std::vector<int>& sides, bool open)>& normal_of);
     /// That map of a velocity or of a momentum; @p w itself without the correction.
     [[nodiscard]] declib::Expr across_walls(const declib::Expr& w) const;
+    /// @p maps, across_walls_ or across_walls_m_, applied to @p w.
+    static void across_walls(const std::vector<std::shared_ptr<const declib::StencilOperator>>& maps, const declib::Form& w, declib::Form& out);
     declib::SpacePtr F_;   // twisted scalar (n-1)-forms: fluxes of the densities
     declib::OpPtr dF_;     // d : F -> densities
     bool gibbs_duhem_ = false;
@@ -393,6 +425,7 @@ private:
     std::unique_ptr<FaceRatios> ratios_;
     std::unique_ptr<StepLimiter> limiter_; // step_limiter
     std::unique_ptr<GibbsDuhem> gd_;
+    bool conservative_ = false; // conservative_fluxes() is available
     /// The vorticity of shallow water at the vertices, with the area and the mass of the dual cells.
     struct VorticityExprs {
         declib::Expr relative, absolute, potential, area, mass;

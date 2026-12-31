@@ -204,7 +204,7 @@ takes 0.16 seconds for an error of $7\cdot10^{-5}$, while the second-order stars
 take 0.4 to 0.5 seconds on $48^2$ cells for $2\cdot10^{-3}$. MGD 6 on $32^2$ cells takes
 as long as collocation 6, 2.4 seconds, and is over 3000 times more accurate. These
 are single runs on one core with a direct solver. They say little about large
-problems, where an iterative solver and its preconditioner decide.
+problems, where an iterative solver and its preconditioner decide; Section~\ref{sec:solvers} is about those.
 
 \subsection{Constant coefficients on rectilinear grids, with GEMINA-DEC's model}\label{sec:model}
 
@@ -570,10 +570,239 @@ PETSc's defaults instead of the model's, and its preconditioner was not the exac
 essential walls. The solutions were right, but the 1-form problem with a tensor of ratio 10 took 3 seconds on $16^2$ cells, and larger
 ratios took minutes. Both now take a fraction of a second.
 
+\subsection{Weights that jump, with GEMINA-DEC's model}\label{sec:jumps}
+
+These 1161 runs have weights that are constant on each side of an interface. At an interface the normal component of a 1-form, or its curl, jumps with
+the weight. In 2D the unknown is a 1-form unless stated otherwise, and the errors are of the lowest eigenvalues: twelve with layers, eight of them
+in the figures and tables.
+
+\paragraph{Layers on grid planes.} The weight is $1, c, 1$ in three layers, whose interfaces are planes of every grid. The exact spectrum is known
+(Figure~\ref{fig:jumps-layers}, Table~\ref{tab:jumps-layers}).
+\begin{itemize}
+\item \textbf{MGD falls to first order}, for every contrast from 2 to 100, for jumps in $w_1$ and in $w_2$, and on every grid. Its polynomials take values from both
+  sides of the interface, so in a few cells next to it they miss the jump by $O(1)$. The energy of
+  that error is $O(h)$, and so is the error of an eigenvalue. MGD 6 is no better than MGD 4.
+\item \textbf{The second-order stars keep second order.} Their forms may jump across a cell face as the exact ones do. With
+  contrast 10 on $64^2$ cells they are 2 to 5 times more accurate than MGD 4 for a jump in $w_1$, and 6 to 17 times for one in
+  $w_2$. In some cases, such as contrasts 2 and 100, MGD is still ahead of the diagonal star on $64^2$ cells, but it loses that lead under refinement.
+\item \textbf{Collocation falls to second order} on uniform grids, in most cases with the smallest errors of all stars, with walls about a quarter of the diagonal
+  star's. On the wavy grid it is of first order too.
+\item With the diagonal star, the layered, arithmetic and point averages are the same here. The harmonic average is of
+  first order and 11 times less accurate.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/jumps-layers}
+\caption{Eigenvalues of 1-forms with a weight that jumps by a factor 10 on grid planes. Diagonal means metric-averaged on the wavy
+grid.}\label{fig:jumps-layers}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Layers on planes of the uniform grid, $64^2$ cells: which weight jumps, by what factor, and the walls.}\label{tab:jumps-layers}
+\resizebox{\linewidth}{!}{\input{tables/jumps-layers}}
+\end{table}
+
+\paragraph{Layers between grid planes.} The interfaces at $0.2871$ and $0.6437$ are never on a plane (Figure~\ref{fig:jumps-between}). The
+errors go up and down with the distance to the nearest plane, so no order can be read from two grids.
+\begin{itemize}
+\item \textbf{One value per cell}, the model's default, moves the interface to a grid plane. That is an error of up to $h/2$ in the material,
+  the same for all stars: 5 to 6\,\% on $32^2$ and $40^2$ cells, whatever the star.
+\item \textbf{With the profile at every point} the diagonal star with the layered average is the best. Its error falls almost
+  steadily, from 4\,\% on $16^2$ to 0.4\,\% on $64^2$ cells. The Galerkin stars integrate the jump with a few points per cell and gain
+  less, up to a factor of 5 on some grids and nothing on others.
+\item Here the average matters. On the four finest grids the largest error is $8\cdot10^{-3}$ with the layered average,
+  $2\cdot10^{-2}$ with the arithmetic and point averages and $8\cdot10^{-2}$ with the harmonic one.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/jumps-between}
+\caption{Interfaces between grid planes, contrast 10, essential walls. Left and middle: the two ways to sample the weight, four of the stars. Right:
+averages of the diagonal star, with the profile at every point.}\label{fig:jumps-between}
+\end{figure}
+
+\paragraph{Checkerboard.} $w_1 = \varepsilon$ in two opposite quarters and 1 in the others, with essential walls: Dauge's benchmark \cite{Dauge},
+now as the 1-form problem itself (Figure~\ref{fig:jumps-checkerboard}, Table~\ref{tab:jumps-checkerboard}). A small weight $w_0$ moves the gradients, which are not Maxwell modes, out of the
+lowest eigenvalues.
+\begin{itemize}
+\item \textbf{The singular eigenvalue} (the second) converges at order 0.7 to 0.8 for $\varepsilon = 0.1$ with every star and on every grid, as $2\nu = 0.78$ predicts. All
+  errors are between 3 and 4\,\% on $64^2$ cells. A stretched grid with smaller cells at the centre halves them.
+\item \textbf{The regular ones} behave as with layers: order 2 for the second-order stars, and for collocation on the uniform grid, 1 for MGD. MGD still has the smallest error of the
+  third one.
+\item For $\varepsilon = 0.5$ the limit is $2\nu = 1.57$. MGD does not reach it: its order is 1, from the interfaces. The other stars are at 1.2 to 1.6, except Whitney, whose order is irregular.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/jumps-checkerboard}
+\caption{The three lowest Maxwell eigenvalues with the checkerboard weight $\varepsilon = 0.1$, uniform grid.}\label{fig:jumps-checkerboard}
+\end{figure}
+
+\paragraph{0-forms with a constant source.} At the vertices the second-order stars are exact for layers in 1D, a known property of
+lowest-order elements, and of second order with the checkerboard. Collocation is of order 1.0 and 1.2 and MGD of order 1, with errors at least 10
+times larger than those of the second-order stars on the checkerboard (Table~\ref{tab:jumps-source}).
+
+\paragraph{What follows.} With jumps on grid planes, use a second-order star, or collocation on a uniform grid. High order would need stars whose rows do not
+reach across an interface, as their rows next to a wall do not reach outside.
+
+\subsection{Cost and iterative solvers, with GEMINA-DEC's model}\label{sec:solvers}
+
+These 709 runs measure time, memory and iterations on one core, one run at a time except for the hard problems, where only iterations count. Each case ran once, so differences of 20\,\% mean little.
+Unless stated otherwise the problem is the 1-form source problem with essential walls and nonzero data in 2D, solved to a relative residual of $10^{-10}$.
+
+\paragraph{The solver.} The mixed system is solved by FGMRES with a block factorization. It takes two or three iterations, whose work is in the inner solves with the Schur
+complement $S = M_k D M_{k-1}^{-1} D^T M_k + D^T M_{k+1} D$, by conjugate gradients to a tolerance of $10^{-5}$. $S$ is not sparse unless
+$M_{k-1}$ is diagonal, so they are preconditioned with the sparse matrix
+\[
+P = M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D .
+\]
+We compare two matrices: $P$ of the star itself (``own''), and $P$ of the metric-averaged star (``low-order''), which on orthogonal grids is the diagonal star. Either is
+factored by MUMPS or approximated by algebraic multigrid: PETSc's GAMG with plain aggregation, or BoomerAMG of hypre. All give the same solution. Iterations are those of
+all inner solves of one run together.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/solvers-iterations}
+\caption{Iterations with the Schur complement against the grid: 1-forms, wavy grid. Runs over 60 seconds are left out.}\label{fig:solvers-iterations}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms on $128^2$ cells: iterations, and seconds for setup and solution together. Top: uniform grid. Bottom: wavy grid, amplitude 0.06. The time limit is 60
+seconds for the whole run.}\label{tab:solvers-times}
+\resizebox{\linewidth}{!}{\input{tables/solvers-times}}\\[8pt]
+\resizebox{\linewidth}{!}{\input{tables/solvers-times-wavy}}
+\end{table}
+
+\paragraph{Smooth problems} (Figure~\ref{fig:solvers-iterations}, Table~\ref{tab:solvers-times}).
+\begin{itemize}
+\item \textbf{The own matrix, factored}, is what the model does in 2D. The Galerkin stars need 34 to 46 iterations on every grid. The
+  others need one, since their $M_{k-1}$ is diagonal and $P = S$. The factorization is the cost: with MGD 4 on $128^2$ cells the run takes over 30 seconds, with MGD 6 more than a minute.
+\item \textbf{Multigrid on the own matrix fails to scale.} With GAMG the iterations roughly double when $h$ is halved, for every star, the diagonal one included. BoomerAMG
+  is independent of the grid for the diagonal and collocation stars on uniform grids only. MGD does not finish within a minute with either.
+\item \textbf{The low-order matrix, factored, is the best choice} for all high-order stars. It needs 13 to 72 iterations, no more on finer grids. On $128^2$ cells MGD 4 takes 2.2 seconds
+  instead of 35 on the uniform grid and 4.1 instead of 33 on the wavy one. Collocation 6 takes 1.7 instead of 45.
+\item \textbf{BoomerAMG on the low-order matrix} is as good on uniform grids. On the wavy grid its iterations grow, for MGD 4 from 26 on $16^2$ to 126 on $128^2$
+  cells, because they grow for the low-order star itself.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/solvers-robust}
+\caption{Iterations on $48^2$ cells with a factored matrix, for growing skewness, contrast of a smooth weight, and ratio of a constant tensor. Missing points took more than 60 seconds. The
+map folds at 0.159.}\label{fig:solvers-robust}
+\end{figure}
+
+\paragraph{Hard problems} (Figure~\ref{fig:solvers-robust}). The own matrix, factored, is indifferent to all of them: never more than 52 iterations at an amplitude of 0.15, a contrast of
+$10^5$ or a tensor ratio of 1000. The low-order matrix is a good preconditioner only as long as the two stars agree on the scale of the grid:
+\begin{itemize}
+\item \textbf{Skewness:} harmless up to an amplitude of about 0.1. At 0.15 MGD 4 needs 1150 iterations and MGD 6 2480.
+\item \textbf{Contrast:} already at 10 MGD needs 130 to 180 iterations, at 100 MGD 4 needs 8600, and at 1000 no Galerkin star finishes within a minute.
+\item \textbf{Tensors along the axes} are tolerable up to a ratio of 100 (50 to 320 iterations). \textbf{At $45^\circ$} a ratio of 10 costs 100 to 330 iterations and a ratio of 100 thousands.
+\end{itemize}
+BoomerAMG on the own matrix fails in the same places. So the model keeps the own matrix by default, and the low-order one is an option, \texttt{preconditioner\_star}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/solvers-work}
+\caption{Error against time and memory, 1-forms on the wavy grid with 16 to 128 cells per axis (eigenvalues: 16 to 64). The memory is the largest of the process, about 50\,MB of
+which are the program.}\label{fig:solvers-work}
+\end{figure}
+
+\paragraph{Which star is cheapest for a given error} (Figure~\ref{fig:solvers-work}). MGD, in time and in memory, for the source problem below errors of about 1\,\% and for eigenvalues below about 0.1\,\%.
+\begin{itemize}
+\item Source problem, error $10^{-3}$: MGD 4 on $32^2$ cells in 0.2 seconds, against 1.6 seconds for the best second-order star on $128^2$. For $10^{-5}$, MGD 6 on $64^2$ cells takes 3.2 seconds.
+\item Twelve eigenvalues to $10^{-3}$: MGD 4 on $16^2$ cells, 0.12 seconds and 64\,MB. The second-order stars reach $1$ to $2\cdot10^{-3}$ on $64^2$ cells, after 0.8 to 0.9 seconds and with 95 to 105\,MB. For $10^{-5}$,
+  MGD 6 on $16^2$ cells needs 0.27 seconds and 79\,MB.
+\item Collocation has fewer matrix entries than MGD on uniform grids, but about as many on mapped ones, and it is less accurate. It is the cheapest only for eigenvalues to about 1\,\%.
+\end{itemize}
+With the low-order matrix the ranking is the same and the gaps at small errors are wider.
+
+\paragraph{0-forms} have no such difficulty: the matrix $D^T M_1 D$ is sparse. With BoomerAMG on it every star needs 6 to 11 iterations on $128^2$ cells, whatever the grid
+(Table~\ref{tab:solvers-scalar}). With GAMG, the model's default, the counts of the high-order stars grow slowly, up to 78 for MGD 6. The low-order matrix brings nothing here.
+
+\paragraph{Three dimensions.} A factorization is too large, so multigrid is all there is (Table~\ref{tab:solvers-cube}). With the low-order matrix the iterations are the same from $12^3$ to $24^3$ cells: 15 for collocation 4
+and 40 to 48 for the Galerkin stars. MGD 4 takes 2.1 seconds on $12^3$ cells instead of 40 with the model's default, GAMG on the own matrix, which does not finish on $16^3$ cells within the limit. On $24^3$ cells it takes 35 seconds, a quarter of
+them for setup, for 52 million matrix entries. Collocation 4 is much cheaper there: 3.2 seconds for an error of $6\cdot10^{-4}$, against $3\cdot10^{-4}$ for MGD 4.
+
+\paragraph{Assembled or matrix-free MGD.} The star can also be applied without its matrix, by integrating over the cells again (Table~\ref{tab:solvers-free}). Without the matrix, the build
+is 3 to 7 times faster and a product 4 to 16 times slower for MGD. The matrix pays off after 20 to 90 products. Every solve above needs hundreds
+of them, so the assembled star is the right one, unless its memory is the limit: 0.4\,GB for MGD 6 on 1-forms at $24^3$ cells. Preconditioners need a sparse matrix in any case, but the low-order one would do.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Building the mass matrix of 1-forms and one product with it, assembled and matrix free, on one core. 2D: wavy grid. 3D: uniform grid. \emph{Products}: how many
+make up for the longer build.}\label{tab:solvers-free}
+\input{tables/solvers-free}
+\end{table}
+
+\subsection{Forms on the dual grid}\label{sec:dual}
+
+So far all forms lived on the primal grid. For this section GEMINA-DEC's model learned to put the metric on the dual side
+(Section~\ref{sec:dual-scheme}). 735 runs of the model repeat the source and eigenvalue problems of
+Sections~\ref{sec:model} and~\ref{sec:mapped} for forms on the dual grid, in 2D with constant weights, and 240 runs of the separate program compare the
+two ways to treat them. \texttt{Pam} and \texttt{Full} have no dual side.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/dual-source}
+\caption{The same 1-form problem on the primal and on the dual grid: essential walls, nonzero data, error of $u$ in the common
+norm. On the wavy grid the blue line is the metric-averaged star.}\label{fig:dual-source}
+\end{figure}
+
+\paragraph{Without walls nothing changes.} On periodic grids, uniform and wavy, the errors on the dual grid equal those on the primal grid within
+half a percent, for every degree and star.
+
+\paragraph{Essential walls: high-order stars keep their orders.} Figures~\ref{fig:dual-source} and~\ref{fig:dual-orders} show the
+same solutions on both grids. On the dual grid the orders of $u$ with the high-order stars differ from those on the primal grid by at most 0.8, and mostly by
+less than 0.3, for all three degrees. MGD is even more accurate there. At $64^2$ cells its errors of $u$, $\dd u$ and
+$\delta u$ are 0.05 to 0.9 times those on the primal grid. We have not
+looked for the reason. Collocation 6 has 0.4 to 1 times the error of the primal grid, and collocation 4 0.7 to 6 times.
+
+\paragraph{Second-order stars lose half an order.} The diagonal, discrete geometric and Whitney stars converge at about 1.6 for
+1-forms on the dual grid, falling to 1.5, and at first order in the largest cell error: 1-forms at $64^2$ cells are 2 times less accurate than on the primal grid, their
+largest errors 3 to 6 times, and $\dd u$ 4 to 8 times. 0-forms keep order 2 for $u$ and have 1.5 for
+$\dd u$. 2-forms keep order 2 on rectilinear grids and fall to 1.5 on the wavy one. The likely cause is the half cells at the wall.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/dual-orders}
+\caption{Orders of $u$ on the primal and on the dual grid, essential walls, nonzero data; marked as in Figure~\ref{fig:model-orders}.}\label{fig:dual-orders}
+\end{figure}
+
+\paragraph{Two ways to treat the dual grid.} The plan of this study expected that only the way over $\star u$ and the cross-paired star would bring the high
+orders. Tables~\ref{tab:routes0} and~\ref{tab:routes1} show that the direct way brings them too. It is mostly the more accurate one. For $u$ the two have the same orders with
+MGD and second-order stars, and the way over $\star u$ has 0.6 to 9 times the error. With collocation it loses up to a whole order for 0-forms. For $\dd u$ it is worse, because the derivative of the
+converted form amplifies the error of the conversion: with collocation it loses a whole order and has 17 to 530 times the error, and with
+MGD on the uniform grid 13 to 34 times. The way over $\star u$ is needed for natural walls only. There the solved form $\star u$ is a primal form, with the
+errors of the previous sections, and $\dd u$ and $\delta u$ are better taken from it than from the converted $u$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{0-forms on the dual grid with essential walls, $64^2$ cells: the metric on the dual side (direct), and $\star u$ solved on the primal grid
+and converted. Errors of $u$.}\label{tab:routes0}
+\input{tables/dual-routes-0}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The same for 1-forms.}\label{tab:routes1}
+\input{tables/dual-routes-1}
+\end{table}
+
+\paragraph{Eigenvalues.} With essential walls the eigenvalues on the dual grid have errors like those on the primal grid, at the same orders
+(Table~\ref{tab:dual-eigen}). Those of the diagonal star are the same on both, on uniform and stretched grids.
+
+\paragraph{What the model does now.} It hosts a form where the mesh says. Essential walls on the dual grid use the metric on the dual side, with every star but
+\texttt{Pam} and \texttt{Full}. If any wall is natural, it solves for $\star u$. The user has nothing to choose. Smooth weights
+work as on the primal grid: with MGD 4 the tests ask for order 2.9 at least, for 0- and 1-forms.
+
 \section{Conclusions so far}\label{sec:conclusions}
 
 \begin{itemize}
-\item For smooth problems, \textbf{MGD is the star to use}, on every smooth grid and with
+\item For smooth problems, weights included, \textbf{MGD is the star to use}, on every smooth grid and with
   walls, whether the data are zero or not. Order 4 is a good default; order 6 pays off below errors of about
   $10^{-5}$. Its price is a wider matrix and, for explicit time steps, a largest eigenvalue 2.5 to 6 times
   that of the diagonal star.
@@ -597,7 +826,14 @@ ratios took minutes. Both now take a fraction of a second.
 \item \textbf{Strong anisotropy at an angle to the grid needs high order.} For 1-forms the errors of second-order stars grow with the
   ratio of the tensor. MGD 6 still has five digits at a ratio of 1000.
 \item \textbf{High contrast is a matter of resolution.} Where the weight changes within a cell, no star helps 1-forms.
-\item For discontinuous weights with singular solutions, the star does not matter.
+\item \textbf{MGD is the wrong star for weights that jump.} It falls to first order, while the second-order stars keep second order.
+  Put interfaces on grid planes, or, with the diagonal star, use the layered average of the true profile.
+\item \textbf{High order is also the cheapest way to a given error}, in time and in memory, below about 1\,\% for the source problem and 0.1\,\% for eigenvalues.
+\item \textbf{Precondition a high-order star with the matrix of a low-order one} when the grid and the weights are smooth: 8 times faster and more on $128^2$ cells. With contrasts of 100, tensors at an angle, or grids
+  close to folding it breaks down, and only the factored matrix of the star itself is reliable.
+\item \textbf{Forms on the dual grid need no other star.} With essential walls MGD is as good there or better, and second-order stars lose
+  half an order. If the choice is free, host the form on the primal grid with a second-order star, and on either grid with MGD.
+\item Where the solution is singular, the star does not matter. Smaller cells at the singular point do.
 \end{itemize}
 These statements rest mostly on 2D runs. The next section says
 what could change them.
@@ -607,10 +843,10 @@ what could change them.
 The plan is \texttt{plans/hodge-laplacian-study.md} in the repository. Not covered
 yet:
 \begin{itemize}
-\item forms hosted on the dual grid, with cross-paired stars;
-\item discontinuous weights with the model: layers on and off the grid planes, whose spectrum is known, and the checkerboard;
+\item forms on the dual grid with weights that jump or are large tensors, and in 3D;
+\item high-order stars that treat an interface as they treat a wall;
 \item variable tensors, and contrast on mapped grids;
-\item iterative solvers and preconditioners, larger 3D grids and several
+\item a preconditioner for high contrast and strong anisotropy that does not need a factorization, larger 3D grids and several
   processes.
 \end{itemize}
 
@@ -706,6 +942,27 @@ ones.}
 \resizebox{\linewidth}{!}{\input{tables/weights-tensor}}
 \end{table}
 
+\begin{table}[htbp]
+\centering\small
+\caption{One interface in the middle, contrast 10 in $w_1$, $64^2$ cells: grids and walls.}
+\resizebox{\linewidth}{!}{\input{tables/jumps-grids}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The three lowest Maxwell eigenvalues with the checkerboard weight, $64^2$ cells. Top: uniform grid. Bottom: wavy
+grid.}\label{tab:jumps-checkerboard}
+\resizebox{\linewidth}{!}{\input{tables/jumps-checkerboard}}\\[8pt]
+\resizebox{\linewidth}{!}{\input{tables/jumps-checkerboard-wavy}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{0-forms with the source 1, at the vertices of the coarsest grid. Layers: error on 64 cells. Checkerboard: change from $64^2$ to
+$128^2$ cells.}\label{tab:jumps-source}
+\input{tables/jumps-source}
+\end{table}
+
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=0.95\linewidth]{figures/weights-orders-degrees}\\[4pt]
@@ -727,18 +984,52 @@ the three degrees. Bottom: $\dd u$ for 1-forms.}\label{fig:mapped-degrees}
 \input{tables/model-eigen-mixed}
 \end{table}
 
+\begin{table}[htbp]
+\centering\small
+\caption{0-forms, essential walls, nonzero data: iterations, and seconds on $128^2$ cells. GAMG and BoomerAMG act on the matrix itself, ``low'' is BoomerAMG on the low-order one.}\label{tab:solvers-scalar}
+\resizebox{\linewidth}{!}{\input{tables/solvers-scalar}}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms in 3D on the uniform cube, essential walls: iterations and seconds. Collocation 6 needs at least 14 cells per axis. The limit is 60 seconds, 600 for the low-order
+matrix.}\label{tab:solvers-cube}
+\resizebox{\linewidth}{!}{\input{tables/solvers-cube}}
+\end{table}
+
 \clearpage
+\begin{table}[htbp]
+\centering\small
+\caption{Twelve lowest eigenvalues of 1-forms with essential walls on the primal and on the dual grid, $32^2$ cells: largest relative error,
+and order.}\label{tab:dual-eigen}
+\input{tables/dual-eigen}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms with essential walls and nonzero data on the primal and on the dual grid, $64^2$ cells: error of $u$ in the common norm.}\label{tab:dual-source}
+\input{tables/dual-source}
+\end{table}
+
 \section{How to reproduce}
 
 \begin{verbatim}
 cmake -S code -B build -G Ninja -DCMAKE_PREFIX_PATH=<DecLib++ install>
 cmake --build build
-code/run.sh build/hodge_study      # data/results.csv, data/timing.csv
+code/run.sh build/hodge_study      # data/{results,timing,apply,dual}.csv
 python code/analyze.py             # figures/ and tables/
-for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6 d1 d2 d3 d4 d5 d6; do  # 4 hours on 4 cores
+for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6 d1 d2 d3 d4 d5 d6 \
+         e1 e2 e3 e4 g1 g2; do  # 4 hours on 4 cores
   python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run
+done
+for s in f1 f2 f4 f5 f3; do        # an hour and a half; times need one job
+  python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run --warm
+  python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run --jobs 1
 done
 python code/analyze_model.py       # figures/model-* and tables/model-*
 python code/analyze_weights.py     # figures/weights-* and tables/weights-*
+python code/analyze_jumps.py       # figures/jumps-* and tables/jumps-*
+python code/analyze_cost.py        # figures/solvers-* and tables/solvers-*
+python code/analyze_dual.py        # figures/dual-* and tables/dual-*
 latexmk -pdf report.tex slides.tex
 \end{verbatim}

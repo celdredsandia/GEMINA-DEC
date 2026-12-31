@@ -76,12 +76,12 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 | Run | `drift:total_water` | `drift:energy` | `decrease:entropy` | `total_cloud` | `total_rain` |
 |---|---|---|---|---|---|
-| lie-poisson, family=zerroukat-allen | 1.756e-15 ✓ | 2.439e-11 ✓ | 0 ✓ | 5.281e+11 | 2.639e+07 |
-| lie-poisson, family=ideal-gas-like | 2.415e-15 ✓ | 2.699e-11 ✓ | 0 ✓ | 1.188e+12 | 2.712e+12 |
-| curl-form, family=zerroukat-allen | 1.976e-15 ✓ | 3.458e-11 ✓ | 0 ✓ | 5.281e+11 | 1.039e+07 |
-| curl-form, family=ideal-gas-like | 2.195e-15 ✓ | 3.973e-11 ✓ | 0 ✓ | 1.168e+12 | 2.740e+12 |
-| curl-form-uncoupled, family=zerroukat-allen | 2.415e-15 ✓ | 3.500e-11 ✓ | 0 ✓ | 5.289e+11 | 5.704e+08 |
-| curl-form-uncoupled, family=ideal-gas-like | 2.195e-15 ✓ | 2.659e-11 ✓ | 0 ✓ | 1.079e+12 | 2.974e+12 |
+| lie-poisson, family=zerroukat-allen | 1.756e-15 ✓ | 2.439e-11 ✓ | 0 ✓ | 5.280e+11 | 1.535e+08 |
+| lie-poisson, family=ideal-gas-like | 1.756e-15 ✓ | 2.260e-11 ✓ | 0 ✓ | 1.179e+12 | 2.737e+12 |
+| curl-form, family=zerroukat-allen | 2.195e-15 ✓ | 3.455e-11 ✓ | 0 ✓ | 5.279e+11 | 2.471e+08 |
+| curl-form, family=ideal-gas-like | 1.756e-15 ✓ | 3.540e-11 ✓ | 0 ✓ | 1.159e+12 | 2.766e+12 |
+| curl-form-uncoupled, family=zerroukat-allen | 1.756e-15 ✓ | 3.500e-11 ✓ | 0 ✓ | 5.289e+11 | 5.704e+08 |
+| curl-form-uncoupled, family=ideal-gas-like | 1.976e-15 ✓ | 2.659e-11 ✓ | 0 ✓ | 1.079e+12 | 2.974e+12 |
 
 Limits: `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-09; `decrease:entropy` ≤ 0.
 

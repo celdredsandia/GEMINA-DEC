@@ -22,12 +22,16 @@ only their sparse mass matrices.
 \item \textbf{Weights.} Smooth weights keep the orders at walls and on mapped grids. For 1-forms with a tensor at an angle to the grid, the error of the second-order
   stars grows with its ratio: at 1000 and $64^2$ cells no digit is right, while MGD 6 has five. High contrast costs
   1-forms the high order where the grid does not resolve the weight.
-\item \textbf{Cost.} For eight eigenvalues with a direct solver, MGD needs the
-  least time for any error below about $10^{-3}$.
-\item \textbf{Singular solutions.} With a checkerboard weight all stars converge at
-  the same order, about 0.7, as the corner singularity dictates.
+\item \textbf{Cost.} MGD needs the least time and memory for source problems below errors of about 1\,\% and for eigenvalues below about 0.1\,\%.
+\item \textbf{Solvers.} On smooth problems the matrix of a second-order star is the best preconditioner for a high-order one, 8 to 26 times faster on $128^2$ cells than factoring the star's own. With
+  high contrast, tensors at an angle or nearly folded grids it breaks down, while the factored own matrix always needs about 40 iterations.
+\item \textbf{Weights that jump.} MGD falls to first order at an interface, even one on a grid plane. The second-order stars keep second
+  order, and so does collocation on uniform grids, mostly with the smallest errors. Singular solutions converge at
+  the same order with all stars.
+\item \textbf{Forms on the dual grid.} With the metric on the dual side the high-order stars keep their orders at essential walls, and MGD is 1.1 to 20 times more accurate than on the
+  primal grid. Second-order stars lose half an order.
 \end{itemize}
-This is the third edition. It adds smooth weights, contrast and tensors (Section~\ref{sec:weights}) to the constant-coefficient
+This is the sixth edition. It adds forms on the dual grid (Section~\ref{sec:dual}) to cost and iterative solvers (Section~\ref{sec:solvers}), weights that jump (Section~\ref{sec:jumps}), weights that are smooth or tensors (Section~\ref{sec:weights}) and the constant-coefficient
 runs with GEMINA-DEC's own model (Sections~\ref{sec:model} and~\ref{sec:mapped}).
 Section~\ref{sec:open} lists what the study still has to do.
 \end{abstract}

@@ -396,10 +396,16 @@ sides follow $M$, and the bounds hold without exception.
 **Phase changes and diffusion.** The metric brackets move water too. They come after the transport in a
 sweep and see what it leaves, $a^T = a^0 - \Delta t\,\nabla\cdot(\sigma M) \ge 0$, as a budget, that of $S$ included:
 condensation takes $L/\pi$ per mass of vapour from it. Factors per face scale the terms of `moist-diffusion` on
-that face, one for heat and one for
-vapour, or one for the whole matrix with cross effects; factors per cell scale the reactions of `phase-change`.
-A symmetric positive semidefinite matrix times a number in $[0, 1]$ is still one, so energy
+that face, one for heat, vapour, cloud and rain each; factors per cell scale the reactions of `phase-change`.
+A symmetric positive semidefinite matrix $L$ times a number in $[0, 1]$ is still one, so energy
 is conserved and the entropy production is non-negative, as without the factors.
+
+With the cross effects of `moist-diffusion` the factors $t_a$ of the kinds differ, and $L$ becomes $TLT + R$ with $T = \mathrm{diag}(t_a)$
+and a diagonal $R \ge 0$: symmetric and positive again. So $t_a$ is on the flux of $a$ and on its force in the fluxes of the others. Heat is limited
+first, then vapour, then cloud and rain, each by the flux that is left with the factors before it. Cloud and rain have no force, and a cell
+that has none of them holds up neither heat nor vapour. The flux of vapour, $t_v(P + Q)$ with the part $P$ of its own force and $Q$ of that of heat,
+is $dP + eQ$ with $e = t_v + (1 - t_v)\,r$, $r = \min(|P|, |Q|)/\max(|P|, |Q|)$ where the two oppose each other and 0 elsewhere, and
+a $d \ge e^2$. The coupling in the flux of heat takes $e$, which does not jump where the flux of vapour turns towards a dry cell.
 
 A forcing that turns cloud into rain comes between the transport and these brackets. With its rate $R$ it moves
 $\min(\Delta t\,R,\ \max(q_c^T - q_0h^T, 0))$ for a threshold $q_0$, or without the caps below at most the cloud
@@ -422,10 +428,14 @@ source passes its equilibrium, and the entropy of the new state can be lower tha
   of the cell after $2n$ times the exchange over that edge alone. Each of these raises the entropy of its pair, and by
   concavity the entropy of a mean is at least the mean of the entropies.
 
-So metric brackets without cross effects do not lower the entropy in a step of any size. With cross effects the
-terms of an edge or a cell share one factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
-not change its sign within
-the step to first order; the terms of $C'$ do not count.
+- *Coupled phase changes.* The entropy depends on the vapour that both reactions form together, not on where it comes from. So each
+  is limited to its water, and one factor keeps the sum between nothing and $-e^*$. Rain takes no vapour, but may grow by
+  what evaporates from the cloud.
+
+So these brackets do not lower the entropy in a step of any size. With a Soret and Dufour effect in `moist-diffusion`, or a coupling of phase changes to
+the flow, the terms of an edge or a cell share one more factor, the one for which the entropy they produce, $\sum_a J_aX_a$, does
+not change its sign within the step to first order; for the phase changes that includes what their pressure makes of the flow. The antisymmetric $C'$ between heat and vapour joins the edges of a cell, and then the entropy is
+the one of all of them; the other cross effects do not change it.
 
 **Sources faster than the step.** A sweep takes the rate in the middle of the step, which holds half of what the
 sweep before it moved. Let $F = \Delta t\,J$ be the vapour that a reaction forms by that rate, and
@@ -444,6 +454,30 @@ the converged step is the same as before, with a slope of 0 instead of $-r/2$. T
 memory of earlier sweeps, so Anderson mixing and derivatives see a map of the state alone.
 With $\tau = 0$ the sweep takes $e^*$ itself.
 
+*Coupled reactions* have a full matrix. With a strong negative $c$ one water feeds its own growth out of the other, the equation of the middle of
+the step has several solutions, and the sweeps would jump between them. So for them a sweep takes no rate from the middle of the step. It integrates the
+reactions of a cell over $\Delta t$ in three implicit steps of $\tfrac12T$, $4T$ and the rest, with $1/T = 1/\tau_c + 1/\tau_r$ (fewer if $\Delta t$ is
+shorter). Each is a diagonally implicit step of two stages with $\gamma = 1 - 1/\sqrt2$, second order and L-stable, and stops at the waters
+and at saturation. The rates are linear in pieces, so without a cross term each stage has its exact solution in closed form: the sum of the two amounts follows from what it is
+without rain, with rain at its full rate and with rain that runs out. A cross term takes two passes with the switches of the pass before, each with a symmetric positive
+matrix. Linearized steps would jump where a reaction starts, ends or runs out of water.
+They start from the cell half way through the transport, or from its end where the reactions are fast, with the weight
+$w = \Delta t^2/(\Delta t^2 + T^2)$ between the two.
+The result depends on the transport alone, so the iteration settles as it does without reactions, and the step stays second order.
+
+*With a coupling to the flow*, of one reaction or two, the reactions also push the fluid, and the divergence $d = \nabla\cdot u$ of the middle of the step drives them. The sweep integrates
+the reactions of a cell three times in the way above: without the flow, which gives the amounts $F^0$, and with the saturation values for a divergence $\pm S$, which gives
+$F^0 + D^\pm$. It takes
+
+$$
+F = F^0 + \min\Big(\frac{|d|}{S},\ \frac{|d|}{K\,|P|}\Big)\,D^{\pm},\qquad P = \frac1h\sum_r t_rD_r^{\pm},\qquad S = |d| + w\,(|d^0| - |d|),
+$$
+
+with the sign of $d$ and the divergence $d^0$ at the start of the step. For reactions that the step resolves $S = |d|$, and this is the integral with the actual divergence, second order. For fast ones $S$ does not change between sweeps,
+so what the flow drives is linear in $d$, however steeply it rises there. The pressure $-L\sum_rt_rD_r$ turns against the flow: $K$ bounds twice the
+fall of $d$ in the middle of the step per unit of $P$, by the largest row of the discrete $\nabla\cdot\nabla$ and $L$. So the second bound stops the reactions half way to where nothing of $d$ is left, and a
+sweep brings two divergences closer to each other. Like the last factor on the reactions of a cell, it only falls from sweep to sweep.
+
 **One map with derivatives.** A sweep, from the transport to the last source, is one expression graph,
 
 $$
@@ -455,9 +489,8 @@ gradients $g$ of the energy and $\sigma$ of the entropy (and, from the fourth sw
 values of these, and the graph has a tangent and an adjoint in all of them, with the derivative of the active branch where
 a limit switches. They stay of the size of the rates also in cells without water, because no factor stands alone: the rate of
 a reaction that runs out of water, $\min(1, q/d)\,d/\tau$ with the distance $d$ to saturation, is computed as
-$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. Cross effects
-between water variables are the exception. They go with the square root of
-a content or share one factor among species, and have derivatives without a bound where a cell runs out of water.
+$\min(d, q)/\tau$, and every limited flux as a share of the content of its cell. The cross effects of `moist-diffusion` go with the root of a content, and
+end linearly below a trace of it ({ref}`cross effects <shallow-water-cross-effects>`).
 
 **Explicit methods.** With the coefficients and the gradients at $x^0$ and $x^1 = x^0$ the stage is a forward Euler step, and
 the solve for reactions faster than the step falls away: the rate is that of $x^0$, up to the equilibrium. Let
@@ -506,3 +539,20 @@ terms, each with its own method and substeps. The bracket group can use the
 energy-conserving method, so its energy change is exact, while the forcing
 group changes the energy and entropy by its physics. Strang splitting is
 second order.
+
+### Exact Ohmic conduction
+
+Maxwell's equations with conductivity $\sigma$ can be split into the waves and the metric bracket, whose part
+with conduction alone has the exact solution $D(t) = e^{-\sigma t/\varepsilon}D(0)$ at fixed $B$. Over a step each edge $e$ loses the
+field energy
+
+$$
+q_e = \tfrac12 D_e \mathsf E_e\,\bigl(1 - e^{-2\sigma\Delta t/\varepsilon}\bigr),
+$$
+
+and `exact-ohmic` gives half of it to each end, where the entropy grows by $c V \ln(1 + q/(c V T))$. The energy is conserved to
+round-off for any $\Delta t$. The bracket shares the entropy production of an edge equally instead of its heat, so the two differ
+by $O(h^2)$ where $T$ varies.
+
+The splitting itself limits the step. In a good conductor $\mathsf E \approx d\mathsf H/\sigma$ is a balance of both parts, which lets $B$
+diffuse. For $\sigma\Delta t/\varepsilon \gg 1$ the decay removes $\mathsf E$ before the waves see it, and $B$ stays where it is.

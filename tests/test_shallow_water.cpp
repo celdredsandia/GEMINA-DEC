@@ -407,31 +407,35 @@ TEST_F(ShallowWater, SmoothUpwindSwitchHasDerivatives)
 {
     // The tendency with a smooth switch passes the Taylor test at a random state, where the sign switch would do as well,
     // and next to rest, where the velocities change sign within the difference and it would not.
-    Config c = Config::load_string(kUnitBox);
-    c.set("model.poisson_brackets", "[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno3, "
-                                    "upwind_switch: tanh, switch_width: 0.2}}]");
-    Simulation sim(PETSC_COMM_WORLD, c);
-    const auto& sys = metriplectic(sim);
-    const auto& vars = sys.variables();
-    EXPECT_NE(sys.linearization_quality(), LinearizationQuality::Approximate);
-    const auto& G = sys.tendency_graph(sys.all_terms());
-    for (const bool still : {false, true}) {
-        State x = random_state(sys, 31), d = vars.make_state(), w = vars.make_state(), jd = vars.make_state();
-        if (still) x[0].scale(1e-9);
-        randomize(d, 32);
-        randomize(w, 33);
-        EXPECT_LT(declib::check_adjoint(G, x, d, w, declib::Linearization::Piecewise), 1e-13) << still;
-        sys.linearization(0, x)->apply(d, jd);
-        const Real e = 1e-5;
-        State xp = x.copy(), xm = x.copy(), fp = vars.make_state(), fm = vars.make_state();
-        xp.axpy(e, d);
-        xm.axpy(-e, d);
-        sys.rhs(0, xp, fp);
-        sys.rhs(0, xm, fm);
-        fp.axpy(-1, fm);
-        fp.scale(0.5 / e);
-        fp.axpy(-1, jd);
-        EXPECT_LT(fp.norm2(), 1e-6 * jd.norm2()) << still;
+    // Also between walls, with face velocities of order 4.
+    for (const bool walls : {false, true}) {
+        Config c = Config::load_string(kUnitBox);
+        if (walls) c.set("mesh.periodic", "false");
+        c.set("model.poisson_brackets", std::string("[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: weno3, velocity_order: ") +
+                                            (walls ? "4" : "2") + ", upwind_switch: tanh, switch_width: 0.2}}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        EXPECT_NE(sys.linearization_quality(), LinearizationQuality::Approximate);
+        const auto& G = sys.tendency_graph(sys.all_terms());
+        for (const bool still : {false, true}) {
+            State x = random_state(sys, 31), d = vars.make_state(), w = vars.make_state(), jd = vars.make_state();
+            if (still) x[0].scale(1e-9);
+            randomize(d, 32);
+            randomize(w, 33);
+            EXPECT_LT(declib::check_adjoint(G, x, d, w, declib::Linearization::Piecewise), 1e-13) << still;
+            sys.linearization(0, x)->apply(d, jd);
+            const Real e = 1e-5;
+            State xp = x.copy(), xm = x.copy(), fp = vars.make_state(), fm = vars.make_state();
+            xp.axpy(e, d);
+            xm.axpy(-e, d);
+            sys.rhs(0, xp, fp);
+            sys.rhs(0, xm, fm);
+            fp.axpy(-1, fm);
+            fp.scale(0.5 / e);
+            fp.axpy(-1, jd);
+            EXPECT_LT(fp.norm2(), 1e-6 * jd.norm2()) << still;
+        }
     }
 }
 
@@ -457,11 +461,181 @@ TEST_F(ShallowWater, BracketIsSkewOnBoundedMeshes)
         sys.energy_gradient(x, g);
         EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1)) << brackets;
     }
-    // The adjoint fiber term needs second-order velocity interpolation on a bounded mesh.
-    Config c = Config::load_string(kUnitBox);
-    c.set("mesh.periodic", "false");
-    c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {velocity_order: 4}}]");
-    EXPECT_THROW(Simulation(PETSC_COMM_WORLD, c), ConfigError);
+}
+
+TEST_F(ShallowWater, GibbsDuhemFaceValuesConserveTheTotalMomentum)
+{
+    // Without rotation and topography, on uniform periodic axes: the momentum update of a random state is a difference
+    // of face fluxes with the face value mean(h) mean(u), and not with mean(h u). Between walls that holds along them.
+    for (const std::string periodic : {"[true, true]", "[true, false]"})
+        for (const std::string order : {"2", "4"})
+            for (const bool means : {true, false}) {
+                Config c = Config::load_string(kUnitBox);
+                c.set("mesh.periodic", periodic);
+                c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered, velocity_order: " + order +
+                                                    "}" + (means ? ", face_means: gibbs-duhem" : "") + "}]");
+                const std::string what = periodic + " " + order + (means ? " gibbs-duhem" : "");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = random_state(sys, 41);
+                State xdot = vars.make_state();
+                Gradient g = vars.make_gradient(), a = vars.make_gradient(), b = vars.make_gradient();
+                sys.rhs(0, x, xdot);
+                sys.energy_gradient(x, g);
+                EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1)) << what;
+                const Real scale = xdot[vars.index("m")].norm2();
+                for (int k = 0; k < (periodic == "[true, true]" ? 2 : 1); ++k) {
+                    // The pairing with the unit vector field along axis k is the total of that component.
+                    Gradient e = vars.make_gradient();
+                    std::vector<Scalar> unit(2, 0);
+                    unit[static_cast<std::size_t>(k)] = 1;
+                    declib::Form one = vars.space("h")->zeros();
+                    one.fill(1);
+                    declib::fiber_map(vars.space("h"), vars.dual_space("m"), unit)->apply(one, e[vars.index("m")]);
+                    const Real change = std::abs(sys.pair(xdot, e));
+                    if (means) EXPECT_LT(change, 1e-12 * scale) << what << " " << k;
+                    else EXPECT_GT(change, 1e-5 * scale) << what << " " << k;
+                }
+                randomize(a, 42);
+                randomize(b, 43);
+                const Real ab = sys.poisson_bilinear(x, a, b), ba = sys.poisson_bilinear(x, b, a);
+                EXPECT_LT(std::abs(ab + ba), 1e-12 * (std::abs(ab) + 1)) << what;
+            }
+}
+
+TEST_F(ShallowWater, GibbsDuhemFaceValuesAreSecondOrderAndDifferentiable)
+{
+    const auto tendencies = [](const std::string& more, const std::string& cells, bool random, const auto& use) {
+        Config c = Config::load_string(kUnitBox);
+        c.set("mesh.cells", cells);
+        c.set("model.poisson_brackets", "[{type: lie-poisson, coriolis: 5.0, transport: {reconstruction: centered}" + more + "}]");
+        c.set("initial-conditions", "{name: zonal-flow, params: {profile: sine, U0: 0.5, f0: 5.0, g: 10.0, H0: 1.0, diagonal: true}}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const State x = random ? random_state(sys, 51) : sim.state().copy();
+        State y = sys.variables().make_state();
+        sys.rhs(0, x, y);
+        use(sys, x, y);
+    };
+    // The face values differ from the means of the state by the square of the cell.
+    Real difference[2] = {0, 0};
+    for (int level = 0; level < 2; ++level) {
+        const std::string cells = level == 0 ? "[16, 16]" : "[32, 32]";
+        tendencies("", cells, false, [&](const MetriplecticSystem&, const State&, const State& means) {
+            tendencies(", face_means: gibbs-duhem", cells, false, [&](const MetriplecticSystem& sys, const State& x, const State& y) {
+                declib::Form d = y[sys.variables().index("m")].copy();
+                VecAXPY(d.global_vec(), -1, means[sys.variables().index("m")].global_vec());
+                difference[level] = d.norm2() / x[sys.variables().index("m")].norm2();
+            });
+        });
+    }
+    EXPECT_GT(difference[1], 0);
+    EXPECT_NEAR(std::log2(difference[0] / difference[1]), 2, 0.25);
+    // The derivative of the tendency against differences.
+    tendencies(", face_means: gibbs-duhem", "[16, 16]", true, [](const MetriplecticSystem& sys, const State& x, const State&) {
+        State dx = sys.variables().make_state();
+        randomize(dx, 52);
+        State Jdx = sys.variables().make_state(), w = sys.variables().make_state();
+        randomize(w, 53);
+        EXPECT_LT(declib::check_adjoint(sys.tendency_graph(sys.all_terms()), x, dx, w), 1e-13);
+        sys.linearization(0, x)->apply(dx, Jdx);
+        const Real eps = 1e-5;
+        State xp = x.copy(), xm = x.copy(), fp = sys.variables().make_state(), fm = sys.variables().make_state();
+        xp.axpy(eps, dx);
+        xm.axpy(-eps, dx);
+        sys.rhs(0, xp, fp);
+        sys.rhs(0, xm, fm);
+        fp.axpy(-1, fm);
+        fp.scale(0.5 / eps);
+        fp.axpy(-1, Jdx);
+        EXPECT_LT(fp.norm2(), 1e-7 * Jdx.norm2());
+    });
+}
+
+TEST_F(ShallowWater, GibbsDuhemFaceValuesNeedCenteredTransport)
+{
+    const auto fails_at = [](const std::string& bracket, const std::string& path) {
+        Config c = Config::load_string(kUnitBox);
+        c.set("model.poisson_brackets", "[{type: lie-poisson, face_means: gibbs-duhem, " + bracket + "}]");
+        try {
+            Simulation sim(PETSC_COMM_WORLD, c);
+            ADD_FAILURE() << bracket << " was accepted";
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find(path), std::string::npos) << e.what();
+        }
+    };
+    fails_at("transport: {reconstruction: weno5}", "face_means");
+    fails_at("transport: {reconstruction: centered}, per_variable: {S: {reconstruction: weno5}}", "face_means");
+    fails_at("transport: {reconstruction: centered}, mixing_ratios: {S: {carrier: h}}", "mixing ratio");
+    fails_at("transport: {reconstruction: centered}, momentum_advection: velocity-gradient", "momentum_advection");
+    fails_at("transport: {reconstruction: centered}, expanding_faces: {}", "expanding_faces");
+    fails_at("transport: {reconstruction: centered}, point_jacobians: cached", "point_jacobians");
+}
+
+TEST_F(ShallowWater, FaceVelocitiesOfOrderFourKeepTheBracketSkewNextToWalls)
+{
+    const std::vector<std::string> meshes{
+        "lengths: [1.0, 1.0], periodic: false", "lengths: [1.0, 1.0], periodic: [true, false], geometry: {type: stretched, amplitude: 0.05}",
+        "periodic: [false, true], geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 360]}",
+        "periodic: false, geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 90]}"};
+    for (const auto& mesh : meshes)
+        for (const std::string more : {"coriolis: 5.0", "coriolis: 5.0, coriolis_force: pointwise, mixing_ratios: {S: {carrier: h}}",
+                                       "momentum_advection: velocity-gradient"}) {
+            if (&mesh != &meshes.front() && more != "coriolis: 5.0") continue;
+            Config c = Config::load_string(kUnitBox);
+            c.set("mesh", "{dim: 2, cells: [12, 12], stencil_width: 4, grid_mapping: twisted-on-primal, " + mesh + "}");
+            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno5, velocity_order: 4}, " + more + "}]");
+            const std::string what = mesh + " " + more;
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x = random_state(sys, 31);
+            Gradient a = vars.make_gradient(), b = vars.make_gradient(), g = vars.make_gradient();
+            randomize(a, 32);
+            randomize(b, 33);
+            const Real ab = sys.poisson_bilinear(x, a, b), ba = sys.poisson_bilinear(x, b, a);
+            EXPECT_GT(std::abs(ab), 1e-6) << what;
+            EXPECT_LT(std::abs(ab + ba), 1e-12 * (std::abs(ab) + 1)) << what;
+            State xdot = vars.make_state();
+            sys.rhs(0, x, xdot);
+            sys.energy_gradient(x, g);
+            EXPECT_LT(std::abs(sys.pair(xdot, g)), 1e-12 * (xdot.norm2() * g.norm2() + 1)) << what;
+            if (more == "coriolis: 5.0") { // the derivative with the balanced Coriolis force, the default
+                const State dx = random_state(sys, 34), w = random_state(sys, 35);
+                EXPECT_LT(declib::check_adjoint(sys.tendency_graph(sys.all_terms()), x, dx, w, declib::Linearization::Piecewise), 1e-13) << what;
+            }
+            for (const char* q : {"h", "S"}) {
+                PetscScalar sum;
+                PetscReal size;
+                VecSum(xdot[vars.index(q)].global_vec(), &sum);
+                VecNorm(xdot[vars.index(q)].global_vec(), NORM_1, &size);
+                EXPECT_LT(std::abs(PetscRealPart(sum)), 1e-12 * size) << what << " " << q;
+            }
+        }
+}
+
+TEST_F(ShallowWater, FaceVelocitiesOfOrderFourSayWhatTheyNeedNextToWalls)
+{
+    const auto message = [](const std::string& bracket, const std::string& mesh = "cells: [12, 12], periodic: false") -> std::string {
+        Config c = Config::load_string(kUnitBox);
+        c.set("mesh", "{dim: 2, lengths: [1.0, 1.0], stencil_width: 4, grid_mapping: twisted-on-primal, " + mesh + "}");
+        c.set("model.poisson_brackets", "[{type: lie-poisson, " + bracket + "}]");
+        try {
+            Simulation(PETSC_COMM_WORLD, c);
+        } catch (const ConfigError& e) {
+            return e.what();
+        }
+        return "";
+    };
+    const std::string four = "transport: {reconstruction: weno3, velocity_order: 4}";
+    EXPECT_EQ(message(four), "");
+    EXPECT_NE(message("transport: {velocity_order: 6}").find("2 or 4"), std::string::npos);
+    EXPECT_NE(message(four + ", wall_cells: compatible").find("wall_cells"), std::string::npos);
+    EXPECT_NE(message(four + ", per_variable: {S: {reconstruction: weno3}}").find("same order"), std::string::npos);
+    // Long enough to be split along x only: PETSc refuses parts narrower than the stencil before the check is reached.
+    EXPECT_NE(message(four, "cells: [40, 5], periodic: false").find("six cells"), std::string::npos);
+    EXPECT_EQ(message(four, "cells: [12, 12], periodic: false, boundaries: {default: slip-wall, x-low: transmissive}"), "");
 }
 
 TEST_F(ShallowWater, WallCellsFeelTheWholePressureForce)
@@ -479,13 +653,15 @@ TEST_F(ShallowWater, WallCellsFeelTheWholePressureForce)
         {"annulus", "periodic: [false, true], geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 360]}", 4}};
     const auto depth = [](std::span<const Real> p) { return 2 + 0.1 * (std::sin(p[0]) + std::cos(2 * p[1])); };
     for (const auto& mesh : meshes)
-        for (const std::string cells : {"corrected", "compatible"}) {
+        for (const std::string cells : {"corrected", "compatible", "order 4"}) {
+            if (cells == "order 4" && mesh.name == "open face") continue;
             std::vector<Real> error;
             for (const int n : {16, 32}) {
                 Config c = Config::load_string(kUnitBox);
                 c.set("mesh", "{dim: 2, cells: [" + std::to_string(n) + ", " + std::to_string(mesh.factor * n) + "], " + mesh.extra +
-                                  ", grid_mapping: twisted-on-primal}");
-                c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: centered}, wall_cells: " + cells + "}]");
+                                  ", stencil_width: 3, grid_mapping: twisted-on-primal}");
+                c.set("model.poisson_brackets", cells == "order 4" ? "[{type: lie-poisson, transport: {reconstruction: centered, velocity_order: 4}}]"
+                                                                   : "[{type: lie-poisson, transport: {reconstruction: centered}, wall_cells: " + cells + "}]");
                 Simulation sim(PETSC_COMM_WORLD, c);
                 const auto& sys = metriplectic(sim);
                 const auto& vars = sys.variables();
@@ -513,7 +689,9 @@ TEST_F(ShallowWater, WallCellsFeelTheWholePressureForce)
                 VecNorm(force.global_vec(), NORM_INFINITY, &e);
                 error.push_back(e);
             }
-            if (cells == "corrected") EXPECT_GT(std::log2(error[0] / error[1]), 0.8) << mesh.name << " " << error[0] << " " << error[1];
+            // The closure of order 4 has the force of the first cells exact where it is linear.
+            if (cells == "order 4") EXPECT_GT(std::log2(error[0] / error[1]), 1.6) << mesh.name << " " << error[0] << " " << error[1];
+            else if (cells == "corrected") EXPECT_GT(std::log2(error[0] / error[1]), 0.8) << mesh.name << " " << error[0] << " " << error[1];
             else EXPECT_GT(error[1], 0.1) << mesh.name;
         }
 }
@@ -523,11 +701,13 @@ TEST_F(ShallowWater, FlowsAlongWallsConvergeAtSecondOrder)
     // A steady jet in a channel on an f-plane, for six hours. The pointwise Coriolis force does not make up for the missing half of
     // the pressure force, as the balanced one does for a jet along the wall.
     std::map<std::string, std::vector<Real>> error;
-    for (const std::string cells : {"corrected", "compatible"})
+    for (const std::string cells : {"corrected", "compatible", "order 4"})
         for (const int n : {16, 32}) {
             Config c = Config::load_file(std::string(GEMINA_SOURCE_DIR) + "/configs/shallow-water/channel-jet-curl-form.yaml");
             c.set("mesh.cells", "[4, " + std::to_string(n) + "]");
-            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno3}, coriolis: 1.0313e-4, coriolis_force: pointwise, wall_cells: " + cells + "}]");
+            c.set("model.poisson_brackets", "[{type: lie-poisson, transport: {reconstruction: weno3, velocity_order: " +
+                                                std::string(cells == "order 4" ? "4" : "2") + "}, coriolis: 1.0313e-4, coriolis_force: pointwise, wall_cells: " +
+                                                (cells == "order 4" ? "corrected" : cells) + "}]");
             c.set("timestepping.dt", std::to_string(19200 / n));
             c.set("timestepping.final_time", "21600.0");
             Simulation sim(PETSC_COMM_WORLD, c);
@@ -537,7 +717,9 @@ TEST_F(ShallowWater, FlowsAlongWallsConvergeAtSecondOrder)
             e.axpy(-1, start);
             error[cells].push_back(e[0].norm2() / start[0].norm2());
         }
-    const auto &good = error["corrected"], &old = error["compatible"];
+    const auto &good = error["corrected"], &old = error["compatible"], &fourth = error["order 4"];
+    EXPECT_GT(std::log2(fourth[0] / fourth[1]), 1.7) << fourth[0] << " " << fourth[1];
+    EXPECT_LT(fourth[1], good[1]) << fourth[1] << " " << good[1];
     EXPECT_GT(std::log2(good[0] / good[1]), 1.7) << good[0] << " " << good[1];
     EXPECT_LT(good[1], 0.03 * old[1]) << good[1] << " " << old[1];
 }

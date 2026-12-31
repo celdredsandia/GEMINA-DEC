@@ -1,0 +1,31 @@
+\section{Results: open sides}
+\label{sec:openings}
+
+A box can have sides through which the flow enters and leaves. Both forms add a term for them outside the bracket, which stays closed and skew. \key{inflow} compares the flow at the side with a given state, here the exact solution, and \key{transmissive} with the cells beside it. Energy and mass then change by the reported fluxes
+through the sides, and only by those. In \factOpeningRuns{} runs on $32^2$ and $64^2$ cells, with \key{ssprk3} at a Courant number of 0.4, the changes agree with the fluxes to \factOpeningMass{} of the mass and \factOpeningEnergy{} of the energy, in all runs with an error below 5\,\%. That is the error of adding up the fluxes over the steps with the trapezoidal rule.
+
+Four flows have an exact solution. The steady jet of Section~\ref{sec:accuracy} and a uniform flow pass for five days through a channel with an open left and right side. A disc of buoyancy, which a uniform flow carries, leaves the box or enters it. In the last problem a round hump of 10\,m on a layer of 1000\,m spreads and leaves through four transmissive sides; what is left after its waves have crossed the box 1.5 times is the reflection.
+
+\begin{table}[htbp]
+\centering
+\caption{Open sides: largest relative error of $S$ in $10^{-4}$ on $32^2$ and $64^2$ cells, and what is left of the hump in metres. \emph{Grad.} is \key{momentum\_advection: velocity-gradient}, \emph{star} the density star \key{collocation} of order~4. A dash marks runs that grew without bound, and the hump on dual cells, which was not measured. The columns \emph{transm.} have a transmissive side on the right. The Coriolis force of LP is pointwise, the only one there is with open sides.}
+\label{tab:openings}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\input{generated/openings}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{CF is accurate in every flow.} It is second order in every flow with \key{inflow}, on both kinds of cells. Upwinded buoyancy pays here as well: with a centred one the disc has 4 to 12 times the error. The ratio $S/h$ with a centred depth is the best choice for the jets and nearly as good as WENO5 for the discs.
+  \item \textbf{LP with WENO5 and a velocity of order~4 is as good for steady flows through \key{inflow} sides.} It has the error of CF for the jet and a sixth of it for the uniform flow; a velocity of order~2 has four times the error of CF. For a disc the order of the velocity makes no difference, and LP has ten times the error of CF or more: the term of the side takes first-order upwind values.
+  \item \textbf{Behind a transmissive side take the velocity of order~2 in LP.} It then keeps the jet better than CF. With order~4 the errors are 7 to 15\,\%, and what the sides send back of the hump grows on $64^2$ cells. The exterior values there are copies of the last cell. Such a side amplifies what comes back to it from the other one, and the wider differences return it faster.
+  \item \textbf{With \key{inflow} the two transports of the momentum in LP are equally good.} The gradient in \key{velocity-gradient} needs care: its transpose has to take the flux through the side out of the last cell alone, as the transport does. A one-sided difference does not, and left an error of 0.5 to 0.7\,\% in the uniform flow on either grid. With half the difference to the cell inside, and the other half in the term of the side, a uniform flow is steady to round-off.
+  \item \textbf{WENO7-Z is not safe at open sides.} Its errors for the discs grow with time in the corners where the flow enters, with a velocity of order~2 too, and with WENO5 and WENO5-Z they do not (\texttt{TODO.md}, E26). The density star of order~4 loses its advantage in the uniform flow.
+  \item \textbf{Use \key{inflow} wherever something is known about the state outside.} A transmissive side has no memory of a state to return to. In five days the jet drifts by about 1\,\% in CF with either number of cells, a hundred times the error with \key{inflow} on $64^2$ cells.
+  \item \textbf{Waves leave.} Of the hump of 10\,m CF leaves 0.12\,m, with either number of cells, and LP 1.2 to 1.5\,m with order~2. The condition of CF is made for waves that travel straight through the side; LP copies the state of the last cell and has no such condition (\texttt{TODO.md}, E18).
+\end{itemize}
+
+\paragraph{The velocity of order~4 beside an open side.} With $w_0, w_1, \dots$ counted inward from the side and $w_g$ outside, the differences across the side in the first two cells are
+\begin{equation*}
+  \tfrac1{16}(-8w_g - w_0 + 10w_1 - w_2), \qquad \tfrac1{16}(w_g - 10w_0 + 10w_2 - w_3),
+\end{equation*}
+the weights of the other cells with $2w_g - w_0$ as a second value outside, for the transport and for the force alike. They are exact where $w$ is linear, so a force in balance stays so. Both directions of a wave then have the same operator, and what a side reflects of it falls with the width of the cells. The bracket keeps the part that is skew but for the side itself; the rest belongs to the term of the side. On a square with four open sides a flow in balance converges at second order, also on stretched grids.

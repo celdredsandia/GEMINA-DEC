@@ -229,7 +229,6 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
 
     // Partitioned structure for staggered integrators.
     if (poisson_.size() != 1) obstacle_ = "staggered integrators need exactly one Poisson bracket";
-    else if (!metric_.empty()) obstacle_ = "staggered integrators do not support metric brackets";
     else if (poisson_[0]->partition().size() != 2)
         obstacle_ = "the bracket '" + poisson_[0]->name() + "' has no partitioned form";
     else {
@@ -239,7 +238,8 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
         else
             partitioned_ = true;
     }
-    linear_ = partitioned_ && poisson_[0]->state_independent() && H_->polynomial_degree() == 2;
+    linear_ = partitioned_ && poisson_[0]->state_independent() && H_->polynomial_degree_in(groups_[0]) == 2 &&
+              H_->polynomial_degree_in(groups_[1]) == 2;
     build_graphs();
 }
 
@@ -496,16 +496,18 @@ StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const G
     return out;
 }
 
-const declib::ComposedOperator& MetriplecticSystem::frozen_graph(const std::vector<bool>& metric) const
+const declib::ComposedOperator& MetriplecticSystem::frozen_graph(const std::vector<bool>& metric, bool poisson) const
 {
-    const auto it = frozen_graphs_.find(metric);
+    std::vector<bool> key = metric;
+    key.push_back(poisson);
+    const auto it = frozen_graphs_.find(key);
     if (it != frozen_graphs_.end()) return *it->second;
     const bool any = std::find(metric.begin(), metric.end(), true) != metric.end();
-    const StateExprs y = constrained(bracket_part(g_, any ? &sigma_ : nullptr, false, true, metric), all_);
+    const StateExprs y = constrained(bracket_part(g_, any ? &sigma_ : nullptr, false, poisson, metric), all_);
     std::vector<declib::Expr> args = x_;
     args.insert(args.end(), g_.begin(), g_.end());
     if (any) args.insert(args.end(), sigma_.begin(), sigma_.end());
-    return *(frozen_graphs_[metric] = declib::ComposedOperator::create(y, args, "bracket part at frozen gradients"));
+    return *(frozen_graphs_[key] = declib::ComposedOperator::create(y, args, "bracket part at frozen gradients"));
 }
 
 void MetriplecticSystem::build_graphs()
@@ -540,7 +542,7 @@ void MetriplecticSystem::build_graphs()
     for (std::size_t f = 0; f < forcings_.size(); ++f) forcing_terms_.push_back(forcing_exprs(f));
 
     // The bracket part at frozen gradients (energy-conserving methods).
-    (void)frozen_graph(every);
+    (void)frozen_graph(every, true);
 
     // The boundary term of open faces, and the rates of statistics().
     if (ctx_->has_open_boundaries()) {
@@ -1019,7 +1021,7 @@ void MetriplecticSystem::rhs_frozen(const State& Y, const Gradient& g, const Gra
         if (!sigma) throw Error("rhs_frozen: metric brackets need the entropy gradient");
         for (const auto* f : components(*sigma)) in.push_back(f);
     }
-    evaluate(frozen_graph(metric), in, components(xdot));
+    evaluate(frozen_graph(metric, terms.at(0)), in, components(xdot));
 }
 
 BoundedStage& MetriplecticSystem::bounded_stage(const std::vector<bool>& terms) const { return stage(terms, BoundedStage::Kind::Sweep); }
@@ -1403,13 +1405,14 @@ TermSubsystem::TermSubsystem(const MetriplecticSystem& system, std::vector<bool>
 bool TermSubsystem::brackets_only() const
 {
     const std::vector<bool> forcings = sys_.forcing_terms(terms_);
-    return terms_[0] && std::find(forcings.begin(), forcings.end(), true) == forcings.end();
+    return std::find(forcings.begin(), forcings.end(), true) == forcings.end();
 }
 
 std::string TermSubsystem::partition_obstacle() const
 {
     if (terms_.empty() || !terms_[0]) return "staggered methods need the 'model' term in their group";
     if (!sys_.brackets_partitioned()) return sys_.partition_obstacle();
+    if (!sys_.metric_brackets(terms_).empty()) return MetriplecticSystem::kMetricObstacle;
     if (!sys_.forcings_staggered(terms_))
         return "the group has a forcing that depends on the state, which staggered methods do not advance";
     return "";

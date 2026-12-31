@@ -327,8 +327,8 @@ public:
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
     // PartitionedSystem
-    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && forcings_staggered(all_terms()); }
-    [[nodiscard]] bool forced() const override { return partitioned_ && !forcings_.empty(); }
+    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && metric_.empty() && forcings_staggered(all_terms()); }
+    [[nodiscard]] bool forced() const override { return is_partitioned() && !forcings_.empty(); }
     void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const override
     {
         forcing_substep(g, t, h, before, x, all_terms());
@@ -349,13 +349,16 @@ public:
                             const std::vector<bool>& terms) const;
     /// @brief True when every forcing selected by @p terms can join staggered substeps.
     [[nodiscard]] bool forcings_staggered(const std::vector<bool>& terms) const;
-    /// @brief True when the bracket part alone is partitioned (forcings aside).
+    /// @brief True when the Poisson bracket alone is partitioned (metric brackets and forcings aside).
     [[nodiscard]] bool brackets_partitioned() const noexcept { return partitioned_; }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return groups_.at(g); }
     void group_tendency(std::size_t g, const State& x, State& xdot) const override;
     [[nodiscard]] bool is_linear() const override { return linear_; }
+    static constexpr const char* kMetricObstacle =
+        "staggered integrators do not advance metric brackets; use a split integrator with each of them in a group of its own";
     [[nodiscard]] std::string partition_obstacle() const override
     {
+        if (partitioned_ && !metric_.empty()) return kMetricObstacle;
         if (partitioned_ && !forcings_staggered(all_terms()))
             return "the model has a forcing that depends on the state, which staggered methods do not advance; use "
                    "a split integrator";
@@ -416,8 +419,8 @@ private:
                                           bool poisson, const std::vector<bool>& metric) const;
     /// The entries of expand_terms(@p terms) that belong to the metric brackets.
     [[nodiscard]] std::vector<bool> metric_flags(const std::vector<bool>& terms) const;
-    /// The bracket part at frozen gradients with the metric brackets @p metric (built on first use).
-    [[nodiscard]] const declib::ComposedOperator& frozen_graph(const std::vector<bool>& metric) const;
+    /// The metric brackets @p metric at frozen gradients, and the Poisson brackets if @p poisson (built on first use).
+    [[nodiscard]] const declib::ComposedOperator& frozen_graph(const std::vector<bool>& metric, bool poisson) const;
     /// The tendency of a bounded stage with the metric brackets @p metric and the forcings @p forced.
     [[nodiscard]] StateExprs stage_exprs(StageGraph& stage, const StateExprs& x, const GradientExprs& g, const GradientExprs& sigma,
                                          const std::vector<bool>& metric,
@@ -477,8 +480,8 @@ private:
  * @brief A MetriplecticSystem restricted to some of its terms, for split integrators.
  *
  * rhs() evaluates the selected terms only; everything else forwards to the
- * full system. It is partitioned when only `model` is selected and the
- * brackets are.
+ * full system. It is partitioned when the Poisson bracket is and `model` is selected
+ * without a metric bracket.
  */
 class TermSubsystem final : public System, public PartitionedSystem, public LinearizableSystem {
 public:
@@ -498,7 +501,7 @@ public:
     [[nodiscard]] const MetriplecticSystem& base() const noexcept { return sys_; }
     /// @brief The selected terms (MetriplecticSystem::expand_terms(): `model`, the forcings, the metric brackets).
     [[nodiscard]] const std::vector<bool>& terms() const noexcept { return terms_; }
-    /// @brief True when `model` is selected and no forcing.
+    /// @brief True when no forcing is selected.
     [[nodiscard]] bool brackets_only() const;
     [[nodiscard]] std::string tendency_obstacle() const override { return sys_.tendency_obstacle(terms_); }
     [[nodiscard]] std::string step_obstacle() const override { return sys_.step_obstacle(terms_); }
@@ -507,7 +510,7 @@ public:
 
     [[nodiscard]] bool is_partitioned() const override
     {
-        return !terms_.empty() && terms_[0] && sys_.brackets_partitioned() && sys_.forcings_staggered(terms_);
+        return partition_obstacle().empty();
     }
     [[nodiscard]] bool forced() const override { return is_partitioned() && !brackets_only(); }
     void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const override

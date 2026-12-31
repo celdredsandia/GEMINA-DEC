@@ -209,7 +209,8 @@ $m-1, \dots, 1$ over $\Delta t/2$ (measured order 2.08 on the moist double
 vortex with RK4 in both groups). A group's method takes its options from a
 block of its own name inside the group, and `subcycles` (default 1) divides
 its interval into equal substeps. A group with only `model` may use any
-integrator, including the energy-conserving and staggered ones; splits do
+integrator, including the energy-conserving and staggered ones. The staggered ones need every metric bracket in
+another group. `energy-conserving` also takes a group of metric brackets alone. Splits do
 not nest. Statistics are those of each group's method, prefixed with
 `group<i>_`.
 
@@ -224,6 +225,28 @@ conserved to round-off and the entropy does not fall, for any step. With
 does not suffice; one iteration is then the published update of Zerroukat and
 Allen with the energy-conserving heating, and leaves
 $q_v - q_{sat}$ of second order in the supersaturation.
+
+`exact-ohmic` is a method for a group whose only term is `dissipative-em` with `conductivity` alone
+([Models](models.md)). The charge flux decays as $D \to e^{-\sigma\Delta t/\varepsilon} D$, and the energy that the field
+loses on an edge heats its two ends in equal parts. The energy is conserved to round-off for any step.
+It needs an `internal_energy`, `coefficients: hat`, the energy's own Hodge star in the bracket and, with a star that is not
+diagonal, a constant `epsilon`. A lossy wave with explicit steps for the Maxwell part:
+
+```yaml
+timestepping:
+  method: split
+  split:
+    scheme: strang
+    groups:
+      - {terms: [dissipative-em], method: exact-ohmic}
+      - {terms: [model], method: stormer-verlet}
+  cfl: 0.5
+```
+
+The split is second order, also with a fourth-order method for the waves. A split starts each step of `leapfrog-me4` anew, which lowers its
+limit on $\omega\Delta t$ from 5.69 to 3.23 and lets it damp the fastest waves; `stormer-verlet` keeps its limit of 2. In a good conductor, $\sigma\Delta t/\varepsilon \gg 1$,
+it is stable but wrong: the electric field is gone after each step, so the magnetic field no longer diffuses. Resolve
+$\sigma\Delta t/\varepsilon$, or use an unsplit implicit method there.
 
 ## Staggered methods
 
@@ -625,10 +648,13 @@ timestepping:
   where they stopped. Results there
   are robust, not accurate in time: the cap takes the place of a rate that the step does not resolve. `tau: 0` ends every sweep at saturation.
   The converged step takes as many sweeps for fast phase changes as for slow ones
-  ([report](../verification/generated/tswe-bounded-stiff.md), `tau` from an hour to 0 with every kind of step). Three things can keep it from its tolerance, and three sweeps are
+  ([report](../verification/generated/tswe-bounded-stiff.md), `tau` from an hour to 0 with every kind of step). Two things can keep it from its tolerance, and three sweeps are
   the better choice then: diffusion with a `max_diffusion_number` above 1 (`anderson: 5` settles at 5, the plain
-  iteration does not), `equilibrium: none` with a reaction number above 2, and a `coupling` of the
-  `reactions` in cells where one of the two waters runs out.
+  iteration does not), and `equilibrium: none` with a reaction number above 2. A `coupling` of the `reactions` to each other, of any
+  sign and at any `tau`, settles like uncoupled ones, and so do the cross effects of `moist-diffusion` (up to a `max_diffusion_number` of 0.5 at least).
+  A `coupling` of phase changes to the flow (its times `condensation` and `rain_evaporation`) settles too, in 12 to 30 sweeps as a rule and up to 70 in single steps, with
+  `tau` down to a thousandth of the step and flow times up to 8 steps. One of 2352 steps tested did not: it went back and forth between two states up to 1e-6 apart in the mixing ratios. With much longer flow times
+  (25 steps) the pressure of the phase changes exceeds that of the fluid and drives a violent flow, which needs a shorter step.
 - **Rain.** `rain-formation` is part of the bounded step too (with `forcings: midpoint` in the `energy-conserving` block). It takes no more
   cloud than the transport leaves, and with `equilibrium: cap` it stops at its threshold. Its converged step settles for rates up to
   $2/\Delta t$, more slowly near that. It can still be a group of its own of a `split` step. Other forcings are added without a limit.

@@ -7,6 +7,7 @@
 #include "curl_form_open.hpp"
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/hodge_options.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
 #include "gemina/ic/scaled_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
@@ -42,9 +43,6 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     block.expect_keys({"type", "coriolis", "vorticity", "transport", "per_variable", "mixing_ratios", "step_limiter"});
     if (ctx_->dim() != 2)
         throw ConfigError(path_, "curl-form needs mesh.dim 2, the mesh has dim " + std::to_string(ctx_->dim()));
-    using Mesh = MeshGeometry::Type;
-    if (const auto& g = ctx_->geometry(); g.type != Mesh::Rectilinear && g.type != Mesh::Stretched && g.type != Mesh::Annulus)
-        throw ConfigError(path_, "curl-form needs an orthogonal mesh (mesh.geometry: rectilinear, stretched or annulus), not " + g.name);
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "curl-form");
     if (block.has("coriolis") && !block.child("coriolis").is_null()) {
         const Config c = block.child("coriolis");
@@ -132,6 +130,21 @@ void CurlFormBracket::read_vorticity(const Config& z)
     else if (half != "corrected") throw ConfigError(z.child("half_cells").path(), "must be corrected or compatible");
 }
 
+namespace {
+
+/// The reconstruction of a ratio a / h that "ratio-upwind", "ratio-weno3" or "ratio-weno5" names, or none.
+std::optional<declib::FaceValueOptions> face_ratio(const std::string& name)
+{
+    declib::FaceValueOptions o;
+    if (name == "ratio-upwind") return o;
+    if (name != "ratio-weno3" && name != "ratio-weno5") return std::nullopt;
+    o.reconstruction = declib::FaceReconstruction::Weno;
+    o.weno_order = name == "ratio-weno3" ? 3 : 5;
+    return o;
+}
+
+} // namespace
+
 void CurlFormBracket::read_transport(const Config& block)
 {
     const Config t = block.child_or_empty("transport");
@@ -145,7 +158,15 @@ void CurlFormBracket::read_transport(const Config& block)
                               "lie needs mesh.grid_mapping twisted-on-primal next to walls (straight-on-primal cuts the cells "
                               "of the densities there)");
         lie_ = true;
-        lie_options_ = TransportOptions(block, ctx_, {"scheme"});
+        lie_options_ = TransportOptions(block, ctx_, {"scheme", "buoyancy"});
+        if (t.has("buoyancy")) {
+            buoyancy_ratio_ = face_ratio(t.get<std::string>("buoyancy"));
+            if (!buoyancy_ratio_)
+                throw ConfigError(t.child("buoyancy").path(), "must be ratio-upwind, ratio-weno3 or ratio-weno5 with scheme: lie");
+            for (const char* key : {"per_variable", "mixing_ratios"})
+                if (const Config c = block.child_or_empty(key); !c.is_null() && c.has("S"))
+                    throw ConfigError(c.child("S").path(), "S already has a reconstruction, transport.buoyancy");
+        }
         return;
     }
     for (const char* key : {"per_variable", "mixing_ratios"})
@@ -169,27 +190,34 @@ void CurlFormBracket::read_transport(const Config& block)
     const auto b = t.get<std::string>("buoyancy", "ratio-of-means");
     if (b == "mean-of-ratios") edge_values_ = EdgeValues::MeanOfRatios;
     else if (b == "entropy-conserving") edge_values_ = EdgeValues::EntropyConserving;
-    else if (b != "ratio-of-means" && !reconstruction(b, buoyancy_))
-        throw ConfigError(t.child("buoyancy").path(),
-                          "must be ratio-of-means, mean-of-ratios, entropy-conserving, upwind, weno3 or weno5");
+    else if (b != "ratio-of-means" && !reconstruction(b, buoyancy_)) {
+        buoyancy_ratio_ = face_ratio(b);
+        if (!buoyancy_ratio_)
+            throw ConfigError(t.child("buoyancy").path(),
+                              "must be ratio-of-means, mean-of-ratios, entropy-conserving, upwind, weno3, weno5, ratio-upwind, "
+                              "ratio-weno3 or ratio-weno5");
+    }
     const auto c = t.get<std::string>("tracers", "centered");
     if (c != "centered") {
-        tracers_ = declib::FaceValueOptions{};
-        if (c == "weno3" || c == "weno5") {
-            tracers_->reconstruction = declib::FaceReconstruction::Weno;
-            tracers_->weno_order = c == "weno3" ? 3 : 5;
-        } else if (c != "upwind") {
-            throw ConfigError(t.child("tracers").path(), "must be centered, upwind, weno3 or weno5");
-        }
+        tracers_ = face_ratio("ratio-" + c);
+        if (!tracers_) throw ConfigError(t.child("tracers").path(), "must be centered, upwind, weno3 or weno5");
     }
-    if (t.has("weno_epsilon")) {
-        if (depth_.reconstruction != declib::DepthReconstruction::Weno && buoyancy_.reconstruction != declib::DepthReconstruction::Weno &&
-            !(tracers_ && tracers_->reconstruction == declib::FaceReconstruction::Weno))
-            throw ConfigError(t.child("weno_epsilon").path(), "needs weno3 or weno5 for depth, buoyancy or tracers");
-        depth_.weno_epsilon = buoyancy_.weno_epsilon = t.get<Real>("weno_epsilon");
-        if (!(depth_.weno_epsilon > 0)) throw ConfigError(t.child("weno_epsilon").path(), "must be positive");
-        if (tracers_) tracers_->weno_epsilon = depth_.weno_epsilon;
-    }
+    read_weno_epsilon(t);
+}
+
+void CurlFormBracket::read_weno_epsilon(const Config& t)
+{
+    if (!t.has("weno_epsilon")) return;
+    const auto weno = [](const std::optional<declib::FaceValueOptions>& o) {
+        return o && o->reconstruction == declib::FaceReconstruction::Weno;
+    };
+    if (depth_.reconstruction != declib::DepthReconstruction::Weno && buoyancy_.reconstruction != declib::DepthReconstruction::Weno &&
+        !weno(buoyancy_ratio_) && !weno(tracers_))
+        throw ConfigError(t.child("weno_epsilon").path(), "needs weno3 or weno5 for depth, buoyancy or tracers");
+    depth_.weno_epsilon = buoyancy_.weno_epsilon = t.get<Real>("weno_epsilon");
+    if (!(depth_.weno_epsilon > 0)) throw ConfigError(t.child("weno_epsilon").path(), "must be positive");
+    if (buoyancy_ratio_) buoyancy_ratio_->weno_epsilon = depth_.weno_epsilon;
+    if (tracers_) tracers_->weno_epsilon = depth_.weno_epsilon;
 }
 
 std::vector<StateVariable> CurlFormBracket::variables() const
@@ -241,7 +269,13 @@ void CurlFormBracket::bind(const VariableSet& vars)
     to_vertices_ = declib::layout_identity(S2, T0);
     to_centers_ = declib::layout_identity(T2, S0);
     to_twisted_ = declib::layout_identity(S1, T1);
-    star_vorticity_ = declib::HodgeStar::create(S2);
+    star_vorticity_ = point_value_star(S2, ctx_->orthogonal());
+    if (!ctx_->orthogonal()) {
+        // For the velocity along the edges, which chooses upwind sides and the shift of apvm: a sparse second-order star.
+        declib::HodgeOptions o(declib::HodgeScheme::MetricAveraged);
+        o.sparse_from.fill(S1->cells().complex);
+        vorticity_.star = declib::HodgeStar::create(S1, o);
+    }
     bind_reconstructions(vars);
     if (limiter_) {
         std::vector<std::string> names;
@@ -329,14 +363,28 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
                 advected_.wall_scale = ones(S2->dual_space()->boundary_space());
         }
     }
+    const auto reconstruct_ratio = [&](Density& q, const declib::NaryPtr& value) {
+        q.edge_value = value;
+        q.scale = ones(T2);
+        q.unit = ones(T1);
+    };
+    if (buoyancy_ratio_ || tracers_)
+        if (!to_straight_) to_straight_ = declib::layout_identity(T1, S1);
+    if (buoyancy_ratio_)
+        attempt("transport.buoyancy", [&] {
+            for (auto& q : densities_)
+                if (q.name == "S") reconstruct_ratio(q, declib::FaceValue::create(T2, *buoyancy_ratio_));
+        });
     if (lie_) {
         std::vector<AdvectedQuantity*> advected;
         for (auto& q : densities_) {
+            if (q.edge_value) continue;
             q.frozen = std::make_unique<declib::Form>(T2->zeros());
             advected.push_back(&q);
         }
         lie_options_.attach_carriers(advected);
-        for (auto& q : densities_)
+        for (auto& q : densities_) {
+            if (q.edge_value) continue;
             try {
                 const auto scheme = lie_options_.scheme(q.name);
                 const auto product = q.mixing.carrier ? declib::InteriorProduct::create(T1, T2, scheme, q.mixing)
@@ -346,6 +394,7 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
             } catch (const declib::Error& e) {
                 throw ConfigError(path_ + ".transport", q.description() + ": " + e.what());
             }
+        }
         return;
     }
     const auto ratio = [&](const declib::MassFluxRatioOptions& o, const char* key, Upwinding& u) {
@@ -359,13 +408,11 @@ void CurlFormBracket::bind_reconstructions(const VariableSet& vars)
     ratio(depth_, "depth", depth_upwinding_);
     ratio(buoyancy_, "buoyancy", buoyancy_upwinding_);
     if (!tracers_) return;
-    attempt("transport.tracers", [&] { tracer_value_ = declib::FaceValue::create(T2, *tracers_); });
-    if (!to_straight_) to_straight_ = declib::layout_identity(T1, S1);
-    for (auto& q : densities_) {
-        if (q.index == ih_ || q.name == "S") continue;
-        q.scale = ones(T2);
-        q.unit = ones(T1);
-    }
+    attempt("transport.tracers", [&] {
+        const declib::NaryPtr value = declib::FaceValue::create(T2, *tracers_);
+        for (auto& q : densities_)
+            if (q.index != ih_ && q.name != "S") reconstruct_ratio(q, value);
+    });
 }
 
 void CurlFormBracket::bind_walls(const VariableSet& vars)
@@ -450,7 +497,7 @@ void CurlFormBracket::initialized(const State& x)
     // A tracer that is still zero is measured by the others.
     Real tracers = 0;
     for (const Density& q : densities_)
-        if (q.scale) tracers += std::abs(sum(x[q.index])) / sum(x[ih_]);
+        if (q.scale && q.name != "S") tracers += std::abs(sum(x[q.index])) / sum(x[ih_]);
     for (const Density& q : densities_) {
         if (!q.scale) continue;
         const Real own = std::abs(sum(x[q.index])) / sum(x[ih_]), size = own > 0 ? own : tracers;
@@ -561,8 +608,10 @@ declib::Expr CurlFormBracket::wall_gradient(const StateExprs& x, const GradientE
         if (q.index == ih_) continue;
         const declib::Expr& B = a.at(q.index);
         if (!B) continue;
+        // On straight-on-primal walls run along edges of v, whose force has the ratio of the transport.
+        const auto edges = [&] { return q.edge_value ? (*to_straight_)(upwinded_ratio(q, x, a.at(iv_))) : edge_ratio(q, x).second; };
         const declib::Expr e = no_flux_ ? vw::multiply(wall_ratio(q, x), (*wall_d_)(declib::boundary_values(with_wall_values(B))))
-                                        : declib::boundary_values(vw::multiply(edge_ratio(q, x).second, (*dB_)(B)));
+                                        : declib::boundary_values(vw::multiply(edges(), (*dB_)(B)));
         sum = sum ? sum + e : e;
     }
     return sum;
@@ -593,6 +642,15 @@ std::pair<declib::Expr, declib::Expr> CurlFormBracket::edge_ratio(const Density&
     const declib::Expr ad = vw::multiply(a, iv), hd = vw::multiply(h, iv);
     return {vw::divide((*mean_twisted_)(u, ad), (*mean_twisted_)(u, hd)),
             vw::divide((*mean_straight_)(g, ad), (*mean_straight_)(g, hd))};
+}
+
+declib::Expr CurlFormBracket::upwinded_ratio(const Density& q, const StateExprs& x, const declib::Expr& Fg) const
+{
+    const auto parameter = [](const std::shared_ptr<declib::Form>& f, const char* name) {
+        return declib::Expr::parameter(std::shared_ptr<const declib::Form>(f), name);
+    };
+    const declib::Expr c = vw::multiply(vw::divide(x.at(q.index), x.at(ih_)), parameter(q.scale, "1/c0"));
+    return vw::multiply((*q.edge_value)({c, Fg}), parameter(q.unit, "c0"));
 }
 
 declib::Expr CurlFormBracket::vorticity_term(const StateExprs& x, const declib::Expr& X, const declib::Expr& F,
@@ -645,6 +703,13 @@ declib::Expr CurlFormBracket::inverse_depth(const StateExprs& x) const
 CurlFormBracket::EdgeWeights CurlFormBracket::edge_weights(const Density& q, const StateExprs& x, const declib::Expr& Fg,
                                                            const declib::Expr& X) const
 {
+    if (q.edge_value) {
+        // The mass flux with its own edge values carries the reconstructed ratio.
+        const declib::Expr twisted = upwinded_ratio(q, x, Fg), straight = (*to_straight_)(twisted);
+        const EdgeWeights h = edge_weights(densities_.front(), x, Fg, X);
+        return {[=](const declib::Expr& F) { return vw::multiply(twisted, h.flux(F)); },
+                [=](const declib::Expr& G) { return h.gradient(vw::multiply(straight, G)); }};
+    }
     if (lie_) {
         auto at = q.coefficients(x);
         at.insert(at.begin(), {X_frozen_.get(), X});
@@ -655,16 +720,7 @@ CurlFormBracket::EdgeWeights CurlFormBracket::edge_weights(const Density& q, con
                 }};
     }
     declib::Expr twisted, straight;
-    if (q.scale) {
-        const auto parameter = [](const std::shared_ptr<declib::Form>& f, const char* name) {
-            return declib::Expr::parameter(std::shared_ptr<const declib::Form>(f), name);
-        };
-        const declib::Expr c = vw::multiply(vw::divide(x.at(q.index), x.at(ih_)), parameter(q.scale, "1/c0"));
-        twisted = vw::multiply((*tracer_value_)({c, Fg}), parameter(q.unit, "c0"));
-        straight = (*to_straight_)(twisted);
-    } else if (q.index != ih_) {
-        std::tie(twisted, straight) = edge_ratio(q, x);
-    }
+    if (q.index != ih_) std::tie(twisted, straight) = edge_ratio(q, x);
     const bool own = q.name == "S" && buoyancy_upwinding_.flux;
     const Upwinding& u = own ? buoyancy_upwinding_ : depth_upwinding_;
     declib::Expr density;
@@ -695,7 +751,7 @@ std::vector<declib::Expr> CurlFormBracket::tendency(const StateExprs& x, const G
     const declib::Expr F = no_flux(a.at(iv_));
     // The upwind sides and frozen weights belong to the flux of the energy.
     declib::Expr Fg, X;
-    if (depth_upwinding_.flux || buoyancy_upwinding_.flux || tracer_value_ || velocity_) Fg = no_flux(frozen.at(iv_));
+    if (depth_upwinding_.flux || buoyancy_upwinding_.flux || buoyancy_ratio_ || tracers_ || velocity_) Fg = no_flux(frozen.at(iv_));
     if (velocity_) X = (*velocity_)(Fg, x.at(ih_));
     // A bounded stage holds the sides of the densities with a force.
     declib::Expr Fs = Fg, Xs = X;

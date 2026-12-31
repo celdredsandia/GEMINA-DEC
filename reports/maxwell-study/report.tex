@@ -11,25 +11,25 @@
 \title{Structure-preserving discretizations of Maxwell's equations in GEMINA-DEC\\[4pt]
 \large Numerical scheme and results of the Maxwell study}
 \author{GEMINA-DEC developers}
-\date{Third edition, 27 December 2026}
+\date{Fourth edition, 29 December 2026}
 \begin{document}
 \maketitle
 \begin{abstract}
 \noindent
 GEMINA-DEC solves Maxwell's equations, with or without dissipation, as a metriplectic system discretized with discrete exterior calculus on
 staggered grids. This report describes the scheme: the bracket, the choices of discrete Hodge star, the treatment of conducting walls,
-the metric bracket for the dissipative terms, and the time integrators. It then gives the results of the Maxwell study so far: 25 pairs of stars on 11 grids without time stepping, seven of them in time against exact solutions, on boxes and annuli, and eighteen time integrators with four of them.
+the metric bracket for the dissipative terms, and the time integrators. It then gives the results of the Maxwell study: 25 pairs of stars on 11 grids without time stepping, seven of them in time against exact solutions, on boxes and annuli, and eighteen time integrators with four of them.
 Fourth-order collocation stars reach fourth order on periodic grids, uniform, stretched and non-orthogonal, and about third order with walls.
 Together with a fourth-order integrator they are cheaper than the second-order schemes on uniform grids and, for errors below about $3\cdot10^{-3}$, on the annulus. On a non-orthogonal grid with walls they are not yet:
 at the accuracies tested, the second-order metric-averaged star reaches the same error in less time, because it needs far less solver work. Where a star couples wall edges to interior edges, the wall condition must
 be imposed before the star is inverted. Projecting afterwards still conserves
 energy but loses the order of accuracy. The cheapest partner of a high-order star is the fourth-order modified-equation leapfrog, which needs about half the work of a fourth-order splitting; the second-order stars are best left with St\"ormer--Verlet. For the dissipative system the energy-conserving integrators keep the energy to round-off
-at any stiffness but damp stiff modes poorly, while the L-stable method damps them well and does not conserve energy. In the metric bracket the high-order stars keep their order only while the temperature is uniform, which the heat of the damping prevents;
+but damp stiff modes poorly, while the L-stable method damps them well and does not conserve energy. A split step with exact conduction conserves the energy lost by the field and is 65 to 130 times cheaper than the energy-conserving one, but only while $\sigma\dt/\varepsilon$ is below about 0.1. In good conductors it stops the diffusion of $B$. In the metric bracket the high-order stars keep their order only while the temperature is uniform, which the heat of the damping prevents;
 their errors nevertheless stay far below those of the second-order stars.
 \end{abstract}
 
 \noindent\fbox{\parbox{0.97\linewidth}{\textbf{Status.} The study is planned in seven stages (\code{plans/maxwell-study.md}). Stages 1 and 2, the choice of the Hodge star, have been run in GEMINA-DEC on all grids (Sections~\ref{sec:spectrum} and~\ref{sec:stage2}), and stage 3, the time integrators, on boxes and one ring (Section~\ref{sec:res-integrators}).
-Stage 4, the hard cases, is in Section~\ref{sec:res-hard}, stage 5, error against time, in Section~\ref{sec:res-work5}, and stage 6, the metric bracket in space, in Section~\ref{sec:res-bracket}. The last stage, time stepping with dissipation, has not been run in full. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
+Stage 4, the hard cases, is in Section~\ref{sec:res-hard}, stage 5, error against time, in Section~\ref{sec:res-work5}, stage 6, the metric bracket in space, in Section~\ref{sec:res-bracket}, and stage 7, time stepping with dissipation, in Section~\ref{sec:res-damping}. All stages have been run. The results come from three sources, named with every table and figure: (V)~GEMINA-DEC's existing verification report, (G)~runs of GEMINA-DEC for this study, and (P)~separate test programs with the operators of DecLib++,
 written before GEMINA-DEC offered a choice of star. Grids are small, at most $64^3$ cells on a box in (G) and $28^3$ in (P). Section~\ref{sec:open} lists what is missing.}}
 
 \tableofcontents
@@ -288,7 +288,7 @@ exactly. On a mode of frequency $\omega$ it is positive definite when $\omega\dt
 of Table~\ref{tab:stars} and both wall treatments of Section~\ref{sec:walls}.
 
 \subsection{Methods for the dissipative system}
-The metric bracket couples all variables, so the staggered methods do not apply.
+The metric bracket couples all variables, so the staggered methods do not apply to the whole system. They can advance the waves in a split step.
 
 \paragraph{Energy-conserving methods.} With $J$ and the metric operator $K$ frozen at the midpoint and $\bar g=\int_0^1\nabla H(x^n+\tau(x^{n+1}-x^n))\,\mathrm d\tau$,
 \begin{equation}
@@ -301,6 +301,17 @@ Newton--Krylov, whose tolerance sets the energy error.
 
 \paragraph{Stiffness.} For Ohmic decay $\dot\sE=-(\sigma/\varepsilon)\sE$ put $z=\sigma\dt/\varepsilon$. The one-stage energy-conserving method multiplies $\sE$ by $(1-z/2)/(1+z/2)$, which tends to $-1$: it stays stable, but a stiff field oscillates instead of decaying. For
 an L-stable method the factor tends to 0.
+
+\paragraph{Split steps.} The Strang splitting takes half a step of the metric bracket, a step of the waves with a staggered method and another half step of the bracket. It is of second order whatever its parts are. The bracket alone can be advanced with the energy-conserving or an implicit Runge--Kutta method, or,
+for conduction alone, exactly: with $\lambda=\sigma/\varepsilon$,
+\begin{equation}
+D\leftarrow e^{-\lambda\dt}D,\qquad q_e=\half\,D_e\sE_e\,\big(1-e^{-2\lambda\dt}\big),\qquad u_v\leftarrow u_v+\half\sum_{e\ni v}q_e .
+\label{eq:exact-ohmic}
+\end{equation}
+Here $q_e$ is the field energy that edge $e$ loses, and each of its ends receives half of it as internal energy, from which the new entropy follows. The total energy is kept to round-off for any $\dt$, without a solve except that of the star. The sum of all $q_e$ is not negative; a single $q_e$ can be, with a star that is not diagonal.
+The bracket itself shares the entropy production, not the heat, equally between the two ends, and with a non-diagonal star its current feels $T$. The exact step therefore solves a slightly different semi-discrete system, whose solution differs by $O(h^2)$ where $T$ varies.
+
+A split starts every step of the modified-equation leapfrog anew. That lowers its limit on $\omega_{\max}\dt$ from 5.69 to 3.23, and below it the fastest waves are damped. St\"ormer--Verlet is a one-step method and keeps its limit and its shadow energy in the wave part.
 
 \section{Test problems and set-up}
 \label{sec:grids}
@@ -477,7 +488,7 @@ The times are single measurements with two runs at once on a four-core machine, 
 \subsection{Stage 5: error against time, in GEMINA-DEC}
 \label{sec:res-work5}
 The best pair of star and integrator of each kind ran to $t=1$ at 90\,\% of its stability limit, one run at a time, on one core of a four-core cloud machine that did little else (a plot or a \LaTeX{} run now and then). The time is that of the steps alone: the exact solution at the start and the end and the output take longer than all steps on the
-small grids, and were removed by the difference of two runs. The mass solves of MGD 4 use the new tensor-product preconditioner of DecLib++, also at the walls, where GEMINA-DEC needs a small change that is not merged yet. The uniform boxes ran three times and the wavy grid with walls twice, the wavy periodic grid and the annulus once. The shortest time counts. Where a run of more than half a second was repeated, the slowest repeat took 1.33 times as long as the fastest in the median, and 2.03 times at most, so ratios below about 1.5 mean little.
+small grids, and were removed by the difference of two runs. The mass solves of MGD 4 use the new tensor-product preconditioner of DecLib++, also at the walls, with GEMINA-DEC's walls solve built on it. The uniform boxes ran three times and the wavy grid with walls twice, the wavy periodic grid and the annulus once. The shortest time counts. Where a run of more than half a second was repeated, the slowest repeat took 1.33 times as long as the fastest in the median, and 2.03 times at most, so ratios below about 1.5 mean little.
 
 \begin{figure}[ht]\centering\includegraphics[width=\linewidth]{work_gemina}
 \caption{(G) Total error at $t=1$ against the time of the steps. Each point is one grid. St\"ormer--Verlet with the second-order stars, the modified-equation leapfrog with collocation, Blanes--Moan 4 with MGD 4.}\label{fig:work-gemina}\end{figure}
@@ -512,7 +523,7 @@ about $10^{-7}$ at $\dt=0.04$, and the SDIRK methods by $10^{-4}$. The entropy g
 \caption{(G) Damping of $\sE$ per step in a conductor against $z=\sigma\dt/\varepsilon$ (geometric mean over 6 steps, $6^3$ cells). Dotted: the exact factor $e^{-z}$.}\label{fig:stiff}\end{figure}
 
 In Figure~\ref{fig:stiff} the methods agree with the exact decay up to $z\approx1$ and part beyond it. At $z=50$ the one-stage energy-conserving method removes only 8\,\% of the field per step and the two-stage method 21\,\%, while SDIRK2 removes 92\,\%. In exchange SDIRK2 changes the total energy by up to $2.5\cdot10^{-4}$,
-half of the electric energy at the start, whereas the energy-conserving methods stay below $10^{-14}$. No method available today does both. A splitting with the exact Ohmic step, which puts the lost field energy into $s$, could; it is in the plan.
+half of the electric energy at the start, whereas the energy-conserving methods stay below $10^{-14}$. No single method does both. Section~\ref{sec:res-damping} tests a splitting with the exact step \eqref{eq:exact-ohmic}, which damps $\sE$ correctly at any $z$ and conserves the energy.
 
 \subsection{Approach to equilibrium}
 \begin{figure}[ht]\centering\includegraphics[width=\linewidth]{equilibrium}
@@ -548,10 +559,32 @@ Right: a decaying sine of $T$, Fourier's law.}\label{fig:bracket}\end{figure}
 \item \textbf{Use one star for both.} A Whitney energy with a diagonal bracket is no more accurate than Whitney in both, and with both relaxation processes it needs a smaller explicit step: with a step that every star allows for itself, the runs of $20^2$ and $40^2$ cells blew up.
 \end{itemize}
 
-\section{Conclusions so far, and what is missing}
+\subsection{Stage 7: time stepping with dissipation, in GEMINA-DEC}
+\label{sec:res-damping}
+The methods of Section~\ref{sec:time} for the dissipative system were compared unsplit and split on three problems. The first is a damped wave with $\sigma=2$, with conduction alone and with every process, on a periodic box and on the wavy grid with walls. The second is the same wave on the box with one step, $\dt=0.02$, in ever better conductors. The third is a closed box on its way to equilibrium.
+The error of the time step compares $D$ and $B$ at $t=1$ with RK4 on the same grid at a much smaller step.
+
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{damping}
+\caption{(G) Error of the time step at $t=1$. Left and middle: against time on one core, conduction with $\sigma=2$, four steps per method. Right: with $\dt=0.02$ and $\sigma$ from 1 to 1000. EC~$s$: energy-conserving with $s$ stages; SV and ME4: St\"ormer--Verlet and the modified-equation leapfrog, split.}\label{fig:damping}\end{figure}
+\input{tables/damping}
+\input{tables/damping_long}
+
+\begin{itemize}[nosep]
+\item \textbf{The exact step makes the split cheap.} St\"ormer--Verlet with \eqref{eq:exact-ohmic} needs 65 to 130 times less time than the one-stage energy-conserving method for the same error (Table~\ref{tab:damping}). An implicit method inside the split gives the same error, but needs 30 to 100 times the time of the exact step.
+\item \textbf{RK4 is as fast and more accurate} while conduction is weak. At its longest step it is already below the errors of the split steps, except that St\"ormer--Verlet with the metric-averaged star is cheaper for errors of about $5\cdot10^{-3}$. It handles every process without a split. It has no exact energy, but changed $H$ by at most $3\cdot10^{-5}$ in the runs of Table~\ref{tab:damping}.
+\item \textbf{Energy.} Only the unsplit energy-conserving methods keep $H$ to round-off. The exact step does so for its own part, and what is left is the oscillation of the staggered method, up to 1\,\% at the longest steps.
+\item \textbf{Splitting fails in good conductors.} For $\sigma\dt/\varepsilon\lesssim0.1$ the split adds little to the error. At 0.4 every split method has an error of 7 to 11\,\%, whatever its parts, and at 4 about 34\,\% (Figure~\ref{fig:damping}, right). With the exact step nothing blows up, and the energy changes by at most 0.7\,\%. But that step removes $\sE$ before the waves see it, and $\sE\approx d\sH/\sigma$ is what lets $B$ diffuse, so $B$ stays where it is.
+The unsplit methods improve instead, because the fast transient is gone at $t=1$ and the diffusion that is left is slow. A split step with exact decay therefore does \emph{not} give both exact energy and the right behaviour at large $z$, as an earlier edition of this report hoped.
+\item \textbf{The best conductors need an L-stable method.} RK4 is unstable for $\sigma\dt/\varepsilon$ above 2.8. At 20, Newton's method for the energy-conserving equations did not converge to the tolerance used, and only SDIRK2 and SDIRK3 gave the right fields. They change the energy by about $10^{-3}$ and need a sparse matrix, so in these runs they worked with the diagonal star only.
+\item \textbf{The modified-equation leapfrog loses in a split.} Its limit drops from 5.69 to 3.23, as Section~\ref{sec:time} predicts. The runs beyond it on the wavy grid blew up. The splitting error makes the whole second order, so that it gains little over St\"ormer--Verlet at the same time, and loses with collocation 4 on the wavy grid.
+\item \textbf{The exact step and the bracket differ in space.} On the wavy grid with the metric-averaged star the error in Figure~\ref{fig:damping}'s measure levels off at $3.3\cdot10^{-3}$ with the exact step, but falls to $3.4\cdot10^{-4}$ with the bracket. This is the $O(h^2)$ difference explained at \eqref{eq:exact-ohmic}, not an error in time: the error against the exact solution, 0.8 to 0.9\,\%, is no larger with the exact step.
+\item \textbf{Long runs.} Every run went towards equilibrium, and the entropy fell in no step by more than round-off (Table~\ref{tab:damping-long}). With every process, $T$ becomes uniform; with conduction alone nothing evens it out. RK4 kept $H$ to $3\cdot10^{-7}$ over 1000 steps in half the time of the energy-conserving method, on the wavy grid in a tenth.
+\end{itemize}
+
+\section{Conclusions, and what is missing}
 \label{sec:open}
 
-\textbf{What the results support so far}
+\textbf{What the results support}
 \begin{enumerate}[nosep]
 \item Orthogonal grids: collocation (the same star as \code{Sbp}) with the modified-equation leapfrog, on the annulus at every error. On a box with walls the second-order stars are faster for errors above about $7\cdot10^{-4}$.
 \item Non-orthogonal grids without walls: collocation 4, or 6 for small errors. Both keep their order on the strongly wavy grid.
@@ -563,7 +596,8 @@ Right: a decaying sine of $T$, Fourier's law.}\label{fig:bracket}\end{figure}
 \item Media: high-order stars keep their order in a smooth medium and pay most over long times. With a jump every star is of about second order, provided that the coefficient is averaged on edges and faces that lie in the interface.
 \item Integrators without dissipation: St\"ormer--Verlet for the second-order stars, the modified-equation leapfrog for the high-order ones, and Blanes--Moan 4 when the error in time must be below about $10^{-5}$ or the energy may not oscillate. All of them keep a shadow energy exactly.
 \item The metric bracket: the energy's star in the bracket too (W1). High order survives only while the temperature is nearly uniform, and the damping itself heats the medium; the error stays far below that of the second-order stars unless $T$ varies by a factor of about 100. Heat conduction is of second order with every star.
-\item With dissipation: the energy-conserving methods, unless $\sigma\dt/\varepsilon\gg1$, where they hardly damp.
+\item With dissipation the step follows from $z=\sigma\dt/\varepsilon$. For $z\lesssim0.1$ take RK4, or St\"ormer--Verlet split with the exact conduction step if a second-order star is used and conduction is the only loss. If $H$ must be exact, take the two-stage energy-conserving method, up to $z$ of about 4.
+Beyond that take SDIRK2, which is not exact in the energy. Do not split for $z>0.1$.
 \end{enumerate}
 
 \medskip\noindent\textbf{What is missing}
@@ -575,9 +609,10 @@ Right: a decaying sine of $T$, Fourier's law.}\label{fig:bracket}\end{figure}
 \item Larger grids and parallel runs; a stencil at material interfaces that keeps the order of the high-order stars.
 \item W4, forces at the quadrature points, which needs an addition to DecLib++ and is the only known way to more than second order when the temperature varies.
 \item A conductivity that varies in space, which the bracket does not take yet; damped modes of the annulus as exact solutions.
-\item A split method that combines a staggered step with an exact or L-stable dissipative step.
+\item An explicit step for good conductors that solves the conduction together with the drift of $D$, with $\sH$ frozen, and so keeps the diffusion of $B$.
+\item The exact step together with the relaxation processes and heat conduction. Today these need an implicit group.
 \end{itemize}
-This report will be extended after each stage of the plan, and its preliminary (P) results replaced by runs of GEMINA-DEC.
+With stage 7 the plan is complete. The items above are the follow-up work.
 
 \appendix
 \section{Reproducing the results}
@@ -589,8 +624,9 @@ This report will be extended after each stage of the plan, and its preliminary (
 \code{make\_integrator\_results.py}.
 \item (G), stage 4: in \code{programs/}, \code{run\_hard\_cases.py}, also with \code{--late}, and then
 \code{make\_hard\_results.py}.
-\item (G), stage 5: in \code{programs/}, \code{run\_work.py}, with nothing else running, and then \code{make\_work\_results.py}. It needs the walls preconditioner for the MGD 4 times.
+\item (G), stage 5: in \code{programs/}, \code{run\_work.py}, with nothing else running, and then \code{make\_work\_results.py}.
 \item (G), stage 6: in \code{programs/}, \code{run\_bracket.py} and then \code{make\_bracket\_results.py}.
+\item (G), stage 7: in \code{programs/}, \code{run\_damping.py}, in three parts, and then \code{make\_damping\_results.py}.
 \item (P): \code{programs/maxwell\_time\_domain.cpp} and \code{programs/metric\_weights*.py}. The usage is at the top of each file. The raw output is in \code{data/}.
 \item \code{python3 programs/make\_figures.py} and \code{python3 programs/make\_stage\_results.py} rebuild all figures and the generated tables; \code{latexmk -pdf report.tex slides.tex} builds the documents.
 \end{itemize}

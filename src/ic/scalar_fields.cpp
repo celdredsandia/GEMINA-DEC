@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -256,6 +257,28 @@ private:
     Real in_, out_;
 };
 
+class Checkerboard final : public ScalarField {
+public:
+    Checkerboard(std::vector<Real> c, std::array<Real, 2> values) : c_(std::move(c)), values_(values) {}
+    Real operator()(std::span<const Real> x) const override
+    {
+        bool odd = false;
+        for (std::size_t a = 0; a < c_.size(); ++a) odd = odd != (x[a] < c_[a]);
+        return values_[odd ? 1 : 0];
+    }
+    bool piecewise_constant() const override { return true; }
+    std::vector<std::vector<Real>> interfaces() const override
+    {
+        std::vector<std::vector<Real>> out;
+        for (const Real c : c_) out.push_back({c});
+        return out;
+    }
+
+private:
+    std::vector<Real> c_;
+    std::array<Real, 2> values_;
+};
+
 class Disc final : public ScalarField {
 public:
     /// With @p slot_width > 0 a slot along axis 1 (Zalesak's cylinder), open at the low side, @p slot_length deep.
@@ -386,7 +409,7 @@ ScalarJet reciprocal(const ScalarJet& a) noexcept
 
 std::vector<std::string> scalar_field_shapes()
 {
-    return {"constant", "cone", "cosine-bell", "critical-sine", "disc", "gaussian", "jiang-shu", "layers",
+    return {"checkerboard", "constant", "cone", "cosine-bell", "critical-sine", "disc", "gaussian", "jiang-shu", "layers",
             "linear", "sine", "slotted-cylinder", "step"};
 }
 
@@ -502,6 +525,13 @@ std::unique_ptr<ScalarField> make_scalar_field(const Config& spec, const DecCont
         for (std::size_t i = 1; i < in.size(); ++i)
             if (!(in[i] > in[i - 1])) throw ConfigError(spec.child("interfaces").path(), "must increase");
         return std::make_unique<Layers>(axis, in, values, f.dim);
+    }
+    if (shape == "checkerboard") {
+        expect({"shape", "center", "values"});
+        const Config v = spec.child("values");
+        if (!v.is_sequence() || v.size() != 2) throw ConfigError(v.path(), "expected two numbers");
+        return std::make_unique<Checkerboard>(read_point(spec, "center", f.centre()),
+                                              std::array<Real, 2>{v.at(0).as<Real>(), v.at(1).as<Real>()});
     }
     if (shape == "critical-sine") {
         expect({"shape", "wavenumbers", "amplitude", "background"});

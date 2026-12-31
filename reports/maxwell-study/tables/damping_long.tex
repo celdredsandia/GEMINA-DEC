@@ -1,0 +1,19 @@
+\begin{table}[ht]\centering\small
+\caption{(G) Stage 7. Closed boxes on their way to equilibrium, $\Delta t=0.025$. Largest relative change of the total energy, smallest change of the entropy in a step (0: below $10^{-13}$, round-off), $\max T-\min T$ at the end, and seconds on one core.}\label{tab:damping-long}
+\begin{tabular}{@{}lllrrrrr@{}}\toprule
+grid & method & processes & steps & $|\Delta H|/H$ & $\min\Delta S$ & spread of $T$ & time\\\midrule
+diagonal star, box walls & EC 1 & all & 1000 & 2.9e$-$14 & 0 & 3.6e$-$9 & 77\\
+diagonal star, box walls & SDIRK2 & all & 1000 & 7.4e$-$5 & 0 & 4.1e$-$8 & 431\\
+diagonal star, box walls & SV + exact & conduction & 1000 & 1.6e$-$4 & 0 & 3.2e$-$1 & 19\\
+diagonal star, box walls & SV + EC 1 & all & 1000 & 1.5e$-$4 & 0 & 3.6e$-$9 & 107\\
+diagonal star, box walls & RK4 & all & 1000 & 2.7e$-$7 & 0 & 3.6e$-$9 & 37\\
+diagonal star, box walls & SV + SDIRK2 & all & 1000 & 1.5e$-$4 & 0 & 8.0e$-$8 & 698\\
+diagonal star, box walls & ME4 + exact & conduction & 1000 & 6.2e$-$6 & 0 & 3.2e$-$1 & 26\\
+diagonal star, box walls & ME4 + EC 1 & all & 1000 & 5.3e$-$6 & 0 & 3.6e$-$9 & 107\\
+collocation 4 star, wavy walls & RK4 & all & 300 & 2.8e$-$7 & 4.2e$-$10 & 6.3e$-$4 & 48\\
+collocation 4 star, wavy walls & EC 1 & all & 300 & 7.7e$-$15 & 4.2e$-$10 & 6.3e$-$4 & 472\\
+collocation 4 star, wavy walls & SV + exact & conduction & 300 & 1.6e$-$4 & 2.0e$-$11 & 3.3e$-$1 & 18\\
+collocation 4 star, wavy walls & SV + EC 1 & all & 300 & 1.6e$-$4 & 4.3e$-$10 & 6.3e$-$4 & 469\\
+collocation 4 star, wavy walls & ME4 + exact & conduction & 300 & 6.3e$-$6 & 1.4e$-$11 & 3.3e$-$1 & 51\\
+collocation 4 star, wavy walls & ME4 + EC 1 & all & 300 & 5.4e$-$6 & 4.2e$-$10 & 6.3e$-$4 & 481\\
+\bottomrule\end{tabular}\end{table}

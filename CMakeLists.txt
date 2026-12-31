@@ -58,6 +58,7 @@ add_library(gemina
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
+  src/discrete/wall_velocity.cpp
   src/discrete/hodge_measures.cpp
   src/discrete/grid_noise.cpp
   src/discrete/hodge_options.cpp
@@ -77,6 +78,7 @@ add_library(gemina
   src/time/collocation.cpp
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
+  src/time/exact_ohmic.cpp
   src/time/saturation_adjustment.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp

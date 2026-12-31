@@ -1,0 +1,61 @@
+\section{Results: Hodge stars and bent grids}
+\label{sec:stars}
+
+So far the energy has used the diagonal star: the ratio of the sizes of a cell and its dual. It exists on orthogonal grids only. \key{hamiltonian.hodge\_star} chooses other matrices $M_1$ and $M_2$ for the two places where a star enters the energy,
+\begin{equation}
+  H=\sum_c h_cK_c(v;M_1)+\tfrac12S^{\mathsf T}M_2h+b^{\mathsf T}S ,
+  \label{eq:star-energy}
+\end{equation}
+the \emph{velocity star} $M_1$ of the kinetic energy and the mass flux (CF only) and the \emph{density star} $M_2$ of the potential energy (both forms). The bracket stays as it is, so energy, mass, buoyancy and circulation stay exact. The other operators of the
+curl form that need a point value of the vorticity take a star for the same grid.
+The \factStarRuns{} runs of this section are on the uniform grid, on the stretched one, in the box, and on two bent grids: $x\mapsto x+a\sin(2\pi x)\sin(2\pi y)$ in both coordinates with $a=0.05$ and $0.1$ (\key{wavy}), periodic and between walls, where CF takes the edges of the grid itself for the velocity. The scheme of CF is the one that
+Section~\ref{sec:recommendation} recommends: a centred depth, WENO5 for $S/h$ and $q$.
+
+\subsection{No star makes the order four}
+
+\paragraph{CF.} The averages of TRiSK in $q\hat z\times F$, the means over a cell in $K_c$ and the centred depth in the mass flux are second order. A star of higher order removes one of several errors of order two.
+
+\paragraph{LP.} The transport and the face values can be fourth order, and only the energy is left. Yet no energy makes the scheme fourth order. The unknowns are means over cells, $\bar m=m+\delta m''$ with $\delta=\Delta^2/24$ in one dimension. A bracket of order four needs the derivatives of the energy as point values,
+\begin{equation}
+  \frac{\partial H}{\partial\bar m}=u,\qquad\frac{\partial H}{\partial\bar h}=-\tfrac12u^2+\dots,\qquad u=\frac{\bar m-\delta\bar m''}{\bar h-\delta\bar h''}
+\end{equation}
+up to terms of order four. These are derivatives of one function only if their own derivatives are symmetric, which asks for
+$\int\frac uh\,(\mu\eta''-\eta\mu'')=0$ for all disturbances $\mu$ of $m$ and $\eta$ of $h$, and so for a uniform $u/h$. The potential energy has no such obstacle: $M_2$ of order four gives $\partial H/\partial S=\tfrac12h+b$ to order four.
+
+\subsection{The size of the error}
+
+\begin{table}[htbp]
+\centering
+\caption{Stars on periodic grids, $64^2$ cells: largest errors over a day, $u$ in $10^{-4}$ and $S$ in $10^{-5}$, and the double vortex after 2 days in per cent of the variation. The references of the double vortex on the uniform and the bent grid are means of a CF and an LP solution on $256^2$ cells, which differ by 0.4\,\%.}
+\label{tab:stars}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\input{generated/stars}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{The steady vortex on $64^2$ cells of the grid bent twice as much, and between walls: largest errors over a day, $u$ in $10^{-4}$ and $S$ in $10^{-5}$. In the last two columns the double vortex after 2 days on stretched cells and in the uniform box, in per cent; CF has no comparable cells in the box.}
+\label{tab:stars-walls}
+\scriptsize\setlength{\tabcolsep}{3.5pt}
+\input{generated/stars-walls}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{In CF take \key{galerkin} with \key{order: 4} for the velocity.} The error of the double vortex falls from 7.9 to 4.4\,\%, that of the steady vortex by a quarter, and no flow has a larger one. It is the best star on the bent grids as well, with errors only 5 to 30\,\% above those of the uniform grid at
+    $a=0.05$ except for the jet along the grid lines, which are no longer straight. \key{collocation} of order 4 lowers the error of the double vortex by a fifth, and order 6 by nothing more. The stars of order two that couple the axes, \key{galerkin} and \key{discrete-geometric}, are less accurate than the diagonal one.
+  \item \textbf{In LP with a velocity of order~4 take \key{collocation} with \key{order: 4} for the densities.} The error of the double vortex falls to a third, from 9.2 to 3.2\,\%, below that of every other scheme of this study at $64^2$ cells. The same happens on the stretched grid, the bent one and between walls. The price is the
+    steady vortex, whose error doubles but stays below that of CF. With a velocity of order~2 the gain is a sixth, so the pressure force and the transport have to be of order four together.
+  \item \textbf{A density star brings CF nothing.} It leaves the double vortex alone or makes it worse, and the errors of the jet and the vortex grow by half to nine tenths.
+  \item \textbf{The kinetic energies \key{blended} and \key{metric} change the errors by less than 5\,\%} with these stars. \key{hollingsworth} needs the diagonal star.
+  \item \textbf{Every combination has order two on every grid,} from 1.86 up, between walls and at $a=0.1$ as well, and every run finished.
+\end{itemize}
+
+\paragraph{Time steps.} The largest Courant number with \key{ssprk3}, found as in Section~\ref{sec:cost}, is 1.04 for CF with \key{galerkin} of order 4, against 0.8 with the diagonal star and with \key{collocation}, because this star slows down the waves on the scale of the grid. The density star of order 4 shortens the steps of LP with WENO7-Z by a sixth.
+
+\paragraph{Stability.} On the jet of Section~\ref{sec:stability} the star of order 4 leaves CF with a centred vorticity as calm as it was, and its rates with WENO5 for $q$ rise from 0.09 to 0.35\,$U/L$ at $c/U=1$ and from 0.3 to 1.3 at 0.3 (Table~\ref{tab:growth-cf}). In LP the density star hardly changes the rates with the pointwise Coriolis force, and lowers most of those with the balanced one.
+
+\paragraph{Open sides.} The rows of a velocity star of order 4 are wide, and next to an open side they do not converge: a uniform flow through the box has errors of 1 to 5\,\% that do not fall with the cells. The model refuses them there. Those of order 2 converge.
+
+\paragraph{Lakes on bent grids.} With the diagonal density star, whose values $h_c/|c|$ exist on every grid, a lake over a mountain rests on bent grids up to the quadrature of the bottom. Another $M_2$ sets it in motion there: the topography enters~\eqref{eq:star-energy} as $M_2$ applied to its integrals, which are the
+discrete surface less the depth only where the cells have equal size.
+

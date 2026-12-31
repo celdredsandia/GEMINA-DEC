@@ -95,6 +95,13 @@ public:
     /// @brief Largest characteristic speed, for CFL-based time steps.
     [[nodiscard]] virtual Real max_wavespeed(const State& x) const = 0;
 
+    /// @brief Polynomial degree of H in the variables @p group, the others fixed, or -1 if it is no polynomial of them.
+    [[nodiscard]] virtual int polynomial_degree_in(const std::vector<std::size_t>& group) const
+    {
+        (void)group;
+        return polynomial_degree();
+    }
+
     /**
      * @brief True when the gradient components of the variables in @p group
      *        depend only on those variables (H = H_1(group) + H_2(rest)).

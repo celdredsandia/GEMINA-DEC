@@ -67,7 +67,10 @@ is $K$ exactly, so both formulations give the same discrete solution.
 weighted norms for every degree, orientation and boundary set, with two
 boundary-cell exceptions when the data are nonzero. A dual-hosted form with
 essential faces converges at 3/2 in $L^2$ and first order in the largest
-value, because its data sit on half cells. A primal-hosted $k$-form ($k \ge 1$)
+value, because its data sit on half cells; so it does with the other
+second-order stars. High-order stars keep there the order that they have on the
+primal complex, since their mass matrices, taken with the metric on the dual
+complex, read the values of every form at the walls. A primal-hosted $k$-form ($k \ge 1$)
 with natural faces on two or more axes has a first-order largest error at the
 corners, where the cells are quarter cells; its $L^2$ error stays second order.
 Eigenvalues converge at second order.
@@ -265,7 +268,7 @@ $$
 
 A manufactured source needs derivatives of the coefficients, so source
 problems take smooth coefficients (numbers and `sine` or `constant` profiles);
-`layers`, `step` and checkpoint coefficients are for eigenproblems and
+`layers`, `step`, `checkerboard` and checkpoint coefficients are for eigenproblems and
 `source: none`. The forcing $L_w u$ and the traces are evaluated pointwise
 from the value, gradient and Hessian of $u$ and of each coefficient (product
 and chain rules).

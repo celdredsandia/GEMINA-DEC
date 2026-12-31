@@ -91,6 +91,8 @@ public:
     void bind(const VariableSet& vars) override;
     [[nodiscard]] bool supports_scales() const override { return true; }
     [[nodiscard]] int polynomial_degree() const override { return thermal_ ? -1 : 2; }
+    /// @brief 2 in the fields, with or without an internal energy.
+    [[nodiscard]] int polynomial_degree_in(const std::vector<std::size_t>& group) const override;
     void statistics(const State& x, StatsRow& row) const override;
     /**
      * @brief The largest light speed. With another star than the diagonal one, the speed c for which the largest
@@ -118,6 +120,19 @@ public:
 
     /// @brief True when the energy has an internal energy (and the state an entropy density s).
     [[nodiscard]] bool has_internal_energy() const noexcept { return thermal_; }
+
+    /// @brief The permittivity, or nothing where it is a profile.
+    [[nodiscard]] std::optional<Real> uniform_permittivity() const
+    {
+        return eps_.profile ? std::nullopt : std::optional<Real>(eps_.value);
+    }
+    /// @brief The map from D to E, before the wall edges are zeroed.
+    [[nodiscard]] const declib::OpPtr& electric_star() const noexcept { return starE_; }
+    /**
+     * @brief The entropies of the dual cells of the state @p x after each took up the energy @p heat (in the layout of
+     *        s): c |V| T grows by it, so s -> s + c V ln(1 + heat / (c |V| T)). Only with an internal energy.
+     */
+    [[nodiscard]] declib::Expr heated(const StateExprs& x, const declib::Expr& heat) const;
 
     /// @brief The Hodge stars of the energy.
     [[nodiscard]] const MaxwellStars& stars() const noexcept { return stars_; }

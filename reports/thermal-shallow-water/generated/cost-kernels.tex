@@ -1,0 +1,15 @@
+\begin{tabular}{@{}llrr@{}}
+\toprule
+& & \multicolumn{2}{c}{ms per step} \\ Grid & Scheme & one per term & fused \\
+\midrule
+periodic & CF WENO5, $q$ WENO5 & 23 & 16 \\
+ & CF centred, $S/h$ WENO5, $q$ WENO5 & 42 & 11 \\
+ & LP WENO5, balanced & 106 & 124 \\
+ & LP WENO7-Z, $u$ order 4, pointwise & 114 & 164 \\
+\midrule
+box & CF WENO5, $q$ WENO5 & 52 & 51 \\
+ & CF centred, $S/h$ WENO5, $q$ WENO5 & 71 & 33 \\
+ & LP WENO5, balanced & 151 & 249 \\
+ & LP WENO7-Z, $u$ order 4, pointwise & 220 & 338 \\
+\bottomrule
+\end{tabular}

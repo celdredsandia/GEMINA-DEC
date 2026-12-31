@@ -100,7 +100,8 @@ class MoistShallowWaterEntropy;
  *
  * Upwinded ratios of the other densities (`transport.tracers`: `upwind`, `weno3`, `weno5`; default
  * `centered`, the centred edge values above): sigma_a is the ratio a / h of the cells reconstructed on the
- * edge by declib::FaceValue, on the side the flux comes from.
+ * edge by declib::FaceValue, on the side the flux comes from. `transport.buoyancy: ratio-upwind | ratio-weno3 |
+ * ratio-weno5` does the same for S, with either `transport.scheme` and any edge value of h: rho_S = sigma_S rho_h. S = s0 h stays so.
  *
  * `step_limiter` bounds the ratios a / h inside the steps of `energy-conserving` with `solver:
  * sweeps`, see StepLimiter. The energy balance is not affected.
@@ -171,10 +172,10 @@ class MoistShallowWaterEntropy;
  * `weights` (`metric`, default, or `combinatorial`), `edge`, `coriolis_edge`, `apvm_c` (0.5), `weno_epsilon`
  * (1e-6), `weno_upwind`, `wall_rule`, `half_cells`, and with `interior-product` `coriolis_edge` and the keys of a transport scheme;
  * `transport`: `scheme` (`trisk`, default, or `lie`), with `trisk` `depth`, `buoyancy`, `tracers`,
- * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme;
+ * `weno_epsilon` (1e-6), and with `lie` the keys of a transport scheme and `buoyancy: ratio-*` for S;
  * `per_variable` and `mixing_ratios` (`lie` only); `step_limiter`.
  *
- * Rectilinear, `stretched` and `annulus` meshes, the orthogonal ones. The whole bracket is one expression graph. With centred edge values its first and second
+ * Every mesh whose star of the velocity the energy has (ThermalShallowWaterHamiltonian): the diagonal one on orthogonal meshes. The whole bracket is one expression graph. With centred edge values its first and second
  * derivatives are exact; upwinded ones have the derivative of the active branch, and
  * interior products that of their frozen weights.
  *
@@ -225,7 +226,8 @@ private:
     /// A density of the model other than h.
     struct Density : AdvectedQuantity { // the members of the base beyond index and name: lie_
         declib::OpPtr flux, gradient;   // X -> i_X a (frozen) and its pairing adjoint
-        std::shared_ptr<declib::Form> scale, unit; // tracers_: 1 / c0 on the cells and c0 on the edges, c0 the size of a / h
+        declib::NaryPtr edge_value;     // (a / h, F) -> the ratio on the edges, upwinded (buoyancy_ratio_, tracers_), or null
+        std::shared_ptr<declib::Form> scale, unit; // with edge_value: 1 / c0 on the cells and c0 on the edges, c0 the size of a / h
     };
     /// The two uses of the edge weights rho_a of a density: F -> rho_a F and G -> rho_a G.
     struct EdgeWeights {
@@ -241,6 +243,7 @@ private:
                                                      const LimitedRatios* limited) const;
     void read_vorticity(const Config& block);
     void read_transport(const Config& bracket);
+    void read_weno_epsilon(const Config& transport);
     void bind_reconstructions(const VariableSet& vars);
     /// Q F, the skew vorticity term of the flux @p F; @p X is the transport velocity of the energy's flux,
     /// @p data the potential vorticity on the boundary, if it is not that of the walls, and @p through puts the
@@ -294,6 +297,8 @@ private:
     [[nodiscard]] Real potential_enstrophy(const State& x, Vorticity kind = Vorticity::Absolute) const;
     /// Edge values of the density @p q over h, as twisted (first) and straight (second) 1-forms.
     [[nodiscard]] std::pair<declib::Expr, declib::Expr> edge_ratio(const Density& q, const StateExprs& x) const;
+    /// The ratio a / h of a density with an edge_value on the twisted edges, on the side the flux @p Fg comes from.
+    [[nodiscard]] declib::Expr upwinded_ratio(const Density& q, const StateExprs& x, const declib::Expr& Fg) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -305,7 +310,7 @@ private:
     bool combined_ = false;                             // vorticity.coriolis_edge combined
     std::shared_ptr<const declib::ExtrusionScheme> vorticity_scheme_; // of interior-product (null: trisk)
     declib::MassFluxRatioOptions depth_, buoyancy_;     // transport.scheme trisk
-    std::optional<declib::FaceValueOptions> tracers_;   // transport.tracers, unless centered
+    std::optional<declib::FaceValueOptions> buoyancy_ratio_, tracers_; // transport.buoyancy ratio-*; transport.tracers, unless centered
     std::unique_ptr<StepLimiter> limiter_;              // step_limiter
     bool lie_ = false;                                  // transport.scheme lie
     TransportOptions lie_options_;
@@ -326,7 +331,6 @@ private:
     ScalarNodes stats_;
     mutable std::optional<GridNoise> noise_;     // of the vorticity, built on first use
     Upwinding depth_upwinding_, buoyancy_upwinding_;
-    declib::NaryPtr tracer_value_;                      // (a / h, F) -> its edge values (tracers_)
     // Interior products: the frozen copies their operators hold, F -> F / h, and the operator of the vorticity.
     std::unique_ptr<declib::Form> X_frozen_, eta_frozen_;
     std::shared_ptr<const declib::DensityWeightedVelocity> velocity_;

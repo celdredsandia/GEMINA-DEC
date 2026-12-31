@@ -329,7 +329,9 @@ $$
 $$
 
 which is non-negative for every state exactly when the Hermitian matrix $C + iC'$ is positive semidefinite. The coefficients $K_a$ may
-vary by any factor between the edges, because they are inside of $y$. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
+vary by any factor between the edges, because they are inside of $y$. That also allows a smaller root than $\sqrt{K_a}$ in the cross terms
+alone, which only adds to the diagonal: for cloud, rain and the vapour of `ideal-gas-like`, whose $K_a$ go with their mixing ratio $q$, it is
+$\sqrt{K_a}\sqrt{q/(q + q_{trace})}$, linear in $q$ where little is left. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
 where they vary. The coupling needs no force that is absent: $X[H] = 0$ makes the energy exact with cross effects too.
 
 The scheme is second order. At a wall the discrete flux through the wall is zero. A smooth field that does not meet this
@@ -385,6 +387,10 @@ combine into the difference of the face pressure $\overline p_f$, so the
 momentum update is a difference of face fluxes and total momentum is
 conserved exactly; the centered face values leave a defect cubic in the
 face jumps ([Shocks and weak solutions](weak-solutions.md#what-is-not-the-momentum-defect)).
+
+In shallow water $\rho = h$, $s = S$, $T = h/2$ and $p = hS/2$ with $\mu = S/2$, and the arithmetic means satisfy the relation as they are:
+$\bar h[S] + \bar S[h] = [hS]$. There the option changes the face value of the momentum alone, to
+$\hat m_f = \bar h_f\,\bar u_f$, whose difference from $\overline{hu}_f$ is $-\tfrac14[h][u]$. The rest of this section is about compressible Euler.
 
 $\hat\rho_f$ and $\hat s_f$ are line integrals of $\rho = \partial p/\partial\mu$
 and $s = \partial p/\partial T$ along the straight path from $(\mu, T)$ in
@@ -553,12 +559,34 @@ are conserved to round-off, and the wall pressure enters the momentum
 through $T_a^\dagger B_a$ (the boundary face values of $B_a$ that the
 adjoint of $dP$ leaves).
 
+A cell beside a wall has one open face across it, so its force would be half of what it should be. In shallow water
+(`wall_cells: corrected`) every closed block therefore reads $Ew$ for the velocity $w$ and gives $E^\dagger$ of its force. $E$ acts on the
+velocities of the cells next to the wall alone, so the blocks stay adjoint. With the mean of two cells for the velocity on a face, $E$ doubles the velocity
+across the wall in the first cell. With `velocity_order: 4` DecLib++ takes the mean of two cells on the first face inside and
+$(-1, 9, 9, -1)/16$ on the others, the matrix $V$ from cells to faces. The force of a cell is the column of $VE$ times the forces on the faces, and
+
+$$
+E = 1 + \begin{pmatrix} \tfrac34 & 0 & -\tfrac7{65} \\ \tfrac{157}{212} & -\tfrac{17}{265} & -\tfrac1{65} \\ -\tfrac{101}{212} & \tfrac{16}{265} & 0 \end{pmatrix}
+$$
+
+on the first three cells makes every column sum to 1 with its centre in the cell: the force is exact where it is linear. The price is an error
+of 17% in the flux through the first face and of 2 to 3% in the next two, against 25% in the first with order 2, where the velocity across the wall falls to zero.
+No $E$ has both the forces and the fluxes exact. The same order corrects the flux of a velocity along the wall by $(1, -2, 1)/24$ of the rows beside it, but not in the first row; there $E$ is
+$w_1 + (w_2 - w_1)/25$, which keeps a uniform flow.
+
 At **open** faces the exterior state $g$ is a ghost (a copy of the cell, or
 the initial condition one cell beyond), and the flux through the face is a
 boundary term $\beta(x)$ outside the bracket: first-order upwind fluxes of
 every density and of the momentum with the face velocity
 $u_f = \tfrac12(u_c + u_g)\cdot n$, plus the diamond-term and fiber
-corrections that make the face consistent with the closed bracket. The
+corrections that make the face consistent with the closed bracket. For
+`velocity-gradient` the bracket's $\nabla w$ has, beside an open face, half the
+difference to the cell inside, so that its adjoint takes the flux through the
+face out of the last cell alone, as the closed transport does. With
+`velocity_order: 4` the first two cells have the
+[differences of order 4 with an extrapolated second exterior value](../user-guide/models.md#lp-boundaries),
+for the transport and for the force; $E$ then acts only on the velocity along
+the side. The
 energy and mass budgets $dH/dt = \langle\nabla H, \beta\rangle$ and
 $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 

@@ -56,8 +56,10 @@ class ThermalShallowWaterHamiltonian;
  * **Cross effects** (`coupling`). The two reactions couple to each other with
  * -1 <= c <= 1,
  *
- *     (A, G) = sum_c sum_rs Lambda_rs N_r[A] N_s[G],   Lambda_rs = c sqrt(Lambda_r Lambda_s) for r != s,
+ *     (A, G) = sum_c sum_rs Lambda_rs N_r[A] N_s[G],   Lambda_rs = c min(m_r, m_s) h k / sqrt(tau_r tau_s) for r != s,
  *
+ * (c sqrt(Lambda_r Lambda_s) where m_r = m_s, and never more than that; it ends linearly where a water runs out, as the
+ * reactions themselves do, while the root of m_r m_s has a slope without a bound there)
  * and to the divergence of the flow with a time t_r, which replaces N_r[A] by
  *
  *     N_r[A] - L t_r (div u[A] - beta[A] div u),
@@ -71,23 +73,28 @@ class ThermalShallowWaterHamiltonian;
  * work heats the fluid, (1 / pi) L sum_r t_r J_r div u in S_t. Energy, water and the
  * sign of the entropy production hold as before, for any c in [-1, 1] and any t_r. With t_r the switches m_r go by the sign
  * of q_sat - q_v + k (L / T) t_r div u instead of that of q_sat - q_v, and condensation is limited to the vapour
- * there is. Nothing exerts a stress along a wall. The coupling to the flow needs a rectilinear mesh of dimension 2 for the curl form.
+ * there is. The matrix entry of the two reactions has the further factor min(1, d_rain / |d_cloud|), 0 for d_rain <= 0, of
+ * the distances d_r = q_sat (1 + t_r div u) - q_v, 1 for equal times: the rate of rain would jump at d_rain = 0 without it.
+ * Nothing exerts a stress along a wall. The coupling to the flow needs a rectilinear mesh of dimension 2 for the curl form.
  *
  * With a `step_limiter` that keeps the water of the Poisson bracket non-negative
  * (StepLimiter), the rate J_r is limited in every cell inside a step so that a
  * reaction takes no more cloud, rain or vapour than transport and diffusion
- * leave there (coupled reactions by the same factor); condensation takes its latent energy from S, which
+ * leave there (coupled reactions by the same factor, without the caps below); condensation takes its latent energy from S, which
  * counts likewise where the limiter bounds S. With `equilibrium: cap` of the limiter a reaction also stops at
  * saturation of the cell that transport and
  * diffusion leave, the rain where the cloud's reaction leaves it, and rests where transport carried the cell across
  * saturation. The
- * entropy of a cell is then not lowered by a step of any size. Coupled reactions stop together, where the entropy
- * they produce would
- * change its sign to first order. The bracket stays symmetric and positive.
+ * entropy of a cell is then not lowered by a step of any size. Of coupled reactions each stops where its water ends, and both
+ * together where the vapour that they form reaches saturation, since the entropy depends on that sum alone; with a coupling to the
+ * flow, where the entropy they produce would change its sign to first order.
  *
  * For the iteration of the step to settle with reactions faster than the step, a sweep does not take the rate of the
  * middle of the step as it is but solves for it in every cell, linear in the vapour and the water it moves (settled());
- * where the iteration settles that is the same rate.
+ * where the iteration settles that is the same rate. Coupled reactions have several such solutions where
+ * one water feeds the other. They take three implicit steps inside the step instead (coupled()), from the cell that the transport
+ * leaves, the last one the longest. Nothing of the sweep before enters but the transport. Reactions coupled to the flow take
+ * the same steps, and what the flow drives on top is linear in its divergence and ends half way to where its pressure would stop the flow.
  *
  * `tau: 0` is the limit of instantaneous relaxation. It has no tendency;
  * advance() and the integrator `saturation-adjustment` in a `split` group
@@ -170,8 +177,10 @@ private:
     /// The rate J_r per cell as an expression linear in dS, and the force N_r[dS].
     struct Rate {
         declib::Expr J, N;
-        declib::Expr slope, depletion; // dJ / d(q_sat - q_v), and dJ / dq of the water where that limits J (null if tau is 0)
-        declib::Expr shift; // what the coupling to the flow adds to q_sat, null without one
+        declib::Expr slope, depletion; // dJ / d(q_sat - q_v), and dJ / dq of the water where that limits J, for settled()
+        declib::Expr cross; // the part of J that the other reaction drives
+        declib::Expr shift, lift; // what the coupling to the flow adds to q_sat, and that per divergence; null without one
+        declib::Expr distance; // the force as q_sat - q_v, without the shift
     };
     /// With @p in_stage the switches m_r of uncoupled reactions go by the force, which is then not linear in @p dS.
     [[nodiscard]] std::vector<Rate> rates(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, bool in_stage) const;
@@ -185,6 +194,15 @@ private:
                                                     const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
                                                     const declib::Expr& h1, const declib::Expr& response,
                                                     const declib::ScalarExpr& dt) const;
+    /// From 0 for a step @p dt that is short for the reactions to 1 for a long one, with its square.
+    [[nodiscard]] declib::Expr lateness(const declib::Expr& dt) const;
+    /// The vapour that the reactions form in a step, from small steps in every cell. @p distance is q_sat - q_v and
+    /// @p middle the depth and the reactions' water in the middle of the step, @p shifts (or none) the Rate::shift, the others as in settled().
+    [[nodiscard]] std::vector<declib::Expr> coupled(const declib::Expr& distance, const std::vector<declib::Expr>& shifts,
+                                                    const std::vector<declib::Expr>& middle,
+                                                    const std::vector<declib::Expr>& left, const std::vector<declib::Expr>& end,
+                                                    const declib::Expr& h1, const declib::Expr& saturation,
+                                                    const declib::Expr& response, const declib::ScalarExpr& dt) const;
     /// The tendency of the reactions with the rates @p J (empty ones are zero).
     [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& dH,
                                                      const std::vector<declib::Expr>& J) const;

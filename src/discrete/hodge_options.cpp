@@ -99,6 +99,14 @@ declib::OpPtr mass_matrix_of(const declib::HodgeStar& star)
     return declib::diagonal(std::move(signs)) * declib::layout_identity(m->range(), space) * m;
 }
 
+declib::OpPtr point_value_star(const declib::SpacePtr& space, bool orthogonal)
+{
+    if (orthogonal) return declib::HodgeStar::create(space);
+    declib::HodgeOptions o(declib::HodgeScheme::DiscreteGeometric);
+    o.sparse_from.fill(space->cells().complex);
+    return declib::HodgeStar::create(space, o);
+}
+
 declib::Form diagonal_of(const declib::OpPtr& A)
 {
     Mat m = A->assemble(MATAIJ);

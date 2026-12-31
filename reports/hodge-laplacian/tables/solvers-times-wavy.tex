@@ -1,0 +1,15 @@
+\begin{tabular}{lrrrrrrrrrr}
+\toprule
+Star & \multicolumn{2}{c}{own, factored} & \multicolumn{2}{c}{own, GAMG} & \multicolumn{2}{c}{own, BoomerAMG} & \multicolumn{2}{c}{low, factored} & \multicolumn{2}{c}{low, BoomerAMG} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9} \cmidrule(lr){10-11}
+ & its. & s & its. & s & its. & s & its. & s & its. & s \\
+\midrule
+metric-averaged & 1 & 1.6 & 454 & 2.5 & 49 & 2.3 & 1 & 1.6 & 49 & 1.7 \\
+discrete geometric & 1 & 1.7 & 428 & 2.8 & 215 & 9.5 & 25 & 2 & 52 & 2 \\
+Whitney & 45 & 3.6 & 604 & 29 & 453 & 31 & 28 & 2.6 & 86 & 3.8 \\
+collocation 4 & 1 & 25 & 628 & 34 & 81 & 17 & 23 & 2.7 & 73 & 3.5 \\
+collocation 6 & \emph{no} & $>60$ & \emph{no} & $>60$ & \emph{no} & $>60$ & 21 & 3.8 & 149 & 9.1 \\
+MGD 4 & 38 & 33 & \emph{no} & $>60$ & \emph{no} & $>60$ & 18 & 4.1 & 126 & 9 \\
+MGD 6 & \emph{no} & $>60$ & \emph{no} & $>60$ & \emph{no} & $>60$ & 40 & 15 & \emph{no} & $>60$ \\
+\bottomrule
+\end{tabular}

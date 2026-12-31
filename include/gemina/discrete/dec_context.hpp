@@ -236,6 +236,11 @@ public:
     [[nodiscard]] const MeshGeometry& geometry() const noexcept { return geometry_; }
     /// @brief True unless the grid is the rectilinear reference box.
     [[nodiscard]] bool mapped() const noexcept { return geometry_.type != MeshGeometry::Type::Rectilinear; }
+    /// @brief True where the grid lines cross at right angles (`rectilinear`, `stretched` and `annulus`): the diagonal star exists.
+    [[nodiscard]] bool orthogonal() const noexcept
+    {
+        return !mapped() || geometry_.type == MeshGeometry::Type::Stretched || geometry_.type == MeshGeometry::Type::Annulus;
+    }
     /// @brief True when every axis has the layout `uniform-primal`: equal cells, and dual vertices at their centres.
     [[nodiscard]] bool uniform_cells() const noexcept;
     /// @brief The layout of the cells along @p axis (AxisLayout::UniformPrimal on a periodic axis).

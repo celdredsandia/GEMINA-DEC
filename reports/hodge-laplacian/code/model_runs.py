@@ -7,7 +7,11 @@ Stages (sections of plans/hodge-laplacian-study.md): b1 source problems, b2 lowe
 b4 three dimensions; on mapped grids: c1 source problems, c2 lowest eigenvalues, c3 harmonic forms of a full annulus,
 c4 skewness, c5 rough grids, c6 three dimensions; with coefficients: d1 constant weights, d2 source problems with
 smooth weights, d3 lowest eigenvalues with smooth weights, d4 contrast, d5 constant tensors, d6 the tensor on the box
-that a sheared grid stands for (c2 has that grid). Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
+that a sheared grid stands for (c2 has that grid); with coefficients that jump: e1 layers on grid planes, e2 layers
+between grid planes, e3 checkerboard, e4 0-forms with the constant source 1; cost: f1 source problems with every
+solver, f2 the same for 0-forms, f3 solvers against skewness, contrast and anisotropy, f4 three dimensions, f5 lowest
+eigenvalues (times need --jobs 1, and a first pass with --warm, which compiles the kernels); twisted forms, which live on
+the dual complex: g1 source problems, g2 lowest eigenvalues. Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
 again: runs that the file has already are skipped. A refused combination of star and grid gives one row, `refused`.
 """
 from __future__ import annotations
@@ -24,6 +28,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import h5py
+import numpy as np
 import yaml
 
 HERE = Path(__file__).resolve().parent
@@ -78,8 +84,11 @@ SLOTS = {0: ("diffusion", {"mass": "density", "upper": "conductivity"}),
 
 
 def coefficients(name: str, degree: int) -> dict:
-    """The model's `coefficients` in 2D: smooth, weights (constants), contrast-C (one weight between 1 and C),
-    tensor-R-A (eigenvalues R and 1, the first at A degrees to the x axis), shear-S (that of a grid sheared by S)."""
+    """The model's `coefficients` in 2D (layers also in 1D): smooth, weights (constants), contrast-C (one weight between 1 and C),
+    tensor-R-A (eigenvalues R and 1, the first at A degrees to the x axis), shear-S (that of a grid sheared by S).
+    Those that jump, along x: layers-C (1, C, 1 between planes of all grids), mu-C (the same in the permeability), half-C
+    (1 and C, on either side of the middle), off-C (1, C, 1, never on a grid plane), each with an optional average and, for
+    off, the sampling in front of it; and checker-C (C and 1 in the quarters around the middle)."""
     physics, slots = SLOTS[degree]
     c = {"physics": physics}
     kind, *arg = name.split("-")
@@ -88,6 +97,17 @@ def coefficients(name: str, degree: int) -> dict:
     if kind == "weights":
         return c | {key: {"mass": 2.0, "upper": 0.5, "lower": 3.0}[slot] for slot, key in slots.items()}
     main = {0: "conductivity", 1: "permittivity", 2: "conductivity"}[degree]
+    if kind in ("layers", "mu", "half", "off"):
+        top = float(arg[0])
+        cuts = {"half": [0.5], "off": [0.2871, 0.6437]}.get(kind, [0.25, 0.625])
+        c |= {"permeability" if kind == "mu" else main: {"shape": "layers", "axis": "x", "interfaces": cuts, "values": [1, top, 1][:len(cuts) + 1]}}
+        if kind == "off":
+            c["sampling"] = arg.pop(1)
+        if kind in ("half", "off"):  # the wavy map keeps the planes in the middle, but the model refuses all of its planes
+            c["allow_misaligned"] = True
+        return c | ({"average": arg[1]} if len(arg) > 1 else {})
+    if kind == "checker":  # the small gauge weight moves the gradients out of the lowest eigenvalues
+        return c | {main: {"shape": "checkerboard", "values": [float(arg[0]), 1]}, "allow_misaligned": True} | ({"gauge": 0.02} if degree == 1 else {})
     if kind == "contrast":
         top = float(arg[0])
         return c | {main: sine((top + 1) / 2, (top - 1) / 2, [1, 1], [0.3, 0.1])}
@@ -99,8 +119,35 @@ def coefficients(name: str, degree: int) -> dict:
     return c | {main: [ratio * cc + ss, ratio * ss + cc] if angle == 0 else [ratio * cc + ss, (ratio - 1) * cs, ratio * ss + cc]}
 
 
+# How the Schur complement (for 0-forms the matrix) is preconditioned: with its own lumped complement or, `low`, with that
+# of the metric-averaged star; factored by MUMPS (lu), or by multigrid: smoothed or plain aggregation (gamg), BoomerAMG (hypre).
+SOLVERS = {"lu": "lu", "gamg": "gamg", "hypre": "hypre", "low-lu": "lu", "low-hypre": "hypre"}
+
+
+def limit(case: dict) -> int:
+    """Seconds for one run of the stages f, with the start of the program and the error norms."""
+    return 600 if case["dim"] == 3 and case["solver"].startswith("low") else 60
+
+
+def solver_options(case: dict) -> str:
+    prefix = "steady_"
+    if case["degree"] > 0:
+        prefix += "fieldsplit_1_" if case["star"] == "diagonal" else "fieldsplit_u_"
+    kind = SOLVERS[case["solver"]]
+    o = f"-{prefix}pc_type {kind}"
+    if kind == "lu":
+        o += f" -{prefix}pc_factor_mat_solver_type mumps -{prefix}mat_mumps_icntl_14 200"
+    if kind == "gamg" and case["degree"] > 0:
+        o += f" -{prefix}pc_gamg_agg_nsmooths {int(case['star'] == 'diagonal')}"
+    return o
+
+
 def keys(stage: str) -> list[str]:
-    return [*KEYS, "coefficient"] if stage.startswith("d") else KEYS
+    if stage[0] == "g":
+        return [*KEYS, "orientation"]
+    return [*KEYS, "coefficient", "solver"] if stage[0] == "f" else [*KEYS, "coefficient"] if stage[0] in "de" else KEYS
+
+
 MIXED = [("essential", "natural"), ("natural", "essential"), ("essential", "natural")]
 
 
@@ -123,6 +170,8 @@ def mesh(case: dict) -> dict:
 def config(case: dict, out: str) -> dict:
     model = {"type": "hodge-laplacian", "hodge_star": STARS[case["star"]], "variables": {"u": {"degree": case["degree"]}},
              "measures": {}}
+    if case.get("orientation"):
+        model["variables"]["u"]["orientation"] = case["orientation"]
     if case["degree"] > 0:
         model["formulation"] = "mixed"
     if case.get("coefficient", "unit") != "unit":
@@ -137,21 +186,41 @@ def config(case: dict, out: str) -> dict:
         if case["boundary"] != "periodic":
             model["measures"] = {"wall_layer": 0.125}
         cfg["steady"] = {"rtol": 1e-12}
+    elif case["problem"] == "constant-source":
+        model["source"] = 1
+        cfg["steady"] = {"rtol": 1e-12}
     elif case["problem"] == "eigen":
         cfg["eigen"] = {"count": 12, "tol": 1e-12}
     else:
         cfg["eigen"] = {"count": "all"}
+    if "solver" in case:
+        cfg["steady" if case["problem"] == "source" else "eigen"]["cost"] = True
+        if case["problem"] == "source":
+            cfg["steady"]["rtol"] = 1e-10
+            cfg["petsc"] = {"options": solver_options(case)}
+            if case["solver"].startswith("low"):
+                model["preconditioner_star"] = {"scheme": "metric-averaged"}
     return cfg
 
 
 def values(case: dict, out: str) -> dict[str, float]:
+    if case["problem"] == "constant-source":  # u at the vertices of the coarsest grid
+        with h5py.File(f"{out}/fields.h5") as f:
+            u = f["forms/u/vertex"][-1]
+        u = u[(slice(None, None, case["cells"] // 16),) * case["dim"]]
+        return {"u_" + "_".join(map(str, i)): float(v) for i, v in np.ndenumerate(u) if all(0 < j < 16 for j in i)}
     row = statistics_rows(out)[-1]
+    if "solver" in case:
+        r = {k: float(v) for k, v in row.items() if k in ("error_common_u", "error_common_du", "linear_iterations", "max_eigenvalue_error",
+                                                          "nonzeros", "setup_seconds", "solve_seconds", "size") or k.startswith("block_")}
+        return r
     if case["problem"] == "source":
         return {k: float(v) for k, v in row.items() if k.startswith("error_common_") or
                 k in ("error_max_u", "error_wall_u", "error_interior_u")}
     s = {k: [float(x) for x in v] for k, v in read_statistics(out, "spectrum").items()}
     if case["problem"] == "eigen":
-        return {f"{k}_{i}": s[k][i] for i in range(len(s["eigenvalue"])) for k in ("eigenvalue", "error", "angle")
+        jumps = case.get("coefficient", "").startswith(("layers", "mu", "half", "off", "checker"))
+        return {f"{k}_{i}": s[k][i] for i in range(len(s["eigenvalue"])) for k in ("eigenvalue", "error", "angle", *["kind"] * jumps)
                 if (k != "angle" or case["grid"] == "ring") and k in s and math.isfinite(s[k][i])}
     # The whole spectrum: the computed and the exact eigenvalues in order, without the harmonic ones.
     pairs = [(v, e) for v, e in sorted(zip(s["eigenvalue"], s["exact"])) if e > 1e-8]
@@ -216,10 +285,24 @@ def cases(stage: str):
         # without MGD 4: the kernels of this case take more than 15 minutes to compile
         yield from add("source", 3, ["wavy-0.06"], four[:1], both[:1], [1], MAPPED[:-2], [8, 12])
         yield from add("eigen", 3, ["wavy-0.06"], four[:3], both[:1], [1], MAPPED[:-1], [8, 12])
-    elif stage[0] == "d":
+    elif stage[0] in "def":
         yield from coefficient_cases(stage, add)
+    elif stage[0] == "g":  # the runs on the primal complex are in b1, b2, c1 and c2
+        def dual(*args):
+            for c in add(*args):
+                yield c | {"orientation": "twisted"}
+        fine = [16, 24, 32, 48, 64]
+        for grids, stars in ((["uniform", "stretched"], CORE), (["wavy-0.06"], MAPPED)):
+            if stage == "g1":
+                yield from dual("source", 2, grids, four[1:2], both[1:], [0, 1, 2], stars, fine)
+                yield from dual("source", 2, grids[:1], four[:1], both[:1], [0, 1, 2], stars, fine)
+            elif stage == "g2":
+                yield from dual("eigen", 2, grids, four[:2], both[:1], [1], stars, fine)
     else:
         raise SystemExit(f"unknown stage {stage}")
+
+
+AVERAGES = ["point", "arithmetic", "harmonic"]  # besides layered, the default
 
 
 def coefficient_cases(stage: str, add):
@@ -254,8 +337,62 @@ def coefficient_cases(stage: str, add):
             yield from weighted(names, "source", 2, ["uniform"], ["essential"], ["inhomogeneous"], [0, 1], stars, fine)
     elif stage == "d6":
         yield from weighted(["shear-0.25"], "eigen", 2, ["uniform"], ["periodic"], ["homogeneous"], [1], MAPPED, fine)
+    elif stage == "e1":
+        every, h = ["periodic", *walls], ["homogeneous"]
+        yield from weighted(["layers-10"], "eigen", 1, ["uniform"], every, h, [1], CORE, [16, 24, 32, 64, 96])
+        yield from weighted(["layers-2", "layers-10", "layers-100"], "eigen", 2, ["uniform"], every, h, [1], CORE, fine)
+        yield from weighted(["mu-10"], "eigen", 2, ["uniform"], every[:2], h, [1], CORE, fine)
+        for g, stars in (("uniform", CORE), ("stretched", CORE), ("wavy-0.06", MAPPED)):
+            yield from weighted(["half-10"], "eigen", 2, [g], walls, h, [1], stars, fine)
+        yield from weighted([f"layers-10-{a}" for a in AVERAGES], "eigen", 2, ["uniform"], walls[:1], h, [1], ["diagonal"], fine)
+    elif stage == "e2":
+        between = [16, 20, 24, 28, 32, 40, 48, 56, 64]
+        for sampling in ("cells", "points"):
+            yield from weighted([f"off-10-{sampling}"], "eigen", 2, ["uniform"], walls[:1], ["homogeneous"], [1], CORE, between)
+            yield from weighted([f"off-10-{sampling}-{a}" for a in AVERAGES], "eigen", 2, ["uniform"], walls[:1], ["homogeneous"], [1], ["diagonal"], between)
+    elif stage == "e3":
+        for g, stars in (("uniform", CORE), ("stretched", CORE), ("wavy-0.06", MAPPED)):
+            yield from weighted(["checker-0.5", "checker-0.1"], "eigen", 2, [g], walls[:1], ["homogeneous"], [1], stars, fine)
+    elif stage == "e4":
+        yield from weighted(["layers-10"], "constant-source", 1, ["uniform"], walls[:1], ["homogeneous"], [0], CORE, [16, 32, 64, 128])
+        yield from weighted(["checker-0.1"], "constant-source", 2, ["uniform"], walls[:1], ["homogeneous"], [0], CORE, [16, 32, 64, 128])
+    elif stage[0] == "f":
+        yield from cost_cases(stage, add)
     else:
         raise SystemExit(f"unknown stage {stage}")
+
+
+def cost_cases(stage: str, add):
+    def solved(solvers, names, *args):
+        for solver, name, c in itertools.product(solvers, names, add(*args)):
+            if not (c["star"] == "diagonal" and solver.startswith("low")):
+                yield c | {"coefficient": name, "solver": solver}
+
+    unit, e, i, h = ["unit"], ["essential"], ["inhomogeneous"], ["homogeneous"]
+    skew = [f"wavy-{a}" for a in ("0.02", "0.06", "0.10", "0.12", "0.14", "0.15")]
+    some = ["whitney", "collocation-4", "mgd-4", "mgd-6"]
+    if stage == "f1":
+        for g, stars in (("uniform", CORE), ("wavy-0.06", MAPPED)):
+            yield from solved(SOLVERS, unit, "source", 2, [g], e, i, [1], stars, [16, 32, 64, 128])
+    elif stage == "f2":
+        for g, stars in (("uniform", CORE), ("wavy-0.06", MAPPED)):
+            yield from solved(["gamg", "hypre", "low-hypre"], unit, "source", 2, [g], e, i, [0], stars, [32, 64, 128])
+    elif stage == "f3":
+        three = ["lu", "hypre", "low-lu"]
+        yield from solved(three, unit, "source", 2, skew, e, i, [1], some, [48])
+        yield from solved(three, ["unit", "contrast-1e1", "contrast-1e2", "contrast-1e3", "contrast-1e5"], "source", 2, ["uniform"], e, i, [1], some, [48])
+        yield from solved(three, [f"tensor-{r}-{a}" for r in (10, 100, 1000) for a in (0, 45)], "source", 2, ["uniform"], e, i, [1], some, [48])
+    elif stage == "f4":
+        yield from solved(["gamg", "hypre", "low-hypre"], unit, "source", 3, ["uniform"], e, i, [1], CORE[:-1], [8, 12, 16, 24])
+    elif stage == "f5":
+        for g, stars in (("uniform", CORE), ("wavy-0.06", MAPPED)):
+            yield from solved(["lu"], unit, "eigen", 2, [g], e, h, [1], stars, [16, 32, 64])
+    else:
+        raise SystemExit(f"unknown stage {stage}")
+
+
+# Runs its arguments and prints the largest memory of a process, in kB.
+PEAK = "import resource, subprocess, sys; p = subprocess.run(sys.argv[1:]); print('peak_kb', resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss); sys.exit(p.returncode)"
 
 
 def run(case: dict, exe: str) -> dict:
@@ -264,13 +401,19 @@ def run(case: dict, exe: str) -> dict:
         path.write_text(yaml.safe_dump(config(case, tmp + "/out")))
         env = {**os.environ, "OMP_NUM_THREADS": "1", "OMP_PROC_BIND": "false"}
         try:
-            p = subprocess.run([exe, str(path)], capture_output=True, text=True, env=env, timeout=900)
+            command = [exe, str(path)]
+            if "solver" in case and not case.get("warm"):
+                command = [sys.executable, "-c", PEAK, "timeout", str(limit(case)), *command]
+            p = subprocess.run(command, capture_output=True, text=True, env=env, timeout=900)
         except subprocess.TimeoutExpired:
             return {"refused": "longer than 900 s"}
+        if "solver" in case and p.returncode == 124:
+            return {"refused": f"longer than {limit(case)} s"}
         if p.returncode:
             lines = [ln.strip() for ln in (p.stderr + p.stdout).splitlines() if ln.strip()]
             return {"refused": next((ln for ln in lines if "rror" in ln or "gemina-run:" in ln), (lines or ["?"])[-1])[:300]}
-        return values(case, tmp + "/out")
+        extra = {"peak_mb": float(ln.split()[1]) / 1024 for ln in p.stdout.splitlines() if ln.startswith("peak_kb")}
+        return values(case, tmp + "/out") | extra
 
 
 def main() -> None:
@@ -279,7 +422,17 @@ def main() -> None:
     p.add_argument("--gemina-run", default="build/gemina-run")
     p.add_argument("--jobs", type=int, default=4)
     p.add_argument("--limit", type=float, default=math.inf, help="start no more runs after this many seconds")
+    p.add_argument("--warm", action="store_true", help="run the smallest grid of every kind and keep nothing")
     a = p.parse_args()
+    if a.warm:
+        least = {}
+        for c in cases(a.stage):
+            key = tuple(v for k, v in c.items() if k not in ("cells", "coefficient"))
+            if key not in least or c["cells"] < least[key]["cells"]:
+                least[key] = c | {"warm": True}
+        with ThreadPoolExecutor(a.jobs) as pool:
+            print([r["refused"] for r in pool.map(lambda c: run(c, a.gemina_run), least.values()) if "refused" in r])
+        return
     out = HERE.parent / "data" / f"model-{a.stage}.csv"
     names, done = keys(a.stage), set()
     if out.exists():

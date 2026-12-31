@@ -50,7 +50,11 @@ const Case kSmooth{"{scheme: interior-product, reconstruction: weno3, upwind_swi
 const Case kFourth{"{edge: weno5, coriolis_edge: centered4}", "{}", ""};
 const Case kCombined{"{edge: weno3, coriolis_edge: combined}", "{}", ""};
 const Case kCombinedLie{"{scheme: interior-product, reconstruction: weno3, coriolis_edge: combined}", "{}", ""};
-const std::vector<Case> kCases{kUpwind, kWeno5, kVariance, kLieRatio, kLieVorticity, kVorticity, kSmooth, kFourth, kCombined, kCombinedLie};
+const Case kCentredRatio{"{edge: weno5}", "{buoyancy: ratio-weno5}", ""};
+const Case kUpwindRatio{"{}", "{depth: weno3, buoyancy: ratio-upwind}", ""};
+const Case kLieCentredRatio{"{edge: weno5}", "{scheme: lie, reconstruction: centered, buoyancy: ratio-weno3}", ""};
+const std::vector<Case> kCases{kUpwind, kWeno5, kVariance, kLieRatio, kLieVorticity, kVorticity, kSmooth, kFourth,
+                               kCombined, kCombinedLie, kCentredRatio, kUpwindRatio, kLieCentredRatio};
 const std::vector<std::string> kPeriodic{"true", "[true, false]", "[false, false]"};
 
 std::string brackets(const Case& o)
@@ -160,9 +164,10 @@ TEST_F(CurlFormOptions, UniformBuoyancyStaysUniform)
 TEST_F(CurlFormOptions, BuoyancyVarianceIsKeptOrDissipated)
 {
     // d/dt sum S^2 / h = sum (2 s S_t - s^2 h_t): zero with mean-of-ratios for every depth, negative with an
-    // upwind buoyancy ratio carried by h.
+    // upwind buoyancy ratio on the mass flux, whatever the depth in it.
     const Case upwind_ratio{"{}", "{scheme: lie, reconstruction: upwind}", ", mixing_ratios: {S: {carrier: h}}"};
-    for (const auto& o : {kVariance, upwind_ratio})
+    const Case centred_depth{"{}", "{buoyancy: ratio-upwind}", ""}, lie_depth{"{}", "{scheme: lie, reconstruction: centered, buoyancy: ratio-upwind}", ""};
+    for (const auto& o : {kVariance, upwind_ratio, centred_depth, kUpwindRatio, lie_depth})
         for (const auto& mapping : kMappings)
             for (const auto& periodic : {kPeriodic[0], kPeriodic[2]}) {
                 if (!o.runs(mapping, periodic)) continue;

@@ -44,6 +44,7 @@ CF = {
     "CF lie weno7-z, q weno5": cf_lie("weno7-z"),
     "CF lie weno5, mixing ratios, q weno5": cf_lie("weno5", S_RATIO),
     "CF centred, q weno5": cf("centered", "ratio-of-means", "weno5"),
+    "CF centred, S/h weno5, q weno5": cf("centered", "ratio-weno5", "weno5"),
     "CF weno5, q weno5, dual cells": dual(cf()),
 }
 LP = {
@@ -62,6 +63,8 @@ LP4 = {
     "LP weno5, order 4 velocity, mixing ratios, pointwise": lp(extra=S_RATIO, velocity_order=4),
     "LP weno5, order 4 velocity, balanced": bal(velocity_order=4),
 }
+# Not on the grids with walls: they add nothing to the other three there.
+PERIODIC_ONLY = ("LP weno5-z, order 4 velocity, pointwise", "LP weno5, order 4 velocity, mixing ratios, pointwise")
 # For thin layers only: is a failure of CF due to its kinetic energy or to its upwinding?
 CF_THIN = {
     "CF centred, q centred": cf("centered", "ratio-of-means", "centered"),
@@ -75,7 +78,7 @@ SCHEMES = {**CF, **CF_THIN, **LP, **LP4}
 
 def schemes(grid):
     """The schemes that @p grid takes."""
-    return [s for s in SCHEMES if s not in CF_THIN and (s not in LP4 or grid not in WALLS)]
+    return [s for s in SCHEMES if s not in CF_THIN and (s not in PERIODIC_ONLY or grid not in WALLS)]
 
 
 # Problems: grids, Coriolis parameter, final time, initial conditions, box ------------------------------------------------
@@ -105,6 +108,7 @@ PROBLEMS = {**EXACT, **NONLINEAR, **SLOW}
 REFERENCES = {g: (("CF lie weno7-z, q weno5", "LP weno7-z, order 4 velocity, pointwise") if g not in WALLS else ("CF lie weno7-z, q weno5", "LP weno7-z, balanced")) for g in GRIDS}
 STEPS = {"ssprk3": ("ssprk3", None), "ssprk104": ("ssprk104", None), "3 sweeps, closed": ("energy-conserving", dict(solver="sweeps", sweeps=3, quadrature_points=3)),
          "converged sweeps": ("energy-conserving", dict(SWEEPS, quadrature_points=3))}
+STORES = ("grids-reference.npz", "stars-reference.npz")   # the reference fields of the nonlinear problems
 FIELDS = ("name", "problem", "grid", "scheme", "cells", "integrator", "cfl", "status", "steps", "seconds", "error_h", "error_S", "error_u", "linf_S", "end_h", "end_S", "inner_h", "inner_S",
           "energy", "enstrophy", "variance", "noise_h", "noise_buoyancy", "noise_vorticity", "min_h", "min_buoyancy", "max_buoyancy", "min_buoyancy_0", "max_buoyancy_0")
 
@@ -195,9 +199,8 @@ def execute(binary, data, problem, grid, scheme, n, integrator="ssprk3", cfl=0.4
             small = (256, 64) if grid == "annulus" else (64, 64)
             if keep:
                 return row, {f"{problem} {grid} {k}": (coarse(v, small), coarse(area, small)) for k, v in q.items()}
-            store = data / "grids-reference.npz"
-            if store.exists():
-                ref = np.load(store)
+            ref = next((r for r in (np.load(data / f) for f in STORES if (data / f).exists()) if f"{problem} {grid} S" in r), None)
+            if ref is not None:
                 shape = tuple(min(a, b) for a, b in zip(small, area.shape))
                 w = coarse(area, shape)
                 for k in ("h", "S"):

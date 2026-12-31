@@ -11,9 +11,9 @@
 \input{macros}
 \input{generated/facts}
 \emergencystretch=1.5em
-\title{Thermal shallow water in curl form and Lie--Poisson form\\[1ex]\large A study of GEMINA-DEC's two schemes. Fifth edition: the schemes, what they conserve, how stable and accurate they are, and what they cost}
+\title{Thermal shallow water in curl form and Lie--Poisson form\\[1ex]\large A study of GEMINA-DEC's two schemes. Sixth edition: the schemes, what they conserve, how stable and accurate they are, and what they cost}
 \author{The GEMINA-DEC developers}
-\date{27 December 2026}
+\date{29 December 2026}
 
 \begin{document}
 \maketitle
@@ -22,13 +22,13 @@
 \noindent GEMINA-DEC solves the thermal shallow water equations in two forms: the \emph{curl form} (CF), which advances the velocity as circulations along edges with TRiSK operators, and the \emph{Lie--Poisson form} (LP), which advances the momentum density
 in the cells with Lie derivatives. Both have a skew bracket and the same energy. This report describes the schemes and checks, for \factSchemes{} combinations of reconstructions, edge values, kinetic energies and limiters on six kinds of grid, which properties hold to round-off.
 Mass, buoyancy and, in space, energy are exact for every combination on every grid. CF also keeps the total vorticity and the circulation of every wall up to its baroclinic source. Both keep a uniform buoyancy uniform and a lake of uniform buoyancy over a mountain at rest,
-if depth and buoyancy have the same reconstruction. No tested scheme conserves the total momentum exactly.
+if depth and buoyancy have the same reconstruction. Only LP with centred transport and the product $\mean h\,\mean u$ as the face value of the momentum also conserves the total momentum, on uniform grids without rotation and topography.
 Eigenvalues of the linearized schemes show that both forms are neutral on a uniform flow, if all fields of LP have the same reconstruction. On a sheared jet, where the equations have no growing disturbance, only CF with centred edge values stays nearly neutral down to $c/U=0.3$. LP grows with every reconstruction, because its Coriolis and pressure forces have different means. A balanced Coriolis force, which keeps the energy exact, removes most of the growth with centred densities and makes steady jets more accurate. Upwinding the densities destabilizes CF when the waves are as slow as the flow.
 In developed flows, however, centred schemes fill the buoyancy with noise at the scale of the grid, and WENO schemes do not. With WENO and a face velocity of order four LP is about as accurate as CF.
-On stretched grids, between walls and on the annulus all finalists keep order two. LP has no face velocity of order four next to walls, and CF is there 2.5 times more accurate in developed flows. In thin layers, with waves ten times slower than the flow, it is the other way round: CF fails with an upwinded depth, and LP with the balanced Coriolis force is stable and accurate. LP takes steps 1.5 times larger than CF, but each costs three to four times as much, so CF reaches the same error 2.3 times faster in a periodic box, and more than ten times faster between walls.
+On stretched grids, between walls and on the annulus all finalists keep order two. Next to walls the face velocity of order four has a closure that gives every cell its whole pressure force; with it the error of LP in developed flows is 1.2 times that of CF there, and 2.5 times without. In thin layers, with waves ten times slower than the flow, CF fails with an upwinded depth. A centred depth with an upwinded ratio of buoyancy to depth is stable and as accurate there as a centred scheme, and in all other flows as accurate as WENO; LP with the balanced Coriolis force is stable too. Hodge stars of order four in the energy halve the error of CF in a developed flow and cut that of LP to a third, on bent grids too, although the order stays two. With the diagonal star LP takes steps 1.5 times larger than CF, but each costs three to five times as much, so CF reaches the same error 1.6 times faster in a periodic box, and five times faster between walls. With the stars of order four the two are equally fast in a periodic box, where LP has the smallest error on fine grids, and between walls CF is 1.4 times faster. At open sides CF is the better form for what enters and leaves, and LP is as accurate for steady flows.
 \end{abstract}
 
-\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{What this edition covers.} The schemes (Sections~\ref{sec:model} to~\ref{sec:time}) and stages~1 to~5 of the plan (without the Hodge stars, bent grids and open boundaries), \texttt{plans/thermal-shallow-water-study.md}: \factRuns{} short runs of the properties (Section~\ref{sec:results}) and \factGrowthRuns{} linearizations for the stability (Section~\ref{sec:stability}), \factAccuracyRuns{} runs for the accuracy (Section~\ref{sec:accuracy}), \factGridRuns{} on other grids and in thin layers (Section~\ref{sec:grids}), and \factCostRuns{} for the cost (Section~\ref{sec:cost}). Section~\ref{sec:recommendation} says which scheme to use for which flow.}}
+\noindent\fbox{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{What this edition covers.} The schemes (Sections~\ref{sec:model} to~\ref{sec:time}) and stages~1 to~5 of the plan \texttt{plans/thermal-shallow-water-study.md} with its optional items: \factRuns{} short runs of the properties (Section~\ref{sec:results}) and \factGrowthRuns{} linearizations for the stability (Section~\ref{sec:stability}), \factAccuracyRuns{} runs for the accuracy (Section~\ref{sec:accuracy}), \factGridRuns{} on other grids and in thin layers (Section~\ref{sec:grids}), \factStarRuns{} with Hodge stars and on bent grids (Section~\ref{sec:stars}), \factOpeningRuns{} with open sides (Section~\ref{sec:openings}), and \factCostRuns{} for the cost (Section~\ref{sec:cost}). Section~\ref{sec:recommendation} says which scheme to use for which flow.}}
 
 \tableofcontents
 
@@ -38,17 +38,15 @@ On stretched grids, between walls and on the annulus all finalists keep order tw
 \input{stability}
 \input{accuracy}
 \input{grids}
+\input{stars}
+\input{openings}
 \input{cost}
 
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{Stability.} How much dissipation stops the growth that is left, below $c/U=1$ and with upwinded densities. Stretched grids, the annulus and walls, jets with a varying buoyancy, and flows at other rotation rates.
-  \item \textbf{LP between walls.} A face velocity of order~4 next to walls (H9), which should bring LP to the accuracy of CF there.
-  \item \textbf{CF in thin layers.} A centred depth with an upwinded ratio $S/h$ (H8).
-  \item \textbf{Hodge stars.} Both forms use the diagonal star, which needs an orthogonal grid. A choice of star (\texttt{TODO.md}, H5) opens the grids that are not orthogonal and stars of higher order.
-  \item \textbf{Momentum.} Face values $\mean h\,\mean u$ for the momentum in LP should make the total momentum exact (H6, Section~\ref{sec:momentum}).
-  \item \textbf{Open boundaries}, where energy and mass change by the reported fluxes, are not tested in this study yet.
+  \item \textbf{Stability.} What stops the growth of upwinded densities where the waves are slower than the flow, which viscosity does not. Stretched grids, the annulus and walls, jets with a varying buoyancy, and flows at other rotation rates.
+  \item \textbf{Open sides in LP.} A condition that lets waves leave, and higher order for what the flow carries through the side.
 \end{itemize}
 
 \FloatBarrier

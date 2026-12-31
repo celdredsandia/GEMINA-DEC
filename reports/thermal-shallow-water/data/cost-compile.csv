@@ -1,13 +1,13 @@
 name,grid,scheme,integrator,cells,ranks,repeat,cfl,status,steps,seconds,end_h,end_S,energy,noise_h,noise_buoyancy,noise_vorticity
-"periodic | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"CF weno5, q weno5",ssprk3,32,1,1,0.4,ok,1,2.88,,,-8.008940e-09,4.749898e-05,1.579529e-06,6.400855e-04
-"periodic | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"CF weno5, q weno5",ssprk3,32,1,2,0.4,ok,1,0.51,,,-8.008940e-09,4.749898e-05,1.579529e-06,6.400855e-04
-"periodic | CF lie weno7-z, q weno5 | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"CF lie weno7-z, q weno5",ssprk3,32,1,1,0.4,ok,1,3.78,,,-8.001736e-09,4.751722e-05,1.534774e-06,6.400637e-04
-"periodic | CF lie weno7-z, q weno5 | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"CF lie weno7-z, q weno5",ssprk3,32,1,2,0.4,ok,1,0.5,,,-8.001736e-09,4.751722e-05,1.534774e-06,6.400637e-04
-"periodic | LP weno5, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"LP weno5, order 4 velocity, pointwise",ssprk3,32,1,1,0.4,ok,1,5.72,,,-1.070050e-08,4.829161e-05,1.543574e-06,6.067840e-04
-"periodic | LP weno5, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"LP weno5, order 4 velocity, pointwise",ssprk3,32,1,2,0.4,ok,1,0.56,,,-1.070050e-08,4.829161e-05,1.543574e-06,6.067840e-04
-"periodic | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"LP weno7-z, order 4 velocity, pointwise",ssprk3,32,1,1,0.4,ok,1,5.28,,,-1.070491e-08,4.825604e-05,1.529081e-06,6.044991e-04
-"periodic | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"LP weno7-z, order 4 velocity, pointwise",ssprk3,32,1,2,0.4,ok,1,0.57,,,-1.070491e-08,4.825604e-05,1.529081e-06,6.044991e-04
-"box | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 1",box,"CF weno5, q weno5",ssprk3,32,1,1,0.4,ok,1,4.33,,,-8.009036e-09,4.749917e-05,1.578484e-06,6.400846e-04
-"box | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 2",box,"CF weno5, q weno5",ssprk3,32,1,2,0.4,ok,1,0.54,,,-8.009036e-09,4.749917e-05,1.578484e-06,6.400846e-04
-"box | LP weno5, balanced | ssprk3 | 32 | 0.4 | 1 | 1",box,"LP weno5, balanced",ssprk3,32,1,1,0.4,ok,1,27.56,,,-7.576042e-09,4.757797e-05,1.541325e-06,6.074767e-04
-"box | LP weno5, balanced | ssprk3 | 32 | 0.4 | 1 | 2",box,"LP weno5, balanced",ssprk3,32,1,2,0.4,ok,1,0.62,,,-7.576042e-09,4.757797e-05,1.541325e-06,6.074767e-04
+"periodic | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"CF weno5, q weno5",ssprk3,32,1,1,0.4,ok,1,3.89,,,-8.008940e-09,4.749898e-05,1.579529e-06,6.400855e-04
+"periodic | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"CF weno5, q weno5",ssprk3,32,1,2,0.4,ok,1,0.65,,,-8.008940e-09,4.749898e-05,1.579529e-06,6.400855e-04
+"periodic | CF lie weno7-z, q weno5 | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"CF lie weno7-z, q weno5",ssprk3,32,1,1,0.4,ok,1,4.36,,,-8.001736e-09,4.751722e-05,1.534774e-06,6.400637e-04
+"periodic | CF lie weno7-z, q weno5 | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"CF lie weno7-z, q weno5",ssprk3,32,1,2,0.4,ok,1,0.62,,,-8.001736e-09,4.751722e-05,1.534774e-06,6.400637e-04
+"periodic | LP weno5, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"LP weno5, order 4 velocity, pointwise",ssprk3,32,1,1,0.4,ok,1,9.12,,,-1.070050e-08,4.829161e-05,1.543574e-06,6.067840e-04
+"periodic | LP weno5, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"LP weno5, order 4 velocity, pointwise",ssprk3,32,1,2,0.4,ok,1,0.66,,,-1.070050e-08,4.829161e-05,1.543574e-06,6.067840e-04
+"periodic | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 1",periodic,"LP weno7-z, order 4 velocity, pointwise",ssprk3,32,1,1,0.4,ok,1,11.6,,,-1.070491e-08,4.825604e-05,1.529081e-06,6.044991e-04
+"periodic | LP weno7-z, order 4 velocity, pointwise | ssprk3 | 32 | 0.4 | 1 | 2",periodic,"LP weno7-z, order 4 velocity, pointwise",ssprk3,32,1,2,0.4,ok,1,0.73,,,-1.070491e-08,4.825604e-05,1.529081e-06,6.044991e-04
+"box | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 1",box,"CF weno5, q weno5",ssprk3,32,1,1,0.4,ok,1,6.64,,,-8.009036e-09,4.749917e-05,1.578484e-06,6.400846e-04
+"box | CF weno5, q weno5 | ssprk3 | 32 | 0.4 | 1 | 2",box,"CF weno5, q weno5",ssprk3,32,1,2,0.4,ok,1,0.65,,,-8.009036e-09,4.749917e-05,1.578484e-06,6.400846e-04
+"box | LP weno5, balanced | ssprk3 | 32 | 0.4 | 1 | 1",box,"LP weno5, balanced",ssprk3,32,1,1,0.4,ok,1,21.45,,,-7.576042e-09,4.757797e-05,1.541325e-06,6.074767e-04
+"box | LP weno5, balanced | ssprk3 | 32 | 0.4 | 1 | 2",box,"LP weno5, balanced",ssprk3,32,1,2,0.4,ok,1,0.76,,,-7.576042e-09,4.757797e-05,1.541325e-06,6.074767e-04

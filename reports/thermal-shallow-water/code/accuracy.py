@@ -23,7 +23,7 @@ import h5py
 import numpy as np
 import yaml
 
-from runs import F, L, S_RATIO, cf, cf_lie, lp
+from runs import F, L, MEANS, S_RATIO, cf, cf_lie, lp
 
 BALANCED = dict(coriolis_force="balanced")
 CENTRED = ("centered", "ratio-of-means")
@@ -62,6 +62,8 @@ SCHEMES = {
     "CF weno5, q apvm": cf(edge="apvm"),
     "CF weno5, q weno5, K hollingsworth 1/3": cf(energy=H3),
     "CF weno5, S centred, q weno5": cf("weno5", "ratio-of-means", "weno5"),
+    "CF centred, S/h weno5, q weno5": cf("centered", "ratio-weno5", "weno5"),
+    "CF weno5, S/h weno5, q weno5": cf("weno5", "ratio-weno5", "weno5"),
     # Transport of the Lie-Poisson form.
     "CF lie centered4, q centered4": lie_centred_q("centered4", "centered4"),
     "CF lie centered4, q weno5": lie_centred_q("centered4", "weno5"),
@@ -72,6 +74,9 @@ SCHEMES = {
     "LP centred, pointwise": lp("centered"),
     "LP weno5, pointwise": lp(),
     "LP centred": bal("centered"),
+    "LP centred, momentum of the means": bal("centered", MEANS),
+    "LP centred, momentum of the means, pointwise": lp("centered", MEANS),
+    "LP centred, momentum of the means, order 4 velocity, pointwise": lp("centered", MEANS, velocity_order=4),
     **{f"LP {r}": bal(r) for r in ("centered4", "centered6", "upwind", "weno3", "weno5", "weno5-z", "weno7-z", "teno6", "mp5", "ppm")},
     **{f"LP h S centred, m {r}": bal("centered", m(r)) for r in ("weno3", "weno5", "weno7-z", "teno6", "mp5")},
     "LP h S centered4, m weno5": bal("centered4", m("weno5")),
@@ -91,7 +96,7 @@ SCHEMES = {
 }
 REFERENCES = ("CF centred, q weno5", "LP h S centred, m weno5")
 # Kept for the finer grid: the best of each form for flows with a varying buoyancy, and the plain second order scheme of each to compare.
-FINALISTS = ("CF weno5, q weno5", "CF lie weno5-z, q weno5", "CF lie weno7-z, q weno5", "CF lie weno5, mixing ratios, q weno5", "CF centred, q weno5",
+FINALISTS = ("CF weno5, q weno5", "CF lie weno5-z, q weno5", "CF lie weno7-z, q weno5", "CF lie weno5, mixing ratios, q weno5", "CF centred, q weno5", "CF centred, S/h weno5, q weno5",
              "LP weno5, order 4 velocity", "LP weno5-z, order 4 velocity", "LP weno7-z, order 4 velocity", "LP weno5, order 4 velocity, mixing ratios", "LP weno5",
              "LP weno5, order 4 velocity, pointwise", "LP weno7-z, order 4 velocity, pointwise", "LP weno5, order 4 velocity, mixing ratios, pointwise")
 

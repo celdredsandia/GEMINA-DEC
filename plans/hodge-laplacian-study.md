@@ -1,7 +1,7 @@
 # Plan: a detailed study of the Hodge Laplacian model
 
 2026-12-24. A plan, not documentation. Status on 2026-12-27: steps 1 to 5 are done
-([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 study D (half of step 8), see below them; study E and steps 9 and 10 are open.
+([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 studies D and E (step 8), on 2026-12-30 studies F and G (step 9), see below them; step 10 is open.
 The probe of section 2 has become the first edition of a report. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 
 **What Chris asked for.** A detailed study of the `hodge-laplacian` model that
@@ -419,13 +419,34 @@ cylindrical shell. No star fails at a sharp limit of skewness; the default collo
 at amplitude 0.15 on coarse grids with walls. The exact spectra of annuli were right to 1e-9 only and are now computed with
 four times as many steps.
 
-**Step 8, what was done (2026-12-29).** Study D ran with the model, in 2D with up to 64 cells per axis; study E is open. D3's reference is MGD 6 on
+**Step 8, what was done (2026-12-29).** Study D ran with the model, in 2D with up to 64 cells per axis. D3's reference is MGD 6 on
 96² cells: the uniform and the wavy grid give the same ten digits, a stronger check than the planned agreement of collocation 6, which
 is 1e-8 to 2e-7. D4 has the uniform grid with essential walls only, and no iteration counts, since the model solves 2D problems with a factorization;
 they belong to F. At contrast 10⁵ the reference itself is not resolved. D5(a) holds to round-off for the collocation stars and up to quadrature for
 the Galerkin ones. The runs showed two faults in the model's solver for the diagonal star (block options that were
 never used, and a preconditioner that was wrong at essential walls), fixed in the same pull request. For F: `declib::schur_complement()` keeps the
 essential values of the first component, which the solver eliminates, so it is not exact there.
+
+Study E ran the same day, with a new `checkerboard` profile and the key `coefficients.sampling`. Answer to E1's question: no, the
+higher-order Galerkin stars do not beat the diagonal star across an interface in general. MGD falls to first order there, collocation to second on
+uniform grids. In E2 the model's default, one value per cell, moves the interface to a grid plane, so all stars
+have the same error; with `sampling: points` the averages differ and `layered` is best. E3 has the expected orders
+for the singular eigenvalues, except that MGD stays at 1 for ε = 0.5. Eigenvalues
+carry most of E. The source problems are those of 0-forms with a constant source only, because the model has no other source
+with coefficients that jump. Stars whose rows stop at an interface, as at a wall, would restore high order; they are not planned.
+
+**Step 9, study F (2026-12-30).** Answer to Q6: MGD is the cheapest star for smooth problems, in time and in memory, below errors of about
+1 % for the source problem and 0.1 % for eigenvalues. The low-order preconditioner works: iterations that do not grow with the grid, and runs 8 to
+26 times faster on 128² cells. It fails with contrasts of 100, tensors at an angle and nearly folded grids, where
+the factored matrix of the star itself always needs about 40 iterations. So it is an option of the model (`preconditioner_star`), not the default. Multigrid on the high-order matrix does not scale.
+The errors, times and memory come from new runs, not from those of B to D, which had no times. Matrix-free MGD was
+timed in the separate program only: the matrix pays off after 20 to 90 products. No runs on several processes.
+
+**Step 9, study G (2026-12-30).** Answer to Q7: yes, dual-hosted forms reach the same orders with the high-order stars. The expected result
+of section 4 was wrong in one point: not only the cross-paired route brings the orders. The metric on the dual side (`sparse_from`), with the values of
+$u$, $du$, $\delta u$, $d\delta u$ and $f$ at the walls in the right-hand side, brings them too, is mostly more accurate, above all in $du$, and needs no conversion. So it is the
+model's route for essential and periodic faces, with every star but `pam`, `full` and `sbp`; a natural face still leads to the solve for $\star u$ on the
+primal complex. MGD is 1.1 to 20 times more accurate on the dual complex than on the primal one; second-order stars lose half an order. Not run: jumps and large tensors on dual-hosted forms, and 3D.
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.
