@@ -3,6 +3,8 @@
 On that grid every star is a tensor product of circulant matrices, and for a wave along one axis the discrete
 eigenvalue of the Hodge Laplacian is lambda_h h^2 = 4 sin^2(xi/2) a(xi) / b(xi), with xi = k h, a the symbol of
 the one-dimensional 1-form mass matrix and b that of the 0-form mass matrix, both divided by their grid measure.
+In 2D and 3D the eigenvalue of a wave is the sum of those of its components, for both families of k-forms. The discrete
+geometric star is no tensor product; its two families in 2D are in discrete_geometric().
 """
 
 import numpy as np
@@ -59,3 +61,11 @@ def eigenvalue(star, xi):
         mass, stiffness = galerkin_difference(int(order) - 1)
         return stiffness(xi) / mass(xi)
     raise KeyError(star)
+
+
+def discrete_geometric(family, xi, eta):
+    """lambda_h h^2 of the discrete geometric star in 2D for the wavenumbers xi, eta: family 0 (gradients) or 1 (coexact).
+
+    Its mass matrix of 1-forms averages with [1, 6, 1] / 8 across the edges."""
+    s, t = 4 * np.sin(np.asarray(xi) / 2) ** 2, 4 * np.sin(np.asarray(eta) / 2) ** 2
+    return s + t - s * t / 4 if family == 0 else s / (1 - s / 8) + t / (1 - t / 8)

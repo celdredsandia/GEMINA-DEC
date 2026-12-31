@@ -1883,3 +1883,22 @@ sections:
           values: [spectrum:eigenvalue, spectrum:eigenvalue:1, spectrum:eigenvalue:5]
           min_order: {default: {spectrum:eigenvalue: 3.5}}
           agree: {across: model.hodge_star, tolerance: 1.0e-5}
+
+      - name: hodge-stars-2d
+        title: other Hodge stars
+        sweep: hodge-stars-2d.yaml
+        text: |
+          1-forms with nonzero wall data and three stars: metric-averaged (order 2), collocation and Galerkin
+          differences of order 4. The grid is not orthogonal, and the errors are in one norm for all stars. The
+          second variant hosts the form on the dual complex. Walls limit the order: about 2 for metric-averaged (1.5
+          on the dual complex), 2.5 for collocation and 3.5 for Galerkin differences, against 2, 4 and at least 4
+          without walls. {doc}`../../user-guide/hodge-stars` says which star to use.
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_common_u, error_common_du, error_common_delta_u]
+          min_order:
+            "wavy-dual-essential, hodge_star=scheme-metric-averaged": {error_common_u: 1.4}
+            hodge_star=scheme-metric-averaged: {error_common_u: 1.8}
+            hodge_star=scheme-collocation-order-4: {error_common_u: 2.2}
+            hodge_star=scheme-galerkin-order-4: {error_common_u: 3.2}

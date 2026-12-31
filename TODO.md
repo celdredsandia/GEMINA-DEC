@@ -142,14 +142,15 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 ### Hodge Laplacian study
 
-What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
-order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the section before.
+What the study of Hodge stars (`plans/hodge-laplacian-study.md`, finished; results in `reports/hodge-laplacian`) left open
+in the `hodge-laplacian` model. The details of A6 are in the section before.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A6](#a6) | Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes | New | Later |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A20](#a20) | Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner | New | Later |  |
+| [A21](#a21) | Hodge Laplacian: high-order stars whose rows stop at an interface | New | Later | DecLib++ |
 
 ### Mapped meshes
 
@@ -557,6 +558,10 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>In 2D the factored matrix of the star itself needs about 40 iterations in every case tried. In 3D it is too large, GAMG on
   it takes over a minute for MGD 4 on 16³ cells, and `preconditioner_star` needs thousands of iterations from a contrast of 100 on (measured in 2D)
   (`reports/hodge-laplacian`, cost and iterative solvers). Perhaps an auxiliary-space method (Hiptmair and Xu).
+- <a id="a21"></a>**A21. Hodge Laplacian: high-order stars whose rows stop at an interface**
+  <br>`galerkin` of order 4 and 6 falls to first order where a coefficient jumps, on grid planes too, because its rows reach across the
+  interface (`reports/hodge-laplacian`, weights that jump). DecLib++ would build the rows on each side of a given plane as it does at a
+  wall. Until then second-order stars are the ones to use there.
 
 ### Mapped meshes: details
 
