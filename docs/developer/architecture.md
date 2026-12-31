@@ -169,9 +169,10 @@ wedges and Lie derivatives, models use:
   tests use one (`tests/hand_written_forcing.hpp`) to check the refusals
   below.
 
-There is no hand-written loop over the entries of a vector: every one is
-generated from a graph, and `cmake/check_host_loops.cmake` (the
-`no-host-loops` test) keeps it so. What is computed once from the grid (the
+Loops over the entries of a vector are generated from graphs, and
+`cmake/check_host_loops.cmake` (the `no-host-loops` test) keeps it so. One is
+written by hand: `close_slip_walls()` sets exterior values, which DecLib++'s
+stencil operators only read. What is computed once from the grid (the
 widths of the cells, the mask of the cells away from the walls, the
 measures of the statistics) is a `declib::StencilOperator` as well, with
 tables along the axes for what depends on the position; it is evaluated
