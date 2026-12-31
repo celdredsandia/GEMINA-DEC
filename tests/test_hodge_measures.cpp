@@ -212,7 +212,8 @@ TEST(HodgeMeasures, WholeSpectrumOfTheBox)
         EXPECT_EQ(s.count(0), c.harmonic);
         EXPECT_EQ(s.count(1), c.exact);
         EXPECT_EQ(s.count(2), c.coexact);
-        EXPECT_LT(s.row.get("max_residual"), 1e-9);
+        // The order of the sums (ranks, threads) moves the periodic case between 4e-10 and 1.1e-9.
+        EXPECT_LT(s.row.get("max_residual"), 1e-8);
         EXPECT_GT(s.row.get("nonzeros"), static_cast<double>(s.values.size()));
         for (std::size_t i = 0; i < s.values.size(); ++i) {
             const double share = s.columns.at("coexact_share")[i];
