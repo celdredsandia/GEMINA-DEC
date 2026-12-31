@@ -111,9 +111,9 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
     star_ = read_hodge_options(model.child_or_empty("hodge_star"));
     if (!star_.is_diagonal()) {
         const std::string path = model.child("hodge_star").path();
-        if (!plan_.requested_primal)
-            throw ConfigError(path, "a star that is not diagonal needs a form on the primal complex (" +
-                                        declib::to_string(type) + " is on the dual one with this grid_mapping)");
+        if (!plan_.primal && star_.scheme == declib::HodgeScheme::HighOrder)
+            throw ConfigError(path, "the high-order variants need a solved form on the primal complex (" +
+                                        declib::to_string(plan_.solve_type) + " is on the dual one with this grid_mapping)");
         if (plan_.solve_type.degree > 0 && !mixed_)
             throw ConfigError(model.has("formulation") ? model.child("formulation").path() : path,
                               "a star that is not diagonal needs formulation: mixed for k >= 1");
@@ -124,6 +124,9 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
         if (star_.is_diagonal())
             throw ConfigError(model.child("preconditioner_star").path(), "belongs to a hodge_star that is not diagonal");
         preconditioner_star_ = read_hodge_options(model.child("preconditioner_star"));
+        if (!plan_.primal && preconditioner_star_->scheme == declib::HodgeScheme::HighOrder)
+            throw ConfigError(model.child("preconditioner_star").path(),
+                              "the high-order variants need a solved form on the primal complex");
     }
     using Scheme = declib::HodgeScheme;
     const bool couples = star_.scheme == Scheme::Galerkin || star_.scheme == Scheme::DiscreteGeometric ||
@@ -137,16 +140,16 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
         const Config m = model.child("measures");
         if (!m.is_map()) throw ConfigError(m.path(), "expected a map {common_norm, wall_layer} (or {} for the defaults)");
         m.expect_keys({"common_norm", "wall_layer"});
-        if (!plan_.primal)
-            throw ConfigError(m.path(), "needs a solved form on the primal complex (" + declib::to_string(plan_.solve_type) +
-                                            " is on the dual one with this grid_mapping)");
         if (m.has("common_norm")) {
             common_star_ = read_hodge_options(m.child("common_norm"));
         } else {
             common_star_.emplace(declib::HodgeScheme::Galerkin);
             common_star_->order = 6;
-            common_star_->sparse_from.fill(declib::Complex::Primal);
         }
+        // The mass matrix of a form is sparse with the metric on its own complex.
+        if (!common_star_->is_diagonal()) common_star_->sparse_from.fill(plan_.primal ? declib::Complex::Primal : declib::Complex::Dual);
+        if (!plan_.primal && common_star_->scheme == declib::HodgeScheme::HighOrder)
+            throw ConfigError(m.child("common_norm").path(), "the high-order variants need a solved form on the primal complex");
         wall_layer_ = m.get<Real>("wall_layer", 0.0);
         if (!(wall_layer_ >= 0 && wall_layer_ < 0.5)) throw ConfigError(m.child("wall_layer").path(), "must be at least 0 and less than 0.5");
     }
@@ -216,6 +219,12 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
     f_ = std::make_unique<declib::Form>(V->zeros());
     if (manufactured_) check(VecCopy(P.source().global_vec(), f_->global_vec()), "VecCopy");
     else if (!source_.is_null() && source_.as<std::string>() != "none") f_->fill(source_.as<Real>());
+    if (!star_.is_diagonal() && !plan_.primal) {
+        // The mass matrix reads the source at the walls.
+        if (manufactured_) P.set_wall_values(*f_, P.weighted_exact().laplacian());
+        else if (!source_.is_null() && source_.as<std::string>() != "none")
+            P.set_wall_values(*f_, [c = source_.as<Real>()](std::span<const Real>, std::span<Scalar> v) { v[0] = c; });
+    }
 
     const auto f = declib::Expr::constant(f_->copy(), "f");
     if (!star_.is_diagonal()) {

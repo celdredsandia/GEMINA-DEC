@@ -1,6 +1,6 @@
 # Hodge Laplacian study: report and slides
 
-Fifth edition, 2026-12-30. The plan of the whole study is
+Sixth edition, 2026-12-30. The plan of the whole study is
 [plans/hodge-laplacian-study.md](../../plans/hodge-laplacian-study.md).
 
 | Path | What |
@@ -14,6 +14,7 @@ Fifth edition, 2026-12-30. The plan of the whole study is
 | `code/analyze_weights.py` | Figures and tables from the runs with smooth coefficients and tensors |
 | `code/analyze_jumps.py` | Figures and tables from the runs with coefficients that jump |
 | `code/analyze_cost.py` | Figures and tables of cost, iterations and preconditioners |
+| `code/analyze_dual.py` | Figures and tables for forms on the dual grid |
 | `data/` | Every measured value |
 | `figures/`, `tables/` | Written by the `analyze` scripts |
 
