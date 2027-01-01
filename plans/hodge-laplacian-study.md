@@ -1,7 +1,8 @@
 # Plan: a detailed study of the Hodge Laplacian model
 
-2026-12-24. A plan, not documentation. Status on 2026-12-27: steps 1 to 5 are done
-([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 studies D and E (step 8), on 2026-12-30 studies F and G (step 9), see below them; step 10 is open.
+2026-12-24. A plan, not documentation. Status on 2026-12-31: **finished**, all ten steps are done; the results are in `reports/hodge-laplacian/`, the recommendations in
+`docs/user-guide/hodge-stars.md`. Steps 1 to 5 were done by 2026-12-27
+([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, on 2026-12-29 studies D and E (step 8), on 2026-12-30 studies F and G (step 9), see below them.
 The probe of section 2 has become the first edition of a report. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 
 **What Chris asked for.** A detailed study of the `hodge-laplacian` model that
@@ -447,6 +448,13 @@ of section 4 was wrong in one point: not only the cross-paired route brings the 
 $u$, $du$, $\delta u$, $d\delta u$ and $f$ at the walls in the right-hand side, brings them too, is mostly more accurate, above all in $du$, and needs no conversion. So it is the
 model's route for essential and periodic faces, with every star but `pam`, `full` and `sbp`; a natural face still leads to the solve for $\star u$ on the
 primal complex. MGD is 1.1 to 20 times more accurate on the dual complex than on the primal one; second-order stars lose half an order. Not run: jumps and large tensors on dual-hosted forms, and 3D.
+
+**Step 10, the write-up (2026-12-31).** The final edition of the report and the slides has a table of which star to use and answers to Q1 to Q8;
+the documentation has the same table with the model's keys. The last part of study A is done too: the formulas agree with the model's periodic runs in 2D and
+3D to 4e-10. The discrete geometric star is no tensor product, against what study A assumed, and has a formula of its own in 2D. Both hypotheses of section 3 hold: eigenvalues keep
+their orders at walls, and what the source problem loses comes from the operator there, not from the data; and MGD 4 beats collocation 6 at a fixed error in the
+eigenvalues. The verification report has the new study `hodge-stars-2d`. The runs are driven by `reports/hodge-laplacian/code/model_runs.py` instead of specs in
+`workflows/studies/hodge/`. What the study leaves open is A10, A20 and A21 in `TODO.md`.
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.
