@@ -115,6 +115,48 @@ TEST_F(AdvectionMeasures, InteriorLeavesOutTheLayerAtTheWalls)
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, config), ConfigError); // nothing left
 }
 
+TEST_F(AdvectionMeasures, NormsOfEachFiberComponent)
+{
+    // Constant components: the norms over a box of volume 2 are known, also where the values are integrals over
+    // cells, and signs matter for the extremes only.
+    const std::array<Real, 3> value{-2.0, 0.5, 3.0};
+    for (const std::string geometry : {"", ", geometry: {type: rough, amplitude: 0.1}"}) {
+        const auto ctx = DecContext::create(
+            PETSC_COMM_WORLD, Config::load_string("{dim: 2, cells: [10, 6], lengths: [2.0, 1.0], periodic: true" + geometry + "}"));
+        for (int k : {0, 2})
+            for (const int r : {1, 3}) {
+                const auto space = ctx->space(declib::FormType{k, declib::Orientation::Straight,
+                                                               r == 1 ? declib::Bundle::scalar() : declib::Bundle::trivial(r)});
+                const FormMeasures m(space);
+                ASSERT_EQ(m.rank(), r);
+                const declib::Form f = space->from_function([&](std::span<const Real>, std::span<Scalar> v) {
+                    for (int c = 0; c < r; ++c) v[c] = value[c];
+                });
+                const auto l1 = m.fiber_l1(f), l2 = m.fiber_l2(f), linf = m.fiber_linf(f);
+                const auto density = m.density(f);
+                const auto low = m.component_min(density), high = m.component_max(density);
+                Real sum = 0, squares = 0;
+                for (int c = 0; c < r; ++c) {
+                    const std::string at = geometry + " " + std::to_string(k) + " " + std::to_string(c);
+                    const Real a = std::abs(value[c]);
+                    // The dual cells of moved vertices are not half as large as the cells, but add up.
+                    if (k == 0 || geometry.empty()) {
+                        EXPECT_NEAR(l1[c], 2 * a, 1e-12) << at;
+                        EXPECT_NEAR(l2[c], std::sqrt(2.0) * a, 1e-12) << at;
+                    }
+                    EXPECT_NEAR(linf[c], a, 1e-12) << at;
+                    EXPECT_NEAR(low[c], value[c], 1e-12) << at;
+                    EXPECT_NEAR(high[c], value[c], 1e-12) << at;
+                    sum += l1[c];
+                    squares += l2[c] * l2[c];
+                }
+                EXPECT_NEAR(m.l1(f), sum, 1e-12);
+                EXPECT_NEAR(m.l2(f), std::sqrt(squares), 1e-12);
+                EXPECT_NEAR(m.linf(f), *std::max_element(linf.begin(), linf.end()), 1e-12);
+            }
+    }
+}
+
 TEST_F(AdvectionMeasures, MassChangesByTheFlowThroughTheBoundary)
 {
     Case c;
