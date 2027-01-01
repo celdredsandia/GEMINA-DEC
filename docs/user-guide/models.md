@@ -399,6 +399,8 @@ model:
   variables: {u: {degree: 1}}
 ```
 
+{doc}`hodge-stars` says which one to take for which problem.
+
 | `scheme` | Other keys | Star |
 |---|---|---|
 | `diagonal` | | the default: ratios of measures, for orthogonal meshes |
