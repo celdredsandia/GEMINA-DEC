@@ -1,0 +1,28 @@
+# The recommended Hodge stars on 1-forms with walls: the source problem with nonzero data and no symmetry at the walls, on a
+# non-orthogonal grid, hosted on the primal complex with mixed walls and on the dual one with essential walls.
+# reports/hodge-laplacian has the full comparison.
+template: templates/hodge-steady-2d.yaml
+run_name_template: "{variant}__{model.hodge_star}__n{mesh.cells.0}"
+variants:
+  wavy-mixed:
+    model.variables.u: {degree: 1, orientation: straight}
+    model.formulation: mixed
+    mesh.stencil_width: 6
+    mesh.boundaries: {x-low: essential, x-high: natural, y-low: natural, y-high: essential}
+    mesh.geometry: {type: wavy, amplitude: 0.06}
+  wavy-dual-essential:
+    model.variables.u: {degree: 1, orientation: twisted}
+    model.formulation: mixed
+    mesh.stencil_width: 6
+    mesh.boundaries: {default: essential}
+    mesh.geometry: {type: wavy, amplitude: 0.06}
+parameters:
+  model.measures: [{}]
+  model.hodge_star:
+    - {scheme: metric-averaged}
+    - {scheme: collocation, order: 4}
+    - {scheme: galerkin, order: 4}
+tied_parameter_sets:
+  - {mesh.cells: [16, 16]}
+  - {mesh.cells: [32, 32]}
+  - {mesh.cells: [64, 64]}
