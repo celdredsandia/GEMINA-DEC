@@ -21,21 +21,26 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 | `mesh.periodic` | `false` |
 | `mesh.grid_mapping` | swept: `twisted-on-primal`, `straight-on-primal` |
 | `mesh.origin` | `[0, 0]` (default) |
+| `mesh.layout` | `[uniform-primal, uniform-primal]` (default) |
 | `model.poisson_brackets[0].type` | swept: `curl-form`, `lie-poisson` |
 | `model.poisson_brackets[0].mixing_ratios` | `entropy-conserving` (only where it applies) |
 | `model.poisson_brackets[0].face_means` | `reconstruction` (default, only where it applies) |
 | `model.poisson_brackets[0].point_jacobians` | `cached` (default, only where it applies) |
 | `model.poisson_brackets[0].momentum_advection` | `adjoint-fiber` (default, only where it applies) |
 | `model.poisson_brackets[0].density` | `""` (default, only where it applies) |
+| `model.poisson_brackets[0].wall_cells` | `corrected` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.buoyancy` | `entropy-conserving` (only where it applies) |
 | `model.poisson_brackets[0].transport.scheme` | `trisk` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.depth` | `centered` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.tracers` | `centered` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.reconstruction` | `centered` (only where it applies) |
+| `model.poisson_brackets[0].transport.stencil` | `pencil` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.geometric_carrier` | `false` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.velocity_order` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound` | `none` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.bound_kappa` | `2` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_bounds` | `local` (default, only where it applies) |
+| `model.poisson_brackets[0].transport.ratio_neighbourhood` | `axis` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_band` | `1` (default, only where it applies) |
 | `model.poisson_brackets[0].transport.ratio_relaxation` | `0.5` (default, only where it applies) |
 | `model.hamiltonian.type` | `moist-thermal-shallow-water` |
@@ -73,10 +78,10 @@ Every option of the runs, from their `run.yaml` and the defaults gemina-run reco
 
 | Run | `drift:total_water` | `drift:energy` | `decrease:entropy` | `min_temperature` | `max_temperature` | `min_vapour` | `max_vapour` |
 |---|---|---|---|---|---|---|---|
-| curl-form | 4.898e-15 ✓ | 5.256e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.781e+02 ✓ | 1.487e-03 ✓ | 1.493e-03 ✓ |
-| curl-form-uncoupled | 4.618e-15 ✓ | 5.270e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.780e+02 ✓ | 1.489e-03 ✓ | 1.489e-03 ✓ |
-| curl-form-straight | 2.939e-15 ✓ | 5.257e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.781e+02 ✓ | 1.487e-03 ✓ | 1.493e-03 ✓ |
-| lie-poisson | 5.178e-15 ✓ | 5.600e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.780e+02 ✓ | 1.487e-03 ✓ | 1.493e-03 ✓ |
+| curl-form | 4.758e-15 ✓ | 5.256e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.781e+02 ✓ | 1.487e-03 ✓ | 1.493e-03 ✓ |
+| curl-form-uncoupled | 4.758e-15 ✓ | 5.270e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.780e+02 ✓ | 1.489e-03 ✓ | 1.489e-03 ✓ |
+| curl-form-straight | 3.079e-15 ✓ | 5.257e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.781e+02 ✓ | 1.487e-03 ✓ | 1.493e-03 ✓ |
+| lie-poisson | 4.478e-15 ✓ | 5.602e-09 ✓ | 0 ✓ | 3.780e+02 ✓ | 3.780e+02 ✓ | 1.487e-03 ✓ | 1.493e-03 ✓ |
 
 Limits: `drift:total_water` ≤ 1e-12; `drift:energy` ≤ 1e-06; `decrease:entropy` ≤ 0; `max_temperature` ≤ 378.08; `max_vapour` ≤ 0.001496; `min_temperature` ≥ 377.95; `min_vapour` ≥ 0.001485.
 

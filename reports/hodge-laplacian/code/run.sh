@@ -56,3 +56,16 @@ rm -r "$out"
 { echo problem,dim,grid,boundary,degree,star,cells,quantity,value
   "$exe" eigen 2 wavy essential 1 whitney,discrete-geometric,metric-averaged,collocation-4,mgd-4 16,24,32,48 2>/dev/null
   "$exe" eigen 2 wavy essential 1 collocation-6,mgd-6 16,20,24,32 2>/dev/null; } > "$here/../data/timing.csv"
+{ echo problem,dim,grid,boundary,degree,star,cells,quantity,value
+  "$exe" apply 2 wavy essential 1 whitney,mgd-4,mgd-6 32,64,128,256
+  "$exe" apply 3 uniform essential 1 whitney,mgd-4,mgd-6 12,16,24; } > "$here/../data/apply.csv"
+# Forms on the dual complex: the metric on the dual side, and the problem of *u solved on the primal complex
+{ echo problem,dim,grid,boundary,degree,star,cells,quantity,value
+  for grid in uniform wavy; do
+      case $grid in uniform) low=diagonal ;; *) low=metric-averaged ;; esac
+      for degree in 0 1; do
+          for problem in dual-side dual-star; do
+              "$exe" $problem 2 $grid essential $degree $low,whitney,collocation-4,collocation-6,mgd-4,mgd-6 16,24,32,48,64
+          done
+      done
+  done; } > "$here/../data/dual.csv"

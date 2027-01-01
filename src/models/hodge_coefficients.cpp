@@ -705,6 +705,16 @@ declib::FormFunction WeightedForm::star_d() const
     };
 }
 
+declib::FormFunction WeightedForm::derivative() const { return u_.d().function(); }
+
+declib::FormFunction WeightedForm::d_codifferential() const
+{
+    if (!w_->active()) return u_.codifferential().d().function();
+    return [u = u_, W = w_](std::span<const Real> x, std::span<Scalar> v) {
+        values(d_of(scale(*W, delta_of(scale(*W, jet_of(u, x.data()), x.data(), false)), x.data(), true)), v);
+    };
+}
+
 declib::FormFunction WeightedForm::laplacian() const
 {
     if (!w_->active()) return u_.laplacian().function();

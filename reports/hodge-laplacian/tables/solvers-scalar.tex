@@ -1,0 +1,16 @@
+\begin{tabular}{lrrrrrrrrrrrr}
+\toprule
+Star & \multicolumn{2}{c}{uniform, GAMG} & \multicolumn{2}{c}{uniform, BoomerAMG} & \multicolumn{2}{c}{uniform, low} & \multicolumn{2}{c}{wavy, GAMG} & \multicolumn{2}{c}{wavy, BoomerAMG} & \multicolumn{2}{c}{wavy, low} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7} \cmidrule(lr){8-9} \cmidrule(lr){10-11} \cmidrule(lr){12-13}
+ & $32^2$ & $128^2$ & its. & s & its. & s & $32^2$ & $128^2$ & its. & s & its. & s \\
+\midrule
+diagonal & 11 & 13 & 6 & 0.049 & -- & -- & -- & -- & -- & -- & -- & -- \\
+metric-averaged & -- & -- & -- & -- & -- & -- & 15 & 19 & 9 & 0.17 & 9 & 0.2 \\
+discrete geometric & 11 & 12 & 9 & 0.085 & 12 & 0.14 & 13 & 15 & 9 & 0.2 & 12 & 0.24 \\
+Whitney & 10 & 12 & 8 & 0.13 & 15 & 0.14 & 13 & 16 & 9 & 0.17 & 16 & 0.25 \\
+collocation 4 & 24 & 29 & 7 & 0.093 & 11 & 0.13 & 34 & 47 & 9 & 0.37 & 13 & 0.33 \\
+collocation 6 & 33 & 45 & 8 & 0.13 & 15 & 0.23 & 41 & 74 & 9 & 0.96 & 17 & 0.65 \\
+MGD 4 & 24 & 30 & 8 & 0.51 & 17 & 0.53 & 26 & 37 & 9 & 1.1 & 20 & 1 \\
+MGD 6 & 46 & 71 & 10 & 1.5 & 29 & 1.4 & 48 & 78 & 11 & 2.9 & 32 & 2.8 \\
+\bottomrule
+\end{tabular}
