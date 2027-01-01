@@ -381,6 +381,10 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
                 if (rho_) o.density = rho_.get();
                 o.advected_density = density_ == DensityKind::Advected;
                 o.density_order = density_order;
+                // The fiber term of tangent and cotangent bundles as accurate as the interpolation of the velocity, where
+                // DecLib++ can: not from a flux on a mapped mesh, nor along fewer than five cells.
+                const bool wide = std::all_of(ctx_->cells().begin(), ctx_->cells().end(), [](PetscInt c) { return c >= 5; });
+                if (velocity_order_ >= 4 && wide && !(ctx_->mapped() && rep == "flux")) o.gradient_order = 4;
                 o.mixing_ratio = density_bounds;
                 if (euler_step_) {
                     o.flux_limiter = declib::LimitedFlux::create(ctx_->space(v.type), limiter_options_);

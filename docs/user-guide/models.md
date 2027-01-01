@@ -245,8 +245,10 @@ The tests in `tests/test_advection.cpp` measure, with SSPRK(3,3) at CFL 0.4
 to $t = 0.25$: order 2.0 for `centered` on every degree and orientation in
 2D (both grid mappings and velocity representations) and 1.9 in 3D; 4.8 for
 `weno5` in 2D at CFL 0.2; 3.7 in a compressible 1D flow over one period;
-about 1.9 for tangent and cotangent forms in the smooth part of a vortex
-(the fiber term is second order).
+above 5 for tangent and cotangent forms in the smooth part of a vortex with `weno7-z` and
+SSPRK(10,4). The gradient of the velocity that turns their values (the fiber term) is fourth
+order when `velocity_order` is 4 or 6, else second order; so it is with a `flux` on a mapped
+mesh and in the adjoint fiber term (`fiber_term: adjoint`).
 
 Statistics, per variable: `mass_<q>` (degree $n$) and, on open grids,
 `mass_rate_<q>`, the rate at which it changes, which is the flow through the
