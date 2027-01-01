@@ -23,9 +23,9 @@ transport,jitter,weno5,loop,64,3.6077e-01,0.7727,0.8982,2.308e-11,1.04e-17,1.31e
 transport,jitter,weno5,patch,64,3.2096e-01,0.8734,0.9012,1.356e-11,5.49e-03,2.91e-03
 transport,jitter,weno5,disc,64,1.6583e-01,0.8732,1.0077,-7.664e-03,0.00e+00,1.56e-02
 transport,jitter,weno5,density,64,2.8795e-01,0.8966,2.3561,-1.982e-02,0.00e+00,1.51e-14
-transport,jitter,weno5/pos,loop,64,6.4022e-01,0.4484,0.8165,8.310e-10,7.26e-18,4.01e+01
+transport,jitter,weno5/pos,loop,64,6.4022e-01,0.4484,0.8165,8.310e-10,6.94e-18,4.05e+01
 transport,jitter,weno5/pos,patch,64,4.3625e-01,0.7601,0.9001,2.483e-09,5.29e-03,7.21e-03
 transport,jitter,weno5/pos,disc,64,4.3536e-01,0.7134,0.9993,3.587e-05,0.00e+00,1.79e-02
-transport,jitter,weno5/pos,density,64,2.8630e-01,0.8939,2.3297,7.668e-13,0.00e+00,1.24e-14
-transport,jitter,weno5/pos/global,density,64,1.3300e-01,0.9044,1.0000,4.619e-12,0.00e+00,1.51e-14
-transport,jitter,weno5/pos/local,density,64,1.4510e-01,0.8958,1.0000,1.760e-13,0.00e+00,1.47e-14
+transport,jitter,weno5/pos,density,64,2.8548e-01,0.8936,2.3089,7.651e-13,0.00e+00,1.87e-14
+transport,jitter,weno5/pos/global,density,64,2.0112e-01,0.8584,1.0000,8.470e-12,0.00e+00,1.77e-14
+transport,jitter,weno5/pos/local,density,64,2.0191e-01,0.8575,1.0000,3.494e-12,0.00e+00,2.00e-14

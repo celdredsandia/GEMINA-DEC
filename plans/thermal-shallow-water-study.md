@@ -621,3 +621,14 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 - **Between walls:** CF 6.4 s, LP 30 s, with the star 8.7 s. The star of CF is not timed there.
 - **WENO5 is no longer slower than WENO7-Z between walls** in LP (H10 done).
 - **The machine was noisy:** the median of the repeats is 14 % above the best. Smaller differences mean little.
+
+## X. Velocities of order 4 at open sides in LP
+
+2026-12-30. Replaces what section V says about LP. Details: the section on open sides of the report; 132 runs in `openings.csv`. `TODO.md`, E16, is done.
+
+- **The defect:** the bracket's velocity gradient was one-sided beside an open side, so its transpose took the flux through the side out of three cells, and the boundary term added it to the last one. It now has half the difference to the cell inside, and the boundary term the half to the exterior state, for `velocity-gradient` as for `adjoint-fiber`. A uniform flow is steady to round-off.
+- **Order 4 needs its own differences in the first two cells:** $(-8 w_g - w_0 + 10 w_1 - w_2)/16$ and $(w_g - 10 w_0 + 10 w_2 - w_3)/16$, for the transport and the force. Weights that only sum to 1 left reflections of 13 % that did not fall with the cell width; weights without the exterior value left a force 1/16 off and first-order errors.
+- **It works with `adjoint-fiber` too,** which was refused before.
+- **With `inflow` sides, WENO5 and order 4** the jet has a third and the uniform flow a twentieth of the error of order 2: the level of CF or better. Discs stay ten times worse than in CF.
+- **Behind `transmissive` sides take order 2** (`TODO.md`, E18). **Do not take WENO7-Z at open sides:** it grows in inflow corners, with order 2 as well (`TODO.md`, E26).
+- **Fixed on the way:** in the corners of a curved grid order 4 changed the energy (about $10^{-6}$ in a random state), because the maps of the two axes beside the sides do not commute there and the momentum took them in the wrong order.

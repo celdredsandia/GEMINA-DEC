@@ -15,11 +15,11 @@ swirl,wavy,weno5/pos,disc,32,4.0481e-01,0.6288,1.0000,9.980e-27,0.00e+00,1.05e-0
 swirl,wavy,weno5/pos,disc,64,2.8311e-01,0.7538,1.0000,1.740e-37,0.00e+00,5.32e-02
 swirl,wavy,weno5/pos,density,32,1.4839e-01,0.8944,1.0123,6.809e-22,0.00e+00,1.16e-14
 swirl,wavy,weno5/pos,density,64,9.1481e-02,0.9359,1.0097,-5.053e-27,0.00e+00,2.55e-14
-swirl,jitter,weno5/pos,loop,32,5.4457e-01,0.4555,0.9164,4.688e-21,2.60e-17,3.14e+00
-swirl,jitter,weno5/pos,loop,64,4.3065e-01,0.6206,0.8799,4.256e-42,1.65e-17,8.30e+00
+swirl,jitter,weno5/pos,loop,32,5.4457e-01,0.4555,0.9164,4.688e-21,1.73e-17,3.48e+00
+swirl,jitter,weno5/pos,loop,64,4.3065e-01,0.6206,0.8799,4.256e-42,1.04e-17,9.31e+00
 swirl,jitter,weno5/pos,patch,32,4.3745e-01,0.7241,0.8343,6.000e-21,2.61e-02,6.37e-02
 swirl,jitter,weno5/pos,patch,64,3.7481e-01,0.8057,0.9423,4.383e-40,1.07e-02,2.73e-02
 swirl,jitter,weno5/pos,disc,32,3.6433e-01,0.6508,0.9997,9.111e-22,0.00e+00,1.08e-01
 swirl,jitter,weno5/pos,disc,64,2.4728e-01,0.7748,1.0000,6.393e-41,0.00e+00,5.60e-02
-swirl,jitter,weno5/pos,density,32,2.5201e-01,0.8964,1.6097,1.954e-21,0.00e+00,1.12e-14
-swirl,jitter,weno5/pos,density,64,2.2767e-01,0.9376,1.8373,4.105e-39,0.00e+00,2.20e-14
+swirl,jitter,weno5/pos,density,32,2.5201e-01,0.8964,1.6097,1.954e-21,0.00e+00,1.08e-14
+swirl,jitter,weno5/pos,density,64,2.2767e-01,0.9376,1.8373,4.105e-39,0.00e+00,2.22e-14

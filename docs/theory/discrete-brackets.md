@@ -329,7 +329,9 @@ $$
 $$
 
 which is non-negative for every state exactly when the Hermitian matrix $C + iC'$ is positive semidefinite. The coefficients $K_a$ may
-vary by any factor between the edges, because they are inside of $y$. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
+vary by any factor between the edges, because they are inside of $y$. That also allows a smaller root than $\sqrt{K_a}$ in the cross terms
+alone, which only adds to the diagonal: for cloud, rain and the vapour of `ideal-gas-like`, whose $K_a$ go with their mixing ratio $q$, it is
+$\sqrt{K_a}\sqrt{q/(q + q_{trace})}$, linear in $q$ where little is left. Pairing each edge with a mean of the forces of its neighbours instead loses the sign
 where they vary. The coupling needs no force that is absent: $X[H] = 0$ makes the energy exact with cross effects too.
 
 The scheme is second order. At a wall the discrete flux through the wall is zero. A smooth field that does not meet this
@@ -577,7 +579,14 @@ the initial condition one cell beyond), and the flux through the face is a
 boundary term $\beta(x)$ outside the bracket: first-order upwind fluxes of
 every density and of the momentum with the face velocity
 $u_f = \tfrac12(u_c + u_g)\cdot n$, plus the diamond-term and fiber
-corrections that make the face consistent with the closed bracket. The
+corrections that make the face consistent with the closed bracket. For
+`velocity-gradient` the bracket's $\nabla w$ has, beside an open face, half the
+difference to the cell inside, so that its adjoint takes the flux through the
+face out of the last cell alone, as the closed transport does. With
+`velocity_order: 4` the first two cells have the
+[differences of order 4 with an extrapolated second exterior value](../user-guide/models.md#lp-boundaries),
+for the transport and for the force; $E$ then acts only on the velocity along
+the side. The
 energy and mass budgets $dH/dt = \langle\nabla H, \beta\rangle$ and
 $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 

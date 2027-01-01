@@ -6,16 +6,19 @@
 // with M_j the mass matrix of the star on j-forms. Prints one CSV row per result:
 //   problem,dim,grid,boundary,degree,star,cells,quantity,value
 //
-// Usage: hodge_study <eigen|source|asymmetric|harmonic|smooth|checkerboard|map-tensor> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
+// Usage: hodge_study <eigen|source|asymmetric|harmonic|apply|smooth|checkerboard|map-tensor|dual-side|dual-star> <dim> <grid> <boundary> <degree> <star,star,...|all> <N,N,...>
 //   grid:      uniform | uniform-dual | stretched | wavy | annulus | ring (the full circle, 6 N cells around)
 //   boundary:  periodic | essential | natural
 //   eigen        first 8 eigenvalues with unit weights
 //   source       2D, manufactured solution with homogeneous conditions: errors of u, du and delta u
 //   asymmetric   source with essential walls and a solution that does not continue as an odd or even function across them
 //   harmonic     2D ring, 1-forms: error of the harmonic form, dr / r (essential) or d theta (natural)
+//   apply        mass matrix on k-forms: seconds to build and to apply it, assembled and, for whitney and mgd, matrix free
 //   smooth       eigen with the weight 1 + sin(2 pi x) cos(2 pi y) / 2 in every slot
 //   checkerboard eigen with w_1 = eps in two opposite quarters of the unit square (EPS1 in the environment), 1 elsewhere
 //   map-tensor   eigen on the uniform grid with the weights det J, det J J^-1 J^-T and 1 / det J of the wavy grid's map
+//   dual-side, dual-star  source problem of a twisted form of degree 0 or 1, which lives on the dual complex, essential walls
+//                with nonzero data: the metric on the dual side, and *u solved on the primal complex (see dual_hosted())
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -83,7 +86,7 @@ template <int Dim>
 std::shared_ptr<const DiscreteManifold> manifold(const Case& c, PetscInt N)
 {
     typename stag::Topology<Dim>::Options t;
-    t.stencil_width = Dim == 3 ? 3 : 7;
+    t.stencil_width = Dim == 3 && c.problem != "apply" ? 3 : 7; // a matrix-free MGD 6 needs 7
     const bool periodic = c.boundary == "periodic";
     for (int a = 0; a < Dim; ++a)
         t.cells[a] = N, t.boundary[a] = periodic ? stag::Boundary::Periodic : stag::Boundary::Ghosted;
@@ -374,6 +377,124 @@ void source(const Case& c, const Output& out)
     if (sigma) report("sigma", *sigma, k == 1 ? scalar(o.U, lphi) : one_form(o.U, phi, g, 0, 1));
 }
 
+// A twisted k-form hosted on the dual complex with essential walls and nonzero data (degree 0 or 1), two ways:
+//   dual-side  on the dual complex, with the mass matrices of the star whose sparse direction starts there. This is what
+//              GEMINA-DEC's model does.
+//   dual-star  v = star^-1 u on the primal complex, with natural walls, and then u = star v with the cross-paired star.
+// Both are measured with the same norm: the mass matrix of MGD 6 on the dual complex.
+void dual_hosted(const Case& c, const Output& out)
+{
+    const auto M = manifold<2>(c, out.N);
+    const int k = c.degree;
+    if (k > 1 || c.boundary != "essential") throw std::runtime_error("dual: for 0- and 1-forms with essential walls");
+    const auto wave = [](Real a, Real b) { return Factor([a, b](Real t, int d) { return std::pow(a, d) * std::cos(a * t + b + d * pi / 2); }); };
+    const Scalar2 phi{wave(3.1, 0.4), wave(2.3, 1.1)}, g{wave(2.7, 0.9), wave(3.3, 0.2)};
+    const Scalar2 lphi = phi.minus_laplacian(), lg = g.minus_laplacian();
+    const auto scalar = [](Scalar2 a) { return FormFunction([a](std::span<const Real> x, std::span<Scalar> v) { v[0] = a.value(x[0], x[1]); }); };
+    const auto one_form = [](Scalar2 a, Scalar2 b, Real ca, Real cb) { // ca da + cb delta(b dx dy)
+        return FormFunction([=](std::span<const Real> x, std::span<Scalar> v) {
+            v[0] = ca * a.dx(x[0], x[1]) + cb * b.dy(x[0], x[1]);
+            v[1] = ca * a.dy(x[0], x[1]) - cb * b.dx(x[0], x[1]);
+        });
+    };
+    const Quadrature q{12};
+    const auto all = BoundaryRegion::all();
+    const auto kind = [](int j) { return j == 1 ? FieldKind::OneForm : FieldKind::Components; };
+    // u, f = Laplacian of u, du and delta u with its derivative
+    const FormFunction uf = k == 0 ? scalar(phi) : one_form(phi, g, 1, 1), ff = k == 0 ? scalar(lphi) : one_form(lphi, lg, 1, 1);
+    const FormFunction duf = k == 0 ? one_form(phi, g, 1, 0) : scalar(lg), deltaf = scalar(lphi), ddeltaf = one_form(lphi, lg, 1, 0);
+
+    const SpacePtr Vd = M->space(k, Orientation::Twisted), Wd = M->space(k + 1, Orientation::Twisted);
+    const auto on_dual = [&](const SpacePtr& V, const FormFunction& a, const HodgeOptions& h) {
+        Form x = V->from_function(a, kind(V->type().degree), q);
+        x.set_boundary_values(all, a, kind(V->type().degree), h);
+        return x;
+    };
+    const auto lift = [&](const SpacePtr& V, const FormFunction& a, const HodgeOptions& h) {
+        Form x = V->zeros();
+        x.set_boundary_values(all, a, kind(V->type().degree), h);
+        return x;
+    };
+    LinearSolverOptions so;
+    so.prefix = "study_", so.mat_type = MATAIJ, so.ksp_type = KSPPREONLY;
+    LinearSolver solver(PETSC_COMM_WORLD, so);
+    HodgeOptions h = star_options(out.star);
+    std::optional<Form> u, delta;
+    const auto D = ExteriorDerivative::create(Vd);
+    if (c.problem == "dual-side") {
+        h.sparse_from.fill(Complex::Dual);
+        const OpPtr Mv = mass_matrix(Vd, h, nullptr), Mw = mass_matrix(Wd, h, nullptr);
+        const auto derivative = [&](const OpPtr& d, const Form& x, const FormFunction& data) { // with the wall data of the result
+            Form y = product(d, x);
+            y.set_boundary_values(all, data, kind(y.space().type().degree), h);
+            return y;
+        };
+        const Form lu = lift(Vd, uf, h);
+        Form b = product(Mv, on_dual(Vd, ff, h));
+        b.axpy(-1, product(transpose(D), product(Mw, derivative(D, lu, duf))));
+        const OpPtr K = transpose(D) * Mw * D;
+        u = Vd->zeros();
+        if (k == 0) {
+            solver.set_problem(LinearProblem::create(K, b));
+            (void)solver.solve(*u);
+        } else {
+            const SpacePtr Ud = M->space(k - 1, Orientation::Twisted);
+            const OpPtr Du = ExteriorDerivative::create(Ud), Mu = mass_matrix(Ud, h, nullptr);
+            const Form ls = lift(Ud, deltaf, h);
+            b.axpy(-1, product(Mv, derivative(Du, ls, ddeltaf)));
+            auto X = MultiFormSpace::create({Ud, Vd}, {"sigma", "u"});
+            MultiForm rhs = X->zeros(), x = X->zeros();
+            rhs[0].axpy(1, product(Mu, ls));
+            rhs[0].axpy(-1, product(transpose(Du), product(Mv, lu)));
+            rhs[1].axpy(1, b);
+            solver.set_problem(LinearProblem::create(MultiOperator::create({{-1.0 * Mu, transpose(Du) * Mv}, {Mv * Du, K}}, X), rhs));
+            (void)solver.solve(x);
+            VecCopy(x[1].global_vec(), u->global_vec());
+            delta = Ud->zeros();
+            VecCopy(x[0].global_vec(), delta->global_vec());
+        }
+        u->set_boundary_values(all, uf, kind(k), h);
+    } else {
+        Case n = c;
+        n.boundary = "natural", n.degree = 2 - k;
+        const Operators o = operators<2>(*M, n, h);
+        // v = star^-1 u, its Laplacian star^-1 f
+        const Form f = o.V->from_function(k == 0 ? scalar(lphi) : one_form(lg, lphi, -1, 1), kind(n.degree), q);
+        MultiForm rhs = o.X->zeros(), x = o.X->zeros();
+        rhs[0].axpy(1, natural_load(o.U, all, uf, kind(k), h));
+        rhs[1].axpy(1, product(o.Mv, f));
+        if (k == 1) rhs[1].axpy(1, natural_load(o.V, all, deltaf, kind(0), h));
+        solver.set_problem(LinearProblem::create(o.A, rhs));
+        (void)solver.solve(x);
+        const Form v = x[1].copy();
+        if (h.scheme == HodgeScheme::Galerkin) h.galerkin_variant = GalerkinVariant::CrossPaired;
+        const auto back = [&](const Form& a, const FormFunction& data) {
+            const OpPtr S = HodgeStar::create(a.space_ptr(), h, nullptr);
+            Form y = S->range()->zeros();
+            y.set_boundary_values(all, data, kind(y.space().type().degree), h);
+            S->apply(a, y);
+            return y;
+        };
+        u = back(v, uf);
+        if (k == 1) delta = back(product(ExteriorDerivative::create(o.V), v), deltaf);
+    }
+    const auto report = [&](const std::string& name, const Form& a, const FormFunction& f) {
+        const SpacePtr V = a.space_ptr();
+        HodgeOptions norm = HodgeOptions::mgd(6);
+        norm.sparse_from.fill(Complex::Dual);
+        const OpPtr R = mass_matrix(V, norm, nullptr);
+        const Form exact = V->from_function(f, kind(V->type().degree), q);
+        Form e = exact.copy();
+        VecAXPY(e.global_vec(), -1, a.global_vec());
+        out("error_" + name, std::sqrt(dot(e, product(R, e)) / dot(exact, product(R, exact))));
+        out("max_" + name, e.norm_max() / exact.norm_max());
+    };
+    report("u", *u, uf);
+    Form du = product(D, *u);
+    report("du", du, duf);
+    if (delta) report("sigma", *delta, deltaf);
+}
+
 // The discrete harmonic form is the exact one, H, less its projection on the range of d: H - d s with
 // d^T M d s = d^T M H. (H is closed, so R H is closed as well.)
 void harmonic(const Case& c, const Output& out)
@@ -404,6 +525,49 @@ void harmonic(const Case& c, const Output& out)
     out("error_harmonic", std::sqrt(dot(e, product(R, e)) / dot(H, product(R, H))));
 }
 
+// Seconds to build the mass matrix and for one product with it, assembled and matrix free (Galerkin stars). The least of
+// three builds and of ten batches of products; the first build, which loads the kernels, does not count.
+template <int Dim>
+void apply(const Case& c, const Output& out)
+{
+    const auto M = manifold<Dim>(c, out.N);
+    const SpacePtr V = space<Dim>(*M, c, c.degree);
+    HodgeOptions h = star_options(out.star);
+    const auto seconds = [](const auto& f) {
+        const auto t0 = std::chrono::steady_clock::now();
+        f();
+        return std::chrono::duration<Real>(std::chrono::steady_clock::now() - t0).count();
+    };
+    const Form x = V->from_function(
+        [](std::span<const Real> p, std::span<Scalar> v) { std::fill(v.begin(), v.end(), std::sin(3 * p[0] + p[1])); },
+        c.degree == 1 ? FieldKind::OneForm : FieldKind::Components, Quadrature{1});
+    Form dense = V->zeros();
+    for (const bool free : {false, true}) {
+        if (free && h.scheme != HodgeScheme::Galerkin) continue;
+        h.matrix_free = free;
+        const std::string name = free ? "free" : "assembled";
+        OpPtr A;
+        Form y = V->zeros();
+        const auto build = [&] { A = mass_matrix(V, h, nullptr), A->apply(x, y); }; // built by the first product at the latest
+        build();
+        Real t = INFINITY, s = INFINITY;
+        for (int i = 0; i < 3; ++i) t = std::min(t, seconds(build));
+        const int n = std::max(1, int(0.02 / seconds([&] { A->apply(x, y); })));
+        for (int i = 0; i < 10; ++i) s = std::min(s, seconds([&] { for (int j = 0; j < n; ++j) A->apply(x, y); }) / n);
+        out(name + "_build", t - s), out(name + "_apply", s);
+        if (!free) {
+            Mat B = A->assemble(MATAIJ);
+            MatInfo info;
+            MatGetInfo(B, MAT_GLOBAL_SUM, &info), MatDestroy(&B);
+            out("nonzeros", info.nz_used);
+            dense = y.copy();
+        } else {
+            y.axpy(-1, dense);
+            out("free_difference", y.norm_max() / dense.norm_max());
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -430,6 +594,9 @@ int main(int argc, char** argv)
             try {
                 if (c.problem == "source" || c.problem == "asymmetric") source(c, out);
                 else if (c.problem == "harmonic") harmonic(c, out);
+                else if (c.problem == "dual-side" || c.problem == "dual-star") dual_hosted(c, out);
+                else if (c.problem == "apply" && dim == 2) apply<2>(c, out);
+                else if (c.problem == "apply") apply<3>(c, out);
                 else if (dim == 2) eigen<2>(c, out);
                 else eigen<3>(c, out);
             } catch (const std::exception& e) {

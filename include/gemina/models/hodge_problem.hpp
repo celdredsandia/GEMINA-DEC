@@ -130,7 +130,9 @@ public:
      *        smooth (layers, steps, checkpoints) only \f$\mathrm{tr}\,u\f$ is taken from @p exact_u; the
      *        other traces and the source are zero.
      * @param star The Hodge star of the inner products.
-     * @throws Error for a star that is not diagonal with a dual-hosted form, and for the `pam` and `full` stars
+     *        For a solved form on the dual complex it takes the metric on that complex
+     *        (on_solved_complex()).
+     * @throws Error for the high-order variants with a solved form on the dual complex, and for the `pam` and `full` stars
      *         with nonzero natural data.
      */
     HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::FormType& type,
@@ -149,7 +151,8 @@ public:
     /// @brief The per-axis conditions on the solved form.
     [[nodiscard]] const std::vector<AxisBoundary>& solve_boundary() const noexcept { return solve_boundary_; }
 
-    /// @brief The solved space with its conditions (carrying the exact traces).
+    /// @brief The solved space with its conditions (carrying the exact traces). A dual-hosted form with a star that is
+    ///        not diagonal has none: its traces are in low_load() and load().
     [[nodiscard]] const declib::SpacePtr& space() const noexcept { return V_; }
     /// @brief The solved space without conditions.
     [[nodiscard]] const declib::SpacePtr& plain_space() const noexcept { return V0_; }
@@ -174,6 +177,12 @@ public:
 
     /// @brief True for the diagonal star, whose mass matrices are the weights().
     [[nodiscard]] bool diagonal_star() const noexcept { return star_.is_diagonal(); }
+    /// @brief @p star with its sparse direction on the complex of the solved form, so that the mass matrices of a
+    ///        dual-hosted form are sparse. @throws Error for the high-order variants on the dual complex.
+    [[nodiscard]] declib::HodgeOptions on_solved_complex(declib::HodgeOptions star) const;
+    /// @brief Write the integrals of @p omega over the dual boundary cells into @p x, as the star reads them. Nothing on
+    ///        the primal complex, without walls and for n-forms.
+    void set_wall_values(declib::Form& x, const declib::FormFunction& omega) const;
     /// @brief The mass matrix \f$M_j\f$ on the forms of degree \f$j = k-1, k, k+1\f$, on @p space of that degree (its
     ///        plain space when null).
     [[nodiscard]] declib::OpPtr mass_operator(int j, declib::SpacePtr space = nullptr) const;
@@ -204,7 +213,8 @@ public:
 
     /// @brief The natural data of \f$\star u\f$: \f$\int W_i \wedge \star_w u\f$ over the natural faces with the
     ///        \f$(k-1)\f$-basis of the star (declib::natural_load), so that \f$M_{k-1}\,\delta u = D^T M_k u\f$ minus
-    ///        it. Null without natural data of a primal-hosted form.
+    ///        it. Of a dual-hosted form with a star that is not diagonal: what the wall values of \f$u\f$ and
+    ///        \f$\delta u\f$ add. Null without such data.
     [[nodiscard]] const declib::Form* low_load() const { return low_load_.get(); }
     /// @brief The natural data of \f$\star du\f$, likewise: \f$M_k\,\delta du = D^T M_{k+1} D u\f$ minus it.
     [[nodiscard]] const declib::Form* load() const { return load_.get(); }
@@ -239,12 +249,16 @@ public:
     [[nodiscard]] declib::MultiOpPtr mixed_positive_operator() const;
     /// @brief The Schur complement of mixed_positive_operator() with \f$\mathrm{diag}(M_{k-1})\f$ in place of
     ///        \f$M_{k-1}\f$, a sparse preconditioner. With harmonic forms it is shifted by a small multiple of
-    ///        \f$M_k\f$, so that it is positive definite.
-    [[nodiscard]] declib::OpPtr lumped_schur_complement() const;
+    ///        \f$M_k\f$, so that it is positive definite. @p star: build it from the mass matrices of that star
+    ///        instead of the problem's.
+    [[nodiscard]] declib::OpPtr lumped_schur_complement(const std::optional<declib::HodgeOptions>& star = {}) const;
+    /// @brief \f$D^T M_1 D\f$ on 0-forms with the mass matrix of @p star, a preconditioner of primal_operator().
+    [[nodiscard]] declib::OpPtr primal_preconditioner(const declib::HodgeOptions& star) const;
 
 private:
     [[nodiscard]] const declib::Form& level_weights(int j) const;
     void make_weighted_harmonic(declib::Form& h) const;
+    void make_dual_loads(const WeightedForm& we);
 
     std::shared_ptr<const DecContext> ctx_;
     HodgePlan plan_;
@@ -256,7 +270,7 @@ private:
     std::array<declib::OpPtr, 3> mass_; // M_{k-1}, M_k, M_{k+1} of a star that is not diagonal
     bool data_ = false;
     std::vector<AxisBoundary> solve_boundary_;
-    declib::SpacePtr V_, V0_, Vh_, V_low_, V_sigma_, V_high_;
+    declib::SpacePtr V_, V_traces_, V0_, Vh_, V_low_, V_sigma_, V_high_;
     std::unique_ptr<declib::Form> w_, w_low_, w_high_, p_low_, source_, solution_;
     std::unique_ptr<declib::Form> low_load_, load_; // the natural data of *u and *du (null without them)
     std::vector<declib::Form> harmonic_;

@@ -64,7 +64,7 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
     : ctx_(std::move(ctx)), vars_(ctx_), path_(model.path())
 {
     model.expect_keys({"type", "variables", "source", "formulation", "primal_operator", "coefficients",
-                       "hodge_star", "measures"});
+                       "hodge_star", "preconditioner_star", "measures"});
     ctx_->check_boundary_types({BoundaryType::Essential, BoundaryType::Natural}, "hodge-laplacian");
     const int n = ctx_->dim();
 
@@ -111,14 +111,22 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
     star_ = read_hodge_options(model.child_or_empty("hodge_star"));
     if (!star_.is_diagonal()) {
         const std::string path = model.child("hodge_star").path();
-        if (!plan_.requested_primal)
-            throw ConfigError(path, "a star that is not diagonal needs a form on the primal complex (" +
-                                        declib::to_string(type) + " is on the dual one with this grid_mapping)");
+        if (!plan_.primal && star_.scheme == declib::HodgeScheme::HighOrder)
+            throw ConfigError(path, "the high-order variants need a solved form on the primal complex (" +
+                                        declib::to_string(plan_.solve_type) + " is on the dual one with this grid_mapping)");
         if (plan_.solve_type.degree > 0 && !mixed_)
             throw ConfigError(model.has("formulation") ? model.child("formulation").path() : path,
                               "a star that is not diagonal needs formulation: mixed for k >= 1");
         if (model.has("primal_operator"))
             throw ConfigError(model.child("primal_operator").path(), "belongs to the diagonal star");
+    }
+    if (model.has("preconditioner_star")) {
+        if (star_.is_diagonal())
+            throw ConfigError(model.child("preconditioner_star").path(), "belongs to a hodge_star that is not diagonal");
+        preconditioner_star_ = read_hodge_options(model.child("preconditioner_star"));
+        if (!plan_.primal && preconditioner_star_->scheme == declib::HodgeScheme::HighOrder)
+            throw ConfigError(model.child("preconditioner_star").path(),
+                              "the high-order variants need a solved form on the primal complex");
     }
     using Scheme = declib::HodgeScheme;
     const bool couples = star_.scheme == Scheme::Galerkin || star_.scheme == Scheme::DiscreteGeometric ||
@@ -132,16 +140,16 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
         const Config m = model.child("measures");
         if (!m.is_map()) throw ConfigError(m.path(), "expected a map {common_norm, wall_layer} (or {} for the defaults)");
         m.expect_keys({"common_norm", "wall_layer"});
-        if (!plan_.primal)
-            throw ConfigError(m.path(), "needs a solved form on the primal complex (" + declib::to_string(plan_.solve_type) +
-                                            " is on the dual one with this grid_mapping)");
         if (m.has("common_norm")) {
             common_star_ = read_hodge_options(m.child("common_norm"));
         } else {
             common_star_.emplace(declib::HodgeScheme::Galerkin);
             common_star_->order = 6;
-            common_star_->sparse_from.fill(declib::Complex::Primal);
         }
+        // The mass matrix of a form is sparse with the metric on its own complex.
+        if (!common_star_->is_diagonal()) common_star_->sparse_from.fill(plan_.primal ? declib::Complex::Primal : declib::Complex::Dual);
+        if (!plan_.primal && common_star_->scheme == declib::HodgeScheme::HighOrder)
+            throw ConfigError(m.child("common_norm").path(), "the high-order variants need a solved form on the primal complex");
         wall_layer_ = m.get<Real>("wall_layer", 0.0);
         if (!(wall_layer_ >= 0 && wall_layer_ < 0.5)) throw ConfigError(m.child("wall_layer").path(), "must be at least 0 and less than 0.5");
     }
@@ -211,6 +219,12 @@ void HodgeLaplacian::build(const InitialCondition* ic) const
     f_ = std::make_unique<declib::Form>(V->zeros());
     if (manufactured_) check(VecCopy(P.source().global_vec(), f_->global_vec()), "VecCopy");
     else if (!source_.is_null() && source_.as<std::string>() != "none") f_->fill(source_.as<Real>());
+    if (!star_.is_diagonal() && !plan_.primal) {
+        // The mass matrix reads the source at the walls.
+        if (manufactured_) P.set_wall_values(*f_, P.weighted_exact().laplacian());
+        else if (!source_.is_null() && source_.as<std::string>() != "none")
+            P.set_wall_values(*f_, [c = source_.as<Real>()](std::span<const Real>, std::span<Scalar> v) { v[0] = c; });
+    }
 
     const auto f = declib::Expr::constant(f_->copy(), "f");
     if (!star_.is_diagonal()) {
@@ -507,6 +521,7 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
     const declib::Form b = (*P.mass_operator(P.degree(), P.space()))(*f_);
     if (!mixed_) {
         auto problem = declib::LinearProblem::create(P.primal_affine_operator(primal_op_), b);
+        if (preconditioner_star_) problem->set_preconditioner(P.primal_preconditioner(*preconditioner_star_));
         if (!P.harmonic().empty()) problem->set_null_space(P.harmonic_null_space(), P.harmonic_null_space());
         return problem;
     }
@@ -523,7 +538,7 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
         if (P.low_load()) check(VecAXPY(rhs[0].global_vec(), -1, P.low_load()->global_vec()), "VecAXPY");
         if (P.load()) check(VecAXPY(rhs[1].global_vec(), 1, P.load()->global_vec()), "VecAXPY");
         problem = declib::LinearProblem::create(P.mixed_positive_operator(), rhs);
-        problem->set_schur_preconditioner(P.lumped_schur_complement());
+        problem->set_schur_preconditioner(P.lumped_schur_complement(preconditioner_star_));
     }
     if (!P.harmonic().empty()) {
         std::vector<declib::MultiForm> h;
@@ -545,6 +560,8 @@ void HodgeLaplacian::steady_solver_options(declib::LinearSolverOptions& options)
         // K is symmetric positive semi-definite.
         options.ksp_type = KSPCG;
         options.pc_type = PCGAMG;
+        // The Chebyshev smoother with Jacobi makes the V-cycle indefinite on some small grids with this matrix.
+        if (preconditioner_star_) default_option(options.prefix, "mg_levels_pc_type", "sor");
         return;
     }
     options.mat_type.clear(); // MATNEST of the blocks, for the field split

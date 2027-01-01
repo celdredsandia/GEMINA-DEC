@@ -109,7 +109,7 @@ class BalancedCoriolis;
  * hold as before. The flux through the first face inside, whose velocity falls to zero at the wall, is then 5/4 of
  * its value: an error of the size of the cell in one flux, which leaves reflections second order.
  * With `velocity_order: 4` the map mixes the velocities of the first three cells such that the force of every cell is exact where it is
- * linear (check_velocity_orders(), build_fourth_order_wall_cells()); in 1D and 2D, without open boundaries for `adjoint-fiber`.
+ * linear (check_velocity_orders(), build_fourth_order_wall_cells()); in 1D and 2D.
  *
  * The other boundary types of `mesh.boundaries` add a boundary term outside the bracket (see open_boundary()):
  *
@@ -133,11 +133,14 @@ class BalancedCoriolis;
  *     a_c   -= |f| a_up u_f                                  (every density a),
  *     m_c   -= |f| m_up u_f
  *              + n |f| / 2 sum_a a_up (B_a,c - B_a,g)        (diamond terms)
- *              + w n |f| / 2 sum_k m_up,k (u_c,k - u_g,k),   (fiber term)
+ *              + n |f| / 2 sum_k m_up,k (u_c,k - u_g,k),     (fiber term)
  *
- * with densities per unit volume, w = 1 for `adjoint-fiber` and 1/2 for
- * `velocity-gradient` (whose skew part carries half of the fiber term in
- * its adjoint form). The energy then changes by <dH, term>, which the
+ * with densities per unit volume. For `velocity-gradient` the closed bracket
+ * then takes, in the cells beside an open side, half the difference to the
+ * cell inside for the outward derivative of w; the fiber term adds the half
+ * to the exterior state. With `velocity_order: 4` the differences of w across
+ * a side in its first two cells take the exterior value too, see
+ * build_first_faces(). The energy then changes by <dH, term>, which the
  * statistics record. Open boundaries need a Hamiltonian whose gradient is
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
@@ -373,6 +376,17 @@ private:
     [[nodiscard]] std::pair<declib::Form*, declib::Expr> sides(bool measured, const declib::Expr& u) const;
     std::shared_ptr<const declib::LieDerivative> Lm_; // L_u on m, with the chosen fiber term
     declib::OpPtr A_, AT_;                            // w -> L_w m (frozen) and its pairing adjoint
+    /// With `velocity-gradient` and open sides, (w, m) -> -1/2 (C - C^+) w with C w = (G' w - G w)^T m: G is DecLib++'s gradient,
+    /// one-sided beside a side, and G' has there half the difference to the cell inside. boundary_expression() adds the half to
+    /// the exterior state, and the transpose of G' takes the flux at the side out of the last cell only, as the closed transport.
+    std::shared_ptr<const declib::StencilOperator> open_gradient_;
+    void build_open_gradient();
+    /// Face velocities of order 4 beside open sides: the closure and why it is so stand in the definition. In the bracket, the change of the velocity through the first face inside a side, as a velocity of the
+    /// first cell, and its adjoint on momenta; the closed centered transport of m, which takes it, and its pairing adjoint.
+    std::shared_ptr<const declib::StencilOperator> first_faces_, first_faces_m_;
+    declib::OpPtr first_face_m_, first_face_mT_;
+    void build_first_faces();
+    void first_face_expression(const StateExprs& x, const declib::Expr& flow, const GradientExprs& a, std::vector<declib::Expr>& out) const;
     std::unique_ptr<declib::Form> f_;                 // Coriolis parameter at the cell centers (2D)
     std::unique_ptr<declib::Form> f_rho_;             // f (2D) or 1 (3D) in the layout of the density, for expression()
     declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
@@ -389,9 +403,10 @@ private:
     /// Sets velocity_order_. @throws ConfigError for orders that the walls do not take.
     void check_velocity_orders();
     void build_wall_cells(const VariableSet& vars);
-    /// The wall cells for face velocities of order 4; @p normal_of gives the unit normals in the cells beside walls of an axis (0 elsewhere).
+    /// The wall cells for face velocities of order 4, and those beside open faces; @p normal_of gives the unit normals in the cells
+    /// beside the walls or the open faces of an axis (0 elsewhere).
     void build_fourth_order_wall_cells(
-        const std::function<std::shared_ptr<const declib::Form>(int axis, const std::vector<int>& sides)>& normal_of);
+        const std::function<std::shared_ptr<const declib::Form>(int axis, const std::vector<int>& sides, bool open)>& normal_of);
     /// That map of a velocity or of a momentum; @p w itself without the correction.
     [[nodiscard]] declib::Expr across_walls(const declib::Expr& w) const;
     /// @p maps, across_walls_ or across_walls_m_, applied to @p w.

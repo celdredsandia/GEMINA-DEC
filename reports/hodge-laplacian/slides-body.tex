@@ -80,11 +80,15 @@ of the basis. The computed eigenvalues agree with these formulas to round-off.
 \end{itemize}
 \end{column}
 \begin{column}{0.46\linewidth}
-\textbf{Not yet}
+\textbf{Since then}
 \begin{itemize}
-\item Dual-hosted forms
 \item Tensor and layered weights
 \item Iterative solvers
+\item Forms on the dual grid
+\end{itemize}
+\textbf{Not covered}
+\begin{itemize}
+\item Large 3D grids
 \end{itemize}
 \end{column}
 \end{columns}
@@ -263,7 +267,48 @@ average of the true profile does best: 0.4\,\% on $64^2$ cells.
 $48^2$ cells: 0.4 to 0.5\,s, error $2\cdot10^{-3}$. One core, direct solver.
 \end{frame}
 
-\begin{frame}{Conclusions so far}
+\begin{frame}{Smooth problems: precondition with a low-order star}
+\centering
+\includegraphics[width=0.98\linewidth]{figures/solvers-iterations}
+
+\small
+\begin{itemize}
+\item Iterations with the Schur complement, 1-forms, wavy grid. The low-order matrix is that of the metric-averaged star.
+\item MGD 4 on $128^2$ cells: 4 seconds with the low-order matrix factored, 33 with its own (the model's default), over a minute with multigrid on its own.
+\item In 3D, multigrid on the low-order matrix needs 40 to 48 iterations from $12^3$ to $24^3$ cells with the Galerkin stars.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Hard problems: only the star's own matrix, factored, is reliable}
+\centering
+\includegraphics[width=0.98\linewidth]{figures/solvers-robust}
+
+\small $48^2$ cells. Solid: own matrix, at most 52 iterations. Dotted: low-order matrix. Missing points took more than a minute. So the
+low-order matrix is an option of the model, not its default.
+\end{frame}
+
+\begin{frame}{MGD is the cheapest, in time and in memory}
+\centering
+\includegraphics[width=0.98\linewidth]{figures/solvers-work}
+
+\small Error $10^{-3}$ in the source problem: 0.2\,s with MGD 4 on $32^2$ cells, 1.6\,s with the best second-order star on $128^2$. Applying MGD
+without its matrix saves memory, but the matrix pays off after 20 to 90 products.
+\end{frame}
+
+\begin{frame}{Forms on the dual grid: the same orders with high-order stars}
+\centering
+\includegraphics[width=0.9\linewidth]{figures/dual-source}
+
+\small
+\begin{itemize}
+\item 1-forms, essential walls, nonzero data. The mass matrices are built from the dual cells, and the values at the walls enter the right-hand side.
+\item MGD: 0.05 to 0.9 times the error of the primal grid. Second-order stars lose half an order, 2 times the error at $64^2$ cells.
+\item Natural walls: solve for $\star u$ on the primal grid. For essential walls this way is mostly less accurate, above all in $\dd u$.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[shrink=8]{Conclusions so far}
+\small
 \begin{itemize}
 \item \textbf{MGD is the star to use for smooth problems}, with and without walls, for zero and
   nonzero data.
@@ -276,7 +321,8 @@ $48^2$ cells: 0.4 to 0.5\,s, error $2\cdot10^{-3}$. One core, direct solver.
 \item On \textbf{rough grids} only the discrete geometric star keeps converging.
 \item \textbf{Strong anisotropy} at an angle to the grid needs a star of order 6 or MGD 4, also for modest accuracy.
 \item \textbf{Weights that jump} need a second-order star, or collocation on a uniform grid. MGD is of first order there.
+\item \textbf{Solvers:} the matrix of a low-order star preconditions a high-order one well on smooth problems, and fails on hard ones.
+\item \textbf{Forms on the dual grid} need no other star: MGD is as good there or better, second-order stars lose half an order at essential walls.
 \end{itemize}
-\medskip
-\textbf{Next:} cost and iterative solvers, and forms hosted on the dual grid.
+\textbf{Next:} a last edition that sums up the study, with a guide to choosing a star.
 \end{frame}
