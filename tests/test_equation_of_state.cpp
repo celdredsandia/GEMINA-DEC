@@ -235,11 +235,10 @@ TEST(EquationOfState, PointValuesCarryExactDerivatives)
 TEST(EquationOfState, KernelsOfAPlainTypeGiveTheValuesOfTheObject)
 {
     // The kernels of a cell with the equation of state as a plain type, whose code generated loops contain, against the
-    // same kernels calling the object: values, Jacobians and second derivatives. Only a tabulated one has no code.
+    // same kernels calling the object: values, Jacobians and second derivatives.
     for (const auto& c : cases()) {
         const auto eos = make(c.block);
-        const bool tabulated = eos->type() == "mie-gruneisen";
-        EXPECT_EQ(std::holds_alternative<std::monostate>(eos->kernel()), tabulated);
+        EXPECT_FALSE(std::holds_alternative<std::monostate>(eos->kernel()));
         for (const auto& [rho, p0] : c.states) {
             SCOPED_TRACE(c.block + " rho " + std::to_string(rho) + " p " + std::to_string(p0));
             Real eta;
@@ -247,7 +246,7 @@ TEST(EquationOfState, KernelsOfAPlainTypeGiveTheValuesOfTheObject)
             const Real w = 8, r = rho / w; // a cell of volume 1 / 8
             const auto f = kernel_function<kernels::CellThermodynamics>("cell", *eos, 2);
             const auto g = kernel_function("cell", kernels::CellThermodynamics<CalledEos, 2>{{eos.get()}}, {.code = false});
-            EXPECT_EQ(f->code() == nullptr, tabulated);
+            EXPECT_NE(f->code(), nullptr);
             EXPECT_EQ(g->code(), nullptr);
             const std::vector<Real> x{r, r * eta, w, 0.3 * r, -0.2 * r}, v{0.1 * r, 0.2 * r * eta, 0, r, r};
             std::vector<Real> a(35), b(35);
@@ -274,6 +273,76 @@ TEST(EquationOfState, KernelsOfAPlainTypeGiveTheValuesOfTheObject)
             EXPECT_NEAR(a[0], r * eta, 1e-9 * r * (std::abs(eta) + cv * (1 + std::abs(at(*eos, rho, eta).e / (cv * at(*eos, rho, eta).T)))));
             in[7] = -r;
             EXPECT_THROW(balance->value(in.data(), a.data()), declib::Error);
+        }
+    }
+}
+
+TEST(EquationOfState, DensitiesOutsideTheTableAreAnError)
+{
+    const auto eos = make("{type: mie-gruneisen, rho0: 1.0, c0: 1.0, s: 1.5, Gamma0: 1.0, cv: 1.0, chi_range: [-0.5, 0.5]}");
+    KernelOptions o;
+    o.message = [&eos](int, const Real* in) { return eos->outside(in[0] * in[2]); };
+    const auto cell = kernel_function<kernels::CellThermodynamics>("cell", *eos, 1, std::move(o));
+    std::vector<Real> x{1.2, 0.1, 1, 0}, y(7);
+    cell->value(x.data(), y.data());
+    x[0] = 2.5; // the table ends at 2
+    try {
+        cell->value(x.data(), y.data());
+        ADD_FAILURE() << "no error";
+    } catch (const declib::Error& e) {
+        EXPECT_NE(std::string(e.what()).find("density 2.5"), std::string::npos) << e.what();
+        EXPECT_NE(std::string(e.what()).find("widen chi_range"), std::string::npos) << e.what();
+    }
+}
+
+TEST(EquationOfState, GibbsDuhemKernelsGiveTheValuesOfTheObject)
+{
+    // The face values between two states, with the equation of state as a plain type and as an object: the values with
+    // rho_f [mu] + s_f [T] = [p], Jacobians and second derivatives, and the error of a face without a state.
+    for (const auto& c : cases()) {
+        const auto eos = make(c.block);
+        for (std::size_t i = 0; i + 1 < c.states.size(); ++i) {
+            SCOPED_TRACE(c.block + " states " + std::to_string(i));
+            Values v[2];
+            Real rho[2];
+            for (std::size_t j = 0; j < 2; ++j) {
+                Real eta;
+                rho[j] = c.states[i + j].first;
+                ASSERT_TRUE(eos->entropy(rho[j], c.states[i + j].second, eta));
+                v[j] = at(*eos, rho[j], eta);
+            }
+            const auto f = eos_kernel_function("face", *eos, []<class E>(const E& e) { return kernels::GibbsDuhemValues<E>{{e, {}}}; });
+            const auto g = kernel_function("face", kernels::GibbsDuhemValues<CalledEos>{{{eos.get()}, {}}}, {.code = false});
+            EXPECT_NE(f->code(), nullptr);
+            EXPECT_EQ(g->code(), nullptr);
+            std::vector<Real> x{0.5 * (v[0].mu + v[1].mu), v[0].mu - v[1].mu, 0.5 * (v[0].T + v[1].T), v[0].T - v[1].T,
+                                0.5 * (rho[0] + rho[1]), rho[0] - rho[1], 1};
+            const std::vector<Real> d{0.01 * v[0].T, 0.02 * v[0].T, 0.01 * v[0].T, -0.01 * v[0].T, 0, 0, 0};
+            std::vector<Real> a(14), b(14);
+            const auto same = [&](std::size_t n, const char* what) {
+                Real size = 0;
+                for (std::size_t k = 0; k < n; ++k) size = std::max(size, std::abs(b[k]));
+                for (std::size_t k = 0; k < n; ++k) EXPECT_NEAR(a[k], b[k], 1e-11 * size) << what << " " << k;
+            };
+            f->value(x.data(), a.data());
+            g->value(x.data(), b.data());
+            same(2, "value");
+            // Between the later states of the first van der Waals gas the path crosses its two-phase region, where rho
+            // jumps from one branch of the isotherm to the other and the integrals do not add up to [p].
+            const bool two_phases = c.block.starts_with("{type: van-der-waals, a: 1.0") && i > 0;
+            const Real terms = std::abs(a[0] * x[1]) + std::abs(a[1] * x[3]) + std::abs(v[0].p) + std::abs(v[1].p);
+            if (!two_phases) EXPECT_NEAR(a[0] * x[1] + a[1] * x[3], v[0].p - v[1].p, 1e-10 * terms);
+            f->jacobian(x.data(), a.data());
+            g->jacobian(x.data(), b.data());
+            same(14, "Jacobian");
+            f->second_derivatives(x.data(), d.data(), a.data());
+            g->second_derivatives(x.data(), d.data(), b.data());
+            same(14, "second derivatives");
+            x[2] = -1; // no state has a negative temperature
+            EXPECT_THROW(f->value(x.data(), a.data()), declib::Error);
+            x[6] = 0; // a face of the boundary has no values
+            f->value(x.data(), a.data());
+            EXPECT_EQ(a[0], 0);
         }
     }
 }

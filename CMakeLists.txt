@@ -145,6 +145,7 @@ endif()
 declib_embed_kernel_headers(gemina NAMESPACE gemina_kernels OUTPUT gemina_kernels.hpp CHECK HEADERS
   include/gemina/kernels/eos.hpp
   include/gemina/kernels/euler.hpp
+  include/gemina/kernels/gibbs_duhem.hpp
   include/gemina/kernels/metric.hpp)
 
 add_executable(gemina-run apps/gemina_run.cpp)

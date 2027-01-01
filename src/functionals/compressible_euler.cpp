@@ -159,7 +159,7 @@ void CompressibleEulerHamiltonian::state_weights(const State& x, State& w) const
         const auto &rho = v[0].at(irho_), &s = v[0].at(is_), &m = v[0].at(im_);
         return point_nodes("state weights", {rho, s, inverse_volume(), m},
                            PointLayout{{1, 1, 1, n}, {rho.space(), s.space(), m.space()}, {1, 1, n}},
-                           kernel_function<kernels::StateWeights>("state weights", *eos_, n));
+                           kernel_function<kernels::StateWeights>("state weights", *eos_, n, {.message = outside_table()}));
     });
     w.fill(1);
     VecCopy(y[0].global_vec(), w[irho_].global_vec());
@@ -175,6 +175,7 @@ Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const G
         o.iterates = true;
         o.message = [this, n](int error, const Real* in) {
             const Real rho = in[1 + 2 * (2 + n)] * in[0];
+            if (error >= 3) return eos_->outside(error == 3 ? in[1] * in[0] : rho);
             const std::string density = "density " + std::to_string(rho * ctx_->size(Unit::value("rho")));
             if (error == 1) return "nonpositive " + density;
             const Real target = with_dimension(n, [&](auto d) {
@@ -232,43 +233,25 @@ std::vector<declib::Expr> CompressibleEulerHamiltonian::thermodynamics_nodes(con
     const declib::SpacePtr V = x.at(irho_).space();
     return point_nodes("cell thermodynamics", {x.at(irho_), x.at(is_), inverse_volume(), x.at(im_)},
                        PointLayout{{1, 1, 1, n}, std::vector<declib::SpacePtr>(7, V), std::vector<int>(7, 1), mode},
-                       kernel_function<kernels::CellThermodynamics>("cell thermodynamics", *eos_, n));
+                       kernel_function<kernels::CellThermodynamics>("cell thermodynamics", *eos_, n, {.message = outside_table()}));
+}
+
+std::function<std::string(int, const Real*)> CompressibleEulerHamiltonian::outside_table() const
+{
+    return [this](int, const Real* in) { return eos_->outside(in[0] * in[2]); };
 }
 
 bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal) const
 {
-    Real eta;
-    if (!eos_->intensive_state(mu, T, rho, eta)) return false;
-    s = rho * eta;
-    Real gamma, R;
-    if (eos_->ideal_gas(gamma, R)) {
-        p = rho * R * T;
-    } else {
-        Scalar es, Ts, ps;
-        eos_->evaluate(rho, eta, es, Ts, ps);
-        p = PetscRealPart(ps);
-    }
-    if (p_thermal) *p_thermal = p - eos_->cold_pressure(rho);
-    return std::isfinite(p);
+    Real q = 0;
+    const bool found = kernels::intensive_state(CalledEos{eos_.get()}, mu, T, rho, s, p, q);
+    if (found && p_thermal) *p_thermal = q;
+    return found;
 }
 
 bool CompressibleEulerHamiltonian::intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const
 {
-    // rho(mu, T) solves F_rho(rho, T) = mu and s = -F_T(rho(mu, T), T): differentiate both twice.
-    HelmholtzDerivatives h;
-    if (!eos_->helmholtz(rho, T, h) || !(h.rr > 0)) return false;
-    const Real rm = 1 / h.rr, rt = -h.rT / h.rr;
-    d.rho_mu = rm;
-    d.rho_T = rt;
-    d.s_mu = -h.rT * rm;
-    d.s_T = -h.rT * rt - h.TT;
-    d.rho_mumu = -h.rrr * rm * rm / h.rr;
-    d.rho_muT = -(h.rrr * rm * rt + h.rrT * rm) / h.rr;
-    d.rho_TT = -(h.rrr * rt * rt + 2 * h.rrT * rt + h.rTT) / h.rr;
-    d.s_mumu = -(h.rrT * rm * rm + h.rT * d.rho_mumu);
-    d.s_muT = -(h.rrT * rm * rt + h.rTT * rm + h.rT * d.rho_muT);
-    d.s_TT = -(h.rrT * rt * rt + 2 * h.rTT * rt + h.TTT + h.rT * d.rho_TT);
-    return true;
+    return kernels::intensive_derivatives(CalledEos{eos_.get()}, rho, T, d);
 }
 
 bool CompressibleEulerHamiltonian::discretize(std::size_t var, const InitialCondition& ic, Real t,

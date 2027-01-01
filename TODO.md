@@ -183,7 +183,7 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
 | [P6](#p6) | `maxwell` right-hand side applies both Hodge stars twice (1.2 times the time) | Fix | Later | DecLib++ |
 | [P7](#p7) | The velocity beyond slip walls is set by a loop on the host | Fix | Later | DecLib++ |
-| [P8](#p8) | The Gibbs–Duhem face values and tabulated equations of state run on the host only | Fix | Later |  |
+| [P8](#p8) | The kernels of the brackets and equations of state have not run on a GPU | Fix | Later |  |
 
 ### Workflows, verification and output
 
@@ -633,11 +633,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>`close_slip_walls()` (`src/discrete/wall_velocity.cpp`) changes the exterior values of a prescribed velocity, at set-up
   and whenever a velocity that depends on time is sampled again. It is the one loop over vector entries left
   (`cmake/host-loop-allowlist.txt`): a DecLib++ `StencilOperator` reads exterior values but does not write them.
-- <a id="p8"></a>**P8. The Gibbs–Duhem face values and tabulated equations of state run on the host only**
-  <br>The generated loops contain the closed-form equations of state and the kernels of the metric brackets
-  (`include/gemina/kernels`). Still called on the host: the face values and fluxes of `lie-poisson`, which invert
-  the equation of state and bisect their quadrature, and every kernel of a `mie-gruneisen` fluid, whose cold curve is
-  a table. DecLib++'s `plans/TODO-remaining-stencil-pieces.md`, section B, says how.
+- <a id="p8"></a>**P8. The kernels of the brackets and equations of state have not run on a GPU**
+  <br>The generated loops contain the equations of state, the Gibbs–Duhem face values and the kernels of the metric
+  brackets (`include/gemina/kernels`), and the tests run them in the form for GPUs on a CPU. What is left is a run on
+  a GPU (DecLib++'s `plans/TODO-remaining-stencil-pieces.md`, step 4 of section H). The energy of a `mie-gruneisen`
+  fluid reads its cold curve in a loop of its own, which nothing fuses with.
 
 ### Workflows, verification and output: details
 

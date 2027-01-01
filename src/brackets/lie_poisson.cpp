@@ -19,9 +19,9 @@
 #include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/thermodynamics.hpp"
 #include "gemina/system/functional.hpp"
+#include "gemina/system/kernel_functions.hpp"
 #include "gemina/system/point_nodes.hpp"
 #include "bracket_geometry.hpp"
-#include "gibbs_duhem_face.hpp"
 #include "gemina/ic/scaled_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 
@@ -36,12 +36,6 @@ const declib::ComposedOptions with_kernels = [] {
     o.evaluation = declib::Evaluation::Compiled;
     return o;
 }();
-
-/// Quadrature of the Gibbs-Duhem line integrals: one five-point Gauss panel below this relative jump of
-/// (mu, T), bisection above it until the relative change of a panel is below the tolerance.
-constexpr Real gd_adaptive_jump = 0.2;
-constexpr Real gd_quadrature_tol = 1e-8;
-constexpr int gd_max_depth = 20;
 
 /// The width of the smooth upwind switch of shallow water, in units of the largest initial speed of the flow and, for a
 /// flow that starts at rest, of the largest wave speed.
@@ -76,103 +70,25 @@ Real sum(const declib::Form& f)
     return PetscRealPart(s);
 }
 
-/**
- * The Gibbs-Duhem face values rho_f and s_f of a face (outputs 0 and 1) from the face means and jumps of mu
- * and T (inputs 0 to 3), of rho (inputs 4 and 5: the starting guesses of the inversions, which pick the
- * branch of a non-monotone isotherm and have no derivative) and the interior-face mask (input 6).
- */
-struct GibbsDuhemFaceKernel {
-    const FluidHamiltonian* fluid = nullptr;
-    detail::GibbsDuhemQuadrature quadrature;
-
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        out[0] = out[1] = S(0);
-        if (value(in[6]) == 0) return;
-        detail::GibbsDuhemFace<S> face;
-        detail::gibbs_duhem_ends(*fluid, in[0], in[1], in[2], in[3], value(in[4]), value(in[5]), face);
-        detail::gibbs_duhem_integrals(*fluid, quadrature, face);
-        detail::gibbs_duhem_correct(face);
-        out[0] = face.rf;
-        out[1] = face.sf;
-    }
-};
-
-/// The upwind-biased blend of `expanding_faces` (LiePoissonBracket's class description).
-struct ExpandingFaces {
-    bool on = false;
-    Real width = 0, switch_width = 0, defect_bound = 0;
-};
-
-/**
- * The face values of the bracket's fluxes, without derivatives: rho_f, s_f, the mean of p, the pressure jump of the
- * energy flux ([p], or rho_f [mu] + s_f [T] on a blended face) and the compression indicator chi. The first seven
- * inputs are those of GibbsDuhemFaceKernel. With expanding faces follow |f| [u_n], the flux of the unit field +e
- * through the face, the mean sound speed, the centered |f| u_n, and the fluxes of rho under +e and -e and of s under
- * +e and -e (upwind-biased, from the two sides of the face).
- */
-struct FaceFluxKernel {
-    const FluidHamiltonian* fluid = nullptr;
-    detail::GibbsDuhemQuadrature quadrature;
-    ExpandingFaces expanding;
-
-    void operator()(const Real* in, Real* out) const
-    {
-        for (int k = 0; k < 4; ++k) out[k] = 0;
-        out[4] = 1;
-        if (in[6] == 0) return;
-        detail::GibbsDuhemFace<Real> F;
-        detail::gibbs_duhem_ends(*fluid, in[0], in[1], in[2], in[3], in[4], in[5], F);
-        const Real dmu = F.dmu, dT = F.dT, pA = F.A.p, pB = F.B.p;
-        Real chi = 1, rw = 0, sw = 0;
-        if (expanding.on) {
-            const Real jun = in[7], unit = in[8], cbar = in[9];
-            // A mapped face along (1, ..., 1) has no flux of +e: its one-sided values count as zero.
-            const auto per_unit = [unit](Real flux) { return unit != 0 ? flux / unit : 0; };
-            const Real un = per_unit(in[10]);
-            // The compression indicator chi: 1 where the face is compressed ((u_A - u_B) . nu >= 0, nu pointing
-            // from A to B), falling to 0 as the expansion rate reaches width x the mean sound speed.
-            const Real expansion = -jun / std::abs(unit);
-            if (expansion > 0) {
-                const Real scale = expanding.width * cbar;
-                chi = scale > 0 ? std::max<Real>(0, 1 - expansion / scale) : 0;
-            }
-            if (chi < 1) {
-                // The upwind-biased values: from the left of the face (the upwind side of +e) with weight
-                // theta(u_n), from the right with 1 - theta. s is reconstructed as a mixing ratio of rho, so
-                // cells of equal specific entropy give s_w = sigma rho_w.
-                const Real delta = expanding.switch_width * cbar;
-                const Real theta = delta > 0 ? 0.5 * (1 + std::tanh(un / delta)) : (un >= 0 ? 1.0 : 0.0);
-                rw = theta * per_unit(in[11]) - (1 - theta) * per_unit(in[12]);
-                sw = theta * per_unit(in[13]) - (1 - theta) * per_unit(in[14]);
-                // The momentum defect of the blend is (1 - chi) (rho_w [mu] + s_w [T] - [p]): keep it below
-                // defect_bound x the acoustic momentum flux rho c [u_n] of the expansion. At a contact
-                // ([p] = 0 with jumps of mu and T) this returns the face to the Gibbs-Duhem values.
-                const Real defect = std::abs(rw * dmu + sw * dT - (pA - pB));
-                const Real budget = expanding.defect_bound * F.cr * cbar * expansion;
-                if (!(budget > 0)) chi = 1;
-                else if ((1 - chi) * defect > budget) chi = 1 - budget / defect;
-            }
-        }
-        if (chi > 0) { // a fully expanding face needs no line integral
-            detail::gibbs_duhem_integrals(*fluid, quadrature, F);
-            detail::gibbs_duhem_correct(F);
-        }
-        Real rf = F.rf, sf = F.sf, jp = pA - pB;
-        if (chi < 1) {
-            rf = chi * rf + (1 - chi) * rw;
-            sf = chi * sf + (1 - chi) * sw;
-            // The energy flux of the bracket holds rho_f [mu] + s_f [T] in place of [p].
-            jp = rf * dmu + sf * dT;
-        }
-        out[0] = rf;
-        out[1] = sf;
-        out[2] = 0.5 * (pA + pB);
-        out[3] = jp;
-        out[4] = chi;
-    }
-};
+/// A face kernel of `gemina/kernels/gibbs_duhem.hpp` with the equation of state of @p fluid: make(rule).
+template <class Make>
+std::shared_ptr<const declib::PointFunction> face_kernel(const std::string& name, const FluidHamiltonian& fluid, Make make)
+{
+    KernelOptions o;
+    o.iterates = true;
+    const EquationOfState& eos = fluid.eos();
+    o.message = [&eos](int error, const Real* in) {
+        // The kernel gives a number: find the point of the path where it failed.
+        kernels::GibbsDuhemFace<Real> f;
+        const kernels::GibbsDuhemRule<CalledEos> rule{CalledEos{&eos}, {}};
+        if (rule.face(in, f) == 0) (void)rule.ends(in[0], in[1], in[2], in[3], in[4], in[5], f);
+        const std::string at = "mu = " + std::to_string(f.bad_mu) + ", T = " + std::to_string(f.bad_T);
+        return error == 1 ? "lie-poisson: gibbs-duhem face means: no state with " + at
+                          : "lie-poisson: gibbs-duhem face means: the equation of state gives no derivatives of the "
+                            "state with " + at;
+    };
+    return eos_kernel_function(name, eos, [&]<class E>(const E& e) { return make(kernels::GibbsDuhemRule<E>{e, {}}); }, std::move(o));
+}
 
 } // namespace
 
@@ -354,7 +270,7 @@ struct LiePoissonBracket::FaceRatios {
 };
 
 /// The cell values of the face fluxes as expressions, brought to the faces: means and jumps, and the seven inputs of
-/// GibbsDuhemFaceKernel.
+/// kernels::GibbsDuhemValues.
 struct LiePoissonBracket::FaceFields {
     declib::Expr rho, s, B, T;              // means (B the frozen gradient in rho)
     std::vector<declib::Expr> u, m, jump_u; // per component
@@ -820,7 +736,9 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
     } else if (!expanding_) {
         const auto faces = point_nodes("Gibbs-Duhem face values", q.kernel,
                                        PointLayout{std::vector<int>(q.kernel.size(), 1), {g.F, g.F}, {1, 1}, point_jacobians_},
-                                       GibbsDuhemFaceKernel{g.fluid, {gd_adaptive_jump, gd_quadrature_tol, gd_max_depth}});
+                                       face_kernel("Gibbs-Duhem face values", *g.fluid, []<class E>(const kernels::GibbsDuhemRule<E>& rule) {
+                                           return kernels::GibbsDuhemValues<E>{rule};
+                                       }));
         delta = differences(faces[0], faces[1]);
     } else {
         // Expanding faces blend in upwind-biased reconstructions with a compression switch: the face values
@@ -1024,12 +942,16 @@ std::vector<declib::Expr> LiePoissonBracket::face_fluxes(const FaceFields& q, co
         for (const auto& side : e) in.push_back((*g.ip_rho)(side, x.at(g.irho)));
         for (const auto& side : e) in.push_back(g.ip_s->with_carrier(side, x.at(g.is), x.at(g.irho)));
     }
-    const FaceFluxKernel kernel{g.fluid,
-                                {gd_adaptive_jump, gd_quadrature_tol, gd_max_depth},
-                                {expanding_, expanding_width_, switch_width_, defect_bound_}};
-    return point_nodes("Gibbs-Duhem face fluxes", in,
+    const kernels::ExpandingFaces expanding{expanding_width_, switch_width_, defect_bound_};
+    const std::string name = "Gibbs-Duhem face fluxes";
+    const auto function = [&](auto blended) {
+        return face_kernel(name, *g.fluid, [&]<class E>(const kernels::GibbsDuhemRule<E>& rule) {
+            return kernels::FaceFlux<E, blended()>{rule, expanding};
+        });
+    };
+    return point_nodes(name, in,
                        PointLayout{std::vector<int>(in.size(), 1), std::vector<declib::SpacePtr>(5, g.F), std::vector<int>(5, 1)},
-                       std::make_shared<const ValueKernelOf<FaceFluxKernel>>(kernel));
+                       expanding_ ? function(std::true_type{}) : function(std::false_type{}));
 }
 
 declib::Expr LiePoissonBracket::normal_jump(const FaceFields& q) const

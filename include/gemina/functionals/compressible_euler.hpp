@@ -98,6 +98,8 @@ public:
     [[nodiscard]] Real entropy_density(Real rho, Real p, std::string* bad = nullptr) const;
 
 private:
+    /// The message of the kernels that begin with rho, s and 1 / |c| for a density outside the equation of state's table.
+    [[nodiscard]] std::function<std::string(int, const Real*)> outside_table() const;
     [[nodiscard]] declib::Expr sound_speed(const StateExprs& x) const;
     [[nodiscard]] declib::Expr inverse_volume() const; ///< 1 / |c|
     /// The gradient (g_rho, g_s, g_m) paired with a tendency cell by cell: times the pairing signs, in the layouts of

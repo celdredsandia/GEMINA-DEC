@@ -96,15 +96,7 @@ public:
         return log_covolume(rho, g_ - 1, b_, L0_);
     }
     [[nodiscard]] Real max_density() const override { return b_ > 0 ? 1 / b_ : inf; }
-    bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override
-    {
-        if (b_ > 0) return EquationOfState::intensive_state(mu, T, rho, eta);
-        // b = 0: mu = q + gamma c_v T - T eta, T = rho^(gamma - 1) exp(L0 + eta / c_v).
-        if (!(T > 0)) return false;
-        eta = g_ * cv_ + (q_ - mu) / T;
-        rho = std::exp((std::log(T) - L0_ - eta / cv_) / (g_ - 1));
-        return std::isfinite(rho) && rho > 0;
-    }
+    bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override { return k_.intensive_state(mu, T, rho, eta); }
 
 protected:
     /// The constant L1 of scaled(): p = K rho^gamma exp(eta / c_v) without p_inf and b, K = exp(L1).
@@ -174,13 +166,7 @@ public:
         gas_.point_values(rho, eta, v);
         return true;
     }
-    bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override
-    {
-        if (!(T > 0)) return false;
-        eta = gamma_ * cv_ - mu / T;
-        rho = std::pow(R_ * T * std::exp(-eta / cv_ - k_), 1 / (gamma_ - 1));
-        return std::isfinite(rho) && rho > 0;
-    }
+    bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override { return gas_.intensive_state(mu, T, rho, eta); }
 
 private:
     Real gamma_, R_, k_;
@@ -264,57 +250,16 @@ private:
     kernels::Jwl k_;
 };
 
-/// The quintic Hermite interpolant on a cell of width @p h at t in [0, 1] from the node values e0 and
-/// e1 = e0 + de, the scaled slopes m = h e' and curvatures k = h^2 e'', and its first four derivatives in
-/// chi. It is C2 across cells, so the third and fourth derivatives (the second derivatives of the energy's
-/// gradient and of the sound speed) are piecewise continuous. The derivatives use the difference de of the node values, stored to full
-/// precision: (e1 - e0) / h^3 would lose the third derivative to round-off on fine tables.
-KOKKOS_INLINE_FUNCTION void hermite_cell(Scalar t, Real e0, Real e1, Real de, Real m0, Real m1, Real k0, Real k1,
-                                         Real h, Scalar out[5])
-{
-    const Scalar t2 = t * t, t3 = t2 * t, t4 = t3 * t, t5 = t4 * t;
-    // The basis of e1 (H5; e0's is 1 - H5), m0 (H1), k0 (H2), k1 (H3) and m1 (H4), and its derivatives in t.
-    const Scalar H5 = 10.0 * t3 - 15.0 * t4 + 6.0 * t5, H1 = t - 6.0 * t3 + 8.0 * t4 - 3.0 * t5,
-                 H2 = 0.5 * t2 - 1.5 * t3 + 1.5 * t4 - 0.5 * t5, H3 = 0.5 * t3 - t4 + 0.5 * t5,
-                 H4 = -4.0 * t3 + 7.0 * t4 - 3.0 * t5;
-    out[0] = (1.0 - H5) * e0 + H5 * e1 + H1 * m0 + H2 * k0 + H3 * k1 + H4 * m1;
-    out[1] = ((30.0 * t2 - 60.0 * t3 + 30.0 * t4) * de + (1.0 - 18.0 * t2 + 32.0 * t3 - 15.0 * t4) * m0 +
-              (t - 4.5 * t2 + 6.0 * t3 - 2.5 * t4) * k0 + (1.5 * t2 - 4.0 * t3 + 2.5 * t4) * k1 +
-              (-12.0 * t2 + 28.0 * t3 - 15.0 * t4) * m1) / h;
-    out[2] = ((60.0 * t - 180.0 * t2 + 120.0 * t3) * de + (-36.0 * t + 96.0 * t2 - 60.0 * t3) * m0 +
-              (1.0 - 9.0 * t + 18.0 * t2 - 10.0 * t3) * k0 + (3.0 * t - 12.0 * t2 + 10.0 * t3) * k1 +
-              (-24.0 * t + 84.0 * t2 - 60.0 * t3) * m1) / (h * h);
-    out[3] = ((60.0 - 360.0 * t + 360.0 * t2) * de + (-36.0 + 192.0 * t - 180.0 * t2) * m0 +
-              (-9.0 + 36.0 * t - 30.0 * t2) * k0 + (3.0 - 24.0 * t + 30.0 * t2) * k1 +
-              (-24.0 + 168.0 * t - 180.0 * t2) * m1) / (h * h * h);
-    out[4] = ((-360.0 + 720.0 * t) * de + (192.0 - 360.0 * t) * m0 + (36.0 - 60.0 * t) * k0 +
-              (-24.0 + 60.0 * t) * k1 + (168.0 - 360.0 * t) * m1) / (h * h * h * h);
-}
-
-/// The tabulated cold curve of MieGruneisenEos and its first three derivatives in rho, as a Kokkos
-/// functor (quintic Hermite in chi = 1 - rho0 / rho); NaN outside the table.
-struct HermiteColdCurve {
-    Kokkos::View<const Real*, declib::MemSpace> e, d, k, de; // node values, first and second chi-derivatives,
-                                                             // differences
-    Real r0 = 1, lo = 0, h = 1;
-    int n = 1, order = 0;
+/// The cold curve of @c eos or a derivative of it in rho, as a Kokkos functor; NaN outside the table.
+struct ColdCurve {
+    kernels::MieGruneisen eos;
+    int order = 0;
 
     KOKKOS_INLINE_FUNCTION Scalar operator()(Scalar rho) const
     {
-        const Scalar chi = 1.0 - r0 / rho;
-        const Real xr = PetscRealPart(chi);
-        if (!(xr >= lo && xr <= lo + n * h)) return Kokkos::Experimental::quiet_NaN<Real>::value;
-        int i = static_cast<int>((xr - lo) / h);
-        if (i > n - 1) i = n - 1;
-        const Scalar t = (chi - (lo + i * h)) / h;
-        Scalar v[5];
-        hermite_cell(t, e(i), e(i + 1), de(i), d(i) * h, d(i + 1) * h, k(i) * h * h, k(i + 1) * h * h, h, v);
-        if (order == 0) return v[0];
-        // chi' = r0 / rho^2, chi'' = -2 r0 / rho^3, chi''' = 6 r0 / rho^4.
-        const Scalar r2 = rho * rho, c1 = r0 / r2, c2 = -2.0 * r0 / (r2 * rho), c3 = 6.0 * r0 / (r2 * r2);
-        if (order == 1) return v[1] * c1;
-        if (order == 2) return v[2] * c1 * c1 + v[1] * c2;
-        return v[3] * c1 * c1 * c1 + 3.0 * v[2] * c1 * c2 + v[1] * c3;
+        kernels::Curves c;
+        eos.curves(rho, c);
+        return order == 0 ? c.ec : order == 1 ? c.ec1 : order == 2 ? c.ec2 : c.ec3;
     }
 };
 
@@ -324,7 +269,8 @@ struct HermiteColdCurve {
  * chi = 1 - rho0 / rho, completed with a constant c_v. The cold curve solves
  * de_c/dchi = Gamma0 e_c + (p_H - Gamma0 rho0 e_H) / rho0 with e_c(0) = 0; it is tabulated on a
  * uniform grid in chi (exact integrating factor and 8-point Gauss quadrature per interval) and
- * interpolated by quintic Hermite polynomials with the exact first and second node derivatives (C2).
+ * interpolated by quintic Hermite polynomials with the exact first and second node derivatives (C2):
+ * kernels::MieGruneisen.
  */
 class MieGruneisenEos final : public GruneisenEquationOfState {
 public:
@@ -366,6 +312,18 @@ public:
             d_[i] = G0_ * e_[i] + g(node(i));
             k_[i] = G0_ * d_[i] + dg(node(i));
         }
+        std::vector<Scalar> all;
+        for (const auto* part : {&e_, &d_, &k_, &de_}) all.insert(all.end(), part->begin(), part->end());
+        table_ = std::make_unique<const declib::KernelTable>(all);
+        kernel_.cv = cv;
+        kernel_.rho0 = rho0;
+        kernel_.Gamma0 = Gamma0;
+        kernel_.lo = lo_;
+        kernel_.hi = hi_;
+        kernel_.h = h_;
+        kernel_.L0 = L0_;
+        kernel_.n = n_;
+        kernel_.table = table_->host();
     }
     [[nodiscard]] std::string type() const override { return "mie-gruneisen"; }
     [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
@@ -375,66 +333,54 @@ public:
     }
     void curves(Scalar rho, Curves& c) const override
     {
-        const Scalar chi = 1.0 - r0_ / rho;
-        const Real xr = re(chi);
-        if (!(xr >= lo_ && xr <= hi_))
-            throw Error("mie-gruneisen: density " + std::to_string(density_size_ * re(rho)) +
-                        " outside the tabulated range [" + std::to_string(density_size_ * r0_ / (1 - lo_)) + ", " +
-                        std::to_string(density_size_ * r0_ / (1 - hi_)) +
-                        "] (widen chi_range)");
-        const int i = std::min(static_cast<int>((xr - lo_) / h_), n_ - 1);
-        const Scalar t = (chi - node(i)) / h_;
-        Scalar v[5];
-        hermite_cell(t, e_[i], e_[i + 1], de_[i], d_[i] * h_, d_[i + 1] * h_, k_[i] * h_ * h_, k_[i + 1] * h_ * h_, h_, v);
-        const Scalar ech = v[0], d1 = v[1], d2 = v[2], d3 = v[3], d4 = v[4];
-        const Scalar r2 = rho * rho;
-        // chi' = r0 / rho^2, chi'' = -2 r0 / rho^3, chi''' = 6 r0 / rho^4, chi'''' = -24 r0 / rho^5.
-        const Scalar x1 = r0_ / r2, x2 = -2.0 * r0_ / (r2 * rho), x3 = 6.0 * r0_ / (r2 * r2),
-                     x4 = -24.0 * r0_ / (r2 * r2 * rho);
-        c.ec = ech;
-        c.ec1 = d1 * x1;
-        c.ec2 = d2 * x1 * x1 + d1 * x2;
-        c.ec3 = d3 * x1 * x1 * x1 + 3.0 * d2 * x1 * x2 + d1 * x3;
-        c.ec4 = d4 * x1 * x1 * x1 * x1 + 6.0 * d3 * x1 * x1 * x2 + d2 * (3.0 * x2 * x2 + 4.0 * x1 * x3) + d1 * x4;
-        c.L = G0_ * chi + L0_;
-        c.L1 = G0_ * x1;
-        c.L2 = G0_ * x2;
-        c.L3 = G0_ * x3;
-        c.L4 = G0_ * x4;
+        if (!kernel_.in_table(rho)) throw Error(outside(rho));
+        kernel_.curves(rho, c);
     }
+    [[nodiscard]] std::string outside(Real rho) const override
+    {
+        return "mie-gruneisen: density " + std::to_string(density_size_ * rho) + " outside the tabulated range [" +
+               std::to_string(density_size_ * min_density()) + ", " + std::to_string(density_size_ * max_density()) +
+               "] (widen chi_range)";
+    }
+    [[nodiscard]] KernelEos kernel() const override { return kernel_; }
+    [[nodiscard]] KernelEos device_kernel() const override { return on_device(); }
+    [[nodiscard]] std::vector<declib::KernelTable> tables() const override { return {*table_}; }
     [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
     {
-        Kokkos::View<Real*, declib::MemSpace> e("mie-gruneisen e_c", e_.size()), d("mie-gruneisen e_c'", d_.size()),
-            k("mie-gruneisen e_c''", k_.size()), de("mie-gruneisen differences", de_.size());
-        Kokkos::deep_copy(e, Kokkos::View<const Real*, Kokkos::HostSpace>(e_.data(), e_.size()));
-        Kokkos::deep_copy(d, Kokkos::View<const Real*, Kokkos::HostSpace>(d_.data(), d_.size()));
-        Kokkos::deep_copy(k, Kokkos::View<const Real*, Kokkos::HostSpace>(k_.data(), k_.size()));
-        Kokkos::deep_copy(de, Kokkos::View<const Real*, Kokkos::HostSpace>(de_.data(), de_.size()));
-        HermiteColdCurve c{e, d, k, de, r0_, lo_, h_, n_, 0};
-        HermiteColdCurve c1 = c, c2 = c, c3 = c;
-        c1.order = 1;
-        c2.order = 2;
-        c3.order = 3;
         // The chain e_c -> (e_c', e_c'') -> (e_c'', e_c'''), so that the gradient of the energy (e_c') has
         // exact first and second derivatives: the tendency's Hessian-vector products need e_c'''.
         using declib::PointwiseMap;
-        using Kernel = declib::detail::UnaryKernel<HermiteColdCurve, HermiteColdCurve>;
         const std::string name = "mie-gruneisen cold curve";
-        const auto space = rho.space();
-        auto second = PointwiseMap::from_kernel(space, std::make_shared<const Kernel>(c2, c3), name + "''", true);
-        auto first = PointwiseMap::from_kernel(space, std::make_shared<const Kernel>(c1, c2), name + "'", true,
-                                               std::move(second));
-        return (*PointwiseMap::from_kernel(space, std::make_shared<const Kernel>(c, c1), name, true,
-                                           std::move(first)))(rho);
+        std::shared_ptr<const PointwiseMap> map;
+        for (int order = 2; order >= 0; --order)
+            map = PointwiseMap::from_kernel(rho.space(), derivative_and_next(order),
+                                            name + std::string(static_cast<std::size_t>(order), '\''), true, std::move(map));
+        return (*map)(rho);
     }
     [[nodiscard]] declib::Expr log_temperature(const declib::Expr& rho) const override
     {
         return vw::plus(vw::divide(-G0_ * r0_, rho), G0_ + L0_);
     }
-    [[nodiscard]] Real max_density() const override { return r0_ / (1 - hi_); }
-    [[nodiscard]] Real min_density() const override { return r0_ / (1 - lo_); }
+    [[nodiscard]] Real max_density() const override { return kernel_.max_density(); }
+    [[nodiscard]] Real min_density() const override { return kernel_.min_density(); }
 
 private:
+    [[nodiscard]] kernels::MieGruneisen on_device() const
+    {
+        auto k = kernel_;
+        k.table = table_->device();
+        return k;
+    }
+    /// The derivatives @p order and order + 1 of the cold curve, with the table they read.
+    [[nodiscard]] std::shared_ptr<const declib::detail::PointwiseKernel> derivative_and_next(int order) const
+    {
+        struct Kept {
+            declib::KernelTable table;
+            declib::detail::UnaryKernel<ColdCurve, ColdCurve> kernel;
+        };
+        const auto kept = std::make_shared<const Kept>(Kept{*table_, {ColdCurve{on_device(), order}, ColdCurve{on_device(), order + 1}}});
+        return {kept, &kept->kernel};
+    }
     [[nodiscard]] Real node(int i) const { return lo_ + i * h_; }
     [[nodiscard]] Real g(Real x) const
     {
@@ -450,6 +396,8 @@ private:
     int n_;
     Real L1_, L0_, density_size_, h_ = 0;
     std::vector<Real> e_, d_, k_, de_; // node values, chi-derivatives (first, second), differences e_{i+1} - e_i
+    std::unique_ptr<const declib::KernelTable> table_; // the same, one after the other
+    kernels::MieGruneisen kernel_;                     // with the table on the host
 };
 
 } // namespace
@@ -458,55 +406,7 @@ private:
 
 bool EquationOfState::intensive_state(Real mu, Real T, Real& rho, Real& eta) const
 {
-    if (!(T > 0) || !std::isfinite(mu)) return false;
-    const Real xmax = std::isfinite(max_density()) ? std::log(max_density()) : inf;
-    const Real xmin = min_density() > 0 ? std::log(min_density()) : -inf;
-    Real lo = xmin, hi = xmax;
-    Real x = std::isfinite(xmax) ? (std::isfinite(xmin) ? 0.5 * (xmin + xmax) : xmax - 1) : (std::isfinite(xmin) ? xmin + 1 : 0);
-    // A guess inside the domain: start there, with unbounded steps of at most a quarter in ln rho, so
-    // that the iteration stays on the guess's branch of a non-monotone isotherm.
-    const bool guess = std::isfinite(rho) && rho > 0 && std::log(rho) < xmax && std::log(rho) > xmin;
-    const Real step = guess ? 0.25 : 2;
-    if (guess) x = std::log(rho);
-    auto f_at = [&](Real xv, Real& d) {
-        const Real r = std::exp(xv), e = entropy_at_temperature(r, T);
-        Real p, m;
-        pressure_and_potential(r, e, p, m);
-        d = isothermal_stiffness(r, T);
-        return m - mu;
-    };
-    for (int it = 0; it < 200; ++it) {
-        Real d;
-        const Real f = f_at(x, d);
-        if (!std::isfinite(f)) {
-            // Outside the domain of the equation of state: move towards lower densities.
-            hi = x;
-            x = std::isfinite(lo) ? 0.5 * (lo + hi) : x - 2;
-            continue;
-        }
-        if (f == 0) {
-            rho = std::exp(x);
-            eta = entropy_at_temperature(rho, T);
-            return std::isfinite(rho) && rho > min_density() && rho < max_density() && std::isfinite(eta);
-        }
-        if (f > 0) hi = x;
-        else lo = x;
-        Real xn = d > 0 ? x - f / d : std::numeric_limits<Real>::quiet_NaN();
-        if (!std::isfinite(xn) || xn <= lo || xn >= hi || std::abs(xn - x) > step) {
-            if (std::isfinite(lo) && std::isfinite(hi) && (!guess || hi - lo <= 2 * step)) xn = 0.5 * (lo + hi);
-            else xn = f > 0 ? std::max(x - step, std::isfinite(lo) ? 0.5 * (x + lo) : x - step)
-                            : std::min(x + step, std::isfinite(hi) ? 0.5 * (x + hi) : x + step);
-        }
-        const bool done = std::abs(xn - x) <= 1e-15 * (1 + std::abs(x)) || (std::isfinite(lo) && std::isfinite(hi) &&
-                                                                          hi - lo <= 4e-16 * (1 + std::abs(x)));
-        x = xn;
-        if (done) {
-            rho = std::exp(x);
-            eta = entropy_at_temperature(rho, T);
-            return std::isfinite(rho) && rho > min_density() && rho < max_density() && std::isfinite(eta);
-        }
-    }
-    return false;
+    return kernels::find_density(CalledEos{this}, mu, T, rho, eta);
 }
 
 Real EquationOfState::temperature(Real rho, Real eta) const
@@ -608,7 +508,8 @@ namespace {
 struct CalledCurves : kernels::Gruneisen<CalledCurves> {
     explicit CalledCurves(const GruneisenEquationOfState& e) : cv(e.cv()), eos(e) {}
     void curves(Real rho, kernels::Curves& c) const { eos.curves(rho, c); }
-    [[nodiscard]] bool in_domain(Real rho) const { return rho > eos.min_density() && rho < eos.max_density(); }
+    [[nodiscard]] Real min_density() const { return eos.min_density(); }
+    [[nodiscard]] Real max_density() const { return eos.max_density(); }
     Real cv;
     const GruneisenEquationOfState& eos;
 };
@@ -642,26 +543,14 @@ void GruneisenEquationOfState::response(Real rho, Real eta, Real& c2, Real& cv, 
 
 bool GruneisenEquationOfState::entropy(Real rho, Real p, Real& eta) const { return CalledCurves(*this).entropy(rho, p, eta); }
 
-Real GruneisenEquationOfState::temperature(Real rho, Real eta) const
-{
-    Curves c;
-    curves(rho, c);
-    return std::exp(re(c.L) + eta / cv_);
-}
+Real GruneisenEquationOfState::temperature(Real rho, Real eta) const { return CalledCurves(*this).temperature(rho, eta); }
 
 Real GruneisenEquationOfState::entropy_at_temperature(Real rho, Real T) const
 {
-    Curves c;
-    curves(rho, c);
-    return cv_ * (std::log(T) - re(c.L));
+    return CalledCurves(*this).entropy_at_temperature(rho, T);
 }
 
-Real GruneisenEquationOfState::cold_pressure(Real rho) const
-{
-    Curves c;
-    curves(rho, c);
-    return rho * rho * re(c.ec1);
-}
+Real GruneisenEquationOfState::cold_pressure(Real rho) const { return CalledCurves(*this).cold_pressure(rho); }
 
 bool GruneisenEquationOfState::point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const
 {
@@ -684,28 +573,12 @@ bool GruneisenEquationOfState::point_values(const HyperDual& rho, const HyperDua
 
 bool GruneisenEquationOfState::helmholtz(Real rho, Real T, HelmholtzDerivatives& h) const
 {
-    // F = h(rho) + c_v rho T (1 - log T) + c_v T k(rho), with h = rho e_c and k = rho L.
-    if (!(rho > 0 && T > 0)) return false;
-    Curves c;
-    curves(rho, c);
-    const Real h2 = re(2.0 * c.ec1 + rho * c.ec2), h3 = re(3.0 * c.ec2 + rho * c.ec3);
-    const Real k1 = re(c.L + rho * c.L1), k2 = re(2.0 * c.L1 + rho * c.L2), k3 = re(3.0 * c.L2 + rho * c.L3);
-    h.rr = h2 + cv_ * T * k2;
-    h.rT = cv_ * (k1 - std::log(T));
-    h.TT = -cv_ * rho / T;
-    h.rrr = h3 + cv_ * T * k3;
-    h.rrT = cv_ * k2;
-    h.rTT = -cv_ / T;
-    h.TTT = cv_ * rho / (T * T);
-    return std::isfinite(h.rr) && std::isfinite(h.rT) && std::isfinite(h.rrr);
+    return CalledCurves(*this).helmholtz(rho, T, h);
 }
 
 Real GruneisenEquationOfState::isothermal_stiffness(Real rho, Real T) const
 {
-    Curves c;
-    curves(rho, c);
-    const Real r2 = rho * rho;
-    return 2 * rho * re(c.ec1) + r2 * re(c.ec2) + cv_ * T * (2 * rho * re(c.L1) + r2 * re(c.L2));
+    return CalledCurves(*this).isothermal_stiffness(rho, T);
 }
 
 } // namespace gemina

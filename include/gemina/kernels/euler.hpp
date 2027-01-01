@@ -62,6 +62,8 @@ DECLIB_KERNEL_FUNCTION bool entropy_at_energy(const Eos& eos, Real rho, Real U, 
 /**
  * @brief The point values of CellThermodynamics from (rho, s) of a cell (integrals), the inverse of its volume and m
  *        (integrals, n values): density, temperature, c^2, rho c_v, p, energy per volume, p_T.
+ *
+ * Error 1, here and in StateWeights: the density is outside the table of the equation of state.
  */
 template <class Eos, int n>
 struct CellThermodynamics {
@@ -74,6 +76,7 @@ struct CellThermodynamics {
         const S &r = in[0], &w = in[2];
         const S* m = in + 3;
         const S rh = r * w, eta = in[1] / r;
+        if (!eos.in_table(declib::kernel::value(rh))) return 1;
         PointValues<S> v;
         eos.point_values(rh, eta, v);
         S m2 = 0;
@@ -101,6 +104,7 @@ struct StateWeights {
         const Real r = in[0];
         const Real* m = in + 3;
         if (!(r > 0)) return 0;
+        if (!eos.in_table(r * in[2])) return 1;
         Real e = 0, T = 0, cv = 0;
         eos.energy(r * in[2], in[1] / r, e, T, cv);
         const Real U = r * e;
@@ -119,7 +123,8 @@ struct StateWeights {
  * @brief The energy balance of a cell: from 1 / |c|, (rho, s, m) before, the gradient (g_rho, g_s, g_m) in cell values
  *        and (rho, s, m) after to the entropy after and the square of its scale.
  *
- * Error 1: the density after is not positive. Error 2: no state has it and the internal energy target().
+ * Error 1: the density after is not positive. Error 2: no state has it and the internal energy target(). Errors 3 and 4:
+ * the density before or after is outside the table of the equation of state.
  */
 template <class Eos, int n>
 struct EnergyBalance {
@@ -151,6 +156,8 @@ struct EnergyBalance {
         const Real *a = in + 1, *b = a + 2 * (2 + n);
         const Real ra = a[0], rb = b[0];
         if (!(rb > 0)) return 1;
+        if (!eos.in_table(ra * in[0])) return 3;
+        if (!eos.in_table(rb * in[0])) return 4;
         Real size = 0, eta = b[1] / rb, T = 0;
         const Real e = target(in, size);
         if (!solve_entropy(eos, rb * in[0], e, a[1] / ra, eta, T)) return 2;
