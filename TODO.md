@@ -53,7 +53,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [S23](#s23) | `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum | Fix | Later |  |
-| [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
 | [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
@@ -96,7 +95,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E13](#e13) | Slow convergence on Lax's tube and the modified Sod problem | Fix | Later |  |
 | [E14](#e14) | Low-dissipation limiters make the slow shock worse, and Jameson's switch oscillates | Fix | Later |  |
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
-| [E16](#e16) | `velocity-gradient` momentum advection: not consistent at open boundaries | Fix | Next |  |
+| [E26](#e26) | `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box | Fix | Next |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
 | [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
 | [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
@@ -150,6 +149,7 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 |---|---|---|---|---|
 | [A6](#a6) | Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes | New | Later |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
+| [A20](#a20) | Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner | New | Later |  |
 
 ### Mapped meshes
 
@@ -311,12 +311,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>A half cell at the face takes the energy of the velocity across the face from the edge half a cell inside. A uniform flow through
   the sector of an annulus has `error_h` 1.3e-4, 6.8e-5 and 3.5e-5 at 16, 32 and 64 cells; `twisted-on-primal` has 5.9e-5, 1.9e-5
   and 6.2e-6.
-- <a id="s20"></a>**S20. The converged bounded step does not settle with coupled reactions where a water runs out**
-  <br>`phase-change` with `coupling: {reactions: c}` and `sweeps: converged`: the rate of the cross term goes with
-  the square root of the cloud or rain, whose slope has no bound in cells where one of them runs out, at any `tau`, with the caps
-  and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
-  Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
-  entries without a bound in such cells, as do caps with `odd_correlations`.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
@@ -433,19 +427,13 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>`entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which is
   round-off where q is uniform (Noh's initial energy), so the coefficient there is round-off amplified (up to
   c_max h lambda) and not invariant under rotations of the grid; a floor relative to |mean q|.
-- <a id="e16"></a>**E16. `velocity-gradient` momentum advection: not consistent at open boundaries**
-  <br>Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on the momentum
-  fiber term is a heuristic, not derived from the closed bracket. A uniform flow through a channel with `inflow` at both ends has
-  errors of 0.5 to 0.7 % on 32² and 64² cells alike, and behind a `transmissive` side the runs blow up (the section on open sides of
-  `reports/thermal-shallow-water`; `adjoint-fiber` is second order there). The transpose of the one-sided gradient takes 3/2 and -1/2 of the
-  flux at the side out of the last two cells, and the boundary term adds the whole flux to the last one only. A term of a quarter of the
-  flux times the momentum with opposite signs in the two cells may close the gap. `velocity_order: 4` with open sides needs this option.
 - <a id="e17"></a>**E17. `viscous-regularization` leaves the normal viscous stress out at walls**
   <br>The stress divergence in the wall cells is then consistent only because the viscosity vanishes with the grid
   size; a constant physical viscosity needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity`
   has it.
 - <a id="e18"></a>**E18. Characteristic (non-reflecting) open boundaries**
-  <br>Also the likely cure for E10.
+  <br>Also the likely cure for E10, and needed for `lie-poisson` with `velocity_order: 4`: a `transmissive` side copies the last cell, amplifies the
+  short waves that come back from the other side, and a hump of 10 m that should leave a box of 64² cells grows to hundreds of metres (1.5 m are left with order 2).
 - <a id="e19"></a>**E19. Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase
   transitions**
   <br>General equations of state: Peng–Robinson and other cubic equations whose specific heat depends on the
@@ -483,6 +471,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   round-off, its second derivatives are round-off over round-off (`detail::secant_update` only leaves out faces whose
   jumps are zero or almost orthogonal). Seen with a wave that is uniform along a diagonal; values and first derivatives are
   fine. A smooth switch to the mean mobility for small jumps would cure it.
+- <a id="e26"></a>**E26. `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box**
+  <br>A uniform flow along the diagonal through four `inflow` sides carries a disc of buoyancy out of a box of 64² cells (`disc leaves` in
+  `reports/thermal-shallow-water/code/openings.py`). After 1.2e5 s the error of S is 2.8 % with `weno7-z` and `velocity_order: 2`, 1 % with order 4 and
+  `velocity-gradient`, and still grows, from the corner where the flow enters; with `weno5` and `weno5-z` it is 3e-6. The one-sided seven-point stencils beside the sides are the
+  likely cause. Behind `transmissive` sides `velocity_order: 4` can grow with every reconstruction, which E18 would cure.
 
 ### Maxwell and dissipative electrodynamics: details
 
@@ -558,6 +551,10 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>`hodge_star: {scheme: high-order}` with `variant: pam` or `full` is refused with natural data that are not zero:
   DecLib++ has no boundary star for them, which `natural_load` needs. Every other star takes them. The orders of the
   two fall to 2 and 3 next to walls anyway (`plans/hodge-laplacian-prerequisites.md`, section C.4).
+- <a id="a20"></a>**A20. Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner**
+  <br>In 2D the factored matrix of the star itself needs about 40 iterations in every case tried. In 3D it is too large, GAMG on
+  it takes over a minute for MGD 4 on 16³ cells, and `preconditioner_star` needs thousands of iterations from a contrast of 100 on (measured in 2D)
+  (`reports/hodge-laplacian`, cost and iterative solvers). Perhaps an auxiliary-space method (Hiptmair and Xu).
 
 ### Mapped meshes: details
 

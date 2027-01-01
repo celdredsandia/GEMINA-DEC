@@ -171,6 +171,7 @@ private:
     declib::HodgeOptions star_;
     HodgePrimalOperator primal_op_ = HodgePrimalOperator::DecLib;
     // `measures`: the star of the common norm and the layer of cells at the walls that is measured apart.
+    std::optional<declib::HodgeOptions> preconditioner_star_; // the star of the preconditioner of steady runs, unless star_
     std::optional<declib::HodgeOptions> common_star_;
     Real wall_layer_ = 0;
     struct CommonMeasure {

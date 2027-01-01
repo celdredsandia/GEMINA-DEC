@@ -410,15 +410,37 @@ model:
 
 The higher orders need a wider `mesh.stencil_width` and enough cells per axis;
 DecLib++'s message says how many. $M_{k-1}^{-1}$ is not sparse for these stars,
-so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it, and
-the solved form must be hosted on the primal complex (choose
-`mesh.grid_mapping`). They run `steady` and `eigen`, not `timestepping`. The
-`high-order` variants `pam` and `full` take only zero data on `natural` faces. The
-error columns use the norm of the chosen star. Steady runs of the mixed form
+so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it.
+They run `steady` and `eigen`, not `timestepping`. When the solved form is
+hosted on the dual complex, the star takes its metric there, so that the mass
+matrices of the dual cells are the sparse ones; every scheme can do this except
+`high-order`, which needs a solved form on the primal complex (choose
+`mesh.grid_mapping`). The `high-order` variants `pam` and `full` take only zero
+data on `natural` faces. The error columns use the norm of the chosen star. Steady runs of the mixed form
 precondition the Schur complement with
 $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
 in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
 options `-steady_fieldsplit_u_pc_type` and so on override it.
+
+That matrix has many entries for the high orders, and multigrid works badly on
+it. `preconditioner_star` (a block like `hodge_star`, off by default) builds
+the preconditioner from the mass matrices of another star. The solution does
+not change:
+
+```yaml
+model:
+  hodge_star: {scheme: galerkin, order: 6}
+  preconditioner_star: {scheme: metric-averaged}   # `diagonal` is as good on orthogonal meshes
+```
+
+With smooth coefficients of moderate size and moderately skewed meshes the
+iterations do not grow with the grid while this matrix is factored (1D and
+2D), and a run on $128^2$ cells is about ten times faster for the high orders. In 3D, and on uniform 2D grids, BoomerAMG
+(`petsc: {options: "-steady_fieldsplit_u_pc_type hypre"}`, where PETSc has it)
+is as good as the factorization. On skewed grids its iterations grow. **Leave it out** with large contrasts (above about 10), tensors at an
+angle to the grid, and maps close to folding: the two stars then differ too
+much and the solve needs thousands of iterations. The matrix of the star
+itself, factored, needs about 40 in all these cases.
 
 **Comparing stars.** The errors `error_weighted_u`, `error_du` and
 `error_delta_u` are measured with the star that solved the problem. The block
@@ -455,8 +477,10 @@ model:
   NaN for an eigenspace that `count` cuts, and for modes the grid does not
   resolve.
 
-The block needs a solved form on the primal complex and a grid on which the
-common star exists; otherwise the run is refused.
+The block needs a grid on which the common star exists; otherwise the run is
+refused. For a solved form on the dual complex the norm is that of the common
+star with its metric there, and the size of the exact solution, which divides
+the error, is that of its values without those at the walls.
 
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
@@ -476,6 +500,10 @@ each natural face $F$, with the basis $W_i$ that belongs to the Hodge star in
 use (DecLib++'s `natural_load`). So `natural` faces keep the order that a star
 has with `essential` ones; integrals over the dual boundary cells in their
 place would leave a 20 to 56 % error in the wall cells with the wider stars.
+The essential data of a dual-hosted form are its integrals over the dual cells
+of the walls. With a star that is not diagonal, the values of $u$, $du$,
+$\delta u$, $d\delta u$ and $f$ at the walls all enter through the mass
+matrices, which reach across several cells.
 
 For the last cell of the table the model solves for $v = \star u$, a form of degree
 $n-k$ and the opposite orientation on the primal complex, with every face's
@@ -574,7 +602,9 @@ fraction of the box `trig` gives plane waves with its period. `params.family`:
 second order for every degree, orientation, mapping and boundary set, with
 one exception with nonzero data: a dual-hosted form with essential faces
 converges at 3/2 in the $W$ norm and first order in the largest value (its
-data sit on half cells). With `scheme: discrete-geometric` the largest error of
+data sit on half cells). A high-order `hodge_star` cures that: in the study in `reports/hodge-laplacian`,
+1-forms with `galerkin` converge at about 3.7 (order 4) and 5 to 6 (order 6),
+with `collocation` at 2.5 and 3.5. With `scheme: discrete-geometric` the largest error of
 a 1-form with natural data is first order on the wall edges that end in a
 corner (the $W$ norm stays second order).
 Eigenvalues converge at second order. The heat flow of a mode converges at
@@ -1343,12 +1373,13 @@ ratio of their difference from $16^2$ to $32^2$ cells is 4.25).
 Bounded meshes work too, with the forms on the primal cells
 (`twisted-on-primal`); see {ref}`lp-boundaries` for the boundary types. Next to
 walls `velocity_order` is 2 or 4, the same for the momentum and every
-advected quantity. Order 4 needs `wall_cells: corrected` and, for
-`adjoint-fiber`, no open faces.
+advected quantity. Order 4 needs `wall_cells: corrected`, in shallow water, and does not
+combine with `mixing_ratios: entropy-conserving` at open faces.
 
-With open faces take the default, `adjoint-fiber`, with `velocity_order: 2`. `velocity-gradient` is not consistent in the cells
-beside them: a uniform flow that crosses a channel with `inflow` at both ends has an error of 0.5 to 0.7 % on $32^2$ and on $64^2$ cells, against 0.01 % with
-`adjoint-fiber` on $64^2$ cells, and behind a `transmissive` face the error can grow without bound.
+Both options and both orders work with open faces: a uniform flow stays uniform to round-off, and steady flows through `inflow` faces converge at
+second order also on stretched and curved grids. With `inflow` faces take WENO5
+with `velocity_order: 4`: a steady jet then has a third of the error it has with order 2. Behind `transmissive` faces take order 2: with order 4
+what they reflect can grow. `weno7-z` is not stable where the flow enters through a corner of the box.
 
 (moist-shallow-water)=
 ### Moist physics
@@ -1463,7 +1494,16 @@ too:
         rain_evaporation: 900.0
 ```
 
-With $c$ = `reactions` the rate of each reaction gains $c\sqrt{\Lambda_c\Lambda_r}$ times the drive of the other. A time $t_r$
+With $c$ = `reactions` the rate of each reaction gains a multiple of the drive of the other. Without a coupling to the flow both have the drive
+$d = q_{sat} - q_v$, and in air below saturation
+
+$$
+J_c = \frac h{\tau_c}\min(d, q_c) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r),\qquad
+J_r = \frac h{\tau_r}\min(d, q_r) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r).
+$$
+
+The cross term needs cloud and rain, and is zero above saturation. With $c < -\sqrt{\tau_c/\tau_r}$ or $c < -\sqrt{\tau_r/\tau_c}$ one of the two waters grows
+by what evaporates from the other. A time $t_r$
 shifts the saturation value of reaction $r$ (for `zerroukat-allen` and $c = 0$) to
 
 $$
@@ -1473,7 +1513,12 @@ $$
 so with $t_r > 0$ converging flow condenses vapour before it is saturated. The same matrix then demands the reverse effect, a
 viscous pressure $p = -L\sum_r t_rJ_r$ in the momentum equation, whose work appears as heat. Energy, water and the sign of the entropy
 production hold to round-off for any $c$ in $[-1, 1]$ and any $t_r$. With a coupling to the flow no more vapour condenses
-than there is. The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
+than there is.
+
+With two different flow times each reaction has a distance to saturation of its own, $d_r = q_{sat}(1 + t_r\nabla\cdot u) - q_v$. The cross term of $c$ then has one more factor
+$\min(1, d_{rain}/|d_{cloud}|)$, zero where $d_{rain} \le 0$: rain takes no vapour, so its reaction ends there, and without the factor its rate would jump. It is 1 with equal times.
+
+The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
 one of dimension 2. `saturation-adjustment` refuses a `coupling`.
 
 **Rain.** (Inside a step with a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) it takes no more cloud than there is.) `rain-formation` is
@@ -1609,7 +1654,9 @@ $k$ is the mobility of vapour, $q_0H_0/(2L)$ for `zerroukat-allen` and $q_v/R$ f
 $H_0/(2L)$ and $1/R$. The Soret flux of vapour, for example, is
 $-C\,h\sqrt{\kappa Dk}\;\nabla T/T$. By Onsager's relations $C$ is symmetric, so one number gives both effects.
 A `vapour_cloud` correlation moves cloud along or against the diffusion of vapour. The cloud's flux over an edge vanishes when one of its cells
-has none.
+has none. A root of a content has a slope without a bound at 0, so cross effects fade out where little is left: the root of $K_a$ for
+cloud and rain, and for the vapour of `ideal-gas-like`, has the factor $\sqrt{q_a/(q_a + q_{trace})}$. `trace_ratio` sets $q_{trace}$, by
+default $10^{-3}q_0$ of the entropy; at $q_a = 10\,q_{trace}$ the cross effect is 5% smaller, and `trace_ratio: 0` keeps the root.
 
 `odd_correlations` holds the antisymmetric $C'_{ab}$: fluxes perpendicular to the forces, which a mirror image of the
 flow would have with the opposite sign. They make no entropy, and need a 2D mesh. The entropy production is
@@ -2343,13 +2390,29 @@ values $\hat{\cdot}$,
 $$
 \begin{aligned}
 a_c &\mathrel{-}= |f|\,\hat a\,u_f,\\
-m_c &\mathrel{-}= |f|\,\hat m\,u_f + \tfrac{|f|}{2} n \sum_a \hat a\,(B_{a,c} - B_{a,g})
-      + w\,\tfrac{|f|}{2} n \sum_k \hat m_k\,(u_{c,k} - u_{g,k}),
+m_c &\mathrel{-}= |f|\,\hat m\,u_f - \tfrac{|f|}{2} n \sum_a \hat a\,(B_{a,c} - B_{a,g})
+      - \tfrac{|f|}{2} n \sum_k \hat m_k\,(u_{c,k} - u_{g,k}).
 \end{aligned}
 $$
 
-with $w = 1$ for `adjoint-fiber` and $\tfrac12$ for `velocity-gradient`. For a
-copied ghost only the advective fluxes remain. The energy and mass budgets
+For a copied ghost only the advective fluxes remain. For `velocity-gradient`
+the velocity gradient of the bracket has half the difference to the cell
+inside in the cells beside an open face, and the last term adds the half to
+the exterior state; at the other boundaries it is one-sided.
+
+With `velocity_order: 4` the difference of $w$ across an open side, for the
+transport and for the force alike, is
+
+$$
+\tfrac{1}{16}(-8 w_g - w_0 + 10 w_1 - w_2) \quad\text{and}\quad
+\tfrac{1}{16}(w_g - 10 w_0 + 10 w_2 - w_3)
+$$
+
+in the first and the second cell counted inward: the weights of the other
+cells with $2 w_g - w_0$ for a second exterior value. It is exact for a linear
+$w$. The bracket has its skew part, with the weights $(8, 9, -1)/16$ for the
+velocity through the first face inside, and the rest,
+$(w_1 - w_0)/16$ and $(w_g - w_0)/16$, joins $\beta$. The energy and mass budgets
 close exactly: $dH/dt = \langle \nabla H, \beta\rangle$, reported as the
 statistics `boundary_energy_rate` and `boundary_mass_rate_<a>` (one per
 advected density). Open faces need every advected quantity to be a density.

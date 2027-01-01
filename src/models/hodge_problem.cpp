@@ -138,9 +138,7 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
     : ctx_(std::move(ctx)), plan_(HodgePlan::make(*ctx_, type)), n_(ctx_->dim()), k_(plan_.solve_type.degree),
       star_(star)
 {
-    if (!diagonal_star() && !plan_.primal)
-        throw Error("a star that is not diagonal needs a form on the primal complex (" + declib::to_string(plan_.solve_type) +
-                    " is on the dual one)");
+    star_ = on_solved_complex(star_);
     if (exact_u) exact_ = plan_.hodge_dual ? exact_u->star() : *exact_u;
     solve_boundary_ = axis_boundaries(*ctx_);
     if (plan_.hodge_dual) solve_boundary_ = hodge_dual(solve_boundary_);
@@ -183,6 +181,10 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
     V_ = V0_;
     if (!essential.empty()) V_ = V_->with_essential(essential);
     if (!natural.empty()) V_ = V_->with_natural(natural);
+    V_traces_ = V_;
+    // With the star on the dual complex the traces enter through low_load() and load(), as with any natural data.
+    const bool dual_star = !diagonal_star() && !plan_.primal;
+    if (dual_star) V_ = V0_;
     Vh_ = homogeneous.empty() ? V0_ : V0_->with_essential(homogeneous);
 
     const auto o = plan_.solve_type.orientation;
@@ -264,6 +266,8 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
         if (k_ < n_) add_load(load_, V0_, f.region, we.star_d(), kind(n_ - k_ - 1));
     }
 
+    if (dual_star && data && !plan_.faces.empty()) make_dual_loads(we);
+
     source_ = std::make_unique<declib::Form>(data_ ? V0_->from_function(we.laplacian(), u.field_kind())
                                                    : V0_->zeros());
     solution_ = std::make_unique<declib::Form>(data ? V0_->from_function(u.function(), u.field_kind()) : V0_->zeros());
@@ -308,6 +312,56 @@ HodgeProblem::HodgeProblem(std::shared_ptr<const DecContext> ctx, const declib::
 }
 
 HodgeProblem::~HodgeProblem() = default;
+
+declib::HodgeOptions HodgeProblem::on_solved_complex(declib::HodgeOptions star) const
+{
+    if (star.is_diagonal() || plan_.primal) return star;
+    if (star.scheme == declib::HodgeScheme::HighOrder)
+        throw Error("the high-order variants need a solved form on the primal complex (" + declib::to_string(plan_.solve_type) +
+                    " is on the dual one); choose galerkin, collocation, metric-averaged or discrete-geometric");
+    star.sparse_from.fill(declib::Complex::Dual);
+    return star;
+}
+
+void HodgeProblem::set_wall_values(declib::Form& x, const declib::FormFunction& omega) const
+{
+    if (plan_.primal || plan_.faces.empty() || x.space().type().degree == n_) return;
+    x.set_boundary_values(declib::BoundaryRegion::all(), omega, form_field_kind(n_, x.space().type().degree), star_);
+}
+
+void HodgeProblem::make_dual_loads(const WeightedForm& we)
+{
+    // The equations with the wall values l_u of u and l_s of sigma, which are not unknowns:
+    //   M_{k-1} (sigma + l_s) = D^T M_k (u + l_u),   M_k D (sigma + l_s) + D^T M_{k+1} D (u + l_u) = M_k f,
+    // where every form that a mass matrix reads carries its own wall values.
+    const auto add = [](std::unique_ptr<declib::Form>& sum, declib::Form l, Real scale) {
+        if (!sum) sum = std::make_unique<declib::Form>(l.space_ptr()->zeros());
+        sum->axpy(scale, l);
+    };
+    const auto wall = [this](const declib::SpacePtr& space, const declib::FormFunction& omega) {
+        declib::Form l = space->zeros();
+        set_wall_values(l, omega);
+        return l;
+    };
+    const auto derivative = [this](const declib::OpPtr& D, const declib::Form& l, const declib::FormFunction& omega) {
+        declib::Form dl = (*D)(l);
+        set_wall_values(dl, omega);
+        return dl;
+    };
+    const declib::Form lu = wall(V0_, we.form().function());
+    if (V_high_) {
+        const declib::OpPtr D = declib::ExteriorDerivative::create(V0_);
+        add(load_, (*declib::transpose(D))((*mass_operator(k_ + 1))(derivative(D, lu, we.derivative()))), -1);
+    }
+    if (V_low_) {
+        const declib::OpPtr D = declib::ExteriorDerivative::create(V_low_);
+        add(low_load_, (*declib::transpose(D))((*mass_operator(k_))(lu)), -1);
+        if (!data_) return;
+        const declib::Form ls = wall(V_low_, we.codifferential());
+        add(low_load_, (*mass_operator(k_ - 1))(ls), 1);
+        add(load_, (*mass_operator(k_))(derivative(D, ls, we.d_codifferential())), -1);
+    }
+}
 
 const declib::Form& HodgeProblem::level_weights(int j) const
 {
@@ -445,7 +499,7 @@ declib::Form HodgeProblem::derivative_of(const declib::Form& x) const
     if (!V_high_) throw Error("hodge-laplacian: an n-form has no exterior derivative");
     declib::Form u = V_->zeros();
     check(VecCopy(x.global_vec(), u.global_vec()), "VecCopy");
-    declib::set_natural_values(*V_, u);
+    declib::set_natural_values(*V_traces_, u);
     return (*declib::ExteriorDerivative::create(V0_))(u);
 }
 
@@ -573,16 +627,20 @@ declib::MultiOpPtr HodgeProblem::mixed_positive_operator() const
     return declib::MultiOperator::create({{mass_operator(k_ - 1, S), -1.0 * (declib::transpose(D) * M)}, {M * D, A11}}, X);
 }
 
-declib::OpPtr HodgeProblem::lumped_schur_complement() const
+declib::OpPtr HodgeProblem::lumped_schur_complement(const std::optional<declib::HodgeOptions>& star) const
 {
-    const declib::OpPtr M = mass_operator(k_, V_);
+    const auto mass = [&](int j, const declib::SpacePtr& space) {
+        return star ? mass_matrix(space, on_solved_complex(*star), materials_[j]) : mass_operator(j, space);
+    };
+    const declib::OpPtr M = mass(k_, V_);
     const declib::OpPtr D = declib::ExteriorDerivative::create(V_low_);
     declib::Form s = p_low_->copy();
-    check(VecPointwiseDivide(s.global_vec(), s.global_vec(), w_low_->global_vec()), "VecPointwiseDivide");
+    const declib::Form lumped = star ? diagonal_of(mass(k_ - 1, V_low_)) : w_low_->copy();
+    check(VecPointwiseDivide(s.global_vec(), s.global_vec(), lumped.global_vec()), "VecPointwiseDivide");
     declib::OpPtr S = M * D * weight_operator(V_low_, s) * declib::transpose(D) * M;
     if (V_high_) {
         const declib::OpPtr Du = declib::ExteriorDerivative::create(V_);
-        S = S + declib::transpose(Du) * mass_operator(k_ + 1) * Du;
+        S = S + declib::transpose(Du) * mass(k_ + 1, V_high_) * Du;
     }
     if (harmonic_.empty()) return S;
     // Multigrid breaks down on a singular matrix. diag(S) / diag(M) is about 1 / h^2, so this shift is about 1 / L^2, below
@@ -592,6 +650,13 @@ declib::OpPtr HodgeProblem::lumped_schur_complement() const
     check(VecNorm(w_->global_vec(), NORM_1, &m1), "VecNorm");
     const Real cells = static_cast<Real>(*std::max_element(ctx_->cells().begin(), ctx_->cells().end()));
     return S + (s1 / (m1 * cells * cells)) * M;
+}
+
+declib::OpPtr HodgeProblem::primal_preconditioner(const declib::HodgeOptions& star) const
+{
+    if (k_ != 0) throw Error("hodge-laplacian: primal_preconditioner is for 0-forms");
+    const declib::OpPtr D = declib::ExteriorDerivative::create(V_);
+    return declib::transpose(D) * mass_matrix(V_high_, on_solved_complex(star), materials_[1]) * D;
 }
 
 } // namespace gemina
