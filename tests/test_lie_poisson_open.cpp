@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "curl_form_case.hpp"
@@ -46,12 +47,15 @@ timestepping: {method: ssprk3, cfl: 0.3, num_steps: 2}
 )";
 
 const std::vector<std::string> kFiberTerms{"adjoint-fiber", "velocity-gradient"};
+const std::vector<std::string> kConditions{"central", "characteristic"};
 
 std::string bracket(const std::string& fiber, int order, const std::string& more = "", const std::string& scheme = "weno5")
 {
     return "[{type: lie-poisson, momentum_advection: " + fiber + ", transport: {reconstruction: " + scheme +
            ", velocity_order: " + std::to_string(order) + "}" + more + "}]";
 }
+
+std::string condition(const std::string& name) { return ", open_condition: " + name; }
 
 State rough_state(const MetriplecticSystem& sys, const State& x0, Real size, unsigned seed)
 {
@@ -96,23 +100,25 @@ TEST_F(LiePoissonOpen, UniformFlowPassesThroughOpenFaces)
 {
     for (const auto& fiber : kFiberTerms)
         for (const int order : {2, 4})
-            for (const std::string boundaries : {"{default: transmissive}", "{default: inflow}", "{default: inflow, x-high: transmissive}"}) {
-                SCOPED_TRACE(fiber + " order " + std::to_string(order) + " " + boundaries);
-                Config c = Config::load_string(kOpen);
-                c.set("mesh.boundaries", boundaries);
-                c.set("model.poisson_brackets", bracket(fiber, order));
-                c.set("initial-conditions.params.jump", "0.0");
-                expect_steady(c);
-            }
+            for (const auto& open : kConditions)
+                for (const std::string boundaries : {"{default: transmissive}", "{default: inflow}", "{default: inflow, x-high: transmissive}"}) {
+                    SCOPED_TRACE(fiber + " order " + std::to_string(order) + " " + open + " " + boundaries);
+                    Config c = Config::load_string(kOpen);
+                    c.set("mesh.boundaries", boundaries);
+                    c.set("model.poisson_brackets", bracket(fiber, order, condition(open)));
+                    c.set("initial-conditions.params.jump", "0.0");
+                    expect_steady(c);
+                }
 }
 
 TEST_F(LiePoissonOpen, UniformGasPassesThroughOpenFacesInOneAndThreeDimensions)
 {
     for (const auto& fiber : kFiberTerms)
         for (const int dim : {1, 3}) {
-            SCOPED_TRACE(fiber + " dim " + std::to_string(dim));
+            const std::string open = fiber == "adjoint-fiber" ? "characteristic" : "central";
+            SCOPED_TRACE(fiber + " " + open + " dim " + std::to_string(dim));
             Config c = Config::load_string(kGas);
-            c.set("model.poisson_brackets", bracket(fiber, 2, "", "weno3"));
+            c.set("model.poisson_brackets", bracket(fiber, 2, condition(open), "weno3"));
             if (dim == 3) {
                 c.set("mesh", "{dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: false, boundaries: {default: transmissive}}");
                 c.set("initial-conditions.params", "{rho: 1.2, u: 0.6, v: -0.4, w: 0.2, p: 0.9}");
@@ -125,20 +131,22 @@ TEST_F(LiePoissonOpen, BracketIsSkewAndTheBudgetsCloseOnTheBoundaryFluxes)
 {
     // Also with a side that is open in part, on a stretched and on a curved grid.
     struct Case {
-        std::string mesh, boundaries;
+        std::string mesh, boundaries, open = "central";
     };
     const std::vector<Case> cases{{"", "{default: transmissive}"},
+                                  {"", "{default: inflow, x-high: transmissive}", "characteristic"},
+                                  {"{type: annulus, radii: [1.0, 2.0], angles: [0, 90]}", "{default: slip-wall, x-low: [{type: inflow, y: [0.0, 1.0]}, {type: slip-wall}], x-high: transmissive}", "characteristic"},
                                   {"", "{default: slip-wall, x-low: [{type: transmissive, y: [0.0, 1.0]}, {type: slip-wall}], x-high: transmissive}"},
                                   {"{type: stretched, amplitude: 0.05}", "{default: transmissive}"},
                                   {"{type: annulus, radii: [1.0, 2.0], angles: [0, 90]}", "{default: transmissive}"}};
     for (const auto& k : cases)
         for (const auto& fiber : kFiberTerms)
             for (const int order : {2, 4}) {
-                SCOPED_TRACE(k.mesh + " " + k.boundaries + " " + fiber + " order " + std::to_string(order));
+                SCOPED_TRACE(k.mesh + " " + k.boundaries + " " + k.open + " " + fiber + " order " + std::to_string(order));
                 Config c = Config::load_string(kOpen);
                 c.set("mesh.boundaries", k.boundaries);
                 if (!k.mesh.empty()) c.set("mesh.geometry", k.mesh);
-                c.set("model.poisson_brackets", bracket(fiber, order, ", coriolis: 0.7"));
+                c.set("model.poisson_brackets", bracket(fiber, order, ", coriolis: 0.7" + condition(k.open)));
                 c.set("initial-conditions", "{name: density-wave}");
                 Simulation sim(PETSC_COMM_WORLD, c);
                 const auto& sys = metriplectic(sim);
@@ -168,10 +176,11 @@ TEST_F(LiePoissonOpen, TendencyHasItsDerivatives)
 {
     for (const auto& fiber : kFiberTerms)
         for (const int order : {2, 4}) {
-            SCOPED_TRACE(fiber + " order " + std::to_string(order));
+            const std::string open = (order == 4) == (fiber == "adjoint-fiber") ? "characteristic" : "central";
+            SCOPED_TRACE(fiber + " " + open + " order " + std::to_string(order));
             Config c = Config::load_string(kOpen);
             c.set("mesh.boundaries", "{default: inflow, x-high: transmissive}");
-            c.set("model.poisson_brackets", bracket(fiber, order, "", "centered"));
+            c.set("model.poisson_brackets", bracket(fiber, order, condition(open), "centered"));
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
@@ -215,13 +224,14 @@ namespace {
 /// The same velocity everywhere, balanced by the slope of the depth, through a box or a sector of a ring with four open sides.
 void expect_balanced_flow_converges(const std::string& geometry, Real order, Real largest)
 {
-    for (const auto& fiber : kFiberTerms)
+    for (const auto& [fiber, open] : std::vector<std::pair<std::string, std::string>>{
+             {"adjoint-fiber", "central"}, {"velocity-gradient", "central"}, {"adjoint-fiber", "characteristic"}})
         for (const int velocity_order : {2, 4}) {
-            SCOPED_TRACE(fiber + " order " + std::to_string(velocity_order));
+            SCOPED_TRACE(fiber + " " + open + " order " + std::to_string(velocity_order));
             Config c = Config::load_string(kOpen);
             if (!geometry.empty()) c.set("mesh.geometry", geometry);
             c.set("mesh.boundaries", "{default: inflow}");
-            c.set("model.poisson_brackets", bracket(fiber, velocity_order, ", coriolis: 1.0"));
+            c.set("model.poisson_brackets", bracket(fiber, velocity_order, ", coriolis: 1.0" + condition(open)));
             c.set("initial-conditions", "{name: zonal-flow, params: {profile: uniform, U0: 0.3, f0: 1.0, g: 1.0, H0: 3.0, diagonal: false}}");
             c.set("timestepping", "{method: rk4, cfl: 0.5, final_time: 0.5}");
             const auto e = errors(c, 12, "error_h");
@@ -253,4 +263,80 @@ TEST_F(LiePoissonOpen, VelocityGradientSaysWhichStencilWidthItNeeds)
     } catch (const ConfigError& e) {
         EXPECT_NE(std::string(e.what()).find("mesh.stencil_width"), std::string::npos) << e.what();
     }
+}
+
+TEST_F(LiePoissonOpen, WavesLeaveThroughCharacteristicSides)
+{
+    // A round hump of 0.01 spreads and leaves. With `central` sides 0.0006 to 0.004 of it are still there after one and a half crossings.
+    for (const std::string side : {"transmissive", "inflow"})
+        for (const int order : {2, 4}) {
+            SCOPED_TRACE(side + " order " + std::to_string(order));
+            Config c = Config::load_string(kOpen);
+            c.set("mesh.cells", "[32, 32]");
+            c.set("mesh.boundaries", "{default: " + side + "}");
+            c.set("model.poisson_brackets", bracket("adjoint-fiber", order, condition("characteristic")));
+            c.set("initial-conditions", "{name: shallow-water-gaussian, params: {H0: 1.0, dh: 0.01, sigma: 0.2, c: 0.0, g: 1.0}}");
+            c.set("timestepping", "{method: ssprk3, cfl: 0.5, final_time: 3.0}");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            sim.run();
+            const auto& sys = metriplectic(sim);
+            declib::Form h = sim.state()[sys.variables().index("h")].copy();
+            h.scale(256); // over the area of a cell
+            declib::Form one = h.copy();
+            one.fill(1);
+            EXPECT_LT(difference(h, one), order == 2 ? 5e-4 : 2.5e-4);
+            // At rest outside, the energy of a small wave can only leave.
+            for (const auto& row : sim.history()) EXPECT_LT(row.get("boundary_energy_rate") - row.get("boundary_mass_rate_h"), 1e-6);
+        }
+}
+
+TEST_F(LiePoissonOpen, AFastGasLeavesAndEntersThroughCharacteristicSides)
+{
+    // Faster than sound every wave of the inflow comes from outside and none at the outflow: a jump of the state passes.
+    Config c = Config::load_string(kGas);
+    c.set("mesh.boundaries", "{x-low: inflow, x-high: transmissive}");
+    c.set("mesh.cells", "[64]");
+    c.set("model.poisson_brackets", bracket("adjoint-fiber", 2, condition("characteristic"), "weno3"));
+    c.set("initial-conditions", "{name: riemann, params: {x0: 0.6, left: {rho: 1.0, u: 3.0, p: 1.0}, right: {rho: 1.1, u: 3.0, p: 1.0}}}");
+    c.set("timestepping", "{method: ssprk3, cfl: 0.4, final_time: 0.6}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    const auto& sys = metriplectic(sim);
+    declib::Form rho = sim.state()[sys.variables().index("rho")].copy();
+    rho.scale(64);
+    declib::Form one = rho.copy();
+    one.fill(1);
+    EXPECT_LT(difference(rho, one), 1e-3);
+}
+
+TEST_F(LiePoissonOpen, SeventhOrderTransportIsStableWhereTheFlowEnters)
+{
+    // Through the corner of two inflow sides. Before the stencils of DecLib++ next to such a side kept to the upwind cells round-off
+    // grew to 3 % within ten crossings.
+    Config c = Config::load_string(kOpen);
+    c.set("mesh.boundaries", "{default: inflow}");
+    c.set("model.poisson_brackets", bracket("adjoint-fiber", 2, "", "weno7-z"));
+    c.set("initial-conditions.params", "{velocity: [0.6, 0.6], s0: 1.0, H0: 1.0, jump: 0.0, radius: 0.3, width: 0.12}");
+    c.set("timestepping", "{method: ssprk3, cfl: 0.8, final_time: 30.0}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    sim.run();
+    EXPECT_LT(sim.history().back().get("error_S"), 1e-11);
+}
+
+TEST_F(LiePoissonOpen, OpenConditionIsChecked)
+{
+    const auto expect_error = [](const std::string& boundaries, const std::string& condition_, const std::string& text) {
+        Config c = Config::load_string(kOpen);
+        c.set("mesh.boundaries", boundaries);
+        c.set("model.poisson_brackets", bracket("adjoint-fiber", 2, condition(condition_)));
+        try {
+            Simulation(PETSC_COMM_WORLD, c);
+            ADD_FAILURE() << "accepted " << condition_;
+        } catch (const ConfigError& e) {
+            EXPECT_NE(std::string(e.what()).find("open_condition"), std::string::npos) << e.what();
+            EXPECT_NE(std::string(e.what()).find(text), std::string::npos) << e.what();
+        }
+    };
+    expect_error("{default: transmissive}", "absorbing", "central or characteristic");
+    expect_error("{default: slip-wall}", "characteristic", "transmissive or an inflow side");
 }

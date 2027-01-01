@@ -772,8 +772,8 @@ void MetriplecticSystem::set_inflow(const Inflow& in, Real t) const
     const auto beyond = [ctx = ctx_.get(), a = seg.axis, side = seg.side](std::span<const Real> x, std::span<Real> y) {
         ctx->beyond_face(a, side, x, y);
     };
-    // A bracket that compares the states inside and beyond the face takes the velocity along the axes of the mesh.
-    const ShiftedIC shifted(*in.source, beyond, inside ? ctx_->turn_beyond_face(seg.axis, seg.side) : 0);
+    const bool turned = std::any_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->reads_state_inside() && b->velocity_along_mesh(); });
+    const ShiftedIC shifted(*in.source, beyond, turned ? ctx_->turn_beyond_face(seg.axis, seg.side) : 0);
     if (!inflow_scratch_) {
         inflow_scratch_ = std::make_unique<State>(vars_.make_state());
         inflow_dH_ = std::make_unique<Gradient>(vars_.make_gradient());

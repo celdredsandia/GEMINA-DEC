@@ -632,3 +632,15 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 - **With `inflow` sides, WENO5 and order 4** the jet has a third and the uniform flow a twentieth of the error of order 2: the level of CF or better. Discs stay ten times worse than in CF.
 - **Behind `transmissive` sides take order 2** (`TODO.md`, E18). **Do not take WENO7-Z at open sides:** it grows in inflow corners, with order 2 as well (`TODO.md`, E26).
 - **Fixed on the way:** in the corners of a curved grid order 4 changed the energy (about $10^{-6}$ in a random state), because the maps of the two axes beside the sides do not commute there and the momentum took them in the wrong order.
+
+## Y. Characteristic open sides in LP, and WENO7-Z there
+
+2026-12-30. Replaces what sections V and X say about waves, `transmissive` sides and WENO7-Z. Details: the section on open sides of the report; 168 runs in `openings.csv`. `TODO.md`, E18, E26 and E10, are done.
+
+- **New: `open_condition: characteristic`** of `lie-poisson` (default `central`), for shallow water and the compressible Euler equations. The face takes the outgoing wave from the last cell and the incoming one from outside. The deviation is taken from the exterior state *in the cell itself*, not from the ghost: a steady flow with gradients or a bottom has none, and is not damped.
+- **Waves leave:** 0.14 m (order 2) and 0.09 m (order 4) of a hump of 10 m are left on $64^2$ cells; before 1.5 m, and with order 4 growth to hundreds of metres. CF: 0.12 m.
+- **The jet gains too:** with `inflow` sides and order 4 the error is half that of CF. Behind a `transmissive` side it is 0.03 % with order 2 and 0.35 % with order 4, before 0.1 % and 7 %; CF 0.9 to 1.7 %.
+- **Discs of buoyancy do not change:** ten times the error of CF or more, because the side takes first-order upwind values. That is the weak point left at open sides in LP.
+- **WENO7-Z was unstable where a flow enters.** Without exterior values DecLib++ reads zeros beyond the side; the weights turned away from them to a pure downwind stencil in the first face and a centred one in the second. These faces now take the stencils of WENO5 (DecLib pull request 272).
+- **E10 was a wrong diagnosis:** in the wall-reflection run the inflow face keeps the state to round-off. The 2 % disturbance are waves of two cells' length that the start at the wall emits and that travel against the flow with the group speed $u + c$ of the centred transport.
+- **Changing the default** to `characteristic` would change every verification run with open sides; not done.

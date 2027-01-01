@@ -58,6 +58,8 @@ struct DissipativeEM::Ops {
     // Other stars: their mass matrices on the edges and faces, and on the dual faces, in the edge layout, the
     // inverse of the edges' matrix with the wall edges left out, between the signs of the pairing.
     declib::OpPtr mass1, mass2, massE;
+    // `temperature: vertices`: the mass matrices of the edges and faces with a weight at every vertex.
+    std::shared_ptr<const declib::WeightedMass> vertex1, vertex2;
     std::unique_ptr<declib::Form> wall; // 0 on wall edges, 1 elsewhere
     std::unique_ptr<declib::Form> ones1, ones2;
     std::unique_ptr<declib::Form> dS; // the gradient of the total entropy (the pairing signs of s), for statistics
@@ -76,7 +78,7 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
 {
     block.expect_keys(
         {"type", "coefficients", "heat_conduction", "thermoelectric", "conductivity", "magnetization_relaxation",
-         "polarization_relaxation", "hodge_star", "heat_law"});
+         "polarization_relaxation", "hodge_star", "heat_law", "temperature"});
     if (ctx_->dim() != 3)
         throw ConfigError(block.path(), "dissipative-em needs dim 3, the mesh has dim " + std::to_string(ctx_->dim()));
     const auto form = block.get<std::string>("coefficients", "hat");
@@ -87,6 +89,10 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
     if (law != "coefficients" && law != "fourier")
         throw ConfigError(block.child("heat_law").path(), "unknown heat_law '" + law + "' (known: coefficients, fourier)");
     fourier_ = law == "fourier";
+    const auto place = block.get<std::string>("temperature", "edges");
+    if (place != "edges" && place != "vertices")
+        throw ConfigError(block.child("temperature").path(), "unknown temperature '" + place + "' (known: edges, vertices)");
+    vertices_ = place == "vertices";
     Cqq_ = nonnegative(block, "heat_conduction");
     Cjj_ = nonnegative(block, "conductivity");
     CHH_ = nonnegative(block, "magnetization_relaxation");
@@ -182,7 +188,7 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
         } else {
             declib::HodgeOptions primal = stars.electric;
             primal.sparse_from.fill(declib::Complex::Primal);
-            o.mass1 = mass_matrix(o.S1, primal);
+            if (!vertices_) o.mass1 = mass_matrix(o.S1, primal);
             if (CEE_ > 0) {
                 // f^T W f = <f, star f> for the dual faces' form f: constrained_star() after the signs of the pairing.
                 declib::Form signs = o.S1->zeros();
@@ -192,7 +198,18 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
             }
         }
         if (stars.magnetic.is_diagonal()) o.star2 = star_weights(o.S2);
-        else o.mass2 = mass_matrix(o.S2, stars.magnetic);
+        else if (!vertices_) o.mass2 = mass_matrix(o.S2, stars.magnetic);
+        if (vertices_) {
+            // On a mesh that is not orthogonal the energy's collocation star enters with the `split` metric stencil, a sum of
+            // squares on every mesh; its `averaged` stencil is one only where the mesh is little skewed.
+            const bool skewed = !ctx_->orthogonal();
+            const auto weights = [&](declib::HodgeOptions star) {
+                if (!stars_ && skewed && star.scheme == declib::HodgeScheme::Collocation) star.metric_stencil = declib::MetricStencil::Split;
+                return star;
+            };
+            if (Cqq_ > 0 || Cjj_ > 0) o.vertex1 = declib::WeightedMass::create(o.S1, weights(stars.electric));
+            if (CHH_ > 0) o.vertex2 = declib::WeightedMass::create(o.S2, weights(stars.magnetic));
+        }
     } catch (const declib::Error& e) {
         throw ConfigError(path_ + (stars_ ? ".hodge_star" : ""), e.what());
     }
@@ -219,16 +236,83 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     o.polarization = CEE_ > 0;
 }
 
+void DissipativeEM::vertex_terms(const declib::Expr& T, const declib::Expr& E, const declib::Expr& as, const declib::Expr& aD,
+                                 std::vector<declib::Expr>& rs, std::vector<declib::Expr>& rD) const
+{
+    namespace vw = declib::valuewise;
+    using declib::Expr;
+    const auto& o = *ops_;
+    const Expr At = vw::abs(T);
+    // C T^-p, for the weights C / T^p of the forces at a vertex.
+    const auto over = [&](Real C, int p) {
+        if (p == 0) {
+            declib::Form c = o.S0->zeros();
+            c.fill(C);
+            return Expr::constant(std::move(c), "C");
+        }
+        Expr t = p > 0 ? At : vw::divide(1, At);
+        for (int i = 1; i < std::abs(p); ++i) t = vw::multiply(t, p > 0 ? At : vw::divide(1, At));
+        return vw::divide(C, t);
+    };
+    // The force of a process at vertex v is a_s F - T G, with a force field F and a derivative G of the gradient (or none).
+    struct Force {
+        Expr F, G;
+    };
+    // Adds the terms of the weight C / T^p between the forces a (the tested one) and b to r_s, and to the flux of a.
+    const auto couple = [&](const declib::WeightedMass& M, const Force& a, const Force& b, Real C, int p, std::vector<Expr>& flux) {
+        const auto density = declib::transpose_left(std::static_pointer_cast<const declib::BilinearOperator>(M.shared_from_this()));
+        // C / T^p a_s, C / T^(p-1) a_s and C / T^(p-2): with C / T the middle one is C a_s, whatever T.
+        const Expr first = p == 1 ? C * as : vw::multiply(over(C, p - 1), as);
+        rs.push_back(vw::multiply(vw::multiply(over(C, p), as), (*density)(a.F, b.F)));
+        flux.push_back(M(first, b.F));
+        if (!b.G) return;
+        rs.push_back(-(p == 1 ? C * (*density)(a.F, b.G) : vw::multiply(over(C, p - 1), (*density)(a.F, b.G))));
+        flux.push_back(-M(over(C, p - 2), b.G));
+    };
+    const auto sum = [](const std::vector<Expr>& t) {
+        Expr r = t[0];
+        for (std::size_t k = 1; k < t.size(); ++k) r = r + t[k];
+        return r;
+    };
+    const Expr wall = Expr::constant(o.wall->copy(), "wall");
+    if (o.heat || o.ohmic) {
+        Force q, j;
+        if (o.heat) q = {(*o.d0)(T), (*o.d0)(as)};
+        if (o.ohmic) {
+            j.F = vw::multiply(wall, E);
+            if (aD) j.G = vw::multiply(wall, aD);
+        }
+        std::vector<Expr> yq, yj;
+        if (o.heat) couple(*o.vertex1, q, q, Cqq_, fourier_ ? 2 : ottinger_ ? 4 : 1, yq);
+        if (o.ohmic) couple(*o.vertex1, j, j, Cjj_, ottinger_ ? 2 : 1, yj);
+        if (Cqj_ != 0) {
+            const Real C = ottinger_ ? -Cqj_ : Cqj_;
+            couple(*o.vertex1, q, j, C, ottinger_ ? 3 : 1, yq);
+            couple(*o.vertex1, j, q, C, ottinger_ ? 3 : 1, yj);
+        }
+        if (o.heat) rs.push_back(-(*declib::transpose(o.d0))(sum(yq)));
+        if (o.ohmic) rD.push_back(-vw::multiply(wall, sum(yj)));
+    }
+    if (o.magnetic) {
+        Force h{(*o.d1)(E), aD ? (*o.d1)(aD) : Expr()};
+        std::vector<Expr> yH;
+        couple(*o.vertex2, h, h, CHH_, ottinger_ ? 2 : 1, yH);
+        rD.push_back(-(*declib::transpose(o.d1))(sum(yH)));
+    }
+}
+
 std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const GradientExprs& dH,
                                                      const GradientExprs& dS, const StateExprs&) const
 {
     namespace vw = declib::valuewise;
     using declib::Expr;
     auto& o = *ops_;
-    const bool edges = o.heat || o.ohmic;
     if (!dH.at(is_) || !dH.at(iD_) || !dS.at(is_)) return {};
     StateExprs out(x.size());
-    if (!edges && !o.magnetic && !o.polarization) return out;
+    if (!o.heat && !o.ohmic && !o.magnetic && !o.polarization) return out;
+    // The processes with one temperature per edge and face.
+    const bool heat = o.heat && !vertices_, ohmic = o.ohmic && !vertices_, magnetic = o.magnetic && !vertices_;
+    const bool edges = heat || ohmic;
     auto cst = [](const declib::Form& f, const char* name) { return Expr::constant(f.copy(), name); };
 
     // The frozen data of prepare(): T, E, their derivatives and the averaged temperatures.
@@ -243,12 +327,12 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
     const Expr& as = dS[is_];
     const Expr aD = dS[iD_] ? dS[iD_] : cst(o.S1->zeros(), "0");
     Expr fq, fj, fH, fE, dT, dE, dHc;
-    if (o.heat || Cqj_ != 0) {
+    if (heat) {
         dT = (*o.d0)(T);
         fq = (*o.w01)(as, dT) - vw::multiply((*o.d0)(as), Tbar1);
     }
-    if (o.ohmic || Cqj_ != 0) fj = (*o.w01)(as, E) - vw::multiply(aD, Tbar1);
-    if (o.magnetic) {
+    if (ohmic) fj = (*o.w01)(as, E) - vw::multiply(aD, Tbar1);
+    if (magnetic) {
         dE = (*o.d1)(E);
         fH = (*o.w02)(as, dE) - vw::multiply((*o.d1)(aD), Tbar2);
     }
@@ -273,7 +357,7 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
     };
 
     // The product of the two end temperatures of an edge, in Fourier's weight kappa / (T_1 T_2).
-    const Expr ends = fourier_ && o.heat ? vw::multiply(A1, A1) - 0.25 * vw::multiply(dT, dT) : Expr();
+    const Expr ends = fourier_ && heat ? vw::multiply(A1, A1) - 0.25 * vw::multiply(dT, dT) : Expr();
 
     // r_s (S0 layout), r_D (S1 layout) and the B tendency: L^T W f.
     std::vector<Expr> rs, rD;
@@ -289,8 +373,8 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
                 const Expr q = Cq != 0 ? Cq * vw::multiply(pq, fq) : Expr(), j = Cj != 0 ? Cj * vw::multiply(pj, fj) : Expr();
                 return (*o.mass1)(q && j ? q + j : q ? q : j);
             };
-            if (o.heat) yq = vw::multiply(pq, row(Cqq_, cross));
-            if (o.ohmic) yj = vw::multiply(pj, row(cross, Cjj_));
+            if (heat) yq = vw::multiply(pq, row(Cqq_, cross));
+            if (ohmic) yj = vw::multiply(pj, row(cross, Cjj_));
         } else {
             const Expr s1 = vw::divide(cst(*o.star1, "|star1|"), A1); // |star| / T on the edges
             Expr kqq, kqj, kjj;
@@ -328,7 +412,8 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
             rD.push_back(-vw::multiply(yj, Tbar1));
         }
     }
-    if (o.magnetic) {
+    if (vertices_) vertex_terms(T, E, as, dS[iD_], rs, rD);
+    if (magnetic) {
         // y_H = kH f_H: R_dE^T y_H into s, -d1^T (Tbar2 y_H) into D
         const Expr yH = weigh(CHH_, o.star2.get(), "|star2|", o.mass2, vw::abs(Tbar2), fH);
         rs.push_back((*o.w02T)(dE, yH));
@@ -347,6 +432,7 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
         for (std::size_t k = 1; k < t.size(); ++k) r = r + t[k];
         return r;
     };
+    if (rs.empty()) return out;
     out[is_] = (*o.sigma_s)((*o.S0_to_s)(sum(rs)));
     if (!rD.empty()) out[iD_] = (*o.sigma_D)((*o.S1_to_T2)(sum(rD)));
     if (rB) out[iB_] = rB;

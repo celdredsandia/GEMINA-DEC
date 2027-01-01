@@ -88,13 +88,11 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E7](#e7) | `energy-conserving` with `solver: sweeps`: some steps end unconverged; limits not yet measured | Fix | Next |  |
 | [E8](#e8) | `entropy-viscosity` misses shocks and contacts: a stationary shock drifts, contacts oscillate | Fix | Next |  |
 | [E9](#e9) | Noise near slow shocks and ripples behind 2D waves | Fix | Next |  |
-| [E10](#e10) | Inflow faces emit density disturbances of 1-2% | Fix | Next | E18 |
 | [E11](#e11) | WENO3 and WENO5 reach only second order on a smooth wave | Fix | Next |  |
 | [E12](#e12) | Too much dissipation in smooth regions (Shu–Osher, Titarev–Toro) | Fix | Next |  |
 | [E13](#e13) | Slow convergence on Lax's tube and the modified Sod problem | Fix | Later |  |
 | [E14](#e14) | Low-dissipation limiters make the slow shock worse, and Jameson's switch oscillates | Fix | Later |  |
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
-| [E26](#e26) | `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box | Fix | Next |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
 | [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
 | [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
@@ -103,7 +101,6 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [E18](#e18) | Characteristic (non-reflecting) open boundaries | New | Next |  |
 | [E19](#e19) | Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase transitions | New | Later |  |
 | [E20](#e20) | Upwind or WENO transport with Gibbs–Duhem face means | New | Later |  |
 | [E21](#e21) | `entropy-dissipation`: larger time steps, WENO5 jumps, guaranteed positivity | New | Later |  |
@@ -117,7 +114,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
-| [X11](#x11) | `dissipative-em`: forces at the quadrature points of the star | New | Next | DecLib++ (the factors of a star's mass matrix) |
+| [X12](#x12) | `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
@@ -392,9 +389,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>Upstream noise near slow shocks (`toro-5`, `slow-shock` run with large errors) and grid-scale ripples behind
   the waves of the 2D Lax–Liu problems; an entropy-viscosity residual that sees them, or higher-order
   transport with limiting.
-- <a id="e10"></a>**E10. Inflow faces emit density disturbances of 1-2%**
-  <br>Inflow faces emit density disturbances of 1-2% (the wall-reflection run of the boundary study), from the
-  startup and while running.
 - <a id="e11"></a>**E11. WENO3 and WENO5 reach only second order on a smooth wave**
   <br>WENO3 and WENO5 transport converge at second order on the smooth entropy wave, also with `velocity_order:
   4`; find which part of the discrete Lie–Poisson bracket limits the order.
@@ -426,9 +420,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>The stress divergence in the wall cells is then consistent only because the viscosity vanishes with the grid
   size; a constant physical viscosity needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity`
   has it.
-- <a id="e18"></a>**E18. Characteristic (non-reflecting) open boundaries**
-  <br>Also the likely cure for E10, and needed for `lie-poisson` with `velocity_order: 4`: a `transmissive` side copies the last cell, amplifies the
-  short waves that come back from the other side, and a hump of 10 m that should leave a box of 64² cells grows to hundreds of metres (1.5 m are left with order 2).
 - <a id="e19"></a>**E19. Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase
   transitions**
   <br>General equations of state: Peng–Robinson and other cubic equations whose specific heat depends on the
@@ -466,11 +457,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   round-off, its second derivatives are round-off over round-off (`detail::secant_update` only leaves out faces whose
   jumps are zero or almost orthogonal). Seen with a wave that is uniform along a diagonal; values and first derivatives are
   fine. A smooth switch to the mean mobility for small jumps would cure it.
-- <a id="e26"></a>**E26. `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box**
-  <br>A uniform flow along the diagonal through four `inflow` sides carries a disc of buoyancy out of a box of 64² cells (`disc leaves` in
-  `reports/thermal-shallow-water/code/openings.py`). After 1.2e5 s the error of S is 2.8 % with `weno7-z` and `velocity_order: 2`, 1 % with order 4 and
-  `velocity-gradient`, and still grows, from the corner where the flow enters; with `weno5` and `weno5-z` it is 3e-6. The one-sided seven-point stencils beside the sides are the
-  likely cause. Behind `transmissive` sides `velocity_order: 4` can grow with every reconstruction, which E18 would cure.
 
 ### Maxwell and dissipative electrodynamics: details
 
@@ -492,11 +478,12 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
   (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
   against a run without `internal_energy`.
-- <a id="x11"></a>**X11. `dissipative-em`: forces at the quadrature points of the star**
-  <br>With a star that is not diagonal the bracket splits the temperature around the mass matrix, `C p M p` with
-  `p² = 1/T`, so the fields feel a temperature that varies in space, by O(h²): stars of order 4 fall to order 2, also
-  when only the heat of the damping makes the temperature vary (stage 6 of the Maxwell study). Forces at quadrature points (M = R^T Q R) keep every property, and need the factors R and Q from
-  DecLib++ (its `TODO.md`, section 3). Plan: `plans/maxwell-study.md`, section E.2 (W4) and gap 9.
+
+- <a id="x12"></a>**X12. `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order**
+  <br>With `temperature: vertices` the fields keep the order of the star whatever $T$ does. Two processes are left out. Polarization
+  relaxation uses the inverse of a mass matrix on the dual faces, which is no sum over vertices of sparse matrices, so it still
+  takes one temperature per edge and lets the fields feel $T$ by O(h²). Heat conduction by Fourier's law has $\kappa/T$ inside the
+  star, read as piecewise linear: second order, and up to 1.8 times less accurate than `edges` where $T$ varies tenfold.
 
 ### Prescribed advection and Hodge Laplacian: details
 
