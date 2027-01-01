@@ -73,6 +73,7 @@ private:
     declib::Form abs_measure_;  // |sigma|
     declib::Form dual_measure_; // |sigma*|, in the layout of the space
     declib::Form weight_;       // |sigma*| / |sigma|
+    std::vector<declib::Form> on_component_; // per fiber component 1 on its values, 0 on the others; none at rank 1
 };
 
 /**

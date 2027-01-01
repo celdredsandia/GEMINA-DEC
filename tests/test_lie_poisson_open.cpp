@@ -1,0 +1,256 @@
+// The open boundaries (transmissive, inflow) of the lie-poisson bracket: both fiber terms and face velocities of order 2 and 4.
+// CTest runs this file on 1, 2 and 4 ranks.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "curl_form_case.hpp"
+#include "gemina/core/errors.hpp"
+#include "gemina/system/components.hpp"
+
+using namespace gemina;
+using namespace gemina::test;
+
+namespace {
+
+/// A uniform flow with a buoyancy patch, open on all sides.
+const char* const kOpen = R"(
+mesh:
+  dim: 2
+  cells: [16, 16]
+  lengths: [2.0, 2.0]
+  periodic: false
+  stencil_width: 4
+  grid_mapping: twisted-on-primal
+  boundaries: {default: transmissive}
+model:
+  poisson_brackets: [{type: lie-poisson}]
+  hamiltonian: {type: thermal-shallow-water}
+initial-conditions:
+  name: buoyancy-patch
+  params: {velocity: [0.3, 0.2], s0: 1.0, H0: 1.0, jump: 0.3, radius: 0.3, width: 0.12}
+timestepping: {method: rk4, cfl: 0.5, final_time: 1.0}
+)";
+
+/// A uniform flow of a gas in one or three dimensions.
+const char* const kGas = R"(
+mesh: {dim: 1, cells: [32], lengths: [1.0], periodic: false, stencil_width: 4, boundaries: {default: transmissive}}
+model:
+  poisson_brackets: [{type: lie-poisson}]
+  hamiltonian: {type: compressible-euler}
+initial-conditions: {name: uniform, params: {rho: 1.2, u: 0.6, p: 0.9}}
+timestepping: {method: ssprk3, cfl: 0.3, num_steps: 2}
+)";
+
+const std::vector<std::string> kFiberTerms{"adjoint-fiber", "velocity-gradient"};
+
+std::string bracket(const std::string& fiber, int order, const std::string& more = "", const std::string& scheme = "weno5")
+{
+    return "[{type: lie-poisson, momentum_advection: " + fiber + ", transport: {reconstruction: " + scheme +
+           ", velocity_order: " + std::to_string(order) + "}" + more + "}]";
+}
+
+State rough_state(const MetriplecticSystem& sys, const State& x0, Real size, unsigned seed)
+{
+    State x = x0.copy(), r = sys.variables().make_state();
+    randomize(r, seed);
+    for (std::size_t i = 0; i < x.size(); ++i) x[i].axpy(size * vmax(x0[i]), r[i]);
+    return x;
+}
+
+/// The largest rate of change of each variable at the initial state, relative to its size.
+void expect_steady(const Config& c)
+{
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    State xdot = sys.variables().make_state();
+    sys.rhs(0, sim.state(), xdot);
+    for (std::size_t i = 0; i < xdot.size(); ++i)
+        EXPECT_LT(vmax(xdot[i]), 1e-11 * (vmax(sim.state()[i]) + 1)) << sys.variables()[i].name;
+}
+
+/// The error of a field at the end of runs on n and 2 n cells a side.
+std::vector<Real> errors(Config c, int n, const std::string& name)
+{
+    std::vector<Real> e;
+    for (const int cells : {n, 2 * n}) {
+        c.set("mesh.cells", "[" + std::to_string(cells) + ", " + std::to_string(cells) + "]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        e.push_back(sim.history().back().get(name));
+    }
+    return e;
+}
+
+class LiePoissonOpen : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { register_builtin_components(); }
+};
+
+} // namespace
+
+TEST_F(LiePoissonOpen, UniformFlowPassesThroughOpenFaces)
+{
+    for (const auto& fiber : kFiberTerms)
+        for (const int order : {2, 4})
+            for (const std::string boundaries : {"{default: transmissive}", "{default: inflow}", "{default: inflow, x-high: transmissive}"}) {
+                SCOPED_TRACE(fiber + " order " + std::to_string(order) + " " + boundaries);
+                Config c = Config::load_string(kOpen);
+                c.set("mesh.boundaries", boundaries);
+                c.set("model.poisson_brackets", bracket(fiber, order));
+                c.set("initial-conditions.params.jump", "0.0");
+                expect_steady(c);
+            }
+}
+
+TEST_F(LiePoissonOpen, UniformGasPassesThroughOpenFacesInOneAndThreeDimensions)
+{
+    for (const auto& fiber : kFiberTerms)
+        for (const int dim : {1, 3}) {
+            SCOPED_TRACE(fiber + " dim " + std::to_string(dim));
+            Config c = Config::load_string(kGas);
+            c.set("model.poisson_brackets", bracket(fiber, 2, "", "weno3"));
+            if (dim == 3) {
+                c.set("mesh", "{dim: 3, cells: [8, 8, 8], lengths: [1.0, 1.0, 1.0], periodic: false, boundaries: {default: transmissive}}");
+                c.set("initial-conditions.params", "{rho: 1.2, u: 0.6, v: -0.4, w: 0.2, p: 0.9}");
+            }
+            expect_steady(c);
+        }
+}
+
+TEST_F(LiePoissonOpen, BracketIsSkewAndTheBudgetsCloseOnTheBoundaryFluxes)
+{
+    // Also with a side that is open in part, on a stretched and on a curved grid.
+    struct Case {
+        std::string mesh, boundaries;
+    };
+    const std::vector<Case> cases{{"", "{default: transmissive}"},
+                                  {"", "{default: slip-wall, x-low: [{type: transmissive, y: [0.0, 1.0]}, {type: slip-wall}], x-high: transmissive}"},
+                                  {"{type: stretched, amplitude: 0.05}", "{default: transmissive}"},
+                                  {"{type: annulus, radii: [1.0, 2.0], angles: [0, 90]}", "{default: transmissive}"}};
+    for (const auto& k : cases)
+        for (const auto& fiber : kFiberTerms)
+            for (const int order : {2, 4}) {
+                SCOPED_TRACE(k.mesh + " " + k.boundaries + " " + fiber + " order " + std::to_string(order));
+                Config c = Config::load_string(kOpen);
+                c.set("mesh.boundaries", k.boundaries);
+                if (!k.mesh.empty()) c.set("mesh.geometry", k.mesh);
+                c.set("model.poisson_brackets", bracket(fiber, order, ", coriolis: 0.7"));
+                c.set("initial-conditions", "{name: density-wave}");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const auto& vars = sys.variables();
+                const State x = rough_state(sys, sim.state(), 0.05, 3);
+                Gradient a = vars.make_gradient(), b = vars.make_gradient(), g = vars.make_gradient();
+                randomize(a, 32);
+                randomize(b, 33);
+                const Real ab = sys.poisson_bilinear(x, a, b), ba = sys.poisson_bilinear(x, b, a);
+                EXPECT_GT(std::abs(ab), 1e-6);
+                EXPECT_LT(std::abs(ab + ba), 1e-12 * (std::abs(ab) + 1));
+                State xdot = vars.make_state();
+                sys.rhs(0, x, xdot);
+                sys.energy_gradient(x, g);
+                StatsRow row;
+                sys.statistics(0, x, row);
+                const Real rate = row.get("boundary_energy_rate");
+                EXPECT_GT(std::abs(rate), 1e-6);
+                EXPECT_LT(std::abs(sys.pair(xdot, g) - rate), 1e-12 * xdot.norm2() * g.norm2());
+                for (std::size_t i = 0; i < vars.size(); ++i)
+                    if (vars[i].name == "h" || vars[i].name == "S")
+                        EXPECT_LT(std::abs(total(xdot[i]) - row.get("boundary_mass_rate_" + vars[i].name)), 1e-12 * l1(xdot[i]));
+            }
+}
+
+TEST_F(LiePoissonOpen, TendencyHasItsDerivatives)
+{
+    for (const auto& fiber : kFiberTerms)
+        for (const int order : {2, 4}) {
+            SCOPED_TRACE(fiber + " order " + std::to_string(order));
+            Config c = Config::load_string(kOpen);
+            c.set("mesh.boundaries", "{default: inflow, x-high: transmissive}");
+            c.set("model.poisson_brackets", bracket(fiber, order, "", "centered"));
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x = rough_state(sys, sim.state(), 0.01, 5);
+            State w = rough_state(sys, sim.state(), 0.3, 6);
+            w.axpy(-1, sim.state());
+            ASSERT_EQ(sys.linearization_obstacle(), "");
+            const auto J = sys.linearization(0, x, sys.all_terms());
+            State Jw = vars.make_state(), p = vars.make_state(), m = vars.make_state();
+            J->apply(w, Jw);
+            const Real eps = 1e-5;
+            State xp = x.copy(), xm = x.copy();
+            xp.axpy(eps, w);
+            xm.axpy(-eps, w);
+            sys.rhs(0, xp, p);
+            sys.rhs(0, xm, m);
+            p.axpy(-1, m);
+            for (std::size_t i = 0; i < vars.size(); ++i) {
+                declib::Form d = p[i].copy();
+                d.scale(1 / (2 * eps));
+                EXPECT_LT(difference(d, Jw[i]), 1e-6 * (vmax(Jw[i]) + 1)) << vars[i].name;
+            }
+            // The transpose, which the adjoint of a run applies.
+            State v = vars.make_state(), JTv = vars.make_state();
+            randomize(v, 7);
+            J->apply_transpose(v, JTv);
+            Real left = 0, right = 0;
+            for (std::size_t i = 0; i < vars.size(); ++i) {
+                PetscScalar s;
+                VecDot(Jw[i].global_vec(), v[i].global_vec(), &s);
+                left += PetscRealPart(s);
+                VecDot(w[i].global_vec(), JTv[i].global_vec(), &s);
+                right += PetscRealPart(s);
+            }
+            EXPECT_NEAR(left, right, 1e-11 * (Jw.norm2() * v.norm2() + 1));
+        }
+}
+
+namespace {
+
+/// The same velocity everywhere, balanced by the slope of the depth, through a box or a sector of a ring with four open sides.
+void expect_balanced_flow_converges(const std::string& geometry, Real order, Real largest)
+{
+    for (const auto& fiber : kFiberTerms)
+        for (const int velocity_order : {2, 4}) {
+            SCOPED_TRACE(fiber + " order " + std::to_string(velocity_order));
+            Config c = Config::load_string(kOpen);
+            if (!geometry.empty()) c.set("mesh.geometry", geometry);
+            c.set("mesh.boundaries", "{default: inflow}");
+            c.set("model.poisson_brackets", bracket(fiber, velocity_order, ", coriolis: 1.0"));
+            c.set("initial-conditions", "{name: zonal-flow, params: {profile: uniform, U0: 0.3, f0: 1.0, g: 1.0, H0: 3.0, diagonal: false}}");
+            c.set("timestepping", "{method: rk4, cfl: 0.5, final_time: 0.5}");
+            const auto e = errors(c, 12, "error_h");
+            EXPECT_GT(std::log2(e[0] / e[1]), order) << e[0] << " " << e[1];
+            EXPECT_LT(e[1], largest);
+        }
+}
+
+} // namespace
+
+TEST_F(LiePoissonOpen, BalancedFlowCrossesABoxAtSecondOrder) { expect_balanced_flow_converges("", 1.8, 3e-5); }
+
+TEST_F(LiePoissonOpen, BalancedFlowCrossesAStretchedBoxAtSecondOrder)
+{
+    expect_balanced_flow_converges("{type: stretched, amplitude: 0.05}", 1.8, 6e-4);
+}
+
+// Through the rays the velocity across the face changes along the flow, and the first-order upwind values there show.
+TEST_F(LiePoissonOpen, BalancedFlowCrossesASector) { expect_balanced_flow_converges("{type: annulus, radii: [1.0, 2.0], angles: [0, 90]}", 1.5, 2e-4); }
+
+TEST_F(LiePoissonOpen, VelocityGradientSaysWhichStencilWidthItNeeds)
+{
+    Config c = Config::load_string(kOpen);
+    c.set("mesh.stencil_width", "1");
+    c.set("model.poisson_brackets", "[{type: lie-poisson, momentum_advection: velocity-gradient}]");
+    try {
+        Simulation(PETSC_COMM_WORLD, c);
+        ADD_FAILURE() << "accepted";
+    } catch (const ConfigError& e) {
+        EXPECT_NE(std::string(e.what()).find("mesh.stencil_width"), std::string::npos) << e.what();
+    }
+}

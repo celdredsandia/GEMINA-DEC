@@ -100,6 +100,14 @@ declib::Expr ShallowWaterCells::inverse_volumes() const
     return declib::Expr::constant((*to_h_)(H->inverse_volumes()), "1/|c|");
 }
 
+GradientExprs ShallowWaterCells::energy_gradient(const StateExprs& x) const
+{
+    const auto F = declib::ComposedFunctional::create(*H->expression(x), x, "energy");
+    GradientExprs g;
+    for (std::size_t j = 0; j < x.size(); ++j) g.push_back(F->gradient_expression(static_cast<int>(j)));
+    return g;
+}
+
 GradientExprs ShallowWaterCells::entropy_gradient(const Entropy& entropy, const StateExprs& x) const
 {
     const auto F = declib::ComposedFunctional::create(*entropy.expression(x), x, "entropy");
@@ -130,9 +138,7 @@ void ShallowWaterCells::check_buoyancy(const DecContext& ctx, const State& x, co
 Real ShallowWaterCells::entropy_production(const MetricBracket& M, const Entropy& entropy, const State& x) const
 {
     return stats_(x, "entropy production", [this, &M, &entropy](const StateExprs& v) {
-        const auto energy = declib::ComposedFunctional::create(*H->expression(v), v, "energy");
-        GradientExprs dH;
-        for (std::size_t j = 0; j < v.size(); ++j) dH.push_back(energy->gradient_expression(static_cast<int>(j)));
+        const GradientExprs dH = energy_gradient(v);
         const GradientExprs dS = entropy_gradient(entropy, v);
         const StateExprs rate = M.expression(v, dH, dS, StateExprs(v.size()));
         // The entropy depends on densities only.
@@ -224,8 +230,8 @@ void CurlFormForce::apply(const declib::Expr& force, std::vector<declib::Expr>& 
 
 CellDivergence::CellDivergence(const DecContext& ctx, const VariableSet& vars)
 {
+    edges_ = std::make_unique<CellPairs>(ctx, vars.space("h"));
     if (vars.contains("v")) {
-        edges_ = std::make_unique<CellPairs>(ctx, vars.space("h"));
         force_ = std::make_unique<CurlFormForce>(ctx, vars);
         return;
     }
@@ -254,6 +260,12 @@ void CellDivergence::transpose(const ShallowWaterCells& cells, const StateExprs&
     }
     const declib::Expr iv = cells.inverse_volumes(), depth = edges_->mean(vw::multiply(x.at(cells.h), iv));
     force_->apply(vw::divide((*edges_->jump)(vw::multiply(iv, p)), depth), out);
+}
+
+declib::Expr CellDivergence::reach(const ShallowWaterCells& cells) const
+{
+    // The sum of the sizes in a row of the Laplacian, twice its diagonal. The centered one of the Lie-Poisson form has twice the distance.
+    return (strain_ ? 1.0 : 4.0) * vw::multiply(cells.inverse_volumes(), edges_->mean_transpose(edges_->weight));
 }
 
 } // namespace gemina

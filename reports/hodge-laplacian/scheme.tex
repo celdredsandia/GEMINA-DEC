@@ -73,8 +73,8 @@ $D_k : C^k \to C^{k+1}$. By Stokes' theorem it is exact,
   D_k R_k = R_{k+1} \dd, \qquad D_{k+1} D_k = 0 ,
 \end{equation}
 on every grid and map. Topology and metric are separated: all of the
-approximation is in the Hodge star. The report uses straight forms on the
-primal grid. Twisted forms there lead to the same matrices.
+approximation is in the Hodge star. Unless stated otherwise the report uses straight forms on the
+primal grid. Twisted forms there lead to the same matrices. Forms on the dual grid follow in Section~\ref{sec:dual-scheme}.
 
 \subsection{The scheme}
 
@@ -256,10 +256,37 @@ MGD & 4, 6 & all & all & \val{mgd-4}, \val{mgd-6} \\
 in a cross-paired form $S = P^{-T} M$, with $P$ the metric-free pairing of
 primal and dual basis functions. $S$ returns integrals over dual cells, where $M$
 returns weighted values. For the primal-hosted problem \eqref{eq:scheme} both
-give the same system. For a form hosted on the dual grid, $\tilde u = S_k u$,
-where $u$ solves \eqref{eq:scheme} with the right-hand side $P_k^T \tilde f$. So
-the results below carry over to dual-hosted forms if the data are converted this
-way. This has not been run yet.
+give the same system.
+
+\subsection{Forms on the dual grid}\label{sec:dual-scheme}
+
+In GEMINA-DEC a form lives on the primal or the dual grid, as its orientation and the setup of the mesh say. The dual
+cells next to a wall are cut in half, and the parts of their boundary that lie in the wall are no unknowns. This decides
+how a wall enters:
+\begin{description}
+\item[Essential walls] give the integrals of $u$ and $\sigma$ over these wall cells, $\ell_u$ and $\ell_\sigma$. They are known numbers beside
+  the unknowns, not constraints on them.
+\item[Natural walls] have no place in the scheme on the dual grid.
+\end{description}
+There are two ways to use a star that is not diagonal.
+
+\paragraph{The metric on the dual side.} The scheme \eqref{eq:scheme} holds with $D$ of the dual grid and with mass matrices of its
+own cells. Every star but \texttt{Pam} and \texttt{Full} offers them: the mass matrix is built from dual cells, as if they were the primal ones, and
+is as sparse as before. The rows near a wall reach the wall cells, so each form that a mass matrix reads carries its own
+values there:
+\begin{equation}\label{eq:dual}
+\begin{aligned}
+  -\Mass{k-1}\,[\sigma, \ell_\sigma] + D_{k-1}^T \Mass{k}\,[u, \ell_u] &= 0, \\
+  \Mass{k}\,[D_{k-1} \sigma, \ell_{\dd\sigma}] + D_k^T \Mass{k+1}\,[D_k u, \ell_{\dd u}] &= \Mass{k}\,[R_k f, \ell_f] .
+\end{aligned}
+\end{equation}
+The brackets hold the unknowns and the wall values, and $D$ reads the wall values of its argument. The matrix is that of
+\eqref{eq:scheme} without any constraint, and the known values move to the right-hand side. With the diagonal star
+this is the scheme that GEMINA-DEC had before.
+
+\paragraph{The problem of $\star u$.} The form $v = \star u$ lives on the primal grid, and the star swaps the two kinds of wall. So solve \eqref{eq:scheme} for $v$,
+where any star and any wall is possible. If $u$ itself is needed, it is $S v$ up to a sign, with the cross-paired star $S$. GEMINA-DEC takes this
+way when a wall is natural, and returns $v$.
 
 \subsection{Fourier analysis on uniform grids}\label{sec:fourier}
 

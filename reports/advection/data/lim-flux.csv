@@ -5,6 +5,6 @@ transport,box,weno:5:z:auto:bvd/geo/fct,density,64,1.1949e-01,0.9153,1.0000,2.77
 transport,wavy,weno5/geo/fct,density,64,1.0615e-01,0.9240,1.0000,1.779e-12,0.00e+00,1.65e-14
 transport,wavy,mp5/geo/fct,density,64,7.7914e-02,0.9446,1.0000,1.526e-16,0.00e+00,1.65e-14
 transport,wavy,weno:5:z:auto:bvd/geo/fct,density,64,4.6012e-02,0.9666,1.0000,4.152e-20,0.00e+00,1.65e-14
-transport,jitter,weno5/geo/fct,density,64,1.3490e-01,0.9024,1.0000,5.031e-11,0.00e+00,1.47e-14
-transport,jitter,mp5/geo/fct,density,64,1.2595e-01,0.9090,1.0000,2.713e-13,0.00e+00,1.47e-14
-transport,jitter,weno:5:z:auto:bvd/geo/fct,density,64,1.0806e-01,0.9224,1.0000,8.889e-17,0.00e+00,1.59e-14
+transport,jitter,weno5/geo/fct,density,64,2.0062e-01,0.8588,1.0000,3.433e-11,0.00e+00,2.08e-14
+transport,jitter,mp5/geo/fct,density,64,1.2595e-01,0.9090,1.0000,2.713e-13,0.00e+00,1.45e-14
+transport,jitter,weno:5:z:auto:bvd/geo/fct,density,64,1.3307e-01,0.9034,1.0000,4.897e-16,0.00e+00,1.73e-14

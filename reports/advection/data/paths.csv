@@ -56,6 +56,6 @@ cost,jitter,weno5,2,64,2.4835e-03
 cost,jitter,weno5/vec,1,64,5.3499e-03
 cost,jitter,weno5/vec,0,64,2.5254e-03
 cost,jitter,weno5/vec,2,64,2.5707e-03
-cost,jitter,weno5/geo,1,64,5.1844e-03
-cost,jitter,weno5/geo,0,64,2.4678e-03
-cost,jitter,weno5/geo,2,64,2.4738e-03
+cost,jitter,weno5/geo,1,64,3.6325e-04
+cost,jitter,weno5/geo,0,64,1.7326e-04
+cost,jitter,weno5/geo,2,64,1.9105e-04

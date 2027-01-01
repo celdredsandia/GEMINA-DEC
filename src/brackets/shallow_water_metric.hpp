@@ -28,6 +28,8 @@ public:
     [[nodiscard]] declib::Expr point_values(const declib::Expr& e) const;
     /// 1 / |c|, in the space of h.
     [[nodiscard]] declib::Expr inverse_volumes() const;
+    /// The gradient of the energy at the state @p x (argument leaves).
+    [[nodiscard]] GradientExprs energy_gradient(const StateExprs& x) const;
     /// The gradient of the entropy @p S at the state @p x (argument leaves).
     [[nodiscard]] GradientExprs entropy_gradient(const Entropy& S, const StateExprs& x) const;
     /// @throws ConfigError at @p path unless pi = h / 2 + b, and with it the temperature, is positive at @p x.
@@ -111,10 +113,12 @@ public:
     [[nodiscard]] declib::Expr operator()(const ShallowWaterCells& cells, const StateExprs& x, const GradientExprs& a) const;
     /// Sets the tendency of the velocity or momentum for which its pairing with dA is sum_c p_c div u[A]_c.
     void transpose(const ShallowWaterCells& cells, const StateExprs& x, const declib::Expr& p, std::vector<declib::Expr>& out) const;
+    /// How much the divergence of a cell changes at most with a pressure p per mass, u -> u - grad p with |p| <= 1 in all cells.
+    [[nodiscard]] declib::Expr reach(const ShallowWaterCells& cells) const;
 
 private:
-    // Curl form.
     std::unique_ptr<CellPairs> edges_;
+    // Curl form.
     std::unique_ptr<CurlFormForce> force_;
     // Lie-Poisson form.
     std::size_t im_ = 0;
