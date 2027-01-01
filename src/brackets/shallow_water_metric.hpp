@@ -102,6 +102,27 @@ private:
 };
 
 /**
+ * The viscous stress of the curl form on the staggered grid (ShallowWaterViscosity): the strain of the velocity 1-form as d of
+ * the volume flux U = *v and of U and v with the y component flipped. Needs a rectilinear mesh.
+ */
+class CurlFormStress {
+public:
+    CurlFormStress(const DecContext& ctx, const VariableSet& vars, Real nu, Real lambda);
+    /// Adds the tendencies of v, S and v_wall. Both viscosities are multiplied by the cell values @p local, where that is given.
+    void tendency(const ShallowWaterCells& cells, const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
+                  const declib::Expr& T, const declib::Expr& pi, const declib::Expr& beta, std::vector<declib::Expr>& out,
+                  const declib::Expr& local = {}) const;
+
+private:
+    Real nu_, lambda_;
+    CellPairs edges_;
+    CurlFormForce force_;
+    declib::OpPtr dF_, dv_, star_, R_;
+    declib::Form flip_;                   // of the components of the velocity
+    declib::Form volume_, vertex_volume_; // |c| and R|c|
+};
+
+/**
  * The divergence of the velocity u[A] that a gradient dA stands for, at the cells, and its transpose: for the curl
  * form that of (dA/dv) / h_e, for the Lie-Poisson form the centered one of dA/dm (FaceStrain::divergence()).
  */

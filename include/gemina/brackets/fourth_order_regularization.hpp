@@ -16,6 +16,7 @@
 
 namespace gemina {
 
+class CurlFormRegularization;
 class ShallowWaterCells;
 class ThermalShallowWaterHamiltonian;
 
@@ -104,21 +105,28 @@ class ThermalShallowWaterHamiltonian;
  * and from both sides the mixing ratios and e / h or S / h (from above up to the heating). pi and s have to be
  * positive at the start.
  *
+ * **Curl form.** For a velocity 1-form v (`curl-form`) CurlFormRegularization does the work.
+ *
+ * **Second order** (`second-order-regularization`, @p order 2). L is the difference over a face and the coefficients (T, a_s, those of b, the
+ * speed) are means of its two cells: Phi(a) = mean(a_s) [dH] - mean(T) [a] on each face, x_t = -L^T (T Q) per volume, and the heating
+ * goes to both cells in halves. All of the above holds except angular momentum and the motion of the center of mass;
+ * h in nu is the distance of the two centers, and the default strength is 1/4. Of a boundary no face takes part.
+ *
  * Only rectilinear and stretched meshes. YAML: `strength` (1/16, >= 0; at 1/16 a
  * wave of two cells decays at the rate speed / h per axis), `limiter`
  * (`relaxed`, `local` or `none`), `variable` (shallow water: `entropy` or `buoyancy`) and `point_jacobians` (compressible Euler).
  *
- * Statistics: `entropy_production_fourth-order-regularization`, (S, S),
+ * Statistics (of order 2 with `second` for `fourth`): `entropy_production_fourth-order-regularization`, (S, S),
  * `max_fourth_order_rate`, the largest nu (with the smallest width of each cell), and with the limiter
  * `min_fourth_order_factor` and `mean_fourth_order_factor`, of theta.
  */
 class FourthOrderRegularization final : public MetricBracket {
 public:
-    /// @brief Build from the bracket's block. @throws ConfigError on bad keys or values, or an unsupported mesh.
-    FourthOrderRegularization(std::shared_ptr<const DecContext> ctx, const Config& block);
+    /// @brief Build from the bracket's block, for differences of @p order 4 or 2. @throws ConfigError on bad keys or values, or an unsupported mesh.
+    FourthOrderRegularization(std::shared_ptr<const DecContext> ctx, const Config& block, int order = 4);
     ~FourthOrderRegularization() override;
 
-    [[nodiscard]] std::string name() const override { return "fourth-order-regularization"; }
+    [[nodiscard]] std::string name() const override { return order_ == 2 ? "second-order-regularization" : "fourth-order-regularization"; }
     [[nodiscard]] bool supports_scales() const override { return true; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
     void bind_entropy(const Entropy& S) override;
@@ -135,6 +143,8 @@ private:
 
     /// The second differences of @p axis and their transpose on a stretched grid with the cell volumes @p volume.
     void weigh_differences(std::size_t axis, const declib::Form& volume);
+    /// Order 2: the differences over the faces, with the cell volumes @p volume.
+    void face_differences(const declib::Form& volume);
     /// @p e on the space of the mass density (the same cells).
     [[nodiscard]] declib::Expr on_cells(const declib::Expr& e) const;
     /// The values per cell of a gradient (a_rho, a_m by component, a_s).
@@ -153,8 +163,10 @@ private:
                                                      std::vector<declib::Expr>* factors) const;
 
     std::shared_ptr<const DecContext> ctx_;
+    Config block_;
     std::string path_;
-    Real strength_ = 1.0 / 16;
+    int order_;
+    Real strength_;
     bool limited_ = true, relaxed_ = true;
     PointJacobians point_jacobians_ = PointJacobians::Cached;
     const Hamiltonian* H_ = nullptr;
@@ -169,6 +181,7 @@ private:
     std::size_t im_ = 0, irho_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
     ScalarNodes stats_;
+    std::unique_ptr<CurlFormRegularization> curl_; ///< does everything where the velocity is a 1-form
 };
 
 } // namespace gemina

@@ -64,7 +64,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
 | [S24](#s24) | Curl form: `straight-on-primal` open faces are first order where the velocity across them varies | Fix | Later |  |
 | [S25](#s25) | Curl form with the vorticity in an interior product: the velocity along walls has order 1.6 | Fix | Later |  |
-| [S26](#s26) | Curl form: the fourth-order bracket | New | Later |  |
+| [S26](#s26) | Curl form: the fourth- and second-order brackets with open faces and on other mapped meshes | New | Later |  |
 | [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
 
 ### Compressible Euler
@@ -317,10 +317,10 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; changes
   of 1e-15 in the state move the order of the velocity along the walls from 8 to 16 cells between 0.7 and 1.6. With a smooth `upwind_switch` they move it far
   less, and the order is 1.1 to 1.3 and then 1.6. Find the term at the walls that is not of second order.
-- <a id="s26"></a>**S26. Curl form: the fourth-order bracket**
-  <br>`fourth-order-regularization` runs on thermal shallow water in the Lie–Poisson form only. In the curl form the velocity is a 1-form on the
-  edges, so it needs a part of its own for the divergence and the vorticity, next to one for $h$ and $S$ (or the entropy) in the cells. See
-  the section on thermal shallow water in `plans/fourth-order-regularization.md`.
+- <a id="s26"></a>**S26. Curl form: the fourth- and second-order brackets with open faces and on other mapped meshes**
+  <br>`fourth-order-regularization` in the curl form runs on rectilinear and stretched meshes and `second-order-regularization` on rectilinear ones, both
+  periodic or with slip walls. The annulus needs the edges sorted by grid line and not by $x$ and $y$, and for the second order
+  the strain in polar coordinates (S8). Open faces need the traces of S18.
 - <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
   <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
   along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the

@@ -222,8 +222,22 @@ give nearly the same flow. At 1/64 and 1/16 it damps the instability as well, be
 $U/(16c)$ is the strength that fits. Together with WENO5 it gains nothing at 1/64. With the total of $S$ as the entropy the buoyancy breaks
 up in spite of the bracket, as point 1 says.
 
-**Curl form.** Not covered. Its velocity is a 1-form on the edges, so the cell-wise direction $Lx$ with $m$ in it does not exist there. It
-would need a part for the velocity of its own (the Laplacian of $v$ in divergence and vorticity), and one for $(h, S)$ or $s$ in the cells: TODO S26.
+**Curl form.** Implemented on 2027-01-01 (`CurlFormRegularization`; asked for by Chris). The velocity is a 1-form on the edges, so the cell-wise direction
+$Lx$ with $m$ in it does not exist, and the depth cannot be diffused without one: the kinetic energy $|u|^2/2$ in
+$\partial\mathcal H/\partial h$ would make the force depend on the frame. So $h$ stays as it is, and the bracket is a sum of two.
+
+1. *Velocity*, on the edges: $E[A] = \Delta u[A] - \beta[A]\,\Delta u$ with $u[A] = (\partial A/\partial v)/h_e$,
+   $\beta[A] = (\partial A/\partial S)/\pi$, and the mobility $hT\nu$. $E[\mathcal H] = 0$. Needs no switch.
+2. *Entropy or buoyancy*, in the cells: the bracket above with the direction $h\,(L\sigma, Lq)$, $\sigma = e/h$ or $S/h$, and
+   its switch and limiter.
+
+**Second order (H1).** Added on the same day as `second-order-regularization` ("H1 also", read as the version that penalizes gradients). The
+same formulas with the difference over a face for $L$ and means over the face for the coefficients, $\Phi(a) = \bar a_s[\nabla\mathcal H] -
+\bar T[a]$, which still vanishes on the energy. In the curl form the velocity part is the stress of `shallow-water-viscosity` with $\nu \propto
+c\,\Delta x$, not $h\nu|\zeta|^2$, which would heat a rigid rotation.
+
+**Results of both** (studies `tswe-curl-form-regularization`, `tswe-regularization-accuracy`). At 1/256 both orders leave spiral arms in both forms.
+The fourth-order bracket keeps the second order of the transport, and the second-order one makes it first order.
 
 ## Tests
 

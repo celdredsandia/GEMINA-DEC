@@ -228,6 +228,70 @@ void CurlFormForce::apply(const declib::Expr& force, std::vector<declib::Expr>& 
     out[*iw_] = -vw::multiply(constant(*wall_sign_, "wall signs"), (*to_wall_)(at_walls(without)));
 }
 
+namespace {
+
+/// One part of the strain on the staggered grid: E = d(u) - beta d(u[H]), with its weight.
+struct Part {
+    declib::Expr of_u;   // d(u[H])
+    declib::Expr stress; // weight times E[S]
+};
+
+} // namespace
+
+CurlFormStress::CurlFormStress(const DecContext& ctx, const VariableSet& vars, Real nu, Real lambda)
+    : nu_(nu), lambda_(lambda), edges_(ctx, vars.space("h")), force_(ctx, vars), dF_(edges_.divergence), dv_(force_.dv),
+      star_(declib::HodgeStar::create(vars.dual_space("v"))), R_(declib::TriskR::create(vars.space("h"))),
+      flip_(axis_signs(vars.dual_space("v"))), volume_(declib::trisk_cell_measures(vars.space("h"))),
+      vertex_volume_(dv_->range()->zeros())
+{
+    R_->apply(volume_, vertex_volume_);
+}
+
+void CurlFormStress::tendency(const ShallowWaterCells& cells, const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
+                              const declib::Expr& T, const declib::Expr& pi, const declib::Expr& beta, std::vector<declib::Expr>& out,
+                              const declib::Expr& local) const
+{
+    const declib::Expr& h = x.at(cells.h);
+    const declib::Expr iv = cells.inverse_volumes(), flip = constant(flip_, "+1 (x) or -1 (y)");
+    const declib::Expr depth = edges_.mean(vw::multiply(h, iv));
+    const auto shearing = [&](const declib::Expr& U) { return (*dv_)((*star_)(vw::multiply(flip, U))); };
+    const declib::Expr U = vw::divide(dH.at(force_.v), depth);
+    declib::Expr G; // the velocity of the gradient dS, zero for an entropy of the densities
+    if (dS.at(force_.v)) G = vw::divide(dS.at(force_.v), depth);
+    const auto part = [&](const auto& strain, const declib::Expr& b, const declib::Expr& weight) {
+        Part p;
+        p.of_u = strain(U);
+        declib::Expr E;
+        if (b) E = -vw::multiply(b, p.of_u);
+        if (G) E = E ? E + strain(G) : strain(G);
+        p.stress = vw::multiply(weight, E);
+        return p;
+    };
+
+    // The divergence and the stretching at the mass points, as integrals over the cells.
+    declib::Expr W = vw::multiply(vw::multiply(h, T), vw::multiply(iv, iv));
+    if (local) W = vw::multiply(W, local);
+    const Part div = part([&](const declib::Expr& u) { return (*dF_)(u); }, beta, (nu_ + lambda_) * W);
+    declib::Expr acceleration = (*declib::transpose(dF_))(div.stress), work = vw::multiply(div.stress, div.of_u);
+    if (nu_ > 0) {
+        const Part stretch = part([&](const declib::Expr& u) { return (*dF_)(vw::multiply(flip, u)); }, beta, nu_ * W);
+        // The shear at the vorticity points: weight h_v / (|v| mean(1 / T)).
+        const declib::Expr volume = constant(volume_, "|c|"), Rc = constant(vertex_volume_, "R|c|");
+        declib::Expr bv;
+        if (beta) bv = vw::divide((*R_)(vw::multiply(beta, volume)), Rc);
+        declib::Expr Wv = vw::multiply(constant(*force_.vertex_weight, "0 on walls"),
+                                             vw::divide((*R_)(h), vw::multiply((*R_)(vw::divide(volume, T)), Rc)));
+        if (local) Wv = vw::multiply(Wv, vw::divide((*R_)(vw::multiply(local, volume)), Rc));
+        const Part shear = part(shearing, bv, nu_ * Wv);
+        acceleration = acceleration + vw::multiply(flip, (*declib::transpose(dF_))(stretch.stress)) +
+                       vw::multiply(flip, (*declib::transpose(star_))((*declib::transpose(dv_))(shear.stress)));
+        work = work + vw::multiply(stretch.stress, stretch.of_u) +
+               vw::multiply(volume, (*declib::transpose(R_))(vw::divide(vw::multiply(shear.stress, shear.of_u), Rc)));
+    }
+    force_.apply(vw::divide(acceleration, depth), out);
+    out[cells.S] = -vw::divide(work, pi);
+}
+
 CellDivergence::CellDivergence(const DecContext& ctx, const VariableSet& vars)
 {
     edges_ = std::make_unique<CellPairs>(ctx, vars.space("h"));

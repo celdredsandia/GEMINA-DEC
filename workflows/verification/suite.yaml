@@ -624,6 +624,45 @@ sections:
             drift:energy: 1.0e-6
             drift:mass_h: 1.0e-12
 
+      - name: tswe-curl-form-regularization
+        title: fourth- and second-order brackets in the curl form on the thermal instability of a vortex
+        sweep: tswe-curl-form-regularization.yaml
+        text: |
+          The [fourth- and second-order brackets](../../user-guide/models.md) of thermal shallow water in the curl form with centered edge
+          values, on the thermal instability of a vortex, 96 x 96 cells to t = 100. `noise_*` is the share of the variance at the grid
+          scale.
+
+          Without a metric bracket the buoyancy breaks up at the grid scale. With either order at `strength` 1/256 and a concave
+          entropy the instability grows into spiral arms, with no more noise than with WENO5 edge values. The fourth-order
+          bracket leaves finer arms; the second-order (H1) one also smooths the core of the vortex. At 1/1024 the second-order one is
+          too weak (`second-entropy-weak`). `second-lie-poisson` is the second-order bracket in the Lie–Poisson form.
+
+          With the total of S as the entropy (`fourth-total-of-S`) waves of the buoyancy at uniform depth have no force, and the
+          buoyancy breaks up.
+        solutions:
+          - {type: maps, fields: [S/h]}
+        analysis:
+          type: table
+          values: [noise_buoyancy, noise_h, min_buoyancy, max_buoyancy, kinetic_energy, drift:energy, drift:mass_h, drift:mass_S]
+          max:
+            noise_buoyancy: {fourth-entropy: 1.0e-4, fourth-buoyancy: 1.0e-4, second-entropy: 1.0e-4, second-lie-poisson: 1.0e-4}
+            drift:energy: 1.0e-6
+            drift:mass_h: 1.0e-12
+
+      - name: tswe-regularization-accuracy
+        title: accuracy of the fourth- and second-order brackets on a steady vortex
+        sweep: tswe-regularization-accuracy.yaml
+        text: |
+          A steady thermal vortex with the radius 2 to t = 10, in the curl form (`cf`) and the Lie–Poisson form (`lp`) with centered transport,
+          without a bracket and with each order at `strength` 1/256. The fourth-order bracket keeps the second order of the
+          transport, and its own error shrinks faster. The second-order bracket is a diffusion proportional to the cell
+          width, so the error becomes first order.
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: [error_S, error_h]
+          min_order: {cf-second: {error_S: 0.9}, lp-second: {error_S: 0.9}, default: 1.8}
+
       - name: tswe-kinetic-energy
         title: kinetic energies of the curl form
         sweep: tswe-kinetic-energy.yaml

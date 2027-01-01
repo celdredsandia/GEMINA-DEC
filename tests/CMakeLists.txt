@@ -30,6 +30,7 @@ add_executable(gemina-tests
   test_curl_form_open.cpp
   test_curl_form_energy.cpp
   test_curl_form_options.cpp
+  test_curl_form_regularization.cpp
   test_curl_form_mapped.cpp
   test_shallow_water_stars.cpp
   test_shallow_water_statistics.cpp
