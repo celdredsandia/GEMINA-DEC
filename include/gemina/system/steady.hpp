@@ -39,6 +39,12 @@ public:
     virtual void steady_solver_options(declib::LinearSolverOptions& options) const { (void)options; }
 
     /**
+     * @brief Finish the solver @p ksp of steady_problem(), whose operators and options are set: a preconditioner that
+     *        options cannot describe. Does nothing by default.
+     */
+    virtual void steady_solver_setup(KSP ksp) const { (void)ksp; }
+
+    /**
      * @brief Finish the solution @p x (already in the state's layout) before
      *        it is constrained and reported: pick the part in the null space,
      *        for instance. Does nothing by default.

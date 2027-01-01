@@ -84,6 +84,7 @@ add_library(gemina
   src/models/prescribed_advection.cpp
   src/models/velocity_fields.cpp
   src/models/hodge_laplacian.cpp
+  src/models/hodge_preconditioner.cpp
   src/models/hodge_problem.cpp
   src/models/hodge_coefficients.cpp
   src/io/output_frame.cpp

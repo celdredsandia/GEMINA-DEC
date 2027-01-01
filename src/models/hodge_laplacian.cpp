@@ -16,6 +16,7 @@
 
 #include "gemina/core/errors.hpp"
 #include "gemina/ic/initial_condition.hpp"
+#include "gemina/models/hodge_preconditioner.hpp"
 
 namespace gemina {
 
@@ -64,7 +65,7 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
     : ctx_(std::move(ctx)), vars_(ctx_), path_(model.path())
 {
     model.expect_keys({"type", "variables", "source", "formulation", "primal_operator", "coefficients",
-                       "hodge_star", "preconditioner_star", "measures"});
+                       "hodge_star", "preconditioner", "preconditioner_star", "measures"});
     ctx_->check_boundary_types({BoundaryType::Essential, BoundaryType::Natural}, "hodge-laplacian");
     const int n = ctx_->dim();
 
@@ -127,6 +128,19 @@ HodgeLaplacian::HodgeLaplacian(std::shared_ptr<const DecContext> ctx, const Conf
         if (!plan_.primal && preconditioner_star_->scheme == declib::HodgeScheme::HighOrder)
             throw ConfigError(model.child("preconditioner_star").path(),
                               "the high-order variants need a solved form on the primal complex");
+    }
+    auxiliary_space_ = mixed_ && n == 3 && !star_.is_diagonal() && auxiliary_space_available();
+    if (model.has("preconditioner")) {
+        const Config c = model.child("preconditioner");
+        const auto kind = c.as<std::string>();
+        if (kind != "schur-complement" && kind != "auxiliary-space") throw ConfigError(c.path(), "must be schur-complement or auxiliary-space");
+        if (!mixed_ || star_.is_diagonal()) throw ConfigError(c.path(), "belongs to formulation: mixed with a hodge_star that is not diagonal");
+        auxiliary_space_ = kind == "auxiliary-space";
+        if (auxiliary_space_ && !auxiliary_space_available()) throw ConfigError(c.path(), "auxiliary-space needs PETSc with hypre");
+    }
+    if (auxiliary_space_ && !preconditioner_star_) {
+        preconditioner_star_ = declib::HodgeOptions(declib::HodgeScheme::Galerkin);
+        preconditioner_star_->sparse_from.fill(declib::Complex::Primal);
     }
     using Scheme = declib::HodgeScheme;
     const bool couples = star_.scheme == Scheme::Galerkin || star_.scheme == Scheme::DiscreteGeometric ||
@@ -538,7 +552,7 @@ std::shared_ptr<declib::LinearProblem> HodgeLaplacian::steady_problem(Real t) co
         if (P.low_load()) check(VecAXPY(rhs[0].global_vec(), -1, P.low_load()->global_vec()), "VecAXPY");
         if (P.load()) check(VecAXPY(rhs[1].global_vec(), 1, P.load()->global_vec()), "VecAXPY");
         problem = declib::LinearProblem::create(P.mixed_positive_operator(), rhs);
-        problem->set_schur_preconditioner(P.lumped_schur_complement(preconditioner_star_));
+        if (!auxiliary_space_) problem->set_schur_preconditioner(P.lumped_schur_complement(preconditioner_star_));
     }
     if (!P.harmonic().empty()) {
         std::vector<declib::MultiForm> h;
@@ -568,6 +582,17 @@ void HodgeLaplacian::steady_solver_options(declib::LinearSolverOptions& options)
     options.ksp_type = KSPFGMRES;
     const std::string& p = options.prefix;
     default_option(p, "ksp_gmres_restart", "200");
+    if (auxiliary_space_) {
+        options.pc_type = PCNONE; // until steady_solver_setup()
+        // The blocks differ in scale by the contrast squared: without this the basis loses its orthogonality, and the
+        // iteration stalls until it restarts.
+#if PETSC_VERSION_LT(3, 26, 0)
+        default_option(p, "ksp_gmres_cgs_refinement_type", "refine_always");
+#else
+        default_option(p, "ksp_orthogonalization_cgs_refinement_type", "refine_always");
+#endif
+        return;
+    }
     default_option(p, "pc_fieldsplit_schur_fact_type", "full");
     // The splits are named after the components, sigma and u (or star_u). The operator of the diagonal star is a composed
     // one, whose arguments DecLib++ numbers.
@@ -594,6 +619,11 @@ void HodgeLaplacian::steady_solver_options(declib::LinearSolverOptions& options)
         default_option(p, (u + "pc_gamg_agg_nsmooths").c_str(), diagonal ? "1" : "0");
     }
     default_option(p, (u + "ksp_rtol").c_str(), diagonal && !factor ? "1e-13" : "1e-5");
+}
+
+void HodgeLaplacian::steady_solver_setup(KSP ksp) const
+{
+    if (auxiliary_space_) set_auxiliary_space_preconditioner(ksp, problem(), *preconditioner_star_, uname_);
 }
 
 void HodgeLaplacian::steady_solution(Real t, State& x) const
