@@ -3309,11 +3309,6 @@ TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
     test::Fingerprints fp("viscous-regularization");
     const auto check = [&fp](const Config& c, const std::string& key, Real dt) {
         SCOPED_TRACE(key);
-        // Two coefficients hang on rounding: the convex limiter's factor is where a state just meets its entropy bound,
-        // and the entropy viscosity is a small residual between large terms. Changing these states by 1e-16 to 1e-14
-        // moves the results by up to 3e-8 of their size; the others keep 1e-10.
-        const bool rounding = key.find("convex_limiter: true") != std::string::npos || key.find("entropy-viscosity") != std::string::npos;
-        const Real rel = rounding ? 1e-7 : 1e-10;
         Simulation sim(PETSC_COMM_WORLD, c);
         const auto& sys = metriplectic(sim);
         const auto& vars = sys.variables();
@@ -3321,6 +3316,10 @@ TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
         Gradient dS = vars.make_gradient();
         for (std::size_t i = 0; i < dS.size(); ++i)
             VecCopy(test::generic_form(dS[i].space(), 11 + 7 * static_cast<unsigned>(i)).global_vec(), dS[i].global_vec());
+        // The convex limiter and the entropy viscosity amplify round-off: changes of 1e-15 in the state move their numbers
+        // by up to 4e-8, all others by less than 2e-11.
+        const bool sensitive = key.find("convex_limiter: true") != std::string::npos || key.find("entropy-viscosity") != std::string::npos;
+        const Real rel = sensitive ? 1e-7 : 1e-10;
         const auto tendency = [&](const State& x, const std::string& name) {
             Gradient dH = vars.make_gradient();
             sys.energy_gradient(x, dH);

@@ -141,14 +141,15 @@ the deviations listed in the plan's steps 4, 7 and 8).
 
 ### Hodge Laplacian study
 
-What the study of Hodge stars (`plans/hodge-laplacian-study.md`) needs from the `hodge-laplacian` model, in the
-order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the section before.
+What the study of Hodge stars (`plans/hodge-laplacian-study.md`, finished; results in `reports/hodge-laplacian`) left open
+in the `hodge-laplacian` model. The details of A6 are in the section before.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A6](#a6) | Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes | New | Later |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
 | [A20](#a20) | Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner | New | Later |  |
+| [A21](#a21) | Hodge Laplacian: high-order stars whose rows stop at an interface | New | Later | DecLib++ |
 
 ### Mapped meshes
 
@@ -312,9 +313,9 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 
 - <a id="s25"></a>**S25. Curl form with the vorticity in an interior product: the velocity along walls has order 1.6**
   <br>Solid rotation in a ring with `vorticity: {scheme: interior-product, reconstruction: weno3}` and `transport.scheme: lie`: the error of the velocity along the walls falls at
-  order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it: with a
-  radial velocity of 1e-10 the error along the walls is below 1e-6 on 16 cells. With a smooth
-  `upwind_switch` the result does not depend on round-off, and the order is 1.1 and 1.6. Find the term at the walls that is not of second order.
+  order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; changes
+  of 1e-15 in the state move the order of the velocity along the walls from 8 to 16 cells between 0.7 and 1.6. With a smooth `upwind_switch` they move it far
+  less, and the order is 1.1 to 1.3 and then 1.6. A radial velocity of 1e-10 chooses the sides too: the error along the walls is then below 1e-6 on 16 cells. Find the term at the walls that is not of second order.
 - <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
   <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
   along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the
@@ -551,6 +552,10 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>In 2D the factored matrix of the star itself needs about 40 iterations in every case tried. In 3D it is too large, GAMG on
   it takes over a minute for MGD 4 on 16³ cells, and `preconditioner_star` needs thousands of iterations from a contrast of 100 on (measured in 2D)
   (`reports/hodge-laplacian`, cost and iterative solvers). Perhaps an auxiliary-space method (Hiptmair and Xu).
+- <a id="a21"></a>**A21. Hodge Laplacian: high-order stars whose rows stop at an interface**
+  <br>`galerkin` of order 4 and 6 falls to first order where a coefficient jumps, on grid planes too, because its rows reach across the
+  interface (`reports/hodge-laplacian`, weights that jump). DecLib++ would build the rows on each side of a given plane as it does at a
+  wall. Until then second-order stars are the ones to use there.
 
 ### Mapped meshes: details
 

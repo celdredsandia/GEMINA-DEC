@@ -52,7 +52,9 @@ discretization rather than set in the configuration:
 - **Hodge Laplacian**: the source and spectrum studies host each form on the
   primal complex (`straight-on-primal` for straight forms, `twisted-on-primal`
   for twisted ones); the dual-hosted cases and the Hodge-dual route are
-  covered by the unit tests. Material coefficients enter DecLib++'s material
+  covered by the unit tests. They use the diagonal star; one study has
+  second-order and high-order stars on a non-orthogonal grid
+  ({doc}`../user-guide/hodge-stars`). Material coefficients enter DecLib++'s material
   Hodge star with the `layered` diamond average
   ({doc}`../theory/hodge-laplacian`).
 
