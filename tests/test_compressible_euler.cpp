@@ -3309,6 +3309,11 @@ TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
     test::Fingerprints fp("viscous-regularization");
     const auto check = [&fp](const Config& c, const std::string& key, Real dt) {
         SCOPED_TRACE(key);
+        // Two coefficients hang on rounding: the convex limiter's factor is where a state just meets its entropy bound,
+        // and the entropy viscosity is a small residual between large terms. Changing these states by 1e-16 to 1e-14
+        // moves the results by up to 3e-8 of their size; the others keep 1e-10.
+        const bool rounding = key.find("convex_limiter: true") != std::string::npos || key.find("entropy-viscosity") != std::string::npos;
+        const Real rel = rounding ? 1e-7 : 1e-10;
         Simulation sim(PETSC_COMM_WORLD, c);
         const auto& sys = metriplectic(sim);
         const auto& vars = sys.variables();
@@ -3324,10 +3329,10 @@ TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
             y.fill(0);
             for (const auto& p : sys.poisson_brackets()) test::apply_poisson(*p, vars, x, dH, dH, poisson);
             test::apply_metric(br, vars, x, dH, dS, poisson, y);
-            fp.state(name, y, vars, nullptr, 1e-10);
+            fp.state(name, y, vars, nullptr, rel);
             StatsRow row;
             br.statistics(x, row);
-            for (const auto& [k, v] : row.entries()) fp.numbers(name + "/" + k, {v}, {1e-10 * (std::abs(v) + 1e-3)});
+            for (const auto& [k, v] : row.entries()) fp.numbers(name + "/" + k, {v}, {rel * (std::abs(v) + 1e-3)});
         };
         State x = sim.state().copy();
         test::perturb_generic(x, 7, 0.05);
